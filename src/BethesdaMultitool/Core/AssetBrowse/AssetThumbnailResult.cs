@@ -26,9 +26,9 @@ internal sealed record AssetThumbnailResult(
     internal static AssetThumbnailResult None { get; } = new(null, null, null, null, false);
 
     /// <summary>
-    ///     True when the producer chose not to draw the asset (a movie above the poster ceiling), with
-    ///     <see cref="Diagnostic" /> as its reason. The gallery then keeps the tile's own glyph and shows the reason,
-    ///     where an asset that would not decode shows the failure marker.
+    ///     True when the producer chose not to draw the asset (a movie above the poster ceiling, or one the player's
+    ///     strict decoder declines), with <see cref="Diagnostic" /> as its reason. The gallery then keeps the tile's own
+    ///     glyph and shows the reason, where an asset that would not decode shows the failure marker.
     /// </summary>
     internal bool Declined { get; init; }
 }

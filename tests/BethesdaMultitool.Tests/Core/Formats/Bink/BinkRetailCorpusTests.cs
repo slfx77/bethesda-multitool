@@ -12,7 +12,9 @@
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Bink;
+using BethesdaMultitool.Core.Media.Video;
 using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Core.Media;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Bink;
@@ -256,58 +258,70 @@ public sealed class BinkRetailCorpusTests
     }
 
     /// <summary>
-    ///     The AssetBrowser seam on a REAL movie: <c>ClassicVideoClip.TryOpenAnyVideo</c> over a
-    ///     session opened on the movie's own folder, one film per game. The frame counts are
+    ///     The AssetBrowser seam on a REAL movie: the native adapter the browser's player opens, over
+    ///     bytes read through a session opened on the movie's own folder, one film per game. The frame counts are
     ///     <c>ffprobe</c>'s <c>duration_ts</c>, and the pixel expectations were derived 2026-09-08
     ///     from ffmpeg's <c>yuv420p</c> bytes at that pixel (Interplay f300 (320,240): Y 48 U 119
     ///     V 135; nuked_brahmin f200 (360,243): Y 176 U 90 V 162, inside a flat 3x3 luma
     ///     neighbourhood) pushed through a Python transcription of <c>_YUV_init@4</c>'s tables —
     ///     neither the frame count nor the RGB was read back off this decoder.
     ///     <para>
-    ///         ⚠ The classic-only predicate must still REFUSE the file, or the "any video" pair is
-    ///         indistinguishable from it and the routing half of this test proves nothing.
+    ///         The frame is reached by a seek to its own start on the 30-frames-per-second clock, the
+    ///         way the player reaches it, and every retail movie has a single keyframe, so that seek is
+    ///         the replay path.
     ///     </para>
     /// </summary>
     [Theory]
     [InlineData("Interplay.bik", 461, 640, 480, 300, 320, 240, 48, 35, 19)]
     [InlineData("nuked_brahmin.BIK", 473, 720, 486, 200, 360, 243, 240, 173, 110)]
-    public void TheAnyVideoSeamPlaysARealMovieOutOfItsOwnFolder(
+    public async Task TheNativeSeamPlaysARealMovieOutOfItsOwnFolder(
         string movie, int frames, int width, int height, int frame, int x, int y, int red, int green, int blue)
     {
+        var token = TestContext.Current.CancellationToken;
         var path = AllMovies()
             .FirstOrDefault(p => Path.GetFileName(p).Equals(movie, StringComparison.OrdinalIgnoreCase));
         Assert.SkipWhen(path is null, RealAssetPaths.SkipMessage($"the Bink movie {movie}"));
 
         using var session = AssetBrowseSession.OpenFolder(Path.GetDirectoryName(path)!);
         var node = FindLeaf(session, movie);
+        Assert.True(ClassicDecodedMediaDecoders.IsMovieName(node.Name));
 
-        Assert.False(ClassicVideoClip.CanOpen(node));
-        Assert.Null(ClassicVideoClip.TryOpen(session, node, TestContext.Current.CancellationToken));
-        Assert.True(ClassicVideoClip.CanOpenAnyVideo(node));
+        await using var decoder = Open(session, node);
+        Assert.IsType<BinkDecodedMediaDecoder>(decoder);
+        var video = Assert.IsType<DecodedVideoFormat>(decoder.Description.Tracks[0].Video);
+        Assert.Equal((width, height), (video.StoredWidth, video.StoredHeight));
+        Assert.Equal(frames, decoder.FrameCount);
 
-        var clip = ClassicVideoClip.TryOpenAnyVideo(session, node, TestContext.Current.CancellationToken);
-        Assert.NotNull(clip);
-        Assert.IsType<BinkVideoClip>(clip);
-        Assert.Equal(width, clip.Width);
-        Assert.Equal(height, clip.Height);
-        Assert.Equal(frames, clip.FrameCount);
-
-        var texture = clip.GetFrame(frame);
-        Assert.Equal(width, texture.Width);
-        Assert.Equal(height, texture.Height);
+        // Both movies run at 30 frames per second, so frame N starts at N x 10^7 / 30 ticks.
+        var start = TimeSpan.FromTicks(frame * TimeSpan.TicksPerSecond / 30);
+        var texture = await FrameAtAsync(decoder, start, token);
         var at = (y * width + x) * 4;
-        Assert.Equal((red, green, blue, 255),
-            (texture.Pixels[at], texture.Pixels[at + 1], texture.Pixels[at + 2], texture.Pixels[at + 3]));
+        Assert.Equal((red, green, blue, 255), (texture[at], texture[at + 1], texture[at + 2], texture[at + 3]));
 
-        // Seeking BACKWARDS through the seam replays from the keyframe: frame 0 after frame N must
-        // be byte-identical to frame 0 from a fresh clip, and asking for N again must be
-        // idempotent. Every retail movie has a single keyframe, so this is the replay path.
-        var replayed = clip.GetFrame(0).Pixels;
+        // Seeking BACKWARDS replays from the keyframe: frame 0 after frame N must be byte-identical
+        // to frame 0 from a freshly opened decoder, and seeking to N again must be idempotent.
+        var replayed = await FrameAtAsync(decoder, TimeSpan.Zero, token);
         using var fresh = AssetBrowseSession.OpenFolder(Path.GetDirectoryName(path)!);
-        var freshClip = ClassicVideoClip.TryOpenAnyVideo(fresh, FindLeaf(fresh, movie), TestContext.Current.CancellationToken);
-        Assert.NotNull(freshClip);
-        Assert.True(replayed.AsSpan().SequenceEqual(freshClip.GetFrame(0).Pixels));
-        Assert.True(texture.Pixels.AsSpan().SequenceEqual(clip.GetFrame(frame).Pixels));
+        await using var freshDecoder = Open(fresh, FindLeaf(fresh, movie));
+        var freshFirst = await FrameAtAsync(freshDecoder, TimeSpan.Zero, token);
+        Assert.True(replayed.AsSpan().SequenceEqual(freshFirst));
+        var again = await FrameAtAsync(decoder, start, token);
+        Assert.True(texture.AsSpan().SequenceEqual(again));
+    }
+
+    /// <summary>Reads a leaf through the session's file system and opens the adapter the browser would.</summary>
+    private static IClassicMovieDecoder Open(AssetBrowseSession session, AssetNode node) =>
+        ClassicDecodedMediaDecoders.Open(Assert.IsType<byte[]>(session.FileSystem.TryReadAllBytes(node.VirtualPath)),
+            node.Name, "retail:" + node.Name, null, TestContext.Current.CancellationToken);
+
+    /// <summary>Seeks to a frame's start and copies the frame shown there, which must start exactly there.</summary>
+    private static async Task<byte[]> FrameAtAsync(IClassicMovieDecoder decoder, TimeSpan start,
+        CancellationToken cancellationToken)
+    {
+        var position = await decoder.SeekAsync(new DecodedMediaSeekRequest(start, decoder.Selection), cancellationToken);
+        Assert.Equal(start, position.Position);
+        var read = Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(cancellationToken));
+        return read.Image.Pixels.ToArray();
     }
 
     private static AssetNode FindLeaf(AssetBrowseSession session, string name)
@@ -378,12 +392,13 @@ public sealed class BinkRetailCorpusTests
     ///     640x320, one <c>0x70005622</c> audio track (22050 Hz stereo, the Brotherhood-of-Steel
     ///     descriptor family). Frame counts are ffprobe's <c>duration_ts</c>; measured 2026-09-08,
     ///     every frame of both is byte-exact against the ffmpeg oracle and the chroma tail lands on
-    ///     the frame end on 415/415, which this test re-asserts through the AssetBrowser seam.
+    ///     the frame end on 415/415, which this test re-asserts, then opens each through the native
+    ///     seam, which must choose the Bink adapter by content.
     /// </summary>
     [Theory]
     [InlineData("BISlogo.mve", 185)]
     [InlineData("IPlogo.mve", 230)]
-    public void VanBurensMveMoviesAreBinkAndDecodeEveryFrameThroughTheSeam(string movie, int frames)
+    public async Task VanBurensMveMoviesAreBinkAndDecodeEveryFrameThroughTheSeam(string movie, int frames)
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var root = RealAssetPaths.Classics.VanBuren();
@@ -416,10 +431,10 @@ public sealed class BinkRetailCorpusTests
         // And the seam claims the .mve by extension, then by content.
         using var session = AssetBrowseSession.OpenFolder(Path.GetDirectoryName(path)!);
         var node = FindLeaf(session, movie);
-        Assert.False(ClassicVideoClip.CanOpen(node));
-        Assert.True(ClassicVideoClip.CanOpenAnyVideo(node));
-        var clip = Assert.IsType<BinkVideoClip>(ClassicVideoClip.TryOpenAnyVideo(session, node, TestContext.Current.CancellationToken));
-        Assert.Equal(frames, clip.FrameCount);
+        Assert.True(ClassicDecodedMediaDecoders.IsMovieName(node.Name));
+        await using var adapter = Open(session, node);
+        Assert.IsType<BinkDecodedMediaDecoder>(adapter);
+        Assert.Equal(frames, adapter.FrameCount);
     }
 
     private static List<string> TacticsMovies()

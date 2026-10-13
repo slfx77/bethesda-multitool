@@ -69,16 +69,16 @@ public sealed class InterplayMveDecodedMediaDecoderRetailTests
         ["VSUIT.mve"] = new(287, StandardTick, 442_862, true)
     };
 
-    /// <summary>Every movie in Fallout's MASTER.DAT matches its census and the legacy clip.</summary>
+    /// <summary>Every movie in Fallout's MASTER.DAT matches its census and the decoder it adapts.</summary>
     [Fact]
-    public async Task EveryFallout1MovieMatchesItsCensusAndTheLegacyClip()
+    public async Task EveryFallout1MovieMatchesItsCensusAndItsDecoder()
     {
         await CompareArchiveAsync(RealAssetPaths.Classics.Fallout1(), "Fallout", "MASTER.DAT", Fallout1Movies);
     }
 
-    /// <summary>Every movie in Fallout 2's master.dat matches its census and the legacy clip.</summary>
+    /// <summary>Every movie in Fallout 2's master.dat matches its census and the decoder it adapts.</summary>
     [Fact]
-    public async Task EveryFallout2MovieMatchesItsCensusAndTheLegacyClip()
+    public async Task EveryFallout2MovieMatchesItsCensusAndItsDecoder()
     {
         await CompareArchiveAsync(RealAssetPaths.Classics.Fallout2(), "Fallout 2", "master.dat", Fallout2Movies);
     }
@@ -119,24 +119,24 @@ public sealed class InterplayMveDecodedMediaDecoderRetailTests
     }
 
     /// <summary>
-    ///     Opens one movie both ways: the tracks and the duration against the census, the timeline against the legacy
-    ///     clip, the first ticks and the last against the legacy pixels, and the audio read whole against the census and
-    ///     the legacy PCM.
+    ///     Opens one movie both ways: the tracks and the duration against the census, the timeline against the decoder's
+    ///     own tick time, the first ticks and the last against a separately driven <see cref="InterplayMveDecoder" />'s
+    ///     pixels, and the audio read whole against the census and that decoder's PCM.
     /// </summary>
     private static async Task CompareAsync(byte[] bytes, string name, MovieFacts facts)
     {
         var token = TestContext.Current.CancellationToken;
-        var clip = InterplayMveVideoClip.TryOpen(bytes, name);
-        Assert.NotNull(clip);
+        var reference = new InterplayMveDecoder(bytes, name);
         await using var decoder = new InterplayMveDecodedMediaDecoder(bytes, name, "retail:" + name, cancellationToken: token);
 
         var description = decoder.Description;
         var video = Assert.IsType<DecodedVideoFormat>(description.Tracks[0].Video);
-        Assert.Equal((clip.Width, clip.Height), (video.StoredWidth, video.StoredHeight));
-        Assert.Equal(facts.Ticks, clip.FrameCount);
+        Assert.Equal((reference.Width, reference.Height), (video.StoredWidth, video.StoredHeight));
+        Assert.Equal(facts.Ticks, reference.DisplayTicks.Count);
+        Assert.Equal(facts.Ticks, decoder.FrameCount);
         var videoEnd = facts.Ticks * facts.TickLength;
-        var legacyEnd = clip.FrameCount * clip.SecondsPerFrame * TimeSpan.TicksPerSecond;
-        Assert.InRange((double)videoEnd, legacyEnd - 1, legacyEnd + 1);
+        var floatEnd = facts.Ticks * reference.SecondsPerFrame * TimeSpan.TicksPerSecond;
+        Assert.InRange((double)videoEnd, floatEnd - 1, floatEnd + 1);
         var duration = Assert.NotNull(description.Duration);
         if (facts.AudioFrames == 0)
         {
@@ -165,8 +165,8 @@ public sealed class InterplayMveDecodedMediaDecoderRetailTests
         for (var frame = 0; frame < Math.Min(ComparedFrames, facts.Ticks); frame++)
         {
             var read = Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(token));
-            var expected = clip.GetFrame(frame).Pixels;
-            Assert.True(read.Image.Pixels.Span.SequenceEqual(expected), $"{name}: tick {frame} differs from the legacy clip.");
+            var expected = Tick(reference, frame);
+            Assert.True(read.Image.Pixels.Span.SequenceEqual(expected), $"{name}: tick {frame} differs from the decoder.");
             Assert.Equal((frame * facts.TickLength, facts.TickLength), (read.Timestamp.Ticks, read.Duration.Ticks));
             first ??= expected;
         }
@@ -176,7 +176,7 @@ public sealed class InterplayMveDecodedMediaDecoderRetailTests
             new DecodedMediaSeekRequest(TimeSpan.FromTicks(last * facts.TickLength), decoder.Selection), token);
         Assert.Equal(last * facts.TickLength, position.Position.Ticks);
         var final = Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(token));
-        Assert.True(final.Image.Pixels.Span.SequenceEqual(clip.GetFrame(last).Pixels), $"{name}: the last tick differs.");
+        Assert.True(final.Image.Pixels.Span.SequenceEqual(Tick(reference, last)), $"{name}: the last tick differs.");
         Assert.Null(await decoder.ReadVideoAsync(token));
 
         await decoder.SeekAsync(new DecodedMediaSeekRequest(TimeSpan.Zero, decoder.Selection), token);
@@ -184,12 +184,24 @@ public sealed class InterplayMveDecodedMediaDecoderRetailTests
         Assert.True(replayed.Image.Pixels.Span.SequenceEqual(first), $"{name}: tick 0 differs after a backward seek.");
         if (facts.AudioDecoded)
         {
-            await AssertAudioMatchesTheLegacyPcmAsync(decoder, clip.AudioPcm, facts.AudioFrames, token);
+            await AssertAudioMatchesTheDecodersPcmAsync(decoder, reference.DecodeAudioPcm(), facts.AudioFrames, token);
         }
     }
 
-    /// <summary>Reads the whole track from the start and checks every float against the legacy signed 16-bit PCM.</summary>
-    private static async Task AssertAudioMatchesTheLegacyPcmAsync(InterplayMveDecodedMediaDecoder decoder, byte[] pcm,
+    /// <summary>
+    ///     A display tick's RGBA from the reference decoder: the decode the tick shows, through the palette in force. No
+    ///     retail tick comes before the first decode.
+    /// </summary>
+    private static byte[] Tick(InterplayMveDecoder reference, int tick)
+    {
+        var decoded = reference.DisplayTicks[tick];
+        Assert.True(decoded >= 0, $"{reference.Name}: tick {tick} precedes the first decode.");
+        reference.SeekToFrame(decoded);
+        return reference.CurrentFrameRgba();
+    }
+
+    /// <summary>Reads the whole track from the start and checks every float against the decoder's signed 16-bit PCM.</summary>
+    private static async Task AssertAudioMatchesTheDecodersPcmAsync(InterplayMveDecodedMediaDecoder decoder, byte[] pcm,
         long frames, CancellationToken cancellationToken)
     {
         Assert.Equal(frames * 4, pcm.LongLength);

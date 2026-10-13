@@ -17,9 +17,9 @@ namespace BethesdaMultitool.Core.Formats.Interplay;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The video frames are the legacy clip's display ticks: a tick shows the frame most recently decoded, so a
-///         repeated tick repeats it, and a tick before the first decode shows the decoder's blank buffer through its black
-///         palette, here opaque black (the legacy clip returns zero alpha there; no retail movie has such a tick).
+///         The video frames are the movie's display ticks: a tick shows the frame most recently decoded, so a repeated
+///         tick repeats it, and a tick before the first decode shows the decoder's blank buffer through its black palette,
+///         here opaque black (no retail movie has such a tick).
 ///     </para>
 ///     <para>
 ///         Timing: one tick lasts rate x subdivision microseconds from the timer opcode, which is ten times that many

@@ -9,9 +9,7 @@ using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Slfx77.Multitool.Core.Browsing;
-using Slfx77.Multitool.WinUI.Layout;
 using Slfx77.Multitool.WinUI.Playback;
 using WinRT.Interop;
 
@@ -30,14 +28,12 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private const int ThumbnailCellPixels = 96;
 
     private readonly NativeMediaSession _audioSession;
-    private readonly PresentationActivity _mediaActivity;
 
     private readonly ObservableCollection<AssetGalleryItem> _gallery = [];
     private readonly LatestOnlyJob _levelLoad = new();
     private readonly LatestOnlyJob _meshLoad = new();
     private readonly LatestOnlyJob _skyLoad = new();
     private readonly ThumbnailCacheObservation _thumbnailObservation = new(ResourceRegistry.Instance);
-    private readonly LatestOnlyJob _videoLoad = new();
     private readonly AssetFlicPreview _flic;
     private readonly ClassicWorldMapPane _worldMaps;
     private long _audioSelectionVersion;
@@ -48,8 +44,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private BethesdaSceneViewerControl? _meshViewer;
     private AssetBrowseSession? _session;
     private int _sourceGeneration;
-    private bool _suppressSeek;
-    private AssetVideoPreview? _video;
     private long _videoSelectionVersion;
     private bool _nativeVideoShown;
     private bool _flicDisposed;
@@ -72,14 +66,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         _audioSession.Failed += AudioSession_Failed;
         _flic = new AssetFlicPreview(NativeVideoPreview);
         _flic.Failed += FlicPreview_Failed;
-        _mediaActivity = new PresentationActivity(AudioTransportPanel, StopHiddenPlayback);
-    }
-
-    /// <summary>Stops frame-based video when its transport is hidden, retaining the selected decoded clip.</summary>
-    private void StopHiddenPlayback()
-    {
-        if (_disposed) return;
-        _video?.Stop();
     }
 
     /// <summary>Shows the folder picker that chooses the output directory for selected-asset export.</summary>
@@ -239,83 +225,33 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     /// <summary>
     ///     Opens a supported movie, or hides every video surface for anything else.
     ///     <para>
-    ///         <see cref="ClassicVideoRouting" /> makes the one routing decision: an admitted Arena
-    ///         FLC/CEL plays natively through <see cref="AssetFlicPreview" /> and the stock transport,
-    ///         while every other movie keeps the frame-timer preview and its own transport. Indexed
-    ///         classic formats materialise their frames before playback; Bink, Smacker and Interplay
-    ///         MVE decode on demand. Opening runs off the UI thread because the eager formats can
-    ///         require substantial decoding work.
+    ///         <see cref="ClassicVideoRouting" /> makes the one routing decision: every movie leaf of the
+    ///         source (FLC/CEL, Daggerfall VID, Smacker, Bink and Interplay MVE) plays natively through
+    ///         <see cref="AssetFlicPreview" /> and the stock transport. A movie the strict decoder declines
+    ///         plays nowhere; the status states the decoder's reason. Preparation runs off the UI thread
+    ///         because FLC/CEL and VID materialize their frames and an MVE decodes its audio.
     ///     </para>
     /// </summary>
     private void ShowVideo(AssetNode node)
     {
         var version = ++_videoSelectionVersion;
-        var session = _session;
         var snapshot = _sourceSnapshot;
-        var route = session is null ? ClassicVideoRoute.None : ClassicVideoRouting.Select(snapshot, node);
-        if (route == ClassicVideoRoute.Native && snapshot is { } current)
+        if (_session is not null && snapshot is not null &&
+            ClassicVideoRouting.Select(snapshot, node) == ClassicVideoRoute.Native)
         {
-            _videoLoad.Cancel();
-            DisposeVideo();
-            VideoPreviewImage.Visibility = Visibility.Collapsed;
-            AudioTransportPanel.Visibility = Visibility.Collapsed;
             NativeVideoPreview.Visibility = Visibility.Visible;
             SetPreviewStatus("Decoding movie...");
             _nativeVideoShown = true;
-            _ = ShowNativeVideoAsync(current, node, version);
+            _ = ShowNativeVideoAsync(snapshot, node, version);
             return;
         }
 
         HideNativeVideo();
-        if (session is null || route != ClassicVideoRoute.Legacy)
-        {
-            _videoLoad.Cancel();
-            DisposeVideo();
-            VideoPreviewImage.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        AudioStatusText.Text = "Decoding movie...";
-        AudioTransportPanel.Visibility = Visibility.Visible;
-        _ = RunPreviewAsync(_videoLoad,
-            token => ClassicVideoClip.TryOpenAnyVideo(session, node, token),
-            clip => ShowLegacyClip(node, clip));
-    }
-
-    /// <summary>Adopts decoded legacy frames into the frame-timer preview, or reports why there is nothing to show.</summary>
-    /// <param name="node">The selected movie leaf.</param>
-    /// <param name="clip">The decoded frames, or null when the bytes could not be read as a movie.</param>
-    private void ShowLegacyClip(AssetNode node, IVideoFrameSource? clip)
-    {
-        DisposeVideo();
-        if (clip is null || clip.FrameCount == 0)
-        {
-            AudioStatusText.Text = $"{node.Name} — could not be read as a movie";
-            VideoPreviewImage.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        _video = new AssetVideoPreview(clip);
-        if (_video.ErrorMessage is { } error)
-        {
-            DisposeVideo();
-            AudioStatusText.Text = $"{node.Name} — {error}";
-            VideoPreviewImage.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        _video.Progressed += (_, _) => UpdateTransport();
-        _video.Failed += (_, message) => AudioStatusText.Text = $"{node.Name} — {message}";
-
-        VideoPreviewImage.Source = _video.Surface;
-        VideoPreviewImage.Visibility = Visibility.Visible;
-        AudioStatusText.Text = $"{clip.Width}×{clip.Height} · {clip.FrameCount:N0} frames";
-        UpdateTransport();
     }
 
     /// <summary>
-    ///     Prepares and presents an admitted FLC/CEL natively, or hands a strict decline's detached
-    ///     frames to the legacy preview without reading the source again.
+    ///     Prepares and presents a movie natively, or states the strict decoder's reason for declining
+    ///     it; no other decoder plays a declined movie.
     ///     <para>
     ///         Shared re-wraps the same decoded session at another whole scale after a resize or the
     ///         Filtering toggle; the status shows the stored geometry, which that never changes.
@@ -334,24 +270,13 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 return;
             }
 
-            if (prepared.LegacyClip is { } clip)
-            {
-                // Strict decline: these frames were decoded from the bytes preparation already read.
-                _nativeVideoShown = false;
-                NativeVideoPreview.Visibility = Visibility.Collapsed;
-                SetPreviewStatus(string.Empty);
-                AudioTransportPanel.Visibility = Visibility.Visible;
-                ShowLegacyClip(node, clip);
-                return;
-            }
-
             if (_flic.CurrentVideoFormat is { } format)
             {
                 SetPreviewStatus($"{format.StoredWidth}×{format.StoredHeight} · {DescribeDuration(_flic.CurrentDuration)}");
                 return;
             }
 
-            // Neither decoder accepted the bytes: nothing is presented, so only the status remains.
+            // The strict decoder declined the bytes: nothing is presented, so only its reason remains.
             AbandonNativeVideo();
             SetPreviewStatus($"{node.Name} - {prepared.StrictDeclineReason ?? "could not be read as a movie"}");
         }
@@ -421,13 +346,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         }
     }
 
-    private void DisposeVideo()
-    {
-        _video?.Dispose();
-        _video = null;
-        VideoPreviewImage.Source = null;
-    }
-
     /// <summary>
     ///     Prepares the selected single-sound asset for native playback without starting it.
     ///     Each selection retires the previous prepared input, including unsupported or failed selections.
@@ -435,7 +353,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private void ShowAudio(AssetNode node)
     {
         var version = ++_audioSelectionVersion;
-        AudioTransportPanel.Visibility = Visibility.Collapsed;
         if (_sourceSnapshot is not { } snapshot || !AssetAudioSource.CanPlay(node))
         {
             NativeAudioPanel.Visibility = Visibility.Collapsed;
@@ -531,60 +448,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             _audioFailureVersion = _audioSelectionVersion;
             RuntimeLocalization.SetRaw(NativeAudioStatus, TextBlock.TextProperty, message);
         }
-    }
-
-    /// <summary>Toggles the retained frame-based video preview while its pane is active.</summary>
-    private void AudioPlayPause_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_mediaActivity.IsActive)
-        {
-            return;
-        }
-        _video?.TogglePause();
-    }
-
-    /// <summary>Stops the existing video preview and resets its first frame.</summary>
-    private void AudioStop_Click(object sender, RoutedEventArgs e)
-    {
-        _video?.Stop();
-    }
-
-    /// <summary>Seeks the frame-based video only for an actual transport value change.</summary>
-    private void AudioPosition_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
-    {
-        // The timer writes this slider as playback advances; only a real user drag should seek.
-        if (_suppressSeek)
-        {
-            return;
-        }
-
-        if (_video is not null)
-        {
-            _video.Seek(e.NewValue / 1000.0);
-        }
-    }
-
-    /// <summary>Reflects the frame-based video preview in its existing transport.</summary>
-    private void UpdateTransport()
-    {
-        double fraction;
-        bool playing;
-
-        if (_video is { } video)
-        {
-            playing = video.IsPlaying;
-            fraction = video.FrameCount > 1 ? (double)video.FrameIndex / (video.FrameCount - 1) : 0;
-        }
-        else
-        {
-            return;
-        }
-
-        AudioPlayPauseIcon.Glyph = playing ? "\uE769" : "\uE768";
-
-        _suppressSeek = true;
-        AudioPositionSlider.Value = Math.Clamp(fraction * 1000.0, 0, 1000);
-        _suppressSeek = false;
     }
 
     /// <summary>
@@ -736,7 +599,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         _sourceSnapshot = null;
         _selection = null;
         _session = null;
-        _videoLoad.Cancel();
         _levelLoad.Cancel();
         _skyLoad.Cancel();
         SkyBackdropImage.Source = null;
@@ -749,12 +611,10 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         // source attaches; Maps falls back to the classic pane until one with a world adapter does.
         await _worldMaps.CloseSourceAsync();
         UpdateMapSurfaces();
-        DisposeVideo();
         NativeVideoPreview.Visibility = Visibility.Collapsed;
         _nativeVideoShown = false;
         NativeAudioPanel.Visibility = Visibility.Collapsed;
         RuntimeLocalization.SetRaw(NativeAudioStatus, TextBlock.TextProperty, string.Empty);
-        AudioTransportPanel.Visibility = Visibility.Collapsed;
         HideMesh();
         ClearPreview();
         ClearTypeFilterSource();
@@ -831,10 +691,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         try { _thumbnailCacheClearJob.Dispose(); }
         catch (Exception failure) { failures.Add(failure); }
         try { await _thumbnailCacheClearWork; }
-        catch (Exception failure) { failures.Add(failure); }
-        try { _mediaActivity.Dispose(); }
-        catch (Exception failure) { failures.Add(failure); }
-        try { _videoLoad.Dispose(); }
         catch (Exception failure) { failures.Add(failure); }
         try { _levelLoad.Dispose(); }
         catch (Exception failure) { failures.Add(failure); }

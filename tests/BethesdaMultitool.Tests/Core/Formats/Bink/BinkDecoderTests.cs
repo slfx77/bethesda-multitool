@@ -11,6 +11,8 @@
 
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Bink;
+using BethesdaMultitool.Core.Media.Video;
+using Slfx77.Multitool.Core.Media;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Bink;
@@ -29,6 +31,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Bink;
 /// </summary>
 public sealed class BinkDecoderTests
 {
+    /// <summary>The opaque gray a fill of luma 0x50 under neutral chroma 0x80 decodes to.</summary>
+    private static readonly byte[] Gray74 = [74, 74, 74, 255];
+
     [Fact]
     public void BitReaderReturnsBitsLeastSignificantFirst()
     {
@@ -341,29 +346,28 @@ public sealed class BinkDecoderTests
     }
 
     [Fact]
-    public void TheVideoFrameSourceSeamOpensABikAndHandsBackRgbaFrames()
+    public async Task TheNativeAdapterOpensABikAndHandsBackRgbaFrames()
     {
-        Assert.True(BinkVideoClip.CanOpen("movie.bik"));
-        Assert.True(BinkVideoClip.CanOpen("MOVIE.BIK"));
-        Assert.False(BinkVideoClip.CanOpen("movie.flc"));
+        var token = TestContext.Current.CancellationToken;
+        Assert.True(ClassicDecodedMediaDecoders.IsMovieName("movie.bik"));
+        Assert.True(ClassicDecodedMediaDecoders.IsMovieName("MOVIE.BIK"));
 
-        // Not a Bink file: the seam declines rather than throwing, so a mis-named asset is skipped.
-        Assert.Null(BinkVideoClip.TryOpen("not a movie at all"u8.ToArray(), "fake.bik"));
+        // Not a Bink file: the adapter declines as invalid data, so a mis-named asset states why it does not play.
+        Assert.Throws<InvalidDataException>(() => ClassicDecodedMediaDecoders.Open("not a movie at all"u8.ToArray(),
+            "fake.bik", "fake", null, token));
 
-        var clip = BinkVideoClip.TryOpen(BuildFillMovie(0x50, 0x80, 0x80), "fill.bik");
-        Assert.NotNull(clip);
-        Assert.Equal(8, clip.Width);
-        Assert.Equal(8, clip.Height);
-        Assert.Equal(1, clip.FrameCount);
-        Assert.Equal(1.0 / 30.0, clip.SecondsPerFrame, 9);
+        await using var decoder = ClassicDecodedMediaDecoders.Open(BuildFillMovie(0x50, 0x80, 0x80), "fill.bik", "fill",
+            null, token);
+        Assert.IsType<BinkDecodedMediaDecoder>(decoder);
+        var video = Assert.IsType<DecodedVideoFormat>(decoder.Description.Tracks[0].Video);
+        Assert.Equal((8, 8), (video.StoredWidth, video.StoredHeight));
+        Assert.Equal(1, decoder.FrameCount);
+        // One frame at 30 frames per second: floor(10^7 / 30) ticks.
+        Assert.Equal(TimeSpan.FromTicks(333_333), decoder.Description.Duration);
 
-        var texture = clip.GetFrame(0);
-        Assert.Equal(8, texture.Width);
-        Assert.Equal(8, texture.Height);
-        Assert.Equal(74, texture.Pixels[0]);
-        Assert.Equal(74, texture.Pixels[1]);
-        Assert.Equal(74, texture.Pixels[2]);
-        Assert.Equal(255, texture.Pixels[3]);
+        var frame = Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(token));
+        Assert.Equal((8, 8), (frame.Image.Width, frame.Image.Height));
+        Assert.Equal(Gray74, frame.Image.Pixels[..4].ToArray());
     }
 
     private static void AssertPlaneIsFlat(BinkPlane plane, byte expected)
@@ -439,107 +443,93 @@ public sealed class BinkDecoderTests
     }
 
     // ----------------------------------------------------------------------------------------
-    // The AssetBrowser seam. ClassicVideoClip.CanOpenAnyVideo / TryOpenAnyVideo exist ONLY so the
-    // GUI's video preview can play a .bik alongside the classic indexed formats, so they are tested
-    // here rather than left to the App project (which the net10.0 test TFM cannot reach at all).
-    // These run on a real AssetBrowseSession over a temp folder, not a stub, because the thing that
-    // could break is the routing through the session's file system.
+    // The AssetBrowser seam. The browser's player and the gallery's poster admit a movie by name
+    // (ClassicDecodedMediaDecoders.IsMovieName) and open it through the native adapter, so the
+    // seam is tested here rather than left to the App project (which the net10.0 test TFM cannot
+    // reach at all). These run on a real AssetBrowseSession over a temp folder, not a stub,
+    // because the thing that could break is the routing through the session's file system.
     // ----------------------------------------------------------------------------------------
 
     [Fact]
-    public void BinkRoutesThroughTheAnyVideoSeamThatTheClassicPredicateRejects()
+    public async Task BinkPlaysThroughTheNativeSeamOutOfARealSession()
     {
         using var scratch = new ScratchFolder();
         // Neutral chroma here: the YV12 plane order is discriminated by
         // AHandBuiltFillFrameDecodesToFlatPlanesInYvuOrder, and what THIS test is about is the
-        // routing, so it uses the one triple whose RGB is already pinned independently below by
-        // ColourConversionMatchesTheDllsLimitedRangeBt601Tables — Y 0x50 -> 74,74,74.
+        // routing, so it uses the one triple whose RGB is already pinned independently below by the
+        // limited-range BT.601 table test: Y 0x50 -> 74,74,74.
         scratch.Write("fill.bik", BuildFillMovie(0x50, 0x80, 0x80));
+        scratch.Write("notes.txt", "not a movie"u8.ToArray());
         using var session = AssetBrowseSession.OpenFolder(scratch.Path);
         var node = FindLeaf(session, "fill.bik");
 
-        // The DISCRIMINATING half: the old classic-only predicate must still say no, or the new
-        // method would be indistinguishable from it and this test would prove nothing.
-        Assert.False(ClassicVideoClip.CanOpen(node));
-        Assert.Null(ClassicVideoClip.TryOpen(session, node, TestContext.Current.CancellationToken));
+        // The discriminating half: a leaf of the same session that is no movie is not admitted.
+        Assert.False(ClassicDecodedMediaDecoders.IsMovieName(FindLeaf(session, "notes.txt").Name));
+        Assert.True(ClassicDecodedMediaDecoders.IsMovieName(node.Name));
+        Assert.True(AssetVideoPosterSource.CanRender(node));
 
-        Assert.True(ClassicVideoClip.CanOpenAnyVideo(node));
-        var clip = ClassicVideoClip.TryOpenAnyVideo(session, node, TestContext.Current.CancellationToken);
-
-        Assert.NotNull(clip);
-        Assert.IsType<BinkVideoClip>(clip);
-        Assert.Equal(8, clip.Width);
-        Assert.Equal(8, clip.Height);
-        Assert.Equal(1, clip.FrameCount);
-
-        var texture = clip.GetFrame(0);
-        Assert.Equal(8 * 8 * 4, texture.Pixels.Length);
+        await using var decoder = Open(session, node);
+        Assert.IsType<BinkDecodedMediaDecoder>(decoder);
+        Assert.Equal(1, decoder.FrameCount);
+        var frame = Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(TestContext.Current.CancellationToken));
+        var pixels = frame.Image.Pixels.ToArray();
+        Assert.Equal(8 * 8 * 4, pixels.Length);
         for (var pixel = 0; pixel < 64; pixel++)
         {
-            Assert.Equal(74, texture.Pixels[pixel * 4]);
-            Assert.Equal(74, texture.Pixels[pixel * 4 + 1]);
-            Assert.Equal(74, texture.Pixels[pixel * 4 + 2]);
-            Assert.Equal(255, texture.Pixels[pixel * 4 + 3]);
+            Assert.Equal(Gray74, pixels[(pixel * 4)..(pixel * 4 + 4)]);
         }
     }
 
     [Fact]
-    public void TheAnyVideoSeamStillOpensTheClassicFormatsAndRefusesNonVideo()
+    public void EveryMovieExtensionIsAMovieNameAndNothingElseIs()
     {
-        using var scratch = new ScratchFolder();
-        scratch.Write("notes.txt", "not a movie"u8.ToArray());
-        using var session = AssetBrowseSession.OpenFolder(scratch.Path);
-
-        var text = FindLeaf(session, "notes.txt");
-        Assert.False(ClassicVideoClip.CanOpenAnyVideo(text));
-        Assert.Null(ClassicVideoClip.TryOpenAnyVideo(session, text, TestContext.Current.CancellationToken));
-
-        // The classic extensions the seam must keep claiming — .flc, .cel and .vid all still route
-        // to the indexed path, so widening the predicate did not narrow it.
-        foreach (var name in new[] { "a.flc", "b.cel", "c.vid" })
+        foreach (var name in new[] { "a.flc", "b.cel", "c.vid", "d.bik", "e.mve", "f.smk" })
         {
-            var node = new AssetNode(name, name, AssetNodeKind.Video, 0);
-            Assert.True(ClassicVideoClip.CanOpen(node), name);
-            Assert.True(ClassicVideoClip.CanOpenAnyVideo(node), name);
+            Assert.True(ClassicDecodedMediaDecoders.IsMovieName(name), name);
+            Assert.True(AssetVideoPosterSource.CanRender(new AssetNode(name, name, AssetNodeKind.Video, 0)), name);
         }
 
-        // ...and .bik is claimed by the wide predicate only — as is .mve, because Van Buren's two
-        // movies are BIKi under that extension (the content probe then sorts a real Interplay MVE
-        // out at open time).
-        foreach (var name in new[] { "d.bik", "e.mve" })
+        foreach (var name in new[] { "notes.txt", "intro.bk2", "a.flc.bak" })
         {
-            var node = new AssetNode(name, name, AssetNodeKind.Video, 0);
-            Assert.False(ClassicVideoClip.CanOpen(node), name);
-            Assert.True(ClassicVideoClip.CanOpenAnyVideo(node), name);
+            Assert.False(ClassicDecodedMediaDecoders.IsMovieName(name), name);
         }
     }
 
     [Fact]
-    public void TheAnyVideoSeamReturnsNullForAnMveThatIsNotBink()
+    public void AnMveThatIsNotBinkOpensTheInterplayAdapterAndDeclinesItsContainer()
     {
         using var scratch = new ScratchFolder();
-        // An Interplay MVE's own signature, which is what Fallout's movies carry under .mve.
-        scratch.Write("real.mve", "Interplay MVE File\0"u8.ToArray().Concat(new byte[64]).ToArray());
+        // The Interplay MVE signature Fallout's movies carry under .mve, then zeros: a container that does not walk.
+        scratch.Write("real.mve", "Interplay MVE File\0"u8.ToArray().Concat(new byte[64]).ToArray());
         using var session = AssetBrowseSession.OpenFolder(scratch.Path);
         var node = FindLeaf(session, "real.mve");
 
-        Assert.True(ClassicVideoClip.CanOpenAnyVideo(node));
-        Assert.Null(ClassicVideoClip.TryOpenAnyVideo(session, node, TestContext.Current.CancellationToken));
+        Assert.True(ClassicDecodedMediaDecoders.IsMovieName(node.Name));
+        // The Interplay container walk, not the Bink probe, declines it: the bytes went to the MVE adapter.
+        var decline = Assert.Throws<InvalidDataException>(() => Open(session, node));
+        Assert.Contains("chunks end at", decline.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Bink", decline.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void TheAnyVideoSeamReturnsNullForAFileThatOnlyLooksLikeBink()
+    public void AFileThatOnlyLooksLikeBinkIsDeclinedAsInvalidData()
     {
         using var scratch = new ScratchFolder();
         scratch.Write("broken.bik", new byte[] { 0x42, 0x49, 0x4B, 0x69, 1, 2, 3, 4 });
         using var session = AssetBrowseSession.OpenFolder(scratch.Path);
         var node = FindLeaf(session, "broken.bik");
 
-        // The extension predicate still claims it; opening it must fail softly rather than throw,
-        // because the GUI calls this on whatever the user clicked.
-        Assert.True(ClassicVideoClip.CanOpenAnyVideo(node));
-        Assert.Null(ClassicVideoClip.TryOpenAnyVideo(session, node, TestContext.Current.CancellationToken));
+        // The name admits it; opening it must decline with a reason rather than fail mid-play,
+        // because the GUI opens whatever the user clicked.
+        Assert.True(ClassicDecodedMediaDecoders.IsMovieName(node.Name));
+        var decline = Assert.Throws<InvalidDataException>(() => Open(session, node));
+        Assert.Contains("not a Bink movie", decline.Message, StringComparison.Ordinal);
     }
+
+    /// <summary>Reads a leaf through the session's file system and opens the adapter the browser would.</summary>
+    private static IClassicMovieDecoder Open(AssetBrowseSession session, AssetNode node) =>
+        ClassicDecodedMediaDecoders.Open(Assert.IsType<byte[]>(session.FileSystem.TryReadAllBytes(node.VirtualPath)),
+            node.Name, "session:" + node.Name, null, TestContext.Current.CancellationToken);
 
     private static AssetNode FindLeaf(AssetBrowseSession session, string name)
     {

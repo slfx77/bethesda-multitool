@@ -4,6 +4,7 @@
 
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.Smacker;
+using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Media;
 using Xunit;
@@ -11,11 +12,13 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Smacker;
 
 /// <summary>
-///     Opt-in (<c>RUN_BUCKET_B=1</c>) comparison of the native Smacker adapter with the legacy clip and the ffmpeg audio
-///     oracle on all 17 shipped movies (Redguard Disc 2's 11, Battlespire CD's 6; SmackerRetailCorpusTests' census).
+///     Opt-in (<c>RUN_BUCKET_B=1</c>) comparison of the native Smacker adapter with the clean-room decoder it adapts and
+///     the ffmpeg audio oracle on all 17 shipped movies (Redguard Disc 2's 11, Battlespire CD's 6;
+///     SmackerRetailCorpusTests' census).
 /// </summary>
 /// <remarks>
-///     Video: the legacy clip's frame count, frame time (within one tick) and pixels on the first frames, at the
+///     Video: the container's frame count and frame time (within one tick), and a separately driven
+///     <see cref="SmackerVideoDecoder" />'s pixels on the first frames through <see cref="Palette.FromRgb8" />, at the
 ///     doubled display height, and again after a backward seek. Audio: track 0 read whole through the adapter, chunk by
 ///     chunk, must reproduce ffmpeg's <c>pcm_u8</c> byte count and MD5 (the floats convert back to bytes exactly, since
 ///     each is (b - 128) / 128), and must end within one millisecond of the last frame, as measured on all 16 tracks.
@@ -27,28 +30,29 @@ public sealed class SmackerDecodedMediaDecoderRetailTests
     private const int ComparedFrames = 24;
     private const int ReadFrames = 65536;
 
-    /// <summary>Every movie's video matches its legacy clip, and its audio ends with its last frame.</summary>
+    /// <summary>Every movie's video matches the decoder it adapts, and its audio ends with its last frame.</summary>
     /// <param name="fileName">The movie's file name.</param>
     [Theory]
     [MemberData(nameof(SmackerRetailCorpusTests.AllMovies), MemberType = typeof(SmackerRetailCorpusTests))]
-    public async Task VideoMatchesTheLegacyClip(string fileName)
+    public async Task VideoMatchesItsDecoder(string fileName)
     {
         var token = TestContext.Current.CancellationToken;
         var bytes = await File.ReadAllBytesAsync(Resolve(fileName), token);
-        var clip = SmackerVideoClip.TryOpen(bytes, fileName);
-        Assert.NotNull(clip);
+        var file = SmackerFile.Parse(bytes, fileName);
+        var reference = new SmackerVideoDecoder(file);
         await using var decoder = new SmackerDecodedMediaDecoder(bytes, fileName, "retail:" + fileName,
             cancellationToken: token);
 
         var description = decoder.Description;
         var video = Assert.IsType<DecodedVideoFormat>(description.Tracks[0].Video);
-        Assert.Equal((clip.Width, clip.Height), (video.StoredWidth, video.StoredHeight));
-        Assert.Equal(clip.File.AudioTracks.Count(track => track.IsPresent) + 1, description.Tracks.Count);
-        var rate = clip.File.FrameRateField;
+        Assert.Equal((file.Width, file.DisplayHeight), (video.StoredWidth, video.StoredHeight));
+        Assert.Equal(file.AudioTracks.Count(track => track.IsPresent) + 1, description.Tracks.Count);
+        Assert.Equal(file.FrameCount, decoder.FrameCount);
+        var rate = file.FrameRateField;
         var frameTicks = rate < 0 ? -100L * rate : TimeSpan.TicksPerMillisecond * rate;
-        var videoEnd = clip.FrameCount * frameTicks;
-        var legacyEnd = clip.FrameCount * clip.SecondsPerFrame * TimeSpan.TicksPerSecond;
-        Assert.InRange((double)videoEnd, legacyEnd - 1, legacyEnd + 1);
+        var videoEnd = file.FrameCount * frameTicks;
+        var floatEnd = file.FrameCount * file.SecondsPerFrame * TimeSpan.TicksPerSecond;
+        Assert.InRange((double)videoEnd, floatEnd - 1, floatEnd + 1);
         var duration = Assert.NotNull(description.Duration);
         if (decoder.Selection.AudioTrackId is null)
         {
@@ -60,11 +64,14 @@ public sealed class SmackerDecodedMediaDecoderRetailTests
         }
 
         byte[]? first = null;
-        for (var frame = 0; frame < Math.Min(ComparedFrames, clip.FrameCount); frame++)
+        for (var frame = 0; frame < Math.Min(ComparedFrames, file.FrameCount); frame++)
         {
             var read = Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(token));
-            var expected = clip.GetFrame(frame).Pixels;
-            Assert.True(read.Image.Pixels.Span.SequenceEqual(expected), $"{fileName}: frame {frame} differs from the legacy clip.");
+            reference.DecodeFrame(frame);
+            var expected = new IndexedBitmap(file.Width, file.DisplayHeight,
+                    SmackerDecodedMediaDecoder.ExpandRows(reference.GetFrameIndices(), file.Width, file.Height, file.DisplayHeight))
+                .ToDecodedTexture(Palette.FromRgb8(reference.PaletteRgb)).Pixels;
+            Assert.True(read.Image.Pixels.Span.SequenceEqual(expected), $"{fileName}: frame {frame} differs from the decoder.");
             Assert.Equal(frame * frameTicks, read.Timestamp.Ticks);
             first ??= expected;
         }

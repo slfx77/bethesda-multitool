@@ -257,39 +257,6 @@ internal sealed class DaggerfallVidFile
     }
 
     /// <summary>
-    ///     Decodes frame <paramref name="index" /> through the same block walk as
-    ///     <see cref="EnumerateFrames" />: frames 0 to <paramref name="index" /> are painted onto one canvas
-    ///     and no block after that frame is read. This is the bounded decode a poster frame needs. It
-    ///     equals <c>EnumerateFrames().ElementAt(index)</c> bit for bit without a snapshot of every earlier
-    ///     frame, and an incremental frame has no other way to exist than this replay from the start.
-    /// </summary>
-    /// <param name="index">A frame in <c>[0, FrameCount)</c>.</param>
-    /// <returns>The canvas after that frame, with the palette in force when it was drawn.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The index is negative or not below <see cref="FrameCount" />.</exception>
-    public DaggerfallVidFrame DecodeFrame(int index)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(index);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, FrameCount);
-
-        var canvas = new byte[Width * Height];
-        foreach (var frame in Paint(canvas))
-        {
-            if (frame.Index == index)
-            {
-                // The walk is abandoned here, so nothing paints this canvas again and it needs no copy.
-                return new DaggerfallVidFrame(
-                    frame.Index,
-                    frame.Type,
-                    frame.Delay,
-                    new IndexedBitmap(Width, Height, canvas),
-                    frame.Palette);
-            }
-        }
-
-        throw new InvalidDataException($"{Name}: the block stream ended before frame {index}.");
-    }
-
-    /// <summary>
     ///     Walks the block stream painting <paramref name="canvas" />, and yields once per video frame,
     ///     after that frame is painted, with the palette in force for it. A later palette block applies
     ///     to the frames after it. Stopping the enumeration stops the walk.

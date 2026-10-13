@@ -318,13 +318,6 @@ internal sealed class InterplayMveDecoder
         }
     }
 
-    /// <summary>Decodes frame <paramref name="index" /> (seeking as needed) and returns it as RGBA.</summary>
-    public byte[] DecodeFrameRgba(int index)
-    {
-        SeekToFrame(index);
-        return CurrentFrameRgba();
-    }
-
     /// <summary>The current frame through the current palette, promoted from 6-bit VGA.</summary>
     public byte[] CurrentFrameRgba()
     {

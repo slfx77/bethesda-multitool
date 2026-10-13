@@ -374,19 +374,9 @@
                     x:Load="False"
                     Grid.Row="0" />
 
-                  <!--  Video surface. No GPU device of its own: frames are decoded here and written into
-                        one WriteableBitmap, so this is just an Image.  -->
-                  <Image
-                    x:Name="VideoPreviewImage"
-                    Grid.Row="0"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    Stretch="Uniform"
-                    Visibility="Collapsed" />
-
-                  <!--  Native video surface. An admitted Arena FLC/CEL plays through Shared's decoded
-                        bridge and the stock transport. Stretch-aligned so its ActualWidth/Height are the
-                        pane; Shared sizes the pixel-perfect presenter box inside it.  -->
+                  <!--  Native video surface. Every movie (FLC/CEL, VID, Smacker, Bink, Interplay MVE) plays
+                        through Shared's decoded bridge and the stock transport. Stretch-aligned so its
+                        ActualWidth/Height are the pane; Shared sizes the pixel-perfect presenter box inside it.  -->
                   <playback:NativeMediaPreview
                     x:Name="NativeVideoPreview"
                     Grid.Row="0"
@@ -405,54 +395,6 @@
                                AutomationProperties.AutomationId="Assets.Audio.Status"
                                Style="{StaticResource TabSubtitleStyle}" />
                   </StackPanel>
-
-                  <!--  The existing frame-based video preview retains its own transport.  -->
-                  <Grid
-                    x:Name="AudioTransportPanel"
-                    Grid.Row="1"
-                    Margin="0,8,0,0"
-                    Visibility="Collapsed">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="Auto" />
-                      <ColumnDefinition Width="Auto" />
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <Button
-                      x:Name="AudioPlayPauseButton"
-                      Grid.Column="0"
-                      AutomationProperties.Name="Play or pause the selected movie"
-                      ToolTipService.ToolTip="Play / pause"
-                      Click="AudioPlayPause_Click">
-                      <FontIcon x:Name="AudioPlayPauseIcon" Glyph="&#xE768;" FontSize="14" />
-                    </Button>
-                    <Button
-                      x:Name="AudioStopButton"
-                      Grid.Column="1"
-                      Margin="4,0,0,0"
-                      AutomationProperties.Name="Stop playback"
-                      ToolTipService.ToolTip="Stop"
-                      Click="AudioStop_Click">
-                      <FontIcon Glyph="&#xE71A;" FontSize="14" />
-                    </Button>
-                    <Slider
-                      x:Name="AudioPositionSlider"
-                      Grid.Column="2"
-                      Margin="8,0,8,0"
-                      VerticalAlignment="Center"
-                      AutomationProperties.Name="Playback position"
-                      Maximum="1000"
-                      Minimum="0"
-                      StepFrequency="1"
-                      ValueChanged="AudioPosition_ValueChanged" />
-                    <TextBlock
-                      x:Name="AudioStatusText"
-                      Grid.Column="3"
-                      VerticalAlignment="Center"
-                      Style="{StaticResource TabSubtitleStyle}"
-                      Text="" />
-                  </Grid>
 
                   <!--  Frame selector for multi-frame pictures (six-direction FRM, TEXTURE sets). The toggle lays
                         every frame out at once in equal cells (SpriteSheetLayout) and flows again with the pane.  -->

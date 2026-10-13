@@ -3,13 +3,13 @@ using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Interplay;
 using BethesdaMultitool.Core.Formats.Smacker;
 using BethesdaMultitool.Core.Formats.Xngine.Flic;
-using Slfx77.Multitool.Core.Media;
+using BethesdaMultitool.Core.Media.Video;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>
-///     Chooses the strict decoded-media adapter for a movie's bytes, making the same content decision the legacy clips
-///     make, so the native route and its legacy fallback always agree on what the file is.
+///     Chooses the strict decoded-media adapter for a movie's bytes: the one decoder the browser's player and the
+///     gallery's poster use for every classic movie format.
 /// </summary>
 /// <remarks>
 ///     <list type="bullet">
@@ -21,11 +21,26 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///             else Interplay MVE.
 ///         </item>
 ///     </list>
-///     A strict decline is an <see cref="InvalidDataException" /> or <see cref="NotSupportedException" />; the caller
-///     plays the same bytes through the legacy clip. Cancellation is never a decline.
+///     A strict decline is an <see cref="InvalidDataException" /> (the bytes are not the format) or a
+///     <see cref="NotSupportedException" /> (the movie is outside the adapter's strict profile), and its message is the
+///     reason the caller states. There is no second decoder to fall back to: the frame-timer clips that once played a
+///     declined movie were retired because no retail movie needs them. Every retail movie these adapters decline, the
+///     clips refused too: 2 of 81 distinct FLC/CEL files and none of 133 distinct Bink movies (measured 2026-10-12), and
+///     none of the 17 Smacker, 17 VID and 27 Interplay MVE movies (measured 2026-10-11). Cancellation is never a decline.
 /// </remarks>
 internal static class ClassicDecodedMediaDecoders
 {
+    /// <summary>True for a name whose extension one of these adapters claims, compared without case.</summary>
+    /// <param name="name">A leaf name; only its extension is read.</param>
+    /// <returns>True for <c>.flc</c>, <c>.cel</c>, <c>.vid</c>, <c>.smk</c>, <c>.bik</c> and <c>.mve</c>.</returns>
+    internal static bool IsMovieName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var extension = Path.GetExtension(name);
+        return Is(extension, ".flc") || Is(extension, ".cel") || Is(extension, ".vid") || Is(extension, ".smk") ||
+               Is(extension, ".bik") || Is(extension, ".mve");
+    }
+
     /// <summary>Opens the strict adapter for a movie, transferring the retained input only on success.</summary>
     /// <param name="encoded">The movie's whole file, read once by the caller.</param>
     /// <param name="name">The leaf name, whose extension selects the candidate formats.</param>
@@ -35,7 +50,7 @@ internal static class ClassicDecodedMediaDecoders
     /// <returns>The adapter, aligned at its origin with nothing consumed.</returns>
     /// <exception cref="InvalidDataException">The bytes are not the format the name and content select.</exception>
     /// <exception cref="NotSupportedException">The movie is outside the adapter's strict profile or not a movie name.</exception>
-    internal static IDecodedMediaDecoder Open(byte[] encoded, string name, string occurrenceId,
+    internal static IClassicMovieDecoder Open(byte[] encoded, string name, string occurrenceId,
         IAsyncDisposable? retainedInput, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(encoded);

@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Media.Video;
 using Slfx77.Multitool.Core.Media;
 
 namespace BethesdaMultitool.Core.Formats.Xngine.Flic;
@@ -6,8 +7,8 @@ namespace BethesdaMultitool.Core.Formats.Xngine.Flic;
 /// <remarks>Indexed frames are materialized within explicit limits, so seeking is indexed after preparation.
 /// Construction owns the retained input only on success; a failed constructor leaves it with the caller.
 /// Shared's session serializes calls, while this adapter also drains synchronous conversions before retirement.
-/// Existing classic preview dispatch and timers do not use this adapter yet.</remarks>
-internal sealed class FlicDecodedMediaDecoder : IDecodedMediaDecoder
+/// The browser's player and the gallery's poster both decode FLC and CEL through this adapter alone.</remarks>
+internal sealed class FlicDecodedMediaDecoder : IClassicMovieDecoder
 {
     private readonly Lock _gate = new();
     private readonly long _frameTicks;
@@ -52,6 +53,9 @@ internal sealed class FlicDecodedMediaDecoder : IDecodedMediaDecoder
     public DecodedMediaDescription Description { get; }
     /// <inheritdoc />
     public DecodedMediaTrackSelection Selection { get; }
+    /// <inheritdoc />
+    /// <remarks>The display frames, the loop-back block excluded; fixed at construction.</remarks>
+    public int FrameCount => _frameCount;
 
     /// <summary>Supplies the exact fixed rate when its reduced ratio fits the optional native metadata.</summary>
     /// <param name="milliseconds">The positive stored delay already validated by the bounded parser.</param>

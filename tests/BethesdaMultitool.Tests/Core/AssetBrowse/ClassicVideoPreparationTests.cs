@@ -1,6 +1,4 @@
 using BethesdaMultitool.Core.AssetBrowse;
-using BethesdaMultitool.Core.Formats.Bink;
-using BethesdaMultitool.Core.Formats.Smacker;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Tests.Core.Formats.Bink;
@@ -15,8 +13,8 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 
 /// <summary>
 ///     Exercises the browser's one movie preparation with the formats that gained native adapters: VID, Smacker, Bink
-///     and Interplay MVE take the retained decoded session with their audio, a strict decline hands the bytes already
-///     read to the legacy clip, and nothing is read twice.
+///     and Interplay MVE take the retained decoded session with their audio, a strict decline is stated with the
+///     adapter's own reason and no second decoder, and nothing is read twice.
 /// </summary>
 public sealed class ClassicVideoPreparationTests
 {
@@ -45,7 +43,6 @@ public sealed class ClassicVideoPreparationTests
         await using var prepared = await FlicPreviewPreparation.OpenAsync(mounted.Snapshot, mounted.Node,
             TestContext.Current.CancellationToken);
 
-        Assert.Null(prepared.LegacyClip);
         Assert.Null(prepared.StrictDeclineReason);
         var session = Assert.IsAssignableFrom<IDecodedMediaSession>(prepared.DecodedSession);
         Assert.Equal(codec, session.Description.Tracks[0].Codec);
@@ -67,28 +64,40 @@ public sealed class ClassicVideoPreparationTests
         Assert.Equal(1, filesystem.ReadCount);
     }
 
-    /// <summary>An SMK4 movie, which the strict profile declines, plays its already-read bytes through the legacy clip.</summary>
+    /// <summary>
+    ///     An SMK4 movie, which the strict profile declines, is a stated decline: the adapter's reason, no session, one
+    ///     read, and the source lease released as preparation drains. The SMK2 control, the same frames under the admitted
+    ///     revision, prepares a session from the same path, so the revision alone decides.
+    /// </summary>
     [Fact]
-    public async Task StrictDeclineHandsTheReadBytesToTheLegacyClip()
+    public async Task StrictDeclineIsStatedWithItsReasonAndReleasesTheSource()
     {
         SmackerFixtureFrame[] frames = [new(Orange, null), new(null, null)];
         var bytes = SmackerMediaFixture.Create(frames, 0, magic: "SMK4");
         var filesystem = new MovieFileSystem("Disc 2\\scene.smk", bytes);
-        await using var mounted = await MountAsync(filesystem, BethesdaGame.Redguard);
+        await using (var mounted = await MountAsync(filesystem, BethesdaGame.Redguard))
+        {
+            await using var prepared = await FlicPreviewPreparation.OpenAsync(mounted.Snapshot, mounted.Node,
+                TestContext.Current.CancellationToken);
 
-        await using var prepared = await FlicPreviewPreparation.OpenAsync(mounted.Snapshot, mounted.Node,
+            Assert.Null(prepared.DecodedSession);
+            Assert.Contains("SMK4", prepared.StrictDeclineReason, StringComparison.Ordinal);
+            Assert.Equal(1, filesystem.ReadCount);
+            await mounted.Browser.DisposeAsync();
+            Assert.Equal(1, filesystem.DisposalCount);
+        }
+
+        var admitted = new MovieFileSystem("Disc 2\\scene.smk", SmackerMediaFixture.Create(frames, 0));
+        await using var control = await MountAsync(admitted, BethesdaGame.Redguard);
+        await using var played = await FlicPreviewPreparation.OpenAsync(control.Snapshot, control.Node,
             TestContext.Current.CancellationToken);
-
-        Assert.Null(prepared.DecodedSession);
-        Assert.Contains("SMK4", prepared.StrictDeclineReason, StringComparison.Ordinal);
-        var clip = Assert.IsType<SmackerVideoClip>(prepared.LegacyClip);
-        Assert.Equal(2, clip.FrameCount);
-        Assert.Equal(1, filesystem.ReadCount);
+        Assert.Null(played.StrictDeclineReason);
+        Assert.IsAssignableFrom<IDecodedMediaSession>(played.DecodedSession);
     }
 
-    /// <summary>A Bink coding the decoder does not implement declines, and the legacy clip refuses it too, so nothing plays.</summary>
+    /// <summary>A Bink coding the decoder does not implement declines with its reason, and nothing plays.</summary>
     [Fact]
-    public async Task DeclineThatTheLegacyClipAlsoRefusesLeavesOnlyTheReason()
+    public async Task UndecodableBinkCodingLeavesOnlyTheReason()
     {
         var bytes = BinkMediaFixture.Create(Lumas, magic: "BIKf");
         var filesystem = new MovieFileSystem("movie\\old.bik", bytes);
@@ -98,9 +107,7 @@ public sealed class ClassicVideoPreparationTests
             TestContext.Current.CancellationToken);
 
         Assert.Null(prepared.DecodedSession);
-        Assert.Null(prepared.LegacyClip);
         Assert.Contains("BIKf", prepared.StrictDeclineReason, StringComparison.Ordinal);
-        Assert.Null(BinkVideoClip.TryOpen(bytes, "old.bik"));
         Assert.Equal(1, filesystem.ReadCount);
     }
 

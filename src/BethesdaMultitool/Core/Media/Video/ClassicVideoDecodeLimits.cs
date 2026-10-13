@@ -21,7 +21,7 @@ internal sealed record ClassicVideoDecodeLimits
     /// <summary>Maximum display frames (or Interplay display ticks) one movie may present.</summary>
     internal int MaximumFrames { get; init; } = 1 << 20;
 
-    /// <summary>Maximum indexed-frame bytes an adapter materializes (Daggerfall VID keeps every frame, as its legacy clip does).</summary>
+    /// <summary>Maximum indexed-frame bytes an adapter materializes (Daggerfall VID keeps every frame it paints).</summary>
     internal long MaximumMaterializedFrameBytes { get; init; } = 256L * 1024 * 1024;
 
     /// <summary>Maximum encoded PCM bytes one audio track may materialize or index; an over-limit track is described as unsupported.</summary>

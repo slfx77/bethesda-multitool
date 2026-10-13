@@ -37,15 +37,9 @@ internal static class AssetPreviewRouting
             return AssetPreviewSurface.ShadowkeyPack;
         }
 
-        var video = ClassicVideoRouting.Select(snapshot, node);
-        if (video == ClassicVideoRoute.Native)
+        if (ClassicVideoRouting.Select(snapshot, node) == ClassicVideoRoute.Native)
         {
             return AssetPreviewSurface.NativeVideo;
-        }
-
-        if (video == ClassicVideoRoute.Legacy)
-        {
-            return AssetPreviewSurface.LegacyVideo;
         }
 
         if (AssetAudioSource.CanPlay(node))

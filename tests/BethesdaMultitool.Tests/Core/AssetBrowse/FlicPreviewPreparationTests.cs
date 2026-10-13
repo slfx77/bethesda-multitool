@@ -42,7 +42,6 @@ public sealed class FlicPreviewPreparationTests
         Assert.Equal(1, upper.ReadCount);
         Assert.Equal(1, lower.ReadCount);
         Assert.Equal(int.MaxValue, lower.LastMaximumBytes);
-        Assert.Null(prepared.LegacyClip);
         Assert.Null(prepared.StrictDeclineReason);
         var session = Assert.IsAssignableFrom<IDecodedMediaSession>(prepared.DecodedSession);
         using var identity = JsonDocument.Parse(Assert.Single(session.Description.Tracks).Id);
@@ -60,25 +59,24 @@ public sealed class FlicPreviewPreparationTests
         Assert.Equal(FirstPixels, sample.Image.Pixels.ToArray());
     }
 
-    /// <summary>Strict rejection uses the exact already-read bytes for detached legacy fallback.</summary>
+    /// <summary>
+    ///     A strict rejection is stated with the adapter's own reason: no session, no second decoder, the already-read
+    ///     layer's identity, one read, and the source lease released as soon as preparation drains.
+    /// </summary>
     [Fact]
-    public async Task StrictDeclineKeepsSameLayerLegacyFramesWithoutSecondRead()
+    public async Task StrictDeclineStatesItsReasonWithoutASecondRead()
     {
         var bytes = FlicMediaFixture.Create(partialPalette: true);
         var filesystem = new MemoryFileSystem(bytes, "actual-layer");
         await using var mounted = await MountAsync(filesystem);
         await using var prepared = await OpenAsync(mounted);
         Assert.Null(prepared.DecodedSession);
-        Assert.False(string.IsNullOrWhiteSpace(prepared.StrictDeclineReason));
-        var clip = Assert.IsType<ClassicVideoClip>(prepared.LegacyClip);
-        Assert.Equal(4, clip.FrameCount);
-        Assert.Equal(FirstPixels, clip.GetFrame(0).Pixels);
+        Assert.Contains("whole-palette", prepared.StrictDeclineReason, StringComparison.Ordinal);
         Assert.Equal(Hash(bytes), prepared.EncodedSha256, ignoreCase: true);
         Assert.Equal("actual-layer", prepared.Provenance.Source);
         Assert.Equal(1, filesystem.ReadCount);
         await mounted.Browser.DisposeAsync();
         Assert.Equal(1, filesystem.DisposalCount);
-        Assert.Equal(LastPixels, clip.GetFrame(3).Pixels);
     }
 
     /// <summary>A same-path node from another opening cannot borrow the current source's authority, whatever the game.</summary>
@@ -127,7 +125,7 @@ public sealed class FlicPreviewPreparationTests
         Assert.Equal(0, filesystem.DisposalCount);
     }
 
-    /// <summary>Cancellation after the sole source read returns no decoded or fallback owner.</summary>
+    /// <summary>Cancellation after the sole source read returns no decoded owner and no decline.</summary>
     /// <param name="classified">Whether the source declares a non-Arena (Daggerfall) profile rather than none.</param>
     [Theory]
     [InlineData(false)]
@@ -293,33 +291,21 @@ public sealed class FlicPreviewPreparationTests
         Assert.Equal(1, filesystem.ReadCount);
     }
 
-    /// <summary>Both success routes detach their palettes and index buffers without mutating the borrowed payload.</summary>
-    /// <param name="legacy">Whether a supported legacy-only palette declaration forces the fallback route.</param>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task PreparedFramesAreIndependentOfOriginalByteArray(bool legacy)
+    /// <summary>The prepared session detaches its palettes and index buffers without mutating the borrowed payload.</summary>
+    [Fact]
+    public async Task PreparedFramesAreIndependentOfOriginalByteArray()
     {
-        var bytes = FlicMediaFixture.Create(partialPalette: legacy);
+        var bytes = FlicMediaFixture.Create();
         var original = (byte[])bytes.Clone();
         await using var mounted = await MountAsync(new MemoryFileSystem(bytes));
         await using var prepared = await OpenAsync(mounted);
         Assert.Equal(original, bytes);
         Array.Clear(bytes);
         Assert.Equal(Hash(original), prepared.EncodedSha256, ignoreCase: true);
-        if (legacy)
-        {
-            var clip = Assert.IsType<ClassicVideoClip>(prepared.LegacyClip);
-            Assert.Equal(FirstPixels, clip.GetFrame(0).Pixels);
-            Assert.Equal(LastPixels, clip.GetFrame(3).Pixels);
-        }
-        else
-        {
-            var session = Assert.IsAssignableFrom<IDecodedMediaSession>(prepared.DecodedSession);
-            await using var sample = Assert.IsType<DecodedVideoSample>(
-                await session.ReadVideoAsync(TestContext.Current.CancellationToken));
-            Assert.Equal(FirstPixels, sample.Image.Pixels.ToArray());
-        }
+        var session = Assert.IsAssignableFrom<IDecodedMediaSession>(prepared.DecodedSession);
+        await using var sample = Assert.IsType<DecodedVideoSample>(
+            await session.ReadVideoAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(FirstPixels, sample.Image.Pixels.ToArray());
     }
 
     /// <summary>Unrecognized sources and Arena profiles explicitly admit real CEL/FLC selections.</summary>
@@ -350,7 +336,6 @@ public sealed class FlicPreviewPreparationTests
         await using var mounted = await MountAsync(filesystem, GameProfiles.For(game));
         Assert.True(FlicPreviewPreparation.IsCandidate(mounted.Snapshot, mounted.Node));
         await using var prepared = await OpenAsync(mounted);
-        Assert.Null(prepared.LegacyClip);
         Assert.Null(prepared.StrictDeclineReason);
         Assert.Equal(Hash(bytes), prepared.EncodedSha256, ignoreCase: true);
         Assert.Equal("non-Arena-source", prepared.Provenance.Source);
@@ -385,33 +370,31 @@ public sealed class FlicPreviewPreparationTests
         Assert.Equal(1, filesystem.ReadCount);
     }
 
-    /// <summary>Removing the game gate cannot turn unsupported FLC semantics into native success or cause a second read.</summary>
-    /// <param name="decline">One strict-only refusal over otherwise supported bytes that the permissive parser still plays.</param>
+    /// <summary>
+    ///     Removing the game gate cannot turn unsupported FLC semantics into native success, a second decoder or a second
+    ///     read: each strict-only refusal is stated with the reason that names it.
+    /// </summary>
+    /// <param name="decline">One strict-only refusal over otherwise well-formed bytes.</param>
+    /// <param name="reason">Text the adapter's reason for that refusal contains.</param>
     [Theory]
-    [InlineData("partial-palette")]
-    [InlineData("unknown-chunk")]
-    [InlineData("zero-speed")]
-    public async Task NonArenaStrictDeclineRetainsExactFallbackWithoutSecondRead(string decline)
+    [InlineData("partial-palette", "whole-palette")]
+    [InlineData("unknown-chunk", "unsupported FLC picture chunk 99")]
+    [InlineData("zero-speed", "no positive FLC millisecond delay")]
+    public async Task NonArenaStrictDeclineIsStatedWithoutASecondRead(string decline, string reason)
     {
         var bytes = FlicMediaFixture.Create(partialPalette: decline == "partial-palette",
             extraChunk: decline == "unknown-chunk" ? (ushort)99 : (ushort)18,
             speed: decline == "zero-speed" ? 0u : 142u);
-        var filesystem = new MemoryFileSystem(bytes, "fallback-source");
+        var filesystem = new MemoryFileSystem(bytes, "declined-source");
         await using var mounted = await MountAsync(filesystem, GameProfiles.For(BethesdaGame.Daggerfall));
         await using var prepared = await OpenAsync(mounted);
         Assert.Null(prepared.DecodedSession);
-        Assert.False(string.IsNullOrWhiteSpace(prepared.StrictDeclineReason));
+        Assert.Contains(reason, prepared.StrictDeclineReason, StringComparison.Ordinal);
         Assert.Equal(Hash(bytes), prepared.EncodedSha256, ignoreCase: true);
-        Assert.Equal("fallback-source", prepared.Provenance.Source);
-        var clip = Assert.IsType<ClassicVideoClip>(prepared.LegacyClip);
-        Assert.Equal(4, clip.FrameCount);
-        Assert.Equal(FirstPixels, clip.GetFrame(0).Pixels);
-        Assert.Equal(PalettePixels, clip.GetFrame(2).Pixels);
-        Assert.Equal(LastPixels, clip.GetFrame(3).Pixels);
+        Assert.Equal("declined-source", prepared.Provenance.Source);
         Assert.Equal(1, filesystem.ReadCount);
         await mounted.Browser.DisposeAsync();
         Assert.Equal(1, filesystem.DisposalCount);
-        Assert.Equal(LastPixels, clip.GetFrame(3).Pixels);
     }
 
     /// <summary>Uses the production asynchronous preparation entry point with the current test cancellation token.</summary>

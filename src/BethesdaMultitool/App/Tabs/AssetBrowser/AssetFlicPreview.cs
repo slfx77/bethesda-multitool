@@ -7,9 +7,9 @@ using Windows.Media.Playback;
 
 namespace BethesdaMultitool;
 
-/// <summary>Owns one retained native FLC preview without changing the browser's existing dispatch.</summary>
+/// <summary>Owns the browser's one retained native movie preview: FLC/CEL, Daggerfall VID, Smacker, Bink and Interplay MVE.</summary>
 /// <remarks>Use on the view dispatcher. Selection preparation, native retirement and the borrowed view have
-/// distinct lifetimes. The application policy loops finite FLC input; the native probe verifies that behavior.
+/// distinct lifetimes. The application policy loops finite movie input; the native probe verifies that behavior for FLC.
 /// Shared owns the transferred decoded session and re-wraps that same session in a new bridge and player whenever
 /// the view's whole-scale fit changes (a resize or the Filtering toggle), so <see cref="Player" /> must be re-read
 /// after <see cref="PlayerReplaced" />; the stored geometry published here does not change across that.</remarks>
@@ -61,11 +61,11 @@ internal sealed class AssetFlicPreview : IAsyncDisposable
     /// <summary>Raised on the owning dispatcher after every player adoption, including a re-presentation of the same session.</summary>
     internal event EventHandler? PlayerReplaced;
 
-    /// <summary>Replaces exact source selection, returning detached legacy metadata only when still current.</summary>
+    /// <summary>Replaces exact source selection, returning the prepared result (a decline carries its reason) only when still current.</summary>
     /// <param name="snapshot">Exact source opening retained through preparation and adopted decoded samples.</param>
     /// <param name="node">Builder-owned source leaf.</param>
     /// <param name="cancellationToken">The owning pane's selected-source lifetime.</param>
-    /// <returns>Current prepared metadata (possibly legacy), or null after replacement/cancellation.</returns>
+    /// <returns>Current prepared metadata (possibly a stated decline), or null after replacement/cancellation.</returns>
     internal Task<FlicPreviewPreparation?> ShowAsync(BrowserSnapshot snapshot, AssetNode node,
         CancellationToken cancellationToken = default)
     {
@@ -181,7 +181,7 @@ internal sealed class AssetFlicPreview : IAsyncDisposable
                 CurrentVideoFormat = format;
                 CurrentDuration = duration;
             }
-            await RetirePreparationAsync(prepared); // Transferred or legacy results contain no live prerequisites.
+            await RetirePreparationAsync(prepared); // Transferred or declined results contain no live prerequisites.
             completion.TrySetResult(prepared);
         }
         catch (Exception failure)
