@@ -29,6 +29,7 @@ public sealed class BosLevelSceneModelReaderTests
         BosLevelSceneNativeState.LevelKind, BosLevelSceneNativeState.WorldKind, BosLevelSceneNativeState.ElementsKind,
         BosLevelSceneNativeState.GeometryKind, BosLevelSceneNativeState.TexturesKind, BosLevelSceneNativeState.PassesKind,
         BosLevelSceneNativeState.AlphaKind, BosLevelSceneNativeState.AlphaElementsKind,
+        BosLevelSceneLightingNativeState.LightingKind, BosLevelSceneLightingNativeState.LightingElementsKind,
         BosLevelSceneNativeState.WaterKind, BosLevelSceneNativeState.PlacementsKind,
         BosLevelSceneObjectNativeState.ObjectsKind, BosLevelSceneObjectNativeState.DocumentsKind
     ];

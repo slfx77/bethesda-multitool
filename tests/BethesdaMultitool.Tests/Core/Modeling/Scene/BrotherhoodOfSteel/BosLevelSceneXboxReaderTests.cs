@@ -365,5 +365,10 @@ public sealed class BosLevelSceneXboxReaderTests
             return BosLevelSceneTextureCodec.Instance.EncodeIndexedPng(width, height, indices, paletteRgb,
                 transparency);
         }
+
+        public byte[] EncodeTruecolorPng(int width, int height, byte[] pixels, bool alpha)
+        {
+            return BosLevelSceneTextureCodec.Instance.EncodeTruecolorPng(width, height, pixels, alpha);
+        }
     }
 }

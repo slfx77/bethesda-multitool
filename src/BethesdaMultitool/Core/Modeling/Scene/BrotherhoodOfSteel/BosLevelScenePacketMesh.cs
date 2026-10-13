@@ -28,6 +28,13 @@ internal sealed class BosLevelScenePacketMesh
     /// </summary>
     public required SceneVertex[] Vertices { get; init; }
 
+    /// <summary>
+    ///     Per vertex, its pool ordinal: its pool vertex's index plus the pool vertices of the strips before it (PS2: the
+    ///     batches in order; Xbox: the record's vertex index), the index of its color in
+    ///     <see cref="BosLevelSceneElementLight.Colors" /> (slice S11).
+    /// </summary>
+    public int[] VertexSources { get; init; } = [];
+
     /// <summary>The triangle indices, three per kept triangle, oriented (<see cref="BosLevelSceneFormat.OrientationRuleId" />).</summary>
     public required int[] Indices { get; init; }
 

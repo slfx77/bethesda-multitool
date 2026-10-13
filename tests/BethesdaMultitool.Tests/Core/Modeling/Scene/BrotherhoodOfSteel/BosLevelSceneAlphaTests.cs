@@ -17,7 +17,10 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///     palette, the flag-0x10 element's environment primitive and its darkening primitive, the level's Af from its record
 ///     or its start-up script, the Xbox alpha read back, and the native rows and diagnostics that state them. Each expected
 ///     value is computed here from the GS arithmetic over the fixture's palette, never read back from the code under test,
-///     and each rule is checked against the rival reading it rules out.
+///     and each rule is checked against the rival reading it rules out. Since slice S11 every color is first modulated by the
+///     element's vertex color (min(255, (Ct x Cf) >> 7)): the fixture places no light, so Cf is min(255, B + A) on every
+///     vertex, B the record's (40, 40, 60) (DOCKS_3's start-up (90, 90, 130)) and A BosLevelFixture's +0xC0 pattern
+///     (0x80, 0x81, 0x82).
 /// </summary>
 public sealed class BosLevelSceneAlphaTests
 {
@@ -33,11 +36,21 @@ public sealed class BosLevelSceneAlphaTests
     /// <summary>The split flag-0x10 element's primitives, in order.</summary>
     private static readonly string[] SplitPrimitives = ["element:2", "element:2" + BosLevelSceneTextures.DarkeningSuffix];
 
+    /// <summary>The vertex color under the record: min(255, B + A) = (40 + 0x80, 40 + 0x81, 60 + 0x82).</summary>
+    private static readonly int[] RecordCf = [Math.Min(255, 40 + 0x80), Math.Min(255, 40 + 0x81), Math.Min(255, 60 + 0x82)];
+
+    /// <summary>The vertex color under DOCKS_3's start-up state: (90 + 0x80, 90 + 0x81, min(255, 130 + 0x82)).</summary>
+    private static readonly int[] DocksCf = [Math.Min(255, 90 + 0x80), Math.Min(255, 90 + 0x81), Math.Min(255, 130 + 0x82)];
+
+    /// <summary>The neutral vertex color 0x80: S10's lowering, before the vertex color.</summary>
+    private static readonly int[] Neutral = [0x80, 0x80, 0x80];
+
     /// <summary>
-    ///     ⚑ The plain element draws OPAQUE through a PNG whose PLTE is every logical entry darkened at Af 0x64: entry i holds
-    ///     stored entry s (bits 3 and 4 swapped), (s, 255 - s, s ^ 0x5A) at alpha min(s, 0x80), and each channel becomes
-    ///     c + floor(-c x ((At x 0x64) >> 7) / 128); no tRNS; the source and PNG declare Opaque.
-    ///     ⛔ Control: the stored colors, the PLTE before S10, differ from it on 254 entries.
+    ///     ⚑ The plain element draws OPAQUE through a PNG whose PLTE is every logical entry modulated by the vertex color and
+    ///     darkened at Af 0x64: entry i holds stored entry s (bits 3 and 4 swapped), (s, 255 - s, s ^ 0x5A) at alpha
+    ///     min(s, 0x80); each channel m = min(255, (c x Cf) >> 7) becomes m + floor(-m x ((At x 0x64) >> 7) / 128); no tRNS;
+    ///     the source and PNG declare Opaque; no light reaches the fixture, so every image is an indexed palette bake.
+    ///     ⛔ Control: S10's lowering without the vertex color (the neutral 0x80) is another palette.
     /// </summary>
     [Fact]
     public void Plain_DrawsOpaqueWithEveryPaletteEntryDarkened()
@@ -51,19 +64,18 @@ public sealed class BosLevelSceneAlphaTests
         Assert.Equal(SceneAlphaMeaning.Opaque, image.Descriptor.AlphaMeaning);
         Assert.Equal(SceneAlphaMeaning.Opaque, image.Derivation!.Descriptor!.AlphaMeaning);
         Assert.Equal(4, codec.Calls.Count);
+        Assert.Equal(0, codec.TruecolorCalls);
         var call = codec.Calls[PlainCall];
-        Assert.Equal(ExpectedDarkened(Alpha.RecordAlpha), call.Rgb);
+        Assert.Equal(ExpectedDarkened(Alpha.RecordAlpha, RecordCf), call.Rgb);
         Assert.Empty(call.Transparency);
 
-        // ⛔ Control: the stored colors.
-        var stored = ExpectedStored();
-        Assert.Equal(254, Enumerable.Range(0, 256).Count(i =>
-            call.Rgb[3 * i] != stored[3 * i] || call.Rgb[3 * i + 1] != stored[3 * i + 1] ||
-            call.Rgb[3 * i + 2] != stored[3 * i + 2]));
+        // ⛔ Control: S10's palette, before the vertex color.
+        Assert.NotEqual(ExpectedDarkened(Alpha.RecordAlpha, Neutral), call.Rgb);
     }
 
     /// <summary>
-    ///     ⚑ The cutout draws with a MASK material, cutoff 0.5, through a PNG whose PLTE is the stored colors and whose tRNS
+    ///     ⚑ The cutout draws with a MASK material, cutoff 0.5, through a PNG whose PLTE is the colors the vertex color
+    ///     modulated and whose tRNS
     ///     is 255 where (At x 0x64) >> 7 is below 0x2F and 0 elsewhere: entries of stored alpha 0..60 kept, 61 and above
     ///     holes; the source and PNG declare Coverage.
     ///     ⛔ Control: the rival GEQUAL reading keeps exactly the other entries; the raw alpha passed through would be 60 at
@@ -82,7 +94,7 @@ public sealed class BosLevelSceneAlphaTests
         Assert.Equal(SceneAlphaMeaning.Coverage, image.Descriptor.AlphaMeaning);
         Assert.Equal(SceneAlphaMeaning.Coverage, image.Derivation!.Descriptor!.AlphaMeaning);
         var call = codec.Calls[CutoutCall];
-        Assert.Equal(ExpectedStored(), call.Rgb);
+        Assert.Equal(ExpectedModulated(RecordCf), call.Rgb);
         var expected = ExpectedCoverage(Alpha.RecordAlpha);
         Assert.Equal(expected, call.Transparency);
         Assert.Equal(61, expected.Count(static value => value == 255));
@@ -98,8 +110,9 @@ public sealed class BosLevelSceneAlphaTests
     /// <summary>
     ///     ⚑ DOCKS_3's start script sets Af = 0x80 over its record's 0x64: the same texture under the long name DOCKS_3
     ///     discards the boundary entry (stored alpha 60, (60 x 0x80) >> 7 = 60) that the record's Af keeps ((60 x 0x64) >> 7
-    ///     = 46), keeps 47 entries instead of 61, and darkens the plain palette at 0x80. The alpha row names the source
-    ///     and the first-visit start-up state the script writes, (90, 90, 130, 0x80) (V-LIGHT's start state for DCKS_3).
+    ///     = 46), keeps 47 entries instead of 61, and darkens at 0x80 the plain palette its start-up color (90, 90, 130)
+    ///     modulates. The alpha row names the source and the first-visit start-up state the script writes, (90, 90, 130,
+    ///     0x80) (V-LIGHT's start state for DCKS_3).
     ///     ⛔ Control: the ordinary long name with the same record keeps the record's 0x64 and its start state is the record.
     /// </summary>
     [Fact]
@@ -111,7 +124,7 @@ public sealed class BosLevelSceneAlphaTests
         Assert.Equal(0, codec.Calls[CutoutCall].Transparency[60]);
         Assert.Equal(ExpectedCoverage(0x80), codec.Calls[CutoutCall].Transparency);
         Assert.Equal(47, codec.Calls[CutoutCall].Transparency.Count(static value => value == 255));
-        Assert.Equal(ExpectedDarkened(0x80), codec.Calls[PlainCall].Rgb);
+        Assert.Equal(ExpectedDarkened(0x80, DocksCf), codec.Calls[PlainCall].Rgb);
         var ambient = Row(document, BosLevelSceneNativeState.AlphaKind)["ambient"]!;
         Assert.Equal(0x80, ambient["alpha"]!.GetValue<int>());
         Assert.Equal("StartScript", ambient["source"]!.GetValue<string>());
@@ -137,7 +150,7 @@ public sealed class BosLevelSceneAlphaTests
 
     /// <summary>
     ///     ⚑ The flag-0x10 element draws as two primitives: <c>element:2</c>, the program-72 quad (two triangles, four
-    ///     vertices) on an OPAQUE material over the stored colors, no tRNS; and <c>element:2/darkened</c>, the program-70
+    ///     vertices) on an OPAQUE material over the modulated colors, no tRNS; and <c>element:2/darkened</c>, the program-70
     ///     triangle after the FLUSH (one triangle, three vertices) on a second OPAQUE material over a second image
     ///     (<c>.../darkened</c>) whose PLTE is the plain darkening. The parts hold the whole arrays' triangles and vertices.
     ///     ⛔ Control: with the second DIRECT writing ALPHA_1 = 9 instead of 2, the batch is not a darkening batch: one
@@ -160,9 +173,9 @@ public sealed class BosLevelSceneAlphaTests
             (environmentMaterial.AlphaMode, darkenedMaterial.AlphaMode));
         Assert.EndsWith(BosLevelSceneTextures.DarkeningSuffix,
             document.Images[darkenedMaterial.Texture!.Value.ImageIndex].Name, StringComparison.Ordinal);
-        Assert.Equal(ExpectedStored(), codec.Calls[EnvironmentCall].Rgb);
+        Assert.Equal(ExpectedModulated(RecordCf), codec.Calls[EnvironmentCall].Rgb);
         Assert.Empty(codec.Calls[EnvironmentCall].Transparency);
-        Assert.Equal(ExpectedDarkened(Alpha.RecordAlpha), codec.Calls[DarkenedCall].Rgb);
+        Assert.Equal(ExpectedDarkened(Alpha.RecordAlpha, RecordCf), codec.Calls[DarkenedCall].Rgb);
         var split = Row(document, BosLevelSceneNativeState.AlphaKind)["darkening"]!;
         Assert.Equal((1, 1, 1L), (split["splitElements"]!.GetValue<int>(), split["splitBatches"]!.GetValue<int>(),
             split["splitTriangles"]!.GetValue<long>()));
@@ -224,8 +237,9 @@ public sealed class BosLevelSceneAlphaTests
 
     /// <summary>
     ///     ⚑ The diagnostics state the rules: the alpha note (Af and its source, each class's lowering, the texel totals),
-    ///     the passes note (the environment reflection not reproduced, the split) and the Assumed lighting note naming its
-    ///     rule, the record's vertex color and the start-up state's (the record's here: no script names the level).
+    ///     the passes note (the environment reflection not reproduced, the split) and, since slice S11, the vertex lighting
+    ///     note naming its rule, B (the record's here: no script names the level), the record's vertex color and the
+    ///     Assumed static-state rule.
     /// </summary>
     [Fact]
     public void Diagnostics_StateTheRulesAndTheAssumptions()
@@ -239,15 +253,17 @@ public sealed class BosLevelSceneAlphaTests
         Assert.Contains("is not reproduced", Diagnostic(document, BosLevelSceneDiagnostics.Passes),
             StringComparison.Ordinal);
         var lighting = Diagnostic(document, BosLevelSceneDiagnostics.Lighting);
-        Assert.StartsWith("Assumed rule " + BosLevelSceneFormat.LightingRuleId, lighting, StringComparison.Ordinal);
+        Assert.StartsWith("Vertex lighting (" + BosLevelSceneFormat.VertexLightRuleId + ")", lighting,
+            StringComparison.Ordinal);
         Assert.Contains("vertex color is (40, 40, 60)", lighting, StringComparison.Ordinal);
-        Assert.Contains("start-up state's (40, 40, 60)", lighting, StringComparison.Ordinal);
+        Assert.Contains("B = (40, 40, 60, 0x64)", lighting, StringComparison.Ordinal);
+        Assert.Contains("Assumed rule " + BosLevelSceneFormat.LightingRuleId, lighting, StringComparison.Ordinal);
     }
 
     /// <summary>
     ///     ⚑ Xbox: the palette stores a' = 2a - 1 and the bake reads it back, so the S5 fixture's alpha 0xFE is a = 127 and,
-    ///     at a record Af of 0x80, every plain entry c becomes c + floor(-c x 127 / 128) (255 becomes 1, not 0); the Xbox
-    ///     lighting note names the Assumed Xbox rule.
+    ///     at a record Af of 0x80, every plain entry's modulated m = min(255, (c x Cf) >> 7) becomes m + floor(-m x 127 / 128)
+    ///     (255 becomes 1, not 0); the Xbox lighting note names the Assumed Xbox rules.
     ///     ⛔ Control: the raw a' (254) as the PS2 alpha darkens every entry to 0.
     /// </summary>
     [Fact]
@@ -265,7 +281,8 @@ public sealed class BosLevelSceneAlphaTests
             int[] channels = [i, 255 - i, i ^ 0x5A];
             for (var c = 0; c < 3; c++)
             {
-                expected[3 * i + c] = (byte)Math.Max(0, channels[c] + (int)Math.Floor(-channels[c] * 127 / 128.0));
+                var modulated = Math.Min(255, (channels[c] * RecordCf[c]) >> 7);
+                expected[3 * i + c] = (byte)Math.Max(0, modulated + (int)Math.Floor(-modulated * 127 / 128.0));
             }
         }
 
@@ -307,10 +324,26 @@ public sealed class BosLevelSceneAlphaTests
         return rgb;
     }
 
-    /// <summary>The fixture palette darkened at <paramref name="af" />: c + floor(-c x As / 128), As = (At x Af) >> 7.</summary>
-    private static byte[] ExpectedDarkened(int af)
+    /// <summary>The fixture palette modulated by a vertex color: min(255, (c x Cf) >> 7) per channel.</summary>
+    private static byte[] ExpectedModulated(int[] cf)
     {
         var stored = ExpectedStored();
+        var rgb = new byte[768];
+        for (var i = 0; i < 768; i++)
+        {
+            rgb[i] = (byte)Math.Min(255, (stored[i] * cf[i % 3]) >> 7);
+        }
+
+        return rgb;
+    }
+
+    /// <summary>
+    ///     The fixture palette modulated by <paramref name="cf" /> and darkened at <paramref name="af" />: m + floor(-m x As
+    ///     / 128), As = (At x Af) >> 7.
+    /// </summary>
+    private static byte[] ExpectedDarkened(int af, int[] cf)
+    {
+        var stored = ExpectedModulated(cf);
         var rgb = new byte[768];
         for (var i = 0; i < 256; i++)
         {
@@ -349,10 +382,12 @@ public sealed class BosLevelSceneAlphaTests
         return sum;
     }
 
-    /// <summary>The production codec, recording each PNG's PLTE and tRNS in call order.</summary>
+    /// <summary>The production codec, recording each indexed PNG's PLTE and tRNS in call order and counting truecolor PNGs.</summary>
     private sealed class PaletteSpy : IBosLevelSceneTextureCodec
     {
         public List<(byte[] Rgb, byte[] Transparency)> Calls { get; } = [];
+
+        public int TruecolorCalls { get; private set; }
 
         public bool TryDecodeWorldTexture(BosWorldTextureChunk chunk, BosWorldTextureDescriptor descriptor,
             out BosWorldTextureImage image, out string error)
@@ -374,6 +409,12 @@ public sealed class BosLevelSceneAlphaTests
         {
             Calls.Add((paletteRgb, transparency));
             return BosLevelSceneTextureCodec.Instance.EncodeIndexedPng(width, height, indices, paletteRgb, transparency);
+        }
+
+        public byte[] EncodeTruecolorPng(int width, int height, byte[] pixels, bool alpha)
+        {
+            TruecolorCalls++;
+            return BosLevelSceneTextureCodec.Instance.EncodeTruecolorPng(width, height, pixels, alpha);
         }
     }
 }

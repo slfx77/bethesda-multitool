@@ -491,8 +491,9 @@ internal static class BosLevelSceneFormat
         "Reconciled: the static A equals V-LIGHT's first-visit A on all 54 PS2 and 53 Xbox levels, and the static color " +
         "its B on every level but CARB_5 (V-LIGHT leaves the record there, the ramp stated beside it). Retail record A " +
         "(both consoles): 0x80 on 33 levels, 0x6E on 13, 0x64 on 6, 0x78 RESD_2, 0x46 RINS_3; Af: 0x80 on 37, 0x6E on " +
-        "12, 0x64 CRTR_2, CRTR_B and RESD_3, 0x78 RESD_2, 0x46 RINS_3. Assumed (" + LightingRuleId + "): the point " +
-        "lights' alpha, transient script changes and a save's restored ambient are not applied";
+        "12, 0x64 CRTR_2, CRTR_B and RESD_3, 0x78 RESD_2, 0x46 RINS_3. The start state's R, G and B are the vertex " +
+        "color's B and a light's alpha is added per vertex (" + VertexLightRuleId + "); transient script changes and a " +
+        "save's restored ambient are not applied (" + LightingRuleId + ", Assumed)";
 
     /// <summary>The cutout rule (flag 0x400).</summary>
     public const string CutoutRuleId = "bmt.bos.level.cutout/1";
@@ -504,8 +505,9 @@ internal static class BosLevelSceneFormat
         "[SLUS_205.39 0x001ADA40..0x001ADA70; Xbox ALPHA_FUNC 0x201 = GL_LESS, ALPHA_REF 0x40 at 0x0008C5C9]: a texel is " +
         "drawn iff As = (At x Af) >> 7 is below 0x2F, so stored LOW alpha is solid and 0x80 a hole, the inverse of " +
         "glTF's polarity. Lowered to a MASK material (cutoff 0.5) over a coverage tRNS, 255 for each palette entry the " +
-        "test keeps and 0 for the others, RGB as stored (no darkening, no blending), SceneAlphaMeaning.Coverage; exact for " +
-        "the static Af (" + AmbientRuleId + "). Measured (V-ALPHA verifier): of the 4,438,635 covered texels of the 260 " +
+        "test keeps and 0 for the others, RGB as modulated by the vertex color (" + LightBakeRuleId + "; no darkening, " +
+        "no blending), SceneAlphaMeaning.Coverage; exact for the static Af (" + AmbientRuleId + "), a lit cutout's " +
+        "coverage decided per texel with its own Af. Measured (V-ALPHA verifier): of the 4,438,635 covered texels of the 260 " +
         "PS2 cutouts, the record's Af discards 2,785,034 (91.17% pure black RGB; every discarded texel black on 177 of " +
         "260), this rule's Af 2,796,194; the rival GEQUAL reading would discard the kept set instead (13.20% black)";
 
@@ -518,7 +520,8 @@ internal static class BosLevelSceneFormat
         "with the alpha test off (TEST_1 0x587F4) and ALPHA_1 = 2, Cs + floor(-Cs x As / 128) clamped by COLCLAMP 1 " +
         "[SLUS_205.39 0x001ADA10..0x001ADA2C, frame setup 0x0018AE78; Xbox world.xpu R0.rgb x (1 - R0.a)]: its alpha " +
         "DARKENS the texel, 0 not at all, As 0x80 to black. Lowered by baking every palette entry, RGB' = RGB + floor(-RGB " +
-        "x As / 128) clamped to 0..255, into an OPAQUE material's PNG without tRNS (SceneAlphaMeaning.Opaque); exact for " +
+        "x As / 128) clamped to 0..255 of the RGB the vertex color modulated (" + LightBakeRuleId + "), into an OPAQUE " +
+        "material's PNG without tRNS (SceneAlphaMeaning.Opaque); exact for " +
         "the static state because each texture belongs to one element of one level (S10 census: 0 descriptors used " +
         "twice, 0 palette blocks shared by elements of two classes, no pack shared by two levels) and each level has one " +
         "Af. Measured: the covered-texel mean darkening factor 1 - min(128, As) / 128 is 0.5213 over the 54 PS2 levels " +
@@ -533,7 +536,8 @@ internal static class BosLevelSceneFormat
         "environment pass with envtex.tex first (context 2, ALPHA_2 0x2A = Cs), then the base pass with ALPHA_1 = 9, " +
         "Cs + Cd x As [SLUS_205.39 0x001AD9D8..0x001AD9E8; VU1 program 72 kicks the environment tag first, emulated]; the " +
         "Xbox's refworld.xpu draws (T0 + T0.a x T1) x V0 x 2: the base color plus the environment color weighted by the " +
-        "texel alpha. Lowered: the base texture, RGB as stored, OPAQUE, no tRNS; the additive environment reflection " +
+        "texel alpha. Lowered: the base texture, RGB as the vertex color modulated it, OPAQUE, no tRNS; the additive " +
+        "environment reflection " +
         "(per-view VU UVs into envtex.tex) is NOT reproduced (the native alpha rows count every such element). PS2 only: " +
         "the program-70 batches after a packet's mid-packet FLUSH and DIRECT (ALPHA_1 = 2, TEST_1 0x587F4) draw with the " +
         "plain darkening and no environment pass, 1,707 batches in 156 elements (BAR: 976 in 99); each such element gets " +
@@ -546,7 +550,8 @@ internal static class BosLevelSceneFormat
     /// <summary>The unclassified rule's text.</summary>
     public const string UnclassifiedRule =
         "flag 0x200 (ALPHA_1 = 1 with blending) or 0x10 together with 0x400: no retail element on either console; drawn " +
-        "OPAQUE with its colors as stored and its alpha meaning Unknown, counted in the alpha rows";
+        "OPAQUE with its colors as the vertex color modulated them and its alpha meaning Unknown, counted in the alpha " +
+        "rows";
 
     /// <summary>The Xbox alpha rule (Assumed: the combiner's rounding is not read).</summary>
     public const string XboxAlphaRuleId = "bmt.bos.level.xbox-alpha/1";
@@ -560,22 +565,124 @@ internal static class BosLevelSceneFormat
         "(a' x Af below 8192) disagrees with the PS2 test on 42,447 of the 4,121,035 Xbox cutout texels it compared " +
         "(1.03%), every one at a PS2 alpha of 33 to 58";
 
+    /// <summary>The world vertex lighting rule (slice S11, V-LIGHT; the EE rounding stated).</summary>
+    public const string VertexLightRuleId = "bmt.bos.level.vertex-light/1";
+
+    /// <summary>The world vertex lighting rule's text.</summary>
+    public const string VertexLightRule =
+        "every drawable world element's pool vertex is colored as VU1 programs 70 and 72 color it (SLUS_205.39 1411..1434 " +
+        "and 1664..1701; V-LIGHT investigator and independent verifier 2026-10-12/13, read and emulated): per RGB channel " +
+        "Cf = min(255, B + A + floor(sum C x att)), alpha Af = min(255, B_a + floor(sum C_a x att)), att = clamp(1 - d^2 " +
+        "/ r^2, 0, 1) over the true 3-D distance, no normal term (every retail light's +0xDC is 1.0, so the N.L branch is " +
+        "never entered); B = the level's first-visit start state (" + AmbientRuleId + "), A = the level record's " +
+        "+0xC0..+0xC2 (the world ambient slot the charDirectional_LightD placement writes, 0x001511B0..0x00151238: (20, " +
+        "20, 10) on CRB_1a, 0 elsewhere), C and r a light's state-A color +0xB8 and radius +0xC8 (" + LightSetRuleId +
+        "); the lights are the first three the grid query 0x0016E500 lists for the element box (rows from " +
+        "(int(min.y) + 0xDD4) >> 7 to (int(max.y) + 0x102C) >> 7 and columns likewise from x, clamped to 0..59, rows " +
+        "outer, each cell most recently registered first, a sphere against the unpadded box on every axis, fewer than " +
+        "31), in slots 3, 2, 1: the builder 0x00170290 means the four nearest, but loads its sort key once before its " +
+        "loop (0x00170340), so the list's first entries are taken (on retail the nearest three never differ); a light " +
+        "with +0xDC below 1 would end the selection. Computed bit-exactly in the element frame: P = (v + p) / 16, the " +
+        "light at R^-1 (L) x 0.25 (the cos/sin form through K = 0x38000100, the mirror flag 0x40 ignored), R'^2 = (r x " +
+        "r) x 0.0625, k = -(1 / (r x r)) x 16; per slot att = min(max((d^2 - R'^2) k, 0), 1); the sum slot 0 (A, att " +
+        "1) then slots 1, 2, 3; + (2^23 + B), min 2^23 + 255, the low byte; every VU1 product and sum toward zero, the " +
+        "EE half toward zero as S7's ground query (the verifier's emulator rounds it to nearest, which moves 60 of the " +
+        "16,799,441 PS2 pool vertices by 1). Matched 89,438 of 89,438 retail output slots (the float64 world formula " +
+        "88,615, within 1 elsewhere: 933 PS2 pool vertices differ); the rivals on the same slots: linear falloff 40,393, " +
+        "no lights 40,388, the Xbox's max(0, N.L) 40,482, A = the boot (32, 32, 32) 0. Measured (S11 census_s11.py): " +
+        "PS2 1,401,935 of 16,799,441 pool vertices lit (8.35%; the float64 world formula 1,401,929, the verifier's " +
+        "1,398,719 plus DOCKS_1's start light), " +
+        "3,064,653 above 0x80 on a channel, 3,704 whose alpha a light raises";
+
+    /// <summary>The static light set rule (slice S11, V-LIGHT verifier rule 1).</summary>
+    public const string LightSetRuleId = "bmt.bos.level.light-set/1";
+
+    /// <summary>The static light set rule's text.</summary>
+    public const string LightSetRule =
+        "a level's lights are those its load constructs (0x001719A8 walks the placement list, 0x001517B8; 0x00150FF0 " +
+        "dispatches each name, the special names first by name hash, else the level .DDF record its name hash keys: a " +
+        "class-10 record is a light at the placement's position, 0x001708E0; a class-6 effect dispatches its children, " +
+        "the s32 count at +0x100 and the name hashes from +0x104, at the effect's position, 0x0019BBE0), registered in " +
+        "that order, each at the head of its grid cell's list (0x0016EFF8: cell ((int)x + 0xF00) >> 7 and likewise y, " +
+        "60 x 60; outside it the overflow list no query reads); the static first-visit, single-player state keeps a " +
+        "light that is persistent (lifetime +0xD8 below 0), has a radius, is in group 0 and lies in the grid, in state A " +
+        "(+0xB8 color, +0xC8 radius), less the lights of the placements a start-up script hides (LAB_4: callStart hides " +
+        "eLight1..4 at its run counter 10, unconditionally; hide unregisters an effect's child lights, 0x00184788, " +
+        "0x00170A90) and plus the lights a start-up script creates for good (DOCKS_1: initLights creates " +
+        "LIGHT_orange_large at (2343, 1254) and the ground height there + 20, through createObjectParam 0x00123E38 and the " +
+        "point query 0x001A92A8; the ground answers 0 there). Retail (S11 census_s11.py, the same on both discs): 986 " +
+        "lights constructed (985 by the placements, 6 direct class-10 placements and 979 effect children, the verifier's " +
+        "count, plus DOCKS_1's start-up light), 977 kept, 3 expiring (BRDG_2's 0.4 s fireball lights), 2 outside the " +
+        "grid (LAB_2a), 4 hidden (LAB_4), none of radius 0 or another group";
+
+    /// <summary>How the vertex colors reach the document (slice S11, the verifier's recommended lowering).</summary>
+    public const string LightBakeRuleId = "bmt.bos.level.light-bake/1";
+
+    /// <summary>The lowering rule's text.</summary>
+    public const string LightBakeRule =
+        "the GS draws Cs = min(255, (Ct x Cf) >> 7) per channel (TFX MODULATE, 0x80 = 1.0, up to 255 / 128) before the " +
+        "alpha rule with As = (At x Af) >> 7; glTF's COLOR_0 cannot carry Cf (linear and capped at 1.0, while 18.24% of " +
+        "the PS2 pool vertices exceed 0x80 on a channel, and no single factor reproduces the GS's byte product), so it is " +
+        "baked into the images: an element whose pool vertices share one color (PS2 70,972 of 80,213) has every palette " +
+        "entry modulated, then lowered by its alpha class, exact; an element whose colors vary (9,241) is baked as a " +
+        "truecolor PNG (RGB, or RGBA with a 0 / 255 coverage for a cutout) at texel centers, every texture descriptor " +
+        "belonging to one element (spec 4.2): a texel takes the colors of the first kept triangle (strip order) its " +
+        "center lies in, interpolated linearly in texture space and rounded to nearest, is modulated and then lowered " +
+        "with its own Af; a texel within one texel of a triangle takes that triangle's colors with its barycentric " +
+        "coordinates clamped, any other the element's unlit color (never sampled). Approximated, and counted per " +
+        "element: the Gouraud variation inside one texel, the second color of a texel two triangles reuse (0.27% of the " +
+        "covered texels of the verifier's sample) and the GS's Gouraud rounding (not traced). A split flag-0x10 " +
+        "element's base and darkening images are baked from their own batches' triangles. An untextured element (cell 0, " +
+        "764 per disc) draws a white texel modulated by Cf as sRGB vertex colors stored linear (Assumed: the texture it " +
+        "binds is not established). The exact per-vertex Cf is not carried into the GLB (Shared's writer drops a " +
+        "source attribute stream); the lighting rows hold each element's candidates, slots and color range";
+
+    /// <summary>The Xbox lighting rule (Assumed: the PS2 rule on the Xbox data).</summary>
+    public const string XboxLightingRuleId = "bmt.bos.level.xbox-lighting/1";
+
+    /// <summary>The Xbox lighting rule's text.</summary>
+    public const string XboxLightingRule =
+        "Assumed: the Xbox lights the same candidates differently (builder 0x00074DE0 and world.xvu, read; its grid " +
+        "query 0x00073640 is the PS2's): the four NEAREST lights by box-center distance in four point slots, no A slot, " +
+        "colors x 1/255 and every light multiplied by max(0, N.L), oD0 = min(B / 256 + sum C / 255 att max(0, N.L), 1), " +
+        "drawn x 2; the scene applies the PS2 rule to the Xbox's own placements, records and mesh positions (SHORT3 " +
+        "quarter units plus the element position, as the PS2's v + p) for one look on both consoles. The investigator " +
+        "measured the Xbox chain more than 2 / 128 away from the PS2's on 1,351,633 of 1,402,120 lit PS2 vertices (not " +
+        "re-run by the verifier). Xbox (S11 census_s11.py, the PS2 rule): 1,343,216 of 15,445,840 pool vertices lit";
+
+    /// <summary>Where the light set, the rules and the per-element lighting are (slice S11).</summary>
+    public const string LightingRowsNote =
+        "the lights, the rules and the per-element candidates and colors are the " +
+        BosLevelSceneLightingNativeState.LightingKind + " and " + BosLevelSceneLightingNativeState.LightingElementsKind +
+        " rows";
+
+    /// <summary>One sentence: how an image carries its element's vertex colors.</summary>
+    /// <param name="constant">True when the element's pool vertices share one color.</param>
+    /// <returns>The sentence.</returns>
+    public static string LightLowering(bool constant)
+    {
+        return constant
+            ? "the colors modulated by the element's one vertex color, min(255, (Ct x Cf) >> 7) per channel, in the " +
+              "PLTE (" + LightBakeRuleId + ")"
+            : "a truecolor image baked at texel centers from the element's interpolated vertex colors, each texel " +
+              "modulated min(255, (Ct x Cf) >> 7) (" + LightBakeRuleId + ")";
+    }
+
     /// <summary>The static lighting assumption (Assumed: what the static state leaves out).</summary>
-    public const string LightingRuleId = "bmt.bos.level.lighting/1";
+    public const string LightingRuleId = "bmt.bos.level.lighting/2";
 
     /// <summary>The static lighting assumption's text.</summary>
     public const string LightingRule =
-        "Assumed: the scene draws the static ambient alpha only. Not applied: the vertex color (record +0xD0..+0xD2, 0x80 " +
-        "= 1.0, which TFX MODULATE multiplies every texel's RGB by: neutral (128, 128, 128) on 16 PS2 levels, darker on " +
-        "every channel on 36, above 0x80 on a channel on BRDG_1 (180, 140, 120) and PIT (90, 90, 130); the same on the " +
-        "Xbox) and the point lights' color; the start-up color the scripts write over it on a first visit (BRDG_2, " +
-        "DCKS_1, DCKS_2, DCKS_3, DCKS_B, MILL_2, MILL_B, RESD_3, RINS_2, VTWR_B and CRB_5's ramp; reported in the alpha " +
-        "row's start, V-LIGHT verifier 2026-10-13), the conditional ones (CRTR_1, CRTR_2, VTWR_1) and those a save load " +
-        "writes (VTWR_2, LAB_3a; RINS_2's (50, 10, 10)); the " +
-        "point lights' alpha, added to Af times their attenuation near them (155 of the 461 class-10 lights: 20 on 108, 10 " +
-        "on 20, 5 on 20, 200 on 4, 1 on 3); transient script ambient changes (lightning, light switches; FACL_2's eventD " +
-        "sets A = 0); a save's restored ambient; and the GS TEX1 filtering the alpha test sees (not traced: the scene tests " +
-        "each texel's own alpha)";
+        "Assumed: the static scene is a FIRST visit, single player, once the start-up scripts settle (" + AmbientRuleId +
+        ", " + LightSetRuleId + "); not drawn: the flicker (state A only; state B moves a lit vertex by a median 12, at " +
+        "most 225), the world spot light (39 levels; registered around the player at each world walk, 0x001AF114, and " +
+        "removed at its end, 0x001AF584), the lights scripts create on events or in loops (RINS_2's strobe, TUTOR's " +
+        "markers, explosions, muzzle flashes; with two players the effect-child lights 0x0019BF24 destroys), the " +
+        "conditional and save-load ambient writes (CRTR_1, CRTR_2, VTWR_1; VTWR_2, LAB_3a, RINS_2's (50, 10, 10)), " +
+        "transient script ambient changes (lightning, light switches, FACL_2's eventD A = 0), and the GS TEX1 filtering " +
+        "the alpha test sees (not traced: the bake tests each texel's own alpha); CARB_5's ambient ramp is taken at its " +
+        "end (126, 126, 126), where V-LIGHT's start state keeps the record (128, 128, 128) (no light on CARB_5: every " +
+        "vertex there is the unlit color)";
 
     /// <summary>The rule id an alpha class is drawn by.</summary>
     /// <param name="alphaClass">The class.</param>
@@ -599,20 +706,20 @@ internal static class BosLevelSceneFormat
     {
         if (darkeningPart)
         {
-            return "the darkening image of a flag-0x10 element, for its batches drawn under ALPHA_1 = 2: every PLTE " +
-                   "entry darkened, RGB + floor(-RGB x As / 128), no tRNS (" + DarkeningRuleId + ")";
+            return "the darkening image of a flag-0x10 element, for its batches drawn under ALPHA_1 = 2: every color " +
+                   "darkened, c + floor(-c x As / 128), opaque (" + DarkeningRuleId + ")";
         }
 
         return alphaClass switch
         {
             BosWorldAlphaClass.Plain =>
-                "a plain element: every PLTE entry darkened, RGB + floor(-RGB x As / 128), no tRNS (" + DarkeningRuleId + ")",
+                "a plain element: every color darkened, c + floor(-c x As / 128), opaque (" + DarkeningRuleId + ")",
             BosWorldAlphaClass.Cutout =>
-                "a cutout: PLTE as stored, tRNS 255 where As = (At x Af) >> 7 is below 0x2F, else 0 (" + CutoutRuleId + ")",
+                "a cutout: colors kept, coverage 255 where As = (At x Af) >> 7 is below 0x2F, else 0 (" + CutoutRuleId + ")",
             BosWorldAlphaClass.Environment =>
-                "a flag-0x10 element's base: PLTE as stored, no tRNS; the environment reflection is not reproduced (" +
+                "a flag-0x10 element's base: colors kept, opaque; the environment reflection is not reproduced (" +
                 EnvironmentRuleId + ")",
-            _ => "an unclassified flag combination: PLTE as stored, no tRNS (" + UnclassifiedRuleId + ")"
+            _ => "an unclassified flag combination: colors kept, opaque (" + UnclassifiedRuleId + ")"
         };
     }
 
@@ -621,7 +728,8 @@ internal static class BosLevelSceneFormat
         "an element with texture cell 0 (764 retail elements on each console), or whose descriptor does not resolve, read " +
         "or decode, is drawn with the untextured material (white, double-sided, lit); without a descriptor its UVs keep " +
         "their stored units, since no width or height normalizes them: PS2 texel units (U / 16, V / 16), Xbox the " +
-        "NORMSHORT2 value (U / 32767, V / 32767; 762 of the 764 Xbox ones store all-zero UVs)";
+        "NORMSHORT2 value (U / 32767, V / 32767; 762 of the 764 Xbox ones store all-zero UVs); it carries its vertex " +
+        "colors as COLOR_0, a white texel modulated by Cf (" + LightBakeRuleId + ", Assumed)";
 
     /// <summary>The supported-variant description.</summary>
     public const string Variant =
@@ -662,8 +770,9 @@ internal static class BosLevelSceneFormat
                 "a stored normal of length 0 or below half the console's scale (PS2 64, Xbox 16384)", NormalRepairRule),
             new ModelStaticAdmissionRule("bmt.bos.level.textures",
                 "a textured element (cell != 0) whose descriptor resolves in the level's texture pack (spec 9)",
-                "one palettized image (an indexed PNG of the decoded indices and the logical palette lowered by the " +
-                "element's alpha class with the level's Af, on a conversion read; an inspection read decodes no pixel) " +
+                "one image (on a conversion read an indexed PNG of the decoded indices and the logical palette modulated " +
+                "by the element's one vertex color and lowered by its alpha class, or a truecolor PNG baked from its " +
+                "varying vertex colors, " + LightBakeRuleId + "; an inspection read decodes no pixel) " +
                 "and one double-sided material, MASK for a cutout, else OPAQUE (" + CutoutRuleId + ", " +
                 DarkeningRuleId + ", " + EnvironmentRuleId + "); the palette row keeps the stored RGBA (PS2 alpha " +
                 "0..0x80 in GS CSM1 order, read in logical order; Xbox 0..255, stored linearly); PS2 UVs u = U / (16 " +
@@ -680,7 +789,15 @@ internal static class BosLevelSceneFormat
             new ModelStaticAdmissionRule(UnclassifiedRuleId, "flag 0x200, or 0x10 together with 0x400",
                 UnclassifiedRule),
             new ModelStaticAdmissionRule(XboxAlphaRuleId, "an Xbox world texture's alpha", XboxAlphaRule),
-            new ModelStaticAdmissionRule(LightingRuleId, "every world element", LightingRule),
+            new ModelStaticAdmissionRule(VertexLightRuleId, "every drawable world element's pool vertex",
+                VertexLightRule),
+            new ModelStaticAdmissionRule(LightSetRuleId, "every level: the lights its world vertices are lit by",
+                LightSetRule),
+            new ModelStaticAdmissionRule(LightBakeRuleId,
+                "every drawn world element: how its vertex colors reach the document", LightBakeRule),
+            new ModelStaticAdmissionRule(XboxLightingRuleId, "an Xbox level's world vertex colors", XboxLightingRule),
+            new ModelStaticAdmissionRule(LightingRuleId, "every world element: what the static state leaves out",
+                LightingRule),
             new ModelStaticAdmissionRule(XboxUvRuleId, "an Xbox world vertex's UV", XboxUvRule),
             new ModelStaticAdmissionRule(XboxSaturationRuleId, "an Xbox texture's palette", XboxSaturationRule),
             new ModelStaticAdmissionRule("bmt.bos.level.untextured", "cell 0, or a descriptor that does not resolve",

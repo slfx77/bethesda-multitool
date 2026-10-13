@@ -11,8 +11,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///     appears in format metadata and in a diagnostic; approximations are reported as diagnostics, never silent"), each
 ///     code at most once per document. Every message is raw text. A PS2 level raises the codes slice S4 raised; an Xbox
 ///     level adds <see cref="Saturation" />; since slice S10 <see cref="Alpha" /> states how world texture alpha is
-///     drawn, <see cref="Passes" /> the environment pass and the darkening split, and <see cref="Lighting" /> what the
-///     static alpha leaves out (Assumed).
+///     drawn and <see cref="Passes" /> the environment pass and the darkening split; since slice S11
+///     <see cref="Lighting" /> states the world vertex lighting and what the static state leaves out, and
+///     <see cref="LightBake" /> how the colors reach the document and what that approximates.
 /// </summary>
 internal static class BosLevelSceneDiagnostics
 {
@@ -56,10 +57,17 @@ internal static class BosLevelSceneDiagnostics
     public const string Passes = "bmt.bos.level.passes";
 
     /// <summary>
-    ///     What the static alpha leaves out, Assumed (<see cref="BosLevelSceneFormat.LightingRuleId" />, and on the Xbox
-    ///     <see cref="BosLevelSceneFormat.XboxAlphaRuleId" />).
+    ///     The world vertex lighting (slice S11, <see cref="BosLevelSceneFormat.VertexLightRuleId" />): the light set, the
+    ///     census, and the Assumed rules (<see cref="BosLevelSceneFormat.LightingRuleId" />; on the Xbox also
+    ///     <see cref="BosLevelSceneFormat.XboxLightingRuleId" /> and <see cref="BosLevelSceneFormat.XboxAlphaRuleId" />).
     /// </summary>
     public const string Lighting = "bmt.bos.level.lighting";
+
+    /// <summary>
+    ///     How the vertex colors reach the document (<see cref="BosLevelSceneFormat.LightBakeRuleId" />): palette bakes,
+    ///     truecolor bakes with their approximation counts, untextured vertex colors.
+    /// </summary>
+    public const string LightBake = "bmt.bos.level.light-bake";
 
     /// <summary>Water elements are static flat quads under the Assumed rules of <see cref="BosLevelSceneFormat.WaterRuleId" />.</summary>
     public const string Water = "bmt.bos.level.water";
@@ -131,7 +139,8 @@ internal static class BosLevelSceneDiagnostics
         var alpha = BosLevelSceneAlphaSummary.Of(inputs, world);
         AddTextures(inputs, world, alpha, diagnostics);
         AddPasses(inputs, alpha, diagnostics);
-        AddLighting(inputs, alpha, diagnostics);
+        AddLighting(inputs, world, diagnostics);
+        AddLightBake(world, diagnostics);
         AddWater(world, diagnostics);
         var refused = world.Elements.Where(static outcome => !outcome.IsDrawn)
             .Select(static outcome => string.Create(CultureInfo.InvariantCulture,
@@ -324,31 +333,106 @@ internal static class BosLevelSceneDiagnostics
         diagnostics.Add(Create(Passes, text.ToString()));
     }
 
-    private static void AddLighting(BosLevelSceneInputs inputs, BosLevelSceneAlphaSummary alpha,
+    private static void AddLighting(BosLevelSceneInputs inputs, BosLevelSceneWorldResult world,
         List<SceneDiagnostic> diagnostics)
     {
-        var drawn = 0;
-        foreach (var alphaClass in Enum.GetValues<BosWorldAlphaClass>())
-        {
-            drawn += alpha.Drawn(alphaClass);
-        }
-
-        if (drawn == 0)
+        var lighting = world.Lighting;
+        if (lighting.Elements == 0)
         {
             return;
         }
 
-        var text = string.Create(CultureInfo.InvariantCulture,
-            $"Assumed rule {BosLevelSceneFormat.LightingRuleId}: {BosLevelSceneFormat.LightingRule}; this level's record " +
-            $"vertex color is ({alpha.Ambient.Red}, {alpha.Ambient.Green}, {alpha.Ambient.Blue}) and its first-visit " +
-            $"start-up state's ({alpha.Ambient.StartRed}, {alpha.Ambient.StartGreen}, {alpha.Ambient.StartBlue}), 0x80 = 1.0");
-        if (inputs.Level.Platform == BosPlatform.Xbox)
+        var culture = CultureInfo.InvariantCulture;
+        var set = lighting.Set;
+        var ambient = world.Textures.Ambient;
+        var text = new StringBuilder(string.Create(culture,
+            $"Vertex lighting ({BosLevelSceneFormat.VertexLightRuleId}): B = ({lighting.Base.Red}, {lighting.Base.Green}, " +
+            $"{lighting.Base.Blue}, 0x{lighting.Base.Alpha:X2}), the first-visit start-up state (this level's record " +
+            $"vertex color is ({ambient.Red}, {ambient.Green}, {ambient.Blue})), A = ({lighting.Ambient.Red}, " +
+            $"{lighting.Ambient.Green}, {lighting.Ambient.Blue}) (record +0xC0..+0xC2), unlit color " +
+            $"({lighting.Unlit.Red}, {lighting.Unlit.Green}, {lighting.Unlit.Blue}, 0x{lighting.Unlit.Alpha:X2}), " +
+            $"0x80 = 1.0; {set.Kept.Count} of {set.Lights.Count} constructed light(s) kept ({BosLevelSceneFormat.LightSetRuleId}"));
+        foreach (var disposition in Enum.GetValues<BosWorldLightDisposition>())
         {
-            text += string.Create(CultureInfo.InvariantCulture,
-                $". Assumed rule {BosLevelSceneFormat.XboxAlphaRuleId}: {BosLevelSceneFormat.XboxAlphaRule}");
+            var count = set.Lights.Count(light => light.Disposition == disposition);
+            if (disposition != BosWorldLightDisposition.Kept && count > 0)
+            {
+                text.Append(string.Create(culture, $"; {count} {disposition}"));
+            }
         }
 
-        diagnostics.Add(Create(Lighting, text));
+        if (set.StartLight is { } start)
+        {
+            text.Append(string.Create(culture,
+                $"; the start-up light {start.RecordName} at ({start.X}, {start.Y}, ground {set.StartGround} + " +
+                $"{start.GroundOffset})"));
+        }
+
+        text.Append(string.Create(culture,
+            $"); {lighting.LitVertices} of {lighting.PoolVertices} pool vertices lit in {lighting.LitElements} of " +
+            $"{lighting.Elements} element(s) ({lighting.CandidateElements} listed a light, {lighting.MoreThanThree} more " +
+            $"than three, whose fourth and later are unused), {lighting.AboveUnitVertices} above 0x80 on a channel, " +
+            $"{lighting.AlphaVertices} with a light's alpha; EE arithmetic {lighting.Arithmetic}"));
+        if (lighting.EndedByNormalClamp > 0)
+        {
+            text.Append(string.Create(culture,
+                $"; {lighting.EndedByNormalClamp} selection(s) ended by a light's +0xDC below 1 (the engine leaves a " +
+                $"slot unwritten; drawn as empty)"));
+        }
+
+        if (lighting.Unlightable > 0)
+        {
+            text.Append(string.Create(culture,
+                $"; {lighting.Unlightable} element(s) of flag 0x2000 or 0x0800 drawn with the unlit color"));
+        }
+
+        text.Append(string.Create(culture,
+            $". Assumed rule {BosLevelSceneFormat.LightingRuleId}: {BosLevelSceneFormat.LightingRule}"));
+        if (inputs.Level.Platform == BosPlatform.Xbox)
+        {
+            text.Append(string.Create(culture,
+                $". Assumed rule {BosLevelSceneFormat.XboxLightingRuleId}: {BosLevelSceneFormat.XboxLightingRule}. " +
+                $"Assumed rule {BosLevelSceneFormat.XboxAlphaRuleId}: {BosLevelSceneFormat.XboxAlphaRule}"));
+        }
+
+        text.Append(" (").Append(BosLevelSceneFormat.LightingRowsNote).Append(')');
+        diagnostics.Add(Create(Lighting, text.ToString()));
+    }
+
+    private static void AddLightBake(BosLevelSceneWorldResult world, List<SceneDiagnostic> diagnostics)
+    {
+        var drawn = world.Elements.Where(static outcome => outcome.IsDrawn && outcome.Light is not null).ToList();
+        if (drawn.Count == 0)
+        {
+            return;
+        }
+
+        var culture = CultureInfo.InvariantCulture;
+        var palette = drawn.Count(static outcome => outcome.LightBake == BosLevelSceneLightBakeKind.Palette);
+        var texels = drawn.Count(static outcome => outcome.LightBake == BosLevelSceneLightBakeKind.Texels);
+        var vertex = drawn.Count(static outcome => outcome.LightBake == BosLevelSceneLightBakeKind.VertexColors);
+        var text = new StringBuilder(string.Create(culture,
+            $"{palette} textured element(s) of one vertex color bake it into their palettes, exact; {texels} lit " +
+            $"element(s) bake their varying colors into truecolor images at texel centers; {vertex} untextured " +
+            $"element(s) carry a white texel modulated by Cf as vertex colors (Assumed) ({BosLevelSceneFormat.LightBakeRuleId})"));
+        var bakes = drawn.Select(static outcome => outcome.Texture?.BakeStatistics)
+            .Where(static bake => bake is { Images: > 0 }).Select(static bake => bake!).ToList();
+        if (bakes.Count > 0)
+        {
+            var inside = bakes.Sum(static bake => bake.Inside);
+            var conflicting = bakes.Sum(static bake => bake.Conflicting);
+            text.Append(string.Create(culture,
+                $". Approximated: {bakes.Sum(static bake => bake.Images)} truecolor image(s), {inside} texels interpolated " +
+                $"inside a triangle ({conflicting} of them covered twice in two colors, the first triangle kept, " +
+                $"{(inside == 0 ? 0d : 100d * conflicting / inside):0.##}%), {bakes.Sum(static bake => bake.Extended)} " +
+                $"extended from a triangle within one texel, {bakes.Sum(static bake => bake.Unreached)} unreached (the " +
+                $"unlit color), {bakes.Sum(static bake => bake.DegenerateTriangles)} triangle(s) of zero texture area; the " +
+                $"Gouraud variation inside a texel and the GS's Gouraud rounding are not reproduced"));
+        }
+
+        text.Append(". The exact per-vertex Cf is not carried into a GLB: Shared's writer drops source attribute " +
+                    "streams (" + BosLevelSceneFormat.LightingRowsNote + ")");
+        diagnostics.Add(Create(LightBake, text.ToString()));
     }
 
     private static void AddWater(BosLevelSceneWorldResult world, List<SceneDiagnostic> diagnostics)

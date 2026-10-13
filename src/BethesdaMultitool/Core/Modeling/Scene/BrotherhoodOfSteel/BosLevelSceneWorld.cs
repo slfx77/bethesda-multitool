@@ -39,6 +39,15 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         by its class (the Xbox draws a flag-0x10 element whole with refworld.xpu, V-ALPHA).
 ///     </para>
 ///     <para>
+///         Vertex lighting (slice S11, V-LIGHT; <see cref="BosLevelSceneLighting" />): every drawable element's pool
+///         vertices get their color Cf from the level's static light set before its texture is bound; the image bakes it
+///         (<see cref="BosLevelSceneTextures" />: a palette bake when the element's colors are one, a truecolor bake of
+///         its triangles otherwise), and an untextured element carries it as vertex colors: a white texel modulated by Cf,
+///         min(255, (255 x Cf) &gt;&gt; 7), as sRGB bytes converted to linear COLOR_0 (the texture such an element binds is
+///         not established, <see cref="BosLevelSceneFormat.LightBakeRuleId" />). Elements sharing a packet still share its
+///         arrays: the colors are per element, in the image or in the untextured element's own vertex copy.
+///     </para>
+///     <para>
 ///         The console is the level's (<see cref="BosLevel.Platform" />, chosen from content by the S1 loader): a PS2
 ///         element names a VIF packet (spec 6), an Xbox element a 16-byte mesh record and its vertex block and strip
 ///         (spec 7); placement, texture binding, water and markers are the same on both.
@@ -103,7 +112,8 @@ internal static class BosLevelSceneWorld
         ArgumentNullException.ThrowIfNull(inputs);
         ArgumentNullException.ThrowIfNull(codec);
         var world = inputs.Level.World;
-        var state = new BuildState(new BosLevelSceneTextures(inputs, purpose, codec, cancellationToken));
+        var textures = new BosLevelSceneTextures(inputs, purpose, codec, cancellationToken);
+        var state = new BuildState(textures, BosLevelSceneLighting.Build(inputs, textures.Ambient));
         state.Nodes.Add(new SceneNode(inputs.Name, Matrix4x4.Identity));
         var outcomes = new List<BosLevelSceneElementOutcome>(world.Elements.Count);
         foreach (var element in world.Elements)
@@ -155,6 +165,7 @@ internal static class BosLevelSceneWorld
             MarkersNode = markersNode,
             PlacementNodes = placementNodes,
             Textures = state.Textures,
+            Lighting = state.Lighting,
             WaterImage = state.WaterImage,
             WaterReason = state.WaterReason
         };
@@ -197,15 +208,10 @@ internal static class BosLevelSceneWorld
             ? packet.DarkeningBatches()
             : [];
         var darkeningTriangles = darkening.Sum(batch => packet!.Batches[batch].Strip.Triangles.Count);
-        var texture = state.Textures.Bind(element, darkeningTriangles > 0);
-        var key = (offset, texture.Width, texture.Height);
-        if (!state.Arrays.TryGetValue(key, out var arrays))
-        {
-            arrays = record is null
-                ? BosLevelSceneGeometry.BuildMesh(packet!, texture.Width, texture.Height)
-                : BosLevelSceneGeometry.BuildMesh(record, texture.Width, texture.Height);
-            state.Arrays.Add(key, arrays);
-        }
+        var light = state.Lighting.Light(element, packet, record);
+        var texture = state.Textures.Bind(element, light, darkeningTriangles > 0 ? darkening : [],
+            (width, height) => state.ArraysOf(offset, packet, record, width, height));
+        var arrays = state.ArraysOf(offset, packet, record, texture.Width, texture.Height);
 
         if (arrays.Triangles == 0)
         {
@@ -217,6 +223,7 @@ internal static class BosLevelSceneWorld
                 MeshRecord = record,
                 Arrays = arrays,
                 Texture = texture,
+                Light = light,
                 Reason = record is null
                     ? "the packet keeps no triangle (every drawn strip triangle repeats a pool vertex)"
                     : "the mesh record keeps no triangle (every strip triangle repeats an index)"
@@ -243,11 +250,12 @@ internal static class BosLevelSceneWorld
             material = state.UntexturedMaterial();
         }
 
+        var vertices = texture.ImageIndex is null ? VertexColors(arrays, light) : arrays.Vertices;
         List<ScenePrimitive> primitives = darkeningMaterial is { } second
             ? Split(name, arrays, darkening, material, second)
             :
             [
-                new ScenePrimitive(name, arrays.Vertices, arrays.Indices, material)
+                new ScenePrimitive(name, vertices, arrays.Indices, material)
                 {
                     NormalProvenance = arrays.NormalProvenance
                 }
@@ -271,6 +279,8 @@ internal static class BosLevelSceneWorld
             MeshRecord = record,
             Arrays = arrays,
             Texture = texture,
+            Light = light,
+            LightBake = texture.ImageIndex is null ? BosLevelSceneLightBakeKind.VertexColors : texture.Bake,
             DarkeningBatches = darkening.Count,
             DarkeningTriangles = darkeningTriangles,
             DarkeningMaterial = darkeningMaterial,
@@ -308,6 +318,34 @@ internal static class BosLevelSceneWorld
         {
             NormalProvenance = arrays.NormalProvenance
         });
+    }
+
+    /// <summary>
+    ///     An untextured element's vertices carrying its vertex colors: each the white texel modulated by its pool vertex's
+    ///     Cf, min(255, (255 x Cf) &gt;&gt; 7), read as sRGB and stored linear, alpha 1 (see the type remarks).
+    /// </summary>
+    internal static SceneVertex[] VertexColors(BosLevelScenePacketMesh arrays, BosLevelSceneElementLight light)
+    {
+        ArgumentNullException.ThrowIfNull(arrays);
+        ArgumentNullException.ThrowIfNull(light);
+        var vertices = new SceneVertex[arrays.Vertices.Length];
+        for (var i = 0; i < vertices.Length; i++)
+        {
+            var color = light.Colors[arrays.VertexSources[i]];
+            vertices[i] = arrays.Vertices[i] with
+            {
+                Color = new Vector4(WhiteTexel(color.Red), WhiteTexel(color.Green), WhiteTexel(color.Blue), 1f)
+            };
+        }
+
+        return vertices;
+    }
+
+    /// <summary>A white texel modulated by one channel of Cf, as a linear value: the sRGB transfer of min(255, (255 x Cf) &gt;&gt; 7) / 255.</summary>
+    internal static float WhiteTexel(byte channel)
+    {
+        var encoded = BosWorldLighting.Modulate(byte.MaxValue, channel) / 255d;
+        return (float)(encoded <= 0.04045 ? encoded / 12.92 : Math.Pow((encoded + 0.055) / 1.055, 2.4));
     }
 
     /// <summary>How an element's darkening batches are drawn when they have no primitive of their own, or null.</summary>
@@ -385,13 +423,15 @@ internal static class BosLevelSceneWorld
     }
 
     /// <summary>The collections one build fills and the shared rows it creates on first need.</summary>
-    private sealed class BuildState(BosLevelSceneTextures textures)
+    private sealed class BuildState(BosLevelSceneTextures textures, BosLevelSceneLighting lighting)
     {
         private Dictionary<int, BosXboxWorldMeshRecord>? _records;
         private int? _untextured;
         private (int Mesh, int Material)? _water;
 
         public BosLevelSceneTextures Textures { get; } = textures;
+
+        public BosLevelSceneLighting Lighting { get; } = lighting;
 
         public List<SceneNode> Nodes { get; } = [];
 
@@ -452,6 +492,25 @@ internal static class BosLevelSceneWorld
                 };
             MeshRecords.Add(offset, record);
             return record;
+        }
+
+        /// <summary>
+        ///     The arrays of a decoded packet or mesh record at one texture size, built once (elements sharing a packet
+        ///     always bind textures of one size, spec 4.2).
+        /// </summary>
+        public BosLevelScenePacketMesh ArraysOf(int offset, BosLevelScenePacket? packet, BosLevelSceneMeshRecord? record,
+            int width, int height)
+        {
+            var key = (offset, width, height);
+            if (!Arrays.TryGetValue(key, out var arrays))
+            {
+                arrays = record is null
+                    ? BosLevelSceneGeometry.BuildMesh(packet!, width, height)
+                    : BosLevelSceneGeometry.BuildMesh(record, width, height);
+                Arrays.Add(key, arrays);
+            }
+
+            return arrays;
         }
 
         /// <summary>Counts one drawn element's vertices against the level's budget.</summary>

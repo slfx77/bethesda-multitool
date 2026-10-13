@@ -29,6 +29,9 @@ internal sealed class BosLevelSceneWorldResult
     /// <summary>The images and palettes, with the water image's outcome.</summary>
     public required BosLevelSceneTextures Textures { get; init; }
 
+    /// <summary>The level's vertex lighting (slice S11): the light set, its grid and the census.</summary>
+    public required BosLevelSceneLighting Lighting { get; init; }
+
     /// <summary>The water material's image, or null.</summary>
     public int? WaterImage { get; init; }
 
