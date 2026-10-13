@@ -30,6 +30,7 @@ public sealed partial class MainWindow : Window
     private Direct3D12Graphics? _nativeGraphics;
     private bool _isClosing;
     private WorkflowStatusController? _workflowStatus;
+    private WindowProgressController? _windowProgress;
     private FrameworkElement? _activeContent;
     private string? _activeStatusPane;
     private readonly Dictionary<object, (FrameworkElement Content, string? StatusPane, Action? Refresh)> _retainedPanes =
@@ -110,6 +111,7 @@ public sealed partial class MainWindow : Window
             Slfx77.Multitool.WinUI.Localization.Localization.SetContext((FrameworkElement)Content, Localization);
             RecoveryFileTabContent.ConfigureWorkspaceHost(recovery: true);
             InitializeRetainedPanes();
+            InitializeRecoveryWorkflowServices();
             var assetStatus = _workflowStatus!.CreateReporter(ExploreViewPolicy.AssetsPane, () => !_isClosing);
             var nativeWindow = new WindowWorkflowServices(this, Localization,
                 assetStatus.SetStatus, assetStatus.SetStatusResource, ReportNativeWorkflowFailure);
@@ -247,6 +249,8 @@ public sealed partial class MainWindow : Window
         try { DetachCaptionShortcutInput(); }
         catch (Exception exception) { failures.Add(exception); }
         try { _windowChrome?.Dispose(); }
+        catch (Exception exception) { failures.Add(exception); }
+        try { _windowProgress?.Dispose(); }
         catch (Exception exception) { failures.Add(exception); }
         try { Localization.Dispose(); }
         catch (Exception exception) { failures.Add(exception); }
@@ -937,6 +941,35 @@ public sealed partial class MainWindow : Window
     /// <summary>Reads the settled Explore pane or the retained global destination's status identity.</summary>
     private string? CurrentStatusPane => ReferenceEquals(_activeContent, ExploreTabContent)
         ? ExploreTabContent.EffectivePaneId : _activeStatusPane;
+
+    /// <summary>Connects independent recovery panes to this window's existing status and shared progress presentation.</summary>
+    /// <remarks>Display scopes do not acquire inputs or cancel jobs. Native picker defaults remain application-owned.</remarks>
+    private void InitializeRecoveryWorkflowServices()
+    {
+        _windowProgress = new WindowProgressController(
+            callback => DispatcherQueue.TryEnqueue(() => callback()),
+            (snapshot, isCurrent) => WindowProgressRenderer.Apply(ApplicationFrame.ProgressElement,
+                ApplicationFrame.ProgressBarElement, ApplicationFrame.ProgressLabelElement, snapshot,
+                () => isCurrent() && (snapshot is null || !_isClosing)),
+            error => ReportNativeWorkflowFailure("WindowProgress", error));
+        RepackerTabContent.ConfigureWindow(CreateRecoveryWorkflowServices("Repacker"), () => _isClosing);
+        DmpToEsmConverterTabContent.ConfigureWindow(CreateRecoveryWorkflowServices("DmpToEsmConverter"), () => _isClosing);
+        BatchModeTabContent.ConfigureWindow(CreateRecoveryWorkflowServices("BatchMode"), () => _isClosing);
+    }
+
+    /// <summary>Captures this native window, language and one registered recovery pane's display authority.</summary>
+    /// <param name="paneId">The unchanged registered recovery destination.</param>
+    /// <returns>Borrowed services whose independent progress scopes use this window's presentation registry.</returns>
+    /// <exception cref="InvalidOperationException">Window status or progress has not been initialized.</exception>
+    /// <exception cref="ArgumentException">The pane identifier is blank or not registered.</exception>
+    private WindowWorkflowServices CreateRecoveryWorkflowServices(string paneId)
+    {
+        var status = (_workflowStatus ?? throw new InvalidOperationException("Window status is not initialized."))
+            .CreateReporter(paneId, () => !_isClosing);
+        return new WindowWorkflowServices(this, Localization, status.SetStatus, status.SetStatusResource,
+            ReportNativeWorkflowFailure,
+            _windowProgress ?? throw new InvalidOperationException("Window progress is not initialized."));
+    }
 
     /// <summary>Registers global destinations once; navigation subsequently accepts only their exact item identities.</summary>
     private void InitializeRetainedPanes()

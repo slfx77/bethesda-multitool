@@ -11,6 +11,8 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Slfx77.Multitool.Core.Workflows;
+using Slfx77.Multitool.WinUI.Workflows;
 using WinRT.Interop;
 
 namespace BethesdaMultitool;
@@ -31,6 +33,9 @@ public sealed partial class DmpToEsmConverterTab : UserControl, IDisposable
     private readonly ObservableCollection<SecondaryFolderEntry> _secondaries = [];
     private Channel<ConversionEventEntry>? _channel;
     private CancellationTokenSource? _cts;
+    private IWindowWorkflowServices? _windowServices;
+    private Func<bool>? _isClosing;
+    private bool _disposed;
     private SeverityFilter _filter = SeverityFilter.All;
     private bool _isPcDataValid;
     private AssetPackingResult? _lastAssetPackingResult;
@@ -125,8 +130,52 @@ public sealed partial class DmpToEsmConverterTab : UserControl, IDisposable
     }
 
 
+    /// <summary>Borrows the owning window's status and progress services without taking over conversion jobs.</summary>
+    /// <param name="services">The services retained by this tab's existing window.</param>
+    /// <param name="isClosing">The owning window's shutdown guard, evaluated on the UI thread.</param>
+    /// <exception cref="InvalidOperationException">Another window has already configured this tab.</exception>
+    /// <exception cref="ObjectDisposedException">The tab has already been disposed.</exception>
+    public void ConfigureWindow(IWindowWorkflowServices services, Func<bool> isClosing)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(isClosing);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_windowServices is not null)
+        {
+            if (!ReferenceEquals(_windowServices, services))
+            {
+                throw new InvalidOperationException("The DMP-to-ESM converter already belongs to another window.");
+            }
+            return;
+        }
+        _windowServices = services;
+        _isClosing = isClosing;
+    }
+
+    /// <summary>Gets whether this tab may still update the borrowed window's presentation.</summary>
+    private bool CanUpdateWindow => !_disposed && !(_isClosing?.Invoke() ?? false);
+
+    /// <summary>Rejects queued phase updates after their original conversion and packing job has retired.</summary>
+    /// <param name="job">The captured cancellation source identifying the admitted job, not its cancellation state.</param>
+    /// <returns>True while the same job owns this live pane's presentation.</returns>
+    private bool IsCurrentJob(CancellationTokenSource job) =>
+        CanUpdateWindow && ReferenceEquals(_cts, job);
+
+    /// <summary>Preserves the local phase caption and forwards status through the configured window.</summary>
+    /// <param name="text">The original conversion or packing phase message.</param>
+    /// <param name="services">The admitted job's captured services, or this pane's services for idle status.</param>
+    private void SetPhaseStatus(string text, IWindowWorkflowServices? services = null)
+    {
+        if (!CanUpdateWindow) { return; }
+        PhaseStatusTextBlock.Text = text;
+        (services ?? _windowServices)?.SetStatus(text);
+    }
+
+    /// <summary>Retires this tab's presentation without disposing borrowed services or canceling admitted work.</summary>
     public void Dispose()
     {
+        if (_disposed) { return; }
+        _disposed = true;
         _cts?.Dispose();
         _logDrainTimer.Stop();
     }
@@ -354,6 +403,7 @@ public sealed partial class DmpToEsmConverterTab : UserControl, IDisposable
 
     private void UpdateButtonStates()
     {
+        if (!CanUpdateWindow) { return; }
         var hasDmp = !string.IsNullOrEmpty(DmpPathTextBox.Text) && File.Exists(DmpPathTextBox.Text);
         var hasOutput = !string.IsNullOrEmpty(OutputEsmTextBox.Text);
         var running = _cts != null && !_cts.IsCancellationRequested;
@@ -362,8 +412,10 @@ public sealed partial class DmpToEsmConverterTab : UserControl, IDisposable
         CancelButton.IsEnabled = running;
     }
 
+    /// <summary>Runs conversion and optional packing under one indeterminate display scope.</summary>
     private async void ConvertButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!CanUpdateWindow || _windowServices is not { } services || _cts is not null) { return; }
         var dmpPath = DmpPathTextBox.Text;
         var pcEsmPath = Path.Combine(PcDataDirTextBox.Text, "FalloutNV.esm");
         var outputPath = OutputEsmTextBox.Text;
@@ -404,14 +456,12 @@ public sealed partial class DmpToEsmConverterTab : UserControl, IDisposable
         };
 
         // Set up a buffered channel for progress events.
-        _channel = Channel.CreateUnbounded<ConversionEventEntry>(new UnboundedChannelOptions
+        var channel = Channel.CreateUnbounded<ConversionEventEntry>(new UnboundedChannelOptions
         {
             SingleReader = true,
             SingleWriter = false
         });
-
-        var sink = new ChannelProgressSink(_channel.Writer, DispatcherQueue,
-            phaseUpdate: phase => PhaseStatusTextBlock.Text = phase);
+        _channel = channel;
 
         _allEvents.Clear();
         EventsListView.ItemsSource = null;
@@ -419,7 +469,9 @@ public sealed partial class DmpToEsmConverterTab : UserControl, IDisposable
         ResultSummaryBorder.Visibility = Visibility.Collapsed;
         _lastAssetPackingResult = null;
 
-        _cts = new CancellationTokenSource();
+        var jobCancellation = new CancellationTokenSource();
+        _cts = jobCancellation;
+        WindowProgressScope? windowProgress = null;
         UpdateButtonStates();
         ConversionProgressBar.Visibility = Visibility.Visible;
         _logDrainTimer.Start();
@@ -438,37 +490,65 @@ public sealed partial class DmpToEsmConverterTab : UserControl, IDisposable
 
         try
         {
+            var scope = services.BeginProgressResource("Nav_DmpToEsmConverter.Content", indeterminate: true);
+            windowProgress = scope;
+            var sink = new ChannelProgressSink(channel.Writer, DispatcherQueue,
+                phaseUpdate: phase =>
+                {
+                    if (!IsCurrentJob(jobCancellation)) { return; }
+                    scope.SetLabel(phase);
+                    SetPhaseStatus(phase, services);
+                });
             var service = new DmpToEsmConversionJobService();
-            var result = await service.RunAsync(job, sink, _cts.Token);
+            var result = await service.RunAsync(job, sink, jobCancellation.Token);
+            if (!IsCurrentJob(jobCancellation)) { return; }
             _lastResult = result.ConversionResult;
             _lastAssetPackingResult = result.AssetPackingResult;
         }
         catch (OperationCanceledException)
         {
-            PhaseStatusTextBlock.Text = "Canceled.";
+            if (IsCurrentJob(jobCancellation)) { SetPhaseStatus("Canceled.", services); }
         }
         catch (Exception ex)
         {
-            PhaseStatusTextBlock.Text = $"Failed: {ex.Message}";
+            if (IsCurrentJob(jobCancellation)) { SetPhaseStatus($"Failed: {ex.Message}", services); }
         }
         finally
         {
-            _channel.Writer.Complete();
+            channel.Writer.Complete();
             // Drain any remaining events synchronously after the engine finishes.
-            DrainChannel();
+            if (IsCurrentJob(jobCancellation)) { DrainChannel(); }
             _logDrainTimer.Stop();
-            ConversionProgressBar.Visibility = Visibility.Collapsed;
-            _cts?.Dispose();
-            _cts = null;
-            UpdateButtonStates();
-            UpdateResultSummary();
+            if (ReferenceEquals(_cts, jobCancellation)) { _cts = null; }
+            try
+            {
+                windowProgress?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                // Isolate display retirement only; conversion and packing failures retain their original handlers.
+                try { services.ReportFailure("DmpToEsm.Progress", ex); }
+                catch (Exception diagnosticFailure) { System.Diagnostics.Debug.WriteLine(diagnosticFailure); }
+            }
+            finally
+            {
+                jobCancellation.Dispose();
+                if (CanUpdateWindow)
+                {
+                    ConversionProgressBar.Visibility = Visibility.Collapsed;
+                    UpdateButtonStates();
+                    UpdateResultSummary();
+                }
+            }
         }
     }
 
+    /// <summary>Requests cancellation through the existing job token while retaining its progress scope.</summary>
     private void CancelButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!CanUpdateWindow || _cts is null) { return; }
         _cts?.Cancel();
-        PhaseStatusTextBlock.Text = "Canceling...";
+        SetPhaseStatus("Canceling...");
     }
 
     private void ConvertAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
@@ -526,7 +606,7 @@ public sealed partial class DmpToEsmConverterTab : UserControl, IDisposable
 
     private void DrainChannel()
     {
-        if (_channel is null)
+        if (!CanUpdateWindow || _channel is null)
         {
             return;
         }

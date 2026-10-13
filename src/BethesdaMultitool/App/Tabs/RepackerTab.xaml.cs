@@ -8,6 +8,8 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Slfx77.Multitool.Core.Workflows;
+using Slfx77.Multitool.WinUI.Workflows;
 using WinRT.Interop;
 
 namespace BethesdaMultitool;
@@ -20,6 +22,9 @@ public sealed partial class RepackerTab : UserControl, IDisposable
 
     private readonly ObservableCollection<RepackCategory> _categories = [];
     private CancellationTokenSource? _cts;
+    private IWindowWorkflowServices? _windowServices;
+    private Func<bool>? _isClosing;
+    private bool _disposed;
     private string? _outputPath;
 
     private string? _sourcePath;
@@ -90,8 +95,52 @@ public sealed partial class RepackerTab : UserControl, IDisposable
         UpdateEmptyState();
     }
 
+    /// <summary>Borrows the owning window's status and progress services without acquiring its lifetime.</summary>
+    /// <param name="services">The services retained by this tab's existing window.</param>
+    /// <param name="isClosing">The owning window's shutdown guard, evaluated on the UI thread.</param>
+    /// <exception cref="InvalidOperationException">Another window has already configured this tab.</exception>
+    /// <exception cref="ObjectDisposedException">The tab has already been disposed.</exception>
+    public void ConfigureWindow(IWindowWorkflowServices services, Func<bool> isClosing)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(isClosing);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_windowServices is not null)
+        {
+            if (!ReferenceEquals(_windowServices, services))
+            {
+                throw new InvalidOperationException("The repacker already belongs to another window.");
+            }
+            return;
+        }
+        _windowServices = services;
+        _isClosing = isClosing;
+    }
+
+    /// <summary>Gets whether this tab may still update the borrowed window's presentation.</summary>
+    private bool CanUpdateWindow => !_disposed && !(_isClosing?.Invoke() ?? false);
+
+    /// <summary>Rejects queued display updates after their original conversion has retired.</summary>
+    /// <param name="job">The captured cancellation source identifying the admitted job, not its cancellation state.</param>
+    /// <returns>True while the same job owns this live pane's presentation.</returns>
+    private bool IsCurrentJob(CancellationTokenSource job) =>
+        CanUpdateWindow && ReferenceEquals(_cts, job);
+
+    /// <summary>Preserves the local caption and forwards status only through the configured window.</summary>
+    /// <param name="text">The original phase message; an empty value clears the local and window captions.</param>
+    /// <param name="services">The admitted job's captured services, or the configured pane services for idle status.</param>
+    private void SetStatus(string text, IWindowWorkflowServices? services = null)
+    {
+        if (!CanUpdateWindow) { return; }
+        StatusText.Text = text;
+        (services ?? _windowServices)?.SetStatus(text);
+    }
+
+    /// <summary>Retires this tab's presentation without disposing borrowed services or canceling admitted work.</summary>
     public void Dispose()
     {
+        if (_disposed) { return; }
+        _disposed = true;
         _cts?.Dispose();
     }
 
@@ -223,7 +272,7 @@ public sealed partial class RepackerTab : UserControl, IDisposable
             }
 
             TotalFilesText.Text = $"{sourceInfo.TotalFiles:N0}";
-            StatusText.Text = "Ready to convert";
+            SetStatus("Ready to convert");
             UpdateDependencyStatus();
 
             // Populate BSA file list
@@ -329,9 +378,11 @@ public sealed partial class RepackerTab : UserControl, IDisposable
         PcMenuDonorTextBox.Text = folder.Path;
     }
 
+    /// <summary>Runs the existing selected phases with one independently retained window progress scope.</summary>
     private async void ConvertButton_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrEmpty(_sourcePath) || string.IsNullOrEmpty(_outputPath))
+        if (!CanUpdateWindow || _windowServices is not { } services || _cts is not null ||
+            string.IsNullOrEmpty(_sourcePath) || string.IsNullOrEmpty(_outputPath))
         {
             return;
         }
@@ -380,7 +431,9 @@ public sealed partial class RepackerTab : UserControl, IDisposable
         };
 
         // Setup UI for conversion
-        _cts = new CancellationTokenSource();
+        var job = new CancellationTokenSource();
+        _cts = job;
+        WindowProgressScope? windowProgress = null;
         ConvertButton.IsEnabled = false;
         CancelButton.IsEnabled = true;
         ConversionProgress.Visibility = Visibility.Visible;
@@ -390,8 +443,11 @@ public sealed partial class RepackerTab : UserControl, IDisposable
 
         try
         {
-            var progress = new Progress<RepackerProgress>(OnProgressUpdate);
-            var result = await RepackerService.RepackAsync(options, progress, _cts.Token);
+            var scope = services.BeginProgressResource("Nav_Repacker.Content", indeterminate: true);
+            windowProgress = scope;
+            var progress = new Progress<RepackerProgress>(update => OnProgressUpdate(update, job, services, scope));
+            var result = await RepackerService.RepackAsync(options, progress, job.Token);
+            if (!IsCurrentJob(job)) { return; }
 
             // Show result
             var message = result.Success
@@ -416,10 +472,11 @@ public sealed partial class RepackerTab : UserControl, IDisposable
         }
         catch (OperationCanceledException)
         {
-            StatusText.Text = "Conversion canceled";
+            if (IsCurrentJob(job)) { SetStatus("Conversion canceled", services); }
         }
         catch (Exception ex)
         {
+            if (!IsCurrentJob(job)) { return; }
             var dialog = new ContentDialog
             {
                 Title = "Conversion Error",
@@ -431,32 +488,59 @@ public sealed partial class RepackerTab : UserControl, IDisposable
         }
         finally
         {
-            _cts = null;
-            ConvertButton.IsEnabled = true;
-            CancelButton.IsEnabled = false;
-            ConversionProgress.Visibility = Visibility.Collapsed;
-            ConversionProgress.IsIndeterminate = false;
-            ProgressDetailText.Text = "";
-            UpdateConvertButtonState();
+            if (ReferenceEquals(_cts, job)) { _cts = null; }
+            try
+            {
+                windowProgress?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                // Isolate display retirement only; conversion failures retain the original handlers above.
+                try { services.ReportFailure("Repacker.Progress", ex); }
+                catch (Exception diagnosticFailure) { System.Diagnostics.Debug.WriteLine(diagnosticFailure); }
+            }
+            finally
+            {
+                job.Dispose();
+                if (CanUpdateWindow)
+                {
+                    ConvertButton.IsEnabled = true;
+                    CancelButton.IsEnabled = false;
+                    ConversionProgress.Visibility = Visibility.Collapsed;
+                    ConversionProgress.IsIndeterminate = false;
+                    ProgressDetailText.Text = "";
+                    UpdateConvertButtonState();
+                }
+            }
         }
     }
 
-    private void OnProgressUpdate(RepackerProgress progress)
+    /// <summary>Displays only the admitted job's current phase counts, details and category results.</summary>
+    /// <param name="progress">The original phase counts, message and optional current item.</param>
+    /// <param name="job">The job whose queued update must still own this pane.</param>
+    /// <param name="services">The original window services captured when the job was admitted.</param>
+    /// <param name="scope">The display scope retained through conversion and result presentation.</param>
+    private void OnProgressUpdate(RepackerProgress progress, CancellationTokenSource job,
+        IWindowWorkflowServices services, WindowProgressScope scope)
     {
         DispatcherQueue.TryEnqueue(() =>
         {
+            if (!IsCurrentJob(job)) { return; }
             try
             {
+                scope.SetLabel(progress.CurrentItem ?? progress.Message ?? string.Empty);
+                scope.SetIndeterminate(progress.TotalItems <= 0);
                 // Update progress bar
                 if (progress.TotalItems > 0)
                 {
+                    scope.Report((double)progress.ItemsProcessed / progress.TotalItems);
                     ConversionProgress.IsIndeterminate = false;
                     ConversionProgress.Value = (double)progress.ItemsProcessed / progress.TotalItems * 100;
                 }
 
                 // Update detail text
                 ProgressDetailText.Text = progress.CurrentItem ?? progress.Message;
-                StatusText.Text = progress.Message;
+                SetStatus(progress.Message ?? string.Empty, services);
 
                 // Update category status
                 var category = _categories.FirstOrDefault(c => c.Phase == progress.Phase);
@@ -487,8 +571,10 @@ public sealed partial class RepackerTab : UserControl, IDisposable
         });
     }
 
+    /// <summary>Requests cancellation through the original conversion token without retiring its display early.</summary>
     private void CancelButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!CanUpdateWindow) { return; }
         _cts?.Cancel();
     }
 }
