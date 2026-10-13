@@ -38,12 +38,13 @@ public sealed class AssetPreviewRoutingTests
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
-    /// <summary>An FLC in an unclassified source plays natively; every other movie keeps the legacy surface.</summary>
+    /// <summary>Every movie this build plays takes the native surface in an unclassified source.</summary>
     [Theory]
     [InlineData("movies\\same.flc", AssetPreviewSurface.NativeVideo)]
-    [InlineData("movies\\intro.bik", AssetPreviewSurface.LegacyVideo)]
-    [InlineData("movies\\cutscene.smk", AssetPreviewSurface.LegacyVideo)]
-    [InlineData("movies\\DAG1.VID", AssetPreviewSurface.LegacyVideo)]
+    [InlineData("movies\\intro.bik", AssetPreviewSurface.NativeVideo)]
+    [InlineData("movies\\cutscene.smk", AssetPreviewSurface.NativeVideo)]
+    [InlineData("movies\\DAG1.VID", AssetPreviewSurface.NativeVideo)]
+    [InlineData("movies\\iplogo.mve", AssetPreviewSurface.NativeVideo)]
     internal async Task MoviesFollowTheVideoRoute(string path, AssetPreviewSurface expected)
     {
         await using var mounted = await MountAsync(null, path);
@@ -65,14 +66,14 @@ public sealed class AssetPreviewRoutingTests
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
-    /// <summary>A Daggerfall source's FLC and CEL take the native surface like Arena's; its VID keeps the legacy surface.</summary>
+    /// <summary>A Daggerfall source's FLC, CEL and VID all take the native surface.</summary>
     /// <param name="path">The selected movie leaf in a Daggerfall-profiled source.</param>
     /// <param name="expected">The surface the byte-free route must choose for that leaf.</param>
     [Theory]
     [InlineData("movies\\same.flc", AssetPreviewSurface.NativeVideo)]
     [InlineData("movies\\same.CEL", AssetPreviewSurface.NativeVideo)]
-    [InlineData("movies\\DAG1.VID", AssetPreviewSurface.LegacyVideo)]
-    internal async Task DaggerfallFlcAndCelRouteNativeVideoWhileVidStaysLegacy(string path, AssetPreviewSurface expected)
+    [InlineData("movies\\DAG1.VID", AssetPreviewSurface.NativeVideo)]
+    internal async Task DaggerfallFlcCelAndVidRouteNativeVideo(string path, AssetPreviewSurface expected)
     {
         await using var mounted = await MountAsync(GameProfiles.For(BethesdaGame.Daggerfall), path);
 

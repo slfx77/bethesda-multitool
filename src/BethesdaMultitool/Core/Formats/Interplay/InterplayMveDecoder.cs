@@ -450,7 +450,12 @@ internal sealed class InterplayMveDecoder
         }
     }
 
-    private IEnumerable<(byte Opcode, byte Version, int DataOffset, int DataLength)> EnumerateOpcodes(int from = 0)
+    /// <summary>
+    ///     Walks the opcodes of every chunk in file order from byte <paramref name="from" />: each opcode's type,
+    ///     version and the offset and length of its data. Internal so an adapter can census the stream (timers,
+    ///     buffer geometry, audio lengths) through this walk rather than a second one.
+    /// </summary>
+    internal IEnumerable<(byte Opcode, byte Version, int DataOffset, int DataLength)> EnumerateOpcodes(int from = 0)
     {
         foreach (var chunk in _file.Chunks)
         {
