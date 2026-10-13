@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Rendering.Level2D;
 using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
@@ -106,6 +107,14 @@ public static class AssetTreeBuilder
     ///         texture files unclassified. Its sky sets are <c>SKY00.DAT</c>… while other
     ///         <c>.DAT</c> files are anything at all, so only the SKY prefix is claimed.
     ///     </para>
+    ///     <para>
+    ///         A level the browser previews as a map is a <see cref="AssetNodeKind.Map" />. Every file the 2D level view
+    ///         draws (<see cref="AssetLevel2DSource" />) is one by that view's own list
+    ///         (<see cref="Level2DViewPolicy.Supports" />), so the two cannot drift; the table adds the levels only the 3D
+    ///         level pane draws (<see cref="ClassicLevelPreviewSource" />). Until 2026-10-12 Redguard's <c>.RGM</c>,
+    ///         Daggerfall's <c>.RMB</c> and <c>.RDB</c> blocks, Fallout 1/2 <c>.MAP</c>, Tactics <c>.MIS</c> and Van
+    ///         Buren <c>.EMAP</c> counted and tiled as Other while selecting one previewed it as a map.
+    ///     </para>
     /// </summary>
     private static AssetNodeKind ClassifyExtension(string fileName)
     {
@@ -135,6 +144,13 @@ public static class AssetTreeBuilder
             return AssetNodeKind.Archive;
         }
 
+        // Fallout 1/2 .MAP, Tactics .MIS, Van Buren .EMAP and the Arena, Oblivion mobile, Shadowkey and Daggerfall
+        // world maps: whatever the 2D level view opens, by the list it asks (AssetLevel2DSource.CanOpen).
+        if (Level2DViewPolicy.Supports(fileName))
+        {
+            return AssetNodeKind.Map;
+        }
+
         var dot = fileName.LastIndexOf('.');
         if (dot < 0 || dot == fileName.Length - 1)
         {
@@ -162,7 +178,10 @@ public static class AssetTreeBuilder
             // MIF/RMD are Arena's voxel maps; WLD is Daggerfall's WOODS heightmap; PAK its
             // CLIMATE/POLITIC overlays; BS6 a Battlespire level.
             // JTM/CML are Oblivion mobile's tile maps and atlas; ZMP is Shadowkey's cell grid.
-            "mif" or "rmd" or "wld" or "pak" or "bs6" or "jtm" or "cml" or "zmp" => AssetNodeKind.Map,
+            // RGM is a Redguard map and RMB/RDB a Daggerfall city or dungeon block: levels the 3D level pane draws
+            // (ClassicLevelPreviewSource) that have no 2D view.
+            "mif" or "rmd" or "wld" or "pak" or "bs6" or "jtm" or "cml" or "zmp" or "rgm" or "rmb" or "rdb"
+                => AssetNodeKind.Map,
             "esm" or "esp" => AssetNodeKind.Plugin,
             "fos" or "fxs" => AssetNodeKind.Save,
             // RSC is TEXT.RSC; INF an Arena level definition; QRC/QBN the two quest halves.
