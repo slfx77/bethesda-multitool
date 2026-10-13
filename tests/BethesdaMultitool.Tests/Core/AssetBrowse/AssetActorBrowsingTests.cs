@@ -176,8 +176,8 @@ public sealed class AssetActorBrowsingTests
 
         Assert.All(mounted.Branch.Actors, actor =>
         {
-            Assert.Equal(AssetPreviewSurface.Actor, AssetPreviewRouting.Select(mounted.Snapshot, actor, shadowkeyAvailable: true));
-            Assert.Equal(AssetPreviewSurface.Actor, AssetPreviewRouting.Select(null, actor, shadowkeyAvailable: false));
+            Assert.Equal(AssetPreviewSurface.Actor, AssetPreviewRouting.Select(mounted.Snapshot, actor, nativeDocumentAvailable: true));
+            Assert.Equal(AssetPreviewSurface.Actor, AssetPreviewRouting.Select(null, actor, nativeDocumentAvailable: false));
         });
         Assert.Equal(AssetPreviewSurface.None, AssetPreviewRouting.Select(mounted.Snapshot, mounted.Plugin, false));
     }

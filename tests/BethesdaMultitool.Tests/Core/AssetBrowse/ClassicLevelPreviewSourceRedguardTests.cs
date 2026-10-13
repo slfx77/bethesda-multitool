@@ -140,7 +140,7 @@ public sealed class ClassicLevelPreviewSourceRedguardTests(ITestOutputHelper out
 
         var node = FindNode(session.Root, map);
         Assert.NotNull(node);
-        var surface = AssetPreviewRouting.Select(null, node, shadowkeyAvailable: false);
+        var surface = AssetPreviewRouting.Select(null, node, nativeDocumentAvailable: false);
         var claimed = ClassicLevelPreviewSource.CanPreview(session, node);
         var scene = ClassicLevelPreviewSource.TryLoad(session, node, token);
         output.WriteLine(

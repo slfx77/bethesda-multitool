@@ -17,7 +17,7 @@ public sealed class AssetPreviewRoutingTests
         var root = mounted.Root;
         Assert.Equal(AssetNodeKind.Folder, root.Kind);
 
-        Assert.Equal(AssetPreviewSurface.None, AssetPreviewRouting.Select(mounted.Snapshot, root, shadowkeyAvailable: true));
+        Assert.Equal(AssetPreviewSurface.None, AssetPreviewRouting.Select(mounted.Snapshot, root, nativeDocumentAvailable: true));
         Assert.Equal(AssetPreviewSurface.None, AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf("sub\\x.dds").Parent!, false));
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
@@ -34,7 +34,7 @@ public sealed class AssetPreviewRoutingTests
         var node = mounted.Leaf(path);
         Assert.True(AssetThumbnailSource.CanRender(node));
 
-        Assert.Equal(expected, AssetPreviewRouting.Select(mounted.Snapshot, node, shadowkeyAvailable: false));
+        Assert.Equal(expected, AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: false));
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
@@ -49,7 +49,7 @@ public sealed class AssetPreviewRoutingTests
     {
         await using var mounted = await MountAsync(null, path);
 
-        Assert.Equal(expected, AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf(path), shadowkeyAvailable: false));
+        Assert.Equal(expected, AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf(path), nativeDocumentAvailable: false));
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
@@ -64,8 +64,8 @@ public sealed class AssetPreviewRoutingTests
         var node = mounted.Leaf("movies\\same.flc");
 
         Assert.Equal(ClassicVideoRoute.None, ClassicVideoRouting.Select(null, node));
-        Assert.Equal(AssetPreviewSurface.None, AssetPreviewRouting.Select(null, node, shadowkeyAvailable: false));
-        Assert.Equal(AssetPreviewSurface.NativeVideo, AssetPreviewRouting.Select(mounted.Snapshot, node, shadowkeyAvailable: false));
+        Assert.Equal(AssetPreviewSurface.None, AssetPreviewRouting.Select(null, node, nativeDocumentAvailable: false));
+        Assert.Equal(AssetPreviewSurface.NativeVideo, AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: false));
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
@@ -80,7 +80,7 @@ public sealed class AssetPreviewRoutingTests
     {
         await using var mounted = await MountAsync(GameProfiles.For(BethesdaGame.Daggerfall), path);
 
-        Assert.Equal(expected, AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf(path), shadowkeyAvailable: false));
+        Assert.Equal(expected, AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf(path), nativeDocumentAvailable: false));
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
@@ -96,7 +96,7 @@ public sealed class AssetPreviewRoutingTests
         var node = mounted.Leaf(path);
         Assert.Equal(AssetNodeKind.Audio, node.Kind);
 
-        Assert.Equal(expected, AssetPreviewRouting.Select(mounted.Snapshot, node, shadowkeyAvailable: false));
+        Assert.Equal(expected, AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: false));
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
@@ -108,8 +108,8 @@ public sealed class AssetPreviewRoutingTests
         var node = mounted.Leaf("models.huge");
         Assert.True(ShadowkeyPackPreviewSource.IsCandidate(node));
 
-        Assert.Equal(AssetPreviewSurface.ShadowkeyPack, AssetPreviewRouting.Select(mounted.Snapshot, node, shadowkeyAvailable: true));
-        Assert.Equal(AssetPreviewSurface.ContentProbe, AssetPreviewRouting.Select(mounted.Snapshot, node, shadowkeyAvailable: false));
+        Assert.Equal(AssetPreviewSurface.ShadowkeyPack, AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: true));
+        Assert.Equal(AssetPreviewSurface.ContentProbe, AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: false));
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
@@ -125,7 +125,7 @@ public sealed class AssetPreviewRoutingTests
         var node = mounted.Leaf(path);
         Assert.Equal(kind, node.Kind);
 
-        Assert.Equal(AssetPreviewSurface.ContentProbe, AssetPreviewRouting.Select(mounted.Snapshot, node, shadowkeyAvailable: true));
+        Assert.Equal(AssetPreviewSurface.ContentProbe, AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: true));
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
@@ -141,7 +141,45 @@ public sealed class AssetPreviewRoutingTests
         var node = mounted.Leaf(path);
         Assert.Equal(kind, node.Kind);
 
-        Assert.Equal(AssetPreviewSurface.None, AssetPreviewRouting.Select(mounted.Snapshot, node, shadowkeyAvailable: true));
+        Assert.Equal(AssetPreviewSurface.None, AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: true));
+        Assert.Equal(0, mounted.FileSystem.ReadCount);
+    }
+
+    /// <summary>
+    ///     A Brotherhood of Steel level file and its level clump go to the native document preview by their name pair, and only
+    ///     while it is attached; the texture clump beside them and the master table have no pair and are not routed there.
+    ///     ⛔ Control: without the preview the level file falls to the probes and the clump, an archive, to no preview.
+    /// </summary>
+    /// <param name="path">The selected leaf.</param>
+    /// <param name="attached">The surface with the native document preview attached.</param>
+    /// <param name="detached">The surface without it.</param>
+    [Theory]
+    [InlineData("DATA\\C1\\BAR\\BAR.DDF", AssetPreviewSurface.BosLevel, AssetPreviewSurface.ContentProbe)]
+    [InlineData("DATA\\C1\\BAR\\BAR.CLP", AssetPreviewSurface.BosLevel, AssetPreviewSurface.None)]
+    [InlineData("DATA\\C1\\BAR\\BAR_T.CLP", AssetPreviewSurface.None, AssetPreviewSurface.None)]
+    [InlineData("DATA\\ALL.DDF", AssetPreviewSurface.ContentProbe, AssetPreviewSurface.ContentProbe)]
+    internal async Task BosLevelPairsRouteToTheNativeDocumentPreviewOnlyWhenAttached(string path,
+        AssetPreviewSurface attached, AssetPreviewSurface detached)
+    {
+        await using var mounted = await MountAsync(null, "DATA\\C1\\BAR\\BAR.DDF", "DATA\\C1\\BAR\\BAR.CLP",
+            "DATA\\C1\\BAR\\BAR_T.CLP", "DATA\\ALL.DDF");
+        var node = mounted.Leaf(path);
+
+        Assert.Equal(attached, AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: true));
+        Assert.Equal(detached, AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: false));
+        Assert.Equal(0, mounted.FileSystem.ReadCount);
+    }
+
+    /// <summary>A level file whose clump is not beside it has no pair, so the name rule leaves it to the probes.</summary>
+    [Fact]
+    public async Task ALevelFileWithoutItsClumpIsNotRoutedToTheNativeDocumentPreview()
+    {
+        await using var mounted = await MountAsync(null, "resx\\c1\\BAR\\BAR.ddf", "resx\\c1\\BAR\\BAR_T.clp");
+
+        var node = mounted.Leaf("resx\\c1\\BAR\\BAR.ddf");
+
+        Assert.Equal(AssetPreviewSurface.ContentProbe,
+            AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: true));
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
@@ -149,7 +187,7 @@ public sealed class AssetPreviewRoutingTests
     [Fact]
     public void NullNodeIsRejected()
     {
-        Assert.Throws<ArgumentNullException>(() => AssetPreviewRouting.Select(null, null!, shadowkeyAvailable: false));
+        Assert.Throws<ArgumentNullException>(() => AssetPreviewRouting.Select(null, null!, nativeDocumentAvailable: false));
     }
 
     /// <summary>Opens one synthetic source through the real Shared source-retirement boundary.</summary>

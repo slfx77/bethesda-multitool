@@ -9,7 +9,7 @@ public sealed partial class AssetBrowserTab
 {
     /// <summary>The exact attached, nonretired source selection; clearing/remounting never substitutes a reused path.</summary>
     private AssetTreeSelection? CurrentAssetSelection =>
-        !_disposed && !_shadowkeySourceClosing && _selection is { } selection && ReferenceEquals(selection.Checks.Snapshot, _sourceSnapshot) &&
+        !_disposed && !_sourceClosing && _selection is { } selection && ReferenceEquals(selection.Checks.Snapshot, _sourceSnapshot) &&
         ReferenceEquals(selection.Session, _session) && !selection.Checks.Snapshot.CancellationToken.IsCancellationRequested
             ? selection : null;
 

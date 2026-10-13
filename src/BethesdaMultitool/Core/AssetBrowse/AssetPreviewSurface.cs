@@ -12,8 +12,14 @@ internal enum AssetPreviewSurface
     /// <summary>A Daggerfall sky set, shown as its backdrop frame.</summary>
     Sky,
 
-    /// <summary>Shadowkey's models.huge, shown through the pack presenter.</summary>
+    /// <summary>Shadowkey's models.huge, its slots shown through the native document preview.</summary>
     ShadowkeyPack,
+
+    /// <summary>
+    ///     A Fallout: Brotherhood of Steel level file or level clump by name (<see cref="BosLevelPreviewSource.IsCandidate" />),
+    ///     read by the level scene reader and shown through the native document preview, or declined there with its reason.
+    /// </summary>
+    BosLevel,
 
     /// <summary>A movie leaf of a source opening (FLC/CEL, VID, Smacker, Bink or Interplay MVE), played through the native
     /// media preview; a strict decline states its reason there.</summary>

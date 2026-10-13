@@ -40,7 +40,7 @@ public sealed class ClassicWorldMapsSourceContractTests
     /// <summary>
     ///     The pane's lifecycle: a source attaches to the world viewer before its tree is shown; a map file selected in Assets
     ///     goes to the viewer before anything touches the classic 2D pane; closing a source retires the viewer's source and
-    ///     re-chooses the surface; disposal awaits the viewer after the Shadowkey preview, and the window's graphics wait
+    ///     re-chooses the surface; disposal awaits the viewer after the native document preview, and the window's graphics wait
     ///     for both (WindowResourcesRetired); the window lends its graphics after creating them; Explore runs the viewer only
     ///     for the Maps variant of the Assets pane; and the 3D presenter exists only for a three-dimensional game, on the
     ///     window's graphics, reused across entries.
@@ -62,7 +62,7 @@ public sealed class ClassicWorldMapsSourceContractTests
         var close = SourceContract.Extract(tab, "private async Task CloseSourceCoreAsync(int generation)", "\n    }\n");
         SourceContract.AssertOrder(close, "await _worldMaps.CloseSourceAsync();", "UpdateMapSurfaces();");
         var dispose = SourceContract.Extract(tab, "private async Task DisposeCoreAsync()", "\n    }\n");
-        SourceContract.AssertOrder(dispose, "await DisposeShadowkeyAsync();", "await _worldMaps.DisposeAsync();");
+        SourceContract.AssertOrder(dispose, "await DisposeNativeDocumentPreviewAsync();", "await _worldMaps.DisposeAsync();");
         SourceContract.AssertContainsIgnoringWhitespace("_flic.NativeResourcesRetired && _worldMaps.NativeResourcesRetired;",
             SourceContract.ReadAppSource("AssetBrowserTab.Gallery.cs"));
 

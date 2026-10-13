@@ -317,11 +317,15 @@
                                               SizeChanged="ImagePreview_SizeChanged"
                                               AutomationProperties.AutomationId="Assets.Image.Preview" />
 
-                  <Grid x:Name="ShadowkeyPanel" Grid.Row="0" Visibility="Collapsed" RowSpacing="8">
+                  <!--  The one native 3D document preview (AssetNativeDocumentPreview): Shadowkey's pack slots and
+                        Brotherhood of Steel levels share its presenter, camera and retirement. The slot list and the
+                        frame and skin boxes show for a Shadowkey pack only; a level's reader notes show under the status.  -->
+                  <Grid x:Name="NativeDocumentPanel" Grid.Row="0" Visibility="Collapsed" RowSpacing="8">
                     <Grid.RowDefinitions>
                       <RowDefinition Height="Auto" />
                       <RowDefinition Height="Auto" />
                       <RowDefinition Height="*" />
+                      <RowDefinition Height="Auto" />
                       <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <ListView x:Name="ShadowkeySlots" Grid.Row="0" MaxHeight="170"
@@ -337,7 +341,8 @@
                         </DataTemplate>
                       </ListView.ItemTemplate>
                     </ListView>
-                    <ctk:WrapPanel Grid.Row="1" Orientation="Horizontal" HorizontalSpacing="12" VerticalSpacing="8">
+                    <ctk:WrapPanel x:Name="ShadowkeyOptions" Grid.Row="1" Orientation="Horizontal" HorizontalSpacing="12"
+                                   VerticalSpacing="8">
                       <NumberBox x:Name="ShadowkeyFrame" Minimum="0" Maximum="0" Value="0" SmallChange="1"
                                  IsEnabled="False" SpinButtonPlacementMode="Inline" Width="150"
                                  live:RuntimeLocalization.Uid="Shadowkey_Frame"
@@ -349,12 +354,20 @@
                                  ValueChanged="ShadowkeyOption_ValueChanged"
                                  AutomationProperties.AutomationId="Assets.Shadowkey.Skin" />
                     </ctk:WrapPanel>
-                    <native:NativeScenePreview x:Name="ShadowkeyNativePreview" Grid.Row="2" MinHeight="240"
-                                               AutomationPrefix="Assets.Shadowkey.Native" />
-                    <TextBlock x:Name="ShadowkeyStatus" Grid.Row="3" TextWrapping="Wrap"
-                               live:RuntimeLocalization.Uid="Shadowkey_Status"
+                    <native:NativeScenePreview x:Name="NativeDocumentView" Grid.Row="2" MinHeight="240"
+                                               AutomationPrefix="Assets.NativeDocument" />
+                    <TextBlock x:Name="NativeDocumentStatus" Grid.Row="3" TextWrapping="Wrap"
+                               live:RuntimeLocalization.Uid="NativeDocument_Status"
                                AutomationProperties.LiveSetting="Polite"
-                               AutomationProperties.AutomationId="Assets.Shadowkey.Status" />
+                               AutomationProperties.AutomationId="Assets.NativeDocument.Status" />
+                    <ScrollViewer x:Name="NativeDocumentNotesScroller" Grid.Row="4" MaxHeight="180" Visibility="Collapsed"
+                                  HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollBarVisibility="Auto">
+                      <TextBlock x:Name="NativeDocumentNotes" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                 Style="{StaticResource TabSubtitleStyle}"
+                                 live:RuntimeLocalization.Uid="NativeDocument_Notes"
+                                 AutomationProperties.AutomationId="Assets.NativeDocument.Notes" />
+                    </ScrollViewer>
                   </Grid>
 
                   <!--  Sky backdrop. A classic sky is a flat scrolling image, not geometry, so it sits

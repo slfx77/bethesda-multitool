@@ -71,12 +71,13 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     /// <summary>Borrows the containing window's native graphics and workflow services for the retained asset pane.</summary>
     /// <param name="graphics">Window-owned graphics retained until NativeResourcesRetired is true.</param>
     /// <param name="window">The same window's borrowed localization, picker and diagnostic services.</param>
-    /// <remarks>The asset pane's matching implementation must track and drain Shadowkey preparation/adoption,
-    /// then await its presenter before publishing NativeResourcesRetired. This bridge owns no second presenter.</remarks>
+    /// <remarks>The asset pane's native document preview (Shadowkey's pack slots and Brotherhood of Steel levels) tracks and
+    /// drains its preparation and adoption, then awaits its presenter before publishing NativeResourcesRetired. This bridge
+    /// owns no second presenter; the window still calls it by the name it had when Shadowkey was its only document.</remarks>
     internal void EnableShadowkeyPreview(Direct3D12Graphics graphics, IWindowWorkflowServices window)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        AssetsBrowser.EnableShadowkeyPreview(graphics, window);
+        AssetsBrowser.EnableNativeDocumentPreview(graphics, window);
         UpdateNativePresentation();
     }
 
@@ -389,7 +390,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             {
                 if (!active)
                 {
-                    AssetsBrowser.SetShadowkeyPresentationActive(false);
+                    AssetsBrowser.SetNativeDocumentPresentationActive(false);
                     AssetsBrowser.SetWorldPresentationActive(false);
                 }
             },
@@ -433,7 +434,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     /// </summary>
     private void UpdateNativePresentation()
     {
-        AssetsBrowser.SetShadowkeyPresentationActive(
+        AssetsBrowser.SetNativeDocumentPresentationActive(
             WorkspaceShell.EffectivePresentation is { PaneId: ExploreViewPolicy.AssetsPane, Variant: "assets" });
         AssetsBrowser.SetWorldPresentationActive(
             WorkspaceShell.EffectivePresentation is { PaneId: ExploreViewPolicy.AssetsPane, Variant: "maps" });
@@ -500,7 +501,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         // A failed pane deactivation callback must not skip the viewer and source retirement below.
         try { WorkspaceShell.SetHostActive(false); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
-        try { AssetsBrowser.SetShadowkeyPresentationActive(false); }
+        try { AssetsBrowser.SetNativeDocumentPresentationActive(false); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
         if (_openCancellation is { } cancellation)
         {
