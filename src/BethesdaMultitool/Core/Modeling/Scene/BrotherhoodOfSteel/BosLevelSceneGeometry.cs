@@ -45,7 +45,10 @@ internal static class BosLevelSceneGeometry
     private const long XboxShortSquared =
         (long)BosLevelSceneFormat.XboxShortNormalLength * BosLevelSceneFormat.XboxShortNormalLength;
 
-    /// <summary>Decodes one world packet of an element, or records why it does not decode.</summary>
+    /// <summary>
+    ///     Decodes one world packet of an element with the draw state each batch runs under (the ALPHA_1 and TEST_1 its
+    ///     DIRECT transfers set, <see cref="BosLevelScenePacket.BatchStates" />), or records why it does not decode.
+    /// </summary>
     /// <param name="section">The world section.</param>
     /// <param name="packet">The packet's extent (<see cref="BosWorldPayloads.Packets" />).</param>
     /// <returns>The decoded packet; <see cref="BosLevelScenePacket.Problem" /> is set when it does not decode.</returns>
@@ -80,8 +83,52 @@ internal static class BosLevelSceneGeometry
             Offset = packet.Offset,
             Qwords = packet.Qwords,
             Directs = stream.Directs,
-            Batches = assembled
+            Batches = assembled,
+            BatchStates = DrawStates(bytes, stream.Directs, batches)
         };
+    }
+
+    /// <summary>
+    ///     Per batch, the ALPHA_1 and TEST_1 the packet's DIRECT transfers set before its MSCAL (the last write of each);
+    ///     a DIRECT that is not PACKED A+D makes both unknown from there on (none on retail: every one of the 6,547 is).
+    /// </summary>
+    private static List<BosLevelSceneBatchState> DrawStates(ReadOnlySpan<byte> packet, IReadOnlyList<BosVifDirect> directs,
+        IReadOnlyList<BosVifBatch> batches)
+    {
+        var states = new List<BosLevelSceneBatchState>(batches.Count);
+        var next = 0;
+        ulong? alpha1 = null;
+        ulong? test1 = null;
+        foreach (var batch in batches)
+        {
+            while (next < directs.Count && directs[next].Offset < batch.ProgramOffset)
+            {
+                var direct = directs[next];
+                next++;
+                if (!BosGsAddressData.TryRead(packet.Slice(direct.DataOffset, direct.Length), out var writes))
+                {
+                    alpha1 = null;
+                    test1 = null;
+                    continue;
+                }
+
+                foreach (var write in writes)
+                {
+                    if (write.Register == BosWorldAlpha.Alpha1Register)
+                    {
+                        alpha1 = write.Value;
+                    }
+                    else if (write.Register == BosWorldAlpha.Test1Register)
+                    {
+                        test1 = write.Value;
+                    }
+                }
+            }
+
+            states.Add(new BosLevelSceneBatchState(alpha1, test1));
+        }
+
+        return states;
     }
 
     /// <summary>Decodes one Xbox mesh record of an element, or records why it does not decode.</summary>
@@ -277,6 +324,7 @@ internal static class BosLevelSceneGeometry
     private sealed class MeshBuilder(double scaleU, double scaleV, long shortSquared)
     {
         private readonly List<int> _indices = [];
+        private readonly List<BosLevelSceneStripRange> _strips = [];
         private readonly List<SceneVertex> _vertices = [];
         private int _agreed;
         private int _cornersWithoutUv;
@@ -291,6 +339,9 @@ internal static class BosLevelSceneGeometry
 
         public void Add(IStripGeometry strip)
         {
+            var firstIndex = _indices.Count;
+            var firstVertex = _vertices.Count;
+
             // Orientation, from the stored integers (see the type remarks).
             var faces = new List<Face>(strip.TriangleCount);
             for (var i = 0; i < strip.TriangleCount; i++)
@@ -338,6 +389,9 @@ internal static class BosLevelSceneGeometry
                     _indices.Add(index);
                 }
             }
+
+            _strips.Add(new BosLevelSceneStripRange(firstIndex, _indices.Count - firstIndex, firstVertex,
+                _vertices.Count - firstVertex));
         }
 
         public BosLevelScenePacketMesh Build(int width, int height)
@@ -346,6 +400,7 @@ internal static class BosLevelSceneGeometry
             {
                 Vertices = [.. _vertices],
                 Indices = [.. _indices],
+                Strips = [.. _strips],
                 Width = width,
                 Height = height,
                 Agreed = _agreed,

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Models;
@@ -9,7 +10,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///     The document diagnostics the BoS level scene reader raises (BoS level plan, slices S4 and S5: "each Assumed rule
 ///     appears in format metadata and in a diagnostic; approximations are reported as diagnostics, never silent"), each
 ///     code at most once per document. Every message is raw text. A PS2 level raises the codes slice S4 raised; an Xbox
-///     level adds <see cref="Saturation" />.
+///     level adds <see cref="Saturation" />; since slice S10 <see cref="Alpha" /> states how world texture alpha is
+///     drawn, <see cref="Passes" /> the environment pass and the darkening split, and <see cref="Lighting" /> what the
+///     static alpha leaves out (Assumed).
 /// </summary>
 internal static class BosLevelSceneDiagnostics
 {
@@ -40,11 +43,23 @@ internal static class BosLevelSceneDiagnostics
     /// <summary>Textures whose block groups omit blocks: those texels are index 0 and never sampled (spec 9.4).</summary>
     public const string MissingBlocks = "bmt.bos.level.missing-blocks";
 
-    /// <summary>The alpha of world textures is kept raw and every element material is opaque (spec 17.2, V-ALPHA).</summary>
+    /// <summary>
+    ///     How world texture alpha is drawn (slice S10, V-ALPHA): the level's Af and its source, the cutouts' MASK
+    ///     materials, the plain elements' darkening and, on a conversion read, the texel totals.
+    /// </summary>
     public const string Alpha = "bmt.bos.level.alpha";
 
-    /// <summary>The environment pass (flag 0x10) and the cutouts (flag 0x400) are native rows only.</summary>
+    /// <summary>
+    ///     The flag-0x10 environment pass, which is not reproduced, and the PS2 darkening batches split into their own
+    ///     primitives (or, where not, how they are drawn).
+    /// </summary>
     public const string Passes = "bmt.bos.level.passes";
+
+    /// <summary>
+    ///     What the static alpha leaves out, Assumed (<see cref="BosLevelSceneFormat.LightingRuleId" />, and on the Xbox
+    ///     <see cref="BosLevelSceneFormat.XboxAlphaRuleId" />).
+    /// </summary>
+    public const string Lighting = "bmt.bos.level.lighting";
 
     /// <summary>Water elements are static flat quads under the Assumed rules of <see cref="BosLevelSceneFormat.WaterRuleId" />.</summary>
     public const string Water = "bmt.bos.level.water";
@@ -113,8 +128,10 @@ internal static class BosLevelSceneDiagnostics
         }
 
         AddRotations(inputs, world, diagnostics);
-        AddTextures(inputs, world, diagnostics);
-        AddPasses(inputs, diagnostics);
+        var alpha = BosLevelSceneAlphaSummary.Of(inputs, world);
+        AddTextures(inputs, world, alpha, diagnostics);
+        AddPasses(inputs, alpha, diagnostics);
+        AddLighting(inputs, alpha, diagnostics);
         AddWater(world, diagnostics);
         var refused = world.Elements.Where(static outcome => !outcome.IsDrawn)
             .Select(static outcome => string.Create(CultureInfo.InvariantCulture,
@@ -182,7 +199,7 @@ internal static class BosLevelSceneDiagnostics
     }
 
     private static void AddTextures(BosLevelSceneInputs inputs, BosLevelSceneWorldResult world,
-        List<SceneDiagnostic> diagnostics)
+        BosLevelSceneAlphaSummary alpha, List<SceneDiagnostic> diagnostics)
     {
         var culture = CultureInfo.InvariantCulture;
         var untextured = world.Elements.Where(static o => o.Kind == BosLevelSceneElementKind.Untextured).ToList();
@@ -209,10 +226,7 @@ internal static class BosLevelSceneDiagnostics
         var xbox = inputs.Level.Platform == BosPlatform.Xbox;
         if (world.Elements.Any(static o => o.Kind == BosLevelSceneElementKind.Textured))
         {
-            diagnostics.Add(Create(Alpha,
-                "world texture alpha is kept raw in each palette (" + (xbox ? "Xbox 0..255" : "PS2 0..0x80") +
-                ") and not in the PNG: its meaning is not established (spec 17.2), so every element material is opaque " +
-                "with the alpha meaning Unknown until V-ALPHA"));
+            diagnostics.Add(Create(Alpha, AlphaMessage(alpha, xbox)));
         }
 
         if (xbox && (world.Textures.Images.Count > 0 || world.WaterImage is not null))
@@ -224,35 +238,117 @@ internal static class BosLevelSceneDiagnostics
         }
     }
 
-    private static void AddPasses(BosLevelSceneInputs inputs, List<SceneDiagnostic> diagnostics)
+    /// <summary>The alpha diagnostic's message: Af and its source, then each class's lowering and the texel totals.</summary>
+    private static string AlphaMessage(BosLevelSceneAlphaSummary alpha, bool xbox)
     {
-        var environment = 0;
-        var cutouts = 0;
-        foreach (var element in inputs.Level.World.Elements)
+        var culture = CultureInfo.InvariantCulture;
+        var text = new StringBuilder();
+        text.Append(alpha.Ambient.Describe()).Append(". ");
+        text.Append(string.Create(culture,
+            $"{alpha.Textured(BosWorldAlphaClass.Cutout)} textured cutout(s) (flag 0x0400) draw with a MASK material, " +
+            $"cutoff {BosLevelSceneFormat.CutoutCutoff}, over a coverage tRNS: an entry is kept iff (At x Af) >> 7 is " +
+            $"below 0x2F, stored LOW alpha solid ({BosLevelSceneFormat.CutoutRuleId}); "));
+        text.Append(string.Create(culture,
+            $"{alpha.Textured(BosWorldAlphaClass.Plain)} textured plain element(s) draw OPAQUE with every palette entry " +
+            $"darkened, RGB + floor(-RGB x As / 128) ({BosLevelSceneFormat.DarkeningRuleId}); "));
+        text.Append(string.Create(culture,
+            $"{alpha.Textured(BosWorldAlphaClass.Environment)} textured flag-0x0010 element(s) draw OPAQUE with their " +
+            $"colors as stored ({BosLevelSceneFormat.EnvironmentRuleId})"));
+        var unclassified = alpha.Drawn(BosWorldAlphaClass.Unclassified);
+        if (unclassified > 0)
         {
-            if (element.IsWater)
+            text.Append(string.Create(culture,
+                $"; {unclassified} element(s) of an unclassified flag combination draw OPAQUE with their colors as " +
+                $"stored ({BosLevelSceneFormat.UnclassifiedRuleId})"));
+        }
+
+        text.Append(xbox
+            ? ". The stored alpha (Xbox 0..255, a' = 2a - 1) is read back as (a' + 1) >> 1"
+            : ". The stored alpha (PS2 0..0x80) is used as stored");
+        if (alpha.HasTexels)
+        {
+            var covered = alpha.Covered(BosWorldAlphaClass.Cutout);
+            text.Append(string.Create(culture,
+                $". Texels: the cutouts keep {alpha.CutoutKept} of {covered} covered texels and discard " +
+                $"{covered - alpha.CutoutKept}; the plain elements' {alpha.Covered(BosWorldAlphaClass.Plain)} covered " +
+                $"texels sum {alpha.PlainDarkening} / 128 of darkening factor"));
+            if (alpha.PlainMeanFactor() is { } mean)
             {
-                continue;
+                text.Append(string.Create(culture, $" (mean {mean:0.####})"));
             }
 
-            if ((element.Flags & BosWorldElement.EnvironmentPassFlag) != 0)
-            {
-                environment++;
-            }
+            text.Append(string.Create(culture,
+                $", {alpha.PlainChanged} plain element(s) changed by the bake and {alpha.PlainUnchanged} unchanged"));
+        }
 
-            if ((element.Flags & BosWorldElement.CutoutFlag) != 0)
+        if (alpha.Mismatches.Count > 0)
+        {
+            text.Append(string.Create(culture,
+                $". {alpha.Mismatches.Count} of {alpha.CheckedBatches} batches store a draw state other than their " +
+                $"class's: {alpha.MismatchText()}"));
+        }
+
+        return text.Append(" (").Append(BosLevelSceneFormat.AlphaRowsNote).Append(')').ToString();
+    }
+
+    private static void AddPasses(BosLevelSceneInputs inputs, BosLevelSceneAlphaSummary alpha,
+        List<SceneDiagnostic> diagnostics)
+    {
+        var environment = alpha.Drawn(BosWorldAlphaClass.Environment);
+        if (environment == 0)
+        {
+            return;
+        }
+
+        var culture = CultureInfo.InvariantCulture;
+        var text = new StringBuilder(string.Create(culture,
+            $"{environment} element(s) with the environment-mapped second pass (flag 0x0010): their additive " +
+            $"environment reflection (ALPHA_1 = 9, Cs + Cd x As over the envtex.tex pass drawn first) is not " +
+            $"reproduced, the base drawn with its colors as stored ({BosLevelSceneFormat.EnvironmentRuleId})"));
+        if (inputs.Level.Platform == BosPlatform.Xbox)
+        {
+            text.Append("; the Xbox draws each whole with refworld.xpu, so none has darkening batches");
+        }
+        else
+        {
+            text.Append(string.Create(culture,
+                $"; {alpha.SplitElements} of them draw {alpha.SplitBatches} batch(es) after a mid-packet FLUSH under " +
+                $"the plain darkening, {alpha.SplitTriangles} triangles split into their own primitive bound to a " +
+                $"darkened image, exact"));
+            if (alpha.Unsplit.Count > 0)
             {
-                cutouts++;
+                text.Append(string.Create(culture, $"; {alpha.Unsplit.Count} not split: {Join(alpha.Unsplit)}"));
             }
         }
 
-        if (environment + cutouts > 0)
+        diagnostics.Add(Create(Passes, text.ToString()));
+    }
+
+    private static void AddLighting(BosLevelSceneInputs inputs, BosLevelSceneAlphaSummary alpha,
+        List<SceneDiagnostic> diagnostics)
+    {
+        var drawn = 0;
+        foreach (var alphaClass in Enum.GetValues<BosWorldAlphaClass>())
         {
-            diagnostics.Add(Create(Passes, string.Create(CultureInfo.InvariantCulture,
-                $"{environment} element(s) with the environment-mapped second pass (flag 0x0010) and {cutouts} " +
-                $"alpha-tested cutout(s) (flag 0x0400) are drawn as their base pass with an opaque material; both are " +
-                $"native rows only ({BosLevelSceneNativeState.PassesKind}) until V-ALPHA")));
+            drawn += alpha.Drawn(alphaClass);
         }
+
+        if (drawn == 0)
+        {
+            return;
+        }
+
+        var text = string.Create(CultureInfo.InvariantCulture,
+            $"Assumed rule {BosLevelSceneFormat.LightingRuleId}: {BosLevelSceneFormat.LightingRule}; this level's record " +
+            $"vertex color is ({alpha.Ambient.Red}, {alpha.Ambient.Green}, {alpha.Ambient.Blue}) and its first-visit " +
+            $"start-up state's ({alpha.Ambient.StartRed}, {alpha.Ambient.StartGreen}, {alpha.Ambient.StartBlue}), 0x80 = 1.0");
+        if (inputs.Level.Platform == BosPlatform.Xbox)
+        {
+            text += string.Create(CultureInfo.InvariantCulture,
+                $". Assumed rule {BosLevelSceneFormat.XboxAlphaRuleId}: {BosLevelSceneFormat.XboxAlphaRule}");
+        }
+
+        diagnostics.Add(Create(Lighting, text));
     }
 
     private static void AddWater(BosLevelSceneWorldResult world, List<SceneDiagnostic> diagnostics)

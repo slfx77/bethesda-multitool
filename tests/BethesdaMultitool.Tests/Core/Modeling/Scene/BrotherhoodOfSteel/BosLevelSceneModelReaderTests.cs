@@ -28,6 +28,7 @@ public sealed class BosLevelSceneModelReaderTests
     [
         BosLevelSceneNativeState.LevelKind, BosLevelSceneNativeState.WorldKind, BosLevelSceneNativeState.ElementsKind,
         BosLevelSceneNativeState.GeometryKind, BosLevelSceneNativeState.TexturesKind, BosLevelSceneNativeState.PassesKind,
+        BosLevelSceneNativeState.AlphaKind, BosLevelSceneNativeState.AlphaElementsKind,
         BosLevelSceneNativeState.WaterKind, BosLevelSceneNativeState.PlacementsKind,
         BosLevelSceneObjectNativeState.ObjectsKind, BosLevelSceneObjectNativeState.DocumentsKind
     ];
@@ -119,9 +120,10 @@ public sealed class BosLevelSceneModelReaderTests
 
     /// <summary>
     ///     The element naming texture cell 0 draws with the shared untextured material (no texture), its UVs in texel
-    ///     units over 16 (no width normalizes them), and the diagnostic says so; the two textured elements each bind their
-    ///     own image with a palette and a PNG payload. Control: a 16 x 16 normalization would put slot 3's U (49) at
-    ///     49 / 256, not 49 / 16.
+    ///     units over 16 (no width normalizes them), and the diagnostic says so; the two textured elements, plain (flags
+    ///     0x0001), each bind their own image with a palette and a PNG payload through an OPAQUE material, the source and
+    ///     the PNG declaring Opaque alpha (slice S10: a plain element's alpha only darkens). Control: a 16 x 16
+    ///     normalization would put slot 3's U (49) at 49 / 256, not 49 / 16.
     /// </summary>
     [Fact]
     public void Read_BindsTheCellZeroElementToTheUntexturedMaterial()
@@ -144,7 +146,8 @@ public sealed class BosLevelSceneModelReaderTests
             Assert.Equal(SceneImageOrigin.Derived, image.Origin);
             Assert.NotNull(image.PaletteIndex);
             Assert.Equal(BosLevelSceneTextures.PngContainer, image.Derivation!.Payload!.Container);
-            Assert.Equal(SceneAlphaMeaning.Unknown, image.Descriptor.AlphaMeaning);
+            Assert.Equal(SceneAlphaMeaning.Opaque, image.Descriptor.AlphaMeaning);
+            Assert.Equal(SceneAlphaMeaning.Opaque, image.Derivation.Descriptor!.AlphaMeaning);
         }
     }
 
@@ -311,9 +314,9 @@ public sealed class BosLevelSceneModelReaderTests
     }
 
     /// <summary>
-    ///     The diagnostics: the frame, orientation, mirrored, untextured, water, markers and collision codes, and the
-    ///     load note naming the clumps the source does not hold; no non-unit rotation (element 2 stores a unit quarter
-    ///     turn), no pass and no refusal.
+    ///     The diagnostics: the frame, orientation, mirrored, untextured, water, markers and collision codes, the alpha
+    ///     and the Assumed lighting notes (slice S10), and the load note naming the clumps the source does not hold; no
+    ///     non-unit rotation (element 2 stores a unit quarter turn), no pass (no flag-0x10 element) and no refusal.
     /// </summary>
     [Fact]
     public void Read_RaisesOneDiagnosticPerCode()
@@ -323,6 +326,8 @@ public sealed class BosLevelSceneModelReaderTests
 
         Assert.Equal(codes.Distinct(StringComparer.Ordinal), codes);
         Assert.Contains(BosLevelSceneDiagnostics.Frame, codes);
+        Assert.Contains(BosLevelSceneDiagnostics.Alpha, codes);
+        Assert.Contains(BosLevelSceneDiagnostics.Lighting, codes);
         Assert.Contains("1 mirrored element(s)", Diagnostic(document, BosLevelSceneDiagnostics.Mirrored),
             StringComparison.Ordinal);
         Assert.Contains("1 of 1 water element(s)", Diagnostic(document, BosLevelSceneDiagnostics.Water),

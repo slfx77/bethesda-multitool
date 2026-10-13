@@ -11,8 +11,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 /// <summary>
 ///     The scene's native rows (BoS level plan, slice S4, "Native rows": level record (raw), world header, region census,
 ///     kd summary, groups, 0xB8 region (raw bytes), shadow mask (raw), automap reference, full placement list with
-///     resolution, element flags and leftover rotation words, water records), each targeting the document. Raw bytes are
-///     retained only under full native detail: the level <c>.DDF</c>, the world section and the texture pack.
+///     resolution, element flags and leftover rotation words, water records) and, since slice S10, the alpha rows (the
+///     level's Af with its evidence, every alpha rule, the class census, the darkening split and the texel counts), each
+///     targeting the document. Raw bytes are retained only under full native detail: the level <c>.DDF</c>, the world
+///     section and the texture pack.
 /// </summary>
 /// <remarks>
 ///     Long tables are split into pages (<see cref="ElementPage" /> elements, <see cref="PlacementPage" /> placements per
@@ -42,6 +44,15 @@ internal static class BosLevelSceneNativeState
     /// <summary>The passes row: the flag-0x10 environment pass and flag-0x400 cutout elements with their render-state writes.</summary>
     public const string PassesKind = "bmt.bos.level.passes";
 
+    /// <summary>
+    ///     The alpha row (slice S10): the level's Af with its source and evidence, every alpha rule, the class census, the
+    ///     darkening split and, on a conversion read, the texel totals.
+    /// </summary>
+    public const string AlphaKind = "bmt.bos.level.alpha";
+
+    /// <summary>The alpha element rows: every non-water element's class, images and texel counts, paged.</summary>
+    public const string AlphaElementsKind = "bmt.bos.level.alpha-elements";
+
     /// <summary>The water row: every water element's record and square, and the water texture.</summary>
     public const string WaterKind = "bmt.bos.level.water";
 
@@ -66,6 +77,13 @@ internal static class BosLevelSceneNativeState
         "index", "flags", "outcome", "node", "payload", "qwords", "position", "word3E", "word40", "rotation",
         "determinant", "scale", "boundsMin", "boundsMax", "cell", "descriptor", "width", "height", "image", "palette",
         "missingBlocks", "triangles", "vertices", "reason"
+    ];
+
+    /// <summary>The alpha element row's columns.</summary>
+    private static readonly string[] AlphaElementColumns =
+    [
+        "index", "flags", "class", "image", "darkeningImage", "darkeningBatches", "darkeningTriangles", "ruleEntries",
+        "covered", "kept", "darkening", "changed", "note"
     ];
 
     /// <summary>The element row's columns (Xbox): <c>+0x08</c> is 1 on every drawable element, not a qword count.</summary>
@@ -96,6 +114,8 @@ internal static class BosLevelSceneNativeState
         rows.Add(inputs.Level.Platform == BosPlatform.Ps2 ? Geometry(world) : XboxGeometry(world));
         rows.Add(Textures(inputs, world, detail));
         rows.Add(Passes(inputs, world));
+        rows.Add(Alpha(inputs, world));
+        rows.AddRange(AlphaElements(inputs, world));
         rows.Add(Water(inputs, world, nodeOffset));
         rows.AddRange(Placements(inputs, world, nodeOffset));
         return rows;
@@ -443,11 +463,12 @@ internal static class BosLevelSceneNativeState
             ["palettes"] = world.Textures.Palettes.Count,
             ["recipe"] = BosLevelSceneTextures.DecodeRecipe,
             ["alpha"] = inputs.Level.Platform == BosPlatform.Ps2
-                ? "kept raw in each palette (PS2 0..0x80); its meaning is not established (spec 17.2), the PNG " +
-                  "carries none and every element material is opaque until V-ALPHA"
-                : "kept raw in each palette (Xbox 0..255); its meaning is not established (spec 17.2), the PNG " +
-                  "carries none and every element material is opaque until V-ALPHA; the loader's saturation boost is " +
-                  "not applied (" + BosLevelSceneFormat.XboxSaturationRuleId + ")"
+                ? "kept raw in each palette (PS2 0..0x80); each image's PNG is its palette lowered by its element's " +
+                  "alpha class with the level's Af (V-ALPHA; " + BosLevelSceneFormat.AlphaRowsNote + ")"
+                : "kept raw in each palette (Xbox 0..255, read back as (a' + 1) >> 1); each image's PNG is its palette " +
+                  "lowered by its element's alpha class with the level's Af (V-ALPHA; " +
+                  BosLevelSceneFormat.AlphaRowsNote + "); the loader's saturation boost is not applied (" +
+                  BosLevelSceneFormat.XboxSaturationRuleId + ")"
         };
         if (inputs.Pack is { } held && detail == ModelNativeDetail.Full)
         {
@@ -498,16 +519,18 @@ internal static class BosLevelSceneNativeState
         return Row(PassesKind, new JsonObject
         {
             ["note"] = inputs.Level.Platform == BosPlatform.Ps2
-                ? "flag 0x0010 draws a second, environment-mapped pass with envtex.tex and flag 0x0400 is an " +
-                  "alpha-tested cutout (spec 4.1, 17.1); both stay native rows until V-ALPHA and every element " +
-                  "material stays opaque with its alpha meaning unknown (spec 17.2). Each packet's DIRECT " +
-                  "transfers (spec 6.2) are listed once per distinct packet as their GS register writes " +
-                  "(address, value), raw, or as raw bytes when a transfer is not one PACKED A+D tag"
-                : "flag 0x0010 draws a second, environment-mapped pass with envtex.tex (sfx.clp on the Xbox) and flag " +
-                  "0x0400 is an alpha-tested cutout (spec 4.1; the Xbox draw sets ALPHA_TEST_ENABLE 1, ALPHA_REF " +
-                  "0x40, ALPHA_FUNC 0x201, spec 17.1); both stay native rows until V-ALPHA and every element " +
-                  "material stays opaque with its alpha meaning unknown (spec 17.2). An Xbox mesh record stores no " +
-                  "render state, so the packets table is empty",
+                ? "flag 0x0010 draws a second, environment-mapped pass with envtex.tex, which the scene does not " +
+                  "reproduce (" + BosLevelSceneFormat.EnvironmentRuleId + "), and flag 0x0400 is an alpha-tested " +
+                  "cutout, drawn with a MASK material (" + BosLevelSceneFormat.CutoutRuleId + "); " +
+                  BosLevelSceneFormat.AlphaRowsNote + ". Each packet's DIRECT transfers (spec 6.2) are listed once " +
+                  "per distinct packet as their GS register writes (address, value), raw, or as raw bytes when a " +
+                  "transfer is not one PACKED A+D tag"
+                : "flag 0x0010 draws a second, environment-mapped pass with envtex.tex (sfx.clp on the Xbox), which " +
+                  "the scene does not reproduce (" + BosLevelSceneFormat.EnvironmentRuleId + "), and flag 0x0400 is " +
+                  "an alpha-tested cutout (spec 4.1; the Xbox draw sets ALPHA_TEST_ENABLE 1, ALPHA_REF 0x40, " +
+                  "ALPHA_FUNC 0x201, spec 17.1), drawn with a MASK material (" + BosLevelSceneFormat.CutoutRuleId +
+                  "); " + BosLevelSceneFormat.AlphaRowsNote + ". An Xbox mesh record stores no render state, so the " +
+                  "packets table is empty",
             ["columns"] = Columns("index", "flags", "environmentPass", "cutout", "packet"),
             ["elements"] = rows,
             ["packetColumns"] = Columns("packet", "directs"),
@@ -545,6 +568,179 @@ internal static class BosLevelSceneNativeState
 
         result["addressData"] = writes;
         return result;
+    }
+
+    /// <summary>
+    ///     The alpha row (slice S10): the level's Af with its source and evidence, the rules with their provenance, the
+    ///     drawn elements per class, the darkening split, the PS2 draw-state check and, on a conversion read, the texel
+    ///     totals.
+    /// </summary>
+    private static SceneNativeState Alpha(BosLevelSceneInputs inputs, BosLevelSceneWorldResult world)
+    {
+        var summary = BosLevelSceneAlphaSummary.Of(inputs, world);
+        var ambient = summary.Ambient;
+        var classes = new JsonObject();
+        foreach (var alphaClass in Enum.GetValues<BosWorldAlphaClass>())
+        {
+            classes[alphaClass.ToString()] = new JsonObject
+            {
+                ["drawn"] = summary.Drawn(alphaClass),
+                ["textured"] = summary.Textured(alphaClass),
+                ["ruleId"] = BosLevelSceneFormat.AlphaRuleId(alphaClass)
+            };
+        }
+
+        var script = ambient.Script is { } known
+            ? new JsonObject
+            {
+                ["longName"] = known.LongName,
+                ["key"] = Hex(known.Key),
+                ["recordAlpha"] = known.RecordAlpha,
+                ["value"] = new JsonArray(known.Value.Red, known.Value.Green, known.Value.Blue, known.Value.Alpha),
+                ["applied"] = known.Applied,
+                ["calls"] = known.Calls,
+                ["condition"] = known.Condition,
+                ["sites"] = known.Sites
+            }
+            : null;
+        var cutoutCovered = summary.Covered(BosWorldAlphaClass.Cutout);
+        var texels = summary.HasTexels
+            ? new JsonObject
+            {
+                ["cutoutCovered"] = cutoutCovered,
+                ["cutoutKept"] = summary.CutoutKept,
+                ["cutoutDiscarded"] = cutoutCovered - summary.CutoutKept,
+                ["plainCovered"] = summary.Covered(BosWorldAlphaClass.Plain),
+                ["plainDarkening"] = summary.PlainDarkening,
+                ["plainMeanFactor"] = summary.PlainMeanFactor(),
+                ["plainChangedElements"] = summary.PlainChanged,
+                ["plainUnchangedElements"] = summary.PlainUnchanged,
+                ["environmentCovered"] = summary.Covered(BosWorldAlphaClass.Environment),
+                ["unclassifiedCovered"] = summary.Covered(BosWorldAlphaClass.Unclassified),
+                ["note"] = "covered texels are those of listed blocks inside width x height; plainDarkening is the sum " +
+                           "of 128 - min(128, As), so plainMeanFactor = plainDarkening / (128 x plainCovered)"
+            }
+            : null;
+        var xbox = inputs.Level.Platform == BosPlatform.Xbox;
+        var rules = new JsonArray(
+            Rule(BosLevelSceneFormat.CutoutRuleId, BosLevelSceneFormat.CutoutRule, false),
+            Rule(BosLevelSceneFormat.DarkeningRuleId, BosLevelSceneFormat.DarkeningRule, false),
+            Rule(BosLevelSceneFormat.EnvironmentRuleId, BosLevelSceneFormat.EnvironmentRule, false),
+            Rule(BosLevelSceneFormat.UnclassifiedRuleId, BosLevelSceneFormat.UnclassifiedRule, false),
+            Rule(BosLevelSceneFormat.LightingRuleId, BosLevelSceneFormat.LightingRule, true));
+        if (xbox)
+        {
+            rules.Add((JsonNode)Rule(BosLevelSceneFormat.XboxAlphaRuleId, BosLevelSceneFormat.XboxAlphaRule, true));
+        }
+
+        return Row(AlphaKind, new JsonObject
+        {
+            ["platform"] = inputs.Level.Platform.ToString(),
+            ["ambient"] = new JsonObject
+            {
+                ["ruleId"] = BosLevelSceneFormat.AmbientRuleId,
+                ["rule"] = BosLevelSceneFormat.AmbientRule,
+                ["record"] = new JsonArray(ambient.Red, ambient.Green, ambient.Blue, ambient.RecordAlpha),
+                ["start"] = new JsonArray(ambient.StartRed, ambient.StartGreen, ambient.StartBlue, ambient.Alpha),
+                ["startNote"] = "the first-visit static state the start-up scripts settle on: R, G and B reported, " +
+                                "not applied (" + BosLevelSceneFormat.LightingRuleId + "); A is the level's Af",
+                ["alpha"] = ambient.Alpha,
+                ["source"] = ambient.Source.ToString(),
+                ["script"] = script,
+                ["recordMatchesScript"] = ambient.RecordMatchesScript,
+                ["description"] = ambient.Describe(),
+                ["evidence"] = BosLevelAmbient.EngineEvidence,
+                ["provenance"] = nameof(SceneValueProvenance.ReverseEngineered)
+            },
+            ["rules"] = rules,
+            ["classes"] = classes,
+            ["darkening"] = new JsonObject
+            {
+                ["splitElements"] = summary.SplitElements,
+                ["splitBatches"] = summary.SplitBatches,
+                ["splitTriangles"] = summary.SplitTriangles,
+                ["unsplit"] = new JsonArray(summary.Unsplit.Select(static text => (JsonNode?)text).ToArray()),
+                ["note"] = xbox
+                    ? "the Xbox draws a flag-0x10 element whole with refworld.xpu: no element has darkening batches"
+                    : "program-70 batches under ALPHA_1 = 2 in flag-0x10 elements (after the mid-packet FLUSH), each " +
+                      "element's own second primitive bound to its darkened image"
+            },
+            ["stateCheck"] = new JsonObject
+            {
+                ["checkedBatches"] = summary.CheckedBatches,
+                ["mismatches"] = summary.Mismatches.Count,
+                ["first"] = summary.MismatchText(),
+                ["note"] = xbox
+                    ? "an Xbox mesh record stores no draw state: nothing to check"
+                    : "every drawn PS2 batch's ALPHA_1 and TEST_1 (its packet's DIRECT writes before its MSCAL) against " +
+                      "its element's class: cutout 1 and 0x582F5; flag 0x10, program 72: 9 and 0x587F4; every other " +
+                      "batch 2 and 0x587F4"
+            },
+            ["texels"] = texels
+        });
+    }
+
+    /// <summary>The alpha element rows: every non-water element's class, images and texel counts, paged.</summary>
+    private static IEnumerable<SceneNativeState> AlphaElements(BosLevelSceneInputs inputs, BosLevelSceneWorldResult world)
+    {
+        var elements = inputs.Level.World.Elements;
+        for (var first = 0; first < elements.Count || first == 0; first += ElementPage)
+        {
+            var rows = new JsonArray();
+            var last = Math.Min(elements.Count, first + ElementPage);
+            for (var i = first; i < last; i++)
+            {
+                if (!elements[i].IsWater)
+                {
+                    rows.Add((JsonNode)AlphaElementRow(elements[i], world.Elements[i]));
+                }
+            }
+
+            yield return Row(AlphaElementsKind, new JsonObject
+            {
+                ["first"] = first,
+                ["count"] = last - first,
+                ["total"] = elements.Count,
+                ["columns"] = new JsonArray(AlphaElementColumns.Select(static column => (JsonNode?)column).ToArray()),
+                ["note"] = "water elements are left out (" + BosLevelSceneFormat.WaterRuleId + "); covered, kept, " +
+                           "darkening and changed are counted on a conversion read only: kept for a cutout, darkening " +
+                           "(the sum of 128 - min(128, As)) and changed (covered texels whose color the bake changes) " +
+                           "for a plain element; ruleEntries of 256: a cutout's kept palette entries, a plain element's " +
+                           "darkened ones",
+                ["elements"] = rows
+            });
+        }
+    }
+
+    private static JsonArray AlphaElementRow(BosWorldElement element, BosLevelSceneElementOutcome outcome)
+    {
+        var alphaClass = BosWorldAlpha.Classify(element.Flags);
+        var texture = outcome.Texture;
+        var statistics = texture?.Statistics;
+        return new JsonArray(
+            element.Index,
+            Hex(element.Flags),
+            alphaClass.ToString(),
+            texture?.ImageIndex,
+            texture?.DarkeningImageIndex,
+            outcome.DarkeningBatches,
+            outcome.DarkeningTriangles,
+            texture?.RuleEntries,
+            statistics?.Covered,
+            alphaClass == BosWorldAlphaClass.Cutout ? statistics?.Kept : null,
+            alphaClass == BosWorldAlphaClass.Plain ? statistics?.Darkening : null,
+            alphaClass == BosWorldAlphaClass.Plain ? statistics?.Changed : null,
+            outcome.DarkeningNote);
+    }
+
+    private static JsonObject Rule(string id, string text, bool assumed)
+    {
+        return new JsonObject
+        {
+            ["id"] = id,
+            ["provenance"] = assumed ? nameof(SceneValueProvenance.Assumed) : nameof(SceneValueProvenance.ReverseEngineered),
+            ["text"] = text
+        };
     }
 
     private static SceneNativeState Water(BosLevelSceneInputs inputs, BosLevelSceneWorldResult world, int nodeOffset)

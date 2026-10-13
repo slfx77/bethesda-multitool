@@ -152,7 +152,11 @@ internal static class BosLevelSceneFormat
         "opaque, scaled a x 255 / 128 (or 0 / 255 when every sampled alpha is 0 or 1), written as the PNG's tRNS; Xbox: " +
         "the slot-7 texture is a P8 texture (BosXboxTexture) whose stored RGBA palette alpha the loader writes straight " +
         "into A8R8G8B8 and the water draws with SRCALPHA, INVSRCALPHA (spec 10), so the stored alpha byte is the tRNS " +
-        "(retail: 240 and 254 on every sampled entry)";
+        "(retail: 240 and 254 on every sampled entry). V-ALPHA (read, not applied): the PS2 water draws with ALPHA_1 = " +
+        "0x64, (Cs - Cd) x FIX + Cd, a CONSTANT opacity FIX from the level object's +0x124 / +0x128 (0x001AC8A8; its " +
+        "source not traced), under TEST 0x71001 (color written, depth not: NEVER with FB_ONLY); the Xbox water writes no " +
+        "depth either (DEPTH_MASK 0 at 0x0008BAFF); the scene keeps the texture-alpha blend and does not model the " +
+        "depth write";
 
     /// <summary>The Xbox palette saturation rule (the document keeps the disc's colors).</summary>
     public const string XboxSaturationRuleId = "bmt.bos.level.xbox-saturation/1";
@@ -283,9 +287,11 @@ internal static class BosLevelSceneFormat
         "[C actor setup]), searched as the mesh is: PS2 a .tex (BosTexture), Xbox a P8 texture (BosXboxTexture); one " +
         "palettized image (the section as its original; on a conversion read an indexed PNG of the decoded indices and the " +
         "palette's RGB in logical order, no tRNS) and one OPAQUE, double-sided, lit material; the alpha stays raw in the " +
-        "palette (PS2 0..0x80, Xbox 0..254), its meaning not established (spec 17.2; the object TEST state 0x507F5 enables " +
-        "an alpha test whose polarity V-ALPHA settles), SceneAlphaMeaning.Unknown; the Xbox saturation boost is not " +
-        "applied; a texture tag of 0, one in no resident clump, or a section that does not read as the console's texture " +
+        "palette (PS2 0..0x80, Xbox 0..254), its meaning not established for objects (spec 17.2; the V-ALPHA verifier read " +
+        "every object draw's TEST 0x507F5, LESS 0x7F (0x0017467C, 0x00174EF8, 0x00177B74, 0x001AD034), and its ALPHA_1 from " +
+        "mesh +0x18 (0x001746B0), which conflicts with BosTexture's flag-alpha reading and is not applied: an open item, " +
+        "not slice S10's), SceneAlphaMeaning.Unknown; the Xbox saturation boost is not applied; a texture tag of 0, one in " +
+        "no resident clump, or a section that does not read as the console's texture " +
         "leaves the document untextured (none on retail: the PS2 fly-swarm textures #CCA91BA3 and #E8C8EA5F, 1,616-byte " +
         "sections whose header declares 1,552, read through the 64-byte zero pad BosTexture accepts); its texels count " +
         "toward the level's texel budget";
@@ -343,6 +349,162 @@ internal static class BosLevelSceneFormat
         "inside a rectangle lies in a cell whose list omits the record, and the drawn surface's highest point differs " +
         "from the query's answer (IEEE arithmetic) at 7 of the 33,645 placements";
 
+    /// <summary>The alpha test threshold of a cutout's MASK material: its tRNS is 0 or 255, so any cutoff in (0, 1] keeps the same texels.</summary>
+    public const float CutoutCutoff = 0.5f;
+
+    /// <summary>Where the alpha rules, the level's Af and the per-element counts are (slice S10).</summary>
+    public const string AlphaRowsNote =
+        "the rules, the level's Af and the per-element counts are the " + BosLevelSceneNativeState.AlphaKind + " and " +
+        BosLevelSceneNativeState.AlphaElementsKind + " rows";
+
+    /// <summary>The static vertex alpha rule (the level's Af; the transient parts Assumed).</summary>
+    public const string AmbientRuleId = "bmt.bos.level.ambient/1";
+
+    /// <summary>The static vertex alpha rule's text.</summary>
+    public const string AmbientRule =
+        "Af, the vertex alpha every world texel's alpha is multiplied by (As = (At x Af) >> 7, TFX MODULATE), is the level " +
+        "record's +0xD3, which the level start copies into the level object's +0x134 (SLUS_205.39 0x00171B6C) before it " +
+        "queues the level script's start (0x00171B7C), except where the level's own start-up script overwrites it through " +
+        "the native setGlobalAmbient (0x00123BC8). The static state is a FIRST visit, single player, once the start-up " +
+        "scripts settle (V-LIGHT verifier 2026-10-13, out/start_state.json; V-ALPHA verifier 2026-10-12, out/amxamb.txt; " +
+        "read in the level scripts' AMX code): DOCKS_1 (start -> initWorld), DOCKS_2 and DOCKS_3 (start) set A = 0x80 " +
+        "unconditionally over the record's 0x64, and MILL_2 (start -> call_START, at its run counter 10: the steady " +
+        "in-play value) over its 0x6E; DOCKS_BOSS, BRIDGE_2, RUINS_2, VTWAREHOUSE_BOSS and RESIDENCE_3 (edison 0 on a " +
+        "first visit) write the record's A back with another color, MILL_BOSS too once its intro cutscene ends (the " +
+        "post-cutscene value is taken), and CARB_5 ramps its color from (76, 51, 46) to (126, 126, 126) over 49 steps of " +
+        "362 ticks with A = 0x80 at every step (the ramp's end is taken); CRATER_1 and CRATER_2 (quest_crater_mayor 3) " +
+        "and VTWAREHOUSE_1 (VTW2Power 2) write only under a condition a first visit does not meet, and CARB_1a's and " +
+        "CARB_6's preStart writes are dead (the record copy follows them), so their records stay; a level is identified " +
+        "by its record's key, the name hash of its long name; each entry's calls, condition and AMX sites are in the " +
+        "alpha row (the Xbox scripts are the PS2's but DCKS_1's, which makes the same calls 28 bytes later, S10 census). " +
+        "Reconciled: the static A equals V-LIGHT's first-visit A on all 54 PS2 and 53 Xbox levels, and the static color " +
+        "its B on every level but CARB_5 (V-LIGHT leaves the record there, the ramp stated beside it). Retail record A " +
+        "(both consoles): 0x80 on 33 levels, 0x6E on 13, 0x64 on 6, 0x78 RESD_2, 0x46 RINS_3; Af: 0x80 on 37, 0x6E on " +
+        "12, 0x64 CRTR_2, CRTR_B and RESD_3, 0x78 RESD_2, 0x46 RINS_3. Assumed (" + LightingRuleId + "): the point " +
+        "lights' alpha, transient script changes and a save's restored ambient are not applied";
+
+    /// <summary>The cutout rule (flag 0x400).</summary>
+    public const string CutoutRuleId = "bmt.bos.level.cutout/1";
+
+    /// <summary>The cutout rule's text.</summary>
+    public const string CutoutRule =
+        "a flag-0x400 element (260 on each console: 171 x 0x401, 89 x 0x402) is alpha tested: TEST_1 0x582F5, alpha test " +
+        "on, LESS, AREF 0x2F, a failing texel writing nothing, blending off (PRIM 0x11C on all 1,198 cutout batches) " +
+        "[SLUS_205.39 0x001ADA40..0x001ADA70; Xbox ALPHA_FUNC 0x201 = GL_LESS, ALPHA_REF 0x40 at 0x0008C5C9]: a texel is " +
+        "drawn iff As = (At x Af) >> 7 is below 0x2F, so stored LOW alpha is solid and 0x80 a hole, the inverse of " +
+        "glTF's polarity. Lowered to a MASK material (cutoff 0.5) over a coverage tRNS, 255 for each palette entry the " +
+        "test keeps and 0 for the others, RGB as stored (no darkening, no blending), SceneAlphaMeaning.Coverage; exact for " +
+        "the static Af (" + AmbientRuleId + "). Measured (V-ALPHA verifier): of the 4,438,635 covered texels of the 260 " +
+        "PS2 cutouts, the record's Af discards 2,785,034 (91.17% pure black RGB; every discarded texel black on 177 of " +
+        "260), this rule's Af 2,796,194; the rival GEQUAL reading would discard the kept set instead (13.20% black)";
+
+    /// <summary>The plain darkening rule (no flag 0x10, 0x200 or 0x400).</summary>
+    public const string DarkeningRuleId = "bmt.bos.level.darkening/1";
+
+    /// <summary>The plain darkening rule's text.</summary>
+    public const string DarkeningRule =
+        "a plain element (no flag 0x10, 0x200 or 0x400: 75,828 PS2 and 72,763 Xbox elements of flags 0x1 and 0x2) draws " +
+        "with the alpha test off (TEST_1 0x587F4) and ALPHA_1 = 2, Cs + floor(-Cs x As / 128) clamped by COLCLAMP 1 " +
+        "[SLUS_205.39 0x001ADA10..0x001ADA2C, frame setup 0x0018AE78; Xbox world.xpu R0.rgb x (1 - R0.a)]: its alpha " +
+        "DARKENS the texel, 0 not at all, As 0x80 to black. Lowered by baking every palette entry, RGB' = RGB + floor(-RGB " +
+        "x As / 128) clamped to 0..255, into an OPAQUE material's PNG without tRNS (SceneAlphaMeaning.Opaque); exact for " +
+        "the static state because each texture belongs to one element of one level (S10 census: 0 descriptors used " +
+        "twice, 0 palette blocks shared by elements of two classes, no pack shared by two levels) and each level has one " +
+        "Af. Measured: the covered-texel mean darkening factor 1 - min(128, As) / 128 is 0.5213 over the 54 PS2 levels " +
+        "(0.29 BRDG_2 to 0.78 CRB_6), so an unbaked texture draws about 1.9 times too bright";
+
+    /// <summary>The environment pass rule (flag 0x10; the reflection not reproduced).</summary>
+    public const string EnvironmentRuleId = "bmt.bos.level.environment-pass/1";
+
+    /// <summary>The environment pass rule's text.</summary>
+    public const string EnvironmentRule =
+        "a flag-0x10 element (PS2 4,125: 3,229 x 0x11, 896 x 0x12; Xbox 4,083) draws each program-72 batch twice: an " +
+        "environment pass with envtex.tex first (context 2, ALPHA_2 0x2A = Cs), then the base pass with ALPHA_1 = 9, " +
+        "Cs + Cd x As [SLUS_205.39 0x001AD9D8..0x001AD9E8; VU1 program 72 kicks the environment tag first, emulated]; the " +
+        "Xbox's refworld.xpu draws (T0 + T0.a x T1) x V0 x 2: the base color plus the environment color weighted by the " +
+        "texel alpha. Lowered: the base texture, RGB as stored, OPAQUE, no tRNS; the additive environment reflection " +
+        "(per-view VU UVs into envtex.tex) is NOT reproduced (the native alpha rows count every such element). PS2 only: " +
+        "the program-70 batches after a packet's mid-packet FLUSH and DIRECT (ALPHA_1 = 2, TEST_1 0x587F4) draw with the " +
+        "plain darkening and no environment pass, 1,707 batches in 156 elements (BAR: 976 in 99); each such element gets " +
+        "a second primitive of exactly those batches' triangles (55,685 over the disc) bound to a darkened image (" +
+        DarkeningRuleId + "), exact; the Xbox draws a flag-0x10 element whole with refworld.xpu";
+
+    /// <summary>The rule for flag combinations no retail element uses.</summary>
+    public const string UnclassifiedRuleId = "bmt.bos.level.unclassified-alpha/1";
+
+    /// <summary>The unclassified rule's text.</summary>
+    public const string UnclassifiedRule =
+        "flag 0x200 (ALPHA_1 = 1 with blending) or 0x10 together with 0x400: no retail element on either console; drawn " +
+        "OPAQUE with its colors as stored and its alpha meaning Unknown, counted in the alpha rows";
+
+    /// <summary>The Xbox alpha rule (Assumed: the combiner's rounding is not read).</summary>
+    public const string XboxAlphaRuleId = "bmt.bos.level.xbox-alpha/1";
+
+    /// <summary>The Xbox alpha rule's text.</summary>
+    public const string XboxAlphaRule =
+        "Assumed: an Xbox palette alpha is stored as a' = 2a - 1 (0 for 0; spec 9.7, and 62,738 of 63,232 paired cutout " +
+        "entries, the rest in three MILL_1 textures that differ between the consoles) and read back as a = (a' + 1) >> 1, " +
+        "then the PS2 rules apply with the same Af (the records are identical and the scripts too but DCKS_1's, which " +
+        "makes the same calls); the NV2A combiner's rounding is not read, and the verifier's inferred Xbox cutout model " +
+        "(a' x Af below 8192) disagrees with the PS2 test on 42,447 of the 4,121,035 Xbox cutout texels it compared " +
+        "(1.03%), every one at a PS2 alpha of 33 to 58";
+
+    /// <summary>The static lighting assumption (Assumed: what the static state leaves out).</summary>
+    public const string LightingRuleId = "bmt.bos.level.lighting/1";
+
+    /// <summary>The static lighting assumption's text.</summary>
+    public const string LightingRule =
+        "Assumed: the scene draws the static ambient alpha only. Not applied: the vertex color (record +0xD0..+0xD2, 0x80 " +
+        "= 1.0, which TFX MODULATE multiplies every texel's RGB by: neutral (128, 128, 128) on 16 PS2 levels, darker on " +
+        "every channel on 36, above 0x80 on a channel on BRDG_1 (180, 140, 120) and PIT (90, 90, 130); the same on the " +
+        "Xbox) and the point lights' color; the start-up color the scripts write over it on a first visit (BRDG_2, " +
+        "DCKS_1, DCKS_2, DCKS_3, DCKS_B, MILL_2, MILL_B, RESD_3, RINS_2, VTWR_B and CRB_5's ramp; reported in the alpha " +
+        "row's start, V-LIGHT verifier 2026-10-13), the conditional ones (CRTR_1, CRTR_2, VTWR_1) and those a save load " +
+        "writes (VTWR_2, LAB_3a; RINS_2's (50, 10, 10)); the " +
+        "point lights' alpha, added to Af times their attenuation near them (155 of the 461 class-10 lights: 20 on 108, 10 " +
+        "on 20, 5 on 20, 200 on 4, 1 on 3); transient script ambient changes (lightning, light switches; FACL_2's eventD " +
+        "sets A = 0); a save's restored ambient; and the GS TEX1 filtering the alpha test sees (not traced: the scene tests " +
+        "each texel's own alpha)";
+
+    /// <summary>The rule id an alpha class is drawn by.</summary>
+    /// <param name="alphaClass">The class.</param>
+    /// <returns>The rule id.</returns>
+    public static string AlphaRuleId(BosWorldAlphaClass alphaClass)
+    {
+        return alphaClass switch
+        {
+            BosWorldAlphaClass.Plain => DarkeningRuleId,
+            BosWorldAlphaClass.Cutout => CutoutRuleId,
+            BosWorldAlphaClass.Environment => EnvironmentRuleId,
+            _ => UnclassifiedRuleId
+        };
+    }
+
+    /// <summary>One sentence: how an image of a class is lowered (a darkening image by the plain rule).</summary>
+    /// <param name="alphaClass">The element's class.</param>
+    /// <param name="darkeningPart">True for a flag-0x10 element's darkening image.</param>
+    /// <returns>The sentence.</returns>
+    public static string AlphaLowering(BosWorldAlphaClass alphaClass, bool darkeningPart)
+    {
+        if (darkeningPart)
+        {
+            return "the darkening image of a flag-0x10 element, for its batches drawn under ALPHA_1 = 2: every PLTE " +
+                   "entry darkened, RGB + floor(-RGB x As / 128), no tRNS (" + DarkeningRuleId + ")";
+        }
+
+        return alphaClass switch
+        {
+            BosWorldAlphaClass.Plain =>
+                "a plain element: every PLTE entry darkened, RGB + floor(-RGB x As / 128), no tRNS (" + DarkeningRuleId + ")",
+            BosWorldAlphaClass.Cutout =>
+                "a cutout: PLTE as stored, tRNS 255 where As = (At x Af) >> 7 is below 0x2F, else 0 (" + CutoutRuleId + ")",
+            BosWorldAlphaClass.Environment =>
+                "a flag-0x10 element's base: PLTE as stored, no tRNS; the environment reflection is not reproduced (" +
+                EnvironmentRuleId + ")",
+            _ => "an unclassified flag combination: PLTE as stored, no tRNS (" + UnclassifiedRuleId + ")"
+        };
+    }
+
     /// <summary>The untextured rule.</summary>
     public const string UntexturedRule =
         "an element with texture cell 0 (764 retail elements on each console), or whose descriptor does not resolve, read " +
@@ -389,11 +551,25 @@ internal static class BosLevelSceneFormat
                 "a stored normal of length 0 or below half the console's scale (PS2 64, Xbox 16384)", NormalRepairRule),
             new ModelStaticAdmissionRule("bmt.bos.level.textures",
                 "a textured element (cell != 0) whose descriptor resolves in the level's texture pack (spec 9)",
-                "one palettized image (an indexed PNG of the decoded indices and the logical palette's RGB, no tRNS, on a " +
-                "conversion read; an inspection read decodes no pixel) and one material, OPAQUE and double-sided; the " +
-                "palette keeps its raw alpha (PS2 0..0x80 in GS CSM1 order, read in logical order; Xbox 0..255, stored " +
-                "linearly), whose meaning is not established (spec 17.2): SceneAlphaMeaning.Unknown; PS2 UVs u = U / (16 " +
+                "one palettized image (an indexed PNG of the decoded indices and the logical palette lowered by the " +
+                "element's alpha class with the level's Af, on a conversion read; an inspection read decodes no pixel) " +
+                "and one double-sided material, MASK for a cutout, else OPAQUE (" + CutoutRuleId + ", " +
+                DarkeningRuleId + ", " + EnvironmentRuleId + "); the palette row keeps the stored RGBA (PS2 alpha " +
+                "0..0x80 in GS CSM1 order, read in logical order; Xbox 0..255, stored linearly); PS2 UVs u = U / (16 " +
                 "width), v = V / (16 height), v down (spec 6.5); Xbox UVs by " + XboxUvRuleId),
+            new ModelStaticAdmissionRule(AmbientRuleId, "every level: the vertex alpha Af its world textures draw with",
+                AmbientRule),
+            new ModelStaticAdmissionRule(CutoutRuleId,
+                "a flag-0x400 element (without 0x10 or 0x200): an alpha-tested cutout", CutoutRule),
+            new ModelStaticAdmissionRule(DarkeningRuleId,
+                "a plain element (no flag 0x10, 0x200 or 0x400), and a PS2 flag-0x10 element's batches drawn under " +
+                "ALPHA_1 = 2", DarkeningRule),
+            new ModelStaticAdmissionRule(EnvironmentRuleId,
+                "a flag-0x10 element (without 0x200 or 0x400): the environment-mapped second pass", EnvironmentRule),
+            new ModelStaticAdmissionRule(UnclassifiedRuleId, "flag 0x200, or 0x10 together with 0x400",
+                UnclassifiedRule),
+            new ModelStaticAdmissionRule(XboxAlphaRuleId, "an Xbox world texture's alpha", XboxAlphaRule),
+            new ModelStaticAdmissionRule(LightingRuleId, "every world element", LightingRule),
             new ModelStaticAdmissionRule(XboxUvRuleId, "an Xbox world vertex's UV", XboxUvRule),
             new ModelStaticAdmissionRule(XboxSaturationRuleId, "an Xbox texture's palette", XboxSaturationRule),
             new ModelStaticAdmissionRule("bmt.bos.level.untextured", "cell 0, or a descriptor that does not resolve",
@@ -401,8 +577,10 @@ internal static class BosLevelSceneFormat
             new ModelStaticAdmissionRule(WaterRuleId, "a water element (flags 0x0081)", WaterRule + "; " + WaterAlphaRule),
             new ModelStaticAdmissionRule("bmt.bos.level.passes",
                 "flag 0x0010 (the environment-mapped second pass) and flag 0x0400 (the alpha-tested cutout)",
-                "kept as native rows only (bmt.bos.level.passes, with a PS2 packet's raw DIRECT register writes; the " +
-                "Xbox sets the state in its draw, spec 17.1) until V-ALPHA; the element's material stays OPAQUE"),
+                "kept as native rows too (bmt.bos.level.passes, with a PS2 packet's raw DIRECT register writes; the " +
+                "Xbox sets the state in its draw, spec 17.1); drawn by " + CutoutRuleId + " and " + EnvironmentRuleId +
+                ", every drawn PS2 batch's stored ALPHA_1 and TEST_1 checked against its element's class in the alpha " +
+                "rows"),
             new ModelStaticAdmissionRule("bmt.bos.level.markers", "a placement that is a position", MarkerRule),
             new ModelStaticAdmissionRule(ObjectsRuleId,
                 "a placement of a class 0, 1, 2, 3 or 13 record with a non-zero +0x30 mesh tag that resolves to the " +
