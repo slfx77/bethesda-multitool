@@ -21,7 +21,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     (<see cref="NifSkyrimSeShapeData" />), and the shader rules TESV.exe established are applied as Assumed. K6
 ///     Fallout 4 scenes (20.2.0.7, user 12, BS 130) take it too: BSTriShape, BSSubIndexTriShape and BSMeshLODTriShape
 ///     from their own BSVertexData, BSSkin skins from the vertex lanes, and the shaders through the material file their
-///     Name names when it resolves (<see cref="NifFallout4ShaderMaterial" />), every Fallout 4 rule Assumed.
+///     Name names when it resolves (<see cref="NifFallout4ShaderMaterial" />), every Fallout 4 rule Assumed. K7 Fallout 76
+///     scenes (20.2.0.7, user 12, BS 155) take it too: BSTriShape and BSSubIndexTriShape from the same BSVertexData
+///     behind their Bounding Box, BSSkin skins from the vertex lanes, and the shaders from the material file a named
+///     shader names or from an unnamed shader's own data (<see cref="NifFallout76ShaderMaterial" />), every Fallout 76
+///     rule Assumed.
 /// </summary>
 /// <remarks>
 ///     Original native state and named coverage reasons retain vocabulary gaps, including Havok, particles and

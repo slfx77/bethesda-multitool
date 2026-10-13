@@ -26,7 +26,9 @@ namespace BethesdaMultitool.Core.Formats.Nif.Conditions;
 ///     the Skyrim SE NiSkinPartition), so a field name stops at '/' there; the fail-open evaluators keep their grammar.
 ///     Since cut-2 package K6 the strict compile also reads nif.xml's float constants '#FLT_MAX#' and '#FLT_INF#' on the
 ///     right of a comparison with one field, compared as float32 (the BS 130 BSLightingShaderProperty's
-///     <c>cond="(Rimlight Power #GTE# #FLT_MAX#) #AND# (Rimlight Power #LT# #FLT_INF#)"</c>).
+///     <c>cond="(Rimlight Power #GTE# #FLT_MAX#) #AND# (Rimlight Power #LT# #FLT_INF#)"</c>). Since cut-2 package K7 it
+///     also reads a field name prefixed with '$' as that string field's presence (<see cref="StringPresenceNode" />:
+///     1 when it holds a non-empty string), the BS 155 shaders' <c>cond="!$Name"</c>.
 /// </summary>
 public sealed class NifConditionExpr
 {
@@ -145,7 +147,9 @@ public sealed class NifConditionExpr
     ///     '#RSH#' (an unsigned right shift) and '/' or '#DIV#' (an integer division) inside a value expression; '#MUL#'
     ///     stays unsupported. Cut-2 package K6: it also reads '#FLT_MAX#' and '#FLT_INF#' on the right of a comparison
     ///     whose left side is one field name, as a float32 comparison (<see cref="FloatCompareCondNode" />); anywhere else
-    ///     such a token is still a name a field expression cannot evaluate.
+    ///     such a token is still a name a field expression cannot evaluate. Cut-2 package K7: it also reads a field name
+    ///     that starts with '$' (nif.xml's <c>$Name</c>) as the presence of that string field, 1 or 0
+    ///     (<see cref="StringPresenceNode" />); the fail-open evaluators keep reading such a name as a missing field.
     /// </summary>
     /// <param name="expression">The nif.xml attribute text.</param>
     /// <param name="kind">Whether to parse a boolean condition or an integer value.</param>
@@ -629,6 +633,19 @@ public sealed class NifConditionExpr
         if (string.IsNullOrEmpty(fieldName))
         {
             throw new FormatException($"Expected field name or number at position {_pos}");
+        }
+
+        // Cut-2 package K7: in the strict grammar '$Name' is the presence of the string field Name (nif.xml's BS 155
+        // shaders). A '$' with no name after it does not parse (TryCompileStrict reports it).
+        if (_arithmetic && fieldName.StartsWith('$'))
+        {
+            var stringField = fieldName[1..].Trim();
+            if (stringField.Length == 0)
+            {
+                throw new FormatException($"Expected a field name after '$' at position {_pos}");
+            }
+
+            return new StringPresenceNode(stringField);
         }
 
         return new FieldNode(fieldName);

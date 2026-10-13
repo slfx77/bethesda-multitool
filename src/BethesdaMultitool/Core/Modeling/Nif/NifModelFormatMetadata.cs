@@ -49,14 +49,15 @@ internal static class NifModelFormatMetadata
     ///     (<see cref="NifModelProbe.DescribeLegacySceneGraph" />, for example
     ///     <c>NIF 20.0.0.4, user 11, BS 11, little-endian, scene graph (nodes typed)</c>), the 20.0.0.5 scene graph,
     ///     (cut-2 package K4) the Skyrim LE scene graph (<c>NIF 20.2.0.7, user 12, BS 83, little-endian</c>), (cut-2
-    ///     package K5) the Skyrim SE scene graph (<c>NIF 20.2.0.7, user 12, BS 100, little-endian</c>) and (cut-2 package
-    ///     K6) the Fallout 4 scene graph (<c>NIF 20.2.0.7, user 12, BS 130, little-endian</c>).
+    ///     package K5) the Skyrim SE scene graph (<c>NIF 20.2.0.7, user 12, BS 100, little-endian</c>), (cut-2 package
+    ///     K6) the Fallout 4 scene graph (<c>NIF 20.2.0.7, user 12, BS 130, little-endian</c>) and (cut-2 package K7) the
+    ///     Fallout 76 scene graph (<c>NIF 20.2.0.7, user 12, BS 155, little-endian</c>).
     /// </summary>
     public static IReadOnlyList<string> Variants()
     {
         var variants = new List<string>(
             (NifModelProbe.SupportedBsVersions.Count + NifModelProbe.AnimationStreamBsVersions.Count) * 2 +
-            NifModelProbe.LegacyKfUserVersions.Count * 2 + 4);
+            NifModelProbe.LegacyKfUserVersions.Count * 2 + 5);
         foreach (var bs in NifModelProbe.SupportedBsVersions)
         {
             variants.Add(NifModelProbe.Describe(NifModelProbe.SupportedVersion, NifModelProbe.SupportedUserVersion, bs,
@@ -92,6 +93,8 @@ internal static class NifModelFormatMetadata
             NifModelProbe.SkyrimSeBsVersion, false));
         variants.Add(NifModelProbe.Describe(NifModelProbe.SupportedVersion, NifModelProbe.SkyrimLeUserVersion,
             NifModelProbe.Fallout4BsVersion, false));
+        variants.Add(NifModelProbe.Describe(NifModelProbe.SupportedVersion, NifModelProbe.SkyrimLeUserVersion,
+            NifModelProbe.Fallout76BsVersion, false));
 
         return variants.AsReadOnly();
     }
@@ -120,8 +123,9 @@ internal static class NifModelFormatMetadata
             $"profiles. Omitted or auto, the three admitted 20.0.0.x scene keys infer Oblivion and its 1/69.9904 " +
             $"factor as Assumed, except the six reused Fallout asset names at 20.0.0.4; those remain ambiguous. " +
             $"The Skyrim LE and SE keys (20.2.0.7, user 12, BS 83 and BS 100) infer Skyrim and its 1/69.99125 factor " +
-            $"as Assumed, and the Fallout 4 key (BS 130) infers Fallout 4 and its profile factor (itself Assumed: " +
-            $"Fallout4.exe not read) as Assumed. " +
+            $"as Assumed, the Fallout 4 key (BS 130) infers Fallout 4 and its profile factor (itself Assumed: " +
+            $"Fallout4.exe not read) as Assumed, and the Fallout 76 key (BS 155) infers Fallout 76 and its profile " +
+            $"factor (itself Assumed: Fallout76.exe not read) as Assumed. " +
             $"For other identities, the game is not established and FNV's value is used as Assumed " +
             $"({NifModelUnits.AssumedGameEvidence}). Any other value is refused, never replaced by a default. The " +
             $"basis is +Z up, +Y forward, right-handed (Assumed) and is not normalized by the reader. The " +
@@ -346,6 +350,53 @@ internal static class NifModelFormatMetadata
                     $"term and the soft effect are 'uncarried' rows ({NifFallout4ShaderMaterial.UncarriedDiagnostic}); " +
                     $"BSWaterShaderProperty " +
                     $"is water and BSSkyShaderProperty an untyped shade property, as at the Skyrim keys.")),
+            new ModelStaticAdmissionRule("scene-graph-fallout76",
+                string.Create(culture,
+                    $"NIF {supportedVersion}, user version {NifModelProbe.SkyrimLeUserVersion}, BS " +
+                    $"{NifModelProbe.Fallout76BsVersion}, little-endian, with scene roots (Fallout 76, cut-2 package " +
+                    $"K7; the .nif and .bto files of its archives)"),
+                string.Create(culture,
+                    $"Supported, through the Fallout 4 scene pipeline with nif.xml's BS 155 differences. The stream " +
+                    $"header stores a uint Unknown Int where earlier keys store the Process Script string (a native " +
+                    $"header fact). BSTriShape and BSSubIndexTriShape store a Bounding Box (center and half-extents, a " +
+                    $"native fact) after the Bounding Sphere and are typed from the same BSVertexData as at BS 130 (half " +
+                    $"floats unless Full_Precision, measured against both bounds on every retail shape); a shape whose " +
+                    $"Data Size is 0 is \"{NifModelCoverage.EmptyGeometryReason}\"; a Skin names a BSSkin::Instance, " +
+                    $"typed as at BS 130. The schema decoder evaluates nif.xml's '$Name' in strict expressions since K7 " +
+                    $"(true when the Name field holds a non-empty string; measured against 'the index is set', 'always' " +
+                    $"and 'never' on every retail shader, and Assumed for a Name that is not a material path, which no " +
+                    $"retail shader stores), so a shader stores its data exactly when its Name holds no string. A " +
+                    $"BSDistantObjectInstancedNode is placed as a node; its Instances (meshes named by a resource hash, " +
+                    $"each with its transforms) and texture arrays stay native, so the instanced copies are not drawn. " +
+                    $"A .kf stream at " +
+                    $"this key is declined ({NifModelProbe.LaterCutTwoCategory}: none ships; the animations are Havok " +
+                    $".hkx files).")),
+            new ModelStaticAdmissionRule("fallout76-shaders",
+                "BSLightingShaderProperty and BSEffectShaderProperty linked by drawable placed geometry at the Fallout 76 " +
+                "key",
+                string.Create(culture,
+                    $"Typed with Assumed rules (Fallout76.exe has not been read; every rule is a material 'assumption' " +
+                    $"prefixed \"{NifFallout76ShaderMaterial.AssumedPrefix.TrimEnd()}\", one " +
+                    $"{NifFallout76ShaderMaterial.AssumedDiagnostic} diagnostic per block). A shader whose Name holds a " +
+                    $"string stores no data: the .bgsm or .bgem the Name names, when it resolves through the companion " +
+                    $"resolver and BMT's BgsmMaterial parses it, supplies the texture paths, the alpha block, the z-test " +
+                    $"and z-write bytes, the two-sided flag, the UV transform and tile flags, and the lighting opacity, " +
+                    $"specular and emission or the effect base color, falloff and lighting switch, taken as stored; " +
+                    $"otherwise the material declares nothing from the block, with a " +
+                    $"{NifFallout76ShaderMaterial.MaterialFileDiagnostic} diagnostic. Material-file lighting textures " +
+                    $"(BMT's renderer): diffuse BaseColor, normal Normal (green down; omitted when the file's model-space " +
+                    $"byte is set), glow Glow when the emission is on (the glowmap byte where the file's own layout puts " +
+                    $"it, which a terrain material keeps 36 bytes before the end), reflectance Specular (red) when the " +
+                    $"specular is on; the palette, wrinkle and lighting maps are omitted layers. A shader whose Name holds " +
+                    $"no string stores its data, which the material takes: the BSShaderCRC32 flag lists decide depth " +
+                    $"(ZBUFFER_TEST, ZBUFFER_WRITE), culling (TWO_SIDED), vertex colors (VERTEXCOLORS, VERTEX_ALPHA), " +
+                    $"emission (EMIT_ENABLED), the effect's falloff (FALLOFF) and lighting (EFFECT_LIGHTING); the texture " +
+                    $"set's slots take the roles measured against the retail texture names " +
+                    $"({NifFallout76ShaderMaterial.TextureSetSlotRoles}); a model-space normal map (MODELSPACENORMALS) " +
+                    $"is an omitted layer as at the earlier keys. Smoothness, the greyscale palette, the decal bias, " +
+                    $"refraction, the root material, the shader-type fields, the texture arrays of the LOD objects, the " +
+                    $"environment term and the soft effect are 'uncarried' rows " +
+                    $"({NifFallout76ShaderMaterial.UncarriedDiagnostic}).")),
             new ModelStaticAdmissionRule("later-cut-2-version",
                 string.Create(culture,
                     $"NIF 20.0.0.4/20.0.0.5 outside the admitted identities (another user or BS version, big-endian order, a .kf stream with a " +
@@ -365,8 +416,8 @@ internal static class NifModelFormatMetadata
                     $"{NifModelProbe.SupportedUserVersion}: BS {supportedBs} for a scene graph, BS {streamBs} for a .kf " +
                     $"animation stream; and little-endian 20.0.0.4 at user 10 or 11, BS 11: a .kf animation stream or a " +
                     $"scene graph over its bounded block types; 20.0.0.5, user 11, BS 11, little-endian scene graphs; " +
-                    $"20.2.0.7, user 12, BS 83, BS 100 and BS 130, little-endian (Skyrim LE, Skyrim SE and Fallout 4) " +
-                    $"scene graphs).")),
+                    $"20.2.0.7, user 12, BS 83, BS 100, BS 130 and BS 155, little-endian (Skyrim LE, Skyrim SE, " +
+                    $"Fallout 4 and Fallout 76) scene graphs).")),
             new ModelStaticAdmissionRule("root-type",
                 "A footer root that is not an NiAVObject, when no root is an animation sequence",
                 "The read fails as invalid data."),

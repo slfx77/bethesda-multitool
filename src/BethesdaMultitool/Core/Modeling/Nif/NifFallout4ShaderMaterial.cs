@@ -205,7 +205,9 @@ internal static class NifFallout4ShaderMaterial
         build.AlphaTest = new SceneAlphaTest(SceneCompareFunction.Greater, material.AlphaTestThreshold / 255.0,
             material.AlphaTestThreshold, material.AlphaTestEnabled);
         build.Facts["materialFileAlpha"] = facts;
-        build.Assume(AssumedPrefix + "the material file's alpha block replaces the NiAlphaProperty's: blend enable and " +
+        // Cut-2 package K7: a Fallout 76 material file records the rule under its own game's prefix.
+        build.Assume((build.MaterialFileAssumedPrefix ?? AssumedPrefix) +
+                     "the material file's alpha block replaces the NiAlphaProperty's: blend enable and " +
                      "AlphaFunction factors, Add, clamped; test enable with threshold T compared Greater (T/255); a " +
                      "blending material draws back to front");
     }

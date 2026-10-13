@@ -92,13 +92,19 @@ internal static class NifModelSkinInfluences
     /// </summary>
     public const int MaximumStride = 256;
 
-    /// <summary>The rule recorded for influences built from the Fallout 4 vertex lanes (cut-2 package K6).</summary>
+    /// <summary>
+    ///     The rule recorded for influences built from the Fallout 4 vertex lanes (cut-2 package K6) and, since cut-2
+    ///     package K7, the Fallout 76 ones: the same BSVertexData lanes, measured the same way on the Fallout 76 archives
+    ///     (every weighted index below Num Bones, every weighted vertex's four stored halves summing to 1 within 2e-3, and
+    ///     the fourth half stored and non-zero on 4,087,342 of the Meshes archive's 24,437,083 skinned vertices, so the
+    ///     fourth weight is read as stored, never as a residual: TestOutput/cut2-k7-fallout76-reader-20261012/receipts).
+    /// </summary>
     public const string VertexLaneRule =
         "stride 4 in stored vertex order; slot k = (joint = the BSSkin::Instance Bones slot Bone Indices[k] names, " +
         "weight = Bone Weights[k], the half widened exactly); a lane whose weight is exactly 0 is padding, typed (joint " +
         "0, its stored weight), as the deformation never reads its index; no sorting, pruning or normalization " +
-        "(Assumed: Fallout4.exe not read; measured: every weighted index is below Num Bones and every weighted " +
-        "vertex's four halves sum to 1 within 2e-3 on the retail archives)";
+        "(Assumed: Fallout4.exe and Fallout76.exe not read; measured: every weighted index is below Num Bones and " +
+        "every weighted vertex's four halves sum to 1 within 2e-3 on the Fallout 4 and Fallout 76 retail archives)";
 
     /// <summary>The rule recorded for influences built from NiSkinData.</summary>
     public const string SkinDataRule =

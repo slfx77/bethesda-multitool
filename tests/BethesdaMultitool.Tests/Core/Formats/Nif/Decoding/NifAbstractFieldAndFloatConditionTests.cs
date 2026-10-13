@@ -47,8 +47,9 @@ public sealed class NifAbstractFieldAndFloatConditionTests
 
     /// <summary>
     ///     The abstract Material field takes no bytes: Name and Flags tile the 8-byte block exactly and the decoded
-    ///     tree holds no Material. Control: the same definition without the abstract attribute evaluates '$Name', which
-    ///     names no declared field, and the strict decode faults at Material.
+    ///     tree holds no Material. Control: the same definition without the abstract attribute evaluates '$Name' (since
+    ///     cut-2 package K7 the presence of the Name string, and this Name is an integer), and the strict decode faults
+    ///     at Material.
     /// </summary>
     [Fact]
     public void AnAbstractFieldIsNotStored()

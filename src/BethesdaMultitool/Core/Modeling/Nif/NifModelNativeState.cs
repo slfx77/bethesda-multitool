@@ -56,12 +56,6 @@ internal static class NifModelNativeState
     /// <summary>The note a row carries when the document budget forced it down to its minimal form.</summary>
     public const string BudgetNote = "document native-state budget";
 
-    /// <summary>
-    ///     The BSStreamHeader export strings in file order: the first three below BS 103, all four from BS 103 to 130 (Max
-    ///     Filepath; cut-2 package K6, the Fallout 4 key).
-    /// </summary>
-    private static readonly string[] StreamHeaderFields = ["author", "processScript", "exportScript", "maxFilepath"];
-
     /// <summary>Builds the header row, one row per block, one row per primitive and the prebuilt rows.</summary>
     /// <param name="state">The read state.</param>
     /// <param name="graph">The hierarchy with its placements applied.</param>
@@ -428,17 +422,36 @@ internal static class NifModelNativeState
     }
 
     /// <summary>
-    ///     The BSStreamHeader export strings (Author, Process Script, Export Script, and from BS 103 Max Filepath; every
-    ///     admitted key is at most BS 130), each a length byte that counts the terminator followed by that many bytes,
-    ///     starting 17 bytes past the header line's newline (version 4, endian 1, user version 4, Num Blocks 4, BS
-    ///     version 4).
+    ///     The BSStreamHeader fields in file order (<see cref="NifModelProbeHeader.StreamHeaderLayout" />: Author, Process
+    ///     Script, Export Script, from BS 103 Max Filepath (cut-2 package K6), and above BS 130 the uint Unknown Int in
+    ///     place of Process Script (cut-2 package K7, the Fallout 76 key; recorded as its value and its four bytes)),
+    ///     each export string a length byte that counts the terminator followed by that many bytes, starting 17 bytes
+    ///     past the header line's newline (version 4, endian 1, user version 4, Num Blocks 4, BS version 4).
     /// </summary>
     private static JsonObject StreamHeader(ReadOnlySpan<byte> file, int newline, uint bsVersion)
     {
         var result = new JsonObject();
         var position = newline + 1 + 17;
-        foreach (var name in StreamHeaderFields.Take(NifModelProbeHeader.ExportStringCount(bsVersion)))
+        foreach (var name in NifModelProbeHeader.StreamHeaderLayout(bsVersion))
         {
+            if (string.Equals(name, NifModelProbeHeader.UnknownIntField, StringComparison.Ordinal))
+            {
+                if (position > file.Length - 4)
+                {
+                    result[name] = null;
+                    break;
+                }
+
+                var stored = file.Slice(position, 4);
+                result[name] = new JsonObject
+                {
+                    ["value"] = BinaryPrimitives.ReadUInt32LittleEndian(stored),
+                    ["rawHex"] = Convert.ToHexStringLower(stored)
+                };
+                position += 4;
+                continue;
+            }
+
             if (position >= file.Length || file[position] > file.Length - position - 1)
             {
                 result[name] = null;

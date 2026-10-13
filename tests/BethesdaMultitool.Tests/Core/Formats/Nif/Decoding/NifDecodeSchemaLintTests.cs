@@ -8,9 +8,10 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Decoding;
 
 /// <summary>
-///     Schema lint for the cut-1a typed block types (the Typed rows of the plan's mapping table), and since cut-2
-///     package K6 for the types K6 types at the Fallout 4 key: at 20.2.0.7, user 11 and every cut-1a BS version (BS 130
-///     at user 12 for K6), every <c>cond</c>, <c>vercond</c>, <c>length</c>, <c>width</c> and <c>arg</c>
+///     Schema lint for the cut-1a typed block types (the Typed rows of the plan's mapping table), since cut-2 package K6
+///     for the types K6 types at the Fallout 4 key and since cut-2 package K7 for the types K7 types at the Fallout 76
+///     key: at 20.2.0.7, user 11 and every cut-1a BS version (BS 130 at user 12 for K6, BS 155 for K7), every
+///     <c>cond</c>, <c>vercond</c>, <c>length</c>, <c>width</c> and <c>arg</c>
 ///     reachable from those types compiles strictly and names only fields an enclosing definition declares; every
 ///     <c>#ARG#</c> has an argument passed to it; every vercond <c>#MACRO#</c> is known to <see cref="NifVersionExpr" />;
 ///     every type resolves; every Ref/Ptr template is a block type. The walk here is independent of the decoder's: it
@@ -49,6 +50,18 @@ public class NifDecodeSchemaLintTests
         "BSSkin::BoneData", "BSLightingShaderProperty", "BSEffectShaderProperty", "NiAlphaProperty", "BSShaderTextureSet"
     ];
 
+    /// <summary>
+    ///     The block types cut-2 package K7 types at the Fallout 76 key (20.2.0.7, user 12, BS 155): the node types its
+    ///     archives place (BSDistantObjectInstancedNode among them), the two vertex-data shapes, the BSSkin pair and the
+    ///     shader, alpha and texture-set blocks.
+    /// </summary>
+    private static readonly string[] Fallout76TypedBlocks =
+    [
+        "NiNode", "BSFadeNode", "BSLeafAnimNode", "BSMultiBoundNode", "BSOrderedNode", "BSValueNode", "NiSwitchNode",
+        "NiBillboardNode", "BSDistantObjectInstancedNode", "BSTriShape", "BSSubIndexTriShape", "BSSkin::Instance",
+        "BSSkin::BoneData", "BSLightingShaderProperty", "BSEffectShaderProperty", "NiAlphaProperty", "BSShaderTextureSet"
+    ];
+
     /// <summary>The non-macro tokens a vercond may use (variables and operators), written out independently.</summary>
     private static readonly HashSet<string> VersionTokens = new(StringComparer.Ordinal)
     {
@@ -76,8 +89,10 @@ public class NifDecodeSchemaLintTests
     /// <summary>
     ///     Cut-2 package K6: at the Fallout 4 key every expression reachable from the types K6 types compiles strictly and
     ///     names only declared fields, given the two decoder rules K6 adds: an abstract field is not stored, and
-    ///     '#FLT_MAX#' and '#FLT_INF#' compare a float field. Control: walked as if abstract fields were stored, the
-    ///     shaders' 'Material' fields fail on '$Name', so the abstract rule is what makes these types decodable.
+    ///     '#FLT_MAX#' and '#FLT_INF#' compare a float field. Control: walked as if abstract fields were stored, the walk
+    ///     reaches the shaders' 'Material' fields, which no block stores, so the abstract rule decides what is walked
+    ///     (since cut-2 package K7 their cond '$Name' compiles, as the presence of the Name string, so the control is the
+    ///     reach, no longer a compile problem).
     /// </summary>
     [Fact]
     public void Fallout4TypedExpressionsCompileStrictly()
@@ -91,10 +106,36 @@ public class NifDecodeSchemaLintTests
         Assert.Contains("BSLightingShaderProperty.Backlight Power cond", checkedExpressions);
         Assert.Contains("BSSubIndexTriShape.Segment Data cond", checkedExpressions);
         Assert.Contains("BSSkin::BoneData.Bone List length", checkedExpressions);
+        Assert.DoesNotContain("BSLightingShaderProperty.Material cond", checkedExpressions);
 
-        var storedAbstract = Lint(NifSchema.LoadEmbedded(), Fallout4TypedBlocks, [fallout4], false, out _);
-        Assert.Contains(storedAbstract, p => p.StartsWith("BSLightingShaderProperty.Material", StringComparison.Ordinal));
-        Assert.Contains(storedAbstract, p => p.StartsWith("BSEffectShaderProperty.Material", StringComparison.Ordinal));
+        Lint(NifSchema.LoadEmbedded(), Fallout4TypedBlocks, [fallout4], false, out var storedAbstract);
+        Assert.Contains("BSLightingShaderProperty.Material cond", storedAbstract);
+        Assert.Contains("BSEffectShaderProperty.Material cond", storedAbstract);
+    }
+
+    /// <summary>
+    ///     Cut-2 package K7: at the Fallout 76 key every expression reachable from the types K7 types compiles strictly and
+    ///     names only declared fields, given the decoder rule K7 adds: '$Name' is the presence of the Name string, the
+    ///     shaders' 'Shader Property Data' cond '!$Name' (it names the declared field Name). The walk reaches the BS 155
+    ///     Bounding Box, the shader data structs, their flag lists and their shader-type fields.
+    /// </summary>
+    [Fact]
+    public void Fallout76TypedExpressionsCompileStrictly()
+    {
+        var fallout76 = new NifVersionContext { Version = 0x14020007, UserVersion = 12, BsVersion = 155 };
+        var problems = Lint(NifSchema.LoadEmbedded(), Fallout76TypedBlocks, [fallout76], true, out var checkedExpressions);
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+        Assert.Contains("BSTriShape.Bounding Box vercond", checkedExpressions);
+        Assert.Contains("BSTriShape.Vertex Data<BSVertexData>.Vertex cond", checkedExpressions);
+        Assert.Contains("BSLightingShaderProperty.Shader Property Data cond", checkedExpressions);
+        Assert.Contains("BSLightingShaderProperty.Shader Property Data<BSLightingShaderPropertyDataGTEFO76>.SF1 length",
+            checkedExpressions);
+        Assert.Contains(
+            "BSLightingShaderProperty.Shader Property Data<BSLightingShaderPropertyDataGTEFO76>.Hair Tint Color cond",
+            checkedExpressions);
+        Assert.Contains("BSEffectShaderProperty.Shader Property Data cond", checkedExpressions);
+        Assert.Contains("BSSkin::BoneData.Bone List length", checkedExpressions);
     }
 
     /// <summary>Control: the lint reports each kind of defect in a deliberately broken definition.</summary>

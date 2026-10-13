@@ -36,12 +36,14 @@ public sealed class MeshTerrainInputTests : IDisposable
     }
 
     /// <summary>
-    ///     The measured terrain-key family the reader does not admit yet (Fallout 76 BS 155). Skyrim LE (BS 83) is admitted
-    ///     since cut-2 package K4, Skyrim SE (BS 100) since cut-2 package K5 and Fallout 4 (BS 130) since cut-2 package K6.
+    ///     The terrain-key family the reader does not admit: the Fallout 4 development stream BS 139, which nif.xml lists for
+    ///     .btr and .bto files (V20_2_0_7_FO4_2). Skyrim LE (BS 83) is admitted since cut-2 package K4, Skyrim SE (BS 100)
+    ///     since cut-2 package K5, Fallout 4 (BS 130) since cut-2 package K6 and Fallout 76 (BS 155) since cut-2 package
+    ///     K7, so no retail terrain key of the corpus remains outside.
     /// </summary>
     public static TheoryData<string, uint> UnsupportedTerrainKeys => new()
     {
-        { ".btr", 155u }, { ".bto", 155u }
+        { ".btr", 139u }, { ".bto", 139u }
     };
 
     /// <summary>
@@ -102,7 +104,7 @@ public sealed class MeshTerrainInputTests : IDisposable
     }
 
     /// <summary>
-    ///     Extension adoption cannot admit the Fallout 76 identity ahead of its reader package: the header alone lets the
+    ///     Extension adoption cannot admit an unread identity (the BS 139 development stream): the header alone lets the
     ///     planner name the exact unsupported key before any block is decoded.
     ///     Rejects extension-driven widening, a lost recognized-versus-unrecognized distinction (NotAModel, or a
     ///     second reader making the selection ambiguous), a misreported identity, and a reason that reports corruption
@@ -131,7 +133,7 @@ public sealed class MeshTerrainInputTests : IDisposable
     /// <summary>
     ///     Cut-2 package K4: a Skyrim LE (20.2.0.7, user 12, BS 83) terrain shape, a BSSegmentedTriShape with no shader as
     ///     retail .btr files store it, converts by content under either suffix and the GLB carries its triangle. Control: the
-    ///     same names over a Fallout 76 header stay Unsupported (<see cref="TerrainSuffixCannotAdmitAnUnimplementedRetailKey" />).
+    ///     same names over a BS 139 header stay Unsupported (<see cref="TerrainSuffixCannotAdmitAnUnimplementedRetailKey" />).
     /// </summary>
     [Theory]
     [InlineData(".btr")]
@@ -151,7 +153,7 @@ public sealed class MeshTerrainInputTests : IDisposable
     /// <summary>
     ///     Cut-2 package K5: a Skyrim SE (20.2.0.7, user 12, BS 100) terrain shape, a BSSubIndexTriShape with no shader and
     ///     positions only as the 4,368 retail .btr segment shapes store it, converts by content under either suffix and the
-    ///     GLB carries its triangle. Control: the same names over a Fallout 76 header stay Unsupported
+    ///     GLB carries its triangle. Control: the same names over a BS 139 header stay Unsupported
     ///     (<see cref="TerrainSuffixCannotAdmitAnUnimplementedRetailKey" />).
     /// </summary>
     [Theory]
@@ -172,7 +174,7 @@ public sealed class MeshTerrainInputTests : IDisposable
     /// <summary>
     ///     Cut-2 package K6: a Fallout 4 (20.2.0.7, user 12, BS 130) land shape, a BSTriShape with half-float positions and
     ///     UVs and no shader (the 12-byte vertex of retail .btr land shapes), converts by content under either suffix and
-    ///     the GLB carries its triangle. Control: the same names over a Fallout 76 header stay Unsupported
+    ///     the GLB carries its triangle. Control: the same names over a BS 139 header stay Unsupported
     ///     (<see cref="TerrainSuffixCannotAdmitAnUnimplementedRetailKey" />).
     /// </summary>
     [Theory]
@@ -182,6 +184,27 @@ public sealed class MeshTerrainInputTests : IDisposable
     {
         var input = Write("fallout4" + suffix, NifK6Fallout4Fixtures.TerrainScene());
         var output = Path.Combine(_directory, "fallout4.glb");
+        var result = await ConvertAsync(input, output);
+        var item = Assert.Single(result.Items);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(ModelItemOutcome.Converted, item.Outcome);
+        AssertTriangleGlb(output, "Land");
+    }
+
+    /// <summary>
+    ///     Cut-2 package K7: a Fallout 76 (20.2.0.7, user 12, BS 155) terrain-style shape, a BSTriShape with half-float
+    ///     positions and UVs and no shader behind the BS 155 Bounding Box (Fallout 76 ships .bto files only, 3,056 of
+    ///     them, and no .btr), converts by content under either suffix and the GLB carries its triangle. Control: the
+    ///     same names over a BS 139 header stay Unsupported (<see cref="TerrainSuffixCannotAdmitAnUnimplementedRetailKey" />).
+    /// </summary>
+    [Theory]
+    [InlineData(".btr")]
+    [InlineData(".bto")]
+    public async Task Fallout76TerrainShapeConvertsByContent(string suffix)
+    {
+        var input = Write("fallout76" + suffix, NifK7Fallout76Fixtures.TerrainScene());
+        var output = Path.Combine(_directory, "fallout76.glb");
         var result = await ConvertAsync(input, output);
         var item = Assert.Single(result.Items);
 

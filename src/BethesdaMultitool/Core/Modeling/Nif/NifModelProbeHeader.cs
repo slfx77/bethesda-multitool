@@ -6,10 +6,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// <summary>
 ///     The bounded header walk behind <see cref="NifModelReader.Probe" /> for the cut-1a key (20.2.0.7, user 11,
 ///     BS 14 to 34) and, since cut 2, the 20.0.0.4 <c>.kf</c> key. It starts after the BS version, reads the
-///     BSStreamHeader export strings (Author, Process Script, Export Script, and since cut-2 package K6 the Max Filepath
-///     nif.xml stores from BS 103, the Fallout 4 key's fourth string; a BS above 130, whose Unknown Int replaces Process
-///     Script, is outside every admitted key and never walked), the block-type table, the per-block type indices, then
-///     the sizes (20.2.0.5 and later),
+///     BSStreamHeader fields (Author, Process Script, Export Script, and since cut-2 package K6 the Max Filepath
+///     nif.xml stores from BS 103, the Fallout 4 key's fourth string; since cut-2 package K7, above BS 130, the uint
+///     Unknown Int nif.xml stores after Author in place of Process Script, the Fallout 76 key's layout:
+///     <see cref="StreamHeaderLayout" />), the block-type table, the per-block type indices, then the sizes (20.2.0.5
+///     and later),
 ///     the string table (20.1.0.1 and later) and the groups, and reports exactly where a 64 KiB prefix ran out. A
 ///     20.0.0.4 header has neither the Block Size array nor the string table, so its walk ends after the groups with
 ///     <see cref="HasBlockSizes" /> false and the footer out of the probe's reach. <c>NifParser.Parse</c> cannot be used on a prefix because it returns null both for a header that does
@@ -31,6 +32,15 @@ internal sealed class NifModelProbeHeader
     ///     cut-2 package K6, for the Fallout 4 key's BS 130).
     /// </summary>
     public const uint FirstBsVersionWithMaxFilepath = 103;
+
+    /// <summary>
+    ///     The first BS version whose BSStreamHeader stores the uint Unknown Int after Author and no Process Script
+    ///     (nif.xml: "BS Version #GT# 130" and "BS Version #LT# 131"; cut-2 package K7, for the Fallout 76 key's BS 155).
+    /// </summary>
+    public const uint FirstBsVersionWithUnknownInt = 131;
+
+    /// <summary>The name <see cref="StreamHeaderLayout" /> gives the uint Unknown Int; every other entry is an export string.</summary>
+    public const string UnknownIntField = "unknownInt";
 
     private NifModelProbeHeader()
     {
@@ -69,7 +79,9 @@ internal sealed class NifModelProbeHeader
     /// <param name="hasStringTable">Whether the header stores the string table (20.1.0.1 and later).</param>
     /// <param name="bsVersion">
     ///     The BS version (cut-2 package K6): from <see cref="FirstBsVersionWithMaxFilepath" /> the walk reads a fourth
-    ///     export string, Max Filepath. The default, 0, is every key admitted before K6.
+    ///     export string, Max Filepath, and (cut-2 package K7) from <see cref="FirstBsVersionWithUnknownInt" /> the uint
+    ///     Unknown Int in place of Process Script (<see cref="StreamHeaderLayout" />). The default, 0, is every key
+    ///     admitted before K6.
     /// </param>
     public static NifModelProbeHeader Read(ReadOnlySpan<byte> content, int start, uint blockCount, bool bigEndian,
         bool hasBlockSizes = true, bool hasStringTable = true, uint bsVersion = 0)
@@ -85,10 +97,13 @@ internal sealed class NifModelProbeHeader
                 cursor.Position, names, indices, sizes);
         }
 
-        var exportStrings = ExportStringCount(bsVersion);
-        for (var i = 0; i < exportStrings; i++)
+        foreach (var field in StreamHeaderLayout(bsVersion))
         {
-            if (!cursor.TryU8(out var length) || !cursor.TrySkip(length))
+            // The Unknown Int is skipped, never interpreted, by the walk (the header row records its bytes).
+            var read = string.Equals(field, UnknownIntField, StringComparison.Ordinal)
+                ? cursor.TrySkip(4)
+                : cursor.TryU8(out var length) && cursor.TrySkip(length);
+            if (!read)
             {
                 return Exhausted("the BSStreamHeader export strings", content.Length, names, indices, sizes);
             }
@@ -199,14 +214,38 @@ internal sealed class NifModelProbeHeader
     }
 
     /// <summary>
-    ///     The BSStreamHeader export strings a BS version at most 130 stores: Author, Process Script and Export Script,
-    ///     then Max Filepath from <see cref="FirstBsVersionWithMaxFilepath" />.
+    ///     The BSStreamHeader export strings a BS version stores: Author, Process Script and Export Script, then Max
+    ///     Filepath from <see cref="FirstBsVersionWithMaxFilepath" />; from <see cref="FirstBsVersionWithUnknownInt" />
+    ///     Process Script is gone (cut-2 package K7), so Author, Export Script and Max Filepath.
     /// </summary>
-    /// <param name="bsVersion">The BS version (at most 130 for every admitted key).</param>
-    /// <returns>3 below BS 103, else 4.</returns>
+    /// <param name="bsVersion">The BS version (at most 155 for every admitted key).</param>
+    /// <returns>3 below BS 103, 4 from BS 103 to 130, 3 above BS 130.</returns>
     public static int ExportStringCount(uint bsVersion)
     {
-        return bsVersion >= FirstBsVersionWithMaxFilepath ? 4 : 3;
+        return StreamHeaderLayout(bsVersion).Count(field => !string.Equals(field, UnknownIntField,
+            StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     The BSStreamHeader fields after the BS version, in file order (nif.xml BSStreamHeader): <c>author</c>,
+    ///     <c>processScript</c> and <c>exportScript</c>, each an export string (a length byte counting the terminator,
+    ///     then that many bytes); from <see cref="FirstBsVersionWithMaxFilepath" /> <c>maxFilepath</c> after them; from
+    ///     <see cref="FirstBsVersionWithUnknownInt" /> (cut-2 package K7) <see cref="UnknownIntField" />, a uint, after
+    ///     <c>author</c>, and no <c>processScript</c>. Every admitted key is at most BS 155, below Starfield's BS 170
+    ///     export data, which this layout does not describe.
+    /// </summary>
+    /// <param name="bsVersion">The BS version (0 for every key admitted before cut-2 package K6).</param>
+    /// <returns>The field names in file order.</returns>
+    public static string[] StreamHeaderLayout(uint bsVersion)
+    {
+        if (bsVersion >= FirstBsVersionWithUnknownInt)
+        {
+            return ["author", UnknownIntField, "exportScript", "maxFilepath"];
+        }
+
+        return bsVersion >= FirstBsVersionWithMaxFilepath
+            ? ["author", "processScript", "exportScript", "maxFilepath"]
+            : ["author", "processScript", "exportScript"];
     }
 
     private static NifModelProbeHeader Exhausted(string what, int contentLength, List<string> names,
