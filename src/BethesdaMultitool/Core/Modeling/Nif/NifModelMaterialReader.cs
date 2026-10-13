@@ -41,7 +41,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         Cut-2 package K4: at the Skyrim LE key a geometry links its shader and alpha properties directly
 ///         (<see cref="NifModelPropertyResolver" />), BSLightingShaderProperty and BSEffectShaderProperty are typed by
 ///         <see cref="NifSkyrimShaderMaterial" /> through this reader's sampler, texture and layer helpers, and
-///         BSWaterShaderProperty takes the water placeholder WaterShaderProperty takes.
+///         BSWaterShaderProperty takes the water placeholder WaterShaderProperty takes. Cut-2 package K4b: the two
+///         geometry facts TESV.exe's shader state depends on (a skin instance, stored vertex colors) join the material
+///         key where they change it (<see cref="NifSkyrimShaderMaterial.GeometryContext" />), and the rules read from the
+///         engine are the row's <c>reverseEngineered</c> list, apart from its <c>assumptions</c>.
 ///     </para>
 ///     <para>
 ///         A layer whose texture-coordinate set the geometry does not store is left out (Shared would reject the binding)
@@ -161,10 +164,11 @@ internal sealed class NifModelMaterialReader
 
         // -1 when the geometry stores no texture coordinates: every texture layer is then left out, never bound to set 0.
         var highestUvSet = data.UvSetCount - 1;
-        var key = properties.Key + (highestUvSet < 0 ? "|uv=none" : UvKey(properties, highestUvSet));
+        var skyrim = NifSkyrimShaderMaterial.GeometryContext(_state, properties, _resolver.BlockOf(nodeIndex), data);
+        var key = properties.Key + (highestUvSet < 0 ? "|uv=none" : UvKey(properties, highestUvSet)) + skyrim.Key;
         if (!_materialByKey.TryGetValue(key, out var index))
         {
-            index = Build(properties, highestUvSet, key);
+            index = Build(properties, highestUvSet, key, skyrim.Skinned, skyrim.StoresColors);
             _materialByKey.Add(key, index);
         }
 
@@ -209,9 +213,14 @@ internal sealed class NifModelMaterialReader
             _dispositions, _materialByFedBlock, _diagnostics.ToList(), materialsByFedBlock, _layerOrigins.AsReadOnly());
     }
 
-    private int Build(NifModelPropertySet properties, int highestUvSet, string key)
+    private int Build(NifModelPropertySet properties, int highestUvSet, string key, bool skinnedGeometry,
+        bool geometryStoresColors)
     {
-        var build = new NifModelMaterialBuild(properties, highestUvSet);
+        var build = new NifModelMaterialBuild(properties, highestUvSet)
+        {
+            SkinnedGeometry = skinnedGeometry,
+            GeometryStoresColors = geometryStoresColors
+        };
         var index = _materials.Count;
         if (properties.Get(NifPropertySlot.Material) is { } material)
         {
@@ -1143,6 +1152,12 @@ internal sealed class NifModelMaterialReader
         payload["layers"] = build.LayerFacts.DeepClone();
         payload["omittedLayers"] = build.OmittedLayers.DeepClone();
         payload["assumptions"] = new JsonArray(build.Assumptions.Select(a => (JsonNode?)a).ToArray());
+        if (build.ReverseEngineered.Count > 0)
+        {
+            payload["reverseEngineered"] =
+                new JsonArray(build.ReverseEngineered.Select(rule => (JsonNode?)rule).ToArray());
+        }
+
         return payload;
     }
 

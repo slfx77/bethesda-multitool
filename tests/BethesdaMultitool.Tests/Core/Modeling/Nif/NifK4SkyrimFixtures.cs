@@ -73,9 +73,9 @@ internal static class NifK4SkyrimFixtures
 
     /// <summary>
     ///     An effect-shaded scene: 0 NiNode "Root" [1]; 1 NiTriShape "Shape" (data 2, shader 3, no alpha); 2 NiTriShapeData
-    ///     with UV set 0; 3 BSEffectShaderProperty.
+    ///     with UV set 0 (and vertex colors when <paramref name="colors" /> is set); 3 BSEffectShaderProperty.
     /// </summary>
-    public static byte[] EffectScene(NifK4Effect? effect = null)
+    public static byte[] EffectScene(NifK4Effect? effect = null, bool colors = false)
     {
         var spec = effect ?? new NifK4Effect();
         var builder = new NifTestFileBuilder(false, 83, 12);
@@ -83,7 +83,7 @@ internal static class NifK4SkyrimFixtures
         var shape = builder.AddString("Shape");
         builder.AddBlock("NiNode", w => Node(w, root, [ShapeBlock], (0f, 0f, 0f)));
         builder.AddBlock("NiTriShape", w => Geometry(w, shape, 2, -1, ShaderBlock, -1));
-        builder.AddBlock("NiTriShapeData", w => TriangleData(w, true, false));
+        builder.AddBlock("NiTriShapeData", w => TriangleData(w, true, colors));
         builder.AddBlock("BSEffectShaderProperty", w => Effect(w, spec));
         return builder.Build();
     }
@@ -92,11 +92,12 @@ internal static class NifK4SkyrimFixtures
     ///     A dismember-skinned scene: 0 NiNode "Root" [1, 2]; 1 NiNode "Bone"; 2 NiTriShape "Body" (data 3, skin 4,
     ///     shader 7); 3 NiTriShapeData; 4 BSDismemberSkinInstance (data 5, partition 6, root 0, bones [1], one body part
     ///     <paramref name="bodyPart" /> with Part Flag 0x0101); 5 NiSkinData (identity, weights 1 on every vertex); 6
-    ///     NiSkinPartition (one partition of the three vertices); 7 BSLightingShaderProperty (texture set 8); 8
-    ///     BSShaderTextureSet.
+    ///     NiSkinPartition (one partition of the three vertices); 7 BSLightingShaderProperty (texture set 8, the
+    ///     <paramref name="shader" /> fields, default <see cref="NifK4Lighting" />); 8 BSShaderTextureSet.
     /// </summary>
-    public static byte[] SkinnedScene(ushort bodyPart = 32)
+    public static byte[] SkinnedScene(ushort bodyPart = 32, NifK4Lighting? shader = null)
     {
+        var spec = shader ?? new NifK4Lighting();
         var builder = new NifTestFileBuilder(false, 83, 12);
         var root = builder.AddString("Root");
         var bone = builder.AddString("Bone");
@@ -120,8 +121,8 @@ internal static class NifK4SkyrimFixtures
                 }
             ]));
         builder.AddBlock("NiSkinPartition", SinglePartition);
-        builder.AddBlock("BSLightingShaderProperty", w => Lighting(w, new NifK4Lighting(), 8));
-        builder.AddBlock("BSShaderTextureSet", w => NifTestBlockLayouts.TextureSet(w, new NifK4Lighting().Slots));
+        builder.AddBlock("BSLightingShaderProperty", w => Lighting(w, spec, 8));
+        builder.AddBlock("BSShaderTextureSet", w => NifTestBlockLayouts.TextureSet(w, spec.Slots));
         return builder.Build();
     }
 
@@ -146,10 +147,11 @@ internal static class NifK4SkyrimFixtures
     }
 
     /// <summary>
-    ///     A BSLODTriShape scene: 0 NiNode "Root" [1]; 1 BSLODTriShape "Lod" (data 2, shader 3, LOD sizes 1, 0, 0); 2
-    ///     NiTriShapeData; 3 BSLightingShaderProperty (texture set 4); 4 BSShaderTextureSet.
+    ///     A BSLODTriShape scene: 0 NiNode "Root" [1]; 1 BSLODTriShape "Lod" (data 2, shader 3, LOD sizes
+    ///     <paramref name="lod0" />, <paramref name="lod1" />, <paramref name="lod2" />); 2 NiTriShapeData (one triangle);
+    ///     3 BSLightingShaderProperty (texture set 4); 4 BSShaderTextureSet.
     /// </summary>
-    public static byte[] LodShape()
+    public static byte[] LodShape(uint lod0 = 1, uint lod1 = 0, uint lod2 = 0)
     {
         var builder = new NifTestFileBuilder(false, 83, 12);
         var root = builder.AddString("Root");
@@ -158,7 +160,7 @@ internal static class NifK4SkyrimFixtures
         builder.AddBlock("BSLODTriShape", w =>
         {
             Geometry(w, shape, 2, -1, ShaderBlock, -1);
-            w.U32(1).U32(0).U32(0);
+            w.U32(lod0).U32(lod1).U32(lod2);
         });
         builder.AddBlock("NiTriShapeData", w => TriangleData(w, true, false));
         builder.AddBlock("BSLightingShaderProperty", w => Lighting(w, new NifK4Lighting(), TextureSetBlock));

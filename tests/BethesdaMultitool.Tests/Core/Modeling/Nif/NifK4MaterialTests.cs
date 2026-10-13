@@ -28,12 +28,15 @@ public sealed class NifK4MaterialTests
     private const uint PaletteColor = 1u << 4;
     private const uint SoftEffect = 1u << 30;
     private const uint EffectLighting = 1u << 30;
+    private const uint HairTintFlag = 1u << 18;
+    private const uint MultiLayerParallaxFlag = 1u << 24;
 
     /// <summary>
     ///     The default lighting shader binds slot 0 as base color, slot 1 as the green-down normal map and, with SLSF1
     ///     Specular, the normal map's alpha as specular; it declares the stored Specular Color and Strength, Glossiness,
     ///     Emissive Color and Multiple (Own_Emit) and depth from the flags. Control: with Specular clear there is no
-    ///     specular layer and no specular color or factor, while the glossiness stays.
+    ///     specular layer and no specular color, factor or glossiness (cut-2 package K4b: TESV.exe reads Glossiness
+    ///     only under the Spc technique bit).
     /// </summary>
     [Fact]
     public void DefaultLightingShaderBindsBaseNormalAndGloss()
@@ -65,13 +68,16 @@ public sealed class NifK4MaterialTests
             control.Layers.Select(layer => layer.Role));
         Assert.Null(control.Source!.SpecularColor);
         Assert.Null(control.Source.SpecularFactor);
-        Assert.Equal(40f, control.Source.Glossiness);
+        Assert.Null(control.Source.Glossiness);
     }
 
     /// <summary>
-    ///     Slots 2 to 7 bind only under their shader type and flag (nif.xml's BSLightingShaderType documentation); every
-    ///     other filled slot is an omitted layer with its reason. The rows pair each binding with controls that differ in
-    ///     the type alone or the flag alone, so a mapping by slot number or by flag alone fails a row.
+    ///     Slots 2 to 7 bind only under their shader type and the technique the flags select; every other filled slot is
+    ///     an omitted layer with its reason. The rows pair each binding with controls that differ in the type alone or the
+    ///     flag alone, so a mapping by slot number or by flag alone fails a row. The type-16 rows are an unskinned eye:
+    ///     TESV.exe's MakeValidForRendering clears Eye_Environment_Mapping on a geometry with no skin instance, so neither
+    ///     slot is sampled (cut-2 package K4b; the skinned eye binds both, see
+    ///     <see cref="NifK4bShaderSemanticsTests.EyeEnvironmentNeedsASkinnedGeometry" />).
     /// </summary>
     [Theory]
     [InlineData(2u, 0x8040_0001u, 0x41u, 0f, 0, 2, "Glow")]
@@ -84,8 +90,8 @@ public sealed class NifK4MaterialTests
     [InlineData(1u, 0x8040_0081u, 0x01u, 0.625f, 1, 5, "EnvironmentMask")]
     [InlineData(1u, 0x8040_0001u, 0x01u, 0.625f, 1, 4, "")]
     [InlineData(0u, 0x8040_0081u, 0x01u, 0f, 0, 4, "")]
-    [InlineData(16u, 0x8042_0001u, 0x01u, 1.25f, 7, 4, "Environment")]
-    [InlineData(16u, 0x8042_0001u, 0x01u, 1.25f, 7, 5, "EnvironmentMask")]
+    [InlineData(16u, 0x8042_0001u, 0x01u, 1.25f, 7, 4, "")]
+    [InlineData(16u, 0x8042_0001u, 0x01u, 1.25f, 7, 5, "")]
     [InlineData(4u, 0x8040_0401u, 0x01u, 0f, 0, 2, "")]
     [InlineData(4u, 0x8040_0401u, 0x01u, 0f, 0, 6, "")]
     [InlineData(11u, 0x8040_0001u, 0x01u, 5f, 5, 6, "")]
@@ -184,7 +190,8 @@ public sealed class NifK4MaterialTests
 
     /// <summary>
     ///     SLSF2 bit 4 Double_Sided declares that no face is culled; SLSF2 bit 5 routes vertex colors to ambient and diffuse
-    ///     and SLSF1 bit 3 makes vertex alpha opacity. Control: with the bits clear, culling stays undeclared, colors are
+    ///     and makes vertex alpha opacity (cut-2 package K4b: SLSF1 bit 3 is never read; see
+    ///     <see cref="NifK4bShaderSemanticsTests" />). Control: with the bits clear, culling stays undeclared, colors are
     ///     ignored and vertex alpha is not opacity.
     /// </summary>
     [Fact]
@@ -234,15 +241,17 @@ public sealed class NifK4MaterialTests
     }
 
     /// <summary>
-    ///     A Hair Tint shader (type 6) multiplies its base texture by the stored Hair Tint Color, with the stored Alpha.
-    ///     Control: the same values under Shader Type 0 keep a white base color with that alpha.
+    ///     A Hair Tint shader (type 6) drawn by the Hair technique (SLSF1 18 Hair_Tint) tints its base texture by the stored
+    ///     Hair Tint Color, with the stored Alpha (exact without vertex colors: VC.g is then 1). Control: the same values
+    ///     under Shader Type 0 keep a white base color with that alpha.
     /// </summary>
     [Fact]
     public void HairTintBecomesTheBaseColor()
     {
         var hair = MaterialOf(Read(NifK4SkyrimFixtures.Scene(new NifK4Lighting
         {
-            ShaderType = 6, Alpha = 0.75f, TypeFields = [0.5f, 0.375f, 0.25f]
+            ShaderType = 6, Flags1 = NifK4SkyrimFixtures.DefaultFlags1 | HairTintFlag, Alpha = 0.75f,
+            TypeFields = [0.5f, 0.375f, 0.25f]
         })).Document);
         Assert.Equal(new Vector4(0.5f, 0.375f, 0.25f, 0.75f), hair.Source!.BaseColor);
 
@@ -251,24 +260,27 @@ public sealed class NifK4MaterialTests
     }
 
     /// <summary>
-    ///     SLSF1 bit 22 Own_Emit gates emission. Control: the default fixture sets it and declares the stored Emissive
-    ///     Color and Multiple.
+    ///     SLSF1 bit 22 Own_Emit gates the stored Emissive Color: without it TESV.exe keeps the constructor's black, so the
+    ///     material declares black emission with the stored multiple (cut-2 package K4b). Control: the default fixture
+    ///     sets it and declares the stored Emissive Color and Multiple.
     /// </summary>
     [Fact]
     public void OwnEmitGatesEmission()
     {
         var clear = MaterialOf(Read(NifK4SkyrimFixtures.Scene(new NifK4Lighting { Flags1 = 0x8000_0001 })).Document);
-        Assert.Null(clear.Source!.EmissiveColor);
-        Assert.Null(clear.Source.EmissiveMultiplier);
+        Assert.Equal(Vector3.Zero, clear.Source!.EmissiveColor);
+        Assert.Equal(1.5f, clear.Source.EmissiveMultiplier);
 
         var control = MaterialOf(Read(NifK4SkyrimFixtures.Scene()).Document);
         Assert.Equal(new Vector3(0.125f, 0.25f, 0.5f), control.Source!.EmissiveColor);
     }
 
     /// <summary>
-    ///     A multilayer-parallax shader with refraction and rim lighting reports each uncarried feature with its stored
-    ///     value, omits its multilayer maps with the reason, and raises one diagnostic for the shader block. Control: the
-    ///     default shader reports nothing and raises no such diagnostic.
+    ///     A multilayer-parallax shader (the MultiLayerParallax technique, SLSF2 24) with refraction and rim lighting
+    ///     reports each uncarried feature with its stored value (rim lighting with Lighting Effect 2, its pow exponent),
+    ///     binds slot 4 as its environment with the Parallax Envmap Strength, omits its inner layer with the reason, and
+    ///     raises one diagnostic for the shader block (cut-2 package K4b). Control: a shader without emission reports
+    ///     nothing and raises no such diagnostic.
     /// </summary>
     [Fact]
     public void UncarriedFeaturesAreReportedNeverDropped()
@@ -279,31 +291,33 @@ public sealed class NifK4MaterialTests
         var result = Read(NifK4SkyrimFixtures.Scene(new NifK4Lighting
         {
             ShaderType = 11, Flags1 = NifK4SkyrimFixtures.DefaultFlags1 | Refraction,
-            Flags2 = ZBufferWrite | RimLighting, TypeFields = [7f, 0.5f, 2f, 3f, 0.75f], Slots = slots
+            Flags2 = ZBufferWrite | RimLighting | MultiLayerParallaxFlag, TypeFields = [7f, 0.5f, 2f, 3f, 0.75f],
+            Slots = slots
         }));
         var material = MaterialOf(result.Document);
         var payload = MaterialPayload(result.Document, material);
         var rows = payload["uncarried"]!.AsArray().ToDictionary(row => row!["field"]!.GetValue<string>(),
             row => row!["value"]);
         Assert.Equal(0.375f, rows["SLSF1 Refraction"]!.GetValue<float>());
-        Assert.Equal(0.3f, rows["SLSF2 Rim_Lighting"]!.GetValue<float>());
+        Assert.Equal(2f, rows["SLSF2 Rim_Lighting"]!.GetValue<float>());
         Assert.Equal(7f, rows["Parallax Inner Layer Thickness"]!.GetValue<float>());
-        Assert.Equal(0.75f, rows["Parallax Envmap Strength"]!.GetValue<float>());
-        var omitted = payload["omittedLayers"]!.AsArray();
-        foreach (var slot in new[] { 4, 6 })
-        {
-            Assert.Contains(omitted, row => row!["source"]!.GetValue<string>() == $"texture set slot {slot}" &&
-                                            row["reason"]!.GetValue<string>().Contains("multilayer",
-                                                StringComparison.Ordinal));
-        }
+        Assert.DoesNotContain("Parallax Envmap Strength", rows.Keys);
+        var environment = Assert.Single(material.Layers, layer => layer.Role == SceneTextureLayerRole.Environment);
+        Assert.Equal(new Vector4(0.75f), environment.Constant);
+        Assert.Equal(@"textures\k4\inner_e.dds", ImageOf(result.Document, environment).Name);
+        Assert.Contains(payload["omittedLayers"]!.AsArray(),
+            row => row!["source"]!.GetValue<string>() == "texture set slot 6" &&
+                   row["reason"]!.GetValue<string>().Contains("inner layer", StringComparison.Ordinal));
 
         var diagnostic = Assert.Single(result.Document.Diagnostics,
             row => row.Code == NifSkyrimShaderMaterial.UncarriedDiagnostic);
         Assert.StartsWith($"Block {NifK4SkyrimFixtures.ShaderBlock} (BSLightingShaderProperty)", DiagnosticText(diagnostic),
             StringComparison.Ordinal);
 
-        var control = Read(NifK4SkyrimFixtures.Scene());
-        Assert.Empty(MaterialPayload(control.Document, MaterialOf(control.Document))["uncarried"]!.AsArray());
+        var control = Read(NifK4SkyrimFixtures.Scene(new NifK4Lighting { EmissiveColor = (0f, 0f, 0f) }));
+        var controlPayload = MaterialPayload(control.Document, MaterialOf(control.Document));
+        Assert.Empty(controlPayload["uncarried"]!.AsArray());
+        Assert.Empty(controlPayload["approximated"]!.AsArray());
         Assert.DoesNotContain(control.Document.Diagnostics, row => row.Code == NifSkyrimShaderMaterial.UncarriedDiagnostic);
     }
 
@@ -329,7 +343,7 @@ public sealed class NifK4MaterialTests
         Assert.Equal(0.25, ramp.StopCosine);
         Assert.Equal(1.0, ramp.StartOpacity);
         Assert.Equal(0.0, ramp.StopOpacity);
-        Assert.Equal(SceneValueProvenance.Assumed, ramp.Provenance);
+        Assert.Equal(SceneValueProvenance.ReverseEngineered, ramp.Provenance);
         Assert.False(material.RenderState.Depth!.Write);
         Assert.Empty(MaterialPayload(document, material)["uncarried"]!.AsArray());
 
@@ -365,7 +379,7 @@ public sealed class NifK4MaterialTests
         Assert.Contains(payload["omittedLayers"]!.AsArray(),
             row => row!["source"]!.GetValue<string>() == "effect Greyscale Texture");
         var fields = payload["uncarried"]!.AsArray().Select(row => row!["field"]!.GetValue<string>()).ToList();
-        Assert.Contains("Greyscale_To_Palette", fields);
+        Assert.Contains("Greyscale_To_PaletteColor", fields);
         var soft = Assert.Single(payload["uncarried"]!.AsArray(),
             row => row!["field"]!.GetValue<string>() == "SLSF1 Soft_Effect");
         Assert.Equal(100f, soft!["value"]!.GetValue<float>());

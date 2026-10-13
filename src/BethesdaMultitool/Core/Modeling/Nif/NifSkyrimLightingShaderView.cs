@@ -131,6 +131,12 @@ internal sealed class NifSkyrimLightingShaderView
     /// <summary>Eye Cubemap Scale (Shader Type 16), or null.</summary>
     public float? EyeCubemapScale { get; private init; }
 
+    /// <summary>
+    ///     Parallax Envmap Strength (Shader Type 11), or null: the fifth multilayer-parallax float, which SetupMaterial's
+    ///     MultiLayerParallax case uploads as EnvmapData.x (material +0x8c, 0x00e5ab04..0x00e5ab13; cut-2 package K4b).
+    /// </summary>
+    public float? ParallaxEnvmapStrength { get; private init; }
+
     /// <summary>True when every bit of <paramref name="mask" /> is set in Shader Flags 1.</summary>
     public bool Has1(uint mask)
     {
@@ -170,7 +176,8 @@ internal sealed class NifSkyrimLightingShaderView
             EnvironmentMapScale = NifModelPropertyFields.OptionalFloat(block, root, "Environment Map Scale"),
             SkinTintColor = NifModelPropertyFields.OptionalColor3(block, root, "Skin Tint Color"),
             HairTintColor = NifModelPropertyFields.OptionalColor3(block, root, "Hair Tint Color"),
-            EyeCubemapScale = NifModelPropertyFields.OptionalFloat(block, root, "Eye Cubemap Scale")
+            EyeCubemapScale = NifModelPropertyFields.OptionalFloat(block, root, "Eye Cubemap Scale"),
+            ParallaxEnvmapStrength = NifModelPropertyFields.OptionalFloat(block, root, "Parallax Envmap Strength")
         };
     }
 
