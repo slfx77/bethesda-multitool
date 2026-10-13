@@ -38,6 +38,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         vocabulary: a water shape keeps a material built from its other properties plus a diagnostic.
 ///     </para>
 ///     <para>
+///         Cut-2 package K4: at the Skyrim LE key a geometry links its shader and alpha properties directly
+///         (<see cref="NifModelPropertyResolver" />), BSLightingShaderProperty and BSEffectShaderProperty are typed by
+///         <see cref="NifSkyrimShaderMaterial" /> through this reader's sampler, texture and layer helpers, and
+///         BSWaterShaderProperty takes the water placeholder WaterShaderProperty takes.
+///     </para>
+///     <para>
 ///         A layer whose texture-coordinate set the geometry does not store is left out (Shared would reject the binding)
 ///         and reported; the key then includes the usable set limit so geometry that does store it gets its own material.
 ///         A property block this reader types must have decoded exactly (<see cref="NifModelPropertyFields.RequireComplete" />).
@@ -127,8 +133,14 @@ internal sealed class NifModelMaterialReader
         _state = state;
         _textures = textures;
         _cancellationToken = cancellationToken;
-        _resolver = new NifModelPropertyResolver(state, graph);
+        _resolver = new NifModelPropertyResolver(state, graph, cancellationToken);
     }
+
+    /// <summary>The read state (for <see cref="NifSkyrimShaderMaterial" />).</summary>
+    internal NifModelReadState State => _state;
+
+    /// <summary>The read's texture source (for <see cref="NifSkyrimShaderMaterial" />).</summary>
+    internal NifModelTextureSource Textures => _textures;
 
     /// <summary>
     ///     The material of one placed occurrence of drawable geometry, or null when no property is effective on it. Called
@@ -255,10 +267,10 @@ internal sealed class NifModelMaterialReader
         build.Assume("lighting model: Gamebryo lighting read as Blinn-Phong (Assumed; design section 6.1)");
         var source = new SceneMaterialSource(build.BaseColor, build.Unlit, SceneLightingModel.BlinnPhong, build.Layers,
             build.AmbientColor, build.SpecularColor, build.Glossiness, build.EmissiveColor, build.EmissiveMultiplier,
-            normalGreen: build.NormalGreen);
+            specularFactor: build.SpecularFactor, normalGreen: build.NormalGreen);
         var renderState = build.HasRenderState
-            ? new SceneRenderState(build.Blend, build.AlphaTest, build.Depth, build.Stencil, null, null, build.DrawOrder,
-                build.VertexColorUse, build.ViewAngleOpacity)
+            ? new SceneRenderState(build.Blend, build.AlphaTest, build.Depth, build.Stencil, build.Cull, null,
+                build.DrawOrder, build.VertexColorUse, build.ViewAngleOpacity)
             : null;
         var name = build.Name ?? string.Create(CultureInfo.InvariantCulture, $"material{index}");
         _materials.Add(SceneMaterial.FromSource(name, source, renderState));
@@ -339,14 +351,20 @@ internal sealed class NifModelMaterialReader
     {
         var block = _state.Blocks[property.BlockIndex];
         var type = block.Type;
-        if (string.Equals(type, NifShaderPropertyView.WaterType, StringComparison.Ordinal))
+        if (NifSkyrimShaderMaterial.IsSkyrimShader(type))
+        {
+            NifSkyrimShaderMaterial.Apply(this, build, block);
+            return;
+        }
+
+        if (type is NifShaderPropertyView.WaterType or NifSkyrimShaderMaterial.WaterType)
         {
             build.Facts["shade"] = Untyped(block, NifModelCoverage.WaterReason);
             build.Assume("water: a placeholder material built from the other properties; water shading is not typed");
             if (_reportedShaders.Add(block.Index))
             {
                 _diagnostics.Add(WaterShadingDiagnostic, string.Create(CultureInfo.InvariantCulture,
-                    $"Block {block.Index} (WaterShaderProperty) has no typed vocabulary (later-cut 2); shapes using it " +
+                    $"Block {block.Index} ({type}) has no typed vocabulary (later-cut 2); shapes using it " +
                     $"keep a placeholder material from their other properties, and the shader stays native state."));
             }
 
@@ -983,14 +1001,16 @@ internal sealed class NifModelMaterialReader
         build.Assume("vertex alpha affects opacity only when vertex colors feed ambient and diffuse (Assumed)");
     }
 
-    private static void DeclareNormalGreen(NifModelMaterialBuild build)
+    /// <summary>Declares the Assumed green-down normal convention once per material.</summary>
+    internal static void DeclareNormalGreen(NifModelMaterialBuild build)
     {
         build.NormalGreen ??= new SceneNormalGreenConvention(SceneNormalGreen.Down, SceneValueProvenance.Assumed,
             NormalGreenEvidence);
         build.Assume("normal maps: green down (Assumed; RE-13)");
     }
 
-    private static void AddLayer(NifModelMaterialBuild build, SceneTextureLayer layer, string origin, int sourceBlock,
+    /// <summary>Adds one layer with its origin and its native facts.</summary>
+    internal static void AddLayer(NifModelMaterialBuild build, SceneTextureLayer layer, string origin, int sourceBlock,
         string equation, string slot, int uvSet = 0)
     {
         build.Layers.Add(layer);
@@ -1026,7 +1046,8 @@ internal sealed class NifModelMaterialReader
         build.LayerFacts.Add((JsonNode)facts);
     }
 
-    private static void Omit(NifModelMaterialBuild build, string origin, string reason)
+    /// <summary>Records a layer the source declares and the material leaves out, with the reason.</summary>
+    internal static void Omit(NifModelMaterialBuild build, string origin, string reason)
     {
         build.OmittedLayers.Add((JsonNode)new JsonObject { ["source"] = origin, ["reason"] = reason });
     }
@@ -1036,7 +1057,7 @@ internal sealed class NifModelMaterialReader
     ///     it would sample one texel over the whole surface. Its texture is not resolved.
     /// </summary>
     /// <returns>True when the layer was left out.</returns>
-    private bool OmitWithoutUvSets(NifModelMaterialBuild build, int sourceBlock, string origin)
+    internal bool OmitWithoutUvSets(NifModelMaterialBuild build, int sourceBlock, string origin)
     {
         if (build.HighestUvSet >= 0)
         {
@@ -1063,7 +1084,8 @@ internal sealed class NifModelMaterialReader
         return view;
     }
 
-    private int Sampler(SceneSampler sampler)
+    /// <summary>The index of an equal sampler, added on first use.</summary>
+    internal int Sampler(SceneSampler sampler)
     {
         if (!_samplerIndices.TryGetValue(sampler, out var index))
         {
@@ -1124,7 +1146,8 @@ internal sealed class NifModelMaterialReader
         return payload;
     }
 
-    private void Undefined(NifDecodedBlock block, string field, long value,
+    /// <summary>Reports a stored enum value nif.xml does not define.</summary>
+    internal void Undefined(NifDecodedBlock block, string field, long value,
         string consequence = "nothing is typed from it")
     {
         _diagnostics.Add(UndefinedValueDiagnostic, string.Create(CultureInfo.InvariantCulture,
@@ -1159,11 +1182,24 @@ internal sealed class NifModelMaterialReader
         return null;
     }
 
-    private void NonFiniteOptional(NifDecodedBlock block, string field)
+    /// <summary>Reports a non-finite optional value left undeclared.</summary>
+    internal void NonFiniteOptional(NifDecodedBlock block, string field)
     {
         _diagnostics.Add(NonFiniteValueDiagnostic, string.Create(CultureInfo.InvariantCulture,
             $"Block {block.Index} ({block.Type}) stores a non-finite {field}; it is left undeclared in the material " +
             $"and its bits stay in native state."));
+    }
+
+    /// <summary>True the first time a shader block is reported (one shader diagnostic per block).</summary>
+    internal bool FirstShaderReport(int block)
+    {
+        return _reportedShaders.Add(block);
+    }
+
+    /// <summary>Adds one diagnostic to this reader's bounded sink.</summary>
+    internal void Diagnose(string code, string message)
+    {
+        _diagnostics.Add(code, message);
     }
 
     private void MarkNativeOnly(int block, string reason)

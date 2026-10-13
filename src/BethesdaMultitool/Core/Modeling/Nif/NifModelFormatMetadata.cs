@@ -33,7 +33,8 @@ internal static class NifModelFormatMetadata
     public const string DisplayName =
         "Gamebryo NIF (20.2.0.7, user 11: scene graphs at BS 14, 21, 26, 32 and 34; .kf animation streams at BS 14, " +
         "21, 24 to 28 and 30 to 34; 20.0.0.4, user 10 or 11, BS 11, little-endian: .kf animation streams, and scene " +
-        "graphs; 20.0.0.5, user 11, BS 11, little-endian scene graphs)";
+        "graphs; 20.0.0.5, user 11, BS 11, little-endian scene graphs; 20.2.0.7, user 12, BS 83, little-endian " +
+        "(Skyrim LE) scene graphs)";
 
     /// <summary>The immutable description the reader returns as its format metadata.</summary>
     public static ModelSourceFormatMetadata Description { get; } = Create();
@@ -46,13 +47,14 @@ internal static class NifModelFormatMetadata
     ///     of the little-endian 20.0.0.4 <c>.kf</c> key (<c>NIF 20.0.0.4, user 10, BS 11, little-endian, .kf animation stream</c>),
     ///     then (cut-2 slice K1) one per user version of the 20.0.0.4 scene graph read for its nodes
     ///     (<see cref="NifModelProbe.DescribeLegacySceneGraph" />, for example
-    ///     <c>NIF 20.0.0.4, user 11, BS 11, little-endian, scene graph (nodes typed)</c>).
+    ///     <c>NIF 20.0.0.4, user 11, BS 11, little-endian, scene graph (nodes typed)</c>), the 20.0.0.5 scene graph, and
+    ///     (cut-2 package K4) the Skyrim LE scene graph (<c>NIF 20.2.0.7, user 12, BS 83, little-endian</c>).
     /// </summary>
     public static IReadOnlyList<string> Variants()
     {
         var variants = new List<string>(
             (NifModelProbe.SupportedBsVersions.Count + NifModelProbe.AnimationStreamBsVersions.Count) * 2 +
-            NifModelProbe.LegacyKfUserVersions.Count * 2);
+            NifModelProbe.LegacyKfUserVersions.Count * 2 + 2);
         foreach (var bs in NifModelProbe.SupportedBsVersions)
         {
             variants.Add(NifModelProbe.Describe(NifModelProbe.SupportedVersion, NifModelProbe.SupportedUserVersion, bs,
@@ -82,6 +84,8 @@ internal static class NifModelFormatMetadata
         }
 
         variants.Add(NifModelProbe.DescribeLegacySceneGraph(0x14000005, 11, 11, false));
+        variants.Add(NifModelProbe.Describe(NifModelProbe.SupportedVersion, NifModelProbe.SkyrimLeUserVersion,
+            NifModelProbe.SkyrimLeBsVersion, false));
 
         return variants.AsReadOnly();
     }
@@ -109,6 +113,7 @@ internal static class NifModelFormatMetadata
             $"The other Gamebryo 20.x game names (Oblivion, Skyrim, Fallout4, Fallout76, Starfield) select their own " +
             $"profiles. Omitted or auto, the three admitted 20.0.0.x scene keys infer Oblivion and its 1/69.9904 " +
             $"factor as Assumed, except the six reused Fallout asset names at 20.0.0.4; those remain ambiguous. " +
+            $"The Skyrim LE key (20.2.0.7, user 12, BS 83) infers Skyrim and its 1/69.99125 factor as Assumed. " +
             $"For other identities, the game is not established and FNV's value is used as Assumed " +
             $"({NifModelUnits.AssumedGameEvidence}). Any other value is refused, never replaced by a default. The " +
             $"basis is +Z up, +Y forward, right-handed (Assumed) and is not normalized by the reader. The " +
@@ -209,6 +214,43 @@ internal static class NifModelFormatMetadata
                     $"fields and inline names retain their version-specific layouts. Havok, particles, texture flips " +
                     $"and other vocabulary gaps remain native with reasons. A 20.0.0.4 .kf may bind to these skeletons; " +
                     $"standalone 20.0.0.5 .kf streams are still unmeasured and declined.")),
+            new ModelStaticAdmissionRule("scene-graph-skyrim-le",
+                string.Create(culture,
+                    $"NIF {supportedVersion}, user version {NifModelProbe.SkyrimLeUserVersion}, BS " +
+                    $"{NifModelProbe.SkyrimLeBsVersion}, little-endian, with scene roots (Skyrim LE, cut-2 package K4; " +
+                    $"the .nif, .btr and .bto files of its mesh archives)"),
+                string.Create(culture,
+                    $"Supported, through the same scene pipeline as the user-11 keys: block sizes from the header, the " +
+                    $"node, geometry and geometry-data types decoded strictly and the rest tolerantly; nodes, " +
+                    $"NiTriShape, BSSegmentedTriShape and NiTriStrips geometry, skins (BSDismemberSkinInstance " +
+                    $"included), layers and expressible animation. A geometry's Shader Property and Alpha Property " +
+                    $"links are its properties (no NiAVObject Properties list exists at this key, so nothing is " +
+                    $"inherited). BSLODTriShape stays native (\"{NifModelCoverage.OtherGeometryReason}\"). A .kf stream " +
+                    $"at this key is declined ({NifModelProbe.LaterCutTwoCategory}: none has been measured). Skyrim SE " +
+                    $"(BS 100) and big-endian files stay outside the reader's keys.")),
+            new ModelStaticAdmissionRule("skyrim-shaders",
+                "BSLightingShaderProperty and BSEffectShaderProperty linked by drawable placed geometry at the Skyrim " +
+                "LE key",
+                string.Create(culture,
+                    $"Typed into the placement's material ({NifSkyrimShaderMaterial.Evidence}). Lighting: base color " +
+                    $"white (Shader Type 5 and 6: the stored Skin or Hair Tint Color) with the stored Alpha; specular " +
+                    $"color and strength when SLSF1 Specular is set; glossiness; emission when SLSF1 Own_Emit is set; " +
+                    $"depth from ZBuffer_Test and ZBuffer_Write; no culling when Double_Sided is set; vertex colors by " +
+                    $"SLSF2 Vertex_Colors and vertex alpha by SLSF1 Vertex_Alpha; one sampler from Texture Clamp Mode; " +
+                    $"UV Offset and UV Scale as one texture transform (uv * scale + offset). Texture-set slots by shader " +
+                    $"type: 0 base color, 1 normal (green down, Assumed) with its alpha as specular, 2 glow (type 2 with " +
+                    $"Glow_Map), 3 parallax (type 3 with Parallax), 4 and 5 environment and mask (type 1 with " +
+                    $"Environment_Mapping, constant Environment Map Scale; type 16 with Eye_Environment_Mapping, constant " +
+                    $"Eye Cubemap Scale), 7 the specular map of a model-space shader. A model-space normal map (SLSF1 " +
+                    $"Model_Space_Normals), the skin, rim, back-light, FaceGen detail and tint, multilayer and " +
+                    $"parallax-occlusion maps, and any slot the shader type does not sample are omitted layers with " +
+                    $"their reasons. Effect: unlit unless SLSF2 Effect_Lighting; base color = Base Color RGB times Base " +
+                    $"Color Scale with the stored alpha; the Source Texture as base color; the falloff as a view-angle " +
+                    $"opacity ramp active with Use_Falloff. Features with no Shared carrier (refraction, rim, soft and " +
+                    $"back lighting, decals, the greyscale palette, soft depth, the type 7, 11, 14 and 16 parameters) " +
+                    $"are 'uncarried' rows of the material with a {NifSkyrimShaderMaterial.UncarriedDiagnostic} " +
+                    $"diagnostic; every stored value stays native state. BSWaterShaderProperty is water " +
+                    $"(\"{NifModelCoverage.WaterReason}\"); BSSkyShaderProperty is an untyped shade property.")),
             new ModelStaticAdmissionRule("later-cut-2-version",
                 string.Create(culture,
                     $"NIF 20.0.0.4/20.0.0.5 outside the admitted identities (another user or BS version, big-endian order, a .kf stream with a " +
@@ -227,7 +269,8 @@ internal static class NifModelFormatMetadata
                     $"Unsupported with the reason other version: outside the reader's keys ({supportedVersion}, user " +
                     $"{NifModelProbe.SupportedUserVersion}: BS {supportedBs} for a scene graph, BS {streamBs} for a .kf " +
                     $"animation stream; and little-endian 20.0.0.4 at user 10 or 11, BS 11: a .kf animation stream or a " +
-                    $"scene graph over its bounded block types; 20.0.0.5, user 11, BS 11, little-endian scene graphs).")),
+                    $"scene graph over its bounded block types; 20.0.0.5, user 11, BS 11, little-endian scene graphs; " +
+                    $"20.2.0.7, user 12, BS 83, little-endian (Skyrim LE) scene graphs).")),
             new ModelStaticAdmissionRule("root-type",
                 "A footer root that is not an NiAVObject, when no root is an animation sequence",
                 "The read fails as invalid data."),

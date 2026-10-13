@@ -13,7 +13,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// <summary>
 ///     Reads bounded Gamebryo keys directly into Shared ModelDocument through one decoded scene pipeline. The
 ///     content probe owns key and root admission. K3 legacy scenes use strict old-layout decoding for every block,
-///     then the same geometry, material, skin, layer and expressible-animation readers as modern scenes.
+///     then the same geometry, material, skin, layer and expressible-animation readers as modern scenes. K4 Skyrim LE
+///     scenes (20.2.0.7, user 12, BS 83) take the same pipeline; their geometry links its shader and alpha
+///     properties directly (<see cref="NifModelPropertyResolver" />) and the Skyrim shaders are typed by
+///     <see cref="NifSkyrimShaderMaterial" />.
 /// </summary>
 /// <remarks>
 ///     Original native state and named coverage reasons retain vocabulary gaps, including Havok, particles and
@@ -141,7 +144,7 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
         }
 
         if (isAnimationStream &&
-            NifModelProbe.LegacyKfBlockTypeRejection(info.BinaryVersion, info.UserVersion, info.BsVersion,
+            NifModelProbe.AnimationStreamRejection(info.BinaryVersion, info.UserVersion, info.BsVersion,
                 info.IsBigEndian, info.Blocks.Select(static block => block.TypeName)) is { } typeRejection)
         {
             throw new NotSupportedException(typeRejection);

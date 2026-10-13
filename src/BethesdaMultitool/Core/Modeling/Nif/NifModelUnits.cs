@@ -65,8 +65,9 @@ internal static class NifModelUnits
     }
 
     /// <summary>
-    ///     Resolves explicit game evidence first, then the bounded Oblivion key inference. Reused Fallout names
-    ///     remain ambiguous; a name excludes inference but never proves a particular game or edition.
+    ///     Resolves explicit game evidence first, then the bounded Oblivion key inference, then (cut-2 package K4) the
+    ///     Skyrim inference from the exact Skyrim LE key. Reused Fallout names remain ambiguous; a name excludes
+    ///     inference but never proves a particular game or edition.
     /// </summary>
     public static SceneUnits Resolve(IReadOnlyDictionary<string, string> appOptions, NifInfo info, string path)
     {
@@ -77,6 +78,11 @@ internal static class NifModelUnits
             !string.Equals(selected, "auto", StringComparison.OrdinalIgnoreCase))
         {
             return explicitOrDefault;
+        }
+
+        if (NifModelProbe.IsSkyrimLeKey(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian))
+        {
+            return InferredSkyrim(info);
         }
 
         if (!NifModelProbe.IsLegacySceneGraphKey(info.BinaryVersion, info.UserVersion, info.BsVersion,
@@ -97,6 +103,21 @@ internal static class NifModelUnits
         return new SceneUnits(units.MetersPerUnit, SceneValueProvenance.Assumed,
             string.Create(CultureInfo.InvariantCulture,
                 $"Oblivion inferred from the NIF key ({NifModelProbe.Describe(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian)}); " +
+                $"the game inference is Assumed; the profile unit factor is {units.Provenance}: {units.Evidence}"));
+    }
+
+    /// <summary>
+    ///     The Skyrim profile's units for a file of the Skyrim LE key with no game established. Only Skyrim ships the key
+    ///     (32,286 Skyrim LE files and one Skyrim SE leftover in the 2026-10-03 key census,
+    ///     <c>TestOutput/cut2-remaining-plans-20261003/receipts/nif_key_report.txt</c>; LE and SE share the RE-1 factor),
+    ///     but the game is still inferred, never read from the file, so the provenance is Assumed.
+    /// </summary>
+    private static SceneUnits InferredSkyrim(NifInfo info)
+    {
+        var units = GameProfiles.For(BethesdaGame.Skyrim).Units;
+        return new SceneUnits(units.MetersPerUnit, SceneValueProvenance.Assumed,
+            string.Create(CultureInfo.InvariantCulture,
+                $"Skyrim inferred from the NIF key ({NifModelProbe.Describe(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian)}); " +
                 $"the game inference is Assumed; the profile unit factor is {units.Provenance}: {units.Evidence}"));
     }
 

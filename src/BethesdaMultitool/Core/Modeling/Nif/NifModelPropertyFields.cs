@@ -87,6 +87,25 @@ internal static class NifModelPropertyFields
         };
     }
 
+    /// <summary>A Color4 field (r, g, b, a), exactly as stored (cut-2 package K4: the effect shader's Base Color).</summary>
+    public static Vector4 Color4(NifDecodedBlock block, NifStructValue owner, string field)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        if (!owner.TryGet(field, out var value))
+        {
+            throw Missing(block, field);
+        }
+
+        return value switch
+        {
+            NifStructValue color => new Vector4(Component(block, color, field, "r"), Component(block, color, field, "g"),
+                Component(block, color, field, "b"), Component(block, color, field, "a")),
+            NifFloatArrayValue { ComponentsPerElement: 4, Count: 1 } bulk => new Vector4(bulk.Get(0), bulk.Get(0, 1),
+                bulk.Get(0, 2), bulk.Get(0, 3)),
+            _ => throw Shape(block, field, value, "Color4")
+        };
+    }
+
     /// <summary>A TexCoord field (u, v), exactly as stored.</summary>
     public static Vector2 TexCoord(NifDecodedBlock block, NifStructValue owner, string field)
     {

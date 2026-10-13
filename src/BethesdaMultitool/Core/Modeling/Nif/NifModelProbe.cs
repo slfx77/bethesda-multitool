@@ -11,13 +11,18 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     Content-only NIF admission shared by the model probe and reader. Modern 20.2.0.7 scene and clip keys retain
 ///     their separate BS bounds. Legacy scene keys are little-endian 20.0.0.4/user 10 or 11 and 20.0.0.5/user 11,
 ///     all BS 11, with exact key-specific header-type bounds from the preserved census. Every admitted legacy scene
-///     block still requires strict decoding and exact tiling; type membership alone proves no field semantics.
+///     block still requires strict decoding and exact tiling; type membership alone proves no field semantics. Since
+///     cut-2 package K4 the exact Skyrim LE key, little-endian 20.2.0.7/user 12/BS 83, is a scene-graph key
+///     (<see cref="IsSkyrimLeKey" />); a <c>.kf</c> stream at that key is declined (none ships in the five Skyrim LE
+///     mesh archives, measured 2026-10-12).
 /// </summary>
 /// <remarks>
 ///     The legacy header has no block sizes or string table. Block 0 decides the bounded probe's provisional kind;
 ///     the read decides again from the validated footer. Standalone legacy clips remain 20.0.0.4 over the 16 K2 types.
 ///     A truncated admitted prefix is tentative so the read can report corruption precisely. Unsupported identities
-///     and types are declined before legacy measurement can misclassify an out-of-scope layout as corrupt data.
+///     and types are declined before legacy measurement can misclassify an out-of-scope layout as corrupt data. The
+///     Skyrim LE key stores block sizes, so it takes no header-type bound: its blocks decode as the 20.2.0.7 user-11
+///     keys' do (strict for the node, geometry and geometry-data types, tolerant for the rest).
 /// </remarks>
 internal static class NifModelProbe
 {
@@ -36,6 +41,12 @@ internal static class NifModelProbe
 
     /// <summary>The BS stream version of the 20.0.0.4 key.</summary>
     public const uint LegacyKfBsVersion = 11;
+
+    /// <summary>The user version of the Skyrim LE key (cut-2 package K4).</summary>
+    public const uint SkyrimLeUserVersion = 12;
+
+    /// <summary>The BS stream version of the Skyrim LE key (cut-2 package K4).</summary>
+    public const uint SkyrimLeBsVersion = 83;
 
     /// <summary>The suffix the evidence description carries for a <c>.kf</c> animation stream.</summary>
     public const string AnimationStreamSuffix = ", .kf animation stream";
@@ -172,7 +183,7 @@ internal static class NifModelProbe
         var length = Math.Clamp(examined, 1, content.Length);
         if (isAnimationStream)
         {
-            if (LegacyKfBlockTypeRejection(id.BinaryVersion, id.UserVersion, id.BsVersion, id.IsBigEndian,
+            if (AnimationStreamRejection(id.BinaryVersion, id.UserVersion, id.BsVersion, id.IsBigEndian,
                     BlockTypes(header)) is { } typeRejection)
             {
                 // The key identity over a block type outside the measured ones: later-cut(2), as the Python probe
@@ -193,7 +204,8 @@ internal static class NifModelProbe
                 rootTypes.Count > 0);
         }
 
-        if (!SupportedBsVersions.Contains(id.BsVersion))
+        if (!IsSkyrimLeKey(id.BinaryVersion, id.UserVersion, id.BsVersion, id.IsBigEndian) &&
+            !SupportedBsVersions.Contains(id.BsVersion))
         {
             if (fromFooter)
             {
@@ -237,6 +249,51 @@ internal static class NifModelProbe
     {
         return IsLegacyKfKey(version, userVersion, bsVersion, bigEndian) ||
                (version == NifVersions.Gamebryo20005 && userVersion == 11 && bsVersion == 11 && !bigEndian);
+    }
+
+    /// <summary>
+    ///     True for the exact Skyrim LE key (cut-2 package K4): 20.2.0.7, user 12, BS 83, little-endian. It is the key of
+    ///     32,286 of the 32,292 NIF-family entries of the five Skyrim LE mesh archives (the other six are 20.2.0.7 user-11
+    ///     leftovers at BS 32 and 34), all scene graphs (none has an animation-sequence root), measured 2026-10-12 by
+    ///     <c>TestOutput/cut2-k4-skyrim-le-reader-20261012/scripts/k4_census.py</c>. Neither Skyrim SE (BS 100) nor a
+    ///     big-endian file of the key is admitted by it.
+    /// </summary>
+    /// <param name="version">The binary version.</param>
+    /// <param name="userVersion">The user version.</param>
+    /// <param name="bsVersion">The BS stream version.</param>
+    /// <param name="bigEndian">Whether the body byte order is big-endian.</param>
+    /// <returns>True for the Skyrim LE key.</returns>
+    public static bool IsSkyrimLeKey(uint version, uint userVersion, uint bsVersion, bool bigEndian)
+    {
+        return version == SupportedVersion && userVersion == SkyrimLeUserVersion && bsVersion == SkyrimLeBsVersion &&
+               !bigEndian;
+    }
+
+    /// <summary>
+    ///     The reason a file whose roots are animation sequences is not read as a <c>.kf</c> stream: at the Skyrim LE key
+    ///     the scene-graph-only decline (no <c>.kf</c> of the key has been measured: the five Skyrim LE mesh archives ship
+    ///     none), otherwise <see cref="LegacyKfBlockTypeRejection" />. Null when the stream is read. The probe applies it
+    ///     to the types its header walk read and the read to the whole block table.
+    /// </summary>
+    /// <param name="version">The binary version.</param>
+    /// <param name="userVersion">The user version.</param>
+    /// <param name="bsVersion">The BS stream version.</param>
+    /// <param name="bigEndian">Whether the body byte order is big-endian.</param>
+    /// <param name="blockTypes">The type of every block, in block order (repeats allowed).</param>
+    /// <returns>The reason, or null.</returns>
+    public static string? AnimationStreamRejection(uint version, uint userVersion, uint bsVersion, bool bigEndian,
+        IEnumerable<string> blockTypes)
+    {
+        ArgumentNullException.ThrowIfNull(blockTypes);
+        if (IsSkyrimLeKey(version, userVersion, bsVersion, bigEndian))
+        {
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{LaterCutTwoCategory}: NIF 20.2.0.7, user {SkyrimLeUserVersion}, BS {SkyrimLeBsVersion} is admitted " +
+                $"as a scene graph only; no .kf stream of this key has been measured (the Skyrim LE mesh archives " +
+                $"ship none).");
+        }
+
+        return LegacyKfBlockTypeRejection(version, userVersion, bsVersion, bigEndian, blockTypes);
     }
 
     /// <summary>
@@ -349,8 +406,9 @@ internal static class NifModelProbe
 
     /// <summary>
     ///     The reason a header identity is outside every key the reader reads, or null when it is 20.2.0.7, user 11 at
-    ///     one of <see cref="AnimationStreamBsVersions" />, or the 20.0.0.4 key (whether a file at either is read depends
-    ///     on its roots and, at 20.0.0.4, on its block types: <see cref="GraphScopeRejection" />,
+    ///     one of <see cref="AnimationStreamBsVersions" />, the Skyrim LE key (<see cref="IsSkyrimLeKey" />), or the
+    ///     20.0.0.4 key (whether a file at any of them is read depends on its roots and, at 20.0.0.4, on its block types:
+    ///     <see cref="GraphScopeRejection" />,
     ///     <see cref="LegacyKfBlockTypeRejection" />). Used by the probe and, as a <see cref="NotSupportedException" />
     ///     message, by the read.
     /// </summary>
@@ -367,7 +425,8 @@ internal static class NifModelProbe
             return null;
         }
 
-        if (IsLegacySceneGraphKey(version, userVersion, bsVersion, bigEndian))
+        if (IsLegacySceneGraphKey(version, userVersion, bsVersion, bigEndian) ||
+            IsSkyrimLeKey(version, userVersion, bsVersion, bigEndian))
         {
             return null;
         }
@@ -384,14 +443,15 @@ internal static class NifModelProbe
             $"other version: NIF {FormatVersion(version)}, user {userVersion}, BS {bsVersion} is outside the reader's " +
             $"keys (20.2.0.7, user 11: a scene graph at BS 14, 21, 26, 32 or 34; a .kf animation stream also at BS 24, " +
             $"25, 27, 28, 30, 31 or 33; and little-endian 20.0.0.4 at user 10 or 11, BS 11: a .kf animation stream or a " +
-            $"scene graph, each over its bounded block types; and little-endian 20.0.0.5, user 11, BS 11 scene graphs).");
+            $"scene graph, each over its bounded block types; little-endian 20.0.0.5, user 11, BS 11 scene graphs; and " +
+            $"little-endian 20.2.0.7, user 12, BS 83 (Skyrim LE) scene graphs).");
     }
 
     /// <summary>
     ///     The reason a scene graph (no animation-stream root) is not read: at the 20.0.0.4 key the scene-graph bound
     ///     (<see cref="LegacySceneGraphBlockTypeRejection" />, cut-2 slice K1), null when every block is within it; at
     ///     20.2.0.7 the <c>animation-stream key</c> reason for a BS version only streams use, null when the BS version is
-    ///     one a scene graph is read at.
+    ///     one a scene graph is read at or the identity is the Skyrim LE key (<see cref="IsSkyrimLeKey" />).
     /// </summary>
     /// <param name="version">The binary version.</param>
     /// <param name="userVersion">The user version.</param>
@@ -408,7 +468,9 @@ internal static class NifModelProbe
             return LegacySceneGraphBlockTypeRejection(version, userVersion, bsVersion, bigEndian, blockTypes);
         }
 
-        return SupportedBsVersions.Contains(bsVersion) ? null : AnimationStreamKeyReason(bsVersion);
+        return IsSkyrimLeKey(version, userVersion, bsVersion, bigEndian) || SupportedBsVersions.Contains(bsVersion)
+            ? null
+            : AnimationStreamKeyReason(bsVersion);
     }
 
     /// <summary>The reason text of <see cref="GraphScopeRejection" /> for an animation-only BS version.</summary>

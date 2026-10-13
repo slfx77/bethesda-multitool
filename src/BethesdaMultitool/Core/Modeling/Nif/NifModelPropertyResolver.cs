@@ -12,21 +12,34 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// <remarks>
 ///     Within one object's Properties list the first property of a slot is kept and any later one is reported as a
 ///     <see cref="NifModelDuplicateProperty" /> (Assumed). Null entries are skipped. A link that does not name an
-///     NiProperty block is corrupt input.
+///     NiProperty block is corrupt input. Cut-2 package K4: at the Skyrim LE key
+///     (<see cref="NifModelProbe.IsSkyrimLeKey" />) NiAVObject stores no Properties list (nif.xml: only at BS 34 and
+///     below); a geometry's Shader Property and Alpha Property links, read through
+///     <see cref="NifSkyrimGeometryPropertyLinks" /> (which refuses a link to a block of the wrong family), are its own
+///     properties in that stored order, and a node contributes none, so nothing is inherited.
 /// </remarks>
 internal sealed class NifModelPropertyResolver
 {
     private readonly int[] _blockByNode;
+    private readonly CancellationToken _cancellationToken;
     private readonly int[] _parentByNode;
     private readonly Dictionary<int, IReadOnlyList<int>> _propertiesByBlock = [];
+    private readonly bool _skyrimLinks;
     private readonly NifModelReadState _state;
 
     /// <summary>Indexes the walked hierarchy: each node's block and parent occurrence.</summary>
-    public NifModelPropertyResolver(NifModelReadState state, NifModelNodeGraph graph)
+    /// <param name="state">The read state.</param>
+    /// <param name="graph">The walked hierarchy.</param>
+    /// <param name="cancellationToken">Observed by the Skyrim LE link reads.</param>
+    public NifModelPropertyResolver(NifModelReadState state, NifModelNodeGraph graph,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(graph);
         _state = state;
+        _cancellationToken = cancellationToken;
+        _skyrimLinks = NifModelProbe.IsSkyrimLeKey(state.Info.BinaryVersion, state.Info.UserVersion,
+            state.Info.BsVersion, state.Info.IsBigEndian);
         var count = graph.Nodes.Count;
         _blockByNode = new int[count];
         _parentByNode = new int[count];
@@ -160,7 +173,10 @@ internal sealed class NifModelPropertyResolver
         };
     }
 
-    /// <summary>The non-null Properties links of one NiAVObject block, in stored order.</summary>
+    /// <summary>
+    ///     The non-null Properties links of one NiAVObject block, in stored order; at the Skyrim LE key, for a geometry
+    ///     type the reader types, its non-null Shader Property then Alpha Property links.
+    /// </summary>
     private IReadOnlyList<int> PropertiesOf(int block)
     {
         if (_propertiesByBlock.TryGetValue(block, out var cached))
@@ -199,6 +215,20 @@ internal sealed class NifModelPropertyResolver
                 }
 
                 result.Add(link.Index);
+            }
+        }
+
+        if (_skyrimLinks && NifModelGeometryReader.IsGeometryType(decoded.Type))
+        {
+            var links = NifSkyrimGeometryPropertyLinks.Read(_state.Info, _state.Schema, decoded, _cancellationToken);
+            if (links.ShaderPropertyIndex >= 0)
+            {
+                result.Add(links.ShaderPropertyIndex);
+            }
+
+            if (links.AlphaPropertyIndex >= 0)
+            {
+                result.Add(links.AlphaPropertyIndex);
             }
         }
 

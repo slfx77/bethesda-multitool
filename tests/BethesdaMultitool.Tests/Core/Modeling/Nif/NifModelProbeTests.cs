@@ -289,8 +289,17 @@ public class NifModelProbeTests
             "NIF 4.2.1.0, user 0, BS 0, little-endian"
         },
         {
-            IdentityPrefix("Gamebryo File Format, Version 20.2.0.7", 0x14020007, false, 12, 2, 83),
-            "NIF 20.2.0.7, user 12, BS 83, little-endian"
+            // Since cut-2 package K4 the Skyrim LE key (user 12, BS 83) is read; its neighbors stay outside.
+            IdentityPrefix("Gamebryo File Format, Version 20.2.0.7", 0x14020007, false, 12, 2, 100),
+            "NIF 20.2.0.7, user 12, BS 100, little-endian"
+        },
+        {
+            IdentityPrefix("Gamebryo File Format, Version 20.2.0.7", 0x14020007, false, 11, 2, 83),
+            "NIF 20.2.0.7, user 11, BS 83, little-endian"
+        },
+        {
+            IdentityPrefix("Gamebryo File Format, Version 20.2.0.7", 0x14020007, true, 12, 2, 83),
+            "NIF 20.2.0.7, user 12, BS 83, big-endian"
         }
     };
 
