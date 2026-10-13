@@ -9,9 +9,9 @@ using Slfx77.Multitool.Core.Models.Sources;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The Fallout: Brotherhood of Steel level scene reader, <c>bmt.bos.level</c> (BoS level plan, slices S4, S5 and S9):
-///     one PS2 or Xbox level <c>.DDF</c> with its clumps, read as one composed 3D document of its world and its placed
-///     objects, registered in the <c>scene</c> registry only (<see cref="BethesdaSceneRegistration" />).
+///     The Fallout: Brotherhood of Steel level scene reader, <c>bmt.bos.level</c> (BoS level plan, slices S4, S5, S9 and
+///     S9b): one PS2 or Xbox level <c>.DDF</c> with its clumps, read as one composed 3D document of its world and its placed
+///     objects and actors, registered in the <c>scene</c> registry only (<see cref="BethesdaSceneRegistration" />).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -20,7 +20,7 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         resolver (<see cref="BosLevelSceneLoad" />: a master table such as ALL.DDF, a file with no level record and a
 ///         level whose disc ships no world, the Xbox LAB_2b, are refused, NotSupported); the console is chosen from the
 ///         world's content; the world document is built (<see cref="BosLevelSceneWorld" />), then the placed objects
-///         (<see cref="BosLevelSceneObjects" />: every placement of a class 1, 2, 3 or 13 record whose mesh resolves, one
+///         (<see cref="BosLevelSceneObjects" />: every placement of a class 0, 1, 2, 3 or 13 record whose mesh resolves, one
 ///         document per distinct mesh and texture), and both go through Shared's <c>ModelSceneComposer</c>
 ///         (<see cref="BosLevelSceneComposition" />): the world once at identity, each object document once per placement.
 ///     </para>
@@ -31,7 +31,7 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         three light names stay native rows, the collision layer is slice S7's, and a level has no editor, terrain or
 ///         ceiling node), the scene's native rows (<see cref="BosLevelSceneNativeState" />, then the objects' rows,
 ///         <see cref="BosLevelSceneObjectNativeState" />) and diagnostics (<see cref="BosLevelSceneDiagnostics" />, then
-///         <see cref="BosLevelSceneObjectDiagnostics" />); a level with no placement of a class 1, 2, 3 or 13 record adds
+///         <see cref="BosLevelSceneObjectDiagnostics" />); a level with no placement of a class 0, 1, 2, 3 or 13 record adds
 ///         no object row or diagnostic. The census is every record, world region, element, descriptor and placement
 ///         (<see cref="BosLevelSceneCoverage" />) and the objects' mesh and texture sections
 ///         (<see cref="BosLevelSceneObjectCoverage" />). No reflected-face rule is declared: every material is

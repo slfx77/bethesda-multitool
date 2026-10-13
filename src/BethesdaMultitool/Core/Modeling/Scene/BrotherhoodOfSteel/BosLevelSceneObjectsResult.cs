@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 /// <summary>What the placed-object pass of one level read built (<see cref="BosLevelSceneObjects.Build" />).</summary>
 internal sealed class BosLevelSceneObjectsResult
 {
-    /// <summary>A result with no drawn-class placement (no placement list, or none of class 1, 2, 3 or 13).</summary>
+    /// <summary>A result with no drawn-class placement (no placement list, or none of class 0, 1, 2, 3 or 13).</summary>
     public static BosLevelSceneObjectsResult Empty { get; } = new()
     {
         Outcomes = [],
@@ -19,7 +19,7 @@ internal sealed class BosLevelSceneObjectsResult
     public required IReadOnlyList<BosLevelSceneObjectDocument> Documents { get; init; }
 
     /// <summary>
-    ///     The record placements of every other class (0 actors, 6 effects, 12 debris sets, ...), by class: markers only.
+    ///     The record placements of every other class (6 effects, 12 debris sets, ...), by class: markers only.
     /// </summary>
     public required IReadOnlyDictionary<uint, int> MarkerClasses { get; init; }
 

@@ -13,8 +13,10 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel;
 /// <summary>
 ///     Synthetic checks of the placed objects (BoS level plan, slice S9) on <see cref="BosLevelSceneObjectFixture" />:
 ///     the V-OBJ matrix world = p + s Rz(2 pi (a + 0x4000) / 65536) (v / 16) with its rivals, one shared document per
-///     (mesh, texture) pair, the meshless skip, the +0x08 submesh mask, the texture slot and its UV units, the classes
-///     that stay markers, the rows, diagnostics and census, and the level without objects unchanged.
+///     (mesh, texture) pair, the meshless skip, the +0x08 submesh mask, the texture slot and its UV units, the class that
+///     stays a marker, the rows, diagnostics and census, and the S4 level whose only drawn-class placement is refused.
+///     Since slice S9b a class-0 actor is drawn too (<see cref="BosLevelSceneActorTests" />), so the S4 fixture's 24-byte
+///     class-0 record, which both fixtures keep, is a refused placement here, not a marker-only class.
 /// </summary>
 public sealed class BosLevelSceneObjectTests
 {
@@ -129,11 +131,12 @@ public sealed class BosLevelSceneObjectTests
 
     /// <summary>
     ///     Classes: the class-3 item with +0xC0 = 0 is placed by the class-1 rule (angle 0x4000: a half turn, so model
-    ///     (2, 0, 0) lands at (7, 9, 9)); the item with +0xC0 = 2 is not drawn, with the reason; the class-12 debris set and
-    ///     the class-0 actor stay markers only, counted in the summary.
+    ///     (2, 0, 0) lands at (7, 9, 9)); the item with +0xC0 = 2 is not drawn, with the reason; the S4 fixture's 24-byte
+    ///     class-0 record is refused as too short for the fields; the class-12 debris set alone stays a marker only,
+    ///     counted in the summary, which no longer lists class 0 among the marker-only classes.
     /// </summary>
     [Fact]
-    public void OnlyClasses1To3And13_ArePlaced()
+    public void TheDrawnClasses_ArePlacedAndOnlyDebrisStaysAMarker()
     {
         var document = Read(Objects.Files()).Document;
 
@@ -141,18 +144,20 @@ public sealed class BosLevelSceneObjectTests
         Assert.DoesNotContain(document.Nodes, static node => node.Name is "object:9" or "object:11" or "object:2");
         Assert.Contains("+0xC0 = 2", ObjectRow(document, Objects.LooseItem)[19]!.GetValue<string>(),
             StringComparison.Ordinal);
+        Assert.Equal("RecordTooShort", ObjectRow(document, 2)[5]!.GetValue<string>());
         var summary = Diagnostic(document, BosLevelSceneObjectDiagnostics.Objects);
-        Assert.StartsWith("5 of 7 placements of class 1, 2, 3 and 13 records placed (class 1 4, class 3 1) through 2 " +
-                          "object document(s)", summary, StringComparison.Ordinal);
-        Assert.Contains("class 0 1 (actors: bind pose, slice S9b), class 12 1 (debris sets: render function not traced)",
+        Assert.StartsWith("5 of 8 placements of class 0, 1, 2, 3 and 13 records placed (class 1 4, class 3 1) " +
+                          "through 2 object document(s)", summary, StringComparison.Ordinal);
+        Assert.EndsWith("record placements that stay markers only: class 12 1 (debris sets: render function not traced)",
             summary, StringComparison.Ordinal);
         Assert.Contains(BosLevelSceneFormat.ObjectClassesRuleId,
             Diagnostic(document, BosLevelSceneObjectDiagnostics.Classes), StringComparison.Ordinal);
+        Assert.DoesNotContain(document.Diagnostics, static row => row.Code == BosLevelSceneObjectDiagnostics.Actors);
     }
 
     /// <summary>
-    ///     The rows, diagnostics and census: the objects row lists the 7 drawn-class placements (the Tarp_4016 one carries
-    ///     its anomaly), the documents row the 2 pairs; the scale, anomaly, texture and geometry diagnostics name their
+    ///     The rows, diagnostics and census: the objects row lists the 8 drawn-class placements (the S4 class-0 one
+    ///     refused, the Tarp_4016 one carrying its anomaly), the documents row the 2 pairs; the scale, anomaly, texture and geometry diagnostics name their
     ///     rules; the census types the crate's record, mesh and texture sections and keeps the meshless record native.
     /// </summary>
     [Fact]
@@ -162,7 +167,7 @@ public sealed class BosLevelSceneObjectTests
         var document = result.Document;
 
         var objects = Row(document, BosLevelSceneObjectNativeState.ObjectsKind);
-        Assert.Equal(7, objects["total"]!.GetValue<int>());
+        Assert.Equal(8, objects["total"]!.GetValue<int>());
         Assert.Equal("Tarp_4016", ObjectRow(document, Objects.Tarp)[18]!.GetValue<string>());
         Assert.Equal(2, Row(document, BosLevelSceneObjectNativeState.DocumentsKind)["documents"]!.AsArray().Count);
         Assert.DoesNotContain(document.NativeStates, static row =>
@@ -210,18 +215,25 @@ public sealed class BosLevelSceneObjectTests
     }
 
     /// <summary>
-    ///     The S4 level, whose only record placement is a class-0 actor, gains no object node, row or diagnostic: the
-    ///     document is the 9-node S4 document. Control: the object fixture has all three.
+    ///     The S4 level, whose only record placement keys its 24-byte class-0 record, gains no object node: the document
+    ///     keeps the S4 document's 9 nodes, and since slice S9b the placement is one refused object outcome
+    ///     (RecordTooShort) in the objects row, with no document, the summary and the refused-placement diagnostic, and no
+    ///     actors diagnostic. Control: the object fixture composes object nodes.
     /// </summary>
     [Fact]
-    public void ALevelWithoutObjects_IsUnchanged()
+    public void TheS4Level_GainsNoObjectNodeAndRefusesItsShortActorRecord()
     {
         var plain = Read(BosLevelSceneFixture.Files()).Document;
         Assert.Equal(9, plain.Nodes.Count);
-        Assert.DoesNotContain(plain.NativeStates,
-            static row => row.Kind.StartsWith("bmt.bos.level.object", StringComparison.Ordinal));
-        Assert.DoesNotContain(plain.Diagnostics,
-            static row => row.Code.StartsWith("bmt.bos.level.object", StringComparison.Ordinal));
+        Assert.DoesNotContain(plain.Nodes, static node => node.Name.StartsWith("object:", StringComparison.Ordinal));
+        Assert.Equal(1, Row(plain, BosLevelSceneObjectNativeState.ObjectsKind)["total"]!.GetValue<int>());
+        Assert.Equal("RecordTooShort", ObjectRow(plain, 2)[5]!.GetValue<string>());
+        Assert.Empty(Row(plain, BosLevelSceneObjectNativeState.DocumentsKind)["documents"]!.AsArray());
+        Assert.StartsWith("0 of 1 placements of class 0, 1, 2, 3 and 13 records placed",
+            Diagnostic(plain, BosLevelSceneObjectDiagnostics.Objects), StringComparison.Ordinal);
+        Assert.Contains("placement 2 (test_actor): record 1 is 24 bytes",
+            Diagnostic(plain, BosLevelSceneObjectDiagnostics.Refused), StringComparison.Ordinal);
+        Assert.DoesNotContain(plain.Diagnostics, static row => row.Code == BosLevelSceneObjectDiagnostics.Actors);
 
         var objects = Read(Objects.Files()).Document;
         Assert.Contains(objects.Nodes, static node => node.Name.StartsWith("object:", StringComparison.Ordinal));

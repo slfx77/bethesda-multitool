@@ -6,9 +6,10 @@ using Slfx77.Multitool.Core.Models;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The placed objects' document diagnostics (BoS level plan, slice S9: "every Assumed rule appears in format metadata
-///     and a diagnostic"), raised after the S4/S5 codes, each at most once, and only when the level has a placement of a
-///     class 1, 2, 3 or 13 record. Every message is raw text (<see cref="BosLevelSceneDiagnostics.Create" />).
+///     The placed objects' document diagnostics (BoS level plan, slices S9 and S9b: "every Assumed rule appears in format
+///     metadata and a diagnostic"), raised after the S4/S5 codes, each at most once, and only when the level has a
+///     placement of a class 0, 1, 2, 3 or 13 record. Every message is raw text
+///     (<see cref="BosLevelSceneDiagnostics.Create" />).
 /// </summary>
 internal static class BosLevelSceneObjectDiagnostics
 {
@@ -18,7 +19,10 @@ internal static class BosLevelSceneObjectDiagnostics
     /// <summary>Placements of drawn-class records that are not placed for another reason than a mesh tag of 0.</summary>
     public const string Refused = "bmt.bos.level.object-refused";
 
-    /// <summary>Classes 2, 3 and 13 are placed by the class-1 rule (<see cref="BosLevelSceneFormat.ObjectClassesRuleId" />, partly Assumed).</summary>
+    /// <summary>The placed actors: drawn in the bind pose (<see cref="BosLevelSceneFormat.ActorPoseRuleId" />, Assumed).</summary>
+    public const string Actors = "bmt.bos.level.actors";
+
+    /// <summary>Classes 0, 2, 3 and 13 are placed by the class-1 rule (<see cref="BosLevelSceneFormat.ObjectClassesRuleId" />, partly Assumed).</summary>
     public const string Classes = "bmt.bos.level.object-classes";
 
     /// <summary>The record scales applied and the jitter not applied (<see cref="BosLevelSceneFormat.ObjectScaleRuleId" />, Assumed).</summary>
@@ -57,6 +61,7 @@ internal static class BosLevelSceneObjectDiagnostics
         var documents = objects.Documents.Where(static document => document.Document is not null).ToList();
         diagnostics.Add(BosLevelSceneDiagnostics.Create(Objects, Summary(objects, placed, documents)));
         AddRefused(objects, diagnostics);
+        AddActors(objects, placed, diagnostics);
         AddClasses(placed, diagnostics);
         AddScale(placed, diagnostics);
         AddAnomalies(objects, diagnostics);
@@ -78,7 +83,7 @@ internal static class BosLevelSceneObjectDiagnostics
             : string.Join(", ", objects.MarkerClasses.Select(pair => string.Create(culture,
                 $"class {pair.Key} {pair.Value}{MarkerNote(pair.Key)}")));
         return string.Create(culture,
-            $"{placed.Count} of {objects.Outcomes.Count} placements of class 1, 2, 3 and 13 records placed " +
+            $"{placed.Count} of {objects.Outcomes.Count} placements of class 0, 1, 2, 3 and 13 records placed " +
             $"({string.Join(", ", byClass)}) through {documents.Count} object document(s) of " +
             $"{documents.Sum(static d => d.Triangles)} kept triangles and {documents.Sum(static d => d.Vertices)} " +
             $"vertices, each at world = p + s Rz(2 pi (a + 0x4000) / 65536) (v / 16) " +
@@ -90,7 +95,6 @@ internal static class BosLevelSceneObjectDiagnostics
     {
         return type switch
         {
-            BosLevelSceneObjectRecord.ActorClass => " (actors: bind pose, slice S9b)",
             BosLevelSceneObjectRecord.DebrisClass => " (debris sets: render function not traced)",
             _ => BosDataFile.DescribeType(type) is { } name ? " (" + name + ")" : string.Empty
         };
@@ -106,8 +110,32 @@ internal static class BosLevelSceneObjectDiagnostics
         if (refused.Count > 0)
         {
             diagnostics.Add(BosLevelSceneDiagnostics.Create(Refused, string.Create(CultureInfo.InvariantCulture,
-                $"{refused.Count} placement(s) of class 1, 2, 3 and 13 records not placed: {Join(refused)}")));
+                $"{refused.Count} placement(s) of class 0, 1, 2, 3 and 13 records not placed: {Join(refused)}")));
         }
+    }
+
+    private static void AddActors(BosLevelSceneObjectsResult objects, List<BosLevelSceneObjectOutcome> placed,
+        List<SceneDiagnostic> diagnostics)
+    {
+        var actors = placed.Where(static outcome => outcome.Record!.IsActor).ToList();
+        if (actors.Count == 0)
+        {
+            return;
+        }
+
+        var culture = CultureInfo.InvariantCulture;
+        var all = objects.Outcomes.Count(static outcome =>
+            outcome.Placement.Record?.Type == BosLevelSceneObjectRecord.ActorClass);
+        var documents = actors.Select(static outcome => outcome.Document!).Distinct().ToList();
+        var skeletons = actors.Count(static outcome => outcome.Record!.HasSkeleton);
+        var jittered = actors.Count(static outcome => !IsZero(outcome.Record!.Jitter));
+        diagnostics.Add(BosLevelSceneDiagnostics.Create(Actors, string.Create(culture,
+            $"{actors.Count} of {all} actor placement(s) (class 0) drawn in the bind pose through " +
+            $"{documents.Count} document(s) of {documents.Sum(static d => d.Triangles)} kept triangles: the stored " +
+            $"vertices / 16 with every bone at identity, the engine's no-animation pose; {skeletons} carry the skeleton " +
+            $"flag 0x200, so the game animates them (not drawn); their weapons are not drawn; {jittered} carry a scale " +
+            $"jitter, drawn at the base scale; Assumed rule {BosLevelSceneFormat.ActorPoseRuleId}: " +
+            $"{BosLevelSceneFormat.ActorPoseRule}")));
     }
 
     private static void AddClasses(List<BosLevelSceneObjectOutcome> placed, List<SceneDiagnostic> diagnostics)
@@ -116,7 +144,7 @@ internal static class BosLevelSceneObjectDiagnostics
         if (others > 0)
         {
             diagnostics.Add(BosLevelSceneDiagnostics.Create(Classes, string.Create(CultureInfo.InvariantCulture,
-                $"{others} placement(s) of class 2, 3 and 13 records are placed by the class-1 rule; rule " +
+                $"{others} placement(s) of class 0, 2, 3 and 13 records are placed by the class-1 rule; rule " +
                 $"{BosLevelSceneFormat.ObjectClassesRuleId}: {BosLevelSceneFormat.ObjectClassesRule}")));
         }
     }

@@ -6,20 +6,22 @@ using Slfx77.Multitool.Core.Models.Composition;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The level's composition through Shared's <see cref="ModelSceneComposer" /> (BoS level plan, slices S4 and S9): the
-///     world document is placed first, as <see cref="WorldIdentity" />, at identity, in the scene's own units and basis,
-///     so its node indices keep their values in the composed document and the composer's helper root follows them; then
-///     every placed object (<see cref="BosLevelSceneObjects" />), as <c>object:&lt;placement index&gt;</c>, places its
-///     (mesh, texture) document at <see cref="BosLevelSceneObjectMatrix" />'s transform, the same document object for every
-///     placement of the pair, so the composer installs its mesh, material, image and palette once and copies only its
-///     node per placement (the precedent of the Battlespire and Shadowkey scene readers).
+///     The level's composition through Shared's <see cref="ModelSceneComposer" /> (BoS level plan, slices S4, S9 and
+///     S9b): the world document is placed first, as <see cref="WorldIdentity" />, at identity, in the scene's own units
+///     and basis, so its node indices keep their values in the composed document and the composer's helper root follows
+///     them; then every placed object (<see cref="BosLevelSceneObjects" />), as <c>object:&lt;placement index&gt;</c>,
+///     places its (mesh, texture) document at <see cref="BosLevelSceneObjectMatrix" />'s transform, the same document
+///     object for every placement of the pair, so the composer installs its mesh, material, image and palette once and
+///     copies only its node per placement (the precedent of the Battlespire and Shadowkey scene readers).
 /// </summary>
 /// <remarks>
 ///     Bounds, checked before composing: at most <see cref="ModelSceneComposer.MaximumPlacements" /> placements, and the
 ///     composer admits <see cref="ModelSceneComposer.MaximumRows" /> new rows (nodes, meshes, primitives, materials,
 ///     images, palettes, samplers and the helper roots). Measured: the largest PS2 world, LAB_2B, holds 3,274 elements
 ///     (3,257 drawable, 17 water) and its document needs about 17,000 rows (scripts/census_level_scene.py); the objects
-///     add at most 390 placements and 1,076 rows to a level (WARE_2 on both discs, S9 scripts/census_objects.py).
+///     and actors add at most 515 placements and 1,398 rows to a level (WARE_2 on both discs: 390 objects and 1,076 rows,
+///     S9 scripts/census_objects.py, plus 125 actors and 322 rows, S9b scripts/census_actors.py; the most actors, 142,
+///     are DCKS_3's).
 /// </remarks>
 internal static class BosLevelSceneComposition
 {

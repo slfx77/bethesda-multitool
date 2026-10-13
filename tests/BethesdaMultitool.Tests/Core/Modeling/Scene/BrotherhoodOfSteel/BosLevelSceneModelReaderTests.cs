@@ -28,7 +28,8 @@ public sealed class BosLevelSceneModelReaderTests
     [
         BosLevelSceneNativeState.LevelKind, BosLevelSceneNativeState.WorldKind, BosLevelSceneNativeState.ElementsKind,
         BosLevelSceneNativeState.GeometryKind, BosLevelSceneNativeState.TexturesKind, BosLevelSceneNativeState.PassesKind,
-        BosLevelSceneNativeState.WaterKind, BosLevelSceneNativeState.PlacementsKind
+        BosLevelSceneNativeState.WaterKind, BosLevelSceneNativeState.PlacementsKind,
+        BosLevelSceneObjectNativeState.ObjectsKind, BosLevelSceneObjectNativeState.DocumentsKind
     ];
 
     /// <summary>
@@ -267,8 +268,10 @@ public sealed class BosLevelSceneModelReaderTests
     }
 
     /// <summary>
-    ///     The native rows: one of each kind for this small level; the element row records element 1's determinant -1 and
-    ///     element 2's outcome; with full native detail the level, world and pack rows retain their raw bytes.
+    ///     The native rows: one of each kind for this small level, the S4 kinds then, since slice S9b, the two object rows
+    ///     (the fixture's 24-byte class-0 record is a drawn-class placement refused as too short for the actor fields, see
+    ///     BosLevelSceneObjectTests); the element row records element 1's determinant -1 and element 2's outcome; with full
+    ///     native detail the level, world and pack rows retain their raw bytes and no object row holds any.
     /// </summary>
     [Fact]
     public void Read_KeepsTheNativeRows()

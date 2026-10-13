@@ -151,9 +151,10 @@ public sealed class BosLevelSceneXboxRetailTests
 
     /// <summary>
     ///     ⚑ <c>scene info &lt;disc&gt; --entry resx/c1/BAR/BAR.ddf</c> on the Xbox disc image (the staged .iso, else the
-    ///     corpus .chd, both XDVDFS, read natively) reads BAR with its clumps out of the image: 93,084 faces over 103,130
+    ///     corpus .chd, both XDVDFS, read natively) reads BAR with its clumps out of the image: 116,846 faces over 120,123
     ///     vertices, the extracted tree's figures (the tree is the disc's, md5 for md5, xbox_md5.json): the world's 90,404
-    ///     over 99,622 and, since slice S9, its 23 placed object documents' 2,680 over 3,508 (S9 census_objects.py).
+    ///     over 99,622, since slice S9 its 23 placed object documents' 2,680 over 3,508 (S9 census_objects.py) and since
+    ///     slice S9b its 11 actor documents' 23,762 over 16,993 (S9b census_actors.py).
     /// </summary>
     [Fact]
     public async Task XboxDiscImage_ReadsBarThroughEntry()
@@ -167,7 +168,7 @@ public sealed class BosLevelSceneXboxRetailTests
 
         Assert.Equal(ModelInfoStatus.Completed, result.Status);
         Assert.Equal(BosLevelSceneFormat.FormatId, result.Document!.Format);
-        Assert.Equal((93084L, 103130L), (result.Document.Faces, result.Document.Vertices));
+        Assert.Equal((116846L, 120123L), (result.Document.Faces, result.Document.Vertices));
     }
 
     private static async Task<ModelReadResult> ReadAsync(string root, string path)

@@ -5,8 +5,8 @@ using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     One placement of a drawn-class record (class 1, 2, 3 or 13) and what the scene made of it (BoS level plan, slice
-///     S9), for the composition, the native rows, the coverage and the diagnostics.
+///     One placement of a drawn-class record (class 0, 1, 2, 3 or 13) and what the scene made of it (BoS level plan, slices
+///     S9 and S9b), for the composition, the native rows, the coverage and the diagnostics.
 /// </summary>
 internal sealed class BosLevelSceneObjectOutcome
 {
