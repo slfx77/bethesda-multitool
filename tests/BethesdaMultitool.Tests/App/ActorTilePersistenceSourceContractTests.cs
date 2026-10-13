@@ -13,7 +13,11 @@ namespace BethesdaMultitool.Tests.App;
 /// </summary>
 public sealed class ActorTilePersistenceSourceContractTests
 {
-    /// <summary>The asset browser's producers and its clear button go through the shared owner.</summary>
+    /// <summary>
+    ///     The asset browser's producers and its clear button go through the shared owner, and the poster producer gets
+    ///     the owner's description store, without which every stored poster still opens its movie (the producer's own
+    ///     behavior is tested for real in VideoPosterCacheHitTests).
+    /// </summary>
     [Fact]
     public void TheAssetBrowserStoresThroughTheSharedOwner()
     {
@@ -21,8 +25,9 @@ public sealed class ActorTilePersistenceSourceContractTests
 
         Assert.Contains("new DdsThumbnailProducer(ApplicationThumbnailStorage.Thumbnails)", loader,
             StringComparison.Ordinal);
-        Assert.Contains("new VideoPosterProducer(ApplicationThumbnailStorage.Thumbnails)", loader,
-            StringComparison.Ordinal);
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "new VideoPosterProducer(ApplicationThumbnailStorage.Thumbnails, " +
+            "ApplicationThumbnailStorage.VideoPosterDescriptions)", loader);
         Assert.Contains("ApplicationThumbnailStorage.Clear(cancellationToken)", loader, StringComparison.Ordinal);
     }
 

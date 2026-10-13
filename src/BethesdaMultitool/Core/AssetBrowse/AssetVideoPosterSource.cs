@@ -34,33 +34,34 @@ internal sealed class AssetVideoPosterSource : IDisposable
 
     private IClassicMovieDecoder? _decoder;
 
-    private AssetVideoPosterSource(IClassicMovieDecoder decoder, DecodedVideoFormat video)
+    private AssetVideoPosterSource(IClassicMovieDecoder decoder, VideoPosterDescription description, bool seekable)
     {
-        var description = decoder.Description;
-        Width = video.StoredWidth;
-        Height = video.StoredHeight;
-        FrameCount = decoder.FrameCount;
-        AudioTrackCount = description.Tracks.Count(track => track.Kind == DecodedMediaKind.Audio);
-        Duration = description.Duration;
-        Seekable = description.SeekKind != DecodedMediaSeekKind.None;
-        PosterPosition = VideoPosterPosition.GetDefaultPosition(Duration, Seekable);
+        Description = description;
+        Seekable = seekable;
+        PosterPosition = VideoPosterPosition.GetDefaultPosition(description.Duration, seekable);
         _decoder = decoder;
     }
 
+    /// <summary>
+    ///     What the tile says beside the poster, read off the decoder at opening; the poster producer stores it beside the
+    ///     poster so a later hit need not open the movie again.
+    /// </summary>
+    internal VideoPosterDescription Description { get; }
+
     /// <summary>Stored frame width in pixels, as the player presents it.</summary>
-    internal int Width { get; }
+    internal int Width => Description.Width;
 
     /// <summary>Stored frame height in pixels, as the player presents it (Smacker's doubled height included).</summary>
-    internal int Height { get; }
+    internal int Height => Description.Height;
 
     /// <summary>Display frames, the count the player steps through.</summary>
-    internal int FrameCount { get; }
+    internal int FrameCount => Description.FrameCount;
 
     /// <summary>Audio tracks the decoder describes, played or not.</summary>
-    internal int AudioTrackCount { get; }
+    internal int AudioTrackCount => Description.AudioTrackCount;
 
     /// <summary>The player's running time, or null when the decoder states none.</summary>
-    internal TimeSpan? Duration { get; }
+    internal TimeSpan? Duration => Description.Duration;
 
     /// <summary>Whether the decoder can seek, which Shared's rule needs to place the poster past the first frame.</summary>
     internal bool Seekable { get; }
@@ -69,10 +70,10 @@ internal sealed class AssetVideoPosterSource : IDisposable
     internal TimeSpan PosterPosition { get; }
 
     /// <summary>The caption's description: the stored frame size and the frame count.</summary>
-    internal AssetImageInfo ImageInfo => new(Width, Height, FrameCount);
+    internal AssetImageInfo ImageInfo => Description.ImageInfo;
 
     /// <summary>The browse metadata a gallery tile keeps beside the poster: one video track, its size and duration.</summary>
-    internal MediaFileMetadata Metadata => new(Duration, AudioTrackCount, 1, Width, Height);
+    internal MediaFileMetadata Metadata => Description.Metadata;
 
     /// <summary>True for a movie this build plays, judged by kind and name without reading a byte.</summary>
     internal static bool CanRender(AssetNode node)
@@ -121,15 +122,19 @@ internal sealed class AssetVideoPosterSource : IDisposable
         }
 
         var selected = decoder.Selection.VideoTrackId;
-        var video = decoder.Description.Tracks
+        var description = decoder.Description;
+        var video = description.Tracks
             .FirstOrDefault(track => string.Equals(track.Id, selected, StringComparison.Ordinal))?.Video;
-        if (video is null || decoder.FrameCount == 0)
+        if (video is not { StoredWidth: > 0, StoredHeight: > 0 } || decoder.FrameCount <= 0 ||
+            description.Duration < TimeSpan.Zero)
         {
             Retire(decoder);
             return null;
         }
 
-        return new AssetVideoPosterSource(decoder, video);
+        var described = new VideoPosterDescription(video.StoredWidth, video.StoredHeight, decoder.FrameCount,
+            description.Duration, description.Tracks.Count(track => track.Kind == DecodedMediaKind.Audio));
+        return new AssetVideoPosterSource(decoder, described, description.SeekKind != DecodedMediaSeekKind.None);
     }
 
     /// <summary>
