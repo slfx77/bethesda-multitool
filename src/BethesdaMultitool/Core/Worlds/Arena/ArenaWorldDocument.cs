@@ -13,19 +13,34 @@ internal enum ArenaWorldDocumentKind
     City,
 
     /// <summary>The 2 x 2 chunk wilderness window around a generated city (<c>ArenaWorldGenerator.WildernessLevel</c>).</summary>
-    Wilderness
+    Wilderness,
+
+    /// <summary>
+    ///     One level of a named random dungeon, a CITYDATA dungeon slot generated as the game generates it
+    ///     (<c>ArenaRandomDungeonGenerator</c>).
+    /// </summary>
+    RandomDungeon,
+
+    /// <summary>One level of the dungeon behind a wilderness door, generated as the game generates it.</summary>
+    WildernessDungeon
 }
 
-/// <summary>One map and scene the Arena world source can build: a map level, a wilderness chunk, a city or a window.</summary>
+/// <summary>
+///     One map and scene the Arena world source can build: a map level, a wilderness chunk, a city, a window or a random
+///     dungeon level.
+/// </summary>
 /// <param name="Id">
 ///     The document identity (<see cref="ArenaWorldIds" />): the frame's world identity and the scene's model key.
 /// </param>
 /// <param name="Kind">Where the document comes from.</param>
 /// <param name="Label">The display label.</param>
 /// <param name="FileName">The map or chunk file name as the library reads it, or null for a generated document.</param>
-/// <param name="LevelIndex">The level's index in its map file (0 for every other kind).</param>
+/// <param name="LevelIndex">The level's index in its map file or random dungeon (0 for every other kind).</param>
 /// <param name="Province">The CITYDATA province of a generated document, or -1.</param>
-/// <param name="Local">The CITYDATA local slot of a generated document, or -1.</param>
+/// <param name="Local">
+///     The CITYDATA local slot of a generated document (the dungeon slot of a named random dungeon, the city of a
+///     wilderness dungeon), or -1.
+/// </param>
 internal sealed record ArenaWorldDocument(
     string Id,
     ArenaWorldDocumentKind Kind,
@@ -35,6 +50,12 @@ internal sealed record ArenaWorldDocument(
     int Province,
     int Local)
 {
+    /// <summary>
+    ///     The wilderness window a wilderness dungeon's door is entered from (its corner chunk, -1 on an edge), or null for
+    ///     every other kind.
+    /// </summary>
+    public (int X, int Y)? Window { get; init; }
+
     /// <summary>A map level.</summary>
     /// <param name="fileName">The map's file name.</param>
     /// <param name="level">The level's index.</param>
@@ -77,6 +98,36 @@ internal sealed record ArenaWorldDocument(
             ArenaWorldIds.Wilderness(province, local, ArenaWorldSource.WildernessCorner,
                 ArenaWorldSource.WildernessCorner),
             ArenaWorldDocumentKind.Wilderness, label, null, 0, province, local);
+    }
+
+    /// <summary>One level of a named random dungeon.</summary>
+    /// <param name="province">The province, 0 to 7.</param>
+    /// <param name="local">The dungeon slot, 34 to 47.</param>
+    /// <param name="level">The level.</param>
+    /// <param name="label">The display label.</param>
+    /// <returns>The document.</returns>
+    public static ArenaWorldDocument ForRandomDungeon(int province, int local, int level, string label)
+    {
+        return new ArenaWorldDocument(ArenaWorldIds.RandomDungeonLevel(province, local, level),
+            ArenaWorldDocumentKind.RandomDungeon, label, null, level, province, local);
+    }
+
+    /// <summary>One level of the dungeon behind a wilderness door, keyed by the window the door is entered from.</summary>
+    /// <param name="province">The city's province.</param>
+    /// <param name="local">The city's local slot.</param>
+    /// <param name="windowX">The window's corner column.</param>
+    /// <param name="windowY">The window's corner row.</param>
+    /// <param name="level">The level.</param>
+    /// <param name="label">The display label.</param>
+    /// <returns>The document.</returns>
+    public static ArenaWorldDocument ForWildernessDungeon(int province, int local, int windowX, int windowY, int level,
+        string label)
+    {
+        return new ArenaWorldDocument(ArenaWorldIds.WildernessDungeonLevel(province, local, windowX, windowY, level),
+            ArenaWorldDocumentKind.WildernessDungeon, label, null, level, province, local)
+        {
+            Window = (windowX, windowY)
+        };
     }
 }
 

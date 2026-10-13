@@ -12,12 +12,14 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 /// <param name="Documents">Every document an entry opens, by document identity.</param>
 /// <param name="Maps">Every map file, in name order, as the catalog summarized it.</param>
 /// <param name="Chunks">The wilderness chunk files listed.</param>
+/// <param name="DoorCensus">Per city with a wilderness, its wilderness dungeon doors (empty without the generator).</param>
 internal sealed record ArenaWorldCatalogResult(
     WorldCatalog Catalog,
     IReadOnlyDictionary<string, ArenaWorldTarget> Targets,
     IReadOnlyDictionary<string, ArenaWorldDocument> Documents,
     IReadOnlyList<ArenaWorldMifSummary> Maps,
-    IReadOnlyList<ArenaDataFile> Chunks);
+    IReadOnlyList<ArenaDataFile> Chunks,
+    IReadOnlyList<ArenaWorldDoorCensus> DoorCensus);
 
 /// <summary>
 ///     Builds the Arena world catalog: the map files by family (<see cref="ArenaWorldFamilies" />), each map's levels as
@@ -37,32 +39,51 @@ internal sealed record ArenaWorldCatalogResult(
 ///         province) with its wilderness window as a child (not for the Imperial City, whose generation builds no wilderness
 ///         grid), the two named main-quest dungeons linked to the numeric map the generator names for them
 ///         (<see cref="ArenaWorldGenerator.DungeonMifName" />, opening that map's starting level, with its levels as children),
-///         and the fourteen random-dungeon slots (locals 34 to 47) listed with no view and the reason. Without a generator
-///         (no measured ACD.EXE or A.EXE) the locations are still listed from CITYDATA.00, each with no view and the
+///         and the fourteen random dungeons (locals 34 to 47), each generated as the game generates it
+///         (<see cref="ArenaRandomDungeonGenerator" />) and opening its level 0, with its levels as children when it has
+///         several, the form a multi-level map takes. A random dungeon needs only CITYDATA.00 and RANDOM1.MIF (the loose
+///         file, else the GLOBAL.BSA entry, as the game opens it), not the executable; without either it is listed with no
+///         view and the reason. Without a generator (no measured
+///         ACD.EXE or A.EXE) the cities and main-quest dungeons are still listed from CITYDATA.00, each with no view and the
 ///         generator's own refusal as its reason.
+///     </para>
+///     <para>
+///         Wilderness dungeons: a city's wilderness grid holds 173 to 254 dungeon doors (56,241 around the 256 cities), far
+///         too many to list. Each city's wilderness entry states its census (<see cref="ArenaWorldDoorCensus" />: the doors,
+///         and the edge doors entered with a window corner of -1) and lists, as its children, the
+///         <see cref="ListedWildernessDungeons" /> doors nearest the city (by the distance from the door's voxel to the
+///         center of the city's four quarters, ties broken by grid row, column and voxel), each opening its dungeon's level 0
+///         with its levels as children. Those lie within seven chunks of the city, where a player leaving it meets them; an
+///         edge door is 31 chunks out, never among them, and is reported in the census only.
 ///     </para>
 /// </remarks>
 internal static class ArenaWorldCatalogBuilder
 {
-    /// <summary>Why a random dungeon slot opens nothing.</summary>
-    public const string RandomDungeonReason =
-        "a random dungeon: the game names it and builds it during play, and random dungeon generation is not " +
-        "implemented, so no map is linked";
-
     /// <summary>What a wilderness entry opens.</summary>
     public const string WildernessDetail =
         "the 2 x 2 chunk window at (31, 31), the one the game opens when the player walks out of the city (217B:0122)";
+
+    /// <summary>The wilderness dungeon doors listed per city, the nearest (see the type remarks).</summary>
+    public const int ListedWildernessDungeons = 4;
+
+    /// <summary>Twice the voxel at the center of a city's four quarters (grid chunks 31 and 32 on both axes).</summary>
+    private const int DoubledCityCenter = 2 * 32 * ArenaRmdFile.Width;
 
     /// <summary>Builds the catalog.</summary>
     /// <param name="library">The install's files.</param>
     /// <param name="world">The generator, or null when it is unavailable.</param>
     /// <param name="worldReason">Why the generator is unavailable, when it is.</param>
     /// <param name="cityData">CITYDATA.00 for the locations when the generator is unavailable, or null.</param>
+    /// <param name="randomDungeonReason">
+    ///     Why random dungeons cannot be generated (no readable RANDOM1.MIF, loose or in GLOBAL.BSA,
+    ///     <see cref="ArenaRandomDungeonChunks.TryRead" />), or null when they can.
+    /// </param>
     /// <param name="generation">The source generation every entry carries.</param>
     /// <param name="cancellationToken">Cancels between files.</param>
     /// <returns>The catalog and its targets.</returns>
     public static ArenaWorldCatalogResult Build(ArenaLevelLibrary library, ArenaWorldGenerator? world,
-        string? worldReason, ArenaCityDataFile? cityData, long generation, CancellationToken cancellationToken)
+        string? worldReason, ArenaCityDataFile? cityData, string? randomDungeonReason, long generation,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(library);
         var builder = new Builder(generation);
@@ -78,12 +99,12 @@ internal static class ArenaWorldCatalogBuilder
                 mapsByName.TryAdd(map.FileName, map);
             }
 
-            builder.AddWorld(locations, world, worldReason ?? "the city generator is unavailable", mapsByName,
-                cancellationToken);
+            builder.AddWorld(locations, world, worldReason ?? "the city generator is unavailable", randomDungeonReason,
+                mapsByName, cancellationToken);
         }
 
         return new ArenaWorldCatalogResult(new WorldCatalog(generation, builder.Groups, builder.Entries),
-            builder.Targets, builder.Documents, maps, chunks);
+            builder.Targets, builder.Documents, maps, chunks, builder.DoorCensus);
     }
 
     /// <summary>Summarizes every map file, in the library's name order.</summary>
@@ -123,6 +144,8 @@ internal static class ArenaWorldCatalogBuilder
         public Dictionary<string, ArenaWorldTarget> Targets { get; } = new(StringComparer.Ordinal);
 
         public Dictionary<string, ArenaWorldDocument> Documents { get; } = new(StringComparer.Ordinal);
+
+        public List<ArenaWorldDoorCensus> DoorCensus { get; } = [];
 
         /// <summary>The map-file groups and their entries.</summary>
         public void AddMapFiles(IReadOnlyList<ArenaWorldMifSummary> maps, IReadOnlyList<ArenaDataFile> chunks)
@@ -190,7 +213,8 @@ internal static class ArenaWorldCatalogBuilder
 
         /// <summary>The World map group: one subgroup per province with its locations.</summary>
         public void AddWorld(ArenaCityDataFile cityData, ArenaWorldGenerator? world, string worldReason,
-            IReadOnlyDictionary<string, ArenaWorldMifSummary> mapsByName, CancellationToken cancellationToken)
+            string? randomDungeonReason, IReadOnlyDictionary<string, ArenaWorldMifSummary> mapsByName,
+            CancellationToken cancellationToken)
         {
             var rootAdded = false;
             foreach (var province in cityData.Provinces)
@@ -229,7 +253,7 @@ internal static class ArenaWorldCatalogBuilder
 
                     if (isCity)
                     {
-                        AddCity(groupId, province.Index, slot, imperial, world is null ? worldReason : null);
+                        AddCity(groupId, province.Index, slot, imperial, world, worldReason, randomDungeonReason);
                     }
                     else if (isMainQuest)
                     {
@@ -237,13 +261,7 @@ internal static class ArenaWorldCatalogBuilder
                     }
                     else
                     {
-                        AddEntry(new WorldEntry(ArenaWorldIds.Location(province.Index, slot.Slot),
-                                string.Create(CultureInfo.InvariantCulture, $"Random dungeon (slot {slot.Slot})"),
-                                WorldEntryKind.Interior, groupId, WorldCapabilities.None, generation)
-                            {
-                                UnavailableReason = RandomDungeonReason
-                            },
-                            null, RandomDungeonReason);
+                        AddRandomDungeon(groupId, province.Index, slot, randomDungeonReason);
                     }
                 }
             }
@@ -305,13 +323,14 @@ internal static class ArenaWorldCatalogBuilder
             }, document, null);
         }
 
-        private void AddCity(string groupId, int province, ArenaLocation slot, bool imperial, string? unavailable)
+        private void AddCity(string groupId, int province, ArenaLocation slot, bool imperial, ArenaWorldGenerator? world,
+            string worldReason, string? randomDungeonReason)
         {
             var entryId = ArenaWorldIds.Location(province, slot.Slot);
             var detail = KindLabel(slot.Kind) + (imperial ? " (the Imperial City)" : string.Empty);
-            if (unavailable is not null)
+            if (world is null)
             {
-                var reason = "the city generator is unavailable: " + unavailable;
+                var reason = "the city generator is unavailable: " + worldReason;
                 AddEntry(new WorldEntry(entryId, slot.Name, WorldEntryKind.Exterior, groupId, WorldCapabilities.None,
                     generation)
                 {
@@ -335,13 +354,206 @@ internal static class ArenaWorldCatalogBuilder
 
             var wilderness = ArenaWorldDocument.ForWilderness(province, slot.Slot, slot.Name + " wilderness");
             Documents[wilderness.Id] = wilderness;
-            AddEntry(new WorldEntry(ArenaWorldIds.LocationWilderness(province, slot.Slot), wilderness.Label,
-                WorldEntryKind.Wilderness, groupId, WorldCapabilities.Map2D | WorldCapabilities.Scene3D, generation)
+            var wildernessId = ArenaWorldIds.LocationWilderness(province, slot.Slot);
+            var doors = FindDoors(world, province, slot.Slot, out var doorsReason);
+            List<ArenaWildernessDungeonDoor> nearest = doors is null ? [] : Nearest(doors.Doors);
+            DoorCensus.Add(new ArenaWorldDoorCensus(province, slot.Slot, doors?.Doors.Count ?? 0, doors?.EdgeDoors ?? 0,
+                nearest.Count, doorsReason));
+            var census = doors is null
+                ? "its wilderness dungeon doors could not be found: " + doorsReason
+                : string.Create(CultureInfo.InvariantCulture,
+                    $"{doors.Doors.Count} wilderness dungeon doors in its grid, {doors.EdgeDoors} of them on the west or " +
+                    $"north edge, entered with a window corner of -1 (the game's arithmetic; whether a player reaches " +
+                    $"them is not established); the {nearest.Count} nearest the city are listed");
+            AddEntry(new WorldEntry(wildernessId, wilderness.Label, WorldEntryKind.Wilderness, groupId,
+                WorldCapabilities.Map2D | WorldCapabilities.Scene3D, generation)
             {
                 ParentId = entryId,
-                Detail = WildernessDetail,
+                Detail = WildernessDetail + "; " + census,
                 Coordinates = ArenaWorldFrame.Coordinates(wilderness.Id)
             }, wilderness, null);
+            if (doors is null)
+            {
+                return;
+            }
+
+            foreach (var door in nearest)
+            {
+                AddWildernessDungeon(groupId, province, slot, wildernessId, doors, door, randomDungeonReason);
+            }
+        }
+
+        /// <summary>A city's wilderness dungeon doors, or null with the reason when they cannot be found.</summary>
+        private static ArenaWildernessDungeonDoors? FindDoors(ArenaWorldGenerator world, int province, int local,
+            out string? reason)
+        {
+            try
+            {
+                var doors = world.WildernessDungeons.Find(province, local);
+                reason = null;
+                return doors;
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                reason = error.Message;
+                return null;
+            }
+        }
+
+        /// <summary>
+        ///     The <see cref="ListedWildernessDungeons" /> doors nearest the city: by the squared distance from the door's
+        ///     voxel center to the center of the city's quarters (in doubled voxels, so exact in integers), ties broken by
+        ///     grid row, column and voxel.
+        /// </summary>
+        private static List<ArenaWildernessDungeonDoor> Nearest(IReadOnlyList<ArenaWildernessDungeonDoor> doors)
+        {
+            return
+            [
+                .. doors.OrderBy(static door => Distance(door))
+                    .ThenBy(static door => door.ChunkY)
+                    .ThenBy(static door => door.ChunkX)
+                    .ThenBy(static door => door.LocalY)
+                    .ThenBy(static door => door.LocalX)
+                    .Take(ListedWildernessDungeons)
+            ];
+
+            static long Distance(ArenaWildernessDungeonDoor door)
+            {
+                long x = 2 * (door.ChunkX * ArenaRmdFile.Width + door.LocalX) + 1 - DoubledCityCenter;
+                long y = 2 * (door.ChunkY * ArenaRmdFile.Width + door.LocalY) + 1 - DoubledCityCenter;
+                return x * x + y * y;
+            }
+        }
+
+        /// <summary>A named random dungeon (locals 34 to 47): its entry opens level 0, its levels are children.</summary>
+        private void AddRandomDungeon(string groupId, int province, ArenaLocation slot, string? unavailable)
+        {
+            var entryId = ArenaWorldIds.Location(province, slot.Slot);
+            var label = string.Create(CultureInfo.InvariantCulture, $"Random dungeon (slot {slot.Slot})");
+            var layout = ArenaRandomDungeonGenerator.Layout(ArenaDungeonSeed.Seed(slot.X, slot.Y, province),
+                ArenaRandomDungeonKind.Named);
+            var detail = "Random dungeon, " + DungeonDetail(layout);
+            if (unavailable is not null)
+            {
+                AddEntry(new WorldEntry(entryId, label, WorldEntryKind.Interior, groupId, WorldCapabilities.None,
+                    generation)
+                {
+                    Detail = detail, UnavailableReason = unavailable
+                }, null, unavailable);
+                return;
+            }
+
+            var stem = string.Create(CultureInfo.InvariantCulture, $"Random dungeon {province}:{slot.Slot}");
+            var documents = new ArenaWorldDocument[layout.LevelCount];
+            for (var level = 0; level < documents.Length; level++)
+            {
+                documents[level] = Register(ArenaWorldDocument.ForRandomDungeon(province, slot.Slot, level,
+                    DungeonLabel(stem, layout, level)));
+            }
+
+            AddDungeon(DungeonRoot(entryId, label, groupId, null, detail, documents), documents,
+                level => ArenaWorldIds.LocationLevel(province, slot.Slot, level));
+        }
+
+        /// <summary>The dungeon behind one wilderness door, a child of its city's wilderness entry.</summary>
+        private void AddWildernessDungeon(string groupId, int province, ArenaLocation city, string wildernessId,
+            ArenaWildernessDungeonDoors doors, ArenaWildernessDungeonDoor door, string? unavailable)
+        {
+            var entryId = ArenaWorldIds.LocationWildernessDungeon(province, city.Slot, door.ChunkX, door.ChunkY);
+            var label = string.Create(CultureInfo.InvariantCulture,
+                $"Wilderness dungeon (chunk {door.ChunkX}, {door.ChunkY})");
+            var layout = ArenaRandomDungeonGenerator.Layout(door.Seed(doors.CityWord), ArenaRandomDungeonKind.Wilderness);
+            var detail = string.Create(CultureInfo.InvariantCulture,
+                             $"door at voxel ({door.LocalX}, {door.LocalY}) of grid chunk ({door.ChunkX}, {door.ChunkY}), " +
+                             $"WILD block {door.Block}, entered from window ({door.WindowX}, {door.WindowY}); ") +
+                         DungeonDetail(layout);
+            if (unavailable is not null)
+            {
+                AddEntry(new WorldEntry(entryId, label, WorldEntryKind.Interior, groupId, WorldCapabilities.None,
+                    generation)
+                {
+                    ParentId = wildernessId, Detail = detail, UnavailableReason = unavailable
+                }, null, unavailable);
+                return;
+            }
+
+            var stem = string.Create(CultureInfo.InvariantCulture,
+                $"{city.Name} wilderness dungeon {door.WindowX},{door.WindowY}");
+            var documents = new ArenaWorldDocument[layout.LevelCount];
+            for (var level = 0; level < documents.Length; level++)
+            {
+                documents[level] = Register(ArenaWorldDocument.ForWildernessDungeon(province, city.Slot, door.WindowX,
+                    door.WindowY, level, DungeonLabel(stem, layout, level)));
+            }
+
+            AddDungeon(DungeonRoot(entryId, label, groupId, wildernessId, detail, documents), documents,
+                level => ArenaWorldIds.LocationWildernessDungeonLevel(province, city.Slot, door.ChunkX, door.ChunkY,
+                    level));
+        }
+
+        /// <summary>A generated dungeon's entry: it opens level 0 and counts the levels when there are several.</summary>
+        private WorldEntry DungeonRoot(string id, string label, string groupId, string? parentId, string detail,
+            ArenaWorldDocument[] documents)
+        {
+            return new WorldEntry(id, label, WorldEntryKind.Interior, groupId,
+                WorldCapabilities.Map2D | WorldCapabilities.Scene3D, generation)
+            {
+                ParentId = parentId,
+                Detail = detail,
+                ContentCount = documents.Length > 1 ? documents.Length : null,
+                Coordinates = ArenaWorldFrame.Coordinates(documents[0].Id)
+            };
+        }
+
+        /// <summary>A generated dungeon's entry, opening level 0, and its levels as children when it has several.</summary>
+        private void AddDungeon(WorldEntry root, ArenaWorldDocument[] documents, Func<int, string> levelEntryId)
+        {
+            AddEntry(root, documents[0], null);
+            if (documents.Length == 1)
+            {
+                return;
+            }
+
+            for (var level = 0; level < documents.Length; level++)
+            {
+                var document = documents[level];
+                AddEntry(new WorldEntry(levelEntryId(level),
+                    string.Create(CultureInfo.InvariantCulture, $"Level {level}"), WorldEntryKind.Level, root.GroupId,
+                    WorldCapabilities.Map2D | WorldCapabilities.Scene3D, generation)
+                {
+                    ParentId = root.Id,
+                    Detail = document.Label + ", " + ArenaRandomDungeonGenerator.InfName,
+                    Coordinates = ArenaWorldFrame.Coordinates(document.Id)
+                }, document, null);
+            }
+        }
+
+        /// <summary>A generated document, registered once (two doors entered from one window open one dungeon).</summary>
+        private ArenaWorldDocument Register(ArenaWorldDocument document)
+        {
+            if (Documents.TryGetValue(document.Id, out var existing))
+            {
+                return existing;
+            }
+
+            Documents.Add(document.Id, document);
+            return document;
+        }
+
+        /// <summary>A generated level's label: the dungeon's, with <c>Lnn</c> when it has several levels.</summary>
+        private static string DungeonLabel(string stem, ArenaRandomDungeonLayout layout, int level)
+        {
+            return layout.LevelCount == 1
+                ? stem
+                : stem + " L" + level.ToString("D2", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>A generated dungeon's seed, levels and size.</summary>
+        private static string DungeonDetail(ArenaRandomDungeonLayout layout)
+        {
+            return string.Create(CultureInfo.InvariantCulture,
+                $"seed 0x{layout.Seed:X8}, {layout.LevelCount} level(s) of {layout.Width} x {layout.Depth} voxels from " +
+                $"{ArenaRandomDungeonChunks.FileName} chunks, textured through {ArenaRandomDungeonGenerator.InfName}");
         }
 
         private void AddMainQuestDungeon(string groupId, int province, ArenaLocation slot, ArenaWorldGenerator? world,

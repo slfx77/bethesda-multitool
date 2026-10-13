@@ -46,7 +46,7 @@ public sealed class ArenaWorldRetailTests
     ///     Every retail map, chunk and location is listed: 550 maps (529 archived, 17 loose, 4 loose shadowing archived), every
     ///     one readable, of 726 levels, 95 with an INFO chunk; the family groups hold the census sizes; 70 chunks; 257 cities
     ///     with 256 wilderness windows (none for the Imperial City); the 16 main-quest dungeons open numeric maps; the 112
-    ///     random-dungeon slots are listed with no view.
+    ///     random dungeons open their generated level 0 (ArenaWorldRandomDungeonRetailTests opens each).
     /// </summary>
     [Fact]
     public async Task Catalog_ListsEveryRetailMapChunkAndLocation()
@@ -104,7 +104,7 @@ public sealed class ArenaWorldRetailTests
         var randoms = locations.Where(static entry => entry.Label.StartsWith("Random dungeon", StringComparison.Ordinal))
             .ToList();
         Assert.Equal(RandomDungeonSlots, randoms.Count);
-        Assert.All(randoms, static entry => Assert.Equal(WorldCapabilities.None, entry.Capabilities));
+        Assert.All(randoms, static entry => Assert.True(entry.HasMap2D && entry.HasScene3D, entry.Id));
         var mainQuest = locations.Where(static entry => entry.ParentId is null &&
                                                         entry.Detail?.StartsWith("Main quest dungeon",
                                                             StringComparison.Ordinal) == true).ToList();

@@ -21,10 +21,13 @@ internal sealed record ArenaWorldCityDoor(int Column, int Row, ArenaDoorAction A
 /// <param name="Inf">The parsed .INF, or null when it is unavailable.</param>
 /// <param name="Textures">The voxel-texture index built from <paramref name="Inf" />, or null when it is unavailable.</param>
 /// <param name="InfReason">Why the .INF is unavailable, or null.</param>
-/// <param name="MifLevel">The parsed map level (locks, triggers, targets), or null for any other kind.</param>
+/// <param name="MifLevel">
+///     The parsed map level (locks, triggers, targets), a generated random dungeon level in the same form, or null for any
+///     other kind.
+/// </param>
 /// <param name="StartPoints">
 ///     The MHDR start points that place the player on this level, in A.EXE position units: a map's on its starting
-///     level, a city's skeleton map's on the city; empty otherwise.
+///     level, a city's skeleton map's on the city, a random dungeon level's arrival south of its up stair; empty otherwise.
 /// </param>
 /// <param name="CityDoors">A generated city's doors, or empty.</param>
 internal sealed record ArenaWorldLevel(

@@ -321,6 +321,37 @@ internal sealed class ArenaMifLevel
         return Math.Max(cursor, ChunkHeaderSize);
     }
 
+    /// <summary>
+    ///     A level the game assembles in memory instead of reading it from one LEVL block (a random dungeon level, which
+    ///     ACD.EXE 0000:299F builds from RANDOM1.MIF chunks), in the form a parsed level takes, so every consumer of a parsed
+    ///     level reads it unchanged. The planes are row-major, an absent plane an empty array; the level has no NAME, NUMF or
+    ///     undecoded chunk.
+    /// </summary>
+    /// <param name="infoFile">The .INF the level is textured through, as its INFO chunk would name it.</param>
+    /// <param name="planes">The planes and their size.</param>
+    /// <param name="locks">The LOCK list.</param>
+    /// <param name="triggers">The TRIG list.</param>
+    /// <param name="targets">The TARG list.</param>
+    /// <returns>The level.</returns>
+    internal static ArenaMifLevel Create(string? infoFile, ArenaLevelPlanes planes, IReadOnlyList<ArenaMifLock> locks,
+        IReadOnlyList<ArenaMifTrigger> triggers, IReadOnlyList<ArenaMifTarget> targets)
+    {
+        ArgumentNullException.ThrowIfNull(planes);
+        ArgumentNullException.ThrowIfNull(locks);
+        ArgumentNullException.ThrowIfNull(triggers);
+        ArgumentNullException.ThrowIfNull(targets);
+        return new ArenaMifLevel(planes.Width, planes.Depth)
+        {
+            InfoFile = infoFile,
+            Floor = planes.Floor,
+            Map1 = planes.Map1,
+            Map2 = planes.Map2,
+            Locks = locks,
+            Triggers = triggers,
+            Targets = targets
+        };
+    }
+
     private void Finish(
         List<ArenaMifLock> locks,
         List<ArenaMifTrigger> triggers,

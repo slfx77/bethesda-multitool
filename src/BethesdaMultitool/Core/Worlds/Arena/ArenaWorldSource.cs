@@ -26,7 +26,9 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         <b>One decode path.</b> Maps parse through <see cref="ArenaMifFile" /> (the catalog through the scene reader's
 ///         structure walk, which decodes no plane), chunks through <see cref="ArenaRmdFile" />, files through
 ///         <see cref="ArenaLevelLibrary" /> (loose first, then GLOBAL.BSA), cities and wilderness windows through
-///         <see cref="ArenaWorldGenerator" />, and 3D through the Arena scene readers: a map level through
+///         <see cref="ArenaWorldGenerator" />, random dungeons through <see cref="ArenaRandomDungeonGenerator" /> over
+///         RANDOM1.MIF as the game opens it (<see cref="ArenaRandomDungeonChunks" />: loose, else GLOBAL.BSA), and 3D through
+///         the Arena scene readers: a map level through
 ///         <see cref="ArenaSceneReading" /> with <see cref="ArenaMifSceneModelReader.CreateInputs" /> for that one level, a chunk
 ///         through <see cref="ArenaRmdSceneModelReader" />, and a generated level through the same shared read with the
 ///         generator's planes. The rasters are the existing 2D path's (<see cref="ArenaWorldMapBuilder" />), each voxel in its
@@ -34,9 +36,10 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///     </para>
 ///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing; <see cref="LoadCatalogAsync" /> opens the
-///         generator (ACD.EXE first, then A.EXE) or, when no measured executable is present, the library alone, and builds
-///         the catalog once. Loads run one at a time on the thread pool (the library's archive reader and the generator's
-///         caches are not thread-safe), observe cancellation, and keep the last four loaded levels and generated cities.
+///         generator (ACD.EXE first, then A.EXE) or, when no measured executable is present, the library alone, reads
+///         RANDOM1.MIF (loose, else GLOBAL.BSA), and builds the catalog once. Loads run one at a time on the thread pool (the library's archive
+///         reader and the generator's caches are not thread-safe), observe cancellation, and keep the last four loaded
+///         levels, generated cities and generated random dungeons.
 ///         The source is immutable for its <see cref="CurrentGeneration" />; a host that reloads the install opens a new
 ///         source with a new generation.
 ///     </para>
@@ -58,20 +61,30 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
     /// <summary>The native row a generated level's model document carries.</summary>
     public const string GeneratedRowKind = "bmt.arena.generated.level";
 
+    /// <summary>
+    ///     The diagnostic a random dungeon level's model document carries: what was generated, from what, and what is not
+    ///     (the quest variant, the monster spawner).
+    /// </summary>
+    public const string RandomDungeonDiagnostic = "bmt.arena.random-dungeon";
+
     private const int CachedLevels = 4;
     private const int CachedCities = 4;
+    private const int CachedDungeons = 4;
 
     private readonly LinkedList<(int Province, int Local, ArenaGeneratedCity City)> _cities = new();
+    private readonly LinkedList<(ArenaRandomDungeonKind Kind, uint Seed, ArenaRandomDungeon Dungeon)> _dungeons = new();
 
     // Never disposed: no wait handle is ever requested, and a waiter racing disposal must see ObjectDisposedException
     // from the disposed flag, not from the semaphore.
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly LinkedList<ArenaWorldLevel> _levels = new();
     private volatile ArenaWorldCatalogResult? _catalog;
+    private ArenaCityDataFile? _cityData;
     private ClassicModelCompanions? _companions;
     private bool _disposed;
     private (string Name, ArenaMifFile Map)? _lastMap;
     private ArenaLevelLibrary? _library;
+    private ArenaRandomDungeonChunks? _randomChunks;
     private ArenaWorldGenerator? _world;
 
     private ArenaWorldSource(string dataRoot, long generation)
@@ -92,6 +105,12 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
 
     /// <summary>Why the city generator could not be opened, or null (known once the catalog has loaded).</summary>
     public string? GeneratorUnavailableReason { get; private set; }
+
+    /// <summary>
+    ///     Why random dungeons cannot be generated (the install holds no readable RANDOM1.MIF, loose or in GLOBAL.BSA), or
+    ///     null (known once the catalog has loaded).
+    /// </summary>
+    public string? RandomDungeonsUnavailableReason { get; private set; }
 
     /// <summary>The built catalog with every entry's target, or null before <see cref="LoadCatalogAsync" /> completes.</summary>
     internal ArenaWorldCatalogResult? CatalogResult => _catalog;
@@ -242,6 +261,7 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
             _disposed = true;
             _levels.Clear();
             _cities.Clear();
+            _dungeons.Clear();
             _lastMap = null;
             _world?.Dispose();
             _world = null;
@@ -328,7 +348,10 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
             }
         }
 
-        return ArenaWorldCatalogBuilder.Build(Library, _world, GeneratorUnavailableReason, cityData,
+        _cityData = _world?.Cities.CityData ?? cityData;
+        _randomChunks = ArenaRandomDungeonChunks.TryRead(Library, out var randomReason);
+        RandomDungeonsUnavailableReason = randomReason;
+        return ArenaWorldCatalogBuilder.Build(Library, _world, GeneratorUnavailableReason, cityData, randomReason,
             CurrentGeneration, cancellationToken);
     }
 
@@ -371,6 +394,7 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
             ArenaWorldDocumentKind.MifLevel => LoadMifLevel(document),
             ArenaWorldDocumentKind.RmdChunk => LoadChunk(document),
             ArenaWorldDocumentKind.City => LoadCity(document),
+            ArenaWorldDocumentKind.RandomDungeon or ArenaWorldDocumentKind.WildernessDungeon => LoadRandomDungeon(document),
             _ => LoadWilderness(document)
         };
         _levels.AddFirst(level);
@@ -440,6 +464,105 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
         var (inf, textures, reason) = ResolveInf(infName);
         return new ArenaWorldLevel(document, generated.Planes, generated.Kind, infName, inf, textures, reason, null,
             Array.Empty<ArenaMifStartPoint>(), Array.Empty<ArenaWorldCityDoor>()) { WaterLines = WaterLinesOf(textures) };
+    }
+
+    /// <summary>
+    ///     One level of a generated random dungeon, in the form a parsed map level takes
+    ///     (<see cref="ArenaRandomDungeonLevel.ToMifLevel" />): an interior textured through RD1.INF, its LOCK, TRIG and TARG
+    ///     lists shown as a map level's are, and as its start point the arrival south of its up stair (level 0's is the
+    ///     game's own start, 0000:2978).
+    /// </summary>
+    private ArenaWorldLevel LoadRandomDungeon(ArenaWorldDocument document)
+    {
+        var dungeon = RandomDungeon(document);
+        if (document.LevelIndex >= dungeon.Levels.Count)
+        {
+            throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                $"'{document.Label}' has {dungeon.Levels.Count} level(s), not level {document.LevelIndex}."));
+        }
+
+        var level = dungeon.Levels[document.LevelIndex];
+        var infName = ArenaLevelLibrary.InfFileName(ArenaRandomDungeonGenerator.InfName, ArenaMapKind.Interior, null);
+        var (inf, textures, reason) = ResolveInf(infName);
+        return new ArenaWorldLevel(document, level.Planes, ArenaMapKind.Interior, infName, inf, textures, reason,
+            level.ToMifLevel(), [dungeon.Layout.Arrival(level.Index)], Array.Empty<ArenaWorldCityDoor>())
+        {
+            WaterLines = WaterLinesOf(textures)
+        };
+    }
+
+    /// <summary>A generated random dungeon, from the cache of the last few (keyed by kind and seed, one dungeon per seed).</summary>
+    private ArenaRandomDungeon RandomDungeon(ArenaWorldDocument document)
+    {
+        var chunks = _randomChunks ??
+                     throw new InvalidOperationException("Random dungeons are unavailable: " + RandomDungeonsUnavailableReason);
+        var (kind, seed) = DungeonSeed(document);
+        for (var node = _dungeons.First; node is not null; node = node.Next)
+        {
+            if (node.Value.Kind == kind && node.Value.Seed == seed)
+            {
+                _dungeons.Remove(node);
+                _dungeons.AddFirst(node);
+                return node.Value.Dungeon;
+            }
+        }
+
+        var dungeon = ArenaRandomDungeonGenerator.Generate(seed, kind, chunks);
+        _dungeons.AddFirst((kind, seed, dungeon));
+        while (_dungeons.Count > CachedDungeons)
+        {
+            _dungeons.RemoveLast();
+        }
+
+        return dungeon;
+    }
+
+    /// <summary>
+    ///     A random dungeon document's seed: a named dungeon's from its CITYDATA position (1194:3B0C), a wilderness one's from
+    ///     its city's record and the window its door is entered from (0000:0DF2).
+    /// </summary>
+    private (ArenaRandomDungeonKind Kind, uint Seed) DungeonSeed(ArenaWorldDocument document)
+    {
+        if (document.Kind == ArenaWorldDocumentKind.RandomDungeon)
+        {
+            var cityData = _cityData ??
+                           throw new InvalidOperationException("The Arena install's CITYDATA.00 is unavailable.");
+            var slot = cityData.Provinces[document.Province].Locations[document.Local];
+            return (ArenaRandomDungeonKind.Named, ArenaDungeonSeed.Seed(slot.X, slot.Y, document.Province));
+        }
+
+        var (x, y) = document.Window ?? throw new InvalidOperationException("A wilderness dungeon names its window.");
+        var record = World.Cities.Record(document.Province, document.Local);
+        return (ArenaRandomDungeonKind.Wilderness,
+            ArenaWildernessDungeonSeed.Seed(ArenaWildernessDungeonSeed.CityWord(record), x, y));
+    }
+
+    /// <summary>
+    ///     What a random dungeon's seed was computed from, for its document's row: a named dungeon's CITYDATA position, a
+    ///     wilderness one's city record dword and window.
+    /// </summary>
+    private JsonObject SeedInputs(ArenaWorldDocument document)
+    {
+        if (document.Kind == ArenaWorldDocumentKind.RandomDungeon)
+        {
+            var cityData = _cityData ??
+                           throw new InvalidOperationException("The Arena install's CITYDATA.00 is unavailable.");
+            var slot = cityData.Provinces[document.Province].Locations[document.Local];
+            return new JsonObject
+            {
+                ["rule"] = "1194:3B0C over the CITYDATA position",
+                ["x"] = slot.X,
+                ["y"] = slot.Y
+            };
+        }
+
+        var record = World.Cities.Record(document.Province, document.Local);
+        return new JsonObject
+        {
+            ["rule"] = "0000:0DF2 over the city record's +0x34 dword and the window",
+            ["cityWord"] = ArenaWildernessDungeonSeed.CityWord(record).ToString("X8", CultureInfo.InvariantCulture),
+            ["window"] = document.Window is { } window ? new JsonArray(window.X, window.Y) : null
+        };
     }
 
     /// <summary>A parsed map, the last one kept: the levels of one map are usually opened together.</summary>
@@ -534,6 +657,26 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
                         (item, context) => new ArenaRmdSceneModelReader().Read(item, context, cancellationToken).Document)
                     .ConfigureAwait(false);
             }
+            case ArenaWorldDocumentKind.RandomDungeon:
+            case ArenaWorldDocumentKind.WildernessDungeon:
+            {
+                var level = Level(document, cancellationToken);
+                var dungeon = RandomDungeon(document);
+                var bytes = PlaneBytes(level.Planes);
+                var path = document.Window is { } window
+                    ? string.Create(CultureInfo.InvariantCulture,
+                        $"generated/wilderness-dungeon-{document.Province}-{document.Local}-{window.X}-{window.Y}-" +
+                        $"L{document.LevelIndex:D2}")
+                    : string.Create(CultureInfo.InvariantCulture,
+                        $"generated/random-dungeon-{document.Province}-{document.Local}-L{document.LevelIndex:D2}");
+                var seedInputs = SeedInputs(document);
+                return await ReadWithAsync(path, bytes, (item, context) =>
+                {
+                    var aware = ArenaSceneReading.WithCancellationAwareResolver(context);
+                    return ArenaSceneReading.Read(item, aware, ArenaSceneTextureCodec.Instance,
+                        RandomDungeonInputs(level, bytes, dungeon, seedInputs), cancellationToken).Document;
+                }).ConfigureAwait(false);
+            }
             default:
             {
                 var level = Level(document, cancellationToken);
@@ -600,6 +743,81 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
         var sceneLevel = new ArenaSceneLevel(0, document.Label, level.Planes, level.Kind, level.InfName, null);
         return new ArenaSceneInputs(GeneratedFormatId, document.Label, sha256, level.Planes.Width, [sceneLevel], 0,
             null, row, []);
+    }
+
+    /// <summary>
+    ///     The shared read's inputs for a random dungeon level: the level with its parsed-level form (its LOCK, TRIG and TARG
+    ///     counts reach the level row), the generated row stating the rules with their addresses (ReverseEngineered), the seed
+    ///     and what it was computed from, the picks, the stairs and the input hashes, and a diagnostic saying what is not
+    ///     generated.
+    /// </summary>
+    private static ArenaSceneInputs RandomDungeonInputs(ArenaWorldLevel level, byte[] planeBytes, ArenaRandomDungeon dungeon,
+        JsonObject seedInputs)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var sha256 = Convert.ToHexStringLower(SHA256.HashData(planeBytes));
+        var document = level.Document;
+        var layout = dungeon.Layout;
+        var built = dungeon.Levels[document.LevelIndex];
+        var start = layout.Arrival(built.Index);
+        var payload = new JsonObject
+        {
+            ["document"] = document.Id,
+            ["kind"] = document.Kind.ToString(),
+            ["province"] = document.Province,
+            ["local"] = document.Local,
+            ["window"] = document.Window is { } window ? new JsonArray(window.X, window.Y) : null,
+            ["inf"] = level.InfName,
+            ["width"] = level.Planes.Width,
+            ["depth"] = level.Planes.Depth,
+            ["planesSha256"] = sha256,
+            ["provenance"] = nameof(SceneValueProvenance.ReverseEngineered),
+            ["rule"] = ArenaRandomDungeonGenerator.RuleStatement,
+            ["seed"] = layout.Seed.ToString("X8", culture),
+            ["seedInputs"] = seedInputs,
+            ["baseSeed"] = layout.BaseSeed.ToString("X8", culture),
+            ["levels"] = layout.LevelCount,
+            ["level"] = built.Index,
+            ["stairs"] = new JsonArray(layout.Stairs.Select(static position => (JsonNode?)(int)position).ToArray()),
+            ["tileset"] = built.Picks.Tileset,
+            ["chunks"] = new JsonArray(built.Picks.Chunks.Select(static chunk => (JsonNode?)chunk).ToArray()),
+            ["upStair"] = new JsonArray(built.UpStair.Column, built.UpStair.Row),
+            ["downStair"] = built.DownStair is { } down ? new JsonArray(down.Column, down.Row) : null,
+            ["start"] = new JsonArray(start.X, start.Y),
+            ["targets"] = built.Targets.Count,
+            ["triggers"] = built.Triggers.Count,
+            ["inputs"] = new JsonObject
+            {
+                [dungeon.Source.Name] = new JsonObject
+                {
+                    ["residency"] = dungeon.Source.ResidencyLabel,
+                    ["sha256"] = dungeon.Source.Sha256
+                }
+            },
+            ["questTarget"] = dungeon.IsQuestTarget,
+            ["quest"] = ArenaRandomDungeonGenerator.QuestStatement,
+            ["spawner"] = ArenaRandomDungeonGenerator.SpawnerStatement,
+            ["planes"] = "FLOR, MAP1 and MAP2 in file convention, little-endian words, in that order; MAP2 is empty (the " +
+                         "generator writes none)"
+        };
+        var row = new SceneNativeState(new SceneElementRef(SceneElementKind.Document), GeneratedRowKind, 1,
+            payload.ToJsonString());
+        var source = dungeon.Source;
+        var fallback = source.Residency == ArenaDataFileResidency.Archive
+            ? string.Create(culture,
+                $" (the install holds no loose {source.Name}, so the game's open 0000:6B26 falls back to the " +
+                $"{ArenaLevelLibrary.GlobalArchiveName} entry, 0000:692E; that copy is a different revision from the " +
+                $"retail loose file, 25 of its 32 levels differ)")
+            : string.Empty;
+        var diagnostic = ArenaSceneDiagnostics.Create(RandomDungeonDiagnostic, string.Create(culture,
+            $"level {built.Index} of {layout.LevelCount} of a random dungeon generated as ACD.EXE generates it (seed " +
+            $"0x{layout.Seed:X8}, RANDOM1.MIF levels {string.Join(", ", built.Picks.Chunks)}); ReverseEngineered, every rule " +
+            $"with its address in the {GeneratedRowKind} row; {source.Name} read from {source.ResidencyLabel}{fallback}, " +
+            $"SHA-256 {source.Sha256}; {ArenaRandomDungeonGenerator.QuestStatement}; " +
+            $"{ArenaRandomDungeonGenerator.SpawnerStatement}"));
+        var sceneLevel = new ArenaSceneLevel(0, document.Label, level.Planes, level.Kind, level.InfName, level.MifLevel);
+        return new ArenaSceneInputs(GeneratedFormatId, document.Label, sha256, level.Planes.Width, [sceneLevel], 0,
+            null, row, [diagnostic]);
     }
 
     /// <summary>A level's three planes as little-endian words, FLOR then MAP1 then MAP2.</summary>
