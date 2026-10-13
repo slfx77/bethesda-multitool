@@ -118,6 +118,15 @@ internal sealed class ArenaGenerationTables
     public static IReadOnlyList<int> TempleSuffixCounts { get; } = [5, 9, 10];
 
     /// <summary>
+    ///     The <c>%ct</c> words as stored (v1.07 DGROUP:8A1B): one per city type (0 city-state, 1 town, 2 village)
+    ///     and two more the list holds after them (a second village word and a dungeon word).
+    /// </summary>
+    public const int CityTypeWordCount = 5;
+
+    /// <summary>Per-race list counts the name generator reads (v1.07 DGROUP:3985, eight bytes): races 0-7.</summary>
+    public const int NameGeneratorRaceCount = 8;
+
+    /// <summary>
     ///     The six skeleton families in DGROUP order (town, townw, village, villagw, city, cityw):
     ///     type, coastal, and the count each 1194:3D05 branch loads into CX (3D52 5, 3D5D 2, 3D6F 5,
     ///     3D7A 2, 3D31 5, 3D3C 3). The format strings and start tables are laid out in this order.
@@ -139,6 +148,16 @@ internal sealed class ArenaGenerationTables
     private const int BlockCodesOffset = 0x25;
     private const int ThresholdsOffset = 0x33;
     private const int MaxThresholds = 16;
+
+    /// <summary>
+    ///     Name generator layout relative to <see cref="ArenaGenerationBuild.NameGenerator" />: the file name's
+    ///     terminator, the race list counts (v1.07 DGROUP:3985 = 3978 + 0x0D) and the race-2 suffix (v1.07
+    ///     DGROUP:398D = 3978 + 0x15), as 1194:080B addresses them; the same layout in all three builds.
+    /// </summary>
+    private const int NameFileTerminatorOffset = 0x0C;
+
+    private const int RaceListCountsOffset = 0x0D;
+    private const int NordSuffixOffset = 0x15;
 
     private readonly HashSet<int> _coastal;
     private readonly ArenaCityTemplateFamily[] _families;
@@ -164,7 +183,10 @@ internal sealed class ArenaGenerationTables
         IReadOnlyList<ushort> quarterOffsets,
         string interiorNameFormat,
         IReadOnlyList<string> interiorPrefixes,
-        ArenaBuildingNamePools namePools)
+        ArenaBuildingNamePools namePools,
+        ArenaNameGeneratorTables nameGenerator,
+        IReadOnlyList<string> cityTypeWords,
+        string imperialPalaceLevel)
     {
         Build = build;
         _coastal = coastal;
@@ -187,6 +209,9 @@ internal sealed class ArenaGenerationTables
         InteriorNameFormat = interiorNameFormat;
         InteriorPrefixes = interiorPrefixes;
         NamePools = namePools;
+        NameGenerator = nameGenerator;
+        CityTypeWords = cityTypeWords;
+        ImperialPalaceLevel = imperialPalaceLevel;
     }
 
     /// <summary>The build the tables were read from.</summary>
@@ -260,6 +285,18 @@ internal sealed class ArenaGenerationTables
     /// <summary>The building name pools.</summary>
     public ArenaBuildingNamePools NamePools { get; }
 
+    /// <summary>The name generator's file name, per-race list counts and race-2 suffix (v1.07 DGROUP:3978).</summary>
+    public ArenaNameGeneratorTables NameGenerator { get; }
+
+    /// <summary>The <c>%ct</c> words, city type first, lower case as stored (v1.07 DGROUP:8A1B).</summary>
+    public IReadOnlyList<string> CityTypeWords { get; }
+
+    /// <summary>
+    ///     The level the Imperial City's palace gate requests at main-quest stage 8, <c>imppal.mif</c> (v1.07
+    ///     DGROUP:88C5; <see cref="ArenaCityDoors.ImperialPalaceNote" />).
+    /// </summary>
+    public string ImperialPalaceLevel { get; }
+
     /// <summary>Whether a location id byte is in the coastal list (1194:3D1B <c>repne scasb</c>).</summary>
     public bool IsCoastal(int locationIdByte)
     {
@@ -321,10 +358,13 @@ internal sealed class ArenaGenerationTables
         var quarters = reader.ReadQuarterOffsets();
         var (format, prefixes) = reader.ReadInteriorNames();
         var pools = reader.ReadNamePools();
+        var nameGenerator = reader.ReadNameGeneratorTables();
+        var cityTypeWords = reader.ReadCityTypeWords();
+        var imperialPalace = reader.ReadImperialPalaceLevel();
 
         return new ArenaGenerationTables(build, coastal, families, imperial, extension, imperialStart, reserved, variations, codes,
             twoDigit, oneDigit, thresholds, cityInfs, wildInfs, climates, lists, chunkTemplate, quarters, format,
-            prefixes, pools);
+            prefixes, pools, nameGenerator, cityTypeWords, imperialPalace);
     }
 
     /// <summary>
@@ -678,6 +718,73 @@ internal sealed class ArenaGenerationTables
             var equipmentSuffixes = ReadRun(ref at, EquipmentSuffixCount);
             return new ArenaBuildingNamePools(tavernPrefixes, coastal, inland, templePrefixes, templeSuffixes,
                 equipmentPrefixes, equipmentSuffixes);
+        }
+
+        /// <summary>
+        ///     The name generator's tables: the NUL-terminated file name ending right before the race list counts, the
+        ///     eight counts, and the race-2 suffix. The counts are the cursor steps 1194:080B takes between races: each
+        ///     must cover the lists its race's branch reads (<see cref="ArenaNameGenerator.ListsRead" />) and together
+        ///     they must reach the first Imperial list, 0x2F (the skip 1194:086E takes for races 8 and up).
+        /// </summary>
+        public ArenaNameGeneratorTables ReadNameGeneratorTables()
+        {
+            var at = _data + _build.NameGenerator;
+            var fileName = ReadString(at, "name generator", out var next);
+            if (next != at + NameFileTerminatorOffset + 1 || !IsFileNameText(fileName)
+                || !fileName.EndsWith(".dat", StringComparison.OrdinalIgnoreCase))
+            {
+                throw Fail("name generator", $"the file name is '{fileName}'");
+            }
+
+            var counts = _image.AsSpan(at + RaceListCountsOffset, NameGeneratorRaceCount).ToArray();
+            var sum = 0;
+            for (var race = 0; race < counts.Length; race++)
+            {
+                if (counts[race] < ArenaNameGenerator.ListsRead(race))
+                {
+                    throw Fail("name generator", $"race {race} spans {counts[race]} lists, fewer than its branch reads");
+                }
+
+                sum += counts[race];
+            }
+
+            if (sum != ArenaNameGenerator.FirstImperialList)
+            {
+                throw Fail("name generator",
+                    $"the race list counts sum to {sum}, not the Imperial cursor {ArenaNameGenerator.FirstImperialList}");
+            }
+
+            var suffix = ReadString(at + NordSuffixOffset, "name generator", out _);
+            if (suffix.Length == 0 || !suffix.All(char.IsAsciiLetterLower))
+            {
+                throw Fail("name generator", $"the race-2 suffix is '{suffix}'");
+            }
+
+            return new ArenaNameGeneratorTables(fileName, counts, suffix);
+        }
+
+        /// <summary>The <c>%ct</c> words: five non-empty runs of lower-case letters and hyphens, back to back.</summary>
+        public string[] ReadCityTypeWords()
+        {
+            var words = ReadStrings(_data + _build.CityTypeWords, CityTypeWordCount, "city type words");
+            if (words.Any(word => !word.All(c => char.IsAsciiLetterLower(c) || c == '-')))
+            {
+                throw Fail("city type words", "a word is not lower-case text");
+            }
+
+            return words;
+        }
+
+        /// <summary>The Imperial palace level: a .MIF file name.</summary>
+        public string ReadImperialPalaceLevel()
+        {
+            var name = ReadString(_data + _build.ImperialPalaceLevel, "Imperial palace level", out _);
+            if (!IsFileNameText(name) || !name.EndsWith(".mif", StringComparison.OrdinalIgnoreCase))
+            {
+                throw Fail("Imperial palace level", $"found '{name}'");
+            }
+
+            return name;
         }
 
         private string[] ReadRun(ref int at, int count)

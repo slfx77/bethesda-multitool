@@ -10,7 +10,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Arena.Generation;
 ///     every generation table at that build's offsets) but holding made-up table CONTENTS, so a test
 ///     can tell a value read from the image from one compiled into the reader. Only the content
 ///     anchors the reader insists on are real strings (the first template format, the Imperial
-///     skeleton, the first interior prefix, the first tavern prefix).
+///     skeleton, the first interior prefix, the first tavern prefix). The same contents can be planted
+///     at another known build's offsets (<see cref="CreateImage(ArenaGenerationBuild)" />), which is how
+///     a test reaches a build-dependent rule such as <see cref="ArenaGenerationBuild.ForcesFirstTemples" />.
 /// </summary>
 internal static class ArenaSyntheticExecutable
 {
@@ -68,10 +70,35 @@ internal static class ArenaSyntheticExecutable
     /// <summary>The second of those bytes.</summary>
     public const byte ImperialStartRowByte = 0x20;
 
+    /// <summary>The name generator's file name planted (twelve characters, as the layout requires).</summary>
+    public const string NameGeneratorFileName = "syllabls.dat";
+
+    /// <summary>The race-2 suffix planted.</summary>
+    public const string NordSuffix = "son";
+
+    /// <summary>The Imperial palace level planted.</summary>
+    public const string ImperialPalaceLevel = "ipalace.mif";
+
+    /// <summary>
+    ///     The race list counts planted: the only counts the reader accepts, since each race needs the lists its branch
+    ///     reads (five for race 1, six for the others) and together they must reach list 0x2F.
+    /// </summary>
+    public static IReadOnlyList<byte> RaceListCounts { get; } = [6, 5, 6, 6, 6, 6, 6, 6];
+
+    /// <summary>The <c>%ct</c> words planted.</summary>
+    public static IReadOnlyList<string> CityTypeWords { get; } = ["metro", "burg", "hamlet", "hamlet", "crypt"];
+
     /// <summary>The planted image.</summary>
     public static byte[] CreateImage()
     {
-        var b = Build;
+        return CreateImage(Build);
+    }
+
+    /// <summary>The planted contents at the offsets of <paramref name="build" />, in an image of its length.</summary>
+    public static byte[] CreateImage(ArenaGenerationBuild build)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        var b = build;
         var image = new byte[b.ImageLength];
         image[0] = 0xBA;
         BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(1), b.DataSegment);
@@ -162,6 +189,17 @@ internal static class ArenaSyntheticExecutable
         var pools = new List<string> { "Green" };
         pools.AddRange(Enumerable.Range(1, 125).Select(i => $"N{i}"));
         WriteStrings(image, b.NamePoolsImageOffset, pools);
+
+        // The name generator: file name, the race list counts at +0x0D, the suffix at +0x15.
+        WriteStrings(image, d + b.NameGenerator, [NameGeneratorFileName]);
+        for (var i = 0; i < RaceListCounts.Count; i++)
+        {
+            image[d + b.NameGenerator + 0x0D + i] = RaceListCounts[i];
+        }
+
+        WriteStrings(image, d + b.NameGenerator + 0x15, [NordSuffix]);
+        WriteStrings(image, d + b.CityTypeWords, CityTypeWords);
+        WriteStrings(image, d + b.ImperialPalaceLevel, [ImperialPalaceLevel]);
         return image;
     }
 

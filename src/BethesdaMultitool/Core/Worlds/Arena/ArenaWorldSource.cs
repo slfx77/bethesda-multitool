@@ -452,8 +452,10 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
             starts = ArenaMifFile.Parse(skeleton, city.Template.SkeletonName).StartPoints;
         }
 
+        var doors = ArenaWorldDoorLabels.City(city, generated.Planes.Width, generated.Planes.Depth,
+            World.Cities.NameGenerator);
         return new ArenaWorldLevel(document, generated.Planes, generated.Kind, infName, inf, textures, reason, null,
-            starts, CityDoors(city, generated.Planes.Width, generated.Planes.Depth)) { WaterLines = WaterLinesOf(textures) };
+            starts, doors) { WaterLines = WaterLinesOf(textures) };
     }
 
     private ArenaWorldLevel LoadWilderness(ArenaWorldDocument document)
@@ -462,8 +464,10 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
         var generated = World.WildernessLevel(city, WildernessCorner, WildernessCorner);
         var infName = ArenaLevelLibrary.InfFileName(generated.InfName, generated.Kind, null);
         var (inf, textures, reason) = ResolveInf(infName);
+        var doors = ArenaWorldDoorLabels.Wilderness(generated.Planes, inf, WildernessCorner, WildernessCorner,
+            World.Tables.NamePools);
         return new ArenaWorldLevel(document, generated.Planes, generated.Kind, infName, inf, textures, reason, null,
-            Array.Empty<ArenaMifStartPoint>(), Array.Empty<ArenaWorldCityDoor>()) { WaterLines = WaterLinesOf(textures) };
+            Array.Empty<ArenaMifStartPoint>(), doors) { WaterLines = WaterLinesOf(textures) };
     }
 
     /// <summary>
@@ -835,71 +839,5 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
         }
 
         return bytes;
-    }
-
-    /// <summary>A generated city's doors on its level, labeled from its building tables.</summary>
-    private static List<ArenaWorldCityDoor> CityDoors(ArenaGeneratedCity city, int width, int depth)
-    {
-        var names = new Dictionary<(int Column, int Row), string>();
-        var buildings = city.Buildings;
-        Name(names, buildings.Taverns, buildings.Counts.Taverns, city.TavernNames);
-        Name(names, buildings.EquipmentStores, buildings.Counts.EquipmentStores, city.EquipmentTemplates);
-        Name(names, buildings.Temples, buildings.Counts.Temples, city.TempleNames);
-        var doors = new List<ArenaWorldCityDoor>();
-        foreach (var door in city.Doors)
-        {
-            if (door.Column >= width || door.Row >= depth)
-            {
-                continue;
-            }
-
-            names.TryGetValue((door.Column, door.Row), out var name);
-            doors.Add(new ArenaWorldCityDoor(door.Column, door.Row, door.Action, DoorLabel(door, name)));
-        }
-
-        return doors;
-    }
-
-    /// <summary>Names the first <paramref name="count" /> records, the ones the game keeps (1194:3FE1, 4007, 402D).</summary>
-    private static void Name(Dictionary<(int Column, int Row), string> names, IReadOnlyList<ArenaBuildingRecord> records,
-        int count, IReadOnlyList<string> labels)
-    {
-        var named = Math.Min(count, Math.Min(records.Count, labels.Count));
-        for (var index = 0; index < named; index++)
-        {
-            names.TryAdd((records[index].Column, records[index].Row), labels[index]);
-        }
-    }
-
-    /// <summary>A door's label: the building kind its handler opens, its name, and the interior map.</summary>
-    private static string DoorLabel(ArenaCityDoor door, string? name)
-    {
-        return door.Action switch
-        {
-            ArenaDoorAction.LeaveCity => "City gate",
-            ArenaDoorAction.None => string.Create(CultureInfo.InvariantCulture,
-                $"Door (MENU entry {door.MenuIndex} has no handler)"),
-            _ => BuildingKind(door.MenuType) + (name is null ? string.Empty : " '" + name + "'") +
-                 (door.InteriorName is null ? string.Empty : " (" + door.InteriorName.ToUpperInvariant() + ")")
-        };
-    }
-
-    /// <summary>
-    ///     The building a city handler's menu type opens (the handler table <see cref="ArenaCityDoors" /> reads, v1.07
-    ///     DGROUP:898B: 6 equipment, 4 tavern, 7 mages guild, 5 temple, 2 house, 3 noble house, 1 palace).
-    /// </summary>
-    private static string BuildingKind(int? menuType)
-    {
-        return menuType switch
-        {
-            ArenaCityDoors.PalaceMenuType => "Palace",
-            2 => "House",
-            3 => "Noble house",
-            4 => "Tavern",
-            5 => "Temple",
-            6 => "Equipment store",
-            7 => "Mages guild",
-            _ => "Interior"
-        };
     }
 }

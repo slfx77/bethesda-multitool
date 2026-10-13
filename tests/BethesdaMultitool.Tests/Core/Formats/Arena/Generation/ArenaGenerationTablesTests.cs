@@ -57,6 +57,31 @@ public sealed class ArenaGenerationTablesTests
         Assert.Equal("N69", tables.NamePools.TemplePrefixes[0]);
         Assert.Equal(10, tables.NamePools.TempleSuffixes[2].Count);
         Assert.Equal("N125", tables.NamePools.EquipmentSuffixes[9]);
+        Assert.Equal(ArenaSyntheticExecutable.NameGeneratorFileName, tables.NameGenerator.FileName);
+        Assert.Equal(ArenaSyntheticExecutable.RaceListCounts, tables.NameGenerator.RaceListCounts);
+        Assert.Equal(ArenaSyntheticExecutable.NordSuffix, tables.NameGenerator.NordSuffix);
+        Assert.Equal(ArenaSyntheticExecutable.CityTypeWords, tables.CityTypeWords);
+        Assert.Equal(ArenaSyntheticExecutable.ImperialPalaceLevel, tables.ImperialPalaceLevel);
+    }
+
+    /// <summary>
+    ///     The same planted contents at the v1.06 and v1.04 offsets read back as planted under each build, and only the
+    ///     v1.04 build reports no first-temple override (its record builder has none).
+    /// </summary>
+    [Fact]
+    public void Read_SyntheticImageOfEachBuild_ReadsTheNewTablesAtThatBuildsOffsets()
+    {
+        foreach (var build in ArenaGenerationBuild.Known)
+        {
+            var tables = ArenaGenerationTables.Read(
+                ArenaSyntheticExecutable.CreateLoadImage(ArenaSyntheticExecutable.CreateImage(build)));
+
+            Assert.Same(build, tables.Build);
+            Assert.Equal(ArenaSyntheticExecutable.NameGeneratorFileName, tables.NameGenerator.FileName);
+            Assert.Equal(ArenaSyntheticExecutable.CityTypeWords, tables.CityTypeWords);
+            Assert.Equal(ArenaSyntheticExecutable.ImperialPalaceLevel, tables.ImperialPalaceLevel);
+            Assert.Equal(build != ArenaGenerationBuild.AExeV104, tables.Build.ForcesFirstTemples);
+        }
     }
 
     [Fact]
@@ -96,6 +121,9 @@ public sealed class ArenaGenerationTablesTests
     [InlineData("coastal ids")]
     [InlineData("block thresholds")]
     [InlineData("wilderness weights")]
+    [InlineData("name generator")]
+    [InlineData("city type words")]
+    [InlineData("Imperial palace level")]
     public void Read_BrokenTable_IsRefusedNamingTheTable(string table)
     {
         var build = ArenaGenerationBuild.AcdExeV107;
@@ -111,6 +139,16 @@ public sealed class ArenaGenerationTablesTests
                 break;
             case "block thresholds":
                 image[d + build.BlockTables + 0x33 + 2] = 9;
+                break;
+            case "name generator":
+                // Race 1 one list short of the five its branch reads.
+                image[d + build.NameGenerator + 0x0D + 1] = 4;
+                break;
+            case "city type words":
+                image[d + build.CityTypeWords] = (byte)'M';
+                break;
+            case "Imperial palace level":
+                image[d + build.ImperialPalaceLevel + ArenaSyntheticExecutable.ImperialPalaceLevel.Length - 1] = (byte)'x';
                 break;
             default:
                 image[d + build.WildernessWeights + 4] = 0;

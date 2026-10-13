@@ -71,6 +71,41 @@ public sealed class ArenaCityBuildingsTests
         Assert.Equal(0, buildings.Counts.Taverns);
     }
 
+    /// <summary>
+    ///     1194:4071 forces the first temple of location id 0x02 to (1, 7) and of id 0xE0 to (2, 8) in v1.07 (and v1.06);
+    ///     the v1.04 record builder has no such override, so the same plane and seed keep the drawn pair, (2, 1) here (the
+    ///     temple pass restarts from the city seed: r % 3 = 2, then r % 10 = 1). The second temple is untouched either way.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 2, 0x02, 1, 7)]
+    [InlineData(7, 0, 0xE0, 2, 8)]
+    public void Build_FirstTempleOverride_AppliesOnlyToTheBuildsThatCarryIt(int province, int local, int idByte, int first,
+        int second)
+    {
+        var map1 = new ushort[ArenaMemoryPlanes.CellCount];
+        byte[] menu = [0x20, 0x21, 0xFF, 0x23, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+        map1[100] = 0x2323;
+        map1[200] = 0x2323;
+
+        var v107 = Temples(ArenaGenerationBuild.AcdExeV107);
+        var v104 = Temples(ArenaGenerationBuild.AExeV104);
+
+        Assert.Equal(new ArenaBuildingRecord(100, 0, first, second), v107[0]);
+        Assert.Equal(new ArenaBuildingRecord(100, 0, 2, 1), v104[0]);
+        Assert.Equal(new ArenaBuildingRecord(72, 1, 1, 0), v107[1]);
+        Assert.Equal(v107[1], v104[1]);
+
+        IReadOnlyList<ArenaBuildingRecord> Temples(ArenaGenerationBuild build)
+        {
+            var image = ArenaSyntheticExecutable.CreateImage(build);
+            var tables = ArenaGenerationTables.Read(ArenaSyntheticExecutable.CreateLoadImage(image));
+            var template = ArenaCityTemplate.Select(tables, province, local);
+            Assert.Equal(idByte, template.LocationIdByte);
+            return ArenaCityBuildings.Build(template, 0x00640032, tables, map1, menu, _ => new ArenaBuildingCounts(0, 0, 9),
+                []).Temples;
+        }
+    }
+
     [Fact]
     public void Names_ComposeFromThePools()
     {

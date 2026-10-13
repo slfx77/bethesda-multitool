@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace BethesdaMultitool.Core.Formats.Arena.Generation;
 
 /// <summary>What a city door does when the player uses it.</summary>
@@ -10,7 +12,15 @@ internal enum ArenaDoorAction
     LeaveCity,
 
     /// <summary>The handler enters an interior .MIF.</summary>
-    EnterInterior
+    EnterInterior,
+
+    /// <summary>
+    ///     The Imperial City's palace gate (0000:4192 with the province byte DGROUP:0A46 = 8): no palace interior. At
+    ///     main-quest stage 8 the handler requests the named level <see cref="ArenaCityDoor.InteriorName" />
+    ///     (IMPPAL.MIF) as a named dungeon; at any other stage nothing loads
+    ///     (<see cref="ArenaCityDoors.ImperialPalaceNote" />).
+    /// </summary>
+    EnterImperialPalace
 }
 
 /// <summary>A door voxel of a city's MAP1 plane and where it leads.</summary>
@@ -20,7 +30,9 @@ internal enum ArenaDoorAction
 /// <param name="Voxel">The MAP1 word.</param>
 /// <param name="Action">What the city handler for that entry does.</param>
 /// <param name="MenuType">The menu type the handler sets (DGROUP:0D48), for an interior.</param>
-/// <param name="InteriorName">The interior .MIF, for an interior.</param>
+/// <param name="InteriorName">
+///     The interior .MIF, for an interior; for the Imperial palace gate, the named level it requests at main-quest stage 8.
+/// </param>
 internal sealed record ArenaCityDoor(
     int Column,
     int Row,
@@ -28,7 +40,14 @@ internal sealed record ArenaCityDoor(
     ushort Voxel,
     ArenaDoorAction Action,
     int? MenuType,
-    string? InteriorName);
+    string? InteriorName)
+{
+    /// <summary>
+    ///     What the door does beyond its action, as documentation (the Imperial palace gate's main-quest stage condition,
+    ///     <see cref="ArenaCityDoors.ImperialPalaceNote" />), or null.
+    /// </summary>
+    public string? Note { get; init; }
+}
 
 /// <summary>
 ///     From a city door to the interior it opens (0000:43B1 with the handlers at 0000:4192..0000:4374,
@@ -43,6 +62,15 @@ internal sealed record ArenaCityDoor(
 ///         0000:506D formats the name from the interior format and prefix menu type - 1, number
 ///         DL + 1, a palace in a town or a village taking the town-palace or village-palace prefix.
 ///     </para>
+///     <para>
+///         The palace entry 0000:4192 first tests the PROVINCE byte (DGROUP:0A46, location record
+///         +0x24): only outside province 8 does it reach 0000:4270. In the Imperial City its two
+///         gates (MAP1 0xA535 at (60, 127) and 0xA534 at (61, 127)) open no palace interior at all
+///         (<see cref="ImperialPalaceNote" />; TestOutput/arena-building-names-re-20261012 SPEC 5,
+///         confirmed by the verifier through the dispatcher at every stage 0-10 and 255). The
+///         location id byte cannot tell the Imperial City (id byte 0) from North Point (province 0
+///         local 0, also 0), so nothing here keys on it.
+///     </para>
 /// </summary>
 internal static class ArenaCityDoors
 {
@@ -54,6 +82,9 @@ internal static class ArenaCityDoors
 
     /// <summary>The menu type a palace takes in a village (0000:508A).</summary>
     public const int VillagePalaceMenuType = 10;
+
+    /// <summary>The main-quest stage (DGROUP:0F77) at which the Imperial palace gate loads its level (0000:4192).</summary>
+    public const int ImperialPalaceStage = 8;
 
     /// <summary>Marks a city-table entry whose handler leaves the city.</summary>
     private const int Gate = -1;
@@ -116,14 +147,34 @@ internal static class ArenaCityDoors
         return ArenaGenerationTables.FormatNumber(withPrefix, index + 1);
     }
 
+    /// <summary>
+    ///     What the Imperial palace gate does (0000:4192 with DGROUP:0A46 = 8), stated as documentation: BMT models no
+    ///     quest state, so the door reports the level and this condition rather than acting on a stage.
+    /// </summary>
+    /// <param name="levelName">The level the gate requests (<see cref="ArenaGenerationTables.ImperialPalaceLevel" />).</param>
+    public static string ImperialPalaceNote(string levelName)
+    {
+        ArgumentNullException.ThrowIfNull(levelName);
+        var stage = ImperialPalaceStage.ToString(CultureInfo.InvariantCulture);
+        return "The Imperial palace gate (0000:4192, province 8) branches on the main-quest stage (DGROUP:0F77): at stage "
+               + stage + " it plays MORPH.FLC, then JAGAR.FLC with TEMPLATE.DAT #1447, and loads "
+               + levelName.ToUpperInvariant() + " as a named dungeon (kind 2, the START.MIF path, at its own MHDR start); "
+               + "at stage 9 it shows TEMPLATE.DAT #1501 and loads nothing; at any other stage it turns the player away "
+               + "(DGROUP:8888) and loads nothing. The record word +0x31 that numbers every other city's palace is never "
+               + "read there.";
+    }
+
     /// <summary>Every door of a city's MAP1 plane, in plane order.</summary>
     /// <param name="map1">MAP1, memory convention (0x4000 words).</param>
     /// <param name="menu">The MENU table of the city's .INF.</param>
     /// <param name="cityType">The city type (DGROUP:0A47).</param>
     /// <param name="palaceWord">The location record's word at +0x31.</param>
-    /// <param name="tables">The executable's tables (interior format and prefixes).</param>
+    /// <param name="tables">The executable's tables (interior format and prefixes, the Imperial palace level).</param>
+    /// <param name="province">
+    ///     The province byte (DGROUP:0A46, location record +0x24): in province 8 a palace door is the Imperial palace gate.
+    /// </param>
     public static IReadOnlyList<ArenaCityDoor> Find(ushort[] map1, IReadOnlyList<byte> menu, ArenaCityType cityType,
-        ushort palaceWord, ArenaGenerationTables tables)
+        ushort palaceWord, ArenaGenerationTables tables, int province)
     {
         ArgumentNullException.ThrowIfNull(map1);
         ArgumentNullException.ThrowIfNull(menu);
@@ -170,6 +221,13 @@ internal static class ArenaCityDoors
             }
 
             var menuType = entry.Value;
+            if (menuType == PalaceMenuType && province == ArenaCityTemplate.ImperialProvince)
+            {
+                doors.Add(new ArenaCityDoor(column, row, menuIndex, voxel, ArenaDoorAction.EnterImperialPalace, null,
+                    tables.ImperialPalaceLevel) { Note = ImperialPalaceNote(tables.ImperialPalaceLevel) });
+                continue;
+            }
+
             var index = menuType == PalaceMenuType ? PalaceIndex(palaceWord) : InteriorIndex(column, row);
             var name = InteriorName(tables.InteriorNameFormat, tables.InteriorPrefixes, menuType, index, cityType);
             doors.Add(new ArenaCityDoor(column, row, menuIndex, voxel, ArenaDoorAction.EnterInterior, menuType, name));

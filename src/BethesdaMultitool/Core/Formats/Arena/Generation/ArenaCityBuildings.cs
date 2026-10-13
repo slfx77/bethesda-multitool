@@ -30,8 +30,11 @@ internal readonly record struct ArenaBuildingCounts(int Taverns, int EquipmentSt
 ///     <para>
 ///         A record whose (first, second) pair repeats an earlier one redraws BOTH (1194:4172 returns
 ///         to 1194:4113). Each count is the smaller of the header sum and the records found
-///         (1194:3FE1, 4007, 402D). The first temple of location id 0x02 (Camlorn) is forced to
-///         (1, 7) and of id 0xE0 (Stormhold) to (2, 8) (1194:4071..1194:409B). The Imperial City has
+///         (1194:3FE1, 4007, 402D). In v1.07 and v1.06 the first temple of location id 0x02 (Camlorn) is
+///         forced to (1, 7) and of id 0xE0 (Stormhold) to (2, 8) (1194:4071..1194:409B); the v1.04 record
+///         builder has no such override (<see cref="ArenaGenerationBuild.ForcesFirstTemples" />), so there
+///         those temples keep their drawn pair (TestOutput/arena-building-names-re-verify-20261012, REPORT
+///         section 6: (1, 8) and (1, 5) on the v1.07 maps). The Imperial City has
 ///         no plan of its own but the pass replays one anyway, 6x6 over the plan array as the
 ///         previous location left it.
 ///     </para>
@@ -146,11 +149,11 @@ internal sealed class ArenaCityBuildings
             ArenaGenerationTables.EquipmentSuffixCount, false);
         var temples = Records(map1, menu[3], new ArenaRandom(citySeed), ArenaGenerationTables.TemplePrefixCount, 2, true);
 
-        if (temples.Count > 0 && template.LocationIdByte == 0x02)
+        if (tables.Build.ForcesFirstTemples && temples.Count > 0 && template.LocationIdByte == 0x02)
         {
             temples[0] = temples[0] with { First = 1, Second = 7 };
         }
-        else if (temples.Count > 0 && template.LocationIdByte == 0xE0)
+        else if (tables.Build.ForcesFirstTemples && temples.Count > 0 && template.LocationIdByte == 0xE0)
         {
             temples[0] = temples[0] with { First = 2, Second = 8 };
         }
@@ -178,9 +181,9 @@ internal sealed class ArenaCityBuildings
     }
 
     /// <summary>
-    ///     An equipment store's name TEMPLATE (1194:E626): prefix, a space, suffix. The game then
-    ///     expands its <c>%</c> tokens through 2DA2:000A, which is not modeled, so the template is
-    ///     returned as stored.
+    ///     An equipment store's name TEMPLATE (1194:E626): prefix, a space, suffix, as stored. The game
+    ///     then expands its <c>%</c> tokens through 2DA2:000A: <see cref="ArenaBuildingNames.EquipmentName" />
+    ///     gives the expanded name.
     /// </summary>
     public static string EquipmentTemplate(ArenaBuildingRecord record, ArenaBuildingNamePools pools)
     {

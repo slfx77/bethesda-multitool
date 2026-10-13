@@ -96,8 +96,23 @@ internal static class ArenaGeneratedMapCommandSupport
         table.AddRow("Buildings", $"{counts.Taverns} tavern(s), {counts.EquipmentStores} equipment store(s), {counts.Temples} temple(s)");
         table.AddRow("Taverns", Markup.Escape(string.Join(", ", city.TavernNames.Take(counts.Taverns))));
         table.AddRow("Temples", Markup.Escape(string.Join(", ", city.TempleNames.Take(counts.Temples))));
+        var names = world.Cities.NameGenerator;
+        var stores = string.Join(", ",
+            (names is null ? city.EquipmentTemplates : city.EquipmentNames(names)).Take(counts.EquipmentStores));
+        if (names is null)
+        {
+            stores += $" (templates unexpanded: {world.Cities.NameGeneratorUnavailableReason})";
+        }
+
+        table.AddRow("Equipment stores", Markup.Escape(stores));
         table.AddRow("Doors", $"{city.Doors.Count(d => d.Action == ArenaDoorAction.EnterInterior)} to interiors, "
                               + $"{city.Doors.Count(d => d.Action == ArenaDoorAction.LeaveCity)} gate voxel(s)");
+        if (city.Doors.FirstOrDefault(d => d.Action == ArenaDoorAction.EnterImperialPalace) is { } gate)
+        {
+            table.AddRow("Imperial Palace", Markup.Escape(
+                $"{city.Doors.Count(d => d.Action == ArenaDoorAction.EnterImperialPalace)} gate voxel(s): {gate.Note}"));
+        }
+
         AnsiConsole.Write(table);
     }
 
