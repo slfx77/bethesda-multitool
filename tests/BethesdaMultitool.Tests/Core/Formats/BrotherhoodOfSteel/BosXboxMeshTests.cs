@@ -19,23 +19,35 @@ public sealed class BosXboxMeshTests
 {
     private const int IndexBufferOffset = BosXboxMesh.HeaderLength;
 
+    /// <summary>The two-batch section's triangles: batch 1's two-triangle strip, then batch 2's one triangle.</summary>
+    private static readonly int[] TwoBatchTriangles = [0, 1, 2, 1, 3, 2, 4, 5, 6];
+
+    /// <summary>The gap section's triangles: batch 1's strip, then batch 2's 5..7 (index 4 in the gap).</summary>
+    private static readonly int[] GapTriangles = [0, 1, 2, 1, 3, 2, 5, 6, 7];
+
     /// <summary>
     ///     Builds a section around the given strip and vertex bytes. The stride is written nowhere:
-    ///     the reader must derive it from the vertex count at <c>+0x20</c>.
+    ///     the reader must derive it from the vertex count at <c>+0x20</c>. The segment table (spec 15.3) is N = 1
+    ///     with T = (0, count, count, count) unless <paramref name="segments" /> gives T0 .. T(2N+1) itself, N being
+    ///     derived from its length.
     /// </summary>
     private static byte[] Section(
         ushort[] strip,
         byte[] vertexBytes,
         int vertexCount,
         byte[]? bonePalette = null,
-        byte lod = 0,
         int? declaredIndexCount = null,
-        int? vertexBufferLength = null)
+        int? vertexBufferLength = null,
+        int[]? segments = null,
+        ulong hidden = 0)
     {
         var vertexBufferOffset = IndexBufferOffset + strip.Length * sizeof(ushort);
         var section = new byte[vertexBufferOffset + 4 + vertexBytes.Length];
+        var count = declaredIndexCount ?? strip.Length;
+        var table = segments ?? new[] { 0, count, count, count };
 
-        section[BosXboxMesh.LodByteOffset] = lod;
+        section[BosXboxMesh.SegmentCountOffset] = (byte)(table.Length / 2 - 1);
+        BinaryPrimitives.WriteUInt64LittleEndian(section.AsSpan(BosXboxMesh.HiddenMaskOffset), hidden);
         BinaryPrimitives.WriteInt32LittleEndian(section.AsSpan(BosXboxMesh.VertexBufferPointerOffset),
             vertexBufferOffset);
         BinaryPrimitives.WriteInt32LittleEndian(section.AsSpan(BosXboxMesh.IndexBufferPointerOffset),
@@ -56,9 +68,10 @@ public sealed class BosXboxMeshTests
             section[BosXboxMesh.RenderFlagsOffset] = BosXboxMesh.HaloStrideFlag;
         }
 
-        BinaryPrimitives.WriteInt32LittleEndian(
-            section.AsSpan(BosXboxMesh.LodTableOffset + lod * BosXboxMesh.LodRowLength),
-            declaredIndexCount ?? strip.Length);
+        for (var i = 0; i < table.Length; i++)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(section.AsSpan(BosXboxMesh.SegmentTableOffset + 4 * i), table[i]);
+        }
 
         for (var i = 0; i < strip.Length; i++)
         {
@@ -96,6 +109,24 @@ public sealed class BosXboxMeshTests
             BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(at + 10), row.Nz);
             BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(at + 12), row.U);
             BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(at + 14), row.V);
+        }
+
+        return bytes;
+    }
+
+    /// <summary>
+    ///     Eight vertices of the 16-byte world layout on two parallel rows (x = 100 (i / 2), y = 0 or 200), so every
+    ///     three consecutive strip indices of 0 .. 7 make a non-degenerate triangle.
+    /// </summary>
+    private static byte[] EightWorldVertices()
+    {
+        var bytes = new byte[8 * 16];
+        for (var i = 0; i < 8; i++)
+        {
+            var at = i * 16;
+            BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(at), (short)(100 * (i / 2)));
+            BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(at + 2), (short)(200 * (i % 2)));
+            BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(at + 10), 32767);
         }
 
         return bytes;
@@ -217,6 +248,114 @@ public sealed class BosXboxMeshTests
     }
 
     [Fact]
+    public void TwoBatches_TheOneStripReadingBridgesTheBatchBoundaryAndTheTwoBatchReadingDoesNot()
+    {
+        // N = 1, T = (0, 4, 4, 7): batch 1 draws indices 0..3, batch 2 (3 indices, so drawn) draws 4..6.
+        ushort[] strip = [0, 1, 2, 3, 4, 5, 6];
+        var section = Section(strip, EightWorldVertices(), 8, segments: [0, 4, 4, 7]);
+        Assert.True(BosXboxMesh.TryParse(section, "two batches", out var mesh, out var error), error);
+
+        Assert.Equal((1, 0, 3), (mesh.SegmentCount, mesh.GapIndexCount, mesh.SecondBatchIndexCount));
+        Assert.True(mesh.IsSecondBatchDrawn);
+        Assert.Equal([new BosXboxMeshDraw(1, 0, 1, 0, 4), new BosXboxMeshDraw(2, 0, 1, 4, 7)], mesh.DefaultDraws);
+
+        // Batch 1 is a two-triangle strip, batch 2 one triangle; the winding restarts with each draw.
+        Assert.Equal(TwoBatchTriangles, mesh.TriangleIndices);
+
+        // ⛔ The one-strip reading over the whole buffer draws five triangles: (2, 3, 4) and (3, 4, 5) bridge the batch
+        // boundary, which no draw of the game makes.
+        var oneStrip = BosXboxMesh.ToTriangleList(mesh.StripIndices);
+        Assert.Equal(15, oneStrip.Length);
+        Assert.Contains((2, 3, 4), Triples(oneStrip));
+        Assert.Contains((3, 5, 4), Triples(oneStrip));
+        Assert.DoesNotContain(Triples([.. mesh.TriangleIndices]), static triple => triple.Item1 is 2 or 3);
+    }
+
+    [Fact]
+    public void TwoBatches_TheIndicesBetweenTNAndTNPlus1AreDrawnByNeitherBatch()
+    {
+        // T = (0, 4, 5, 8): index 4 lies in the gap; batch 2 draws 5..7.
+        ushort[] strip = [0, 1, 2, 3, 4, 5, 6, 7];
+        var section = Section(strip, EightWorldVertices(), 8, segments: [0, 4, 5, 8]);
+        Assert.True(BosXboxMesh.TryParse(section, "gap", out var mesh, out var error), error);
+
+        Assert.Equal(1, mesh.GapIndexCount);
+        Assert.Equal(GapTriangles, mesh.TriangleIndices);
+
+        // ⛔ A batch 2 of two indices is not drawn: T = (0, 4, 6, 8) draws batch 1 alone.
+        var twoIndices = Section(strip, EightWorldVertices(), 8, segments: [0, 4, 6, 8]);
+        Assert.True(BosXboxMesh.TryParse(twoIndices, "short batch", out var shortBatch, out error), error);
+        Assert.False(shortBatch.IsSecondBatchDrawn);
+        Assert.Single(shortBatch.DefaultDraws);
+    }
+
+    [Fact]
+    public void GetDraws_MergesAdjacentVisibleSegmentsIntoOneStripAndBreaksAtAHiddenOne()
+    {
+        // N = 3, batch 1 T0..T3 = 0, 3, 6, 8; batch 2 empty (T4..T7 = 8).
+        ushort[] strip = [0, 1, 2, 3, 4, 5, 6, 7];
+        var section = Section(strip, EightWorldVertices(), 8, segments: [0, 3, 6, 8, 8, 8, 8, 8]);
+        Assert.True(BosXboxMesh.TryParse(section, "segments", out var mesh, out var error), error);
+
+        var merged = Assert.Single(mesh.GetDraws(0));
+        Assert.Equal(new BosXboxMeshDraw(1, 0, 3, 0, 8), merged);
+        var triangles = mesh.GetTriangles(merged);
+        Assert.Equal(6, triangles.Count);
+
+        // The merged strip carries seam triangles: positions 3 and 4 span the seam at 3 (owned by segment 1), positions 6
+        // and 7 the seam at 6 (owned by segment 2).
+        Assert.Equal([1, 1, 2, 2], triangles.Where(static t => t.IsSeam).Select(static t => t.Segment));
+
+        // ⛔ With segment 1 hidden the strip breaks: two draws, segment 0 alone keeps one triangle, segment 2 none, and no
+        // seam triangle survives.
+        var split = mesh.GetDraws(0b010);
+        Assert.Equal([new BosXboxMeshDraw(1, 0, 1, 0, 3), new BosXboxMeshDraw(1, 2, 3, 6, 8)], split);
+        Assert.Single(mesh.GetTriangles(split[0]));
+        Assert.Empty(mesh.GetTriangles(split[1]));
+        Assert.DoesNotContain(split.SelectMany(mesh.GetTriangles), static t => t.IsSeam);
+    }
+
+    [Fact]
+    public void TryParse_ReadsTheDefaultHiddenMaskAndTheSecondBoneTablesRebinding()
+    {
+        ushort[] strip = [0, 1, 2, 3, 4, 5, 6, 7];
+        var section = Section(strip, EightWorldVertices(), 8, segments: [0, 3, 6, 8, 8, 8, 8, 8], hidden: 0b010);
+        Assert.True(BosXboxMesh.TryParse(section, "hidden", out var mesh, out var error), error);
+
+        Assert.Equal(0b101UL, mesh.DefaultVisibleMask);
+        Assert.False(mesh.IsVisibleByDefault(1));
+        Assert.Equal(2, mesh.DefaultDraws.Count);
+        Assert.False(mesh.RebindsBones);
+
+        // An unused second table (all 0xFF) rebinds nothing; a live entry that differs from the first table does.
+        section[BosXboxMesh.BonePaletteOffset] = 3;
+        section[BosXboxMesh.SecondBonePaletteOffset] = 5;
+        Assert.True(BosXboxMesh.TryParse(section, "rebind", out var rebinding, out error), error);
+        Assert.True(rebinding.RebindsBones);
+    }
+
+    [Fact]
+    public void TryParse_RefusesASegmentTableThatBreaksItsRules()
+    {
+        ushort[] strip = [0, 1, 2, 3];
+
+        // T0 must be 0 (the old LOD reading at +0xB0 would have read T1 = 4 here and accepted it).
+        Assert.False(BosXboxMesh.TryParse(Section(strip, WorldVertices(), 4, segments: [2, 4, 4, 4]), "t0", out _,
+            out var error));
+        Assert.Contains("T0", error, StringComparison.Ordinal);
+
+        // The offsets must not decrease.
+        Assert.False(BosXboxMesh.TryParse(Section(strip, WorldVertices(), 4, segments: [0, 4, 3, 4]), "order", out _,
+            out error));
+        Assert.Contains("non-decreasing", error, StringComparison.Ordinal);
+
+        // N = 0 draws nothing: refused.
+        Assert.False(BosXboxMesh.TryParse(Section(strip, WorldVertices(), 4, segments: [0, 4]), "none", out _,
+            out error));
+        Assert.Contains("segment count", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TryParse_RefusesAnIndexBufferThatDoesNotEndAtTheVertexBuffer()
     {
         // The declared count is one short, so the buffers no longer meet — the tiling gate.
@@ -281,7 +420,7 @@ public sealed class BosXboxMeshTests
     public void TryParse_ReadsTheShadowMeshHeaderFromTheSlotByte()
     {
         // Slot 15 puts the header at 240 (0xF0) — where retail's six smallest shadow meshes sit,
-        // right at the end of the LOD table. Two vertices of ten bytes fit before the index buffer.
+        // right after a short segment table. Two vertices of ten bytes fit before the index buffer.
         var strip = new ushort[] { 0, 1, 2, 3 };
         var section = Section(strip, WorldVertices(), 4);
 
@@ -303,6 +442,18 @@ public sealed class BosXboxMeshTests
         Assert.True(BosXboxMesh.TryParse(padded, "shadow", out var mesh, out var error), error);
         Assert.Equal(15, mesh.ShadowSlot);
         Assert.Equal(5, mesh.ShadowVertexCount);
+    }
+
+    /// <summary>A flat triangle list as (a, b, c) triples.</summary>
+    private static List<(int, int, int)> Triples(int[] list)
+    {
+        var triples = new List<(int, int, int)>(list.Length / 3);
+        for (var i = 0; i + 2 < list.Length; i += 3)
+        {
+            triples.Add((list[i], list[i + 1], list[i + 2]));
+        }
+
+        return triples;
     }
 
     [Fact]

@@ -88,7 +88,8 @@ public sealed class MeshClassicShellTests
         Assert.Contains("classic install", dataRoot, StringComparison.Ordinal);
         Assert.Contains(".bs6", MeshCommand.SingleInputDescription, StringComparison.Ordinal);
         Assert.Contains(".rob", MeshCommand.SingleInputDescription, StringComparison.Ordinal);
-        Assert.Equal(".bsa, .ba2, an XnGine .bs6 or a Redguard .rob", BethesdaModelWorkflow.ArchiveKinds);
+        Assert.Equal(".bsa, .ba2, an XnGine .bs6, a Redguard .rob or a Brotherhood of Steel .clp",
+            BethesdaModelWorkflow.ArchiveKinds);
     }
 
     /// <summary>The text output split into one list of lines per reader or writer, keyed by its format id.</summary>

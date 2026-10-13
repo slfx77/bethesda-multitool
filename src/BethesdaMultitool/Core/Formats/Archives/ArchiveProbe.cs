@@ -22,7 +22,8 @@ namespace BethesdaMultitool.Core.Formats.Archives;
 ///     classic families have weak or no magic (Fallout DAT1 especially) and a fuzzy probe placed
 ///     early would steal files from an exact one behind it. Strong magics first, exact arithmetic
 ///     after, the historical BSA fallback last (it owns the informative failure for non-archives).
-///     Append new families as their backends land (XnGine name/number BSA, DAT2, DAT1, BOS zip, PCK).
+///     Append new families as their backends land (XnGine name/number BSA, DAT2, DAT1, BOS zip, PCK); the Brotherhood
+///     of Steel clump joined in slice S8 of the BoS level plan.
 /// </summary>
 internal static class ArchiveProbe
 {
@@ -88,6 +89,15 @@ internal static class ArchiveProbe
         if (InstallShieldCabinet.TryProbe(path))
         {
             return new InstallShieldBackend(InstallShieldCabinet.Parse(path));
+        }
+
+        // 3c-bis. Strong magic plus a CRC: a Fallout: Brotherhood of Steel clump (.CLP, the same container on the PS2
+        //     and Xbox discs; BoS level plan, slice S8). "CLMP" read little-endian, a zero +4, and a hash table whose
+        //     CRC-32 reproduces +12 at one of the two page units, then an unbroken page chain (BosClumpFile.TryOpen).
+        //     The magic already excludes every family above and below; the CRC makes the claim exact.
+        if (BosClumpBackend.TryProbe(path))
+        {
+            return BosClumpBackend.Open(path);
         }
 
         // 3d. Exact arithmetic, no magic, extension-gated: the two Fallout containers. DAT2 is

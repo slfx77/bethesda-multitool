@@ -16,6 +16,7 @@ using Slfx77.Multitool.Media.Blender;
 using Slfx77.Multitool.Media.Blender.Operations;
 using Slfx77.Multitool.Media.Models;
 using Slfx77.Multitool.Media.Processing.Models;
+using BosClumpBackend = BethesdaMultitool.Core.Formats.Archives.BosClumpBackend;
 using XnGineBsaBackend = BethesdaMultitool.Core.Formats.Archives.XnGineBsaBackend;
 
 namespace BethesdaMultitool.Core.Modeling;
@@ -31,9 +32,9 @@ namespace BethesdaMultitool.Core.Modeling;
 ///         Inputs: a loose model file (its folder is the source), a directory of loose files (conversion only), or an
 ///         archive with an entry path; an archive without an entry converts every model entry the readers recognize.
 ///         An archive is a Bethesda <c>.bsa</c> or <c>.ba2</c> by extension (opened by content), and since cut-1c slice 8
-///         an XnGine BSA named <c>.bs6</c> (Battlespire's 3D.BS6) or a Redguard <c>.rob</c>, each recognized by its
-///         content probe, so a <c>.bs6</c> level file (DMKA.BS6) falls back to the single-file path
-///         (<see cref="IsArchive" />).
+///         an XnGine BSA named <c>.bs6</c> (Battlespire's 3D.BS6) or a Redguard <c>.rob</c>, and since slice S8 of the
+///         BoS level plan a Fallout: Brotherhood of Steel <c>.clp</c> clump, each recognized by its content probe, so a
+///         <c>.bs6</c> level file (DMKA.BS6) falls back to the single-file path (<see cref="IsArchive" />).
 ///     </para>
 ///     <para>
 ///         Classic installs (cut-1c plan section 7, slice 8): the install an input sits in is detected once per input
@@ -92,7 +93,8 @@ public static class BethesdaModelWorkflow
     public const long WriterWorkspaceBytes = 512L * 1024 * 1024;
 
     /// <summary>The archive kinds the workflow opens, for messages and help text.</summary>
-    public const string ArchiveKinds = ".bsa, .ba2, an XnGine .bs6 or a Redguard .rob";
+    public const string ArchiveKinds =
+        ".bsa, .ba2, an XnGine .bs6, a Redguard .rob or a Brotherhood of Steel .clp";
 
     /// <summary>The registered Blender writer format.</summary>
     public const string BlendFormat = "blend";
@@ -117,7 +119,8 @@ public static class BethesdaModelWorkflow
 
     /// <summary>The refusal of <c>--entry</c> on an input that is not an archive.</summary>
     private const string EntryNeedsArchive =
-        "--entry applies to archive inputs only (" + ArchiveKinds + "; a .bs6 or .rob is recognized by its content).";
+        "--entry applies to archive inputs only (" + ArchiveKinds +
+        "; a .bs6, .rob or .clp is recognized by its content).";
 
     /// <summary>The evidence of a NIF (or other non-classic) item's memory estimate.</summary>
     private const string NifEstimateEvidence =
@@ -1048,9 +1051,11 @@ public static class BethesdaModelWorkflow
     ///     Whether a path names an archive the workflow opens (the archive itself is opened by content): a Bethesda
     ///     <c>.bsa</c> or <c>.ba2</c> by extension, or (cut-1c slice 8) a <c>.bs6</c> that is an XnGine BSA
     ///     (<see cref="XnGineBsaParser.TryProbe" />, Battlespire's 3D.BS6) or a <c>.rob</c> that is a Redguard ROB
-    ///     (<see cref="RedguardRobParser.TryProbe" />). A <c>.bs6</c> or <c>.rob</c> that fails its probe (a Battlespire
-    ///     level such as DMKA.BS6, whose header word is <c>GNRL</c>) or does not exist is not an archive, so it takes the
-    ///     single-file path.
+    ///     (<see cref="RedguardRobParser.TryProbe" />), and since slice S8 of the BoS level plan a <c>.clp</c> that is a
+    ///     Brotherhood of Steel clump (<see cref="BosClumpBackend.TryProbe" />: the magic and the table CRC). A <c>.bs6</c>,
+    ///     <c>.rob</c> or <c>.clp</c> that fails its probe (a Battlespire level such as DMKA.BS6, whose header word is
+    ///     <c>GNRL</c>; the Xbox disc's empty movies.clp) or does not exist is not an archive, so it takes the single-file
+    ///     path.
     /// </summary>
     /// <param name="path">A file path.</param>
     /// <returns>True for an archive input.</returns>
@@ -1066,6 +1071,11 @@ public static class BethesdaModelWorkflow
         if (string.Equals(extension, ".bs6", StringComparison.OrdinalIgnoreCase))
         {
             return File.Exists(path) && XnGineBsaParser.TryProbe(path);
+        }
+
+        if (string.Equals(extension, ".clp", StringComparison.OrdinalIgnoreCase))
+        {
+            return File.Exists(path) && BosClumpBackend.TryProbe(path);
         }
 
         return string.Equals(extension, ".rob", StringComparison.OrdinalIgnoreCase) && File.Exists(path) &&
