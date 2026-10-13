@@ -7,11 +7,15 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///     The diagnostics the Shadowkey mesh and zone readers raise (cut-2 plan sections 3.3 to 3.7 and 4.6). Every message
 ///     is raw text; each code is raised at most once per document it is created for.
 /// </summary>
+/// <remarks>
+///     There is no magenta diagnostic: the game keys a displayed 0x0F0F skin texel (reverse-engineered from
+///     <c>6R51.APP</c> 2026-10-12), so the readers draw it as the game does and state the rule in the mesh header row
+///     (<see cref="ShadowkeyModelNativeState.MeshColorKey" />, <see cref="ShadowkeyModelNativeState.DisplayedTexelSampling" />).
+///     The retired codes <c>bmt.shadowkey.mesh.magenta-opaque</c> and <c>bmt.shadowkey.zone.placed-magenta-opaque</c>
+///     announced the old opaque reading.
+/// </remarks>
 internal static class ShadowkeyModelDiagnostics
 {
-    /// <summary>A skin holds 0x0F0F texels, drawn opaque (plan section 3.3; the fog table does not pin the key).</summary>
-    public const string MagentaOpaque = "bmt.shadowkey.mesh.magenta-opaque";
-
     /// <summary>
     ///     A record carries several skins; the entity table or a script picks one, skin 0 is shown by default and every
     ///     skin node carries the clips (D4, Shared SA-K3).
@@ -50,9 +54,6 @@ internal static class ShadowkeyModelDiagnostics
 
     /// <summary>A placed record carries several skins; the placement shows skin 0 (D4, D6).</summary>
     public const string PlacedSkinDefault = "bmt.shadowkey.zone.placed-skin-default";
-
-    /// <summary>A placed record's skin 0 holds 0x0F0F texels, drawn opaque.</summary>
-    public const string PlacedMagentaOpaque = "bmt.shadowkey.zone.placed-magenta-opaque";
 
     /// <summary>A placed record is closed and wound clockwise seen from outside (<see cref="ReversedWinding" />).</summary>
     public const string PlacedReversedWinding = "bmt.shadowkey.zone.placed-reversed-winding";

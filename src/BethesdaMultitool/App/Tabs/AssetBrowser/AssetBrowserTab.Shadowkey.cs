@@ -99,7 +99,6 @@ public sealed partial class AssetBrowserTab
             ShadowkeySlots.ItemsSource = null;
             ShadowkeyFrame.Value = 0;
             ShadowkeySkin.Value = 0;
-            ShadowkeyMagenta.IsChecked = false;
             SetShadowkeyRanges(0, 0);
         }
         finally { _shadowkeyUpdatingOptions = false; }
@@ -123,7 +122,6 @@ public sealed partial class AssetBrowserTab
         {
             ShadowkeyFrame.Value = 0;
             ShadowkeySkin.Value = 0;
-            ShadowkeyMagenta.IsChecked = false;
             SetShadowkeyRanges(0, 0);
         }
         finally { _shadowkeyUpdatingOptions = false; }
@@ -136,8 +134,13 @@ public sealed partial class AssetBrowserTab
     private void ShadowkeyOption_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args) =>
         PrepareShadowkeySelection();
 
-    /// <summary>Applies color keying only when the user explicitly changes the default-off option.</summary>
-    /// <param name="sender">The retained color-key option.</param>
+    /// <summary>
+    ///     The retired color-key option's handler. The game keys 0x0F0F out of a displayed skin texel (reverse-engineered
+    ///     2026-10-12), so the preview always draws it that way and the checkbox stays collapsed and disabled
+    ///     (<see cref="SetShadowkeyRanges" />); the markup still names this handler until the CheckBox leaves
+    ///     AssetBrowserTab.xaml.
+    /// </summary>
+    /// <param name="sender">The retired color-key option.</param>
     /// <param name="args">The completed check notification.</param>
     private void ShadowkeyMagenta_Changed(object sender, RoutedEventArgs args) => PrepareShadowkeySelection();
 
@@ -160,7 +163,7 @@ public sealed partial class AssetBrowserTab
         }
 
         ShadowkeyPackSelection selection;
-        try { selection = catalog.CreateSelection(entry.Index, (int)frame, (int)skin, ShadowkeyMagenta.IsChecked == true); }
+        try { selection = catalog.CreateSelection(entry.Index, (int)frame, (int)skin); }
         catch (OperationCanceledException)
         {
             _shadowkeySelection = null;
@@ -233,7 +236,9 @@ public sealed partial class AssetBrowserTab
         ShadowkeySkin.Maximum = Math.Max(0, skins - 1);
         ShadowkeyFrame.IsEnabled = frames > 1;
         ShadowkeySkin.IsEnabled = skins > 1;
-        ShadowkeyMagenta.IsEnabled = frames > 0 && skins > 0;
+        // Retired: the skin is always drawn through the game's 0x0F0F key, so the option is neither shown nor enabled.
+        ShadowkeyMagenta.IsEnabled = false;
+        ShadowkeyMagenta.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>Publishes one tracked task before callbacks and serializes retirement before replacement adoption.</summary>

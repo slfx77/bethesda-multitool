@@ -319,7 +319,10 @@ internal static class ShadowkeyTestBuilder
         /// <summary>The prototypes.</summary>
         public Prototype[] Prototypes { get; init; } = [Prototype.Flat];
 
-        /// <summary>The sky payload (a mesh record); null writes a one-frame counted sky of a 2x2 skin.</summary>
+        /// <summary>
+        ///     The sky payload (a mesh record); null writes <see cref="WindowSky" />, a counted sky whose 256 x 256 skin
+        ///     holds the game's sky window.
+        /// </summary>
         public byte[]? Sky { get; init; }
 
         /// <summary>The number of <c>.ztx</c> textures.</summary>
@@ -369,13 +372,43 @@ internal static class ShadowkeyTestBuilder
             return palette;
         }
 
-        /// <summary>The default sky: one frame, four vertices, a counted 2x2 skin, sequence (0, 1, 1).</summary>
+        /// <summary>
+        ///     The small sky the parse and layout tests use: one frame, four vertices, a 2x2 skin, sequence (0, 1, 1). It is
+        ///     far too short for the sky drawer's 256 x 256 window, so a zone refuses it as its sky; zones default to
+        ///     <see cref="WindowSky" />.
+        /// </summary>
         public static byte[] DefaultSky(bool counted = true)
         {
             return new Record
             {
                 Positions = GoldenFrame0, Uvs = GoldenUvs, Faces = GoldenFaces, Texels = GoldenSkin1, Counted = counted
             }.Build();
+        }
+
+        /// <summary>
+        ///     A sky the game's drawer can show, the zone default: one frame, the golden vertices and UVs, one 256 x 256
+        ///     skin under the counted (1, 256, 256) or the uncounted (256, 256) header, and sequence (0, 1, 1), so the
+        ///     drawer's window (record word T + 4 onward for 65,536 texels) lies inside the payload on both headers, as on
+        ///     every retail sky.
+        /// </summary>
+        /// <param name="counted">The texture header.</param>
+        /// <param name="texels">The 65,536 stored texels; null writes <see cref="SkyRamp" />.</param>
+        public static byte[] WindowSky(bool counted = true, ushort[]? texels = null)
+        {
+            return new Record
+            {
+                Positions = GoldenFrame0, Uvs = GoldenUvs, Faces = GoldenFaces, Width = 256, Height = 256,
+                Texels = texels ?? SkyRamp(256 * 256), Counted = counted
+            }.Build();
+        }
+
+        /// <summary>
+        ///     Stored sky texels <c>0x0100 + k mod 200</c>: 200 colors, every top nibble clear and no 0x0F0F, each texel
+        ///     unlike both neighbors, so a window shifted by one or two words never equals the stored block.
+        /// </summary>
+        public static ushort[] SkyRamp(int count)
+        {
+            return Enumerable.Range(0, count).Select(static k => (ushort)(0x0100 + k % 200)).ToArray();
         }
 
         /// <summary>Every file of the set by name.</summary>
@@ -404,7 +437,7 @@ internal static class ShadowkeyTestBuilder
             }
 
             files[Stem + ".zcp"] = Envelope([.. zcp]);
-            files[Stem + ".zsk"] = Envelope(Sky ?? DefaultSky());
+            files[Stem + ".zsk"] = Envelope(Sky ?? WindowSky());
             var ztx = new byte[1 + Textures * 16384];
             ztx[0] = (byte)Textures;
             for (var i = 1; i < ztx.Length; i++)

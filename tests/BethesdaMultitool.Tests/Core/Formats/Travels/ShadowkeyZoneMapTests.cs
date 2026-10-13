@@ -453,13 +453,15 @@ public sealed class ShadowkeyZoneMapTests
     }
 
     [Fact]
-    public void ZonePalette_FindsTheColourKeyAndMakesItTransparent()
+    public void ZonePalette_FindsTheMagentaEntryAndKeepsItOpaque()
     {
         var bytes = PaletteBytes();
 
         Assert.Equal(6, ShadowkeyZonePalette.FindColourKeyIndex(bytes));
         Assert.Equal(255, ShadowkeyZonePalette.Parse(bytes, "crypt1.pal").GetEntry(6).A);
-        Assert.Equal(0, ShadowkeyZonePalette.ParseWithColourKey(bytes, "crypt1.pal").GetEntry(6).A);
+        // The game draws a zone texel through entry 6 as magenta (the .ztx rasterizers do not compare; reverse-engineered
+        // 2026-10-12), so the parsed palette keeps it opaque.
+        Assert.Equal(((byte)255, (byte)0, (byte)255, (byte)255), ShadowkeyZonePalette.Parse(bytes, "crypt1.pal").GetEntry(6));
     }
 
     [Fact]

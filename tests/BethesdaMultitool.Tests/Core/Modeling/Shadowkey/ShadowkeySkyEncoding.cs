@@ -20,14 +20,15 @@ internal static class ShadowkeySkyEncoding
     public const int LegacyHeight = 256;
 
     /// <summary>
-    ///     The smoothness bound of the cut-2 reading: the roughest of the eight painted retail skies measures 3.072
-    ///     (drgnfld, ghstpass, snowline and stouttp share one image).
+    ///     The smoothness bound of the cut-2 reading: the roughest of the eight painted retail skies measures 3.074 as the
+    ///     sky drawer's window shows it (3.072 on the stored block; drgnfld, ghstpass, snowline and stouttp share one
+    ///     image).
     /// </summary>
     public const double SmoothBound = 3.2;
 
     /// <summary>
     ///     The floor of the legacy reading: the smoothest of the eight painted retail skies read that way measures 6.451
-    ///     (azra), twice the smoothness bound; the others measure 68 to 73.
+    ///     (azra, window and stored block alike), twice the smoothness bound; the others measure 68 to 73.
     /// </summary>
     public const double LegacyFloor = 6.45;
 

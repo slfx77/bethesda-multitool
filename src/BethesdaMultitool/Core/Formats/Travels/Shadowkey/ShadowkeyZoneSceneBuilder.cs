@@ -296,8 +296,7 @@ internal static class ShadowkeyZoneSceneBuilder
                 try
                 {
                     built = ShadowkeySceneBuilder.BuildSubmesh(
-                        mesh, 0, 0, ShadowkeyAxisConvention.ZUp,
-                        true, out var skin);
+                        mesh, 0, 0, ShadowkeyAxisConvention.ZUp, out var skin);
                     scene.AddGeneratedTexture(built.DiffuseTexturePath!, skin);
                 }
                 catch (Exception ex) when (ex is NotSupportedException or ArgumentOutOfRangeException)

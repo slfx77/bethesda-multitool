@@ -106,6 +106,7 @@ def synthetic_checks(work):
     fault('slot', slot, 'basis Z-up', lambda d: d['sourceBasis'].__setitem__('up', [0, 0, 1]), 'basis')
     fault('slot', slot, 'one diagnostic dropped', lambda d: d['diagnostics'].pop(), 'diagnostics')
     fault('slot', slot, 'a skin original replaced', lambda d: d['images'][1]['source']['original'].__setitem__('sha256', '0' * 64), 'images/1/original')
+    fault('slot', slot, 'the displayed key drawn opaque', lambda d: d['materials'][0].__setitem__('alphaMode', 'Opaque'), 'document/materials')
     fault('slot', slot, 'a skin layer set on by default', lambda d: d['layerSets'][1].__setitem__('defaultOn', True), 'document/layerSets')
     fault('slot', slot, 'a clip track on one node only', lambda d: d['animations'][0]['morphTracks'].pop(), 'clips/0/tracks')
     fault('slot', slot, 'normal mode Vertex', lambda d: d['meshes'][0]['primitives'][0].__setitem__('normalMode', 'Vertex'), 'meshes/0/normalMode', 'A3')
@@ -140,7 +141,8 @@ def synthetic_checks(work):
         child = d['nodes'][node['children'][0]]
         child['name'] = '002' + child['name'][3:]
     fault('zone', zone, 'a placed node named after another slot', other_slot, 'placements/0/slot', 'A3')
-    fault('zone', zone, 'the palette key dropped', lambda d: d['palettes'][0].__setitem__('transparentIndices', None), 'palette/transparent', 'A3')
+    fault('zone', zone, 'a palette key added (the game keys no zone texel)',
+          lambda d: d['palettes'][0].__setitem__('transparentIndices', [6]), 'palette/transparent', 'A3')
     fault('zone', zone, 'a texture bound to no palette',
           lambda d: next(i for i in d['images'] if i['source']['container'] == hop.TEXTURE_CONTAINER)['source'].__setitem__('paletteIndex', None),
           'textures/0/paletteIndex', 'A3')

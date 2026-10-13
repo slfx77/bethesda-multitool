@@ -106,10 +106,10 @@ public sealed class ShadowkeyNeutralSceneAdapterTests
     }
 
     private static ModelDocument Adapt(ShadowkeyMesh mesh, int frame = 0, int skin = 0,
-        string? sourceIdentity = null, bool magentaIsTransparent = false)
+        string? sourceIdentity = null)
     {
         Assert.True(ShadowkeyNeutralSceneAdapter.TryAdapt(mesh, frame, skin, out var document, out var reason,
-            TestContext.Current.CancellationToken, sourceIdentity, magentaIsTransparent), reason);
+            TestContext.Current.CancellationToken, sourceIdentity), reason);
         Assert.Null(reason);
         return document;
     }
@@ -212,29 +212,37 @@ public sealed class ShadowkeyNeutralSceneAdapterTests
         Assert.Equal("A skin outside the record's set retains its native handling.", Decline(Mesh(), skin: 9));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ColorKeyChoicePreservesExactPngPixelsAndEncodedAlpha(bool keying)
+    /// <summary>
+    ///     The snapshot draws the skin as the game does (reverse-engineered from 6R51.APP 2026-10-12): the displayed texels,
+    ///     the stored ones one word later, with an exact 0x0F0F cut out under a MASK material. The stored 2x2 skin 0x0F0E,
+    ///     0x0F0F, 0x1F0F, 0x0FFF displays 0x0F0F, 0x1F0F, 0x0FFF and then the sequence-count word 0, so the key is pixel 0
+    ///     and the near miss 0x1F0F (the same 8-bit magenta) at pixel 1 stays opaque. Controls: the stored reading would
+    ///     key pixel 1, and a skin without a displayed key stays opaque.
+    /// </summary>
+    [Fact]
+    public void TheDisplayedKeyIsCutOutUnderAMaskMaterial_InThePngAndTheEncodedGlb()
     {
-        var mesh = Mesh(textureSize: 2, skinTexels: [0x0F0F, 0x0123, 0x0FFF, 0x0000]);
-        var document = keying ? Adapt(mesh, magentaIsTransparent: true) : Adapt(mesh);
-        byte[] expected = [255, 0, 255, keying ? (byte)0 : (byte)255,
-            17, 34, 51, 255, 255, 255, 255, 255, 0, 0, 0, 255];
+        var mesh = Mesh(textureSize: 2, skinTexels: [0x0F0E, 0x0F0F, 0x1F0F, 0x0FFF]);
+        var document = Adapt(mesh);
+        byte[] expected = [255, 0, 255, 0, 255, 0, 255, 255, 255, 255, 255, 255, 0, 0, 0, 255];
 
         Assert.Equal(expected, Pixels(Assert.Single(document.Images).CopyContent()));
         var material = Assert.Single(document.Materials);
-        Assert.Equal(keying ? SceneAlphaMode.Mask : SceneAlphaMode.Opaque, material.AlphaMode);
+        Assert.Equal(SceneAlphaMode.Mask, material.AlphaMode);
         Assert.True(material.Unlit);
         Assert.False(material.DoubleSided);
         var encoded = Shared(document);
         var encodedMaterial = Assert.Single(encoded.LogicalMaterials);
-        Assert.Equal(keying ? AlphaMode.MASK : AlphaMode.OPAQUE, encodedMaterial.Alpha);
-        if (keying)
-        {
-            Assert.Equal(0.5f, encodedMaterial.AlphaCutoff);
-        }
+        Assert.Equal(AlphaMode.MASK, encodedMaterial.Alpha);
+        Assert.Equal(0.5f, encodedMaterial.AlphaCutoff);
         Assert.Equal(expected, Pixels(Assert.Single(encoded.LogicalImages).Content.Content.ToArray()));
+
+        var unkeyed = Adapt(Mesh(textureSize: 2, skinTexels: [0x0F0F, 0x0123, 0x0FFF, 0x0F0E]));
+        // Stored 0x0F0F at texel 0 is never displayed (texel 0 shows stored texel 1): no key, opaque.
+        Assert.Equal(SceneAlphaMode.Opaque, Assert.Single(unkeyed.Materials).AlphaMode);
+        Assert.Equal(AlphaMode.OPAQUE, Assert.Single(Shared(unkeyed).LogicalMaterials).Alpha);
+        Assert.All(Pixels(Assert.Single(unkeyed.Images).CopyContent()).Where(static (_, i) => i % 4 == 3),
+            static alpha => Assert.Equal(255, alpha));
     }
 
     [Fact]
@@ -280,7 +288,7 @@ public sealed class ShadowkeyNeutralSceneAdapterTests
             Assert.Equal(1, metadata.RootElement.GetProperty("selectedFrame").GetInt32());
             Assert.Equal(2, metadata.RootElement.GetProperty("selectedSkin").GetInt32());
             Assert.Equal(2, metadata.RootElement.GetProperty("sourceFrameCount").GetInt32());
-            Assert.False(metadata.RootElement.GetProperty("magentaIsTransparent").GetBoolean());
+            Assert.Equal(0, metadata.RootElement.GetProperty("keyedTexels").GetInt32());
         }
         var anonymous = Adapt(mesh);
         Assert.Null(anonymous.SourceIdentity);
@@ -313,7 +321,9 @@ public sealed class ShadowkeyNeutralSceneAdapterTests
         {
             Assert.Same(skins[skin], mesh.Textures.Skins[skin]);
         }
-        var expected = Enumerable.Range(0, 16).SelectMany(_ => new byte[] { 17, 34, 68, 255 }).ToArray();
+        // Skin 1 stores 16 texels of 0x0124; the game displays the last 15 and then the sequence-count word 0.
+        var expected = Enumerable.Range(0, 15).SelectMany(_ => new byte[] { 17, 34, 68, 255 })
+            .Concat(new byte[] { 0, 0, 0, 255 }).ToArray();
         Assert.Equal(expected, Pixels(document.Images[0].CopyContent()));
         // Deliberately mutate the caller's source only after proving adaptation did not touch it.
         mesh.Textures.Skins[1][0] = ShadowkeyMesh.MagentaColourKey;
@@ -354,23 +364,33 @@ public sealed class ShadowkeyNeutralSceneAdapterTests
         Assert.Equal(TextureWrapMode.REPEAT, texture.Sampler?.WrapT ?? TextureWrapMode.REPEAT);
     }
 
+    /// <summary>
+    ///     Two retail static records through the snapshot: geometry and UVs as before, and the pixels as the game draws
+    ///     them, the DISPLAYED texels (the stored ones one word later) with 0x0F0F at alpha 0 (reverse-engineered from
+    ///     6R51.APP 2026-10-12). fern.bin displays 693 key texels (MASK), arrow.bin none (OPAQUE). The pixel digests were
+    ///     computed by a script of their own over the record words (TestOutput/shadowkey-colorkey-fix-20261012/scratch/
+    ///     retail_pixel_hashes.py), which first reproduced the old pins below from the stored reading. Control: the stored
+    ///     reading's keyed digest (the pre-2026-10-12 pin) must not match.
+    /// </summary>
     [Trait("Category", BucketBTestGuard.Category)]
     [Theory]
     [InlineData(0, "fern.bin",
         "05ca3d00f4277a85419a1d2d6c326e619771e273a95b333c72446308fd71ce6a",
         "59af9cbd1cdcbaab64877cc6068a5d783877ca01fe5892ce098a0159601c0716",
         "d9a45682a4782ae4a5e62418746a080951146f9e534b47372963d9bdc9ed42b7",
-        "29e14c6049b91854ae84b08d5b75d4963621185538ed19b5a194bccac6080d86",
-        "e0b25e323b5fd62b3fec23dbe231fdb54c7067b430a307fabeade0836417ec3b")]
+        "f42ecb52b5ea321d040d7c7703a98591271352c8cdb7e852452f39a92a3d408d",
+        "e0b25e323b5fd62b3fec23dbe231fdb54c7067b430a307fabeade0836417ec3b",
+        true)]
     [InlineData(175, "arrow.bin",
         "ab7d0963b256f8208100df97f6b3da7025ff146c32bc02fb8c19025a52cc234e",
         "bbb0af6fd43aec414d9c74f16a0ba051dbc919bb9150f14946c3c84f585e1622",
         "df28d68226a4574a9a468a4bbd3766844bb4162a9061bbb610c849c99eaf9813",
+        "fcf8230eeb3a35a95ebcc1efaf770ba363de4ab80b4973ebb86bc481e244752e",
         "22b1180ae9ef628816298ec0f4319a8b10ad9fc64b3932516f075c32d6bb869b",
-        "22b1180ae9ef628816298ec0f4319a8b10ad9fc64b3932516f075c32d6bb869b")]
-    public void NamedRetailStaticRecordsPreserveIndependentGeometryAndPixels(
+        false)]
+    public void NamedRetailStaticRecordsPreserveIndependentGeometryAndDisplayedPixels(
         int slot, string name, string recordHash, string positionHash, string uvHash,
-        string opaquePixelHash, string keyedPixelHash)
+        string pixelHash, string storedReadingPixelHash, bool masked)
     {
         var pack = ReadRetailPack();
         Assert.Equal(name, pack.Entries[slot].FileName);
@@ -379,37 +399,34 @@ public sealed class ShadowkeyNeutralSceneAdapterTests
         var before = JsonSerializer.Serialize(mesh);
         var identity = $"sha256:{RetailPackSha256}/slot:{slot}";
 
-        foreach (var keying in new[] { false, true })
-        {
-            var document = Adapt(mesh, sourceIdentity: identity, magentaIsTransparent: keying);
-            Assert.Equal(identity, document.SourceIdentity);
-            var primitive = Assert.Single(Assert.Single(document.Meshes).Primitives);
-            Assert.Equal(mesh.Faces.Count * 3, primitive.Vertices.Count);
-            Assert.Equal(positionHash, FloatHash(primitive.Vertices.SelectMany(vertex =>
-                new[] { vertex.Position.X, vertex.Position.Y, vertex.Position.Z })));
-            Assert.Equal(uvHash, FloatHash(primitive.Vertices.SelectMany(vertex =>
-                new[] { vertex.TexCoord.X, vertex.TexCoord.Y })));
-            var pixelHash = keying ? keyedPixelHash : opaquePixelHash;
-            Assert.Equal(pixelHash, Hash(Pixels(Assert.Single(document.Images).CopyContent())));
+        var document = Adapt(mesh, sourceIdentity: identity);
+        Assert.Equal(identity, document.SourceIdentity);
+        var primitive = Assert.Single(Assert.Single(document.Meshes).Primitives);
+        Assert.Equal(mesh.Faces.Count * 3, primitive.Vertices.Count);
+        Assert.Equal(positionHash, FloatHash(primitive.Vertices.SelectMany(vertex =>
+            new[] { vertex.Position.X, vertex.Position.Y, vertex.Position.Z })));
+        Assert.Equal(uvHash, FloatHash(primitive.Vertices.SelectMany(vertex =>
+            new[] { vertex.TexCoord.X, vertex.TexCoord.Y })));
+        var pixels = Hash(Pixels(Assert.Single(document.Images).CopyContent()));
+        Assert.Equal(pixelHash, pixels);
+        Assert.NotEqual(storedReadingPixelHash, pixels);
 
-            var encoded = Shared(document);
-            Assert.Equal(keying ? AlphaMode.MASK : AlphaMode.OPAQUE,
-                Assert.Single(encoded.LogicalMaterials).Alpha);
-            Assert.Equal(pixelHash, Hash(Pixels(Assert.Single(encoded.LogicalImages).Content.Content.ToArray())));
-            var draw = Assert.Single(Assert.Single(encoded.LogicalMeshes).Primitives);
-            var positions = draw.GetVertexAccessor("POSITION").AsVector3Array();
-            var uvs = draw.GetVertexAccessor("TEXCOORD_0").AsVector2Array();
-            Assert.Equal(
-                TriangleSignatures(primitive.Vertices.Select(vertex => (vertex.Position, vertex.TexCoord))),
-                TriangleSignatures(draw.GetIndices().Select(index => (positions[(int)index], uvs[(int)index]))));
-            Assert.Equal(Matrix4x4.Identity,
-                Assert.Single(encoded.LogicalNodes, node => node.Mesh is not null).WorldMatrix);
-            AssertEncodedRepeatSampler(encoded);
-        }
+        var encoded = Shared(document);
+        Assert.Equal(masked ? AlphaMode.MASK : AlphaMode.OPAQUE, Assert.Single(encoded.LogicalMaterials).Alpha);
+        Assert.Equal(pixelHash, Hash(Pixels(Assert.Single(encoded.LogicalImages).Content.Content.ToArray())));
+        var draw = Assert.Single(Assert.Single(encoded.LogicalMeshes).Primitives);
+        var positions = draw.GetVertexAccessor("POSITION").AsVector3Array();
+        var uvs = draw.GetVertexAccessor("TEXCOORD_0").AsVector2Array();
+        Assert.Equal(
+            TriangleSignatures(primitive.Vertices.Select(vertex => (vertex.Position, vertex.TexCoord))),
+            TriangleSignatures(draw.GetIndices().Select(index => (positions[(int)index], uvs[(int)index]))));
+        Assert.Equal(Matrix4x4.Identity,
+            Assert.Single(encoded.LogicalNodes, node => node.Mesh is not null).WorldMatrix);
+        AssertEncodedRepeatSampler(encoded);
         Assert.Equal(before, JsonSerializer.Serialize(mesh));
         Assert.Equal(recordHash, Hash(pack.GetEntryBytes(slot).Span));
         TestContext.Current.TestOutputHelper?.WriteLine(
-            $"slot {slot} {name}: {mesh.Faces.Count} triangles; independent positions, UVs, opaque/keyed pixels and encoded winding preserved");
+            $"slot {slot} {name}: {mesh.Faces.Count} triangles, {mesh.KeyedTexelCount(0)} keyed texels; independent positions, UVs, displayed pixels and encoded winding preserved");
     }
 
     // These goldens were derived independently from the original little-endian record fields, not from

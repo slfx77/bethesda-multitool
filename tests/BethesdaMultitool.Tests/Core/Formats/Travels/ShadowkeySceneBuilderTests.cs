@@ -207,37 +207,27 @@ public class ShadowkeySceneBuilderTests
     }
 
     /// <summary>
-    ///     The magenta colour key decodes to alpha 0 by default. The synthetic skin puts it in the
-    ///     last of four texels, so exactly one pixel must be transparent.
+    ///     The colour key decodes to alpha 0, always (there is no opaque option: the game keys it). The synthetic skin
+    ///     stores it as the last of four texels, which the game DISPLAYS one texel earlier (the displayed texels are the
+    ///     stored ones one word later), so exactly one pixel, the third, is transparent and the fourth (the
+    ///     sequence-count word) is opaque.
     /// </summary>
     [Fact]
-    public void BuildMeshScene_HonoursTheMagentaColourKey()
+    public void BuildMeshScene_HonoursTheColourKeyOnTheDisplayedTexel()
     {
         var scene = ShadowkeySceneBuilder.BuildMeshScene(Parse());
         scene.TryGetGeneratedTexture(scene.MeshParts[0].Submesh.DiffuseTexturePath!, out var texture);
 
-        var transparent = 0;
+        var transparent = new List<int>();
         for (var i = 3; i < texture!.Pixels.Length; i += 4)
         {
             if (texture.Pixels[i] == 0)
             {
-                transparent++;
+                transparent.Add(i / 4);
             }
         }
 
-        Assert.Equal(1, transparent);
-    }
-
-    [Fact]
-    public void BuildMeshScene_WithoutTheColourKey_LeavesEveryTexelOpaque()
-    {
-        var scene = ShadowkeySceneBuilder.BuildMeshScene(Parse(), magentaIsTransparent: false);
-        scene.TryGetGeneratedTexture(scene.MeshParts[0].Submesh.DiffuseTexturePath!, out var texture);
-
-        for (var i = 3; i < texture!.Pixels.Length; i += 4)
-        {
-            Assert.Equal(255, texture.Pixels[i]);
-        }
+        Assert.Equal([2], transparent);
     }
 
     /// <summary>Frame 1 shifts every vertex up by 100 in the source up axis (component 1).</summary>

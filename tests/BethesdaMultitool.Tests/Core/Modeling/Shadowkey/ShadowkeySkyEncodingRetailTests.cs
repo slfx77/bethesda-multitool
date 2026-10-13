@@ -11,19 +11,22 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Shadowkey;
 
 /// <summary>
 ///     Bucket B for SETTINGS-SKY slice B1 (<c>RUN_BUCKET_B=1</c>): the 21 retail <c>.zsk</c> skies on the one decode path
-///     left after the 512-wide legacy parser and scene builder were retired (the zone reader's <c>ShadowkeyMesh</c> skin),
-///     pinned against the misreading they replace. Every number was measured by this slice's own Python receipt
-///     (<c>TestOutput/cut2-small-slices-20261003/B1/measure/sky_encoding.py</c>, <c>sky_encoding.json</c>), which reads the
-///     files without BMT code; its RGBA digests also equal the cut-2 gate oracle's for the five painted skies in that
-///     cover (azra, dstar_e, dstar_w, glaciercrawl, stouttp).
+///     left after the 512-wide legacy parser and scene builder were retired (the zone reader's <c>ShadowkeyMesh</c> sky),
+///     pinned against the misreading they replace. Since 2026-10-12 the image is the sky drawer's window
+///     (<c>ShadowkeyMesh.SkyTexels</c>: the stored words one word later on the counted outdoor skies; reverse-engineered
+///     and independently verified), so the painted skies' pins were re-measured by the package script
+///     <c>TestOutput/shadowkey-colorkey-fix-20261012/scratch/sky_encoding_pins.py</c>, which reads the files without BMT
+///     code and first reproduces every pin of the stored reading (measured by the slice's own receipt
+///     <c>TestOutput/cut2-small-slices-20261003/B1/measure/sky_encoding.py</c>); those stored pins stay as controls the
+///     image must NOT match.
 /// </summary>
 /// <remarks>
-///     The pins that tell the readings apart: the image is 256 x 256 (the legacy reading is 512 x 256); every stored word
-///     has a clear top nibble (control: the <c>.ztx</c> banks, 8-bit indices, never do); and the horizontal mean absolute
-///     difference is at most 3.2 (1.265 to 3.072 measured) where the legacy reading of the same bytes measures 6.451 to
-///     72.502. The vertical measure is not used: a 512-byte legacy row is one 256-texel row, so it barely separates them
-///     (azra 2.689 against 1.314). The image's orientation is pinned only as stored (top row first, as the reader keeps
-///     it); whether the sky is mirrored in x is not settled here (SETTINGS-SKY B3).
+///     The pins that tell the readings apart: the image is 256 x 256 (the legacy reading is 512 x 256); every word has a
+///     clear top nibble (control: the <c>.ztx</c> banks, 8-bit indices, never do); and the horizontal mean absolute
+///     difference is at most 3.2 (1.265 to 3.074 measured on the window) where the legacy reading of the same bytes
+///     measures 6.451 to 72.503. The vertical measure is not used: a 512-byte legacy row is one 256-texel row, so it barely
+///     separates them (azra 2.689 against 1.314 on the stored bytes). The image's orientation is pinned only as stored
+///     (top row first, as the reader keeps it); whether the sky is mirrored in x is not settled here (SETTINGS-SKY B3).
 /// </remarks>
 [Trait("Category", TestCategories.BucketB)]
 [Collection(SequentialIntegrationGroup.Name)]
@@ -48,31 +51,48 @@ public sealed class ShadowkeySkyEncodingRetailTests
         ["azra", "drgnfld", "dstar_e", "dstar_w", "ghstpass", "glaciercrawl", "snowline", "stouttp"];
 
     /// <summary>
-    ///     Each painted sky, read by the real zone reader, is a 256 x 256 <c>shadowkey-skin-rgb444</c> image whose stored
-    ///     block is the measured 131,072 bytes, every word with a clear top nibble, whose indexed PNG has the measured
-    ///     colors and RGBA digest, and whose horizontal difference sum is the measured one (mean at most 3.2). Control on
-    ///     the same stored bytes: the legacy reading (512 x 256 indices through the zone's <c>.pal</c>) has the measured,
-    ///     far larger sum (mean at least 6.45).
+    ///     Each painted sky, read by the real zone reader, is a 256 x 256 <c>shadowkey-skin-rgb444</c> image whose original
+    ///     is the measured 131,072 bytes of the sky drawer's window, every word with a clear top nibble, whose indexed PNG
+    ///     has the measured colors and RGBA digest, and whose horizontal difference sum is the measured one (mean at most
+    ///     3.2). Controls: the stored block's digest and RGBA digest (the reading before 2026-10-12) are NOT matched; and
+    ///     the legacy reading of the same window bytes (512 x 256 indices through the zone's <c>.pal</c>) has the
+    ///     measured, far larger sum (mean at least 6.45).
     /// </summary>
     [Theory]
-    [InlineData("azra", "230bf411bbd2ebe61055f09be4e750632132cd65ab05e8620b598b50eed59912", 247792L, 2531522L, 117,
+    [InlineData("azra", "f6a2feed9fc663e7320ae7025915e3d32a21a589fb80a9b38acf3a6081ddf412", 247809L, 2531600L, 117,
+        "03823078a85b1a16aeca9a76a77b105f47f93bc5b8aef996bcfdd0d977176f84",
+        "230bf411bbd2ebe61055f09be4e750632132cd65ab05e8620b598b50eed59912",
         "0abb8884c9df188c42ca62ac4d1e6b836ba0130e0c07836f4798219280497ef0")]
-    [InlineData("drgnfld", "6f722046d207b491549effa7fef77882c302b1533b2ca825f47c6f423190c298", 601596L, 26789598L, 90,
+    [InlineData("drgnfld", "8882be061e79f4b67be5de92c7d67ae3bcba77c5a1ad5ae61871a2b3d8e81714", 601953L, 26787628L, 91,
+        "2fcea33aa06e981c5ba715e3fd7ae9eb2af74784ef52280db3dcb5e8bbaed1ff",
+        "6f722046d207b491549effa7fef77882c302b1533b2ca825f47c6f423190c298",
         "b2725b6bdd055fbfe32ca1871ea6f9e329734fec9481d2348cfd843021092c5d")]
-    [InlineData("dstar_e", "d0980af6d2648300832d8af5dab7dd8ab82e940e815acb747c057457e7b56e3c", 319056L, 28453450L, 68,
+    [InlineData("dstar_e", "641aa3b9939ff9f5ab37994b412423bcf74d97a01c1ab47c72406bdaaf34e43e", 319583L, 28453803L, 69,
+        "6cc08a4d22424ef93b494900d30210f09d6156c88479f68cefe99e813ad5a1f4",
+        "d0980af6d2648300832d8af5dab7dd8ab82e940e815acb747c057457e7b56e3c",
         "31973840f1ca3c1bcf4874dc4920922b6fcfeccbdc74e6da85ec51f6e5e08062")]
-    [InlineData("dstar_w", "d0980af6d2648300832d8af5dab7dd8ab82e940e815acb747c057457e7b56e3c", 319056L, 28453450L, 68,
+    [InlineData("dstar_w", "641aa3b9939ff9f5ab37994b412423bcf74d97a01c1ab47c72406bdaaf34e43e", 319583L, 28453803L, 69,
+        "6cc08a4d22424ef93b494900d30210f09d6156c88479f68cefe99e813ad5a1f4",
+        "d0980af6d2648300832d8af5dab7dd8ab82e940e815acb747c057457e7b56e3c",
         "31973840f1ca3c1bcf4874dc4920922b6fcfeccbdc74e6da85ec51f6e5e08062")]
-    [InlineData("ghstpass", "6f722046d207b491549effa7fef77882c302b1533b2ca825f47c6f423190c298", 601596L, 26789598L,
-        90, "b2725b6bdd055fbfe32ca1871ea6f9e329734fec9481d2348cfd843021092c5d")]
-    [InlineData("glaciercrawl", "977d846afd0e6ba289e559761e3352f02c9c216d5dab5912df2fa6f25653c04d", 409054L,
-        28403410L, 52, "349a996309903754ced83917f512871b2ecb886399a599789e7b2812833c6128")]
-    [InlineData("snowline", "6f722046d207b491549effa7fef77882c302b1533b2ca825f47c6f423190c298", 601596L, 26789598L,
-        90, "b2725b6bdd055fbfe32ca1871ea6f9e329734fec9481d2348cfd843021092c5d")]
-    [InlineData("stouttp", "6f722046d207b491549effa7fef77882c302b1533b2ca825f47c6f423190c298", 601596L, 26789598L, 90,
+    [InlineData("ghstpass", "8882be061e79f4b67be5de92c7d67ae3bcba77c5a1ad5ae61871a2b3d8e81714", 601953L, 26787628L, 91,
+        "2fcea33aa06e981c5ba715e3fd7ae9eb2af74784ef52280db3dcb5e8bbaed1ff",
+        "6f722046d207b491549effa7fef77882c302b1533b2ca825f47c6f423190c298",
         "b2725b6bdd055fbfe32ca1871ea6f9e329734fec9481d2348cfd843021092c5d")]
-    public void PaintedSky_Is256SquareRgb444_AndTheLegacyReadingIsNot(string stem, string storedSha256,
-        long horizontalSum, long legacySum, int colors, string rgbaSha256)
+    [InlineData("glaciercrawl", "89da62e656c65f3dc96611658b154b85f3bc5b83f07a03f1896f24cf6e8d3588", 409751L,
+        28404074L, 53, "5fc71cf6976716a437c5244ee7791291286c0a8d305fc3261bcec50d7e1acda1",
+        "977d846afd0e6ba289e559761e3352f02c9c216d5dab5912df2fa6f25653c04d",
+        "349a996309903754ced83917f512871b2ecb886399a599789e7b2812833c6128")]
+    [InlineData("snowline", "8882be061e79f4b67be5de92c7d67ae3bcba77c5a1ad5ae61871a2b3d8e81714", 601953L, 26787628L, 91,
+        "2fcea33aa06e981c5ba715e3fd7ae9eb2af74784ef52280db3dcb5e8bbaed1ff",
+        "6f722046d207b491549effa7fef77882c302b1533b2ca825f47c6f423190c298",
+        "b2725b6bdd055fbfe32ca1871ea6f9e329734fec9481d2348cfd843021092c5d")]
+    [InlineData("stouttp", "8882be061e79f4b67be5de92c7d67ae3bcba77c5a1ad5ae61871a2b3d8e81714", 601953L, 26787628L, 91,
+        "2fcea33aa06e981c5ba715e3fd7ae9eb2af74784ef52280db3dcb5e8bbaed1ff",
+        "6f722046d207b491549effa7fef77882c302b1533b2ca825f47c6f423190c298",
+        "b2725b6bdd055fbfe32ca1871ea6f9e329734fec9481d2348cfd843021092c5d")]
+    public void PaintedSky_Is256SquareRgb444_AndTheLegacyReadingIsNot(string stem, string windowSha256,
+        long horizontalSum, long legacySum, int colors, string rgbaSha256, string storedSha256, string storedRgbaSha256)
     {
         var root = Root();
         var document = ReadRetailZone(root, stem).Document;
@@ -83,10 +103,10 @@ public sealed class ShadowkeySkyEncodingRetailTests
         Assert.Equal(Side, source.Descriptor.Width);
         Assert.Equal(Side, source.Descriptor.Height);
         var original = source.Original!;
-        var stored = original.CopyContent();
-        Assert.Equal(Side * Side * 2, stored.Length);
-        Assert.Equal(storedSha256, original.Sha256);
-        Assert.Equal((Side * Side, Side * Side), ShadowkeySkyEncoding.TopNibbleClear(stored));
+        var window = original.CopyContent();
+        Assert.Equal(Side * Side * 2, window.Length);
+        Assert.Equal(windowSha256, original.Sha256);
+        Assert.Equal((Side * Side, Side * Side), ShadowkeySkyEncoding.TopNibbleClear(window));
         var png = StandardPng(image);
         Assert.Equal(3, png.ColorType);
         Assert.Equal(colors, png.Palette.Length / 3);
@@ -95,8 +115,16 @@ public sealed class ShadowkeySkyEncodingRetailTests
         Assert.Equal((horizontalSum, 3L * (Side - 1) * Side), ShadowkeySkyEncoding.HorizontalDifferences(rgba, Side, Side));
         Assert.True(ShadowkeySkyEncoding.HorizontalMean(rgba, Side, Side) <= ShadowkeySkyEncoding.SmoothBound);
 
-        // Control: the retired legacy reading of the same stored bytes.
-        var legacy = ShadowkeySkyEncoding.LegacyRgba(stored, File.ReadAllBytes(Path.Combine(root, stem + ".pal")));
+        // Controls: the stored block (the reading before the sky drawer's window was settled) is not what is shown.
+        Assert.NotEqual(storedSha256, original.Sha256);
+        Assert.NotEqual(storedRgbaSha256, Digest(rgba));
+        var (payload, mesh) = Parse(root, stem);
+        var (storedOffset, storedLength) = mesh.SkinTexelBlock(0);
+        Assert.Equal(storedSha256, Digest(payload.AsSpan(storedOffset, storedLength)));
+        Assert.Equal(payload.AsSpan(storedOffset + 2, storedLength).ToArray(), window);
+
+        // Control: the retired legacy reading of the same bytes.
+        var legacy = ShadowkeySkyEncoding.LegacyRgba(window, File.ReadAllBytes(Path.Combine(root, stem + ".pal")));
         Assert.Equal((legacySum, 3L * (ShadowkeySkyEncoding.LegacyWidth - 1) * ShadowkeySkyEncoding.LegacyHeight),
             ShadowkeySkyEncoding.HorizontalDifferences(legacy, ShadowkeySkyEncoding.LegacyWidth,
                 ShadowkeySkyEncoding.LegacyHeight));

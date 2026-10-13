@@ -14,8 +14,11 @@ loader and the expectations check run at retail scale without the exe.
 The slot set is ``shadowkey_cover.golden_animated`` (two frames, two skins, two sequences; the C# builder writes the same
 bytes). The zone set is a 3 x 2 grid (``shadowkey_cover.golden_zone``: one blocked cell, a sloped floor) written as a
 complete zone file set beside a three-slot pack (a static record, an empty slot, the animated record), with a magenta
-palette entry the light table keys, two .ztx textures, a counted sky and three placements: one on a quarter turn, one on
-an eighth turn with a pitch angle, one that resolves to nothing.
+palette entry the light table maps to 0x0F0F (drawn opaque: the game keys no zone texel), two .ztx textures, a counted
+sky and three placements: one on a quarter turn, one on an eighth turn with a pitch angle, one that resolves to nothing.
+A pack record's skin image holds its DISPLAYED texels (``cover.displayed_skin_blocks``) with 0x0F0F at alpha 0 and a Mask
+material where it displays one (reverse-engineered from 6R51.APP 2026-10-12); the sky shows its drawer's 256 x 256
+window (``cover.sky_window_block``, the stored texels one word later on this counted header), opaque.
 """
 
 import base64
@@ -66,8 +69,9 @@ def indexed_png(width, height, indices, palette_rgb, alpha=None):
     return buffer.getvalue()
 
 
-def skin_png(block, width, height):
-    """The skin's indexed PNG: the distinct texels in first-appearance order, each nibble x17 (plan decision D3)."""
+def skin_png(block, width, height, keyed=False):
+    """The skin's indexed PNG: the distinct texels in first-appearance order, each nibble x17 (plan decision D3); with
+    ``keyed`` the 0x0F0F entry gets tRNS alpha 0 (the game's mesh color key)."""
     texels = list(np.frombuffer(block, dtype='<u2'))
     order = {}
     for texel in texels:
@@ -75,7 +79,17 @@ def skin_png(block, width, height):
     palette = []
     for texel in order:
         palette += [((texel >> 8) & 15) * 17, ((texel >> 4) & 15) * 17, (texel & 15) * 17]
-    return indexed_png(width, height, [order[int(t)] for t in texels], palette)
+    alpha = None
+    if keyed and probe.MAGENTA_444 in order:
+        key = order[probe.MAGENTA_444]
+        alpha = [255] * (key + 1)
+        alpha[key] = 0
+    return indexed_png(width, height, [order[int(t)] for t in texels], palette, alpha)
+
+
+def skin_alpha(block):
+    """The Mask material of a displayed skin block that holds the key, else Opaque."""
+    return 'Mask' if hop.has_key(block) else 'Opaque'
 
 
 def image_row(name, container, original, width, height, png, palette_index=None, bits=16):
@@ -167,10 +181,10 @@ def slot_document(source):
         meshes.append({'name': names[k], 'primitives': [primitive_row(names[k], base, uvs, triangles, k, owners, record['vertices'], targets)],
                        'morphWeights': None, 'extrasJson': None})
         nodes.append(node_row(names[k], hop.IDENTITY, mesh=k))
-        block = record['skin_blocks'][k]
+        block = source.shown[k]
         images.append(image_row(names[k], hop.SKIN_CONTAINER, block, record['width'], record['height'],
-                                skin_png(block, record['width'], record['height'])))
-        materials.append(material_row(names[k], k))
+                                skin_png(block, record['width'], record['height'], keyed=True)))
+        materials.append(material_row(names[k], k, alpha=skin_alpha(block)))
         if skins > 1:
             layers.append({'id': 'skin%02d' % k, 'label': 'Skin %d' % k, 'members': [k], 'defaultOn': k == 0,
                            'sourceKind': hop.SKIN_SOURCE_KIND, 'exclusiveGroup': hop.SKIN_GROUP})
@@ -267,12 +281,13 @@ def zone_document(zone):
     nodes.append(node_row('terrain', hop.IDENTITY, children=[0]))
     # Sky.
     sky = zone.sky
-    sky_block = sky['skin_blocks'][0]
-    images.append(image_row(zone.stem + ' sky', hop.SKIN_CONTAINER, sky_block, sky['width'], sky['height'],
-                            skin_png(sky_block, sky['width'], sky['height'])))
+    sky_block = cover.sky_window_block(sky)
+    images.append(image_row(zone.stem + ' sky', hop.SKIN_CONTAINER, sky_block, cover.SKY_SIDE, cover.SKY_SIDE,
+                            skin_png(sky_block, cover.SKY_SIDE, cover.SKY_SIDE)))
     materials.append(material_row(zone.stem + ' sky', len(images) - 1))
     meshes.append({'name': zone.stem + ' sky', 'primitives': [primitive_row(
-        zone.stem + ' sky', hop.owner_positions(sky, 0, zone.sky_owners).tolist(), cover.texcoords(sky).reshape(-1, 2).tolist(),
+        zone.stem + ' sky', hop.owner_positions(sky, 0, zone.sky_owners).tolist(),
+        cover.texcoords(sky, sky=True).reshape(-1, 2).tolist(),
         hop.stored_triangles(sky), len(materials) - 1, zone.sky_owners, sky['vertices'])], 'morphWeights': None, 'extrasJson': None})
     nodes.append(node_row(zone.stem + ' sky', hop.IDENTITY, mesh=1))
     nodes.append(node_row('sky', hop.MESH_TO_ZONE, children=[len(nodes) - 1], presentation={'isSky': True, 'billboard': 'None', 'flipbook': None}))
@@ -287,10 +302,10 @@ def zone_document(zone):
             record = zone.records[slot]
             owners = cover.uv_owners(record)
             name = '%03d_%s' % (slot, pack_lines[slot][4])
-            block = record['skin_blocks'][0]
+            block = cover.displayed_skin_blocks(record)[0]
             images.append(image_row(name, hop.SKIN_CONTAINER, block, record['width'], record['height'],
-                                    skin_png(block, record['width'], record['height'])))
-            materials.append(material_row(name, len(images) - 1))
+                                    skin_png(block, record['width'], record['height'], keyed=True)))
+            materials.append(material_row(name, len(images) - 1, alpha=skin_alpha(block)))
             meshes.append({'name': name, 'primitives': [primitive_row(
                 name, hop.owner_positions(record, 0, owners).tolist(), cover.texcoords(record).reshape(-1, 2).tolist(),
                 hop.stored_triangles(record), len(materials) - 1, owners, record['vertices'])], 'morphWeights': None, 'extrasJson': None})

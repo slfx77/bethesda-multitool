@@ -47,7 +47,8 @@ internal readonly record struct ShadowkeyMeshWinding(bool Closed, long SignedVol
 ///         index i: its position is frame 0 of the owning record vertex (exact integers), its texture coordinate is
 ///         <c>fl32(U) / fl32(256 x width)</c> and <c>fl32(V) / fl32(256 x height)</c>, one correctly rounded division
 ///         each (exact on every retail texture, whose sides are powers of two), values past 1 kept (UVs reach 7.875 x
-///         the texture and the sampler repeats); the triangles are the stored UV index triples; and
+///         the texture and the sampler repeats; a sky divides by 256 x 256 whatever its header says, the window its
+///         drawer shows, <see cref="ShadowkeyMesh.SkySide" />); the triangles are the stored UV index triples; and
 ///         <see cref="ScenePointIndices" /> carries the owner of every vertex, so both source index spaces survive with
 ///         no welding by value. Unused record vertices stay in the point domain's count; no UV names them, so their
 ///         positions travel in native state instead (<see cref="UnusedVertices" />, the census element
@@ -191,6 +192,19 @@ internal static class ShadowkeyMeshModelGeometry
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(mesh);
+        return Build(mesh, includeTargets, mesh.Textures.Width, mesh.Textures.Height, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Builds the UV-domain geometry with the texture coordinates divided by <paramref name="textureWidth" /> x
+    ///     <paramref name="textureHeight" /> texels instead of the texture header's sides: a sky's drawer shows a fixed
+    ///     256 x 256 window whatever its header declares (<see cref="ShadowkeyMesh.SkyTexels" />), so its coordinates are
+    ///     normalized by that window.
+    /// </summary>
+    public static ShadowkeyMeshModelGeometryResult Build(ShadowkeyMesh mesh, bool includeTargets, int textureWidth,
+        int textureHeight, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
         var owners = UvOwners(mesh);
         var basePositions = OwnerPositions(mesh, owners, 0);
         var vertices = new SceneVertex[owners.Length];
@@ -202,7 +216,7 @@ internal static class ShadowkeyMeshModelGeometry
             }
 
             vertices[i] = new SceneVertex(basePositions[i], Vector3.Zero, Vector4.One,
-                TexCoord(mesh.Uvs[i], mesh.Textures.Width, mesh.Textures.Height));
+                TexCoord(mesh.Uvs[i], textureWidth, textureHeight));
         }
 
         var indices = new int[mesh.Faces.Count * 3];

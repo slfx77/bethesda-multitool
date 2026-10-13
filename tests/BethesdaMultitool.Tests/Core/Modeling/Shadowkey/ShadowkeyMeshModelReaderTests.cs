@@ -30,8 +30,21 @@ public class ShadowkeyMeshModelReaderTests
     private const string GoldenTexCoords = "bf403068835604b62bd14d794b118b1331ac1b25eb6da833d36154a32b9cd21c";
     private const string GoldenPointIndices = "52419ed8db123aad9f4143c0f28a0e3e1a31ebe662abe9187720caa27bc0f53d";
     private const string GoldenTriangles = "c6ecee0add222b110a2c50d9ba7558528d37dbf759f71da9357853f6dd7718f2";
-    private const string GoldenSkin1Original = "c3e6c89fa00a4469c49f763b319303f78f63330f865e341eebcd1f4d25a120dd";
-    private const string GoldenSkin1Rgba = "09fa9502036d7ece2c86a1c63db412f72910a466238e3e7d668f579093b7c91c";
+
+    /// <summary>
+    ///     The oracle's SHA-256 of the golden static record's DISPLAYED skin block (its stored block one word later, the
+    ///     last texel the sequence-count word 1; <c>golden.static.digests.skins[0].original</c>).
+    /// </summary>
+    private const string GoldenStaticSkinOriginal = "1395a1b2ee1dfcc2a8c2dc5ce6d6ef365992e54ec126e9786832271269bcf4be";
+
+    /// <summary>The oracle's RGBA digest of the golden static record's displayed skin (no key texel).</summary>
+    private const string GoldenStaticSkinRgba = "6ae4d7a156dae4f086c67d1128222a8b5913550f41ae6c947eb1dda401d9a720";
+
+    /// <summary>The pre-2026-10-12 stored-block digest of the same skin: the control the displayed reading must miss.</summary>
+    private const string StoredReadingSkinOriginal = "c3e6c89fa00a4469c49f763b319303f78f63330f865e341eebcd1f4d25a120dd";
+
+    /// <summary>The golden animated record's displayed key texels per skin: one on skin 0, none on skin 1.</summary>
+    private static readonly int[] AnimatedKeyedTexels = [1, 0];
 
     [Fact]
     public void TheBuilders_AgreeWithTheOracleOnTheGoldenBytes()
@@ -130,29 +143,44 @@ public class ShadowkeyMeshModelReaderTests
         Assert.NotEqual(1024 / (256f * 2), primitive.Vertices[2].TexCoord.Y);
     }
 
+    /// <summary>
+    ///     The skin image holds the texels the game DRAWS (reverse-engineered from 6R51.APP 2026-10-12): the stored block one
+    ///     word later, so the golden static skin (stored 0x0123, 0x0456, 0x0789, 0x0ABC) shows 0x0456, 0x0789, 0x0ABC and
+    ///     then the sequence-count word 1. Its original is that displayed slice of the record. Controls: the stored
+    ///     reading's digest and texels, and the x16 expansion, all differ.
+    /// </summary>
     [Fact]
-    public void TheSkin_KeepsItsStoredBlock_AndAnIndexedPngThatDecodesToTheTexels()
+    public void TheSkin_IsTheDisplayedBlock_AndAnIndexedPngThatDecodesToTheDisplayedTexels()
     {
-        var image = Assert.Single(ReadMesh(ShadowkeyTestBuilder.GoldenStatic()).Document.Images);
+        var bytes = ShadowkeyTestBuilder.GoldenStatic();
+        var image = Assert.Single(ReadMesh(bytes).Document.Images);
         var source = image.Source!;
+        ushort[] displayed = [0x0456, 0x0789, 0x0ABC, 0x0001];
 
         Assert.Equal(ShadowkeyModelImages.SkinContainer, source.Container);
-        Assert.Equal(GoldenSkin1Original, source.Original!.Sha256);
+        Assert.Equal(GoldenStaticSkinOriginal, source.Original!.Sha256);
+        Assert.NotEqual(StoredReadingSkinOriginal, source.Original.Sha256);
+        // The original is the record slice two bytes past the stored block: the sequence-count word ends it.
+        var stored = bytes.Length - 2 - 6 - 8;
+        Assert.Equal(bytes.AsSpan(stored + 2, 8).ToArray(), source.Original.CopyContent());
+        Assert.Equal(stored + 2L, source.Location!.ByteOffset);
         Assert.Equal(SceneTextureChannels.Rgb, source.Descriptor.Channels);
         Assert.Equal(16, source.Descriptor.BitsPerPixel);
+        Assert.Equal(SceneAlphaMeaning.Opaque, source.Descriptor.AlphaMeaning);
         Assert.Equal(SceneImageOrigin.SourceReference, source.Origin);
         Assert.Null(source.PaletteIndex);
         var png = StandardPng(image);
         Assert.Equal(3, png.ColorType);
         Assert.Equal((2, 2), (png.Width, png.Height));
-        // PLTE: the distinct texels in first-appearance order, each nibble x17.
-        Assert.Equal(new byte[] { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC }, png.Palette);
+        // PLTE: the distinct displayed texels in first-appearance order, each nibble x17.
+        Assert.Equal(new byte[] { 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC, 0x00, 0x00, 0x11 }, png.Palette);
         Assert.Equal(new byte[] { 0, 1, 2, 3 }, png.Samples);
         Assert.Empty(png.Alpha);
-        Assert.Equal(GoldenSkin1Rgba, Digest(png.Rgba()));
-        Assert.Equal(ExpandTexels(ShadowkeyTestBuilder.GoldenSkin1), png.Rgba());
-        // Control: x16 instead of x17 gives other colors.
-        Assert.NotEqual(ExpandTexels(ShadowkeyTestBuilder.GoldenSkin1, 16), png.Rgba());
+        Assert.Equal(GoldenStaticSkinRgba, Digest(png.Rgba()));
+        Assert.Equal(ExpandTexels(displayed), png.Rgba());
+        // Controls: the stored reading, and x16 instead of x17, give other colors.
+        Assert.NotEqual(ExpandTexels(ShadowkeyTestBuilder.GoldenSkin1), png.Rgba());
+        Assert.NotEqual(ExpandTexels(displayed, 16), png.Rgba());
     }
 
     [Fact]
@@ -167,10 +195,41 @@ public class ShadowkeyMeshModelReaderTests
 
         var image = Assert.Single(ReadMesh(bytes).Document.Images);
 
+        // Displayed: texels 1 .. 271 then the sequence-count word 1, still 271 distinct colors.
         var png = StandardPng(image);
         Assert.Equal(2, png.ColorType);
-        Assert.Equal(ExpandTexels(texels), png.Rgba());
+        Assert.Equal(ExpandTexels(DisplayedTexels(texels, 1, 0, texels.Length)), png.Rgba());
         Assert.Equal(ShadowkeyModelImages.SkinTruecolorNote, image.Source!.StandardPayload!.Note);
+    }
+
+    /// <summary>
+    ///     A keyed skin with more than 256 colors (none on retail) keeps the key: an RGBA PNG whose 0x0F0F texels have
+    ///     alpha 0 (a tRNS on an RGB PNG would also key the near miss 0x1F0F, which expands to the same 8-bit color).
+    /// </summary>
+    [Fact]
+    public void AKeyedSkinWithMoreThan256Colors_GetsAnRgbaPngWithTheKeyAtAlphaZero()
+    {
+        var texels = Enumerable.Range(0, 17 * 16).Select(static k => (ushort)k).ToArray();
+        texels[10] = 0x0F0F;
+        texels[11] = 0x1F0F;
+        var bytes = new ShadowkeyTestBuilder.Record
+        {
+            Positions = ShadowkeyTestBuilder.GoldenFrame0, Uvs = ShadowkeyTestBuilder.GoldenUvs,
+            Faces = ShadowkeyTestBuilder.GoldenFaces, Width = 17, Height = 16, Texels = texels
+        }.Build();
+
+        var document = ReadMesh(bytes).Document;
+
+        var image = Assert.Single(document.Images);
+        var png = StandardPng(image);
+        Assert.Equal(6, png.ColorType);
+        var expected = ExpandKeyedTexels(DisplayedTexels(texels, 1, 0, texels.Length));
+        Assert.Equal(expected, png.Rgba());
+        // Displayed texel 9 is stored texel 10 (the key), displayed 10 the near miss 0x1F0F.
+        Assert.Equal(0, png.Rgba()[9 * 4 + 3]);
+        Assert.Equal(255, png.Rgba()[10 * 4 + 3]);
+        Assert.Equal(ShadowkeyModelImages.SkinKeyedTruecolorNote, image.Source!.StandardPayload!.Note);
+        Assert.Equal(SceneAlphaMode.Mask, Assert.Single(document.Materials).AlphaMode);
     }
 
     [Fact]
@@ -266,18 +325,39 @@ public class ShadowkeyMeshModelReaderTests
             JsonNode.Parse(fullFrames.PayloadJson)!["positionsSha256"]!.GetValue<string>());
     }
 
+    /// <summary>
+    ///     The game keys a DISPLAYED 0x0F0F texel (reverse-engineered from 6R51.APP 2026-10-12). The golden animated skin 0
+    ///     stores the key at texel 3, but displays it at texel 2 (stored 1..3 then skin 1's first texel): that pixel has
+    ///     alpha 0 and the skin a MASK material; skin 1 displays no key and stays opaque. The header row states the
+    ///     shift, the key and the per-skin counts, and no magenta diagnostic remains. Control: the stored reading would key
+    ///     texel 3, which is drawn opaque here.
+    /// </summary>
     [Fact]
-    public void MagentaTexels_StayOpaque_WithTheDiagnostic()
+    public void ADisplayedKeyTexel_IsACutout_WithAMaskMaterial_AndTheHeaderStatesTheShift()
     {
         var document = ReadMesh(ShadowkeyTestBuilder.GoldenAnimated()).Document;
 
-        Assert.Contains(document.Diagnostics, static d => d.Code == ShadowkeyModelDiagnostics.MagentaOpaque);
-        Assert.All(document.Materials, static m => Assert.Equal(SceneAlphaMode.Opaque, m.AlphaMode));
-        var png = StandardPng(document.Images[0]);
-        Assert.Empty(png.Alpha);
-        Assert.Equal(255, png.Rgba()[15]);
-        Assert.DoesNotContain(ReadMesh(ShadowkeyTestBuilder.GoldenStatic()).Document.Diagnostics,
-            static d => d.Code == ShadowkeyModelDiagnostics.MagentaOpaque);
+        Assert.Equal(new[] { SceneAlphaMode.Mask, SceneAlphaMode.Opaque }, document.Materials.Select(static m => m.AlphaMode));
+        Assert.All(document.Materials, static m => Assert.Equal(0.5f, m.AlphaCutoff));
+        var keyed = StandardPng(document.Images[0]);
+        // First appearance: 0x00F0, 0x000F, 0x0F0F, 0x0123; the key is entry 2.
+        Assert.Equal(new byte[] { 255, 255, 0 }, keyed.Alpha);
+        Assert.Equal(ExpandKeyedTexels([0x00F0, 0x000F, 0x0F0F, 0x0123]), keyed.Rgba());
+        Assert.Equal(0, keyed.Rgba()[2 * 4 + 3]);
+        Assert.Equal(255, keyed.Rgba()[3 * 4 + 3]);
+        Assert.Equal(SceneAlphaMeaning.Coverage, document.Images[0].Source!.Descriptor.AlphaMeaning);
+        Assert.Equal(ShadowkeyModelImages.SkinKeyedNote, document.Images[0].Source!.StandardPayload!.Note);
+        var plain = StandardPng(document.Images[1]);
+        Assert.Empty(plain.Alpha);
+        Assert.Equal(ExpandTexels([0x0456, 0x0789, 0x0ABC, 0x0002]), plain.Rgba());
+        Assert.Equal(SceneAlphaMeaning.Opaque, document.Images[1].Source!.Descriptor.AlphaMeaning);
+
+        var header = JsonNode.Parse(document.NativeStates.Single(static s => s.Kind == ShadowkeyModelNativeState.MeshHeaderKind)
+            .PayloadJson)!;
+        Assert.Equal(ShadowkeyModelNativeState.DisplayedTexelSampling, header["texelSampling"]!.GetValue<string>());
+        Assert.Equal(ShadowkeyModelNativeState.MeshColorKey, header["colorKey"]!.GetValue<string>());
+        Assert.Equal(AnimatedKeyedTexels, header["keyedTexels"]!.AsArray().Select(static v => v!.GetValue<int>()));
+        Assert.DoesNotContain(document.Diagnostics, static d => d.Code.Contains("magenta", StringComparison.Ordinal));
     }
 
     [Fact]

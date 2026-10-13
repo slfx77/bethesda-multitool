@@ -62,6 +62,21 @@ internal sealed record ShadowkeySpriteImage(
 ///         <c>azra.pal</c> and only 39% of the embedded colours occur in it at all; rendering a
 ///         sprite through the zone palette gives noise. Sprites are self-contained.
 ///     </para>
+///     <para>
+///         ⚑ The game keys a sprite pixel whose palette ENTRY is <see cref="ShadowkeyMesh.MagentaColourKey" />
+///         (0x0F0F), whatever its index (reverse-engineered from <c>6R51.APP</c> 2026-10-12, verified independently):
+///         the 2D blit 0x1006A488 fetches the index, then the entry, compares it with 0xF0F and skips both its store and
+///         its blend path; the 3D billboard 0x1004F218 does the same (emulated: entry 5 = 0x0F0F drew 24 of 28 pixels,
+///         0x0F0E and 0x1F0F all 28; an unused slot 15 holding 0x0F0F cut nothing). <see cref="BuildPalette" /> keys the
+///         entry, so an unused slot holding the key cuts nothing.
+///     </para>
+///     <para>
+///         ⚠ The two draw paths differ by one pixel per row: a 3D billboard SKIPS each row span's FIRST stored pixel
+///         (<c>cmp r3, #0; ble</c> at 0x1004F410 and 0x1004F51C; emulated rows of 8, 4, 6 and 8 drew 7, 3, 5 and 7, the
+///         missing pixel always stored index 0), while the 2D blit starts at offset 0 and draws it. <see cref="ToImage" />
+///         is the 2D form (UI, the Assets preview). BMT draws no Shadowkey sprite as a 3D billboard today; a billboard
+///         path must drop that pixel.
+///     </para>
 /// </summary>
 internal sealed record ShadowkeySprite(
     int Index,
@@ -152,17 +167,17 @@ internal sealed record ShadowkeySprite(
 
     /// <summary>
     ///     Builds the sprite's palette: each 4:4:4 entry expanded by nibble replication
-    ///     (<c>c8 = c4 * 17</c>), then <paramref name="transparentIndex" /> — and, when
-    ///     <paramref name="magentaIsTransparent" /> is set, every slot holding
-    ///     <see cref="ShadowkeyMesh.MagentaColourKey" /> — given alpha 0.
+    ///     (<c>c8 = c4 * 17</c>), then <paramref name="transparentIndex" /> and every slot whose ENTRY is
+    ///     <see cref="ShadowkeyMesh.MagentaColourKey" /> given alpha 0, as the game's blitters key the entry value
+    ///     (see the type remarks; reverse-engineered 2026-10-12).
     ///     <para>
-    ///         The magenta key is a <b>hypothesis</b>: 162 of 253 retail sprites carry it inside
-    ///         their spans and the renders only show it where a hole in the shape belongs (the base
-    ///         of the explosion puff, the top of the flame column). Palette slot 0 is emphatically
-    ///         not the key — it is white on 198 sprites, black on 20 and magenta on 19.
+    ///         162 of 253 retail sprites carry the key inside their spans, where a hole in the shape belongs (the
+    ///         base of the explosion puff, the top of the flame column). Palette slot 0 is emphatically not the
+    ///         key: it is white on 198 sprites, black on 20 and magenta on 19, and it is keyed only where its entry
+    ///         is 0x0F0F.
     ///     </para>
     /// </summary>
-    public Palette BuildPalette(byte transparentIndex, bool magentaIsTransparent = true)
+    public Palette BuildPalette(byte transparentIndex)
     {
         var rgb = new byte[Palette.RgbByteCount];
         var entries = Math.Min(PaletteEntries.Length, Palette.EntryCount);
@@ -175,14 +190,11 @@ internal sealed record ShadowkeySprite(
         }
 
         var palette = Palette.FromRgb8(rgb).WithTransparentIndex(transparentIndex);
-        if (magentaIsTransparent)
+        for (var i = 0; i < entries; i++)
         {
-            for (var i = 0; i < entries; i++)
+            if (PaletteEntries[i] == ShadowkeyMesh.MagentaColourKey)
             {
-                if (PaletteEntries[i] == ShadowkeyMesh.MagentaColourKey)
-                {
-                    palette = palette.WithTransparentIndex(i);
-                }
+                palette = palette.WithTransparentIndex(i);
             }
         }
 
@@ -217,17 +229,17 @@ internal sealed record ShadowkeySprite(
     }
 
     /// <summary>
-    ///     Decodes the sprite, choosing the transparent slot itself: a palette slot no pixel uses
-    ///     when one exists, otherwise 255 — which then also blanks the real pixels that use it, as
-    ///     <see cref="ShadowkeySpriteImage.TransparentIndexAliasesPixels" /> reports.
+    ///     Decodes the sprite as the 2D blit draws it (every stored span pixel, the 0x0F0F entry keyed), choosing the
+    ///     transparent slot itself: a palette slot no pixel uses when one exists, otherwise 255, which then also blanks
+    ///     the real pixels that use it, as <see cref="ShadowkeySpriteImage.TransparentIndexAliasesPixels" /> reports.
     /// </summary>
-    public ShadowkeySpriteImage ToImage(bool magentaIsTransparent = true)
+    public ShadowkeySpriteImage ToImage()
     {
         var unused = FindUnusedIndex();
         var transparentIndex = unused ?? Palette.EntryCount - 1;
         return new ShadowkeySpriteImage(
             ToIndexedBitmap(transparentIndex),
-            BuildPalette(transparentIndex, magentaIsTransparent),
+            BuildPalette(transparentIndex),
             transparentIndex,
             unused is null);
     }

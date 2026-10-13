@@ -23,13 +23,18 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///         diagnostics.
 ///     </para>
 ///     <para>
-///         Materials are white, opaque, single-sided and unlit: no normals are stored and the engine lights meshes through
-///         the zone light table (inferred), so a lit material would invent a lighting model; opaque because the magenta
-///         key is a hypothesis the fog table does not support (diagnostic <see cref="ShadowkeyModelDiagnostics.MagentaOpaque" />).
-///         Single-sided is Assumed: no field of the record states culling, and faces are emitted as stored. 75 of the 79
-///         closed retail records wind counter-clockwise seen from outside under the right-handed basis; the other 4 carry
-///         <see cref="ShadowkeyModelDiagnostics.ReversedWinding" /> because a single-sided material culls their outside
-///         (cut-2 review finding 5; single against double-sided for them is an owner decision).
+///         Materials are white, single-sided and unlit: no normals are stored and the engine lights meshes through the
+///         zone light table (inferred), so a lit material would invent a lighting model. A pack record's skin is the game's
+///         (reverse-engineered from <c>6R51.APP</c> 2026-10-12): the image holds the DISPLAYED texels, the stored block one
+///         word later (<see cref="ShadowkeyMesh.DisplayedSkinTexels" />), and a skin with a displayed 0x0F0F texel is keyed
+///         (alpha 0) with a MASK material, opaque otherwise; the header row states both rules
+///         (<see cref="ShadowkeyModelNativeState.DisplayedTexelSampling" />). A sky shows the fixed 256 x 256 window of its
+///         own drawer (<see cref="ShadowkeyMesh.SkyTexels" />: one word past the stored texels on a counted sky, two on an
+///         uncounted one, the header ignored, its texture coordinates divided by 256), as one image, unkeyed and opaque.
+///         Single-sided is Assumed: no field of the record states culling, and faces are emitted as stored. 75 of
+///         the 79 closed retail records wind counter-clockwise seen from outside under the right-handed basis; the other 4
+///         carry <see cref="ShadowkeyModelDiagnostics.ReversedWinding" /> because a single-sided material culls their
+///         outside (cut-2 review finding 5; single against double-sided for them is an owner decision).
 ///     </para>
 ///     <para>
 ///         Before anything is built the record must be documentable (<see cref="RequireDocumentable" />): at least one
@@ -63,23 +68,36 @@ internal static class ShadowkeyMeshDocumentBuilder
         RequireDocumentable(mesh);
         var standalone = shape == ShadowkeyMeshDocumentShape.Standalone;
         var animated = standalone && mesh.FrameCount > 1;
-        var geometry = ShadowkeyMeshModelGeometry.Build(mesh, animated, cancellationToken);
-        var skins = shape == ShadowkeyMeshDocumentShape.Placement ? 1 : mesh.Textures.Skins.Count;
+        // A sky is drawn by its own drawer: a fixed 256 x 256 window at record word T + 4 whatever the header says, so it
+        // has one image of that size and its texture coordinates are divided by 256 (ShadowkeyMesh.SkyTexels).
+        var sky = shape == ShadowkeyMeshDocumentShape.Sky;
+        var textureWidth = sky ? ShadowkeyMesh.SkySide : mesh.Textures.Width;
+        var textureHeight = sky ? ShadowkeyMesh.SkySide : mesh.Textures.Height;
+        var geometry = ShadowkeyMeshModelGeometry.Build(mesh, animated, textureWidth, textureHeight, cancellationToken);
+        var skins = shape is ShadowkeyMeshDocumentShape.Placement or ShadowkeyMeshDocumentShape.Sky
+            ? 1
+            : mesh.Textures.Skins.Count;
         var layers = ShadowkeyMeshModelLayers.Build(source.Name, skins, cancellationToken);
 
+        // A pack record's skin is drawn as the game draws it: the displayed texels (one word past the stored ones) through
+        // the 0x0F0F key. A sky shows its drawer's window, never keyed.
+        var keyed = !sky;
+        var layout = sky ? ShadowkeyModelImages.SkyWindowLayout(mesh.TextureHeader) : ShadowkeyModelImages.DisplayedTexelsLayout;
         var images = new List<SceneImage>(skins);
         var materials = new List<SceneMaterial>(skins);
         var meshes = new List<SceneMesh>(skins);
         for (var skin = 0; skin < skins; skin++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var (offset, length) = mesh.SkinTexelBlock(skin);
+            var (offset, length) = sky ? mesh.SkyTexelBlock() : mesh.DisplayedSkinTexelBlock(skin);
+            IReadOnlyList<ushort> texels = sky ? mesh.SkyTexels() : mesh.DisplayedSkinTexels(skin);
             var skinName = ShadowkeyMeshModelLayers.SkinName(source.Name, skin);
-            images.Add(ShadowkeyModelImages.Skin(skinName, mesh.Textures.Skins[skin], record.Slice(offset, length),
-                mesh.Textures.Width, mesh.Textures.Height,
-                source.Locate(string.Create(CultureInfo.InvariantCulture, $"skin:{skin}"), offset, length)));
+            images.Add(ShadowkeyModelImages.Skin(skinName, texels, record.Slice(offset, length), textureWidth,
+                textureHeight, source.Locate(string.Create(CultureInfo.InvariantCulture, $"skin:{skin}"), offset, length),
+                keyed, layout));
+            var cutout = keyed && ShadowkeyModelImages.KeyedTexelCount(texels) > 0;
             materials.Add(new SceneMaterial(skinName, Vector4.One, new SceneTextureBinding(skin, 0),
-                SceneAlphaMode.Opaque, 0.5f, doubleSided: false, unlit: true));
+                cutout ? SceneAlphaMode.Mask : SceneAlphaMode.Opaque, 0.5f, doubleSided: false, unlit: true));
             var meshName = skins == 1 ? source.Name : skinName;
             meshes.Add(new SceneMesh(meshName, [ShadowkeyMeshModelGeometry.Primitive(meshName, geometry, skin)]));
         }
@@ -100,7 +118,8 @@ internal static class ShadowkeyMeshDocumentBuilder
         {
             var sha256 = Convert.ToHexStringLower(SHA256.HashData(record));
             native = ShadowkeyModelNativeState.Mesh(source, record, sha256, mesh,
-                ShadowkeyMeshModelGeometry.UnusedVertices(mesh), ShadowkeyMeshModelGeometry.Winding(mesh), detail);
+                ShadowkeyMeshModelGeometry.UnusedVertices(mesh), ShadowkeyMeshModelGeometry.Winding(mesh), detail,
+                displayed: keyed);
         }
 
         var placement = shape == ShadowkeyMeshDocumentShape.Placement;
@@ -156,29 +175,7 @@ internal static class ShadowkeyMeshDocumentBuilder
     {
         ArgumentNullException.ThrowIfNull(mesh);
         var diagnostics = new List<SceneDiagnostic>();
-        if (shape == ShadowkeyMeshDocumentShape.Placement)
-        {
-            return diagnostics;
-        }
-
-        var magenta = new List<int>();
-        for (var skin = 0; skin < mesh.Textures.Skins.Count; skin++)
-        {
-            if (ShadowkeyModelImages.HasMagenta(mesh.Textures.Skins[skin]))
-            {
-                magenta.Add(skin);
-            }
-        }
-
-        if (magenta.Count > 0)
-        {
-            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.MagentaOpaque,
-                "skin(s) " + string.Join(", ", magenta.Select(static k => k.ToString(CultureInfo.InvariantCulture))) +
-                " hold 0x0F0F texels, drawn opaque; that the engine keys them is a hypothesis: the fog table does not " +
-                "pin 0x0F0F"));
-        }
-
-        if (shape == ShadowkeyMeshDocumentShape.Sky)
+        if (shape is ShadowkeyMeshDocumentShape.Placement or ShadowkeyMeshDocumentShape.Sky)
         {
             return diagnostics;
         }

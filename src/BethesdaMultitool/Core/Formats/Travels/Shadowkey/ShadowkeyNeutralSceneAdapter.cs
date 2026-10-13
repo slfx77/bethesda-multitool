@@ -36,6 +36,11 @@ namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 ///         in unrecorded units, so a time-based clip cannot be produced without inventing a frame duration. One
 ///         frame is snapshotted per call and the animation declines, rather than a guessed rate being baked in.
 ///     </para>
+///     <para>
+///         The skin is the game's: <see cref="ShadowkeyMesh.DecodeSkin" /> decodes the texels the engine displays (the
+///         stored ones one word later) and keys 0x0F0F to alpha 0, and a skin holding such a texel gets a MASK material,
+///         as the engine's mesh rasterizers skip that pixel (reverse-engineered 2026-10-12). There is no opaque option.
+///     </para>
 /// </remarks>
 internal static class ShadowkeyNeutralSceneAdapter
 {
@@ -47,7 +52,6 @@ internal static class ShadowkeyNeutralSceneAdapter
     /// <param name="unsupportedReason">The declining capability when this returns false.</param>
     /// <param name="cancellationToken">Cancels a large walk.</param>
     /// <param name="sourceIdentity">Optional exact source occurrence supplied by the caller, including pack and slot when known; never inferred from the mesh label.</param>
-    /// <param name="magentaIsTransparent">Explicitly enables the decoder's hypothetical magenta color key and matching mask material. The default retains opaque source colors.</param>
     /// <returns>True when the frame was snapshotted; false otherwise.</returns>
     internal static bool TryAdapt(
         ShadowkeyMesh mesh,
@@ -56,8 +60,7 @@ internal static class ShadowkeyNeutralSceneAdapter
         [NotNullWhen(true)] out ModelDocument? scene,
         out string? unsupportedReason,
         CancellationToken cancellationToken,
-        string? sourceIdentity = null,
-        bool magentaIsTransparent = false)
+        string? sourceIdentity = null)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         cancellationToken.ThrowIfCancellationRequested();
@@ -86,13 +89,14 @@ internal static class ShadowkeyNeutralSceneAdapter
             }
         }
 
-        var image = new SceneImage($"{mesh.Name}.skin{skin}", Png(mesh, skin, magentaIsTransparent));
+        var image = new SceneImage($"{mesh.Name}.skin{skin}", Png(mesh, skin));
+        var keyedTexels = mesh.KeyedTexelCount(skin);
         cancellationToken.ThrowIfCancellationRequested();
         var material = new SceneMaterial(
             $"{mesh.Name}.skin{skin}",
             Vector4.One,
             new SceneTextureBinding(0, 0),
-            alphaMode: magentaIsTransparent ? SceneAlphaMode.Mask : SceneAlphaMode.Opaque,
+            alphaMode: keyedTexels > 0 ? SceneAlphaMode.Mask : SceneAlphaMode.Opaque,
             unlit: true);
 
         var primitive = new ScenePrimitive($"{mesh.Name}.frame{frame}", vertices, triangles.Indices, 0);
@@ -102,7 +106,7 @@ internal static class ShadowkeyNeutralSceneAdapter
             ["selectedFrame"] = frame,
             ["selectedSkin"] = skin,
             ["sourceFrameCount"] = mesh.FrameCount,
-            ["magentaIsTransparent"] = magentaIsTransparent
+            ["keyedTexels"] = keyedTexels
         }.ToJsonString();
         var node = new SceneNode(mesh.Name, Matrix4x4.Identity, meshIndex: 0, extrasJson: metadata);
 
@@ -142,10 +146,10 @@ internal static class ShadowkeyNeutralSceneAdapter
         return new Vector2(texels.X / textures.Width, texels.Y / textures.Height);
     }
 
-    /// <summary>Resolves one alternative skin to PNG bytes through the format's own decoder.</summary>
-    private static byte[] Png(ShadowkeyMesh mesh, int skin, bool magentaIsTransparent)
+    /// <summary>Resolves one alternative skin to PNG bytes through the format's own decoder (displayed texels, keyed).</summary>
+    private static byte[] Png(ShadowkeyMesh mesh, int skin)
     {
-        return NpcGlbTextureEncoder.EncodePng(mesh.DecodeSkin(skin, magentaIsTransparent).ToDecodedTexture());
+        return NpcGlbTextureEncoder.EncodePng(mesh.DecodeSkin(skin).ToDecodedTexture());
     }
 
     /// <summary>Identifies what this snapshot cannot express before any array is copied.</summary>
