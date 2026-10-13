@@ -629,8 +629,11 @@ internal static class BosLevelSceneNativeState
                 ["flags"] = list.Flags,
                 ["pool"] = list.PoolOffset,
                 ["properties"] = list.PropertyCount,
-                ["note"] = "x, y, z are world units; the angle is a raw 16-bit binary angle whose axis and sign are not " +
-                           "established (spec 14.2); for the three light names x, y, z are a color or a direction",
+                ["note"] = "x, y, z are world units; the angle is a 16-bit binary angle, 65,536 per turn, which turns a " +
+                           "placed object about +z by angle + 0x4000 (spec 14.2, " +
+                           BosLevelSceneFormat.ObjectMatrixRuleId + "; the objects are in " +
+                           BosLevelSceneObjectNativeState.ObjectsKind + "); for the three light names x, y, z are a " +
+                           "color or a direction",
                 ["entries"] = rows
             });
         }
