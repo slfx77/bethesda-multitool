@@ -234,7 +234,8 @@ internal static class BosLevelSceneNativeState
                 ["records"] = ground.Records.Count,
                 ["patches"] = ground.Patches.Count,
                 ["cellLists"] = ground.CellLists.Count,
-                ["note"] = "the walkable height patches (spec 12) become the collision layer in slice S7; native until then"
+                ["note"] = "the walkable height patches (spec 12): the scene.collision layer and the " +
+                           BosLevelSceneGroundNativeState.GroundKind + " rows (slice S7)"
             },
             ["shadowMaskBytes"] = world.ShadowMask.Length,
             ["regionB8Bytes"] = world.RegionB8.Length,

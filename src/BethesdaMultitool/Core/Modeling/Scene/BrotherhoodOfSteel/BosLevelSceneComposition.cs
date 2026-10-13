@@ -6,13 +6,16 @@ using Slfx77.Multitool.Core.Models.Composition;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The level's composition through Shared's <see cref="ModelSceneComposer" /> (BoS level plan, slices S4, S9 and
-///     S9b): the world document is placed first, as <see cref="WorldIdentity" />, at identity, in the scene's own units
-///     and basis, so its node indices keep their values in the composed document and the composer's helper root follows
-///     them; then every placed object (<see cref="BosLevelSceneObjects" />), as <c>object:&lt;placement index&gt;</c>,
-///     places its (mesh, texture) document at <see cref="BosLevelSceneObjectMatrix" />'s transform, the same document
-///     object for every placement of the pair, so the composer installs its mesh, material, image and palette once and
-///     copies only its node per placement (the precedent of the Battlespire and Shadowkey scene readers).
+///     The level's composition through Shared's <see cref="ModelSceneComposer" /> (BoS level plan, slices S4, S7, S9
+///     and S9b): the world document is placed first, as <see cref="WorldIdentity" />, at identity, in the scene's own
+///     units and basis, so its node indices keep their values in the composed document and the composer's helper root
+///     follows them; then every placed object (<see cref="BosLevelSceneObjects" />), as <c>object:&lt;placement
+///     index&gt;</c>, places its (mesh, texture) document at <see cref="BosLevelSceneObjectMatrix" />'s transform, the
+///     same document object for every placement of the pair, so the composer installs its mesh, material, image and
+///     palette once and copies only its node per placement (the precedent of the Battlespire and Shadowkey scene
+///     readers); last, when the level draws a ground record, the collision layer's ground document
+///     (<see cref="BosLevelSceneGround" />) as <see cref="GroundIdentity" />, at identity, so every earlier node keeps
+///     its index whether or not the level has ground.
 /// </summary>
 /// <remarks>
 ///     Bounds, checked before composing: at most <see cref="ModelSceneComposer.MaximumPlacements" /> placements, and the
@@ -21,26 +24,32 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///     (3,257 drawable, 17 water) and its document needs about 17,000 rows (scripts/census_level_scene.py); the objects
 ///     and actors add at most 515 placements and 1,398 rows to a level (WARE_2 on both discs: 390 objects and 1,076 rows,
 ///     S9 scripts/census_objects.py, plus 125 actors and 322 rows, S9b scripts/census_actors.py; the most actors, 142,
-///     are DCKS_3's).
+///     are DCKS_3's); the ground document adds at most 3,066 rows (PS2 LAB_2B: its root, 2,850 record nodes, the
+///     distinct patch meshes, their primitives and the class materials; slice S7 scripts/census_terrace.py) and one
+///     placement.
 /// </remarks>
 internal static class BosLevelSceneComposition
 {
     /// <summary>The world document's placement identity, also the name of the composer's helper root.</summary>
     public const string WorldIdentity = "world";
 
-    /// <summary>Composes the world document and the placed objects (see the type summary).</summary>
+    /// <summary>The ground document's placement identity, also the name of its helper root.</summary>
+    public const string GroundIdentity = "ground";
+
+    /// <summary>Composes the world document, the placed objects and the ground document (see the type summary).</summary>
     /// <param name="name">The level's display name.</param>
     /// <param name="world">The world document.</param>
     /// <param name="objects">The level's placed objects (<see cref="BosLevelSceneObjectsResult.Empty" /> for none).</param>
+    /// <param name="ground">The collision layer's ground document, or null when the level draws no ground record.</param>
     /// <param name="sourceIdentity">The level occurrence's identity.</param>
     /// <param name="cancellationToken">Cancels composition.</param>
     /// <returns>
     ///     The composed document and its placement maps: the world's first, then one per placed object in placement-list
-    ///     order.
+    ///     order, then the ground's.
     /// </returns>
     /// <exception cref="NotSupportedException">The placements or rows exceed the composer's budgets.</exception>
     public static ModelCompositionResult Compose(string name, ModelDocument world, BosLevelSceneObjectsResult objects,
-        string sourceIdentity, CancellationToken cancellationToken)
+        ModelDocument? ground, string sourceIdentity, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(world);
@@ -60,20 +69,37 @@ internal static class BosLevelSceneComposition
             }
         }
 
+        if (ground is not null)
+        {
+            placements.Add(new ModelScenePlacement(GroundIdentity, ground, Matrix4x4.Identity));
+            rows += Rows(ground) + 1;
+        }
+
         if (placements.Count > ModelSceneComposer.MaximumPlacements)
         {
             throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
-                $"'{name}': the world and {placements.Count - 1} placed objects exceed the composer's {ModelSceneComposer.MaximumPlacements} placements."));
+                $"'{name}': its {placements.Count} placements (the world, the placed objects and the ground) exceed the composer's {ModelSceneComposer.MaximumPlacements}."));
         }
 
         if (rows > ModelSceneComposer.MaximumRows)
         {
             throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
-                $"'{name}': its world and object documents need {rows} rows, more than the composer's {ModelSceneComposer.MaximumRows}."));
+                $"'{name}': its world, object and ground documents need {rows} rows, more than the composer's {ModelSceneComposer.MaximumRows}."));
         }
 
         return ModelSceneComposer.Compose(name, placements, BosLevelSceneUnits.Units, BosLevelSceneUnits.Basis,
             sourceIdentity, cancellationToken);
+    }
+
+    /// <summary>The composed index of the ground document's root, or null when the composition places no ground.</summary>
+    /// <param name="composed">The composition.</param>
+    /// <returns>The node index.</returns>
+    public static int? GroundRoot(ModelCompositionResult composed)
+    {
+        ArgumentNullException.ThrowIfNull(composed);
+        var map = composed.Placements.FirstOrDefault(static candidate =>
+            string.Equals(candidate.Placement.Identity, GroundIdentity, StringComparison.Ordinal));
+        return map?.NodeOffset;
     }
 
     /// <summary>The rows one document installs: its nodes, meshes, primitives, materials, images, palettes and samplers.</summary>

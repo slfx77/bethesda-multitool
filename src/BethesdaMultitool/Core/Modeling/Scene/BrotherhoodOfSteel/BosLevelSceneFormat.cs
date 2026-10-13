@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
 ///     The static description of the Fallout: Brotherhood of Steel level scene reader, <c>bmt.bos.level</c> (BoS level
-///     plan, slices S4, S5, S9 and S9b; docs/design/bos-level-implementation-plan-20261007.md and docs/formats/bos-level-worlds.md):
+///     plan, slices S4, S5, S7, S9 and S9b; docs/design/bos-level-implementation-plan-20261007.md and docs/formats/bos-level-worlds.md):
 ///     its format id, its bounds, the ids of every rule it follows, and its format metadata, whose admission rules state
 ///     the dimension (<see cref="SceneDimension" />), what each source structure becomes on each console, and every
 ///     Assumed rule.
@@ -21,6 +21,9 @@ internal static class BosLevelSceneFormat
 
     /// <summary>The source format of a placed object's document (an intermediate the composition places per placement).</summary>
     public const string ObjectFormatId = "bmt.bos.level.object";
+
+    /// <summary>The source format of the collision layer's ground document (an intermediate the composition places once).</summary>
+    public const string GroundFormatId = "bmt.bos.level.ground";
 
     /// <summary>The reader's display name.</summary>
     public const string DisplayName = "Fallout: Brotherhood of Steel level (scene)";
@@ -287,6 +290,59 @@ internal static class BosLevelSceneFormat
         "sections whose header declares 1,552, read through the 64-byte zero pad BosTexture accepts); its texels count " +
         "toward the level's texel budget";
 
+    /// <summary>The collision layer rule (slice S7).</summary>
+    public const string GroundRuleId = "bmt.bos.level.ground/1";
+
+    /// <summary>The collision layer rule's text.</summary>
+    public const string GroundRule =
+        "the ground patches (spec 12) are drawn as the default-off scene.collision layer: one node per ground record " +
+        "(ground:<index>) placing its patch's mesh (patch:<offset>, built once per distinct patch) by the exact inverse of " +
+        "the point query's local frame (origin (ox, oy) and base height; the stored cosine and sine over 32767 applied as " +
+        "stored; flag bit 0 a mirror, determinant -1); the mesh is the query's own surface, a TERRACED height field: each " +
+        "sample a flat square over its cell [4 i, 4 i + 4) x [4 j, 4 j + 4) of the local frame at its height sample >> 4 " +
+        "[C 0x001A92A8: the query reads sample floor(u x 0.25), so a sample holds over its whole cell, centred at 4 i + 2; " +
+        "read, not assumed], equal neighbours of one class merged into rectangles row by row, no riser between terraces, " +
+        "flat normals; one primitive and one material per sample class (walkable; obstruction, bit 0; floor-search skip, " +
+        "bit 1), each at its height because the query answers them alike; the preview colors are a presentation choice. " +
+        "Measured over the 33,645 PS2 placements (slice S7 scripts/pins.py and census_ground.py): with the stored z as a " +
+        "control, the query's cells centred at 4 i + 2 put 17,873 within 0.5, cells centred at 4 i 17,737 and at " +
+        "4 i + 4 17,439 (where a rival answers differently, 1,323 against 1,187 of 5,427 and 1,181 against 747 of " +
+        "5,097: the control separates 4 i + 4 clearly and 4 i only weakly, and the code read is what settles the " +
+        "cell); the drawn surface's highest point is the query's answer, both in IEEE arithmetic, at all but 7 " +
+        "placements (" + GroundExtentRuleId + "); a field interpolated between sample centres would put 17,355 to " +
+        "17,372 within 0.5 where that query puts 17,774, and is not drawn";
+
+    /// <summary>The point query rule (the arithmetic partly [S], the Xbox part Assumed).</summary>
+    public const string GroundQueryRuleId = "bmt.bos.level.ground-query/1";
+
+    /// <summary>The point query rule's text.</summary>
+    public const string GroundQueryRule =
+        "the ground under (x, y) is the engine's point query (BosGroundQuery; SLUS_205.39 0x001A92A8, read): ground cell " +
+        "floor(x x 0.00625f) - origin x, floor(y x 0.00625f) - origin y, none outside the grid; the cell's records in list " +
+        "order, skipping flag bit 1 and a point outside the record's rectangle (inclusive); local u = dx c + dy s and " +
+        "v = -dx s + dy c (flag bit 0: v = dx s - dy c), c and s the stored words times the float 1 / 32767; the sample " +
+        "floor(u x 0.25) - X0, floor(v x 0.25) - Y0, when inside the patch, answers (sample >> 4) + base, an obstruction " +
+        "sample included; the HIGHEST answer wins (strictly greater, from -1,000,000) and no answer is the engine's 0.0; " +
+        "every float32 result is rounded toward zero, as the EE FPU rounds [S: public hardware behavior, not read from " +
+        "the binary; M: where it and IEEE rounding to nearest disagree, the stored z of 80 of the 99 position placements " +
+        "lie within 0.5 of the toward-zero answer and 1 of the to-nearest one]; Assumed: the Xbox, whose x87 arithmetic " +
+        "is not read, answers the same, its ground tables being the PS2's (spec 18); the collision layer draws every " +
+        "record, so where records overlap it shows every surface the query chooses among: the highest-match choice is " +
+        "kept in the ground rows (bmt.bos.level.ground-placements: each placement's answer and all its matches), not in " +
+        "the geometry";
+
+    /// <summary>The drawn-extent rule (Assumed: the whole patch is drawn).</summary>
+    public const string GroundExtentRuleId = "bmt.bos.level.ground-extent/1";
+
+    /// <summary>The drawn-extent rule's text.</summary>
+    public const string GroundExtentRule =
+        "Assumed: a record draws its whole patch, while the point query also requires the point inside the record's " +
+        "rectangle and the record in the point's ground cell list; measured (slice S7 scripts/pins.py and " +
+        "census_ground.py, PS2): 4,462 of the 69,803 drawn records' patches reach past their rectangle, by up to 99.3 " +
+        "units (CRTR_2), 163,144 of the 55,587,067 sample cells the records draw have their centre outside it, no centre " +
+        "inside a rectangle lies in a cell whose list omits the record, and the drawn surface's highest point differs " +
+        "from the query's answer (IEEE arithmetic) at 7 of the 33,645 placements";
+
     /// <summary>The untextured rule.</summary>
     public const string UntexturedRule =
         "an element with texture cell 0 (764 retail elements on each console), or whose descriptor does not resolve, read " +
@@ -300,15 +356,17 @@ internal static class BosLevelSceneFormat
         "chosen from the world's content, never the path) with its <code>.CLP (world section, placement list, slot-7 " +
         "water texture) and <code>_T.CLP (texture pack, section 9) resolved as companions; the world's elements drawn " +
         "from their PS2 VIF packets (sections 4 to 6) or Xbox mesh records (section 7), textured from the pack (section " +
-        "9), water as flat quads (section 10), placements as markers (section 14), and the world objects, weapons, items, " +
-        "traps and actors (in their bind pose) placed with their own meshes and textures (sections 14.2, 15)";
+        "9), water as flat quads (section 10), placements as markers (section 14), the world objects, weapons, items, " +
+        "traps and actors (in their bind pose) placed with their own meshes and textures (sections 14.2, 15), and the " +
+        "ground patches as the collision layer (section 12)";
 
     /// <summary>The unit policy text.</summary>
     public const string UnitPolicy =
         "the BoS world unit, metric scale not established (spec 16 [U]): units Unknown (factor 1, provenance Unknown); " +
         "element vertices are the stored quarter units divided by 4 (exact in float32) and placed by [R | R p / 4], placed " +
         "objects' the stored integers divided by 16 and placed by " + ObjectMatrixRuleId + ", so element bounds, placements, " +
-        "objects and the water squares share the world unit; basis +Z up (spec 16), right-handed (V-HAND 2026-10-12)";
+        "objects, the ground heights and the water squares share the world unit; basis +Z up (spec 16), right-handed " +
+        "(V-HAND 2026-10-12)";
 
     /// <summary>The format metadata the catalog and <c>scene info</c> read.</summary>
     public static ModelSourceFormatMetadata Metadata { get; } = new(DisplayName, [Variant], BosLevelSceneUnits.Units,
@@ -364,8 +422,15 @@ internal static class BosLevelSceneFormat
                 "bmt.bos.mesh.normal-repair/1), every material double-sided"),
             new ModelStaticAdmissionRule("bmt.bos.level.world-state",
                 "the kd-tree, the ground tables, the shadow mask, the region at 0xB8, the element groups and the automap",
-                "kept as native rows (bmt.bos.level.world, raw bytes with full native detail); the ground becomes the " +
-                "collision layer in slice S7 (scene.collision is empty)"),
+                "kept as native rows (bmt.bos.level.world, raw bytes with full native detail); the ground tables also " +
+                "become the scene.collision layer (" + GroundRuleId + ") and the ground rows (bmt.bos.level.ground, " +
+                "bmt.bos.level.ground-records, bmt.bos.level.ground-placements)"),
+            new ModelStaticAdmissionRule(GroundRuleId,
+                "a ground record whose flag bit 1 is clear, whose patch holds samples and whose cosine and sine are not " +
+                "both 0 (spec 12)", GroundRule),
+            new ModelStaticAdmissionRule(GroundQueryRuleId,
+                "every placement's ground, and the highest-match choice among overlapping records", GroundQueryRule),
+            new ModelStaticAdmissionRule(GroundExtentRuleId, "every drawn ground record", GroundExtentRule),
             new ModelStaticAdmissionRule("bmt.bos.level.master-table",
                 "a .DDF holding more than one level record (ALL.DDF: 85)",
                 "declined (Unsupported): master table, not a level"),

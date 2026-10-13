@@ -42,6 +42,12 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         <c>_S</c> 3,907,584 (CRTR_2); global.clp 2,342,912, inventry.clp 743,424, global_s.clp 2,885,632, global_x.clp
 ///         1,556,480, inv_swap.clp 499,712; the most vertices 529,333 (CRB_6) and texels 51,181,911 (LAB_1).
 ///     </para>
+///     <para>
+///         The one-vertex-per-four-clump-bytes bound also covers the placed objects and actors (slices S9 and S9b) and the
+///         collision layer's patch meshes (slice S7, <see cref="BosLevelSceneGround" />): world, objects, actors and ground
+///         together keep at most 0.715 vertex per four level-clump bytes (PS2 BRDG_2; Xbox BRDG_2 0.605; slice S7
+///         scripts/census_terrace.py), so no level is charged less geometry than it builds.
+///     </para>
 /// </remarks>
 internal static class BosLevelSceneMemory
 {

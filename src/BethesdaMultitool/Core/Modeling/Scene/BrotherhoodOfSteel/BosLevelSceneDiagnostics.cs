@@ -58,7 +58,10 @@ internal static class BosLevelSceneDiagnostics
     /// <summary>The placement list does not read, so no marker is placed.</summary>
     public const string PlacementsUnread = "bmt.bos.level.placements-unread";
 
-    /// <summary>The ground tables become the collision layer in slice S7; until then they are native rows only.</summary>
+    /// <summary>
+    ///     The collision layer (slice S7): the ground records drawn, the rest with their reasons, the rules; raised by
+    ///     <see cref="BosLevelSceneGroundDiagnostics" /> on every read.
+    /// </summary>
     public const string Collision = "bmt.bos.level.collision";
 
     /// <summary>
@@ -124,10 +127,6 @@ internal static class BosLevelSceneDiagnostics
         }
 
         AddMarkers(inputs, world, diagnostics);
-        var ground = inputs.Level.World.Ground;
-        diagnostics.Add(Create(Collision, string.Create(culture,
-            $"the ground tables ({ground.Records.Count} records, {ground.Patches.Count} height patches, spec 12) become " +
-            $"the collision layer in slice S7; until then they are native rows and scene.collision is empty")));
         return diagnostics;
     }
 

@@ -9,6 +9,12 @@ internal sealed class BosGroundRecord
     /// <summary>Bytes per record.</summary>
     public const int Length = 28;
 
+    /// <summary>Flag bit 0: the local frame is mirrored (v = dx sin - dy cos; <see cref="BosGroundQuery" />).</summary>
+    public const ushort MirroredFlag = 0x0001;
+
+    /// <summary>Flag bit 1: the point query skips the record (set on no retail record).</summary>
+    public const ushort DisabledFlag = 0x0002;
+
     /// <summary>Position among the records.</summary>
     public required int Index { get; init; }
 
@@ -52,7 +58,7 @@ internal sealed class BosGroundRecord
 /// <summary>
 ///     One ground patch: s32 X0, Y0, width, height (samples), s16 <c>+0x10</c> (not established), s16 <c>+0x12</c>,
 ///     then width x height s16 samples row-major (spec 12). Records share patches (69,938 PS2 records over 4,359
-///     patches). The samples stay raw; reading a height from them is slice S7.
+///     patches). The samples stay raw here; <see cref="BosGroundQuery" /> reads a height from them (slice S7).
 /// </summary>
 internal sealed class BosGroundPatch
 {
@@ -90,11 +96,14 @@ internal sealed class BosGroundPatch
 /// <summary>
 ///     The world's ground tables (header <c>+0x08..+0x20</c>; docs/formats/bos-level-worlds.md section 12): the
 ///     columns x rows cell table of offsets, each to an s16 record-index list ended by -1, the 28-byte records and the
-///     patches they point at. Every offset, list and patch is validated against the section; the point query itself
-///     (and which cell index is which column) is slice S7.
+///     patches they point at. Every offset, list and patch is validated against the section. Cell index row x columns +
+///     column holds the column floor(x / 160) - origin x and the row floor(y / 160) - origin y [C 0x001A92A8]; the
+///     point query is <see cref="BosGroundQuery" /> (slice S7).
 /// </summary>
 internal sealed class BosWorldGround
 {
+    private readonly Dictionary<int, BosGroundPatch> _patchesByOffset;
+
     private BosWorldGround(IReadOnlyList<int> cellListOffsets, IReadOnlyList<IReadOnlyList<short>> cellLists,
         IReadOnlyList<BosGroundRecord> records, IReadOnlyList<BosGroundPatch> patches)
     {
@@ -102,6 +111,7 @@ internal sealed class BosWorldGround
         CellLists = cellLists;
         Records = records;
         Patches = patches;
+        _patchesByOffset = patches.ToDictionary(static patch => patch.Offset);
     }
 
     /// <summary>The cell table's offsets, in stored order (columns x rows entries).</summary>
@@ -115,6 +125,15 @@ internal sealed class BosWorldGround
 
     /// <summary>The distinct patches, ordered by offset.</summary>
     public IReadOnlyList<BosGroundPatch> Patches { get; }
+
+    /// <summary>The patch a record's <c>+0x0C</c> names (every record's patch was read with the tables).</summary>
+    /// <param name="offset">The patch offset, <see cref="BosGroundRecord.PatchOffset" />.</param>
+    /// <returns>The patch.</returns>
+    /// <exception cref="KeyNotFoundException">No record names a patch at that offset.</exception>
+    public BosGroundPatch PatchAt(int offset)
+    {
+        return _patchesByOffset[offset];
+    }
 
     /// <summary>Reads the ground tables named by <paramref name="header" />, reporting why rather than throwing.</summary>
     public static bool TryRead(ReadOnlySpan<byte> section, ReadOnlyMemory<byte> memory, BosWorldHeader header,
