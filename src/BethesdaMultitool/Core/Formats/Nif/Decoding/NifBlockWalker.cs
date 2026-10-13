@@ -252,7 +252,16 @@ internal sealed class NifBlockWalker
             throw new NifDecodeFault(NifDecodeFailureKind.Schema, $"{attribute} is not evaluable: {error}");
         }
 
-        return compiled.EvaluateValue(new NifScopeFieldView(scope));
+        try
+        {
+            return compiled.EvaluateValue(new NifScopeFieldView(scope));
+        }
+        catch (ArithmeticException arithmetic)
+        {
+            // Cut-2 package K5: a zero divisor or an out-of-range shift in the stored values is the block's data fault.
+            throw new NifDecodeFault(NifDecodeFailureKind.Data,
+                $"{attribute} '{text}' cannot be evaluated: {arithmetic.Message}");
+        }
     }
 
     private static int EvaluateCount(string text, NifDecodeScope scope, string attribute)

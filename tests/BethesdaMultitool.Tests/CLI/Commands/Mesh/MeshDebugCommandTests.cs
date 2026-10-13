@@ -385,10 +385,11 @@ public sealed class MeshDebugCommandTests : IDisposable
     ///     twenty-four .kf stream keys (every BS version a .kf is read at, both byte orders, with the .kf suffix) and
     ///     since cut 2 the two little-endian 20.0.0.4 .kf keys (user 10 and 11 at BS 11), since cut-2 slice K1 the two
     ///     20.0.0.4 scene graphs read for their nodes (the same identities, the scene-graph suffix), the 20.0.0.5 scene
-    ///     graph, since cut-2 package K4 the Skyrim LE scene graph (20.2.0.7, user 12, BS 83, little-endian), and the
-    ///     default units are the resolver's no-game answer. Controls: a scene graph at an animation-only BS version (BS 24),
-    ///     a 20.0.0.4 scene graph with a block type outside the K1 bound and the Skyrim SE identity (user 12, BS 100) probe
-    ///     Unsupported and their evidence is not listed; no rule keeps the retired 'later-cut(1b)' handling.
+    ///     graph, since cut-2 package K4 the Skyrim LE scene graph (20.2.0.7, user 12, BS 83, little-endian), since cut-2
+    ///     package K5 the Skyrim SE scene graph (user 12, BS 100), and the default units are the resolver's no-game answer.
+    ///     Controls: a scene graph at an animation-only BS version (BS 24), a 20.0.0.4 scene graph with a block type outside
+    ///     the K1 bound and the Fallout 4 identity (user 12, BS 130) probe Unsupported and their evidence is not listed; no
+    ///     rule keeps the retired 'later-cut(1b)' handling.
     /// </summary>
     [Fact]
     public void FormatMetadata_VariantsAreTheKeysTheProbeSupports()
@@ -433,13 +434,17 @@ public sealed class MeshDebugCommandTests : IDisposable
         Assert.Equal(ModelProbeKind.Supported, skyrim.Kind);
         Assert.Equal("NIF 20.2.0.7, user 12, BS 83, little-endian", skyrim.Evidence!.Description);
         Assert.Contains(skyrim.Evidence.Description, metadata.SupportedVariants);
+        var skyrimSpecialEdition = NifModelTestSupport.Probe(NifK5SkyrimSeFixtures.Scene());
+        Assert.Equal(ModelProbeKind.Supported, skyrimSpecialEdition.Kind);
+        Assert.Equal("NIF 20.2.0.7, user 12, BS 100, little-endian", skyrimSpecialEdition.Evidence!.Description);
+        Assert.Contains(skyrimSpecialEdition.Evidence.Description, metadata.SupportedVariants);
         Assert.Equal((NifTestFileBuilder.CutOneABsVersions.Length + NifModelProbe.AnimationStreamBsVersions.Count) * 2 +
-                     NifModelProbe.LegacyKfUserVersions.Count * 2 + 2,
+                     NifModelProbe.LegacyKfUserVersions.Count * 2 + 3,
             metadata.SupportedVariants.Count);
-        var skyrimSpecialEdition = NifModelTestSupport.Probe(NifModelTestSupport.IdentityPrefix(
-            "Gamebryo File Format, Version 20.2.0.7", 0x14020007, false, 12, 2, 100), isComplete: false);
-        Assert.Equal(ModelProbeKind.Unsupported, skyrimSpecialEdition.Kind);
-        Assert.DoesNotContain(skyrimSpecialEdition.Evidence!.Description, metadata.SupportedVariants);
+        var fallout4 = NifModelTestSupport.Probe(NifModelTestSupport.IdentityPrefix(
+            "Gamebryo File Format, Version 20.2.0.7", 0x14020007, false, 12, 2, 130), isComplete: false);
+        Assert.Equal(ModelProbeKind.Unsupported, fallout4.Kind);
+        Assert.DoesNotContain(fallout4.Evidence!.Description, metadata.SupportedVariants);
         var deferred = NifModelTestSupport.Probe(NifModelTestSupport.SingleTriShape(Streams(QuadVertices),
             QuadTriangles, false, 24));
         Assert.Equal(ModelProbeKind.Unsupported, deferred.Kind);
@@ -452,6 +457,9 @@ public sealed class MeshDebugCommandTests : IDisposable
         Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "scene-graph-20004");
         Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "scene-graph-skyrim-le");
         Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "skyrim-shaders");
+        Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "scene-graph-skyrim-se");
+        Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "skyrim-se-shaders");
+        Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "skin-repeated-bones");
         Assert.DoesNotContain(metadata.AdmissionRules,
             rule => rule.Handling.Contains("later-cut(1b)", StringComparison.Ordinal));
         Assert.Equal(GameProfiles.For(BethesdaGame.FalloutNewVegas).Units.MetersPerUnit,

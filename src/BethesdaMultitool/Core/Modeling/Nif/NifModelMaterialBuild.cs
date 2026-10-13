@@ -11,6 +11,13 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// </summary>
 internal sealed class NifModelMaterialBuild
 {
+    /// <summary>
+    ///     The prefix of a rule <see cref="Confirm" /> records as an assumption under <see cref="EngineRulesAssumed" />
+    ///     (cut-2 package K5).
+    /// </summary>
+    public const string CarriedOverPrefix =
+        "Skyrim SE, carried over from TESV.exe (SkyrimSE.exe not read; the BS 100 layout is the BS 83 one): ";
+
     /// <summary>Starts a material for one effective property set.</summary>
     /// <param name="properties">The effective property set.</param>
     /// <param name="highestUvSet">The highest texture-coordinate set the placed geometry stores (0 for one or none).</param>
@@ -113,6 +120,14 @@ internal sealed class NifModelMaterialBuild
     /// </summary>
     public bool GeometryStoresColors { get; set; }
 
+    /// <summary>
+    ///     True when the engine rules this material follows were read from another executable than the one that loads
+    ///     the file (cut-2 package K5: the TESV.exe rules applied to a Skyrim SE file, whose SkyrimSE.exe has not been
+    ///     read). <see cref="Confirm" /> then records each rule as an assumption, prefixed with
+    ///     <see cref="CarriedOverPrefix" />, instead of as reverse-engineered.
+    /// </summary>
+    public bool EngineRulesAssumed { get; set; }
+
     /// <summary>The per-property native facts.</summary>
     public JsonObject Facts { get; } = new();
 
@@ -136,9 +151,18 @@ internal sealed class NifModelMaterialBuild
         }
     }
 
-    /// <summary>Records a reverse-engineered rule once.</summary>
+    /// <summary>
+    ///     Records a reverse-engineered rule once; under <see cref="EngineRulesAssumed" /> it is recorded as an
+    ///     assumption instead (see there).
+    /// </summary>
     public void Confirm(string rule)
     {
+        if (EngineRulesAssumed)
+        {
+            Assume(CarriedOverPrefix + rule);
+            return;
+        }
+
         if (!ReverseEngineered.Contains(rule, StringComparer.Ordinal))
         {
             ReverseEngineered.Add(rule);

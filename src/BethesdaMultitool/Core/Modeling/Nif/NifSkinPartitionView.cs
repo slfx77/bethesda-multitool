@@ -5,16 +5,28 @@ using BethesdaMultitool.Core.Formats.Nif.Decoding;
 namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
-///     A typed view of one SkinPartition (nif.xml:6681-6781) of a PC-layout NiSkinPartition at 20.2.0.7 and BS 34 or
-///     below (no LOD Level, Global VB or SSE vertex data): its bones (indices into the skin's joint palette), vertex map
-///     (partition vertex to shape vertex), weights and bone indices per partition vertex, and its triangles in partition
-///     vertex indices, triangulated from strips by <see cref="NifStripTriangulator" /> when the partition is stripped.
+///     A typed view of one SkinPartition (nif.xml:6681-6781) of a PC-layout NiSkinPartition at 20.2.0.7 (BS 34 or below,
+///     the Skyrim LE BS 83 layout with its LOD Level and Global VB, and since cut-2 package K5 the Skyrim SE BS 100
+///     layout): its bones (indices into the skin's joint palette), vertex map (partition vertex to shape vertex),
+///     weights and bone indices per partition vertex, and its triangles in partition vertex indices, triangulated from
+///     strips by <see cref="NifStripTriangulator" /> when the partition is stripped.
 /// </summary>
 /// <remarks>
-///     <see cref="ReadAll" /> checks every cross-block index (plan section 1, self-check 6): partition bones below the
-///     skin's bone count, vertex-map entries below the geometry's Num Vertices, bone indices below the partition's Num
-///     Bones, triangle and strip points below the partition's Num Vertices, and array lengths that agree with the counts.
-///     A violation is corrupt input and throws <see cref="InvalidDataException" /> naming the block, partition and field.
+///     <para>
+///         <see cref="ReadAll" /> checks every cross-block index (plan section 1, self-check 6): partition bones below
+///         the skin's bone count, vertex-map entries below the geometry's Num Vertices, bone indices below the
+///         partition's Num Bones, triangle and strip points below the partition's Num Vertices, and array lengths that
+///         agree with the counts. A violation is corrupt input and throws <see cref="InvalidDataException" /> naming the
+///         block, partition and field.
+///     </para>
+///     <para>
+///         Skyrim SE (cut-2 package K5, <c>trianglesInShapeIndices</c>): the SE layout stores a partition's Triangles in
+///         SHAPE vertex indices, each one an entry of the partition's own Vertex Map, and equal to its Triangles Copy
+///         (measured on every retail SE partition, <c>TestOutput/cut2-k5-skyrim-se-reader-20261012/receipts/
+///         k5-skin-census.json</c>; the BS 83 reading, indices below the partition's Num Vertices, fails on most of
+///         them). They are translated back to partition vertex indices through the inverse of the vertex map, so every
+///         consumer keeps one meaning; a point that is not in the map is corrupt input.
+///     </para>
 /// </remarks>
 internal sealed class NifSkinPartitionView
 {
@@ -63,9 +75,13 @@ internal sealed class NifSkinPartitionView
     /// <param name="block">The NiSkinPartition block.</param>
     /// <param name="skinBoneCount">The skin's bone count (the joint-palette size).</param>
     /// <param name="shapeVertexCount">The skinned geometry's Num Vertices.</param>
+    /// <param name="trianglesInShapeIndices">
+    ///     True for the Skyrim SE layout, whose partition Triangles and Strips are stored in shape vertex indices (see the
+    ///     type remarks); false for every earlier layout.
+    /// </param>
     /// <exception cref="InvalidDataException">A field is missing or an index is out of range (see the type remarks).</exception>
     public static IReadOnlyList<NifSkinPartitionView> ReadAll(NifDecodedBlock block, int skinBoneCount,
-        int shapeVertexCount)
+        int shapeVertexCount, bool trianglesInShapeIndices = false)
     {
         ArgumentNullException.ThrowIfNull(block);
         if (!block.Root.TryGet("Partitions", out var value) || value is not NifArrayValue { IsRows: false } array)
@@ -81,7 +97,7 @@ internal sealed class NifSkinPartitionView
                 throw Invalid(block, p, "Partitions", "is not a SkinPartition struct");
             }
 
-            partitions[p] = ReadOne(block, partition, p, skinBoneCount, shapeVertexCount);
+            partitions[p] = ReadOne(block, partition, p, skinBoneCount, shapeVertexCount, trianglesInShapeIndices);
         }
 
         return partitions;
@@ -107,7 +123,7 @@ internal sealed class NifSkinPartitionView
     }
 
     private static NifSkinPartitionView ReadOne(NifDecodedBlock block, NifStructValue partition, int ordinal,
-        int skinBoneCount, int shapeVertexCount)
+        int skinBoneCount, int shapeVertexCount, bool trianglesInShapeIndices)
     {
         var vertexCount = Integer(block, partition, ordinal, "Num Vertices");
         var boneCount = Integer(block, partition, ordinal, "Num Bones");
@@ -161,13 +177,68 @@ internal sealed class NifSkinPartitionView
             }
         }
 
-        var triangles = ReadTriangles(block, partition, ordinal, vertexCount, stripCount);
+        var local = trianglesInShapeIndices ? LocalIndices(block, ordinal, vertexMap, shapeVertexCount) : null;
+        var triangles = ReadTriangles(block, partition, ordinal, vertexCount, stripCount, local);
         return new NifSkinPartitionView(ordinal, vertexCount, weightsPerVertex, bones, vertexMap, weights,
             boneIndices, triangles, stripCount);
     }
 
+    /// <summary>
+    ///     The partition vertex index of every shape vertex the vertex map names (-1 elsewhere), for the Skyrim SE layout's
+    ///     shape-indexed triangles; the first partition vertex wins if the map repeats a shape vertex, which maps back to
+    ///     the same shape vertex.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The partition stores no vertex map.</exception>
+    private static int[] LocalIndices(NifDecodedBlock block, int ordinal, ushort[]? vertexMap, int shapeVertexCount)
+    {
+        if (vertexMap is null)
+        {
+            throw Invalid(block, ordinal, "Vertex Map",
+                "is absent, so the Skyrim SE triangles stored in shape vertex indices cannot be placed in the partition");
+        }
+
+        var local = new int[shapeVertexCount];
+        Array.Fill(local, -1);
+        for (var i = vertexMap.Length - 1; i >= 0; i--)
+        {
+            local[vertexMap[i]] = i;
+        }
+
+        return local;
+    }
+
+    /// <summary>
+    ///     A partition's stored points in partition vertex indices: unchanged, or (Skyrim SE) translated from shape vertex
+    ///     indices through the inverse vertex map.
+    /// </summary>
+    /// <exception cref="InvalidDataException">A point is out of range or not in the vertex map.</exception>
+    private static ushort[] PartitionPoints(NifDecodedBlock block, int ordinal, string field, ushort[] values,
+        int vertexCount, int[]? local)
+    {
+        if (local is null)
+        {
+            RequireBelow(block, ordinal, field, values, vertexCount);
+            return values;
+        }
+
+        var result = new ushort[values.Length];
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (values[i] >= local.Length || local[values[i]] < 0)
+            {
+                throw Invalid(block, ordinal, field, string.Create(CultureInfo.InvariantCulture,
+                    $"point {i} = {values[i]} (a shape vertex index in the Skyrim SE layout) is not in the partition's " +
+                    $"vertex map"));
+            }
+
+            result[i] = (ushort)local[values[i]];
+        }
+
+        return result;
+    }
+
     private static NifTriangulation? ReadTriangles(NifDecodedBlock block, NifStructValue partition, int ordinal,
-        int vertexCount, int stripCount)
+        int vertexCount, int stripCount, int[]? local)
     {
         if (stripCount > 0)
         {
@@ -189,9 +260,7 @@ internal sealed class NifSkinPartitionView
                     throw Invalid(block, ordinal, "Strips", "a strip did not decode as ushort points");
                 }
 
-                var copy = points.Values.ToArray();
-                RequireBelow(block, ordinal, "Strips", copy, vertexCount);
-                strips.Add(copy);
+                strips.Add(PartitionPoints(block, ordinal, "Strips", points.Values.ToArray(), vertexCount, local));
             }
 
             return NifStripTriangulator.Triangulate(strips);
@@ -207,8 +276,8 @@ internal sealed class NifSkinPartitionView
             throw Invalid(block, ordinal, "Triangles", "did not decode as a Triangle array");
         }
 
-        RequireBelow(block, ordinal, "Triangles", triangles.Values.ToArray(), vertexCount);
-        return NifStripTriangulator.FilterList(triangles.Values);
+        var values = PartitionPoints(block, ordinal, "Triangles", triangles.Values.ToArray(), vertexCount, local);
+        return NifStripTriangulator.FilterList(values);
     }
 
     private static void RequireBelow(NifDecodedBlock block, int ordinal, string field, ushort[] values, int limit)

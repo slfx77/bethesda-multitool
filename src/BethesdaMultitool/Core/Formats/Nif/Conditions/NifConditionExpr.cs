@@ -20,6 +20,10 @@ namespace BethesdaMultitool.Core.Formats.Nif.Conditions;
 ///     value    -> '(' bitop_expr ')' | field_name | number
 ///     bitop_expr -> value ('#BITAND#' | '#BITOR#') value
 ///     op       -> '#GT#' | '#GTE#' | '#LT#' | '#LTE#' | '#EQ#' | '#NEQ#' | '!=' | '==' | etc.
+///     The strict compile (<see cref="TryCompileStrict" />) alone also reads, inside a value, a right shift
+///     '#RSH#' below the bitwise operators and a division ('/' or '#DIV#') below that (cut-2 package K5: the
+///     <c>arg="Vertex Desc #RSH# 44"</c> of every BSVertexData field and the <c>length="Data Size / Vertex Size"</c> of
+///     the Skyrim SE NiSkinPartition), so a field name stops at '/' there; the fail-open evaluators keep their grammar.
 /// </summary>
 public sealed class NifConditionExpr
 {
@@ -30,12 +34,14 @@ public sealed class NifConditionExpr
     private static readonly ConcurrentDictionary<string, Func<IReadOnlyDictionary<string, object>, long>> ValueCache =
         new();
 
+    private readonly bool _arithmetic;
     private readonly string _expression;
     private int _pos;
 
-    private NifConditionExpr(string expression)
+    private NifConditionExpr(string expression, bool arithmetic = false)
     {
         _expression = expression.Trim();
+        _arithmetic = arithmetic;
         _pos = 0;
     }
 
@@ -126,7 +132,9 @@ public sealed class NifConditionExpr
     ///     returns false with a reason when the expression does not parse, when the parser stops before the end of the
     ///     text (for example at an operator this grammar does not know, such as <c>#MUL#</c>, which the fail-open path
     ///     silently drops together with everything after it), or when it uses a <c>#TOKEN#</c> other than <c>#ARG#</c>
-    ///     (the fail-open path reads any such token as a field worth 0).
+    ///     (the fail-open path reads any such token as a field worth 0). Cut-2 package K5: this grammar alone also reads
+    ///     '#RSH#' (an unsigned right shift) and '/' or '#DIV#' (an integer division) inside a value expression; '#MUL#'
+    ///     stays unsupported.
     /// </summary>
     /// <param name="expression">The nif.xml attribute text.</param>
     /// <param name="kind">Whether to parse a boolean condition or an integer value.</param>
@@ -145,7 +153,7 @@ public sealed class NifConditionExpr
             return false;
         }
 
-        var parser = new NifConditionExpr(expression);
+        var parser = new NifConditionExpr(expression, arithmetic: true);
         ICondNode? condition = null;
         IValueNode? value = null;
         try
@@ -275,10 +283,10 @@ public sealed class NifConditionExpr
         {
             var c = _expression[_pos];
 
-            // Stop at operators and special chars
+            // Stop at operators and special chars ('/' only in the strict grammar, where it divides)
             if (c == '(' || c == ')' || c == '!' || c == '#' ||
                 c == '>' || c == '<' || c == '=' ||
-                c == '&' || c == '|')
+                c == '&' || c == '|' || (_arithmetic && c == '/'))
             {
                 break;
             }
@@ -492,12 +500,46 @@ public sealed class NifConditionExpr
     /// </summary>
     private IValueNode ParseBitAndExpr()
     {
-        var left = ParseValueAtom();
+        var left = ParseShiftExpr();
 
         while (Match("#BITAND#") || Match("&"))
         {
-            var right = ParseValueAtom();
+            var right = ParseShiftExpr();
             left = new BitAndNode(left, right);
+        }
+
+        return left;
+    }
+
+    /// <summary>
+    ///     Parse an unsigned right shift (higher precedence than bitwise AND); the strict grammar only, so the fail-open
+    ///     path still stops at '#RSH#' exactly as before.
+    /// </summary>
+    private IValueNode ParseShiftExpr()
+    {
+        var left = ParseDivideExpr();
+
+        while (_arithmetic && Match("#RSH#"))
+        {
+            var right = ParseDivideExpr();
+            left = new ShiftRightNode(left, right);
+        }
+
+        return left;
+    }
+
+    /// <summary>
+    ///     Parse an integer division (higher precedence than the shift); the strict grammar only, where a field name
+    ///     stops at '/'.
+    /// </summary>
+    private IValueNode ParseDivideExpr()
+    {
+        var left = ParseValueAtom();
+
+        while (_arithmetic && (Match("#DIV#") || Match("/")))
+        {
+            var right = ParseValueAtom();
+            left = new DivideNode(left, right);
         }
 
         return left;

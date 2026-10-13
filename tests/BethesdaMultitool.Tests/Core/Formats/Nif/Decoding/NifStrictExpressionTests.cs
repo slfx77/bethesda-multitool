@@ -16,6 +16,12 @@ public class NifStrictExpressionTests
     private static readonly NifVersionContext Bs21 = new() { Version = 0x14020007, UserVersion = 11, BsVersion = 21 };
     private static readonly NifVersionContext Oblivion = new() { Version = 0x14000005, UserVersion = 11, BsVersion = 11 };
 
+    /// <summary>The names "Data Size / Vertex Size" references, in order.</summary>
+    private static readonly string[] DivisionNames = ["Data Size", "Vertex Size"];
+
+    /// <summary>The one name "Vertex Desc #RSH# 44" references.</summary>
+    private static readonly string[] ShiftNames = ["Vertex Desc"];
+
     [Theory]
     [InlineData("Has Normals", "Has Normals")]
     [InlineData("Texture Count #GT# 10", "Texture Count")]
@@ -80,17 +86,52 @@ public class NifStrictExpressionTests
     }
 
     /// <summary>
-    ///     This grammar has no '/' operator and reads "Data Size / Vertex Size" (an SSE-only NiSkinPartition length) as
-    ///     ONE field name. Strict compile therefore accepts the text; it is the decoder's scope that rejects it, because
-    ///     no definition declares that name. Pin the single-name reading so nobody assumes a division happens.
+    ///     Cut-2 package K5: the strict grammar divides. "Data Size / Vertex Size" (the Skyrim SE NiSkinPartition length)
+    ///     names two fields and evaluates to their integer quotient, and "#DIV#" is the same operator; a zero divisor is an
+    ///     arithmetic error, which the decoder reports as a data fault. Control: the converter's fail-open evaluator keeps
+    ///     its grammar, reading the whole text as one unknown name worth 0.
     /// </summary>
     [Fact]
-    public void SlashIsNotAnOperator_TheWholeTextIsOneName()
+    public void SlashDividesInTheStrictGrammarOnly()
     {
         Assert.True(NifConditionExpr.TryCompileStrict("Data Size / Vertex Size", NifStrictExpressionKind.Value,
-            out var compiled, out _));
+            out var compiled, out var error), error);
 
-        Assert.Equal("Data Size / Vertex Size", compiled.SingleFieldName);
+        Assert.Null(compiled.SingleFieldName);
+        Assert.Equal(DivisionNames, compiled.ReferencedNames);
+        Assert.Equal(3, compiled.EvaluateValue(Fields(("Data Size", 96), ("Vertex Size", 32))));
+        Assert.Equal(2, compiled.EvaluateValue(Fields(("Data Size", 95), ("Vertex Size", 32))));
+        Assert.Throws<DivideByZeroException>(() => compiled.EvaluateValue(Fields(("Data Size", 96), ("Vertex Size", 0))));
+
+        Assert.True(NifConditionExpr.TryCompileStrict("Num Pivots #DIV# 2", NifStrictExpressionKind.Value,
+            out var named, out _));
+        Assert.Equal(5, named.EvaluateValue(Fields(("Num Pivots", 10))));
+
+        Assert.Equal(0, NifConditionExpr.EvaluateValue("Data Size / Vertex Size",
+            Fields(("Data Size", 96), ("Vertex Size", 32))));
+    }
+
+    /// <summary>
+    ///     Cut-2 package K5: the strict grammar shifts right, unsigned, binding tighter than #BITAND# (nif.xml's
+    ///     <c>arg="Vertex Desc #RSH# 44"</c> selects the BSVertexDesc attribute bits). Control: the fail-open evaluator still
+    ///     stops at '#RSH#' and returns the whole descriptor, so the converter is unchanged.
+    /// </summary>
+    [Fact]
+    public void RightShiftIsUnsignedInTheStrictGrammarOnly()
+    {
+        const long descriptor = 0x0005_B000_7065_040A;
+        Assert.True(NifConditionExpr.TryCompileStrict("Vertex Desc #RSH# 44", NifStrictExpressionKind.Value,
+            out var compiled, out var error), error);
+        Assert.Equal(ShiftNames, compiled.ReferencedNames);
+        Assert.Equal(0x5B, compiled.EvaluateValue(Fields(("Vertex Desc", descriptor))));
+        Assert.Equal(0x8_0000, compiled.EvaluateValue(Fields(("Vertex Desc", unchecked((long)0x8000_0000_0000_0000)))));
+
+        Assert.True(NifConditionExpr.TryCompileStrict("(#ARG# #BITAND# 0x401) == 0x401",
+            NifStrictExpressionKind.Condition, out var condition, out _));
+        Assert.True(condition.EvaluateCondition(Fields(("#ARG#", 0x401))));
+
+        Assert.Equal(descriptor, NifConditionExpr.EvaluateValue("Vertex Desc #RSH# 44",
+            Fields(("Vertex Desc", descriptor))));
     }
 
     [Fact]
