@@ -528,6 +528,12 @@ def probe(content, complete, declared_length=None, max_weights=32, max_lods=32, 
         indices = np.frombuffer(content, dtype="<u2", count=min(count, available), offset=w.pos)
         index_max = int(indices.max()) if len(indices) else -1
         if available < count:
+            # Nothing after the index list is inside the prefix, so the claim rests on the indices alone: no whole
+            # triangle inside it may name a vertex twice. 0 of the 720,957 retail files repeats one (all 9,799 whose
+            # index list runs past the prefix included); two Brotherhood of Steel Xbox sfx.clp audio sections that
+            # pass the version and count gates do, at triangles 0 and 143 (2026-10-12).
+            if has_degenerate_triangle(indices):
+                return result("NotAModel", reason="degenerate-in-prefix", stage="indices")
             w.pos += 2 * available
             raise OutOfPrefix()
         w.pos += 2 * count
@@ -604,6 +610,16 @@ def probe(content, complete, declared_length=None, max_weights=32, max_lods=32, 
             return result("NotAModel", reason="trailing", stage="end", examined=w.pos)
         return result("Supported", "Confirmed", stage="end", examined=w.pos)
     return result("Supported", "Tentative", stage="end", examined=w.pos)
+
+
+def has_degenerate_triangle(indices):
+    """Whether a whole triangle of a u16 index array names one vertex twice; a trailing partial triangle is not
+    examined. The probe asks it only of an index list that runs past the prefix."""
+    whole = len(indices) - len(indices) % 3
+    if whole == 0:
+        return False
+    t = indices[:whole].reshape(-1, 3)
+    return bool(((t[:, 0] == t[:, 1]) | (t[:, 1] == t[:, 2]) | (t[:, 0] == t[:, 2])).any())
 
 
 def min_bytes_after_indices(version):
