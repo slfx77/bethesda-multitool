@@ -21,8 +21,8 @@ public sealed class ArenaWorldSourceTests
     ///     Maps group by file family (START, the numeric main-quest map, MAGE, the BSBD block, a non-map in Other, the chunk
     ///     with the wilderness); a map's entry opens its starting level and lists its levels as children only when it has
     ///     several; the loose MAGE1.MIF shadows the archived one (one level, not two); the CITYDATA locations are listed
-    ///     with no view and the generator's reason, the random-dungeon slots with theirs, and the Imperial province only with
-    ///     its city.
+    ///     with no view and the generator's reason, the random dungeons (which need no executable but a RANDOM1.MIF, loose or
+    ///     archived, this install lacks) with that reason and their seed, and the Imperial province only with its city.
     /// </summary>
     [Fact]
     public async Task Catalog_GroupsMapsByFamily_AndListsLocationsWithoutAGenerator()
@@ -88,11 +88,13 @@ public sealed class ArenaWorldSourceTests
         Assert.Equal(WorldCapabilities.None, Entry(catalog, "arena/location/8:0").Capabilities);
         var random = Entry(catalog, "arena/location/3:40");
         Assert.Equal(WorldCapabilities.None, random.Capabilities);
-        Assert.Equal(ArenaWorldCatalogBuilder.RandomDungeonReason, random.UnavailableReason);
-        Assert.Null(random.Detail);
+        Assert.NotNull(source.RandomDungeonsUnavailableReason);
+        Assert.Contains("RANDOM1.MIF", source.RandomDungeonsUnavailableReason, StringComparison.Ordinal);
+        Assert.Equal(source.RandomDungeonsUnavailableReason, random.UnavailableReason);
+        Assert.StartsWith("Random dungeon, seed 0xFFFFFF9F, 1 level(s)", random.Detail, StringComparison.Ordinal);
         Assert.True(source.TryGetTarget(random.Id, out var randomTarget));
         Assert.Null(randomTarget.Document);
-        Assert.Equal(ArenaWorldCatalogBuilder.RandomDungeonReason, randomTarget.UnavailableReason);
+        Assert.Equal(source.RandomDungeonsUnavailableReason, randomTarget.UnavailableReason);
         Assert.False(catalog.TryGetEntry("arena/location/8:40", out _));
         Assert.Equal(8 * 14, catalog.Entries.Count(static entry => entry.Label.StartsWith("Random dungeon",
             StringComparison.Ordinal)));
