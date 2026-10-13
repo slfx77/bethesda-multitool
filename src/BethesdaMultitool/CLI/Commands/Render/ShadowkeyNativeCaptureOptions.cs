@@ -13,10 +13,13 @@ internal sealed class ShadowkeyNativeCaptureOptions
     /// <param name="slot">Zero-based original pack slot within the catalog budget.</param>
     /// <param name="frame">Explicit nonnegative frame, defaulted to zero by the command.</param>
     /// <param name="skin">Explicit nonnegative skin, defaulted to zero by the command.</param>
-    /// <param name="magentaKey">Explicit opt-in to the adapter's hypothetical magenta transparency key.</param>
     /// <exception cref="ArgumentException">A path or static selection is inadmissible.</exception>
+    /// <remarks>
+    ///     No color-key option: the skin is drawn as the game draws it (displayed texels, 0x0F0F keyed out;
+    ///     reverse-engineered 2026-10-12). The retired <c>--magenta-key</c> switched a hypothesis that is now settled.
+    /// </remarks>
     internal ShadowkeyNativeCaptureOptions(string packPath, string outputPath, int slot,
-        int frame, int skin, bool magentaKey)
+        int frame, int skin)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(packPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
@@ -33,7 +36,6 @@ internal sealed class ShadowkeyNativeCaptureOptions
         Slot = slot;
         Frame = frame;
         Skin = skin;
-        MagentaKey = magentaKey;
     }
 
     internal string PackPath { get; }
@@ -42,7 +44,6 @@ internal sealed class ShadowkeyNativeCaptureOptions
     internal int Slot { get; }
     internal int Frame { get; }
     internal int Skin { get; }
-    internal bool MagentaKey { get; }
 
     /// <summary>Refuses both existing outputs before expensive preparation; final publication also refuses replacement.</summary>
     /// <exception cref="IOException">Either destination already names a file or directory.</exception>

@@ -14,8 +14,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Shadowkey;
 
 /// <summary>
 ///     The zone reader's composed document (cut-2 plan section 4; slices 7 and 8) on builder zone sets: the terrain of
-///     the one face rule against the Python oracle's golden digests, the palette with its key and light table, the
-///     textures, the sky, the placements with their matrices and the refusals, each with its control.
+///     the one face rule against the Python oracle's golden digests, the palette with its light table and no key (the
+///     game draws the magenta entry; reverse-engineered 2026-10-12), the textures, the sky, the placements with their
+///     matrices and keyed skins, and the refusals, each with its control.
 /// </summary>
 public class ShadowkeyZoneModelReaderTests
 {
@@ -89,29 +90,32 @@ public class ShadowkeyZoneModelReaderTests
         Assert.Contains(floor.Vertices, static v => v.Position == new Vector3(768, 512, 0x100));
     }
 
+    /// <summary>
+    ///     The palette is typed with its light table and declares NO transparent index, even where the light table maps the
+    ///     magenta entry 6 to 0x0F0F at every bank and level (the builder's default zone, the case that used to be keyed):
+    ///     the game's .ztx rasterizers store that value with no compare (reverse-engineered from 6R51.APP 2026-10-12).
+    /// </summary>
     [Fact]
-    public void ThePalette_IsTypedWithItsKeyAndLightTable_AndTheKeyNeedsTheTable()
+    public void ThePalette_IsTypedWithItsLightTable_AndDeclaresNoKeyEvenWhereTheTablePinsMagenta()
     {
-        var keyed = ReadZone(new ShadowkeyTestBuilder.Zone().Build()).Document;
+        var pinned = ReadZone(new ShadowkeyTestBuilder.Zone().Build()).Document;
         var unpinned = ReadZone(new ShadowkeyTestBuilder.Zone { LightTablePinsKey = false }.Build()).Document;
-        var plain = ShadowkeyTestBuilder.Zone.DefaultPalette();
-        plain[19] = 0x10;
-        var unkeyed = ReadZone(new ShadowkeyTestBuilder.Zone { Palette = plain }.Build()).Document;
 
-        var palette = Assert.Single(keyed.Palettes);
+        var palette = Assert.Single(pinned.Palettes);
         Assert.Equal(ScenePaletteEncoding.Rgb8, palette.Encoding);
         Assert.Equal(256, palette.Entries.Count);
         Assert.Equal(new ScenePaletteEntry(0xFF, 0x00, 0xFF, 255), palette.Entries[6]);
         Assert.Equal(new ScenePaletteEntry(3, 252, 1, 255), palette.Entries[3]);
-        Assert.Equal(new[] { 6 }, palette.TransparentIndices);
-        Assert.Equal(ShadowkeyModelImages.PaletteKeyRule, palette.TransparencyRule!.Id);
-        Assert.Equal(SceneValueProvenance.Assumed, palette.TransparencyRule.Provenance);
+        Assert.Empty(palette.TransparentIndices);
+        Assert.Null(palette.TransparencyRule);
         Assert.Equal(768, palette.OriginalByteLength);
         var table = Assert.Single(palette.AuxiliaryTables);
         Assert.Equal(("zlu", 131072), (table.Name, table.ByteLength));
-        // Controls: a light table that does not pin the entry, or a palette without magenta, declares no key.
+        // The light table does pin entry 6 to 0x0F0F (the builder's default), so the empty key is the reader's rule.
+        Assert.Equal(ShadowkeyLightTable.ColourKeyEntry,
+            BinaryPrimitives.ReadUInt16LittleEndian(ShadowkeyCompressedFile.Inflate(
+                new ShadowkeyTestBuilder.Zone().Build()["testzone.zlu"], "testzone.zlu").AsSpan(6 * 2)));
         Assert.Empty(Assert.Single(unpinned.Palettes).TransparentIndices);
-        Assert.Empty(Assert.Single(unkeyed.Palettes).TransparentIndices);
     }
 
     [Fact]
@@ -123,7 +127,7 @@ public class ShadowkeyZoneModelReaderTests
         var document = ReadZone(files).Document;
 
         // The composed zone also holds the sky's skin image (cut-2 review finding 10), so count the textures by their
-        // container, as the Bucket-B oracle does: the builder writes two .ztx textures and one 2x2 sky skin.
+        // container, as the Bucket-B oracle does: the builder writes two .ztx textures and one sky (its 256 x 256 window).
         var textures = document.Images.Where(static i => i.Source?.Container == ShadowkeyModelImages.TextureContainer)
             .ToList();
         Assert.Equal(2, textures.Count);
@@ -139,8 +143,16 @@ public class ShadowkeyZoneModelReaderTests
         Assert.Equal(128, png.Samples[127 * 128]);
         // Control: the stored order would put 128 first.
         Assert.NotEqual(stored[1 + 16384], png.Samples[0]);
-        Assert.Equal(new byte[] { 255, 255, 255, 255, 255, 255, 0 }, png.Alpha);
+        Assert.Empty(png.Alpha);
         Assert.Equal(768, png.Palette.Length);
+        Assert.Equal(SceneAlphaMeaning.Opaque, image.Source.Descriptor.AlphaMeaning);
+
+        // Texture 0 stores row r as the value r, so stored row 6 (top-down row 121) is the magenta entry 6: drawn as an
+        // opaque color, as the game draws it.
+        var magenta = StandardPng(textures[0]);
+        Assert.Empty(magenta.Alpha);
+        Assert.Equal(6, magenta.Samples[121 * 128]);
+        Assert.Equal(new byte[] { 255, 0, 255, 255 }, magenta.Rgba().AsSpan(121 * 128 * 4, 4).ToArray());
     }
 
     [Fact]
@@ -153,7 +165,7 @@ public class ShadowkeyZoneModelReaderTests
         var surfaces = document.Materials.Where(static m => m.Name.Contains(".surface", StringComparison.Ordinal)).ToList();
         Assert.Equal(3, surfaces.Count);
         Assert.Equal(new[] { 1, 0, 1 }, surfaces.Select(static m => m.Texture!.Value.ImageIndex));
-        Assert.All(surfaces, static m => Assert.Equal(SceneAlphaMode.Mask, m.AlphaMode));
+        Assert.All(surfaces, static m => Assert.Equal(SceneAlphaMode.Opaque, m.AlphaMode));
         var used = document.Meshes.SelectMany(static m => m.Primitives).Select(static p => p.MaterialIndex).ToHashSet();
         Assert.DoesNotContain(used, index => index is { } i && document.Materials[i].Name.Contains(".surface",
             StringComparison.Ordinal));
@@ -165,7 +177,7 @@ public class ShadowkeyZoneModelReaderTests
         var counted = ReadZone(new ShadowkeyTestBuilder.Zone().Build()).Document;
         var uncounted = ReadZone(new ShadowkeyTestBuilder.Zone
         {
-            Sky = ShadowkeyTestBuilder.Zone.DefaultSky(counted: false)
+            Sky = ShadowkeyTestBuilder.Zone.WindowSky(counted: false)
         }.Build()).Document;
 
         var sky = counted.Nodes.Single(static n => n.Name == ShadowkeyZoneComposition.SkyIdentity);
@@ -237,7 +249,7 @@ public class ShadowkeyZoneModelReaderTests
         Assert.Contains(ShadowkeyModelDiagnostics.StaticPlacements, codes);
         Assert.Contains(ShadowkeyModelDiagnostics.PitchRollUnapplied, codes);
         Assert.Contains(ShadowkeyModelDiagnostics.PlacedSkinDefault, codes);
-        Assert.Contains(ShadowkeyModelDiagnostics.PlacedMagentaOpaque, codes);
+        Assert.DoesNotContain(codes, static code => code.Contains("magenta", StringComparison.Ordinal));
         var rows = document.NativeStates.Where(static s => s.Kind == ShadowkeyModelNativeState.ZonePlacementsKind)
             .SelectMany(static s => JsonNode.Parse(s.PayloadJson)!["records"]!.AsArray()).ToList();
         Assert.Equal(5, rows.Count);
@@ -252,6 +264,75 @@ public class ShadowkeyZoneModelReaderTests
         Assert.Null(rows[4]!["entityName"]);
         Assert.Null(rows[4]!["entityKind"]);
         Assert.Equal("p4", rows[4]!["name"]!.GetValue<string>());
+    }
+
+    /// <summary>
+    ///     A placed record's skin is the mesh reader's (reverse-engineered 2026-10-12): the golden animated slot shows its
+    ///     skin 0 displayed (stored texels 1..3, then skin 1's first) with the key at texel 2 cut out and a MASK material,
+    ///     while the golden static slot, whose displayed skin holds no key, is opaque. The sky shows its drawer's window
+    ///     (reverse-engineered and verified 2026-10-12): on this counted sky the stored texels one word later, so the
+    ///     0x0F0F stored at texel 1 is shown at texel 0, drawn as an opaque color, never keyed. Controls: the stored
+    ///     reading would key the animated skin at texel 3 and would put the sky's stored texel 0 first.
+    /// </summary>
+    [Fact]
+    public void PlacedSkinsAreKeyedOnTheirDisplayedTexels_AndTheSkyShowsItsDrawersWindowUnkeyed()
+    {
+        var skyTexels = ShadowkeyTestBuilder.Zone.SkyRamp(256 * 256);
+        skyTexels[1] = 0x0F0F;
+        var skyBytes = ShadowkeyTestBuilder.Zone.WindowSky(texels: skyTexels);
+        var files = new ShadowkeyTestBuilder.Zone
+        {
+            Sky = skyBytes,
+            Records = [ShadowkeyTestBuilder.GoldenStatic(), ShadowkeyTestBuilder.GoldenAnimated()],
+            Entities = [(100, 0), (200, 1)],
+            Placements = [new(256, 256, 0, 0, 256, 100), new(300, 400, 0, 0, 256, 200)]
+        }.Build();
+
+        var document = ReadZone(files).Document;
+
+        SceneMaterial MaterialOf(string identity)
+        {
+            var root = document.Nodes.Single(n => n.Name == identity);
+            var mesh = document.Meshes[document.Nodes[Assert.Single(root.Children)].MeshIndex!.Value];
+            return document.Materials[mesh.Primitives[0].MaterialIndex!.Value];
+        }
+
+        var animated = MaterialOf("ent:1");
+        Assert.Equal(SceneAlphaMode.Mask, animated.AlphaMode);
+        var animatedPng = StandardPng(document.Images[animated.Texture!.Value.ImageIndex]);
+        Assert.Equal(ExpandKeyedTexels([0x00F0, 0x000F, 0x0F0F, 0x0123]), animatedPng.Rgba());
+        Assert.Equal(255, animatedPng.Rgba()[3 * 4 + 3]);
+        var still = MaterialOf("ent:0");
+        Assert.Equal(SceneAlphaMode.Opaque, still.AlphaMode);
+        Assert.Empty(StandardPng(document.Images[still.Texture!.Value.ImageIndex]).Alpha);
+
+        var skyImage = document.Images.Single(static i =>
+            i.Source is { Container: ShadowkeyModelImages.SkinContainer, Location.ElementIdentity: { } element } &&
+            element.StartsWith("inflated:testzone.zsk:", StringComparison.Ordinal));
+        var skyMesh = ShadowkeyMesh.Parse(skyBytes, "testzone.zsk", ShadowkeyMesh.DetectTextureHeader(skyBytes, "testzone.zsk"));
+        var window = skyMesh.Section("texture-header").Offset + 8;
+        Assert.Equal(skyBytes.AsSpan(window, 2 * 256 * 256).ToArray(), skyImage.Source!.Original!.CopyContent());
+        Assert.Equal((256, 256), (skyImage.Source.Descriptor.Width, skyImage.Source.Descriptor.Height));
+        Assert.Equal(ShadowkeyModelImages.SkyCountedLayout, skyImage.Source.Descriptor.Layout);
+        Assert.Equal(SceneAlphaMeaning.Opaque, skyImage.Source.Descriptor.AlphaMeaning);
+        ushort[] shown = [.. skyTexels.Skip(1), (ushort)1];
+        var skyPng = StandardPng(skyImage);
+        Assert.Empty(skyPng.Alpha);
+        Assert.Equal(ExpandTexels(shown), skyPng.Rgba());
+        Assert.Equal(new byte[] { 255, 0, 255, 255 }, skyPng.Rgba().AsSpan(0, 4).ToArray());
+        // Control: the stored reading.
+        Assert.NotEqual(ExpandTexels(skyTexels), skyPng.Rgba());
+
+        // The sky document's own header row states the window and that the sky rasterizer does not key.
+        var skyDocument = ShadowkeyMeshDocumentBuilder.Build(skyMesh, skyBytes, ShadowkeyMeshDocumentShape.Sky,
+            new ShadowkeyMeshDocumentSource("testzone sky", "testzone.zsk", null, null, null, 0, string.Empty),
+            ModelNativeDetail.Metadata, CancellationToken.None);
+        var skyHeader = JsonNode.Parse(skyDocument.NativeStates.Single(static s =>
+            s.Kind == ShadowkeyModelNativeState.MeshHeaderKind).PayloadJson)!;
+        Assert.Equal(ShadowkeyModelNativeState.SkyCountedTexelSampling, skyHeader["texelSampling"]!.GetValue<string>());
+        Assert.Equal(ShadowkeyModelNativeState.SkyColorKey, skyHeader["colorKey"]!.GetValue<string>());
+        Assert.Null(skyHeader["keyedTexels"]);
+        Assert.Equal(SceneAlphaMode.Opaque, Assert.Single(skyDocument.Materials).AlphaMode);
     }
 
     [Fact]

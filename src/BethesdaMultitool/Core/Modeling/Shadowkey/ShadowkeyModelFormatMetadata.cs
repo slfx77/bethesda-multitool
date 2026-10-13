@@ -101,11 +101,21 @@ internal static class ShadowkeyModelFormatMetadata
                 "on every retail texture; values past 1 are kept (up to 7.875 x) and the sampler repeats."),
             new ModelStaticAdmissionRule("skins",
                 "Every record",
-                "One image, material and mesh per skin. The image keeps the stored 0x0RGB block and a lossless 8-bit " +
-                "indexed PNG (first-appearance palette, each channel x17); more than 256 colors (none retail) gives an " +
-                "RGB PNG. Unlit, opaque, single-sided (Assumed: no field states culling; a closed record wound " +
-                "clockwise seen from outside, 4 retail, carries a diagnostic); magenta 0x0F0F stays opaque with a " +
-                "diagnostic (decision D3)."),
+                "One image, material and mesh per skin (decision D3). The image holds the texels the game DRAWS, " +
+                "ReverseEngineered from 6R51.APP and independently verified (2026-10-12): texel (u, v) of skin s is the u16 " +
+                "at record word T + 4 + s x w x h + v x w + u, T the texture header's skin-count word, so the stored texel " +
+                "one word later (the mesh drawer 0x10056EB0 adds 4 words at 0x10056F88 and the skin offset at 0x10056F8C " +
+                "and passes the pointer to the rasterizer at 0x100577E4); a row's last texel shows the next row's first, a " +
+                "skin's last the next skin's first, the final skin's last the sequence-count word. That one-word shift is " +
+                "the game's and is kept on purpose; the header row states it (texelSampling). The original is that " +
+                "displayed block (the stored block's offset + 2 bytes, same length, inside the record) and the standard " +
+                "payload a lossless 8-bit indexed PNG (first-appearance palette, each channel x17; more than 256 colors, " +
+                "none retail, gives a truecolor PNG). A displayed texel equal to 0x0F0F on all 16 bits is a cutout, " +
+                "ReverseEngineered: all 10 mesh span rasterizers compare the fetched texel with 0x0F0F (e.g. 0x10051194) " +
+                "before lighting and tint and write neither color nor depth on a match; near misses (0x0F0E, 0x1F0F) are " +
+                "drawn. Its PNG entry has alpha 0 and the skin's material is MASK, never a blend; a skin without one is " +
+                "opaque. Unlit, single-sided (Assumed: no field states culling; a closed record wound clockwise seen " +
+                "from outside, 4 retail, carries a diagnostic). Parse and tiling read the stored texels unchanged."),
             new ModelStaticAdmissionRule("skin-alternatives",
                 "A record with several skins",
                 $"One node and mesh per skin, each a scene root, in the exclusive layer group " +
@@ -156,20 +166,29 @@ internal static class ShadowkeyModelFormatMetadata
             new ModelStaticAdmissionRule("palette-and-textures",
                 "Every zone",
                 "A typed ScenePalette per zone (Rgb8, the 768 bytes, alpha 255) with the .zlu as its auxiliary table and " +
-                "the magenta entry as its transparent index where the light table pins it to 0x0F0F (13 retail zones, " +
-                "Assumed); every .ztx texture as its stored index bytes with an indexed PNG top row first bound to the " +
-                "palette; one material per .sur row bound to its texture, used by no primitive (decision D10)."),
+                "no transparent index; every .ztx texture as its stored index bytes with an opaque indexed PNG top row " +
+                "first bound to the palette; one opaque material per .sur row bound to its texture, used by no primitive " +
+                "(decision D10). The magenta entry (6 in 13 retail zones), which the .zlu maps to 0x0F0F, is drawn as a " +
+                "color, ReverseEngineered (2026-10-12): the .ztx rasterizers (0x10059970, 0x1005A9E0, 0x1005BBC8, " +
+                "0x1005C1A4) store the light-table value with no compare; 85 retail texels use it (erthcave texture 4)."),
             new ModelStaticAdmissionRule("sky",
                 "Every zone",
-                "The .zsk payload is a mesh record (decision D8): its texture-header variant chosen by length, a 256 x " +
-                "256 0x0RGB skin, placed through the mesh-to-zone basis map alone at unit scale with the sky " +
-                "presentation."),
+                "The .zsk payload is a mesh record (decision D8): its texture-header variant chosen by length, placed " +
+                "through the mesh-to-zone basis map alone at unit scale with the sky presentation. Its one image is the " +
+                "window the game's sky drawer shows, ReverseEngineered and independently verified (2026-10-12): always " +
+                "256 x 256, texel (u, v) the u16 at record word T + 4 + 256 v + u (T the texture header's first word) " +
+                "whatever the header's count, width and height say (6R51.APP 0x10057938 adds the 4 words, 0x10058170 and " +
+                "0x10056EA0 pass the pointer unmodified, the span loop addresses it with a fixed 256 stride at " +
+                "0x10056288..0x100562A8 and stores every texel with no compare at 0x100562B0). A counted sky therefore " +
+                "shows its stored texels one word later, an uncounted one two words later (137,096 and 9 retail positions " +
+                "differ from the stored reading); the texture coordinates are divided by 256; the image is unkeyed, " +
+                "opaque and unlit. A payload too short to hold the window is invalid data."),
             new ModelStaticAdmissionRule("placements",
                 "Every .ent row that resolves through entities.txt, the zone's model list and the pack",
-                "One placement of its slot's frame-0, skin-0 document through scale(RawScale / 256), (x, y, z) to " +
-                "(x, -z, y), yaw -2 pi Angle2 / 65536 and the raw translation, exact on quarter turns; Angle0 and Angle1 " +
-                "are native state; animated slots are shown static (decision D6, D7). An unresolved row is native state " +
-                "only, with a diagnostic."),
+                "One placement of its slot's frame-0, skin-0 document (the mesh reader's displayed, keyed skin) through " +
+                "scale(RawScale / 256), (x, y, z) to (x, -z, y), yaw -2 pi Angle2 / 65536 and the raw translation, exact " +
+                "on quarter turns; Angle0 and Angle1 are native state; animated slots are shown static (decision D6, D7). " +
+                "An unresolved row is native state only, with a diagnostic."),
             new ModelStaticAdmissionRule("native-state",
                 "Every zone",
                 "The header, cells (with each cell's prototype index), every prototype field (the corner heights " +

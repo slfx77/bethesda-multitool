@@ -27,7 +27,7 @@ internal static class ShadowkeyNativeCapture
     private static readonly JsonSerializerOptions ReceiptJson = new() { WriteIndented = true, IncludeFields = true };
 
     /// <summary>Locks three bounded real inputs, prepares the exact catalog selection, and publishes new outputs.</summary>
-    /// <param name="options">Canonical paths and explicit frame, skin, slot, and color-key choice.</param>
+    /// <param name="options">Canonical paths and explicit frame, skin and slot.</param>
     /// <param name="token">Cooperative command cancellation, also checked by image publication.</param>
     /// <returns>Completion only after native disposal and both output publications succeed.</returns>
     /// <exception cref="NotSupportedException">The existing source adapter declines the complete selected record.</exception>
@@ -57,7 +57,7 @@ internal static class ShadowkeyNativeCapture
         var snapshot = owner.Current ?? throw new InvalidOperationException("The capture source was not published.");
         var catalog = await ShadowkeyPackPreviewSource.OpenAsync(snapshot, source.Session.Root.Children[0], token)
             .ConfigureAwait(false);
-        var selection = catalog.CreateSelection(options.Slot, options.Frame, options.Skin, options.MagentaKey);
+        var selection = catalog.CreateSelection(options.Slot, options.Frame, options.Skin);
         var preview = await Task.Run(() => catalog.Prepare(selection, token), token).ConfigureAwait(false);
         if (preview.Scene is null)
             throw new NotSupportedException(preview.UnsupportedReason ?? "The selected Shadowkey slot has no admitted scene.");
@@ -77,7 +77,7 @@ internal static class ShadowkeyNativeCapture
         var entry = catalog.Entries[selection.Slot];
         var receipt = JsonSerializer.SerializeToUtf8Bytes(new
         {
-            schema = "bmt-shadowkey-native-capture-v1",
+            schema = "bmt-shadowkey-native-capture-v2",
             scope = "Native offscreen only; GUI and release acceptance unrun.",
             sourceDirectory = directory,
             inputs = new[]
@@ -98,7 +98,6 @@ internal static class ShadowkeyNativeCapture
             entry.FileName,
             frame = selection.Frame,
             skin = selection.Skin,
-            magentaKey = selection.MagentaIsTransparent,
             preview.FrameCount,
             preview.SkinCount,
             sceneIdentity = presentation.Document.SourceIdentity,
@@ -111,7 +110,8 @@ internal static class ShadowkeyNativeCapture
                 encoded.ByteLength,
                 pngSha256 = Convert.ToHexStringLower(SHA256.HashData(encoded.CopyContent()))
             }),
-            palettePolicy = "Existing Shadowkey 0RGB444 palette expanded to RGBA; hypothetical magenta key disabled unless explicitly selected.",
+            palettePolicy = "Shadowkey 0RGB444 skin as the game draws it: the displayed texels (the stored ones one word later) " +
+                "expanded to RGBA, 0x0F0F keyed to alpha 0 with a MASK material (reverse-engineered 2026-10-12).",
             samplerPolicy = "Existing adapter Repeat/Repeat sampler and authored out-of-range UVs.",
             cameraPolicy = "ShadowkeyNativePresentation.FrameCamera at output aspect 1; initial browser framing.",
             appearance = request.Appearance,

@@ -31,8 +31,9 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///         Inspection (<see cref="ModelReadPurpose.Inspection" />) builds the same document as conversion, standard PNG
 ///         payloads included, and that is a recorded deviation from the plan (section 2 puts PNG encoding on conversion
 ///         reads only; cut-2 review finding 7). No codec is decoded: the <c>.ztx</c> indices, the palette and the 0x0RGB
-///         words of the sky and of every placed record's skin 0 are read as the integers they are stored as, and each
-///         PNG is an unfiltered deflate of them (for a 0x0RGB skin, after a pass that lists its distinct texels). The
+///         words of the sky and of every placed record's skin 0 (its displayed texels, keyed: the mesh reader's rule) are
+///         read as the integers they are stored as, and each PNG is an unfiltered deflate of them (for a 0x0RGB skin,
+///         after a pass that lists its distinct texels). The
 ///         payloads stay because Shared's GLB planner
 ///         (<c>ModelGltfImages.PlanCore</c> at 2e7af70) plans an image only from a PNG, DDS or TGA representation, so an
 ///         inspection read without them would make <c>mesh info</c>'s writer plans report every image unsupported,
@@ -106,8 +107,11 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
     ///     The zone's sky: the <c>.zsk</c> payload as a mesh record in the Sky shape, with its parse. Every location it
     ///     states indexes the inflated payload, so its element names the file: <c>inflated:&lt;stem&gt;.zsk:record</c>,
     ///     <c>...:positions</c>, <c>...:sequences</c>, <c>...:skin:0</c> (cut-2 review finding 6; the terrain's are
-    ///     <c>inflated:&lt;stem&gt;.&lt;ext&gt;</c>, <see cref="ShadowkeyZoneSet.InflatedLocation" />).
+    ///     <c>inflated:&lt;stem&gt;.&lt;ext&gt;</c>, <see cref="ShadowkeyZoneSet.InflatedLocation" />). Its image is the
+    ///     window the game's sky drawer shows, so <c>...:skin:0</c> locates <see cref="ShadowkeyMesh.SkyTexelBlock" />
+    ///     (<see cref="ShadowkeyMesh.SkyTexels" />).
     /// </summary>
+    /// <exception cref="InvalidDataException">The payload does not parse, or is too short to hold the sky window.</exception>
     internal static (ModelDocument Document, ShadowkeyMesh Mesh) Sky(ShadowkeyZoneSet zone, ModelNativeDetail detail,
         CancellationToken cancellationToken)
     {
@@ -177,7 +181,8 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
         {
             diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.SkyTextureHeader,
                 "the sky payload's texture header has no skin count (width and height only, one skin); read as the " +
-                "uncounted variant, as all 9 interior skies are"));
+                "uncounted variant, as all 9 interior skies are. The sky drawer ignores the header and shows its fixed " +
+                "256 x 256 window, which on this variant is the stored texels two words later"));
         }
 
         var multiSkin = resolved.Select(static placement => placement.Slot!.Value).Distinct()
@@ -187,15 +192,6 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
             diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.PlacedSkinDefault,
                 "placed slots " + string.Join(", ", multiSkin.Select(slot => slot.ToString(culture))) +
                 " carry several skins; each placement shows skin 0 (the entity table or a script picks the skin)"));
-        }
-
-        var magenta = resolved.Select(static placement => placement.Slot!.Value).Distinct()
-            .Where(slot => ShadowkeyModelImages.HasMagenta(zone.Pack.GetMesh(slot)!.Textures.Skins[0])).Order().ToList();
-        if (magenta.Count > 0)
-        {
-            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.PlacedMagentaOpaque,
-                "placed slots " + string.Join(", ", magenta.Select(slot => slot.ToString(culture))) +
-                " hold 0x0F0F texels in skin 0, drawn opaque (the fog table does not pin the key)"));
         }
 
         var reversed = resolved.Select(static placement => placement.Slot!.Value).Distinct()

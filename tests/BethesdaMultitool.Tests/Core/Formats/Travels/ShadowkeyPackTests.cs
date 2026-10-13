@@ -247,8 +247,13 @@ public sealed class ShadowkeyPackTests
         Assert.Equal(2, sequence.Length);
     }
 
+    /// <summary>
+    ///     DecodeSkin draws the texels the game displays (reverse-engineered from 6R51.APP 2026-10-12): the stored ones one
+    ///     word later, so the stored skin 0x0F00, 0x00F0, 0x000F, 0x0F0F shows 0x00F0, 0x000F, 0x0F0F and then the
+    ///     sequence-count word 1. The displayed 0x0F0F keeps its colour and loses its alpha.
+    /// </summary>
     [Fact]
-    public void Mesh_DecodeSkin_ExpandsFourFourFourTexelsAndKeysMagenta()
+    public void Mesh_DecodeSkin_ExpandsTheDisplayedFourFourFourTexelsAndKeysMagenta()
     {
         var mesh = ShadowkeyMesh.Parse(Mesh(), "rat.bin");
 
@@ -256,29 +261,32 @@ public sealed class ShadowkeyPackTests
 
         Assert.Equal(2, image.Bitmap.Width);
         Assert.Equal([0, 1, 2, 3], image.Bitmap.Indices);
-        Assert.Equal(((byte)255, (byte)0, (byte)0, (byte)255), image.Palette.GetEntry(0));
-        Assert.Equal(((byte)0, (byte)255, (byte)0, (byte)255), image.Palette.GetEntry(1));
-        Assert.Equal(((byte)0, (byte)0, (byte)255, (byte)255), image.Palette.GetEntry(2));
+        Assert.Equal(((byte)0, (byte)255, (byte)0, (byte)255), image.Palette.GetEntry(0));
+        Assert.Equal(((byte)0, (byte)0, (byte)255, (byte)255), image.Palette.GetEntry(1));
 
-        // 0x0F0F is the magenta colour key: the colour survives, the alpha does not.
-        Assert.Equal(((byte)255, (byte)0, (byte)255, (byte)0), image.Palette.GetEntry(3));
+        // 0x0F0F is the engine's colour key: the colour survives, the alpha does not.
+        Assert.Equal(((byte)255, (byte)0, (byte)255, (byte)0), image.Palette.GetEntry(2));
 
-        var opaque = mesh.DecodeSkin(0, false);
-        Assert.Equal(((byte)255, (byte)0, (byte)255, (byte)255), opaque.Palette.GetEntry(3));
+        // The last displayed texel is the sequence-count word (1 sequence): 0x0001.
+        Assert.Equal(((byte)0, (byte)0, (byte)17, (byte)255), image.Palette.GetEntry(3));
+        Assert.Equal(1, mesh.KeyedTexelCount(0));
 
         var texture = image.ToDecodedTexture();
         Assert.Equal(2, texture.Width);
+        Assert.Equal(0, texture.Pixels[2 * 4 + 3]);
+        Assert.Equal(255, texture.Pixels[3 * 4 + 3]);
     }
 
     [Fact]
     public void Mesh_DecodeSkin_RepeatsNibblesSoMidRangeChannelsStayEven()
     {
-        // 0x0842 -> R 8, G 4, B 2 -> 136, 68, 34 (v * 17), not v << 4.
+        // 0x0842 -> R 8, G 4, B 2 -> 136, 68, 34 (v * 17), not v << 4. The fourth displayed texel is the
+        // sequence-count word.
         var mesh = ShadowkeyMesh.Parse(Mesh(texels: [0x0842, 0x0842, 0x0842, 0x0842]), "rat.bin");
 
         var image = mesh.DecodeSkin(0);
 
-        Assert.Equal([0, 0, 0, 0], image.Bitmap.Indices);
+        Assert.Equal([0, 0, 0, 1], image.Bitmap.Indices);
         Assert.Equal(((byte)136, (byte)68, (byte)34, (byte)255), image.Palette.GetEntry(0));
     }
 
@@ -463,9 +471,8 @@ public sealed class ShadowkeyPackTests
         Assert.Equal(0, image.Palette.GetEntry(3).A);
         Assert.Equal(((byte)255, (byte)0, (byte)0, (byte)255), image.Palette.GetEntry(0));
 
-        // Palette slot 2 is the magenta key and defaults to transparent, colour intact.
+        // Palette slot 2 holds the 0x0F0F entry, which the game's blitters key: transparent, colour intact.
         Assert.Equal(((byte)255, (byte)0, (byte)255, (byte)0), image.Palette.GetEntry(2));
-        Assert.Equal(255, sprite.BuildPalette(3, false).GetEntry(2).A);
     }
 
     [Fact]

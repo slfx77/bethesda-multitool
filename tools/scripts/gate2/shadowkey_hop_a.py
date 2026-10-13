@@ -34,6 +34,12 @@ hand-built sets of ``shadowkey_gate2_synthetic`` when no corpus sample reaches i
 ``ZONE_CONTROLS``.
 
 Everything is LITTLE-endian (N-Gage, Symbian on ARM); clean room: the only reference is the retail bytes.
+
+The skin rule follows the game (reverse-engineered from 6R51.APP 2026-10-12; ``shadowkey_cover.py``'s docstring): a pack
+record's skin image holds the DISPLAYED texels (``cover.displayed_skin_blocks``, the stored ones one word later) with
+0x0F0F at alpha 0 and a Mask material where a skin displays it; a sky shows its drawer's 256 x 256 window
+(``cover.sky_window_block``: the stored texels one word later on the counted header, two on the uncounted one), opaque,
+with its texture coordinates over 256 x 256 (reverse-engineered and verified 2026-10-12).
 """
 
 import base64
@@ -213,15 +219,23 @@ def stored_triangles(record):
     return [faces[6 * f + 3 + k] for f in range(record['face_count']) for k in range(3)]
 
 
-def nibble_rgba(block, factor=17):
-    """The skin's RGBA with each 4-bit channel times ``factor`` (17 is the plan's rule; 16 is the control)."""
+def nibble_rgba(block, factor=17, keyed=False):
+    """The skin's RGBA with each 4-bit channel times ``factor`` (17 is the plan's rule; 16 is the control); with ``keyed``
+    a texel equal to 0x0F0F on all 16 bits has alpha 0 (the game's mesh color key)."""
     texels = np.frombuffer(block, dtype='<u2').astype(np.int64)
     out = np.empty((len(texels), 4), dtype=np.uint8)
     out[:, 0] = ((texels >> 8) & 15) * factor
     out[:, 1] = ((texels >> 4) & 15) * factor
     out[:, 2] = (texels & 15) * factor
     out[:, 3] = 255
+    if keyed:
+        out[texels == probe.MAGENTA_444, 3] = 0
     return out
+
+
+def has_key(block):
+    """Whether a displayed skin block holds the color key 0x0F0F (its material is then Mask)."""
+    return probe.MAGENTA_444 in struct.unpack('<%dH' % (len(block) // 2), block)
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -241,6 +255,7 @@ class SlotSource:
         self.closed, self.volume = cover.winding(self.record)
         self.animated = self.record['frames'] > 1
         self.skins = self.record['skins']
+        self.shown = cover.displayed_skin_blocks(self.record)
 
 
 def slot_fields(recorder, source, document, pin_sha256):
@@ -305,10 +320,11 @@ def slot_fields(recorder, source, document, pin_sha256):
                    [['skin%02d' % k, [k], k == 0, SKIN_SOURCE_KIND, SKIN_GROUP] for k in range(skins)])
     materials = [[m.get('baseColor'), (m.get('texture') or {}).get('imageIndex'), m.get('alphaMode'), m.get('doubleSided'), m.get('unlit')]
                  for m in document.get('materials') or []]
-    recorder.equal('document/materials', materials, [[[1, 1, 1, 1], k, 'Opaque', False, True] for k in range(skins)])
+    recorder.equal('document/materials', materials,
+                   [[[1, 1, 1, 1], k, 'Mask' if has_key(source.shown[k]) else 'Opaque', False, True] for k in range(skins)])
     recorder.equal('document/samplers', [[s.get('wrapU'), s.get('wrapV')] for s in document.get('samplers') or []], [['Repeat', 'Repeat']])
     for k, image in enumerate((document.get('images') or [])[:skins]):
-        block = record['skin_blocks'][k]
+        block = source.shown[k]
         data, original = original_bytes(image)
         source_row = image.get('source') or {}
         recorder.equal('images/%d/original' % k, [source_row.get('container'), original.get('container'), original.get('sha256'), sha256_bytes(data)],
@@ -384,13 +400,13 @@ def slot_geometry(recorder, source, document, rgba_factor=17):
                 recorder.floats('clips/%d/tracks/%d/times' % (c, t), track.get('times') or [], times)
                 recorder.floats('clips/%d/tracks/%d/weights' % (c, t), track.get('weights') or [], weights)
     for k, image in enumerate((document.get('images') or [])[:source.skins]):
-        block = record['skin_blocks'][k]
+        block = source.shown[k]
         png, container = standard_png(image)
         if container != 'png' or not png:
             recorder.fail('images/%d/rgba' % k, 'presence', 'no PNG standard payload (container %r)' % container)
             continue
         rgba, mode, palette, _ = png_pixels(png)
-        recorder.ints('images/%d/rgba' % k, rgba.reshape(-1, 4), nibble_rgba(block, rgba_factor))
+        recorder.ints('images/%d/rgba' % k, rgba.reshape(-1, 4), nibble_rgba(block, rgba_factor, keyed=True))
         distinct = len(set(np.frombuffer(block, dtype='<u2').tolist()))
         recorder.equal('images/%d/colors' % k, len(palette) // 3 if mode == 'P' else None, distinct if distinct <= 256 else None)
     unused_rows = ranged_payloads(document, UNUSED_KIND)
@@ -488,7 +504,7 @@ def run_slot_control(name, sample_id, source, document, info, pristine, work_dir
         return common.control_verdict(control, recorder.check, pristine['A3'], 'meshes/0/positions', 'value')
     if name == CONTROL_SLOT_X16:
         control = common.control_record(name, 'images/0/rgba')
-        block = source.record['skin_blocks'][0]
+        block = source.shown[0]
         if np.array_equal(nibble_rgba(block, 16), nibble_rgba(block, 17)):
             control['detail'] = 'not applicable: every nibble of skin 0 is 0, so x16 and x17 agree'
             return control
@@ -863,13 +879,13 @@ def zone_geometry(recorder, zone, document, rule=None):
         primitive = sky_mesh['primitives'][0]
         positions, _, _, uvs = vertex_arrays(primitive)
         recorder.floats('sky/positions', positions, owner_positions(zone.sky, 0, zone.sky_owners))
-        recorder.floats('sky/texCoords', uvs, cover.texcoords(zone.sky).reshape(-1, 2))
+        recorder.floats('sky/texCoords', uvs, cover.texcoords(zone.sky, sky=True).reshape(-1, 2))
         recorder.ints('sky/indices', primitive.get('indices') or [], stored_triangles(zone.sky))
         recorder.ints('sky/pointIndices', (primitive.get('pointIndices') or {}).get('values') or [], zone.sky_owners)
         material = (document.get('materials') or [])[primitive['materialIndex']] if isinstance(primitive.get('materialIndex'), int) else {}
         image_index = (material.get('texture') or {}).get('imageIndex')
         image = (document.get('images') or [])[image_index] if isinstance(image_index, int) else None
-        block = zone.sky['skin_blocks'][0]
+        block = cover.sky_window_block(zone.sky)
         data, original = original_bytes(image)
         recorder.equal('sky/image/original', [original.get('sha256'), sha256_bytes(data)], [sha256_bytes(block), sha256_bytes(block)])
         png, _ = standard_png(image)

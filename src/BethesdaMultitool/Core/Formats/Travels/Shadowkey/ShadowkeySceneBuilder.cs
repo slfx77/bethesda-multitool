@@ -62,7 +62,8 @@ internal static class ShadowkeySceneBuilder
 
     /// <summary>
     ///     Builds a single-mesh scene showing <paramref name="frame" /> of <paramref name="mesh" />
-    ///     with skin <paramref name="skin" /> applied.
+    ///     with skin <paramref name="skin" /> applied as the game draws it
+    ///     (<see cref="ShadowkeyMesh.DecodeSkin" />: the displayed texels, 0x0F0F keyed out).
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     <paramref name="frame" /> or <paramref name="skin" /> is outside the record.
@@ -76,12 +77,11 @@ internal static class ShadowkeySceneBuilder
         ShadowkeyMesh mesh,
         int frame = 0,
         int skin = 0,
-        ShadowkeyAxisConvention axes = ShadowkeyAxisConvention.ZUp,
-        bool magentaIsTransparent = true)
+        ShadowkeyAxisConvention axes = ShadowkeyAxisConvention.ZUp)
     {
         ArgumentNullException.ThrowIfNull(mesh);
 
-        var submesh = BuildSubmesh(mesh, frame, skin, axes, magentaIsTransparent, out var texture);
+        var submesh = BuildSubmesh(mesh, frame, skin, axes, out var texture);
 
         var scene = new BethesdaViewerScene(
             mesh.Name,
@@ -102,14 +102,14 @@ internal static class ShadowkeySceneBuilder
 
     /// <summary>
     ///     Converts one frame of <paramref name="mesh" /> into a renderable submesh, and hands
-    ///     back the decoded skin so the caller can register it on whichever scene it is building.
+    ///     back the decoded skin (the displayed texels, the 0x0F0F key at alpha 0) so the caller
+    ///     can register it on whichever scene it is building.
     /// </summary>
     public static RenderableSubmesh BuildSubmesh(
         ShadowkeyMesh mesh,
         int frame,
         int skin,
         ShadowkeyAxisConvention axes,
-        bool magentaIsTransparent,
         out DecodedTexture skinTexture)
     {
         ArgumentNullException.ThrowIfNull(mesh);
@@ -123,7 +123,7 @@ internal static class ShadowkeySceneBuilder
                 "can address.");
         }
 
-        var image = mesh.DecodeSkin(skin, magentaIsTransparent);
+        var image = mesh.DecodeSkin(skin);
         skinTexture = image.ToDecodedTexture();
 
         var positions = new float[cornerCount * 3];

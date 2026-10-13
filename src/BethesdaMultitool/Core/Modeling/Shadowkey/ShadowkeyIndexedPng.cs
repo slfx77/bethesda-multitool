@@ -6,9 +6,9 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 /// <summary>
 ///     A minimal PNG writer for the Shadowkey images' standard payloads (cut-2 plan decisions D3 and D10): an 8-bit
 ///     indexed image (color type 3) with its <c>PLTE</c> and an optional <c>tRNS</c>, or an 8-bit truecolor image (color
-///     type 2) for a skin with more than 256 colors (none on retail). Rows are written top row first with filter 0 and
-///     one zlib stream in one <c>IDAT</c>; no ancillary chunk carries a time or a gamma, so equal pixels give equal
-///     bytes.
+///     type 2, or 6 when a keyed texel needs alpha 0) for a skin with more than 256 colors (none on retail). Rows are
+///     written top row first with filter 0 and one zlib stream in one <c>IDAT</c>; no ancillary chunk carries a time or a
+///     gamma, so equal pixels give equal bytes.
 /// </summary>
 /// <remarks>
 ///     The encoder is deliberately independent of the renderer's PNG path: a standard payload is declared lossless, and
@@ -19,6 +19,7 @@ internal static class ShadowkeyIndexedPng
 {
     private const byte IndexedColorType = 3;
     private const byte TruecolorColorType = 2;
+    private const byte TruecolorAlphaColorType = 6;
     private static readonly byte[] Signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
     private static readonly uint[] CrcTable = CreateCrcTable();
 
@@ -74,6 +75,23 @@ internal static class ShadowkeyIndexedPng
         output.Write(Signature);
         WriteChunk(output, "IHDR"u8, Header(width, height, TruecolorColorType));
         WriteChunk(output, "IDAT"u8, Compress(width, height, rgb, 3));
+        WriteChunk(output, "IEND"u8, ReadOnlySpan<byte>.Empty);
+        return output.ToArray();
+    }
+
+    /// <summary>
+    ///     Encodes an 8-bit RGBA truecolor image (color type 6): <paramref name="rgba" /> is <c>width x height x 4</c>
+    ///     bytes, top row first, the color kept under alpha 0 (straight, not premultiplied). Used only for a keyed skin
+    ///     with more than 256 colors, where a <c>tRNS</c> on an RGB image would also key a near miss of the same 8-bit color.
+    /// </summary>
+    /// <exception cref="ArgumentException">The dimensions and the pixel bytes are inconsistent.</exception>
+    public static byte[] EncodeRgba(int width, int height, ReadOnlySpan<byte> rgba)
+    {
+        RequireDimensions(width, height, rgba.Length, 4);
+        using var output = new MemoryStream();
+        output.Write(Signature);
+        WriteChunk(output, "IHDR"u8, Header(width, height, TruecolorAlphaColorType));
+        WriteChunk(output, "IDAT"u8, Compress(width, height, rgba, 4));
         WriteChunk(output, "IEND"u8, ReadOnlySpan<byte>.Empty);
         return output.ToArray();
     }

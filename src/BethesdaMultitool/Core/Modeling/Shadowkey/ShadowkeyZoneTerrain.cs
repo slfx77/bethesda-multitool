@@ -22,7 +22,8 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///         Materials: five neutral unlit grays, one per face kind (indices 0 to 4, in <see cref="Kinds" /> order), then one
 ///         material per <c>.sur</c> row bound to its <c>.ztx</c> image, referenced by no primitive: which surface a floor or
 ///         ceiling uses is unresolved (D9), so the tiles stay untextured and the bank travels as materials both writers
-///         emit. A zone whose palette declares its key gives the surface materials alpha Mask.
+///         emit. Every surface material is opaque: the game keys no zone texel, so the palette's magenta entry is drawn as
+///         a color (reverse-engineered from <c>6R51.APP</c> 2026-10-12; <see cref="ShadowkeyZonePalette" />).
 ///     </para>
 /// </remarks>
 internal static class ShadowkeyZoneTerrain
@@ -74,7 +75,6 @@ internal static class ShadowkeyZoneTerrain
             }
         }
 
-        var key = ShadowkeyModelImages.KeyEntry(zone.PaletteBytes, zone.Inflated(".zlu"));
         var palette = ShadowkeyModelImages.ZonePalette(zone.Stem, zone.PaletteBytes, zone.Inflated(".zlu"),
             zone.Location(zone.Stem + ".pal"),
             zone.InflatedLocation(".zlu", 0, ShadowkeyLightTable.PayloadLength));
@@ -84,7 +84,7 @@ internal static class ShadowkeyZoneTerrain
             cancellationToken.ThrowIfCancellationRequested();
             images.Add(ShadowkeyModelImages.Texture(
                 string.Create(CultureInfo.InvariantCulture, $"{zone.Stem}.ztx{n:00}"), zone.TextureBytes[n],
-                zone.PaletteBytes, key, 0,
+                zone.PaletteBytes, 0,
                 zone.InflatedLocation(".ztx", ShadowkeyTextureBank.HeaderLength + (long)n * ShadowkeyTextureBank.TextureLength,
                     ShadowkeyTextureBank.TextureLength)));
         }
@@ -101,7 +101,7 @@ internal static class ShadowkeyZoneTerrain
         {
             materials.Add(new SceneMaterial(string.Create(CultureInfo.InvariantCulture, $"{zone.Stem}.surface{s:00}"),
                 Vector4.One, new SceneTextureBinding(zone.Surfaces[s].TextureIndex, 0),
-                key is null ? SceneAlphaMode.Opaque : SceneAlphaMode.Mask, 0.5f, doubleSided: false, unlit: true));
+                SceneAlphaMode.Opaque, 0.5f, doubleSided: false, unlit: true));
         }
 
         var name = zone.Stem + " terrain";

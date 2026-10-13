@@ -131,6 +131,16 @@ internal sealed record ShadowkeyMeshTriangles(Vector3[] Positions, Vector2[] Tex
 ///         by default, which is every pack record) and <see cref="DetectTextureHeader" /> chooses it for a
 ///         sky payload from the length alone. <see cref="Sections" /> records the walk, section by section.
 ///     </para>
+///     <para>
+///         ⚑⚑ The game DRAWS a pack record's skin one word later than it is stored, and keys 0x0F0F out of it
+///         (reverse-engineered from <c>6R51.APP</c> 2026-10-12, an investigator and an independent verifier whose
+///         report is binding: <c>TestOutput/shadowkey-colorkey-re-20261012</c> and its <c>-verify-</c> sibling).
+///         <see cref="DisplayedSkinTexels" /> is what the engine samples and <see cref="DecodeSkin" /> decodes it;
+///         <see cref="Textures" /> keeps the stored words, and the parse and the tiling do not change. A <c>.zsk</c> sky
+///         has a drawer of its own that ignores the texture header and shows a fixed 256 x 256 window
+///         (<see cref="SkyTexels" />, reverse-engineered and verified 2026-10-12: <c>TestOutput/shadowkey-sky-offset-re-20261012</c>
+///         and its <c>-verify-</c> sibling).
+///     </para>
 /// </summary>
 internal sealed class ShadowkeyMesh
 {
@@ -144,12 +154,31 @@ internal sealed class ShadowkeyMesh
     public const ushort HeaderTrailer = 1;
 
     /// <summary>
-    ///     The 4:4:4 texel that both the mesh textures and the sprites use as a colour key
-    ///     (pure magenta, present in 44 of 226 records). That it is the key rather than a painted
-    ///     colour is a <b>hypothesis</b> — the renders only ever show it where a hole belongs — so
-    ///     <see cref="DecodeSkin" /> takes it as an option, defaulting to transparent.
+    ///     The engine's color key, pure magenta in 4:4:4 (reverse-engineered from <c>6R51.APP</c> 2026-10-12). All 10
+    ///     mesh span rasterizers the mesh drawer reaches compare the fetched skin texel with 0x0F0F on all 16 bits (for
+    ///     example <c>cmp r3, r7</c> at 0x10051194, the key built as <c>mov #0xf00; add #0xf</c>) BEFORE the light
+    ///     nibble, the tint lookup and the shade table, and a match writes neither color nor depth: a cutout (alpha 0,
+    ///     glTF MASK), never a blend. Emulated: 0x0F0F dropped, the near misses 0x0F0E, 0x0F1F, 0x0E0F, 0x1F0F and
+    ///     0x8F0F drawn. The sprite blitters key a sprite palette ENTRY equal to it (<see cref="ShadowkeySprite" />).
+    ///     The zone <c>.ztx</c> rasterizers do NOT compare: a zone texel whose light-table value is 0x0F0F is drawn
+    ///     magenta (<see cref="ShadowkeyZonePalette" />). The sky rasterizer does not compare either.
     /// </summary>
     public const ushort MagentaColourKey = 0x0F0F;
+
+    /// <summary>
+    ///     Bytes from a skin's stored texel to the texel the engine draws in its place: one u16 word
+    ///     (<see cref="DisplayedSkinTexels" />, <see cref="DisplayedSkinTexelBlock" />).
+    /// </summary>
+    public const int DisplayedTexelShiftBytes = 2;
+
+    /// <summary>The side of the window the sky drawer shows: 256 x 256 texels, whatever the texture header declares.</summary>
+    public const int SkySide = 256;
+
+    /// <summary>
+    ///     Bytes from the start of the texture-header section to the first texel the sky drawer shows: record word
+    ///     <c>T + 4</c>, <c>T</c> being the section's offset / 2 (<see cref="SkyTexelBlock" />).
+    /// </summary>
+    public const int SkyWindowOffsetBytes = 8;
 
     /// <summary>Palette entries an indexed decode can address.</summary>
     private const int MaxPaletteEntries = Palette.EntryCount;
@@ -226,17 +255,140 @@ internal sealed class ShadowkeyMesh
         throw new ArgumentException($"'{Name}': the record has no section named '{sectionName}'.", nameof(sectionName));
     }
 
-    /// <summary>The byte offset and length of one skin's stored texel block inside the record.</summary>
+    /// <summary>The byte offset and length of one skin's STORED texel block inside the record.</summary>
     public (int Offset, int Length) SkinTexelBlock(int skin)
     {
-        if (skin < 0 || skin >= Textures.Skins.Count)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(skin), skin, $"'{Name}': the record has {Textures.Skins.Count} skins.");
-        }
-
+        RequireSkin(skin);
         var length = Textures.Width * Textures.Height * 2;
         return (Section("texels").Offset + skin * length, length);
+    }
+
+    /// <summary>
+    ///     The byte offset and length of the block the game DISPLAYS for one skin: the stored block
+    ///     (<see cref="SkinTexelBlock" />) one word later, with the same length (<see cref="DisplayedSkinTexels" />). It
+    ///     stays inside the record: the final skin's block ends on the sequence-count word.
+    /// </summary>
+    public (int Offset, int Length) DisplayedSkinTexelBlock(int skin)
+    {
+        var (offset, length) = SkinTexelBlock(skin);
+        return (offset + DisplayedTexelShiftBytes, length);
+    }
+
+    /// <summary>
+    ///     The texels the game draws for one skin of a pack record, row-major from the top row: the u16 at record word
+    ///     <c>T + 4 + skin * w * h + v * w + u</c> for texel (u, v), where <c>T</c> is the counted texture header's
+    ///     skin-count word and the stored texels begin at <c>T + 3</c>. So displayed texel n is stored texel n + 1 read
+    ///     across the whole texel area: a row's last texel shows the next row's first, a skin's last shows the next skin's
+    ///     first, and the final skin's last shows the sequence-count word.
+    ///     <para>
+    ///         Reverse-engineered from <c>6R51.APP</c> 2026-10-12 and verified independently: the mesh drawer 0x10056EB0
+    ///         computes the skin pointer as <c>record + 2 x (T + 4 + skin x w x h)</c> (<c>add r1, r1, #4</c> at
+    ///         0x10056F88, <c>mla</c> at 0x10056F8C) and passes it to the rasterizer at 0x100577E4, while its own
+    ///         sequence readers (0x100655E8, 0x100036A0) put the count at T, the width at T + 1, the height at T + 2;
+    ///         emulating the whole drawer on synthetic records, UV (0x0780, 0x0780) read word T + 4 + 119 on all 10
+    ///         routes (0 of 20 runs read T + 3 + 119). Retail: the key state differs between the two readings at 15,866
+    ///         texel positions in 44 records, the color at 66.8% of positions. This is the game's behavior, reproduced on
+    ///         purpose: do NOT "fix" it back to the stored texel.
+    ///     </para>
+    ///     <para>
+    ///         Pack records only. A <c>.zsk</c> sky is drawn by the sky drawer, which reads no skin index and no texture
+    ///         header: <see cref="SkyTexels" />.
+    ///     </para>
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="skin" /> is outside the record.</exception>
+    public ushort[] DisplayedSkinTexels(int skin)
+    {
+        RequireSkin(skin);
+        var stored = Textures.Skins[skin];
+        var displayed = new ushort[stored.Length];
+        if (stored.Length == 0)
+        {
+            return displayed;
+        }
+
+        Array.Copy(stored, 1, displayed, 0, stored.Length - 1);
+        displayed[^1] = skin + 1 < Textures.Skins.Count
+            ? Textures.Skins[skin + 1][0]
+            : (ushort)Sequences.Count;
+        return displayed;
+    }
+
+    /// <summary>
+    ///     The words from the first texel of the sky window <see cref="SkyTexels" /> shows to the first stored texel's
+    ///     position: 1 for the counted header (three words), 2 for the uncounted one (two words). The window always starts
+    ///     at record word <c>T + 4</c>; only where the stored texels start depends on the header.
+    /// </summary>
+    public int SkyShiftWords => (SkyWindowOffsetBytes - Section("texture-header").Length) / 2;
+
+    /// <summary>
+    ///     The byte offset and length of the window the game's sky drawer shows for a <c>.zsk</c> payload: bytes
+    ///     <c>[header + 8, header + 8 + 131,072)</c>, <c>header</c> being the texture-header section's offset, whatever the
+    ///     header declares (<see cref="SkyTexels" />). On a counted sky it is <c>SkinTexelBlock(0)</c> two bytes later
+    ///     (<see cref="DisplayedSkinTexelBlock" /> for skin 0), on an uncounted one the texels four bytes later; both end
+    ///     inside a retail payload, in its sequence words.
+    /// </summary>
+    /// <exception cref="InvalidDataException">
+    ///     The payload ends before the window does: the game would read past its buffer, so nothing can be drawn as it does
+    ///     (no retail sky: the window ends 6 bytes before a counted payload's end and 4 before an uncounted one's).
+    /// </exception>
+    public (int Offset, int Length) SkyTexelBlock()
+    {
+        var header = Section("texture-header");
+        const int length = SkySide * SkySide * 2;
+        var offset = header.Offset + SkyWindowOffsetBytes;
+        var end = Sections[^1].Offset + Sections[^1].Length;
+        if ((long)offset + length > end)
+        {
+            throw new InvalidDataException(
+                $"'{Name}': the sky drawer shows {SkySide} x {SkySide} texels from byte {offset} (the texture header " +
+                $"at byte {header.Offset} plus {SkyWindowOffsetBytes}), {length} bytes, but the payload ends at byte {end}.");
+        }
+
+        return (offset, length);
+    }
+
+    /// <summary>
+    ///     The texels the game's sky drawer shows for a <c>.zsk</c> payload, row-major from the top row: always 256 x 256,
+    ///     texel (u, v) the u16 at record word <c>T + 4 + 256 v + u</c>, <c>T</c> the texture-header section's offset / 2.
+    ///     The header's skin count, width and height are ignored. Counted (the 12 outdoor skies): shown texel n is stored
+    ///     texel n + 1 (<see cref="DisplayedSkinTexels" /> of skin 0), the last one the sequence-count word. Uncounted (the
+    ///     9 interior skies): shown texel n is stored texel n + 2 for n up to 65,533, n = 65,534 is the sequence-count
+    ///     word and n = 65,535 the first sequence's start word. Unkeyed: 0x0F0F is drawn as a color.
+    ///     <para>
+    ///         Reverse-engineered from <c>6R51.APP</c> 2026-10-12 and verified independently: the sky drawer 0x10057890
+    ///         computes <c>T</c> from the header words and the face table alone and adds 4 at 0x10057938 (no skin index, no
+    ///         width x height term); it passes <c>record + 2 x (T + 4)</c> per face at 0x10058170 to 0x10056AA0, which
+    ///         passes it unmodified to the span loop at 0x10056EA0; the span loop 0x10055F38 addresses
+    ///         <c>tex + 2 x ((V &amp; 0xFF00) + ((U &gt;&gt; 8) &amp; 0xFF))</c> at 0x10056288..0x100562A8 (a fixed 256
+    ///         stride, both axes wrapping at 8 bits) and stores <c>texel | 0x7FFF0000</c> at 0x100562B0 with no compare.
+    ///         Emulated on marker records: every drawn pixel showed word <c>T + 4 + n</c> on both shapes and on headers
+    ///         (3, 64, 64), (0, 0, 0), (128, 128) and (0, 0). Retail: the window changes 137,096 positions of the 12
+    ///         counted skies against the stored reading (8 painted skies visibly) and 9 of the 9 uncounted ones (all
+    ///         0x0000, nothing visible).
+    ///     </para>
+    /// </summary>
+    /// <exception cref="InvalidDataException">The payload ends before the window does (<see cref="SkyTexelBlock" />).</exception>
+    public ushort[] SkyTexels()
+    {
+        var (_, length) = SkyTexelBlock();
+        var texelWords = Textures.Skins.Sum(static skin => skin.Length);
+        var stream = new ushort[texelWords + 1 + 3 * Sequences.Count];
+        var at = 0;
+        foreach (var skin in Textures.Skins)
+        {
+            skin.CopyTo(stream, at);
+            at += skin.Length;
+        }
+
+        stream[at++] = (ushort)Sequences.Count;
+        foreach (var sequence in Sequences)
+        {
+            stream[at++] = sequence.Start;
+            stream[at++] = sequence.EndExclusive;
+            stream[at++] = sequence.Rate;
+        }
+
+        return stream.AsSpan(SkyShiftWords, length / 2).ToArray();
     }
 
     /// <summary>
@@ -433,28 +585,25 @@ internal sealed class ShadowkeyMesh
     }
 
     /// <summary>
-    ///     Decodes one skin into an <see cref="IndexedBitmap" /> plus the <see cref="Palette" />
-    ///     built from that skin's own texels: the distinct 4:4:4 values in first-appearance order,
-    ///     each nibble replicated to 8 bits (<c>c8 = c4 * 17</c>, so 0xF maps to 0xFF).
+    ///     Decodes one skin AS THE GAME DRAWS IT (<see cref="DisplayedSkinTexels" />, the stored texels one word later)
+    ///     into an <see cref="IndexedBitmap" /> plus the <see cref="Palette" /> built from those texels: the distinct 4:4:4
+    ///     values in first-appearance order, each nibble replicated to 8 bits (<c>c8 = c4 * 17</c>, so 0xF maps to 0xFF).
     ///     <para>
-    ///         With <paramref name="magentaIsTransparent" /> (the default) every palette slot
-    ///         holding <see cref="MagentaColourKey" /> gets alpha 0. That the key is transparent is
-    ///         a hypothesis, not a proven flag — hence the option.
+    ///         The palette slot holding <see cref="MagentaColourKey" /> (exactly 0x0F0F, all 16 bits) gets alpha 0: the
+    ///         engine's mesh rasterizers skip that pixel, a cutout. A near miss such as 0x0F0E or 0x1F0F is its own slot
+    ///         and stays opaque. This is the one skin decode every pack-record path uses (the viewer scene, the neutral
+    ///         snapshot of the Assets preview and the native capture); a sky is not decoded here, its drawer shows
+    ///         <see cref="SkyTexels" />.
     ///     </para>
     ///     <para>
     ///         Throws when a skin holds more than 256 distinct colours. No retail skin does (the
     ///         worst is 233 of 319), but the texel encoding allows 4,096.
     ///     </para>
     /// </summary>
-    public ShadowkeySkinImage DecodeSkin(int skin, bool magentaIsTransparent = true)
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="skin" /> is outside the record.</exception>
+    public ShadowkeySkinImage DecodeSkin(int skin)
     {
-        if (skin < 0 || skin >= Textures.Skins.Count)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(skin), skin, $"'{Name}': the record has {Textures.Skins.Count} skins.");
-        }
-
-        var texels = Textures.Skins[skin];
+        var texels = DisplayedSkinTexels(skin);
         var indices = new byte[texels.Length];
         var lookup = new Dictionary<ushort, byte>(MaxPaletteEntries);
         var colours = new ushort[MaxPaletteEntries];
@@ -490,19 +639,29 @@ internal sealed class ShadowkeyMesh
         }
 
         var palette = Palette.FromRgb8(rgb);
-        if (magentaIsTransparent)
+        if (lookup.TryGetValue(MagentaColourKey, out var key))
         {
-            for (var i = 0; i < used; i++)
-            {
-                if (colours[i] == MagentaColourKey)
-                {
-                    palette = palette.WithTransparentIndex(i);
-                }
-            }
+            palette = palette.WithTransparentIndex(key);
         }
 
         var bitmap = new IndexedBitmap(Textures.Width, Textures.Height, indices);
         return new ShadowkeySkinImage(bitmap, palette);
+    }
+
+    /// <summary>The number of texels of one skin the game keys out: displayed texels equal to <see cref="MagentaColourKey" />.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="skin" /> is outside the record.</exception>
+    public int KeyedTexelCount(int skin)
+    {
+        var count = 0;
+        foreach (var texel in DisplayedSkinTexels(skin))
+        {
+            if (texel == MagentaColourKey)
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     /// <summary>Replicates a 4-bit channel into 8 bits (<c>v * 17</c>), so 0 -&gt; 0 and 0xF -&gt; 0xFF.</summary>
@@ -683,6 +842,15 @@ internal sealed class ShadowkeyMesh
         {
             throw new InvalidDataException(
                 $"'{name}': {what} needs {length} bytes at byte {position}, past the {bytes.Length}-byte record.");
+        }
+    }
+
+    private void RequireSkin(int skin)
+    {
+        if (skin < 0 || skin >= Textures.Skins.Count)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(skin), skin, $"'{Name}': the record has {Textures.Skins.Count} skins.");
         }
     }
 

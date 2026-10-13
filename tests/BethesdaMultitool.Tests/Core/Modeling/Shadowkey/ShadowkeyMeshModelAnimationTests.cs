@@ -19,9 +19,22 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Shadowkey;
 public class ShadowkeyMeshModelAnimationTests : IDisposable
 {
     private const string GoldenTargets = "63b9a56c725080025ee4cc578df0834700bd8bf22a4851dde1ed49b0ce2af3a6";
-    private const string GoldenSkin0Original = "3a62011382ad86dcb00597b7c9782c544a31e012df40fcff5f0be0ed791cf971";
-    private const string GoldenSkin0Rgba = "5a4ca5826622c05dc168abaedcb98a15d05a79bb3331c05f781b7b2f6bb50c90";
-    private const string GoldenSkin1Rgba = "09fa9502036d7ece2c86a1c63db412f72910a466238e3e7d668f579093b7c91c";
+
+    /// <summary>
+    ///     The oracle's digests of the golden animated record's DISPLAYED skins (each stored texel block one word later,
+    ///     as 6R51.APP's mesh drawer samples it; <c>golden.animated.digests.skins</c>).
+    /// </summary>
+    private const string GoldenSkin0Original = "4c1f92029a1a1c034b343b3a36e330f0bf6f5b5f8ecb9eb3d16c37596bc3d1d2";
+
+    private const string GoldenSkin0Rgba = "b6e96ae255b1d6a0c7e34c9d06169be6471ee3bac103284b045858be81dd30f6";
+    private const string GoldenSkin1Rgba = "5d143d812028ff7dcf96daf6531a0d8f40f068de5622147c5f42525f9a463c41";
+
+    /// <summary>The pre-2026-10-12 stored-block digests of the same skins: the controls the displayed reading must miss.</summary>
+    private const string StoredReadingSkin0Original = "3a62011382ad86dcb00597b7c9782c544a31e012df40fcff5f0be0ed791cf971";
+
+    private const string StoredReadingSkin0Rgba = "5a4ca5826622c05dc168abaedcb98a15d05a79bb3331c05f781b7b2f6bb50c90";
+    private const string StoredReadingSkin1Rgba = "09fa9502036d7ece2c86a1c63db412f72910a466238e3e7d668f579093b7c91c";
+
     private const string Seq00Times = "5a1dfa10657e0a21707cf91228b779a860426ba61f928eebffa3038bda0dbd68";
     private const string Seq00Weights = "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc";
     private const string Seq01Times = "b0e5290705ba071c3bab4c841b5c7bbf6b4ea26def76d7063d094d3cc7e6caa7";
@@ -59,9 +72,15 @@ public class ShadowkeyMeshModelAnimationTests : IDisposable
         Assert.Equal(new[] { 1 }, document.LayerSets[1].Members);
         Assert.Equal(0, document.Meshes[0].Primitives[0].MaterialIndex);
         Assert.Equal(1, document.Meshes[1].Primitives[0].MaterialIndex);
-        Assert.Equal(GoldenSkin0Original, document.Images[0].Source!.Original!.Sha256);
-        Assert.Equal(GoldenSkin0Rgba, Digest(StandardPng(document.Images[0]).Rgba()));
-        Assert.Equal(GoldenSkin1Rgba, Digest(StandardPng(document.Images[1]).Rgba()));
+        var skin0Original = document.Images[0].Source!.Original!.Sha256;
+        var skin0Rgba = Digest(StandardPng(document.Images[0]).Rgba());
+        var skin1Rgba = Digest(StandardPng(document.Images[1]).Rgba());
+        Assert.Equal(GoldenSkin0Original, skin0Original);
+        Assert.Equal(GoldenSkin0Rgba, skin0Rgba);
+        Assert.Equal(GoldenSkin1Rgba, skin1Rgba);
+        Assert.NotEqual(StoredReadingSkin0Original, skin0Original);
+        Assert.NotEqual(StoredReadingSkin0Rgba, skin0Rgba);
+        Assert.NotEqual(StoredReadingSkin1Rgba, skin1Rgba);
         Assert.Contains(document.Diagnostics, static d => d.Code == ShadowkeyModelDiagnostics.SkinSelection);
     }
 

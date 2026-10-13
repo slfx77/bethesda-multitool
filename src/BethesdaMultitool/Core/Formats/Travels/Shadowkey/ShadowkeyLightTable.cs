@@ -29,10 +29,12 @@ namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 ///     <para>
 ///         Bank 0 is white light, banks 1-3 are red-, green- and blue-tinted; that they serve
 ///         coloured light sources rather than screen effects is inference, not measurement.
-///         Palette entries that are the 0xFF00FF colour key are pinned to 0x0F0F at every bank and
-///         level, so the key survives lighting and can still be rejected afterwards. Because the
-///         table depends only on the palette, <c>.zlu</c> identity mirrors <c>.pal</c> identity
-///         exactly: 7 distinct palettes, 7 distinct tables, agreeing on all 210 zone pairs.
+///         Palette entries that are 0xFF00FF are pinned to 0x0F0F (the engine's mesh color key value)
+///         at every bank and level. ⚑ That does NOT make them transparent: the zone texture
+///         rasterizers store the looked-up value with no compare, so the game draws those texels
+///         magenta (reverse-engineered from <c>6R51.APP</c> 2026-10-12; <see cref="ShadowkeyZonePalette" />).
+///         Because the table depends only on the palette, <c>.zlu</c> identity mirrors <c>.pal</c>
+///         identity exactly: 7 distinct palettes, 7 distinct tables, agreeing on all 210 zone pairs.
 ///     </para>
 /// </summary>
 internal sealed class ShadowkeyLightTable
@@ -58,7 +60,10 @@ internal sealed class ShadowkeyLightTable
     /// <summary>The divisor of the light ramp: (255 / 10) * 16.</summary>
     public const int LightDivisor = 408;
 
-    /// <summary>The value every colour-key palette entry holds at every bank and level.</summary>
+    /// <summary>
+    ///     The value every 0xFF00FF palette entry holds at every bank and level: the engine's mesh color key value, drawn
+    ///     as magenta in a zone texture (see the type remarks).
+    /// </summary>
     public const ushort ColourKeyEntry = 0x0F0F;
 
     private readonly ushort[] _entries;

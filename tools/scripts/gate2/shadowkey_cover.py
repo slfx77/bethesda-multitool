@@ -8,6 +8,17 @@ here reads, imports or consumes a result of BMT's C# code, so the expectations a
 here (the UV vertex domain, the skin expansion, the clip keys, the terrain face rule, the placement matrix) are written
 from the plan, not from the C# readers. Everything is LITTLE-endian (N-Gage, Symbian on ARM); clean room, no game code.
 
+The skin rule follows the game (reverse-engineered from 6R51.APP 2026-10-12, an investigator and a binding independent
+verifier, ``TestOutput/shadowkey-colorkey-re-20261012`` and its ``-verify-`` sibling): a pack record's skin is drawn
+from the DISPLAYED texels, record word T + 4 + s*w*h + n where the stored texel n is word T + 3 + s*w*h + n (T the
+texture header's skin-count word), i.e. the stored texel area read one word later, the final skin's last texel being the
+sequence-count word; a displayed texel equal to 0x0F0F on all 16 bits is keyed (alpha 0). A .zsk sky is drawn by its own
+drawer (reverse-engineered and independently verified 2026-10-12, ``TestOutput/shadowkey-sky-offset-re-20261012`` and
+its ``-verify-`` sibling): it ignores the texture header and shows a fixed 256 x 256 window, texel (u, v) the word T + 4
++ 256 v + u (T the header's first word), i.e. the stored texels one word later on the counted header and two on the
+uncounted one, run on into the sequence words, unkeyed; its texture coordinates are over 256 x 256. Zone textures are
+not keyed: the palette declares no transparent index.
+
 Subcommands (one process at a time; every one is read-only over the Shadowkey application directory):
 
     manifest     --census <census dir> --out <manifest.json>
@@ -71,13 +82,21 @@ DIGEST_RULES = {
     "positions": "float32 little-endian x, y, z per vertex of the UV domain: vertex i is UV index i and its position "
                  "is frame 0 of the one record vertex every face corner using UV i names (exact integers)",
     "texCoords": "float32 little-endian u, v per vertex: fl32(U) / fl32(256 x width), fl32(V) / fl32(256 x height), "
-                 "one correctly rounded float32 division each",
+                 "one correctly rounded float32 division each; a sky's width and height are 256 whatever its header "
+                 "says (the drawer's window)",
     "pointIndices": "int32 little-endian, the owner record vertex of every UV-domain vertex",
     "triangles": "int32 little-endian, the stored UV index triples of the faces, as stored",
     "targets": "float32 little-endian x, y, z, target-major: target f - 1 holds frame f of the owner vertex of every "
                "UV-domain vertex, for f = 1 .. frames - 1 (absent on a one-frame record)",
-    "skins.original": "SHA-256 of the stored texel block of the skin (u16 0x0RGB little-endian, top row first)",
-    "skins.rgba": "uint8 R, G, B, A per texel, top row first: each 4-bit channel times 17, A = 255",
+    "skins.original": "SHA-256 of the skin's DISPLAYED texel block (u16 0x0RGB little-endian, top row first): the "
+                      "record's stored texel area followed by the sequence-count word, read from 2 bytes in, "
+                      "w x h words per skin, i.e. word T + 4 + s x w x h + n (6R51.APP 0x10056F88/0x10056F8C); a sky: "
+                      "its drawer's window, 65,536 words from word T + 4 whatever its header says (T the header's "
+                      "first word; 0x10057938): the stored texels one word later on the counted header, two on the "
+                      "uncounted one, run on into the sequence words",
+    "skins.rgba": "uint8 R, G, B, A per displayed texel, top row first: each 4-bit channel times 17, A = 0 where the "
+                  "texel is 0x0F0F on all 16 bits (the engine's mesh color key), else 255; a sky: its window's "
+                  "texels, A = 255 (the sky span loop does not compare)",
     "clips.times": "float32 little-endian key times: fl32(i) / fl32(rate) for i = 0 .. length (the last is the derived "
                    "final key)",
     "clips.weights": "float32 little-endian, key-major one-hot weights over frames - 1 targets: key i < length selects "
@@ -87,7 +106,8 @@ DIGEST_RULES = {
                       "per wall direction a full wall (blocked or off-grid neighbor), else a riser and a downstand "
                       "where the neighbor's floor is higher or its ceiling lower; corner (x + dx) x 256, (y + dy) x "
                       "256, raw 8.8 height",
-    "palette.entries": "uint8 R, G, B, 255 per entry of the 768-byte .pal",
+    "palette.entries": "uint8 R, G, B, 255 per entry of the 768-byte .pal; no transparent index (the .ztx "
+                       "rasterizers store the light-table value with no compare, so magenta is drawn)",
     "textures.indices": "the 16,384 index bytes of a .ztx texture, top row first (the stored rows reversed)",
     "sky.*": "the sky payload read as a mesh record with its texture-header variant, digested as a slot",
     "placements.m00/m01": "the placement matrix's first row x and y entries (float32): fl32(s cos t), fl32(s sin t) "
@@ -166,22 +186,61 @@ def frame_positions(record, frame, owners):
     return values
 
 
-def texcoords(record):
+def texcoords(record, sky=False):
+    """The UV-domain texture coordinates; a sky's are over the drawer's 256 x 256 window, not its header's sides."""
     uvs = record["uvs"]
-    u = f32_divide(uvs[0::2], 256 * record["width"])
-    v = f32_divide(uvs[1::2], 256 * record["height"])
+    width, height = (SKY_SIDE, SKY_SIDE) if sky else (record["width"], record["height"])
+    u = f32_divide(uvs[0::2], 256 * width)
+    v = f32_divide(uvs[1::2], 256 * height)
     out = np.empty(2 * len(u), dtype=np.float32)
     out[0::2] = u
     out[1::2] = v
     return out
 
 
-def skin_rgba(block):
+def skin_rgba(block, keyed=False):
+    """RGBA8 of a 0x0RGB block, each nibble x17; with ``keyed`` a texel equal to 0x0F0F (all 16 bits) gets A = 0."""
     texels = struct.unpack(f"<{len(block) // 2}H", block)
     out = bytearray()
     for texel in texels:
-        out += bytes((((texel >> 8) & 15) * 17, ((texel >> 4) & 15) * 17, (texel & 15) * 17, 255))
+        alpha = 0 if keyed and texel == probe.MAGENTA_444 else 255
+        out += bytes((((texel >> 8) & 15) * 17, ((texel >> 4) & 15) * 17, (texel & 15) * 17, alpha))
     return bytes(out)
+
+
+def displayed_skin_blocks(record):
+    """The blocks the game draws for a pack record's skins (the rule in the module docstring): the stored texel area
+    followed by the sequence-count word, read from 2 bytes in, w x h words per skin. Written from the RE rule, not from
+    the C# reader."""
+    area = b"".join(record["skin_blocks"]) + struct.pack("<H", len(record["sequences"]))
+    size = 2 * record["width"] * record["height"]
+    return [area[2 + size * k:2 + size * (k + 1)] for k in range(record["skins"])]
+
+
+SKY_SIDE = 256
+
+
+def sky_window_block(record):
+    """The block the game's sky drawer shows (the rule in the module docstring): 256 x 256 words from record word T + 4,
+    T the texture header's first word, whatever the header declares; i.e. the stored texel area, the sequence-count
+    word and the sequence words, read from one word in (counted header) or two (uncounted). Written from the RE rule,
+    not from the C# reader. Raises ValueError when the payload ends before the window does."""
+    stream = b"".join(record["skin_blocks"]) + struct.pack("<H", len(record["sequences"]))
+    for sequence in record["sequences"]:
+        stream += struct.pack("<3H", *sequence)
+    shift = 2 if record["texture_header"] == "counted" else 4
+    size = 2 * SKY_SIDE * SKY_SIDE
+    if shift + size > len(stream):
+        raise ValueError("the sky payload ends before the drawer's 256 x 256 window")
+    return stream[shift:shift + size]
+
+
+def skin_blocks_drawn(record, shape):
+    """(blocks, keyed): the displayed blocks keyed for a pack record (standalone or placement), the drawer's window
+    unkeyed for a sky."""
+    if shape == "sky":
+        return [sky_window_block(record)], False
+    return displayed_skin_blocks(record), True
 
 
 def clip_arrays(record, sequence):
@@ -258,12 +317,7 @@ def mesh_coverage(record):
 
 def mesh_diagnostics(record, shape):
     codes = []
-    magenta = any(probe.MAGENTA_444 in struct.unpack(f"<{len(b) // 2}H", b) for b in record["skin_blocks"])
-    if shape == "placement":
-        return codes
-    if magenta:
-        codes.append("bmt.shadowkey.mesh.magenta-opaque")
-    if shape == "sky":
+    if shape in ("placement", "sky"):
         return codes
     if record["skins"] > 1:
         codes.append("bmt.shadowkey.mesh.skin-selection")
@@ -283,11 +337,11 @@ def mesh_expectation(record, shape="standalone"):
     """What the reader's document of one record must hold (plan section 3; the sky shape has no targets or clips)."""
     owners = uv_owners(record)
     uv_count = record["uv_count"]
-    skins = record["skins"] if shape != "placement" else 1
+    skins = record["skins"] if shape not in ("placement", "sky") else 1
     animated = record["frames"] > 1 and shape == "standalone"
     digests = {
         "positions": sha(f32_bytes(frame_positions(record, 0, owners))),
-        "texCoords": sha(texcoords(record).astype("<f4").tobytes()),
+        "texCoords": sha(texcoords(record, sky=shape == "sky").astype("<f4").tobytes()),
         "pointIndices": sha(i32_bytes(owners)),
         "pointCount": record["vertices"],
         "triangles": sha(i32_bytes([record["faces"][6 * f + 3 + k] for f in range(record["face_count"])
@@ -307,9 +361,11 @@ def mesh_expectation(record, shape="standalone"):
                 "name": f"seq{index:02d}", "keys": len(times), "rate": sequence[2], "tracks": skins,
                 "times": sha(times.astype("<f4").tobytes()), "weights": sha(weights.astype("<f4").tobytes()),
             })
-    for block in record["skin_blocks"][:skins]:
+    blocks, keyed = skin_blocks_drawn(record, shape)
+    for block in blocks[:skins]:
         texels = struct.unpack(f"<{len(block) // 2}H", block)
-        digests["skins"].append({"original": sha(block), "rgba": sha(skin_rgba(block)), "colors": len(set(texels))})
+        digests["skins"].append({"original": sha(block), "rgba": sha(skin_rgba(block, keyed)),
+                                 "colors": len(set(texels))})
     unused = unused_vertices(record)
     stream = [record["positions"][3 * (frame * record["vertices"] + v) + k]
               for frame in range(record["frames"]) for v in unused for k in range(3)]
@@ -442,14 +498,8 @@ def zone_expectation(root, stem, pack, records, entities):
     zlu = inflated[".zlu"]
     zone_models = probe.parse_text_table(probe.read(os.path.join(root, stem + "_models.txt")))
 
-    # Palette key: the first magenta entry, declared only when the light table pins it to 0x0F0F everywhere.
-    magenta = [k for k in range(256) if palette[3 * k:3 * k + 3] == b"\xff\x00\xff"]
+    # No palette key: the game draws the magenta entry (the .zlu maps it to 0x0F0F) as a color in a zone texture.
     transparent = []
-    if magenta:
-        key = magenta[0]
-        entries = struct.unpack("<65536H", zlu)
-        if all(entries[(bank * 64 + level) * 256 + key] == 0x0F0F for bank in range(4) for level in range(64)):
-            transparent = [key]
     entries = bytearray()
     for k in range(256):
         entries += palette[3 * k:3 * k + 3] + b"\xff"
@@ -494,7 +544,8 @@ def zone_expectation(root, stem, pack, records, entities):
             animated += 1
         if record["skins"] > 1:
             placed_multi_skin.add(slot)
-        if probe.MAGENTA_444 in struct.unpack(f"<{len(record['skin_blocks'][0]) // 2}H", record["skin_blocks"][0]):
+        shown = displayed_skin_blocks(record)[0]
+        if probe.MAGENTA_444 in struct.unpack(f"<{len(shown) // 2}H", shown):
             placed_magenta.add(slot)
         closed, volume = winding(record)
         if closed and volume < 0:
@@ -534,8 +585,6 @@ def zone_expectation(root, stem, pack, records, entities):
         diagnostics.add("bmt.shadowkey.zone.sky-texture-header")
     if placed_multi_skin:
         diagnostics.add("bmt.shadowkey.zone.placed-skin-default")
-    if placed_magenta:
-        diagnostics.add("bmt.shadowkey.zone.placed-magenta-opaque")
     if placed_reversed:
         diagnostics.add("bmt.shadowkey.zone.placed-reversed-winding")
     if resolved != len(placements):
@@ -907,8 +956,20 @@ def selfcheck(out):
     check("animated golden: one track per skin node per clip (SA-K3)",
           [c["tracks"] for c in expectation["digests"]["clips"]] == [2, 2])
     check("animated golden diagnostics", expectation["diagnostics"] == [
-        "bmt.shadowkey.mesh.magenta-opaque", "bmt.shadowkey.mesh.skin-selection",
-        "bmt.shadowkey.mesh.step-interpolation"])
+        "bmt.shadowkey.mesh.skin-selection", "bmt.shadowkey.mesh.step-interpolation"])
+    # The displayed texels: one word past the stored ones, across skins, the last one the sequence-count word.
+    shown = [list(struct.unpack("<4H", b)) for b in displayed_skin_blocks(animated)]
+    check("animated golden displayed skin 0 is stored 1..3 then skin 1's first texel",
+          shown[0] == GOLDEN_SKIN0[1:] + GOLDEN_SKIN1[:1])
+    check("animated golden displayed skin 1 ends on the sequence-count word 2", shown[1] == GOLDEN_SKIN1[1:] + [2])
+    check("static golden displayed skin ends on the sequence-count word 1",
+          list(struct.unpack("<4H", displayed_skin_blocks(static)[0])) == GOLDEN_SKIN1[1:] + [1])
+    rgba = skin_rgba(displayed_skin_blocks(animated)[0], keyed=True)
+    check("the key 0x0F0F (displayed texel 2) has alpha 0, the rest 255", list(rgba[3::4]) == [255, 255, 0, 255])
+    near = struct.pack("<4H", 0x0F0E, 0x1F0F, 0x0E0F, 0x8F0F)
+    check("near misses of the key stay opaque", list(skin_rgba(near, keyed=True)[3::4]) == [255, 255, 255, 255])
+    check("the stored reading is the control: it keys texel 3, not texel 2",
+          list(skin_rgba(animated["skin_blocks"][0], keyed=True)[3::4]) == [255, 255, 255, 0])
     # Control: a UV owned by two vertices must be refused.
     shared = probe.build_mesh(1, GOLDEN_FRAME0, GOLDEN_UVS, [0, 1, 2, 0, 1, 2, 0, 2, 3, 1, 2, 3], width=2, height=2,
                               texels=GOLDEN_SKIN1, sequences=[(0, 1, 1)])
@@ -955,6 +1016,51 @@ def selfcheck(out):
           and list(weights) == [1.0, 1.0])
     times, weights = clip_arrays(animated, (0, 1, 10))
     check("seq00 keys 0 and 0.1, no target", list(weights) == [0.0, 0.0])
+
+    # The sky window (the module docstring): 256 x 256 words from word T + 4 whatever the header says. Counted header
+    # (4, 128, 128): shown n = stored n + 1, the last the sequence-count word. Uncounted (512, 128): shown n = stored
+    # n + 2, then the sequence-count word and the first sequence's start. Controls: the stored reading, the one-word
+    # shift on the uncounted header, the header's sides for the texture coordinates, a payload one word short.
+    ramp = [0x0100 + k % 200 for k in range(65536)]
+    counted_sky = probe.parse_mesh(probe.build_mesh(1, GOLDEN_FRAME0, GOLDEN_UVS, GOLDEN_FACES, skins=4, width=128,
+                                                    height=128, texels=ramp, sequences=[(0, 1, 1), (0, 1, 2)]))
+    shown = list(struct.unpack("<65536H", sky_window_block(counted_sky)))
+    check("a counted sky shows stored texel n + 1, then the sequence-count word", shown == ramp[1:] + [2])
+    check("a counted sky's window is not its stored texels", shown != ramp)
+    frame1 = [value + GOLDEN_OFFSET[k % 3] for k, value in enumerate(GOLDEN_FRAME0)]
+    uncounted_sky = probe.parse_mesh(probe.build_mesh(2, GOLDEN_FRAME0 + frame1, GOLDEN_UVS, GOLDEN_FACES, width=512,
+                                                      height=128, texels=ramp,
+                                                      sequences=[(1, 2, 5), (0, 1, 3), (0, 2, 4)],
+                                                      texture_header="uncounted"), "uncounted")
+    shown = list(struct.unpack("<65536H", sky_window_block(uncounted_sky)))
+    check("an uncounted sky shows stored texel n + 2, then the sequence count 3 and the first start 1",
+          shown == ramp[2:] + [3, 1])
+    check("the one-word shift is not the uncounted window", shown[:65535] != ramp[1:])
+    sky_expectation = mesh_expectation(counted_sky, "sky")
+    check("a sky is one unkeyed image of its window, texture coordinates over 256 x 256",
+          sky_expectation["document"]["images"] == 1 and
+          sky_expectation["digests"]["skins"][0]["original"] == sha(sky_window_block(counted_sky)) and
+          sky_expectation["digests"]["skins"][0]["rgba"] == sha(skin_rgba(sky_window_block(counted_sky))) and
+          sky_expectation["digests"]["texCoords"] == sha(texcoords(counted_sky, sky=True).astype("<f4").tobytes()) and
+          sky_expectation["digests"]["texCoords"] != sha(texcoords(counted_sky).astype("<f4").tobytes()))
+    keyed_sky = list(ramp)
+    keyed_sky[1] = probe.MAGENTA_444
+    keyed_record = probe.parse_mesh(probe.build_mesh(1, GOLDEN_FRAME0, GOLDEN_UVS, GOLDEN_FACES, width=256,
+                                                     height=256, texels=keyed_sky, sequences=[(0, 1, 1)]))
+    check("a sky's 0x0F0F is drawn opaque (window texel 0)",
+          mesh_expectation(keyed_record, "sky")["digests"]["skins"][0]["rgba"] ==
+          sha(skin_rgba(sky_window_block(keyed_record))) and skin_rgba(sky_window_block(keyed_record))[:4] ==
+          bytes((255, 0, 255, 255)))
+    short = probe.parse_mesh(probe.build_mesh(1, GOLDEN_FRAME0, GOLDEN_UVS, GOLDEN_FACES, width=256, height=256,
+                                              texels=ramp, sequences=[], texture_header="uncounted"), "uncounted")
+    exact = probe.parse_mesh(probe.build_mesh(1, GOLDEN_FRAME0, GOLDEN_UVS, GOLDEN_FACES, width=256, height=256,
+                                              texels=ramp, sequences=[]))
+    try:
+        sky_window_block(short)
+        check("an uncounted sky one word short of the window is refused", False)
+    except ValueError:
+        check("an uncounted sky one word short of the window is refused", True)
+    check("a counted sky ending on the window's last word fits", len(sky_window_block(exact)) == 131072)
 
     # Placement entries: exact on quarter turns, the yaw sign negated.
     check("angle 0 is the identity rotation", placement_entries(0, 256) == (1.0, 0.0))

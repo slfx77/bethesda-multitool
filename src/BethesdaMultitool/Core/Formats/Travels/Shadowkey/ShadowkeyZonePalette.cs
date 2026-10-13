@@ -14,10 +14,18 @@ namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 ///     </para>
 ///     <para>
 ///         Seven distinct palettes serve the 21 zones (12 share one, 4 share another, 5 zones have
-///         their own). In 13 of them entry 6 is 0xFF00FF and no other entry is magenta; the other
-///         five palettes carry no magenta at all. Where it exists, index 6 is the colour key: the
-///         zone's <c>.zlu</c> light table pins that entry to white at every light level so the
-///         rasteriser can still reject it after lighting. Index 255 is black in all 21.
+///         their own). In 13 zones entry 6 is 0xFF00FF and no other entry is magenta; the other
+///         zones' palettes carry no magenta at all. Index 255 is black in all 21.
+///     </para>
+///     <para>
+///         ⚑ Entry 6 is NOT transparent in a zone texture (reverse-engineered from <c>6R51.APP</c> 2026-10-12, verified
+///         independently): the zone's <c>.zlu</c> maps it to 0x0F0F at every bank and level, but the four <c>.ztx</c>
+///         rasterizers (0x10059970, 0x1005A9E0, 0x1005BBC8, 0x1005C1A4, reached through 0x1005D784 and 0x1005D074)
+///         index the light-table row with the texel and store the value with no compare (emulated: a light-table value
+///         of 0x0F0F was written on every pixel), and the final resolve 0x1005DFE0 has no key either. The game draws
+///         those texels magenta; the readers draw entry 6 as an opaque color. Retail: 85 texels use it, all in
+///         <c>erthcave</c> texture 4. The 0x0F0F key is a mesh-skin and sprite rule
+///         (<see cref="ShadowkeyMesh.MagentaColourKey" />).
 ///     </para>
 /// </summary>
 internal static class ShadowkeyZonePalette
@@ -25,7 +33,11 @@ internal static class ShadowkeyZonePalette
     /// <summary>Bytes in a <c>.pal</c> file: 256 RGB triplets.</summary>
     public const int FileLength = Palette.RgbByteCount;
 
-    /// <summary>The colour-key colour: magenta, entry 6 in 13 of the 21 retail zones.</summary>
+    /// <summary>
+    ///     Magenta, entry 6 in 13 of the 21 retail zones: the entry the <c>.zlu</c> maps to the engine's key value
+    ///     0x0F0F. A zone texture draws it as an opaque color (see the type remarks), so the name records the light-table
+    ///     value, not a transparency.
+    /// </summary>
     public const uint ColourKeyRgb = 0xFF00FFu;
 
     /// <summary>
@@ -46,20 +58,9 @@ internal static class ShadowkeyZonePalette
     }
 
     /// <summary>
-    ///     Parses a <c>.pal</c> file and, when it carries the magenta colour key, returns the
-    ///     palette with that entry made transparent. Zones whose palette has no magenta (8 of 21)
-    ///     come back unchanged.
-    /// </summary>
-    public static Palette ParseWithColourKey(ReadOnlySpan<byte> bytes, string name)
-    {
-        var palette = Parse(bytes, name);
-        var key = FindColourKeyIndex(bytes);
-        return key.HasValue ? palette.WithTransparentIndex(key.Value) : palette;
-    }
-
-    /// <summary>
     ///     Returns the index of the single 0xFF00FF entry, or null when the palette has none.
-    ///     Retail: 6 in 13 zones, absent in the other 8.
+    ///     Retail: 6 in 13 zones, absent in the other 8. The entry is drawn opaque in a zone texture
+    ///     (see the type remarks); the index is a palette fact, not a transparency.
     /// </summary>
     public static int? FindColourKeyIndex(ReadOnlySpan<byte> bytes)
     {

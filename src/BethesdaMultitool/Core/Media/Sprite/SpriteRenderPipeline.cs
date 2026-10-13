@@ -952,9 +952,11 @@ internal static class SpriteRenderPipeline
     ///         existing resolution finds it in a directory or an archive alike.
     ///     </para>
     ///     <para>
-    ///         ⛔ No transparency claim is made. Magenta <c>0x0F0F</c> is the colour key in
-    ///         Shadowkey's sprites and mesh skins, but whether a wall texture uses it is not
-    ///         established, and index 0 is not known to be transparent here.
+    ///         ⛔ No transparency, as the game draws it: the <c>.ztx</c> rasterizers store the
+    ///         light-table value of every texel with no compare, so the palette's magenta entry
+    ///         is drawn as a colour (reverse-engineered from <c>6R51.APP</c> 2026-10-12; the
+    ///         0x0F0F key applies to mesh skins and sprites only). Index 0 is not transparent here
+    ///         either.
     ///     </para>
     /// </summary>
     private static Decoded DecodeZtx(byte[] bytes, string logicalName)

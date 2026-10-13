@@ -224,26 +224,37 @@ public sealed class ShadowkeyPackPreviewSourceTests
         Assert.Equal(animated ? 2 : 0, result.FrameCount);
     }
 
+    /// <summary>
+    ///     The selected frame and skin reach the adapter unchanged, and the skin is keyed as the game keys it, with no
+    ///     option: the 1x1 skins store 0x0F0F (skin 0) and 0x0123 (skin 1), and the game displays each one word later,
+    ///     so skin 0 shows 0x0123 and skin 1 the sequence-count word 0, neither of them the key (both opaque), while a
+    ///     record whose stored texel is followed by a stored 0x0F0F (skin 1 of <see cref="KeyedMesh" />) displays the key
+    ///     on skin 0 (MASK).
+    /// </summary>
     [Fact]
-    public async Task SelectedFrameSkinAndExplicitKeyingReachTheAdapterUnchanged()
+    public async Task SelectedFrameAndSkinReachTheAdapterUnchanged_AndTheDisplayedKeyIsMasked()
     {
-        await using var mounted = await MountAsync(new MemoryFileSystem(Files([Mesh(frames: 2, skins: 2)])));
+        await using var mounted = await MountAsync(new MemoryFileSystem(Files([Mesh(frames: 2, skins: 2), KeyedMesh()])));
         var source = await OpenAsync(mounted);
-        var choice = source.CreateSelection(0, frame: 1, skin: 1, magentaIsTransparent: true);
+        var choice = source.CreateSelection(0, frame: 1, skin: 1);
         var preview = source.Prepare(choice, TestContext.Current.CancellationToken);
         Assert.Same(choice, preview.Selection);
         Assert.Equal(2, preview.FrameCount);
         Assert.Equal(2, preview.SkinCount);
         var scene = Assert.IsType<ModelDocument>(preview.Scene);
-        Assert.Equal(SceneAlphaMode.Mask, Assert.Single(scene.Materials).AlphaMode);
+        Assert.Equal(SceneAlphaMode.Opaque, Assert.Single(scene.Materials).AlphaMode);
         Assert.Equal(new Vector3(0, 0, 3), scene.Meshes[0].Primitives[0].Vertices[0].Position);
         Assert.EndsWith(".skin1", Assert.Single(scene.Images).Name);
         using var metadata = JsonDocument.Parse(scene.ExtrasJson!);
         Assert.Equal(1, metadata.RootElement.GetProperty("selectedFrame").GetInt32());
         Assert.Equal(1, metadata.RootElement.GetProperty("selectedSkin").GetInt32());
-        Assert.True(metadata.RootElement.GetProperty("magentaIsTransparent").GetBoolean());
+        Assert.Equal(0, metadata.RootElement.GetProperty("keyedTexels").GetInt32());
         Assert.Equal(SceneAlphaMode.Opaque,
             Assert.Single(source.Prepare(source.CreateSelection(0), TestContext.Current.CancellationToken).Scene!.Materials).AlphaMode);
+        var keyed = source.Prepare(source.CreateSelection(1), TestContext.Current.CancellationToken).Scene!;
+        Assert.Equal(SceneAlphaMode.Mask, Assert.Single(keyed.Materials).AlphaMode);
+        using var keyedMetadata = JsonDocument.Parse(keyed.ExtrasJson!);
+        Assert.Equal(1, keyedMetadata.RootElement.GetProperty("keyedTexels").GetInt32());
     }
 
     [Fact]
@@ -333,6 +344,27 @@ public sealed class ShadowkeyPackPreviewSourceTests
         for (var skin = 0; skin < skins; skin++) { U16(skin == 0 ? 0x0F0F : 0x0123); }
         U16(animated ? 1 : 0);
         if (animated) { U16(0); U16(frames); U16(7); }
+        writer.Flush();
+        return bytes.ToArray();
+    }
+
+    /// <summary>A static record with two 1x1 skins storing 0x0123 and 0x0F0F: skin 0 DISPLAYS the key.</summary>
+    private static byte[] KeyedMesh()
+    {
+        using var bytes = new MemoryStream();
+        using var writer = new BinaryWriter(bytes, Encoding.UTF8, leaveOpen: true);
+        void U16(int value) => writer.Write((ushort)value);
+        foreach (var value in new[] { ShadowkeyMesh.FormatTag, 1, 3, 3, 1, 9, ShadowkeyMesh.HeaderTrailer })
+        {
+            U16(value);
+        }
+        U16(0); U16(0); U16(0);
+        U16(10); U16(0); U16(0);
+        U16(0); U16(10); U16(0);
+        foreach (var value in new[] { 0, 0, 256, 0, 0, 256, 0, 1, 2, 0, 1, 2, 2, 1, 1, 0x0123, 0x0F0F, 0 })
+        {
+            U16(value);
+        }
         writer.Flush();
         return bytes.ToArray();
     }

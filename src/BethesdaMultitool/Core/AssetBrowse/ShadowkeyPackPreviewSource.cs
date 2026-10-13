@@ -96,13 +96,16 @@ internal sealed class ShadowkeyPackPreviewSource
     }
 
     /// <summary>Captures immutable source/slot/options identity without treating a slot as another VFS entry.</summary>
-    internal ShadowkeyPackSelection CreateSelection(int slot, int frame = 0, int skin = 0,
-        bool magentaIsTransparent = false)
+    /// <remarks>
+    ///     There is no color-key option: the adapter draws the skin as the game does (the displayed texels, 0x0F0F keyed
+    ///     out; reverse-engineered 2026-10-12, <see cref="ShadowkeyMesh.DecodeSkin" />).
+    /// </remarks>
+    internal ShadowkeyPackSelection CreateSelection(int slot, int frame = 0, int skin = 0)
     {
         Snapshot.CancellationToken.ThrowIfCancellationRequested();
         ArgumentOutOfRangeException.ThrowIfNegative(slot);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(slot, Entries.Count);
-        return new ShadowkeyPackSelection(this, slot, frame, skin, magentaIsTransparent);
+        return new ShadowkeyPackSelection(this, slot, frame, skin);
     }
 
     /// <summary>Parses only the selected record and snapshots it through the existing fidelity adapter.</summary>
@@ -137,7 +140,7 @@ internal sealed class ShadowkeyPackPreviewSource
             ["namesSource"] = NamesProvenance?.Source
         }.ToJsonString();
         ShadowkeyNeutralSceneAdapter.TryAdapt(mesh, selection.Frame, selection.Skin,
-            out var scene, out var reason, token, identity, selection.MagentaIsTransparent);
+            out var scene, out var reason, token, identity);
         token.ThrowIfCancellationRequested();
         return new ShadowkeyPackPreview(selection, mesh.FrameCount, mesh.Textures.Skins.Count, scene, reason);
     }
@@ -187,7 +190,7 @@ internal sealed class ShadowkeyPackPreviewSource
 internal sealed class ShadowkeyPackSelection
 {
     internal ShadowkeyPackSelection(ShadowkeyPackPreviewSource source, int slot,
-        int frame, int skin, bool magentaIsTransparent)
+        int frame, int skin)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentOutOfRangeException.ThrowIfNegative(slot);
@@ -198,7 +201,6 @@ internal sealed class ShadowkeyPackSelection
         Slot = slot;
         Frame = frame;
         Skin = skin;
-        MagentaIsTransparent = magentaIsTransparent;
     }
 
     internal ShadowkeyPackPreviewSource Source { get; }
@@ -206,7 +208,6 @@ internal sealed class ShadowkeyPackSelection
     internal int Slot { get; }
     internal int Frame { get; }
     internal int Skin { get; }
-    internal bool MagentaIsTransparent { get; }
 }
 
 /// <summary>One preparation result, including honest empty/unsupported status and available selection ranges.</summary>

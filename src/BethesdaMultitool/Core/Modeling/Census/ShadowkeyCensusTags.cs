@@ -50,8 +50,10 @@ internal static class ShadowkeyCensusTags
         tags.Add("cell:skins=" + CountClass(skins));
         tags.Add(string.Create(CultureInfo.InvariantCulture, $"cell:texture={width}x{height}"));
 
-        if (document.Diagnostics.Any(static d =>
-                string.Equals(d.Code, ShadowkeyModelDiagnostics.MagentaOpaque, StringComparison.Ordinal)))
+        // The color key: a skin with a displayed 0x0F0F texel (the header row's keyedTexels). On retail the 44 records
+        // with a stored 0x0F0F are exactly the 44 with a displayed one, so the probe's stored-texel tag agrees.
+        if (header["keyedTexels"] is JsonArray keyed &&
+            keyed.Any(static count => MeshCensusJson.TryGetInt64(count, out var value) && value > 0))
         {
             tags.Add("magenta");
         }

@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using Slfx77.Multitool.Core.Models;
@@ -13,18 +12,28 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Skins (D3): Original is the stored block (u16 little-endian 0x0RGB, top row first); the standard payload is an
-///         8-bit indexed PNG whose PLTE lists the skin's distinct texels in first-appearance order with each 4-bit channel
-///         times 17, which inverts exactly (the top nibble is clear on all 1,302,848 retail texels, at most 233 distinct
-///         per skin). A skin with more than 256 colors (none on retail) gets an RGB truecolor PNG. No palette object is
-///         declared for a skin: a direct-color source has none, and a fabricated one would claim a source object. The
-///         magenta 0x0F0F texel stays opaque (the fog table does not pin it; diagnostic
-///         <see cref="ShadowkeyModelDiagnostics.MagentaOpaque" />).
+///         Skins (D3): Original is the u16 little-endian 0x0RGB block the image's texels are read from (top row first);
+///         the standard payload is an 8-bit indexed PNG whose PLTE lists the skin's distinct texels in first-appearance
+///         order with each 4-bit channel times 17, which inverts exactly (the top nibble is clear on all 1,302,848 retail
+///         texels, at most 233 distinct per skin). A skin with more than 256 colors (none on retail) gets a truecolor PNG.
+///         No palette object is declared for a skin: a direct-color source has none, and a fabricated one would claim a
+///         source object.
+///     </para>
+///     <para>
+///         ⚑ A pack record's skin is drawn as the game draws it (reverse-engineered from <c>6R51.APP</c> 2026-10-12): its
+///         texels are the DISPLAYED ones, the stored block one word later (<see cref="ShadowkeyMesh.DisplayedSkinTexels" />,
+///         so Original is the record slice <see cref="ShadowkeyMesh.DisplayedSkinTexelBlock" />), and a texel equal to
+///         0x0F0F on all 16 bits is KEYED: its PLTE entry gets tRNS alpha 0 (alpha 0 in the RGBA truecolor form), the
+///         descriptor states Coverage alpha and the material is MASK. A sky's one image is the fixed 256 x 256 window its
+///         own drawer shows (<see cref="ShadowkeyMesh.SkyTexels" />; Original the record slice
+///         <see cref="ShadowkeyMesh.SkyTexelBlock" />), unkeyed: the sky span loop stores every texel with no compare.
 ///     </para>
 ///     <para>
 ///         Zone textures (D10): Original is the 16,384 stored index bytes, bottom row first as the file stores them; the
-///         standard payload is an indexed PNG, top row first, with the zone palette in PLTE and a tRNS only when the
-///         palette declares its key; the image binds the palette through <see cref="SceneImageSource.PaletteIndex" />.
+///         standard payload is an indexed PNG, top row first, with the zone palette in PLTE and NO tRNS: the game draws
+///         the palette's magenta entry as a color (the <c>.ztx</c> rasterizers do not compare;
+///         <see cref="ShadowkeyZonePalette" />); the image binds the palette through
+///         <see cref="SceneImageSource.PaletteIndex" />.
 ///     </para>
 /// </remarks>
 internal static class ShadowkeyModelImages
@@ -50,8 +59,40 @@ internal static class ShadowkeyModelImages
     /// <summary>The note of a skin's indexed PNG.</summary>
     public const string SkinNote = "0x0RGB 4:4:4 texels, nibble x17, indexed by first appearance";
 
+    /// <summary>The note of a keyed skin's indexed PNG (a displayed texel is 0x0F0F).</summary>
+    public const string SkinKeyedNote =
+        "0x0RGB 4:4:4 texels, nibble x17, indexed by first appearance; the 0x0F0F entry has tRNS alpha 0 (the engine's " +
+        "color key)";
+
     /// <summary>The note of a skin's truecolor PNG (more than 256 colors; none on retail).</summary>
     public const string SkinTruecolorNote = "0x0RGB 4:4:4 texels, nibble x17, RGB truecolor";
+
+    /// <summary>The note of a keyed skin's truecolor PNG (more than 256 colors and a 0x0F0F texel; none on retail).</summary>
+    public const string SkinKeyedTruecolorNote =
+        "0x0RGB 4:4:4 texels, nibble x17, RGBA truecolor; 0x0F0F texels have alpha 0 (the engine's color key)";
+
+    /// <summary>The layout a pack record's skin descriptor states: which texels the image holds and why.</summary>
+    public const string DisplayedTexelsLayout =
+        "row-major, top row first, u16 little-endian 0x0RGB; the DISPLAYED texels: the stored block one word later " +
+        "(record word T + 4 + skin x w x h + v x w + u; 6R51.APP 0x10056F88/0x10056F8C, passed at 0x100577E4; " +
+        "reverse-engineered 2026-10-12), so a row's last texel shows the next row's first and the final skin's last the " +
+        "sequence-count word; 0x0F0F is keyed (the 10 mesh span rasterizers compare it and skip the pixel)";
+
+    /// <summary>The layout a counted sky's descriptor states (<see cref="SkyWindowLayout" />).</summary>
+    public const string SkyCountedLayout =
+        "row-major, top row first, u16 little-endian 0x0RGB; the sky drawer's fixed 256 x 256 window, texel (u, v) at " +
+        "record word T + 4 + 256 v + u whatever the texture header declares (6R51.APP 0x10057938, 0x10058170, " +
+        "0x10056EA0, span loop 0x10056288..0x100562B0; reverse-engineered and verified 2026-10-12): on this counted " +
+        "header shown texel n is stored texel n + 1 and the last one the sequence-count word; unkeyed (no compare), so " +
+        "0x0F0F is drawn as a color";
+
+    /// <summary>The layout an uncounted sky's descriptor states (<see cref="SkyWindowLayout" />).</summary>
+    public const string SkyUncountedLayout =
+        "row-major, top row first, u16 little-endian 0x0RGB; the sky drawer's fixed 256 x 256 window, texel (u, v) at " +
+        "record word T + 4 + 256 v + u whatever the texture header declares (6R51.APP 0x10057938, 0x10058170, " +
+        "0x10056EA0, span loop 0x10056288..0x100562B0; reverse-engineered and verified 2026-10-12): on this uncounted " +
+        "header shown texel n is stored texel n + 2 up to n = 65,533, texel 65,534 the sequence-count word and texel " +
+        "65,535 the first sequence's start word; unkeyed (no compare), so 0x0F0F is drawn as a color";
 
     /// <summary>The evidence of a skin's standard payload.</summary>
     public const string SkinEvidence =
@@ -73,9 +114,6 @@ internal static class ShadowkeyModelImages
     /// <summary>The expansion rule id of a zone palette.</summary>
     public const string PaletteExpansionRule = "shadowkey.pal.rgb8";
 
-    /// <summary>The transparency rule id of a zone palette's key.</summary>
-    public const string PaletteKeyRule = "shadowkey.pal.light-table-key";
-
     /// <summary>The interpretation rule id of the <c>.zlu</c> auxiliary table.</summary>
     public const string LightTableRule = "shadowkey.zlu.light-ramp";
 
@@ -89,33 +127,76 @@ internal static class ShadowkeyModelImages
     ///     A skin's image: the original texel block and the lossless PNG (see the type remarks).
     /// </summary>
     /// <param name="name">The image name.</param>
-    /// <param name="texels">The skin's texels (top row first).</param>
-    /// <param name="stored">The stored texel block, exactly <c>2 x width x height</c> bytes.</param>
-    /// <param name="width">The texture width.</param>
-    /// <param name="height">The texture height.</param>
+    /// <param name="texels">
+    ///     The skin's texels as drawn, top row first: a pack record's displayed texels
+    ///     (<see cref="ShadowkeyMesh.DisplayedSkinTexels" />), a sky's window (<see cref="ShadowkeyMesh.SkyTexels" />).
+    /// </param>
+    /// <param name="block">
+    ///     The record bytes those texels are read from, exactly <c>2 x width x height</c>: a pack record's displayed block
+    ///     (<see cref="ShadowkeyMesh.DisplayedSkinTexelBlock" />), a sky's window
+    ///     (<see cref="ShadowkeyMesh.SkyTexelBlock" />).
+    /// </param>
+    /// <param name="width">The texture width (256 for a sky, whatever its header says).</param>
+    /// <param name="height">The texture height (256 for a sky, whatever its header says).</param>
     /// <param name="location">The block's source location, or null.</param>
-    public static SceneImage Skin(string name, IReadOnlyList<ushort> texels, ReadOnlySpan<byte> stored, int width,
-        int height, SceneSourceLocation? location)
+    /// <param name="keyed">
+    ///     True for a pack record's skin, which the game draws through its color key (a 0x0F0F texel is a cutout); false
+    ///     for a sky, whose rasterizer does not compare.
+    /// </param>
+    /// <param name="layout">
+    ///     The layout the original descriptor states: <see cref="DisplayedTexelsLayout" /> for a pack record's skin,
+    ///     <see cref="SkyWindowLayout" /> of its texture header for a sky.
+    /// </param>
+    public static SceneImage Skin(string name, IReadOnlyList<ushort> texels, ReadOnlySpan<byte> block, int width,
+        int height, SceneSourceLocation? location, bool keyed, string layout)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(texels);
-        if (texels.Count != width * height || stored.Length != 2 * texels.Count)
+        ArgumentNullException.ThrowIfNull(layout);
+        if (texels.Count != width * height || block.Length != 2 * texels.Count)
         {
-            throw new ArgumentException("A skin's texels and stored block must both cover width x height texels.",
+            throw new ArgumentException("A skin's texels and its block must both cover width x height texels.",
                 nameof(texels));
         }
 
+        var cutout = keyed && KeyedTexelCount(texels) > 0;
         var descriptor = new SceneTextureDescriptor(width, height, pixelFormatNamespace: PixelFormatNamespace,
             pixelFormatCode: SkinPixelFormat, bitsPerPixel: 16, channels: SceneTextureChannels.Rgb,
             colorSpace: SceneColorSpace.Srgb, colorSpaceProvenance: SceneValueProvenance.Assumed,
-            colorSpaceEvidence: ColorSpaceEvidence, alphaMeaning: SceneAlphaMeaning.Opaque,
-            layout: "row-major, top row first, u16 little-endian 0x0RGB");
+            colorSpaceEvidence: ColorSpaceEvidence,
+            alphaMeaning: cutout ? SceneAlphaMeaning.Coverage : SceneAlphaMeaning.Opaque,
+            layout: layout);
         SceneStandardImagePayload standard;
         if (TryFirstAppearancePalette(texels, out var palette, out var indices))
         {
-            var png = ShadowkeyIndexedPng.EncodeIndexed(width, height, indices, palette);
+            byte[] alpha = [];
+            if (cutout)
+            {
+                var key = KeyPaletteIndex(texels, indices);
+                alpha = new byte[key + 1];
+                Array.Fill(alpha, (byte)255);
+                alpha[key] = 0;
+            }
+
+            var png = ShadowkeyIndexedPng.EncodeIndexed(width, height, indices, palette, alpha);
             standard = new SceneStandardImagePayload(new SceneImagePayload(PngContainer, png),
-                StandardDescriptor(width, height, 8, SceneTextureChannels.Indexed), SkinNote, SkinEvidence);
+                StandardDescriptor(width, height, 8, SceneTextureChannels.Indexed), cutout ? SkinKeyedNote : SkinNote,
+                SkinEvidence);
+        }
+        else if (cutout)
+        {
+            var rgba = new byte[texels.Count * 4];
+            for (var i = 0; i < texels.Count; i++)
+            {
+                rgba[i * 4] = Expand((texels[i] >> 8) & 0xF);
+                rgba[i * 4 + 1] = Expand((texels[i] >> 4) & 0xF);
+                rgba[i * 4 + 2] = Expand(texels[i] & 0xF);
+                rgba[i * 4 + 3] = texels[i] == ShadowkeyMesh.MagentaColourKey ? (byte)0 : (byte)255;
+            }
+
+            var png = ShadowkeyIndexedPng.EncodeRgba(width, height, rgba);
+            standard = new SceneStandardImagePayload(new SceneImagePayload(PngContainer, png),
+                StandardDescriptor(width, height, 32, SceneTextureChannels.Rgba), SkinKeyedTruecolorNote, SkinEvidence);
         }
         else
         {
@@ -132,9 +213,32 @@ internal static class ShadowkeyModelImages
                 StandardDescriptor(width, height, 24, SceneTextureChannels.Rgb), SkinTruecolorNote, SkinEvidence);
         }
 
-        var source = new SceneImageSource(SkinContainer, descriptor, new SceneImagePayload(SkinContainer, stored),
+        var source = new SceneImageSource(SkinContainer, descriptor, new SceneImagePayload(SkinContainer, block),
             location, standard, origin: SceneImageOrigin.SourceReference);
         return new SceneImage(name, source);
+    }
+
+    /// <summary>
+    ///     The layout a sky's descriptor states: <see cref="SkyCountedLayout" /> or <see cref="SkyUncountedLayout" />, which
+    ///     name the window's shift from the stored texels on that header.
+    /// </summary>
+    public static string SkyWindowLayout(ShadowkeyTextureHeader header)
+    {
+        return header == ShadowkeyTextureHeader.Counted ? SkyCountedLayout : SkyUncountedLayout;
+    }
+
+    /// <summary>The first-appearance palette index of the key texel (the caller has checked that one exists).</summary>
+    private static int KeyPaletteIndex(IReadOnlyList<ushort> texels, byte[] indices)
+    {
+        for (var i = 0; i < texels.Count; i++)
+        {
+            if (texels[i] == ShadowkeyMesh.MagentaColourKey)
+            {
+                return indices[i];
+            }
+        }
+
+        throw new InvalidOperationException("The skin holds no 0x0F0F texel.");
     }
 
     /// <summary>
@@ -177,33 +281,34 @@ internal static class ShadowkeyModelImages
         return true;
     }
 
-    /// <summary>True when any texel of the skin is the magenta 0x0F0F.</summary>
-    public static bool HasMagenta(IReadOnlyList<ushort> texels)
+    /// <summary>The number of texels equal to the color key 0x0F0F on all 16 bits.</summary>
+    public static int KeyedTexelCount(IReadOnlyList<ushort> texels)
     {
         ArgumentNullException.ThrowIfNull(texels);
+        var count = 0;
         foreach (var texel in texels)
         {
             if (texel == ShadowkeyMesh.MagentaColourKey)
             {
-                return true;
+                count++;
             }
         }
 
-        return false;
+        return count;
     }
 
     /// <summary>
     ///     One <c>.ztx</c> texture's image: the stored 16,384 index bytes (bottom row first) and the indexed PNG (top row
-    ///     first) through the zone palette, bound to palette <paramref name="paletteIndex" />.
+    ///     first) through the zone palette, bound to palette <paramref name="paletteIndex" />. Opaque: the game keys no
+    ///     zone texel (see the type remarks), so the palette's magenta entry is drawn as a color.
     /// </summary>
     /// <param name="name">The image name.</param>
     /// <param name="stored">The stored index bytes, bottom row first.</param>
     /// <param name="paletteRgb">The zone palette's 768 bytes.</param>
-    /// <param name="transparentIndex">The declared key entry, or null.</param>
     /// <param name="paletteIndex">The zone palette's document index.</param>
     /// <param name="location">The stored bytes' location in the inflated <c>.ztx</c>, or null.</param>
     public static SceneImage Texture(string name, ReadOnlySpan<byte> stored, ReadOnlySpan<byte> paletteRgb,
-        int? transparentIndex, int paletteIndex, SceneSourceLocation? location)
+        int paletteIndex, SceneSourceLocation? location)
     {
         ArgumentNullException.ThrowIfNull(name);
         const int side = ShadowkeyTextureBank.TextureWidth;
@@ -213,20 +318,11 @@ internal static class ShadowkeyModelImages
         }
 
         var topDown = TopDown(stored);
-        byte[] alpha = [];
-        if (transparentIndex is { } key)
-        {
-            alpha = new byte[key + 1];
-            Array.Fill(alpha, (byte)255);
-            alpha[key] = 0;
-        }
-
-        var png = ShadowkeyIndexedPng.EncodeIndexed(side, side, topDown, paletteRgb, alpha);
+        var png = ShadowkeyIndexedPng.EncodeIndexed(side, side, topDown, paletteRgb);
         var descriptor = new SceneTextureDescriptor(side, side, pixelFormatNamespace: PixelFormatNamespace,
             pixelFormatCode: TexturePixelFormat, bitsPerPixel: 8, channels: SceneTextureChannels.Indexed,
             colorSpace: SceneColorSpace.Srgb, colorSpaceProvenance: SceneValueProvenance.Assumed,
-            colorSpaceEvidence: ColorSpaceEvidence,
-            alphaMeaning: transparentIndex is null ? SceneAlphaMeaning.Opaque : SceneAlphaMeaning.Coverage,
+            colorSpaceEvidence: ColorSpaceEvidence, alphaMeaning: SceneAlphaMeaning.Opaque,
             layout: "row-major, bottom row first, one palette index per texel");
         var standard = new SceneStandardImagePayload(new SceneImagePayload(PngContainer, png),
             StandardDescriptor(side, side, 8, SceneTextureChannels.Indexed), TextureNote, TextureEvidence);
@@ -249,35 +345,10 @@ internal static class ShadowkeyModelImages
     }
 
     /// <summary>
-    ///     The entry the palette keys: its first 0xFF00FF entry, declared only when the light table pins that entry to
-    ///     0x0F0F at every bank and level (13 of 13 retail zones with magenta); null otherwise.
-    /// </summary>
-    public static int? KeyEntry(ReadOnlySpan<byte> paletteRgb, ReadOnlySpan<byte> lightTable)
-    {
-        if (ShadowkeyZonePalette.FindColourKeyIndex(paletteRgb) is not { } key ||
-            lightTable.Length != ShadowkeyLightTable.PayloadLength)
-        {
-            return null;
-        }
-
-        for (var bank = 0; bank < ShadowkeyLightTable.Banks; bank++)
-        {
-            for (var level = 0; level < ShadowkeyLightTable.Levels; level++)
-            {
-                var at = ((bank * ShadowkeyLightTable.Levels + level) * ShadowkeyLightTable.PaletteEntries + key) * 2;
-                if (BinaryPrimitives.ReadUInt16LittleEndian(lightTable[at..]) != ShadowkeyLightTable.ColourKeyEntry)
-                {
-                    return null;
-                }
-            }
-        }
-
-        return key;
-    }
-
-    /// <summary>
-    ///     The zone palette (D10): Rgb8 entries with alpha 255, the <c>.zlu</c> as its auxiliary table, and the key entry
-    ///     as its transparent index when <see cref="KeyEntry" /> declares one.
+    ///     The zone palette (D10): Rgb8 entries with alpha 255 and the <c>.zlu</c> as its auxiliary table. No transparent
+    ///     index: the game draws the magenta entry (6 in 13 retail zones), whose <c>.zlu</c> value is 0x0F0F at every bank
+    ///     and level, as a color, because the <c>.ztx</c> rasterizers store that value with no compare (reverse-engineered
+    ///     from <c>6R51.APP</c> 2026-10-12; <see cref="ShadowkeyZonePalette" />).
     /// </summary>
     /// <param name="stem">The zone stem (the palette's name and container are <c>&lt;stem&gt;.pal</c>).</param>
     /// <param name="paletteRgb">The 768 bytes of the <c>.pal</c>.</param>
@@ -300,7 +371,6 @@ internal static class ShadowkeyModelImages
             entries[i] = new ScenePaletteEntry(paletteRgb[i * 3], paletteRgb[i * 3 + 1], paletteRgb[i * 3 + 2], 255);
         }
 
-        var key = KeyEntry(paletteRgb, lightTable);
         var table = new ScenePaletteTable(LightTableName, LightTableEncoding, stem + ".zlu", lightTable,
             lightTableLocation, new ScenePaletteRule(LightTableRule, SceneValueProvenance.Assumed,
                 "banks white/red/green/blue x 64 levels x 256 entries; ShadowkeyLightTable.Synthesize reproduces it " +
@@ -310,15 +380,7 @@ internal static class ShadowkeyModelImages
             new ScenePaletteRule(PaletteExpansionRule, SceneValueProvenance.Authored,
                 "8-bit components used as stored; the maximum component is 255 in 21 of 21 retail palettes, so no " +
                 "6-bit promotion applies"),
-            paletteLocation,
-            key is { } index ? new[] { index } : null,
-            key is null
-                ? null
-                : new ScenePaletteRule(PaletteKeyRule, SceneValueProvenance.Assumed,
-                    string.Create(CultureInfo.InvariantCulture,
-                        $"the .zlu maps entry {key} to 0x0F0F at all 4 banks x 64 levels; entry {key} is the palette's " +
-                        $"only magenta entry (13 of 13 retail zones with magenta)")),
-            new[] { table });
+            paletteLocation, auxiliaryTables: new[] { table });
     }
 
     private static SceneTextureDescriptor StandardDescriptor(int width, int height, int bitsPerPixel,

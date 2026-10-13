@@ -279,10 +279,10 @@ internal static class ShadowkeyModelTestSupport
     /// <summary>A decoded PNG: its size and color type, the PLTE and tRNS, and the samples (top row first).</summary>
     /// <param name="Width">The width.</param>
     /// <param name="Height">The height.</param>
-    /// <param name="ColorType">The PNG color type (3 indexed, 2 RGB).</param>
+    /// <param name="ColorType">The PNG color type (3 indexed, 2 RGB, 6 RGBA).</param>
     /// <param name="Palette">The PLTE bytes, or empty.</param>
     /// <param name="Alpha">The tRNS bytes, or empty.</param>
-    /// <param name="Samples">Indices (color type 3) or RGB bytes (color type 2), unfiltered.</param>
+    /// <param name="Samples">Indices (color type 3), RGB bytes (color type 2) or RGBA bytes (color type 6), unfiltered.</param>
     public sealed record DecodedPng(int Width, int Height, int ColorType, byte[] Palette, byte[] Alpha, byte[] Samples)
     {
         /// <summary>The image as RGBA8, top row first (palette and tRNS applied; alpha 255 where not stated).</summary>
@@ -299,6 +299,13 @@ internal static class ShadowkeyModelTestSupport
                     rgba[i * 4 + 2] = Palette[index * 3 + 2];
                     rgba[i * 4 + 3] = index < Alpha.Length ? Alpha[index] : (byte)255;
                 }
+                else if (ColorType == 6)
+                {
+                    rgba[i * 4] = Samples[i * 4];
+                    rgba[i * 4 + 1] = Samples[i * 4 + 1];
+                    rgba[i * 4 + 2] = Samples[i * 4 + 2];
+                    rgba[i * 4 + 3] = Samples[i * 4 + 3];
+                }
                 else
                 {
                     rgba[i * 4] = Samples[i * 3];
@@ -313,7 +320,7 @@ internal static class ShadowkeyModelTestSupport
     }
 
     /// <summary>
-    ///     Decodes an 8-bit indexed or RGB PNG with every filter type (a reader of its own: chunk walk, CRC skipped,
+    ///     Decodes an 8-bit indexed, RGB or RGBA PNG with every filter type (a reader of its own: chunk walk, CRC skipped,
     ///     one zlib stream over the IDAT chunks, per-row unfiltering). Throws on anything else.
     /// </summary>
     public static DecodedPng DecodePng(ReadOnlySpan<byte> png)
@@ -362,7 +369,8 @@ internal static class ShadowkeyModelTestSupport
         {
             3 => 1,
             2 => 3,
-            _ => throw new InvalidDataException("Only indexed and RGB PNGs are decoded.")
+            6 => 4,
+            _ => throw new InvalidDataException("Only indexed, RGB and RGBA PNGs are decoded.")
         };
         idat.Position = 0;
         using var inflated = new MemoryStream();
@@ -413,6 +421,35 @@ internal static class ShadowkeyModelTestSupport
             (byte)(((t >> 8) & 15) * multiplier), (byte)(((t >> 4) & 15) * multiplier), (byte)((t & 15) * multiplier),
             (byte)255
         }).ToArray();
+    }
+
+    /// <summary>
+    ///     The RGBA8 bytes of 0x0RGB texels through the game's mesh color key: each channel times 17, alpha 0 where the
+    ///     texel is exactly 0x0F0F (all 16 bits), 255 elsewhere. Written from the reverse-engineered rule, not from the
+    ///     reader.
+    /// </summary>
+    public static byte[] ExpandKeyedTexels(IEnumerable<ushort> texels)
+    {
+        return texels.SelectMany(static t => new[]
+        {
+            (byte)(((t >> 8) & 15) * 17), (byte)(((t >> 4) & 15) * 17), (byte)((t & 15) * 17),
+            t == 0x0F0F ? (byte)0 : (byte)255
+        }).ToArray();
+    }
+
+    /// <summary>
+    ///     A record's displayed texels for one skin, written from the reverse-engineered rule (not from the reader): the
+    ///     stored texel area followed by the sequence-count word, read one word in, width x height words per skin.
+    /// </summary>
+    /// <param name="storedTexels">Every skin's stored texels, skin-major.</param>
+    /// <param name="sequenceCount">The record's sequence count (its stored word).</param>
+    /// <param name="skin">The skin.</param>
+    /// <param name="texelsPerSkin">width x height.</param>
+    public static ushort[] DisplayedTexels(IReadOnlyList<ushort> storedTexels, int sequenceCount, int skin,
+        int texelsPerSkin)
+    {
+        var area = storedTexels.Append((ushort)sequenceCount).ToArray();
+        return area.AsSpan(skin * texelsPerSkin + 1, texelsPerSkin).ToArray();
     }
 
     private static int Paeth(int a, int b, int c)

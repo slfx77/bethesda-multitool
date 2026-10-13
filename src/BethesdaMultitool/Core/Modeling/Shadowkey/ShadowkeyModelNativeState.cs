@@ -14,7 +14,8 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 /// <remarks>
 ///     <para>
 ///         Mesh: <see cref="MeshHeaderKind" /> (the seven header words, the texture header, the section walk, the byte
-///         length and SHA-256, the unused-vertex count), <see cref="MeshSequencesKind" /> (every <c>(start, end, rate)</c>
+///         length and SHA-256, the unused-vertex count, and which texels the skin images hold and how they are keyed:
+///         <c>texelSampling</c>, <c>colorKey</c> and the per-skin <c>keyedTexels</c>), <see cref="MeshSequencesKind" /> (every <c>(start, end, rate)</c>
 ///         and how the clips read them) and <see cref="MeshFramesKind" /> on primitive (0, 0) (frame and vertex counts, the
 ///         position block's SHA-256, the indices of the record vertices no face names; the raw block with Full), then,
 ///         when the record has such vertices, <see cref="MeshUnusedPositionsKind" /> rows on primitive (0, 0) with their
@@ -92,6 +93,60 @@ internal static class ShadowkeyModelNativeState
     /// <summary>Placements per row.</summary>
     public const int PlacementsPerRow = 1024;
 
+    /// <summary>
+    ///     The texel rule a pack record's header states (<c>texelSampling</c>): the skin images hold the DISPLAYED texels, the
+    ///     stored ones one word later. It names the shift so nobody "fixes" it back.
+    /// </summary>
+    public const string DisplayedTexelSampling =
+        "displayed: texel (u, v) of skin s is the u16 at record word T + 4 + s x w x h + v x w + u, T the texture " +
+        "header's skin-count word, i.e. the stored texel one word later (a row's last texel shows the next row's first, a " +
+        "skin's last the next skin's first, the final skin's last the sequence-count word); the game's own one-word shift, " +
+        "reproduced on purpose: 6R51.APP mesh drawer 0x10056EB0 adds 4 words at 0x10056F88 and the skin offset at " +
+        "0x10056F8C and passes the pointer at 0x100577E4 (reverse-engineered and independently verified 2026-10-12)";
+
+    /// <summary>
+    ///     The texel rule a counted sky's header states (<c>texelSampling</c>): the image is the sky drawer's window, the
+    ///     stored texels one word later. It names the shift so nobody "fixes" it back.
+    /// </summary>
+    public const string SkyCountedTexelSampling =
+        "sky window: always 256 x 256, texel (u, v) is the u16 at record word T + 4 + 256 v + u, T the texture header's " +
+        "first word, whatever the header's count, width and height say; on this counted header shown texel n is stored " +
+        "texel n + 1 (the last one the sequence-count word); the game's own offset, reproduced on purpose: 6R51.APP sky " +
+        "drawer 0x10057890 adds 4 words at 0x10057938, passes the pointer at 0x10058170 and 0x10056EA0, and the span " +
+        "loop addresses it with a fixed 256 stride at 0x10056288..0x100562A8 (reverse-engineered and independently " +
+        "verified 2026-10-12)";
+
+    /// <summary>
+    ///     The texel rule an uncounted sky's header states (<c>texelSampling</c>): the image is the sky drawer's window, the
+    ///     stored texels two words later.
+    /// </summary>
+    public const string SkyUncountedTexelSampling =
+        "sky window: always 256 x 256, texel (u, v) is the u16 at record word T + 4 + 256 v + u, T the texture header's " +
+        "first word, whatever the header's width and height say; on this uncounted header shown texel n is stored texel " +
+        "n + 2 for n up to 65,533, n = 65,534 the sequence-count word and n = 65,535 the first sequence's start word; the " +
+        "game's own offset, reproduced on purpose: 6R51.APP sky drawer 0x10057890 adds 4 words at 0x10057938, passes the " +
+        "pointer at 0x10058170 and 0x10056EA0, and the span loop addresses it with a fixed 256 stride at " +
+        "0x10056288..0x100562A8 (reverse-engineered and independently verified 2026-10-12)";
+
+    /// <summary>The key rule a pack record's header states (<c>colorKey</c>).</summary>
+    public const string MeshColorKey =
+        "a displayed texel equal to 0x0F0F on all 16 bits is a cutout: alpha 0, MASK material, never a blend; the 10 " +
+        "mesh span rasterizers compare the fetched texel with 0x0F0F before lighting and tint and skip the pixel (color " +
+        "and depth); near misses such as 0x0F0E and 0x1F0F are drawn (reverse-engineered 2026-10-12)";
+
+    /// <summary>The key rule a sky's header states.</summary>
+    public const string SkyColorKey =
+        "none: the sky span loop 0x10055F38 stores every texel with no compare (0x100562B0); 0x0F0F is drawn as a color";
+
+    /// <summary>
+    ///     The texel rule a sky's header states for its texture header: <see cref="SkyCountedTexelSampling" /> or
+    ///     <see cref="SkyUncountedTexelSampling" />.
+    /// </summary>
+    public static string SkyTexelSampling(ShadowkeyTextureHeader header)
+    {
+        return header == ShadowkeyTextureHeader.Counted ? SkyCountedTexelSampling : SkyUncountedTexelSampling;
+    }
+
     /// <summary>The UV-domain rule the mesh header states.</summary>
     public const string UvDomainRule =
         "one vertex per UV index in stored order; its position is the owning record vertex's (every face corner using " +
@@ -105,8 +160,13 @@ internal static class ShadowkeyModelNativeState
     /// <param name="unusedVertices">The record vertices no face names, in index order.</param>
     /// <param name="winding">The frame-0 closed-surface test and signed volume.</param>
     /// <param name="detail">Whether raw bytes are retained.</param>
+    /// <param name="displayed">
+    ///     True for a pack record, whose skin images hold the displayed texels through the color key; false for a sky,
+    ///     whose one image is its drawer's window, unkeyed (<see cref="SkyTexelSampling" />).
+    /// </param>
     public static IReadOnlyList<SceneNativeState> Mesh(ShadowkeyMeshDocumentSource source, ReadOnlySpan<byte> bytes, string sha256,
-        ShadowkeyMesh mesh, IReadOnlyList<int> unusedVertices, ShadowkeyMeshWinding winding, ModelNativeDetail detail)
+        ShadowkeyMesh mesh, IReadOnlyList<int> unusedVertices, ShadowkeyMeshWinding winding, ModelNativeDetail detail,
+        bool displayed)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(mesh);
@@ -140,7 +200,13 @@ internal static class ShadowkeyModelNativeState
             ["uvDomain"] = UvDomainRule,
             ["closed"] = winding.Closed,
             ["signedVolumeX6"] = winding.SignedVolumeX6,
-            ["sidedness"] = ShadowkeyMeshDocumentBuilder.SidednessEvidence
+            ["sidedness"] = ShadowkeyMeshDocumentBuilder.SidednessEvidence,
+            ["texelSampling"] = displayed ? DisplayedTexelSampling : SkyTexelSampling(mesh.TextureHeader),
+            ["colorKey"] = displayed ? MeshColorKey : SkyColorKey,
+            ["keyedTexels"] = displayed
+                ? new JsonArray(Enumerable.Range(0, mesh.Textures.Skins.Count)
+                    .Select(skin => (JsonNode?)JsonValue.Create(mesh.KeyedTexelCount(skin))).ToArray())
+                : null
         };
         var sequences = new JsonArray();
         foreach (var sequence in mesh.Sequences)

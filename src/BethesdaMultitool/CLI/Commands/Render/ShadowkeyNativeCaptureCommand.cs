@@ -16,19 +16,17 @@ internal static class ShadowkeyNativeCaptureCommand
         var slot = new Option<int>("--slot") { Required = true, Description = "Original zero-based pack slot" };
         var frame = new Option<int>("--frame") { DefaultValueFactory = _ => 0, Description = "Static frame, default 0" };
         var skin = new Option<int>("--skin") { DefaultValueFactory = _ => 0, Description = "Skin, default 0" };
-        var key = new Option<bool>("--magenta-key") { Description = "Explicitly enable the hypothetical magenta transparency key" };
         command.Arguments.Add(pack);
         command.Options.Add(output);
         command.Options.Add(slot);
         command.Options.Add(frame);
         command.Options.Add(skin);
-        command.Options.Add(key);
         command.SetAction((parsed, token) =>
         {
             try
             {
                 var options = new ShadowkeyNativeCaptureOptions(parsed.GetValue(pack)!, parsed.GetValue(output)!,
-                    parsed.GetValue(slot), parsed.GetValue(frame), parsed.GetValue(skin), parsed.GetValue(key));
+                    parsed.GetValue(slot), parsed.GetValue(frame), parsed.GetValue(skin));
 #if WINDOWS_GUI
                 return ExecuteAsync(options, token);
 #else
