@@ -3,10 +3,11 @@ using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     One distinct PS2 world packet, decoded once (<see cref="BosLevelSceneGeometry.Decode" />) and shared by every element
+///     One distinct PS2 world packet, decoded once
+///     (<see cref="BosLevelSceneGeometry.Decode(ReadOnlySpan{byte}, BosPs2WorldPacket)" />) and shared by every element
 ///     that names it: the VIF walk (<see cref="BosVifStream" />), its batches read with the row ZERO (the stored local
 ///     positions; the element position enters through the node transform) and each batch's strip replay
-///     (<see cref="BosStripAssembler" />).
+///     (<see cref="BosStripAssembler" />). The Xbox counterpart is <see cref="BosLevelSceneMeshRecord" />.
 /// </summary>
 internal sealed class BosLevelScenePacket
 {

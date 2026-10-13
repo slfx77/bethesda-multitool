@@ -11,10 +11,13 @@ internal sealed class BosLevelSceneWorldResult
     /// <summary>Per world element, in array order, what it became.</summary>
     public required IReadOnlyList<BosLevelSceneElementOutcome> Elements { get; init; }
 
-    /// <summary>Every distinct packet the drawable elements name, by offset, decoded once.</summary>
+    /// <summary>PS2: every distinct packet the drawable elements name, by offset, decoded once (Xbox: empty).</summary>
     public required IReadOnlyDictionary<int, BosLevelScenePacket> Packets { get; init; }
 
-    /// <summary>Every distinct mesh array built, by (packet offset, texture width, texture height).</summary>
+    /// <summary>Xbox: every distinct mesh record the drawable elements name, by offset, decoded once (PS2: empty).</summary>
+    public required IReadOnlyDictionary<int, BosLevelSceneMeshRecord> MeshRecords { get; init; }
+
+    /// <summary>Every distinct mesh array built, by (packet or record offset, texture width, texture height).</summary>
     public required IReadOnlyDictionary<(int Offset, int Width, int Height), BosLevelScenePacketMesh> Arrays { get; init; }
 
     /// <summary>The <c>markers</c> node, parent of every marker node: the member of <c>scene.markers</c>.</summary>

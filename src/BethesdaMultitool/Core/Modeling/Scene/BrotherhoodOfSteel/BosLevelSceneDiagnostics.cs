@@ -6,9 +6,10 @@ using Slfx77.Multitool.Core.Models;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The document diagnostics the BoS level scene reader raises (BoS level plan, slice S4: "each Assumed rule appears in
-///     format metadata and in a diagnostic; approximations are reported as diagnostics, never silent"), each code at most
-///     once per document. Every message is raw text.
+///     The document diagnostics the BoS level scene reader raises (BoS level plan, slices S4 and S5: "each Assumed rule
+///     appears in format metadata and in a diagnostic; approximations are reported as diagnostics, never silent"), each
+///     code at most once per document. Every message is raw text. A PS2 level raises the codes slice S4 raised; an Xbox
+///     level adds <see cref="Saturation" />.
 /// </summary>
 internal static class BosLevelSceneDiagnostics
 {
@@ -27,7 +28,10 @@ internal static class BosLevelSceneDiagnostics
     /// <summary>Mirrored elements keep their negative-determinant transforms.</summary>
     public const string Mirrored = "bmt.bos.level.mirrored";
 
-    /// <summary>Elements whose stored cosine and sine are not a unit vector, applied as stored (BAR element 22).</summary>
+    /// <summary>
+    ///     Elements whose stored cosine and sine are not a unit vector, applied as stored (BAR element 22 on the PS2, 23 on
+    ///     the Xbox).
+    /// </summary>
     public const string NonUnitRotation = "bmt.bos.level.non-unit-rotation";
 
     /// <summary>Elements drawn untextured: cell 0, or a descriptor that does not resolve, read or decode.</summary>
@@ -56,6 +60,12 @@ internal static class BosLevelSceneDiagnostics
 
     /// <summary>The ground tables become the collision layer in slice S7; until then they are native rows only.</summary>
     public const string Collision = "bmt.bos.level.collision";
+
+    /// <summary>
+    ///     Xbox: the colors are the disc's; the loader's palette saturation boost is not applied
+    ///     (<see cref="BosLevelSceneFormat.XboxSaturationRuleId" />).
+    /// </summary>
+    public const string Saturation = "bmt.bos.level.xbox-saturation";
 
     /// <summary>How many reasons or elements a message names before it says "and N more".</summary>
     private const int Listed = 8;
@@ -100,7 +110,7 @@ internal static class BosLevelSceneDiagnostics
         }
 
         AddRotations(inputs, world, diagnostics);
-        AddTextures(world, diagnostics);
+        AddTextures(inputs, world, diagnostics);
         AddPasses(inputs, diagnostics);
         AddWater(world, diagnostics);
         var refused = world.Elements.Where(static outcome => !outcome.IsDrawn)
@@ -172,7 +182,8 @@ internal static class BosLevelSceneDiagnostics
         }
     }
 
-    private static void AddTextures(BosLevelSceneWorldResult world, List<SceneDiagnostic> diagnostics)
+    private static void AddTextures(BosLevelSceneInputs inputs, BosLevelSceneWorldResult world,
+        List<SceneDiagnostic> diagnostics)
     {
         var culture = CultureInfo.InvariantCulture;
         var untextured = world.Elements.Where(static o => o.Kind == BosLevelSceneElementKind.Untextured).ToList();
@@ -196,12 +207,21 @@ internal static class BosLevelSceneDiagnostics
                 $"block(s) in total: those texels are index 0, which no UV samples (spec 9.4)")));
         }
 
+        var xbox = inputs.Level.Platform == BosPlatform.Xbox;
         if (world.Elements.Any(static o => o.Kind == BosLevelSceneElementKind.Textured))
         {
             diagnostics.Add(Create(Alpha,
-                "world texture alpha is kept raw in each palette (PS2 0..0x80) and not in the PNG: its meaning is not " +
-                "established (spec 17.2), so every element material is opaque with the alpha meaning Unknown until " +
-                "V-ALPHA"));
+                "world texture alpha is kept raw in each palette (" + (xbox ? "Xbox 0..255" : "PS2 0..0x80") +
+                ") and not in the PNG: its meaning is not established (spec 17.2), so every element material is opaque " +
+                "with the alpha meaning Unknown until V-ALPHA"));
+        }
+
+        if (xbox && (world.Textures.Images.Count > 0 || world.WaterImage is not null))
+        {
+            diagnostics.Add(Create(Saturation, string.Create(CultureInfo.InvariantCulture,
+                $"{world.Textures.Images.Count} image(s) keep the disc's palette colors; the Xbox draws them with its " +
+                $"loader's saturation boost, which is not applied (rule {BosLevelSceneFormat.XboxSaturationRuleId}: " +
+                $"{BosLevelSceneFormat.XboxSaturationRule})")));
         }
     }
 

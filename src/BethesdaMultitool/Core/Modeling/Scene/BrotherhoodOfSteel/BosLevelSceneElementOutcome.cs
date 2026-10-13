@@ -21,8 +21,11 @@ internal sealed class BosLevelSceneElementOutcome
     /// <summary>Why it is untextured or refused, or null.</summary>
     public string? Reason { get; init; }
 
-    /// <summary>The decoded packet of a drawable element, or null.</summary>
+    /// <summary>The decoded packet of a drawable PS2 element, or null.</summary>
     public BosLevelScenePacket? Packet { get; init; }
+
+    /// <summary>The decoded mesh record of a drawable Xbox element, or null.</summary>
+    public BosLevelSceneMeshRecord? MeshRecord { get; init; }
 
     /// <summary>The mesh arrays a drawn element uses, or null.</summary>
     public BosLevelScenePacketMesh? Arrays { get; init; }

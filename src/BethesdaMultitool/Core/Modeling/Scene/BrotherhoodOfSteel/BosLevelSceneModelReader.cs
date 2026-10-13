@@ -9,17 +9,18 @@ using Slfx77.Multitool.Core.Models.Sources;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The Fallout: Brotherhood of Steel level scene reader, <c>bmt.bos.level</c> (BoS level plan, slice S4): one PS2 level
-///     <c>.DDF</c> with its clumps, read as one composed 3D document of its world, registered in the <c>scene</c> registry
-///     only (<see cref="BethesdaSceneRegistration" />).
+///     The Fallout: Brotherhood of Steel level scene reader, <c>bmt.bos.level</c> (BoS level plan, slices S4 and S5): one
+///     PS2 or Xbox level <c>.DDF</c> with its clumps, read as one composed 3D document of its world, registered in the
+///     <c>scene</c> registry only (<see cref="BethesdaSceneRegistration" />).
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         Reading: the game option must be absent, <c>auto</c> or Fallout: Brotherhood of Steel; the level file is read under
 ///         <see cref="BosLevelSceneFormat.MaximumSourceBytes" /> and loaded with its companion clumps through the context's
-///         resolver (<see cref="BosLevelSceneLoad" />: a master table such as ALL.DDF, a file with no level record and an
-///         Xbox world are refused, NotSupported); the world document is built (<see cref="BosLevelSceneWorld" />) and placed
-///         once at identity through Shared's <c>ModelSceneComposer</c> (<see cref="BosLevelSceneComposition" />).
+///         resolver (<see cref="BosLevelSceneLoad" />: a master table such as ALL.DDF, a file with no level record and a
+///         level whose disc ships no world, the Xbox LAB_2b, are refused, NotSupported); the console is chosen from the
+///         world's content; the world document is built (<see cref="BosLevelSceneWorld" />) and placed once at identity
+///         through Shared's <c>ModelSceneComposer</c> (<see cref="BosLevelSceneComposition" />).
 ///     </para>
 ///     <para>
 ///         The document: the composition re-stated under this format id with the level's units and basis

@@ -16,8 +16,11 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 /// </summary>
 /// <remarks>
 ///     Long tables are split into pages (<see cref="ElementPage" /> elements, <see cref="PlacementPage" /> placements per
-///     row) so every row stays well inside Shared's per-row text budget on the largest retail level (LAB_2B, 3,274
-///     elements). Node indices are the composed document's.
+///     row) so every row stays well inside Shared's per-row text budget on the largest retail level (PS2 LAB_2B, 3,274
+///     elements; Xbox MILL_3, 3,176). Node indices are the composed document's. The rows of a PS2 level are as slice S4
+///     wrote them; an Xbox level (slice S5) names its element <c>+0x08</c> column <c>word08</c> (1 on every drawable
+///     element, not a qword count), lists its distinct mesh records where a PS2 level lists packets, and has no DIRECT
+///     transfers in its passes row.
 /// </remarks>
 internal static class BosLevelSceneNativeState
 {
@@ -57,10 +60,18 @@ internal static class BosLevelSceneNativeState
     /// <summary>The GIF A+D register descriptor (REGS nibble 0xE): each data qword is (value, register address).</summary>
     private const int AddressDataRegister = 0xE;
 
-    /// <summary>The element row's columns.</summary>
+    /// <summary>The element row's columns (PS2).</summary>
     private static readonly string[] ElementColumns =
     [
         "index", "flags", "outcome", "node", "payload", "qwords", "position", "word3E", "word40", "rotation",
+        "determinant", "scale", "boundsMin", "boundsMax", "cell", "descriptor", "width", "height", "image", "palette",
+        "missingBlocks", "triangles", "vertices", "reason"
+    ];
+
+    /// <summary>The element row's columns (Xbox): <c>+0x08</c> is 1 on every drawable element, not a qword count.</summary>
+    private static readonly string[] XboxElementColumns =
+    [
+        "index", "flags", "outcome", "node", "payload", "word08", "position", "word3E", "word40", "rotation",
         "determinant", "scale", "boundsMin", "boundsMax", "cell", "descriptor", "width", "height", "image", "palette",
         "missingBlocks", "triangles", "vertices", "reason"
     ];
@@ -82,7 +93,7 @@ internal static class BosLevelSceneNativeState
             World(inputs, detail)
         };
         rows.AddRange(Elements(inputs, world, nodeOffset));
-        rows.Add(Geometry(world));
+        rows.Add(inputs.Level.Platform == BosPlatform.Ps2 ? Geometry(world) : XboxGeometry(world));
         rows.Add(Textures(inputs, world, detail));
         rows.Add(Passes(inputs, world));
         rows.Add(Water(inputs, world, nodeOffset));
@@ -232,7 +243,9 @@ internal static class BosLevelSceneNativeState
             {
                 ["offset"] = h.AutomapOffset,
                 ["length"] = world.Automap.Length,
-                ["note"] = "a PS2 PSMT4 texture (spec 13.4; 44 of 54 swizzled, layout not decoded): kept raw"
+                ["note"] = world.Platform == BosPlatform.Ps2
+                    ? "a PS2 PSMT4 texture (spec 13.4; 44 of 54 swizzled, layout not decoded): kept raw"
+                    : "an Xbox P8 texture (spec 13.4, BosXboxTexture): kept raw, not drawn"
             },
             ["textureCellEntries"] = cells
         };
@@ -248,6 +261,7 @@ internal static class BosLevelSceneNativeState
         int nodeOffset)
     {
         var elements = inputs.Level.World.Elements;
+        var columns = inputs.Level.Platform == BosPlatform.Ps2 ? ElementColumns : XboxElementColumns;
         for (var first = 0; first < elements.Count || first == 0; first += ElementPage)
         {
             var rows = new JsonArray();
@@ -262,7 +276,7 @@ internal static class BosLevelSceneNativeState
                 ["first"] = first,
                 ["count"] = last - first,
                 ["total"] = elements.Count,
-                ["columns"] = new JsonArray(ElementColumns.Select(static column => (JsonNode?)column).ToArray()),
+                ["columns"] = new JsonArray(columns.Select(static column => (JsonNode?)column).ToArray()),
                 ["elements"] = rows
             });
         }
@@ -310,15 +324,6 @@ internal static class BosLevelSceneNativeState
                 packet.SlotsWithoutUv, packet.Problem));
         }
 
-        var arrays = new JsonArray();
-        foreach (var ((offset, width, height), mesh) in world.Arrays.OrderBy(static entry => entry.Key.Offset)
-                     .ThenBy(static entry => entry.Key.Width).ThenBy(static entry => entry.Key.Height))
-        {
-            arrays.Add((JsonNode)new JsonArray(offset, width, height, mesh.Vertices.Length, mesh.Triangles, mesh.Agreed,
-                mesh.Flipped, mesh.ZeroArea, mesh.ZeroNormalSum, mesh.Perpendicular, mesh.ZeroNormals,
-                mesh.ShortNormals, mesh.RepairedNormals, mesh.FallbackNormals, mesh.CornersWithoutUv));
-        }
-
         return Row(GeometryKind, new JsonObject
         {
             ["orientationRuleId"] = BosLevelSceneFormat.OrientationRuleId,
@@ -328,11 +333,63 @@ internal static class BosLevelSceneNativeState
             ["packetColumns"] = Columns("offset", "qwords", "batches", "program70", "program72", "slots", "drawn",
                 "indexRepeats", "kept", "slotsWithoutUv", "problem"),
             ["packets"] = packets,
-            ["arrayColumns"] = Columns("packet", "width", "height", "vertices", "triangles", "agreed", "flipped",
-                "zeroArea", "zeroNormalSum", "perpendicular", "zeroNormals", "shortNormals", "repairedNormals",
-                "fallbackNormals", "cornersWithoutUv"),
-            ["arrays"] = arrays
+            ["arrayColumns"] = ArrayColumns(),
+            ["arrays"] = Arrays(world)
         });
+    }
+
+    /// <summary>
+    ///     The Xbox geometry row: every distinct mesh record (extents, strip counts, problem) where a PS2 level lists its
+    ///     packets, and the mesh arrays with the orientation and normal counts.
+    /// </summary>
+    private static SceneNativeState XboxGeometry(BosLevelSceneWorldResult world)
+    {
+        var records = new JsonArray();
+        foreach (var record in world.MeshRecords.Values.OrderBy(static candidate => candidate.Offset))
+        {
+            var extents = record.Record;
+            records.Add((JsonNode)new JsonArray(record.Offset, extents.VertexBlockOffset, extents.VertexCount,
+                extents.IndexBufferOffset, extents.IndexCount, record.DrawnTriangles, record.StitchTriangles,
+                record.KeptTriangles, record.Problem));
+        }
+
+        return Row(GeometryKind, new JsonObject
+        {
+            ["orientationRuleId"] = BosLevelSceneFormat.OrientationRuleId,
+            ["orientationRule"] = BosLevelSceneFormat.OrientationRule,
+            ["normalRuleId"] = BosLevelSceneFormat.NormalRepairRuleId,
+            ["normalRule"] = BosLevelSceneFormat.NormalRepairRule,
+            ["uvRuleId"] = BosLevelSceneFormat.XboxUvRuleId,
+            ["uvRule"] = BosLevelSceneFormat.XboxUvRule,
+            ["meshRecordColumns"] = Columns("offset", "vertexBlock", "vertices", "indexBuffer", "indices", "drawn",
+                "stitches", "kept", "problem"),
+            ["meshRecords"] = records,
+            ["arrayColumns"] = ArrayColumns(),
+            ["arrays"] = Arrays(world)
+        });
+    }
+
+    /// <summary>The mesh array table both geometry rows carry.</summary>
+    private static JsonArray Arrays(BosLevelSceneWorldResult world)
+    {
+        var arrays = new JsonArray();
+        foreach (var ((offset, width, height), mesh) in world.Arrays.OrderBy(static entry => entry.Key.Offset)
+                     .ThenBy(static entry => entry.Key.Width).ThenBy(static entry => entry.Key.Height))
+        {
+            arrays.Add((JsonNode)new JsonArray(offset, width, height, mesh.Vertices.Length, mesh.Triangles, mesh.Agreed,
+                mesh.Flipped, mesh.ZeroArea, mesh.ZeroNormalSum, mesh.Perpendicular, mesh.ZeroNormals,
+                mesh.ShortNormals, mesh.RepairedNormals, mesh.FallbackNormals, mesh.CornersWithoutUv));
+        }
+
+        return arrays;
+    }
+
+    /// <summary>The mesh array table's columns.</summary>
+    private static JsonArray ArrayColumns()
+    {
+        return Columns("packet", "width", "height", "vertices", "triangles", "agreed", "flipped", "zeroArea",
+            "zeroNormalSum", "perpendicular", "zeroNormals", "shortNormals", "repairedNormals", "fallbackNormals",
+            "cornersWithoutUv");
     }
 
     private static SceneNativeState Textures(BosLevelSceneInputs inputs, BosLevelSceneWorldResult world,
@@ -384,8 +441,12 @@ internal static class BosLevelSceneNativeState
             ["images"] = world.Textures.Images.Count,
             ["palettes"] = world.Textures.Palettes.Count,
             ["recipe"] = BosLevelSceneTextures.DecodeRecipe,
-            ["alpha"] = "kept raw in each palette (PS2 0..0x80); its meaning is not established (spec 17.2), the PNG " +
-                        "carries none and every element material is opaque until V-ALPHA"
+            ["alpha"] = inputs.Level.Platform == BosPlatform.Ps2
+                ? "kept raw in each palette (PS2 0..0x80); its meaning is not established (spec 17.2), the PNG " +
+                  "carries none and every element material is opaque until V-ALPHA"
+                : "kept raw in each palette (Xbox 0..255); its meaning is not established (spec 17.2), the PNG " +
+                  "carries none and every element material is opaque until V-ALPHA; the loader's saturation boost is " +
+                  "not applied (" + BosLevelSceneFormat.XboxSaturationRuleId + ")"
         };
         if (inputs.Pack is { } held && detail == ModelNativeDetail.Full)
         {
@@ -435,11 +496,17 @@ internal static class BosLevelSceneNativeState
 
         return Row(PassesKind, new JsonObject
         {
-            ["note"] = "flag 0x0010 draws a second, environment-mapped pass with envtex.tex and flag 0x0400 is an " +
-                       "alpha-tested cutout (spec 4.1, 17.1); both stay native rows until V-ALPHA and every element " +
-                       "material stays opaque with its alpha meaning unknown (spec 17.2). Each packet's DIRECT " +
-                       "transfers (spec 6.2) are listed once per distinct packet as their GS register writes " +
-                       "(address, value), raw, or as raw bytes when a transfer is not one PACKED A+D tag",
+            ["note"] = inputs.Level.Platform == BosPlatform.Ps2
+                ? "flag 0x0010 draws a second, environment-mapped pass with envtex.tex and flag 0x0400 is an " +
+                  "alpha-tested cutout (spec 4.1, 17.1); both stay native rows until V-ALPHA and every element " +
+                  "material stays opaque with its alpha meaning unknown (spec 17.2). Each packet's DIRECT " +
+                  "transfers (spec 6.2) are listed once per distinct packet as their GS register writes " +
+                  "(address, value), raw, or as raw bytes when a transfer is not one PACKED A+D tag"
+                : "flag 0x0010 draws a second, environment-mapped pass with envtex.tex (sfx.clp on the Xbox) and flag " +
+                  "0x0400 is an alpha-tested cutout (spec 4.1; the Xbox draw sets ALPHA_TEST_ENABLE 1, ALPHA_REF " +
+                  "0x40, ALPHA_FUNC 0x201, spec 17.1); both stay native rows until V-ALPHA and every element " +
+                  "material stays opaque with its alpha meaning unknown (spec 17.2). An Xbox mesh record stores no " +
+                  "render state, so the packets table is empty",
             ["columns"] = Columns("index", "flags", "environmentPass", "cutout", "packet"),
             ["elements"] = rows,
             ["packetColumns"] = Columns("packet", "directs"),

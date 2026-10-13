@@ -6,31 +6,45 @@ using Slfx77.Multitool.Core.Models;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     Decodes PS2 world packets and builds their mesh arrays (BoS level plan, slice S4, "World document"): the S2 readers
-///     walk the packet (<see cref="BosVifStream" />, <see cref="BosVifBatch" />) and replay each batch's strip
-///     (<see cref="BosStripAssembler" />); this class turns the kept triangles into vertices and oriented indices.
+///     Decodes world element geometry and builds its mesh arrays (BoS level plan, slices S4 and S5, "World document"):
+///     on the PS2 the S2 readers walk a packet (<see cref="BosVifStream" />, <see cref="BosVifBatch" />) and replay each
+///     batch's strip (<see cref="BosStripAssembler" />); on the Xbox <see cref="BosXboxWorldMesh" /> reads a mesh record's
+///     vertices and its one strip. Both feed one builder that turns the kept triangles into vertices and oriented indices.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Decoding uses the row ZERO, so the positions are the stored local values v (quarter units): the element position
-///         p enters through the node transform [R | R p / 4] (<see cref="BosLevelSceneUnits.ElementMatrix" />), which is
-///         what lets elements sharing a packet share its arrays.
+///         Positions are the stored local values v (quarter units: a PS2 packet decoded with the row ZERO, an Xbox SHORT3):
+///         the element position p enters through the node transform [R | R p / 4]
+///         (<see cref="BosLevelSceneUnits.ElementMatrix" />), which is what lets elements sharing a packet or a mesh record
+///         share its arrays.
 ///     </para>
 ///     <para>
-///         Vertices: one per distinct (pool vertex, slot UV) among a batch's kept triangles' corners, in first-use order:
-///         position v / 4, the normal (below), color white (no vertex color is stored, spec 6.5: the VU computes it), and
-///         the slot's UV (UVs stay with slots, spec 6.4) as u = U / (16 width), v = V / (16 height) of the bound texture
-///         (spec 6.5), or U / 16 and V / 16 when no texture is bound.
+///         Vertices: one per distinct (pool vertex, UV) among the kept triangles' corners, in first-use order: position
+///         v / 4, the normal (below), color white (no vertex color is stored on either console, spec 6.5 and 7.2), and the
+///         UV. PS2 (spec 6.5): the slot's UV (UVs stay with slots, spec 6.4) as u = U / (16 width), v = V / (16 height) of
+///         the bound texture, or U / 16 and V / 16 when no texture is bound. Xbox (spec 7.4): the vertex's NORMSHORT2 UV
+///         addresses the power-of-two texture the engine creates, texel x = U / 32767 x pow2(width), so the document's
+///         u = U pow2(width) / (32767 width) of the bound texture and likewise v with the height
+///         (<see cref="BosLevelSceneFormat.XboxUvRule" />), or U / 32767 and V / 32767 when no texture is bound.
 ///     </para>
 ///     <para>
 ///         Orientation (<see cref="BosLevelSceneFormat.OrientationRule" />) and normals
-///         (<see cref="BosLevelSceneFormat.NormalRepairRule" />, Assumed) follow the stated rules; the arithmetic is exact
-///         integer arithmetic on the stored values, so the counts are reproducible (scripts/census_level_scene.py mirrors
-///         this order: zero area first, then a zero normal sum, then the sign of g . s).
+///         (<see cref="BosLevelSceneFormat.NormalRepairRule" />, Assumed) follow the stated rules on both consoles; the
+///         arithmetic is exact integer arithmetic on the stored values, so the counts are reproducible (the S4 and S5
+///         census scripts mirror this order: zero area first, then a zero normal sum, then the sign of g . s). Only the
+///         short-normal threshold differs, half of each console's normal scale: 64 of 127 on the PS2, 16,384 of 32,767 on
+///         the Xbox.
 ///     </para>
 /// </remarks>
 internal static class BosLevelSceneGeometry
 {
+    /// <summary>The squared PS2 short-normal threshold (<see cref="BosLevelSceneFormat.ShortNormalLength" />).</summary>
+    private const long Ps2ShortSquared = (long)BosLevelSceneFormat.ShortNormalLength * BosLevelSceneFormat.ShortNormalLength;
+
+    /// <summary>The squared Xbox short-normal threshold (<see cref="BosLevelSceneFormat.XboxShortNormalLength" />).</summary>
+    private const long XboxShortSquared =
+        (long)BosLevelSceneFormat.XboxShortNormalLength * BosLevelSceneFormat.XboxShortNormalLength;
+
     /// <summary>Decodes one world packet of an element, or records why it does not decode.</summary>
     /// <param name="section">The world section.</param>
     /// <param name="packet">The packet's extent (<see cref="BosWorldPayloads.Packets" />).</param>
@@ -70,6 +84,17 @@ internal static class BosLevelSceneGeometry
         };
     }
 
+    /// <summary>Decodes one Xbox mesh record of an element, or records why it does not decode.</summary>
+    /// <param name="section">The world section.</param>
+    /// <param name="record">The record's extents (<see cref="BosWorldPayloads.MeshRecords" />).</param>
+    /// <returns>The decoded record; <see cref="BosLevelSceneMeshRecord.Problem" /> is set when it does not decode.</returns>
+    public static BosLevelSceneMeshRecord Decode(ReadOnlySpan<byte> section, BosXboxWorldMeshRecord record)
+    {
+        return BosXboxWorldMesh.TryRead(section, record, out var mesh, out var error)
+            ? new BosLevelSceneMeshRecord { Offset = record.Offset, Record = record, Mesh = mesh }
+            : new BosLevelSceneMeshRecord { Offset = record.Offset, Record = record, Problem = error };
+    }
+
     /// <summary>
     ///     Builds the mesh arrays of a decoded packet with its UVs normalized by a texture of
     ///     <paramref name="width" /> x <paramref name="height" /> texels, or in texel units when either is 0.
@@ -84,13 +109,61 @@ internal static class BosLevelSceneGeometry
         var textured = width > 0 && height > 0;
         var scaleU = textured ? 16.0 * width : 16.0;
         var scaleV = textured ? 16.0 * height : 16.0;
-        var builder = new MeshBuilder(scaleU, scaleV);
+        var builder = new MeshBuilder(scaleU, scaleV, Ps2ShortSquared);
         foreach (var (batch, strip) in packet.Batches)
         {
-            builder.AddBatch(batch, strip);
+            builder.Add(new Ps2Strip(batch, strip));
         }
 
         return builder.Build(textured ? width : 0, textured ? height : 0);
+    }
+
+    /// <summary>
+    ///     Builds the mesh arrays of a decoded Xbox mesh record with its UVs normalized by the real size of a texture of
+    ///     <paramref name="width" /> x <paramref name="height" /> texels through the power-of-two texture they address
+    ///     (spec 7.4), or as stored over 32,767 when either is 0.
+    /// </summary>
+    /// <param name="record">The decoded record (no <see cref="BosLevelSceneMeshRecord.Problem" />).</param>
+    /// <param name="width">The bound texture's width, or 0.</param>
+    /// <param name="height">The bound texture's height, or 0.</param>
+    /// <returns>The arrays and their counts.</returns>
+    /// <exception cref="ArgumentException">The record does not decode.</exception>
+    public static BosLevelScenePacketMesh BuildMesh(BosLevelSceneMeshRecord record, int width, int height)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        var mesh = record.Mesh ?? throw new ArgumentException("The mesh record does not decode.", nameof(record));
+        var textured = width > 0 && height > 0;
+        var scaleU = textured ? XboxUvScale(width) : BosXboxWorldMesh.UvScale;
+        var scaleV = textured ? XboxUvScale(height) : BosXboxWorldMesh.UvScale;
+        var builder = new MeshBuilder(scaleU, scaleV, XboxShortSquared);
+        builder.Add(new XboxStrip(mesh));
+        return builder.Build(textured ? width : 0, textured ? height : 0);
+    }
+
+    /// <summary>The smallest power of two at or above <paramref name="value" /> (the engine's texture size, spec 7.4).</summary>
+    /// <param name="value">A texture dimension, 1 or more.</param>
+    /// <returns>The power of two.</returns>
+    internal static int PowerOfTwo(int value)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+        var power = 1;
+        while (power < value)
+        {
+            power <<= 1;
+        }
+
+        return power;
+    }
+
+    /// <summary>
+    ///     The divisor that turns a stored Xbox UV word into the document's coordinate for a texture dimension of
+    ///     <paramref name="size" /> texels: 32,767 x size / pow2(size) (spec 7.4).
+    /// </summary>
+    /// <param name="size">The texture dimension.</param>
+    /// <returns>The divisor.</returns>
+    internal static double XboxUvScale(int size)
+    {
+        return (double)BosXboxWorldMesh.UvScale * size / PowerOfTwo(size);
     }
 
     /// <summary>The integer cross product (b - a) x (c - a) of three stored positions.</summary>
@@ -101,8 +174,107 @@ internal static class BosLevelSceneGeometry
         return (uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
     }
 
-    /// <summary>Accumulates the batches of one packet into vertices, indices and counts.</summary>
-    private sealed class MeshBuilder(double scaleU, double scaleV)
+    /// <summary>
+    ///     The kept triangles of one strip as the builder reads them: each triangle's three corners (a PS2 output slot or
+    ///     an Xbox vertex index), the pool vertex each corner holds, the pool vertex's stored position and normal, and the
+    ///     corner's UV.
+    /// </summary>
+    private interface IStripGeometry
+    {
+        /// <summary>Kept triangles.</summary>
+        int TriangleCount { get; }
+
+        /// <summary>The corners of kept triangle <paramref name="index" />, in strip order.</summary>
+        (int First, int Second, int Third) Triangle(int index);
+
+        /// <summary>The pool vertex a corner holds (its position and normal).</summary>
+        int Pool(int corner);
+
+        /// <summary>A pool vertex's stored position.</summary>
+        BosVifInt3 Position(int pool);
+
+        /// <summary>A pool vertex's stored normal, raw.</summary>
+        BosVifInt3 Normal(int pool);
+
+        /// <summary>A corner's stored UV words, or false when it has none (a PS2 slot no UV reached; 0 on retail).</summary>
+        bool TryUv(int corner, out int u, out int v);
+    }
+
+    /// <summary>A PS2 batch and its slot replay: corners are output slots, UVs stay with the slots (spec 6.4).</summary>
+    private sealed class Ps2Strip(BosVifBatch batch, BosStripAssembly strip) : IStripGeometry
+    {
+        public int TriangleCount => strip.Triangles.Count;
+
+        public (int First, int Second, int Third) Triangle(int index)
+        {
+            var triangle = strip.Triangles[index];
+            return (triangle.First, triangle.Second, triangle.Third);
+        }
+
+        public int Pool(int corner)
+        {
+            return strip.Slots[corner].PoolIndex;
+        }
+
+        public BosVifInt3 Position(int pool)
+        {
+            return batch.Positions[pool];
+        }
+
+        public BosVifInt3 Normal(int pool)
+        {
+            return batch.Normals[pool];
+        }
+
+        public bool TryUv(int corner, out int u, out int v)
+        {
+            if (strip.Slots[corner].Uv is { } uv)
+            {
+                (u, v) = (uv.U, uv.V);
+                return true;
+            }
+
+            (u, v) = (0, 0);
+            return false;
+        }
+    }
+
+    /// <summary>An Xbox mesh record's strip: corners are vertex indices, each vertex carrying its own UV (spec 7.2).</summary>
+    private sealed class XboxStrip(BosXboxWorldMesh mesh) : IStripGeometry
+    {
+        public int TriangleCount => mesh.Triangles.Count;
+
+        public (int First, int Second, int Third) Triangle(int index)
+        {
+            var triangle = mesh.Triangles[index];
+            return (triangle.First, triangle.Second, triangle.Third);
+        }
+
+        public int Pool(int corner)
+        {
+            return corner;
+        }
+
+        public BosVifInt3 Position(int pool)
+        {
+            return mesh.Vertices[pool].Position;
+        }
+
+        public BosVifInt3 Normal(int pool)
+        {
+            return mesh.Vertices[pool].Normal;
+        }
+
+        public bool TryUv(int corner, out int u, out int v)
+        {
+            var vertex = mesh.Vertices[corner];
+            (u, v) = (vertex.U, vertex.V);
+            return true;
+        }
+    }
+
+    /// <summary>Accumulates the strips of one packet or mesh record into vertices, indices and counts.</summary>
+    private sealed class MeshBuilder(double scaleU, double scaleV, long shortSquared)
     {
         private readonly List<int> _indices = [];
         private readonly List<SceneVertex> _vertices = [];
@@ -117,50 +289,50 @@ internal static class BosLevelSceneGeometry
         private int _zeroNormals;
         private int _zeroSum;
 
-        public void AddBatch(BosVifBatch batch, BosStripAssembly strip)
+        public void Add(IStripGeometry strip)
         {
             // Orientation, from the stored integers (see the type remarks).
-            var faces = new List<Face>(strip.Triangles.Count);
-            foreach (var triangle in strip.Triangles)
+            var faces = new List<Face>(strip.TriangleCount);
+            for (var i = 0; i < strip.TriangleCount; i++)
             {
-                faces.Add(Orient(batch, strip, triangle));
+                faces.Add(Orient(strip, strip.Triangle(i)));
             }
 
             // Normals of the pool vertices the kept triangles use.
             var normals = new Dictionary<int, Vector3>();
             foreach (var face in faces)
             {
-                foreach (var slot in face.Slots)
+                foreach (var corner in face.Corners)
                 {
-                    var pool = strip.Slots[slot].PoolIndex;
+                    var pool = strip.Pool(corner);
                     if (!normals.ContainsKey(pool))
                     {
-                        normals.Add(pool, StoredOrRepaired(batch, pool, faces, strip));
+                        normals.Add(pool, StoredOrRepaired(strip, pool, faces));
                     }
                 }
             }
 
-            // Vertices, one per distinct (pool vertex, slot UV), and the indices.
+            // Vertices, one per distinct (pool vertex, UV), and the indices.
             var map = new Dictionary<(int Pool, int U, int V, bool HasUv), int>();
             foreach (var face in faces)
             {
-                foreach (var slot in face.Slots)
+                foreach (var corner in face.Corners)
                 {
-                    var stored = strip.Slots[slot];
-                    var uv = stored.Uv;
-                    if (uv is null)
+                    var pool = strip.Pool(corner);
+                    var hasUv = strip.TryUv(corner, out var u, out var v);
+                    if (!hasUv)
                     {
                         _cornersWithoutUv++;
                     }
 
-                    var key = (stored.PoolIndex, uv?.U ?? 0, uv?.V ?? 0, uv is not null);
+                    var key = (pool, u, v, hasUv);
                     if (!map.TryGetValue(key, out var index))
                     {
                         index = _vertices.Count;
                         map.Add(key, index);
-                        var texCoord = new Vector2((float)(key.Item2 / scaleU), (float)(key.Item3 / scaleV));
-                        _vertices.Add(new SceneVertex(BosLevelSceneUnits.MeshPosition(batch.Positions[stored.PoolIndex]),
-                            normals[stored.PoolIndex], Vector4.One, texCoord));
+                        var texCoord = new Vector2((float)(u / scaleU), (float)(v / scaleV));
+                        _vertices.Add(new SceneVertex(BosLevelSceneUnits.MeshPosition(strip.Position(pool)),
+                            normals[pool], Vector4.One, texCoord));
                     }
 
                     _indices.Add(index);
@@ -190,16 +362,16 @@ internal static class BosLevelSceneGeometry
         }
 
         /// <summary>Orients one kept triangle (see <see cref="BosLevelSceneFormat.OrientationRule" />).</summary>
-        private Face Orient(BosVifBatch batch, BosStripAssembly strip, BosStripTriangle triangle)
+        private Face Orient(IStripGeometry strip, (int First, int Second, int Third) triangle)
         {
-            int[] slots = [triangle.First, triangle.Second, triangle.Third];
-            var a = strip.Slots[slots[0]].PoolIndex;
-            var b = strip.Slots[slots[1]].PoolIndex;
-            var c = strip.Slots[slots[2]].PoolIndex;
-            var g = Cross(batch.Positions[a], batch.Positions[b], batch.Positions[c]);
-            var na = batch.Normals[a];
-            var nb = batch.Normals[b];
-            var nc = batch.Normals[c];
+            int[] corners = [triangle.First, triangle.Second, triangle.Third];
+            var a = strip.Pool(corners[0]);
+            var b = strip.Pool(corners[1]);
+            var c = strip.Pool(corners[2]);
+            var g = Cross(strip.Position(a), strip.Position(b), strip.Position(c));
+            var na = strip.Normal(a);
+            var nb = strip.Normal(b);
+            var nc = strip.Normal(c);
             long sx = (long)na.X + nb.X + nc.X, sy = (long)na.Y + nb.Y + nc.Y, sz = (long)na.Z + nb.Z + nc.Z;
             if (g.X == 0 && g.Y == 0 && g.Z == 0)
             {
@@ -219,7 +391,7 @@ internal static class BosLevelSceneGeometry
                 else if (dot < 0)
                 {
                     _flipped++;
-                    (slots[1], slots[2]) = (slots[2], slots[1]);
+                    (corners[1], corners[2]) = (corners[2], corners[1]);
                     g = (-g.X, -g.Y, -g.Z);
                 }
                 else
@@ -228,19 +400,17 @@ internal static class BosLevelSceneGeometry
                 }
             }
 
-            return new Face(slots, g);
+            return new Face(corners, g);
         }
 
         /// <summary>
-        ///     The unit normal of a pool vertex: its stored normal normalized, or, when that is zero or shorter than
-        ///     <see cref="BosLevelSceneFormat.ShortNormalLength" />, the repair of
-        ///     <see cref="BosLevelSceneFormat.NormalRepairRule" />.
+        ///     The unit normal of a pool vertex: its stored normal normalized, or, when that is zero or shorter than the
+        ///     console's threshold, the repair of <see cref="BosLevelSceneFormat.NormalRepairRule" />.
         /// </summary>
-        private Vector3 StoredOrRepaired(BosVifBatch batch, int pool, List<Face> faces, BosStripAssembly strip)
+        private Vector3 StoredOrRepaired(IStripGeometry strip, int pool, List<Face> faces)
         {
-            var stored = batch.Normals[pool];
+            var stored = strip.Normal(pool);
             var squared = (long)stored.X * stored.X + (long)stored.Y * stored.Y + (long)stored.Z * stored.Z;
-            const long shortSquared = (long)BosLevelSceneFormat.ShortNormalLength * BosLevelSceneFormat.ShortNormalLength;
             if (squared >= shortSquared)
             {
                 var length = Math.Sqrt(squared);
@@ -310,11 +480,11 @@ internal static class BosLevelSceneGeometry
         }
 
         /// <summary>Whether a face has the pool vertex at one of its corners.</summary>
-        private static bool Touches(Face face, BosStripAssembly strip, int pool)
+        private static bool Touches(Face face, IStripGeometry strip, int pool)
         {
-            foreach (var slot in face.Slots)
+            foreach (var corner in face.Corners)
             {
-                if (strip.Slots[slot].PoolIndex == pool)
+                if (strip.Pool(corner) == pool)
                 {
                     return true;
                 }
@@ -324,8 +494,8 @@ internal static class BosLevelSceneGeometry
         }
     }
 
-    /// <summary>One kept triangle as emitted: its three output slots and its geometric normal in that order.</summary>
-    /// <param name="Slots">The slots, corners 2 and 3 swapped when the triangle was flipped.</param>
+    /// <summary>One kept triangle as emitted: its three corners and its geometric normal in that order.</summary>
+    /// <param name="Corners">The corners, 2 and 3 swapped when the triangle was flipped.</param>
     /// <param name="Normal">The integer geometric normal of the emitted order.</param>
-    private sealed record Face(int[] Slots, (long X, long Y, long Z) Normal);
+    private sealed record Face(int[] Corners, (long X, long Y, long Z) Normal);
 }
