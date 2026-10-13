@@ -1,6 +1,9 @@
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
-/// <summary>What the scene made of one placement of a drawn-class record (class 1, 2, 3 or 13), BoS level plan slice S9.</summary>
+/// <summary>
+///     What the scene made of one placement of a drawn-class record (class 0, 1, 2, 3 or 13), BoS level plan slices S9 and
+///     S9b.
+/// </summary>
 internal enum BosLevelSceneObjectKind
 {
     /// <summary>Placed: its object document is composed at the placement's transform.</summary>

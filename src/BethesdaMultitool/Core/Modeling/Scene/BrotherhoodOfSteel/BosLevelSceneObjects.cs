@@ -9,10 +9,10 @@ using Slfx77.Multitool.Core.Models.Sources;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The placed objects of a level (BoS level plan, slice S9): each placement whose name keys a record of class 1
-///     (world object), 2 (weapon), 3 (inventory item) or 13 (trap) places the object document of its record's mesh and
-///     texture at <see cref="BosLevelSceneObjectMatrix" />'s transform; the composition places every document once per
-///     placement (<see cref="BosLevelSceneComposition" />).
+///     The placed objects of a level (BoS level plan, slices S9 and S9b): each placement whose name keys a record of class
+///     0 (actor), 1 (world object), 2 (weapon), 3 (inventory item) or 13 (trap) places the object document of its record's
+///     mesh and texture at <see cref="BosLevelSceneObjectMatrix" />'s transform; the composition places every document once
+///     per placement (<see cref="BosLevelSceneComposition" />).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -20,9 +20,13 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         3 and 13 are drawn by the same rule (<see cref="BosLevelSceneFormat.ObjectClassesRule" />): their spawn
 ///         constructors (the jump table at PS2 VA 0x00202F20: 0x001A64E8, 0x00187F28 when the class-3 <c>+0xC0</c> is 0,
 ///         0x0016DBF0) forward the placement's position and angle unchanged into 0x0017FBD8 and store no position, angle or
-///         scale after it (read 2026-10-12, scripts/ctor_args.py and ctor_stores.py), and all 20 base-constructed types
-///         share the matrix slot (V-OBJ). Class 0 (actors: bind pose, slice S9b), class 12 (debris sets, whose render
-///         function is not traced, spec 20) and every other class stay markers only.
+///         scale after it (read 2026-10-12, S9 scripts/ctor_args.py and ctor_stores.py), and all 20 base-constructed types
+///         share the matrix slot (V-OBJ). Class 0 (actors, slice S9b) is placed by the same rule too: its constructors
+///         0x0013BBD8 and 0x00187240 (record flag 0x400) forward the position and angle unchanged into 0x0017FBD8 and store
+///         no position, angle, scale, mesh or texture after it (read 2026-10-12, S9b scripts/actor_ctors.py), and its
+///         document draws the mesh's stored vertices, the pose every bone at identity gives
+///         (<see cref="BosLevelSceneFormat.ActorPoseRule" />). Class 12 (debris sets, whose render function is not traced,
+///         spec 20) and every other class stay markers only.
 ///     </para>
 ///     <para>
 ///         A placement: the record's fields (<see cref="BosLevelSceneObjectRecord" />); a mesh tag of 0 is skipped
@@ -38,7 +42,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         (<see cref="BosMeshModelGeometry" />: one decode path with <c>bmt.bos.mesh.ps2</c> and <c>bmt.bos.mesh.xbox</c>),
 ///         the PS2 UVs normalized by the texture's width and height (U / (16 w), V / (16 h), spec 6.5) and the Xbox UVs
 ///         addressing the power-of-two texture the loader creates (<see cref="BosLevelSceneFormat.ObjectUvRule" />). Only
-///         the default-visible submeshes (the complement of the mesh's <c>+0x08</c>, spec 15.2) that keep a triangle are
+///         the default-visible submeshes (the complement of the mesh's <c>+0x08</c>, spec 15.2; an actor's activation
+///         0x0013EA08 -> 0x00184690 sets its visible mask to exactly that, no variant) that keep a triangle are
 ///         drawn, with no variant: one root node holding one mesh of one primitive per drawn submesh
 ///         (<c>submesh:&lt;k&gt;</c>), one material (the texture's image, or the untextured material), the level's units and
 ///         basis, and no native rows, diagnostics or layer sets (the composer copies those once per placement; the scene
@@ -49,8 +54,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         after the world's, and its texture's texels to <see cref="BosLevelSceneFormat.MaximumTexels" /> after the
 ///         world's; a document past either is left undrawn or untextured with the reason. The memory pre-pass
 ///         (<see cref="BosLevelSceneMemory" />) needs no change: it charges the whole texel budget, and the world plus the
-///         objects keep at most 0.67 vertex per four bytes of the level clump (PS2 BRDG_2 0.666, Xbox BRDG_2 0.562; 0 of 54
-///         and 0 of 53 levels pass one per four bytes, the bound it charges, scripts/census_objects.py).
+///         objects and actors keep at most 0.68 vertex per four bytes of the level clump (PS2 BRDG_2 0.678, Xbox BRDG_2
+///         0.570; 0 of 54 PS2 and 0 of 53 Xbox levels pass one per four bytes, the bound it charges; S9
+///         scripts/census_objects.py and S9b scripts/census_actors.py).
 ///     </para>
 /// </remarks>
 internal static class BosLevelSceneObjects

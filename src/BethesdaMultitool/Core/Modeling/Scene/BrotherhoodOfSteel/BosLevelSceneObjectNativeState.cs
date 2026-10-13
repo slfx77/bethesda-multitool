@@ -6,8 +6,8 @@ using Slfx77.Multitool.Core.Models.Composition;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The placed objects' native rows (BoS level plan, slice S9), added after the S4/S5 rows only when the level has a
-///     placement of a drawn-class record: <see cref="ObjectsKind" />, every such placement with its record's fields, its
+///     The placed objects' native rows (BoS level plan, slices S9 and S9b), added after the S4/S5 rows only when the level
+///     has a placement of a drawn-class record: <see cref="ObjectsKind" />, every such placement with its record's fields, its
 ///     outcome and its helper node, paged; <see cref="DocumentsKind" />, every distinct (mesh, texture) pair with where its
 ///     sections were found, what was drawn of it and its composed image. Node and image indices are the composed
 ///     document's. No raw bytes: the mesh and texture sections stay addressable through the <c>.CLP</c> archive and the
@@ -15,7 +15,7 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 /// </summary>
 internal static class BosLevelSceneObjectNativeState
 {
-    /// <summary>The object rows: every placement of a class 1, 2, 3 or 13 record, paged.</summary>
+    /// <summary>The object rows: every placement of a class 0, 1, 2, 3 or 13 record, paged.</summary>
     public const string ObjectsKind = "bmt.bos.level.objects";
 
     /// <summary>The object document row: every distinct (mesh tag, texture tag) pair.</summary>

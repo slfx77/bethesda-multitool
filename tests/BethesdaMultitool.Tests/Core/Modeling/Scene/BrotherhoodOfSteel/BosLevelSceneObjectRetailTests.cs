@@ -18,6 +18,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///     was measured beforehand by the S9 package's census (TestOutput/bos-s9-20261012/scratch/scripts/census_objects.py,
 ///     a Python port of the S9 rules over the retail data using BMT's own S2, S5 and S8 mirrors, never reading back from
 ///     the code under test). Reads are inspection reads (no pixel decoded), which build the same nodes and bindings.
+///     Since slice S9b the objects rows also hold the placed actors (class 0); this census counts the placements of
+///     classes 1, 2, 3 and 13 and the documents they place, so its figures are S9's (the actors are
+///     <see cref="BosLevelSceneActorRetailTests" />'), and class 0 is no longer a marker-only class.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -69,8 +72,9 @@ public sealed class BosLevelSceneObjectRetailTests
     ///     1,196 object documents of 246,255 kept triangles and 313,498 vertices; none untextured (the 27 fly-swarm
     ///     placements S9 measured untextured read through their 64-byte zero pad since the trailing-pad package; their
     ///     vertices are welded on the raw UV words, so no count above moves); 288 drawn at a record scale other than 1; at
-    ///     most 390 objects in one level (WARE_2). Markers only: 2,568 actor placements, 2 class-12. Containment: 7,755 of
-    ///     7,799 inside (class 1: 6,895, V-OBJ's figure).
+    ///     most 390 objects in one level (WARE_2). Markers only: 6 class-5, 2,096 class-6, 6 class-10, 7 class-11 and 2
+    ///     class-12 placements (the 2,568 actor placements are drawn since slice S9b). Containment: 7,755 of 7,799 inside
+    ///     (class 1: 6,895, V-OBJ's figure).
     ///     ⛔ Control: / 4 leaves 3,298 (class 1: 2,445, V-OBJ's). The sign: 53,153 placed distinct object vertex positions
     ///     coincide with a world vertex under the code (census, each axis within 0.25), 36,340 under the sign flip; pinned
     ///     within 1 percent each (float32 entries against the census's doubles), and the flip must lose by 15,000.
@@ -89,7 +93,7 @@ public sealed class BosLevelSceneObjectRetailTests
         Assert.Equal("1: 6938, 2: 52, 3: 612, 13: 197", census.PlacedClasses());
         Assert.Equal((1196, 246255L, 313498L), (census.Documents, census.Triangles, census.Vertices));
         Assert.Equal((0, 288, 390), (census.Untextured, census.Scaled, census.MostPlaced));
-        Assert.Equal("0: 2568, 5: 6, 6: 2096, 10: 6, 11: 7, 12: 2", census.MarkerClasses());
+        Assert.Equal("5: 6, 6: 2096, 10: 6, 11: 7, 12: 2", census.MarkerClasses());
         Assert.Equal((7755, 3298), (census.Inside, census.InsideQuarterUnit));
         Assert.Equal((6895, 2445), (census.InsideClass1, census.InsideQuarterUnitClass1));
         Assert.InRange(census.CoincideCode, 52621L, 53685L);
@@ -191,7 +195,7 @@ public sealed class BosLevelSceneObjectRetailTests
         return extracted;
     }
 
-    /// <summary>The sums over every level read.</summary>
+    /// <summary>The sums over every level read, over the placements of classes 1, 2, 3 and 13 and their documents.</summary>
     private sealed class ObjectCensus
     {
         private readonly SortedDictionary<long, int> _markerClasses = new();
@@ -229,10 +233,14 @@ public sealed class BosLevelSceneObjectRetailTests
         {
             var parents = Parents(document);
             var objects = Rows(document, BosLevelSceneObjectNativeState.ObjectsKind)
-                .SelectMany(static row => row["objects"]!.AsArray()).Select(static entry => entry!.AsArray()).ToList();
+                .SelectMany(static row => row["objects"]!.AsArray()).Select(static entry => entry!.AsArray())
+                .Where(static entry => entry[2]!.GetValue<long>() != 0).ToList();
+            var placedDocuments = objects.Where(static entry => entry[5]!.GetValue<string>() == "Placed")
+                .Select(static entry => entry[7]!.GetValue<int>()).ToHashSet();
             var documents = Rows(document, BosLevelSceneObjectNativeState.DocumentsKind)
                 .SelectMany(static row => row["documents"]!.AsArray()).Select(static entry => entry!.AsArray())
-                .Where(static entry => entry[2]!.GetValue<string>() == "Placed").ToList();
+                .Where(entry => entry[2]!.GetValue<string>() == "Placed" &&
+                                placedDocuments.Contains(entry[0]!.GetValue<int>())).ToList();
             foreach (var marker in Rows(document, BosLevelSceneObjectNativeState.ObjectsKind).Take(1)
                          .SelectMany(static row => row["markerClasses"]!.AsObject()))
             {

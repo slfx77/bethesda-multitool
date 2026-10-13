@@ -3,8 +3,8 @@ using System.Numerics;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The model matrix of a placed object (BoS level plan, slice S9; docs/formats/bos-level-worlds.md sections 14.2 and
-///     15.4, V-OBJ 2026-10-12: investigator TestOutput/bos-vobj-20261012, independent verifier
+///     The model matrix of a placed object (BoS level plan, slices S9 and S9b; docs/formats/bos-level-worlds.md sections
+///     14.2 and 15.4, V-OBJ 2026-10-12: investigator TestOutput/bos-vobj-20261012, independent verifier
 ///     TestOutput/bos-vobj-verify-20261012, every claim confirmed): <c>world = p + s Rz(phi) (v / 16)</c> with
 ///     <c>phi = 2 pi (a + 0x4000) / 65536</c>.
 /// </summary>
@@ -24,12 +24,24 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         ⚑ Measured (V-OBJ, PS2, 6,938 placed class-1 objects): object vertices within 0.25 of a world vertex, code 50,248
 ///         against the sign flip 35,023 (201 to 7 on the 1,767 placements the flip turns), no quarter turn 974; 322 of 565
 ///         doors meet their frames' walls under the code and 0 under any quarter-turn rival. The same rule in BMT's own
-///         census (scripts/census_objects.py, every drawn class, each axis within 0.25): 53,153 against the flip's 36,340.
+///         census (S9 scripts/census_objects.py, classes 1, 2, 3 and 13, each axis within 0.25): 53,153 against the flip's
+///         36,340.
 ///     </para>
 ///     <para>
 ///         System.Numerics row-vector form: M11 = s cos phi, M12 = s sin phi, M21 = -s sin phi, M22 = s cos phi, M33 = s,
 ///         row 4 = p; cosine and sine in double, rounded once to float. The jitter (record <c>+0x28</c>, a random term the
-///         engine draws per spawn) is not applied: it is 0 on every placed object of both discs.
+///         engine draws per spawn) is not applied (<see cref="BosLevelSceneFormat.ObjectScaleRule" />): it is 0 on every
+///         placed object of classes 1, 2, 3 and 13 of both discs and non-zero on 1,665 of the 2,568 PS2 actor placements.
+///     </para>
+///     <para>
+///         Actors (class 0, slice S9b) take the same matrix: their constructors call 0x0017FBD8 first and both actor
+///         vtables hold 0x00182420 at <c>+0x12C</c> (read 2026-10-12, S9b scripts/actor_vtables.py); the draw then
+///         composes each bone with it, and the scene's actor documents hold the bind pose, every bone at identity
+///         (<see cref="BosLevelSceneFormat.ActorPoseRule" />). ⚑ Measured on the PS2 actors (S9b
+///         scripts/census_actor_facing.py, mean free distance over five horizontal rays from mid height along the
+///         heading, the image of model -y): the rule's heading sees more open space than the sign flip's on 1,217 of
+///         the 1,968 placements the flip turns (the flip on 680), than no quarter turn's on 1,701 of 2,568 (772) and
+///         than the half turn's on 1,660 (818).
 ///     </para>
 /// </remarks>
 internal static class BosLevelSceneObjectMatrix

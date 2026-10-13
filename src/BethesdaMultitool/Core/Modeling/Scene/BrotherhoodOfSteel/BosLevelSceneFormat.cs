@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
 ///     The static description of the Fallout: Brotherhood of Steel level scene reader, <c>bmt.bos.level</c> (BoS level
-///     plan, slices S4, S5 and S9; docs/design/bos-level-implementation-plan-20261007.md and docs/formats/bos-level-worlds.md):
+///     plan, slices S4, S5, S9 and S9b; docs/design/bos-level-implementation-plan-20261007.md and docs/formats/bos-level-worlds.md):
 ///     its format id, its bounds, the ids of every rule it follows, and its format metadata, whose admission rules state
 ///     the dimension (<see cref="SceneDimension" />), what each source structure becomes on each console, and every
 ///     Assumed rule.
@@ -174,15 +174,36 @@ internal static class BosLevelSceneFormat
 
     /// <summary>The placed-object rule's text.</summary>
     public const string ObjectsRule =
-        "a placement whose name keys a level .DDF record of class 1 (world object), 2 (weapon), 3 (inventory item, when its " +
-        "+0xC0 is 0, spec 15.1) or 13 (trap) with a non-zero +0x30 mesh tag places one object document: the (mesh tag, " +
-        "texture tag) pair's, built once and placed per placement through ModelSceneComposer at " + ObjectMatrixRuleId +
-        "; the tags are searched in the resident clumps in the console's load order (spec 1.4: PS2 global, inventry, " +
-        "<code>, <code>_S, global_s; Xbox then global_x, inv_swap), the first holding the tag answering; the mesh is parsed " +
-        "by the S8 parsers (BosPs2Mesh, BosXboxMesh) and its submeshes built by the S8 builder (one decode path with " +
-        "bmt.bos.mesh.ps2 and bmt.bos.mesh.xbox); a mesh tag of 0 is skipped without a warning (the engine draws nothing, " +
-        "0x001813E4: 293 class-1 placements of 7 invisible records and 97 class-2 placements on each disc); the placement " +
-        "stays a marker too";
+        "a placement whose name keys a level .DDF record of class 0 (actor, in the bind pose, " + ActorPoseRuleId + "), 1 " +
+        "(world object), 2 (weapon), 3 (inventory item, when its +0xC0 is 0, spec 15.1) or 13 (trap) with a non-zero +0x30 " +
+        "mesh tag places one object document: the (mesh tag, texture tag) pair's, built once and placed per placement " +
+        "through ModelSceneComposer at " + ObjectMatrixRuleId + "; the tags are searched in the resident clumps in the " +
+        "console's load order (spec 1.4: PS2 global, inventry, <code>, <code>_S, global_s; Xbox then global_x, inv_swap), " +
+        "the first holding the tag answering; the mesh is parsed by the S8 parsers (BosPs2Mesh, BosXboxMesh) and its " +
+        "submeshes built by the S8 builder (one decode path with bmt.bos.mesh.ps2 and bmt.bos.mesh.xbox); a mesh tag of 0 " +
+        "is skipped without a warning (the engine draws nothing, 0x001813E4: 293 class-1 placements of 7 invisible " +
+        "records and 97 class-2 placements on each disc, no actor); the placement stays a marker too";
+
+    /// <summary>The actor pose rule (Assumed: a static pose for an animated actor).</summary>
+    public const string ActorPoseRuleId = "bmt.bos.level.actor-pose/1";
+
+    /// <summary>The actor pose rule's text.</summary>
+    public const string ActorPoseRule =
+        "a placed actor (class 0) draws its +0x30 mesh in the bind pose: the stored vertices / 16 with every bone at " +
+        "identity, so its skin weights move no vertex; that is the pose the engine itself draws when the actor has no " +
+        "active animation channel [C: the draw 0x00177200 uploads the actor's evaluated bones through 0x0012A6E8, which " +
+        "falls back to the 64 bones 0x0012A7E8 builds at 0x002A3140, a 1.0 (0x1000) diagonal and a zero translation, " +
+        "when 0x00129BE8 evaluates no pose; VU1 program 58 turns them into the palette and program 12 composes each with " +
+        "the object matrix; a mesh drawn without a skeleton takes the object matrix in every bone slot, program 30]; " +
+        "measured (S9b scripts/census_actor_bindpose.py, 91 PS2 actor meshes): the stored vertices form one posed body " +
+        "in one model frame (humanoids in a T-pose, arms along x, 70 to 85 units tall, feet at z 0; toes to -y on 39 of " +
+        "45 upright meshes, V-OBJ), 11 of 3,247 per-bone vertex centroids lie within a tenth of the mesh height of the " +
+        "model origin, where a bone-local store would bunch them, and 2,260 real vertices blend two to four bones from " +
+        "one stored position; Assumed: the scene shows this static pose, while the game animates its actors (every " +
+        "placed actor carries the skeleton flag 0x200; animations are played from the record's animation table into the " +
+        "skeleton through 0x001803C8, 62 call sites, and 0x00127ED8; the .anm sections are not decoded); the up to three " +
+        "weapons the actor constructor 0x0013BBD8 spawns from the record or the weapon property, which the render " +
+        "0x0013D400 draws attached to the actor, are not drawn; the scale jitter is not applied (" + ObjectScaleRuleId + ")";
 
     /// <summary>The placed-object matrix rule.</summary>
     public const string ObjectMatrixRuleId = "bmt.bos.level.object-matrix/1";
@@ -196,19 +217,22 @@ internal static class BosLevelSceneFormat
         "2026-10-12, investigator and independent verifier; spec 14.2: object vertices within 0.25 of a world vertex 50,248 " +
         "under the rule against the sign flip's 35,023 and no quarter turn's 974; 322 of 565 doors meet their frames)";
 
-    /// <summary>The rule that draws classes 2, 3 and 13 as class 1 (partly Assumed).</summary>
+    /// <summary>The rule that draws classes 0, 2, 3 and 13 as class 1 (partly Assumed).</summary>
     public const string ObjectClassesRuleId = "bmt.bos.level.object-classes/1";
 
     /// <summary>The object classes rule's text.</summary>
     public const string ObjectClassesRule =
-        "classes 2, 3 and 13 are placed by the class-1 rule: read 2026-10-12 (SLUS_205.39), their spawn constructors (the " +
-        "class jump table at 0x00202F20: class 2 0x001A64E8, class 3 0x00187F28 when +0xC0 is 0, class 13 0x0016DBF0) " +
-        "forward the placement's position and angle unchanged into the base constructor 0x0017FBD8 and store no position, " +
-        "angle or scale after it, and every base-constructed type shares the matrix slot 0x00182420 (V-OBJ, 20 of 20); " +
-        "Assumed: each draws through 0x001813B8 as class 1 does (V-OBJ traced it for classes 2 and 13; class 3's type " +
-        "0x00187F28 is not traced); class 0 (actors, bind pose: slice S9b), class 12 (debris sets: its constructor " +
-        "0x0019E6D8 keeps the position and angle but its render function is not traced, spec 20) and every other class " +
-        "stay markers";
+        "classes 0, 2, 3 and 13 are placed by the class-1 rule: read 2026-10-12 (SLUS_205.39), their spawn constructors " +
+        "(the class jump table at 0x00202F20: class 2 0x001A64E8, class 3 0x00187F28 when +0xC0 is 0, class 13 " +
+        "0x0016DBF0; class 0 0x0013BBD8, or 0x00187240 when the record flag 0x400 is set, 204 retail placements, which " +
+        "calls 0x0013BBD8 first) forward the placement's position and angle unchanged into the base constructor " +
+        "0x0017FBD8 and store no position, angle or scale after it (class 0 no mesh or texture either), and every " +
+        "base-constructed type shares the matrix slot 0x00182420 (V-OBJ, 20 of 20; both actor vtables, 0x001FD160 and " +
+        "0x001FE9E8, hold it at +0x12C); the actor render 0x0013D400 draws through 0x001813B8 first (V-OBJ); Assumed: " +
+        "classes 2, 3 and 13 draw through 0x001813B8 as class 1 does (V-OBJ traced it for classes 2 and 13; class 3's " +
+        "type 0x00187F28 is not traced); the player constructor 0x00143C18 (record flag 0x1, on no placed record) is not " +
+        "used; class 12 (debris sets: its constructor 0x0019E6D8 keeps the position and angle but its render function is " +
+        "not traced, spec 20) and every other class stay markers";
 
     /// <summary>The placed-object scale rule (the jitter part Assumed).</summary>
     public const string ObjectScaleRuleId = "bmt.bos.level.object-scale/1";
@@ -217,16 +241,22 @@ internal static class BosLevelSceneFormat
     public const string ObjectScaleRule =
         "s = the record's f32 +0x24, or 1.0 when it is 0.0 [C 0x0017FC84..0x0017FCB0]; Assumed: the jitter, a random " +
         "term in [-j, +j) the constructor draws per spawn from the LCG at 0x0020A268 with j the record's +0x28, is not " +
-        "applied (a static view has no spawn order; j is 0 on every placed object of both discs); retail draws 288 PS2 " +
-        "and 284 Xbox placements at a scale other than 1, among them the SpecimenTank_7700/7701 near miss at 0.95 (spec " +
-        "15.4: they fit their rooms better unscaled, but the engine applies 0.95, so the scene does)";
+        "applied (a static view has no spawn order; j is 0 on every placed object of classes 1, 2, 3 and 13 of both " +
+        "discs, so those are exact, and non-zero on 1,665 of the 2,568 PS2 actor placements and 1,659 of the 2,501 Xbox " +
+        "ones, j 0.05 to 0.2, which the scene draws at their base scale); retail draws 288 PS2 and 284 Xbox object " +
+        "placements and 985 PS2 and 983 Xbox actor placements at a scale other than 1, among them the " +
+        "SpecimenTank_7700/7701 near miss at 0.95 (spec 15.4: they fit their rooms better unscaled, but the engine applies " +
+        "0.95, so the scene does)";
 
     /// <summary>The placed-object submesh rule.</summary>
     public const string ObjectSubmeshRule =
         "a placed object draws the default-visible submeshes only: the complement of the mesh's u64 +0x08 (spec 15.2 " +
-        "[C 0x001740F8]), each keeping a triangle, one primitive submesh:<k> per drawn submesh under one root node; no " +
-        "variant is applied (PS2 flag 0x02 tables stay in the mesh readers' native rows); a default-hidden submesh is " +
-        "left out (the mesh readers keep it in their default-off layer set; a placed document carries no layer set)";
+        "[C 0x001740F8]; the activation slot +0x3C, 0x00184690 in the base vtable and 0x0013EA08 -> 0x00184690 in both " +
+        "actor vtables, sets the object's visible mask +0x40 to exactly that, 0x001741E8 with no variant bit, read " +
+        "2026-10-12), each keeping a triangle, one primitive submesh:<k> per drawn submesh under one root node; no " +
+        "variant is applied (PS2 flag 0x02 tables stay in the mesh readers' native rows; scripts set variant bits through " +
+        "0x00185130 and a dying actor through 0x00185048); a default-hidden submesh is left out (the mesh readers keep it " +
+        "in their default-off layer set; a placed document carries no layer set)";
 
     /// <summary>The placed-object UV rule (the PS2 wrap Assumed).</summary>
     public const string ObjectUvRuleId = "bmt.bos.level.object-uv/1";
@@ -235,10 +265,13 @@ internal static class BosLevelSceneFormat
     public const string ObjectUvRule =
         "PS2: an object's slot UVs are GS texel coordinates with 4 fractional bits, u = U / (16 width), v = V / (16 height) " +
         "of the bound texture (spec 6.5 and 15.1); Assumed: the repeat sampler (the wrap mode is not established: 117 of " +
-        "1,175 PS2 mesh and texture pairs reach past 16 x (w, h), scripts/census_object_uv.py); Xbox: the NORMSHORT2 UV " +
-        "addresses the power-of-two texture the loader creates (0x00084EC0 rounds width and height up), so u = U pow2(w) / " +
-        "(32767 w) and v = V pow2(h) / (32767 h), as world UVs (spec 7.4) [M: on the 313 Xbox pairs with a non-power-of-two " +
-        "width the largest u stays within one texel of w / pow2(w) on 313 and reaches 1 of the real width on 0]; " +
+        "1,175 PS2 object mesh and texture pairs reach past 16 x (w, h), S9 scripts/census_object_uv.py, and 111 of the " +
+        "300 actor pairs, S9b scripts/census_actor_uv.py: 1,208 u and 1,210 v triangle spans of their 162,770 triangles, " +
+        "114 of them with a word of 0x8000 or more, a negative coordinate written as u16, which the Xbox twins clamp into " +
+        "the texture: 0 of 85 Xbox actor meshes store a negative UV); Xbox: the NORMSHORT2 UV addresses the power-of-two " +
+        "texture the loader creates (0x00084EC0 rounds width and height up), so u = U pow2(w) / (32767 w) and v = V " +
+        "pow2(h) / (32767 h), as world UVs (spec 7.4) [M: the largest u stays within one texel of w / pow2(w), and reaches " +
+        "1 of the real width on none, on all 313 object and 133 actor Xbox pairs with a non-power-of-two width]; " +
         "untextured: PS2 texel units (U / 16), Xbox U / 32767";
 
     /// <summary>The placed-object texture rule.</summary>
@@ -267,8 +300,8 @@ internal static class BosLevelSceneFormat
         "chosen from the world's content, never the path) with its <code>.CLP (world section, placement list, slot-7 " +
         "water texture) and <code>_T.CLP (texture pack, section 9) resolved as companions; the world's elements drawn " +
         "from their PS2 VIF packets (sections 4 to 6) or Xbox mesh records (section 7), textured from the pack (section " +
-        "9), water as flat quads (section 10), placements as markers (section 14), and the world objects, weapons, items " +
-        "and traps placed with their own meshes and textures (sections 14.2, 15)";
+        "9), water as flat quads (section 10), placements as markers (section 14), and the world objects, weapons, items, " +
+        "traps and actors (in their bind pose) placed with their own meshes and textures (sections 14.2, 15)";
 
     /// <summary>The unit policy text.</summary>
     public const string UnitPolicy =
@@ -314,11 +347,12 @@ internal static class BosLevelSceneFormat
                 "Xbox sets the state in its draw, spec 17.1) until V-ALPHA; the element's material stays OPAQUE"),
             new ModelStaticAdmissionRule("bmt.bos.level.markers", "a placement that is a position", MarkerRule),
             new ModelStaticAdmissionRule(ObjectsRuleId,
-                "a placement of a class 1, 2, 3 or 13 record with a non-zero +0x30 mesh tag that resolves to the " +
+                "a placement of a class 0, 1, 2, 3 or 13 record with a non-zero +0x30 mesh tag that resolves to the " +
                 "console's object mesh", ObjectsRule),
             new ModelStaticAdmissionRule(ObjectMatrixRuleId, "every placed object", ObjectMatrixRule),
-            new ModelStaticAdmissionRule(ObjectClassesRuleId, "a placement of a class 2, 3 or 13 record",
+            new ModelStaticAdmissionRule(ObjectClassesRuleId, "a placement of a class 0, 2, 3 or 13 record",
                 ObjectClassesRule),
+            new ModelStaticAdmissionRule(ActorPoseRuleId, "a placed actor (class 0)", ActorPoseRule),
             new ModelStaticAdmissionRule(ObjectScaleRuleId, "every placed object", ObjectScaleRule),
             new ModelStaticAdmissionRule("bmt.bos.level.object-submeshes", "every placed object's mesh",
                 ObjectSubmeshRule),
