@@ -19,12 +19,24 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         <see cref="BosLevelSceneFormat.MarkerRule" />).
 ///     </para>
 ///     <para>
-///         Meshes and materials: every drawn element has its own mesh (one primitive) and, when textured, its own material
-///         and image (each descriptor is used by one element, spec 4.2); untextured elements share one untextured material;
-///         water elements share one unit-quad mesh and one blend material. Each distinct PS2 packet or Xbox mesh record is
-///         decoded once and its arrays built once per texture size (<see cref="BosLevelSceneGeometry" />); every element
-///         that names it copies them into its primitive. All materials are double-sided and lit (metallic 0, roughness 1);
-///         element materials are opaque (alpha meaning not established, spec 17.2), the water's is blended.
+///         Meshes and materials: every drawn element has its own mesh and, when textured, its own material and image (each
+///         descriptor is used by one element, spec 4.2; 0 of the 79,449 PS2 and 76,342 Xbox textured elements share one,
+///         S10 census_records.py); untextured elements share one untextured material; water elements share one unit-quad
+///         mesh and one blend material. Each distinct PS2 packet or Xbox mesh record is decoded once and its arrays built
+///         once per texture size (<see cref="BosLevelSceneGeometry" />); every element that names it copies them into its
+///         primitive. All materials are double-sided and lit (metallic 0, roughness 1).
+///     </para>
+///     <para>
+///         Alpha (slice S10, V-ALPHA; <see cref="BosLevelSceneFormat.AlphaRowsNote" />): an element's flags choose its
+///         class (<see cref="BosWorldAlpha.Classify" />) and the level's Af (<see cref="BosLevelAmbient" />) the lowering
+///         <see cref="BosLevelSceneTextures" /> bakes into its image: a cutout (flag 0x400) draws with a MASK material,
+///         cutoff <see cref="BosLevelSceneFormat.CutoutCutoff" />, over its coverage tRNS; a plain element and a flag-0x10
+///         element draw OPAQUE. A PS2 flag-0x10 element whose packet draws batches under the plain darkening (program 70
+///         under ALPHA_1 = 2, the batches after its mid-packet FLUSH, <see cref="BosLevelScenePacket.DarkeningBatches" />)
+///         gets a second primitive of exactly those batches' triangles, bound to a second, darkened image through a
+///         second OPAQUE material (<c>element:&lt;i&gt;/darkened</c>): exact, since a batch's triangles and vertices form
+///         one run of the arrays (<see cref="BosLevelSceneStripRange" />). An Xbox element is one mesh record, drawn whole
+///         by its class (the Xbox draws a flag-0x10 element whole with refworld.xpu, V-ALPHA).
 ///     </para>
 ///     <para>
 ///         The console is the level's (<see cref="BosLevel.Platform" />, chosen from content by the S1 loader): a PS2
@@ -180,7 +192,12 @@ internal static class BosLevelSceneWorld
             };
         }
 
-        var texture = state.Textures.Bind(element);
+        List<int> darkening = packet is not null &&
+                              BosWorldAlpha.Classify(element.Flags) == BosWorldAlphaClass.Environment
+            ? packet.DarkeningBatches()
+            : [];
+        var darkeningTriangles = darkening.Sum(batch => packet!.Batches[batch].Strip.Triangles.Count);
+        var texture = state.Textures.Bind(element, darkeningTriangles > 0);
         var key = (offset, texture.Width, texture.Height);
         if (!state.Arrays.TryGetValue(key, out var arrays))
         {
@@ -209,22 +226,33 @@ internal static class BosLevelSceneWorld
         state.Charge(arrays.Vertices.Length);
         var name = ElementName(element.Index);
         int material;
+        int? darkeningMaterial = null;
         if (texture.ImageIndex is { } image)
         {
-            state.Materials.Add(Material(name, image, SceneAlphaMode.Opaque));
+            state.Materials.Add(Material(name, image, AlphaMode(texture.AlphaClass)));
             material = state.Materials.Count - 1;
+            if (texture.DarkeningImageIndex is { } darkened)
+            {
+                state.Materials.Add(Material(name + BosLevelSceneTextures.DarkeningSuffix, darkened,
+                    SceneAlphaMode.Opaque));
+                darkeningMaterial = state.Materials.Count - 1;
+            }
         }
         else
         {
             material = state.UntexturedMaterial();
         }
 
-        state.Meshes.Add(new SceneMesh(name, [
-            new ScenePrimitive(name, arrays.Vertices, arrays.Indices, material)
-            {
-                NormalProvenance = arrays.NormalProvenance
-            }
-        ]));
+        List<ScenePrimitive> primitives = darkeningMaterial is { } second
+            ? Split(name, arrays, darkening, material, second)
+            :
+            [
+                new ScenePrimitive(name, arrays.Vertices, arrays.Indices, material)
+                {
+                    NormalProvenance = arrays.NormalProvenance
+                }
+            ];
+        state.Meshes.Add(new SceneMesh(name, primitives));
         var node = state.Nodes.Count;
         state.Nodes.Add(new SceneNode(name, BosLevelSceneUnits.ElementMatrix(element), meshIndex: state.Meshes.Count - 1)
         {
@@ -242,8 +270,65 @@ internal static class BosLevelSceneWorld
             Packet = packet,
             MeshRecord = record,
             Arrays = arrays,
-            Texture = texture
+            Texture = texture,
+            DarkeningBatches = darkening.Count,
+            DarkeningTriangles = darkeningTriangles,
+            DarkeningMaterial = darkeningMaterial,
+            DarkeningNote = DarkeningNote(texture, darkeningTriangles, darkeningMaterial)
         };
+    }
+
+    /// <summary>
+    ///     A split flag-0x10 element's primitives: the environment batches' triangles (the element's own name and
+    ///     material), then the darkening batches' (<c>/darkened</c>, the darkened image's material); a part without a kept
+    ///     triangle is left out.
+    /// </summary>
+    private static List<ScenePrimitive> Split(string name, BosLevelScenePacketMesh arrays, List<int> darkening,
+        int material, int darkeningMaterial)
+    {
+        var darkened = new HashSet<int>(darkening);
+        List<int> environment = [.. Enumerable.Range(0, arrays.Strips.Count).Where(strip => !darkened.Contains(strip))];
+        var primitives = new List<ScenePrimitive>(2);
+        AddPart(primitives, arrays, environment, name, material);
+        AddPart(primitives, arrays, darkening, name + BosLevelSceneTextures.DarkeningSuffix, darkeningMaterial);
+        return primitives;
+    }
+
+    /// <summary>Adds the primitive of the strips named by <paramref name="strips" />, unless they keep no triangle.</summary>
+    private static void AddPart(List<ScenePrimitive> primitives, BosLevelScenePacketMesh arrays, List<int> strips,
+        string name, int material)
+    {
+        if (arrays.TrianglesOf(strips) == 0)
+        {
+            return;
+        }
+
+        var (vertices, indices) = arrays.Part(strips);
+        primitives.Add(new ScenePrimitive(name, vertices, indices, material)
+        {
+            NormalProvenance = arrays.NormalProvenance
+        });
+    }
+
+    /// <summary>How an element's darkening batches are drawn when they have no primitive of their own, or null.</summary>
+    private static string? DarkeningNote(BosLevelSceneTextureBinding texture, int darkeningTriangles,
+        int? darkeningMaterial)
+    {
+        if (darkeningTriangles == 0 || darkeningMaterial is not null)
+        {
+            return null;
+        }
+
+        return texture.ImageIndex is null
+            ? "untextured: its darkening batches draw with the untextured material like the rest, exact"
+            : "drawn whole by the environment rule (colors as stored), an approximation of its darkening batches: " +
+              (texture.DarkeningProblem ?? "no darkening image");
+    }
+
+    /// <summary>The material alpha mode of a class: MASK for a cutout, OPAQUE otherwise (see the type remarks).</summary>
+    private static SceneAlphaMode AlphaMode(BosWorldAlphaClass alphaClass)
+    {
+        return alphaClass == BosWorldAlphaClass.Cutout ? SceneAlphaMode.Mask : SceneAlphaMode.Opaque;
     }
 
     /// <summary>One water element: a flat quad over its square (<see cref="BosLevelSceneFormat.WaterRule" />).</summary>
@@ -283,11 +368,15 @@ internal static class BosLevelSceneWorld
         };
     }
 
-    /// <summary>A double-sided, lit material (metallic 0, roughness 1), white, bound to an image or none.</summary>
+    /// <summary>
+    ///     A double-sided, lit material (metallic 0, roughness 1), white, bound to an image or none; a MASK material
+    ///     tests at <see cref="BosLevelSceneFormat.CutoutCutoff" />.
+    /// </summary>
     private static SceneMaterial Material(string name, int? image, SceneAlphaMode alphaMode)
     {
         var texture = image is { } index ? new SceneTextureBinding(index, 0) : (SceneTextureBinding?)null;
-        return new SceneMaterial(name, Vector4.One, texture, alphaMode, 0.5f, doubleSided: true, unlit: false)
+        return new SceneMaterial(name, Vector4.One, texture, alphaMode, BosLevelSceneFormat.CutoutCutoff,
+            doubleSided: true, unlit: false)
         {
             LightingModel = SceneLightingModel.MetallicRoughness,
             MetallicFactor = 0f,

@@ -3,6 +3,17 @@ using Slfx77.Multitool.Core.Models;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
+///     Where one strip's (a PS2 batch's, or the Xbox record's one strip) kept triangles lie in a
+///     <see cref="BosLevelScenePacketMesh" />: its indices are a contiguous run that names only its own contiguous run of
+///     vertices, because vertices are shared within a strip only.
+/// </summary>
+/// <param name="FirstIndex">The strip's first index.</param>
+/// <param name="IndexCount">Its indices, three per kept triangle.</param>
+/// <param name="FirstVertex">The strip's first vertex.</param>
+/// <param name="VertexCount">Its vertices.</param>
+internal readonly record struct BosLevelSceneStripRange(int FirstIndex, int IndexCount, int FirstVertex, int VertexCount);
+
+/// <summary>
 ///     The mesh arrays of one distinct PS2 packet or Xbox mesh record at one texture size
 ///     (<see cref="BosLevelSceneGeometry.BuildMesh(BosLevelScenePacket, int, int)" />,
 ///     <see cref="BosLevelSceneGeometry.BuildMesh(BosLevelSceneMeshRecord, int, int)" />), built once and reused by every
@@ -19,6 +30,9 @@ internal sealed class BosLevelScenePacketMesh
 
     /// <summary>The triangle indices, three per kept triangle, oriented (<see cref="BosLevelSceneFormat.OrientationRuleId" />).</summary>
     public required int[] Indices { get; init; }
+
+    /// <summary>Per strip, in order (one per PS2 batch, one for the Xbox record), where its triangles lie.</summary>
+    public IReadOnlyList<BosLevelSceneStripRange> Strips { get; init; } = [];
 
     /// <summary>The texture width the UVs are normalized by, or 0 for the stored units (no texture).</summary>
     public required int Width { get; init; }
@@ -67,4 +81,44 @@ internal sealed class BosLevelScenePacketMesh
 
     /// <summary>Kept triangles.</summary>
     public int Triangles => Indices.Length / 3;
+
+    /// <summary>Kept triangles of the strips named by <paramref name="strips" />.</summary>
+    /// <param name="strips">Strip indices into <see cref="Strips" />.</param>
+    /// <returns>The triangle count.</returns>
+    public int TrianglesOf(List<int> strips)
+    {
+        ArgumentNullException.ThrowIfNull(strips);
+        var count = 0;
+        foreach (var strip in strips)
+        {
+            count += Strips[strip].IndexCount / 3;
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    ///     The vertices and indices of the strips named by <paramref name="strips" />, in strip order, the indices rebased
+    ///     onto the returned vertices: the same triangles, vertices and order the whole arrays hold for those strips.
+    /// </summary>
+    /// <param name="strips">Strip indices into <see cref="Strips" />, ascending.</param>
+    /// <returns>The part's vertices and indices.</returns>
+    public (SceneVertex[] Vertices, int[] Indices) Part(List<int> strips)
+    {
+        ArgumentNullException.ThrowIfNull(strips);
+        var vertices = new List<SceneVertex>();
+        var indices = new List<int>();
+        foreach (var index in strips.Order())
+        {
+            var strip = Strips[index];
+            var rebase = vertices.Count - strip.FirstVertex;
+            vertices.AddRange(new ArraySegment<SceneVertex>(Vertices, strip.FirstVertex, strip.VertexCount));
+            for (var i = strip.FirstIndex; i < strip.FirstIndex + strip.IndexCount; i++)
+            {
+                indices.Add(Indices[i] + rebase);
+            }
+        }
+
+        return ([.. vertices], [.. indices]);
+    }
 }

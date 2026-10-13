@@ -36,6 +36,27 @@ internal sealed class BosLevelSceneElementOutcome
     /// <summary>The square of a water element, or null.</summary>
     public BosLevelSceneWaterSquare? Water { get; init; }
 
+    /// <summary>
+    ///     PS2 flag-0x10 element: the batches its packet draws under the plain darkening, without the environment pass
+    ///     (<see cref="BosLevelScenePacket.DarkeningBatches" />); 0 otherwise.
+    /// </summary>
+    public int DarkeningBatches { get; init; }
+
+    /// <summary>The kept triangles of <see cref="DarkeningBatches" />.</summary>
+    public int DarkeningTriangles { get; init; }
+
+    /// <summary>
+    ///     The material of the element's darkening primitive (its second primitive, the darkening image's), or null when
+    ///     the element draws as one primitive.
+    /// </summary>
+    public int? DarkeningMaterial { get; init; }
+
+    /// <summary>
+    ///     How darkening batches are drawn when they get no primitive of their own (untextured: the same material, exact;
+    ///     the texel budget: by the environment rule, an approximation), or null.
+    /// </summary>
+    public string? DarkeningNote { get; init; }
+
     /// <summary>True when the element is drawn (textured, untextured or water).</summary>
     public bool IsDrawn => Kind != BosLevelSceneElementKind.Refused;
 }
