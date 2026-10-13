@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using BethesdaMultitool.Core.Formats.Nif.Conditions;
 using BethesdaMultitool.Core.Formats.Nif.Conversion;
 using BethesdaMultitool.Core.Formats.Nif.Decoding;
@@ -7,7 +8,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Decoding;
 
 /// <summary>
 ///     The additive strict-compile APIs on <see cref="NifConditionExpr" /> and <see cref="NifVersionExpr" />, the
-///     version-bound parser, and a pin that the converter's fail-open evaluators are unchanged.
+///     version-bound parser, and a pin that the converter's fail-open evaluators are unchanged (cut-2 packages K5 and
+///     K6 add the strict grammar's shift, division and float constants).
 /// </summary>
 public class NifStrictExpressionTests
 {
@@ -21,6 +23,9 @@ public class NifStrictExpressionTests
 
     /// <summary>The one name "Vertex Desc #RSH# 44" references.</summary>
     private static readonly string[] ShiftNames = ["Vertex Desc"];
+
+    /// <summary>The one name the BS 130 backlight condition references.</summary>
+    private static readonly string[] BacklightNames = ["Rimlight Power"];
 
     [Theory]
     [InlineData("Has Normals", "Has Normals")]
@@ -134,6 +139,39 @@ public class NifStrictExpressionTests
             Fields(("Vertex Desc", descriptor))));
     }
 
+    /// <summary>
+    ///     Cut-2 package K6: the strict grammar compares one field with nif.xml's float constants as a float32. The BS 130
+    ///     BSLightingShaderProperty stores Backlight Power exactly when Rimlight Power is float32 max, and this condition
+    ///     holds for float32 max only: not for the largest float below it, +infinity or NaN. Controls: the fail-open
+    ///     evaluator reads both tokens and the float field as 0 and so never holds for float32 max (it would drop
+    ///     Backlight Power from every retail block, all of which store it); a float constant on the left, or compared with
+    ///     anything but one field name, still does not compile.
+    /// </summary>
+    [Fact]
+    public void FloatConstantsCompareOneFieldAsAFloatInTheStrictGrammarOnly()
+    {
+        const string backlight = "(Rimlight Power #GTE# #FLT_MAX#) #AND# (Rimlight Power #LT# #FLT_INF#)";
+        Assert.True(NifConditionExpr.TryCompileStrict(backlight, NifStrictExpressionKind.Condition, out var compiled,
+            out var error), error);
+        Assert.Equal(BacklightNames, compiled.ReferencedNames);
+
+        Assert.True(compiled.EvaluateCondition(new FloatFields("Rimlight Power", float.MaxValue)));
+        Assert.False(compiled.EvaluateCondition(new FloatFields("Rimlight Power",
+            BitConverter.UInt32BitsToSingle(0x7F7FFFFE))));
+        Assert.False(compiled.EvaluateCondition(new FloatFields("Rimlight Power", float.PositiveInfinity)));
+        Assert.False(compiled.EvaluateCondition(new FloatFields("Rimlight Power", float.NaN)));
+        Assert.False(compiled.EvaluateCondition(new FloatFields("Rimlight Power", 2f)));
+
+        var failOpen = new Dictionary<string, object>(StringComparer.Ordinal) { ["Rimlight Power"] = float.MaxValue };
+        Assert.False(NifConditionExpr.Evaluate(backlight, failOpen));
+
+        Assert.False(NifConditionExpr.TryCompileStrict("#FLT_MAX# #LTE# Rimlight Power",
+            NifStrictExpressionKind.Condition, out _, out var leftError));
+        Assert.Contains("#FLT_MAX#", leftError, StringComparison.Ordinal);
+        Assert.False(NifConditionExpr.TryCompileStrict("(Rimlight Power #BITAND# 1) #GTE# #FLT_MAX#",
+            NifStrictExpressionKind.Condition, out _, out _));
+    }
+
     [Fact]
     public void FailOpenEvaluators_AreUnchanged()
     {
@@ -220,6 +258,46 @@ public class NifStrictExpressionTests
     {
         Assert.Equal(0u, NifSchemaConverter.ParseVersionString("V20_5_0_0"));
         Assert.Equal(0u, NifSchemaConverter.ParseVersionString("3.1"));
+    }
+
+    /// <summary>One float field, resolved as a float (<see cref="IFloatFieldSource" />) and refused as an integer.</summary>
+    private sealed class FloatFields(string fieldName, float value)
+        : IReadOnlyDictionary<string, object>, IFloatFieldSource
+    {
+        public object this[string key] => throw new InvalidOperationException($"'{key}' is a float field.");
+
+        public IEnumerable<string> Keys => [fieldName];
+
+        public IEnumerable<object> Values => [value];
+
+        public int Count => 1;
+
+        public float ResolveFloat(string name)
+        {
+            return string.Equals(name, fieldName, StringComparison.Ordinal)
+                ? value
+                : throw new InvalidOperationException($"'{name}' is not declared.");
+        }
+
+        public bool ContainsKey(string key)
+        {
+            return string.Equals(key, fieldName, StringComparison.Ordinal);
+        }
+
+        public bool TryGetValue(string key, [MaybeNullWhen(false)] out object result)
+        {
+            throw new InvalidOperationException($"'{key}' is a float field; an integer lookup refuses it.");
+        }
+
+        public IEnumerator<KeyValuePair<string, object>> GetEnumerator()
+        {
+            yield return new KeyValuePair<string, object>(fieldName, value);
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()
+        {
+            return GetEnumerator();
+        }
     }
 
     private static Dictionary<string, object> Fields(params (string Name, long Value)[] values)

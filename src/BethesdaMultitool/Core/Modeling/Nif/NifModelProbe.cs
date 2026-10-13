@@ -16,7 +16,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     (<see cref="IsSkyrimLeKey" />); a <c>.kf</c> stream at that key is declined (none ships in the five Skyrim LE
 ///     mesh archives, measured 2026-10-12). Since cut-2 package K5 the exact Skyrim SE key, little-endian
 ///     20.2.0.7/user 12/BS 100, is a scene-graph key as well (<see cref="IsSkyrimSeKey" />), its <c>.kf</c> streams
-///     declined the same way.
+///     declined the same way, and since cut-2 package K6 the exact Fallout 4 key, little-endian 20.2.0.7/user 12/BS 130
+///     (<see cref="IsFallout4Key" />), its <c>.kf</c> streams declined the same way (the Fallout 4 archives ship none:
+///     its animations are Havok <c>.hkx</c> files).
 /// </summary>
 /// <remarks>
 ///     The legacy header has no block sizes or string table. Block 0 decides the bounded probe's provisional kind;
@@ -25,7 +27,7 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     and types are declined before legacy measurement can misclassify an out-of-scope layout as corrupt data. The
 ///     Skyrim LE key stores block sizes, so it takes no header-type bound: its blocks decode as the 20.2.0.7 user-11
 ///     keys' do (strict for the node, geometry and geometry-data types, tolerant for the rest). The Skyrim SE key
-///     (cut-2 package K5) does too.
+///     (cut-2 package K5) and the Fallout 4 key (cut-2 package K6) do too.
 /// </remarks>
 internal static class NifModelProbe
 {
@@ -53,6 +55,9 @@ internal static class NifModelProbe
 
     /// <summary>The BS stream version of the Skyrim SE key (cut-2 package K5; its user version is the LE key's 12).</summary>
     public const uint SkyrimSeBsVersion = 100;
+
+    /// <summary>The BS stream version of the Fallout 4 key (cut-2 package K6; its user version is the Skyrim 12).</summary>
+    public const uint Fallout4BsVersion = 130;
 
     /// <summary>The suffix the evidence description carries for a <c>.kf</c> animation stream.</summary>
     public const string AnimationStreamSuffix = ", .kf animation stream";
@@ -179,7 +184,7 @@ internal static class NifModelProbe
         // The key has a fixed identity layout: version, endian byte, user version, Num Blocks, BS version.
         var blockCount = BinaryPrimitives.ReadUInt32LittleEndian(content[(identityEnd - 8)..]);
         var header = NifModelProbeHeader.Read(content, identityEnd, blockCount, id.IsBigEndian,
-            id.BinaryVersion >= FirstVersionWithBlockSizes, id.BinaryVersion >= FirstVersionWithStringTable);
+            id.BinaryVersion >= FirstVersionWithBlockSizes, id.BinaryVersion >= FirstVersionWithStringTable, id.BsVersion);
         var complete = header.Status == NifModelProbeHeaderStatus.Complete;
         var examined = header.ExaminedBytes;
         var rootTypes = RootTypes(content, candidate.IsComplete, header, blockCount, id.IsBigEndian, ref examined,
@@ -210,7 +215,7 @@ internal static class NifModelProbe
                 rootTypes.Count > 0);
         }
 
-        if (!IsSkyrimKey(id.BinaryVersion, id.UserVersion, id.BsVersion, id.IsBigEndian) &&
+        if (!IsUserTwelveKey(id.BinaryVersion, id.UserVersion, id.BsVersion, id.IsBigEndian) &&
             !SupportedBsVersions.Contains(id.BsVersion))
         {
             if (fromFooter)
@@ -293,6 +298,56 @@ internal static class NifModelProbe
                !bigEndian;
     }
 
+    /// <summary>
+    ///     True for the exact Fallout 4 key (cut-2 package K6): 20.2.0.7, user 12, BS 130, little-endian. It is the key of
+    ///     every one of the 235,659 NIF-family entries in the Fallout 4 archives that hold them (Meshes,
+    ///     MeshesExtra, Startup, Nvflex, the six DLC Main archives and the Creation Club Main archives), all scene graphs
+    ///     (none has an animation-sequence root), measured 2026-10-12 by
+    ///     <c>TestOutput/cut2-k6-fallout4-reader-20261012/scratch/k6_census.py</c> (<c>receipts/k6-census.json</c>).
+    ///     Neither Skyrim (BS 83, BS 100), Fallout 76 (BS 155), the BS 132 and 139 development streams nor a big-endian
+    ///     file of the key is admitted by it.
+    /// </summary>
+    /// <param name="version">The binary version.</param>
+    /// <param name="userVersion">The user version.</param>
+    /// <param name="bsVersion">The BS stream version.</param>
+    /// <param name="bigEndian">Whether the body byte order is big-endian.</param>
+    /// <returns>True for the Fallout 4 key.</returns>
+    public static bool IsFallout4Key(uint version, uint userVersion, uint bsVersion, bool bigEndian)
+    {
+        return version == SupportedVersion && userVersion == SkyrimLeUserVersion && bsVersion == Fallout4BsVersion &&
+               !bigEndian;
+    }
+
+    /// <summary>
+    ///     True for the three user-12 scene keys (<see cref="IsSkyrimLeKey" />, <see cref="IsSkyrimSeKey" /> and, since
+    ///     cut-2 package K6, <see cref="IsFallout4Key" />), whose geometry links its shader and alpha properties directly.
+    /// </summary>
+    /// <param name="version">The binary version.</param>
+    /// <param name="userVersion">The user version.</param>
+    /// <param name="bsVersion">The BS stream version.</param>
+    /// <param name="bigEndian">Whether the body byte order is big-endian.</param>
+    /// <returns>True for the Skyrim LE, Skyrim SE or Fallout 4 key.</returns>
+    public static bool IsUserTwelveKey(uint version, uint userVersion, uint bsVersion, bool bigEndian)
+    {
+        return IsSkyrimKey(version, userVersion, bsVersion, bigEndian) ||
+               IsFallout4Key(version, userVersion, bsVersion, bigEndian);
+    }
+
+    /// <summary>
+    ///     True for the two keys whose geometry is a BSTriShape with a BSVertexDesc and per-vertex records: Skyrim SE
+    ///     (BSVertexDataSSE, cut-2 package K5) and Fallout 4 (BSVertexData, cut-2 package K6).
+    /// </summary>
+    /// <param name="version">The binary version.</param>
+    /// <param name="userVersion">The user version.</param>
+    /// <param name="bsVersion">The BS stream version.</param>
+    /// <param name="bigEndian">Whether the body byte order is big-endian.</param>
+    /// <returns>True for the Skyrim SE or Fallout 4 key.</returns>
+    public static bool IsVertexDataKey(uint version, uint userVersion, uint bsVersion, bool bigEndian)
+    {
+        return IsSkyrimSeKey(version, userVersion, bsVersion, bigEndian) ||
+               IsFallout4Key(version, userVersion, bsVersion, bigEndian);
+    }
+
     /// <summary>True for either Skyrim key: <see cref="IsSkyrimLeKey" /> or <see cref="IsSkyrimSeKey" />.</summary>
     /// <param name="version">The binary version.</param>
     /// <param name="userVersion">The user version.</param>
@@ -307,7 +362,8 @@ internal static class NifModelProbe
 
     /// <summary>
     ///     The reason a file whose roots are animation sequences is not read as a <c>.kf</c> stream: at either Skyrim key
-    ///     the scene-graph-only decline (no <c>.kf</c> of either key has been measured: neither game's archives ship one),
+    ///     and (cut-2 package K6) the Fallout 4 key the scene-graph-only decline (no <c>.kf</c> of those keys has been
+    ///     measured: none of the three games' archives ships one),
     ///     otherwise <see cref="LegacyKfBlockTypeRejection" />. Null when the stream is read. The probe applies it to the
     ///     types its header walk read and the read to the whole block table.
     /// </summary>
@@ -335,6 +391,14 @@ internal static class NifModelProbe
                 $"{LaterCutTwoCategory}: NIF 20.2.0.7, user {SkyrimLeUserVersion}, BS {SkyrimSeBsVersion} is admitted " +
                 $"as a scene graph only; no .kf stream of this key has been measured (the Skyrim SE archives ship " +
                 $"none).");
+        }
+
+        if (IsFallout4Key(version, userVersion, bsVersion, bigEndian))
+        {
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{LaterCutTwoCategory}: NIF 20.2.0.7, user {SkyrimLeUserVersion}, BS {Fallout4BsVersion} is admitted " +
+                $"as a scene graph only; no .kf stream of this key has been measured (the Fallout 4 archives ship " +
+                $"none: its animations are Havok .hkx files).");
         }
 
         return LegacyKfBlockTypeRejection(version, userVersion, bsVersion, bigEndian, blockTypes);
@@ -450,7 +514,7 @@ internal static class NifModelProbe
 
     /// <summary>
     ///     The reason a header identity is outside every key the reader reads, or null when it is 20.2.0.7, user 11 at
-    ///     one of <see cref="AnimationStreamBsVersions" />, a Skyrim key (<see cref="IsSkyrimKey" />), or the
+    ///     one of <see cref="AnimationStreamBsVersions" />, a user-12 key (<see cref="IsUserTwelveKey" />), or the
     ///     20.0.0.4 key (whether a file at any of them is read depends on its roots and, at 20.0.0.4, on its block types:
     ///     <see cref="GraphScopeRejection" />,
     ///     <see cref="LegacyKfBlockTypeRejection" />). Used by the probe and, as a <see cref="NotSupportedException" />
@@ -470,7 +534,7 @@ internal static class NifModelProbe
         }
 
         if (IsLegacySceneGraphKey(version, userVersion, bsVersion, bigEndian) ||
-            IsSkyrimKey(version, userVersion, bsVersion, bigEndian))
+            IsUserTwelveKey(version, userVersion, bsVersion, bigEndian))
         {
             return null;
         }
@@ -488,14 +552,15 @@ internal static class NifModelProbe
             $"keys (20.2.0.7, user 11: a scene graph at BS 14, 21, 26, 32 or 34; a .kf animation stream also at BS 24, " +
             $"25, 27, 28, 30, 31 or 33; and little-endian 20.0.0.4 at user 10 or 11, BS 11: a .kf animation stream or a " +
             $"scene graph, each over its bounded block types; little-endian 20.0.0.5, user 11, BS 11 scene graphs; and " +
-            $"little-endian 20.2.0.7, user 12, BS 83 (Skyrim LE) and BS 100 (Skyrim SE) scene graphs).");
+            $"little-endian 20.2.0.7, user 12, BS 83 (Skyrim LE), BS 100 (Skyrim SE) and BS 130 (Fallout 4) scene " +
+            $"graphs).");
     }
 
     /// <summary>
     ///     The reason a scene graph (no animation-stream root) is not read: at the 20.0.0.4 key the scene-graph bound
     ///     (<see cref="LegacySceneGraphBlockTypeRejection" />, cut-2 slice K1), null when every block is within it; at
     ///     20.2.0.7 the <c>animation-stream key</c> reason for a BS version only streams use, null when the BS version is
-    ///     one a scene graph is read at or the identity is a Skyrim key (<see cref="IsSkyrimKey" />).
+    ///     one a scene graph is read at or the identity is a user-12 key (<see cref="IsUserTwelveKey" />).
     /// </summary>
     /// <param name="version">The binary version.</param>
     /// <param name="userVersion">The user version.</param>
@@ -512,7 +577,7 @@ internal static class NifModelProbe
             return LegacySceneGraphBlockTypeRejection(version, userVersion, bsVersion, bigEndian, blockTypes);
         }
 
-        return IsSkyrimKey(version, userVersion, bsVersion, bigEndian) || SupportedBsVersions.Contains(bsVersion)
+        return IsUserTwelveKey(version, userVersion, bsVersion, bigEndian) || SupportedBsVersions.Contains(bsVersion)
             ? null
             : AnimationStreamKeyReason(bsVersion);
     }

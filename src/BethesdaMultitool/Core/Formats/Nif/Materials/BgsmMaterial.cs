@@ -19,6 +19,15 @@ namespace BethesdaMultitool.Core.Formats.Nif.Materials;
 ///     follow the BGSMFile convention (0 = diffuse, 1 = normal, 2 = glow, 3 = gradient, 4 = env map,
 ///     5 = env mask, 6 = specular, 7 = wrinkles, 8 = reflectance, 9 = lighting).
 /// </summary>
+/// <remarks>
+///     The scalar properties carry fo76utils' guards (clamps to 0..1, 0..8 or -256..256), which the renderer
+///     relies on. Cut-2 package K6: the model reader carries authored values instead, so the parser also keeps
+///     each guarded scalar exactly as stored in a <c>Stored*</c> property, read at the same offset in the same
+///     pass. On the Fallout 4 archives the guards change 8 opacities, 40 specular strengths, 3 smoothnesses,
+///     6 emissive scales, 11 environment scales, 3 base-color scales, 2 lighting influences and 80 falloff
+///     values of the 9,635 material files (TestOutput/cut2-k6-fallout4-reader-20261012/receipts/
+///     k6-material-census.json).
+/// </remarks>
 public sealed class BgsmMaterial
 {
     /// <summary>Diffuse / albedo texture slot.</summary>
@@ -55,6 +64,48 @@ public sealed class BgsmMaterial
     /// <summary>Material opacity (engine-clamped 0–8; ≤ 1 in practice).</summary>
     public float Alpha { get; private set; } = 1f;
 
+    /// <summary>The material opacity exactly as stored, before the 0..8 guard of <see cref="Alpha" /> (cut-2 package K6).</summary>
+    public float StoredAlpha { get; private set; } = 1f;
+
+    /// <summary>The specular color exactly as stored, before the 0..1 guard (lighting materials; cut-2 package K6).</summary>
+    public Vector3 StoredSpecularColor { get; private set; }
+
+    /// <summary>
+    ///     The specular strength exactly as stored, before the 0..8 guard and the enable rule of
+    ///     <see cref="SpecularStrength" /> (lighting materials; cut-2 package K6).
+    /// </summary>
+    public float StoredSpecularStrength { get; private set; }
+
+    /// <summary>The smoothness exactly as stored, before the 0..8 guard (lighting materials; cut-2 package K6).</summary>
+    public float StoredSmoothness { get; private set; }
+
+    /// <summary>
+    ///     The emittance color exactly as stored when the material stores one, before the 0..1 guard and the glow-flag
+    ///     gate of <see cref="EmissiveColor" /> (lighting materials; cut-2 package K6).
+    /// </summary>
+    public Vector3 StoredEmissiveColor { get; private set; }
+
+    /// <summary>
+    ///     The emittance multiplier exactly as stored when the material stores one, before the 0..8 guard and the
+    ///     glow-flag gate of <see cref="EmissiveScale" /> (lighting materials; cut-2 package K6).
+    /// </summary>
+    public float StoredEmissiveScale { get; private set; }
+
+    /// <summary>The effect base color exactly as stored, before the 0..1 guard (effect materials; cut-2 package K6).</summary>
+    public Vector3 StoredBaseColor { get; private set; } = Vector3.One;
+
+    /// <summary>The effect base color scale exactly as stored, before the 0..8 guard (effect materials; cut-2 package K6).</summary>
+    public float StoredBaseColorScale { get; private set; } = 1f;
+
+    /// <summary>
+    ///     The effect falloff exactly as stored, before the 0..1 guards: start angle, stop angle, start opacity, stop
+    ///     opacity (effect materials; cut-2 package K6).
+    /// </summary>
+    public Vector4 StoredFalloff { get; private set; } = new(1f, 0f, 1f, 0f);
+
+    /// <summary>The effect lighting influence exactly as stored, before the 0..1 guard (cut-2 package K6).</summary>
+    public float StoredLightingInfluence { get; private set; } = 1f;
+
     /// <summary>Static material UV offset from the common BGSM/BGEM header.</summary>
     public Vector2 UvOffset { get; private set; }
 
@@ -90,6 +141,15 @@ public sealed class BgsmMaterial
     ///     u32 z-write/z-test/SSR, u8 decal, u8 two-sided), identical in BGSM v2/v20+ and BGEM.
     /// </summary>
     public bool Decal { get; private set; }
+
+    /// <summary>
+    ///     The Fallout 4 (version 2) model-space normals byte, which follows the emittance block: after the emit enable
+    ///     byte, the emittance color when it is set, and the emittance multiplier (cut-2 package K6; an independent
+    ///     walker tiles 9,635 of 9,635 retail material files under that layout and finds the byte set on 3 of 8,911
+    ///     BGSM files: TestOutput/cut2-k6-fallout4-reader-20261012/receipts/k6-material-census.json). False for Fallout 76
+    ///     files and for a file too short to hold it.
+    /// </summary>
+    public bool ModelSpaceNormals { get; private set; }
 
     /// <summary>Specular lighting enabled (lighting materials only).</summary>
     public bool SpecularEnabled { get; private set; }
@@ -323,7 +383,8 @@ public sealed class BgsmMaterial
     /// </summary>
     private void ReadAlphaBlock(byte[] data)
     {
-        Alpha = Math.Clamp(BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(0x1C)), 0f, 8f);
+        StoredAlpha = BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(0x1C));
+        Alpha = Math.Clamp(StoredAlpha, 0f, 8f);
         AlphaBlendEnabled = data[0x20] != 0;
         SourceBlendMode = (byte)(BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(0x21)) & 15);
         DestinationBlendMode = (byte)(BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(0x25)) & 15);
@@ -356,12 +417,17 @@ public sealed class BgsmMaterial
 
         var specularEnabled = data[pos] != 0;
         pos += 1;
+        StoredSpecularColor = new Vector3(BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos)),
+            BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 4)),
+            BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 8)));
         var r = ReadClamped01(data, pos);
         var g = ReadClamped01(data, pos + 4);
         var b = ReadClamped01(data, pos + 8);
-        var strength = Math.Clamp(BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 12)), 0f, 8f);
+        StoredSpecularStrength = BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 12));
+        var strength = Math.Clamp(StoredSpecularStrength, 0f, 8f);
         pos += 16;
-        var smoothness = Math.Clamp(BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos)), 0f, 8f);
+        StoredSmoothness = BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos));
+        var smoothness = Math.Clamp(StoredSmoothness, 0f, 8f);
         pos += 4;
         // The RAW strength as read — fo76utils computes envMapScale before the specular-enable
         // normalization below, so a specular-disabled material can still reflect.
@@ -403,9 +469,19 @@ public sealed class BgsmMaterial
             return;
         }
 
+        if (isFallout4)
+        {
+            var modelSpace = pos + (data[pos] != 0 ? 17 : 5);
+            ModelSpaceNormals = modelSpace < data.Length && data[modelSpace] != 0;
+        }
+
         var hasPayload = false;
         if (data[pos] != 0)
         {
+            StoredEmissiveColor = new Vector3(BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 1)),
+                BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 5)),
+                BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 9)));
+            StoredEmissiveScale = BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 13));
             EmissiveColor = new Vector3(
                 ReadClamped01(data, pos + 1), ReadClamped01(data, pos + 5), ReadClamped01(data, pos + 9));
             EmissiveScale = Math.Clamp(
@@ -472,6 +548,10 @@ public sealed class BgsmMaterial
         // getDiffuseColor_Effect): rgb ×= baseColor × scale; alpha ×= the |N·V| falloff ramp.
         if (pos + 16 <= data.Length)
         {
+            StoredBaseColor = new Vector3(BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos)),
+                BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 4)),
+                BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 8)));
+            StoredBaseColorScale = BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 12));
             BaseColor = new Vector3(
                 ReadClamped01(data, pos), ReadClamped01(data, pos + 4), ReadClamped01(data, pos + 8));
             BaseColorScale = Math.Clamp(
@@ -480,6 +560,10 @@ public sealed class BgsmMaterial
 
         if (pos + 32 <= data.Length)
         {
+            StoredFalloff = new Vector4(BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 16)),
+                BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 20)),
+                BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 24)),
+                BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 28)));
             FalloffStartAngle = ReadClamped01(data, pos + 16);
             FalloffStopAngle = ReadClamped01(data, pos + 20);
             FalloffStartOpacity = ReadClamped01(data, pos + 24);
@@ -489,6 +573,7 @@ public sealed class BgsmMaterial
         var influenceOffset = pos + 32;
         if (influenceOffset + 4 <= data.Length)
         {
+            StoredLightingInfluence = BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(influenceOffset));
             LightingInfluence = ReadClamped01(data, influenceOffset);
         }
     }

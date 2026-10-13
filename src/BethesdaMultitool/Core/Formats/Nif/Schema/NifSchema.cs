@@ -193,6 +193,7 @@ public sealed class NifSchema
                 OnlyT = field.Attribute("onlyT")?.Value,
                 ExcludeT = field.Attribute("excludeT")?.Value,
                 Arg = field.Attribute("arg")?.Value,
+                IsAbstract = field.Attribute("abstract")?.Value == "true",
                 StoresValueForLaterUse = NifFieldDef.ComputeStoresValueForLaterUse(name)
             });
         }

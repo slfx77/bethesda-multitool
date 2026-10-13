@@ -13,7 +13,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Decoding;
 /// <remarks>
 ///     Field filtering follows the converter's order (Conversion/NifValueConverter.cs:63-84): onlyT / excludeT
 ///     through <see cref="NifSchema.Inherits" /> against the block type, since / until against the header version,
-///     then vercond and cond, both compiled strictly (<see cref="NifStrictExpressions" />). Unlike the converter it
+///     then vercond and cond, both compiled strictly (<see cref="NifStrictExpressions" />); since cut-2 package K6 a
+///     field nif.xml marks abstract is never stored (<see cref="NifFieldDef.IsAbstract" />). Unlike the converter it
 ///     never mutates bytes, never stops at the block end silently, never skips an array it cannot size, and has no
 ///     recursion cap other than the schema's own finite nesting.
 /// </remarks>
@@ -148,6 +149,13 @@ internal sealed class NifBlockWalker
 
     private bool IsPresent(NifFieldDef field, NifDecodeScope scope)
     {
+        // Cut-2 package K6: an abstract field is not stored (NifFieldDef.IsAbstract), so none of its filters is
+        // evaluated: the BS 130 shader 'Material' field's cond '$Name' names no stored field.
+        if (field.IsAbstract)
+        {
+            return false;
+        }
+
         if (field.OnlyT is { } onlyT && !_schema.Inherits(_blockType, RequireKnownObject(onlyT, "onlyT")))
         {
             return false;

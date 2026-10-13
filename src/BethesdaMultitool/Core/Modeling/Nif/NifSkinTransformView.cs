@@ -7,8 +7,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
 ///     One decoded NiTransform (nif.xml: Rotation Matrix33, Translation Vector3, Scale float): the overall Skin
-///     Transform of an NiSkinData block, or one bone's Skin Transform in its BoneData. Values are exactly as stored; a
-///     non-finite value is kept and reported by <see cref="IsFinite" />, never replaced.
+///     Transform of an NiSkinData block, or one bone's Skin Transform in its BoneData; since cut-2 package K6 also the
+///     Rotation, Translation and Scale of a Fallout 4 BSSkinBoneTrans, read in place (<see cref="ReadInline" />) with the
+///     same matrix layout. Values are exactly as stored; a non-finite value is kept and reported by
+///     <see cref="IsFinite" />, never replaced.
 /// </summary>
 internal sealed class NifSkinTransformView
 {
@@ -57,6 +59,28 @@ internal sealed class NifSkinTransformView
         }
     }
 
+    /// <summary>The identity transform (a BSSkin::BoneData has no overall Skin Transform; cut-2 package K6).</summary>
+    public static NifSkinTransformView Identity { get; } = new(Vector3.Zero, [1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f], 1f);
+
+    /// <summary>
+    ///     Reads the Rotation, Translation and Scale stored directly in <paramref name="owner" /> (cut-2 package K6: a
+    ///     BSSkinBoneTrans, whose Bounding Sphere precedes them). The nine Matrix33 floats keep file order and compose
+    ///     exactly as an NiSkinData Skin Transform's (<see cref="ToMatrix" />). Measured on the Fallout 4 archives: of
+    ///     the 13,809 skins with two or more bones, every bone agrees on one bind-to-rest map on 5,139 under this reading,
+    ///     1,094 with the rotation transposed and 562 inverted, and no skin agrees under another reading but not this one
+    ///     (<c>TestOutput/cut2-k6-fallout4-reader-20261012/receipts/k6-skin-probe.json</c>).
+    /// </summary>
+    /// <param name="block">The block the struct belongs to (for error messages).</param>
+    /// <param name="owner">The struct holding Rotation, Translation and Scale.</param>
+    /// <param name="path">The struct path used in error messages (for example <c>Bone List[3]</c>).</param>
+    /// <exception cref="InvalidDataException">A component did not decode with the expected shape.</exception>
+    public static NifSkinTransformView ReadInline(NifDecodedBlock block, NifStructValue owner, string path)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        ArgumentNullException.ThrowIfNull(owner);
+        return FromParts(block, owner, path);
+    }
+
     /// <summary>Reads a NiTransform struct field.</summary>
     /// <param name="block">The block the struct belongs to (for error messages).</param>
     /// <param name="owner">The struct holding the field.</param>
@@ -72,6 +96,11 @@ internal sealed class NifSkinTransformView
             throw Shape(block, path);
         }
 
+        return FromParts(block, transform, path);
+    }
+
+    private static NifSkinTransformView FromParts(NifDecodedBlock block, NifStructValue transform, string path)
+    {
         if (!transform.TryGet("Rotation", out var rotationValue) || rotationValue is not NifStructValue rotation ||
             !transform.TryGet("Translation", out var translationValue) ||
             translationValue is not NifStructValue translation ||

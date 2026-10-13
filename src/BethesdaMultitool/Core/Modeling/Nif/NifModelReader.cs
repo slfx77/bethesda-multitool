@@ -18,7 +18,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     properties directly (<see cref="NifModelPropertyResolver" />) and the Skyrim shaders are typed by
 ///     <see cref="NifSkyrimShaderMaterial" />. K5 Skyrim SE scenes (20.2.0.7, user 12, BS 100) take it too: their
 ///     BSTriShape geometry is read from its own vertex data or, when skinned, from its NiSkinPartition's
-///     (<see cref="NifSkyrimSeShapeData" />), and the shader rules TESV.exe established are applied as Assumed.
+///     (<see cref="NifSkyrimSeShapeData" />), and the shader rules TESV.exe established are applied as Assumed. K6
+///     Fallout 4 scenes (20.2.0.7, user 12, BS 130) take it too: BSTriShape, BSSubIndexTriShape and BSMeshLODTriShape
+///     from their own BSVertexData, BSSkin skins from the vertex lanes, and the shaders through the material file their
+///     Name names when it resolves (<see cref="NifFallout4ShaderMaterial" />), every Fallout 4 rule Assumed.
 /// </summary>
 /// <remarks>
 ///     Original native state and named coverage reasons retain vocabulary gaps, including Havok, particles and

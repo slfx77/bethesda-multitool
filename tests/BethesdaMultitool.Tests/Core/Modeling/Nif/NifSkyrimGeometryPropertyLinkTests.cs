@@ -168,12 +168,12 @@ public sealed class NifSkyrimGeometryPropertyLinkTests
 
     /// <summary>
     ///     Neighbor versions and opposite endian identity stay outside this view (cut-2 package K5 admits BS 100, the Skyrim
-    ///     SE key, so Fallout 4's BS 130 is the neighbor above).
+    ///     SE key, and K6 BS 130, the Fallout 4 key, so Fallout 76's BS 155 is the neighbor above).
     /// </summary>
     [Theory]
     [InlineData(0x14020007u, 11u, 83u, false)]
     [InlineData(0x14020007u, 12u, 34u, false)]
-    [InlineData(0x14020007u, 12u, 130u, false)]
+    [InlineData(0x14020007u, 12u, 155u, false)]
     [InlineData(0x14000004u, 12u, 83u, false)]
     [InlineData(0x14020007u, 12u, 83u, true)]
     public void NeighborKeysRefuse(uint version, uint userVersion, uint bsVersion, bool bigEndian)

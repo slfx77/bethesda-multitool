@@ -19,6 +19,15 @@ public sealed class NifFieldDef
     public string? Arg { get; init; } // Template argument for #ARG# substitution
 
     /// <summary>
+    ///     True for a field nif.xml marks <c>abstract="true"</c>: it is part of the documented model but not stored in the
+    ///     stream (cut-2 package K6). At BS 130 to 159 the 'Material' field of BSLightingShaderProperty and
+    ///     BSEffectShaderProperty stands for the external .bgsm or .bgem file its Name names (its cond is '$Name', the
+    ///     Name's presence), and NiDataStream's Usage and Access live in its block type name. The strict block decoder
+    ///     never reads one.
+    /// </summary>
+    public bool IsAbstract { get; init; }
+
+    /// <summary>
     ///     True if this field's value must be captured during conversion for later use within the
     ///     same block (array-length references, runtime conditions, <c>#ARG#</c> propagation).
     ///     Precomputed once at schema-load time from <see cref="Name" /> via

@@ -7,20 +7,29 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     A typed view of one NiSkinData block (nif.xml:12102-12126 with BoneData 6986-7009) at 20.2.0.7: the overall Skin
 ///     Transform, the Has Vertex Weights byte as stored, and one <see cref="NifSkinBoneView" /> per Bone List entry. It
 ///     interprets the decoded value tree and never computes an offset; a field the view needs that did not decode, or
-///     decoded with another shape, is corrupt input for a typed block.
+///     decoded with another shape, is corrupt input for a typed block. Since cut-2 package K6 it also views a Fallout 4
+///     BSSkin::BoneData (<see cref="ReadBoneData" />): one bone per Bone List entry, its transform read in place, no
+///     overall transform (the identity) and no stored weights (the shape's vertex lanes carry them).
 /// </summary>
 internal sealed class NifSkinDataView
 {
+    /// <summary>The BSSkin::BoneData block type (cut-2 package K6).</summary>
+    public const string BoneDataType = "BSSkin::BoneData";
+
     private NifSkinDataView(int blockIndex, NifSkinTransformView overall, long hasVertexWeights,
-        IReadOnlyList<NifSkinBoneView> bones)
+        IReadOnlyList<NifSkinBoneView> bones, bool isBoneData = false)
     {
         BlockIndex = blockIndex;
         Overall = overall;
         HasVertexWeights = hasVertexWeights;
         Bones = bones;
+        IsBoneData = isBoneData;
     }
 
-    /// <summary>The NiSkinData block index.</summary>
+    /// <summary>True when the view is of a Fallout 4 BSSkin::BoneData (cut-2 package K6).</summary>
+    public bool IsBoneData { get; }
+
+    /// <summary>The NiSkinData (or BSSkin::BoneData) block index.</summary>
     public int BlockIndex { get; }
 
     /// <summary>The overall Skin Transform (nif.xml: "offset of the skin from this bone in bind position").</summary>
@@ -77,6 +86,32 @@ internal sealed class NifSkinDataView
         }
 
         return new NifSkinDataView(block.Index, overall, hasWeights, bones);
+    }
+
+    /// <summary>
+    ///     Reads a Fallout 4 BSSkin::BoneData (cut-2 package K6, nif.xml: Num Bones, Bone List of BSSkinBoneTrans: Bounding
+    ///     Sphere, Rotation, Translation, Scale) that decoded exactly: bone k's transform is its inverse bind, read as an
+    ///     NiSkinData Skin Transform is; there is no overall transform and no stored weight.
+    /// </summary>
+    /// <exception cref="InvalidDataException">A needed field did not decode with the expected shape.</exception>
+    public static NifSkinDataView ReadBoneData(NifDecodedBlock block)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        if (!block.Root.TryGet("Bone List", out var listValue) || listValue is not NifArrayValue { IsRows: false } list)
+        {
+            throw Missing(block, "Bone List");
+        }
+
+        var bones = new NifSkinBoneView[list.Count];
+        for (var b = 0; b < bones.Length; b++)
+        {
+            var path = string.Create(CultureInfo.InvariantCulture, $"Bone List[{b}]");
+            var bone = list.Items[b] as NifStructValue ?? throw Missing(block, path);
+            bones[b] = new NifSkinBoneView(NifSkinTransformView.ReadInline(block, bone, path), 0,
+                Array.Empty<(int, float)>());
+        }
+
+        return new NifSkinDataView(block.Index, NifSkinTransformView.Identity, 0, bones, true);
     }
 
     private static (int, float)[] ReadWeights(NifDecodedBlock block, NifValue value, string path, int stored)

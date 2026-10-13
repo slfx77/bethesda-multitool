@@ -25,6 +25,17 @@ internal readonly record struct NifModelLayerOrigin(int SourceBlock, string Slot
     /// <summary>The slot key of the specular layer bound from an Xbox normal map's _s companion.</summary>
     public const string XboxSpecularCompanion = "shader:xboxSpecularCompanion";
 
+    /// <summary>
+    ///     The slot key of a texture a Fallout 4 material file (.bgsm or .bgem) supplies, by BgsmMaterial's slot number
+    ///     (cut-2 package K6).
+    /// </summary>
+    /// <param name="slot">The material file slot (0 to 9).</param>
+    /// <returns><c>material:N</c>.</returns>
+    public static string MaterialFileSlot(int slot)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"material:{slot}");
+    }
+
     /// <summary>The slot key of a BSShaderTextureSet slot.</summary>
     /// <param name="slot">The texture set slot (0 to 5).</param>
     /// <returns><c>set:N</c>.</returns>

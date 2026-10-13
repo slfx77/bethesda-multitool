@@ -246,10 +246,14 @@ internal static class NifModelCoverage
         "NiTriShapeData", "NiTriStripsData", "NiMorphData"
     };
 
-    /// <summary>The skin block types the skin reader types when drawable placed geometry uses them (slice 7).</summary>
+    /// <summary>
+    ///     The skin block types the skin reader types when drawable placed geometry uses them (slice 7; cut-2 package K6
+    ///     adds Fallout 4's BSSkin::Instance and BSSkin::BoneData).
+    /// </summary>
     private static readonly HashSet<string> SkinTypes = new(StringComparer.Ordinal)
     {
-        "NiSkinInstance", "BSDismemberSkinInstance", "NiSkinData", "NiSkinPartition"
+        "NiSkinInstance", "BSDismemberSkinInstance", "NiSkinData", "NiSkinPartition", "BSSkin::Instance",
+        "BSSkin::BoneData"
     };
 
     /// <summary>

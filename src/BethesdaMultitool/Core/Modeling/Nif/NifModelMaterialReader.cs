@@ -47,6 +47,13 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         engine are the row's <c>reverseEngineered</c> list, apart from its <c>assumptions</c>.
 ///     </para>
 ///     <para>
+///         Cut-2 package K6: at the Fallout 4 key BSLightingShaderProperty and BSEffectShaderProperty are typed by
+///         <see cref="NifFallout4ShaderMaterial" />, which reads the material file a shader's Name names through this
+///         read's companion resolver when it can; a resolved material file's alpha block then replaces the
+///         NiAlphaProperty's blend and test (<see cref="NifFallout4ShaderMaterial.ApplyMaterialFileAlpha" />). Every
+///         Fallout 4 rule is an assumption.
+///     </para>
+///     <para>
 ///         A layer whose texture-coordinate set the geometry does not store is left out (Shared would reject the binding)
 ///         and reported; the key then includes the usable set limit so geometry that does store it gets its own material.
 ///         A property block this reader types must have decoded exactly (<see cref="NifModelPropertyFields.RequireComplete" />).
@@ -120,6 +127,7 @@ internal sealed class NifModelMaterialReader
     private readonly HashSet<(int Owner, string Slot)> _reportedDuplicates = [];
     private readonly HashSet<int> _reportedShaders = [];
     private readonly HashSet<int> _reportedCarriedOver = [];
+    private readonly HashSet<int> _reportedMaterialFiles = [];
     private readonly NifModelPropertyResolver _resolver;
     private readonly Dictionary<SceneSampler, int> _samplerIndices = [];
     private readonly List<SceneSampler> _samplers = [];
@@ -165,7 +173,10 @@ internal sealed class NifModelMaterialReader
 
         // -1 when the geometry stores no texture coordinates: every texture layer is then left out, never bound to set 0.
         var highestUvSet = data.UvSetCount - 1;
-        var skyrim = NifSkyrimShaderMaterial.GeometryContext(_state, properties, _resolver.BlockOf(nodeIndex), data);
+        var skyrim = NifModelProbe.IsFallout4Key(_state.Info.BinaryVersion, _state.Info.UserVersion,
+            _state.Info.BsVersion, _state.Info.IsBigEndian)
+            ? NifFallout4ShaderMaterial.GeometryContext(_state, _resolver.BlockOf(nodeIndex), data)
+            : NifSkyrimShaderMaterial.GeometryContext(_state, properties, _resolver.BlockOf(nodeIndex), data);
         var key = properties.Key + (highestUvSet < 0 ? "|uv=none" : UvKey(properties, highestUvSet)) + skyrim.Key;
         if (!_materialByKey.TryGetValue(key, out var index))
         {
@@ -244,6 +255,9 @@ internal sealed class NifModelMaterialReader
         {
             ApplyAlpha(build, alpha);
         }
+
+        // Cut-2 package K6: a Fallout 4 material file's alpha block wins over the NiAlphaProperty's.
+        NifFallout4ShaderMaterial.ApplyMaterialFileAlpha(this, build);
 
         if (properties.Get(NifPropertySlot.Stencil) is { } stencil)
         {
@@ -363,6 +377,12 @@ internal sealed class NifModelMaterialReader
     {
         var block = _state.Blocks[property.BlockIndex];
         var type = block.Type;
+        if (NifFallout4ShaderMaterial.IsFallout4Shader(_state, type))
+        {
+            NifFallout4ShaderMaterial.Apply(this, build, block);
+            return;
+        }
+
         if (NifSkyrimShaderMaterial.IsSkyrimShader(type))
         {
             NifSkyrimShaderMaterial.Apply(this, build, block);
@@ -1221,6 +1241,15 @@ internal sealed class NifModelMaterialReader
     internal bool FirstCarriedOverReport(int block)
     {
         return _reportedCarriedOver.Add(block);
+    }
+
+    /// <summary>
+    ///     True the first time a shader block's unread material file is reported (cut-2 package K6: one
+    ///     <see cref="NifFallout4ShaderMaterial.MaterialFileDiagnostic" /> per Fallout 4 shader block).
+    /// </summary>
+    internal bool FirstMaterialFileReport(int block)
+    {
+        return _reportedMaterialFiles.Add(block);
     }
 
     /// <summary>Adds one diagnostic to this reader's bounded sink.</summary>

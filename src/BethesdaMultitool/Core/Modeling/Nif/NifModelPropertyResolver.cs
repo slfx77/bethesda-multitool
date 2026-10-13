@@ -18,7 +18,8 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     <see cref="NifSkyrimGeometryPropertyLinks" /> (which refuses a link to a block of the wrong family), are its own
 ///     properties in that stored order, and a node contributes none, so nothing is inherited. Cut-2 package K5: the same
 ///     holds at the Skyrim SE key (<see cref="NifModelProbe.IsSkyrimSeKey" />), where a BSTriShape, BSDynamicTriShape
-///     or BSSubIndexTriShape stores the two links itself (nif.xml BSTriShape).
+///     or BSSubIndexTriShape stores the two links itself (nif.xml BSTriShape), and (cut-2 package K6) at the Fallout 4
+///     key (<see cref="NifModelProbe.IsFallout4Key" />) for BSTriShape, BSSubIndexTriShape and BSMeshLODTriShape.
 /// </remarks>
 internal sealed class NifModelPropertyResolver
 {
@@ -40,7 +41,7 @@ internal sealed class NifModelPropertyResolver
         ArgumentNullException.ThrowIfNull(graph);
         _state = state;
         _cancellationToken = cancellationToken;
-        _skyrimLinks = NifModelProbe.IsSkyrimKey(state.Info.BinaryVersion, state.Info.UserVersion,
+        _skyrimLinks = NifModelProbe.IsUserTwelveKey(state.Info.BinaryVersion, state.Info.UserVersion,
             state.Info.BsVersion, state.Info.IsBigEndian);
         var count = graph.Nodes.Count;
         _blockByNode = new int[count];

@@ -128,6 +128,12 @@ internal sealed class NifModelMaterialBuild
     /// </summary>
     public bool EngineRulesAssumed { get; set; }
 
+    /// <summary>
+    ///     The Fallout 4 material file (.bgsm or .bgem) the shader's Name named, when it resolved and parsed (cut-2 package
+    ///     K6); its alpha block replaces the NiAlphaProperty's once the alpha property is applied.
+    /// </summary>
+    public NifFallout4MaterialFile? Fallout4MaterialFile { get; set; }
+
     /// <summary>The per-property native facts.</summary>
     public JsonObject Facts { get; } = new();
 
