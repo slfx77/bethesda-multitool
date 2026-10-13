@@ -389,8 +389,9 @@ work held the memory), and Fallout 4's night exterior has a receipt from pass tw
 B9 is done except the walk and gate C (`TestOutput/gui-review-20261012/B9-FINDINGS.md`, all captures 1920 x 1080 on the frozen
 GUI build of `4964e49b`): Arena START, Battlespire Lv1, Redguard START (and ISLAND), Shadowkey azra and Privateer's Hold open
 in Explore > Maps and draw in 3D; the Daggerfall city's 8 x 8 RMB exterior was captured through `render classic-world` (64 of
-64 placements, 45 of 45 models) because the Maps search cannot reach it. The walk was not run: it needs keyboard input, which
-the automation rules exclude. Two findings: Shadowkey's mesh skins draw their magenta 0x0F0F texel opaque (the readers' stated
-choice, `bmt.shadowkey.mesh.magenta-opaque`; an investigator is reading the rasterizer in `6R51.APP` to settle it), and a
-Daggerfall exterior cannot be found by its city's name because its catalog detail omits the location name (a fix is being
-staged).
+64 placements, 45 of 45 models) because the Maps search could not reach it then. The walk was not run: it needs keyboard input, which
+the automation rules exclude. Two findings, both fixed: Shadowkey's mesh skins drew their magenta 0x0F0F texel opaque, which the game does not (it cuts the
+DISPLAYED texel out and samples skins one texel past the stored index; RE pairs and `docs/formats/shadowkey-6r51-texture-sampling-20261012.md`;
+`2d67badb`), and a Daggerfall exterior could not be found by its city's name because its catalog
+detail omitted the location name (the detail now opens with it, so searching "Daggerfall" finds the city's exterior;
+`74df2837`). A GUI capture of the exterior through Explore > Maps can follow.

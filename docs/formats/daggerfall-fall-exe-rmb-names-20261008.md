@@ -110,7 +110,9 @@ own direction controls.
 - `Core/Formats/Daggerfall/DaggerfallRmbBlockName` (the rule), `DaggerfallRmbBlockDirectory` (the 8-character first-match
   lookup over BLOCKS.BSA's directory), `DaggerfallExteriorLayout` (grid, origin, per-slot name and entry);
   `DaggerfallMapsFile` exposes `GridWidth`/`GridHeight` (header 103/104), `HeaderByte105` and `ExteriorLetter` (ext +46).
-- The world viewer (Explore > Maps) lists every location's exterior as the location's first child and opens it in 2D
+- The world viewer (Explore > Maps) lists every location's exterior as the location's first child (label "Exterior", its
+  detail opening with the location's name, "Daggerfall: 8 x 8 RMB blocks, 45 distinct", so the Worlds search finds it by
+  name) and opens it in 2D
   (the composed automap in diagnostic hues, the block grid, one marker per sub-block) and 3D (one instance per block of
   the RMB scene reader's block document, placed at `256 (4096 col, 0, -4096 row)`), the two sharing one frame:
   map (x, y) = (x, 4096 - z) of the engine point past the location's origin, document (256 x, 0, 256 y), north up and not
