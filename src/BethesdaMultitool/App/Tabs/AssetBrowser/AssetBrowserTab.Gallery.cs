@@ -235,6 +235,21 @@ public sealed partial class AssetBrowserTab
         SynchronizeGallery();
     }
 
+    /// <summary>
+    ///     Gives a Details row the current columns when its template root enters the item view, before it is first shown.
+    ///     The table's phase-zero placement misses a container the gallery has just created or re-templated: that
+    ///     notification can come before the container's template root is this row.
+    /// </summary>
+    /// <param name="sender">The row: the List template's root grid.</param>
+    /// <param name="args">The native loaded notification.</param>
+    private void DetailsRow_Loaded(object sender, RoutedEventArgs args)
+    {
+        if (!_disposed && sender is Grid row)
+        {
+            _galleryTable?.PlaceRow(row);
+        }
+    }
+
     /// <summary>Initializes a realized Details row's export check from the tile, as Shared's own templates do.</summary>
     /// <param name="sender">The row's check box.</param>
     /// <param name="args">The native loaded notification.</param>

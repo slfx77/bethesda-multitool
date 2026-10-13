@@ -23,6 +23,13 @@ namespace BethesdaMultitool;
 ///         because it creates its resize handles once per mount.
 ///     </para>
 ///     <para>
+///         Shared never gives a row its columns: it adopts only a row that already has as many columns as the header and
+///         then copies widths. So every row is placed here, by <see cref="PlaceRow" />, at three moments: when its
+///         template root loads (the tab's <c>DetailsRow_Loaded</c>, which reaches the rows of containers the gallery has
+///         just created or re-templated), when its retained root is rebound (the item view's phase-zero notification),
+///         and when the column set changes (<see cref="PlaceRealizedRows" />).
+///     </para>
+///     <para>
 ///         The sort is BMT's (<see cref="AssetGallerySort" />), not Shared's <c>SortProperty</c>: a Details sort keeps
 ///         unknown values (a picture the loader has not reached, an archive entry's date) last in BOTH directions, which
 ///         the Shared projection's null-first comparer cannot; it applies to the gallery source, so the Thumbnail view
@@ -261,9 +268,14 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
         SortChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Places a newly bound row's cells for the current column set before Shared synchronizes its widths.</summary>
+    /// <summary>Places a rebound row's cells for the current column set before Shared synchronizes its widths.</summary>
     /// <param name="sender">The gallery's item view.</param>
     /// <param name="args">The container's binding notification; only the first phase of a live container is used.</param>
+    /// <remarks>
+    ///     This reaches only a container whose template root is already the row. For a container the gallery has just
+    ///     created or re-templated (its List switch replaces the panel and the item template, and a reset re-realizes the
+    ///     list), the root this notification exposes is not the row that is then shown; that row is placed when it loads.
+    /// </remarks>
     private void Items_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         if (_disposed || args.InRecycleQueue || args.Phase != 0)
@@ -301,17 +313,20 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
 
     /// <summary>
     ///     Gives a row one grid column per shown column and moves each tagged cell into its column, collapsing the cells
-    ///     of hidden columns. A row already placed for the current set is left alone; its Tag records the set.
+    ///     of hidden columns. A row already placed for the current set is left alone; its Tag records the set. Nothing
+    ///     happens once the table is disposed.
     /// </summary>
     /// <param name="row">A Details row: the template root, marked as a Shared table row.</param>
     /// <remarks>
-    ///     Shared copies the header's widths into rows with as many columns as the header, keeping the last fluid, and
-    ///     its cell Copy reads the first text among the children spanning the pointer's column. A collapsed cell parks in
-    ///     column 0 behind the name cell, which is the template's first child, so it is never what Copy reads there.
+    ///     Shared adopts only rows with as many columns as the header; in a gallery table it then copies every header
+    ///     width into the row and gives the row a finite width. Its cell Copy reads the first text among the children
+    ///     spanning the pointer's column. A collapsed cell parks in column 0 behind the name cell, which is the template's
+    ///     first child, so it is never what Copy reads there.
     /// </remarks>
-    private void PlaceRow(Grid row)
+    internal void PlaceRow(Grid row)
     {
-        if (ReferenceEquals(row.Tag, _schema))
+        ArgumentNullException.ThrowIfNull(row);
+        if (_disposed || ReferenceEquals(row.Tag, _schema))
         {
             return;
         }
@@ -339,8 +354,8 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
 
     /// <summary>
     ///     A newly placed row's starting width for one column: the header's laid-out width, its declared width before the
-    ///     header has been laid out, and fluid for the last column, as Shared keeps it. Shared overwrites the widths with
-    ///     the header's on its next synchronization.
+    ///     header has been laid out, and fluid for the last column, which fills the row the gallery stretches to the
+    ///     table's extent. Shared overwrites every width with the header's on its next synchronization.
     /// </summary>
     /// <param name="index">The zero-based shown column.</param>
     private GridLength RowWidth(int index)
