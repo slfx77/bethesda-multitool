@@ -54,10 +54,10 @@ public sealed class DaggerfallExteriorWorldTests
     ];
 
     /// <summary>
-    ///     Every location lists its exterior first: Test City's with both views, its detail (2 x 2, three distinct blocks, one
-    ///     missing), its four slots, its frame and its default frame, the grid padded by 256 (-256, -4,352, 8,704, 8,704);
-    ///     Test Manor's (header grid 0 x 0, the taverns' case) and Test Ruin's (its only block missing) with no view and the
-    ///     reason.
+    ///     Every location lists its exterior first: Test City's with both views, its detail (the location's name, then 2 x 2,
+    ///     three distinct blocks, one missing), its four slots, its frame and its default frame, the grid padded by 256 (-256,
+    ///     -4,352, 8,704, 8,704); Test Manor's (header grid 0 x 0, the taverns' case) and Test Ruin's (its only block missing)
+    ///     with no view and the reason.
     /// </summary>
     [Fact]
     public async Task Catalog_ListsEveryExterior_WithItsViewsOrItsReason()
@@ -71,7 +71,7 @@ public sealed class DaggerfallExteriorWorldTests
         Assert.Equal(WorldEntryKind.Exterior, city.Kind);
         Assert.True(city.HasMap2D && city.HasScene3D);
         Assert.Equal(City, city.ParentId);
-        Assert.Equal("2 x 2 RMB blocks, 3 distinct, 1 not in BLOCKS.BSA", city.Detail);
+        Assert.Equal("Test City: 2 x 2 RMB blocks, 3 distinct, 1 not in BLOCKS.BSA", city.Detail);
         Assert.Equal(4L, city.ContentCount);
         Assert.Equal(new MapRectangle(-256, -4352, 8704, 8704), city.DefaultFrame);
         Assert.True(city.Coordinates!.HasSameFrame(DaggerfallExteriorFrame.Coordinates(CityExterior)));
@@ -79,7 +79,7 @@ public sealed class DaggerfallExteriorWorldTests
 
         var manor = Entry(catalog, ManorExterior);
         Assert.Equal(WorldCapabilities.None, manor.Capabilities);
-        Assert.Equal("0 x 0 RMB blocks (record header bytes 103 and 104)", manor.Detail);
+        Assert.Equal("Test Manor: 0 x 0 RMB blocks (record header bytes 103 and 104)", manor.Detail);
         Assert.StartsWith("the record header gives a 0 x 0 block grid", manor.UnavailableReason, StringComparison.Ordinal);
         Assert.EndsWith("say 1 x 1", manor.UnavailableReason, StringComparison.Ordinal);
         var ruin = Entry(catalog, RuinExterior);

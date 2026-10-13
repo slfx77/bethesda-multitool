@@ -218,7 +218,7 @@ public sealed class DaggerfallExteriorRetailTests
         Assert.NotNull(source);
         var catalog = await source.LoadCatalogAsync(token);
         Assert.True(catalog.TryGetEntry(DaggerfallExterior, out var entry));
-        Assert.Equal("8 x 8 RMB blocks, 45 distinct", entry.Detail);
+        Assert.Equal("Daggerfall: 8 x 8 RMB blocks, 45 distinct", entry.Detail);
 
         var map = await source.LoadMapAsync(entry, token);
         var scene = await source.LoadSceneAsync(entry, token);
