@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Modeling.Nif;
@@ -14,9 +15,11 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 /// <summary>
 ///     Cut-2 package K4 retail acceptance on the Skyrim LE mesh archives (Steam install, resolved as
 ///     <see cref="RealAssetPaths.SteamGameFile" /> resolves every retail file): pinned files read through the full reader
-///     and compared field by field with the independent oracle (<see cref="Cut2NifK4Expectations" />), and two whole
-///     archives read with the typed-block totals the oracle predicts. The oracle reads the stored bytes with
-///     hand-transcribed BS 83 walkers, never BMT's decoder.
+///     and compared field by field with the independent oracle (<see cref="Cut2NifK4Expectations" />), two whole
+///     archives read with the typed-block totals the oracle predicts, and (cut-2 package K4b) every archive read with the
+///     counts of the five populations the TESV.exe reports discriminate. The oracle reads the stored bytes with
+///     hand-transcribed BS 83 walkers, never BMT's decoder; since K4b its materials follow the TESV.exe rules
+///     (TestOutput/cut2-k4b-skyrim-shader-semantics-20261012/scripts/k4b_oracle.py).
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -100,17 +103,18 @@ public sealed class Cut2NifK4RetailTests
     /// <summary>
     ///     Every Skyrim LE NIF-family entry of a whole archive reads, except the files the oracle predicts the existing
     ///     corrupt-input rule refuses (a non-finite stored position or normal on drawable geometry), and the reader types
-    ///     exactly the geometry, data, shader, alpha and texture-set blocks the oracle predicts. Control: the oracle's count
-    ///     of every lighting and effect shader block in those files differs from the typed count, so a reader that typed
-    ///     shaders without the placement and drawability rules fails the row.
+    ///     exactly the geometry, data, shader, alpha and texture-set blocks the oracle predicts. Since cut-2 package K4b a
+    ///     BSLODTriShape is typed too (HearthFires holds five; receipts/k4b-sweep.json of the K4b package). Control: the
+    ///     oracle's count of every lighting and effect shader block in those files differs from the typed count, so a
+    ///     reader that typed shaders without the placement and drawability rules fails the row.
     /// </summary>
     [Theory]
-    [InlineData("Update.bsa", 86, 101, 0, 0, 101, 95, 3, 3, 89, 99, "")]
-    [InlineData("HearthFires.bsa", 428, 1536, 8, 0, 1544, 1526, 11, 436, 1374, 1544,
+    [InlineData("Update.bsa", 86, 101, 0, 0, 0, 101, 95, 3, 3, 89, 99, "")]
+    [InlineData("HearthFires.bsa", 428, 1536, 8, 0, 5, 1549, 1531, 11, 436, 1377, 1544,
         "meshes/_byoh/architecture/byohhouse/interface/byohinterfaceimpchandelier01.nif")]
     public void ArchiveSweepTypesExactlyThePredictedBlocks(string archive, int files, int triShapes, int segmented,
-        int strips, int triShapeData, int lighting, int effect, int alpha, int textureSets, int everyShaderBlock,
-        string refused)
+        int strips, int lodShapes, int triShapeData, int lighting, int effect, int alpha, int textureSets,
+        int everyShaderBlock, string refused)
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var archivePath = RealAssetPaths.SteamGameFile("Skyrim", @"Data\" + archive);
@@ -160,12 +164,106 @@ public sealed class Cut2NifK4RetailTests
         Assert.Equal(triShapes, typed.GetValueOrDefault("NiTriShape"));
         Assert.Equal(segmented, typed.GetValueOrDefault("BSSegmentedTriShape"));
         Assert.Equal(strips, typed.GetValueOrDefault("NiTriStrips"));
+        Assert.Equal(lodShapes, typed.GetValueOrDefault("BSLODTriShape"));
         Assert.Equal(triShapeData, typed.GetValueOrDefault("NiTriShapeData"));
         Assert.Equal(lighting, typed.GetValueOrDefault("BSLightingShaderProperty"));
         Assert.Equal(effect, typed.GetValueOrDefault("BSEffectShaderProperty"));
         Assert.Equal(alpha, typed.GetValueOrDefault("NiAlphaProperty"));
         Assert.Equal(textureSets, typed.GetValueOrDefault("BSShaderTextureSet"));
         Assert.NotEqual(everyShaderBlock, lighting + effect);
+    }
+
+    /// <summary>
+    ///     Cut-2 package K4b: every Skyrim LE NIF-family entry of an archive through the full reader, counting the five
+    ///     populations the TESV.exe reports discriminate, each of which the K4 reading gets wrong (it counts 0 for each):
+    ///     lighting drawables whose vertex alpha is not opacity although SLSF1 3 is set, over stored colors with an alpha
+    ///     below 1 and an alpha property that blends or tests (the loaded Tree, LODObj, LODObjHD or MTLand technique);
+    ///     type-1 drawables whose environment mask is the normal map's alpha (slot 5 empty); slot 2 sampled as the
+    ///     soft-lighting map on a type other than 2, 4 and 5 without Rim_Lighting; effect drawables with the Blood
+    ///     technique; and lighting drawables storing a Glossiness at or below 0, none of which declares one.
+    /// </summary>
+    /// <remarks>
+    ///     The numbers are the reader's population, measured by TestOutput/cut2-k4b-skyrim-shader-semantics-20261012/
+    ///     scripts/k4b_pins.py (receipts/k4b-pins.json), whose report population reproduces the reports' figures exactly:
+    ///     189, 3,974, 3,688, 239 and 421 over 82,563 lighting and 6,304 effect drawables. The reader's totals (280, 3,990,
+    ///     3,799, 239, 437) differ by known drawables: the reports count 54 Tree and 54 soft drawables with no triangle,
+    ///     which the reader does not draw; the reader adds the BSLODTriShape it types since K4b (145 Tree, 17 environment,
+    ///     166 soft, 16 glossiness); one soft drawable sits in a refused file (greybeardstatic.nif), and one environment
+    ///     drawable has an empty slot 4, so no environment layer binds (farskin_alduin.nif block 69). A whole archive
+    ///     reads every file through the full reader, so the Skyrim - Meshes.bsa row is the longest Bucket-B case; run it
+    ///     on its own when needed.
+    /// </remarks>
+    [Theory]
+    [InlineData("Skyrim - Meshes.bsa", 22460, 10, 62796, 4520, 176, 1316, 2850, 190, 416)]
+    [InlineData("Dawnguard.bsa", 2966, 0, 8519, 785, 39, 1224, 474, 23, 18)]
+    [InlineData("Dragonborn.bsa", 6346, 5, 11886, 929, 41, 1437, 422, 26, 1)]
+    [InlineData("HearthFires.bsa", 428, 1, 1531, 11, 24, 13, 53, 0, 2)]
+    [InlineData("Update.bsa", 86, 0, 95, 3, 0, 0, 0, 0, 0)]
+    public void EngineSemanticsMatchTheVerifiedCensus(string archive, int files, int refused, int lighting, int effect,
+        int tree, int environment, int soft, int blood, int glossiness)
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var archivePath = RealAssetPaths.SteamGameFile("Skyrim", @"Data\" + archive);
+        Assert.SkipWhen(archivePath is null, RealAssetPaths.SkipMessage(archive));
+        using var reader = ArchiveReader.Open(archivePath);
+        var census = new EngineCensus();
+        var count = 0;
+        var refusals = 0;
+        foreach (var entry in reader.EnumerateFilePaths().ToList())
+        {
+            TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+            var path = entry.Replace('\\', '/').ToLowerInvariant();
+            if (!path.EndsWith(".nif", StringComparison.Ordinal) && !path.EndsWith(".btr", StringComparison.Ordinal) &&
+                !path.EndsWith(".bto", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var bytes = Assert.IsType<byte[]>(reader.ReadFile(entry));
+            if (!IsSkyrimLeKey(bytes))
+            {
+                continue;
+            }
+
+            count++;
+            ModelReadResult result;
+            try
+            {
+                result = NifModelTestSupport.Read(bytes, path: path);
+            }
+            catch (InvalidDataException)
+            {
+                refusals++;
+                continue;
+            }
+
+            census.Add(result.Document);
+        }
+
+        Assert.Equal(files, count);
+        Assert.Equal(refused, refusals);
+        Assert.Equal(lighting, census.Lighting);
+        Assert.Equal(effect, census.Effect);
+        Assert.Equal(tree, census.Tree);
+        Assert.Equal(environment, census.NormalAlphaMasks);
+        Assert.Equal(soft, census.Soft);
+        Assert.Equal(blood, census.Blood);
+        Assert.Equal(glossiness, census.Glossiness);
+        Assert.Equal(0, census.DeclaredGlossiness);
+    }
+
+    /// <summary>True for the header of a 20.2.0.7, user 12, BS 83, little-endian file (k4_census.parse_header's test).</summary>
+    private static bool IsSkyrimLeKey(byte[] bytes)
+    {
+        var newline = Array.IndexOf(bytes, (byte)'\n', 0, Math.Min(bytes.Length, 64));
+        if (newline < 0 || bytes.Length < newline + 18)
+        {
+            return false;
+        }
+
+        var position = newline + 1;
+        return BitConverter.ToUInt32(bytes, position) == 0x14020007 && bytes[position + 4] == 1 &&
+               BitConverter.ToUInt32(bytes, position + 5) == 12 && BitConverter.ToUInt32(bytes, position + 13) == 83;
     }
 
     private static byte[] ReadEntry(string archive, string path)
@@ -195,12 +293,13 @@ public sealed class Cut2NifK4RetailTests
     }
 
     /// <summary>
-    ///     The material against the oracle: layers (role, authored path, environment constant and specular swizzle, in
-    ///     order), the omitted layers by their origin, base color, unlit, specular, glossiness and emission, depth, culling,
-    ///     vertex-color routing, the texture transform, the sampler's wrapping, the alpha state and the effect falloff.
-    ///     Controls: a filled slot the shader type does not sample is an omitted origin and binds no layer (a slot-number
-    ///     mapping fails); a model-space slot 1 binds no normal layer; an effect Base Color Scale other than 1 changes the
-    ///     stored color (an unscaled reading fails).
+    ///     The material against the oracle: layers (role, authored path, environment constant and swizzle, in order), the
+    ///     omitted layers by their origin, base color, unlit, specular, glossiness and emission, depth, culling,
+    ///     vertex-color routing, the texture transform, the sampler's wrapping, the alpha state and the effect falloff; since
+    ///     cut-2 package K4b also the loaded technique, the 'uncarried' and 'approximated' rows by field and slot 2's
+    ///     soft or rim role. Controls: a filled slot the technique does not sample is an omitted origin and binds no layer
+    ///     (a slot-number mapping fails); a model-space slot 1 binds no normal layer; an effect Base Color Scale other than
+    ///     1 changes the stored color (an unscaled reading fails).
     /// </summary>
     private static void CompareMaterial(ModelDocument document, JsonObject geometry, JsonObject expected,
         ScenePrimitive primitive)
@@ -225,11 +324,11 @@ public sealed class Cut2NifK4RetailTests
                 Assert.Equal(new Vector4(constant.GetValue<float>()), material.Layers[i].Constant);
             }
 
-            if (layers[i]["swizzleRed"]?.GetValue<bool>() == true)
-            {
-                Assert.Equal(SceneTextureChannel.Red, material.Layers[i].Swizzle.Alpha);
-            }
+            Assert.Equal(Swizzle(layers[i]["swizzle"]?.GetValue<string>()), material.Layers[i].Swizzle);
         }
+
+        Assert.Equal(ExpectedNames(expected["uncarried"]!), RowNames(payload["uncarried"]!));
+        Assert.Equal(ExpectedNames(expected["approximated"]!), RowNames(payload["approximated"]!));
 
         var omitted = payload["omittedLayers"]!.AsArray().Select(row => row!["source"]!.GetValue<string>()).ToList();
         var expectedOmitted = expected["omittedSources"]!.AsArray().Select(row => row!.GetValue<string>());
@@ -248,6 +347,7 @@ public sealed class Cut2NifK4RetailTests
             }
 
             CompareLighting(expected, source);
+            CompareTechnique(expected, payload);
         }
 
         Assert.Equal(expected["depthTest"]!.GetValue<bool>(), state.Depth!.Test);
@@ -306,9 +406,59 @@ public sealed class Cut2NifK4RetailTests
     {
         Assert.Equal(Vector3OrNull(expected["specularColor"]), source.SpecularColor);
         Assert.Equal(FloatOrNull(expected["specularFactor"]), source.SpecularFactor);
-        Assert.Equal(expected["glossiness"]!.GetValue<float>(), source.Glossiness);
+        Assert.Equal(FloatOrNull(expected["glossiness"]), source.Glossiness);
         Assert.Equal(Vector3OrNull(expected["emissiveColor"]), source.EmissiveColor);
         Assert.Equal(FloatOrNull(expected["emissiveMultiplier"]), source.EmissiveMultiplier);
+    }
+
+    /// <summary>
+    ///     The loaded technique (the oracle's own FindLoadedTechniqueID over the shipped pixel shaders) and slot 2's role:
+    ///     sampled as the soft-lighting or rim-light map, the omitted row for slot 2 says which.
+    /// </summary>
+    private static void CompareTechnique(JsonObject expected, JsonObject payload)
+    {
+        var technique = expected["technique"]!.AsObject();
+        var actual = payload["shade"]!["technique"]!.AsObject();
+        Assert.Equal(technique["unique"]!.GetValue<string>(), actual["uniqueFeature"]!.GetValue<string>());
+        var loaded = technique["loaded"] is { } value
+            ? "0x" + value.GetValue<long>().ToString("x", System.Globalization.CultureInfo.InvariantCulture)
+            : null;
+        Assert.Equal(loaded, actual["loaded"]?.GetValue<string>());
+        if (expected["slot2Sampled"]?.GetValue<string>() is not { } role)
+        {
+            return;
+        }
+
+        var token = role == "soft" ? NifSkyrimShaderMaterial.SoftLightingMap : NifSkyrimShaderMaterial.RimLightMap;
+        Assert.Contains(payload["omittedLayers"]!.AsArray(),
+            row => row!["source"]!.GetValue<string>().StartsWith("texture set slot 2", StringComparison.Ordinal) &&
+                   row["reason"]!.GetValue<string>().Contains(token, StringComparison.Ordinal));
+    }
+
+    /// <summary>The oracle's swizzle names: none (identity), red, alpha, or the specular map's alpha from red.</summary>
+    private static SceneTextureSwizzle Swizzle(string? name)
+    {
+        return name switch
+        {
+            null => SceneTextureSwizzle.Identity,
+            "red" => new SceneTextureSwizzle(SceneTextureChannel.Red, SceneTextureChannel.Red, SceneTextureChannel.Red,
+                SceneTextureChannel.Red),
+            "alpha" => new SceneTextureSwizzle(SceneTextureChannel.Alpha, SceneTextureChannel.Alpha,
+                SceneTextureChannel.Alpha, SceneTextureChannel.Alpha),
+            "specularRed" => new SceneTextureSwizzle(SceneTextureChannel.Red, SceneTextureChannel.Green,
+                SceneTextureChannel.Blue, SceneTextureChannel.Red),
+            _ => throw new InvalidDataException("Unknown oracle swizzle " + name)
+        };
+    }
+
+    private static List<string> ExpectedNames(JsonNode names)
+    {
+        return names.AsArray().Select(name => name!.GetValue<string>()).Order(StringComparer.Ordinal).ToList();
+    }
+
+    private static List<string> RowNames(JsonNode rows)
+    {
+        return rows.AsArray().Select(row => row!["field"]!.GetValue<string>()).Order(StringComparer.Ordinal).ToList();
     }
 
     private static Vector4 Vector4Of(JsonNode node)
@@ -346,5 +496,94 @@ public sealed class Cut2NifK4RetailTests
         Assert.True(start >= 0, refusal);
         start += "(block ".Length;
         return int.Parse(refusal[start..refusal.IndexOf(')', start)], System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The five K4b populations over the drawables (primitives) of read documents.</summary>
+    private sealed class EngineCensus
+    {
+        private static readonly SceneTextureSwizzle AlphaEverywhere = new(SceneTextureChannel.Alpha,
+            SceneTextureChannel.Alpha, SceneTextureChannel.Alpha, SceneTextureChannel.Alpha);
+
+        public int Lighting { get; private set; }
+
+        public int Effect { get; private set; }
+
+        public int Tree { get; private set; }
+
+        public int NormalAlphaMasks { get; private set; }
+
+        public int Soft { get; private set; }
+
+        public int Blood { get; private set; }
+
+        public int Glossiness { get; private set; }
+
+        public int DeclaredGlossiness { get; private set; }
+
+        public void Add(ModelDocument document)
+        {
+            var materials = NifModelTestSupport.Rows(document, NifModelMaterialReader.MaterialKind)
+                .ToDictionary(row => row.Target.Index!.Value, row => JsonNode.Parse(row.PayloadJson)!.AsObject());
+            foreach (var row in NifModelTestSupport.Rows(document, NifModelGeometryReader.PrimitiveKind))
+            {
+                var primitive = Assert.Single(document.Meshes[row.Target.Index!.Value].Primitives);
+                if (primitive.MaterialIndex is not { } index || materials[index]["shade"] is not JsonObject shade)
+                {
+                    continue;
+                }
+
+                var type = shade["type"]?.GetValue<string>();
+                if (type == "BSLightingShaderProperty")
+                {
+                    AddLighting(document.Materials[index], materials[index], shade, primitive);
+                }
+                else if (type == "BSEffectShaderProperty")
+                {
+                    Effect++;
+                    Blood += materials[index]["uncarried"]!.AsArray()
+                        .Any(fact => fact!["field"]!.GetValue<string>() == "SLSF2 Weapon_Blood")
+                        ? 1
+                        : 0;
+                }
+            }
+        }
+
+        private void AddLighting(SceneMaterial material, JsonObject payload, JsonObject shade, ScenePrimitive primitive)
+        {
+            Lighting++;
+            var flags1 = shade["shaderFlags1"]!.GetValue<uint>();
+            var flags2 = shade["shaderFlags2"]!.GetValue<uint>();
+            var shaderType = shade["shaderType"]!.GetValue<uint>();
+            var alpha = payload["alpha"] as JsonObject;
+            var blendOrTest = alpha is not null &&
+                              (alpha["alphaBlend"]!.GetValue<bool>() || alpha["alphaTest"]!.GetValue<bool>());
+            if (!material.RenderState!.VertexColorUse!.UseAlphaForOpacity && (flags1 & (1u << 3)) != 0 &&
+                primitive.PrimaryColorAttributeIndex is not null && primitive.Vertices.Any(v => v.Color.W < 1f) &&
+                blendOrTest)
+            {
+                Tree++;
+            }
+
+            if (shaderType == 1 && material.Layers.Any(layer =>
+                    layer.Role == SceneTextureLayerRole.EnvironmentMask && layer.Swizzle == AlphaEverywhere))
+            {
+                NormalAlphaMasks++;
+            }
+
+            if (shaderType is not (2 or 4 or 5) && (flags2 & (1u << 26)) == 0 && payload["omittedLayers"]!.AsArray()
+                    .Any(fact => fact!["source"]!.GetValue<string>() == "texture set slot 2" &&
+                                 fact["reason"]!.GetValue<string>().Contains(NifSkyrimShaderMaterial.SoftLightingMap,
+                                     StringComparison.Ordinal)))
+            {
+                Soft++;
+            }
+
+            if (shade["glossiness"] is { } stored && stored.GetValueKind() == JsonValueKind.Number &&
+                stored.GetValue<float>() <= 0f)
+            {
+                Glossiness++;
+                DeclaredGlossiness += material.Source!.Glossiness is <= 0f ? 1 : 0;
+            }
+        }
     }
 }

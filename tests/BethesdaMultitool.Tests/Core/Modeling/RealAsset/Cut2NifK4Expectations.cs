@@ -9,9 +9,12 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///     null, and one record per placed drawable geometry block), written by
 ///     <c>TestOutput/cut2-k4-skyrim-le-reader-20261012/scripts/k4_oracle.py</c> from the hand-transcribed BS 83 walkers of
 ///     <c>k4_census.py</c>: no BMT code and no NifSchema decode. Each geometry record carries its data counts, skin type,
-///     the linked shader's stored values, texture-set slots, alpha flags, and the material the K4 rules derive from them
-///     (layers as role, slot and authored path; omitted slots; base color; specular; emission; depth; culling; vertex
-///     colors; the predicted skin and dismember-face typing).
+///     the linked shader's stored values, texture-set slots, alpha flags, and the material the rules derive from them
+///     (layers as role, slot, authored path and swizzle; omitted slots; base color; specular; emission; depth; culling;
+///     vertex colors; the predicted skin and dismember-face typing). Since cut-2 package K4b the materials follow the
+///     TESV.exe rules: <c>TestOutput/cut2-k4b-skyrim-shader-semantics-20261012/scripts/k4b_oracle.py</c> re-derives each
+///     one from the same stored values (the loaded technique, the 'uncarried' and 'approximated' rows by field, and slot
+///     2's soft or rim role included), reading no game file.
 /// </summary>
 /// <remarks>
 ///     A missing file or record is an unavailable fixture and skips the theory row with the reason; it is never an early

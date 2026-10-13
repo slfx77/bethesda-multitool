@@ -95,6 +95,24 @@ internal sealed class NifModelMaterialBuild
     /// <summary>The assumptions this material relies on, in the order they were made.</summary>
     public List<string> Assumptions { get; } = [];
 
+    /// <summary>
+    ///     The rules this material follows that were read from the engine and verified (cut-2 package K4b: the Skyrim
+    ///     shaders), in the order they were applied; the material row records them as <c>reverseEngineered</c>.
+    /// </summary>
+    public List<string> ReverseEngineered { get; } = [];
+
+    /// <summary>
+    ///     True when the placed geometry links a skin instance (cut-2 package K4b: TESV.exe clears
+    ///     Eye_Environment_Mapping on a geometry without one).
+    /// </summary>
+    public bool SkinnedGeometry { get; set; }
+
+    /// <summary>
+    ///     True when the placed geometry's data stores vertex colors (cut-2 package K4b: TESV.exe turns an effect
+    ///     shader's Vertex_Colors on for them).
+    /// </summary>
+    public bool GeometryStoresColors { get; set; }
+
     /// <summary>The per-property native facts.</summary>
     public JsonObject Facts { get; } = new();
 
@@ -115,6 +133,15 @@ internal sealed class NifModelMaterialBuild
         if (!Assumptions.Contains(assumption, StringComparer.Ordinal))
         {
             Assumptions.Add(assumption);
+        }
+    }
+
+    /// <summary>Records a reverse-engineered rule once.</summary>
+    public void Confirm(string rule)
+    {
+        if (!ReverseEngineered.Contains(rule, StringComparer.Ordinal))
+        {
+            ReverseEngineered.Add(rule);
         }
     }
 }

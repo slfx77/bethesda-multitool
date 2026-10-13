@@ -222,35 +222,47 @@ internal static class NifModelFormatMetadata
                 string.Create(culture,
                     $"Supported, through the same scene pipeline as the user-11 keys: block sizes from the header, the " +
                     $"node, geometry and geometry-data types decoded strictly and the rest tolerantly; nodes, " +
-                    $"NiTriShape, BSSegmentedTriShape and NiTriStrips geometry, skins (BSDismemberSkinInstance " +
-                    $"included), layers and expressible animation. A geometry's Shader Property and Alpha Property " +
-                    $"links are its properties (no NiAVObject Properties list exists at this key, so nothing is " +
-                    $"inherited). BSLODTriShape stays native (\"{NifModelCoverage.OtherGeometryReason}\"). A .kf stream " +
+                    $"NiTriShape, BSSegmentedTriShape, BSLODTriShape and NiTriStrips geometry, skins " +
+                    $"(BSDismemberSkinInstance included), layers and expressible animation. A geometry's Shader " +
+                    $"Property and Alpha Property links are its properties (no NiAVObject Properties list exists at " +
+                    $"this key, so nothing is inherited). A BSLODTriShape draws its whole triangle list, TESV.exe's " +
+                    $"default level 3 (cut-2 package K4b); its LOD sizes stay in the primitive's native 'lod' fact " +
+                    $"with a {NifModelGeometryReader.LodShapeDiagnostic} diagnostic. A .kf stream " +
                     $"at this key is declined ({NifModelProbe.LaterCutTwoCategory}: none has been measured). Skyrim SE " +
                     $"(BS 100) and big-endian files stay outside the reader's keys.")),
             new ModelStaticAdmissionRule("skyrim-shaders",
                 "BSLightingShaderProperty and BSEffectShaderProperty linked by drawable placed geometry at the Skyrim " +
                 "LE key",
                 string.Create(culture,
-                    $"Typed into the placement's material ({NifSkyrimShaderMaterial.Evidence}). Lighting: base color " +
-                    $"white (Shader Type 5 and 6: the stored Skin or Hair Tint Color) with the stored Alpha; specular " +
-                    $"color and strength when SLSF1 Specular is set; glossiness; emission when SLSF1 Own_Emit is set; " +
-                    $"depth from ZBuffer_Test and ZBuffer_Write; no culling when Double_Sided is set; vertex colors by " +
-                    $"SLSF2 Vertex_Colors and vertex alpha by SLSF1 Vertex_Alpha; one sampler from Texture Clamp Mode; " +
-                    $"UV Offset and UV Scale as one texture transform (uv * scale + offset). Texture-set slots by shader " +
-                    $"type: 0 base color, 1 normal (green down, Assumed) with its alpha as specular, 2 glow (type 2 with " +
-                    $"Glow_Map), 3 parallax (type 3 with Parallax), 4 and 5 environment and mask (type 1 with " +
-                    $"Environment_Mapping, constant Environment Map Scale; type 16 with Eye_Environment_Mapping, constant " +
-                    $"Eye Cubemap Scale), 7 the specular map of a model-space shader. A model-space normal map (SLSF1 " +
-                    $"Model_Space_Normals), the skin, rim, back-light, FaceGen detail and tint, multilayer and " +
-                    $"parallax-occlusion maps, and any slot the shader type does not sample are omitted layers with " +
-                    $"their reasons. Effect: unlit unless SLSF2 Effect_Lighting; base color = Base Color RGB times Base " +
-                    $"Color Scale with the stored alpha; the Source Texture as base color; the falloff as a view-angle " +
-                    $"opacity ramp active with Use_Falloff. Features with no Shared carrier (refraction, rim, soft and " +
-                    $"back lighting, decals, the greyscale palette, soft depth, the type 7, 11, 14 and 16 parameters) " +
-                    $"are 'uncarried' rows of the material with a {NifSkyrimShaderMaterial.UncarriedDiagnostic} " +
-                    $"diagnostic; every stored value stays native state. BSWaterShaderProperty is water " +
-                    $"(\"{NifModelCoverage.WaterReason}\"); BSSkyShaderProperty is an untyped shade property.")),
+                    $"Typed into the placement's material, every rule read from TESV.exe and verified (cut-2 package " +
+                    $"K4b; {NifSkyrimShaderMaterial.Evidence}). Lighting: the technique TESV.exe loads " +
+                    $"(MakeValidForRendering, DetermineBaseTechnique and FindLoadedTechniqueID over the shipped pixel " +
+                    $"shaders) decides the rest. Base color white with the stored Alpha; the Hair technique's Hair Tint " +
+                    $"Color (lerp(1, tint, VC.g) carried as the tint, an 'approximated' row with vertex colors); the " +
+                    $"skin overlay of the FacegenRGBTint technique is uncarried. Specular color, strength and " +
+                    $"glossiness only under the Spc technique bit; emission from Own_Emit (else black), added to the " +
+                    $"light sum in the engine (an 'approximated' row). Depth from ZBuffer_Test and ZBuffer_Write " +
+                    $"(a decal drops the write), no culling with Double_Sided; vertex RGB multiplies the diffuse " +
+                    $"except under the Hair technique, and vertex alpha is opacity whenever Vertex_Colors is set except " +
+                    $"under the Tree, LODObj, LODObjHD and MTLand techniques (SLSF1 Vertex_Alpha is never read). One " +
+                    $"sampler from Texture Clamp Mode; UV Offset and UV Scale as one texture transform (uv * scale + " +
+                    $"offset). Slots: 0 base color, 1 normal (green down, Assumed) with its alpha as specular, 2 glow " +
+                    $"(Glowmap on type 2), 3 parallax (Parallax on type 3), 4 and 5 environment and mask (Envmap on " +
+                    $"type 1 or 16, Eye on 16, MultiLayerParallax on 11; an empty slot 5 makes the normal map's alpha " +
+                    $"the mask), 7 the specular map under Spc with model-space normals. A model-space normal map, the " +
+                    $"soft-lighting and rim-light map of slot 2, the back-light mask, the FaceGen maps, the multilayer " +
+                    $"inner layer and any slot the technique does not sample are omitted layers with their reasons; a " +
+                    $"parallax-occlusion shader draws as the plain technique. Effect: unlit unless SLSF2 " +
+                    $"Effect_Lighting; base color = Base Color RGB times Base Color Scale with the stored alpha; vertex " +
+                    $"colors and their alpha whenever the flag is set or the data stores colors; the Source Texture as " +
+                    $"base color; the falloff's endpoints exact on a view-angle opacity ramp active with Use_Falloff, " +
+                    $"its smoothstep an 'approximated' row. Features with no Shared carrier (refraction, decal depth " +
+                    $"bias, soft, rim and back lighting, the environment term's lighting, the greyscale palette, soft " +
+                    $"depth, the Blood technique, partial lighting influence, the multilayer, sparkle and eye " +
+                    $"parameters) are 'uncarried' rows; all three kinds raise a " +
+                    $"{NifSkyrimShaderMaterial.UncarriedDiagnostic} diagnostic, and every stored value stays native " +
+                    $"state. BSWaterShaderProperty is water (\"{NifModelCoverage.WaterReason}\"); BSSkyShaderProperty " +
+                    $"is an untyped shade property.")),
             new ModelStaticAdmissionRule("later-cut-2-version",
                 string.Create(culture,
                     $"NIF 20.0.0.4/20.0.0.5 outside the admitted identities (another user or BS version, big-endian order, a .kf stream with a " +

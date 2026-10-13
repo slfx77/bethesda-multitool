@@ -6,9 +6,9 @@ using Slfx77.Multitool.Core.Models;
 namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
-///     Types the geometry of every placed NiTriShape, BSSegmentedTriShape and NiTriStrips block (plan section 3,
-///     "Geometry"; section 6, slice 3): one <see cref="SceneMesh" /> with one <see cref="ScenePrimitive" /> per geometry
-///     block and effective material, in geometry-block order. Streams follow <see cref="NifModelGeometryData" />,
+///     Types the geometry of every placed NiTriShape, BSSegmentedTriShape, BSLODTriShape and NiTriStrips block (plan
+///     section 3, "Geometry"; section 6, slice 3): one <see cref="SceneMesh" /> with one <see cref="ScenePrimitive" /> per
+///     geometry block and effective material, in geometry-block order. Streams follow <see cref="NifModelGeometryData" />,
 ///     triangles <see cref="NifStripTriangulator" />, morphs <see cref="NifModelMorphReader" />.
 /// </summary>
 /// <remarks>
@@ -40,6 +40,18 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         and its node stays placed without a mesh.
 ///     </para>
 ///     <para>
+///         BSLODTriShape (cut-2 package K4b; nif.xml defines it for Skyrim only) reads as the NiTriShape it extends: its
+///         whole triangle list, which is the level TESV.exe draws by default (level 3, BSLODTriShape GetRenderPasses
+///         0x00e31b41). Its three LOD sizes are consecutive triangle counts: level L (1 to 3) draws the first
+///         size[0] + ... + size[L - 1] triangles from index 0, and level 0x80 | k draws size[k] alone from index 3 x (the
+///         sizes before k), the crossfade pass (0x00c57e90, 0x00c57e20). Only the BSFadeNode mesh LOD picks a lower
+///         level, by distance (beyond fMeshLODLevel1FadeDist level 1, beyond fMeshLODLevel2FadeDist level 2;
+///         0x00e1d2fe). No Shared carrier holds those levels, so they stay in the primitive's native <c>lod</c> fact with
+///         one <see cref="LodShapeDiagnostic" /> per block (TestOutput/skyrim-shader-re-20261012/REPORT.md section 1,
+///         verified by TestOutput/skyrim-shader-re-verify-20261012/REPORT.md row 7; retail: the sizes sum to Num
+///         Triangles on 2,458 of 2,458, and 1,719 draw nothing at level 1).
+///     </para>
+///     <para>
 ///         Corrupt input throws <see cref="InvalidDataException" />: a geometry whose Data link names a block of the
 ///         wrong data type, or the data errors listed on <see cref="NifModelGeometryData" />.
 ///     </para>
@@ -55,15 +67,25 @@ internal static class NifModelGeometryReader
     /// <summary>The console packed-stream block type.</summary>
     public const string PackedAdditionalDataType = "BSPackedAdditionalGeometryData";
 
+    /// <summary>The Skyrim LOD shape type (cut-2 package K4b).</summary>
+    public const string LodShapeType = "BSLODTriShape";
+
+    /// <summary>Diagnostic code for a BSLODTriShape read at its default level, its other levels kept native.</summary>
+    public const string LodShapeDiagnostic = "bmt.nif.lod-shape";
+
     /// <summary>The geometry block types this reader types, with the data type each must reference.</summary>
     private static readonly Dictionary<string, string> DataTypeByGeometryType = new(StringComparer.Ordinal)
     {
         ["NiTriShape"] = "NiTriShapeData",
         ["BSSegmentedTriShape"] = "NiTriShapeData",
+        [LodShapeType] = "NiTriShapeData",
         ["NiTriStrips"] = "NiTriStripsData"
     };
 
-    /// <summary>True for the geometry block types this reader types (NiTriShape, BSSegmentedTriShape, NiTriStrips).</summary>
+    /// <summary>
+    ///     True for the geometry block types this reader types (NiTriShape, BSSegmentedTriShape, BSLODTriShape,
+    ///     NiTriStrips).
+    /// </summary>
     public static bool IsGeometryType(string type)
     {
         return DataTypeByGeometryType.ContainsKey(type);
@@ -155,6 +177,15 @@ internal static class NifModelGeometryReader
                 attributes = attributes.Concat(binaryTangents.Attributes).ToArray();
             }
             var name = graph.FactsByBlock.TryGetValue(index, out var facts) ? facts.Name : "";
+            if (string.Equals(shape.Type, LodShapeType, StringComparison.Ordinal))
+            {
+                var sizes = LodSizes(shape);
+                diagnostics.Add(LodShapeDiagnostic, string.Create(CultureInfo.InvariantCulture,
+                    $"Block {shape.Index} ({shape.Type}) draws its whole triangle list, TESV.exe's default level 3; its " +
+                    $"LOD sizes {sizes[0]}, {sizes[1]} and {sizes[2]} (levels 1 and 2, chosen by the BSFadeNode mesh LOD " +
+                    $"distance, and the crossfade ranges) stay in the primitive's native 'lod' fact."));
+            }
+
             for (var variant = 0; variant < groups.Count; variant++)
             {
                 var (material, nodes) = groups[variant];
@@ -330,6 +361,54 @@ internal static class NifModelGeometryReader
             : -1;
     }
 
+    /// <summary>A BSLODTriShape's LOD0, LOD1 and LOD2 Size, exactly as stored.</summary>
+    /// <exception cref="InvalidDataException">A size did not decode as an integer.</exception>
+    private static ulong[] LodSizes(NifDecodedBlock shape)
+    {
+        var sizes = new ulong[3];
+        for (var level = 0; level < sizes.Length; level++)
+        {
+            var field = string.Create(CultureInfo.InvariantCulture, $"LOD{level} Size");
+            sizes[level] = shape.Root.TryGet(field, out var value) && value is NifIntegerValue integer
+                ? integer.RawBits
+                : throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                    $"NIF block {shape.Index} ({shape.Type}) did not decode its '{field}'."));
+        }
+
+        return sizes;
+    }
+
+    /// <summary>The native facts of a BSLODTriShape's levels (see the type remarks).</summary>
+    private static JsonObject LodFacts(NifDecodedBlock shape)
+    {
+        var sizes = LodSizes(shape);
+        var levels = new JsonArray();
+        var start = 0UL;
+        for (var level = 0; level < sizes.Length; level++)
+        {
+            levels.Add((JsonNode)new JsonObject
+            {
+                ["level"] = level + 1,
+                ["triangles"] = start + sizes[level],
+                ["crossfadeFirstIndex"] = 3 * start,
+                ["crossfadeTriangles"] = sizes[level]
+            });
+            start += sizes[level];
+        }
+
+        return new JsonObject
+        {
+            ["sizes"] = new JsonArray(sizes.Select(size => (JsonNode?)size).ToArray()),
+            ["drawnLevel"] = 3,
+            ["levels"] = levels,
+            ["rule"] = "TESV.exe draws level 3 (the whole stored list) by default; level L draws the first " +
+                       "size[0] + ... + size[L - 1] stored triangles from index 0, and the crossfade pass of level k " +
+                       "draws size[k] triangles from index 3 x (the sizes before k); the BSFadeNode mesh LOD picks " +
+                       "level 1 or 2 by distance. The primitive carries level 3; the ranges index the stored triangle " +
+                       "list, before degenerate triangles are dropped."
+        };
+    }
+
     private static JsonObject PrimitivePayload(NifModelReadState state, NifDecodedBlock shape,
         NifModelGeometryData data, NifModelMorphResult morph, NifModelShapeSkin skin, IReadOnlyList<int> occurrences,
         int? material, int variant, int variants)
@@ -358,6 +437,11 @@ internal static class NifModelGeometryReader
         if (data.Attributes.Count > 0 && data.PrimaryColorAttributeIndex is null)
         {
             payload["primaryColor"] = "none: the stored colors are not finite";
+        }
+
+        if (string.Equals(shape.Type, LodShapeType, StringComparison.Ordinal))
+        {
+            payload["lod"] = LodFacts(shape);
         }
 
         payload["morph"] = morph.Facts?.DeepClone();

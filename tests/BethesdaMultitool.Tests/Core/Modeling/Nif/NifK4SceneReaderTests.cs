@@ -11,8 +11,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 /// <summary>
 ///     Cut-2 package K4 scene graphs through the full reader: Skyrim LE nodes and transforms, NiTriShape geometry with the
 ///     BS 83 data layout (Material CRC included), BSDismemberSkinInstance skins with their body-part face streams, the
-///     terrain's BSSegmentedTriShape, and the BSLODTriShape decline. Fixtures are hand-laid from nif.xml
-///     (<see cref="NifK4SkyrimFixtures" />).
+///     terrain's BSSegmentedTriShape, and (cut-2 package K4b) BSLODTriShape at TESV.exe's default level. Fixtures are
+///     hand-laid from nif.xml (<see cref="NifK4SkyrimFixtures" />).
 /// </summary>
 public sealed class NifK4SceneReaderTests
 {
@@ -88,23 +88,37 @@ public sealed class NifK4SceneReaderTests
     }
 
     /// <summary>
-    ///     BSLODTriShape stays outside the geometry table: its node is placed without a mesh and the block keeps the other-
-    ///     geometry reason, and the shader it links is not typed. Control: the same shader linked by an NiTriShape is typed.
+    ///     A BSLODTriShape draws its whole triangle list, the level TESV.exe draws by default (level 3), as the NiTriShape
+    ///     it extends: the shape, its data and its shader are typed, and the three LOD sizes stay in the primitive's native
+    ///     'lod' fact (level L draws the first size[0] + ... + size[L - 1] triangles) with one lod-shape diagnostic (cut-2
+    ///     package K4b; K4 declined the shape, leaving its node without a mesh). Control: sizes whose level 1 draws nothing
+    ///     still yield the whole list, so the primitive is level 3 whatever the sizes.
     /// </summary>
     [Fact]
-    public void LodTriShapeStaysNative()
+    public void LodTriShapeDrawsItsWholeTriangleList()
     {
         var result = Read(NifK4SkyrimFixtures.LodShape());
-        var node = Assert.Single(result.Document.Nodes, row => row.Name == "Lod");
-        Assert.Null(node.MeshIndex);
-        var lod = Assert.Single(result.Coverage.Classifications,
-            row => row.ElementIdentity == $"block:{NifK4SkyrimFixtures.ShapeBlock}");
-        Assert.Equal(ModelSourceCoverageKind.NativeOnly, lod.Kind);
-        Assert.Equal(NifModelCoverage.OtherGeometryReason, lod.Reason);
-        Assert.Equal(ModelSourceCoverageKind.NativeOnly, Kind(result, NifK4SkyrimFixtures.ShaderBlock));
+        var document = result.Document;
+        SceneValidation.ValidateStructure(document);
+        var primitive = PrimitiveOf(document, "Lod");
+        Assert.Equal(3, primitive.Vertices.Count);
+        Assert.Equal([0, 1, 2], primitive.Indices);
+        Assert.NotNull(primitive.MaterialIndex);
+        Assert.Equal(ModelSourceCoverageKind.Typed, Kind(result, NifK4SkyrimFixtures.ShapeBlock));
+        Assert.Equal(ModelSourceCoverageKind.Typed, Kind(result, 2));
+        Assert.Equal(ModelSourceCoverageKind.Typed, Kind(result, NifK4SkyrimFixtures.ShaderBlock));
+        var lod = PayloadOf(document, primitive)["lod"]!.AsObject();
+        Assert.Equal([1UL, 0UL, 0UL], lod["sizes"]!.AsArray().Select(size => size!.GetValue<ulong>()));
+        Assert.Equal(3, lod["drawnLevel"]!.GetValue<int>());
+        Assert.Equal([1UL, 1UL, 1UL],
+            lod["levels"]!.AsArray().Select(level => level!["triangles"]!.GetValue<ulong>()));
+        Assert.Single(document.Diagnostics, row => row.Code == NifModelGeometryReader.LodShapeDiagnostic);
 
-        Assert.Equal(ModelSourceCoverageKind.Typed,
-            Kind(Read(NifK4SkyrimFixtures.Scene()), NifK4SkyrimFixtures.ShaderBlock));
+        var control = Read(NifK4SkyrimFixtures.LodShape(0, 1, 0)).Document;
+        var controlPrimitive = PrimitiveOf(control, "Lod");
+        Assert.Equal([0, 1, 2], controlPrimitive.Indices);
+        Assert.Equal([0UL, 1UL, 1UL], PayloadOf(control, controlPrimitive)["lod"]!["levels"]!.AsArray()
+            .Select(level => level!["triangles"]!.GetValue<ulong>()));
     }
 
     private static ushort BodyPart(ScenePrimitive primitive)
