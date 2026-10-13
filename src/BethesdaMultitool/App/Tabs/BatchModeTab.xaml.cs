@@ -13,6 +13,8 @@ using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Minidump;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Slfx77.Multitool.Core.Workflows;
+using Slfx77.Multitool.WinUI.Workflows;
 using WinRT.Interop;
 
 namespace BethesdaMultitool;
@@ -26,6 +28,10 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
     private readonly Dictionary<string, CheckBox> _fileTypeCheckboxes = [];
     private readonly LoadOrder _loadOrder = new();
     private CancellationTokenSource? _cts;
+    private IWindowWorkflowServices? _windowServices;
+    private Func<bool>? _isClosing;
+    private bool _disposed;
+    private long _jobRevision;
     private bool _dependencyCheckDone;
     private bool _sortAscending = true;
     private BatchSortColumn _sortColumn = BatchSortColumn.None;
@@ -40,15 +46,63 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
         Loaded += BatchModeTab_Loaded;
     }
 
-    /// <summary>
-    ///     Helper to route status text to the global status bar.
-    /// </summary>
-#pragma warning disable CA1822, S2325
-    private StatusTextHelper StatusTextBlock => new();
-#pragma warning restore CA1822, S2325
+    /// <summary>Borrows the owning window's status and progress services without taking over batch jobs.</summary>
+    /// <param name="services">The services retained by this tab's existing window.</param>
+    /// <param name="isClosing">The owning window's shutdown guard, evaluated on the UI thread.</param>
+    /// <exception cref="InvalidOperationException">Another window has already configured this tab.</exception>
+    /// <exception cref="ObjectDisposedException">The tab has already been disposed.</exception>
+    public void ConfigureWindow(IWindowWorkflowServices services, Func<bool> isClosing)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(isClosing);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_windowServices is not null)
+        {
+            if (!ReferenceEquals(_windowServices, services))
+            {
+                throw new InvalidOperationException("The batch processor already belongs to another window.");
+            }
+            return;
+        }
+        _windowServices = services;
+        _isClosing = isClosing;
+    }
 
+    /// <summary>Gets whether this tab may still update the borrowed window's presentation.</summary>
+    private bool CanUpdateWindow => !_disposed && !(_isClosing?.Invoke() ?? false);
+
+    /// <summary>Rejects queued progress after its original extraction and comparison job has retired.</summary>
+    /// <param name="job">The captured cancellation source identifying the admitted job, not its cancellation state.</param>
+    /// <returns>True while the same job owns this live pane's presentation.</returns>
+    private bool IsCurrentJob(CancellationTokenSource job) =>
+        CanUpdateWindow && ReferenceEquals(_cts, job);
+
+    /// <summary>Forwards status through the configured window; construction-time callbacks remain harmless.</summary>
+    /// <param name="text">The original extraction, comparison or load-order status message.</param>
+    /// <param name="services">The captured workflow services, or this pane's services for idle status.</param>
+    private void SetStatus(string text, IWindowWorkflowServices? services = null)
+    {
+        if (!CanUpdateWindow) { return; }
+        (services ?? _windowServices)?.SetStatus(text);
+    }
+
+    /// <summary>Retains final row results until another batch is admitted, while rejecting retired tab updates.</summary>
+    /// <param name="entry">The original row, whose identity is retained through processing.</param>
+    /// <param name="text">The phase, final result or original failure message.</param>
+    /// <param name="jobRevision">The admitted batch revision; a newer batch rejects this queued update.</param>
+    private void QueueEntryStatus(DumpFileEntry entry, string text, long jobRevision)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (CanUpdateWindow && jobRevision == _jobRevision) { entry.Status = text; }
+        });
+    }
+
+    /// <summary>Retires this tab's presentation without disposing borrowed services or canceling admitted work.</summary>
     public void Dispose()
     {
+        if (_disposed) { return; }
+        _disposed = true;
         _cts?.Dispose();
         _loadOrder.Dispose();
     }
@@ -101,6 +155,7 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
 
     private void UpdateButtonStates()
     {
+        if (!CanUpdateWindow) { return; }
         ExtractButton.IsEnabled = !string.IsNullOrEmpty(OutputDirectoryTextBox.Text)
                                   && _dumpFiles.Any(f => f.IsSelected);
     }
@@ -162,7 +217,7 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
 
         if (!Directory.Exists(directory))
         {
-            StatusTextBlock.Text = "";
+            SetStatus("");
             UpdateButtonStates();
             return;
         }
@@ -181,7 +236,7 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
             _dumpFiles.Add(entry);
         }
 
-        StatusTextBlock.Text = $"Found {_dumpFiles.Count} dump file(s)";
+        SetStatus($"Found {_dumpFiles.Count} dump file(s)");
         UpdateButtonStates();
     }
 
@@ -196,7 +251,7 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
         else
         {
             _dumpFiles.Clear();
-            StatusTextBlock.Text = "";
+            SetStatus("");
             UpdateButtonStates();
         }
     }
@@ -216,17 +271,24 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
         foreach (var entry in _dumpFiles) entry.IsSelected = false;
     }
 
+    /// <summary>Runs the existing batch and optional comparison with one independently retained display scope.</summary>
     private async void ExtractButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!CanUpdateWindow || _windowServices is not { } services || _cts is not null) { return; }
         var selectedFiles = _dumpFiles.Where(f => f.IsSelected).ToList();
         if (selectedFiles.Count == 0) return;
 
-        _cts = new CancellationTokenSource();
-        var token = _cts.Token;
+        var job = new CancellationTokenSource();
+        _cts = job;
+        var jobRevision = ++_jobRevision;
+        var token = job.Token;
         var semaphore = new SemaphoreSlim((int)ParallelCountBox.Value);
+        WindowProgressScope? windowProgress = null;
 
         try
         {
+            var scope = services.BeginProgressResource("Nav_BatchMode.Content");
+            windowProgress = scope;
             SetUIExtracting(true);
 
             var selectedTypes = FileTypeMapping
@@ -250,43 +312,82 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
             var processed = 0;
             var total = selectedFiles.Count;
             var skipExisting = SkipExistingCheckBox.IsChecked is true;
+            var extractionActive = true;
 
             var tasks = selectedFiles.Select(entry => ProcessEntryAsync(
                 entry, options, skipExisting, semaphore,
-                () => UpdateProgress(Interlocked.Increment(ref processed), total),
-                supplementaryRecords, token));
+                () => UpdateProgress(Interlocked.Increment(ref processed), total, job, scope,
+                    () => extractionActive),
+                supplementaryRecords, jobRevision, token));
 
             await Task.WhenAll(tasks);
+            extractionActive = false;
+            if (IsCurrentJob(job))
+            {
+                scope.Report(processed, total);
+                BatchProgressBar.Value = processed * 100.0 / total;
+                ProgressTextBlock.Text = $"Processing {processed}/{total}...";
+            }
 
             // Cross-dump comparison report (if enabled)
             if (BatchCrossDumpCompareCheckBox.IsChecked is true)
             {
-                StatusTextBlock.Text = "Generating cross-dump comparison...";
-                await GenerateCrossDumpComparisonAsync(selectedFiles, options.OutputPath, token);
+                if (IsCurrentJob(job))
+                {
+                    scope.SetIndeterminate(true);
+                    scope.SetLabel("Generating cross-dump comparison...");
+                    SetStatus("Generating cross-dump comparison...", services);
+                }
+                await GenerateCrossDumpComparisonAsync(selectedFiles, options.OutputPath, job, services, scope, token);
             }
 
-            StatusTextBlock.Text = $"Completed processing {processed} file(s)";
+            if (IsCurrentJob(job)) { SetStatus($"Completed processing {processed} file(s)", services); }
         }
         catch (OperationCanceledException)
         {
-            StatusTextBlock.Text = "Processing canceled";
+            if (IsCurrentJob(job)) { SetStatus("Processing canceled", services); }
         }
         catch (Exception ex)
         {
-            await ShowDialogAsync("Batch Processing Failed", $"{ex.GetType().Name}: {ex.Message}\n\n{ex.StackTrace}",
-                true);
+            if (IsCurrentJob(job))
+            {
+                await ShowDialogAsync("Batch Processing Failed", $"{ex.GetType().Name}: {ex.Message}\n\n{ex.StackTrace}",
+                    true);
+            }
         }
         finally
         {
-            SetUIExtracting(false);
-            _cts?.Dispose();
-            _cts = null;
-            semaphore.Dispose();
+            if (ReferenceEquals(_cts, job)) { _cts = null; }
+            try
+            {
+                windowProgress?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                // Isolate display retirement only; extraction and comparison failures retain their original handlers.
+                try { services.ReportFailure("BatchMode.Progress", ex); }
+                catch (Exception diagnosticFailure) { System.Diagnostics.Debug.WriteLine(diagnosticFailure); }
+            }
+            finally
+            {
+                job.Dispose();
+                semaphore.Dispose();
+                if (CanUpdateWindow) { SetUIExtracting(false); }
+            }
         }
     }
 
+    /// <summary>Preserves comparison destinations and ordering while forwarding only current job phase statuses.</summary>
+    /// <param name="selectedFiles">The admitted selection, filtered and ordered by the existing comparison rules.</param>
+    /// <param name="outputPath">The original batch destination containing the comparison subdirectory.</param>
+    /// <param name="job">The batch that owns queued phase presentation.</param>
+    /// <param name="services">The captured window status services.</param>
+    /// <param name="scope">The same indeterminate display scope retained by extraction and comparison.</param>
+    /// <param name="ct">The original batch cancellation token, passed to comparison and output writing.</param>
+    /// <returns>Completion after the original comparison report has been written.</returns>
     private async Task GenerateCrossDumpComparisonAsync(
-        List<DumpFileEntry> selectedFiles, string outputPath, CancellationToken ct)
+        List<DumpFileEntry> selectedFiles, string outputPath,
+        CancellationTokenSource job, IWindowWorkflowServices services, WindowProgressScope scope, CancellationToken ct)
     {
         var sourceFiles = selectedFiles
             .Where(f =>
@@ -311,16 +412,31 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
                 OutputFormat = "html",
                 Verbose = false
             },
-            status => DispatcherQueue.TryEnqueue(() => StatusTextBlock.Text = status),
+            status => DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!IsCurrentJob(job)) { return; }
+                scope.SetLabel(status);
+                SetStatus(status, services);
+            }),
             ct);
 
         await CrossDumpOutputWriter.WriteAsync(comparison.Index, comparisonDir, "html", ct);
     }
 
+    /// <summary>Runs the original per-dump analysis and extraction under the admitted batch concurrency limit.</summary>
+    /// <param name="entry">The original selected dump row.</param>
+    /// <param name="options">The unchanged batch extraction and report settings.</param>
+    /// <param name="skipExisting">Whether an existing per-dump output directory is skipped.</param>
+    /// <param name="semaphore">The original shared limit on concurrent dump work.</param>
+    /// <param name="onComplete">Advances extraction counts after this admitted entry retires.</param>
+    /// <param name="supplementaryRecords">The existing load-order records used to enrich reports.</param>
+    /// <param name="jobRevision">The captured batch revision guarding queued row updates.</param>
+    /// <param name="token">Cancels waiting and task admission; existing worker cancellation behavior remains unchanged.</param>
+    /// <returns>Completion after processing or reporting this entry's original failure.</returns>
     private async Task ProcessEntryAsync(
         DumpFileEntry entry, ExtractionOptions options, bool skipExisting,
         SemaphoreSlim semaphore, Action onComplete,
-        RecordCollection? supplementaryRecords, CancellationToken token)
+        RecordCollection? supplementaryRecords, long jobRevision, CancellationToken token)
     {
         await semaphore.WaitAsync(token);
         try
@@ -328,7 +444,7 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
             var outputSubdir = Path.Combine(options.OutputPath, Path.GetFileNameWithoutExtension(entry.FileName));
             if (skipExisting && Directory.Exists(outputSubdir))
             {
-                DispatcherQueue.TryEnqueue(() => entry.Status = "Skipped");
+                QueueEntryStatus(entry, "Skipped", jobRevision);
                 return;
             }
 
@@ -336,7 +452,7 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
             AnalysisResult? analysisResult = null;
             if (options.GenerateEsmReports)
             {
-                DispatcherQueue.TryEnqueue(() => entry.Status = "Analyzing...");
+                QueueEntryStatus(entry, "Analyzing...", jobRevision);
                 analysisResult = await Task.Run(async () =>
                 {
                     var analyzer = new MinidumpAnalyzer();
@@ -346,7 +462,7 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
             }
 
             // Then: extract files (and generate reports if analysis was run)
-            DispatcherQueue.TryEnqueue(() => entry.Status = "Extracting...");
+            QueueEntryStatus(entry, "Extracting...", jobRevision);
             await Task.Run(
                 async () => await MinidumpExtractor.Extract(
                     entry.FilePath,
@@ -356,11 +472,11 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
                     supplementaryRecords),
                 token);
 
-            DispatcherQueue.TryEnqueue(() => entry.Status = "Complete");
+            QueueEntryStatus(entry, "Complete", jobRevision);
         }
         catch (Exception ex)
         {
-            DispatcherQueue.TryEnqueue(() => entry.Status = $"Error: {ex.Message}");
+            QueueEntryStatus(entry, $"Error: {ex.Message}", jobRevision);
         }
         finally
         {
@@ -395,25 +511,40 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
         }
     }
 
-    private void UpdateProgress(int current, int total)
+    /// <summary>Displays extraction counts only while that phase of the admitted job remains active.</summary>
+    /// <param name="current">The completed extraction count.</param>
+    /// <param name="total">The admitted number of selected dumps.</param>
+    /// <param name="job">The original batch identity.</param>
+    /// <param name="scope">The display scope shared with optional comparison.</param>
+    /// <param name="isExtracting">Rejects queued count updates after comparison has started.</param>
+    private void UpdateProgress(int current, int total, CancellationTokenSource job, WindowProgressScope scope,
+        Func<bool> isExtracting)
     {
         DispatcherQueue.TryEnqueue(() =>
         {
+            if (!IsCurrentJob(job) || !isExtracting()) { return; }
+            scope.SetIndeterminate(false);
+            scope.SetLabel($"Processing {current}/{total}...");
+            scope.Report(current, total);
             BatchProgressBar.Value = current * 100.0 / total;
             ProgressTextBlock.Text = $"Processing {current}/{total}...";
         });
     }
 
+    /// <summary>Requests cancellation through the existing batch token while retaining its progress scope.</summary>
     private void CancelButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!CanUpdateWindow || _cts is null) { return; }
         _cts?.Cancel();
-        StatusTextBlock.Text = "Canceling...";
+        SetStatus("Canceling...");
     }
 
     #region Load Order
 
+    /// <summary>Preserves load-order ownership and ordering while rejecting expired status callbacks.</summary>
     private async void LoadOrderButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!CanUpdateWindow || _windowServices is not { } services) { return; }
         var workingEntries = LoadOrderDialogService.CreateWorkingEntries(_loadOrder.Entries);
         var dialogResult = await LoadOrderDialogService.ShowAsync(
             XamlRoot,
@@ -424,6 +555,7 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
                 IntroText =
                     "Add supplementary ESM/ESP/DMP files to enrich batch reports with NPC names, quest names, etc."
             });
+        if (!CanUpdateWindow) { return; }
 
         switch (dialogResult.Action)
         {
@@ -440,28 +572,39 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
             return;
         }
 
+        var loading = true;
         try
         {
             LoadOrderButton.IsEnabled = false;
-            StatusTextBlock.Text = "Loading load order data...";
+            SetStatus("Loading load order data...", services);
 
             await LoadOrderDialogService.ApplyAsync(
                 _loadOrder,
                 dialogResult.Entries,
                 dialogResult.SubtitleCsvPath,
-                status => DispatcherQueue.TryEnqueue(() => StatusTextBlock.Text = status));
+                status => DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (loading && CanUpdateWindow) { SetStatus(status, services); }
+                }));
 
-            UpdateLoadOrderStatusText();
-            StatusTextBlock.Text = "Load order data loaded.";
+            if (CanUpdateWindow)
+            {
+                UpdateLoadOrderStatusText();
+                SetStatus("Load order data loaded.", services);
+            }
         }
         catch (Exception ex)
         {
-            await ShowDialogAsync("Load Failed",
-                $"Failed to load load order data:\n{ex.GetType().Name}: {ex.Message}", true);
+            if (CanUpdateWindow)
+            {
+                await ShowDialogAsync("Load Failed",
+                    $"Failed to load load order data:\n{ex.GetType().Name}: {ex.Message}", true);
+            }
         }
         finally
         {
-            LoadOrderButton.IsEnabled = true;
+            loading = false;
+            if (CanUpdateWindow) { LoadOrderButton.IsEnabled = true; }
         }
     }
 
