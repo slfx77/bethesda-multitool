@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
-using BethesdaMultitool.Core.Formats.Xngine.Flic;
 using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.Core.Media;
@@ -8,9 +7,20 @@ using Slfx77.Multitool.Media.Playback;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
-/// <summary>Owns one exact browser occurrence prepared for strict FLC playback or the existing detached classic route.</summary>
-/// <remarks>The representable VFS winner is read once. Strict decoder limits do not bound that inherited whole read
-/// or the unchanged permissive fallback. A decoded session owns its source lease until all retained samples retire.</remarks>
+/// <summary>Owns one exact browser occurrence prepared for strict native movie playback or the existing detached classic route.</summary>
+/// <remarks>
+///     <para>
+///         Every movie this build plays takes this route: FLC/CEL, Daggerfall VID, Smacker, Bink and Interplay MVE.
+///         <see cref="ClassicDecodedMediaDecoders" /> chooses the strict adapter by the same content decision the legacy
+///         clips make; a strict decline plays the bytes already read through the detached legacy frames. The class keeps
+///         its FLC-era name, like the App's <c>AssetFlicPreview</c> that consumes it, until the frame-timer retirement
+///         renames both.
+///     </para>
+///     <para>
+///         The representable VFS winner is read once. Strict decoder limits do not bound that inherited whole read or
+///         the unchanged permissive fallback. A decoded session owns its source lease until all retained samples retire.
+///     </para>
+/// </remarks>
 internal sealed class FlicPreviewPreparation : IAsyncDisposable
 {
     private readonly Lock _gate = new();
@@ -33,29 +43,25 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
     internal GameFileEntry Provenance { get; private set; } = null!;
     /// <summary>SHA256 of the bytes actually read, independent of mutable labels and stat-first provenance.</summary>
     internal string EncodedSha256 { get; private set; } = string.Empty;
-    /// <summary>A detached legacy result on strict decline, or null if neither content decoder supports the bytes.</summary>
-    internal ClassicVideoClip? LegacyClip { get; private set; }
+    /// <summary>A detached legacy result on strict decline, or null if no legacy content decoder supports the bytes.</summary>
+    internal IVideoFrameSource? LegacyClip { get; private set; }
     /// <summary>The specific strict-admission decline; cancellation and I/O failure never become a fallback.</summary>
     internal string? StrictDeclineReason { get; private set; }
     /// <summary>The borrowed decoded session while this preparation still owns it.</summary>
     internal IDecodedMediaSession? DecodedSession { get { lock (_gate) { return _decoded; } } }
 
-    /// <summary>Admits every FLC/CEL leaf of a Bethesda source, whatever its game profile; strict content admission
-    /// follows the single source read, and a strict decline keeps the detached legacy fallback.</summary>
+    /// <summary>Admits every movie leaf of a Bethesda source this build plays, whatever its game profile; strict
+    /// content admission follows the single source read, and a strict decline keeps the detached legacy fallback.</summary>
     /// <param name="snapshot">The source opening that owns the selected tree.</param>
     /// <param name="node">The selected tree node.</param>
-    /// <returns>True for a non-folder FLC or CEL leaf of a Bethesda source, with the extension compared without case.</returns>
+    /// <returns>True for a non-folder leaf of a Bethesda source whose extension a movie clip opens
+    /// (<see cref="ClassicVideoClip.CanOpenAnyVideo" />: FLC, CEL, VID, SMK, BIK or MVE, compared without case).</returns>
     internal static bool IsCandidate(BrowserSnapshot snapshot, AssetNode node)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(node);
-        if (snapshot.Source is not BethesdaBrowseSource || node.Kind == AssetNodeKind.Folder)
-        {
-            return false;
-        }
-        var extension = Path.GetExtension(node.Name);
-        return extension.Equals(".flc", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".cel", StringComparison.OrdinalIgnoreCase);
+        return snapshot.Source is BethesdaBrowseSource && node.Kind != AssetNodeKind.Folder &&
+            ClassicVideoClip.CanOpenAnyVideo(node);
     }
 
     /// <summary>Reads and prepares off-thread while retaining the exact source before the first asynchronous boundary.</summary>
@@ -70,7 +76,7 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(node);
         if (snapshot.Source is not BethesdaBrowseSource source || !IsCandidate(snapshot, node))
         {
-            throw new ArgumentException("The selected node is not an FLC/CEL leaf of a Bethesda source.", nameof(node));
+            throw new ArgumentException("The selected node is not a movie leaf of a Bethesda source.", nameof(node));
         }
         var root = node;
         while (root.Parent is not null) { root = root.Parent; }
@@ -141,7 +147,7 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
         return new ValueTask(completion.Task);
     }
 
-    /// <summary>Reads one actual winner, preserving the existing content-based FLC/VID fallback decision.</summary>
+    /// <summary>Reads one actual winner, preserving the existing content-based fallback decision of each legacy clip.</summary>
     private void Read(IGameFileSystem filesystem, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -168,21 +174,23 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
             },
             ["sha256"] = EncodedSha256
         }.ToJsonString();
-        FlicDecodedMediaDecoder decoder;
+        IDecodedMediaDecoder decoder;
         try
         {
-            decoder = new FlicDecodedMediaDecoder(read.Data, Node.Name, identity,
-                retainedInput: _owner, cancellationToken: token);
+            decoder = ClassicDecodedMediaDecoders.Open(read.Data, Node.Name, identity, _owner, token);
         }
         catch (Exception decline) when (decline is InvalidDataException or NotSupportedException)
         {
             token.ThrowIfCancellationRequested();
             StrictDeclineReason = decline.Message;
-            LegacyClip = ClassicVideoClip.TryOpenBytes(read.Data, Node.Name);
+            LegacyClip = ClassicVideoClip.IsOnDemandName(Node.Name)
+                ? ClassicVideoClip.TryOpenOnDemand(read.Data, Node.Name)
+                : ClassicVideoClip.TryOpenBytes(read.Data, Node.Name);
             token.ThrowIfCancellationRequested();
             return;
         }
         _owner = decoder;
+        // Every adapter lists its one video track first; the App reads the same slot for the stored geometry.
         var format = decoder.Description.Tracks[0].Video!;
         var session = new DecodedMediaSession(decoder, new DecodedMediaSessionLimits
         {

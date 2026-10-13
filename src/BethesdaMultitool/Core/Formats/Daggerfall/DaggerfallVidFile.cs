@@ -94,6 +94,20 @@ internal sealed class DaggerfallVidFile
     public required ReadOnlyMemory<byte> Audio { get; init; }
 
     /// <summary>
+    ///     Each video frame's own delay word in stream order, the u16 after the frame's block type. The header's
+    ///     <see cref="GlobalDelay" /> applies to every frame as well; how the two set a frame's time on screen is measured
+    ///     in <c>DaggerfallVidDecodedMediaDecoder</c>.
+    /// </summary>
+    public required IReadOnlyList<int> FrameDelays { get; init; }
+
+    /// <summary>
+    ///     Every audio block in stream order, with the number of video frames before it and its place in
+    ///     <see cref="Audio" />, so a player can put a block on the frame it precedes rather than run the blocks together
+    ///     across a gap.
+    /// </summary>
+    public required IReadOnlyList<DaggerfallVidAudioBlock> AudioBlocks { get; init; }
+
+    /// <summary>
     ///     How many blocks of each kind the stream holds, the header's own palette block included
     ///     (so a movie that never changes palette still reports one).
     /// </summary>
@@ -170,12 +184,16 @@ internal sealed class DaggerfallVidFile
             Unknown2 = unknown2,
             Palette = palette,
             Audio = ReadOnlyMemory<byte>.Empty,
+            FrameDelays = [],
+            AudioBlocks = [],
             BlockCounts = new Dictionary<DaggerfallVidBlockType, int>(),
             EndOfFileSeen = false
         };
 
         var counts = new Dictionary<DaggerfallVidBlockType, int>();
         var audio = new List<byte>();
+        var delays = new List<int>();
+        var audioBlocks = new List<DaggerfallVidAudioBlock>();
         var frames = 0;
         var endOfFile = false;
         foreach (var block in file.Walk(null))
@@ -185,11 +203,14 @@ internal sealed class DaggerfallVidFile
             {
                 case DaggerfallVidBlockType.AudioStartFrame:
                 case DaggerfallVidBlockType.AudioIncrementalFrame:
+                    audioBlocks.Add(new DaggerfallVidAudioBlock(frames, audio.Count, block.AudioLength,
+                        block.Type == DaggerfallVidBlockType.AudioStartFrame));
                     audio.AddRange(bytes.AsSpan(block.AudioOffset, block.AudioLength));
                     break;
                 case DaggerfallVidBlockType.VideoStartFrame:
                 case DaggerfallVidBlockType.VideoIncrementalFrame:
                 case DaggerfallVidBlockType.VideoIncrementalRowOffsetFrame:
+                    delays.Add(block.Delay);
                     frames++;
                     break;
                 case DaggerfallVidBlockType.EndOfFile:
@@ -210,6 +231,8 @@ internal sealed class DaggerfallVidFile
             Unknown2 = unknown2,
             Palette = palette,
             Audio = audio.ToArray(),
+            FrameDelays = delays.ToArray(),
+            AudioBlocks = audioBlocks.ToArray(),
             BlockCounts = counts,
             EndOfFileSeen = endOfFile
         };

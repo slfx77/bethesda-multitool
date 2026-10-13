@@ -9,12 +9,19 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 /// <summary>Pins the one routing decision the asset browser makes for movies; routing never reads a byte.</summary>
 public sealed class ClassicVideoRouteTests
 {
-    /// <summary>Arena's FLC and CEL leaves take the native route.</summary>
+    /// <summary>
+    ///     Arena's FLC and CEL leaves take the native route, and so do VID, Bink, Smacker and MVE leaves, even inside
+    ///     an Arena source.
+    /// </summary>
     /// <param name="path">The virtual path of the selected leaf.</param>
     [Theory]
     [InlineData("movies\\KING.FLC")]
     [InlineData("movies\\MAGE.CEL")]
-    public async Task ArenaFlcAndCelLeavesRouteNative(string path)
+    [InlineData("movies\\DAG1.VID")]
+    [InlineData("movies\\intro.bik")]
+    [InlineData("movies\\cutscene.smk")]
+    [InlineData("movies\\iplogo.mve")]
+    public async Task ArenaSourceMovieLeavesRouteNative(string path)
     {
         await using var mounted = await MountAsync(GameProfiles.For(BethesdaGame.Arena), path);
         Assert.Equal(ClassicVideoRoute.Native, ClassicVideoRouting.Select(mounted.Snapshot, mounted.Leaf(path)));
@@ -30,23 +37,15 @@ public sealed class ClassicVideoRouteTests
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
-    /// <summary>Every other movie extension keeps the frame-timer preview, even inside an Arena source.</summary>
-    /// <param name="path">The virtual path of the selected leaf.</param>
-    [Theory]
-    [InlineData("movies\\DAG1.VID")]
-    [InlineData("movies\\intro.bik")]
-    [InlineData("movies\\cutscene.smk")]
-    [InlineData("movies\\iplogo.mve")]
-    public async Task VidBinkSmackerAndMveRouteLegacy(string path)
-    {
-        await using var mounted = await MountAsync(GameProfiles.For(BethesdaGame.Arena), path);
-        Assert.Equal(ClassicVideoRoute.Legacy, ClassicVideoRouting.Select(mounted.Snapshot, mounted.Leaf(path)));
-        Assert.Equal(0, mounted.FileSystem.ReadCount);
-    }
-
-    /// <summary>Game identity cannot keep an FLC or CEL leaf on the timer before its content is examined.</summary>
-    /// <param name="game">A non-Arena classic or plugin-era source profile.</param>
-    /// <param name="path">A case-varied FLC or CEL leaf.</param>
+    /// <summary>
+    ///     Game identity cannot keep an FLC or CEL leaf on the timer before its content is examined, and each
+    ///     game's own movies take the native route by name alone; their content is examined only when prepared.
+    /// </summary>
+    /// <param name="game">A classic or plugin-era source profile.</param>
+    /// <param name="path">
+    ///     A case-varied FLC or CEL leaf under a non-Arena profile, or a case-varied VID, Smacker, Interplay MVE or
+    ///     Bink leaf, each with a decoded-media adapter.
+    /// </param>
     [Theory]
     [InlineData(BethesdaGame.Daggerfall, "movies\\same.flc")]
     [InlineData(BethesdaGame.Daggerfall, "movies\\same.CeL")]
@@ -54,25 +53,18 @@ public sealed class ClassicVideoRouteTests
     [InlineData(BethesdaGame.Redguard, "movies\\same.CEL")]
     [InlineData(BethesdaGame.Fallout1, "movies\\same.flc")]
     [InlineData(BethesdaGame.Starfield, "movies\\same.CEL")]
-    public async Task NonArenaProfileFlcAndCelRouteNativeWithoutRead(BethesdaGame game, string path)
+    [InlineData(BethesdaGame.Daggerfall, "movies\\DAG1.VID")]
+    [InlineData(BethesdaGame.Daggerfall, "movies\\anim0001.vid")]
+    [InlineData(BethesdaGame.Redguard, "movies\\intro.smk")]
+    [InlineData(BethesdaGame.Battlespire, "movies\\STORY.SMK")]
+    [InlineData(BethesdaGame.Fallout1, "movies\\iplogo.mve")]
+    [InlineData(BethesdaGame.Fallout2, "movies\\TANKER.MVE")]
+    [InlineData(BethesdaGame.FalloutTactics, "movies\\intro.bik")]
+    [InlineData(BethesdaGame.FalloutNewVegas, "video\\FNVIntro.BIK")]
+    public async Task ProfileMovieLeavesRouteNativeWithoutRead(BethesdaGame game, string path)
     {
         await using var mounted = await MountAsync(GameProfiles.For(game), path);
         Assert.Equal(ClassicVideoRoute.Native, ClassicVideoRouting.Select(mounted.Snapshot, mounted.Leaf(path)));
-        Assert.Equal(0, mounted.FileSystem.ReadCount);
-    }
-
-    /// <summary>Only FLC/CEL lost the game gate: a non-Arena source's other movies keep the frame-timer preview.</summary>
-    /// <param name="game">A non-Arena classic source profile.</param>
-    /// <param name="path">A VID, Smacker, Interplay MVE or Bink leaf, none of which has a decoded-media adapter yet.</param>
-    [Theory]
-    [InlineData(BethesdaGame.Daggerfall, "movies\\DAG1.VID")]
-    [InlineData(BethesdaGame.Redguard, "movies\\intro.smk")]
-    [InlineData(BethesdaGame.Fallout1, "movies\\iplogo.mve")]
-    [InlineData(BethesdaGame.FalloutTactics, "movies\\intro.bik")]
-    public async Task NonArenaProfileOtherMoviesRouteLegacy(BethesdaGame game, string path)
-    {
-        await using var mounted = await MountAsync(GameProfiles.For(game), path);
-        Assert.Equal(ClassicVideoRoute.Legacy, ClassicVideoRouting.Select(mounted.Snapshot, mounted.Leaf(path)));
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
