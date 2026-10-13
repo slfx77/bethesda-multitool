@@ -115,6 +115,11 @@ public sealed partial class MainWindow : Window
             var assetStatus = _workflowStatus!.CreateReporter(ExploreViewPolicy.AssetsPane, () => !_isClosing);
             var nativeWindow = new WindowWorkflowServices(this, Localization,
                 assetStatus.SetStatus, assetStatus.SetStatusResource, ReportNativeWorkflowFailure);
+            var archiveStatus = _workflowStatus.CreateReporter("BsaExtractor", () => !_isClosing);
+            var archiveWindow = new WindowWorkflowServices(this, Localization,
+                archiveStatus.SetStatus, archiveStatus.SetStatusResource, ReportNativeWorkflowFailure,
+                Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary);
+            BsaExtractorTabContent.ConfigureWindow(archiveWindow, () => _isClosing);
             _nativeGraphics = new Direct3D12Graphics();
             ExploreTabContent.EnableShadowkeyPreview(_nativeGraphics, nativeWindow);
             ExploreTabContent.EnableWorldScenes(_nativeGraphics);
