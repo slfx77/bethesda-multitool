@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Slfx77.Multitool.Core.Concurrency;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
 
@@ -15,12 +16,18 @@ public abstract class FileConverterTabBase<TEntry> : UserControl, IDisposable
 {
     private readonly List<TEntry> _allFiles = [];
     private readonly ConvertibleFileSorter<TEntry> _sorter = new();
+    private readonly LatestOnlyJob _scanJob = new(maximumConcurrency: 1);
 
     protected List<TEntry> AllFiles => _allFiles;
     protected ConvertibleFileSorter<TEntry> Sorter => _sorter;
     protected CancellationTokenSource? ConversionCts { get; set; }
     protected List<TEntry> Files { get; set; } = [];
-    protected CancellationTokenSource? ScanCts { get; set; }
+
+    /// <summary>The shared scan owner that bounds preparation and admits publication only from the newest request.</summary>
+    protected LatestOnlyJob ScanJob => _scanJob;
+
+    /// <summary>Whether scan retirement has begun and batch presentation must reject late callbacks.</summary>
+    protected bool ScanOwnerDisposed { get; private set; }
 
     // Abstract UI element accessors — each concrete tab returns its XAML-declared elements
     protected abstract ListView FilesListView { get; }
@@ -39,18 +46,23 @@ public abstract class FileConverterTabBase<TEntry> : UserControl, IDisposable
 #pragma warning restore CA1822, S2325
 
 
+    /// <summary>Starts managed batch retirement through the derived tab and suppresses finalization.</summary>
     public void Dispose()
     {
         Dispose(true);
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>Starts scan cancellation and retirement and releases the existing conversion cancellation resource.</summary>
+    /// <param name="disposing">Whether managed workflow resources should be retired.</param>
+    /// <remarks>The shared scan owner drains asynchronously; this does not drain conversion or viewer jobs.</remarks>
     protected virtual void Dispose(bool disposing)
     {
-        if (disposing)
+        if (disposing && !ScanOwnerDisposed)
         {
+            ScanOwnerDisposed = true;
+            _scanJob.Dispose();
             ConversionCts?.Dispose();
-            ScanCts?.Dispose();
         }
     }
 
@@ -99,8 +111,11 @@ public abstract class FileConverterTabBase<TEntry> : UserControl, IDisposable
         });
     }
 
+    /// <summary>Invalidates the previous scan and resets batch rows, selection totals and header state.</summary>
+    /// <remarks>Clearing an input removes older publication rights while retaining independent conversion inputs.</remarks>
     protected void ClearFileList()
     {
+        ScanJob.Cancel();
         Files = [];
         AllFiles.Clear();
         AllFiles.TrimExcess();
@@ -109,6 +124,11 @@ public abstract class FileConverterTabBase<TEntry> : UserControl, IDisposable
         UpdateSortIcons();
         UpdateFileCount();
         UpdateButtonStates();
+        if (ConversionCts is null)
+        {
+            ConversionProgressBar.Visibility = Visibility.Collapsed;
+            ConversionProgressBar.IsIndeterminate = false;
+        }
     }
 
     protected void OnScanComplete(TEntry[] entries)

@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Ddx;
 using BethesdaMultitool.Core.Orchestration;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Slfx77.Multitool.Core.Concurrency;
 using WinRT.Interop;
 
 namespace BethesdaMultitool;
@@ -16,10 +17,11 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
 {
     private readonly List<DdxFileEntry> _allDdxFiles = [];
     private readonly ConvertibleFileSorter<DdxFileEntry> _sorter = new();
+    private readonly LatestOnlyJob _scanJob = new(maximumConcurrency: 1);
     private CancellationTokenSource? _cts;
     private List<DdxFileEntry> _ddxFiles = [];
     private bool _dependencyCheckDone;
-    private CancellationTokenSource? _scanCts;
+    private bool _disposed;
 
     public DdxConverterTab()
     {
@@ -35,10 +37,14 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
     private StatusTextHelper StatusTextBlock => new();
 #pragma warning restore CA1822, S2325
 
+    /// <summary>Starts shared scan retirement and releases the existing conversion cancellation resource.</summary>
+    /// <remarks>This synchronous entry point does not drain conversion jobs or pending native pickers.</remarks>
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
+        _scanJob.Dispose();
         _cts?.Dispose();
-        _scanCts?.Dispose();
     }
 
     private async void DdxConverterTab_Loaded(object sender, RoutedEventArgs e)
@@ -116,15 +122,12 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
         OutputDirectoryTextBox.Text = Path.Combine(folder.Path, "converted_dds");
     }
 
+    /// <summary>Starts a replacement scan for a valid directory or invalidates older publication when input is cleared.</summary>
+    /// <param name="sender">The batch input field.</param>
+    /// <param name="e">The native text-change notification.</param>
     private async void InputDirectoryTextBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        // Cancel any previous scan
-        if (_scanCts != null)
-        {
-            await _scanCts.CancelAsync();
-            _scanCts.Dispose();
-            _scanCts = null;
-        }
+        if (_disposed) return;
 
         var path = InputDirectoryTextBox.Text;
         if (Directory.Exists(path))
@@ -134,13 +137,7 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
         }
         else
         {
-            _ddxFiles = [];
-            _allDdxFiles.Clear();
-            DdxFilesListView.ItemsSource = null;
-            _sorter.Reset();
-            UpdateSortIcons();
-            UpdateFileCount();
-            UpdateButtonStates();
+            ClearScannedFiles();
         }
     }
 
@@ -164,19 +161,36 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
         }
     }
 
-    private async Task ScanForDdxFilesAsync(string directory)
+    /// <summary>Invalidates the old scan and clears its rows, sort indicators and idle progress presentation.</summary>
+    private void ClearScannedFiles()
     {
-        // Create new cancellation token for this scan
-        _scanCts = new CancellationTokenSource();
-        var token = _scanCts.Token;
-
-        // Clear previous data and force release of old entries
+        _scanJob.Cancel();
         _ddxFiles = [];
         _allDdxFiles.Clear();
-        _allDdxFiles.TrimExcess(); // Release memory from previous scan
+        _allDdxFiles.TrimExcess();
         DdxFilesListView.ItemsSource = null;
         _sorter.Reset();
         UpdateSortIcons();
+        UpdateFileCount();
+        UpdateButtonStates();
+        if (_cts is null)
+        {
+            ConversionProgressBar.Visibility = Visibility.Collapsed;
+            ConversionProgressBar.IsIndeterminate = false;
+        }
+    }
+
+    /// <summary>Uses the shared latest-only owner to prepare one bounded scan and publish only its current rows.</summary>
+    /// <param name="directory">The captured recursive input directory.</param>
+    /// <returns>Completion after this request's preparation, conditional publication and token retirement.</returns>
+    /// <remarks>
+    /// Shared handles replacement cancellation and obsolete failures. Current directory I/O and access failures
+    /// show their original message without installing rows; unexpected failures propagate.
+    /// </remarks>
+    private async Task ScanForDdxFilesAsync(string directory)
+    {
+        if (_disposed) return;
+        ClearScannedFiles();
         StatusTextBlock.Text = "Scanning for DDX files...";
 
         if (!Directory.Exists(directory))
@@ -191,42 +205,64 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
         ConversionProgressBar.IsIndeterminate = true;
         ConversionProgressBar.Value = 0;
 
-        try
-        {
-            // Scan and create entries on background thread
-            var entries = await ScanAndCreateDdxEntriesAsync(directory, token);
+        await _scanJob.RunOnContextAsync<DdxFileEntry[]?>(
+            async token =>
+            {
+                var preparing = true;
+                try
+                {
+                    return await ScanAndCreateDdxEntriesAsync(
+                        directory,
+                        () => preparing && !token.IsCancellationRequested && !_disposed,
+                        token);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    if (!token.IsCancellationRequested && !_disposed)
+                    {
+                        Core.Diagnostics.Logger.Instance.Warn("DDX directory scan failed for {0}: {1}", directory, error);
+                        StatusTextBlock.Text = error.Message;
+                    }
 
-            // Check if canceled before updating UI
-            if (token.IsCancellationRequested) return;
+                    return null;
+                }
+                finally
+                {
+                    preparing = false;
+                    if (!token.IsCancellationRequested && !_disposed && _cts is null)
+                    {
+                        ConversionProgressBar.Visibility = Visibility.Collapsed;
+                        ConversionProgressBar.IsIndeterminate = false;
+                    }
+                }
+            },
+            entries =>
+            {
+                if (entries is null) return;
+                _allDdxFiles.Clear();
+                _allDdxFiles.Capacity = entries.Length;
+                _allDdxFiles.AddRange(entries);
+                _ddxFiles = new List<DdxFileEntry>(_allDdxFiles);
+                DdxFilesListView.ItemsSource = _ddxFiles;
 
-            // Only the ItemsSource assignment happens on UI thread
-            _allDdxFiles.Clear();
-            _allDdxFiles.Capacity = entries.Length;
-            _allDdxFiles.AddRange(entries);
-            _ddxFiles = new List<DdxFileEntry>(_allDdxFiles);
-            DdxFilesListView.ItemsSource = _ddxFiles;
+                UpdateFileCount();
+                UpdateButtonStates();
 
-            UpdateFileCount();
-            UpdateButtonStates();
-
-            var xdoCount = _ddxFiles.Count(f => f.FormatDescription == DdxHeaderFormat.Xdo);
-            var xdrCount = _ddxFiles.Count(f => f.FormatDescription == DdxHeaderFormat.Xdr);
-            StatusTextBlock.Text =
-                $"Found {_ddxFiles.Count} DDX files. {xdoCount} 3XDO, {xdrCount} 3XDR.";
-        }
-        catch (OperationCanceledException)
-        {
-            // Scan was canceled, another scan is starting
-            StatusTextBlock.Text = "Scan canceled.";
-        }
-        finally
-        {
-            ConversionProgressBar.Visibility = Visibility.Collapsed;
-            ConversionProgressBar.IsIndeterminate = false;
-        }
+                var xdoCount = _ddxFiles.Count(f => f.FormatDescription == DdxHeaderFormat.Xdo);
+                var xdrCount = _ddxFiles.Count(f => f.FormatDescription == DdxHeaderFormat.Xdr);
+                StatusTextBlock.Text =
+                    $"Found {_ddxFiles.Count} DDX files. {xdoCount} 3XDO, {xdrCount} 3XDR.";
+            },
+            CancellationToken.None);
     }
 
+    /// <summary>Runs the existing recursive header scanner on a worker and queues request-qualified progress.</summary>
+    /// <param name="directory">The captured recursive input directory.</param>
+    /// <param name="canReport">Evaluated only on the presentation thread to reject obsolete or completed progress.</param>
+    /// <param name="cancellationToken">The shared scan request's replacement and retirement lifetime.</param>
+    /// <returns>The original file entries with unchanged header interpretation and default checks.</returns>
     private async Task<DdxFileEntry[]> ScanAndCreateDdxEntriesAsync(string directory,
+        Func<bool> canReport,
         CancellationToken cancellationToken)
     {
         return await Task.Run(() =>
@@ -237,7 +273,7 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            InitializeScanProgress(ddxFiles.Length);
+            InitializeScanProgress(ddxFiles.Length, canReport);
 
             var entries = new DdxFileEntry[ddxFiles.Length];
             var processedCount = 0;
@@ -268,6 +304,7 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
                     if (current % 100 == 0 || current == ddxFiles.Length)
                         DispatcherQueue.TryEnqueue(() =>
                         {
+                            if (!canReport()) return;
                             if (current > ConversionProgressBar.Value) ConversionProgressBar.Value = current;
                         });
                 },
@@ -299,10 +336,14 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
         }
     }
 
-    private void InitializeScanProgress(int fileCount)
+    /// <summary>Queues the original determinate scan presentation while this request still owns progress.</summary>
+    /// <param name="fileCount">The total number of recursively discovered DDX files.</param>
+    /// <param name="canReport">Evaluated on the presentation thread before changing controls.</param>
+    private void InitializeScanProgress(int fileCount, Func<bool> canReport)
     {
         DispatcherQueue.TryEnqueue(() =>
         {
+            if (!canReport()) return;
             ConversionProgressBar.IsIndeterminate = false;
             ConversionProgressBar.Maximum = fileCount;
             ConversionProgressBar.Value = 0;

@@ -110,8 +110,12 @@ public sealed partial class NifConverterTab : NifFileConverterBase
         OutputDirectoryTextBox.Text = Path.Combine(folder, "converted_pc");
     }
 
+    /// <summary>Starts a replacement batch scan or invalidates its older publication when the input is cleared.</summary>
+    /// <param name="sender">The batch input field.</param>
+    /// <param name="e">The native text-change notification.</param>
     private async void InputDirectoryTextBox_TextChanged(object sender, TextChangedEventArgs e)
     {
+        if (ScanOwnerDisposed) return;
         var path = InputDirectoryTextBox.Text;
         if (Directory.Exists(path))
         {
@@ -139,23 +143,18 @@ public sealed partial class NifConverterTab : NifFileConverterBase
         }
     }
 
+    /// <summary>Uses the shared latest-only owner to prepare one bounded batch scan and publish its current rows.</summary>
+    /// <param name="directory">The captured recursive input directory.</param>
+    /// <returns>Completion after this request's preparation, conditional publication and token retirement.</returns>
+    /// <remarks>
+    /// This batch owner is independent of the NIF viewer's source, model and animation generations.
+    /// Current directory I/O and access failures show their original message without installing rows;
+    /// unexpected failures propagate.
+    /// </remarks>
     private async Task ScanForNifFilesAsync(string directory)
     {
-        if (ScanCts != null)
-        {
-            await ScanCts.CancelAsync();
-            ScanCts.Dispose();
-        }
-
-        ScanCts = new CancellationTokenSource();
-        var cancellationToken = ScanCts.Token;
-
-        Files = [];
-        AllFiles.Clear();
-        AllFiles.TrimExcess();
-        FilesListView.ItemsSource = null;
-        Sorter.Reset();
-        UpdateSortIcons();
+        if (ScanOwnerDisposed) return;
+        ClearFileList();
         StatusTextBlock.Text = "Scanning for NIF files...";
 
         if (!Directory.Exists(directory))
@@ -170,27 +169,59 @@ public sealed partial class NifConverterTab : NifFileConverterBase
         ConversionProgressBar.IsIndeterminate = true;
         ConversionProgressBar.Value = 0;
 
-        try
-        {
-            var entries = await ScanAndCreateNifEntriesAsync(directory, cancellationToken);
-            if (cancellationToken.IsCancellationRequested) return;
+        await ScanJob.RunOnContextAsync<NifFileEntry[]?>(
+            async token =>
+            {
+                var preparing = true;
+                try
+                {
+                    return await ScanAndCreateNifEntriesAsync(
+                        directory,
+                        () => preparing && !token.IsCancellationRequested && !ScanOwnerDisposed,
+                        token);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    if (!token.IsCancellationRequested && !ScanOwnerDisposed)
+                    {
+                        Logger.Instance.Warn("NIF directory scan failed for {0}: {1}", directory, error);
+                        StatusTextBlock.Text = error.Message;
+                    }
 
-            OnScanComplete(entries);
-            StatusTextBlock.Text =
-                $"Found {Files.Count} NIF files. {Files.Count(f => f.FormatDescription == "Xbox 360 (BE)")} require conversion.";
-        }
-        finally
-        {
-            ConversionProgressBar.Visibility = Visibility.Collapsed;
-            ConversionProgressBar.IsIndeterminate = false;
-        }
+                    return null;
+                }
+                finally
+                {
+                    preparing = false;
+                    if (!token.IsCancellationRequested && !ScanOwnerDisposed && ConversionCts is null)
+                    {
+                        ConversionProgressBar.Visibility = Visibility.Collapsed;
+                        ConversionProgressBar.IsIndeterminate = false;
+                    }
+                }
+            },
+            entries =>
+            {
+                if (entries is null) return;
+                OnScanComplete(entries);
+                StatusTextBlock.Text =
+                    $"Found {Files.Count} NIF files. {Files.Count(f => f.FormatDescription == "Xbox 360 (BE)")} require conversion.";
+            },
+            CancellationToken.None);
     }
 
+    /// <summary>Delegates header interpretation to the existing NIF scanner and guards its queued presentation.</summary>
+    /// <param name="directory">The captured recursive input directory.</param>
+    /// <param name="canReport">Evaluated only on the presentation thread to reject obsolete or completed progress.</param>
+    /// <param name="cancellationToken">The shared scan request's replacement and retirement lifetime.</param>
+    /// <returns>The original entries with unchanged header interpretation and default Xbox 360 checks.</returns>
     private async Task<NifFileEntry[]> ScanAndCreateNifEntriesAsync(string directory,
+        Func<bool> canReport,
         CancellationToken cancellationToken)
     {
         var progress = new Progress<NifScanProgress>(p =>
         {
+            if (!canReport()) return;
             if (p.Total > 0 && Math.Abs(ConversionProgressBar.Maximum - p.Total) > 0.1)
             {
                 ConversionProgressBar.IsIndeterminate = false;
