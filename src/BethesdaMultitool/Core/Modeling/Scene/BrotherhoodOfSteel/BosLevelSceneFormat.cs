@@ -1,11 +1,12 @@
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
+using BethesdaMultitool.Core.Modeling.BrotherhoodOfSteel;
 using Slfx77.Multitool.Core.Models.Catalog;
 
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
 ///     The static description of the Fallout: Brotherhood of Steel level scene reader, <c>bmt.bos.level</c> (BoS level
-///     plan, slices S4 and S5; docs/design/bos-level-implementation-plan-20261007.md and docs/formats/bos-level-worlds.md):
+///     plan, slices S4, S5 and S9; docs/design/bos-level-implementation-plan-20261007.md and docs/formats/bos-level-worlds.md):
 ///     its format id, its bounds, the ids of every rule it follows, and its format metadata, whose admission rules state
 ///     the dimension (<see cref="SceneDimension" />), what each source structure becomes on each console, and every
 ///     Assumed rule.
@@ -17,6 +18,9 @@ internal static class BosLevelSceneFormat
 
     /// <summary>The source format of the world document the reader composes (an intermediate the composition re-states).</summary>
     public const string WorldFormatId = "bmt.bos.level.world";
+
+    /// <summary>The source format of a placed object's document (an intermediate the composition places per placement).</summary>
+    public const string ObjectFormatId = "bmt.bos.level.object";
 
     /// <summary>The reader's display name.</summary>
     public const string DisplayName = "Fallout: Brotherhood of Steel level (scene)";
@@ -50,6 +54,13 @@ internal static class BosLevelSceneFormat
     ///     scripts/census_placements.py).
     /// </summary>
     public const int MaximumPlacementBytes = 1024 * 1024;
+
+    /// <summary>
+    ///     The largest object mesh or texture section read for a placed object: the S8 mesh readers' 4 MiB bound
+    ///     (<see cref="BosMeshModelFormat.MaximumSourceBytes" />; the largest retail mesh sections are 147,264 bytes on the
+    ///     PS2 and 198,094 on the Xbox).
+    /// </summary>
+    public const int MaximumObjectSectionBytes = BosMeshModelFormat.MaximumSourceBytes;
 
     /// <summary>
     ///     The most texels (width x height summed over the images bound) one level read binds: 128 Mi. The largest retail
@@ -154,9 +165,93 @@ internal static class BosLevelSceneFormat
     public const string MarkerRule =
         "a placement (spec 14) whose name is a special position name (Player1, waypoint, routepoint, Trigger, poketrigger) " +
         "or keys a record of the level .DDF becomes one non-drawing node (Marker role, no mesh) at its x, y, z (world " +
-        "units) under the markers node, the member of the default-off scene.markers layer; the angle is kept raw (its " +
-        "axis and sign are not established, spec 14.2 [U]); the three light names (their x, y, z are a color or a " +
-        "direction), unresolved and unnamed entries stay native rows";
+        "units) under the markers node, the member of the default-off scene.markers layer; a marker is a position, so its " +
+        "angle stays in the native rows (a placed object turns by it, " + ObjectMatrixRuleId + "); the three light names " +
+        "(their x, y, z are a color or a direction), unresolved and unnamed entries stay native rows";
+
+    /// <summary>The placed-object rule.</summary>
+    public const string ObjectsRuleId = "bmt.bos.level.objects/1";
+
+    /// <summary>The placed-object rule's text.</summary>
+    public const string ObjectsRule =
+        "a placement whose name keys a level .DDF record of class 1 (world object), 2 (weapon), 3 (inventory item, when its " +
+        "+0xC0 is 0, spec 15.1) or 13 (trap) with a non-zero +0x30 mesh tag places one object document: the (mesh tag, " +
+        "texture tag) pair's, built once and placed per placement through ModelSceneComposer at " + ObjectMatrixRuleId +
+        "; the tags are searched in the resident clumps in the console's load order (spec 1.4: PS2 global, inventry, " +
+        "<code>, <code>_S, global_s; Xbox then global_x, inv_swap), the first holding the tag answering; the mesh is parsed " +
+        "by the S8 parsers (BosPs2Mesh, BosXboxMesh) and its submeshes built by the S8 builder (one decode path with " +
+        "bmt.bos.mesh.ps2 and bmt.bos.mesh.xbox); a mesh tag of 0 is skipped without a warning (the engine draws nothing, " +
+        "0x001813E4: 293 class-1 placements of 7 invisible records and 97 class-2 placements on each disc); the placement " +
+        "stays a marker too";
+
+    /// <summary>The placed-object matrix rule.</summary>
+    public const string ObjectMatrixRuleId = "bmt.bos.level.object-matrix/1";
+
+    /// <summary>The placed-object matrix rule's text.</summary>
+    public const string ObjectMatrixRule =
+        "world = p + s Rz(phi) (v / 16), phi = 2 pi (a + 0x4000) / 65536: v the stored model integers (the documents hold " +
+        "v / 16, spec 15.4), one rotation about +z turning +x toward +y by the stored s16 angle a plus a quarter turn, the " +
+        "angle not negated, s the record scale, p the stored f32 position exactly, no centre or pivot subtracted [C " +
+        "0x0017FBD8, 0x00182420, 0x00139710, 0x00139F38, 0x00177200; Xbox FUN_0004FD20, FUN_0004DD80, FUN_0006FE70] (V-OBJ " +
+        "2026-10-12, investigator and independent verifier; spec 14.2: object vertices within 0.25 of a world vertex 50,248 " +
+        "under the rule against the sign flip's 35,023 and no quarter turn's 974; 322 of 565 doors meet their frames)";
+
+    /// <summary>The rule that draws classes 2, 3 and 13 as class 1 (partly Assumed).</summary>
+    public const string ObjectClassesRuleId = "bmt.bos.level.object-classes/1";
+
+    /// <summary>The object classes rule's text.</summary>
+    public const string ObjectClassesRule =
+        "classes 2, 3 and 13 are placed by the class-1 rule: read 2026-10-12 (SLUS_205.39), their spawn constructors (the " +
+        "class jump table at 0x00202F20: class 2 0x001A64E8, class 3 0x00187F28 when +0xC0 is 0, class 13 0x0016DBF0) " +
+        "forward the placement's position and angle unchanged into the base constructor 0x0017FBD8 and store no position, " +
+        "angle or scale after it, and every base-constructed type shares the matrix slot 0x00182420 (V-OBJ, 20 of 20); " +
+        "Assumed: each draws through 0x001813B8 as class 1 does (V-OBJ traced it for classes 2 and 13; class 3's type " +
+        "0x00187F28 is not traced); class 0 (actors, bind pose: slice S9b), class 12 (debris sets: its constructor " +
+        "0x0019E6D8 keeps the position and angle but its render function is not traced, spec 20) and every other class " +
+        "stay markers";
+
+    /// <summary>The placed-object scale rule (the jitter part Assumed).</summary>
+    public const string ObjectScaleRuleId = "bmt.bos.level.object-scale/1";
+
+    /// <summary>The object scale rule's text.</summary>
+    public const string ObjectScaleRule =
+        "s = the record's f32 +0x24, or 1.0 when it is 0.0 [C 0x0017FC84..0x0017FCB0]; Assumed: the jitter, a random " +
+        "term in [-j, +j) the constructor draws per spawn from the LCG at 0x0020A268 with j the record's +0x28, is not " +
+        "applied (a static view has no spawn order; j is 0 on every placed object of both discs); retail draws 288 PS2 " +
+        "and 284 Xbox placements at a scale other than 1, among them the SpecimenTank_7700/7701 near miss at 0.95 (spec " +
+        "15.4: they fit their rooms better unscaled, but the engine applies 0.95, so the scene does)";
+
+    /// <summary>The placed-object submesh rule.</summary>
+    public const string ObjectSubmeshRule =
+        "a placed object draws the default-visible submeshes only: the complement of the mesh's u64 +0x08 (spec 15.2 " +
+        "[C 0x001740F8]), each keeping a triangle, one primitive submesh:<k> per drawn submesh under one root node; no " +
+        "variant is applied (PS2 flag 0x02 tables stay in the mesh readers' native rows); a default-hidden submesh is " +
+        "left out (the mesh readers keep it in their default-off layer set; a placed document carries no layer set)";
+
+    /// <summary>The placed-object UV rule (the PS2 wrap Assumed).</summary>
+    public const string ObjectUvRuleId = "bmt.bos.level.object-uv/1";
+
+    /// <summary>The object UV rule's text.</summary>
+    public const string ObjectUvRule =
+        "PS2: an object's slot UVs are GS texel coordinates with 4 fractional bits, u = U / (16 width), v = V / (16 height) " +
+        "of the bound texture (spec 6.5 and 15.1); Assumed: the repeat sampler (the wrap mode is not established: 117 of " +
+        "1,175 PS2 mesh and texture pairs reach past 16 x (w, h), scripts/census_object_uv.py); Xbox: the NORMSHORT2 UV " +
+        "addresses the power-of-two texture the loader creates (0x00084EC0 rounds width and height up), so u = U pow2(w) / " +
+        "(32767 w) and v = V pow2(h) / (32767 h), as world UVs (spec 7.4) [M: on the 313 Xbox pairs with a non-power-of-two " +
+        "width the largest u stays within one texel of w / pow2(w) on 313 and reaches 1 of the real width on 0]; " +
+        "untextured: PS2 texel units (U / 16), Xbox U / 32767";
+
+    /// <summary>The placed-object texture rule.</summary>
+    public const string ObjectTextureRule =
+        "an object document binds the record's +0x34 texture, the first type-2 slot after its type-1 mesh slot (spec 15.1, " +
+        "[C actor setup]), searched as the mesh is: PS2 a .tex (BosTexture), Xbox a P8 texture (BosXboxTexture); one " +
+        "palettized image (the section as its original; on a conversion read an indexed PNG of the decoded indices and the " +
+        "palette's RGB in logical order, no tRNS) and one OPAQUE, double-sided, lit material; the alpha stays raw in the " +
+        "palette (PS2 0..0x80, Xbox 0..254), its meaning not established (spec 17.2; the object TEST state 0x507F5 enables " +
+        "an alpha test whose polarity V-ALPHA settles), SceneAlphaMeaning.Unknown; the Xbox saturation boost is not " +
+        "applied; a texture tag of 0, one in no resident clump, or a section that does not read as the console's texture " +
+        "leaves the document untextured (retail: the PS2 fly-swarm textures #CCA91BA3 and #E8C8EA5F, 1,616-byte sections " +
+        "whose header declares 1,552, so 27 PS2 placements); its texels count toward the level's texel budget";
 
     /// <summary>The untextured rule.</summary>
     public const string UntexturedRule =
@@ -171,14 +266,15 @@ internal static class BosLevelSceneFormat
         "chosen from the world's content, never the path) with its <code>.CLP (world section, placement list, slot-7 " +
         "water texture) and <code>_T.CLP (texture pack, section 9) resolved as companions; the world's elements drawn " +
         "from their PS2 VIF packets (sections 4 to 6) or Xbox mesh records (section 7), textured from the pack (section " +
-        "9), water as flat quads (section 10), placements as markers (section 14)";
+        "9), water as flat quads (section 10), placements as markers (section 14), and the world objects, weapons, items " +
+        "and traps placed with their own meshes and textures (sections 14.2, 15)";
 
     /// <summary>The unit policy text.</summary>
     public const string UnitPolicy =
         "the BoS world unit, metric scale not established (spec 16 [U]): units Unknown (factor 1, provenance Unknown); " +
-        "element vertices are the stored quarter units divided by 4 (exact in float32) and placed by [R | R p / 4], so " +
-        "element bounds, placements and the water squares share the world unit; basis +Z up (spec 16), handedness Unknown " +
-        "until V-HAND";
+        "element vertices are the stored quarter units divided by 4 (exact in float32) and placed by [R | R p / 4], placed " +
+        "objects' the stored integers divided by 16 and placed by " + ObjectMatrixRuleId + ", so element bounds, placements, " +
+        "objects and the water squares share the world unit; basis +Z up (spec 16), right-handed (V-HAND 2026-10-12)";
 
     /// <summary>The format metadata the catalog and <c>scene info</c> read.</summary>
     public static ModelSourceFormatMetadata Metadata { get; } = new(DisplayName, [Variant], BosLevelSceneUnits.Units,
@@ -216,6 +312,21 @@ internal static class BosLevelSceneFormat
                 "kept as native rows only (bmt.bos.level.passes, with a PS2 packet's raw DIRECT register writes; the " +
                 "Xbox sets the state in its draw, spec 17.1) until V-ALPHA; the element's material stays OPAQUE"),
             new ModelStaticAdmissionRule("bmt.bos.level.markers", "a placement that is a position", MarkerRule),
+            new ModelStaticAdmissionRule(ObjectsRuleId,
+                "a placement of a class 1, 2, 3 or 13 record with a non-zero +0x30 mesh tag that resolves to the " +
+                "console's object mesh", ObjectsRule),
+            new ModelStaticAdmissionRule(ObjectMatrixRuleId, "every placed object", ObjectMatrixRule),
+            new ModelStaticAdmissionRule(ObjectClassesRuleId, "a placement of a class 2, 3 or 13 record",
+                ObjectClassesRule),
+            new ModelStaticAdmissionRule(ObjectScaleRuleId, "every placed object", ObjectScaleRule),
+            new ModelStaticAdmissionRule("bmt.bos.level.object-submeshes", "every placed object's mesh",
+                ObjectSubmeshRule),
+            new ModelStaticAdmissionRule(ObjectUvRuleId, "every placed object's UVs", ObjectUvRule),
+            new ModelStaticAdmissionRule("bmt.bos.level.object-textures", "every placed object's texture",
+                ObjectTextureRule),
+            new ModelStaticAdmissionRule("bmt.bos.level.object-geometry", "every placed object's kept triangles",
+                "oriented and given normals by the S8 mesh rules (bmt.bos.mesh.orientation/1, and the Assumed " +
+                "bmt.bos.mesh.normal-repair/1), every material double-sided"),
             new ModelStaticAdmissionRule("bmt.bos.level.world-state",
                 "the kd-tree, the ground tables, the shadow mask, the region at 0xB8, the element groups and the automap",
                 "kept as native rows (bmt.bos.level.world, raw bytes with full native detail); the ground becomes the " +

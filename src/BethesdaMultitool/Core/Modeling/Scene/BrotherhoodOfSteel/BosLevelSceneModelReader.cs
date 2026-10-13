@@ -9,9 +9,9 @@ using Slfx77.Multitool.Core.Models.Sources;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The Fallout: Brotherhood of Steel level scene reader, <c>bmt.bos.level</c> (BoS level plan, slices S4 and S5): one
-///     PS2 or Xbox level <c>.DDF</c> with its clumps, read as one composed 3D document of its world, registered in the
-///     <c>scene</c> registry only (<see cref="BethesdaSceneRegistration" />).
+///     The Fallout: Brotherhood of Steel level scene reader, <c>bmt.bos.level</c> (BoS level plan, slices S4, S5 and S9):
+///     one PS2 or Xbox level <c>.DDF</c> with its clumps, read as one composed 3D document of its world and its placed
+///     objects, registered in the <c>scene</c> registry only (<see cref="BethesdaSceneRegistration" />).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -19,22 +19,28 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         <see cref="BosLevelSceneFormat.MaximumSourceBytes" /> and loaded with its companion clumps through the context's
 ///         resolver (<see cref="BosLevelSceneLoad" />: a master table such as ALL.DDF, a file with no level record and a
 ///         level whose disc ships no world, the Xbox LAB_2b, are refused, NotSupported); the console is chosen from the
-///         world's content; the world document is built (<see cref="BosLevelSceneWorld" />) and placed once at identity
-///         through Shared's <c>ModelSceneComposer</c> (<see cref="BosLevelSceneComposition" />).
+///         world's content; the world document is built (<see cref="BosLevelSceneWorld" />), then the placed objects
+///         (<see cref="BosLevelSceneObjects" />: every placement of a class 1, 2, 3 or 13 record whose mesh resolves, one
+///         document per distinct mesh and texture), and both go through Shared's <c>ModelSceneComposer</c>
+///         (<see cref="BosLevelSceneComposition" />): the world once at identity, each object document once per placement.
 ///     </para>
 ///     <para>
 ///         The document: the composition re-stated under this format id with the level's units and basis
 ///         (<see cref="BosLevelSceneUnits" />), the level file's path and SHA-256 as provenance, the six conventional layer
 ///         sets (<see cref="SceneLayerKinds" />: <c>scene.markers</c> holds the markers node, every other set is empty: the
 ///         three light names stay native rows, the collision layer is slice S7's, and a level has no editor, terrain or
-///         ceiling node), the scene's native rows (<see cref="BosLevelSceneNativeState" />) and diagnostics
-///         (<see cref="BosLevelSceneDiagnostics" />). The census is every record, world region, element, descriptor and
-///         placement (<see cref="BosLevelSceneCoverage" />). No reflected-face rule is declared: every material is
-///         double-sided, so a mirrored element's negative-determinant transform loses no face.
+///         ceiling node), the scene's native rows (<see cref="BosLevelSceneNativeState" />, then the objects' rows,
+///         <see cref="BosLevelSceneObjectNativeState" />) and diagnostics (<see cref="BosLevelSceneDiagnostics" />, then
+///         <see cref="BosLevelSceneObjectDiagnostics" />); a level with no placement of a class 1, 2, 3 or 13 record adds
+///         no object row or diagnostic. The census is every record, world region, element, descriptor and placement
+///         (<see cref="BosLevelSceneCoverage" />) and the objects' mesh and texture sections
+///         (<see cref="BosLevelSceneObjectCoverage" />). No reflected-face rule is declared: every material is
+///         double-sided, so a mirrored element's negative-determinant transform loses no face, and no object document
+///         declares one either (the composer requires one rule for every placed document).
 ///     </para>
 ///     <para>
 ///         Inspection (<see cref="ModelReadPurpose.Inspection" />) decodes no pixel: world texture images carry their
-///         provenance and no payload and the water image keeps its original section only, so
+///         provenance and no payload and the water and object texture images keep their original sections only, so
 ///         <see cref="SupportsInspectionWithoutPixelDecoding" /> holds; every node, mesh, material and binding is the one a
 ///         conversion read builds.
 ///     </para>
@@ -99,10 +105,12 @@ public sealed class BosLevelSceneModelReader : IModelSourceReader, IModelSourceF
         var bytes = Bs6SceneModelReader.ReadBounded(context.Input, MaximumSourceBytes, cancellationToken);
         var inputs = BosLevelSceneLoad.Load(item, context, bytes, cancellationToken);
         var world = BosLevelSceneWorld.Build(inputs, context.Purpose, _codec, cancellationToken);
-        var composed = BosLevelSceneComposition.Compose(inputs.Name, world.Document, item.Reference.ToString(),
-            cancellationToken);
-        var document = Restate(item, context, inputs, world, composed, cancellationToken);
-        var coverage = BosLevelSceneCoverage.Build(inputs, world, cancellationToken);
+        var objects = BosLevelSceneObjects.Build(inputs, world, context.Purpose, _codec, cancellationToken);
+        var composed = BosLevelSceneComposition.Compose(inputs.Name, world.Document, objects,
+            item.Reference.ToString(), cancellationToken);
+        var document = Restate(item, context, inputs, world, objects, composed, cancellationToken);
+        var coverage = BosLevelSceneObjectCoverage.Extend(BosLevelSceneCoverage.Build(inputs, world, cancellationToken),
+            objects, cancellationToken);
         return new ModelReadResult(document, coverage);
     }
 
@@ -135,15 +143,18 @@ public sealed class BosLevelSceneModelReader : IModelSourceReader, IModelSourceF
 
     /// <summary>The composition re-stated as this format's document (see the type remarks).</summary>
     private static ModelDocument Restate(ModelSourceItem item, ModelReadContext context, BosLevelSceneInputs inputs,
-        BosLevelSceneWorldResult world, ModelCompositionResult composed, CancellationToken cancellationToken)
+        BosLevelSceneWorldResult world, BosLevelSceneObjectsResult objects, ModelCompositionResult composed,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var scene = composed.Document;
         var nodeOffset = composed.Placements[0].NodeOffset;
         var native = new List<SceneNativeState>(scene.NativeStates);
         native.AddRange(BosLevelSceneNativeState.All(inputs, world, nodeOffset, context.NativeDetail));
+        native.AddRange(BosLevelSceneObjectNativeState.All(objects, composed));
         var diagnostics = new List<SceneDiagnostic>(scene.Diagnostics);
         diagnostics.AddRange(BosLevelSceneDiagnostics.All(inputs, world));
+        diagnostics.AddRange(BosLevelSceneObjectDiagnostics.All(inputs, objects));
         var markers = nodeOffset + world.MarkersNode;
         var layerSets = scene.LayerSets.Concat(SceneLayerKinds.CreateLayerSets(kind =>
             string.Equals(kind, SceneLayerKinds.Markers, StringComparison.Ordinal) ? new[] { markers } : []));
