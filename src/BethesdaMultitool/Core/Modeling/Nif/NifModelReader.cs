@@ -16,7 +16,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     then the same geometry, material, skin, layer and expressible-animation readers as modern scenes. K4 Skyrim LE
 ///     scenes (20.2.0.7, user 12, BS 83) take the same pipeline; their geometry links its shader and alpha
 ///     properties directly (<see cref="NifModelPropertyResolver" />) and the Skyrim shaders are typed by
-///     <see cref="NifSkyrimShaderMaterial" />.
+///     <see cref="NifSkyrimShaderMaterial" />. K5 Skyrim SE scenes (20.2.0.7, user 12, BS 100) take it too: their
+///     BSTriShape geometry is read from its own vertex data or, when skinned, from its NiSkinPartition's
+///     (<see cref="NifSkyrimSeShapeData" />), and the shader rules TESV.exe established are applied as Assumed.
 /// </summary>
 /// <remarks>
 ///     Original native state and named coverage reasons retain vocabulary gaps, including Havok, particles and
@@ -226,8 +228,11 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
         var nativeStates = NifModelNativeState.Build(state, graph, geometry, prebuiltRows,
             FedTargets(materialResult, textureResult, skinResult, layers), layers.NodeFactsByBlock, cancellationToken);
         var name = Path.GetFileNameWithoutExtension(item.Reference.Path);
+
+        // Cut-2 package K5: proxy joints are appended last, so every stage above saw only the walked nodes.
+        var nodes = NifModelNodeReader.WithProxyJoints(graph.Nodes, skinResult.ProxyJoints);
         var document = new ModelDocument(FormatId, name, [new SceneDefinition(name, graph.RootNodeIndices)],
-            graph.Nodes, geometry.Meshes, materialResult.Materials, textureResult.Images, materialResult.Samplers,
+            nodes, geometry.Meshes, materialResult.Materials, textureResult.Images, materialResult.Samplers,
             animation.Clips, sourceIdentity: item.Reference.ToString(), skins: skinResult.Skins,
             diagnostics: state.Diagnostics, units: units, sourceBasis: NifModelUnits.Basis, nativeStates: nativeStates,
             layerSets: layers.LayerSets, cameras: cameras.Cameras)

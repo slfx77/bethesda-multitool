@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Numerics;
 using System.Text.Json.Nodes;
@@ -18,11 +19,28 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         Joints: bone k of the skin instance is joint k. A bone block placed once resolves to that occurrence; a bone
 ///         block placed several times resolves to its one occurrence under the resolved skeleton root, and throws when
 ///         that is not exactly one. The skeleton root resolves to the block's only occurrence, or to the one occurrence
-///         that contains the skinned shape; otherwise it is left unresolved (null) with a diagnostic. A bone that is not
-///         placed in the scene graph, or a bone repeated in the palette, is corrupt input and throws
-///         <see cref="InvalidDataException" />. A resolved skeleton root that does not contain every joint is dropped
-///         from the typed skin (Shared requires it to) and reported. One <see cref="SceneSkin" /> exists per skin
-///         instance and resolved palette, so instanced geometry that sees the same bones shares it.
+///         that contains the skinned shape; otherwise it is left unresolved (null) with a diagnostic. A bone link that
+///         names no block is corrupt input and throws <see cref="InvalidDataException" />. A resolved skeleton root that
+///         does not contain every joint is dropped from the typed skin (Shared requires it to) and reported. One
+///         <see cref="SceneSkin" /> exists per skin instance and resolved palette, so instanced geometry that sees the
+///         same bones shares it.
+///     </para>
+///     <para>
+///         Repeated bones (cut-2 package K5): a palette may name one bone block in several slots (79 skins in 60 retail
+///         Skyrim SE tree files, measured in
+///         <c>TestOutput/cut2-k5-skyrim-se-reader-20261012/receipts/k5-repeat-measure.json</c>). Shared's skin needs one
+///         joint per node, and Gamebryo skins slot k by bone k's world times slot k's own Skin Transform, so the slots
+///         are grouped by (bone block, Skin Transform bits): the bone's first slot is the joint on the bone's own
+///         occurrence; a later slot whose Skin Transform (the inverse bind's whole input) is bit-identical to an earlier
+///         slot of the same bone merges into that joint (its influences remapped, a vertex's weights on one joint summed
+///         in Float32, lane order: exact, the slots skin through the same node and the same inverse bind,
+///         <see cref="MergedRepeatedJointsDiagnostic" />); a later slot whose Skin Transform differs becomes a PROXY
+///         joint (<see cref="NifModelProxyJoint" />): a Helper node appended to the document, a child of the bone's
+///         occurrence with the identity local transform, carrying that slot's inverse bind, so its world is the bone's
+///         world at every pose and the skinned result is the engine's, slot for slot
+///         (<see cref="ProxyJointsDiagnostic" />). On every retail case the differing slot differs from the bone's first
+///         slot by a translation alone (212 of 212: the exporter wrote one bind per partition). The skin's
+///         <c>repeatedJoints</c> fact and the skin row record the slot map, the merged slots and every proxy.
 ///     </para>
 ///     <para>
 ///         Inverse binds: joint k's inverse bind is bone k's NiSkinData Skin Transform composed S R^T T
@@ -74,6 +92,14 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         exactly once they do; a skin instance whose Data or Skin Partition link names the wrong block type, or whose
 ///         bone count differs from its NiSkinData's, is corrupt input.
 ///     </para>
+///     <para>
+///         Skyrim SE (cut-2 package K5): a BSTriShape names its skin instance in its Skin field (nif.xml BSTriShape) rather
+///         than NiGeometry's Skin Instance, and the SE partitions store their triangles in shape vertex indices
+///         (<see cref="NifSkinPartitionView" />). The geometry's vertices, read by <see cref="NifSkyrimSeShapeData" />
+///         from the partition's vertex data, are in shape vertex order, so NiSkinData's weights and the partitions' vertex
+///         maps index them exactly as at the earlier keys; the vertex data's own half-float weights and partition bone
+///         indices stay in the NiSkinPartition block's native state.
+///     </para>
 /// </remarks>
 internal sealed class NifModelSkinReader
 {
@@ -95,6 +121,30 @@ internal sealed class NifModelSkinReader
     /// <summary>Diagnostic code for dismember body parts that could not be typed as Face-domain streams.</summary>
     public const string DismemberDiagnostic = "bmt.nif.dismember-faces";
 
+    /// <summary>
+    ///     Diagnostic code for a palette whose repeated bone slots merged into one joint each (their Skin Transforms are
+    ///     bit-identical to an earlier slot's of the same bone; cut-2 package K5).
+    /// </summary>
+    public const string MergedRepeatedJointsDiagnostic = "bmt.nif.skin-merged-repeated-joints";
+
+    /// <summary>
+    ///     Diagnostic code for a palette whose repeated bone slots carry a different Skin Transform and became proxy
+    ///     joints (cut-2 package K5).
+    /// </summary>
+    public const string ProxyJointsDiagnostic = "bmt.nif.skin-proxy-joints";
+
+    /// <summary>The rule recorded with a palette that repeats a bone (cut-2 package K5).</summary>
+    public const string RepeatedJointRule =
+        "slots are grouped by (bone block, NiSkinData Skin Transform bits: Rotation, Translation, Scale); the bone's " +
+        "first slot is a joint on the bone's own occurrence; a later slot bit-identical to an earlier slot of the same " +
+        "bone merges into that joint (its lanes remapped, the lanes of one vertex that land on one joint from " +
+        "different slots summed in Float32 in lane order into the first such lane, the others removed and the row " +
+        "padded with (joint 0, weight 0.0)); a later slot with a different Skin Transform is a proxy joint: an " +
+        "appended Helper node, child of the bone occurrence, identity local transform, with that slot's inverse bind";
+
+    /// <summary>The name suffix of a proxy joint node: the bone's name, then this, then the palette slot.</summary>
+    public const string ProxyNameSlotSeparator = "#slot";
+
     /// <summary>The base skin instance type.</summary>
     public const string SkinInstanceType = "NiSkinInstance";
 
@@ -107,6 +157,7 @@ internal sealed class NifModelSkinReader
         "Float32 once (exact copies when s = 1); no orthonormalization; the overall Skin Transform is not folded";
 
     private readonly CancellationToken _cancellationToken;
+    private readonly bool _shapeIndexedPartitionTriangles;
     private readonly Dictionary<int, (Matrix4x4[]? Binds, string? Detail)> _bindsByData = [];
     private readonly Dictionary<int, NifSkinDataView> _dataViews = [];
     private readonly NifModelDiagnosticSink _diagnostics = new();
@@ -120,6 +171,8 @@ internal sealed class NifModelSkinReader
     private readonly Dictionary<int, int> _skinByFedBlock = [];
     private readonly Dictionary<string, int> _skinByKey = new(StringComparer.Ordinal);
     private readonly Dictionary<int, int> _skinByNode = [];
+    private readonly Dictionary<(int Bone, int Instance, int Slot), int> _proxyByKey = [];
+    private readonly List<NifModelProxyJoint> _proxyJoints = [];
     private readonly List<SceneSkin> _skins = [];
     private readonly NifModelReadState _state;
 
@@ -131,6 +184,8 @@ internal sealed class NifModelSkinReader
         _state = state;
         _graph = graph;
         _cancellationToken = cancellationToken;
+        _shapeIndexedPartitionTriangles = NifModelProbe.IsSkyrimSeKey(state.Info.BinaryVersion, state.Info.UserVersion,
+            state.Info.BsVersion, state.Info.IsBigEndian);
         _parentByNode = new int[graph.Nodes.Count];
         Array.Fill(_parentByNode, -1);
         for (var node = 0; node < graph.Nodes.Count; node++)
@@ -203,7 +258,8 @@ internal sealed class NifModelSkinReader
         {
             if (partitionBlock.IsComplete)
             {
-                partitions = NifSkinPartitionView.ReadAll(partitionBlock, skinData.Bones.Count, data.VertexCount);
+                partitions = NifSkinPartitionView.ReadAll(partitionBlock, skinData.Bones.Count, data.VertexCount,
+                    _shapeIndexedPartitionTriangles);
             }
             else
             {
@@ -250,6 +306,11 @@ internal sealed class NifModelSkinReader
                 bindDetail!);
         }
 
+        // Cut-2 package K5: a palette that names one bone in several slots merges bit-identical slots and gives a slot
+        // with a different Skin Transform a proxy joint (see the type remarks).
+        var palette = GroupPalette(instance.Bones,
+            (slot, other) => SameBits(skinData.Bones[slot].Transform, skinData.Bones[other].Transform));
+
         (SceneSkinInfluences? Influences, string? Reason, string? Detail, JsonObject Facts) built;
         if (data.Packed is { } packed && partitions is not null && data.PackedPartitionStarts is { } starts)
         {
@@ -278,6 +339,21 @@ internal sealed class NifModelSkinReader
         if (reason is not null)
         {
             return NotTyped(shape, instance, dataBlock, partitionBlock, facts, reason, detail!);
+        }
+
+        JsonObject? mergeFacts = null;
+        if (palette is not null)
+        {
+            (influences, mergeFacts) = MergeRepeatedJoints(influences!, palette.SlotToJoint);
+            if (palette.MergedSlots.Length > 0)
+            {
+                _diagnostics.Add(MergedRepeatedJointsDiagnostic, string.Create(CultureInfo.InvariantCulture,
+                    $"Block {shape.Index} ({shape.Type}): its skin (block {instance.BlockIndex}, {instance.Type}) " +
+                    $"repeats a bone in palette slots {string.Join(',', palette.MergedSlots)} with Skin Transforms " +
+                    $"bit-identical to an earlier slot of the same bone, so each merges into that joint (slot to joint " +
+                    $"{string.Join(',', palette.SlotToJoint)}) and a vertex's weights on one joint are summed " +
+                    $"({mergeFacts["verticesSummed"]!.GetValue<int>()} vertices). The skinned result is unchanged."));
+            }
         }
 
         var partitionFed = data.Packed is not null || !skinData.StoresWeights;
@@ -326,17 +402,25 @@ internal sealed class NifModelSkinReader
         var shapeName = _graph.FactsByBlock.TryGetValue(shape.Index, out var shapeFacts) ? shapeFacts.Name : "";
         var skinIndices = new int[occurrences.Count];
         var skinByResolution = new Dictionary<JointResolution, int>(ReferenceEqualityComparer.Instance);
+        var proxies = new List<NifModelProxyJoint>();
         for (var i = 0; i < occurrences.Count; i++)
         {
             if (!skinByResolution.TryGetValue(resolutions[i], out var skin))
             {
-                skin = SkinFor(shape, shapeName, instance, dataBlock, skinData, binds, resolutions[i]);
+                skin = SkinFor(shape, shapeName, instance, dataBlock, skinData, binds, resolutions[i], palette,
+                    partitions, proxies);
                 skinByResolution.Add(resolutions[i], skin);
                 _joints.UnionWith(resolutions[i].Joints);
             }
 
             skinIndices[i] = skin;
             _skinByNode[occurrences[i]] = skin;
+        }
+
+        if (palette is not null)
+        {
+            facts["repeatedJoints"] = RepeatedJointFacts(instance, palette, proxies, mergeFacts!);
+            ReportProxies(shape, instance, proxies);
         }
 
         Mark(instanceBlock.Index, NifModelBlockDisposition.Typed);
@@ -404,14 +488,20 @@ internal sealed class NifModelSkinReader
         }
 
         return new NifModelSkinResult(_skins.AsReadOnly(), _skinByNode, _joints, rows.AsReadOnly(), _dispositions,
-            _skinByFedBlock, _diagnostics.ToList());
+            _skinByFedBlock, _diagnostics.ToList())
+        {
+            ProxyJoints = _proxyJoints.AsReadOnly()
+        };
     }
 
-    /// <summary>The shape's skin instance, or null for none.</summary>
+    /// <summary>
+    ///     The shape's skin instance, or null for none: NiGeometry's Skin Instance, or (Skyrim SE, cut-2 package K5) a
+    ///     BSTriShape's Skin.
+    /// </summary>
     /// <exception cref="InvalidDataException">The link names a block that is not an NiSkinInstance.</exception>
     private int? SkinInstanceLink(NifDecodedBlock shape)
     {
-        if (!shape.Root.TryGet("Skin Instance", out var value) || value is not NifRefValue link || link.IsNone)
+        if (!SkinLinkValue(shape, out var value) || value is not NifRefValue link || link.IsNone)
         {
             return null;
         }
@@ -425,6 +515,17 @@ internal sealed class NifModelSkinReader
         }
 
         return link.Index;
+    }
+
+    /// <summary>
+    ///     The stored skin link of a geometry block: NiGeometry's Skin Instance, else (cut-2 package K5) the Skin field of a
+    ///     BSTriShape, BSDynamicTriShape or BSSubIndexTriShape.
+    /// </summary>
+    internal static bool SkinLinkValue(NifDecodedBlock shape, [MaybeNullWhen(false)] out NifValue value)
+    {
+        ArgumentNullException.ThrowIfNull(shape);
+        return shape.Root.TryGet("Skin Instance", out value) ||
+               (NifSkyrimSeShapeData.IsVertexDataShape(shape.Type) && shape.Root.TryGet("Skin", out value));
     }
 
     private NifDecodedBlock RequireLinked(NifDecodedBlock owner, int link, string field, string expectedType)
@@ -522,13 +623,12 @@ internal sealed class NifModelSkinReader
     ///     The resolution, or null with <paramref name="unplaced" /> set when a bone link is null or names a block that is
     ///     not placed (the skin is then not typed, as BMT's renderer tolerates such bones rather than failing).
     /// </returns>
-    /// <exception cref="InvalidDataException">A bone link names no block, a bone is ambiguous, or a joint repeats.</exception>
+    /// <exception cref="InvalidDataException">A bone link names no block, or a bone is ambiguous.</exception>
     private JointResolution? ResolveJoints(NifDecodedBlock instanceBlock, NifSkinInstanceView instance, int? root,
         string rootResolution, out string? unplaced)
     {
         unplaced = null;
         var joints = new int[instance.Bones.Count];
-        var ordinalByJoint = new Dictionary<int, int>();
         for (var k = 0; k < joints.Length; k++)
         {
             var bone = instance.Bones[k];
@@ -576,13 +676,6 @@ internal sealed class NifModelSkinReader
                 joint = under[0];
             }
 
-            if (!ordinalByJoint.TryAdd(joint, k))
-            {
-                throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
-                    $"NIF block {instanceBlock.Index} ({instanceBlock.Type}) Bones[{k}] repeats the bone of " +
-                    $"Bones[{ordinalByJoint[joint]}] (block {bone}); a skin cannot repeat a joint."));
-            }
-
             joints[k] = joint;
         }
 
@@ -618,8 +711,29 @@ internal sealed class NifModelSkinReader
     }
 
     private int SkinFor(NifDecodedBlock shape, string shapeName, NifSkinInstanceView instance,
-        NifDecodedBlock dataBlock, NifSkinDataView data, Matrix4x4[] binds, JointResolution resolution)
+        NifDecodedBlock dataBlock, NifSkinDataView data, Matrix4x4[] binds, JointResolution resolution,
+        RepeatedPalette? palette, IReadOnlyList<NifSkinPartitionView>? partitions, List<NifModelProxyJoint> proxies)
     {
+        if (palette is not null)
+        {
+            // Cut-2 package K5: one joint per (bone, Skin Transform) group, at its first slot with that slot's bind; a
+            // group that is not the bone's first is a proxy node under the bone's occurrence.
+            var slotJoints = resolution.Joints;
+            var slotBinds = binds;
+            var joints = new int[palette.JointSlots.Length];
+            for (var joint = 0; joint < joints.Length; joint++)
+            {
+                var slot = palette.JointSlots[joint];
+                joints[joint] = palette.IsProxy[joint]
+                    ? ProxyNode(slotJoints[slot], instance, slot, palette.BoneFirstSlot[slot], data, partitions,
+                        proxies)
+                    : slotJoints[slot];
+            }
+
+            resolution = resolution with { Joints = joints };
+            binds = palette.JointSlots.Select(slot => slotBinds[slot]).ToArray();
+        }
+
         var skeletonRoot = resolution.RootContainsJoints ? resolution.SkeletonRoot : null;
         var key = string.Create(CultureInfo.InvariantCulture,
             $"{instance.BlockIndex}|{skeletonRoot ?? -1}|{string.Join(',', resolution.Joints)}");
@@ -643,7 +757,18 @@ internal sealed class NifModelSkinReader
         _skins.Add(new SceneSkin(shapeName, resolution.Joints, binds, skeletonRoot));
         _skinByKey.Add(key, index);
         _locationBlocks.Add(instance.BlockIndex);
-        _payloads.Add(SkinPayload(shape, instance, dataBlock, data, resolution, skeletonRoot));
+        var payload = SkinPayload(shape, instance, dataBlock, data, resolution, skeletonRoot);
+        if (palette is not null)
+        {
+            payload["jointSlots"] = NifModelNativeValues.Integers(palette.JointSlots);
+            payload["proxyJoints"] = new JsonArray(resolution.Joints
+                .Where((_, joint) => palette.IsProxy[joint])
+                .Select(node => (JsonNode?)ProxyJson(_proxyJoints[node - _graph.Nodes.Count]))
+                .ToArray());
+            payload["repeatedJointRule"] = RepeatedJointRule;
+        }
+
+        _payloads.Add(payload);
         return index;
     }
 
@@ -940,6 +1065,271 @@ internal sealed class NifModelSkinReader
         return new NifModelShapeSkin(null, null, Array.Empty<SceneAttributeStream>(), facts);
     }
 
+    /// <summary>
+    ///     Groups a palette that names one bone block in several slots (cut-2 package K5): joints are numbered in slot
+    ///     order by (bone block, Skin Transform) group; null when every slot names its own bone.
+    /// </summary>
+    /// <param name="bones">The skin instance's Bones links, one per palette slot.</param>
+    /// <param name="sameBind">True when two slots' Skin Transforms are bit-identical.</param>
+    internal static RepeatedPalette? GroupPalette(IReadOnlyList<int> bones, Func<int, int, bool> sameBind)
+    {
+        ArgumentNullException.ThrowIfNull(bones);
+        ArgumentNullException.ThrowIfNull(sameBind);
+        if (bones.Distinct().Count() == bones.Count)
+        {
+            return null;
+        }
+
+        var slotToJoint = new int[bones.Count];
+        var boneFirstSlot = new int[bones.Count];
+        var jointSlots = new List<int>();
+        var firstSlotByBone = new Dictionary<int, int>();
+        var merged = new List<int>();
+        for (var slot = 0; slot < bones.Count; slot++)
+        {
+            if (!firstSlotByBone.TryGetValue(bones[slot], out var first))
+            {
+                first = slot;
+                firstSlotByBone.Add(bones[slot], slot);
+            }
+
+            boneFirstSlot[slot] = first;
+            var joint = -1;
+            for (var candidate = 0; candidate < jointSlots.Count && joint < 0; candidate++)
+            {
+                var other = jointSlots[candidate];
+                if (bones[other] == bones[slot] && sameBind(slot, other))
+                {
+                    joint = candidate;
+                }
+            }
+
+            if (joint < 0)
+            {
+                joint = jointSlots.Count;
+                jointSlots.Add(slot);
+            }
+            else
+            {
+                merged.Add(slot);
+            }
+
+            slotToJoint[slot] = joint;
+        }
+
+        var isProxy = jointSlots.Select(slot => boneFirstSlot[slot] != slot).ToArray();
+        var proxySlots = jointSlots.Where(slot => boneFirstSlot[slot] != slot).ToArray();
+        return new RepeatedPalette(slotToJoint, jointSlots.ToArray(), isProxy, boneFirstSlot, merged.ToArray(),
+            proxySlots);
+    }
+
+    /// <summary>The proxy node of one (bone occurrence, skin instance, slot), appended once (cut-2 package K5).</summary>
+    private int ProxyNode(int boneOccurrence, NifSkinInstanceView instance, int slot, int firstSlot,
+        NifSkinDataView data, IReadOnlyList<NifSkinPartitionView>? partitions, List<NifModelProxyJoint> proxies)
+    {
+        var key = (boneOccurrence, instance.BlockIndex, slot);
+        if (!_proxyByKey.TryGetValue(key, out var node))
+        {
+            node = _graph.Nodes.Count + _proxyJoints.Count;
+            var users = partitions is null
+                ? Array.Empty<int>()
+                : partitions.Where(partition => partition.Bones.Any(bone => bone == slot))
+                    .Select(partition => partition.Ordinal).ToArray();
+            var proxy = new NifModelProxyJoint(node, boneOccurrence,
+                string.Create(CultureInfo.InvariantCulture,
+                    $"{_graph.Nodes[boneOccurrence].Name}{ProxyNameSlotSeparator}{slot}"),
+                instance.Bones[slot], instance.BlockIndex, slot, firstSlot, users,
+                SameRotationAndScale(data.Bones[slot].Transform, data.Bones[firstSlot].Transform));
+            _proxyJoints.Add(proxy);
+            _proxyByKey.Add(key, node);
+        }
+
+        var known = _proxyJoints[node - _graph.Nodes.Count];
+        if (!proxies.Contains(known))
+        {
+            proxies.Add(known);
+        }
+
+        return node;
+    }
+
+    private static bool SameRotationAndScale(NifSkinTransformView a, NifSkinTransformView b)
+    {
+        for (var i = 0; i < 9; i++)
+        {
+            if (BitConverter.SingleToUInt32Bits(a.RowMajorRotation[i]) !=
+                BitConverter.SingleToUInt32Bits(b.RowMajorRotation[i]))
+            {
+                return false;
+            }
+        }
+
+        return BitConverter.SingleToUInt32Bits(a.Scale) == BitConverter.SingleToUInt32Bits(b.Scale);
+    }
+
+    private static JsonObject ProxyJson(NifModelProxyJoint proxy)
+    {
+        return new JsonObject
+        {
+            ["node"] = proxy.NodeIndex,
+            ["name"] = proxy.Name,
+            ["parentNode"] = proxy.ParentNode,
+            ["boneBlock"] = proxy.BoneBlock,
+            ["slot"] = proxy.Slot,
+            ["boneFirstSlot"] = proxy.FirstSlot,
+            ["partitions"] = NifModelNativeValues.Integers(proxy.Partitions),
+            ["translationOnlyDifference"] = proxy.SameRotationAndScale
+        };
+    }
+
+    private static JsonObject RepeatedJointFacts(NifSkinInstanceView instance, RepeatedPalette palette,
+        List<NifModelProxyJoint> proxies, JsonObject mergeFacts)
+    {
+        return new JsonObject
+        {
+            ["slots"] = instance.Bones.Count,
+            ["joints"] = palette.JointSlots.Length,
+            ["slotToJoint"] = NifModelNativeValues.Integers(palette.SlotToJoint),
+            ["jointSlots"] = NifModelNativeValues.Integers(palette.JointSlots),
+            ["mergedSlots"] = NifModelNativeValues.Integers(palette.MergedSlots),
+            ["proxySlots"] = NifModelNativeValues.Integers(palette.ProxySlots),
+            ["proxyJoints"] = new JsonArray(proxies.Select(proxy => (JsonNode?)ProxyJson(proxy)).ToArray()),
+            ["influences"] = mergeFacts,
+            ["rule"] = RepeatedJointRule
+        };
+    }
+
+    private void ReportProxies(NifDecodedBlock shape, NifSkinInstanceView instance, List<NifModelProxyJoint> proxies)
+    {
+        if (proxies.Count == 0)
+        {
+            return;
+        }
+
+        var translationOnly = proxies.Count(proxy => proxy.SameRotationAndScale);
+        _diagnostics.Add(ProxyJointsDiagnostic, string.Create(CultureInfo.InvariantCulture,
+            $"Block {shape.Index} ({shape.Type}): its skin (block {instance.BlockIndex}, {instance.Type}) repeats a bone " +
+            $"in palette slots {string.Join(',', proxies.Select(proxy => proxy.Slot).Distinct())} with a Skin Transform " +
+            $"that differs from the bone's first slot ({translationOnly} of {proxies.Count} by translation only), so each " +
+            $"is a proxy joint: Helper node(s) {string.Join(',', proxies.Select(proxy => proxy.NodeIndex))} " +
+            $"('{proxies[0].Name}' first), each a child of its bone with the identity transform and that slot's " +
+            $"inverse bind. Skinning is the engine's; the proxies are not in the file."));
+    }
+
+    private static bool SameBits(NifSkinTransformView a, NifSkinTransformView b)
+    {
+        for (var i = 0; i < 9; i++)
+        {
+            if (BitConverter.SingleToUInt32Bits(a.RowMajorRotation[i]) !=
+                BitConverter.SingleToUInt32Bits(b.RowMajorRotation[i]))
+            {
+                return false;
+            }
+        }
+
+        return BitConverter.SingleToUInt32Bits(a.Translation.X) == BitConverter.SingleToUInt32Bits(b.Translation.X) &&
+               BitConverter.SingleToUInt32Bits(a.Translation.Y) == BitConverter.SingleToUInt32Bits(b.Translation.Y) &&
+               BitConverter.SingleToUInt32Bits(a.Translation.Z) == BitConverter.SingleToUInt32Bits(b.Translation.Z) &&
+               BitConverter.SingleToUInt32Bits(a.Scale) == BitConverter.SingleToUInt32Bits(b.Scale);
+    }
+
+    /// <summary>
+    ///     Remaps influences from palette slots to merged joints (<see cref="RepeatedJointRule" />): per vertex, the lanes
+    ///     that land on one joint from two or more different stored slots are summed in Float32, in lane order, into the
+    ///     first such lane and the others are removed; the remaining lanes keep their order and the row is padded with
+    ///     (joint 0, weight 0.0) to the same stride. Lanes of one stored slot alone are left as stored.
+    /// </summary>
+    internal static (SceneSkinInfluences Influences, JsonObject Facts) MergeRepeatedJoints(
+        SceneSkinInfluences influences, int[] slotToJoint)
+    {
+        ArgumentNullException.ThrowIfNull(influences);
+        ArgumentNullException.ThrowIfNull(slotToJoint);
+        var stride = influences.InfluencesPerVertex;
+        var sourceJoints = influences.JointIndices;
+        var sourceWeights = influences.Weights;
+        var joints = new int[sourceJoints.Count];
+        var weights = new float[sourceWeights.Count];
+        var rowJoints = new int[stride];
+        var rowSlots = new int[stride];
+        var rowWeights = new float[stride];
+        var keep = new bool[stride];
+        int verticesSummed = 0, nonzeroLanesSummed = 0;
+        for (var start = 0; start < joints.Length; start += stride)
+        {
+            for (var lane = 0; lane < stride; lane++)
+            {
+                rowSlots[lane] = sourceJoints[start + lane];
+                rowJoints[lane] = slotToJoint[rowSlots[lane]];
+                rowWeights[lane] = sourceWeights[start + lane];
+                keep[lane] = true;
+            }
+
+            var summed = false;
+            for (var lane = 0; lane < stride; lane++)
+            {
+                if (!keep[lane] || !MixesSlots(rowJoints, rowSlots, keep, lane, stride))
+                {
+                    continue;
+                }
+
+                for (var other = lane + 1; other < stride; other++)
+                {
+                    if (keep[other] && rowJoints[other] == rowJoints[lane])
+                    {
+                        rowWeights[lane] += rowWeights[other];
+                        keep[other] = false;
+                        if (rowWeights[other] != 0f)
+                        {
+                            nonzeroLanesSummed++;
+                            summed = true;
+                        }
+                    }
+                }
+            }
+
+            verticesSummed += summed ? 1 : 0;
+            var write = start;
+            for (var lane = 0; lane < stride; lane++)
+            {
+                if (keep[lane])
+                {
+                    joints[write] = rowJoints[lane];
+                    weights[write] = rowWeights[lane];
+                    write++;
+                }
+            }
+
+            for (; write < start + stride; write++)
+            {
+                joints[write] = 0;
+                weights[write] = 0f;
+            }
+        }
+
+        var facts = new JsonObject
+        {
+            ["stride"] = stride,
+            ["nonzeroLanesSummed"] = nonzeroLanesSummed,
+            ["verticesSummed"] = verticesSummed,
+            ["rule"] = RepeatedJointRule
+        };
+        return (new SceneSkinInfluences(stride, joints, weights), facts);
+    }
+
+    /// <summary>True when the kept lanes of one joint, from <paramref name="lane" /> on, come from two or more slots.</summary>
+    private static bool MixesSlots(int[] rowJoints, int[] rowSlots, bool[] keep, int lane, int stride)
+    {
+        for (var other = lane + 1; other < stride; other++)
+        {
+            if (keep[other] && rowJoints[other] == rowJoints[lane] && rowSlots[other] != rowSlots[lane])
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void ReportDismember(NifDecodedBlock shape, NifDecodedBlock instanceBlock, string reason)
     {
         _diagnostics.Add(DismemberDiagnostic, string.Create(CultureInfo.InvariantCulture,
@@ -992,6 +1382,25 @@ internal sealed class NifModelSkinReader
 
         return true;
     }
+
+    /// <summary>
+    ///     A palette that names one bone block in several slots, grouped (cut-2 package K5): each slot's joint ordinal,
+    ///     each joint's first slot, whether a joint is a proxy (its first slot is not its bone's first slot), each slot's
+    ///     bone's first slot, and the merged and proxy slots.
+    /// </summary>
+    /// <param name="SlotToJoint">The joint ordinal of each palette slot.</param>
+    /// <param name="JointSlots">The first slot of each joint.</param>
+    /// <param name="IsProxy">For each joint, true when it is a proxy joint.</param>
+    /// <param name="BoneFirstSlot">For each slot, the first slot naming the same bone.</param>
+    /// <param name="MergedSlots">The slots merged into an earlier joint of the same bone.</param>
+    /// <param name="ProxySlots">The first slots of the proxy joints.</param>
+    internal sealed record RepeatedPalette(
+        int[] SlotToJoint,
+        int[] JointSlots,
+        bool[] IsProxy,
+        int[] BoneFirstSlot,
+        int[] MergedSlots,
+        int[] ProxySlots);
 
     /// <summary>One occurrence's resolved palette.</summary>
     /// <param name="SkeletonRootBlock">The authored Skeleton Root link.</param>

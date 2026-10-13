@@ -7,9 +7,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
 ///     Types the geometry of every placed NiTriShape, BSSegmentedTriShape, BSLODTriShape and NiTriStrips block (plan
-///     section 3, "Geometry"; section 6, slice 3): one <see cref="SceneMesh" /> with one <see cref="ScenePrimitive" /> per
-///     geometry block and effective material, in geometry-block order. Streams follow <see cref="NifModelGeometryData" />,
-///     triangles <see cref="NifStripTriangulator" />, morphs <see cref="NifModelMorphReader" />.
+///     section 3, "Geometry"; section 6, slice 3), and since cut-2 package K5 every placed Skyrim SE BSTriShape,
+///     BSDynamicTriShape and BSSubIndexTriShape: one <see cref="SceneMesh" /> with one <see cref="ScenePrimitive" /> per
+///     geometry block and effective material, in geometry-block order. Streams follow <see cref="NifModelGeometryData" />
+///     (<see cref="NifSkyrimSeShapeData" /> for the Skyrim SE shapes, which are their own data block), triangles
+///     <see cref="NifStripTriangulator" />, morphs <see cref="NifModelMorphReader" />.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -84,11 +86,11 @@ internal static class NifModelGeometryReader
 
     /// <summary>
     ///     True for the geometry block types this reader types (NiTriShape, BSSegmentedTriShape, BSLODTriShape,
-    ///     NiTriStrips).
+    ///     NiTriStrips, and since cut-2 package K5 the Skyrim SE BSTriShape, BSDynamicTriShape and BSSubIndexTriShape).
     /// </summary>
     public static bool IsGeometryType(string type)
     {
-        return DataTypeByGeometryType.ContainsKey(type);
+        return DataTypeByGeometryType.ContainsKey(type) || NifSkyrimSeShapeData.IsVertexDataShape(type);
     }
 
     /// <summary>
@@ -134,29 +136,40 @@ internal static class NifModelGeometryReader
         {
             cancellationToken.ThrowIfCancellationRequested();
             var shape = state.Blocks[index];
-            if (graph.OccurrencesByBlock[index].Count == 0 ||
-                !DataTypeByGeometryType.TryGetValue(shape.Type, out var expectedDataType))
+            if (graph.OccurrencesByBlock[index].Count == 0 || !IsGeometryType(shape.Type))
             {
                 continue;
             }
 
-            var dataIndex = DataLink(state, shape, expectedDataType);
-            if (dataIndex is null)
+            int? packedIndex = null;
+            NifModelGeometryData data;
+            if (NifSkyrimSeShapeData.IsVertexDataShape(shape.Type))
             {
-                MarkUntyped(state, shape, null, null, NifModelCoverage.EmptyGeometryReason, dispositions, skins);
-                continue;
+                // Cut-2 package K5: the shape is its own data block (or reads its NiSkinPartition's vertex data).
+                data = NifSkyrimSeShapeData.Read(state, shape, diagnostics, cancellationToken);
             }
-
-            var dataBlock = state.Blocks[dataIndex.Value];
-            var packedIndex = PackedLink(state, dataBlock);
-            var cacheKey = (dataIndex.Value, packedIndex is null ? -1 : SkinLink(shape));
-            if (!dataCache.TryGetValue(cacheKey, out var data))
+            else
             {
-                data = packedIndex is { } packed
-                    ? NifPackedGeometryReader.Read(state, shape, dataBlock, state.Blocks[packed], platform, diagnostics,
-                        cancellationToken)
-                    : NifModelGeometryData.Read(state, dataIndex.Value, diagnostics, cancellationToken);
-                dataCache.Add(cacheKey, data);
+                var dataIndex = DataLink(state, shape, DataTypeByGeometryType[shape.Type]);
+                if (dataIndex is null)
+                {
+                    MarkUntyped(state, shape, null, null, NifModelCoverage.EmptyGeometryReason, dispositions, skins);
+                    continue;
+                }
+
+                var dataBlock = state.Blocks[dataIndex.Value];
+                packedIndex = PackedLink(state, dataBlock);
+                var cacheKey = (dataIndex.Value, packedIndex is null ? -1 : SkinLink(shape));
+                if (!dataCache.TryGetValue(cacheKey, out var cached))
+                {
+                    cached = packedIndex is { } packed
+                        ? NifPackedGeometryReader.Read(state, shape, dataBlock, state.Blocks[packed], platform,
+                            diagnostics, cancellationToken)
+                        : NifModelGeometryData.Read(state, dataIndex.Value, diagnostics, cancellationToken);
+                    dataCache.Add(cacheKey, cached);
+                }
+
+                data = cached;
             }
 
             if (data.UntypedReason is { } reason)
@@ -183,7 +196,8 @@ internal static class NifModelGeometryReader
                 diagnostics.Add(LodShapeDiagnostic, string.Create(CultureInfo.InvariantCulture,
                     $"Block {shape.Index} ({shape.Type}) draws its whole triangle list, TESV.exe's default level 3; its " +
                     $"LOD sizes {sizes[0]}, {sizes[1]} and {sizes[2]} (levels 1 and 2, chosen by the BSFadeNode mesh LOD " +
-                    $"distance, and the crossfade ranges) stay in the primitive's native 'lod' fact."));
+                    $"distance, and the crossfade ranges) stay in the primitive's native 'lod' fact" +
+                    $"{(IsSkyrimSe(state) ? " (Skyrim SE: the TESV.exe rule, Assumed; SkyrimSE.exe has not been read)" : "")}."));
             }
 
             for (var variant = 0; variant < groups.Count; variant++)
@@ -235,6 +249,12 @@ internal static class NifModelGeometryReader
 
             Mark(dispositions, index, NifModelBlockDisposition.Typed);
             Mark(dispositions, data.BlockIndex, NifModelBlockDisposition.Typed);
+            if (data.VertexDataBlock is { } vertexDataBlock)
+            {
+                // Cut-2 package K5: a skinned Skyrim SE shape's NiSkinPartition stores its vertices.
+                Mark(dispositions, vertexDataBlock, NifModelBlockDisposition.Typed);
+            }
+
             if (packedIndex is { } typedPacked)
             {
                 Mark(dispositions, typedPacked, NifModelBlockDisposition.Typed);
@@ -353,6 +373,13 @@ internal static class NifModelGeometryReader
             : null;
     }
 
+    /// <summary>True for a file of the Skyrim SE key (cut-2 package K5).</summary>
+    private static bool IsSkyrimSe(NifModelReadState state)
+    {
+        return NifModelProbe.IsSkyrimSeKey(state.Info.BinaryVersion, state.Info.UserVersion, state.Info.BsVersion,
+            state.Info.IsBigEndian);
+    }
+
     /// <summary>The shape's Skin Instance link as stored (-1 for none), for the packed data cache key.</summary>
     private static int SkinLink(NifDecodedBlock shape)
     {
@@ -424,7 +451,7 @@ internal static class NifModelGeometryReader
             payload[key] = value?.DeepClone();
         }
 
-        if (shape.Root.TryGet("Skin Instance", out var skinValue) && skinValue is NifRefValue skinLink)
+        if (NifModelSkinReader.SkinLinkValue(shape, out var skinValue) && skinValue is NifRefValue skinLink)
         {
             payload["skinInstance"] = skinLink.Index;
             if (!skinLink.IsNone)

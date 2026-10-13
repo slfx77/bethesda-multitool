@@ -13,9 +13,10 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 ///     Slice 7, the skin palette: NiSkinInstance becomes a <see cref="SceneSkin" /> whose joints are the bone occurrences
 ///     in bone order, whose skeleton root is the resolved occurrence, whose inverse binds are each bone's NiSkinData Skin
 ///     Transform composed S R^T T exactly as stored, and whose overall Skin Transform stays native with a diagnostic.
-///     Corrupt palettes (a repeated bone, an ambiguous instanced bone) throw; a bone outside the scene leaves the skin
-///     untyped, as BMT's renderer tolerates it. Every produced
-///     document passes Shared's structure validation.
+///     An ambiguous instanced bone throws; a bone outside the scene leaves the skin untyped, as BMT's renderer tolerates
+///     it; a bone repeated in the palette merges into one joint when its Skin Transforms are bit-identical and otherwise
+///     gets a proxy joint, an identity Helper child of the bone with that slot's inverse bind (cut-2 package K5). Every
+///     produced document passes Shared's structure validation.
 /// </summary>
 public class NifModelSkinBindTests
 {
@@ -112,14 +113,241 @@ public class NifModelSkinBindTests
         SceneValidation.ValidateStructure(translated);
     }
 
-    /// <summary>A bone listed twice would repeat a joint, which Shared rejects: corrupt input. Control: distinct bones read.</summary>
+    /// <summary>
+    ///     Cut-2 package K5: a 12-slot palette that names four bones three times each ([Bip01, Bone A, Bone B, Bone C] x 3,
+    ///     the shape of the retail Skyrim SE tree palettes) with bit-identical Skin Transforms per bone merges into four
+    ///     joints, each at its bone's first slot with that slot's inverse bind, and a vertex's weights over two slots of one
+    ///     bone are summed: vertex 0 has 0.25 (slot 0) + 0.5 (slot 4) on joint 0, vertex 3 has 0.375 (slot 7) + 0.625
+    ///     (slot 11) on joint 3. The file reads, the skin is typed, the merge diagnostic and the slot map are recorded.
+    ///     Control: the 4-slot palette of the same bones, transforms and summed weights gives the same joints and inverse
+    ///     binds.
+    /// </summary>
     [Fact]
-    public void RepeatedBone_Throws()
+    public void RepeatedBonesWithIdenticalTransforms_MergeIntoOneJointEach()
     {
-        var error = Assert.Throws<InvalidDataException>(() => Read(new NifSkinFixture { Bones = [1, 2, 2] }.Build()));
+        var result = Read(RepeatedPalette(null, null).Build());
+        var document = result.Document;
+        SceneValidation.ValidateStructure(document);
 
-        Assert.Contains("repeats", error.Message);
-        Assert.Single(Read(new NifSkinFixture { Bones = [1, 2, 3] }.Build()).Document.Skins);
+        var skin = Assert.Single(document.Skins);
+        Assert.Equal([1, 2, 3, 5], skin.JointNodeIndices);
+        var control = Assert.Single(Read(new NifSkinFixture
+        {
+            Bones = [1, 2, 3, 8],
+            RootChildren = [1, NifSkinFixture.ShapeBlock, 8],
+            BoneData =
+            [
+                Bone(RepeatedTransforms[0], [(0, 0.75f)]), Bone(RepeatedTransforms[1], [(0, 0.25f), (1, 1f)]),
+                Bone(RepeatedTransforms[2], [(2, 1f)]), Bone(RepeatedTransforms[3], [(3, 1f)])
+            ],
+            ExtraBlocks = builder => AddNode(builder, builder.AddString("Bone C"), [])
+        }.Build()).Document.Skins);
+        Assert.Equal(control.JointNodeIndices, skin.JointNodeIndices);
+        Assert.Equal(control.InverseBindMatrices, skin.InverseBindMatrices);
+
+        var influences = Assert.IsType<SceneSkinInfluences>(Assert.Single(document.Meshes[0].Primitives).SkinInfluences);
+        Assert.Equal(3, influences.InfluencesPerVertex);
+        Assert.Equal([0, 1, 0, 1, 0, 0, 2, 0, 0, 3, 0, 0], influences.JointIndices);
+        Assert.Equal([0.75f, 0.25f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f], influences.Weights);
+
+        Assert.Single(document.Diagnostics, d => d.Code == NifModelSkinReader.MergedRepeatedJointsDiagnostic);
+        Assert.Equal(ModelSourceCoverageKind.Typed, result.Coverage.GetClassification("block:6").Kind);
+        Assert.Equal(ModelSourceCoverageKind.Typed, result.Coverage.GetClassification("block:7").Kind);
+        var payload = JsonNode.Parse(Assert.Single(Rows(document, NifModelSkinReader.SkinKind)).PayloadJson)!;
+        Assert.Equal([0, 1, 2, 3], payload["jointSlots"]!.AsArray().Select(v => (int)v!));
+        Assert.Equal(12, payload["jointBlocks"]!.AsArray().Count);
+    }
+
+    /// <summary>
+    ///     Cut-2 package K5: slot 8 names Bip01 again with a Skin Transform two units of translation from slot 0's (the
+    ///     retail case: one bind per partition, translation only), so it becomes a proxy joint: node 6, "Bip01#slot8", a
+    ///     Helper child of Bip01 appended after the walked nodes with the identity local transform and slot 8's inverse
+    ///     bind. Its world is Bip01's bit for bit, so skinning through it is Bip01's world times slot 8's Skin Transform.
+    ///     Vertex 0 is weighted across a merged slot pair (0 and 4, summed on joint 0) and the proxy slot (joint 4); its
+    ///     skinned rest position equals the engine's sum over the stored slots, w x (s R v + t), the bones' worlds being
+    ///     the identity. The slots bit-identical to their bone's first slot still merge.
+    /// </summary>
+    [Fact]
+    public void RepeatedBoneWithADifferentTranslation_BecomesAProxyJoint()
+    {
+        var result = Read(RepeatedPalette((2f, 0f, -1f), [(0, 0.5f)]).Build());
+        var document = result.Document;
+        SceneValidation.ValidateStructure(document);
+
+        var skin = Assert.Single(document.Skins);
+        Assert.Equal([1, 2, 3, 5, 6], skin.JointNodeIndices);
+        var proxy = document.Nodes[6];
+        Assert.Equal("Bip01" + NifModelSkinReader.ProxyNameSlotSeparator + "8", proxy.Name);
+        Assert.Equal(SceneNodeRole.Helper, proxy.Role);
+        Assert.Equal(Matrix4x4.Identity, proxy.LocalTransform);
+        Assert.Null(proxy.MeshIndex);
+        Assert.Equal([2, 3, 6], document.Nodes[1].Children);
+        Assert.Equal(SceneNodeRole.Joint, document.Nodes[1].Role);
+
+        var world = WorldMatrices(document);
+        Assert.Equal(world[1], world[6]);
+        var influences = Assert.IsType<SceneSkinInfluences>(Assert.Single(document.Meshes[0].Primitives).SkinInfluences);
+        Assert.Equal(4, influences.InfluencesPerVertex);
+        Assert.Equal([0, 4, 1, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0], influences.JointIndices);
+        Assert.Equal([0.75f, 0.5f, 0.25f, 0f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f], influences.Weights);
+        Assert.Equal(new Vector3(1.25f, 0.5f, -0.5f), Skinned(document, skin, influences, world, 0));
+        Assert.Equal(new Vector3(1f, 2f, 0f), Skinned(document, skin, influences, world, 3));
+
+        Assert.Contains(document.Diagnostics, d => d.Code == NifModelSkinReader.ProxyJointsDiagnostic);
+        Assert.Contains(document.Diagnostics, d => d.Code == NifModelSkinReader.MergedRepeatedJointsDiagnostic);
+        Assert.Equal(ModelSourceCoverageKind.Typed, result.Coverage.GetClassification("block:6").Kind);
+        var payload = JsonNode.Parse(Assert.Single(Rows(document, NifModelSkinReader.SkinKind)).PayloadJson)!;
+        Assert.Equal([0, 1, 2, 3, 8], payload["jointSlots"]!.AsArray().Select(v => (int)v!));
+        var recorded = Assert.Single(payload["proxyJoints"]!.AsArray())!;
+        Assert.Equal(6, (int)recorded["node"]!);
+        Assert.Equal(8, (int)recorded["slot"]!);
+        Assert.Equal(0, (int)recorded["boneFirstSlot"]!);
+        Assert.True((bool)recorded["translationOnlyDifference"]!);
+    }
+
+    /// <summary>
+    ///     Cut-2 package K5: the merge criterion is bit identity. Slot 8's translation z one ulp from slot 0's is not
+    ///     merged: it is a proxy joint (node 6). Control: the bit-identical slots 4 to 7 and 9 to 11 still merge.
+    /// </summary>
+    [Fact]
+    public void RepeatedBoneOneUlpApart_IsAProxyNotAMerge()
+    {
+        var document = Read(RepeatedPalette((0f, 0f, MathF.BitIncrement(-1f)), null).Build()).Document;
+        SceneValidation.ValidateStructure(document);
+
+        Assert.Equal([1, 2, 3, 5, 6], Assert.Single(document.Skins).JointNodeIndices);
+        Assert.Equal(SceneNodeRole.Helper, document.Nodes[6].Role);
+        var diagnostic = Assert.Single(document.Diagnostics, d => d.Code == NifModelSkinReader.ProxyJointsDiagnostic);
+        Assert.Contains("slots 8 ", DiagnosticText(diagnostic), StringComparison.Ordinal);
+        Assert.Contains(document.Diagnostics, d => d.Code == NifModelSkinReader.MergedRepeatedJointsDiagnostic);
+    }
+
+    /// <summary>
+    ///     The merge itself: lanes from two different slots of one joint sum into the first lane (later lanes removed and
+    ///     the row padded), lanes of a single stored slot are left as stored (an authored duplicate is not merged), and a
+    ///     padding lane stays padding. The grouping: bit-identical slots of one bone share a joint, a differing slot is a
+    ///     proxy joint. Control: a palette without repeats is not grouped.
+    /// </summary>
+    [Fact]
+    public void MergeRepeatedJoints_SumsOnlyAcrossSlots()
+    {
+        int[] slotToJoint = [0, 1, 0, 1];
+        var influences = new SceneSkinInfluences(3, [2, 0, 1, 1, 1, 0, 3, 1, 0], [0.5f, 0.25f, 0.25f, 0.5f, 0.5f, 0f,
+            0.75f, 0.25f, 0f]);
+        var (merged, facts) = NifModelSkinReader.MergeRepeatedJoints(influences, slotToJoint);
+
+        Assert.Equal([0, 1, 0, 1, 1, 0, 1, 0, 0], merged.JointIndices);
+        Assert.Equal([0.75f, 0.25f, 0f, 0.5f, 0.5f, 0f, 1f, 0f, 0f], merged.Weights);
+        Assert.Equal(2, (int)facts["verticesSummed"]!);
+
+        var same = NifModelSkinReader.GroupPalette([7, 9, 7, 9], static (_, _) => true)!;
+        Assert.Equal([0, 1, 0, 1], same.SlotToJoint);
+        Assert.Equal([false, false], same.IsProxy);
+        Assert.Equal([2, 3], same.MergedSlots);
+        var differing = NifModelSkinReader.GroupPalette([7, 9, 7, 9], static (_, _) => false)!;
+        Assert.Equal([0, 1, 2, 3], differing.SlotToJoint);
+        Assert.Equal([false, false, true, true], differing.IsProxy);
+        Assert.Equal([2, 3], differing.ProxySlots);
+        Assert.Null(NifModelSkinReader.GroupPalette([7, 9, 8], static (_, _) => true));
+    }
+
+    /// <summary>The four Skin Transforms (rotation, translation, scale) of the repeated-palette fixtures.</summary>
+    private static readonly (float[] Rotation, (float X, float Y, float Z) Translation, float Scale)[] RepeatedTransforms =
+    [
+        (NifTestBlockLayouts.Identity, (0f, 0f, -1f), 1f),
+        (NifSkinFixture.QuarterTurnAboutZ, (1f, 2f, 3f), 2f),
+        (NifSkinFixture.NearlyIdentity, (0.5f, 0f, 0f), 1f),
+        (NifTestBlockLayouts.Identity, (0f, 1f, 0f), 1f)
+    ];
+
+    /// <summary>
+    ///     The palette [Bip01, Bone A, Bone B, Bone C] x 3 (blocks 1, 2, 3 and the extra block 8 under the root), slot k
+    ///     carrying transform k mod 4; with <paramref name="slot8Translation" /> set, slot 8 (Bip01's third slot) takes
+    ///     that translation instead of slot 0's (0, 0, -1), and <paramref name="slot8Weights" /> its weights.
+    /// </summary>
+    private static NifSkinFixture RepeatedPalette((float X, float Y, float Z)? slot8Translation,
+        (ushort Vertex, float Weight)[]? slot8Weights)
+    {
+        (ushort, float)[][] weights =
+        [
+            [(0, 0.25f)], [], [(2, 1f)], [], [(0, 0.5f)], [], [], [(3, 0.375f)], [], [(0, 0.25f), (1, 1f)], [],
+            [(3, 0.625f)]
+        ];
+        var bones = new NifTestSkinBone[12];
+        for (var slot = 0; slot < bones.Length; slot++)
+        {
+            var transform = RepeatedTransforms[slot % 4];
+            if (slot == 8 && slot8Translation is { } translation)
+            {
+                transform.Translation = translation;
+            }
+
+            bones[slot] = Bone(transform, slot == 8 && slot8Weights is { } extra ? extra : weights[slot]);
+        }
+
+        return new NifSkinFixture
+        {
+            Bones = [1, 2, 3, 8, 1, 2, 3, 8, 1, 2, 3, 8],
+            RootChildren = [1, NifSkinFixture.ShapeBlock, 8],
+            BoneData = bones,
+            ExtraBlocks = builder => AddNode(builder, builder.AddString("Bone C"), [])
+        };
+    }
+
+    /// <summary>Each node's world matrix (row vectors: local times the parent's world), from the document hierarchy.</summary>
+    private static Matrix4x4[] WorldMatrices(ModelDocument document)
+    {
+        var parent = new int[document.Nodes.Count];
+        Array.Fill(parent, -1);
+        for (var node = 0; node < document.Nodes.Count; node++)
+        {
+            foreach (var child in document.Nodes[node].Children)
+            {
+                parent[child] = node;
+            }
+        }
+
+        var world = new Matrix4x4[document.Nodes.Count];
+        for (var node = 0; node < world.Length; node++)
+        {
+            world[node] = parent[node] < 0
+                ? document.Nodes[node].LocalTransform
+                : document.Nodes[node].LocalTransform * world[parent[node]];
+        }
+
+        return world;
+    }
+
+    /// <summary>A vertex's skinned position: the sum of w x (v times inverse bind times joint world), Shared's contract.</summary>
+    private static Vector3 Skinned(ModelDocument document, SceneSkin skin, SceneSkinInfluences influences,
+        Matrix4x4[] world, int vertex)
+    {
+        var position = Assert.Single(document.Meshes[0].Primitives).Vertices[vertex].Position;
+        var result = Vector3.Zero;
+        for (var lane = 0; lane < influences.InfluencesPerVertex; lane++)
+        {
+            var joint = influences.JointIndices[vertex * influences.InfluencesPerVertex + lane];
+            var weight = influences.Weights[vertex * influences.InfluencesPerVertex + lane];
+            if (weight != 0f)
+            {
+                result += weight * Vector3.Transform(position,
+                    skin.InverseBindMatrices[joint] * world[skin.JointNodeIndices[joint]]);
+            }
+        }
+
+        return result;
+    }
+
+    private static NifTestSkinBone Bone((float[] Rotation, (float X, float Y, float Z) Translation, float Scale) transform,
+        (ushort Vertex, float Weight)[] weights)
+    {
+        return new NifTestSkinBone
+        {
+            Rotation = transform.Rotation,
+            Translation = transform.Translation,
+            Scale = transform.Scale,
+            Weights = weights
+        };
     }
 
     /// <summary>

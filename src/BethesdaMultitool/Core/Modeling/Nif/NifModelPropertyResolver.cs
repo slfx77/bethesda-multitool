@@ -16,7 +16,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     (<see cref="NifModelProbe.IsSkyrimLeKey" />) NiAVObject stores no Properties list (nif.xml: only at BS 34 and
 ///     below); a geometry's Shader Property and Alpha Property links, read through
 ///     <see cref="NifSkyrimGeometryPropertyLinks" /> (which refuses a link to a block of the wrong family), are its own
-///     properties in that stored order, and a node contributes none, so nothing is inherited.
+///     properties in that stored order, and a node contributes none, so nothing is inherited. Cut-2 package K5: the same
+///     holds at the Skyrim SE key (<see cref="NifModelProbe.IsSkyrimSeKey" />), where a BSTriShape, BSDynamicTriShape
+///     or BSSubIndexTriShape stores the two links itself (nif.xml BSTriShape).
 /// </remarks>
 internal sealed class NifModelPropertyResolver
 {
@@ -30,7 +32,7 @@ internal sealed class NifModelPropertyResolver
     /// <summary>Indexes the walked hierarchy: each node's block and parent occurrence.</summary>
     /// <param name="state">The read state.</param>
     /// <param name="graph">The walked hierarchy.</param>
-    /// <param name="cancellationToken">Observed by the Skyrim LE link reads.</param>
+    /// <param name="cancellationToken">Observed by the Skyrim link reads.</param>
     public NifModelPropertyResolver(NifModelReadState state, NifModelNodeGraph graph,
         CancellationToken cancellationToken = default)
     {
@@ -38,7 +40,7 @@ internal sealed class NifModelPropertyResolver
         ArgumentNullException.ThrowIfNull(graph);
         _state = state;
         _cancellationToken = cancellationToken;
-        _skyrimLinks = NifModelProbe.IsSkyrimLeKey(state.Info.BinaryVersion, state.Info.UserVersion,
+        _skyrimLinks = NifModelProbe.IsSkyrimKey(state.Info.BinaryVersion, state.Info.UserVersion,
             state.Info.BsVersion, state.Info.IsBigEndian);
         var count = graph.Nodes.Count;
         _blockByNode = new int[count];
@@ -174,8 +176,8 @@ internal sealed class NifModelPropertyResolver
     }
 
     /// <summary>
-    ///     The non-null Properties links of one NiAVObject block, in stored order; at the Skyrim LE key, for a geometry
-    ///     type the reader types, its non-null Shader Property then Alpha Property links.
+    ///     The non-null Properties links of one NiAVObject block, in stored order; at a Skyrim key, for a geometry type the
+    ///     reader types, its non-null Shader Property then Alpha Property links.
     /// </summary>
     private IReadOnlyList<int> PropertiesOf(int block)
     {

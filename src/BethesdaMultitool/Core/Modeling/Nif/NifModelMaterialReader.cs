@@ -119,6 +119,7 @@ internal sealed class NifModelMaterialReader
     private readonly List<JsonArray> _placements = [];
     private readonly HashSet<(int Owner, string Slot)> _reportedDuplicates = [];
     private readonly HashSet<int> _reportedShaders = [];
+    private readonly HashSet<int> _reportedCarriedOver = [];
     private readonly NifModelPropertyResolver _resolver;
     private readonly Dictionary<SceneSampler, int> _samplerIndices = [];
     private readonly List<SceneSampler> _samplers = [];
@@ -219,7 +220,9 @@ internal sealed class NifModelMaterialReader
         var build = new NifModelMaterialBuild(properties, highestUvSet)
         {
             SkinnedGeometry = skinnedGeometry,
-            GeometryStoresColors = geometryStoresColors
+            GeometryStoresColors = geometryStoresColors,
+            EngineRulesAssumed = NifModelProbe.IsSkyrimSeKey(_state.Info.BinaryVersion, _state.Info.UserVersion,
+                _state.Info.BsVersion, _state.Info.IsBigEndian)
         };
         var index = _materials.Count;
         if (properties.Get(NifPropertySlot.Material) is { } material)
@@ -1209,6 +1212,15 @@ internal sealed class NifModelMaterialReader
     internal bool FirstShaderReport(int block)
     {
         return _reportedShaders.Add(block);
+    }
+
+    /// <summary>
+    ///     True the first time a shader block's carried-over engine rules are reported (cut-2 package K5: one
+    ///     <see cref="NifSkyrimShaderMaterial.CarriedOverDiagnostic" /> per Skyrim SE shader block).
+    /// </summary>
+    internal bool FirstCarriedOverReport(int block)
+    {
+        return _reportedCarriedOver.Add(block);
     }
 
     /// <summary>Adds one diagnostic to this reader's bounded sink.</summary>

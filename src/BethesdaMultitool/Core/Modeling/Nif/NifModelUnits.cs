@@ -66,8 +66,8 @@ internal static class NifModelUnits
 
     /// <summary>
     ///     Resolves explicit game evidence first, then the bounded Oblivion key inference, then (cut-2 package K4) the
-    ///     Skyrim inference from the exact Skyrim LE key. Reused Fallout names remain ambiguous; a name excludes
-    ///     inference but never proves a particular game or edition.
+    ///     Skyrim inference from the exact Skyrim LE key and (cut-2 package K5) the exact Skyrim SE key. Reused Fallout
+    ///     names remain ambiguous; a name excludes inference but never proves a particular game or edition.
     /// </summary>
     public static SceneUnits Resolve(IReadOnlyDictionary<string, string> appOptions, NifInfo info, string path)
     {
@@ -80,7 +80,7 @@ internal static class NifModelUnits
             return explicitOrDefault;
         }
 
-        if (NifModelProbe.IsSkyrimLeKey(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian))
+        if (NifModelProbe.IsSkyrimKey(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian))
         {
             return InferredSkyrim(info);
         }
@@ -107,10 +107,12 @@ internal static class NifModelUnits
     }
 
     /// <summary>
-    ///     The Skyrim profile's units for a file of the Skyrim LE key with no game established. Only Skyrim ships the key
-    ///     (32,286 Skyrim LE files and one Skyrim SE leftover in the 2026-10-03 key census,
-    ///     <c>TestOutput/cut2-remaining-plans-20261003/receipts/nif_key_report.txt</c>; LE and SE share the RE-1 factor),
-    ///     but the game is still inferred, never read from the file, so the provenance is Assumed.
+    ///     The Skyrim profile's units for a file of either Skyrim key with no game established. Only Skyrim ships the LE
+    ///     key (32,286 Skyrim LE files and one Skyrim SE leftover in the 2026-10-03 key census,
+    ///     <c>TestOutput/cut2-remaining-plans-20261003/receipts/nif_key_report.txt</c>) and only Skyrim SE the SE key
+    ///     (cut-2 package K5, <c>TestOutput/cut2-k5-skyrim-se-reader-20261012/receipts/k5-census.json</c>); LE and SE share
+    ///     the RE-1 factor, read from both TESV.exe and SkyrimSE.exe. The game is still inferred, never read from the file,
+    ///     so the provenance is Assumed.
     /// </summary>
     private static SceneUnits InferredSkyrim(NifInfo info)
     {

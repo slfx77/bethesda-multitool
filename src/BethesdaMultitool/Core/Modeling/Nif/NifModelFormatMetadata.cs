@@ -33,8 +33,8 @@ internal static class NifModelFormatMetadata
     public const string DisplayName =
         "Gamebryo NIF (20.2.0.7, user 11: scene graphs at BS 14, 21, 26, 32 and 34; .kf animation streams at BS 14, " +
         "21, 24 to 28 and 30 to 34; 20.0.0.4, user 10 or 11, BS 11, little-endian: .kf animation streams, and scene " +
-        "graphs; 20.0.0.5, user 11, BS 11, little-endian scene graphs; 20.2.0.7, user 12, BS 83, little-endian " +
-        "(Skyrim LE) scene graphs)";
+        "graphs; 20.0.0.5, user 11, BS 11, little-endian scene graphs; 20.2.0.7, user 12, BS 83 and BS 100, " +
+        "little-endian (Skyrim LE and Skyrim SE) scene graphs)";
 
     /// <summary>The immutable description the reader returns as its format metadata.</summary>
     public static ModelSourceFormatMetadata Description { get; } = Create();
@@ -47,14 +47,15 @@ internal static class NifModelFormatMetadata
     ///     of the little-endian 20.0.0.4 <c>.kf</c> key (<c>NIF 20.0.0.4, user 10, BS 11, little-endian, .kf animation stream</c>),
     ///     then (cut-2 slice K1) one per user version of the 20.0.0.4 scene graph read for its nodes
     ///     (<see cref="NifModelProbe.DescribeLegacySceneGraph" />, for example
-    ///     <c>NIF 20.0.0.4, user 11, BS 11, little-endian, scene graph (nodes typed)</c>), the 20.0.0.5 scene graph, and
-    ///     (cut-2 package K4) the Skyrim LE scene graph (<c>NIF 20.2.0.7, user 12, BS 83, little-endian</c>).
+    ///     <c>NIF 20.0.0.4, user 11, BS 11, little-endian, scene graph (nodes typed)</c>), the 20.0.0.5 scene graph,
+    ///     (cut-2 package K4) the Skyrim LE scene graph (<c>NIF 20.2.0.7, user 12, BS 83, little-endian</c>) and (cut-2
+    ///     package K5) the Skyrim SE scene graph (<c>NIF 20.2.0.7, user 12, BS 100, little-endian</c>).
     /// </summary>
     public static IReadOnlyList<string> Variants()
     {
         var variants = new List<string>(
             (NifModelProbe.SupportedBsVersions.Count + NifModelProbe.AnimationStreamBsVersions.Count) * 2 +
-            NifModelProbe.LegacyKfUserVersions.Count * 2 + 2);
+            NifModelProbe.LegacyKfUserVersions.Count * 2 + 3);
         foreach (var bs in NifModelProbe.SupportedBsVersions)
         {
             variants.Add(NifModelProbe.Describe(NifModelProbe.SupportedVersion, NifModelProbe.SupportedUserVersion, bs,
@@ -86,6 +87,8 @@ internal static class NifModelFormatMetadata
         variants.Add(NifModelProbe.DescribeLegacySceneGraph(0x14000005, 11, 11, false));
         variants.Add(NifModelProbe.Describe(NifModelProbe.SupportedVersion, NifModelProbe.SkyrimLeUserVersion,
             NifModelProbe.SkyrimLeBsVersion, false));
+        variants.Add(NifModelProbe.Describe(NifModelProbe.SupportedVersion, NifModelProbe.SkyrimLeUserVersion,
+            NifModelProbe.SkyrimSeBsVersion, false));
 
         return variants.AsReadOnly();
     }
@@ -113,7 +116,8 @@ internal static class NifModelFormatMetadata
             $"The other Gamebryo 20.x game names (Oblivion, Skyrim, Fallout4, Fallout76, Starfield) select their own " +
             $"profiles. Omitted or auto, the three admitted 20.0.0.x scene keys infer Oblivion and its 1/69.9904 " +
             $"factor as Assumed, except the six reused Fallout asset names at 20.0.0.4; those remain ambiguous. " +
-            $"The Skyrim LE key (20.2.0.7, user 12, BS 83) infers Skyrim and its 1/69.99125 factor as Assumed. " +
+            $"The Skyrim LE and SE keys (20.2.0.7, user 12, BS 83 and BS 100) infer Skyrim and its 1/69.99125 factor " +
+            $"as Assumed. " +
             $"For other identities, the game is not established and FNV's value is used as Assumed " +
             $"({NifModelUnits.AssumedGameEvidence}). Any other value is refused, never replaced by a default. The " +
             $"basis is +Z up, +Y forward, right-handed (Assumed) and is not normalized by the reader. The " +
@@ -228,8 +232,28 @@ internal static class NifModelFormatMetadata
                     $"this key, so nothing is inherited). A BSLODTriShape draws its whole triangle list, TESV.exe's " +
                     $"default level 3 (cut-2 package K4b); its LOD sizes stay in the primitive's native 'lod' fact " +
                     $"with a {NifModelGeometryReader.LodShapeDiagnostic} diagnostic. A .kf stream " +
-                    $"at this key is declined ({NifModelProbe.LaterCutTwoCategory}: none has been measured). Skyrim SE " +
-                    $"(BS 100) and big-endian files stay outside the reader's keys.")),
+                    $"at this key is declined ({NifModelProbe.LaterCutTwoCategory}: none has been measured). Big-endian " +
+                    $"files stay outside the reader's keys; Skyrim SE (BS 100) has its own rule (scene-graph-skyrim-se).")),
+            new ModelStaticAdmissionRule("scene-graph-skyrim-se",
+                string.Create(culture,
+                    $"NIF {supportedVersion}, user version {NifModelProbe.SkyrimLeUserVersion}, BS " +
+                    $"{NifModelProbe.SkyrimSeBsVersion}, little-endian, with scene roots (Skyrim SE, cut-2 package K5; " +
+                    $"the .nif, .btr and .bto files of its archives)"),
+                string.Create(culture,
+                    $"Supported, through the same scene pipeline as the Skyrim LE key, with the same property links. " +
+                    $"BSTriShape, BSDynamicTriShape and BSSubIndexTriShape are typed from their BSVertexDataSSE vertex " +
+                    $"data, which the schema decoder reads strictly (its #RSH# and '/' are part of the strict grammar " +
+                    $"since K5): from the shape when its Data Size is above 0, else from the NiSkinPartition its skin " +
+                    $"names (every skinned SE shape), whose partitions' Triangles Copy, in shape vertex indices, are the " +
+                    $"triangles. Positions are float32 (Full_Precision is never read), normals, tangents and the " +
+                    $"bitangent's Y and Z are bytes mapped b / 127.5 - 1 (nif.xml, Assumed), the stored Bitangent is " +
+                    $"the typed tangent and the Tangent its handedness (measured), texture coordinates half floats, " +
+                    $"colors bytes / 255. A BSDynamicTriShape's positions are its Vertices array (w the bitangent X, " +
+                    $"Assumed). NiTriShape and BSLODTriShape read as at the Skyrim LE key (a BSLODTriShape's TESV.exe " +
+                    $"default level carried over as Assumed). The per-vertex half-float skin lanes, eye data, particle " +
+                    $"data and BSSubIndexTriShape segments stay native; a shape with no vertex data is " +
+                    $"\"{NifModelCoverage.EmptyGeometryReason}\". A .kf stream at this key is declined " +
+                    $"({NifModelProbe.LaterCutTwoCategory}: none has been measured).")),
             new ModelStaticAdmissionRule("skyrim-shaders",
                 "BSLightingShaderProperty and BSEffectShaderProperty linked by drawable placed geometry at the Skyrim " +
                 "LE key",
@@ -263,6 +287,15 @@ internal static class NifModelFormatMetadata
                     $"{NifSkyrimShaderMaterial.UncarriedDiagnostic} diagnostic, and every stored value stays native " +
                     $"state. BSWaterShaderProperty is water (\"{NifModelCoverage.WaterReason}\"); BSSkyShaderProperty " +
                     $"is an untyped shade property.")),
+            new ModelStaticAdmissionRule("skyrim-se-shaders",
+                "BSLightingShaderProperty and BSEffectShaderProperty linked by drawable placed geometry at the Skyrim " +
+                "SE key",
+                string.Create(culture,
+                    $"Typed with the skyrim-shaders rules (nif.xml gives both shaders and both flag words the Skyrim LE " +
+                    $"fields at BS 100, and every retail SE shader tiles under them), each applied as Assumed: " +
+                    $"SkyrimSE.exe has not been read, so the material's rules are 'assumptions' prefixed " +
+                    $"\"{NifModelMaterialBuild.CarriedOverPrefix.TrimEnd()}\", the falloff provenance is Assumed, and one " +
+                    $"{NifSkyrimShaderMaterial.CarriedOverDiagnostic} diagnostic per shader block says so.")),
             new ModelStaticAdmissionRule("later-cut-2-version",
                 string.Create(culture,
                     $"NIF 20.0.0.4/20.0.0.5 outside the admitted identities (another user or BS version, big-endian order, a .kf stream with a " +
@@ -282,7 +315,7 @@ internal static class NifModelFormatMetadata
                     $"{NifModelProbe.SupportedUserVersion}: BS {supportedBs} for a scene graph, BS {streamBs} for a .kf " +
                     $"animation stream; and little-endian 20.0.0.4 at user 10 or 11, BS 11: a .kf animation stream or a " +
                     $"scene graph over its bounded block types; 20.0.0.5, user 11, BS 11, little-endian scene graphs; " +
-                    $"20.2.0.7, user 12, BS 83, little-endian (Skyrim LE) scene graphs).")),
+                    $"20.2.0.7, user 12, BS 83 and BS 100, little-endian (Skyrim LE and Skyrim SE) scene graphs).")),
             new ModelStaticAdmissionRule("root-type",
                 "A footer root that is not an NiAVObject, when no root is an animation sequence",
                 "The read fails as invalid data."),
@@ -360,7 +393,22 @@ internal static class NifModelFormatMetadata
                     $"the packed weight and bone-index channels: stride 4 in packed order, slot k = the owning " +
                     $"partition's bone list at byte 3 - k, a slot-3 weight of exactly 1.0 beside three weights summing " +
                     $"to 1 read as the sentinel 0, never renormalized; the console NiSkinData stores no weights and is " +
-                    $"not used. A repeated or ambiguous bone fails the read.")),
+                    $"not used. An ambiguous bone fails the read; a palette that repeats a bone follows the " +
+                    $"skin-repeated-bones rule.")),
+            new ModelStaticAdmissionRule("skin-repeated-bones",
+                "A skin palette that names one bone block in several slots (cut-2 package K5)",
+                string.Create(culture,
+                    $"Typed. Slots are grouped by (bone block, NiSkinData Skin Transform bits). A slot bit-identical to " +
+                    $"an earlier slot of the same bone merges into that joint, a vertex's weights on one joint summed " +
+                    $"(exact; {NifModelSkinReader.MergedRepeatedJointsDiagnostic}). A slot with a different Skin " +
+                    $"Transform becomes a proxy joint: a Helper node appended to the document, a child of the bone's " +
+                    $"occurrence with the identity local transform and that slot's inverse bind, so skinning is " +
+                    $"Gamebryo's bone world times the slot's Skin Transform at every pose " +
+                    $"({NifModelSkinReader.ProxyJointsDiagnostic}; the node is named bone" +
+                    $"{NifModelSkinReader.ProxyNameSlotSeparator}slot and recorded with its bone, slot and partitions " +
+                    $"in the skin's native facts). Evidence: Measured on the Skyrim SE archives (79 skins in 60 tree " +
+                    $"files; 241 of 453 repeated slots bit-identical, the other 212 different from the bone's first " +
+                    $"slot by a translation alone, one bind per partition). Nothing but identity Helper nodes is added.")),
             new ModelStaticAdmissionRule("billboard-switch-lod",
                 "NiBillboardNode, NiSwitchNode, NiLODNode and hidden nodes",
                 string.Create(culture,

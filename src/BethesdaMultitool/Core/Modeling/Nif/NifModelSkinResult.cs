@@ -44,4 +44,10 @@ internal sealed class NifModelSkinResult
 
     /// <summary>Skin diagnostics, bounded per code.</summary>
     public IReadOnlyList<SceneDiagnostic> Diagnostics { get; }
+
+    /// <summary>
+    ///     The proxy joints the skins reference (cut-2 package K5), in node-index order: nodes to append after the walked
+    ///     hierarchy (<see cref="NifModelNodeReader.WithProxyJoints" />).
+    /// </summary>
+    public IReadOnlyList<NifModelProxyJoint> ProxyJoints { get; init; } = Array.Empty<NifModelProxyJoint>();
 }

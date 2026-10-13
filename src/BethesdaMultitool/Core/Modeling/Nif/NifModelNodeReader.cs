@@ -196,6 +196,97 @@ internal static class NifModelNodeReader
     }
 
     /// <summary>
+    ///     Appends the proxy joints the skins reference (cut-2 package K5, <see cref="NifModelProxyJoint" />): one Helper
+    ///     node per proxy, named as recorded, with the identity TRS and no mesh, and each bone occurrence gets its proxies
+    ///     as extra children after its stored ones. Every walked node keeps its index, so blocks, occurrences, native rows
+    ///     and animation targets are unchanged; a parent still precedes its children.
+    /// </summary>
+    /// <param name="nodes">The finished nodes of the walked hierarchy.</param>
+    /// <param name="proxies">The proxy joints, whose node indices continue <paramref name="nodes" />.</param>
+    /// <returns>The nodes with the proxies appended, or <paramref name="nodes" /> itself when there are none.</returns>
+    /// <exception cref="InvalidOperationException">A proxy's index does not continue the node list.</exception>
+    public static IReadOnlyList<SceneNode> WithProxyJoints(IReadOnlyList<SceneNode> nodes,
+        IReadOnlyList<NifModelProxyJoint> proxies)
+    {
+        ArgumentNullException.ThrowIfNull(nodes);
+        ArgumentNullException.ThrowIfNull(proxies);
+        if (proxies.Count == 0)
+        {
+            return nodes;
+        }
+
+        var result = nodes.ToList();
+        var added = new Dictionary<int, List<int>>();
+        foreach (var proxy in proxies)
+        {
+            if (proxy.NodeIndex != result.Count || (uint)proxy.ParentNode >= (uint)nodes.Count)
+            {
+                throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                    $"Proxy joint node {proxy.NodeIndex} ('{proxy.Name}') does not continue the {result.Count} nodes " +
+                    $"under a walked parent ({proxy.ParentNode})."));
+            }
+
+            result.Add(new SceneNode(proxy.Name, new SceneTrs(Vector3.Zero, Quaternion.Identity, Vector3.One))
+            {
+                Role = SceneNodeRole.Helper
+            });
+            if (!added.TryGetValue(proxy.ParentNode, out var children))
+            {
+                children = [];
+                added.Add(proxy.ParentNode, children);
+            }
+
+            children.Add(proxy.NodeIndex);
+        }
+
+        foreach (var (parent, children) in added)
+        {
+            result[parent] = WithChildren(result[parent], result[parent].Children.Concat(children).ToArray());
+        }
+
+        return result.AsReadOnly();
+    }
+
+    /// <summary>A copy of a node with other children and every other property kept (Shared's node-copy pattern).</summary>
+    private static SceneNode WithChildren(SceneNode source, IReadOnlyList<int> children)
+    {
+        if (source.Granny2Transform is not null)
+        {
+            throw new InvalidOperationException("A NIF node never carries a Granny 2 transform.");
+        }
+
+        if (source.LocalLinearTrs is { } linear)
+        {
+            return new SceneNode(source.Name, linear, children, source.MeshIndex, source.ExtrasJson, source.SkinIndex,
+                source.Presentation, source.MorphWeights, source.CameraIndex)
+            {
+                Visible = source.Visible, Role = source.Role, Billboard = source.Billboard,
+                RestPoseProvenance = source.RestPoseProvenance, WorldComposition = source.WorldComposition,
+                RigidSkinBinding = source.RigidSkinBinding
+            };
+        }
+
+        if (source.LocalTrs is { } trs)
+        {
+            return new SceneNode(source.Name, trs, children, source.MeshIndex, source.ExtrasJson, source.SkinIndex,
+                source.Presentation, source.MorphWeights, source.CameraIndex)
+            {
+                Visible = source.Visible, Role = source.Role, Billboard = source.Billboard,
+                RestPoseProvenance = source.RestPoseProvenance, WorldComposition = source.WorldComposition,
+                RigidSkinBinding = source.RigidSkinBinding
+            };
+        }
+
+        return new SceneNode(source.Name, source.LocalTransform, children, source.MeshIndex, source.ExtrasJson,
+            source.SkinIndex, source.Presentation, source.MorphWeights, source.CameraIndex)
+        {
+            Visible = source.Visible, Role = source.Role, Billboard = source.Billboard,
+            RestPoseProvenance = source.RestPoseProvenance, WorldComposition = source.WorldComposition,
+            RigidSkinBinding = source.RigidSkinBinding
+        };
+    }
+
+    /// <summary>
     ///     Builds one occurrence's node from its block facts: the TRS constructor for the two TRS kinds, the linear-slot
     ///     constructor for a stored rotation that is not orthonormal (the stored components, whose composite is the
     ///     resolved matrix bit for bit), and the matrix constructor only for a result that carries neither, which
@@ -398,7 +489,11 @@ internal static class NifModelNodeReader
             return SceneNodeRole.Helper;
         }
 
-        return schema.Inherits(type, "NiGeometry") ? SceneNodeRole.Transform : SceneNodeRole.Helper;
+        // Cut-2 package K5: the Skyrim SE geometry (BSTriShape and its subclasses) is an NiAVObject, not an NiGeometry,
+        // and is drawn like one.
+        return schema.Inherits(type, "NiGeometry") || NifSkyrimSeShapeData.IsVertexDataShape(type)
+            ? SceneNodeRole.Transform
+            : SceneNodeRole.Helper;
     }
 
     private static float RequireFinite(NifDecodedBlock block, NifStructValue owner, string field, string component)

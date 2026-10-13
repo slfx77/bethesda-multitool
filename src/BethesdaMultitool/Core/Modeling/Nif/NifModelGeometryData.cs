@@ -47,6 +47,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         <see cref="Read" /> never decodes a packed block itself.
 ///     </para>
 ///     <para>
+///         Skyrim SE vertex data (cut-2 package K5): a BSTriShape stores no separate data block, so
+///         <see cref="NifSkyrimSeShapeData" /> reads its BSVertexDataSSE streams (from the shape or its NiSkinPartition) and
+///         builds this type through <see cref="FromVertexData" />, with the shape as the data block, the vertices in
+///         stored order, and the same color, texture-coordinate and tangent rules.
+///     </para>
+///     <para>
 ///         Corrupt input throws <see cref="InvalidDataException" /> naming the block, field, element and offset: a
 ///         triangle or strip index at or beyond Num Vertices, or a non-finite position or normal (neither occurs in any
 ///         retail PC file: 0 of 14,880 FNV and 10,988 FO3 meshes).
@@ -120,6 +126,7 @@ internal sealed class NifModelGeometryData
     private readonly int _handednessPositive;
     private readonly int _handednessUndetermined;
     private readonly JsonObject? _packedTriangleFacts;
+    private readonly JsonObject? _vertexDataFacts;
 
     private NifModelGeometryData(NifDecodedBlock block, string? untypedReason, string? untypedDetail)
     {
@@ -163,6 +170,19 @@ internal sealed class NifModelGeometryData
         _colorOutOfUnitRange = colorOutOfUnitRange;
         _texCoordNonFinite = texCoordNonFinite;
         HasTangentArrays = hasTangentArrays;
+    }
+
+    /// <summary>The Skyrim SE vertex-data form: see <see cref="FromVertexData" />.</summary>
+    private NifModelGeometryData(NifDecodedBlock block, int vertexCount, NifFloatArrayValue positions,
+        IReadOnlyList<SceneVertex> vertices, NifTriangulation triangulation, bool normalsAuthored,
+        SceneTangents? tangents, (int Positive, int Negative, int Undetermined) handedness, int uvSetCount,
+        IReadOnlyList<SceneAttributeStream> attributes, int? primaryColor, bool hasTangentArrays,
+        int texCoordNonFinite, JsonObject vertexDataFacts)
+        : this(block, vertexCount, positions, vertices, triangulation, normalsAuthored, tangents, null, null,
+            handedness, Array.Empty<SceneTextureCoordinates>(), uvSetCount, attributes, primaryColor, 0, 0,
+            hasTangentArrays, texCoordNonFinite)
+    {
+        _vertexDataFacts = vertexDataFacts;
     }
 
     /// <summary>The packed (console) form: see <see cref="FromPacked" />.</summary>
@@ -256,6 +276,12 @@ internal sealed class NifModelGeometryData
 
     /// <summary>The primary color attribute (0) for finite colors; null otherwise.</summary>
     public int? PrimaryColorAttributeIndex { get; }
+
+    /// <summary>
+    ///     For the Skyrim SE vertex-data form read from an NiSkinPartition (cut-2 package K5), that block's index, which
+    ///     fed the geometry; null otherwise.
+    /// </summary>
+    public int? VertexDataBlock { get; private init; }
 
     /// <summary>The decoded packed channels for the console form; null for inline streams.</summary>
     public NifPackedGeometryStreams? Packed { get; }
@@ -551,11 +577,144 @@ internal sealed class NifModelGeometryData
     }
 
     /// <summary>
+    ///     Builds the Skyrim SE vertex-data form (cut-2 package K5) from the streams <see cref="NifSkyrimSeShapeData" />
+    ///     decoded, in stored vertex order: positions as stored (the caller has refused non-finite ones), normals
+    ///     authored when present (else zero with Flat mode, as inline), UV set 0 with the inline rule for non-finite
+    ///     components, colors as bytes / 255 in the primary color attribute (always finite and inside the unit range),
+    ///     and the tangent basis from the stream that runs along +dP/du with the handedness from the other, untyped with a
+    ///     diagnostic when a frame value is not finite.
+    /// </summary>
+    /// <param name="block">The shape block (its own data block).</param>
+    /// <param name="vertexCount">The stored vertex count.</param>
+    /// <param name="positions">Three per vertex, finite.</param>
+    /// <param name="normals">Three per vertex, or null when the descriptor stores none.</param>
+    /// <param name="texCoords">Two per vertex, or null.</param>
+    /// <param name="colors">R, G, B and A bytes per vertex, or null.</param>
+    /// <param name="uDirection">The stored frame vector that runs along +dP/du (the Bitangent), or null.</param>
+    /// <param name="vDirection">The stored frame vector that runs along +dP/dv (the Tangent), or null.</param>
+    /// <param name="triangulation">The kept triangles.</param>
+    /// <param name="diagnostics">Where the non-finite texture-coordinate and tangent diagnostics go.</param>
+    /// <param name="vertexDataFacts">The shape's own facts (source, descriptor, counts, rules).</param>
+    /// <param name="vertexDataBlock">The NiSkinPartition that stored the vertex data, or null for the shape itself.</param>
+    public static NifModelGeometryData FromVertexData(NifDecodedBlock block, int vertexCount, float[] positions,
+        float[]? normals, float[]? texCoords, byte[]? colors, float[]? uDirection, float[]? vDirection,
+        NifTriangulation triangulation, NifModelDiagnosticSink diagnostics, JsonObject vertexDataFacts,
+        int? vertexDataBlock = null)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        ArgumentNullException.ThrowIfNull(positions);
+        ArgumentNullException.ThrowIfNull(triangulation);
+        ArgumentNullException.ThrowIfNull(diagnostics);
+        ArgumentNullException.ThrowIfNull(vertexDataFacts);
+        var positionBits = new uint[vertexCount * 3];
+        var vertices = new SceneVertex[vertexCount];
+        var attributes = new List<SceneAttributeStream>();
+        var texCoordNonFinite = 0;
+        var firstNonFiniteTexCoord = -1;
+        if (texCoords is not null)
+        {
+            for (var i = 0; i < texCoords.Length; i++)
+            {
+                if (!float.IsFinite(texCoords[i]))
+                {
+                    texCoordNonFinite++;
+                    firstNonFiniteTexCoord = firstNonFiniteTexCoord < 0 ? i : firstNonFiniteTexCoord;
+                }
+            }
+        }
+
+        if (texCoordNonFinite > 0)
+        {
+            var uvBits = new byte[vertexCount * 8];
+            for (var i = 0; i < vertexCount * 2; i++)
+            {
+                BinaryPrimitives.WriteSingleLittleEndian(uvBits.AsSpan(i * 4), texCoords![i]);
+            }
+
+            attributes.Add(new SceneAttributeStream(RawTexCoordAttribute + "0.raw", RawTexCoordSemantic,
+                SceneAttributeDomain.Vertex, SceneAttributeComponentType.UInt32, 2, vertexCount, uvBits));
+            diagnostics.Add(NonFiniteTexCoordDiagnostic, string.Create(CultureInfo.InvariantCulture,
+                $"Block {block.Index} ({block.Type}): {texCoordNonFinite} texture-coordinate component(s) of UV set 0 " +
+                $"are NaN or infinite (first at vertex {firstNonFiniteTexCoord / 2}). Those components read as 0 in the " +
+                $"portable coordinates; the exactly widened half floats are kept in the '{RawTexCoordAttribute}0.raw' " +
+                $"attribute."));
+        }
+
+        int? primaryColor = null;
+        if (colors is not null)
+        {
+            var colorBytes = new byte[vertexCount * 16];
+            for (var i = 0; i < vertexCount * 4; i++)
+            {
+                BinaryPrimitives.WriteSingleLittleEndian(colorBytes.AsSpan(i * 4), colors[i] / 255f);
+            }
+
+            attributes.Add(new SceneAttributeStream(VertexColorAttribute, VertexColorSemantic,
+                SceneAttributeDomain.Vertex, SceneAttributeComponentType.Float32, 4, vertexCount, colorBytes,
+                colorSpace: SceneColorSpace.Srgb, colorSpaceProvenance: SceneValueProvenance.Assumed,
+                colorSpaceEvidence: ColorSpaceEvidence));
+            primaryColor = attributes.Count - 1;
+        }
+
+        for (var i = 0; i < vertexCount; i++)
+        {
+            for (var c = 0; c < 3; c++)
+            {
+                positionBits[i * 3 + c] = BitConverter.SingleToUInt32Bits(positions[i * 3 + c]);
+            }
+
+            var normal = normals is null
+                ? Vector3.Zero
+                : new Vector3(normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]);
+            var color = colors is null
+                ? Vector4.One
+                : new Vector4(colors[i * 4] / 255f, colors[i * 4 + 1] / 255f, colors[i * 4 + 2] / 255f,
+                    colors[i * 4 + 3] / 255f);
+            var uv = texCoords is null
+                ? Vector2.Zero
+                : new Vector2(Finite(texCoords[i * 2]), Finite(texCoords[i * 2 + 1]));
+            vertices[i] = new SceneVertex(new Vector3(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]),
+                normal, color, uv);
+        }
+
+        SceneTangents? tangents = null;
+        (int Positive, int Negative, int Undetermined) handedness = (0, 0, 0);
+        var hasFrame = normals is not null && uDirection is not null && vDirection is not null;
+        if (hasFrame)
+        {
+            var firstNonFinite = Array.FindIndex(uDirection!, value => !float.IsFinite(value));
+            if (firstNonFinite < 0)
+            {
+                (tangents, handedness) = BuildTangents(normals!, uDirection!, vDirection!, vertexCount);
+            }
+            else
+            {
+                diagnostics.Add(NonFiniteTangentDiagnostic, string.Create(CultureInfo.InvariantCulture,
+                    $"Block {block.Index} ({block.Type}): a stored Bitangent X is NaN or infinite (vertex " +
+                    $"{firstNonFinite / 3}); the primitive carries no typed tangents and the stored vertex data stays in " +
+                    $"native state."));
+            }
+        }
+
+        return new NifModelGeometryData(block, vertexCount, new NifFloatArrayValue("Vector3", 3, positionBits),
+            vertices, triangulation, normals is not null, tangents, handedness, texCoords is null ? 0 : 1,
+            attributes.AsReadOnly(), primaryColor, hasFrame, texCoordNonFinite, vertexDataFacts)
+        {
+            VertexDataBlock = vertexDataBlock
+        };
+    }
+
+    /// <summary>
     ///     The native facts of this block for a <c>bmt.nif.primitive</c> row, built fresh on each call so several
     ///     primitives sharing the block each own their JSON.
     /// </summary>
     public JsonObject CreateFacts()
     {
+        if (_vertexDataFacts is { } vertexData)
+        {
+            return VertexDataFacts(vertexData);
+        }
+
         var root = _block.Root;
         var facts = new JsonObject
         {
@@ -609,6 +768,63 @@ internal sealed class NifModelGeometryData
                 ["Tangents"] = _storedTangents is null ? null : NifModelNativeValues.ToJson(_storedTangents),
                 ["Bitangents"] = _storedBitangents is null ? null : NifModelNativeValues.ToJson(_storedBitangents)
             };
+        }
+
+        if (!IsDrawable)
+        {
+            facts["untyped"] = UntypedDetail;
+        }
+
+        return facts;
+    }
+
+    /// <summary>
+    ///     The Skyrim SE vertex-data form's facts (cut-2 package K5): the shape's own facts, then the normals, texture
+    ///     coordinates, colors, triangles and tangent rules.
+    /// </summary>
+    private JsonObject VertexDataFacts(JsonObject vertexData)
+    {
+        var facts = new JsonObject
+        {
+            ["dataBlock"] = BlockIndex,
+            ["dataType"] = BlockType,
+            ["vertexData"] = vertexData.DeepClone(),
+            ["normals"] = NormalsAuthored
+                ? "authored (vertex data Normal bytes)"
+                : "absent: normals are (0, 0, 0) with NormalMode Flat and Flat provenance",
+            ["uvSets"] = UvSetCount,
+            ["texCoordNonFiniteComponents"] = _texCoordNonFinite,
+            ["uvVFlip"] = false,
+            ["vertexColors"] = PrimaryColorAttributeIndex is null
+                ? new JsonObject { ["state"] = "absent", ["portable"] = "(1, 1, 1, 1)" }
+                : new JsonObject
+                {
+                    ["state"] = "finite",
+                    ["source"] = "vertex data ByteColor4 bytes / 255",
+                    ["attribute"] = VertexColorAttribute,
+                    ["colorSpace"] = nameof(SceneColorSpace.Srgb),
+                    ["colorSpaceProvenance"] = nameof(SceneValueProvenance.Assumed)
+                },
+            ["triangles"] = new JsonObject
+            {
+                ["form"] = "list",
+                ["stored"] = Triangulation?.StoredTriangles ?? 0,
+                ["kept"] = Triangulation?.KeptTriangles ?? 0,
+                ["droppedRepeatedIndex"] = Triangulation?.DroppedTriangles ?? 0,
+                ["droppedOrdinals"] = Triangulation is { } result
+                    ? NifModelNativeValues.Integers(result.DroppedOrdinals)
+                    : null,
+                ["rule"] = "triangles repeating a vertex index are dropped; zero-area triangles with distinct indices " +
+                           "are kept"
+            }
+        };
+        if (HasTangentArrays)
+        {
+            var tangents = TangentFacts("the vertex data's Bitangent (X the float after the position, Y and Z the " +
+                                        "fourth bytes of the Normal and Tangent), raw", "Bitangent", "Tangent");
+            tangents["evidence"] = NifSkyrimSeShapeData.TangentEvidence;
+            tangents.Remove("exception");
+            facts["tangents"] = tangents;
         }
 
         if (!IsDrawable)

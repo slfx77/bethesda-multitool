@@ -14,8 +14,9 @@ namespace BethesdaMultitool.Tests.CLI.Commands.Mesh;
 /// <summary>
 ///     Individual <c>.btr</c> and <c>.bto</c> terrain inputs reach <c>mesh convert</c> and are routed by content, never
 ///     by suffix. The synthetic supported-key NIFs prove the shell route only; the user-12 header controls hold the
-///     K5-K7 boundary and claim no retail terrain decoding. Since cut-2 package K4 the Skyrim LE key (user 12, BS 83)
-///     converts; its retail terrain is qualified by the Bucket-B K4 classes, not here.
+///     K6-K7 boundary and claim no retail terrain decoding. Since cut-2 package K4 the Skyrim LE key (user 12, BS 83)
+///     converts and since cut-2 package K5 the Skyrim SE key (user 12, BS 100); their retail terrain is qualified by the
+///     Bucket-B K4 and K5 classes, not here.
 /// </summary>
 public sealed class MeshTerrainInputTests : IDisposable
 {
@@ -35,12 +36,11 @@ public sealed class MeshTerrainInputTests : IDisposable
     }
 
     /// <summary>
-    ///     The measured terrain-key families the reader does not admit yet (Skyrim SE BS 100, Fallout 4 BS 130, Fallout 76
-    ///     BS 155). Skyrim LE (BS 83) is admitted since cut-2 package K4.
+    ///     The measured terrain-key families the reader does not admit yet (Fallout 4 BS 130, Fallout 76 BS 155). Skyrim LE
+    ///     (BS 83) is admitted since cut-2 package K4 and Skyrim SE (BS 100) since cut-2 package K5.
     /// </summary>
     public static TheoryData<string, uint> UnsupportedTerrainKeys => new()
     {
-        { ".btr", 100u }, { ".bto", 100u },
         { ".btr", 130u }, { ".bto", 130u },
         { ".btr", 155u }, { ".bto", 155u }
     };
@@ -132,7 +132,7 @@ public sealed class MeshTerrainInputTests : IDisposable
     /// <summary>
     ///     Cut-2 package K4: a Skyrim LE (20.2.0.7, user 12, BS 83) terrain shape, a BSSegmentedTriShape with no shader as
     ///     retail .btr files store it, converts by content under either suffix and the GLB carries its triangle. Control: the
-    ///     same names over a Skyrim SE header stay Unsupported (<see cref="TerrainSuffixCannotAdmitAnUnimplementedRetailKey" />).
+    ///     same names over a Fallout 4 header stay Unsupported (<see cref="TerrainSuffixCannotAdmitAnUnimplementedRetailKey" />).
     /// </summary>
     [Theory]
     [InlineData(".btr")]
@@ -141,6 +141,27 @@ public sealed class MeshTerrainInputTests : IDisposable
     {
         var input = Write("skyrim" + suffix, NifK4SkyrimFixtures.Segment());
         var output = Path.Combine(_directory, "skyrim.glb");
+        var result = await ConvertAsync(input, output);
+        var item = Assert.Single(result.Items);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(ModelItemOutcome.Converted, item.Outcome);
+        AssertTriangleGlb(output);
+    }
+
+    /// <summary>
+    ///     Cut-2 package K5: a Skyrim SE (20.2.0.7, user 12, BS 100) terrain shape, a BSSubIndexTriShape with no shader and
+    ///     positions only as the 4,368 retail .btr segment shapes store it, converts by content under either suffix and the
+    ///     GLB carries its triangle. Control: the same names over a Fallout 4 header stay Unsupported
+    ///     (<see cref="TerrainSuffixCannotAdmitAnUnimplementedRetailKey" />).
+    /// </summary>
+    [Theory]
+    [InlineData(".btr")]
+    [InlineData(".bto")]
+    public async Task SkyrimSeTerrainShapeConvertsByContent(string suffix)
+    {
+        var input = Write("skyrimse" + suffix, NifK5SkyrimSeFixtures.SubIndexScene());
+        var output = Path.Combine(_directory, "skyrimse.glb");
         var result = await ConvertAsync(input, output);
         var item = Assert.Single(result.Items);
 

@@ -32,11 +32,26 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         block names them. Flags with no visible effect, and those TESV.exe never reads (SLSF1 3 Vertex_Alpha,
 ///         EnvMap_Light_Fade), are kept as the raw flag words only.
 ///     </para>
+///     <para>
+///         Skyrim SE (cut-2 package K5): nif.xml gives BSLightingShaderProperty, BSEffectShaderProperty and both Skyrim
+///         flag words the same fields at BS 100 as at BS 83 (every BS 100 row is conditioned on NI_BS_LT_FO4 or
+///         NI_BS_LTE_FO4, and the flag enums list the same bits for SKY and SSE), and the K5 census tiles every retail SE
+///         shader under the BS 83 walkers. SkyrimSE.exe is a different binary and has not been read, so every rule here
+///         is applied to an SE file as Assumed: the material's <c>reverseEngineered</c> rules become
+///         <c>assumptions</c> with <see cref="NifModelMaterialBuild.CarriedOverPrefix" />, the falloff provenance is
+///         Assumed, and one <see cref="CarriedOverDiagnostic" /> per shader block says so.
+///     </para>
 /// </remarks>
 internal static class NifSkyrimShaderMaterial
 {
     /// <summary>Diagnostic code naming one Skyrim shader block's features that have no exact Shared carrier.</summary>
     public const string UncarriedDiagnostic = "bmt.nif.skyrim-shader-uncarried";
+
+    /// <summary>
+    ///     Diagnostic code for a Skyrim SE shader block whose TESV.exe rules are applied as Assumed (cut-2 package K5;
+    ///     SkyrimSE.exe has not been read).
+    /// </summary>
+    public const string CarriedOverDiagnostic = "bmt.nif.skyrim-se-shader-assumed";
 
     /// <summary>The Skyrim water shader (no typed vocabulary, as WaterShaderProperty).</summary>
     public const string WaterType = "BSWaterShaderProperty";
@@ -96,7 +111,7 @@ internal static class NifSkyrimShaderMaterial
         ArgumentNullException.ThrowIfNull(properties);
         ArgumentNullException.ThrowIfNull(data);
         var shape = state.Blocks[geometryBlock];
-        var skinned = shape.Root.TryGet("Skin Instance", out var link) && link is NifRefValue { IsNone: false };
+        var skinned = NifModelSkinReader.SkinLinkValue(shape, out var link) && link is NifRefValue { IsNone: false };
         var colors = data.Attributes.Any(stream => stream.Name is NifModelGeometryData.VertexColorAttribute or
             NifModelGeometryData.RawVertexColorAttribute);
         if (properties.Get(NifPropertySlot.Shade) is not { } shade)
@@ -146,6 +161,18 @@ internal static class NifSkyrimShaderMaterial
         build.Facts["uncarried"] = rows.Uncarried;
         build.Facts["approximated"] = rows.Approximated;
         build.TypedBlocks.Add(block.Index);
+        if (build.EngineRulesAssumed)
+        {
+            build.Facts["engineRules"] = "TESV.exe's, carried over to Skyrim SE as Assumed (SkyrimSE.exe not read)";
+            if (owner.FirstCarriedOverReport(block.Index))
+            {
+                owner.Diagnose(CarriedOverDiagnostic, string.Create(CultureInfo.InvariantCulture,
+                    $"Block {block.Index} ({block.Type}) is a Skyrim SE shader: nif.xml and the retail census give it " +
+                    $"the Skyrim LE layout, and the material follows the rules read from TESV.exe as Assumed " +
+                    $"(SkyrimSE.exe has not been read); its reverse-engineered rules are recorded as assumptions."));
+            }
+        }
+
         var omitted = build.OmittedLayers.Count - omittedBefore;
         if ((rows.Uncarried.Count > 0 || rows.Approximated.Count > 0 || omitted > 0) &&
             owner.FirstShaderReport(block.Index))
@@ -689,8 +716,9 @@ internal static class NifSkyrimShaderMaterial
         var enabled = view.Has1(NifSkyrimShaderFlags.UseFalloff);
         build.ViewAngleOpacity = new SceneViewAngleOpacity(view.FalloffStartAngle, view.FalloffStopAngle,
             view.FalloffStartOpacity, view.FalloffStopOpacity, true, enabled,
-            provenance: SceneValueProvenance.ReverseEngineered,
-            evidence: "TESV.exe falloff vertex shader 0x292: t = sat((abs(N.V) - start) / (stop - start)), the " +
+            provenance: build.EngineRulesAssumed ? SceneValueProvenance.Assumed : SceneValueProvenance.ReverseEngineered,
+            evidence: (build.EngineRulesAssumed ? NifModelMaterialBuild.CarriedOverPrefix : "") +
+                      "TESV.exe falloff vertex shader 0x292: t = sat((abs(N.V) - start) / (stop - start)), the " +
                       "opacity lerps start to stop by t^2 (3 - 2t) and multiplies alpha only; active exactly with " +
                       "SLSF1 6 Use_Falloff (0x00e47d55); the endpoints are exact, the curve is smoothstep, not this " +
                       "contract's linear ramp");

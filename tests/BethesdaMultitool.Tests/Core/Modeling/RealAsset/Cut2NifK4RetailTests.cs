@@ -278,7 +278,7 @@ public sealed class Cut2NifK4RetailTests
     ///     The skin instance type the geometry names, whether a skin is typed (the oracle's prediction from the stored bones
     ///     and weights) and, for a dismember instance, whether the body-part face stream is typed.
     /// </summary>
-    private static void CompareSkin(JsonObject geometry, JsonObject payload, ScenePrimitive primitive)
+    internal static void CompareSkin(JsonObject geometry, JsonObject payload, ScenePrimitive primitive)
     {
         if (geometry["skin"] is not { } skin)
         {
@@ -299,9 +299,10 @@ public sealed class Cut2NifK4RetailTests
     ///     cut-2 package K4b also the loaded technique, the 'uncarried' and 'approximated' rows by field and slot 2's
     ///     soft or rim role. Controls: a filled slot the technique does not sample is an omitted origin and binds no layer
     ///     (a slot-number mapping fails); a model-space slot 1 binds no normal layer; an effect Base Color Scale other than
-    ///     1 changes the stored color (an unscaled reading fails).
+    ///     1 changes the stored color (an unscaled reading fails). Cut-2 package K5 reuses it for Skyrim SE
+    ///     (<see cref="Cut2NifK5RetailTests" />): the BS 100 shader fields and the derivation are the BS 83 ones.
     /// </summary>
-    private static void CompareMaterial(ModelDocument document, JsonObject geometry, JsonObject expected,
+    internal static void CompareMaterial(ModelDocument document, JsonObject geometry, JsonObject expected,
         ScenePrimitive primitive)
     {
         var index = Assert.IsType<int>(primitive.MaterialIndex);
