@@ -28,11 +28,26 @@ namespace BethesdaMultitool.Core.Modeling.Starfield;
 ///     </para>
 ///     <para>
 ///         When the prefix runs out: a complete stream is NotAModel before the vertex count validated and Unsupported
-///         (truncated) after; an incomplete prefix is Supported and Tentative, and the read decides. The mirror of this
-///         rule is <c>probe()</c> in <c>tools/scripts/gate2/starfield_mesh_probe.py</c>, run with the bounds 8 and 8;
-///         the Bucket-B oracle compares the two on every cover file and decline control. Over the retail census every
-///         <c>.mesh</c> is Supported and all 180,350 non-mesh controls are NotAModel (plan section 0.2); the probe claims no
-///         NIF (an ASCII header, so a first dword far above 2) and no XnGine <c>.3D</c> (a <c>v2.x</c> tag).
+///         (truncated) after; an incomplete prefix is Supported and Tentative, and the read decides.
+///     </para>
+///     <para>
+///         ⚠ <b>An index list that runs past the prefix.</b> Then nothing after it can be checked and the claim rests on
+///         the indices alone, so every whole triangle inside the prefix must name three distinct vertices, else
+///         NotAModel. Measured 2026-10-12 over the retail census: no whole in-prefix triangle repeats a vertex in any of
+///         the 720,957 <c>.mesh</c> files, including all 9,799 whose index list runs past the prefix. ⛔ Before the rule
+///         the version and index-count dwords alone claimed two Fallout: Brotherhood of Steel Xbox <c>sfx.clp</c> audio
+///         sections (tags <c>A5AE7AD7</c> and <c>28E5F537</c>: version 0, 65,535 indices), whose read then failed; their
+///         prefixes repeat a vertex at triangles 0 and 143. ⛔ First-use vertex order (no index above the running maximum
+///         plus one) is NOT a retail property: 5,458 of those 9,799 files break it. The rule is scoped to this case
+///         because a smaller stream is checked by the rest of the walk and degenerate triangles are legal there (the
+///         smallest valid stream's indices are 0, 0, 0).
+///     </para>
+///     <para>
+///         The mirror of these rules is <c>probe()</c> in <c>tools/scripts/gate2/starfield_mesh_probe.py</c>, run with
+///         the bounds 8 and 8; the Bucket-B oracle compares the two on every cover file and decline control. Over the
+///         retail census every <c>.mesh</c> is Supported and all 180,350 non-mesh controls are NotAModel (plan section
+///         0.2); the probe claims no NIF (an ASCII header, so a first dword far above 2) and no XnGine <c>.3D</c> (a
+///         <c>v2.x</c> tag).
 ///     </para>
 ///     <para>
 ///         Completeness is the candidate's <see cref="ModelSourceCandidate.IsComplete" /> alone, as Shared's helper sets
@@ -153,7 +168,9 @@ internal static class StarfieldMeshModelProbe
             var indexMax = MaximumIndex(_pos, inPrefix);
             if (available < _indexCount)
             {
-                return OutOfPrefix();
+                // Nothing after the index list is inside the prefix, so the claim rests on the indices alone: no whole
+                // triangle inside the prefix may name a vertex twice (see the type remarks).
+                return HasDegenerateTriangle(_pos, inPrefix) ? ModelProbeResult.NotAModel : OutOfPrefix();
             }
 
             _pos += (int)(2 * _indexCount);
@@ -353,6 +370,26 @@ internal static class StarfieldMeshModelProbe
             }
 
             return new ModelProbeEvidence(0, Math.Max(examined, 8), text.ToString());
+        }
+
+        /// <summary>
+        ///     Whether a whole triangle among the <paramref name="count" /> u16 indices at <paramref name="at" /> names one
+        ///     vertex twice; a trailing partial triangle is not examined.
+        /// </summary>
+        private readonly bool HasDegenerateTriangle(int at, int count)
+        {
+            for (var i = 0; i + 3 <= count; i += 3)
+            {
+                var a = BinaryPrimitives.ReadUInt16LittleEndian(_content[(at + i * 2)..]);
+                var b = BinaryPrimitives.ReadUInt16LittleEndian(_content[(at + i * 2 + 2)..]);
+                var c = BinaryPrimitives.ReadUInt16LittleEndian(_content[(at + i * 2 + 4)..]);
+                if (a == b || b == c || a == c)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>The largest of <paramref name="count" /> u16 values at <paramref name="at" /> (-1 when none).</summary>
