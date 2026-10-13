@@ -53,15 +53,18 @@ public sealed class AssetPreviewRoutingTests
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
-    /// <summary>Without a source opening an FLC is not admitted natively and takes the legacy surface, as the video route does.</summary>
+    /// <summary>
+    ///     Without a source opening a movie has no preview surface: the frame-timer preview that once played it is retired.
+    ///     The same leaf with its opening takes the native surface, so the absence is the snapshot's alone.
+    /// </summary>
     [Fact]
-    public async Task FlcWithNullSnapshotRoutesLegacyVideo()
+    public async Task MovieWithNullSnapshotRoutesNone()
     {
         await using var mounted = await MountAsync(null, "movies\\same.flc");
         var node = mounted.Leaf("movies\\same.flc");
 
-        Assert.Equal(ClassicVideoRoute.Legacy, ClassicVideoRouting.Select(null, node));
-        Assert.Equal(AssetPreviewSurface.LegacyVideo, AssetPreviewRouting.Select(null, node, shadowkeyAvailable: false));
+        Assert.Equal(ClassicVideoRoute.None, ClassicVideoRouting.Select(null, node));
+        Assert.Equal(AssetPreviewSurface.None, AssetPreviewRouting.Select(null, node, shadowkeyAvailable: false));
         Assert.Equal(AssetPreviewSurface.NativeVideo, AssetPreviewRouting.Select(mounted.Snapshot, node, shadowkeyAvailable: false));
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }

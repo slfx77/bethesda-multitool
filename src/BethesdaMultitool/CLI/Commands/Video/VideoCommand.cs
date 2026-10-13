@@ -237,10 +237,10 @@ public static class VideoCommand
         }
 
         Directory.CreateDirectory(outputDir);
-        var clip = BinkVideoClip.Open(bink);
+        var decoder = new BinkVideoDecoder(bink);
         var baseName = Path.GetFileNameWithoutExtension(bink.Name);
         var written = 0;
-        var last = end < 0 ? clip.FrameCount - 1 : Math.Min(end, clip.FrameCount - 1);
+        var last = end < 0 ? bink.FrameCount - 1 : Math.Min(end, bink.FrameCount - 1);
 
         // ⚠ Decoding is sequential — every frame is coded against its predecessor, and all 59
         // retail movies carry exactly ONE keyframe (frame 0) — so reaching frame N costs N decodes
@@ -249,20 +249,19 @@ public static class VideoCommand
         // `--start 100 --end 100` costing 101 decodes and costing 8,864.
         for (var i = start; i <= last; i++)
         {
-            var texture = clip.GetFrame(i);
+            var rgba = decoder.DecodeFrameRgba(i);
             if ((i - start) % every != 0)
             {
                 continue;
             }
 
-            PngWriter.SaveRgba(texture.Pixels, texture.Width, texture.Height,
-                Path.Combine(outputDir, $"{baseName}_f{i:D5}.png"));
+            PngWriter.SaveRgba(rgba, bink.Width, bink.Height, Path.Combine(outputDir, $"{baseName}_f{i:D5}.png"));
             written++;
         }
 
         AnsiConsole.MarkupLine(
             "[green]Wrote {0} of {1} frame(s)[/] to {2}  [grey]{3}x{4}, {5:F2}s total, decoded 0-{6}[/]",
-            written, clip.FrameCount, Markup.Escape(outputDir), clip.Width, clip.Height,
+            written, bink.FrameCount, Markup.Escape(outputDir), bink.Width, bink.Height,
             bink.DurationSeconds, Math.Max(last, 0));
     }
 

@@ -1,80 +1,213 @@
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Xngine.Flic;
+using BethesdaMultitool.Tests.Core.Formats.Bink;
 using BethesdaMultitool.Tests.Core.Formats.Daggerfall;
+using BethesdaMultitool.Tests.Core.Formats.Interplay;
+using BethesdaMultitool.Tests.Core.Formats.Smacker;
 using Slfx77.Multitool.Core.Media;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 
 /// <summary>
-///     Pins the poster rule (one tenth of the duration, at most one second, the frame on screen there) with
-///     literal tick values, and checks that the poster equals the frame each player shows at that position.
+///     Pins the gallery poster to the player's own decoder: Shared's rule (one tenth of the decoder's duration, at most
+///     one second) and the frame the decoder returns there. Each format whose timing the retired poster code read
+///     differently carries a control: the frame that reading chose is a different picture.
 /// </summary>
 public sealed class AssetVideoPosterSourceTests
 {
     /// <summary>
-    ///     Expected ticks are worked by hand: KING.FLC's 90 frames of 114 ms run 10.26 s, so the poster caps at
-    ///     one second, inside frame 8 (8 x 114 ms = 912 ms); MAGE.CEL's 15 frames of 71 ms run 1.065 s, so the
-    ///     poster sits at 106.5 ms, inside frame 1. A one-frame clip and clips shorter than ten ticks still show
-    ///     their first frame.
+    ///     Expected ticks are worked by hand from the header's whole-millisecond delay: KING.FLC's shape (90 frames of
+    ///     114 ms) runs 10.26 s, so the poster caps at one second, inside frame 8 (912 ms); MAGE.CEL's (15 of 71 ms)
+    ///     runs 1.065 s, so it sits at 106.5 ms, inside frame 1; 127 frames of 1 ms put it at 12.7 ms, in frame 12. Each
+    ///     fixture frame k is a solid fill of palette index k, so the pixels name the frame.
     /// </summary>
+    /// <param name="frames">Display frames.</param>
+    /// <param name="milliseconds">The header delay.</param>
+    /// <param name="durationTicks">The expected duration.</param>
+    /// <param name="positionTicks">The expected poster position.</param>
+    /// <param name="frame">The frame on screen there.</param>
     [Theory]
-    [InlineData(90, 1_140_000L, 102_600_000L, 10_000_000L, 8)]
-    [InlineData(15, 710_000L, 10_650_000L, 1_065_000L, 1)]
-    [InlineData(40, 100_000L, 4_000_000L, 400_000L, 4)]
-    [InlineData(1, 1_000_000L, 1_000_000L, 100_000L, 0)]
-    [InlineData(1, 5L, 5L, 0L, 0)]
-    [InlineData(3, 9L, 27L, 2L, 0)]
-    [InlineData(200, 1L, 200L, 20L, 20)]
-    public void SelectPosterFollowsTheSharedRule(int frames, long frameTicks, long durationTicks, long positionTicks,
-        int frame)
+    [InlineData(90, 114u, 102_600_000L, 10_000_000L, 8)]
+    [InlineData(15, 71u, 10_650_000L, 1_065_000L, 1)]
+    [InlineData(40, 10u, 4_000_000L, 400_000L, 4)]
+    [InlineData(1, 100u, 1_000_000L, 100_000L, 0)]
+    [InlineData(127, 1u, 1_270_000L, 127_000L, 12)]
+    public void FlcPosterFollowsTheSharedRuleOnTheNativeClock(int frames, uint milliseconds, long durationTicks,
+        long positionTicks, int frame)
     {
-        var (duration, position, index) = AssetVideoPosterSource.SelectPoster(frames, frameTicks);
+        using var movie = Open(VideoPosterFixtures.Flic(frames, milliseconds), "MOVIE.FLC");
 
-        Assert.Equal(TimeSpan.FromTicks(durationTicks), duration);
-        Assert.Equal(TimeSpan.FromTicks(positionTicks), position);
-        Assert.Equal(frame, index);
+        Assert.Equal(TimeSpan.FromTicks(durationTicks), movie.Duration);
+        Assert.Equal(TimeSpan.FromTicks(positionTicks), movie.PosterPosition);
+        Assert.Equal(frames, movie.FrameCount);
+        Assert.Equal(VideoPosterFixtures.SolidRgba(frame, 2), Poster(movie));
     }
 
-    /// <summary>A movie that states no rate has no duration and shows its first frame.</summary>
+    /// <summary>
+    ///     A 40-frame FLC at 10 ms runs 400 ms, so its poster sits at 40 ms, in frame 4. The poster equals frame 4's
+    ///     independently known color, and it equals what the FLC player returns after seeking to the poster position,
+    ///     timestamp included.
+    /// </summary>
     [Fact]
-    public void SelectPosterWithoutARateShowsTheFirstFrame()
+    public async Task FlcPosterIsTheNativePlayersFrameAtThePosterPosition()
     {
-        Assert.Equal(((TimeSpan?)null, TimeSpan.Zero, 0), AssetVideoPosterSource.SelectPoster(10, 0));
+        var bytes = VideoPosterFixtures.Flic(40, 10);
+        using var movie = Open(bytes, "MOVIE.FLC");
+
+        Assert.Equal((2, 1, 40), (movie.Width, movie.Height, movie.FrameCount));
+        Assert.Equal(new MediaFileMetadata(TimeSpan.FromTicks(4_000_000), 0, 1, 2, 1), movie.Metadata);
+        Assert.Equal(new AssetImageInfo(2, 1, 40), movie.ImageInfo);
+        var poster = Poster(movie);
+        Assert.Equal(VideoPosterFixtures.SolidRgba(4, 2), poster);
+
+        await using var player = new FlicDecodedMediaDecoder(bytes, "MOVIE.FLC", "movie:video:0",
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(movie.Duration, player.Description.Duration);
+        await player.SeekAsync(new DecodedMediaSeekRequest(movie.PosterPosition, player.Selection),
+            TestContext.Current.CancellationToken);
+        var shown = Assert.IsType<VideoFrame>(await player.ReadVideoAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(TimeSpan.FromTicks(400_000), shown.Timestamp);
+        Assert.Equal(shown.Image.Pixels.ToArray(), poster);
     }
 
-    /// <summary>A duration that would overflow a TimeSpan is unknown rather than wrapped into a wrong frame.</summary>
+    /// <summary>A one-frame clip is the shortest real movie: its poster sits a tenth into its only frame and shows it.</summary>
     [Fact]
-    public void SelectPosterWhoseDurationOverflowsHasNoDuration()
+    public void OneFrameFlcPostersItsOnlyFrame()
     {
-        var (duration, position, frame) = AssetVideoPosterSource.SelectPoster(int.MaxValue, long.MaxValue / 2);
+        using var movie = Open(VideoPosterFixtures.Flic(1, 100), "ONE.FLC");
 
-        Assert.Null(duration);
-        Assert.Equal(TimeSpan.Zero, position);
-        Assert.Equal(0, frame);
+        Assert.Equal(1, movie.FrameCount);
+        Assert.Equal(TimeSpan.FromTicks(1_000_000), movie.Duration);
+        Assert.Equal(TimeSpan.FromTicks(100_000), movie.PosterPosition);
+        Assert.Equal(VideoPosterFixtures.SolidRgba(0, 2), Poster(movie));
     }
 
-    /// <summary>A movie with no frame has no poster, and a negative frame time is a caller error.</summary>
+    /// <summary>
+    ///     An FLC whose header states no delay is outside the player's strict profile, so the poster declines it with the
+    ///     player's own reason rather than drawing a frame the player would not show. The same movie at 10 ms opens.
+    /// </summary>
     [Fact]
-    public void SelectPosterRejectsAnEmptyClipAndNegativeTicks()
+    public void FlcWithoutADelayIsDeclinedWithTheDecodersReason()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssetVideoPosterSource.SelectPoster(0, 100));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssetVideoPosterSource.SelectPoster(5, -1));
+        var declined = AssetVideoPosterSource.TryOpen(VideoPosterFixtures.Flic(12, 0), "NORATE.FLC",
+            TestContext.Current.CancellationToken, out var reason);
+
+        Assert.Null(declined);
+        Assert.Contains("no positive FLC millisecond delay", reason, StringComparison.Ordinal);
+        using var control = Open(VideoPosterFixtures.Flic(12, 10), "RATE.FLC");
+        Assert.Equal(12, control.FrameCount);
     }
 
-    /// <summary>Seconds per frame round to the nearest tick; a missing, invalid or unrepresentable rate is zero.</summary>
-    [Theory]
-    [InlineData(0.1, 1_000_000L)]
-    [InlineData(1.0 / 15.0, 666_667L)]
-    [InlineData(0.0, 0L)]
-    [InlineData(-1.0, 0L)]
-    [InlineData(double.NaN, 0L)]
-    [InlineData(double.PositiveInfinity, 0L)]
-    [InlineData(1e300, 0L)]
-    [InlineData(1e-9, 1L)]
-    public void TicksPerFrameRoundsToWholeTicks(double secondsPerFrame, long expected)
+    /// <summary>
+    ///     A Daggerfall VID's poster sits on the player's clock: every frame shows (header delay 4 + frame delay 11) x 185
+    ///     = 2,775 samples at 11,025 Hz, so 50 frames run 138,750 samples (12.585 s), the poster caps at one second and
+    ///     frame 3 (samples 8,325 to 11,100) is on screen there. Each frame k after the first paints its first pixel with
+    ///     palette index 4k, the 6-bit gray k, so frame 3 shows red 12. The control is the retired reading: the header
+    ///     delay as 4 ms put 50 frames at 200 ms and the poster at 20 ms, in frame 5, which shows red 20.
+    /// </summary>
+    [Fact]
+    public async Task VidPosterSitsOnTheDelayClockNotTheMillisecondReading()
     {
-        Assert.Equal(expected, AssetVideoPosterSource.TicksPerFrame(secondsPerFrame));
+        var bytes = Vid(50, frameDelay: 11);
+        using var movie = Open(bytes, "ANIM9999.VID");
+
+        Assert.Equal((4, 2, 50), (movie.Width, movie.Height, movie.FrameCount));
+        Assert.Equal(TimeSpan.FromTicks(138_750L * TimeSpan.TicksPerSecond / 11_025), movie.Duration);
+        Assert.Equal(TimeSpan.FromSeconds(1), movie.PosterPosition);
+        Assert.Equal(1, movie.AudioTrackCount);
+        var poster = Poster(movie);
+        Assert.Equal(12, poster[0]);
+        Assert.Equal(4, poster[4]);
+        Assert.Equal(await FrameAsync(bytes, "ANIM9999.VID", 3), poster);
+
+        var retiredPosition = Math.Min(50 * 4 * TimeSpan.TicksPerMillisecond / 10, TimeSpan.TicksPerSecond);
+        var retiredFrame = (int)(retiredPosition / (4 * TimeSpan.TicksPerMillisecond));
+        Assert.Equal(5, retiredFrame);
+        var retired = await FrameAsync(bytes, "ANIM9999.VID", retiredFrame);
+        Assert.Equal(20, retired[0]);
+        Assert.NotEqual(retired, poster);
+    }
+
+    /// <summary>
+    ///     An Interplay MVE's duration counts the soundtrack that outlasts its last tick, as the player's does. Three
+    ///     35 ms ticks end at 105 ms while 400 samples of 1,000 Hz audio end at 400 ms, so the poster sits at 40 ms, in
+    ///     tick 1. The control is the retired reading, which timed the video alone: 105 ms put the poster at 10.5 ms, in
+    ///     tick 0, a different picture.
+    /// </summary>
+    [Fact]
+    public async Task MvePosterCountsTheSoundtrackThatOutlastsTheLastTick()
+    {
+        var bytes = InterplayMveMediaFixture.Standard(timerRate: 350);
+        using var movie = Open(bytes, "MOVIE.MVE");
+
+        Assert.Equal(3, movie.FrameCount);
+        Assert.Equal(TimeSpan.FromTicks(4_000_000), movie.Duration);
+        Assert.Equal(TimeSpan.FromTicks(400_000), movie.PosterPosition);
+        var poster = Poster(movie);
+        Assert.Equal(await FrameAsync(bytes, "MOVIE.MVE", 1), poster);
+        Assert.NotEqual(await FrameAsync(bytes, "MOVIE.MVE", 0), poster);
+    }
+
+    /// <summary>
+    ///     A Bink movie's poster frame comes from the exact rational clock. At 15 frames per second, 160 frames run
+    ///     10.67 s, the poster caps at one second, and frame 15 starts exactly there. The control is the retired reading,
+    ///     which rounded a frame to 666,667 ticks and so chose frame 14 (Van Buren's BISlogo.mve moved the same way).
+    ///     Frame 15 alone is luma 0x50 (gray 74); every other frame is luma 128 (gray 130).
+    /// </summary>
+    [Fact]
+    public async Task BinkPosterUsesTheExactRationalClock()
+    {
+        var lumas = Enumerable.Range(0, 160).Select(frame => frame == 15 ? (byte)0x50 : (byte)128).ToArray();
+        var bytes = BinkMediaFixture.Create(lumas, dividend: 15, divisor: 1);
+        using var movie = Open(bytes, "LOGO.BIK");
+
+        Assert.Equal(TimeSpan.FromTicks(106_666_666), movie.Duration);
+        Assert.Equal(TimeSpan.FromSeconds(1), movie.PosterPosition);
+        var poster = Poster(movie);
+        Assert.Equal(74, poster[0]);
+        var retiredTick = (long)Math.Round(TimeSpan.TicksPerSecond / 15.0, MidpointRounding.AwayFromZero);
+        Assert.Equal(14, (int)(TimeSpan.TicksPerSecond / retiredTick));
+        Assert.Equal(130, (await FrameAsync(bytes, "LOGO.BIK", 14))[0]);
+    }
+
+    /// <summary>A Smacker poster is the Smacker player's frame at the poster position, described as the player describes it.</summary>
+    [Fact]
+    public async Task SmackerPosterIsThePlayersFrame()
+    {
+        byte[] orange = [63, 16, 0];
+        var bytes = SmackerMediaFixture.Create([new SmackerFixtureFrame(orange, null), new SmackerFixtureFrame(null, null)], 0);
+        using var movie = Open(bytes, "SCENE.SMK");
+
+        Assert.Equal(2, movie.FrameCount);
+        Assert.Equal(TimeSpan.FromTicks(2_000_000), movie.Duration);
+        Assert.Equal(TimeSpan.FromTicks(200_000), movie.PosterPosition);
+        Assert.Equal(await FrameAsync(bytes, "SCENE.SMK", 0), Poster(movie));
+    }
+
+    /// <summary>
+    ///     A position past the last frame has no poster, as Shared's decoded-media poster reader has none there: three
+    ///     10 ms ticks end at 30 ms, the 400 ms soundtrack puts the poster at 40 ms. The movie is still described.
+    /// </summary>
+    [Fact]
+    public void PosterPastTheLastFrameIsDescribedButNotDrawn()
+    {
+        using var movie = Open(InterplayMveMediaFixture.Standard(timerRate: 100), "SHORT.MVE");
+
+        Assert.Equal(TimeSpan.FromTicks(4_000_000), movie.Duration);
+        Assert.Equal(TimeSpan.FromTicks(400_000), movie.PosterPosition);
+        Assert.Equal(3, movie.FrameCount);
+        Assert.Null(movie.TryDecodePoster(TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>A retired poster source decodes nothing more.</summary>
+    [Fact]
+    public void DisposedPosterSourceRefusesToDecode()
+    {
+        var movie = Open(VideoPosterFixtures.Flic(4, 10), "MOVIE.FLC");
+        movie.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => movie.TryDecodePoster(TestContext.Current.CancellationToken));
     }
 
     /// <summary>Captions round up to a tenth of a second, so even a one-tick clip never reads as zero.</summary>
@@ -90,122 +223,7 @@ public sealed class AssetVideoPosterSourceTests
         Assert.Equal(TimeSpan.FromTicks(expected), AssetVideoPosterSource.CaptionDuration(TimeSpan.FromTicks(ticks)));
     }
 
-    /// <summary>
-    ///     A 40-frame FLC at 10 ms runs 400 ms, so its poster sits at 40 ms, in frame 4. The poster equals frame
-    ///     4's independently known color, and it equals what the native FLC player returns after seeking to the
-    ///     poster position, timestamp included.
-    /// </summary>
-    [Fact]
-    public async Task FlcPosterIsTheNativePlayersFrameAtThePosterPosition()
-    {
-        var bytes = VideoPosterFixtures.Flic(40, 10);
-        var movie = AssetVideoPosterSource.TryOpen(bytes, "MOVIE.FLC", TestContext.Current.CancellationToken);
-
-        Assert.NotNull(movie);
-        Assert.Equal((2, 1, 40), (movie.Width, movie.Height, movie.FrameCount));
-        Assert.Equal(TimeSpan.FromTicks(4_000_000), movie.Duration);
-        Assert.Equal(TimeSpan.FromTicks(400_000), movie.PosterPosition);
-        Assert.Equal(4, movie.PosterFrame);
-        Assert.Equal(new MediaFileMetadata(TimeSpan.FromTicks(4_000_000), 0, 1, 2, 1), movie.Metadata);
-        Assert.Equal(new AssetImageInfo(2, 1, 40), movie.ImageInfo);
-
-        var poster = movie.TryDecodePoster(TestContext.Current.CancellationToken);
-        Assert.True(poster.HasValue);
-        Assert.Equal((2, 1), (poster.Value.Width, poster.Value.Height));
-        Assert.Equal(VideoPosterFixtures.SolidRgba(4, 2), poster.Value.Rgba);
-
-        await using var player = new FlicDecodedMediaDecoder(bytes, "MOVIE.FLC", "movie:video:0",
-            cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(movie.Duration, player.Description.Duration);
-        await player.SeekAsync(new DecodedMediaSeekRequest(movie.PosterPosition, player.Selection),
-            TestContext.Current.CancellationToken);
-        var shown = Assert.IsType<VideoFrame>(await player.ReadVideoAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(TimeSpan.FromTicks(400_000), shown.Timestamp);
-        Assert.Equal(shown.Image.Pixels.ToArray(), poster.Value.Rgba);
-    }
-
-    /// <summary>The same poster equals the legacy clip's frame, the route a strict FLC decline plays through.</summary>
-    [Fact]
-    public void FlcPosterEqualsTheLegacyClipsFrame()
-    {
-        var bytes = VideoPosterFixtures.Flic(40, 10);
-        var movie = AssetVideoPosterSource.TryOpen(bytes, "MOVIE.CEL", TestContext.Current.CancellationToken);
-        var clip = ClassicVideoClip.TryOpenBytes(bytes, "MOVIE.CEL");
-
-        Assert.NotNull(movie);
-        Assert.NotNull(clip);
-        Assert.Equal(clip.GetFrame(movie.PosterFrame).Pixels, Assert.NotNull(movie.TryDecodePoster(TestContext.Current.CancellationToken)).Rgba);
-    }
-
-    /// <summary>
-    ///     A one-frame clip is the shortest real movie: its poster position is a tenth of its only frame, and the
-    ///     poster is that frame.
-    /// </summary>
-    [Fact]
-    public void OneFrameFlcPostersItsOnlyFrame()
-    {
-        var movie = AssetVideoPosterSource.TryOpen(VideoPosterFixtures.Flic(1, 100), "ONE.FLC",
-            TestContext.Current.CancellationToken);
-
-        Assert.NotNull(movie);
-        Assert.Equal(1, movie.FrameCount);
-        Assert.Equal(TimeSpan.FromTicks(1_000_000), movie.Duration);
-        Assert.Equal(TimeSpan.FromTicks(100_000), movie.PosterPosition);
-        Assert.Equal(0, movie.PosterFrame);
-        Assert.Equal(VideoPosterFixtures.SolidRgba(0, 2), Assert.NotNull(movie.TryDecodePoster(TestContext.Current.CancellationToken)).Rgba);
-    }
-
-    /// <summary>An FLC whose header states no delay has no duration, and its poster is its first frame.</summary>
-    [Fact]
-    public void FlcWithoutADelayPostersItsFirstFrameWithNoDuration()
-    {
-        var movie = AssetVideoPosterSource.TryOpen(VideoPosterFixtures.Flic(12, 0), "NORATE.FLC",
-            TestContext.Current.CancellationToken);
-
-        Assert.NotNull(movie);
-        Assert.Null(movie.Duration);
-        Assert.Null(movie.Metadata.Duration);
-        Assert.Equal(0, movie.PosterFrame);
-        Assert.Equal(VideoPosterFixtures.SolidRgba(0, 2), Assert.NotNull(movie.TryDecodePoster(TestContext.Current.CancellationToken)).Rgba);
-    }
-
-    /// <summary>
-    ///     A 20-frame VID at the header's 4 ms runs 80 ms, so the poster sits at 8 ms, in frame 2, whose first
-    ///     pixel the incremental block set to index 8 over a canvas of 7s. The fixture palette maps index i to
-    ///     the 6-bit grey i/4, so frames 1, 2 and 3 show greys 1, 2 and 3 there and differ. The poster equals
-    ///     the legacy clip's frame 2 (which decodes every frame at open), and the interleaved audio counts as
-    ///     one track.
-    /// </summary>
-    [Fact]
-    public void VidPosterIsTheLegacyClipsFrameAtThePosterPosition()
-    {
-        var blocks = new List<byte[]> { DaggerfallVidFileTests.AudioStart(1, 2, 3), DaggerfallVidFileTests.FullFrame(4, 0x88, 0x07) };
-        for (var index = 1; index < 20; index++)
-        {
-            blocks.Add(DaggerfallVidFileTests.IncrementalFrame(4, 0x01, (byte)(index * 4), 0x00));
-        }
-        blocks.Add(DaggerfallVidFileTests.EndOfFile);
-        var bytes = DaggerfallVidFileTests.Movie(20, 4, 2, [.. blocks]);
-
-        var movie = AssetVideoPosterSource.TryOpen(bytes, "ANIM9999.VID", TestContext.Current.CancellationToken);
-        var clip = ClassicVideoClip.TryOpenBytes(bytes, "ANIM9999.VID");
-
-        Assert.NotNull(movie);
-        Assert.NotNull(clip);
-        Assert.Equal((4, 2, 20), (movie.Width, movie.Height, movie.FrameCount));
-        Assert.Equal(40_000, movie.FrameTicks);
-        Assert.Equal(TimeSpan.FromTicks(800_000), movie.Duration);
-        Assert.Equal(TimeSpan.FromTicks(80_000), movie.PosterPosition);
-        Assert.Equal(2, movie.PosterFrame);
-        Assert.Equal(1, movie.AudioTrackCount);
-        var poster = movie.TryDecodePoster(TestContext.Current.CancellationToken);
-        Assert.True(poster.HasValue);
-        Assert.Equal(clip.GetFrame(2).Pixels, poster.Value.Rgba);
-        Assert.NotEqual(clip.GetFrame(1).Pixels, poster.Value.Rgba);
-        Assert.NotEqual(clip.GetFrame(3).Pixels, poster.Value.Rgba);
-    }
-
-    /// <summary>Bytes no decoder accepts, under every movie extension, open nothing rather than throwing.</summary>
+    /// <summary>Bytes no decoder accepts, under every movie extension, open nothing and state no decline.</summary>
     [Theory]
     [InlineData("junk.flc")]
     [InlineData("junk.cel")]
@@ -221,16 +239,19 @@ public sealed class AssetVideoPosterSourceTests
             garbage[index] = unchecked((byte)(index * 37 + 11));
         }
 
-        Assert.Null(AssetVideoPosterSource.TryOpen(garbage, name, TestContext.Current.CancellationToken));
+        Assert.Null(AssetVideoPosterSource.TryOpen(garbage, name, TestContext.Current.CancellationToken, out var reason));
+        Assert.Null(reason);
     }
 
-    /// <summary>Empty bytes, and a valid movie under a name that is not a movie, open nothing.</summary>
+    /// <summary>Empty bytes, and a valid movie under a name that is not a movie, open nothing and state no decline.</summary>
     [Fact]
     public void EmptyBytesAndNonMovieNamesOpenNothing()
     {
-        Assert.Null(AssetVideoPosterSource.TryOpen([], "EMPTY.FLC", TestContext.Current.CancellationToken));
+        Assert.Null(AssetVideoPosterSource.TryOpen([], "EMPTY.FLC", TestContext.Current.CancellationToken, out var empty));
+        Assert.Null(empty);
         Assert.Null(AssetVideoPosterSource.TryOpen(VideoPosterFixtures.Flic(4, 10), "MOVIE.TXT",
-            TestContext.Current.CancellationToken));
+            TestContext.Current.CancellationToken, out var text));
+        Assert.Null(text);
     }
 
     /// <summary>A canceled token surfaces as cancellation, never as a movie that would not open.</summary>
@@ -241,6 +262,57 @@ public sealed class AssetVideoPosterSourceTests
         canceled.Cancel();
 
         Assert.Throws<OperationCanceledException>(() =>
-            AssetVideoPosterSource.TryOpen(VideoPosterFixtures.Flic(4, 10), "MOVIE.FLC", canceled.Token));
+            AssetVideoPosterSource.TryOpen(VideoPosterFixtures.Flic(4, 10), "MOVIE.FLC", canceled.Token, out _));
+    }
+
+    /// <summary>Opens a movie that must open, with no decline.</summary>
+    private static AssetVideoPosterSource Open(byte[] bytes, string name)
+    {
+        var movie = AssetVideoPosterSource.TryOpen(bytes, name, TestContext.Current.CancellationToken, out var reason);
+        Assert.Null(reason);
+        Assert.NotNull(movie);
+        return movie;
+    }
+
+    /// <summary>Decodes the poster, which must decode, and returns its pixels.</summary>
+    private static byte[] Poster(AssetVideoPosterSource movie)
+    {
+        var poster = movie.TryDecodePoster(TestContext.Current.CancellationToken);
+        Assert.True(poster.HasValue, "The poster frame did not decode.");
+        return poster.Value.Rgba;
+    }
+
+    /// <summary>Reads frame <paramref name="frame" /> from a separately opened player decoder, from the origin.</summary>
+    private static async Task<byte[]> FrameAsync(byte[] bytes, string name, int frame)
+    {
+        await using var decoder = ClassicDecodedMediaDecoders.Open(bytes, name, "reference", null,
+            TestContext.Current.CancellationToken);
+        for (var index = 0; index < frame; index++)
+        {
+            Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(TestContext.Current.CancellationToken));
+        }
+
+        var read = Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(TestContext.Current.CancellationToken));
+        return read.Image.Pixels.ToArray();
+    }
+
+    /// <summary>
+    ///     A 4x2 VID: three audio samples, a full frame of palette index 7, then incremental frames k = 1.. that paint
+    ///     their first pixel with index 4k; every frame carries <paramref name="frameDelay" /> beside the header's 4.
+    /// </summary>
+    private static byte[] Vid(int frames, ushort frameDelay)
+    {
+        var blocks = new List<byte[]>
+        {
+            DaggerfallVidFileTests.AudioStart(1, 2, 3),
+            DaggerfallVidFileTests.FullFrame(frameDelay, 0x88, 0x07)
+        };
+        for (var index = 1; index < frames; index++)
+        {
+            blocks.Add(DaggerfallVidFileTests.IncrementalFrame(frameDelay, 0x01, (byte)(index * 4), 0x00));
+        }
+
+        blocks.Add(DaggerfallVidFileTests.EndOfFile);
+        return DaggerfallVidFileTests.Movie(frames, 4, 2, [.. blocks]);
     }
 }

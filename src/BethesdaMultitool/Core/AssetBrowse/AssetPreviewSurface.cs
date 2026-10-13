@@ -15,11 +15,9 @@ internal enum AssetPreviewSurface
     /// <summary>Shadowkey's models.huge, shown through the pack presenter.</summary>
     ShadowkeyPack,
 
-    /// <summary>An admitted FLC/CEL movie, played through the native media preview.</summary>
+    /// <summary>A movie leaf of a source opening (FLC/CEL, VID, Smacker, Bink or Interplay MVE), played through the native
+    /// media preview; a strict decline states its reason there.</summary>
     NativeVideo,
-
-    /// <summary>Any other playable movie, played through the frame-timer preview and its transport.</summary>
-    LegacyVideo,
 
     /// <summary>A playable sound, handed to the native audio panel.</summary>
     Audio,

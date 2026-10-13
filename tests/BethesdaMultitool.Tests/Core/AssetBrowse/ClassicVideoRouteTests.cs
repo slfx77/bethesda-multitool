@@ -9,6 +9,9 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 /// <summary>Pins the one routing decision the asset browser makes for movies; routing never reads a byte.</summary>
 public sealed class ClassicVideoRouteTests
 {
+    /// <summary>Every route there is: the frame-timer route is retired.</summary>
+    private static readonly ClassicVideoRoute[] Routes = [ClassicVideoRoute.None, ClassicVideoRoute.Native];
+
     /// <summary>
     ///     Arena's FLC and CEL leaves take the native route, and so do VID, Bink, Smacker and MVE leaves, even inside
     ///     an Arena source.
@@ -38,7 +41,7 @@ public sealed class ClassicVideoRouteTests
     }
 
     /// <summary>
-    ///     Game identity cannot keep an FLC or CEL leaf on the timer before its content is examined, and each
+    ///     Game identity cannot keep an FLC or CEL leaf off the native route before its content is examined, and each
     ///     game's own movies take the native route by name alone; their content is examined only when prepared.
     /// </summary>
     /// <param name="game">A classic or plugin-era source profile.</param>
@@ -83,14 +86,25 @@ public sealed class ClassicVideoRouteTests
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
-    /// <summary>Without a source opening nothing is admitted natively; a playable movie still takes the legacy route.</summary>
+    /// <summary>
+    ///     Without a source opening nothing is admitted, and no second route plays the movie instead: the frame-timer
+    ///     route is retired. The same leaf with its opening routes native, so the snapshot alone decides.
+    /// </summary>
     [Fact]
-    public async Task NullSnapshotNeverRoutesNative()
+    public async Task NullSnapshotRoutesNone()
     {
         await using var mounted = await MountAsync(GameProfiles.For(BethesdaGame.Arena), "movies\\same.flc", "text\\readme.txt");
-        Assert.Equal(ClassicVideoRoute.Legacy, ClassicVideoRouting.Select(null, mounted.Leaf("movies\\same.flc")));
+        Assert.Equal(ClassicVideoRoute.None, ClassicVideoRouting.Select(null, mounted.Leaf("movies\\same.flc")));
+        Assert.Equal(ClassicVideoRoute.Native, ClassicVideoRouting.Select(mounted.Snapshot, mounted.Leaf("movies\\same.flc")));
         Assert.Equal(ClassicVideoRoute.None, ClassicVideoRouting.Select(null, mounted.Leaf("text\\readme.txt")));
         Assert.Equal(0, mounted.FileSystem.ReadCount);
+    }
+
+    /// <summary>The route has exactly two outcomes: the retired frame-timer route is gone from the enumeration.</summary>
+    [Fact]
+    public void TheRouteIsNativeOrNone()
+    {
+        Assert.Equal(Routes, Enum.GetValues<ClassicVideoRoute>());
     }
 
     /// <summary>Opens one synthetic source through the real Shared source-retirement boundary.</summary>

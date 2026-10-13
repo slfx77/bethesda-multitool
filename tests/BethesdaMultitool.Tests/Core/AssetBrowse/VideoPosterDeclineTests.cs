@@ -9,8 +9,9 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 
 /// <summary>
 ///     A movie above the poster ceiling is declined, not failed (plan slice A8): its result is marked declined and its
-///     reason names the ceiling, so the gallery keeps the movie glyph instead of showing the failure marker. A poster
-///     that decodes, and a movie no decoder opens, are not declines.
+///     reason names the ceiling, so the gallery keeps the movie glyph instead of showing the failure marker. A movie the
+///     player's strict decoder declines is declined too, with the decoder's own reason. A poster that decodes, and bytes
+///     that are no movie of the format their name selects, are not declines.
 /// </summary>
 public sealed class VideoPosterDeclineTests : IDisposable
 {
@@ -57,6 +58,33 @@ public sealed class VideoPosterDeclineTests : IDisposable
         Assert.False(poster.Declined);
         Assert.Same(AssetThumbnailResult.None, junk);
         Assert.False(junk.Declined);
+    }
+
+    /// <summary>
+    ///     An FLC that states no delay is outside the player's strict profile: the poster is declined with the decoder's
+    ///     reason, not drawn from a decoder the player no longer has. The same movie at 10 ms is drawn and not declined.
+    /// </summary>
+    [Fact]
+    public void AMovieTheStrictDecoderDeclinesIsDeclinedWithItsReason()
+    {
+        File.WriteAllBytes(Path.Combine(_root, "NORATE.FLC"), VideoPosterFixtures.Flic(12, 0));
+        File.WriteAllBytes(Path.Combine(_root, "RATE.FLC"), VideoPosterFixtures.Flic(12, 10));
+        var loose = new LooseFileSystem(_root);
+        using var session = new AssetBrowseSession(loose, "source", _root, AssetTreeBuilder.Build(loose, "source"));
+
+        var declined = VideoPosterProducer.Uncached.TryRender(session, Node(session, "NORATE.FLC"), 4, 1,
+            TestContext.Current.CancellationToken);
+        var drawn = VideoPosterProducer.Uncached.TryRender(session, Node(session, "RATE.FLC"), 4, 1,
+            TestContext.Current.CancellationToken);
+
+        Assert.True(declined.Declined);
+        Assert.False(declined.Thumbnail.HasValue);
+        Assert.Null(declined.Media);
+        Assert.NotNull(declined.Diagnostic);
+        Assert.Contains("no positive FLC millisecond delay", declined.Diagnostic.Resolve(new EnglishCatalog()),
+            StringComparison.Ordinal);
+        Assert.True(drawn.Thumbnail.HasValue);
+        Assert.False(drawn.Declined);
     }
 
     /// <summary>Returns one exact builder-owned occurrence, not a reconstructed path-only node.</summary>

@@ -10,15 +10,17 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Bink;
 
 /// <summary>
-///     Opt-in (<c>RUN_BUCKET_B=1</c>) comparison of the native Bink adapter with the legacy clip on every shipped movie
-///     the decoder was built against: Fallout Tactics' 20 and Brotherhood of Steel Xbox's 39 (BinkRetailCorpusTests'
-///     census), plus Van Buren's two Bink movies under <c>.mve</c>, which the native route must open as Bink.
+///     Opt-in (<c>RUN_BUCKET_B=1</c>) comparison of the native Bink adapter with the clean-room decoder it adapts on
+///     every shipped movie the decoder was built against: Fallout Tactics' 20 and Brotherhood of Steel Xbox's 39
+///     (BinkRetailCorpusTests' census), plus Van Buren's two Bink movies under <c>.mve</c>, which the native route must
+///     open as Bink.
 /// </summary>
 /// <remarks>
-///     The legacy clip's frame count and floating-point frame time are the reference for the timeline (agreement within
-///     one tick on every boundary checked); its pixels are the reference for the first frames and for frame 0 after a
-///     backward seek, which replays from the keyframe. Audio tracks are described, never decoded: BMT has no Bink audio
-///     decoder, and the adapter must say so for every track rather than drop the track.
+///     The container's frame count and floating-point frame time are the reference for the timeline (agreement within
+///     one tick on every boundary checked); a separate <see cref="BinkVideoDecoder" />'s pixels are the reference for
+///     the first frames and for frame 0 after a backward seek, which replays from the keyframe. Audio tracks are
+///     described, never decoded: BMT has no Bink audio decoder, and the adapter must say so for every track rather than
+///     drop the track.
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -26,9 +28,9 @@ public sealed class BinkDecodedMediaDecoderRetailTests
 {
     private const int ComparedFrames = 24;
 
-    /// <summary>Every Fallout Tactics movie matches its legacy clip.</summary>
+    /// <summary>Every Fallout Tactics movie matches the decoder it adapts.</summary>
     [Fact]
-    public async Task EveryFalloutTacticsMovieMatchesTheLegacyClip()
+    public async Task EveryFalloutTacticsMovieMatchesItsDecoder()
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var core = RealAssetPaths.Classics.FalloutTactics();
@@ -38,13 +40,13 @@ public sealed class BinkDecodedMediaDecoderRetailTests
         Assert.Equal(20, movies.Count);
         foreach (var path in movies)
         {
-            await CompareWithLegacyAsync(path, Path.GetFileName(path));
+            await CompareWithDecoderAsync(path, Path.GetFileName(path));
         }
     }
 
-    /// <summary>Every Brotherhood of Steel Xbox movie matches its legacy clip.</summary>
+    /// <summary>Every Brotherhood of Steel Xbox movie matches the decoder it adapts.</summary>
     [Fact]
-    public async Task EveryBrotherhoodOfSteelXboxMovieMatchesTheLegacyClip()
+    public async Task EveryBrotherhoodOfSteelXboxMovieMatchesItsDecoder()
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var extracted = RealAssetPaths.Consoles.BrotherhoodOfSteelXboxExtracted();
@@ -54,7 +56,7 @@ public sealed class BinkDecodedMediaDecoderRetailTests
         Assert.Equal(39, movies.Count);
         foreach (var path in movies)
         {
-            await CompareWithLegacyAsync(path, Path.GetFileName(path));
+            await CompareWithDecoderAsync(path, Path.GetFileName(path));
         }
     }
 
@@ -82,25 +84,26 @@ public sealed class BinkDecodedMediaDecoderRetailTests
         Assert.Equal(ExpectedEnd(file.FrameCount, file.FrameRateDividend, file.FrameRateDivisor), decoder.Description.Duration);
         var audio = Assert.Single(decoder.Description.Tracks, track => track.Kind == DecodedMediaKind.Audio);
         Assert.False(audio.IsSupported);
-        await CompareWithLegacyAsync(path, movie);
+        await CompareWithDecoderAsync(path, movie);
     }
 
     /// <summary>
-    ///     Opens one movie both ways: the description against the container, the timeline against the legacy clip's
-    ///     frame time, and the first frames' pixels, read in order and then frame 0 again after a backward seek.
+    ///     Opens one movie both ways: the description against the container, the timeline against the container's
+    ///     frame time, and the first frames' pixels, read in order and then frame 0 again after a backward seek, against
+    ///     a separately driven <see cref="BinkVideoDecoder" />.
     /// </summary>
-    private static async Task CompareWithLegacyAsync(string path, string name)
+    private static async Task CompareWithDecoderAsync(string path, string name)
     {
         var token = TestContext.Current.CancellationToken;
         var bytes = await File.ReadAllBytesAsync(path, token);
-        var clip = BinkVideoClip.TryOpen(bytes, name);
-        Assert.NotNull(clip);
+        var file = BinkFile.Parse(bytes, name);
+        Assert.True(file.IsDecodableVideo, $"{name}: not a decodable BIKi movie.");
+        var reference = new BinkVideoDecoder(file);
         await using var decoder = new BinkDecodedMediaDecoder(bytes, name, "retail:" + name, cancellationToken: token);
 
         var description = decoder.Description;
-        var file = clip.File;
         var video = Assert.IsType<DecodedVideoFormat>(description.Tracks[0].Video);
-        Assert.Equal((clip.Width, clip.Height, clip.Width, clip.Height),
+        Assert.Equal((file.Width, file.Height, file.Width, file.Height),
             (video.StoredWidth, video.StoredHeight, video.DisplayWidth, video.DisplayHeight));
         Assert.Equal(Reduced(file.FrameRateDividend, file.FrameRateDivisor), video.NominalFrameRate);
         Assert.Equal(file.AudioTracks.Count + 1, description.Tracks.Count);
@@ -108,18 +111,19 @@ public sealed class BinkDecodedMediaDecoderRetailTests
         Assert.Null(decoder.Selection.AudioTrackId);
         var duration = Assert.NotNull(description.Duration);
         Assert.Equal(ExpectedEnd(file.FrameCount, file.FrameRateDividend, file.FrameRateDivisor), duration);
-        var legacyEnd = clip.FrameCount * clip.SecondsPerFrame * TimeSpan.TicksPerSecond;
-        Assert.InRange((double)duration.Ticks, legacyEnd - 1, legacyEnd + 1);
+        var floatEnd = file.FrameCount * file.SecondsPerFrame * TimeSpan.TicksPerSecond;
+        Assert.InRange((double)duration.Ticks, floatEnd - 1, floatEnd + 1);
+        Assert.Equal(file.FrameCount, decoder.FrameCount);
 
-        var compared = Math.Min(ComparedFrames, clip.FrameCount);
+        var compared = Math.Min(ComparedFrames, file.FrameCount);
         byte[]? first = null;
         for (var frame = 0; frame < compared; frame++)
         {
             var read = Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(token));
-            var expected = clip.GetFrame(frame).Pixels;
-            Assert.True(read.Image.Pixels.Span.SequenceEqual(expected), $"{name}: frame {frame} differs from the legacy clip.");
-            var legacyStart = frame * clip.SecondsPerFrame * TimeSpan.TicksPerSecond;
-            Assert.InRange((double)read.Timestamp.Ticks, legacyStart - 1, legacyStart + 1);
+            var expected = reference.DecodeFrameRgba(frame);
+            Assert.True(read.Image.Pixels.Span.SequenceEqual(expected), $"{name}: frame {frame} differs from the decoder.");
+            var floatStart = frame * file.SecondsPerFrame * TimeSpan.TicksPerSecond;
+            Assert.InRange((double)read.Timestamp.Ticks, floatStart - 1, floatStart + 1);
             first ??= expected;
         }
 

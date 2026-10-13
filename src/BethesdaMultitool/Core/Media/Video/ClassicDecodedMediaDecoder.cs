@@ -28,7 +28,7 @@ namespace BethesdaMultitool.Core.Media.Video;
 ///         input, keeping a failed release observable without retrying it.
 ///     </para>
 /// </remarks>
-internal abstract class ClassicDecodedMediaDecoder : IDecodedMediaDecoder
+internal abstract class ClassicDecodedMediaDecoder : IClassicMovieDecoder
 {
     private readonly Lock _gate = new();
     private readonly ClassicFrameTimeline _timeline;
@@ -93,6 +93,10 @@ internal abstract class ClassicDecodedMediaDecoder : IDecodedMediaDecoder
 
     /// <inheritdoc />
     public DecodedMediaTrackSelection Selection { get; }
+
+    /// <inheritdoc />
+    /// <remarks>The timeline's frame count, fixed at construction; it stays readable after retirement.</remarks>
+    public int FrameCount => _timeline.FrameCount;
 
     /// <summary>Renders the frame at the video cursor; the borrowed pixels expire at the next decoder call.</summary>
     /// <param name="cancellationToken">Cancels before the frame and between replayed frames, without consuming it.</param>

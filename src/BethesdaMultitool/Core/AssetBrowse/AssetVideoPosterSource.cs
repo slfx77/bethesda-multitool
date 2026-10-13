@@ -1,80 +1,72 @@
-using BethesdaMultitool.Core.Formats.Bink;
-using BethesdaMultitool.Core.Formats.Daggerfall;
-using BethesdaMultitool.Core.Formats.Dds;
-using BethesdaMultitool.Core.Formats.Interplay;
-using BethesdaMultitool.Core.Formats.Smacker;
-using BethesdaMultitool.Core.Formats.Xngine.Flic;
+using BethesdaMultitool.Core.Media.Video;
 using Slfx77.Multitool.Core.Media;
 using Slfx77.Multitool.Media.Video;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>
-///     One movie opened for its gallery poster: what the movie is (stored size, frames, duration, audio tracks)
-///     and which frame the poster shows, decoded on request.
+///     One movie opened for its gallery poster through the player's own decoder: what the movie is (stored size,
+///     display frames, duration, audio tracks) and the frame the player shows at the poster position, decoded on
+///     request.
 ///     <para>
-///         The poster position is Shared's rule, <see cref="VideoPosterPosition.GetDefaultPosition" />: one tenth
-///         of the duration, never more than one second. The poster is the frame on screen at that position, the one
-///         whose display slot <c>[k x T, (k + 1) x T)</c> contains it, which is how the FLC player's indexed seek
-///         and the frame-timer player both resolve a position.
+///         The decoder is the strict adapter <see cref="ClassicDecodedMediaDecoders" /> opens for the browser's player,
+///         so the poster's duration and timestamps are the player's: a Daggerfall VID's frames sit on its measured
+///         (header delay + frame delay) x 185-sample clock at 11,025 Hz, an Interplay MVE's duration includes the audio
+///         that outlasts its last tick, and a Bink movie's rational rate is exact. The position is Shared's rule,
+///         <see cref="VideoPosterPosition.GetDefaultPosition" /> over the decoder's duration: one tenth of it, never more
+///         than one second. The poster is the frame the decoder returns after seeking there, the frame on screen at
+///         that position, exactly as Shared's decoded-media poster reader takes it.
 ///     </para>
 ///     <para>
-///         Every pixel comes from the decoder the player uses, through the same palette conversion, so the
-///         tile and the player cannot disagree on palettes or transparency. Bink, Smacker and Interplay MVE open
-///         through <see cref="ClassicVideoClip.TryOpenOnDemand" /> and decode forward to the poster frame exactly
-///         as playback does. FLC/CEL and Daggerfall VID would decode EVERY frame at open on the player's path, so
-///         the poster stops their own decoders early instead: <see cref="FlicFile.ParseThrough" /> and
-///         <see cref="DaggerfallVidFile.DecodeFrame" />, the same codecs, equal to a full decode's frame bit for
-///         bit. A FLIC must still walk every frame block once to learn its frame count, but decodes no chunk
-///         doing so.
+///         A movie the strict decoder declines has no poster: a decline outside the strict profile reports the
+///         decoder's own reason, and bytes that are not the format open nothing. Opening costs what the player's
+///         preparation costs: FLC/CEL and VID materialize every frame, an MVE decodes its audio.
 ///     </para>
 ///     <para>
-///         ⚠ The whole file is read first (the VFS has no range reads), so the caller bounds the source size;
-///         see <see cref="VideoPosterProducer" />.
+///         The whole file is read first (the VFS has no range reads), so the caller bounds the source size;
+///         see <see cref="VideoPosterProducer" />. Dispose the poster source to retire its decoder.
 ///     </para>
 /// </summary>
-internal sealed class AssetVideoPosterSource
+internal sealed class AssetVideoPosterSource : IDisposable
 {
-    private readonly Func<int, CancellationToken, RgbaThumbnail> _decodeFrame;
+    /// <summary>The occurrence identity the poster's decoder names its tracks with; never shown or persisted.</summary>
+    private const string OccurrenceId = "gallery-poster";
 
-    private AssetVideoPosterSource(int width, int height, int frameCount, long frameTicks, int audioTrackCount,
-        Func<int, CancellationToken, RgbaThumbnail> decodeFrame)
+    private IClassicMovieDecoder? _decoder;
+
+    private AssetVideoPosterSource(IClassicMovieDecoder decoder, DecodedVideoFormat video)
     {
-        Width = width;
-        Height = height;
-        FrameCount = frameCount;
-        FrameTicks = frameTicks;
-        AudioTrackCount = audioTrackCount;
-        _decodeFrame = decodeFrame;
-        var poster = SelectPoster(frameCount, frameTicks);
-        Duration = poster.Duration;
-        PosterPosition = poster.Position;
-        PosterFrame = poster.Frame;
+        var description = decoder.Description;
+        Width = video.StoredWidth;
+        Height = video.StoredHeight;
+        FrameCount = decoder.FrameCount;
+        AudioTrackCount = description.Tracks.Count(track => track.Kind == DecodedMediaKind.Audio);
+        Duration = description.Duration;
+        Seekable = description.SeekKind != DecodedMediaSeekKind.None;
+        PosterPosition = VideoPosterPosition.GetDefaultPosition(Duration, Seekable);
+        _decoder = decoder;
     }
 
-    /// <summary>Displayed frame width in pixels.</summary>
+    /// <summary>Stored frame width in pixels, as the player presents it.</summary>
     internal int Width { get; }
 
-    /// <summary>Displayed frame height in pixels (Smacker's doubled height, as its player shows it).</summary>
+    /// <summary>Stored frame height in pixels, as the player presents it (Smacker's doubled height included).</summary>
     internal int Height { get; }
 
     /// <summary>Display frames, the count the player steps through.</summary>
     internal int FrameCount { get; }
 
-    /// <summary>Ticks each frame is shown for, or zero when the movie states no rate.</summary>
-    internal long FrameTicks { get; }
-
-    /// <summary>Audio tracks the container declares.</summary>
+    /// <summary>Audio tracks the decoder describes, played or not.</summary>
     internal int AudioTrackCount { get; }
 
-    /// <summary>The running time, or null when the movie states no rate.</summary>
+    /// <summary>The player's running time, or null when the decoder states none.</summary>
     internal TimeSpan? Duration { get; }
+
+    /// <summary>Whether the decoder can seek, which Shared's rule needs to place the poster past the first frame.</summary>
+    internal bool Seekable { get; }
 
     /// <summary>Where the poster sits on the timeline: Shared's default poster position for <see cref="Duration" />.</summary>
     internal TimeSpan PosterPosition { get; }
-
-    /// <summary>The frame on screen at <see cref="PosterPosition" />.</summary>
-    internal int PosterFrame { get; }
 
     /// <summary>The caption's description: the stored frame size and the frame count.</summary>
     internal AssetImageInfo ImageInfo => new(Width, Height, FrameCount);
@@ -87,61 +79,90 @@ internal sealed class AssetVideoPosterSource
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        return node.Kind == AssetNodeKind.Video && ClassicVideoClip.CanOpenAnyVideo(node);
+        return node.Kind == AssetNodeKind.Video && ClassicDecodedMediaDecoders.IsMovieName(node.Name);
     }
 
     /// <summary>
-    ///     Opens a movie from its bytes and chooses its poster frame, decoding no picture yet, or returns null when
-    ///     no decoder accepts the bytes or the movie has no frame. The content decision is the player's: the
-    ///     on-demand names go to <see cref="ClassicVideoClip.TryOpenOnDemand" />, and an <c>.flc</c>/<c>.cel</c>/
-    ///     <c>.vid</c> name is a FLIC when its magic says so and a VID otherwise.
+    ///     Opens a movie's bytes through the player's strict decoder, decoding no poster yet.
     /// </summary>
-    /// <param name="bytes">The whole file, retained for <see cref="TryDecodePoster" />.</param>
-    /// <param name="fileName">The node's name; its extension selects the decoders asked.</param>
-    /// <param name="cancellationToken">Cancels before and during the FLIC block walk.</param>
-    internal static AssetVideoPosterSource? TryOpen(byte[] bytes, string fileName, CancellationToken cancellationToken)
+    /// <param name="bytes">The whole file; a Smacker, Bink or MVE decoder retains it until disposal.</param>
+    /// <param name="fileName">The node's name; its extension and the content select the decoder, as for the player.</param>
+    /// <param name="cancellationToken">Cancels the decoder's preparation.</param>
+    /// <param name="declineReason">
+    ///     The decoder's reason when it declines a movie outside its strict profile; null when it opens, and when the bytes
+    ///     are not a movie of the format the name selects.
+    /// </param>
+    /// <returns>The opened movie, or null when it is declined, not a movie of that format, or holds no frame.</returns>
+    internal static AssetVideoPosterSource? TryOpen(byte[] bytes, string fileName, CancellationToken cancellationToken,
+        out string? declineReason)
     {
         ArgumentNullException.ThrowIfNull(bytes);
         ArgumentNullException.ThrowIfNull(fileName);
         cancellationToken.ThrowIfCancellationRequested();
-        if (bytes.Length == 0)
+        declineReason = null;
+        if (bytes.Length == 0 || !ClassicDecodedMediaDecoders.IsMovieName(fileName))
         {
             return null;
         }
 
+        IClassicMovieDecoder decoder;
         try
         {
-            if (ClassicVideoClip.IsOnDemandName(fileName))
-            {
-                return ClassicVideoClip.TryOpenOnDemand(bytes, fileName) is { FrameCount: > 0 } clip
-                    ? FromClip(clip)
-                    : null;
-            }
-
-            if (!ClassicVideoClip.CanOpen(fileName))
-            {
-                return null;
-            }
-
-            return FlicFile.IsFlic(bytes) ? FromFlic(bytes, fileName, cancellationToken) : FromVid(bytes, fileName);
+            decoder = ClassicDecodedMediaDecoders.Open(bytes, fileName, OccurrenceId, null, cancellationToken);
+        }
+        catch (NotSupportedException decline)
+        {
+            declineReason = decline.Message;
+            return null;
         }
         catch (Exception failure) when (IsDecodeFailure(failure))
         {
             return null;
         }
+
+        var selected = decoder.Selection.VideoTrackId;
+        var video = decoder.Description.Tracks
+            .FirstOrDefault(track => string.Equals(track.Id, selected, StringComparison.Ordinal))?.Video;
+        if (video is null || decoder.FrameCount == 0)
+        {
+            Retire(decoder);
+            return null;
+        }
+
+        return new AssetVideoPosterSource(decoder, video);
     }
 
     /// <summary>
-    ///     Decodes <see cref="PosterFrame" /> at its displayed size, or returns null when the decoder rejects the
-    ///     stream on the way there.
+    ///     Decodes the frame on screen at <see cref="PosterPosition" />, or returns null when the decoder rejects the
+    ///     stream on the way there or the position lies past the last frame.
     /// </summary>
-    /// <param name="cancellationToken">Cancels before the decode and inside the FLIC decode.</param>
+    /// <param name="cancellationToken">Cancels the seek and the frame reads.</param>
+    /// <returns>The frame at its stored size, copied out of the decoder.</returns>
     internal RgbaThumbnail? TryDecodePoster(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var decoder = _decoder ?? throw new ObjectDisposedException(nameof(AssetVideoPosterSource));
         try
         {
-            return _decodeFrame(PosterFrame, cancellationToken);
+            // The decoders adapt in-memory movies and complete every call synchronously; the poster worker is synchronous.
+            if (Seekable && Duration > TimeSpan.Zero)
+            {
+                var seek = decoder.SeekAsync(new DecodedMediaSeekRequest(PosterPosition, decoder.Selection),
+                    cancellationToken);
+                seek.AsTask().GetAwaiter().GetResult();
+            }
+
+            while (decoder.ReadVideoAsync(cancellationToken).AsTask().GetAwaiter().GetResult() is { } frame)
+            {
+                // The seek lands on the frame whose display slot holds the position; reading on mirrors Shared's poster
+                // reader for a frame that ends at or before it.
+                if (frame.Timestamp + frame.Duration > PosterPosition)
+                {
+                    return new RgbaThumbnail(frame.Image.Width, frame.Image.Height, frame.Image.Pixels.ToArray());
+                }
+            }
+
+            return null;
         }
         catch (Exception failure) when (IsDecodeFailure(failure))
         {
@@ -149,40 +170,13 @@ internal sealed class AssetVideoPosterSource
         }
     }
 
-    /// <summary>
-    ///     Chooses the poster by Shared's rule and returns the frame on screen there. A movie with no rate, or one
-    ///     whose duration does not fit a <see cref="TimeSpan" />, has no known duration and shows its first frame,
-    ///     as Shared's first-frame branch does.
-    /// </summary>
-    /// <param name="frameCount">Display frames; must be positive.</param>
-    /// <param name="frameTicks">Ticks each frame is shown for, or zero when the movie states no rate.</param>
-    /// <returns>The duration (null when unknown), the poster position and the frame index at it.</returns>
-    internal static (TimeSpan? Duration, TimeSpan Position, int Frame) SelectPoster(int frameCount, long frameTicks)
+    /// <summary>Retires the decoder; the poster source holds no other resource.</summary>
+    public void Dispose()
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(frameCount);
-        ArgumentOutOfRangeException.ThrowIfNegative(frameTicks);
-
-        TimeSpan? duration = frameTicks > 0 && frameTicks <= TimeSpan.MaxValue.Ticks / frameCount
-            ? TimeSpan.FromTicks(frameTicks * frameCount)
-            : null;
-        var position = VideoPosterPosition.GetDefaultPosition(duration, canSeek: true);
-        var frame = duration is null ? 0 : (int)Math.Min(position.Ticks / frameTicks, frameCount - 1L);
-        return (duration, position, frame);
-    }
-
-    /// <summary>
-    ///     Converts a decoder's seconds per frame to whole ticks, rounding to the nearest, or zero when the rate
-    ///     is missing, not positive, not finite or too long to count in ticks. A positive rate never rounds to zero.
-    /// </summary>
-    internal static long TicksPerFrame(double secondsPerFrame)
-    {
-        if (!double.IsFinite(secondsPerFrame) || secondsPerFrame <= 0)
+        if (Interlocked.Exchange(ref _decoder, null) is { } decoder)
         {
-            return 0;
+            Retire(decoder);
         }
-
-        var ticks = Math.Round(secondsPerFrame * TimeSpan.TicksPerSecond, MidpointRounding.AwayFromZero);
-        return ticks >= long.MaxValue ? 0 : Math.Max(1L, (long)ticks);
     }
 
     /// <summary>
@@ -211,52 +205,7 @@ internal sealed class AssetVideoPosterSource
             or OverflowException or IndexOutOfRangeException;
 
     /// <summary>
-    ///     A FLIC: one block walk that decodes nothing learns the display count, then the poster decode stops at
-    ///     the poster frame. Timed by the header's whole milliseconds, exactly as the FLC player times it.
+    ///     Disposes a decoder that holds no retained input, whose retirement therefore completes synchronously.
     /// </summary>
-    private static AssetVideoPosterSource FromFlic(byte[] bytes, string fileName, CancellationToken cancellationToken)
-    {
-        var outline = FlicFile.ParseThrough(bytes, fileName, -1, cancellationToken);
-        return new AssetVideoPosterSource(outline.Width, outline.Height, outline.FrameCount,
-            outline.MillisecondsPerFrame * TimeSpan.TicksPerMillisecond, audioTrackCount: 0,
-            (frame, token) =>
-            {
-                var decoded = FlicFile.ParseThrough(bytes, fileName, frame, token).Frames[frame];
-                return ToThumbnail(decoded.Image.ToDecodedTexture(decoded.Palette));
-            });
-    }
-
-    /// <summary>A Daggerfall VID: its block walk counts the frames, and the poster replay stops at the poster frame.</summary>
-    private static AssetVideoPosterSource? FromVid(byte[] bytes, string fileName)
-    {
-        var vid = DaggerfallVidFile.Parse(bytes, fileName);
-        if (vid.FrameCount == 0)
-        {
-            return null;
-        }
-
-        return new AssetVideoPosterSource(vid.Width, vid.Height, vid.FrameCount,
-            TicksPerFrame(ClassicVideoClip.VidSecondsPerFrame(vid)), vid.Audio.Length > 0 ? 1 : 0,
-            (frame, _) =>
-            {
-                var decoded = vid.DecodeFrame(frame);
-                return ToThumbnail(decoded.Bitmap.ToDecodedTexture(decoded.Palette));
-            });
-    }
-
-    /// <summary>An on-demand clip: the player's own frame source, asked for the poster frame.</summary>
-    private static AssetVideoPosterSource FromClip(IVideoFrameSource clip) =>
-        new(clip.Width, clip.Height, clip.FrameCount, TicksPerFrame(clip.SecondsPerFrame), AudioTracks(clip),
-            (frame, _) => ToThumbnail(clip.GetFrame(frame)));
-
-    /// <summary>The audio tracks an on-demand container declares.</summary>
-    private static int AudioTracks(IVideoFrameSource clip) => clip switch
-    {
-        BinkVideoClip bink => bink.File.AudioTracks.Count,
-        SmackerVideoClip smacker => smacker.File.AudioTracks.Count(track => track.IsPresent),
-        InterplayMveVideoClip mve => mve.Audio is null ? 0 : 1,
-        _ => throw new NotSupportedException($"No audio description for {clip.GetType().Name} movies.")
-    };
-
-    private static RgbaThumbnail ToThumbnail(DecodedTexture texture) => new(texture.Width, texture.Height, texture.Pixels);
+    private static void Retire(IClassicMovieDecoder decoder) => decoder.DisposeAsync().AsTask().GetAwaiter().GetResult();
 }

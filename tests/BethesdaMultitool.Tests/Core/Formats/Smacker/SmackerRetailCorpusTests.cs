@@ -13,6 +13,7 @@ using System.Security.Cryptography;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Smacker;
 using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Core.Media;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Smacker;
@@ -309,28 +310,35 @@ public sealed class SmackerRetailCorpusTests
     }
 
     [Fact]
-    public void AssetBrowserOpensTheDiscMoviesThroughTheVideoSeam()
+    public async Task AssetBrowserOpensTheDiscMoviesThroughTheNativeSeam()
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var directory = RealAssetPaths.Classics.RedguardDiscTwoMovies();
         Assert.SkipWhen(directory is null, RealAssetPaths.SkipMessage("The Redguard Disc 2 movies"));
+        var token = TestContext.Current.CancellationToken;
 
         using var session = AssetBrowseSession.OpenFolder(directory);
         var videos = session.Root.Children.Where(n => n.Kind == AssetNodeKind.Video).ToList();
         Assert.Equal(11, videos.Count);
-        Assert.All(videos, v => Assert.True(ClassicVideoClip.CanOpenAnyVideo(v)));
+        Assert.All(videos, v => Assert.True(ClassicDecodedMediaDecoders.IsMovieName(v.Name)));
 
         var node = videos.Single(v => v.Name.Equals("A_ruins1.smk", StringComparison.OrdinalIgnoreCase));
-        var clip = ClassicVideoClip.TryOpenAnyVideo(session, node, TestContext.Current.CancellationToken);
-        var smk = Assert.IsType<SmackerVideoClip>(clip);
-        Assert.Equal(41, smk.FrameCount);
-        Assert.Equal(640, smk.Width);
-        Assert.Equal(480, smk.Height);
-        Assert.Equal(100000.0 / 6666, 1 / smk.SecondsPerFrame, 6);
+        var bytes = Assert.IsType<byte[]>(session.FileSystem.TryReadAllBytes(node.VirtualPath));
+        await using var decoder = ClassicDecodedMediaDecoders.Open(bytes, node.Name, "retail:" + node.Name, null, token);
+        Assert.IsType<SmackerDecodedMediaDecoder>(decoder);
+        Assert.Equal(41, decoder.FrameCount);
+        var video = Assert.IsType<DecodedVideoFormat>(decoder.Description.Tracks[0].Video);
+        Assert.Equal((640, 480), (video.StoredWidth, video.StoredHeight));
+        // 15.0015 frames per second: the rate field -6666 is 666,600 ticks a frame, 50,000/3,333 reduced.
+        Assert.Equal((50_000, 3_333), video.NominalFrameRate);
 
-        var texture = smk.GetFrame(40);
-        Assert.Equal(640 * 480 * 4, texture.Pixels.Length);
+        var start = TimeSpan.FromTicks(40 * 666_600L);
+        var position = await decoder.SeekAsync(new DecodedMediaSeekRequest(start, decoder.Selection), token);
+        Assert.Equal(start, position.Position);
+        var frame = Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(token));
+        var pixels = frame.Image.Pixels.ToArray();
+        Assert.Equal(640 * 480 * 4, pixels.Length);
         // The doubled display repeats every stored row.
-        Assert.Equal(texture.Pixels[..(640 * 4)], texture.Pixels[(640 * 4)..(640 * 8)]);
+        Assert.Equal(pixels[..(640 * 4)], pixels[(640 * 4)..(640 * 8)]);
     }
 }

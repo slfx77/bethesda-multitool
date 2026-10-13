@@ -150,7 +150,7 @@ public sealed class SmackerDecodedMediaDecoderTests
         Assert.Equal(new DecodedAudioFormat(1000, 2), decoder.Description.Tracks[1].Audio);
     }
 
-    /// <summary>A Y-doubled movie repeats each stored row, as the legacy clip does, so frames are 4x8.</summary>
+    /// <summary>A Y-doubled movie repeats each stored row, as the game doubles its surface, so frames are 4x8.</summary>
     [Fact]
     public async Task YDoubledFramesRepeatEachStoredRow()
     {

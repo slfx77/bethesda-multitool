@@ -7,9 +7,9 @@ using Slfx77.Multitool.Media.Audio;
 namespace BethesdaMultitool.Core.Formats.Daggerfall;
 
 /// <summary>
-///     Plays a Daggerfall <c>.VID</c> through <see cref="DaggerfallVidFile" />: its frames, materialized at open as the
-///     legacy clip materializes them, timed by the movie's own audio clock, and its interleaved audio placed on the frames
-///     it precedes.
+///     Plays a Daggerfall <c>.VID</c> through <see cref="DaggerfallVidFile" />: its frames, materialized at open (an
+///     incremental frame exists only by replaying every frame before it), timed by the movie's own audio clock, and its
+///     interleaved audio placed on the frames it precedes. The browser's player and the gallery's poster both use it.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -17,9 +17,9 @@ namespace BethesdaMultitool.Core.Formats.Daggerfall;
 ///         <see cref="SamplesPerDelayUnit" /> samples at 11,025 Hz, and the audio blocks just before frame k hold exactly
 ///         that many samples: on the 17 retail movies, 4,470 of 4,661 frames are preceded by exactly their span, and the
 ///         other 191 follow the end of an audio segment (169 with no audio before them, 22 after a segment's shorter last
-///         block). Audio sample frame 0 plays with frame 0 at time zero. The legacy clip reads the header delay as
-///         milliseconds (4 to 7 ms a frame on retail) and so plays these movies about 17 times too fast; no timestamp here
-///         comes from it.
+///         block). Audio sample frame 0 plays with frame 0 at time zero. The retired frame-timer clip and the old poster
+///         read the header delay as milliseconds (4 to 7 ms a frame on retail) and so ran these movies 16.8 to 35.5 times
+///         too fast; no timestamp here comes from that reading.
 ///     </para>
 ///     <para>
 ///         The audio track is the blocks placed on that clock: each frame's blocks start at the frame's first sample, and
@@ -31,7 +31,7 @@ namespace BethesdaMultitool.Core.Formats.Daggerfall;
 ///     <para>
 ///         The strict profile requires the stream to end on its end-of-file block, decode exactly its declared frame
 ///         count, give every frame a positive span and fit the limits. Frames convert through the palette in force when
-///         each was painted, as the legacy clip does. Every frame and sample is addressable, so seeking is Indexed.
+///         each was painted. Every frame and sample is addressable, so seeking is Indexed.
 ///     </para>
 /// </remarks>
 internal sealed class DaggerfallVidDecodedMediaDecoder : ClassicDecodedMediaDecoder

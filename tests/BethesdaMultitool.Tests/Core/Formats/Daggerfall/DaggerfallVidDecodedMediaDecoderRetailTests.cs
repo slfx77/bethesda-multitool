@@ -1,4 +1,3 @@
-using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Media;
@@ -7,8 +6,8 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Daggerfall;
 
 /// <summary>
-///     Opt-in (<c>RUN_BUCKET_B=1</c>) comparison of the native VID adapter with the retail ARENA2's 17 movies and with the
-///     legacy clip.
+///     Opt-in (<c>RUN_BUCKET_B=1</c>) comparison of the native VID adapter with the retail ARENA2's 17 movies and with
+///     the frames <see cref="DaggerfallVidFile.EnumerateFrames" /> paints.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -20,9 +19,10 @@ namespace BethesdaMultitool.Tests.Core.Formats.Daggerfall;
 ///         147,518 where the concatenation ends at 138,655.
 ///     </para>
 ///     <para>
-///         The legacy clip reads the header delay as milliseconds, so it runs 16.78 (the movies whose frames add no
-///         delay of their own) to 35.5 (ANIM0011) times faster than the clock the audio follows. Its frames are still
-///         the reference for the pixels, which do not depend on the clock.
+///         The retired frame-timer clip read the header delay as milliseconds, so it ran 16.78 (the movies whose frames
+///         add no delay of their own) to 35.5 (ANIM0011) times faster than the clock the audio follows; each movie's
+///         duration is checked against that reading as a control. The painted frames are the reference for the pixels,
+///         which do not depend on the clock.
 ///     </para>
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -75,7 +75,7 @@ public sealed class DaggerfallVidDecodedMediaDecoderRetailTests
     }
 
     /// <summary>
-    ///     Every frame sits on the delay clock and matches the legacy clip's pixels; the audio is placed on the same clock
+    ///     Every frame sits on the delay clock and matches the painted frame's pixels; the audio is placed on the same clock
     ///     and a seek lands both streams on the frame's first sample.
     /// </summary>
     /// <param name="name">The movie's file name.</param>
@@ -89,13 +89,12 @@ public sealed class DaggerfallVidDecodedMediaDecoderRetailTests
         Assert.SkipWhen(!File.Exists(path), RealAssetPaths.SkipMessage(name));
         var bytes = await File.ReadAllBytesAsync(path, token);
         var vid = DaggerfallVidFile.Parse(bytes, name);
-        var clip = ClassicVideoClip.TryOpenBytes(bytes, name);
-        Assert.NotNull(clip);
         await using var decoder = new DaggerfallVidDecodedMediaDecoder(bytes, name, "retail:" + name,
             cancellationToken: token);
 
         var positions = FrameSamples(vid);
-        Assert.Equal(frames, clip.FrameCount);
+        Assert.Equal(frames, vid.FrameCount);
+        Assert.Equal(frames, decoder.FrameCount);
         Assert.Equal(videoSamples, positions[^1]);
         var description = decoder.Description;
         var audio = Assert.IsType<DecodedAudioFormat>(description.Tracks[1].Audio);
@@ -103,16 +102,25 @@ public sealed class DaggerfallVidDecodedMediaDecoderRetailTests
         Assert.Equal(description.Tracks[1].Id, decoder.Selection.AudioTrackId);
         var duration = Assert.NotNull(description.Duration);
         Assert.Equal(Ticks(Math.Max(videoSamples, audioEnd)), duration.Ticks);
-        Assert.True(duration.TotalSeconds >= 16 * clip.FrameCount * clip.SecondsPerFrame,
-            $"{name}: the legacy clip's {clip.SecondsPerFrame} s per frame is no longer the millisecond reading.");
+        // The control: the retired reading, the header delay as milliseconds per frame, runs at least 16 times shorter.
+        var retiredSeconds = frames * vid.GlobalDelay / 1000.0;
+        Assert.True(duration.TotalSeconds >= 16 * retiredSeconds,
+            $"{name}: {duration.TotalSeconds} s is within 16 times the millisecond reading's {retiredSeconds} s.");
 
-        for (var frame = 0; frame < frames; frame++)
+        var middle = frames / 2;
+        byte[]? middlePixels = null;
+        using (var painted = vid.EnumerateFrames().GetEnumerator())
         {
-            var read = Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(token));
-            Assert.Equal(Ticks(positions[frame]), read.Timestamp.Ticks);
-            Assert.Equal(Ticks(positions[frame + 1]) - Ticks(positions[frame]), read.Duration.Ticks);
-            Assert.True(read.Image.Pixels.Span.SequenceEqual(clip.GetFrame(frame).Pixels),
-                $"{name}: frame {frame} differs from the legacy clip.");
+            for (var frame = 0; frame < frames; frame++)
+            {
+                var read = Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(token));
+                Assert.Equal(Ticks(positions[frame]), read.Timestamp.Ticks);
+                Assert.Equal(Ticks(positions[frame + 1]) - Ticks(positions[frame]), read.Duration.Ticks);
+                Assert.True(painted.MoveNext(), $"{name}: the block stream painted only {frame} frames.");
+                var expected = painted.Current.Bitmap.ToDecodedTexture(painted.Current.Palette).Pixels;
+                Assert.True(read.Image.Pixels.Span.SequenceEqual(expected), $"{name}: frame {frame} differs from the painted frame.");
+                middlePixels = frame == middle ? expected : middlePixels;
+            }
         }
 
         Assert.Null(await decoder.ReadVideoAsync(token));
@@ -127,12 +135,11 @@ public sealed class DaggerfallVidDecodedMediaDecoderRetailTests
             AssertBlocksOnTheirFrames(vid, positions, placed);
         }
 
-        var middle = frames / 2;
         var position = await decoder.SeekAsync(
             new DecodedMediaSeekRequest(TimeSpan.FromTicks(Ticks(positions[middle])), decoder.Selection), token);
         Assert.Equal(Ticks(positions[middle]), position.Position.Ticks);
         var replayed = Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(token));
-        Assert.True(replayed.Image.Pixels.Span.SequenceEqual(clip.GetFrame(middle).Pixels),
+        Assert.True(replayed.Image.Pixels.Span.SequenceEqual(Assert.IsType<byte[]>(middlePixels)),
             $"{name}: frame {middle} differs after a seek.");
         var resumed = await decoder.ReadAudioAsync(new float[16], token);
         Assert.Equal(Math.Min(positions[middle], audioEnd), resumed.StartFrame);

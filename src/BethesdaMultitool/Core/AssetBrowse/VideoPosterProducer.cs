@@ -7,16 +7,16 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>
 ///     Produces a movie's gallery poster: the frame the player shows at Shared's default poster position, decoded
-///     by <see cref="AssetVideoPosterSource" />, scaled by <see cref="ThumbnailScaler" />, and optionally persisted
-///     through the application's shared thumbnail cache under <see cref="PersistentThumbnailKey" />'s exact source
-///     identity, modeled on <see cref="DdsThumbnailProducer" />.
+///     by <see cref="AssetVideoPosterSource" /> through the player's own strict decoder, scaled by
+///     <see cref="ThumbnailScaler" />, and optionally persisted through the application's shared thumbnail cache under
+///     <see cref="PersistentThumbnailKey" />'s exact source identity, modeled on <see cref="DdsThumbnailProducer" />.
 /// </summary>
 /// <remarks>
 ///     The caller retains its source lease and runs this synchronous producer on a worker. A movie above
 ///     <see cref="MaximumSourceBytes" /> is declined with its reason, and never read when its listed size already
-///     says so. A hit still reads, hashes and opens the movie, because its duration and size describe the tile, but
-///     decodes no frame. No source payload is persisted. Cancellation is observed between steps and never becomes a
-///     miss or a stored entry.
+///     says so; a movie the strict decoder declines is declined with the decoder's reason. A hit still reads, hashes
+///     and opens the movie, because its duration and size describe the tile, but decodes no frame. No source payload
+///     is persisted. Cancellation is observed between steps and never becomes a miss or a stored entry.
 /// </remarks>
 internal sealed class VideoPosterProducer
 {
@@ -31,8 +31,16 @@ internal sealed class VideoPosterProducer
     ///     The versioned recipe in every poster identity. Bump the version whenever a decoder's output, the
     ///     position rule or the scaler changes, or stored posters would outlive the pixels they stand for.
     /// </summary>
+    /// <remarks>
+    ///     v2 (P58b): every frame comes from the player's strict decoder at its own timestamps
+    ///     (<see cref="ClassicDecodedMediaDecoders" />), so Daggerfall VID posters move off the millisecond reading of
+    ///     the header delay onto the 185-sample clock, and the other formats' positions follow their exact timelines.
+    /// </remarks>
     internal const string Recipe =
-        "bmt-video-poster/v1;VideoPosterPosition(tenth,cap-1s,frame-at-position);FlicFile.ParseThrough;DaggerfallVidFile.DecodeFrame;BinkVideoClip;SmackerVideoClip;InterplayMveVideoClip;rgba8;whole-nearest-up;alpha-weighted-box-down";
+        "bmt-video-poster/v2;VideoPosterPosition(tenth,cap-1s,frame-at-position);" +
+        "ClassicDecodedMediaDecoders(FlicDecodedMediaDecoder,DaggerfallVidDecodedMediaDecoder,SmackerDecodedMediaDecoder," +
+        "BinkDecodedMediaDecoder,InterplayMveDecodedMediaDecoder);seek-then-read;rgba8;whole-nearest-up;" +
+        "alpha-weighted-box-down";
 
     /// <summary>The localization key of the reason a movie above the ceiling is declined; its argument is the ceiling in MiB.</summary>
     internal const string TooLargeKey = "AssetGallery_VideoPosterTooLarge";
@@ -68,8 +76,9 @@ internal sealed class VideoPosterProducer
     /// <param name="cancellationToken">The caller/source lifetime; cancellation never becomes a cache miss.</param>
     /// <returns>
     ///     The fitted poster with the movie's description and metadata; a decline whose diagnostic names the
-    ///     ceiling above it; the description alone when the poster frame will not decode; or an empty result when the
-    ///     bytes cannot be read or opened as a movie.
+    ///     ceiling above it, or the strict decoder's reason for declining the movie; the description alone when the
+    ///     poster frame will not decode; or an empty result when the bytes cannot be read or are not a movie of the
+    ///     format their name selects.
     /// </returns>
     internal AssetThumbnailResult TryRender(AssetBrowseSession session, AssetNode node, int cellPixels,
         double deviceScale, CancellationToken cancellationToken)
@@ -113,11 +122,11 @@ internal sealed class VideoPosterProducer
             return TooLarge();
         }
 
-        var movie = AssetVideoPosterSource.TryOpen(read.Data, node.Name, cancellationToken);
+        using var movie = AssetVideoPosterSource.TryOpen(read.Data, node.Name, cancellationToken, out var declined);
         cancellationToken.ThrowIfCancellationRequested();
         if (movie is null)
         {
-            return AssetThumbnailResult.None;
+            return declined is null ? AssetThumbnailResult.None : Declined(DocumentText.Raw(declined));
         }
 
         var key = _cache is null
@@ -157,10 +166,11 @@ internal sealed class VideoPosterProducer
     ///     failed: the tile keeps the movie's glyph and shows the reason.
     /// </summary>
     private AssetThumbnailResult TooLarge() =>
-        new(null, null, null, DocumentText.Resource(TooLargeKey, _maximumSourceBytes / (1024.0 * 1024.0)), CacheHit: false)
-        {
-            Declined = true
-        };
+        Declined(DocumentText.Resource(TooLargeKey, _maximumSourceBytes / (1024.0 * 1024.0)));
+
+    /// <summary>A decline: no picture, no metadata, and the reason the tile shows beside the movie's own glyph.</summary>
+    private static AssetThumbnailResult Declined(DocumentText reason) =>
+        new(null, null, null, reason, CacheHit: false) { Declined = true };
 
     /// <summary>Preserves first-readable VFS resolution without substituting stat metadata or a second payload read.</summary>
     /// <param name="fileSystem">The retained source filesystem.</param>

@@ -11,6 +11,7 @@
 
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Smacker;
+using Slfx77.Multitool.Core.Media;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Smacker;
@@ -29,6 +30,15 @@ namespace BethesdaMultitool.Tests.Core.Formats.Smacker;
 /// </summary>
 public sealed class SmackerDecoderTests
 {
+    /// <summary>The hand-built palette's index 5, opaque.</summary>
+    private static readonly byte[] OpaqueBlue = [0, 0, 0xFF, 0xFF];
+
+    /// <summary>The hand-built palette's index 1, opaque.</summary>
+    private static readonly byte[] OpaqueRed = [0xFF, 0, 0, 0xFF];
+
+    /// <summary>A 2x2 frame of indices 1, 2 / 3, 4 with each row repeated.</summary>
+    private static readonly byte[] DoubledRows = [1, 2, 1, 2, 3, 4, 3, 4];
+
     /// <summary>LSB-first bit writer, the inverse of the reader under test — written from the SPEC, not from the reader.</summary>
     private sealed class BitWriter
     {
@@ -371,7 +381,7 @@ public sealed class SmackerDecoderTests
     }
 
     [Fact]
-    public void HandBuiltTwoBlockMovieDecodesToItsPinnedPixels()
+    public async Task HandBuiltTwoBlockMovieDecodesToItsPinnedPixels()
     {
         var bytes = BuildTwoBlockMovie(out var treeBytes, out var videoBytes);
 
@@ -411,13 +421,15 @@ public sealed class SmackerDecoderTests
         Assert.Equal([0, 0, 0xFF], palette[15..18].ToArray());
         Assert.Equal(0, palette[18]);
 
-        var clip = SmackerVideoClip.Open(file);
-        var texture = clip.GetFrame(0);
-        Assert.Equal(8, texture.Width);
-        Assert.Equal(4, texture.Height);
+        // The player's adapter shows the same frame through the same palette, opaque.
+        await using var adapter = new SmackerDecodedMediaDecoder(bytes, "two-block.smk", "hand",
+            cancellationToken: TestContext.Current.CancellationToken);
+        var frame = Assert.IsType<VideoFrame>(await adapter.ReadVideoAsync(TestContext.Current.CancellationToken));
+        Assert.Equal((8, 4), (frame.Image.Width, frame.Image.Height));
+        var pixels = frame.Image.Pixels.ToArray();
         // Pixel (4, 0) is index 1 = red; pixel (0, 0) is index 5 = blue.
-        Assert.Equal([0, 0, 0xFF, 0xFF], texture.Pixels[..4]);
-        Assert.Equal([0xFF, 0, 0, 0xFF], texture.Pixels[16..20]);
+        Assert.Equal(OpaqueBlue, pixels[..4]);
+        Assert.Equal(OpaqueRed, pixels[16..20]);
         Assert.Equal(4, videoBytes.Length);
     }
 
@@ -442,7 +454,7 @@ public sealed class SmackerDecoderTests
     }
 
     [Fact]
-    public void YDoubledMovieReportsDoubleDisplayHeightAndRepeatsRows()
+    public async Task YDoubledMovieReportsDoubleDisplayHeightAndRepeatsRows()
     {
         var bytes = BuildTwoBlockMovie(out _, out _);
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(20), SmackerFile.FlagYDoubled);
@@ -452,12 +464,24 @@ public sealed class SmackerDecoderTests
         Assert.Equal(4, file.Height);
         Assert.Equal(8, file.DisplayHeight);
 
-        var clip = SmackerVideoClip.Open(file);
-        Assert.Equal(8, clip.Height);
-        var texture = clip.GetFrame(0);
-        Assert.Equal(8, texture.Height);
-        // Rows 0 and 1 of the display are both stored row 0.
-        Assert.Equal(texture.Pixels[..32], texture.Pixels[32..64]);
+        await using var adapter = new SmackerDecodedMediaDecoder(bytes, "doubled.smk", "doubled",
+            cancellationToken: TestContext.Current.CancellationToken);
+        var video = Assert.IsType<DecodedVideoFormat>(adapter.Description.Tracks[0].Video);
+        Assert.Equal((8, 8), (video.StoredWidth, video.StoredHeight));
+        var frame = Assert.IsType<VideoFrame>(await adapter.ReadVideoAsync(TestContext.Current.CancellationToken));
+        var pixels = frame.Image.Pixels.ToArray();
+        Assert.Equal(8 * 8 * 4, pixels.Length);
+        // Rows 0 and 1 of the display are both stored row 0; rows 0 and 2 are stored rows 0 and 1, which differ.
+        Assert.Equal(pixels[..32], pixels[32..64]);
+        Assert.NotEqual(pixels[..32], pixels[64..96]);
+    }
+
+    [Fact]
+    public void ExpandRowsRepeatsEachStoredRowOnlyWhenTheDisplayIsDoubled()
+    {
+        byte[] stored = [1, 2, 3, 4];
+        Assert.Same(stored, SmackerDecodedMediaDecoder.ExpandRows(stored, 2, 2, 2));
+        Assert.Equal(DoubledRows, SmackerDecodedMediaDecoder.ExpandRows(stored, 2, 2, 4));
     }
 
     [Fact]

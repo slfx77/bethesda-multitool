@@ -14,14 +14,14 @@ namespace BethesdaMultitool.Core.Formats.Smacker;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Frames are the legacy clip's frames exactly: the persistent indexed canvas, each stored row repeated to the
-///         display height when the header doubles or interlaces it (<see cref="SmackerVideoClip.ExpandRows" />, so
-///         Redguard's 640x240 movies play at 640x480), through the persistent palette with opaque alpha.
+///         Frames are the persistent indexed canvas, each stored row repeated to the display height when the header
+///         doubles or interlaces it (<see cref="ExpandRows" />, so Redguard's 640x240 movies play at 640x480, as the game
+///         doubles the surface it draws them on), through the persistent palette with opaque alpha.
 ///     </para>
 ///     <para>
 ///         Timing is the header's rate field exactly: a negative field is -field x 100 ticks per frame (100,000 / -field
-///         frames per second), a positive one field milliseconds. A zero field, which the legacy clip times at a
-///         conventional 10 fps, is declined, as is <c>SMK4</c>, which no retail movie verifies.
+///         frames per second), a positive one field milliseconds. A zero field, which states no rate (the retired
+///         frame-timer clip assumed a conventional 10 fps), is declined, as is <c>SMK4</c>, which no retail movie verifies.
 ///     </para>
 ///     <para>
 ///         The first admitted audio track plays from the movie's origin through its chunks in frame order (see
@@ -79,7 +79,7 @@ internal sealed class SmackerDecodedMediaDecoder : ClassicDecodedMediaDecoder
         var decoder = Decoder;
         var file = File;
         decoder.DecodeNext();
-        var indices = SmackerVideoClip.ExpandRows(decoder.GetFrameIndices(), file.Width, file.Height, file.DisplayHeight);
+        var indices = ExpandRows(decoder.GetFrameIndices(), file.Width, file.Height, file.DisplayHeight);
         var palette = decoder.PaletteRgb;
         for (var pixel = 0; pixel < indices.Length; pixel++)
         {
@@ -111,6 +111,32 @@ internal sealed class SmackerDecodedMediaDecoder : ClassicDecodedMediaDecoder
         _decoder = null;
         _file = null;
         _rgba = [];
+    }
+
+    /// <summary>
+    ///     Repeats each stored row when the display height is double the stored height, as the game doubles the surface a
+    ///     Y-doubled or Y-interlaced movie is drawn on; the stored rows are returned unchanged otherwise.
+    /// </summary>
+    /// <param name="stored">The stored frame's indices, <paramref name="width" /> by <paramref name="storedHeight" />.</param>
+    /// <param name="width">The frame width in pixels.</param>
+    /// <param name="storedHeight">The stored height.</param>
+    /// <param name="displayHeight">The display height, equal to or double the stored height.</param>
+    /// <returns>The display frame's indices.</returns>
+    internal static byte[] ExpandRows(byte[] stored, int width, int storedHeight, int displayHeight)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+        if (displayHeight == storedHeight)
+        {
+            return stored;
+        }
+
+        var expanded = new byte[width * displayHeight];
+        for (var y = 0; y < displayHeight; y++)
+        {
+            Buffer.BlockCopy(stored, y * storedHeight / displayHeight * width, expanded, y * width, width);
+        }
+
+        return expanded;
     }
 
     /// <summary>

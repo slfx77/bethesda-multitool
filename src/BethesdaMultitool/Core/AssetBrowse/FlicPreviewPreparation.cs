@@ -7,18 +7,19 @@ using Slfx77.Multitool.Media.Playback;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
-/// <summary>Owns one exact browser occurrence prepared for strict native movie playback or the existing detached classic route.</summary>
+/// <summary>Owns one exact browser occurrence prepared for strict native movie playback, or the reason it was declined.</summary>
 /// <remarks>
 ///     <para>
 ///         Every movie this build plays takes this route: FLC/CEL, Daggerfall VID, Smacker, Bink and Interplay MVE.
-///         <see cref="ClassicDecodedMediaDecoders" /> chooses the strict adapter by the same content decision the legacy
-///         clips make; a strict decline plays the bytes already read through the detached legacy frames. The class keeps
-///         its FLC-era name, like the App's <c>AssetFlicPreview</c> that consumes it, until the frame-timer retirement
-///         renames both.
+///         <see cref="ClassicDecodedMediaDecoders" /> chooses the strict adapter by content. A strict decline is stated:
+///         <see cref="StrictDeclineReason" /> carries the adapter's own reason and no second decoder runs, because the
+///         frame-timer clips that once played a declined movie are retired. The class keeps its FLC-era name, like the
+///         App's <c>AssetFlicPreview</c> that consumes it.
 ///     </para>
 ///     <para>
-///         The representable VFS winner is read once. Strict decoder limits do not bound that inherited whole read or
-///         the unchanged permissive fallback. A decoded session owns its source lease until all retained samples retire.
+///         The representable VFS winner is read once. Strict decoder limits do not bound that inherited whole read. A
+///         decoded session owns its source lease until all retained samples retire; a decline releases it as soon as
+///         preparation drains.
 ///     </para>
 /// </remarks>
 internal sealed class FlicPreviewPreparation : IAsyncDisposable
@@ -43,25 +44,24 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
     internal GameFileEntry Provenance { get; private set; } = null!;
     /// <summary>SHA256 of the bytes actually read, independent of mutable labels and stat-first provenance.</summary>
     internal string EncodedSha256 { get; private set; } = string.Empty;
-    /// <summary>A detached legacy result on strict decline, or null if no legacy content decoder supports the bytes.</summary>
-    internal IVideoFrameSource? LegacyClip { get; private set; }
-    /// <summary>The specific strict-admission decline; cancellation and I/O failure never become a fallback.</summary>
+    /// <summary>The strict adapter's reason for declining the bytes, or null when a session was prepared; cancellation and
+    /// I/O failure are never a decline.</summary>
     internal string? StrictDeclineReason { get; private set; }
     /// <summary>The borrowed decoded session while this preparation still owns it.</summary>
     internal IDecodedMediaSession? DecodedSession { get { lock (_gate) { return _decoded; } } }
 
     /// <summary>Admits every movie leaf of a Bethesda source this build plays, whatever its game profile; strict
-    /// content admission follows the single source read, and a strict decline keeps the detached legacy fallback.</summary>
+    /// content admission follows the single source read, and a strict decline is stated with its reason.</summary>
     /// <param name="snapshot">The source opening that owns the selected tree.</param>
     /// <param name="node">The selected tree node.</param>
-    /// <returns>True for a non-folder leaf of a Bethesda source whose extension a movie clip opens
-    /// (<see cref="ClassicVideoClip.CanOpenAnyVideo" />: FLC, CEL, VID, SMK, BIK or MVE, compared without case).</returns>
+    /// <returns>True for a non-folder leaf of a Bethesda source whose extension a movie adapter claims
+    /// (<see cref="ClassicDecodedMediaDecoders.IsMovieName" />: FLC, CEL, VID, SMK, BIK or MVE, compared without case).</returns>
     internal static bool IsCandidate(BrowserSnapshot snapshot, AssetNode node)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(node);
         return snapshot.Source is BethesdaBrowseSource && node.Kind != AssetNodeKind.Folder &&
-            ClassicVideoClip.CanOpenAnyVideo(node);
+            ClassicDecodedMediaDecoders.IsMovieName(node.Name);
     }
 
     /// <summary>Reads and prepares off-thread while retaining the exact source before the first asynchronous boundary.</summary>
@@ -100,7 +100,7 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
             token.ThrowIfCancellationRequested();
             if (result._decoded is null)
             {
-                // Legacy frames are detached. Their source prerequisite ends as soon as preparation drains.
+                // A declined movie keeps nothing but its reason, so its source prerequisite ends as soon as preparation drains.
                 await result.DisposeAsync().ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
             }
@@ -147,7 +147,7 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
         return new ValueTask(completion.Task);
     }
 
-    /// <summary>Reads one actual winner, preserving the existing content-based fallback decision of each legacy clip.</summary>
+    /// <summary>Reads one actual winner and opens its strict adapter, or records the adapter's reason for declining it.</summary>
     private void Read(IGameFileSystem filesystem, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -183,10 +183,6 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
         {
             token.ThrowIfCancellationRequested();
             StrictDeclineReason = decline.Message;
-            LegacyClip = ClassicVideoClip.IsOnDemandName(Node.Name)
-                ? ClassicVideoClip.TryOpenOnDemand(read.Data, Node.Name)
-                : ClassicVideoClip.TryOpenBytes(read.Data, Node.Name);
-            token.ThrowIfCancellationRequested();
             return;
         }
         _owner = decoder;
