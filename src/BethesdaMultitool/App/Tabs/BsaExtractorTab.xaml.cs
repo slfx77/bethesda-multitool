@@ -1,7 +1,7 @@
 #if WINDOWS_GUI
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using Windows.Storage.Pickers;
+using Slfx77.Multitool.WinUI.Workflows;
 using BethesdaMultitool.Core.Formats.Bsa.Extraction;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Bsa.Models;
@@ -13,7 +13,6 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Slfx77.Multitool.Core.Presentation;
-using WinRT.Interop;
 using FormatRegistry = BethesdaMultitool.Core.Formats.FormatRegistry;
 
 namespace BethesdaMultitool;
@@ -29,6 +28,8 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
 
     private ArchiveReader? _reader;
     private CancellationTokenSource? _cts;
+    private IWindowWorkflowServices? _window;
+    private Func<bool>? _isClosing;
 
     // Monotonic token for LoadBsaAsync: overlapping loads (double-click, re-pick while a big
     // archive parses) each capture a generation; only the newest may install its reader.
@@ -52,6 +53,38 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
 
         UpdateEmptyState();
     }
+
+    /// <summary>Borrows the original window services before native picker requests can begin.</summary>
+    /// <param name="window">The services belonging to this pane's existing native window.</param>
+    /// <param name="isClosing">Reports whether that window is rejecting new work or late picker results.</param>
+    /// <exception cref="ArgumentNullException">The services or closing predicate is null.</exception>
+    /// <exception cref="ObjectDisposedException">This pane has begun disposal.</exception>
+    /// <exception cref="InvalidOperationException">Another window service already owns this pane.</exception>
+    /// <remarks>Repeated configuration with the same service is harmless. No borrowed owner is disposed here.</remarks>
+    internal void ConfigureWindow(IWindowWorkflowServices window, Func<bool> isClosing)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(isClosing);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (ReferenceEquals(_window, window))
+        {
+            return;
+        }
+        if (_window is not null)
+        {
+            throw new InvalidOperationException("The archive pane already belongs to another window service.");
+        }
+        _window = window;
+        _isClosing = isClosing;
+    }
+
+    /// <summary>Gets the borrowed picker owner configured by this pane's original window.</summary>
+    /// <exception cref="InvalidOperationException">A picker is requested before the window configures this pane.</exception>
+    private IWindowWorkflowServices WindowServices => _window
+        ?? throw new InvalidOperationException("The archive pane requires its owning window services.");
+
+    /// <summary>Rejects native picker requests and their results when the pane or its window is closing.</summary>
+    private bool CanUsePickers => !_disposed && !(_isClosing?.Invoke() ?? false);
 
     /// <summary>Releases table and row subscriptions and the existing archive resources.</summary>
     /// <remarks>This synchronous cleanup does not drain archive loading or extraction jobs.</remarks>
@@ -107,23 +140,31 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         ExtractButton.IsEnabled = hasArchive && _cts is null && _filesView.Cast<BsaFileEntry>().Any(f => f.IsSelected);
     }
 
+    /// <summary>Uses the existing native window to select and load a supported archive.</summary>
+    /// <param name="sender">The archive selection button.</param>
+    /// <param name="e">The original click event.</param>
+    /// <remarks>Only native picker faults after pane or window shutdown are ignored; active-owner faults propagate.</remarks>
     private async void SelectBsaButton_Click(object sender, RoutedEventArgs e)
     {
-        var picker = new FileOpenPicker();
-        picker.FileTypeFilter.Add(".bsa");
-        picker.FileTypeFilter.Add(".ba2");
-        picker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
-
-        var hwnd = WindowNative.GetWindowHandle(FalloutApp.Current.MainWindow);
-        InitializeWithWindow.Initialize(picker, hwnd);
-
-        var file = await picker.PickSingleFileAsync();
-        if (file is null)
+        if (!CanUsePickers)
+        {
+            return;
+        }
+        string? path;
+        try
+        {
+            path = await WindowServices.PickFileAsync([".bsa", ".ba2"]);
+        }
+        catch (Exception) when (!CanUsePickers)
+        {
+            return;
+        }
+        if (path is null || !CanUsePickers)
         {
             return;
         }
 
-        await LoadBsaAsync(file.Path);
+        await LoadBsaAsync(path);
     }
 
     private async Task LoadBsaAsync(string path)
@@ -473,23 +514,27 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         ApplyFilters(true);
     }
 
+    /// <summary>Selects an output folder through the original window and runs the existing extraction workflow.</summary>
+    /// <param name="sender">The extraction button.</param>
+    /// <param name="e">The original click event.</param>
+    /// <remarks>Late picker results or faults cannot start extraction after shutdown; processing retains its existing handling.</remarks>
     private async void ExtractButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_reader is null)
+        if (_reader is null || !CanUsePickers)
         {
             return;
         }
 
-        // Pick output folder
-        var picker = new FolderPicker();
-        picker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
-        picker.FileTypeFilter.Add("*");
-
-        var hwnd = WindowNative.GetWindowHandle(FalloutApp.Current.MainWindow);
-        InitializeWithWindow.Initialize(picker, hwnd);
-
-        var folder = await picker.PickSingleFolderAsync();
-        if (folder is null)
+        string? outputPath;
+        try
+        {
+            outputPath = await WindowServices.PickFolderAsync();
+        }
+        catch (Exception) when (!CanUsePickers)
+        {
+            return;
+        }
+        if (outputPath is null || !CanUsePickers || _reader is null)
         {
             return;
         }
@@ -529,7 +574,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
 
         var options = new BsaExtractionEngine.ExtractionOptions
         {
-            OutputDir = folder.Path,
+            OutputDir = outputPath,
             ConvertFiles = convertFiles,
             DdxConversionAvailable = ddxConversionAvailable,
             XmaConversionAvailable = xmaConversionAvailable,
@@ -549,7 +594,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
             if (convertFiles && ddxConversionAvailable)
             {
                 await BsaExtractionEngine.RunDdxBatchConversionAsync(
-                    folder.Path, ddxEntries, counters, callbacks, _cts.Token);
+                    outputPath, ddxEntries, counters, callbacks, _cts.Token);
             }
 
             // Summary
