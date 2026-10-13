@@ -348,10 +348,6 @@
                                  live:RuntimeLocalization.Uid="Shadowkey_Skin"
                                  ValueChanged="ShadowkeyOption_ValueChanged"
                                  AutomationProperties.AutomationId="Assets.Shadowkey.Skin" />
-                      <CheckBox x:Name="ShadowkeyMagenta" IsChecked="False" IsEnabled="False"
-                                VerticalAlignment="Bottom" live:RuntimeLocalization.Uid="Shadowkey_Magenta"
-                                Checked="ShadowkeyMagenta_Changed" Unchecked="ShadowkeyMagenta_Changed"
-                                AutomationProperties.AutomationId="Assets.Shadowkey.MagentaKey" />
                     </ctk:WrapPanel>
                     <native:NativeScenePreview x:Name="ShadowkeyNativePreview" Grid.Row="2" MinHeight="240"
                                                AutomationPrefix="Assets.Shadowkey.Native" />

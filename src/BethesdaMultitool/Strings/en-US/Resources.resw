@@ -1125,7 +1125,6 @@ Type: {2}
   <data name="LoadOrder_AddSelected" xml:space="preserve"><value>Add</value></data>
   <data name="AssetKind_Texture" xml:space="preserve"><value>Texture</value></data>
   <data name="LoadOrder_NoSupplementaryFiles" xml:space="preserve"><value>No supplementary files added.</value></data>
-  <data name="Shadowkey_Magenta.Content" xml:space="preserve"><value>Treat magenta as transparent</value></data>
   <data name="AssetPreview_ShownInMaps" xml:space="preserve"><value>{0}: shown in the Maps view</value></data>
   <data name="AssetGallery_CacheClearFailed" xml:space="preserve"><value>Could not clear the thumbnail cache.</value></data>
   <data name="AssetPreview_TooLarge" xml:space="preserve"><value>{0}: too large to preview ({1:N0} × {2:N0})</value></data>
@@ -1139,7 +1138,6 @@ Type: {2}
   <data name="LoadOrder_AddFiles" xml:space="preserve"><value>Add Files...</value></data>
   <data name="AssetKind_Audio" xml:space="preserve"><value>Audio</value></data>
   <data name="LoadOrder_SubtitleCsv" xml:space="preserve"><value>Subtitles CSV (provides dialogue text, speaker, quest names for memory dumps):</value></data>
-  <data name="Shadowkey_Magenta.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Optional color-key hypothesis. Off preserves opaque source colors; this is not an established game rule.</value></data>
   <data name="Assets_ResizeTree.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize the asset tree panel</value></data>
   <data name="LoadOrder_Title" xml:space="preserve"><value>Load Order</value></data>
   <data name="LoadOrder_ExploreIntro" xml:space="preserve"><value>Choose the primary plugin and any supplementary files. Files later in the list override records from earlier files.</value></data>

@@ -134,16 +134,6 @@ public sealed partial class AssetBrowserTab
     private void ShadowkeyOption_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args) =>
         PrepareShadowkeySelection();
 
-    /// <summary>
-    ///     The retired color-key option's handler. The game keys 0x0F0F out of a displayed skin texel (reverse-engineered
-    ///     2026-10-12), so the preview always draws it that way and the checkbox stays collapsed and disabled
-    ///     (<see cref="SetShadowkeyRanges" />); the markup still names this handler until the CheckBox leaves
-    ///     AssetBrowserTab.xaml.
-    /// </summary>
-    /// <param name="sender">The retired color-key option.</param>
-    /// <param name="args">The completed check notification.</param>
-    private void ShadowkeyMagenta_Changed(object sender, RoutedEventArgs args) => PrepareShadowkeySelection();
-
     /// <summary>Captures immutable source, catalog, slot and sampling options before background preparation.</summary>
     private void PrepareShadowkeySelection()
     {
@@ -236,9 +226,6 @@ public sealed partial class AssetBrowserTab
         ShadowkeySkin.Maximum = Math.Max(0, skins - 1);
         ShadowkeyFrame.IsEnabled = frames > 1;
         ShadowkeySkin.IsEnabled = skins > 1;
-        // Retired: the skin is always drawn through the game's 0x0F0F key, so the option is neither shown nor enabled.
-        ShadowkeyMagenta.IsEnabled = false;
-        ShadowkeyMagenta.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>Publishes one tracked task before callbacks and serializes retirement before replacement adoption.</summary>
