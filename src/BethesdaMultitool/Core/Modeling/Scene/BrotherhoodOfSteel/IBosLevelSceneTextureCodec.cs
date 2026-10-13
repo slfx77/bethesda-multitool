@@ -5,7 +5,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 /// <summary>
 ///     Every pixel operation the BoS level scene reader performs: decoding a world texture from its pack chunk
 ///     (<see cref="BosWorldTextureCodec" />), decoding the slot-7 water texture (<see cref="BosTexture" /> on the PS2,
-///     <see cref="BosXboxTexture" /> on the Xbox), and writing indices plus a palette as an indexed PNG. The reader calls
+///     <see cref="BosXboxTexture" /> on the Xbox), writing indices plus a palette as an indexed PNG, and writing a lit
+///     element's baked texels as a truecolor PNG (slice S11). The reader calls
 ///     it only on a conversion read; an inspection read builds every image from descriptors and headers alone, and the
 ///     seam lets a test prove that with a spy.
 /// </summary>
@@ -44,4 +45,12 @@ internal interface IBosLevelSceneTextureCodec
     /// <param name="transparency">The tRNS alpha bytes, or empty for none.</param>
     /// <returns>The PNG.</returns>
     byte[] EncodeIndexedPng(int width, int height, byte[] indices, byte[] paletteRgb, byte[] transparency);
+
+    /// <summary>A truecolor PNG (8-bit, color type 2 or 6) of RGB or RGBA pixels.</summary>
+    /// <param name="width">The width in pixels.</param>
+    /// <param name="height">The height in pixels.</param>
+    /// <param name="pixels">Row-major RGB triples, or RGBA quadruples with <paramref name="alpha" />.</param>
+    /// <param name="alpha">True for RGBA.</param>
+    /// <returns>The PNG.</returns>
+    byte[] EncodeTruecolorPng(int width, int height, byte[] pixels, bool alpha);
 }

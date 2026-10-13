@@ -14,6 +14,44 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 internal sealed record BosLevelSceneAlphaStatistics(long Covered, long Kept, long Darkening, long Changed);
 
 /// <summary>
+///     The counts of a lit element's truecolor bakes (slice S11, <see cref="BosLevelSceneLightBake.Texels" />), summed over
+///     its images: how each texel got its color.
+/// </summary>
+internal sealed class BosLevelSceneBakeStatistics
+{
+    /// <summary>Truecolor images baked.</summary>
+    public int Images { get; private set; }
+
+    /// <summary>Texels whose center lies inside a kept triangle.</summary>
+    public long Inside { get; private set; }
+
+    /// <summary>Texels within one texel of a triangle, inside none.</summary>
+    public long Extended { get; private set; }
+
+    /// <summary>Texels no triangle reaches.</summary>
+    public long Unreached { get; private set; }
+
+    /// <summary>Inside texels two triangles color differently (UV reuse).</summary>
+    public long Conflicting { get; private set; }
+
+    /// <summary>Kept triangles of zero area in texture space.</summary>
+    public int DegenerateTriangles { get; private set; }
+
+    /// <summary>Adds one image's counts.</summary>
+    /// <param name="image">The bake.</param>
+    public void Add(BosLevelSceneBakedImage image)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        Images++;
+        Inside += image.Inside;
+        Extended += image.Extended;
+        Unreached += image.Unreached;
+        Conflicting += image.Conflicting;
+        DegenerateTriangles += image.DegenerateTriangles;
+    }
+}
+
+/// <summary>
 ///     What one drawable element's texture resolved to (<see cref="BosLevelSceneTextures.Bind" />): its image, or why it
 ///     is drawn untextured, the size its UVs are normalized by, and how its alpha is drawn.
 /// </summary>
@@ -63,6 +101,15 @@ internal sealed class BosLevelSceneTextureBinding
 
     /// <summary>The texel counts (a conversion read of a textured element), or null.</summary>
     public BosLevelSceneAlphaStatistics? Statistics { get; init; }
+
+    /// <summary>
+    ///     How the element's vertex colors reach its images (slice S11): a palette bake, a truecolor bake, or None for an
+    ///     untextured element.
+    /// </summary>
+    public BosLevelSceneLightBakeKind Bake { get; init; }
+
+    /// <summary>A lit element's truecolor bake counts (conversion read), or null.</summary>
+    public BosLevelSceneBakeStatistics? BakeStatistics { get; init; }
 
     /// <summary>Grid blocks the descriptor's groups omit (index 0 and never sampled, spec 9.4).</summary>
     public int MissingBlocks => Descriptor?.MissingBlocks ?? 0;

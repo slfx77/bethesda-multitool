@@ -11,8 +11,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 /// <summary>
 ///     The scene's native rows (BoS level plan, slice S4, "Native rows": level record (raw), world header, region census,
 ///     kd summary, groups, 0xB8 region (raw bytes), shadow mask (raw), automap reference, full placement list with
-///     resolution, element flags and leftover rotation words, water records) and, since slice S10, the alpha rows (the
-///     level's Af with its evidence, every alpha rule, the class census, the darkening split and the texel counts), each
+///     resolution, element flags and leftover rotation words, water records), since slice S10 the alpha rows (the
+///     level's Af with its evidence, every alpha rule, the class census, the darkening split and the texel counts) and,
+///     since slice S11, the vertex lighting rows after them (<see cref="BosLevelSceneLightingNativeState" />), each
 ///     targeting the document. Raw bytes are retained only under full native detail: the level <c>.DDF</c>, the world
 ///     section and the texture pack.
 /// </summary>
@@ -116,6 +117,7 @@ internal static class BosLevelSceneNativeState
         rows.Add(Passes(inputs, world));
         rows.Add(Alpha(inputs, world));
         rows.AddRange(AlphaElements(inputs, world));
+        rows.AddRange(BosLevelSceneLightingNativeState.All(inputs, world));
         rows.Add(Water(inputs, world, nodeOffset));
         rows.AddRange(Placements(inputs, world, nodeOffset));
         return rows;
@@ -642,8 +644,9 @@ internal static class BosLevelSceneNativeState
                 ["rule"] = BosLevelSceneFormat.AmbientRule,
                 ["record"] = new JsonArray(ambient.Red, ambient.Green, ambient.Blue, ambient.RecordAlpha),
                 ["start"] = new JsonArray(ambient.StartRed, ambient.StartGreen, ambient.StartBlue, ambient.Alpha),
-                ["startNote"] = "the first-visit static state the start-up scripts settle on: R, G and B reported, " +
-                                "not applied (" + BosLevelSceneFormat.LightingRuleId + "); A is the level's Af",
+                ["startNote"] = "the first-visit static state the start-up scripts settle on: R, G and B are the " +
+                                "world vertex color's B (" + BosLevelSceneFormat.VertexLightRuleId + "); A is the " +
+                                "level's Af",
                 ["alpha"] = ambient.Alpha,
                 ["source"] = ambient.Source.ToString(),
                 ["script"] = script,

@@ -23,6 +23,7 @@ public sealed class BosLevelSceneGroundTests
         BosLevelSceneNativeState.LevelKind, BosLevelSceneNativeState.WorldKind, BosLevelSceneNativeState.ElementsKind,
         BosLevelSceneNativeState.GeometryKind, BosLevelSceneNativeState.TexturesKind, BosLevelSceneNativeState.PassesKind,
         BosLevelSceneNativeState.AlphaKind, BosLevelSceneNativeState.AlphaElementsKind,
+        BosLevelSceneLightingNativeState.LightingKind, BosLevelSceneLightingNativeState.LightingElementsKind,
         BosLevelSceneNativeState.WaterKind, BosLevelSceneNativeState.PlacementsKind,
         BosLevelSceneObjectNativeState.ObjectsKind, BosLevelSceneObjectNativeState.DocumentsKind,
         BosLevelSceneGroundNativeState.GroundKind, BosLevelSceneGroundNativeState.RecordsKind,

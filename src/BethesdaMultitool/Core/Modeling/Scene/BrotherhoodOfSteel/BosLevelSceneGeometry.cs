@@ -20,8 +20,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///     </para>
 ///     <para>
 ///         Vertices: one per distinct (pool vertex, UV) among the kept triangles' corners, in first-use order: position
-///         v / 4, the normal (below), color white (no vertex color is stored on either console, spec 6.5 and 7.2), and the
-///         UV. PS2 (spec 6.5): the slot's UV (UVs stay with slots, spec 6.4) as u = U / (16 width), v = V / (16 height) of
+///         v / 4, the normal (below), color white (no vertex color is stored on either console, spec 6.5 and 7.2; the world
+///         vertex lighting is computed per pool vertex, slice S11, and each vertex records its pool ordinal,
+///         <see cref="BosLevelScenePacketMesh.VertexSources" />), and the UV. PS2 (spec 6.5): the slot's UV (UVs stay with slots, spec 6.4) as u = U / (16 width), v = V / (16 height) of
 ///         the bound texture, or U / 16 and V / 16 when no texture is bound. Xbox (spec 7.4): the vertex's NORMSHORT2 UV
 ///         addresses the power-of-two texture the engine creates, texel x = U / 32767 x pow2(width), so the document's
 ///         u = U pow2(width) / (32767 width) of the bound texture and likewise v with the height
@@ -231,6 +232,9 @@ internal static class BosLevelSceneGeometry
         /// <summary>Kept triangles.</summary>
         int TriangleCount { get; }
 
+        /// <summary>The strip's pool vertices (a PS2 batch's n, the Xbox record's vertex count).</summary>
+        int PoolCount { get; }
+
         /// <summary>The corners of kept triangle <paramref name="index" />, in strip order.</summary>
         (int First, int Second, int Third) Triangle(int index);
 
@@ -251,6 +255,8 @@ internal static class BosLevelSceneGeometry
     private sealed class Ps2Strip(BosVifBatch batch, BosStripAssembly strip) : IStripGeometry
     {
         public int TriangleCount => strip.Triangles.Count;
+
+        public int PoolCount => batch.Positions.Count;
 
         public (int First, int Second, int Third) Triangle(int index)
         {
@@ -291,6 +297,8 @@ internal static class BosLevelSceneGeometry
     {
         public int TriangleCount => mesh.Triangles.Count;
 
+        public int PoolCount => mesh.Vertices.Count;
+
         public (int First, int Second, int Third) Triangle(int index)
         {
             var triangle = mesh.Triangles[index];
@@ -325,12 +333,14 @@ internal static class BosLevelSceneGeometry
     {
         private readonly List<int> _indices = [];
         private readonly List<BosLevelSceneStripRange> _strips = [];
+        private readonly List<int> _sources = [];
         private readonly List<SceneVertex> _vertices = [];
         private int _agreed;
         private int _cornersWithoutUv;
         private int _fallback;
         private int _flipped;
         private int _perpendicular;
+        private int _poolBase;
         private int _repaired;
         private int _short;
         private int _zeroArea;
@@ -384,6 +394,7 @@ internal static class BosLevelSceneGeometry
                         var texCoord = new Vector2((float)(u / scaleU), (float)(v / scaleV));
                         _vertices.Add(new SceneVertex(BosLevelSceneUnits.MeshPosition(strip.Position(pool)),
                             normals[pool], Vector4.One, texCoord));
+                        _sources.Add(_poolBase + pool);
                     }
 
                     _indices.Add(index);
@@ -392,6 +403,7 @@ internal static class BosLevelSceneGeometry
 
             _strips.Add(new BosLevelSceneStripRange(firstIndex, _indices.Count - firstIndex, firstVertex,
                 _vertices.Count - firstVertex));
+            _poolBase += strip.PoolCount;
         }
 
         public BosLevelScenePacketMesh Build(int width, int height)
@@ -399,6 +411,7 @@ internal static class BosLevelSceneGeometry
             return new BosLevelScenePacketMesh
             {
                 Vertices = [.. _vertices],
+                VertexSources = [.. _sources],
                 Indices = [.. _indices],
                 Strips = [.. _strips],
                 Width = width,

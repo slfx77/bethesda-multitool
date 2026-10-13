@@ -33,6 +33,12 @@ internal sealed class BosLevelSceneElementOutcome
     /// <summary>The texture binding of a drawable element, or null.</summary>
     public BosLevelSceneTextureBinding? Texture { get; init; }
 
+    /// <summary>A drawable element's vertex lighting (slice S11), or null for water and an element that does not decode.</summary>
+    public BosLevelSceneElementLight? Light { get; init; }
+
+    /// <summary>How the element's vertex colors are drawn (slice S11): its image's bake, or vertex colors when untextured.</summary>
+    public BosLevelSceneLightBakeKind LightBake { get; init; }
+
     /// <summary>The square of a water element, or null.</summary>
     public BosLevelSceneWaterSquare? Water { get; init; }
 

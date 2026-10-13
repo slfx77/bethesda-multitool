@@ -9,10 +9,10 @@ using Slfx77.Multitool.Core.Models.Sources;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The images and palettes of a level's world document (BoS level plan, slices S4 and S10: "one image per element
-///     (palettized, lossless)", the alpha baked by the element's rule): one image per textured element, decoded from its
-///     texture-pack descriptor (slice S3), a second for a flag-0x10 element whose packet draws batches without the
-///     environment pass, one palette per distinct palette block, and the slot-7 water texture.
+///     The images and palettes of a level's world document (BoS level plan, slices S4, S10 and S11: "one image per element
+///     (palettized, lossless)", the vertex color and the alpha baked by the element's rules): one image per textured
+///     element, decoded from its texture-pack descriptor (slice S3), a second for a flag-0x10 element whose packet draws
+///     batches without the environment pass, one palette per distinct palette block, and the slot-7 water texture.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -31,6 +31,15 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         0..0x80, Xbox 0..255), so the bake is a derivation, never a substitution of the source. The Xbox loader's
 ///         saturation boost is not applied (<see cref="BosLevelSceneFormat.XboxSaturationRule" />). An inspection read
 ///         decodes no pixel: its images carry the provenance and no payload.
+///     </para>
+///     <para>
+///         Vertex color (slice S11, <see cref="BosLevelSceneLightBake" />): each entry is first modulated by the element's
+///         vertex color Cf (min(255, (Ct x Cf) &gt;&gt; 7), TFX MODULATE), then lowered by the alpha rule with the vertex
+///         alpha. An element whose pool vertices share one color keeps the indexed PNG, exact. An element whose colors vary
+///         (a light reaches it) is baked as a TRUECOLOR PNG (RGB, or RGBA with a 0 / 255 coverage for a cutout) at texel
+///         centers from its kept triangles' interpolated colors (<see cref="BosLevelSceneLightBake.Texels" />, an
+///         approximation its counts state); the darkening image of a split flag-0x10 element is baked from the darkening
+///         batches' triangles and the base image from the others. Each image's details name the bake and the colors.
 ///     </para>
 ///     <para>
 ///         ⚠ The source descriptor of a plain or flag-0x10 texture declares SceneAlphaMeaning.Opaque (the engine draws
@@ -65,8 +74,8 @@ internal sealed class BosLevelSceneTextures
     /// <summary>The source pixel-format namespace.</summary>
     public const string PixelFormatNamespace = "bmt.bos";
 
-    /// <summary>The recipe of a world texture image: decode, then the element's alpha rule (S10).</summary>
-    public const string DecodeRecipe = "bmt.bos.world-texture-decode/2";
+    /// <summary>The recipe of a world texture image: decode, then the element's vertex color (S11) and alpha rule (S10).</summary>
+    public const string DecodeRecipe = "bmt.bos.world-texture-decode/3";
 
     /// <summary>The suffix of a flag-0x10 element's darkening image's name.</summary>
     public const string DarkeningSuffix = "/darkened";
@@ -184,16 +193,25 @@ internal sealed class BosLevelSceneTextures
     private long PackBase => _inputs.Level.TexturePack?.Offset ?? 0;
 
     /// <summary>
-    ///     Binds one drawable element's texture: its image (lowered by the element's alpha class), or why it is
-    ///     untextured; with <paramref name="darkening" /> a flag-0x10 element also gets its darkening image (see the type
-    ///     remarks), unless the texel budget would not hold both.
+    ///     Binds one drawable element's texture: its image (modulated by the element's vertex colors and lowered by its
+    ///     alpha class), or why it is untextured; with darkening batches a flag-0x10 element also gets its darkening image
+    ///     (see the type remarks), unless the texel budget would not hold both.
     /// </summary>
     /// <param name="element">The element.</param>
-    /// <param name="darkening">True when the element's packet draws batches under the plain darkening.</param>
+    /// <param name="light">The element's vertex lighting.</param>
+    /// <param name="darkening">The batches its packet draws under the plain darkening (empty for none).</param>
+    /// <param name="arrays">
+    ///     The element's mesh arrays for a texture size, built on demand: a conversion read of a lit element bakes its
+    ///     image from their triangles.
+    /// </param>
     /// <returns>The binding.</returns>
-    public BosLevelSceneTextureBinding Bind(BosWorldElement element, bool darkening = false)
+    public BosLevelSceneTextureBinding Bind(BosWorldElement element, BosLevelSceneElementLight light,
+        IReadOnlyList<int> darkening, Func<int, int, BosLevelScenePacketMesh> arrays)
     {
         ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(light);
+        ArgumentNullException.ThrowIfNull(darkening);
+        ArgumentNullException.ThrowIfNull(arrays);
         _cancellationToken.ThrowIfCancellationRequested();
         var culture = CultureInfo.InvariantCulture;
         var alphaClass = BosWorldAlpha.Classify(element.Flags);
@@ -246,7 +264,7 @@ internal sealed class BosLevelSceneTextures
                 $"its {texels} texels would pass the level's {BosLevelSceneFormat.MaximumTexels}-texel budget ({Texels} bound)"));
         }
 
-        var wantsDarkening = darkening && alphaClass == BosWorldAlphaClass.Environment;
+        var wantsDarkening = darkening.Count > 0 && alphaClass == BosWorldAlphaClass.Environment;
         var makesDarkening = wantsDarkening && Texels + 2 * texels <= BosLevelSceneFormat.MaximumTexels;
         var darkeningProblem = wantsDarkening && !makesDarkening
             ? string.Create(culture,
@@ -257,7 +275,8 @@ internal sealed class BosLevelSceneTextures
             return Untextured(located, paletteProblem);
         }
 
-        if (!TryWorldImages(chunk, descriptor, palette, alphaClass, makesDarkening, out var images, out var imageProblem))
+        var bake = new ImageBake(light, makesDarkening ? darkening : [], arrays);
+        if (!TryWorldImages(chunk, descriptor, palette, alphaClass, bake, out var images, out var imageProblem))
         {
             return Untextured(located, imageProblem);
         }
@@ -275,7 +294,9 @@ internal sealed class BosLevelSceneTextures
             Descriptor = descriptor,
             AlphaClass = alphaClass,
             RuleEntries = CountRuleEntries(_paletteColors[palette], alphaClass),
-            Statistics = images.Statistics
+            Statistics = images.Statistics,
+            Bake = light.IsConstant ? BosLevelSceneLightBakeKind.Palette : BosLevelSceneLightBakeKind.Texels,
+            BakeStatistics = bake.Statistics
         };
     }
 
@@ -435,12 +456,12 @@ internal sealed class BosLevelSceneTextures
     }
 
     /// <summary>
-    ///     The image of one world texture descriptor lowered by <paramref name="alphaClass" /> and, with
-    ///     <paramref name="darkening" />, its darkening image (see the type remarks), decoding the texture once; false with
-    ///     the reason when it does not decode.
+    ///     The image of one world texture descriptor baked by the element's vertex colors and lowered by
+    ///     <paramref name="alphaClass" /> and, when the bake names darkening batches, its darkening image (see the type
+    ///     remarks), decoding the texture once; false with the reason when it does not decode.
     /// </summary>
     private bool TryWorldImages(BosWorldTextureChunk chunk, BosWorldTextureDescriptor descriptor, int palette,
-        BosWorldAlphaClass alphaClass, bool darkening,
+        BosWorldAlphaClass alphaClass, ImageBake bake,
         out (int Image, int? Darkening, BosLevelSceneAlphaStatistics? Statistics) images, out string problem)
     {
         problem = string.Empty;
@@ -457,19 +478,21 @@ internal sealed class BosLevelSceneTextures
             decoded = image;
         }
 
-        var main = AddWorldImage(chunk, descriptor, palette, alphaClass, false, decoded);
-        int? second = darkening
-            ? AddWorldImage(chunk, descriptor, palette, BosWorldAlphaClass.Plain, true, decoded)
+        var main = AddWorldImage(chunk, descriptor, palette, alphaClass, new ImagePart(bake, false), decoded);
+        int? second = bake.Darkening.Count > 0
+            ? AddWorldImage(chunk, descriptor, palette, BosWorldAlphaClass.Plain, new ImagePart(bake, true), decoded)
             : null;
         images = (main, second, decoded is null ? null : TexelStatistics(decoded, Ambient.Alpha));
         return true;
     }
 
-    /// <summary>Adds one world texture image: the descriptor's provenance and, when decoded, the lowered PNG.</summary>
+    /// <summary>Adds one world texture image: the descriptor's provenance and, when decoded, the baked PNG.</summary>
     private int AddWorldImage(BosWorldTextureChunk chunk, BosWorldTextureDescriptor descriptor, int palette,
-        BosWorldAlphaClass alphaClass, bool darkeningPart, BosWorldTextureImage? decoded)
+        BosWorldAlphaClass alphaClass, ImagePart part, BosWorldTextureImage? decoded)
     {
         var culture = CultureInfo.InvariantCulture;
+        var darkeningPart = part.Darkening;
+        var light = part.Bake.Light;
         var stride = BosWorldTexturePack.DescriptorStride(chunk.Platform);
         var location = new SceneSourceLocation(PackIdentity,
             string.Create(culture, $"cell:{chunk.CellNumber}/descriptor@0x{descriptor.Offset:X}"),
@@ -489,9 +512,15 @@ internal sealed class BosLevelSceneTextures
             ["alphaRuleId"] = BosLevelSceneFormat.AlphaRuleId(alphaClass),
             ["darkeningPart"] = darkeningPart,
             ["vertexAlpha"] = Ambient.Alpha,
-            ["vertexAlphaSource"] = Ambient.Source.ToString()
+            ["vertexAlphaSource"] = Ambient.Source.ToString(),
+            ["lightBake"] = light.IsConstant ? "palette" : "texels",
+            ["lightRuleId"] = BosLevelSceneFormat.LightBakeRuleId,
+            ["vertexColor"] = light.IsConstant ? Color(light.Constant) : null,
+            ["vertexColorMinimum"] = Color(light.Minimum),
+            ["vertexColorMaximum"] = Color(light.Maximum)
         }.ToJsonString();
-        var reason = DecodeReason + " " + BosLevelSceneFormat.AlphaLowering(alphaClass, darkeningPart);
+        var reason = DecodeReason + " " + BosLevelSceneFormat.LightLowering(light.IsConstant) + ", then " +
+                     BosLevelSceneFormat.AlphaLowering(alphaClass, darkeningPart);
         var sourceDescriptor = SourceDescriptor(descriptor.Width, descriptor.Height, chunk.Platform, alphaClass);
         SceneImageSource source;
         if (decoded is null)
@@ -502,12 +531,10 @@ internal sealed class BosLevelSceneTextures
         }
         else
         {
-            var (rgb, transparency) = Lowered(decoded, alphaClass);
-            var png = _codec.EncodeIndexedPng(decoded.Width, decoded.Height, decoded.Indices, rgb, transparency);
+            var (png, pngDescriptor) = Baked(decoded, alphaClass, part);
             var payload = new SceneImagePayload(PngContainer, png);
             source = new SceneImageSource(WorldTextureContainer, sourceDescriptor, null, location,
-                derivation: new SceneImageDerivation(DecodeRecipe, [], details, reason, payload,
-                    PngDescriptor(descriptor.Width, descriptor.Height, PngAlpha(alphaClass))),
+                derivation: new SceneImageDerivation(DecodeRecipe, [], details, reason, payload, pngDescriptor),
                 origin: SceneImageOrigin.Derived, paletteIndex: palette);
             Decoded++;
         }
@@ -517,16 +544,70 @@ internal sealed class BosLevelSceneTextures
         return _images.Count - 1;
     }
 
-    /// <summary>The PLTE and tRNS of a decoded texture lowered by its element's alpha class (see the type remarks).</summary>
-    private (byte[] Rgb, byte[] Transparency) Lowered(BosWorldTextureImage image, BosWorldAlphaClass alphaClass)
+    /// <summary>
+    ///     The PNG of a decoded texture baked by its element's vertex colors and alpha class (see the type remarks): an
+    ///     indexed PNG of the palette lowered for the one color, or a truecolor bake of the part's triangles.
+    /// </summary>
+    private (byte[] Png, SceneTextureDescriptor Descriptor) Baked(BosWorldTextureImage image,
+        BosWorldAlphaClass alphaClass, ImagePart part)
     {
-        return alphaClass switch
+        var light = part.Bake.Light;
+        if (light.IsConstant)
         {
-            BosWorldAlphaClass.Plain => (BosWorldAlpha.DarkenedRgb(image.Palette, image.Platform, Ambient.Alpha), []),
-            BosWorldAlphaClass.Cutout => (BosWorldAlpha.StoredRgb(image.Palette),
-                BosWorldAlpha.CutoutCoverage(image.Palette, image.Platform, Ambient.Alpha)),
-            _ => (BosWorldAlpha.StoredRgb(image.Palette), [])
-        };
+            var (rgb, transparency) = BosLevelSceneLightBake.Palette(image.Palette, image.Platform, alphaClass,
+                light.Constant);
+            return (_codec.EncodeIndexedPng(image.Width, image.Height, image.Indices, rgb, transparency),
+                PngDescriptor(image.Width, image.Height, PngAlpha(alphaClass)));
+        }
+
+        var arrays = part.Bake.Arrays(image.Width, image.Height);
+        var baked = BosLevelSceneLightBake.Texels(BosLevelSceneBakeSource.Of(image), alphaClass,
+            Triangles(arrays, light, part), light.Unlit);
+        part.Bake.Statistics.Add(baked);
+        return (_codec.EncodeTruecolorPng(image.Width, image.Height, baked.Pixels, baked.HasAlpha),
+            TruecolorDescriptor(image.Width, image.Height, baked.HasAlpha));
+    }
+
+    /// <summary>
+    ///     The kept triangles of an image's part in texel space with their pool vertices' colors: the darkening batches'
+    ///     strips for a darkening image, the other strips for the base image of a split element, every strip otherwise.
+    /// </summary>
+    private static List<BosLevelSceneLitTriangle> Triangles(BosLevelScenePacketMesh arrays,
+        BosLevelSceneElementLight light, ImagePart part)
+    {
+        var darkening = new HashSet<int>(part.Bake.Darkening);
+        var triangles = new List<BosLevelSceneLitTriangle>(arrays.Triangles);
+        for (var strip = 0; strip < arrays.Strips.Count; strip++)
+        {
+            if (darkening.Count > 0 && darkening.Contains(strip) != part.Darkening)
+            {
+                continue;
+            }
+
+            var range = arrays.Strips[strip];
+            for (var i = range.FirstIndex; i < range.FirstIndex + range.IndexCount; i += 3)
+            {
+                triangles.Add(new BosLevelSceneLitTriangle(Corner(arrays, light, arrays.Indices[i]),
+                    Corner(arrays, light, arrays.Indices[i + 1]), Corner(arrays, light, arrays.Indices[i + 2])));
+            }
+        }
+
+        return triangles;
+    }
+
+    /// <summary>One vertex as a lit corner: its UV in texel units and its pool vertex's color.</summary>
+    private static BosLevelSceneLitCorner Corner(BosLevelScenePacketMesh arrays, BosLevelSceneElementLight light,
+        int vertex)
+    {
+        var uv = arrays.Vertices[vertex].TexCoord;
+        return new BosLevelSceneLitCorner((double)uv.X * arrays.Width, (double)uv.Y * arrays.Height,
+            light.Colors[arrays.VertexSources[vertex]]);
+    }
+
+    /// <summary>A vertex color as a JSON array (R, G, B, A).</summary>
+    private static JsonArray Color(BosWorldVertexColor color)
+    {
+        return new JsonArray(color.Red, color.Green, color.Blue, color.Alpha);
     }
 
     /// <summary>The slot-7 water image (see the type remarks), or null with the reason.</summary>
@@ -735,6 +816,17 @@ internal sealed class BosLevelSceneTextures
             alphaMeaning: alpha, layout: "row-major");
     }
 
+    /// <summary>The descriptor of a truecolor PNG payload: RGB opaque, or RGBA whose alpha is a 0 / 255 coverage.</summary>
+    private static SceneTextureDescriptor TruecolorDescriptor(int width, int height, bool alpha)
+    {
+        return new SceneTextureDescriptor(width, height,
+            mipLevels: [new SceneTextureMip(0, SceneTextureMipPresence.Authored, width, height)],
+            bitsPerPixel: alpha ? 32 : 24, channels: alpha ? SceneTextureChannels.Rgba : SceneTextureChannels.Rgb,
+            colorSpace: SceneColorSpace.Srgb, colorSpaceProvenance: SceneValueProvenance.Assumed,
+            colorSpaceEvidence: ColorSpaceEvidence,
+            alphaMeaning: alpha ? SceneAlphaMeaning.Coverage : SceneAlphaMeaning.Opaque, layout: "row-major");
+    }
+
     /// <summary>Packed R | G &lt;&lt; 8 | B &lt;&lt; 16 | A &lt;&lt; 24 colors as palette entries, alpha raw.</summary>
     private static ScenePaletteEntry[] Entries(uint[] colors)
     {
@@ -748,4 +840,22 @@ internal sealed class BosLevelSceneTextures
 
         return entries;
     }
+
+    /// <summary>What one element's images are baked with: its lighting, its darkening batches and its arrays.</summary>
+    /// <param name="Light">The element's vertex lighting.</param>
+    /// <param name="Darkening">The darkening batches of a split element (its strips), else empty.</param>
+    /// <param name="Arrays">The element's arrays for a texture size, built on demand.</param>
+    private sealed record ImageBake(
+        BosLevelSceneElementLight Light,
+        IReadOnlyList<int> Darkening,
+        Func<int, int, BosLevelScenePacketMesh> Arrays)
+    {
+        /// <summary>The truecolor bakes' counts summed over the element's images.</summary>
+        public BosLevelSceneBakeStatistics Statistics { get; } = new();
+    }
+
+    /// <summary>One image of an element: the base image, or the darkening image of a split element.</summary>
+    /// <param name="Bake">The element's bake context.</param>
+    /// <param name="Darkening">True for the darkening image.</param>
+    private sealed record ImagePart(ImageBake Bake, bool Darkening);
 }
