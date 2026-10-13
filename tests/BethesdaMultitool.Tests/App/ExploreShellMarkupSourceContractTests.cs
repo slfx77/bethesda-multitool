@@ -34,7 +34,7 @@ public sealed class ExploreShellMarkupSourceContractTests
         var names = document.Descendants().Select(element => (string?)element.Attribute(xaml + "Name")).ToHashSet();
         foreach (var name in new[] { "WorkspaceMapPane", "Level2dMap", "AssetColumns", "AssetTreeView",
                      "AssetGalleryView", "ImagePreview", "NativeAudioPreview", "NativeVideoPreview",
-                     "ShadowkeyNativePreview", "MeshSceneViewer", "ClearThumbnailCacheButton", "OpenSelectedArchiveButton" })
+                     "NativeDocumentView", "MeshSceneViewer", "ClearThumbnailCacheButton", "OpenSelectedArchiveButton" })
         {
             Assert.Contains(name, names);
         }

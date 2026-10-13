@@ -31,7 +31,8 @@ public sealed class LocalizedTextValueTests
         Assert.NotEmpty(EnglishResources.All["Shadowkey_Slots.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"]);
         Assert.NotEmpty(EnglishResources.All["Shadowkey_Frame.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"]);
         Assert.NotEmpty(EnglishResources.All["Shadowkey_Skin.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"]);
-        Assert.NotEmpty(EnglishResources.All["Shadowkey_Status.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"]);
+        Assert.NotEmpty(EnglishResources.All["NativeDocument_Status.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"]);
+        Assert.NotEmpty(EnglishResources.All["NativeDocument_Notes.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"]);
     }
 
 }

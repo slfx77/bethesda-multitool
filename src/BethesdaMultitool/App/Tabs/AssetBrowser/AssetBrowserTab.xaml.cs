@@ -44,6 +44,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private BethesdaSceneViewerControl? _meshViewer;
     private AssetBrowseSession? _session;
     private int _sourceGeneration;
+    private Task _sourceCloseWork = Task.CompletedTask;
     private long _videoSelectionVersion;
     private bool _nativeVideoShown;
     private bool _flicDisposed;
@@ -557,7 +558,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     {
         var generation = ++_sourceGeneration;
         _audioSelectionVersion++;
-        _shadowkeySourceClosing = true;
+        _sourceClosing = true;
         var previous = _sourceCloseWork;
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _sourceCloseWork = completion.Task;
@@ -587,7 +588,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     /// <returns>Complete media and source cleanup; a native clear failure leaves owned source fields retained.</returns>
     private async Task CloseSourceCoreAsync(int generation)
     {
-        await ClearShadowkeySourceAsync();
+        await ClearNativeDocumentSourceAsync();
         // Retain all source fields until Shared's worker has actually stopped reading their bytes.
         // A failed drain remains observable on this loader and must never release its prerequisite lease.
         await RetireGalleryLoaderAsync();
@@ -641,7 +642,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 await lease.DisposeAsync();
             }
         }
-        if (generation == _sourceGeneration) _shadowkeySourceClosing = false;
+        if (generation == _sourceGeneration) _sourceClosing = false;
     }
 
     /// <summary>Begins asynchronous teardown for callers using the existing synchronous control contract.</summary>
@@ -713,7 +714,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         catch (Exception failure) { failures.Add(failure); }
         try { await _sourceCloseWork; }
         catch (Exception failure) { failures.Add(failure); }
-        try { await DisposeShadowkeyAsync(); }
+        try { await DisposeNativeDocumentPreviewAsync(); }
         catch (Exception failure) { failures.Add(failure); }
         // The world viewer awaits its 3D presenter's native retirement before the window's graphics may retire.
         try { await _worldMaps.DisposeAsync(); }

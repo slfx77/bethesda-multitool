@@ -17,7 +17,9 @@ namespace BethesdaMultitool;
 ///         rules (window-close gate, native hosts, deferred mesh viewer). Only a
 ///         <see cref="AssetPreviewSurface.ContentProbe" /> node reaches the mesh and level probes, which
 ///         read a file head. A plugin's actor (<see cref="AssetPreviewSurface.Actor" />, plan slice A9) is
-///         composed by the Actors tab's viewer route into the same deferred 3D viewer.
+///         composed by the Actors tab's viewer route into the same deferred 3D viewer. A Shadowkey pack and a Brotherhood
+///         of Steel level go to the one native document preview (<see cref="AssetNativeDocumentPreview" />), which reads
+///         and declines on its own surface.
 ///     </para>
 /// </summary>
 public sealed partial class AssetBrowserTab
@@ -39,10 +41,10 @@ public sealed partial class AssetBrowserTab
     private void ShowPreview(AssetNode node)
     {
         _previewNode = node;
-        var surface = AssetPreviewRouting.Select(_sourceSnapshot, node, _shadowkeyPresenter is not null);
+        var surface = AssetPreviewRouting.Select(_sourceSnapshot, node, _nativeDocument is not null);
         AssetPreviewPlaceholder.Visibility = Visibility.Collapsed;
         SetPreviewStatus(string.Empty);
-        if (!SelectShadowkeyPack(node))
+        if (!SelectNativeDocument(node, surface))
         {
             if (surface == AssetPreviewSurface.ContentProbe) ShowMeshOrLevel(node);
             else if (surface == AssetPreviewSurface.Actor) ShowActor(node);

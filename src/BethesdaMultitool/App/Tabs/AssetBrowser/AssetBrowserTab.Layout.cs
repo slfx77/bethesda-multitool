@@ -18,7 +18,7 @@ namespace BethesdaMultitool;
 ///         resize and immediately after a collapse or expand; the pending write is awaited at disposal.
 ///         Collapsing the preview pane hides its expanded card, an ancestor of every media host, so the
 ///         media hosts stop through their own presentation activity. The two Direct3D 12 surfaces (the
-///         mesh viewer and the Shadowkey presenter) observe no ancestor visibility, so they are told here.
+///         mesh viewer and the native document preview) observe no ancestor visibility, so they are told here.
 ///     </para>
 /// </summary>
 public sealed partial class AssetBrowserTab
@@ -115,7 +115,7 @@ public sealed partial class AssetBrowserTab
         if (_disposed) return;
         _previewCollapsed = PreviewPanel.IsCollapsed;
         _meshViewer?.SetPresentationActive(!_previewCollapsed);
-        _shadowkeyPresenter?.SetPresentationActive(_shadowkeyActive && !_previewCollapsed);
+        _nativeDocument?.SetCollapsed(_previewCollapsed);
         _paneLayout = _paneLayout.WithPreviewCollapsed(PreviewPanel.IsCollapsed);
         if (!_applyingPaneLayout) QueuePaneLayoutSave();
     }

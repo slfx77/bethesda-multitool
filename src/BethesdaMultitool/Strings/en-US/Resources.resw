@@ -1161,7 +1161,6 @@ Type: {2}
   <data name="LoadOrder_SubtitlePlaceholder" xml:space="preserve"><value>Path to transcriber CSV export</value></data>
   <data name="Shadowkey_Failed" xml:space="preserve"><value>Model preview failed: {0}</value></data>
   <data name="HelpShortcuts.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve"><value>Show keyboard shortcuts (F1)</value></data>
-  <data name="Shadowkey_Status.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Shadowkey model preview status</value></data>
   <data name="AssetKind_Save" xml:space="preserve"><value>Save</value></data>
   <data name="AssetKind_Folder" xml:space="preserve"><value>Folder</value></data>
   <data name="AssetGallery_ClearThumbnailCache.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Clear stored DDS/DDX thumbnails, movie posters and actor thumbnails. Current previews stay open. Browsing may store new thumbnails.</value></data>
@@ -1248,4 +1247,13 @@ Creature type: {3}</value></data>
   <data name="AssetPreview_ActorParts" xml:space="preserve"><value>{0}: {1:N0} mesh part(s), composed with the Actors tab's display options</value></data>
   <data name="AssetPreview_ActorNoGeometry" xml:space="preserve"><value>{0}: no geometry was composed for this actor</value></data>
   <data name="AssetPreview_ViewerUnavailable" xml:space="preserve"><value>3D viewer unavailable.</value></data>
+  <data name="NativeDocument_Status.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>3D document preview status</value></data>
+  <data name="NativeDocument_Notes.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>3D document preview notes</value></data>
+  <data name="NativeDocument_MoreNotes" xml:space="preserve"><value>... and {0:N0} more reader notes.</value></data>
+  <data name="BosLevel_Reading" xml:space="preserve"><value>Reading level {0}...</value></data>
+  <data name="BosLevel_Ready" xml:space="preserve"><value>{0} ({1}): {2:N0} drawn nodes, {3:N0} triangles, {4:N0} textures; {5:N0} reader notes below</value></data>
+  <data name="BosLevel_Unsupported" xml:space="preserve"><value>{0} cannot be previewed: {1}</value></data>
+  <data name="BosLevel_Unavailable" xml:space="preserve"><value>The native preview could not present {0}. See the diagnostic log.</value></data>
+  <data name="BosLevel_Failed" xml:space="preserve"><value>Level preview failed: {0}</value></data>
+  <data name="BosLevel_HiddenLayers" xml:space="preserve"><value>Not drawn, as in a default export: the default-off layer sets {0} ({1:N0} nodes).</value></data>
 </root>
