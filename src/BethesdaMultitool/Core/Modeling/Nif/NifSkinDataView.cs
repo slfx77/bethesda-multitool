@@ -9,14 +9,17 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     interprets the decoded value tree and never computes an offset; a field the view needs that did not decode, or
 ///     decoded with another shape, is corrupt input for a typed block. Since cut-2 package K6 it also views a Fallout 4
 ///     BSSkin::BoneData (<see cref="ReadBoneData" />): one bone per Bone List entry, its transform read in place, no
-///     overall transform (the identity) and no stored weights (the shape's vertex lanes carry them).
+///     overall transform (the identity) and no stored weights (the shape's vertex lanes carry them). Since cut-2 package
+///     K8 it also views a NetImmerse 4.0.0.2 NiSkinData (Morrowind), which stores no Has Vertex Weights byte: nif.xml adds
+///     the byte at 4.2.1.0 and stores every bone's Vertex Weights unconditionally until 4.2.1.0, so
+///     <see cref="HasVertexWeights" /> is null and the weights are required.
 /// </summary>
 internal sealed class NifSkinDataView
 {
     /// <summary>The BSSkin::BoneData block type (cut-2 package K6).</summary>
     public const string BoneDataType = "BSSkin::BoneData";
 
-    private NifSkinDataView(int blockIndex, NifSkinTransformView overall, long hasVertexWeights,
+    private NifSkinDataView(int blockIndex, NifSkinTransformView overall, long? hasVertexWeights,
         IReadOnlyList<NifSkinBoneView> bones, bool isBoneData = false)
     {
         BlockIndex = blockIndex;
@@ -35,11 +38,16 @@ internal sealed class NifSkinDataView
     /// <summary>The overall Skin Transform (nif.xml: "offset of the skin from this bone in bind position").</summary>
     public NifSkinTransformView Overall { get; }
 
-    /// <summary>The Has Vertex Weights byte exactly as stored (a bool is not always 0 or 1).</summary>
-    public long HasVertexWeights { get; }
+    /// <summary>
+    ///     The Has Vertex Weights byte exactly as stored (a bool is not always 0 or 1); null when the version stores no such
+    ///     byte (before 4.2.1.0, cut-2 package K8), where nif.xml stores the weights unconditionally.
+    /// </summary>
+    public long? HasVertexWeights { get; }
 
-    /// <summary>True when the bones store their vertex weights (Has Vertex Weights not 0).</summary>
-    public bool StoresWeights => HasVertexWeights != 0;
+    /// <summary>
+    ///     True when the bones store their vertex weights: Has Vertex Weights not 0, or no such byte (before 4.2.1.0).
+    /// </summary>
+    public bool StoresWeights => HasVertexWeights is not 0;
 
     /// <summary>The Bone List in stored order, parallel to the skin instance's Bones.</summary>
     public IReadOnlyList<NifSkinBoneView> Bones { get; }
@@ -51,9 +59,12 @@ internal sealed class NifSkinDataView
         ArgumentNullException.ThrowIfNull(block);
         var root = block.Root;
         var overall = NifSkinTransformView.Read(block, root, "Skin Transform", "Skin Transform");
-        var hasWeights = root.TryGet("Has Vertex Weights", out var flag) && flag is NifIntegerValue flagValue
-            ? flagValue.Value
-            : throw Missing(block, "Has Vertex Weights");
+        // Cut-2 package K8: a complete decode lacks the byte only where the version stores none (before 4.2.1.0).
+        long? hasWeights = null;
+        if (root.TryGet("Has Vertex Weights", out var flag))
+        {
+            hasWeights = flag is NifIntegerValue flagValue ? flagValue.Value : throw Missing(block, "Has Vertex Weights");
+        }
         if (!root.TryGet("Bone List", out var listValue) || listValue is not NifArrayValue { IsRows: false } list)
         {
             throw Missing(block, "Bone List");

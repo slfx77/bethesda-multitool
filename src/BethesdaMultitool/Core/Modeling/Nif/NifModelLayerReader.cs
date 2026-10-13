@@ -33,7 +33,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         default-off, source kind <see cref="HiddenSourceKind" />. A visible node belongs to no hidden set.
 ///     </para>
 ///     <para>
-///         NiBillboardNode: every occurrence of the block gets the encoding mapped from the stored Billboard Mode under
+///         NiBillboardNode: every occurrence of the block gets the encoding mapped from the stored Billboard Mode (since
+///         cut-2 package K8, before 10.1.0.0, where nif.xml stores no Billboard Mode field, the mode in Flags bits 5 and 6:
+///         <see cref="LegacyBillboardModeRule" />) under
 ///         the read's <see cref="NifModelBillboardSource" /> (<see cref="NifModelBillboards" />, RE-25), and its own
 ///         <see cref="SceneBillboard.SourceScale" />: the signed product of the stored Scale fields along its chain from the
 ///         document root (<see cref="NifModelBillboards.SourceScale" />), so two occurrences of one block under different
@@ -72,6 +74,16 @@ internal static class NifModelLayerReader
     ///     underflows double, so its <see cref="SceneBillboard.SourceScale" /> is left unstated.
     /// </summary>
     public const string SourceScaleDiagnostic = "bmt.nif.billboard-source-scale";
+
+    /// <summary>
+    ///     The billboard-mode rule before 10.1.0.0 (cut-2 package K8), from nif.xml's NiBillboardNode text: "In pre-10.1.0.0
+    ///     the Flags field is used for BillboardMode ... Bits 5-6: billboard mode" (00 ALWAYS_FACE_CAMERA, 01
+    ///     ROTATE_ABOUT_UP, 10 RIGID_FACE_CAMERA, 11 ALWAYS_FACE_CENTER, the BillboardMode values 0 to 3). Retail Morrowind:
+    ///     183 of the 184 placed NiBillboardNode blocks store 0 there and one stores 2 (receipts/k8-features.json).
+    /// </summary>
+    public const string LegacyBillboardModeRule =
+        "no Billboard Mode field before 10.1.0.0: the mode is Flags bits 5 and 6 (nif.xml), the BillboardMode values " +
+        "0 to 3";
 
     /// <summary>The rule recorded for a LOD node's default level.</summary>
     public const string FinestLevelRule =
@@ -298,7 +310,10 @@ internal static class NifModelLayerReader
     private static void AddBillboards(Context context, NifModelNodeFacts facts, JsonObject extra)
     {
         var block = context.State.Blocks[facts.BlockIndex];
-        var mode = NifModelPropertyFields.Integer(block, block.Root, "Billboard Mode").RawBits;
+        var legacyMode = !block.Root.TryGet("Billboard Mode", out _);
+        var mode = legacyMode
+            ? (facts.Flags.RawBits >> 5) & 0x3
+            : NifModelPropertyFields.Integer(block, block.Root, "Billboard Mode").RawBits;
         var effective = NifModelBillboards.EffectiveMode(mode);
         var billboard = NifModelBillboards.Map(mode, context.BillboardSource);
         var occurrences = context.Graph.OccurrencesByBlock[facts.BlockIndex];
@@ -338,6 +353,11 @@ internal static class NifModelLayerReader
             ["sourceKey"] = context.BillboardSource.Description,
             ["pivotAndAnchor"] = NifModelBillboards.PivotRule
         };
+        if (legacyMode)
+        {
+            node["modeSource"] = LegacyBillboardModeRule;
+        }
+
         if (billboard is null)
         {
             node["facing"] = NifModelBillboards.NoFacingRule;

@@ -131,6 +131,16 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         palette the block names); and the clip extras record the stored palette refs and offsets
 ///         (<see cref="NifModelAnimationExtras" />), the synthesized indices being the reader's, not the file's.
 ///     </para>
+///     <para>
+///         Cut-2 package K8: before 10.1.0.104 (<see cref="FirstInterpolatorVersion" />; NetImmerse 4.0.0.2, Morrowind) a
+///         controller stores no Interpolator and links its key data directly, so the transform, morpher and property
+///         controllers (every NiKeyframeController, NiGeomMorpherController, NiAlphaController, NiVisController and
+///         NiMaterialColorController) and their Data blocks stay native with
+///         <see cref="NifModelAnimationReasons.PreInterpolatorController" />; an NiUVController keeps slice 14's mapping,
+///         which reads its NiUVData directly. Retail Morrowind: 6,090 NiKeyframeController, 324 NiGeomMorpherController,
+///         188 NiAlphaController, 309 NiVisController and 10 NiMaterialColorController blocks, and 116 NiUVController
+///         (receipts/k8-census.json).
+///     </para>
 /// </remarks>
 internal sealed class NifModelAnimationReader
 {
@@ -146,6 +156,9 @@ internal sealed class NifModelAnimationReader
     private const string SequenceType = "NiControllerSequence";
     private const string ManagerType = "NiControllerManager";
     private const string MultiTargetType = "NiMultiTargetTransformController";
+
+    /// <summary>The first version a controller stores its Interpolator (nif.xml: since 10.1.0.104; cut-2 package K8).</summary>
+    private const uint FirstInterpolatorVersion = 0x0A010068;
     private const string BlendInterpolatorType = "NiBlendInterpolator";
     private const string TextKeysType = "NiTextKeyExtraData";
     private const int NoRef = -1;
@@ -1178,9 +1191,24 @@ internal sealed class NifModelAnimationReader
         var morphTargets = new List<SceneMorphTargetTrack>();
         var morphSources = new List<NifModelMorphTrackSource>();
         var typed = new List<(int Block, string Kind, NifTimeControllerHeader Header, int Interpolator)>();
+        var preInterpolator = _source.State.Info.BinaryVersion < FirstInterpolatorVersion;
         for (var controller = 0; controller < _source.BlockCount; controller++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
+            if (preInterpolator && LinksDataDirectly(controller))
+            {
+                // Cut-2 package K8: no Interpolator to map; the controller and its Data block stay native.
+                Decide(controller, NifModelAnimationReasons.PreInterpolatorController,
+                    NifModelAnimationReasons.PreInterpolatorControllerCode, controller);
+                if (_source.Link(controller, "Data") is { } data)
+                {
+                    Decide(data, NifModelAnimationReasons.PreInterpolatorController,
+                        NifModelAnimationReasons.PreInterpolatorControllerCode, controller);
+                }
+
+                continue;
+            }
+
             if (_source.Is(controller, TransformControllerType))
             {
                 if (ReadCandidate(controller, graph, referenced) is { } candidate)
@@ -1530,6 +1558,20 @@ internal sealed class NifModelAnimationReader
                 Decide(block, NifModelAnimationReasons.BlendState, NifModelAnimationReasons.BlendStateCode, NoRef);
             }
         }
+    }
+
+    /// <summary>
+    ///     Cut-2 package K8: true for the controllers whose cut-1b mapping reads an Interpolator (the transform, morpher and
+    ///     property controllers), which a version before 10.1.0.104 does not store; NiUVController's mapping reads its data
+    ///     directly and is excluded.
+    /// </summary>
+    private bool LinksDataDirectly(int controller)
+    {
+        var type = _source.TypeOf(controller);
+        return _source.Inherits(controller, "NiKeyframeController") ||
+               string.Equals(type, NifModelAnimationMorphs.MorpherControllerType, StringComparison.Ordinal) ||
+               (NifModelPropertyController.IsControllerType(type) &&
+                !string.Equals(type, NifModelPropertyController.UvControllerType, StringComparison.Ordinal));
     }
 
     private void Decide(int block, string reason, string code, int source)

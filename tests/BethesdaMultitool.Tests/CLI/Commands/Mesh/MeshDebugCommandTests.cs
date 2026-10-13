@@ -387,8 +387,9 @@ public sealed class MeshDebugCommandTests : IDisposable
     ///     20.0.0.4 scene graphs read for their nodes (the same identities, the scene-graph suffix), the 20.0.0.5 scene
     ///     graph, since cut-2 package K4 the Skyrim LE scene graph (20.2.0.7, user 12, BS 83, little-endian), since cut-2
     ///     package K5 the Skyrim SE scene graph (user 12, BS 100), since cut-2 package K6 the Fallout 4 scene graph (user 12,
-    ///     BS 130), since cut-2 package K7 the Fallout 76 scene graph (user 12, BS 155), and the default units are the
-    ///     resolver's no-game answer. Controls: a scene graph at an animation-only BS version (BS 24), a 20.0.0.4 scene graph
+    ///     BS 130), since cut-2 package K7 the Fallout 76 scene graph (user 12, BS 155), since cut-2 package K8 the
+    ///     Morrowind scene graph (NetImmerse 4.0.0.2, user 0, BS 0), and the default units are the resolver's no-game
+    ///     answer. Controls: a scene graph at an animation-only BS version (BS 24), a 20.0.0.4 scene graph
     ///     with a block type outside the K1 bound and the Starfield identity (user 12, BS 172) probe Unsupported and their
     ///     evidence is not listed; no rule keeps the retired 'later-cut(1b)' handling.
     /// </summary>
@@ -447,8 +448,13 @@ public sealed class MeshDebugCommandTests : IDisposable
         Assert.Equal(ModelProbeKind.Supported, fallout76.Kind);
         Assert.Equal("NIF 20.2.0.7, user 12, BS 155, little-endian", fallout76.Evidence!.Description);
         Assert.Contains(fallout76.Evidence.Description, metadata.SupportedVariants);
+        var morrowind = NifModelTestSupport.Probe(NifK8MorrowindFixtures.Scene());
+        Assert.Equal(ModelProbeKind.Supported, morrowind.Kind);
+        Assert.Equal("NIF 4.0.0.2, user 0, BS 0, little-endian" + NifModelProbe.LegacySceneGraphSuffix,
+            morrowind.Evidence!.Description);
+        Assert.Contains(morrowind.Evidence.Description, metadata.SupportedVariants);
         Assert.Equal((NifTestFileBuilder.CutOneABsVersions.Length + NifModelProbe.AnimationStreamBsVersions.Count) * 2 +
-                     NifModelProbe.LegacyKfUserVersions.Count * 2 + 5,
+                     NifModelProbe.LegacyKfUserVersions.Count * 2 + 6,
             metadata.SupportedVariants.Count);
         var starfield = NifModelTestSupport.Probe(NifModelTestSupport.IdentityPrefix(
             "Gamebryo File Format, Version 20.2.0.7", 0x14020007, false, 12, 2, 172), isComplete: false);
@@ -472,6 +478,8 @@ public sealed class MeshDebugCommandTests : IDisposable
         Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "fallout4-shaders");
         Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "scene-graph-fallout76");
         Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "fallout76-shaders");
+        Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "scene-graph-morrowind");
+        Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "morrowind-materials");
         Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "skin-repeated-bones");
         Assert.DoesNotContain(metadata.AdmissionRules,
             rule => rule.Handling.Contains("later-cut(1b)", StringComparison.Ordinal));

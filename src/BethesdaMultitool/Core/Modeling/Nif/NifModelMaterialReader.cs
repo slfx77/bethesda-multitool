@@ -60,6 +60,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         alpha is wind data when the shader stores no vertex-alpha flag). Every Fallout 76 rule is an assumption.
 ///     </para>
 ///     <para>
+///         Cut-2 package K8: at the NetImmerse 4.0.0.2 key (Morrowind) the legacy properties are typed as at the Oblivion
+///         keys, with two version rules: an NiZBufferProperty stores no depth function before 4.1.0.12, so the test is
+///         LessEqual (<see cref="NifZBufferPropertyView.UnstoredFunctionRule" />), and specular applies only under an
+///         effective NiSpecularProperty whose Flags bit 0 is set (<see cref="MorrowindSpecularRule" />); both Assumed.
+///     </para>
+///     <para>
 ///         A layer whose texture-coordinate set the geometry does not store is left out (Shared would reject the binding)
 ///         and reported; the key then includes the usable set limit so geometry that does store it gets its own material.
 ///         A property block this reader types must have decoded exactly (<see cref="NifModelPropertyFields.RequireComplete" />).
@@ -106,6 +112,17 @@ internal sealed class NifModelMaterialReader
     ///     left undeclared, so the property contributes nothing and stays native state (the file is not refused).
     /// </summary>
     public const string NonFiniteMaterialReason = "non-finite alpha or diffuse color: kept as native state";
+
+    /// <summary>
+    ///     The specular rule at the 4.0.0.2 key (cut-2 package K8), Assumed: nif.xml describes NiSpecularProperty as what
+    ///     "gives specularity to a shape" (Flags bit 0), and Morrowind.exe has not been read. Retail: 6,999 of the 19,416
+    ///     NiMaterialProperty blocks of the three Morrowind archives store a non-zero specular color, and 8
+    ///     NiSpecularProperty blocks (Flags 1, in 3 files) exist (TestOutput/cut2-k8-morrowind-reader-20261013/receipts/
+    ///     k8-features.json).
+    /// </summary>
+    public const string MorrowindSpecularRule =
+        "specular applies only where an NiSpecularProperty with Flags bit 0 set is effective (nif.xml: it \"gives " +
+        "specularity to a shape\"); elsewhere the stored specular color is kept with a specular factor of 0 (Assumed)";
 
     /// <summary>The normal-map green convention evidence (RE-13 open).</summary>
     public const string NormalGreenEvidence =
@@ -297,8 +314,19 @@ internal sealed class NifModelMaterialReader
             ApplyVertexColor(build, vertexColor);
         }
 
+        var morrowind = IsMorrowind;
+        if (morrowind)
+        {
+            ApplyMorrowindSpecular(build);
+        }
+
         foreach (var property in properties.Properties)
         {
+            if (morrowind && property.Slot == NifPropertySlot.Specular)
+            {
+                continue;
+            }
+
             if (property.Slot is NifPropertySlot.Fog or NifPropertySlot.Specular or NifPropertySlot.Wireframe or
                 NifPropertySlot.Dither or NifPropertySlot.Other)
             {
@@ -1021,7 +1049,7 @@ internal sealed class NifModelMaterialReader
     {
         var block = _state.Blocks[property.BlockIndex];
         NifModelPropertyFields.RequireComplete(block);
-        var view = NifZBufferPropertyView.Read(block);
+        var view = NifZBufferPropertyView.Read(block, _state.Info.BinaryVersion);
         var facts = view.ToJson();
         facts["block"] = block.Index;
         build.Facts["zBuffer"] = facts;
@@ -1031,9 +1059,52 @@ internal sealed class NifModelMaterialReader
             return;
         }
 
+        if (!view.IsFunctionStored)
+        {
+            // Cut-2 package K8: 4.0.0.2 stores no depth function; nif.xml's default for the later field stands in.
+            build.Assume(NifZBufferPropertyView.UnstoredFunctionRule);
+        }
+
         build.Depth = new SceneDepthState(view.Test, view.Write, function);
         build.TypedBlocks.Add(block.Index);
     }
+
+    /// <summary>
+    ///     Cut-2 package K8: the 4.0.0.2 specular rule (<see cref="MorrowindSpecularRule" />). An effective
+    ///     NiSpecularProperty is typed (its Flags bit 0 decides); without one enabled, a declared specular color keeps its
+    ///     value with a specular factor of 0.
+    /// </summary>
+    private void ApplyMorrowindSpecular(NifModelMaterialBuild build)
+    {
+        var enabled = false;
+        if (build.Properties.Get(NifPropertySlot.Specular) is { } property)
+        {
+            var block = _state.Blocks[property.BlockIndex];
+            NifModelPropertyFields.RequireComplete(block);
+            var flags = NifModelPropertyFields.Integer(block, block.Root, "Flags").RawBits;
+            enabled = (flags & 1) != 0;
+            build.Facts["specular"] = new JsonObject
+            {
+                ["block"] = block.Index,
+                ["type"] = block.Type,
+                ["typed"] = true,
+                ["flags"] = flags,
+                ["specularEnabled"] = enabled,
+                ["rule"] = MorrowindSpecularRule
+            };
+            build.TypedBlocks.Add(block.Index);
+        }
+
+        if (!enabled && build.SpecularColor is not null)
+        {
+            build.SpecularFactor = 0f;
+            build.Assume(MorrowindSpecularRule);
+        }
+    }
+
+    /// <summary>True for a file of the NetImmerse 4.0.0.2 key (cut-2 package K8).</summary>
+    private bool IsMorrowind => NifModelProbe.IsMorrowindKey(_state.Info.BinaryVersion, _state.Info.UserVersion,
+        _state.Info.BsVersion, _state.Info.IsBigEndian);
 
     private void ApplyVertexColor(NifModelMaterialBuild build, NifModelEffectiveProperty property)
     {

@@ -385,7 +385,9 @@ internal static class NifModelNativeState
             ["userVersion"] = header.UserVersion,
             ["bsVersion"] = header.BsVersion,
             ["byteOrder"] = header.IsBigEndian ? "big-endian" : "little-endian",
-            ["streamHeader"] = StreamHeader(file, header.HeaderString.Length, header.BsVersion),
+            ["streamHeader"] = header.HasInlineBlockTypes
+                ? null
+                : StreamHeader(file, header.HeaderString.Length, header.BsVersion),
             ["blockCount"] = header.BlockCount,
             ["blockTypes"] = NifModelNativeValues.Texts(header.BlockTypeNames),
             ["blockTypeIndices"] = NifModelNativeValues.Integers(header.BlockTypeIndices.Select(i => (int)i).ToList()),
@@ -402,6 +404,20 @@ internal static class NifModelNativeState
             ["fileLength"] = state.File.Length,
             ["sha256"] = state.Sha256
         };
+
+        if (header.HasInlineBlockTypes)
+        {
+            // Cut-2 package K8: a 4.0.0.2 stream has no BSStreamHeader and no block table; the types and sizes above are
+            // the decoder's measure, and each block's type name sits in the file just before its body.
+            payload["blockTable"] = new JsonObject
+            {
+                ["source"] = "inline: each block is preceded by its type name (a uint32 length and ASCII bytes); the " +
+                             "type table and indices above are synthesized in first-use order, the sizes are the " +
+                             "decoder's own nif.xml measure (NetImmerse 4.0.0.2 has no Block Size array)",
+                ["typeNameOffsets"] = NifModelNativeValues.Integers(header.InlineTypeNameOffsets),
+                ["parserMeasure"] = header.ParserMeasure
+            };
+        }
 
         ReadOnlyMemory<byte>? raw = null;
         if (!full)

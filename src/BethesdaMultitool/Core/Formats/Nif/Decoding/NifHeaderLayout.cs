@@ -12,7 +12,10 @@ namespace BethesdaMultitool.Core.Formats.Nif.Decoding;
 ///     Block Size array and the string table; the one earlier identity the decoder reads, little-endian 20.0.0.4 at
 ///     user 10 or 11 with BS 11 (the five FNV-shipped <c>.kf</c>, cut 2), has neither, so its block sizes come from
 ///     NifParser's legacy measure walk (Parser/NifParser.cs, MeasureLegacyBlocks) and its string table is empty
-///     (every string is stored inline; nif.xml <c>string</c> until 20.0.0.5).
+///     (every string is stored inline; nif.xml <c>string</c> until 20.0.0.5). Since cut-2 package K8 the NetImmerse 4.0.0.2
+///     stream (Morrowind) is read too: it has no block-type table at all, each block is preceded by its own type name, and
+///     its layout is measured by the decoder's own walk (<see cref="NifInlineTypeStream" />), which builds this layout
+///     through <see cref="ReadInlineTypeIdentity" /> and <see cref="WithInlineBlocks" />.
 /// </summary>
 /// <remarks>
 ///     Byte order: the header string, version, user version, block count and BS version are little-endian even in a
@@ -71,6 +74,26 @@ internal sealed class NifHeaderLayout
 
     /// <summary>The absolute offset one past the header, where the first block must start.</summary>
     public int HeaderEnd { get; private init; }
+
+    /// <summary>
+    ///     True for an inline-type stream (NetImmerse 4.0.0.2, cut-2 package K8): the header stores no block-type table,
+    ///     each block is preceded by its type name as a uint32-length string, and <see cref="BlockTypeNames" /> and
+    ///     <see cref="BlockTypeIndices" /> are synthesized from those names in first-use order.
+    /// </summary>
+    public bool HasInlineBlockTypes { get; private init; }
+
+    /// <summary>
+    ///     For an inline-type stream, the absolute offset of each block's type-name length field, where the block's bytes
+    ///     begin in the file; empty otherwise.
+    /// </summary>
+    public IReadOnlyList<int> InlineTypeNameOffsets { get; private init; } = [];
+
+    /// <summary>
+    ///     For an inline-type stream, how NifParser's own measure walk (the schema converter the renderer uses) compared
+    ///     with the decoder's: <c>agreed</c>, or what differed. Null for every other layout, where the parser's table is
+    ///     authoritative and must agree.
+    /// </summary>
+    public string? ParserMeasure { get; private init; }
 
     /// <summary>
     ///     Re-reads the header of <paramref name="file" /> and checks it against <paramref name="info" />.
@@ -205,7 +228,8 @@ internal sealed class NifHeaderLayout
             throw new NotSupportedException(
                 $"NIF version 0x{info.BinaryVersion:X8} has no Block Size array; the block decoder reads 20.2.0.5 " +
                 "or later, and of the earlier versions only little-endian 20.0.0.4 at user 10 or 11 and " +
-                "20.0.0.5 at user 11, BS 11, whose block sizes come from the legacy measure walk.");
+                "20.0.0.5 at user 11, BS 11, whose block sizes come from the legacy measure walk, and (through " +
+                "NifBlockDecoder, which measures it) the little-endian NetImmerse 4.0.0.2 inline-type stream.");
         }
 
         if (info.Blocks.Count != info.BlockCount)
@@ -318,6 +342,134 @@ internal sealed class NifHeaderLayout
         if (bsVersion >= 170)
         {
             reader.SkipExportString("Unknown Data");
+        }
+    }
+
+    /// <summary>
+    ///     Reads the identity of a NetImmerse 4.0.0.2 inline-type stream (cut-2 package K8): the header line, the version
+    ///     and Num Blocks, nothing else (nif.xml's header has no endian byte before 20.0.0.3, no user version before
+    ///     10.0.1.8, no BSStreamHeader, no block-type table, no Block Size array and no string table at this version). The
+    ///     returned layout has no blocks yet; <see cref="NifInlineTypeStream" /> measures them and calls
+    ///     <see cref="WithInlineBlocks" />.
+    /// </summary>
+    /// <param name="file">The whole file.</param>
+    /// <param name="info">NifParser's header.</param>
+    /// <returns>The identity-only layout, its <see cref="HeaderEnd" /> one past Num Blocks.</returns>
+    /// <exception cref="NotSupportedException">The identity is not little-endian 4.0.0.2, user 0, BS 0.</exception>
+    /// <exception cref="InvalidDataException">The identity is truncated or disagrees with NifParser's.</exception>
+    internal static NifHeaderLayout ReadInlineTypeIdentity(ReadOnlySpan<byte> file, NifInfo info)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+        if (info.BinaryVersion != NifVersions.NetImmerse4002 || info.IsBigEndian || info.UserVersion != 0 ||
+            info.BsVersion != 0)
+        {
+            throw new NotSupportedException(
+                $"NIF version 0x{info.BinaryVersion:X8} (user {info.UserVersion}, BS {info.BsVersion}) is not the " +
+                "little-endian NetImmerse 4.0.0.2 inline-type stream.");
+        }
+
+        var newline = file[..Math.Min(MaxHeaderLineSearch, file.Length)].IndexOf((byte)0x0A);
+        if (newline < 0)
+        {
+            throw new InvalidDataException("NIF header line has no newline within its first 60 bytes.");
+        }
+
+        var reader = new HeaderReader(file, newline + 1);
+        var version = reader.U32Le("Version");
+        var blockCount = reader.U32Le("Num Blocks");
+        if (version != info.BinaryVersion || blockCount != (uint)info.BlockCount || blockCount > int.MaxValue)
+        {
+            throw new InvalidDataException(
+                $"NIF 4.0.0.2 identity re-read disagrees with NifParser (version 0x{version:X8}, {blockCount} blocks; " +
+                $"parser 0x{info.BinaryVersion:X8}, {info.BlockCount} blocks).");
+        }
+
+        return new NifHeaderLayout
+        {
+            HeaderString = Encoding.Latin1.GetString(file[..newline]),
+            Version = version,
+            IsBigEndian = false,
+            UserVersion = 0,
+            BsVersion = 0,
+            BlockCount = (int)blockCount,
+            Strings = new NifHeaderStringTable(reader.Position, 0, []),
+            HeaderEnd = reader.Position,
+            HasInlineBlockTypes = true
+        };
+    }
+
+    /// <summary>
+    ///     This identity-only inline-type layout with its measured blocks (cut-2 package K8): the type table and indices
+    ///     synthesized from the inline names in first-use order, each block's measured size and the offset of its
+    ///     type-name length field, and how NifParser's measure compared.
+    /// </summary>
+    internal NifHeaderLayout WithInlineBlocks(IReadOnlyList<string> typeNames, IReadOnlyList<ushort> typeIndices,
+        IReadOnlyList<uint> sizes, IReadOnlyList<int> nameOffsets, string parserMeasure)
+    {
+        ArgumentNullException.ThrowIfNull(typeNames);
+        ArgumentNullException.ThrowIfNull(typeIndices);
+        ArgumentNullException.ThrowIfNull(sizes);
+        ArgumentNullException.ThrowIfNull(nameOffsets);
+        if (!HasInlineBlockTypes || typeIndices.Count != BlockCount || sizes.Count != BlockCount ||
+            nameOffsets.Count != BlockCount)
+        {
+            throw new InvalidOperationException(
+                $"An inline-type layout of {BlockCount} blocks needs one type index, size and name offset per block.");
+        }
+
+        return new NifHeaderLayout
+        {
+            HeaderString = HeaderString,
+            Version = Version,
+            IsBigEndian = IsBigEndian,
+            UserVersion = UserVersion,
+            BsVersion = BsVersion,
+            BlockCount = BlockCount,
+            BlockTypeNames = typeNames,
+            BlockTypeIndices = typeIndices,
+            BlockSizes = sizes,
+            Strings = Strings,
+            Groups = Groups,
+            HeaderEnd = HeaderEnd,
+            HasInlineBlockTypes = true,
+            InlineTypeNameOffsets = nameOffsets,
+            ParserMeasure = parserMeasure
+        };
+    }
+
+    /// <summary>
+    ///     Checks an inline-type layout against the block table it was measured into (cut-2 package K8): each block i of
+    ///     <paramref name="info" /> starts with its uint32 type-name length at <see cref="InlineTypeNameOffsets" />[i],
+    ///     exactly where the previous block ends (the first at <see cref="HeaderEnd" />), its stored name equals its type,
+    ///     and its body starts right after the name and is <see cref="BlockSizes" />[i] bytes long.
+    /// </summary>
+    /// <exception cref="InvalidDataException">Any of those checks fails.</exception>
+    internal void CheckInlineAgainst(NifInfo info, ReadOnlySpan<byte> file)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+        Require(HasInlineBlockTypes, "inline-type layout");
+        Require(Version == info.BinaryVersion && !info.IsBigEndian && info.UserVersion == 0 && info.BsVersion == 0,
+            "4.0.0.2 identity");
+        Require(BlockCount == info.BlockCount && info.Blocks.Count == BlockCount,
+            $"block count (header {BlockCount}, parser {info.BlockCount} with {info.Blocks.Count} listed)");
+        var expected = HeaderEnd;
+        for (var i = 0; i < BlockCount; i++)
+        {
+            var block = info.Blocks[i];
+            var nameOffset = InlineTypeNameOffsets[i];
+            Require(nameOffset == expected && nameOffset >= 0 && nameOffset <= file.Length - 4,
+                $"block {i} type-name offset");
+            var length = BinaryPrimitives.ReadUInt32LittleEndian(file[nameOffset..]);
+            Require(length > 0 && length <= MaxBlockTypeNameLength && length <= (uint)(file.Length - nameOffset - 4),
+                $"block {i} type-name length");
+            var name = Encoding.Latin1.GetString(file.Slice(nameOffset + 4, (int)length));
+            Require(BlockTypeIndices[i] < BlockTypeNames.Count &&
+                    string.Equals(name, BlockTypeNames[BlockTypeIndices[i]], StringComparison.Ordinal) &&
+                    string.Equals(name, block.TypeName, StringComparison.Ordinal), $"block {i} type name");
+            Require(block.Index == i && block.TypeIndex == BlockTypeIndices[i], $"block {i} type index");
+            Require(block.DataOffset == nameOffset + 4 + (int)length, $"block {i} offset");
+            Require(BlockSizes[i] <= int.MaxValue && block.Size == (int)BlockSizes[i], $"block {i} size");
+            expected = checked(block.DataOffset + block.Size);
         }
     }
 

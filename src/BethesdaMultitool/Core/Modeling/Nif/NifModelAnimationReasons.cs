@@ -287,6 +287,20 @@ internal static class NifModelAnimationReasons
     /// <summary>The code of <see cref="MorpherUnreadable" />.</summary>
     public const string MorpherUnreadableCode = "morpherUnreadable";
 
+    /// <summary>
+    ///     Cut-2 package K8: a controller of a version before 10.1.0.104 (NetImmerse 4.0.0.2, Morrowind) that links its key
+    ///     data directly through its own Data field and stores no Interpolator (nif.xml NiSingleInterpController,
+    ///     NiKeyframeController, NiAlphaController, NiVisController, NiMaterialColorController; an NiGeomMorpherController
+    ///     keeps its morph weights in its NiMorphData). The cut-1b mappings read interpolators, so the controller and its
+    ///     Data block stay native; NiUVController, whose slice-14 mapping reads its NiUVData directly, is not affected.
+    /// </summary>
+    public const string PreInterpolatorController =
+        "later-cut(2): a controller before 10.1.0.104 links its key data directly (its own Data field, no " +
+        "interpolator); that layout is not mapped to clips";
+
+    /// <summary>The code of <see cref="PreInterpolatorController" />.</summary>
+    public const string PreInterpolatorControllerCode = "preInterpolatorController";
+
     /// <summary>A morpher's Data ref that names no NiMorphData block.</summary>
     public const string MorphDataUnresolved = "morpher data ref names no NiMorphData";
 

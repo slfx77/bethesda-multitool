@@ -25,7 +25,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     scenes (20.2.0.7, user 12, BS 155) take it too: BSTriShape and BSSubIndexTriShape from the same BSVertexData
 ///     behind their Bounding Box, BSSkin skins from the vertex lanes, and the shaders from the material file a named
 ///     shader names or from an unnamed shader's own data (<see cref="NifFallout76ShaderMaterial" />), every Fallout 76
-///     rule Assumed.
+///     rule Assumed. K8 Morrowind scenes (NetImmerse 4.0.0.2) take it too: the decoder measures the stream, whose blocks
+///     carry their own type names and no sizes (<see cref="NifInlineTypeStream" />), each type admitted by
+///     <see cref="NifModelProbe.MorrowindBlockTypeRejection" /> before it is walked, and every block then decodes
+///     strictly; the geometry under a RootCollisionNode is typed as collision, the controllers that predate interpolators
+///     stay native (NiUVController excepted), and the Morrowind rules not read from Morrowind.exe are Assumed.
 /// </summary>
 /// <remarks>
 ///     Original native state and named coverage reasons retain vocabulary gaps, including Havok, particles and
@@ -141,7 +145,12 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
         }
 
         var schema = NifSchema.LoadEmbedded();
-        var decoder = new NifBlockDecoder(schema, info, bytes);
+        var morrowind = NifModelProbe.IsMorrowindKey(info.BinaryVersion, info.UserVersion, info.BsVersion,
+            info.IsBigEndian);
+
+        // Cut-2 package K8: a 4.0.0.2 stream is measured by the decoder, each inline type admitted before it is walked.
+        var decoder = new NifBlockDecoder(schema, info, bytes,
+            morrowind ? NifModelProbe.MorrowindBlockTypeRejection : null);
         var footer = decoder.ValidateLayout();
         var census = NifModelCoverage.Census(decoder.Header);
         var isAnimationStream = IsAnimationStream(schema, info, footer);
@@ -162,7 +171,7 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
         var legacySceneGraph = !isAnimationStream &&
                                NifModelProbe.IsLegacySceneGraphKey(info.BinaryVersion, info.UserVersion, info.BsVersion,
                                    info.IsBigEndian);
-        var blocks = DecodeBlocks(decoder, schema, info, legacySceneGraph, cancellationToken);
+        var blocks = DecodeBlocks(decoder, schema, info, legacySceneGraph || morrowind, cancellationToken);
         var state = new NifModelReadState(item, context.NativeDetail, bytes, sha256, info, schema, decoder, footer,
             blocks);
         if (isAnimationStream)
@@ -367,7 +376,8 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
 
     /// <summary>
     ///     Decodes every block once: NiNode subclasses and the geometry types strictly, every other block tolerantly (a
-    ///     strict failure is corrupt input); every block of a 20.0.0.4 scene graph strictly (cut-2 slice K1).
+    ///     strict failure is corrupt input); every block of a 20.0.0.4 scene graph strictly (cut-2 slice K1), and since
+    ///     cut-2 package K8 every block of a 4.0.0.2 scene graph.
     /// </summary>
     /// <param name="decoder">The block decoder.</param>
     /// <param name="schema">The nif.xml definitions.</param>
@@ -375,7 +385,8 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
     /// <param name="everyBlockStrict">
     ///     True for a 20.0.0.4 scene graph: its header stores no block sizes, so each block's size is the legacy measure
     ///     walk's alone and every block, whatever its type, must decode exactly against it; a block that does not would
-    ///     misplace every later block.
+    ///     misplace every later block. True for a 4.0.0.2 scene graph too (cut-2 package K8), whose sizes are the
+    ///     decoder's own measure: the strict decode then checks every link against the whole block table.
     /// </param>
     /// <param name="cancellationToken">Observed per block.</param>
     /// <exception cref="InvalidDataException">A strictly decoded block does not decode exactly.</exception>

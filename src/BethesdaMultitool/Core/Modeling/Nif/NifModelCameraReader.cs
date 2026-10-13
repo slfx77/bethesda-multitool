@@ -30,7 +30,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         (<see cref="NifModelCoverage.CameraAnimatedFrameReason" />: the basis change would have to be composed into
 ///         every rotation key; translation and the uniform NIF scale commute with it and are allowed); and a node a skin
 ///         binds as a joint (<see cref="NifModelCoverage.CameraJointReason" />). No retail camera meets any of them
-///         (TestOutput/cut2-nif-cameras-20261002/MEASURE.md: 627 of 627 walked cameras).
+///         (TestOutput/cut2-nif-cameras-20261002/MEASURE.md: 627 of 627 walked cameras). Since cut-2 package K8 a camera
+///         whose version stores no Camera Flags (before 10.1.0.0: NetImmerse 4.0.0.2 also stores no orthographic flag and
+///         no screen-texture count) is refused with <see cref="NifModelCoverage.CameraLegacyLayoutReason" />: the lens of
+///         that layout is not mapped (Morrowind's five cameras, in its first-person skeleton files).
 ///     </para>
 ///     <para>
 ///         Reported, the camera still typed: an off-center frustum (<see cref="LensShiftDiagnostic" />, Degraded: the
@@ -235,6 +238,13 @@ internal static class NifModelCameraReader
         {
             return new CameraRefusal(NifModelCoverage.CameraScreenLinksReason, string.Create(CultureInfo.InvariantCulture,
                 $"Num Screen Textures is {screenTextures.Value}"));
+        }
+
+        if (decoded.IsComplete && fields is null && !decoded.Root.TryGet("Camera Flags", out _))
+        {
+            // Cut-2 package K8: before 10.1.0.0 the camera stores no Camera Flags, orthographic flag or screen textures.
+            return new CameraRefusal(NifModelCoverage.CameraLegacyLayoutReason,
+                "the block stores no Camera Flags field (nif.xml: since 10.1.0.0)");
         }
 
         if (!decoded.IsComplete || fields is null)
