@@ -41,6 +41,9 @@ internal sealed class NifModelMaterialBuild
     /// <summary>The specular color.</summary>
     public Vector3? SpecularColor { get; set; }
 
+    /// <summary>The scalar specular factor, separate from the color (cut-2 package K4: the Skyrim Specular Strength).</summary>
+    public float? SpecularFactor { get; set; }
+
     /// <summary>The glossiness.</summary>
     public float? Glossiness { get; set; }
 
@@ -77,6 +80,9 @@ internal sealed class NifModelMaterialBuild
     /// <summary>The stencil state.</summary>
     public SceneStencilState? Stencil { get; set; }
 
+    /// <summary>The explicitly culled faces (cut-2 package K4: the Skyrim Double_Sided flag declares none).</summary>
+    public SceneCullMode? Cull { get; set; }
+
     /// <summary>The vertex-color use.</summary>
     public SceneVertexColorUse? VertexColorUse { get; set; }
 
@@ -100,8 +106,8 @@ internal sealed class NifModelMaterialBuild
 
     /// <summary>True when any render-state member was declared.</summary>
     public bool HasRenderState => Blend is not null || AlphaTest is not null || DrawOrder is not null ||
-                                  Depth is not null || Stencil is not null || VertexColorUse is not null ||
-                                  ViewAngleOpacity is not null;
+                                  Depth is not null || Stencil is not null || Cull is not null ||
+                                  VertexColorUse is not null || ViewAngleOpacity is not null;
 
     /// <summary>Records an assumption once.</summary>
     public void Assume(string assumption)

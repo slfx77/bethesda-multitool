@@ -252,12 +252,16 @@ internal static class NifModelCoverage
         "NiSkinInstance", "BSDismemberSkinInstance", "NiSkinData", "NiSkinPartition"
     };
 
-    /// <summary>The property types the material reader types when a drawable placement inherits them (slice 5).</summary>
+    /// <summary>
+    ///     The property types the material reader types when a drawable placement inherits them (slice 5), with the two
+    ///     Skyrim LE shaders since cut-2 package K4.
+    /// </summary>
     private static readonly HashSet<string> MaterialTypes = new(StringComparer.Ordinal)
     {
         "NiAlphaProperty", "NiStencilProperty", "NiZBufferProperty", "NiVertexColorProperty", "NiMaterialProperty",
         "BSShaderPPLightingProperty", "Lighting30ShaderProperty", "BSShaderNoLightingProperty", "SkyShaderProperty",
-        "TileShaderProperty", "TallGrassShaderProperty", "NiTexturingProperty"
+        "TileShaderProperty", "TallGrassShaderProperty", "NiTexturingProperty", "BSLightingShaderProperty",
+        "BSEffectShaderProperty"
     };
 
     /// <summary>The texture blocks a typed material binds (slice 6).</summary>
@@ -540,7 +544,7 @@ internal static class NifModelCoverage
             return UnboundTextureReason;
         }
 
-        if (string.Equals(type, "WaterShaderProperty", StringComparison.Ordinal))
+        if (type is "WaterShaderProperty" or NifSkyrimShaderMaterial.WaterType)
         {
             return WaterReason;
         }
