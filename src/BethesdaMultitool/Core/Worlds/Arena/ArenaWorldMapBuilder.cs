@@ -40,9 +40,11 @@ internal sealed record ArenaWorldMapResult(MapDocument Document, int OmittedMark
 ///         <b>Markers.</b> Start points (MHDR, at their exact position), locks, triggers and targets (LOCK, TRIG, TARG, their
 ///         (x, y) read as (column, row), the scene reader's measured reading), doors, level transitions and menu walls
 ///         (<see cref="ArenaLevelMarkers.Transitions" />), flats (<see cref="ArenaLevelMarkers.Flats" />) and, for a generated
-///         city, its doors and gates labeled from the generator's building tables. A generated city's menu walls are its
-///         doors, so the generic menu-wall scan is not repeated there. Voxel markers sit at the voxel's center with the
-///         voxel as their footprint; identities follow <see cref="ArenaWorldLegend.MarkerElement" />.
+///         city, its doors and gates labeled from the generator's building tables, for a generated wilderness window its
+///         named taverns and temples (<see cref="ArenaWorldDoorLabels" />). A generated city's menu walls are its doors, so
+///         the generic menu-wall scan is not repeated there, and a labeled wilderness door replaces the menu wall at its
+///         voxel. Voxel markers sit at the voxel's center with the voxel as their footprint; identities follow
+///         <see cref="ArenaWorldLegend.MarkerElement" />.
 ///     </para>
 ///     <para>
 ///         <b>Inspection domain.</b> Source: the world source; generation: the source's; catalog identity: the document
@@ -161,6 +163,7 @@ internal static class ArenaWorldMapBuilder
         }
 
         var city = level.Document.Kind == ArenaWorldDocumentKind.City;
+        var labeledDoors = level.CityDoors.Select(static door => (door.Column, door.Row)).ToHashSet();
         foreach (var marker in ArenaLevelMarkers.Transitions(planes, level.Textures))
         {
             var category = marker.Kind switch
@@ -170,7 +173,7 @@ internal static class ArenaWorldMapBuilder
                 ArenaVoxelMarkerKind.LevelDown => ArenaWorldLegend.LevelDown,
                 _ => ArenaWorldLegend.Menu
             };
-            if (city && category == ArenaWorldLegend.Menu)
+            if (category == ArenaWorldLegend.Menu && (city || labeledDoors.Contains((marker.Column, marker.Row))))
             {
                 continue;
             }

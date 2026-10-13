@@ -13,6 +13,12 @@ namespace BethesdaMultitool.Core.Formats.Arena.Generation;
 ///         rule <see cref="ArenaExeData" /> follows. No relocated word falls inside any of these
 ///         tables in any of the three builds (checked against each relocation table).
 ///     </para>
+///     <para>
+///         The name generator's tables, the city-type words and the Imperial palace level name were
+///         measured 2026-10-12 the same way (TestOutput/arena-building-names-re-20261012, SPEC section
+///         7; re-checked by TestOutput/arena-building-names-re-verify-20261012): each is found exactly
+///         once by content in each build, at the offsets below.
+///     </para>
 /// </summary>
 /// <param name="Name">Display name of the build.</param>
 /// <param name="ImageLength">Bytes in the unpacked load image (<see cref="ArenaExeLoadImage.Image" />).</param>
@@ -31,6 +37,20 @@ namespace BethesdaMultitool.Core.Formats.Arena.Generation;
 /// <param name="InteriorNameFormat">The interior name format <c>%s%d.mif</c> (v1.07 DGROUP:871C; 0000:5099).</param>
 /// <param name="InteriorPrefixes">The eleven interior name prefixes (v1.07 DGROUP:876E; 0000:508E).</param>
 /// <param name="NamePoolsImageOffset">IMAGE offset of the building name pools (v1.07 3276:3CB6; 1194:E547).</param>
+/// <param name="NameGenerator">
+///     The name generator's file name <c>namechnk.dat</c> (v1.07 DGROUP:3978; 1194:081E <c>mov si, 0x3978</c>),
+///     followed by its eight per-race list counts (DGROUP:3985, 1194:083A) and the race-2 surname suffix
+///     (DGROUP:398D, 1194:085F).
+/// </param>
+/// <param name="CityTypeWords">The five words the <c>%ct</c> token takes (v1.07 DGROUP:8A1B; 2DA2:03C3 <c>mov si, 0x8a1b</c>).</param>
+/// <param name="ImperialPalaceLevel">
+///     The level the Imperial City's palace gate requests, <c>imppal.mif</c> (v1.07 DGROUP:88C5; 0000:4232).
+/// </param>
+/// <param name="ForcesFirstTemples">
+///     Whether the record builder forces the first temple of location id 0x02 to (1, 7) and of id 0xE0 to
+///     (2, 8) (v1.07 and v1.06 1194:4071..1194:409B). The v1.04 record builder has no such override
+///     (TestOutput/arena-building-names-re-verify-20261012, REPORT section 6).
+/// </param>
 internal sealed record ArenaGenerationBuild(
     string Name,
     int ImageLength,
@@ -48,25 +68,29 @@ internal sealed record ArenaGenerationBuild(
     int QuarterOffsets,
     int InteriorNameFormat,
     int InteriorPrefixes,
-    int NamePoolsImageOffset)
+    int NamePoolsImageOffset,
+    int NameGenerator,
+    int CityTypeWords,
+    int ImperialPalaceLevel,
+    bool ForcesFirstTemples)
 {
     /// <summary>The CD-ROM release, ACD.EXE v1.07 (image 305,520 bytes; the build the retail saves were made with).</summary>
     public static ArenaGenerationBuild AcdExeV107 { get; } = new(
         "ACD.EXE v1.07", 305_520, 0x3BA0,
         0x47E2, 0x481C, 0x488F, 0x48BB, 0x36FE, 0x3C98, 0x3CF8, 0x1920, 0x3900, 0x3889, 0x3963, 0x871C, 0x876E,
-        0x36416);
+        0x36416, 0x3978, 0x8A1B, 0x88C5, true);
 
     /// <summary>The Steam A.EXE v1.06 (image 304,624 bytes).</summary>
     public static ArenaGenerationBuild AExeV106 { get; } = new(
         "A.EXE v1.06", 304_624, 0x3B80,
         0x46A8, 0x46E2, 0x4755, 0x4781, 0x360E, 0x3B5C, 0x3BBC, 0x18EE, 0x3818, 0x37A1, 0x387B, 0x8578, 0x85CA,
-        0x36216);
+        0x36216, 0x3890, 0x8877, 0x8721, true);
 
     /// <summary>The v1.04 floppy A.EXE (image 299,840 bytes).</summary>
     public static ArenaGenerationBuild AExeV104 { get; } = new(
         "A.EXE v1.04", 299_840, 0x3AA9,
         0x454A, 0x4584, 0x45F7, 0x4623, 0x3602, 0x39F4, 0x3A54, 0x18EE, 0x3706, 0x368F, 0x3769, 0x83FA, 0x844C,
-        0x354B4);
+        0x354B4, 0x377E, 0x86B5, 0x85A3, false);
 
     /// <summary>Every build whose tables have been measured.</summary>
     public static IReadOnlyList<ArenaGenerationBuild> Known { get; } = [AcdExeV107, AExeV106, AExeV104];

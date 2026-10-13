@@ -16,6 +16,11 @@ namespace BethesdaMultitool.Core.Formats.Arena.Generation;
 ///     Files are read through delegates (an <see cref="ArenaLevelLibrary" /> supplies them in
 ///     <see cref="ArenaWorldGenerator" />: loose first, then GLOBAL.BSA, .INF decrypted by residency).
 ///     Parsed block and chunk files are cached across locations.
+///     <para>
+///         The name generator (<see cref="NameGenerator" />) reads the syllable file the executable names
+///         (NAMECHNK.DAT) through the same delegate, the plain file first as 0000:6B22 does, on first use
+///         only: a city generates without it, and only its expanded equipment store names need it.
+///     </para>
 /// </summary>
 internal sealed class ArenaCityGenerator
 {
@@ -26,6 +31,7 @@ internal sealed class ArenaCityGenerator
     private readonly Func<string, byte[]?> _readFile;
     private readonly Func<string, ArenaInfFile?> _readInf;
     private readonly byte[] _terrain;
+    private readonly Lazy<(ArenaNameGenerator? Generator, string? Reason)> _names;
 
     /// <summary>Creates a generator.</summary>
     /// <param name="tables">The executable's tables.</param>
@@ -50,6 +56,7 @@ internal sealed class ArenaCityGenerator
         _terrain = terrainFile;
         _readFile = readFile;
         _readInf = readInf;
+        _names = new Lazy<(ArenaNameGenerator? Generator, string? Reason)>(LoadNameGenerator);
     }
 
     /// <summary>The executable's tables.</summary>
@@ -57,6 +64,16 @@ internal sealed class ArenaCityGenerator
 
     /// <summary>CITYDATA.</summary>
     public ArenaCityDataFile CityData { get; }
+
+    /// <summary>
+    ///     The name generator over the install's NAMECHNK.DAT (<see cref="ArenaGenerationTables.NameGenerator" />), read on
+    ///     first use; null when the install lacks the file or it fails validation
+    ///     (<see cref="NameGeneratorUnavailableReason" />).
+    /// </summary>
+    public ArenaNameGenerator? NameGenerator => _names.Value.Generator;
+
+    /// <summary>Why <see cref="NameGenerator" /> is null, or null when it is available.</summary>
+    public string? NameGeneratorUnavailableReason => _names.Value.Reason;
 
     /// <summary>The location record of a city location, alone.</summary>
     public ArenaLocationRecord Record(int province, int local)
@@ -96,7 +113,8 @@ internal sealed class ArenaCityGenerator
         var infTables = InfTables(cityInf);
         var buildings = ArenaCityBuildings.Build(template, record.CitySeed, Tables, planes.Map1, infTables.Menu,
             HeaderCounts, options.ImperialPlanCells);
-        var doors = ArenaCityDoors.Find(planes.Map1, infTables.Menu, template.Type, record.PalaceWord, Tables);
+        var doors = ArenaCityDoors.Find(planes.Map1, infTables.Menu, template.Type, record.PalaceWord, Tables,
+            template.Province);
 
         IReadOnlyList<ushort[]> quarters = [];
         IReadOnlyList<byte[]> quarterFiles = [];
@@ -110,7 +128,7 @@ internal sealed class ArenaCityGenerator
         }
 
         return new ArenaGeneratedCity(record, plan, planes, random.Calls, weather, cityInf, wildernessInf, infTables,
-            buildings, doors, quarters, quarterFiles, grid, Tables.NamePools);
+            buildings, doors, quarters, quarterFiles, grid, Tables.NamePools, Tables.CityTypeWords[(int)template.Type]);
     }
 
     /// <summary>
@@ -136,6 +154,26 @@ internal sealed class ArenaCityGenerator
         var planes = WildernessWindow(city, x, y);
         return new ArenaGeneratedLevel($"{city.Name} wilderness {x},{y}", ArenaMapKind.Wilderness, planes.ToLevelPlanes(),
             city.WildernessInfName.ToUpperInvariant());
+    }
+
+    /// <summary>
+    ///     Reads and validates the syllable file (1194:080B opens it by the executable's name through 0000:6B22). A
+    ///     missing, unreadable or invalid file leaves the generator unavailable with the reason, never failing a city.
+    /// </summary>
+    private (ArenaNameGenerator? Generator, string? Reason) LoadNameGenerator()
+    {
+        var name = Tables.NameGenerator.FileName;
+        try
+        {
+            var bytes = _readFile(name);
+            return bytes is null
+                ? (null, $"The install has no {name.ToUpperInvariant()}.")
+                : (new ArenaNameGenerator(ArenaNameChunks.Parse(bytes, name.ToUpperInvariant()), Tables.NameGenerator), null);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return (null, error.Message);
+        }
     }
 
     private ArenaRmdFile Chunk(ArenaGeneratedCity city, int number)

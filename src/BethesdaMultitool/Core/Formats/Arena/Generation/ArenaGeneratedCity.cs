@@ -23,7 +23,8 @@ internal sealed class ArenaGeneratedCity
         IReadOnlyList<ushort[]> quarters,
         IReadOnlyList<byte[]> quarterFiles,
         byte[]? wildernessGrid,
-        ArenaBuildingNamePools namePools)
+        ArenaBuildingNamePools namePools,
+        string cityTypeWord)
     {
         Record = record;
         Plan = plan;
@@ -39,6 +40,7 @@ internal sealed class ArenaGeneratedCity
         QuarterFiles = quarterFiles;
         WildernessGrid = wildernessGrid;
         NamePools = namePools;
+        CityTypeWord = cityTypeWord;
     }
 
     /// <summary>The location record (1194:3B84).</summary>
@@ -89,6 +91,12 @@ internal sealed class ArenaGeneratedCity
     /// <summary>The executable's building name pools.</summary>
     public ArenaBuildingNamePools NamePools { get; }
 
+    /// <summary>
+    ///     The location's <c>%ct</c> word, the city-type word as stored (lower case: "The %ct ..." in a city-state reads
+    ///     "The city-state ..."; v1.07 DGROUP:8A1B indexed by the city type DGROUP:0A47, 2DA2:03C3).
+    /// </summary>
+    public string CityTypeWord { get; }
+
     /// <summary>Whether tavern names take the coastal suffixes (coastal and not Imperial, 1194:E56B).</summary>
     public bool CoastalTavernNames => Template.Coastal && !Template.Imperial;
 
@@ -102,6 +110,21 @@ internal sealed class ArenaGeneratedCity
     /// <summary>The name template of every equipment-store record (tokens unexpanded).</summary>
     public IReadOnlyList<string> EquipmentTemplates =>
         [.. Buildings.EquipmentStores.Select(r => ArenaCityBuildings.EquipmentTemplate(r, NamePools))];
+
+    /// <summary>
+    ///     The name of every equipment-store record, its tokens filled (<see cref="ArenaBuildingNames.EquipmentName" />):
+    ///     the race is the location's province (8 for the Imperial City) and the names are male, as 1194:E626 passes them.
+    /// </summary>
+    /// <param name="names">The name generator (<see cref="ArenaCityGenerator.NameGenerator" />).</param>
+    public IReadOnlyList<string> EquipmentNames(ArenaNameGenerator names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        return
+        [
+            .. Buildings.EquipmentStores.Select(r =>
+                ArenaBuildingNames.EquipmentName(r, NamePools, names, Template.Province, CityTypeWord))
+        ];
+    }
 
     /// <summary>The city as a level the existing consumers take (cropped to the skeleton's size).</summary>
     public ArenaGeneratedLevel ToLevel()
