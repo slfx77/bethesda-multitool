@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
+using BethesdaMultitool.Core.Media.Sprite;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.BrotherhoodOfSteel;
@@ -20,6 +21,15 @@ public sealed class BosTextureTests
     private const int RegisterTrxpos = 0x51;
     private const int RegisterTrxreg = 0x52;
     private const int RegisterTrxdir = 0x53;
+
+    /// <summary>
+    ///     The TEX0 low word the builder writes by default: TBW 2, PSM 0x13, TW = TH = 6, TCC 1 and TFX 0 (MODULATE), the
+    ///     sprite-path textures' function, whose alpha keeps the GS convention.
+    /// </summary>
+    internal const uint ModulatePacked = 0x1664C2;
+
+    /// <summary>The same word with TFX 3 (HIGHLIGHT2), every object texture's: alpha a transparency.</summary>
+    internal const uint Highlight2Packed = 0x7664C2;
 
     /// <summary>
     ///     The first 16 entries of the game's block table, evaluated by hand from the two helpers
@@ -66,6 +76,11 @@ public sealed class BosTextureTests
 
     private static byte[] Texture(int width, int height, uint flags, params byte[][] packets)
     {
+        return Texture(width, height, flags, ModulatePacked, packets);
+    }
+
+    private static byte[] Texture(int width, int height, uint flags, uint packed, params byte[][] packets)
+    {
         var payload = packets.SelectMany(p => p).ToArray();
         var b = new byte[BosTexture.HeaderLength + payload.Length];
         BinaryPrimitives.WriteUInt16LittleEndian(b, (ushort)width);
@@ -73,7 +88,7 @@ public sealed class BosTextureTests
         BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(4), 20);
         BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(6), (ushort)(payload.Length / 16));
         BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(8), flags);
-        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(0xc), 0x7664C2);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(0xc), packed);
         BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(0x10), 0x80);
         payload.CopyTo(b.AsSpan(BosTexture.HeaderLength));
         return b;
@@ -499,5 +514,178 @@ public sealed class BosTextureTests
         Assert.Equal(BosAssetHash.Compute("halo1.tex"), Assert.Single(found).Tag);
         Assert.Equal("halo1", BosKnownAssetNames.NameOrTag(found[0].Tag));
         Assert.Equal("tag_00000001", BosKnownAssetNames.NameOrTag(1));
+    }
+
+    /// <summary>
+    ///     A CLUT whose logical entries 0 to 5 carry the alphas the object rule separates (1, 0x20, 0x80, 0x7E, 0x7F, 0) and
+    ///     every other entry 0x80; colors as <see cref="TestClut" />.
+    /// </summary>
+    private static uint[] BandClut()
+    {
+        uint[] alphas = [1, 0x20, 0x80, 0x7E, 0x7F, 0];
+        var clut = TestClut();
+        for (var i = 0; i < clut.Length; i++)
+        {
+            var alpha = i < alphas.Length ? alphas[i] : 0x80u;
+            clut[i] = (clut[i] & 0x00FFFFFFu) | (alpha << 24);
+        }
+
+        return clut;
+    }
+
+    /// <summary>A 16 x 16 texture whose texel t is logical entry t mod 6 of <see cref="BandClut" />, with the given TEX0 word.</summary>
+    private static byte[] BandTexture(uint packed)
+    {
+        var indices = Enumerable.Range(0, 256).Select(static t => (byte)(t % 6)).ToArray();
+        return Texture(16, 16, 0x14, packed, Transfer(1, 0, 0, 16, 16, ClutBytes(BandClut())),
+            Transfer(1, 0, 0, 8, 8, SwizzleTile(indices)));
+    }
+
+    /// <summary>
+    ///     ⚑ OBJ-ALPHA: a TFX-3 (HIGHLIGHT2) texture is an object texture, drawn under TEST LESS 0x7F with ALPHA_1 0x01, so
+    ///     its alpha is a TRANSPARENCY: At 1 and 0 opaque (255), 0x20 -> (128 - 32) x 255 / 128 = 191, 0x7E -> 4, 0x7F and
+    ///     0x80 holes (0). ⛔ Rival, the same bytes as TFX 0 (MODULATE, the sprite path's GS convention, which the scaled
+    ///     branch used to apply to every texture): 2, 64, 255, 251, 253, 0, so an opaque body (At 1) is about 1% visible
+    ///     and a hole solid. RGB is the same under both.
+    /// </summary>
+    [Fact]
+    public void Parse_LowersAHighlight2TextureAsATransparencyWhereTheModulateRuleScales()
+    {
+        var highlight = BosTexture.Parse(BandTexture(Highlight2Packed), "object.tex");
+        var modulate = BosTexture.Parse(BandTexture(ModulatePacked), "sprite.tex");
+
+        Assert.Equal(BosTexture.TfxHighlight2, highlight.TextureFunction);
+        Assert.True(highlight.IsHighlight2);
+        Assert.Equal(BosTexture.TfxModulate, modulate.TextureFunction);
+        Assert.False(highlight.AlphaIsFlag);
+        Assert.Equal(BosObjectTextureBinding.Transparency, highlight.AlphaBinding);
+        byte[] transparency = [255, 191, 0, 4, 0, 255];
+        byte[] scaled = [2, 64, 255, 251, 253, 0];
+        for (var t = 0; t < 256; t++)
+        {
+            Assert.Equal(transparency[t % 6], highlight.Rgba[t * 4 + 3]);
+            Assert.Equal(scaled[t % 6], modulate.Rgba[t * 4 + 3]);
+            Assert.Equal(modulate.Rgba.AsSpan(t * 4, 3).ToArray(), highlight.Rgba.AsSpan(t * 4, 3).ToArray());
+        }
+    }
+
+    /// <summary>
+    ///     A caller that knows the texture's binding passes it: Additive (bound only to ALPHA_1 0x48 meshes) reads the alpha
+    ///     with NORMAL polarity, At x 255 / 128, the holes still 0 (1 -> 2, 0x20 -> 64, 0x7E -> 251, 0 -> 0); Auxiliary (bound
+    ///     only to 0x09 and 0x29 meshes) is opaque apart from the holes. ⛔ Control: a TFX-0 texture ignores the binding (the
+    ///     GS convention) though it records it.
+    /// </summary>
+    [Fact]
+    public void Parse_WithABindingLowersAHighlight2TextureByItsClass()
+    {
+        var additive = BosTexture.Parse(BandTexture(Highlight2Packed), "glow.tex", BosObjectTextureBinding.Additive);
+        var auxiliary = BosTexture.Parse(BandTexture(Highlight2Packed), "chrome.tex", BosObjectTextureBinding.Auxiliary);
+        var sprite = BosTexture.Parse(BandTexture(ModulatePacked), "hud.tex", BosObjectTextureBinding.Additive);
+
+        byte[] normal = [2, 64, 0, 251, 0, 0];
+        byte[] holesOnly = [255, 255, 0, 255, 0, 255];
+        byte[] scaled = [2, 64, 255, 251, 253, 0];
+        for (var t = 0; t < 256; t++)
+        {
+            Assert.Equal(normal[t % 6], additive.Rgba[t * 4 + 3]);
+            Assert.Equal(holesOnly[t % 6], auxiliary.Rgba[t * 4 + 3]);
+            Assert.Equal(scaled[t % 6], sprite.Rgba[t * 4 + 3]);
+        }
+
+        Assert.Equal(BosObjectTextureBinding.Additive, sprite.AlphaBinding);
+    }
+
+    /// <summary>
+    ///     The 2,242 retail TFX-3 sections whose every covered alpha is exactly 1 stay opaque, as the flag reading made them:
+    ///     the transparency reading gives 255 too. ⛔ Control: one texel at 0x80 makes the texture graded, and under TFX 3
+    ///     that texel is a hole (0), where the old scaled branch made it solid (255) and every At-1 texel 2.
+    /// </summary>
+    [Fact]
+    public void Parse_KeepsAnAllOneHighlight2TextureOpaqueAndCutsAHole()
+    {
+        var clut = TestClut().Select(static entry => (entry & 0x00FFFFFFu) | (1u << 24)).ToArray();
+        clut[200] = 0x80000000u;
+        var indices = new byte[256];
+        var opaque = BosTexture.Parse(Texture(16, 16, 0x14, Highlight2Packed,
+            Transfer(1, 0, 0, 16, 16, ClutBytes(clut)), Transfer(1, 0, 0, 8, 8, SwizzleTile(indices))), "flag.tex");
+
+        Assert.True(opaque.AlphaIsFlag);
+        Assert.All(Enumerable.Range(0, 256), t => Assert.Equal(255, opaque.Rgba[t * 4 + 3]));
+
+        indices[17] = 200;
+        var holed = BosTexture.Parse(Texture(16, 16, 0x14, Highlight2Packed,
+            Transfer(1, 0, 0, 16, 16, ClutBytes(clut)), Transfer(1, 0, 0, 8, 8, SwizzleTile(indices))), "holed.tex");
+        Assert.False(holed.AlphaIsFlag);
+        Assert.Equal(0, holed.Rgba[17 * 4 + 3]);
+        Assert.Equal(255, holed.Rgba[16 * 4 + 3]);
+        Assert.Equal(255, BosTexture.ScaleAlpha(0x80));
+        Assert.Equal(2, BosTexture.ScaleAlpha(1));
+    }
+
+    /// <summary>
+    ///     The census the object rule decides from: every index byte the pixel transfers carry, counted by its CLUT alpha,
+    ///     no GS layout. The band texture's 256 texels are entries 0 to 3 43 times and 4 and 5 42 times. The half-covered
+    ///     32 x 16 texture uploads 256 index bytes, exactly its covered texels. ⛔ Controls: a section that is not a texture
+    ///     counts nothing and reports false; a histogram of the wrong length is refused.
+    /// </summary>
+    [Fact]
+    public void TryCountStoredAlpha_CountsEveryUploadedIndexByteByItsClutAlpha()
+    {
+        var counts = new int[256];
+        Assert.True(BosTexture.TryCountStoredAlpha(BandTexture(Highlight2Packed), counts));
+        Assert.Equal(43, counts[1]);
+        Assert.Equal(43, counts[0x20]);
+        Assert.Equal(43, counts[0x80]);
+        Assert.Equal(43, counts[0x7E]);
+        Assert.Equal(42, counts[0x7F]);
+        Assert.Equal(42, counts[0]);
+        Assert.Equal(256, counts.Sum());
+
+        var half = new int[256];
+        var halfIndices = new byte[256];
+        Array.Fill(halfIndices, (byte)3);
+        var halfBytes = Texture(32, 16, 0x14, Highlight2Packed, Transfer(1, 0, 0, 16, 16, ClutBytes(BandClut())),
+            Transfer(1, 0, 0, 8, 8, SwizzleTile(halfIndices)));
+        Assert.True(BosTexture.TryCountStoredAlpha(halfBytes, half));
+        Assert.Equal(256, half[0x7E]);
+        Assert.Equal(BosTexture.Parse(halfBytes, "half.tex").CoveredTexels, half.Sum());
+
+        var none = new int[256];
+        Assert.False(BosTexture.TryCountStoredAlpha(new byte[0x90], none));
+        Assert.Equal(0, none.Sum());
+        Assert.Throws<ArgumentException>(() => BosTexture.TryCountStoredAlpha(BandTexture(Highlight2Packed), new int[255]));
+    }
+
+    /// <summary>
+    ///     The sprite route (<c>sprite render</c> and the browser's image route) lowers a TFX-3 texture with the binding its
+    ///     tag has in <see cref="BosObjectAlphaTable" />: an entry named by the additive-only tag (<c>#A12D5EC7</c>, a
+    ///     clump entry's name) reads normal polarity, 1 -> 2, 0x20 -> 64. ⛔ Control: the same bytes under a plain name read
+    ///     as a transparency, 1 -> 255, 0x20 -> 191. The tag reader takes <c>#XXXXXXXX</c> with a <c>~N</c> or an extension
+    ///     after it and <c>tag_XXXXXXXX</c>, and nothing else.
+    /// </summary>
+    [Fact]
+    public void TheSpriteRoute_TakesTheBindingOfTheEntrysTag()
+    {
+        var bytes = BandTexture(Highlight2Packed);
+        var additive = Assert.Single(SpriteRenderPipeline.DecodeBytes(bytes, "GLOBAL.CLP/#A12D5EC7", static _ => null)
+            .Frames).Texture.Pixels;
+        var plain = Assert.Single(SpriteRenderPipeline.DecodeBytes(bytes, "glow.tex", static _ => null).Frames)
+            .Texture.Pixels;
+        byte[] normal = [2, 64, 0, 251, 0, 0];
+        byte[] transparency = [255, 191, 0, 4, 0, 255];
+        for (var t = 0; t < 256; t++)
+        {
+            Assert.Equal(normal[t % 6], additive[t * 4 + 3]);
+            Assert.Equal(transparency[t % 6], plain[t * 4 + 3]);
+        }
+
+        Assert.True(SpriteRenderPipeline.TryReadBosTag("x/tag_a12d5ec7", out var tag));
+        Assert.Equal(0xA12D5EC7u, tag);
+        Assert.True(SpriteRenderPipeline.TryReadBosTag("#A12D5EC7~1", out tag));
+        Assert.Equal(0xA12D5EC7u, tag);
+        Assert.True(SpriteRenderPipeline.TryReadBosTag("#A12D5EC7.tex", out _));
+        Assert.False(SpriteRenderPipeline.TryReadBosTag("#A12D5EC7X", out _));
+        Assert.False(SpriteRenderPipeline.TryReadBosTag("#A12D", out _));
+        Assert.False(SpriteRenderPipeline.TryReadBosTag("glow.tex", out _));
     }
 }

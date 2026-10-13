@@ -25,14 +25,73 @@ internal sealed class BosLevelSceneObjectTexture
     /// <summary>Why the document is untextured, or null.</summary>
     public string? UntexturedReason { get; init; }
 
+    /// <summary>How the bound texture's alpha is drawn (<see cref="BosObjectAlpha" />), or null when untextured.</summary>
+    public BosLevelSceneObjectAlpha? Alpha { get; init; }
+
     /// <summary>True when the document binds an image.</summary>
     public bool IsBound => Image is not null;
+}
+
+/// <summary>What the binding mesh says about how an object texture's alpha is drawn (<see cref="BosObjectAlpha" />).</summary>
+internal sealed record BosLevelSceneObjectAlphaContext
+{
+    /// <summary>Where a PS2 class comes from.</summary>
+    public const string Ps2ClassSource = "PS2 mesh +0x18 (ALPHA_1)";
+
+    /// <summary>Where an Xbox class comes from when the flags give it.</summary>
+    public const string XboxFlagsClassSource = "Xbox mesh +0x10 flags & 0x18";
+
+    /// <summary>Where an Xbox class comes from when the measured exception table gives it.</summary>
+    public const string XboxTableClassSource = "BosObjectAlphaTable (the PS2 twin's ALPHA_1, measured)";
+
+    /// <summary>The mesh's class.</summary>
+    public required BosObjectAlphaClass Class { get; init; }
+
+    /// <summary>Where the class came from (the constants).</summary>
+    public required string ClassSource { get; init; }
+
+    /// <summary>The PS2 mesh's ALPHA_1 register value at <c>+0x18</c>, raw; null on the Xbox.</summary>
+    public ulong? Alpha1 { get; init; }
+
+    /// <summary>The PS2 mesh's ALPHA_2 FIX at <c>+0x20</c>; null on the Xbox.</summary>
+    public byte? Alpha2Fix { get; init; }
+
+    /// <summary>The mesh's <c>+0x10</c> flags (PS2 u16, Xbox render-flags byte).</summary>
+    public required int MeshFlags { get; init; }
+
+    /// <summary>True when the drawn batches draw with blending off (PS2: every context-1 PRIM ABE clear; Xbox: the table).</summary>
+    public required bool Unblended { get; init; }
+
+    /// <summary>PS2: context-1 PRIM tags of the drawn submeshes with blending on (0x15C); 0 on the Xbox.</summary>
+    public int BlendedTags { get; init; }
+
+    /// <summary>PS2: context-1 PRIM tags of the drawn submeshes with blending off (0x11C); 0 on the Xbox.</summary>
+    public int UnblendedTags { get; init; }
+}
+
+/// <summary>The alpha decision of an object document's texture (<see cref="BosObjectAlpha.Decide" />).</summary>
+internal sealed record BosLevelSceneObjectAlpha
+{
+    /// <summary>The binding mesh's part of the decision.</summary>
+    public required BosLevelSceneObjectAlphaContext Context { get; init; }
+
+    /// <summary>True for a texture bound only to ALPHA_1 0x48 meshes (its Xbox palette stores a' = 2a).</summary>
+    public required bool AdditiveTexture { get; init; }
+
+    /// <summary>False when the section's texels could not be counted (the mode is then Opaque).</summary>
+    public required bool Counted { get; init; }
+
+    /// <summary>The texture's uploaded texels by PS2 alpha band.</summary>
+    public required BosObjectAlphaCounts Counts { get; init; }
+
+    /// <summary>The mode the document's material draws with.</summary>
+    public required BosObjectAlphaMode Mode { get; init; }
 }
 
 /// <summary>
 ///     The images of the placed objects' textures (BoS level plan, slice S9: "texture = the first type-2 slot after the
 ///     mesh slot (PS2 BosTexture, Xbox BosXboxTexture)"), one per object document, built as the level's slot-7 water image
-///     is (<see cref="BosLevelSceneTextures" />) but with the world textures' alpha policy.
+///     is (<see cref="BosLevelSceneTextures" />), their alpha lowered by the object rule (<see cref="BosObjectAlpha" />).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -43,10 +102,15 @@ internal sealed class BosLevelSceneObjectTexture
 ///         (<see cref="BosLevelSceneFormat.XboxSaturationRule" />).
 ///     </para>
 ///     <para>
-///         Alpha: kept raw in the palette (PS2 0..0x80, Xbox 0..254) and not in the PNG, the image's alpha meaning Unknown
-///         and the material opaque, as the world textures (spec 17.2: the object TEST state 0x507F5 enables an alpha test
-///         whose polarity is not established; V-ALPHA). An inspection read decodes no pixel: the image carries its original
-///         section only, and its width and height come from the header, so both purposes bind the same images.
+///         Alpha (OBJ-ALPHA, <see cref="BosLevelSceneFormat.ObjectAlphaRule" />): the binding mesh's class and blending
+///         (<see cref="BosLevelSceneObjectAlphaContext" />) and the texture's uploaded texels counted by alpha band
+///         (<see cref="BosTexture.TryCountStoredAlpha" />, <see cref="BosXboxTexture.TryCountStoredAlpha" />; no image
+///         decoded, so an inspection read decides as a conversion read does) choose the mode; the PNG's tRNS is
+///         <see cref="BosObjectAlpha.Transparency" /> of the palette (none when Opaque), RGB as stored. The source and the
+///         PNG declare the surface drawn: Opaque, Coverage (Mask) or Straight (Blend); an environment weight or an unused
+///         alpha is not declared Auxiliary, which Shared's world lowering and glTF image preparation refuse (the slice-S10
+///         precedent), and is stated in the derivation and the native rows instead. The palette row keeps the stored
+///         alpha (PS2 0..0x80, Xbox 0..254).
 ///     </para>
 ///     <para>
 ///         Budget: each bound texture's width x height is charged to the level's texel budget
@@ -56,16 +120,14 @@ internal sealed class BosLevelSceneObjectTexture
 /// </remarks>
 internal sealed class BosLevelSceneObjectTextures
 {
-    /// <summary>The recipe of a PS2 object texture's PNG.</summary>
-    public const string Ps2Recipe = "bmt.bos.object-texture.tex/1";
+    /// <summary>The recipe of a PS2 object texture's PNG (2: the tRNS of the object alpha rule).</summary>
+    public const string Ps2Recipe = "bmt.bos.object-texture.tex/2";
 
-    /// <summary>The recipe of an Xbox object texture's PNG.</summary>
-    public const string XboxRecipe = "bmt.bos.object-texture.xbox-tex/1";
+    /// <summary>The recipe of an Xbox object texture's PNG (2: the tRNS of the object alpha rule).</summary>
+    public const string XboxRecipe = "bmt.bos.object-texture.xbox-tex/2";
 
-    /// <summary>The derivation reason of an object texture's PNG.</summary>
-    public const string DerivationReason =
-        "indices as decoded; PLTE the palette's RGB in logical order; no tRNS: the alpha stays raw in the palette, its " +
-        "meaning not established (spec 17.2)";
+    /// <summary>The 256 bins of a stored-alpha histogram.</summary>
+    private const int AlphaBins = 256;
 
     private readonly CancellationToken _cancellationToken;
     private readonly IBosLevelSceneTextureCodec _codec;
@@ -117,11 +179,14 @@ internal sealed class BosLevelSceneObjectTextures
     /// <param name="tag">The texture tag.</param>
     /// <param name="bytes">The section.</param>
     /// <param name="source">Where the section lies: its clump's identity and reference and its offset there.</param>
+    /// <param name="context">What the binding mesh says about the alpha.</param>
     /// <returns>The image and palette, or why the document is untextured.</returns>
-    public BosLevelSceneObjectTexture Bind(uint tag, byte[] bytes, BosLevelSceneObjectSource source)
+    public BosLevelSceneObjectTexture Bind(uint tag, byte[] bytes, BosLevelSceneObjectSource source,
+        BosLevelSceneObjectAlphaContext context)
     {
         ArgumentNullException.ThrowIfNull(bytes);
         ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(context);
         _cancellationToken.ThrowIfCancellationRequested();
         var location = source.Location(bytes.Length);
         var ps2 = _platform == BosPlatform.Ps2;
@@ -142,8 +207,10 @@ internal sealed class BosLevelSceneObjectTextures
                 $"its {texels} texels would pass the level's {BosLevelSceneFormat.MaximumTexels}-texel budget ({Texels} bound)"));
         }
 
+        var alpha = Alpha(tag, bytes, context, ps2);
+        var meaning = Meaning(alpha.Mode);
         var name = Name(tag);
-        var descriptor = Descriptor(width, height, ps2);
+        var descriptor = Descriptor(width, height, ps2, meaning);
         var container = ps2 ? BosLevelSceneTextures.WaterContainer : BosLevelSceneTextures.XboxWaterContainer;
         var original = new SceneImagePayload(container, bytes);
         if (_purpose == ModelReadPurpose.Inspection)
@@ -154,7 +221,8 @@ internal sealed class BosLevelSceneObjectTextures
                 Image = new SceneImage(name, new SceneImageSource(container, descriptor, original, location,
                     origin: SceneImageOrigin.SourceReference)),
                 Width = width,
-                Height = height
+                Height = height,
+                Alpha = alpha
             };
         }
 
@@ -164,16 +232,12 @@ internal sealed class BosLevelSceneObjectTextures
             return Untextured(width, height, problem);
         }
 
-        var png = _codec.EncodeIndexedPng(width, height, decoded.Indices!, Rgb(decoded.Colors!), []);
-        var details = new JsonObject
-        {
-            ["tag"] = Hex(tag),
-            ["width"] = width,
-            ["height"] = height,
-            ["platform"] = _platform.ToString()
-        }.ToJsonString();
-        var derivation = new SceneImageDerivation(ps2 ? Ps2Recipe : XboxRecipe, [], details, DerivationReason,
-            new SceneImagePayload(BosLevelSceneTextures.PngContainer, png), PngDescriptor(width, height));
+        var transparency = BosObjectAlpha.Transparency(decoded.Colors!, _platform, alpha.AdditiveTexture,
+            context.Class, alpha.Mode);
+        var png = _codec.EncodeIndexedPng(width, height, decoded.Indices!, Rgb(decoded.Colors!), transparency);
+        var derivation = new SceneImageDerivation(ps2 ? Ps2Recipe : XboxRecipe, [], Details(tag, width, height, alpha),
+            BosLevelSceneFormat.ObjectAlphaLowering(context.Class, alpha.Mode),
+            new SceneImagePayload(BosLevelSceneTextures.PngContainer, png), PngDescriptor(width, height, meaning));
         Texels += texels;
         DecodedCount++;
         return new BosLevelSceneObjectTexture
@@ -182,7 +246,8 @@ internal sealed class BosLevelSceneObjectTextures
                 derivation: derivation, origin: SceneImageOrigin.SourceReference, paletteIndex: 0)),
             Palette = decoded.Palette,
             Width = width,
-            Height = height
+            Height = height,
+            Alpha = alpha
         };
     }
 
@@ -194,9 +259,78 @@ internal sealed class BosLevelSceneObjectTextures
         return string.Create(CultureInfo.InvariantCulture, $"#{tag:X8}");
     }
 
+    /// <summary>The surface a mode draws, as the source and the PNG declare it.</summary>
+    /// <param name="mode">The mode.</param>
+    /// <returns>Opaque, Coverage (Mask) or Straight (Blend).</returns>
+    public static SceneAlphaMeaning Meaning(BosObjectAlphaMode mode)
+    {
+        return mode switch
+        {
+            BosObjectAlphaMode.Mask => SceneAlphaMeaning.Coverage,
+            BosObjectAlphaMode.Blend => SceneAlphaMeaning.Straight,
+            _ => SceneAlphaMeaning.Opaque
+        };
+    }
+
     private static BosLevelSceneObjectTexture Untextured(int width, int height, string reason)
     {
         return new BosLevelSceneObjectTexture { Width = width, Height = height, UntexturedReason = reason };
+    }
+
+    /// <summary>The decision: the uploaded texels counted by alpha band (both purposes alike), then the rule.</summary>
+    private BosLevelSceneObjectAlpha Alpha(uint tag, byte[] bytes, BosLevelSceneObjectAlphaContext context, bool ps2)
+    {
+        var additive = BosObjectAlphaTable.IsAdditiveTexture(tag);
+        var stored = new int[AlphaBins];
+        var counted = ps2
+            ? BosTexture.TryCountStoredAlpha(bytes, stored)
+            : BosXboxTexture.TryCountStoredAlpha(bytes, stored);
+        var counts = counted ? BosObjectAlpha.Counts(_platform, stored, additive) : default;
+        return new BosLevelSceneObjectAlpha
+        {
+            Context = context,
+            AdditiveTexture = additive,
+            Counted = counted,
+            Counts = counts,
+            Mode = counted ? BosObjectAlpha.Decide(context.Class, context.Unblended, counts) : BosObjectAlphaMode.Opaque
+        };
+    }
+
+    /// <summary>The derivation details: the tag, the size, the console and the alpha decision with its inputs.</summary>
+    private string Details(uint tag, int width, int height, BosLevelSceneObjectAlpha alpha)
+    {
+        var context = alpha.Context;
+        return new JsonObject
+        {
+            ["tag"] = Hex(tag),
+            ["width"] = width,
+            ["height"] = height,
+            ["platform"] = _platform.ToString(),
+            ["alphaClass"] = context.Class.ToString(),
+            ["alpha1"] = context.Alpha1 is { } alpha1 ? Hex(alpha1) : null,
+            ["alphaClassSource"] = context.ClassSource,
+            ["unblended"] = context.Unblended,
+            ["additiveTexture"] = alpha.AdditiveTexture,
+            ["alphaMode"] = alpha.Mode.ToString(),
+            ["alphaRule"] = BosLevelSceneFormat.ObjectAlphaRuleId,
+            ["alphaMeaning"] = BosLevelSceneFormat.ObjectAlphaMeaning(context.Class),
+            ["texels"] = alpha.Counts.Texels,
+            ["low"] = alpha.Counts.Low,
+            ["graded"] = alpha.Counts.Graded,
+            ["holes"] = alpha.Counts.Holes,
+            ["xboxAlpha"] = XboxAlphaNote(alpha)
+        }.ToJsonString();
+    }
+
+    /// <summary>How an Xbox texture's stored alpha was read back, or null on the PS2.</summary>
+    private string? XboxAlphaNote(BosLevelSceneObjectAlpha alpha)
+    {
+        if (_platform != BosPlatform.Xbox)
+        {
+            return null;
+        }
+
+        return alpha.AdditiveTexture ? "a = a' / 2 (additive-only texture)" : "a = (256 - a') / 2";
     }
 
     /// <summary>A PS2 <c>.tex</c>: its indices, its CLUT in logical order and its palette row, or the problem.</summary>
@@ -238,26 +372,26 @@ internal sealed class BosLevelSceneObjectTextures
         return new Decoded(texture.Indices, texture.Palette, palette, null);
     }
 
-    /// <summary>The source descriptor of an object texture: indexed, alpha meaning unknown.</summary>
-    private static SceneTextureDescriptor Descriptor(int width, int height, bool ps2)
+    /// <summary>The source descriptor of an object texture: indexed, declaring the surface its mode draws.</summary>
+    private static SceneTextureDescriptor Descriptor(int width, int height, bool ps2, SceneAlphaMeaning meaning)
     {
         return new SceneTextureDescriptor(width, height,
             mipLevels: [new SceneTextureMip(0, SceneTextureMipPresence.Authored, width, height)],
             pixelFormatNamespace: BosLevelSceneTextures.PixelFormatNamespace,
             pixelFormatCode: ps2 ? "tex/psmt8" : "xbox-tex/p8", bitsPerPixel: 8, channels: SceneTextureChannels.Indexed,
             colorSpace: SceneColorSpace.Srgb, colorSpaceProvenance: SceneValueProvenance.Assumed,
-            colorSpaceEvidence: BosLevelSceneTextures.ColorSpaceEvidence, alphaMeaning: SceneAlphaMeaning.Unknown,
+            colorSpaceEvidence: BosLevelSceneTextures.ColorSpaceEvidence, alphaMeaning: meaning,
             layout: ps2 ? "gs-block" : "row-major");
     }
 
-    /// <summary>The descriptor of an indexed PNG payload without tRNS.</summary>
-    private static SceneTextureDescriptor PngDescriptor(int width, int height)
+    /// <summary>The descriptor of an indexed PNG payload (with a tRNS unless Opaque).</summary>
+    private static SceneTextureDescriptor PngDescriptor(int width, int height, SceneAlphaMeaning meaning)
     {
         return new SceneTextureDescriptor(width, height,
             mipLevels: [new SceneTextureMip(0, SceneTextureMipPresence.Authored, width, height)], bitsPerPixel: 8,
             channels: SceneTextureChannels.Indexed, colorSpace: SceneColorSpace.Srgb,
             colorSpaceProvenance: SceneValueProvenance.Assumed,
-            colorSpaceEvidence: BosLevelSceneTextures.ColorSpaceEvidence, alphaMeaning: SceneAlphaMeaning.Unknown,
+            colorSpaceEvidence: BosLevelSceneTextures.ColorSpaceEvidence, alphaMeaning: meaning,
             layout: "row-major");
     }
 
@@ -292,6 +426,11 @@ internal sealed class BosLevelSceneObjectTextures
     private static string Hex(uint value)
     {
         return string.Create(CultureInfo.InvariantCulture, $"0x{value:X8}");
+    }
+
+    private static string Hex(ulong value)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"0x{value:X16}");
     }
 
     /// <summary>A decoded texture's indices, packed colors and palette row, or why it does not decode.</summary>

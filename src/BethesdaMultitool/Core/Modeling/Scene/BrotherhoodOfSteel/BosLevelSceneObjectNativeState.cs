@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Composition;
 
@@ -9,9 +10,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///     The placed objects' native rows (BoS level plan, slices S9 and S9b), added after the S4/S5 rows only when the level
 ///     has a placement of a drawn-class record: <see cref="ObjectsKind" />, every such placement with its record's fields, its
 ///     outcome and its helper node, paged; <see cref="DocumentsKind" />, every distinct (mesh, texture) pair with where its
-///     sections were found, what was drawn of it and its composed image. Node and image indices are the composed
-///     document's. No raw bytes: the mesh and texture sections stay addressable through the <c>.CLP</c> archive and the
-///     S8 mesh readers (<c>mesh info --entry '#XXXXXXXX'</c>), whose rows keep their skin weights, variants and tables.
+///     sections were found, what was drawn of it, its composed image and its texture's alpha decision (OBJ-ALPHA: the
+///     mesh's class and blending, the uploaded texels by band, the mode, the placements without a depth write). Node and
+///     image indices are the composed document's. No raw bytes: the mesh and texture sections stay addressable through the
+///     <c>.CLP</c> archive and the S8 mesh readers (<c>mesh info --entry '#XXXXXXXX'</c>), whose rows keep their skin weights, variants and tables.
 /// </summary>
 internal static class BosLevelSceneObjectNativeState
 {
@@ -39,7 +41,9 @@ internal static class BosLevelSceneObjectNativeState
         "hiddenMask", "drawnMask", "triangles", "vertices", "agreed", "flipped", "zeroArea", "zeroNormalSum",
         "perpendicular", "zeroNormals", "shortNormals", "repairedNormals", "fallbackNormals", "textureTag",
         "textureClump", "textureOffset", "textureSize", "width", "height", "image", "palette", "placements",
-        "untexturedReason", "problem"
+        "untexturedReason", "problem", "alphaClass", "alpha1", "alpha2Fix", "meshFlags", "alphaClassSource",
+        "blendedTags", "unblendedTags", "unblended", "additiveTexture", "alphaTexels", "alphaLow", "alphaGraded",
+        "alphaHoles", "alphaMode", "alphaRule", "alphaMeaning", "noDepthWritePlacements"
     ];
 
     /// <summary>The rows, or none when the level has no placement of a drawn-class record.</summary>
@@ -96,6 +100,10 @@ internal static class BosLevelSceneObjectNativeState
                 $"the level's budgets ({BosLevelSceneFormat.MaximumVertices} vertices, " +
                 $"{BosLevelSceneFormat.MaximumTexels} texels)"),
             ["columns"] = Columns(DocumentColumns),
+            ["alphaRules"] = new JsonArray(BosLevelSceneFormat.ObjectAlphaRuleId,
+                BosLevelSceneFormat.ObjectXboxAlphaRuleId, BosLevelSceneFormat.ObjectAlphaStateRuleId),
+            ["alphaBasis"] = BosLevelSceneFormat.ObjectAlphaBasis,
+            ["alphaState"] = BosLevelSceneFormat.ObjectAlphaStateRule,
             ["documents"] = documents
         }));
         return rows;
@@ -157,6 +165,9 @@ internal static class BosLevelSceneObjectNativeState
 
         var counts = document.Counts;
         var texture = document.Texture;
+        var alpha = texture?.Alpha;
+        var context = alpha?.Context;
+        BosObjectAlphaCounts? counted = alpha is { Counted: true } ? alpha.Counts : null;
         return new JsonArray(
             document.Index,
             BosLevelSceneObjects.DocumentName(document.MeshTag, document.TextureTag),
@@ -190,7 +201,24 @@ internal static class BosLevelSceneObjectNativeState
             texture?.Palette is not null && map is not null ? map.PaletteOffset : (int?)null,
             document.Placements,
             texture?.UntexturedReason,
-            document.Problem);
+            document.Problem,
+            context?.Class.ToString(),
+            context?.Alpha1 is { } alpha1 ? Hex(alpha1) : null,
+            context?.Alpha2Fix,
+            context?.MeshFlags,
+            context?.ClassSource,
+            context?.BlendedTags,
+            context?.UnblendedTags,
+            context?.Unblended,
+            alpha?.AdditiveTexture,
+            counted?.Texels,
+            counted?.Low,
+            counted?.Graded,
+            counted?.Holes,
+            alpha?.Mode.ToString(),
+            alpha is null ? null : BosLevelSceneFormat.ObjectAlphaRuleId,
+            context is null ? null : BosLevelSceneFormat.ObjectAlphaMeaning(context.Class),
+            document.NoDepthWritePlacements);
     }
 
     private static JsonObject MarkerClasses(BosLevelSceneObjectsResult objects)

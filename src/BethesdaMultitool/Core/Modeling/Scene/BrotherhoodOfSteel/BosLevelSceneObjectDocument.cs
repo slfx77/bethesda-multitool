@@ -51,6 +51,13 @@ internal sealed class BosLevelSceneObjectDocument
     /// <summary>The placements composed with it.</summary>
     public int Placements { get; set; }
 
+    /// <summary>
+    ///     The placements composed with it whose record sets <c>+0x08</c> bit 4, which the game draws without a depth write
+    ///     (<see cref="BethesdaMultitool.Core.Formats.BrotherhoodOfSteel.BosObjectAlpha.NoDepthWriteRecordFlag" />);
+    ///     glTF cannot say so, so the rows count them.
+    /// </summary>
+    public int NoDepthWritePlacements { get; set; }
+
     /// <summary>Kept triangles over the drawn submeshes.</summary>
     public long Triangles => Parts.Sum(static part => (long)part.Triangles);
 

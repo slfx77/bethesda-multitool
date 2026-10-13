@@ -50,6 +50,18 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         keeps the objects' rows once, <see cref="BosLevelSceneObjectNativeState" />).
 ///     </para>
 ///     <para>
+///         Alpha (OBJ-ALPHA, <see cref="BosLevelSceneFormat.ObjectAlphaRule" />): the material's mode is the object rule's
+///         (<see cref="BosObjectAlpha" />) for the pair: the mesh's class (PS2 its ALPHA_1 at <c>+0x18</c>; Xbox
+///         <see cref="BosObjectAlphaTable.XboxClass" />), whether its drawn batches blend (PS2 the context-1 PRIM ABE bit,
+///         <see cref="BosObjectAlpha.CountPrims" />; Xbox the table), and the texture's texels by alpha band
+///         (<see cref="BosLevelSceneObjectTextures" />): MASK with cutoff 0.5, BLEND, or OPAQUE. A placement whose record
+///         sets <c>+0x08</c> bit 4 draws without a depth write in the game, which a material cannot say: it is counted per
+///         document (<see cref="BosLevelSceneObjectDocument.NoDepthWritePlacements" />). ⚑ Fixed-up records: the class-3
+///         slot fix-up 0x0012F808 skips a class-3 record whose <c>+0xC0</c> is not 0 (bnel 0x0012F820), and this pass
+///         already refuses such a placement (<see cref="BosLevelSceneObjectKind.ItemTypeNotZero" />; none on retail), so the
+///         pairs it draws are fixed-up pairs.
+///     </para>
+///     <para>
 ///         Budgets: a document's vertices are charged to the level's <see cref="BosLevelSceneFormat.MaximumVertices" />
 ///         after the world's, and its texture's texels to <see cref="BosLevelSceneFormat.MaximumTexels" /> after the
 ///         world's; a document past either is left undrawn or untextured with the reason. The memory pre-pass
@@ -198,6 +210,11 @@ internal static class BosLevelSceneObjects
         }
 
         document.Placements++;
+        if ((fields.Flags & BosObjectAlpha.NoDepthWriteRecordFlag) != 0)
+        {
+            document.NoDepthWritePlacements++;
+        }
+
         return new BosLevelSceneObjectOutcome
         {
             Placement = placement,
@@ -317,8 +334,11 @@ internal static class BosLevelSceneObjects
                 };
             }
 
+            var alphaContext = ps2Mesh is not null
+                ? Ps2AlphaContext(ps2Mesh, drawnMask)
+                : XboxAlphaContext(meshTag, xboxMesh!);
             var texture = textureBytes is not null && textureHome is not null
-                ? Textures.Bind(textureTag, textureBytes, Residents.Source(textureHome))
+                ? Textures.Bind(textureTag, textureBytes, Residents.Source(textureHome), alphaContext)
                 : new BosLevelSceneObjectTexture { UntexturedReason = untextured };
             if (!texture.IsBound && header.Width > 0)
             {
@@ -404,14 +424,58 @@ internal static class BosLevelSceneObjects
             };
         }
 
+        /// <summary>The PS2 binding mesh's alpha context: its ALPHA_1 class and its drawn batches' blending.</summary>
+        private static BosLevelSceneObjectAlphaContext Ps2AlphaContext(BosPs2Mesh mesh, ulong drawnMask)
+        {
+            var (blended, unblended) = BosObjectAlpha.CountPrims(mesh, drawnMask);
+            return new BosLevelSceneObjectAlphaContext
+            {
+                Class = BosObjectAlpha.Classify(mesh.Alpha1),
+                ClassSource = BosLevelSceneObjectAlphaContext.Ps2ClassSource,
+                Alpha1 = mesh.Alpha1,
+                Alpha2Fix = mesh.Alpha2Fix,
+                MeshFlags = mesh.Flags,
+                Unblended = unblended > 0 && blended == 0,
+                BlendedTags = blended,
+                UnblendedTags = unblended
+            };
+        }
+
+        /// <summary>The Xbox binding mesh's alpha context: the PS2 twin's class and blending through the measured table.</summary>
+        private static BosLevelSceneObjectAlphaContext XboxAlphaContext(uint meshTag, BosXboxMesh mesh)
+        {
+            var alphaClass = BosObjectAlphaTable.XboxClass(meshTag, mesh.RenderFlags, out var fromTable);
+            return new BosLevelSceneObjectAlphaContext
+            {
+                Class = alphaClass,
+                ClassSource = fromTable
+                    ? BosLevelSceneObjectAlphaContext.XboxTableClassSource
+                    : BosLevelSceneObjectAlphaContext.XboxFlagsClassSource,
+                MeshFlags = mesh.RenderFlags,
+                Unblended = BosObjectAlphaTable.IsUnblendedOnPs2(meshTag)
+            };
+        }
+
+        /// <summary>The material's alpha mode: the object rule's for a textured document, opaque otherwise.</summary>
+        private static SceneAlphaMode AlphaMode(BosLevelSceneObjectTexture texture)
+        {
+            return texture.Alpha?.Mode switch
+            {
+                BosObjectAlphaMode.Mask => SceneAlphaMode.Mask,
+                BosObjectAlphaMode.Blend => SceneAlphaMode.Blend,
+                _ => SceneAlphaMode.Opaque
+            };
+        }
+
         /// <summary>
-        ///     A double-sided, lit material (metallic 0, roughness 1), white, bound to image 0 or none, opaque.
+        ///     A double-sided, lit material (metallic 0, roughness 1), white, bound to image 0 or none, in the given alpha
+        ///     mode (cutoff 0.5: a MASK's tRNS is 0 or 255).
         /// </summary>
-        private static SceneMaterial Material(string name, bool textured)
+        private static SceneMaterial Material(string name, bool textured, SceneAlphaMode alphaMode)
         {
             var texture = textured ? new SceneTextureBinding(0, 0) : (SceneTextureBinding?)null;
-            return new SceneMaterial(name, Vector4.One, texture, SceneAlphaMode.Opaque, 0.5f, doubleSided: true,
-                unlit: false)
+            return new SceneMaterial(name, Vector4.One, texture, alphaMode, BosLevelSceneFormat.CutoutCutoff,
+                doubleSided: true, unlit: false)
             {
                 LightingModel = SceneLightingModel.MetallicRoughness,
                 MetallicFactor = 0f,
@@ -438,7 +502,8 @@ internal static class BosLevelSceneObjects
             return new ModelDocument(BosLevelSceneFormat.ObjectFormatId, name, [new SceneDefinition(name, [0])],
                 [new SceneNode(name, Matrix4x4.Identity, meshIndex: 0) { Role = SceneNodeRole.Transform }],
                 [new SceneMesh(name, primitives)],
-                [Material(textured ? name : BosLevelSceneWorld.UntexturedMaterialName, textured)], images, samplers,
+                [Material(textured ? name : BosLevelSceneWorld.UntexturedMaterialName, textured, AlphaMode(texture))],
+                images, samplers,
                 units: BosLevelSceneUnits.Units, sourceBasis: BosLevelSceneUnits.Basis, palettes: palettes);
         }
 

@@ -286,15 +286,126 @@ internal static class BosLevelSceneFormat
         "an object document binds the record's +0x34 texture, the first type-2 slot after its type-1 mesh slot (spec 15.1, " +
         "[C actor setup]), searched as the mesh is: PS2 a .tex (BosTexture), Xbox a P8 texture (BosXboxTexture); one " +
         "palettized image (the section as its original; on a conversion read an indexed PNG of the decoded indices and the " +
-        "palette's RGB in logical order, no tRNS) and one OPAQUE, double-sided, lit material; the alpha stays raw in the " +
-        "palette (PS2 0..0x80, Xbox 0..254), its meaning not established for objects (spec 17.2; the V-ALPHA verifier read " +
-        "every object draw's TEST 0x507F5, LESS 0x7F (0x0017467C, 0x00174EF8, 0x00177B74, 0x001AD034), and its ALPHA_1 from " +
-        "mesh +0x18 (0x001746B0), which conflicts with BosTexture's flag-alpha reading and is not applied: an open item, " +
-        "not slice S10's), SceneAlphaMeaning.Unknown; the Xbox saturation boost is not applied; a texture tag of 0, one in " +
-        "no resident clump, or a section that does not read as the console's texture " +
-        "leaves the document untextured (none on retail: the PS2 fly-swarm textures #CCA91BA3 and #E8C8EA5F, 1,616-byte " +
-        "sections whose header declares 1,552, read through the 64-byte zero pad BosTexture accepts); its texels count " +
-        "toward the level's texel budget";
+        "palette's RGB in logical order, with the tRNS of " + ObjectAlphaRuleId + " unless OPAQUE) and one double-sided, " +
+        "lit material in that rule's mode (OPAQUE, MASK with cutoff 0.5, or BLEND); the palette row keeps the stored alpha " +
+        "(PS2 0..0x80, Xbox 0..254); the Xbox saturation boost is not applied; a texture tag of 0, one in no resident " +
+        "clump, or a section that does not read as the console's texture leaves the document untextured and opaque (none on " +
+        "retail: the PS2 fly-swarm textures #CCA91BA3 and #E8C8EA5F, 1,616-byte sections whose header declares 1,552, read " +
+        "through the 64-byte zero pad BosTexture accepts); its texels count toward the level's texel budget";
+
+    /// <summary>The object texture alpha rule (OBJ-ALPHA; the approximations stated).</summary>
+    public const string ObjectAlphaRuleId = "bmt.bos.level.object-alpha/1";
+
+    /// <summary>The object texture alpha rule's text.</summary>
+    public const string ObjectAlphaRule =
+        "an object or actor draws with TEST_1 0x507F5 (alpha test on, LESS, AREF 0x7F: every texel with At >= 0x7F " +
+        "discarded, in every class) and ALPHA_1 = its mesh's +0x18 as stored [SLUS_205.39 0x00182420 -> 0x00177200 -> " +
+        "0x00174D38: ld 0x18(a3) at 0x00174E88, TEST at 0x00174EF4..0x00174F20; also 0x0017467C, 0x00177B74, 0x001AD034], " +
+        "its texture's TFX 3 (HIGHLIGHT2, header +0x0C bits 21..22, on every object texture) making As = At, so lighting " +
+        "never changes alpha (VU1 programs 66 and 68, emulated), and each batch's PRIM deciding blending (0x15C on, 0x11C " +
+        "off on the 63 batches of the hardwood, apple and Chain-Link Gate meshes) (OBJ-ALPHA investigator and verifier " +
+        "2026-10-12). Per (mesh, texture) pair, by the mesh's ALPHA_1 low byte: 0x01, (Cd - Cs) At / 128 + Cs, the alpha a " +
+        "TRANSPARENCY: OPAQUE when no texel is graded (2..0x7E) or a hole, MASK (alpha' = At < 0x7F ? 1 : 0, cutoff 0.5) " +
+        "when blending is off or the texels are only <= 1 or holes, else BLEND with alpha' = 1 - At / 128, At <= 1 read as " +
+        "1 (the GS's 1/128 destination leak not drawn); 0x09 (flag 0x10), Cs + Cd At / 128 over the environment pass: the " +
+        "base drawn whole, OPAQUE, or MASK where a hole occurs, the alpha (the reflection's weight) declared Opaque or " +
+        "Coverage rather than Auxiliary, which Shared's lowerings refuse, the environment pass not reproduced; 0x29, Cs + Cd " +
+        "FIX / 128 (FIX at +0x20): the alpha unused, OPAQUE (MASK where a hole occurs), the FIX blend approximated; 0x48, " +
+        "Cs At / 128 + Cd: NORMAL polarity, BLEND with alpha' = At / 128, the additive blend approximated; another low byte " +
+        "(no retail mesh): OPAQUE or MASK by the hole test. The decision reads every texel the texture uploads (BosTexture " +
+        "and BosXboxTexture TryCountStoredAlpha, no image decoded, so an inspection read decides as a conversion read " +
+        "does): measured, the uploaded texels decide as the decoded covered texels on all 1,496 PS2 object documents and " +
+        "those as the texels each mesh samples on 524 of 524 fixed-up resolving pairs (this rule's census, " +
+        "TestOutput/bos-objalpha-impl-20261012/scratch). PS2 documents: 0x01 OPAQUE 1,140, MASK 22, BLEND 79; 0x09 OPAQUE " +
+        "40, MASK 13; 0x29 OPAQUE 131; 0x48 BLEND 71";
+
+    /// <summary>The Xbox object alpha rule (Assumed: the PS2 look drawn from the Xbox data).</summary>
+    public const string ObjectXboxAlphaRuleId = "bmt.bos.level.object-xbox-alpha/1";
+
+    /// <summary>The Xbox object alpha rule's text.</summary>
+    public const string ObjectXboxAlphaRule =
+        "Assumed: an Xbox object palette stores a' = (256 - 2a) & 0xFF (82,640 of 82,640 used class-0x01 entries, 23,551 " +
+        "of 23,551 class-0x09, 3,342 of 3,342 class-0x29), or a' = 2a on the 9 textures bound only to ALPHA_1 0x48 meshes " +
+        "(1,771 of 1,771), and is read back as a = (256 - a') / 2, or a' / 2 on those 9 (BosObjectAlphaTable); the mesh's " +
+        "PS2 class is its +0x10 flags & 0x18 (0x10 -> 0x09, 0x18 -> 0x29, 0x08 -> 0x48, else 0x01: the PS2 twin's ALPHA_1 " +
+        "on 636 of 648 mesh tags), the other 12 and the three blending-off meshes from the measured table; then " +
+        ObjectAlphaRuleId + " applies (1,470 of the 1,471 Xbox documents decide as their PS2 twins; NPC_harold's texture " +
+        "differs between the consoles). The Xbox's own draw differs (default.xbe 0x00077EA0): no blending, ALPHA_REF " +
+        "0x40 GREATER keeping a PS2 At below 112, so its translucency is lost, and its flag-0x88 meshes (every 0x29, 26 " +
+        "of 27 0x48, and FOG_smoke, WIN_grg_win03b, the cult glass) drawn SRC_ALPHA / ONE without a depth write at about " +
+        "twice the PS2 weight; the scene draws the PS2 look on both consoles";
+
+    /// <summary>What the static object state leaves out (Assumed).</summary>
+    public const string ObjectAlphaStateRuleId = "bmt.bos.level.object-alpha-state/1";
+
+    /// <summary>The object alpha state rule's text.</summary>
+    public const string ObjectAlphaStateRule =
+        "Assumed: the object's fade (object +0xF4, ALPHA_1 (0x80 - fade) << 32 | 0x64 at 0x00174E64) is 0, so the mesh's " +
+        "ALPHA_1 applies; the shell pass (flag 0x20 meshes while gp-0x6AFC > 0, untextured additive at 0x00174290) is not " +
+        "drawn; the vertex alpha Af is 0 (the directional light's alpha, set only by the script native setCharDirectional, " +
+        "five calls, CRB_5's reachability not traced; under HIGHLIGHT2 Af would brighten RGB, never change alpha); TEX1 " +
+        "filtering is not traced (each texel's own alpha is tested); not expressible in glTF and stated in the rows: the " +
+        "record +0x08 bit 4 no-depth-write state (0x00182550; 249 of 256 0x48 records, 178 of 182 0x29, 32 of 1,559 graded " +
+        "0x01, 61 of 2,097 0x09, over fixed-up records) and the 0x09 environment pass";
+
+    /// <summary>The basis the object alpha decision reads (the rows' alphaBasis).</summary>
+    public const string ObjectAlphaBasis =
+        "every texel the texture uploads, by PS2 alpha band (<= 1, 2..0x7E, >= 0x7F): PS2 the CLUT alpha of each index byte " +
+        "of its pixel transfers, Xbox each index's palette alpha read back (" + ObjectXboxAlphaRuleId + "); the same in " +
+        "every read purpose";
+
+    /// <summary>A class as the diagnostics name it.</summary>
+    /// <param name="alphaClass">The class.</param>
+    /// <returns>The name with its ALPHA_1 low byte.</returns>
+    public static string ObjectAlphaClassName(BosObjectAlphaClass alphaClass)
+    {
+        return alphaClass switch
+        {
+            BosObjectAlphaClass.Translucent => "0x01 (transparency)",
+            BosObjectAlphaClass.Environment => "0x09 (environment weight)",
+            BosObjectAlphaClass.FixedAdditive => "0x29 (FIX blend)",
+            BosObjectAlphaClass.Additive => "0x48 (additive)",
+            _ => "unclassified"
+        };
+    }
+
+    /// <summary>What a class makes the texture's alpha mean (the rows' alphaMeaning).</summary>
+    /// <param name="alphaClass">The class.</param>
+    /// <returns>One phrase.</returns>
+    public static string ObjectAlphaMeaning(BosObjectAlphaClass alphaClass)
+    {
+        return alphaClass switch
+        {
+            BosObjectAlphaClass.Translucent => "a transparency: At <= 1 opaque, At >= 0x7F a hole, 1 - At / 128 between",
+            BosObjectAlphaClass.Environment =>
+                "the environment pass's weight (Cs + Cd At / 128; Auxiliary, declared Opaque or Coverage); At >= 0x7F a hole",
+            BosObjectAlphaClass.FixedAdditive => "unused (Cs + Cd FIX / 128); At >= 0x7F a hole",
+            BosObjectAlphaClass.Additive => "an additive intensity, normal polarity (Cs At / 128 + Cd); At >= 0x7F discarded",
+            _ => "not established (an ALPHA_1 no retail mesh carries); At >= 0x7F a hole"
+        };
+    }
+
+    /// <summary>One sentence: how an object image of a class is lowered in a mode (the image derivation's reason).</summary>
+    /// <param name="alphaClass">The binding mesh's class.</param>
+    /// <param name="mode">The pair's mode.</param>
+    /// <returns>The sentence.</returns>
+    public static string ObjectAlphaLowering(BosObjectAlphaClass alphaClass, BosObjectAlphaMode mode)
+    {
+        var meaning = ObjectAlphaMeaning(alphaClass);
+        return mode switch
+        {
+            BosObjectAlphaMode.Mask => "indices as decoded; PLTE the palette's RGB in logical order; tRNS 0 for each entry " +
+                                       "with At >= 0x7F, else 255 (" + ObjectAlphaRuleId + "); the alpha: " + meaning,
+            BosObjectAlphaMode.Blend when alphaClass == BosObjectAlphaClass.Additive =>
+                "indices as decoded; PLTE the palette's RGB in logical order; tRNS At x 255 / 128, 0 for At >= 0x7F (" +
+                ObjectAlphaRuleId + "); the alpha: " + meaning,
+            BosObjectAlphaMode.Blend => "indices as decoded; PLTE the palette's RGB in logical order; tRNS 255 for At <= 1, " +
+                                        "0 for At >= 0x7F, (128 - At) x 255 / 128 between (" + ObjectAlphaRuleId +
+                                        "); the alpha: " + meaning,
+            _ => "indices as decoded; PLTE the palette's RGB in logical order; no tRNS: drawn opaque (" +
+                 ObjectAlphaRuleId + "); the alpha: " + meaning
+        };
+    }
 
     /// <summary>The collision layer rule (slice S7).</summary>
     public const string GroundRuleId = "bmt.bos.level.ground/1";
@@ -595,6 +706,12 @@ internal static class BosLevelSceneFormat
             new ModelStaticAdmissionRule(ObjectUvRuleId, "every placed object's UVs", ObjectUvRule),
             new ModelStaticAdmissionRule("bmt.bos.level.object-textures", "every placed object's texture",
                 ObjectTextureRule),
+            new ModelStaticAdmissionRule(ObjectAlphaRuleId, "every placed object's bound texture: its alpha and mode",
+                ObjectAlphaRule),
+            new ModelStaticAdmissionRule(ObjectXboxAlphaRuleId, "an Xbox object texture's alpha and its mesh's class",
+                ObjectXboxAlphaRule),
+            new ModelStaticAdmissionRule(ObjectAlphaStateRuleId,
+                "every placed object: the object state its alpha does not model", ObjectAlphaStateRule),
             new ModelStaticAdmissionRule("bmt.bos.level.object-geometry", "every placed object's kept triangles",
                 "oriented and given normals by the S8 mesh rules (bmt.bos.mesh.orientation/1, and the Assumed " +
                 "bmt.bos.mesh.normal-repair/1), every material double-sided"),

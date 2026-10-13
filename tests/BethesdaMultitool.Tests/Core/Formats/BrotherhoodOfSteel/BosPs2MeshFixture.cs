@@ -28,9 +28,10 @@ internal static class BosPs2MeshFixture
     /// <param name="weights">The m weight entries (bone A, weight A, bone B, weight B).</param>
     /// <param name="shellNormals">The n shell normals, or null for none (triple 0 is then (3, 0, 3)).</param>
     /// <param name="program">66 or 68.</param>
+    /// <param name="prim">The base (context-1) tag's PRIM: 0x15C blended, 0x11C blending off.</param>
     /// <returns>The builder.</returns>
     public static BosVifPacketBuilder ObjectBatch(BosVifPacketBuilder builder, IReadOnlyList<int[]> positions,
-        IReadOnlyList<int[]> weights, IReadOnlyList<int[]>? shellNormals = null, int program = 66)
+        IReadOnlyList<int[]> weights, IReadOnlyList<int[]>? shellNormals = null, int program = 66, int prim = 0x15C)
     {
         var n = positions.Count;
         var twoTags = program == 68;
@@ -39,8 +40,8 @@ internal static class BosPs2MeshFixture
         var m = weights.Count;
         var tagsAt = 3 * n + 3 + m;
         var tags = twoTags
-            ? new List<int[]> { BosVifPacketBuilder.GifTag(n, 4, 0x15C, 0x41F3), BosVifPacketBuilder.GifTag(n, 4, 0x35C, 0x413F) }
-            : new List<int[]> { BosVifPacketBuilder.GifTag(n, 3, 0x15C, 0x413) };
+            ? new List<int[]> { BosVifPacketBuilder.GifTag(n, 4, prim, 0x41F3), BosVifPacketBuilder.GifTag(n, 4, 0x35C, 0x413F) }
+            : new List<int[]> { BosVifPacketBuilder.GifTag(n, 3, prim, 0x413) };
         var shellAt = tagsAt + tags.Count;
 
         // A plain strip: vertex v into slot v (value NREG x v, plus 1 on NREG 4), every copy a self-copy of that slot.
@@ -87,9 +88,12 @@ internal static class BosPs2MeshFixture
     /// <param name="hidden">The u64 at <c>+0x08</c>.</param>
     /// <param name="variants">The 32 (show, hide) entries of a variant table, or null for none.</param>
     /// <param name="countOverride">A count to write at <c>+0x12</c> instead of the span count (for refusals).</param>
+    /// <param name="alpha1">The u64 ALPHA_1 at <c>+0x18</c> (0 by default, an ALPHA_1 no retail mesh carries).</param>
+    /// <param name="alpha2Fix">The ALPHA_2 FIX byte at <c>+0x20</c>.</param>
     /// <returns>The section.</returns>
     public static byte[] Section(IReadOnlyList<byte[]> spans, ushort flags = 0, ulong hidden = 0,
-        IReadOnlyList<(ulong Show, ulong Hide)>? variants = null, int? countOverride = null)
+        IReadOnlyList<(ulong Show, ulong Hide)>? variants = null, int? countOverride = null, ulong alpha1 = 0,
+        byte alpha2Fix = 0)
     {
         var count = spans.Count;
         var tableEnd = BosPs2Mesh.SubmeshTableOffset + 4 * (count + 1);
@@ -101,6 +105,8 @@ internal static class BosPs2MeshFixture
         BinaryPrimitives.WriteUInt16LittleEndian(section.AsSpan(BosPs2Mesh.FlagsOffset), flags);
         section[BosPs2Mesh.SubmeshCountOffset] = (byte)(countOverride ?? count);
         section[BosPs2Mesh.HardpointOffset] = 0xFF;
+        BinaryPrimitives.WriteUInt64LittleEndian(section.AsSpan(BosPs2Mesh.Alpha1Offset), alpha1);
+        section[BosPs2Mesh.Alpha2FixOffset] = alpha2Fix;
         if (variants is not null)
         {
             section[BosPs2Mesh.VariantTableQwordOffset] = (byte)(variantAt / 16);
