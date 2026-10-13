@@ -25,7 +25,8 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///     <para>
 ///         <b>One decode path.</b> Maps parse through <see cref="ArenaMifFile" /> (the catalog through the scene reader's
 ///         structure walk, which decodes no plane), chunks through <see cref="ArenaRmdFile" />, files through
-///         <see cref="ArenaLevelLibrary" /> (loose first, then GLOBAL.BSA), cities and wilderness windows through
+///         <see cref="ArenaLevelLibrary" /> (loose first, then GLOBAL.BSA), cities and wilderness windows (the default one
+///         and every listed one, <see cref="ArenaWorldWildernessWindows" />, each at its own corner) through
 ///         <see cref="ArenaWorldGenerator" />, random dungeons through <see cref="ArenaRandomDungeonGenerator" /> over
 ///         RANDOM1.MIF as the game opens it (<see cref="ArenaRandomDungeonChunks" />: loose, else GLOBAL.BSA), and 3D through
 ///         the Arena scene readers: a map level through
@@ -458,16 +459,35 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
             starts, doors) { WaterLines = WaterLinesOf(textures) };
     }
 
+    /// <summary>
+    ///     A wilderness window at its document's corner (the default (31, 31) or a listed one), assembled as the game
+    ///     assembles it (<see cref="ArenaWildernessWindow.Assemble" />, which refuses a window read outside the grid; the
+    ///     catalog lists such a window with no view). Its taverns and temples are named by their cells
+    ///     (<see cref="ArenaWorldDoorLabels.Wilderness" />) and its dungeon doors name the dungeon behind them and where the
+    ///     catalog opens it (<see cref="ArenaWorldWildernessWindows.DungeonDoors" />).
+    /// </summary>
     private ArenaWorldLevel LoadWilderness(ArenaWorldDocument document)
     {
         var city = City(document.Province, document.Local);
-        var generated = World.WildernessLevel(city, WildernessCorner, WildernessCorner);
+        var (x, y) = document.Window ?? (WildernessCorner, WildernessCorner);
+        var generated = World.WildernessLevel(city, x, y);
         var infName = ArenaLevelLibrary.InfFileName(generated.InfName, generated.Kind, null);
         var (inf, textures, reason) = ResolveInf(infName);
-        var doors = ArenaWorldDoorLabels.Wilderness(generated.Planes, inf, WildernessCorner, WildernessCorner,
-            World.Tables.NamePools);
+        var doors = ArenaWorldDoorLabels.Wilderness(generated.Planes, inf, x, y, World.Tables.NamePools);
+        doors.AddRange(ArenaWorldWildernessWindows.DungeonDoors(generated.Planes, inf, x, y,
+            ArenaWildernessDungeonSeed.CityWord(city.Record), city.Name,
+            (chunkX, chunkY) => OpensWildernessDungeon(document.Province, document.Local, chunkX, chunkY)));
         return new ArenaWorldLevel(document, generated.Planes, generated.Kind, infName, inf, textures, reason, null,
             Array.Empty<ArenaMifStartPoint>(), doors) { WaterLines = WaterLinesOf(textures) };
+    }
+
+    /// <summary>Whether the loaded catalog lists an entry opening the dungeon behind a city's wilderness door in a chunk.</summary>
+    private bool OpensWildernessDungeon(int province, int local, int chunkX, int chunkY)
+    {
+        return _catalog is { } catalog &&
+               catalog.Targets.TryGetValue(ArenaWorldIds.LocationWildernessDungeon(province, local, chunkX, chunkY),
+                   out var target) &&
+               target.Document is not null;
     }
 
     /// <summary>
@@ -685,9 +705,9 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
             {
                 var level = Level(document, cancellationToken);
                 var bytes = PlaneBytes(level.Planes);
-                var family = document.Kind == ArenaWorldDocumentKind.City ? "city" : "wilderness";
-                var path = string.Create(CultureInfo.InvariantCulture,
-                    $"generated/{family}-{document.Province}-{document.Local}");
+                var path = document.Kind == ArenaWorldDocumentKind.City
+                    ? string.Create(CultureInfo.InvariantCulture, $"generated/city-{document.Province}-{document.Local}")
+                    : WildernessPath(document);
                 return await ReadWithAsync(path, bytes, (item, context) =>
                 {
                     var aware = ArenaSceneReading.WithCancellationAwareResolver(context);
@@ -722,6 +742,21 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
         {
             await cache.DisposeAsync().ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    ///     The asset path a wilderness window's scene read names: the city and, for any window but the default one, its
+    ///     corner (the default keeps the path it has always had).
+    /// </summary>
+    private static string WildernessPath(ArenaWorldDocument document)
+    {
+        var path = string.Create(CultureInfo.InvariantCulture, $"generated/wilderness-{document.Province}-{document.Local}");
+        if (document.Window is not { } window || window == (WildernessCorner, WildernessCorner))
+        {
+            return path;
+        }
+
+        return path + string.Create(CultureInfo.InvariantCulture, $"-{window.X}-{window.Y}");
     }
 
     /// <summary>The shared read's inputs for a generated level: one level, no map markers, its own native row.</summary>

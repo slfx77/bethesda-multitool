@@ -13,13 +13,15 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 /// <param name="Maps">Every map file, in name order, as the catalog summarized it.</param>
 /// <param name="Chunks">The wilderness chunk files listed.</param>
 /// <param name="DoorCensus">Per city with a wilderness, its wilderness dungeon doors (empty without the generator).</param>
+/// <param name="WindowCensus">Per city with a wilderness, its listed wilderness windows (empty without the generator).</param>
 internal sealed record ArenaWorldCatalogResult(
     WorldCatalog Catalog,
     IReadOnlyDictionary<string, ArenaWorldTarget> Targets,
     IReadOnlyDictionary<string, ArenaWorldDocument> Documents,
     IReadOnlyList<ArenaWorldMifSummary> Maps,
     IReadOnlyList<ArenaDataFile> Chunks,
-    IReadOnlyList<ArenaWorldDoorCensus> DoorCensus);
+    IReadOnlyList<ArenaWorldDoorCensus> DoorCensus,
+    IReadOnlyList<ArenaWorldWindowCensus> WindowCensus);
 
 /// <summary>
 ///     Builds the Arena world catalog: the map files by family (<see cref="ArenaWorldFamilies" />), each map's levels as
@@ -48,13 +50,29 @@ internal sealed record ArenaWorldCatalogResult(
 ///         generator's own refusal as its reason.
 ///     </para>
 ///     <para>
+///         Wilderness windows: the player walks a 64 x 64 chunk grid, and the game holds the 2 x 2 chunk window around the
+///         player (217B:0434). Each city's wilderness entry opens the window at (31, 31), the one the game opens outside the
+///         city, which holds only the city's four quarters; its first children are the windows holding the city's
+///         <see cref="ArenaWildernessWindowPlanner.NearestTaverns" /> nearest taverns,
+///         <see cref="ArenaWildernessWindowPlanner.NearestTemples" /> nearest temples and
+///         <see cref="ListedWildernessDungeons" /> nearest dungeon doors, one entry per distinct window
+///         (<see cref="ArenaWildernessWindowPlanner" />, <see cref="ArenaWorldWildernessWindows" />), each labeled with the
+///         tavern and temple names and the dungeon doors it shows and opening that window, generated as the game generates
+///         it only when opened. Retail: 1,886 windows around the 256 cities (5 to 8 each, within 8 chunks of the city, no
+///         edge window), chosen from 297,678 taverns, 255,358 temples and 56,241 dungeon doors; each city's numbers are its
+///         <see cref="ArenaWorldWindowCensus" />.
+///     </para>
+///     <para>
 ///         Wilderness dungeons: a city's wilderness grid holds 173 to 254 dungeon doors (56,241 around the 256 cities), far
 ///         too many to list. Each city's wilderness entry states its census (<see cref="ArenaWorldDoorCensus" />: the doors,
-///         and the edge doors entered with a window corner of -1) and lists, as its children, the
-///         <see cref="ListedWildernessDungeons" /> doors nearest the city (by the distance from the door's voxel to the
-///         center of the city's four quarters, ties broken by grid row, column and voxel), each opening its dungeon's level 0
-///         with its levels as children. Those lie within seven chunks of the city, where a player leaving it meets them; an
-///         edge door is 31 chunks out, never among them, and is reported in the census only.
+///         and the edge doors entered with a window corner of -1) and lists, as its children after the windows, the
+///         dungeons behind the <see cref="ListedWildernessDungeons" /> doors nearest the city (by the distance from the
+///         door's voxel to the center of the city's four quarters, ties broken by grid row, column and voxel) and behind
+///         every other door a listed window shows (<see cref="ArenaWildernessWindowPlanner.ListedDungeonDoors" />), nearest
+///         first, each opening its dungeon's level 0 with its levels as children. A map marker cannot open a document, so
+///         this is how a window's dungeon door reaches its dungeon: the door's marker names the dungeon, and its entry sits
+///         beside the window (1,059 retail doors: the 1,024 nearest four and 35 more). An edge door is 31 chunks out, never
+///         among them, and is reported in the census only.
 ///     </para>
 /// </remarks>
 internal static class ArenaWorldCatalogBuilder
@@ -64,10 +82,7 @@ internal static class ArenaWorldCatalogBuilder
         "the 2 x 2 chunk window at (31, 31), the one the game opens when the player walks out of the city (217B:0122)";
 
     /// <summary>The wilderness dungeon doors listed per city, the nearest (see the type remarks).</summary>
-    public const int ListedWildernessDungeons = 4;
-
-    /// <summary>Twice the voxel at the center of a city's four quarters (grid chunks 31 and 32 on both axes).</summary>
-    private const int DoubledCityCenter = 2 * 32 * ArenaRmdFile.Width;
+    public const int ListedWildernessDungeons = ArenaWildernessWindowPlanner.NearestDungeonDoors;
 
     /// <summary>Builds the catalog.</summary>
     /// <param name="library">The install's files.</param>
@@ -86,7 +101,10 @@ internal static class ArenaWorldCatalogBuilder
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(library);
-        var builder = new Builder(generation);
+        var buildings = world is null
+            ? null
+            : new ArenaWildernessBuildingFinder(world.Cities, name => library.ReadFile(name, out _), library.ResolveInf);
+        var builder = new Builder(generation, buildings);
         var maps = ReadMaps(library, cancellationToken);
         var chunks = library.ListFiles(".RMD");
         builder.AddMapFiles(maps, chunks);
@@ -104,7 +122,7 @@ internal static class ArenaWorldCatalogBuilder
         }
 
         return new ArenaWorldCatalogResult(new WorldCatalog(generation, builder.Groups, builder.Entries),
-            builder.Targets, builder.Documents, maps, chunks, builder.DoorCensus);
+            builder.Targets, builder.Documents, maps, chunks, builder.DoorCensus, builder.WindowCensus);
     }
 
     /// <summary>Summarizes every map file, in the library's name order.</summary>
@@ -133,7 +151,9 @@ internal static class ArenaWorldCatalogBuilder
     }
 
     /// <summary>The catalog under construction.</summary>
-    private sealed class Builder(long generation)
+    /// <param name="generation">The source generation every entry carries.</param>
+    /// <param name="buildings">The wilderness tavern and temple finder, or null without the generator.</param>
+    private sealed class Builder(long generation, ArenaWildernessBuildingFinder? buildings)
     {
         private readonly HashSet<string> _groupIds = new(StringComparer.Ordinal);
 
@@ -146,6 +166,8 @@ internal static class ArenaWorldCatalogBuilder
         public Dictionary<string, ArenaWorldDocument> Documents { get; } = new(StringComparer.Ordinal);
 
         public List<ArenaWorldDoorCensus> DoorCensus { get; } = [];
+
+        public List<ArenaWorldWindowCensus> WindowCensus { get; } = [];
 
         /// <summary>The map-file groups and their entries.</summary>
         public void AddMapFiles(IReadOnlyList<ArenaWorldMifSummary> maps, IReadOnlyList<ArenaDataFile> chunks)
@@ -356,31 +378,82 @@ internal static class ArenaWorldCatalogBuilder
             Documents[wilderness.Id] = wilderness;
             var wildernessId = ArenaWorldIds.LocationWilderness(province, slot.Slot);
             var doors = FindDoors(world, province, slot.Slot, out var doorsReason);
-            List<ArenaWildernessDungeonDoor> nearest = doors is null ? [] : Nearest(doors.Doors);
+            var found = FindBuildings(buildings, province, slot.Slot, out var buildingsReason);
+            var sites = new List<ArenaWildernessSite>();
+            if (found is not null)
+            {
+                sites.AddRange(found.Sites);
+            }
+
+            if (doors is not null)
+            {
+                sites.AddRange(doors.Doors.Select(ArenaWildernessSite.FromDungeonDoor));
+            }
+
+            var grid = found?.Grid;
+            if (grid is null && doors is not null)
+            {
+                grid = ArenaWildernessGrid.Generate(doors.Record.WildernessSeed, world.Tables.WildernessLists);
+            }
+
+            List<ArenaWildernessWindowPick> windows = grid is null ? [] : ArenaWildernessWindowPlanner.Plan(grid, sites);
+            var listed = ArenaWildernessWindowPlanner.ListedDungeonDoors(sites, windows, ListedWildernessDungeons);
             DoorCensus.Add(new ArenaWorldDoorCensus(province, slot.Slot, doors?.Doors.Count ?? 0, doors?.EdgeDoors ?? 0,
-                nearest.Count, doorsReason));
-            var census = doors is null
-                ? "its wilderness dungeon doors could not be found: " + doorsReason
-                : string.Create(CultureInfo.InvariantCulture,
-                    $"{doors.Doors.Count} wilderness dungeon doors in its grid, {doors.EdgeDoors} of them on the west or " +
-                    $"north edge, entered with a window corner of -1 (the game's arithmetic; whether a player reaches " +
-                    $"them is not established); the {nearest.Count} nearest the city are listed");
+                listed.Count, doorsReason));
+            WindowCensus.Add(new ArenaWorldWindowCensus(province, slot.Slot,
+                found?.Sites.Count(static site => site.Kind == ArenaWildernessSiteKind.Tavern) ?? 0,
+                found?.Sites.Count(static site => site.Kind == ArenaWildernessSiteKind.Temple) ?? 0, windows.Count,
+                windows.Count(static window => window.IsEdge),
+                windows.Count(static window => window.UndefinedReason is not null), buildingsReason));
             AddEntry(new WorldEntry(wildernessId, wilderness.Label, WorldEntryKind.Wilderness, groupId,
                 WorldCapabilities.Map2D | WorldCapabilities.Scene3D, generation)
             {
                 ParentId = entryId,
-                Detail = WildernessDetail + "; " + census,
+                Detail = WildernessDetail + "; " + DoorsText(doors, doorsReason, listed.Count) + "; " +
+                         WindowsText(found, buildingsReason, windows.Count),
                 Coordinates = ArenaWorldFrame.Coordinates(wilderness.Id)
             }, wilderness, null);
+            var owner = new ArenaWorldWindowCity(province, slot.Slot, slot.Name, groupId, wildernessId, generation);
+            foreach (var window in ArenaWorldWildernessWindows.Entries(owner, windows, world.Tables.NamePools, Register))
+            {
+                AddEntry(window.Entry, window.Document, window.Entry.UnavailableReason);
+            }
+
             if (doors is null)
             {
                 return;
             }
 
-            foreach (var door in nearest)
+            foreach (var door in listed)
             {
-                AddWildernessDungeon(groupId, province, slot, wildernessId, doors, door, randomDungeonReason);
+                AddWildernessDungeon(groupId, province, slot, wildernessId, doors, door.ToDungeonDoor(),
+                    randomDungeonReason);
             }
+        }
+
+        /// <summary>The wilderness entry's dungeon door census: the doors, the edge doors and the doors listed.</summary>
+        private static string DoorsText(ArenaWildernessDungeonDoors? doors, string? reason, int listed)
+        {
+            return doors is null
+                ? "its wilderness dungeon doors could not be found: " + reason
+                : string.Create(CultureInfo.InvariantCulture,
+                    $"{doors.Doors.Count} wilderness dungeon doors in its grid, {doors.EdgeDoors} of them on the west or " +
+                    $"north edge, entered with a window corner of -1 (the game's arithmetic; whether a player reaches " +
+                    $"them is not established); {listed} listed, the {ListedWildernessDungeons} nearest the city and " +
+                    $"every other one a listed window shows");
+        }
+
+        /// <summary>The wilderness entry's window census: the taverns and temples found and the windows listed.</summary>
+        private static string WindowsText(ArenaWildernessBuildingSites? found, string? reason, int windows)
+        {
+            var sites = found is null
+                ? "its wilderness taverns and temples could not be found: " + reason
+                : string.Create(CultureInfo.InvariantCulture,
+                    $"{found.Sites.Count} wilderness tavern and temple doors in its grid");
+            return sites + string.Create(CultureInfo.InvariantCulture,
+                $"; {windows} other windows listed, those holding the {ArenaWildernessWindowPlanner.NearestTaverns} " +
+                $"nearest taverns, the {ArenaWildernessWindowPlanner.NearestTemples} nearest temples and the " +
+                $"{ListedWildernessDungeons} nearest dungeon doors, each generated only when opened");
         }
 
         /// <summary>A city's wilderness dungeon doors, or null with the reason when they cannot be found.</summary>
@@ -400,28 +473,26 @@ internal static class ArenaWorldCatalogBuilder
             }
         }
 
-        /// <summary>
-        ///     The <see cref="ListedWildernessDungeons" /> doors nearest the city: by the squared distance from the door's
-        ///     voxel center to the center of the city's quarters (in doubled voxels, so exact in integers), ties broken by
-        ///     grid row, column and voxel.
-        /// </summary>
-        private static List<ArenaWildernessDungeonDoor> Nearest(IReadOnlyList<ArenaWildernessDungeonDoor> doors)
+        /// <summary>A city's wilderness taverns and temples, or null with the reason when they cannot be found.</summary>
+        private static ArenaWildernessBuildingSites? FindBuildings(ArenaWildernessBuildingFinder? finder, int province,
+            int local, out string? reason)
         {
-            return
-            [
-                .. doors.OrderBy(static door => Distance(door))
-                    .ThenBy(static door => door.ChunkY)
-                    .ThenBy(static door => door.ChunkX)
-                    .ThenBy(static door => door.LocalY)
-                    .ThenBy(static door => door.LocalX)
-                    .Take(ListedWildernessDungeons)
-            ];
-
-            static long Distance(ArenaWildernessDungeonDoor door)
+            if (finder is null)
             {
-                long x = 2 * (door.ChunkX * ArenaRmdFile.Width + door.LocalX) + 1 - DoubledCityCenter;
-                long y = 2 * (door.ChunkY * ArenaRmdFile.Width + door.LocalY) + 1 - DoubledCityCenter;
-                return x * x + y * y;
+                reason = "the city generator is unavailable";
+                return null;
+            }
+
+            try
+            {
+                var found = finder.Find(province, local);
+                reason = null;
+                return found;
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                reason = error.Message;
+                return null;
             }
         }
 

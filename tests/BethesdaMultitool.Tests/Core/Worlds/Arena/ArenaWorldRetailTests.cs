@@ -26,6 +26,10 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Arena;
 ///         16 main-quest dungeons naming the 16 numeric maps; Thorkan Park's mages guild door leads to MAGE6.MIF, the map
 ///         the game saved the player in (SAVEGAME.02).
 ///     </para>
+///     <para>
+///         The wilderness windows (<c>TestOutput/arena-wilderness-windows-20261012</c>, scratch/reference.py over the RE
+///         verifiers' per-block door table): 1,886 listed windows around the 256 cities with a wilderness.
+///     </para>
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -38,6 +42,7 @@ public sealed class ArenaWorldRetailTests
     private const int RetailStarts = 140;
     private const int RetailLocks = 512;
     private const int RetailTriggers = 1436;
+    private const int RetailWildernessWindows = 1886;
     private const int RetailCities = 257;
     private const int RetailMainQuestDungeons = 16;
     private const int RandomDungeonSlots = 8 * 14;
@@ -100,7 +105,12 @@ public sealed class ArenaWorldRetailTests
         var cities = locations.Where(static entry => entry.Kind == WorldEntryKind.Exterior).ToList();
         Assert.Equal(RetailCities, cities.Count);
         Assert.All(cities, static city => Assert.True(city.HasMap2D && city.HasScene3D));
-        Assert.Equal(RetailCities - 1, locations.Count(static entry => entry.Kind == WorldEntryKind.Wilderness));
+        Assert.Equal(RetailCities - 1, locations.Count(static entry => entry.Kind == WorldEntryKind.Wilderness &&
+                                                                      entry.Id.EndsWith("/wilderness",
+                                                                          StringComparison.Ordinal)));
+        Assert.Equal(RetailWildernessWindows, locations.Count(static entry =>
+            entry.Kind == WorldEntryKind.Wilderness &&
+            entry.Id.Contains("/wilderness/window/", StringComparison.Ordinal)));
         var randoms = locations.Where(static entry => entry.Label.StartsWith("Random dungeon", StringComparison.Ordinal))
             .ToList();
         Assert.Equal(RandomDungeonSlots, randoms.Count);

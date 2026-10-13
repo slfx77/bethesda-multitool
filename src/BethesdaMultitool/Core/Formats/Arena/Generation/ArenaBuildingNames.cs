@@ -157,10 +157,15 @@ internal static class ArenaBuildingNames
         return (windowX + (column >= ChunkVoxels ? 1 : 0), windowY + (row >= ChunkVoxels ? 1 : 0));
     }
 
-    /// <summary>A wilderness name's seed: <c>(cellY &lt;&lt; 16) | cellX</c> (2DA2:0981..099C, 2DA2:0DB6..0DD1).</summary>
+    /// <summary>
+    ///     A wilderness name's seed: <c>(cellY &lt;&lt; 16) | cellX</c> (2DA2:0981..099C, 2DA2:0DB6..0DD1), each cell the
+    ///     16-bit window word DGROUP:0608 / 060A plus the quarter's 0 or 1. The words are 16-bit, so an edge window's corner
+    ///     of -1 (<see cref="ArenaWildernessWindow.IsEdge" />) is 0xFFFF in its half of the seed, not a sign-extended 32-bit
+    ///     -1 (Assumed from the word width: no retail catalog window is an edge window, so no game run pins it).
+    /// </summary>
     public static uint WildernessSeed(int cellX, int cellY)
     {
-        return ((uint)cellY << 16) | (uint)cellX;
+        return ((uint)(cellY & 0xFFFF) << 16) | (uint)(cellX & 0xFFFF);
     }
 
     /// <summary>A wilderness tavern's draws (2DA2:094F): prefix <c>r % 23</c>, then suffix <c>r % 23</c>.</summary>

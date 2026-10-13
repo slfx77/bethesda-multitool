@@ -20,6 +20,9 @@ public sealed class ArenaWorldRandomDungeonRetailTests
     /// <summary>The SHA-256 of the retail loose RANDOM1.MIF (Steam, the v1.07 CD and the v1.04 floppy disk 8 alike).</summary>
     private const string RetailRandom1Sha256 = "48d36718291522f626d258c7fdc6802d482ecf5ea00e6031aa66827323a73b97";
 
+    /// <summary>The identity fragment of a wilderness entry's dungeon children (its window children carry /window/).</summary>
+    private const string DungeonChild = "/wilderness/dungeon/";
+
     /// <summary>
     ///     The 112 named random dungeons (provinces 0 to 7, locals 34 to 47) each open a map and a scene of level 0, 64 x 32,
     ///     in one frame, and list one child per level when there are several (1 or 2 levels each).
@@ -56,7 +59,9 @@ public sealed class ArenaWorldRandomDungeonRetailTests
 
     /// <summary>
     ///     Every city's wilderness reports the verifier's census (56,241 doors around the 256 cities, 1,366 edge doors) and
-    ///     lists the four nearest doors as children, at the census's chunks; Thorkan Park's open their dungeons, 64 x 64.
+    ///     lists the four nearest doors' dungeons first among its dungeon children, at the census's chunks (the windows it
+    ///     also lists, and the dungeons of the other doors they show, are checked by ArenaWorldWildernessWindowRetailTests);
+    ///     Thorkan Park's dungeons open, 64 x 64.
     /// </summary>
     [Fact]
     public async Task EveryWilderness_ListsItsNearestDoors_AndTheyOpen()
@@ -78,14 +83,17 @@ public sealed class ArenaWorldRandomDungeonRetailTests
         foreach (var city in cities)
         {
             var wilderness = ArenaWorldIds.LocationWilderness(city.Province, city.Local);
-            var listed = catalog.GetChildren(wilderness).Select(static child => child.Id);
+            var listed = catalog.GetChildren(wilderness).Select(static child => child.Id)
+                .Where(static id => id.Contains(DungeonChild, StringComparison.Ordinal))
+                .Take(city.Nearest.Length);
             var expected = city.Nearest.Select(door =>
                 ArenaWorldIds.LocationWildernessDungeon(city.Province, city.Local, door[0], door[1]));
             Assert.Equal(expected, listed);
         }
 
         var thorkan = Assert.Single(cities, static city => city.Name == "Thorkan Park");
-        foreach (var child in catalog.GetChildren(ArenaWorldIds.LocationWilderness(thorkan.Province, thorkan.Local)))
+        foreach (var child in catalog.GetChildren(ArenaWorldIds.LocationWilderness(thorkan.Province, thorkan.Local))
+                     .Where(static entry => entry.Id.Contains(DungeonChild, StringComparison.Ordinal)))
         {
             Assert.True(child.HasMap2D && child.HasScene3D, child.Id);
             var map = await source.LoadMapAsync(child, token);
