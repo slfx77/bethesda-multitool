@@ -67,6 +67,22 @@ public sealed class AssetDetailsTableMarkupSourceContractTests
         Assert.NotNull(Attribute(check, "AutomationProperties.Name"));
     }
 
+    /// <summary>
+    ///     The row places its own columns when it loads. Shared's table never gives a row its columns, and the item view's
+    ///     phase-zero notification for a container the gallery has just created or re-templated does not expose the row
+    ///     that container then shows, so without this handler those rows keep every cell in one column: names, dates,
+    ///     types and sources drawn over each other at the left edge, sizes at the right (GUI review of 2026-10-12).
+    /// </summary>
+    [Fact]
+    public void RowTemplate_PlacesItsColumnsWhenItLoads()
+    {
+        var template = Assert.Single(PropertyElement(Gallery(), "ThumbnailGallery.ListItemTemplate").Elements());
+        var row = Assert.Single(template.Elements());
+
+        Assert.Equal("True", Attribute(row, "FileTableBehavior.IsRow"));
+        Assert.Equal("DetailsRow_Loaded", Attribute(row, "Loaded"));
+    }
+
     /// <summary>The asset gallery element of the Assets pane.</summary>
     private static XElement Gallery() => XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml"))
         .Descendants()

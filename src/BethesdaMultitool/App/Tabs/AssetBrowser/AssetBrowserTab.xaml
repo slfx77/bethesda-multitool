@@ -231,8 +231,10 @@
                     <DataTemplate x:DataType="local:AssetGalleryItem">
                       <!--  The cells are this grid's direct children in AssetGalleryColumn order. The name cell comes
                             first, and the name is its first child, because the table's cell Copy reads the first
-                            text among the children spanning the pointer's column.  -->
-                      <Grid Padding="8,4" MinHeight="32" tables:FileTableBehavior.IsRow="True">
+                            text among the children spanning the pointer's column. The grid has no columns of its
+                            own: AssetGalleryTable gives it the header's when it loads (DetailsRow_Loaded), because
+                            the item view can notify a new or re-templated container before this grid is its root.  -->
+                      <Grid Padding="8,4" MinHeight="32" tables:FileTableBehavior.IsRow="True" Loaded="DetailsRow_Loaded">
                         <Grid Tag="name" ColumnSpacing="6" Margin="0,0,8,0">
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
