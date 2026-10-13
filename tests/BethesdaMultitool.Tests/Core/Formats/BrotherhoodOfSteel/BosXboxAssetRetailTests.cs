@@ -438,8 +438,11 @@ public sealed class BosXboxAssetRetailTests
         // stores exactly one row taller.
         // ⚑ Every dimension mismatch is that one row: the PS2 uploads a PSMT8 image as PSMCT32 at
         // half height, so an odd height was padded by one for that disc.
+        // ⚑ 858 / 838 / 590 until BosTexture accepted the zero pad after a declared payload (2026-10-12):
+        // the 107 padded PS2 sections carry 6 more shared tags, all six byte-identical (an independent
+        // Python mirror of this method reproduces both rows, TestOutput/bos-texture-trailing-pad-20261012).
         Assert.Equal(
-            "858 shared, 838 same size, 590 identical, 20 padded",
+            "864 shared, 844 same size, 596 identical, 20 padded",
             $"{shared} shared, {sameDimensions} same size, {identicalRgb} identical, {ps2TallerByOne} padded");
         Assert.Equal(shared - sameDimensions, ps2TallerByOne);
     }

@@ -469,9 +469,12 @@ public sealed class BrotherhoodOfSteelRetailTests
     public void EveryResidentTextureDecodesThroughTheGsLayout()
     {
         // ⚑ The .tex format: 0x80 header, CLUT transfer, PSMT8 texels uploaded as PSMCT32 at half
-        // size. The packet walk must consume every section exactly, and the pixel values below are
-        // pinned from an INDEPENDENT Python decode of the same GS layout (2026-09-07), so a wrong
-        // block, column or CSM1 table moves the pinned texels. Measured over all 227 clumps.
+        // size. The packet walk must consume every declared payload exactly, and the pixel values below
+        // are pinned from an INDEPENDENT Python decode of the same GS layout (2026-09-07), so a wrong
+        // block, column or CSM1 table moves the pinned texels. Measured over all 227 clumps; the 107
+        // sections that carry a zero pad after their declared payload were counted in 2026-10-12
+        // (TestOutput/bos-texture-trailing-pad-20261012/scratch/scripts/census_rules.py, which
+        // reproduces every figure here for the exact sections alone: 2,876 / 2,414 / 6,326 / 138 / 2,137).
         var iso = RequireIso();
         using var disc = ArchiveReader.Open(iso);
 
@@ -486,6 +489,7 @@ public sealed class BrotherhoodOfSteelRetailTests
         var fullyCovered = 0;
         var alphaFlag = 0;
         var uploads = 0;
+        var padded = new Dictionary<int, int>();
         var perClump = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var streamedPacks = 0;
         var packsThatAreSingleTextures = 0;
@@ -524,6 +528,11 @@ public sealed class BrotherhoodOfSteelRetailTests
 
                 textures++;
                 uploads += texture.Uploads.Count;
+                if (texture.TrailingPadLength > 0)
+                {
+                    padded[texture.TrailingPadLength] = padded.GetValueOrDefault(texture.TrailingPadLength) + 1;
+                }
+
                 perClump[entry.Name] = perClump.GetValueOrDefault(entry.Name) + 1;
                 if (texture.IsTrueColour)
                 {
@@ -556,16 +565,24 @@ public sealed class BrotherhoodOfSteelRetailTests
         }
 
         Assert.Empty(failures);
-        Assert.Equal(2_876, textures);
+        Assert.Equal(2_983, textures);
         Assert.Equal(3, trueColour);
 
-        // 2,411 of the 2,873 CLUT textures upload their whole w/2 × h/2, and the three true-colour
-        // ones upload their whole w × h — 2,414 in all, 462 partial (independent Python walk,
-        // 2026-09-07). ⚠ A count of 2,411 here means true colour is being excluded.
-        Assert.Equal(2_414, fullyCovered);
-        Assert.Equal(6_326, uploads);
+        // ⚑ 107 of them are 1,616-byte sections whose header declares 64, 96 or 224 bytes fewer, all zero:
+        // the 8 fly-swarm (10 × 10), the 97 8 × 8 class-1 textures, the two 1 × 1 of GLOBAL.CLP. HEAD's
+        // exact-length gate refused all 107.
+        Assert.Equal(3, padded.Count);
+        Assert.Equal(8, padded[64]);
+        Assert.Equal(97, padded[96]);
+        Assert.Equal(2, padded[224]);
+
+        // 2,518 of the 2,980 CLUT textures upload their whole w/2 × h/2 (every padded one does), and
+        // the three true-colour ones upload their whole w × h: 2,521 in all, 462 partial (independent
+        // Python walk, 2026-09-07 and 2026-10-12). ⚠ A count of 2,518 here means true colour is being excluded.
+        Assert.Equal(2_521, fullyCovered);
+        Assert.Equal(6_540, uploads);
         Assert.Equal(130, perClump["HUD.CLP"]);
-        Assert.Equal(138, perClump["GLOBAL.CLP"]);
+        Assert.Equal(140, perClump["GLOBAL.CLP"]);
         Assert.Equal(25, perClump["SFX.CLP"]);
         Assert.Equal(27, perClump["INV_SWAP.CLP"]);
         Assert.Equal(92, perClump["ARMOR.CLP"]);
@@ -581,11 +598,12 @@ public sealed class BrotherhoodOfSteelRetailTests
         Assert.Equal(new byte[] { 220, 216, 216, 253 }, logo.Rgba.AsSpan((96 * 192 + 96) * 4, 4).ToArray());
         Assert.Equal(new byte[] { 4, 4, 4, 0 }, logo.Rgba.AsSpan(0, 4).ToArray());
 
-        // ⚑ ALPHA IS A FLAG on 2,137 of the 2,873 CLUT textures: every texel they sample carries
-        // a GS alpha of 0 or 1 (1,885 from an all-≤1 CLUT, 252 from the low entries of a graded
-        // one — independent Python census 2026-09-07). Scaled from 0x80 they export as blank
-        // PNGs (alpha 2 of 255); exported as coverage they are the level art.
-        Assert.Equal(2_137, alphaFlag);
+        // ⚑ ALPHA IS A FLAG on 2,244 of the 2,980 CLUT textures: every texel they sample carries
+        // a GS alpha of 0 or 1 (1,885 from an all-≤1 CLUT, 359 from the low entries of a graded
+        // one, all 107 padded sections among them; independent Python census 2026-09-07 and
+        // 2026-10-12). Scaled from 0x80 they export as blank PNGs (alpha 2 of 255); exported as
+        // coverage they are the level art.
+        Assert.Equal(2_244, alphaFlag);
         Assert.False(logo.AlphaIsFlag);
 
         // loading.tex (SFX.CLP): 256×256 at dbw 2; its CLUT's only alpha is 1, so it is opaque.

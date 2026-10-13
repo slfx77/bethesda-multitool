@@ -713,7 +713,7 @@ internal static class SpriteRenderPipeline
     ///     <c>2001_ironglove</c>) or, for the ~95% of tags no string names, by <c>tag_XXXXXXXX</c>.
     ///     ⚠ A streamed <c>&lt;level&gt;_T.CLP</c> holds texture PACKS, not single textures, and
     ///     yields nothing here; the resident level clump, <c>HUD/SFX/INVENTRY/INV_SWAP/GLOBAL/ARMOR</c>
-    ///     are where the decodable textures live (2,876 across the disc).
+    ///     are where the decodable textures live (2,983 across the disc).
     /// </summary>
     private static DecodedFrames DecodeBosClump(byte[] bytes, string logicalName)
     {

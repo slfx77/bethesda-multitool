@@ -86,13 +86,15 @@ namespace BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 ///     <para>
 ///         ⚑⚑ <b>CROSS-CONSOLE ORACLE — the strongest check available, and it passes.</b> The two
 ///         discs key their clump sections with the same <see cref="BosAssetHash" />, so a texture
-///         can be decoded on BOTH and the results compared. 858 tags carry a texture on each disc;
-///         838 agree on dimensions, and on <b>590 of them the decoded RGB is BYTE-IDENTICAL</b> to
+///         can be decoded on BOTH and the results compared. 864 tags carry a texture on each disc;
+///         844 agree on dimensions, and on <b>596 of them the decoded RGB is BYTE-IDENTICAL</b> to
 ///         the PS2 decode through <see cref="BosTexture" /> — a completely different container, a
 ///         completely different swizzle, the same pixels. 74 more correlate above 0.99 (the same
 ///         art through a different 256-colour quantiser) and 3 above 0.9. A wrong reading of this
-///         layout scores zero. ⚠ The remaining 168 are HUD/inventory strips and <c>sfx</c> art that
-///         genuinely differs between the ports, plus PS2 decodes with un-uploaded regions.
+///         layout scores zero. (Re-counted 2026-10-12: 858, 838 and 590 until BosTexture accepted the
+///         zero pad of 107 PS2 sections; their 6 tags all match byte for byte.) ⚠ The remaining 168 are
+///         HUD/inventory strips and <c>sfx</c> art that genuinely differs between the ports, plus PS2 decodes
+///         with un-uploaded regions.
 ///         ⚑ Of the 20 whose dimensions differ, ALL are <c>(w, odd h)</c> on Xbox against
 ///         <c>(w, h+1)</c> on PS2: the GS uploads a PSMT8 image as PSMCT32 at half height, so the
 ///         PS2 build padded every odd height to an even one.

@@ -250,8 +250,9 @@ internal static class BosLevelSceneFormat
         "palette (PS2 0..0x80, Xbox 0..254), its meaning not established (spec 17.2; the object TEST state 0x507F5 enables " +
         "an alpha test whose polarity V-ALPHA settles), SceneAlphaMeaning.Unknown; the Xbox saturation boost is not " +
         "applied; a texture tag of 0, one in no resident clump, or a section that does not read as the console's texture " +
-        "leaves the document untextured (retail: the PS2 fly-swarm textures #CCA91BA3 and #E8C8EA5F, 1,616-byte sections " +
-        "whose header declares 1,552, so 27 PS2 placements); its texels count toward the level's texel budget";
+        "leaves the document untextured (none on retail: the PS2 fly-swarm textures #CCA91BA3 and #E8C8EA5F, 1,616-byte " +
+        "sections whose header declares 1,552, read through the 64-byte zero pad BosTexture accepts); its texels count " +
+        "toward the level's texel budget";
 
     /// <summary>The untextured rule.</summary>
     public const string UntexturedRule =

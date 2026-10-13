@@ -128,7 +128,8 @@ internal sealed class BosLevelSceneObjectTextures
         if (ps2 ? !BosTexture.IsTexture(bytes) : !BosXboxTexture.IsTexture(bytes))
         {
             return Untextured(0, 0, ps2
-                ? "the section is not a PS2 .tex (BosTexture: +0x10 = 0x80, +0x1C = 0, +6 x 16 + 0x80 = its length)"
+                ? "the section is not a PS2 .tex (BosTexture: +0x10 = 0x80, +0x1C = 0, +6 x 16 + 0x80 = its length, or that " +
+                  "followed by a zero pad of at most 224 bytes in whole qwords)"
                 : "the section is not an Xbox P8 texture (BosXboxTexture: flag 0x4000, data offset + 1024 + w x h = its length)");
         }
 

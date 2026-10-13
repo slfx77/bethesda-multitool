@@ -307,8 +307,10 @@ public sealed class BosTextureTests
     }
 
     [Fact]
-    public void Parse_RequiresThePacketWalkToConsumeTheSectionExactly()
+    public void Parse_RequiresThePacketWalkToConsumeTheDeclaredPayloadExactly()
     {
+        // A zero qword the header DECLARES is a GIF tag that is neither A+D nor IMAGE, and is refused. The same
+        // sixteen bytes left undeclared are a pad, which the next test accepts.
         var indices = new byte[256];
         var good = Texture(16, 16, 0x14, Transfer(1, 0, 0, 16, 16, ClutBytes(TestClut())),
             Transfer(1, 0, 0, 8, 8, SwizzleTile(indices)));
@@ -318,6 +320,134 @@ public sealed class BosTextureTests
 
         var error = Assert.Throws<InvalidDataException>(() => BosTexture.Parse(trailing, "tail.tex"));
         Assert.Contains("neither A+D nor IMAGE", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     ⚑ 107 retail sections are 1,616 bytes whose header declares 64, 96 or 224 fewer, all zero: the section was
+    ///     sized for a full 8 × 8 PSMCT32 block and the header declares only the rows the pixel transfer fills (8 × 6,
+    ///     8 × 5, 8 × 1). The game sends +6 qwords from +0x10 (D2_QWC at <c>0x00138F38</c>), so the pad never reaches
+    ///     the GS: a padded texture must decode to exactly the image of the same bytes without the pad.
+    /// </summary>
+    [Theory]
+    [InlineData(16)]
+    [InlineData(64)]
+    [InlineData(96)]
+    [InlineData(224)]
+    public void Parse_DecodesATextureFollowedByAZeroPadAsItDecodesWithout(int pad)
+    {
+        var indices = Enumerable.Range(0, 256).Select(t => (byte)(t * 7 + 3)).ToArray();
+        var exact = Texture(16, 16, 0x14, Transfer(1, 0, 0, 16, 16, ClutBytes(TestClut())),
+            Transfer(1, 0, 0, 8, 8, SwizzleTile(indices)));
+        var padded = new byte[exact.Length + pad];
+        exact.CopyTo(padded, 0);
+
+        Assert.True(BosTexture.IsTexture(padded));
+        var plain = BosTexture.Parse(exact, "exact.tex");
+        var texture = BosTexture.Parse(padded, "padded.tex");
+
+        Assert.Equal(0, plain.TrailingPadLength);
+        Assert.Equal(pad, texture.TrailingPadLength);
+        Assert.Equal(plain.PayloadQwords, texture.PayloadQwords);
+        Assert.Equal(plain.Uploads, texture.Uploads);
+        Assert.Equal(indices, texture.Indices);
+        Assert.Equal(plain.Rgba, texture.Rgba);
+        Assert.Equal(256, texture.CoveredTexels);
+    }
+
+    /// <summary>
+    ///     The pad is accepted only when it is all zero, a whole number of qwords and at most 224 bytes (the largest
+    ///     retail pad on a section that decodes). 240 is one qword past the bound; 1,472 is the near miss below; a
+    ///     single non-zero byte anywhere in the pad, or a pad that is not whole qwords, is refused as before.
+    /// </summary>
+    [Theory]
+    [InlineData(240, -1)]
+    [InlineData(1472, -1)]
+    [InlineData(8, -1)]
+    [InlineData(4, -1)]
+    [InlineData(64, 0)]
+    [InlineData(64, 63)]
+    [InlineData(224, 223)]
+    public void IsTexture_RefusesATailThatIsNotAWholeQwordZeroPadOfAtMost224Bytes(int tail, int nonZeroAt)
+    {
+        var exact = Texture(16, 16, 0x14, Transfer(1, 0, 0, 16, 16, ClutBytes(TestClut())),
+            Transfer(1, 0, 0, 8, 8, SwizzleTile(new byte[256])));
+        var tailed = new byte[exact.Length + tail];
+        exact.CopyTo(tailed, 0);
+        if (nonZeroAt >= 0)
+        {
+            tailed[exact.Length + nonZeroAt] = 0x01;
+        }
+
+        Assert.False(BosTexture.IsTexture(tailed));
+        Assert.False(BosTexture.TryParse(tailed, "tail.tex", out _, out var error));
+        Assert.Contains("not a .tex", error, StringComparison.Ordinal);
+        Assert.Contains("224 zero bytes", error, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     ⚠ THE NEAR MISS, modeled on the two retail sections a looser rule would admit: SFX.CLP #2B6F780D (128 × 128,
+    ///     flags 0x280) and #65389D9E (128 × 64, flags 0x80) are 1,616-byte sections whose header passes every gate but
+    ///     the length. +6 declares ONE qword, an empty A+D packet (NLOOP 0), and 1,472 zero bytes follow. A rule that
+    ///     accepted any zero tail would type them as textures; Parse then refuses them (no IMAGE transfer), and
+    ///     SpriteRenderPipeline, which parses every texture a clump's probe finds, would throw on all of SFX.CLP.
+    /// </summary>
+    [Fact]
+    public void IsTexture_RefusesTheImagelessPlaceholderShapeAndAHeaderThatDeclaresNoPayload()
+    {
+        var placeholder = new byte[1616];
+        BinaryPrimitives.WriteUInt16LittleEndian(placeholder, 128);
+        BinaryPrimitives.WriteUInt16LittleEndian(placeholder.AsSpan(2), 128);
+        BinaryPrimitives.WriteUInt16LittleEndian(placeholder.AsSpan(4), 160);
+        BinaryPrimitives.WriteUInt16LittleEndian(placeholder.AsSpan(6), 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(placeholder.AsSpan(8), 0x280);
+        BinaryPrimitives.WriteUInt32LittleEndian(placeholder.AsSpan(0xc), 0x77082);
+        BinaryPrimitives.WriteUInt32LittleEndian(placeholder.AsSpan(0x10), 0x80);
+        BinaryPrimitives.WriteUInt64LittleEndian(placeholder.AsSpan(0x80), (1UL << 15) | (1UL << 60)); // NLOOP 0, EOP, A+D
+        BinaryPrimitives.WriteUInt64LittleEndian(placeholder.AsSpan(0x88), 0xE);
+
+        Assert.False(BosTexture.IsTexture(placeholder));
+
+        // Its declared bytes alone are exact, so they pass the probe and then fail the parse: not a texture in any
+        // reading of the length.
+        var declared = placeholder.AsSpan(0, 0x90).ToArray();
+        Assert.True(BosTexture.IsTexture(declared));
+        var error = Assert.Throws<InvalidDataException>(() => BosTexture.Parse(declared, "placeholder.tex"));
+        Assert.Contains("no IMAGE transfer", error.Message, StringComparison.Ordinal);
+
+        // A header that declares no payload at all is refused however short the zero bytes after it, as it was
+        // when the length had to be exact (+6 = 0 could never equal a length of at least 0x90).
+        var empty = (byte[])placeholder.Clone();
+        BinaryPrimitives.WriteUInt16LittleEndian(empty.AsSpan(6), 0);
+        Assert.False(BosTexture.IsTexture(empty.AsSpan(0, 0x90)));
+        Assert.False(BosTexture.IsTexture(empty.AsSpan(0, 0x80 + 224)));
+    }
+
+    [Fact]
+    public void FindTextureSections_ClaimsAPaddedTextureButNotThePlaceholderShape()
+    {
+        var exact = Texture(16, 16, 0x14, Transfer(1, 0, 0, 16, 16, ClutBytes(TestClut())),
+            Transfer(1, 0, 0, 8, 8, SwizzleTile(new byte[256])));
+        var padded = new byte[exact.Length + 64];
+        exact.CopyTo(padded, 0);
+        var placeholder = new byte[1616];
+        BinaryPrimitives.WriteUInt16LittleEndian(placeholder, 128);
+        BinaryPrimitives.WriteUInt16LittleEndian(placeholder.AsSpan(2), 64);
+        BinaryPrimitives.WriteUInt16LittleEndian(placeholder.AsSpan(6), 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(placeholder.AsSpan(0x10), 0x80);
+        BinaryPrimitives.WriteUInt64LittleEndian(placeholder.AsSpan(0x80), (1UL << 15) | (1UL << 60));
+        BinaryPrimitives.WriteUInt64LittleEndian(placeholder.AsSpan(0x88), 0xE);
+        var entries = new List<BosClumpFixture.Entry>
+        {
+            new(BosAssetHash.Compute("flies01.tex"), padded),
+            new(BosAssetHash.Compute("placeholder.tex"), placeholder),
+            new(BosAssetHash.Compute("exptable.exp"), new byte[300])
+        };
+        var b = BosClumpFixture.Build(256, entries, "bar.clp");
+        var clump = BosClumpFile.Parse(b, "BAR.CLP");
+
+        var found = Assert.Single(BosTexture.FindTextureSections(b, clump));
+        Assert.Equal(BosAssetHash.Compute("flies01.tex"), found.Tag);
+        Assert.Equal(64, BosTexture.Parse(BosClumpFile.Read(b, found), "flies01.tex").TrailingPadLength);
     }
 
     [Fact]

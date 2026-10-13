@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Imaging;
 
@@ -38,17 +39,18 @@ internal readonly record struct BosTextureUpload(
 ///     loading screen.
 ///     <para>
 ///         Header (LE): <c>+0</c> u16 width · <c>+2</c> u16 height · <c>+4</c> u16 · <c>+6</c> u16
-///         payload QWORDS with <c>+6 × 16 + 0x80 == section size</c> · <c>+8</c> u32 flags (bit
-///         <c>0x20</c> = true colour, 3 of 2,876; <c>0x100</c> = font glyph ranges, only inside
+///         payload QWORDS, <c>+6 × 16 + 0x80</c> the section size or, on 107 sections, followed by a zero pad
+///         (see below) · <c>+8</c> u32 flags (bit
+///         <c>0x20</c> = true colour, 3 of 2,983; <c>0x100</c> = font glyph ranges, only inside
 ///         <c>.fnt</c>) · <c>+0xc</c> the low word of a TEX0 without its TBP0: bits 0–5 TBW (the PSMT8
 ///         buffer width in 64-texel units, 2 × the transfer's DBW), 6–11 PSM (0x13 = PSMT8, 0 on the
 ///         three true-colour),
 ///         <b>
 ///             12–15 TW = ceil(log2 width) and 16–19 TH = ceil(log2 height) on
-///             2,876 of 2,876
+///             2,983 of 2,983
 ///         </b>
-///         , bit 20 TCC = 1 (RGBA) on all, bits 21–22 TFX = 3 (HIGHLIGHT2) on 2,524
-///         / 0 (MODULATE) on 352, nothing above (measured 2026-09-07) · <c>+0x10</c>
+///         , bit 20 TCC = 1 (RGBA) on all, bits 21–22 TFX = 3 (HIGHLIGHT2) on 2,631
+///         / 0 (MODULATE) on 352, nothing above (measured 2026-09-07, re-counted 2026-10-12) · <c>+0x10</c>
 ///         = 0x80, the GIF offset · <c>+0x1c</c> = 0, the relocation flag. Then, from <c>+0x80</c>:
 ///         an A+D packet (<c>BITBLTBUF</c>/<c>TRXPOS</c>/<c>TRXREG</c>/<c>TRXDIR</c>) and an IMAGE
 ///         packet per transfer — the first a 16×16 PSMCT32 image that is the 256-entry CLUT in CSM1
@@ -57,16 +59,44 @@ internal readonly record struct BosTextureUpload(
 ///         the pixels over several rectangles placed by <c>TRXPOS</c>.
 ///     </para>
 ///     <para>
-///         ⚑ Measured over all 227 clumps: 2,876 sections are <c>.tex</c>-shaped; the packet walk
-///         consumes every one exactly (2,876/2,876); every transfer is PSMCT32 with
-///         <c>RRW × RRH × 4</c> bytes; 2,873 open with the CLUT and 3 (flag 0x20) are true colour;
-///         the pixel rectangles cover the full <c>w/2 × h/2</c> on 2,411 of the 2,873 CLUT textures
+///         ⚑ Measured over all 227 clumps: 2,983 sections are <c>.tex</c>-shaped (2,876 exact, 107 padded); the
+///         packet walk consumes every declared payload exactly (2,983/2,983); every transfer is PSMCT32 with
+///         <c>RRW × RRH × 4</c> bytes; 2,980 open with the CLUT and 3 (flag 0x20) are true colour;
+///         the pixel rectangles cover the full <c>w/2 × h/2</c> on 2,518 of the 2,980 CLUT textures
 ///         (the 3 true-colour ones cover their full <c>w × h</c>, so <see cref="IsFullyCovered" />
-///         holds on 2,414) and leave part of it un-uploaded on 462 (those texels are reported as
+///         holds on 2,521) and leave part of it un-uploaded on 462 (those texels are reported as
 ///         uncovered and rendered transparent — the game never samples them). Decoding through the GS layout is what turns
 ///         the "speckle"
 ///         of a linear read into the authored image; the game's own 256-entry block table
 ///         (<c>0x0019F400</c>) reproduces the same swizzle 256/256.
+///     </para>
+///     <para>
+///         ⚑ <b>A ZERO PAD AFTER THE DECLARED PAYLOAD</b> (measured 2026-10-12 over every section of every clump on
+///         both discs, TestOutput/bos-texture-trailing-pad-20261012/scratch/scripts/census_rules.py). 109 PS2
+///         sections pass every header gate but are LONGER than <c>+6 × 16 + 0x80</c>, every one of them 1,616 bytes
+///         and every extra byte zero: 107 decode as textures (a pad of 64 bytes on 8, 96 on 97, 224 on 2) and 2 do not
+///         (below). Each of the 107 has one pixel transfer 8 PSMCT32 pixels wide and 6, 5 or 1 rows high, and its pad
+///         is exactly the rows it leaves of one 8 × 8 PSMCT32 block, 32 bytes a row: the section was sized for a full
+///         block and the header declares only what the transfer fills (two exact 1,616-byte sections carry the full
+///         8 × 8 transfer and no pad). [C] The game never reads the pad: it sends <c>+6</c> qwords from <c>+0x10</c>
+///         to the GS, writing D2_MADR, D2_QWC and D2_CHCR = 0x141 itself at <c>0x00138F38</c> and through the send
+///         wrapper <c>0x001B6D98</c> (its third argument, <c>+6</c>, stored as QWC) at <c>0x0012E058</c>,
+///         <c>0x0012ED9C</c> and <c>0x001A9104</c>; the clump loader keeps the whole section. So
+///         <see cref="IsTexture" /> accepts a zero pad of whole qwords up to <see cref="MaximumTrailingPadLength" />
+///         (224, the largest on a section that decodes) and the walk runs over the declared payload. The 107 decode
+///         to their Xbox twins' RGB byte for byte (6 tags): the fly-swarm #CCA91BA3 and #E8C8EA5F (10 × 10, 8
+///         sections), the class-1 <c>+0x34</c> and <c>+0xBC</c> textures #E2662366 and #1BCBB26E (8 × 8, 97
+///         sections) and the 1 × 1 #B5A4C73F and #FBBE7388 of GLOBAL.CLP (class 12 and class 4 records).
+///     </para>
+///     <para>
+///         ⚠ <b>NEAR MISS.</b> A rule accepting ANY zero tail would also type SFX.CLP #2B6F780D and #65389D9E
+///         (128 × 128 and 128 × 64, flags 0x280 and 0x80): 1,616-byte sections that declare one empty A+D packet and
+///         carry 1,472 zero bytes, with no IMAGE transfer, so <see cref="Parse" /> refuses them and a clump render that
+///         parses every probe hit would throw. ⛔ A bound fitted to the fly-swarm alone (64 bytes) leaves 99 decodable,
+///         DDF-referenced textures refused. The type control holds for every rule from exact to any tail: none claims
+///         a VAGp sound, a PS2 object mesh, an Xbox texture or a streamed pack, and none claims an Xbox section. The
+///         one DDF-typed texture still refused is GLOBAL.CLP #B3D41265, a 0 × 0 CLUT-only placeholder (336 zero bytes
+///         after its declared 1,280) that the dimension gate refuses, as BosXboxTexture refuses its Xbox twin.
 ///     </para>
 ///     <para>
 ///         ⚠ The streamed <c>&lt;level&gt;.tex</c> sections of the <c>_T</c> clumps are NOT this
@@ -88,6 +118,14 @@ internal sealed class BosTexture
     /// <summary>GS alpha meaning fully opaque (0x80 = 1.0).</summary>
     public const byte OpaqueAlpha = 0x80;
 
+    /// <summary>
+    ///     Most zero bytes a section may carry after its declared payload: 224, the pad of a 1,616-byte section whose
+    ///     single pixel transfer is one 8-pixel PSMCT32 row, i.e. one 256-byte block less one 32-byte row (see the
+    ///     type remarks). The largest retail pad on a section that decodes; the next one up, 1,472, is on two
+    ///     image-less sections that are not textures in this layout.
+    /// </summary>
+    public const int MaximumTrailingPadLength = 224;
+
     private const int RegisterBitbltbuf = 0x50;
     private const int RegisterTrxpos = 0x51;
     private const int RegisterTrxreg = 0x52;
@@ -96,7 +134,7 @@ internal sealed class BosTexture
     private BosTexture(string name, int width, int height, ushort unknown4, ushort payloadQwords, uint flags,
         uint packed,
         IReadOnlyList<BosTextureUpload> uploads, uint[]? clut, byte[]? indices, byte[] rgba, int coveredTexels,
-        bool alphaIsFlag)
+        bool alphaIsFlag, int trailingPadLength)
     {
         Name = name;
         Width = width;
@@ -111,6 +149,7 @@ internal sealed class BosTexture
         Rgba = rgba;
         CoveredTexels = coveredTexels;
         AlphaIsFlag = alphaIsFlag;
+        TrailingPadLength = trailingPadLength;
     }
 
     /// <summary>Source name, for messages.</summary>
@@ -120,7 +159,7 @@ internal sealed class BosTexture
 
     public int Height { get; }
 
-    /// <summary>The header's <c>+4</c> — not established (20 on 1,020 of 2,876, then 260, 24, 68, …).</summary>
+    /// <summary>The header's <c>+4</c> — not established (20 on 1,020 of 2,983, then 260, 24, 68, …; 5 on every padded section).</summary>
     public ushort Unknown4 { get; }
 
     /// <summary>The header's <c>+6</c>: qwords of GIF data after the header.</summary>
@@ -161,36 +200,33 @@ internal sealed class BosTexture
     public int CoveredTexels { get; }
 
     /// <summary>
-    ///     True when every sampled texel's GS alpha is 0 or 1 — 2,137 of the 2,873 CLUT textures
+    ///     True when every sampled texel's GS alpha is 0 or 1 — 2,244 of the 2,980 CLUT textures
     ///     on the disc, whose alpha is a coverage flag rather than a translucency (an alpha of
     ///     1/128 is not a visible surface in any blend mode). Their <see cref="Rgba" /> alpha is
     ///     0 or 255; the 736 graded textures are scaled from 0x80 = opaque.
     /// </summary>
     public bool AlphaIsFlag { get; }
 
+    /// <summary>
+    ///     Zero bytes the section carries after its declared payload (<c>+6 × 16 + 0x80</c>): 0 on an exact section,
+    ///     else a whole number of qwords up to <see cref="MaximumTrailingPadLength" />. Never part of the GIF stream.
+    /// </summary>
+    public int TrailingPadLength { get; }
+
     public bool IsTrueColour => Clut is null;
 
     public bool IsFullyCovered => CoveredTexels == Width * Height;
 
     /// <summary>
-    ///     Shape probe: <c>+0x10 == 0x80</c>, <c>+0x1c == 0</c>, <c>+6 × 16 + 0x80 == length</c> and a
-    ///     plausible size. Exact on every one of the 2,876 sections it accepts; the 54 streamed
-    ///     texture packs and every other section family fail it.
+    ///     Shape probe: <c>+0x10 == 0x80</c>, <c>+0x1c == 0</c>, a plausible size, at least one declared qword,
+    ///     and <c>+6 × 16 + 0x80</c> equal to the length or followed only by a zero pad of whole qwords, at most
+    ///     <see cref="MaximumTrailingPadLength" /> bytes. Accepts 2,983 retail sections (2,876 exact, 107 padded),
+    ///     every one of which decodes; the 54 streamed texture packs, the two image-less SFX.CLP placeholders and
+    ///     every other section family fail it, and it accepts no Xbox section (see the type remarks).
     /// </summary>
     public static bool IsTexture(ReadOnlySpan<byte> bytes)
     {
-        if (bytes.Length < HeaderLength + 16)
-        {
-            return false;
-        }
-
-        var width = BinaryPrimitives.ReadUInt16LittleEndian(bytes);
-        var height = BinaryPrimitives.ReadUInt16LittleEndian(bytes[2..]);
-        var qwords = BinaryPrimitives.ReadUInt16LittleEndian(bytes[6..]);
-        return width is > 0 and <= 2048 && height is > 0 and <= 2048 &&
-               BinaryPrimitives.ReadUInt32LittleEndian(bytes[0x10..]) == HeaderLength &&
-               BinaryPrimitives.ReadUInt32LittleEndian(bytes[0x1c..]) == 0 &&
-               qwords * 16 + HeaderLength == bytes.Length;
+        return TryReadPayloadLength(bytes, out _);
     }
 
     /// <summary>Every section of <paramref name="clump" /> that passes <see cref="IsTexture" />, in file order.</summary>
@@ -215,9 +251,10 @@ internal sealed class BosTexture
     public static bool TryParse(ReadOnlySpan<byte> bytes, string name, out BosTexture texture, out string error)
     {
         texture = null!;
-        if (!IsTexture(bytes))
+        if (!TryReadPayloadLength(bytes, out var payloadLength))
         {
-            error = $"{name}: not a .tex (needs +0x10 == 0x80, +0x1c == 0 and +6 × 16 + 0x80 == {bytes.Length}).";
+            error = string.Create(CultureInfo.InvariantCulture,
+                $"{name}: not a .tex (needs +0x10 == 0x80, +0x1c == 0 and +6 × 16 + 0x80 == {bytes.Length}, or that followed by at most {MaximumTrailingPadLength} zero bytes in whole qwords).");
             return false;
         }
 
@@ -228,7 +265,9 @@ internal sealed class BosTexture
         var flags = BinaryPrimitives.ReadUInt32LittleEndian(bytes[8..]);
         var packed = BinaryPrimitives.ReadUInt32LittleEndian(bytes[0xc..]);
 
-        if (!TryWalkPackets(bytes, name, out var uploads, out error))
+        // The packets are walked over the DECLARED payload only: the zero pad after it is the
+        // section's, never the GIF stream's (the game sends +6 qwords; see the type remarks).
+        if (!TryWalkPackets(bytes[..payloadLength], name, out var uploads, out error))
         {
             return false;
         }
@@ -239,9 +278,9 @@ internal sealed class BosTexture
             return false;
         }
 
-        // ⚑ The CLUT is the first transfer, a 16×16 PSMCT32 image (2,873 of 2,876); the three
+        // ⚑ The CLUT is the first transfer, a 16×16 PSMCT32 image (2,980 of 2,983); the three
         // true-colour textures carry flag 0x20 and no CLUT. The flag and the content agree on
-        // 2,876/2,876, and a disagreement means this is not the layout measured here.
+        // 2,983/2,983, and a disagreement means this is not the layout measured here.
         var first = uploads[0];
         var hasClut = first.Width == 16 && first.Height == 16 && first.Length == ClutLength &&
                       (flags & TrueColourFlag) == 0;
@@ -332,12 +371,13 @@ internal sealed class BosTexture
                 }
             }
 
-            // ⚑ ALPHA IS A FLAG ON 2,137 OF THE 2,873 CLUT TEXTURES (measured 2026-09-07): every
-            // texel they sample carries a GS alpha of 0 or 1 — 1,885 of them from a CLUT whose
-            // every entry is ≤ 1, 252 from the low entries of a graded CLUT. At the GS scale
+            // ⚑ ALPHA IS A FLAG ON 2,244 OF THE 2,980 CLUT TEXTURES (measured 2026-09-07, the 107
+            // padded sections added 2026-10-12): every texel they sample carries a GS alpha of 0 or
+            // 1, 1,885 of them from a CLUT whose every entry is ≤ 1 and 359 (252, and all 107 padded
+            // ones) from the low entries of a graded CLUT. At the GS scale
             // (0x80 = 1.0) an alpha of 1 is 0.8%: no blend mode could show such a surface, so
             // the game can only be drawing them unblended, and the value marks coverage, not
-            // translucency. Scaling it would export 2,137 textures — the level walls, floors
+            // translucency. Scaling it would export 2,244 textures — the level walls, floors
             // and armour — as blank PNGs. The other 736 carry a graded ramp and are scaled.
             alphaIsFlag = maxSampledAlpha <= 1;
             for (var texel = 0; texel < coveredTexels.Length; texel++)
@@ -379,7 +419,7 @@ internal sealed class BosTexture
         }
 
         texture = new BosTexture(name, width, height, unknown4, qwords, flags, packed, uploads, clut, indices, rgba,
-            covered, alphaIsFlag);
+            covered, alphaIsFlag, bytes.Length - payloadLength);
         error = string.Empty;
         return true;
     }
@@ -405,7 +445,7 @@ internal sealed class BosTexture
     /// <summary>
     ///     Walks the GIF packets from <c>+0x80</c>: A+D packets (FLG 0, NREG 1, REGS 0xE) set the
     ///     transfer registers, IMAGE packets (FLG 2) carry the data. The walk must end exactly at
-    ///     the section's end — it does on 2,876/2,876.
+    ///     the end of what it is given, the declared payload: it does on 2,983/2,983.
     /// </summary>
     private static bool TryWalkPackets(ReadOnlySpan<byte> bytes, string name, out List<BosTextureUpload> uploads,
         out string error)
@@ -499,6 +539,43 @@ internal sealed class BosTexture
         }
 
         error = string.Empty;
+        return true;
+    }
+
+    /// <summary>
+    ///     The header gates and the length relation (see <see cref="IsTexture" />): on success
+    ///     <paramref name="payloadLength" /> is <c>+6 × 16 + 0x80</c>, at least one qword past the header, and every byte
+    ///     after it is a zero of a pad of whole qwords no longer than <see cref="MaximumTrailingPadLength" />.
+    /// </summary>
+    private static bool TryReadPayloadLength(ReadOnlySpan<byte> bytes, out int payloadLength)
+    {
+        payloadLength = 0;
+        if (bytes.Length < HeaderLength + 16)
+        {
+            return false;
+        }
+
+        var width = BinaryPrimitives.ReadUInt16LittleEndian(bytes);
+        var height = BinaryPrimitives.ReadUInt16LittleEndian(bytes[2..]);
+        var qwords = BinaryPrimitives.ReadUInt16LittleEndian(bytes[6..]);
+        if (width is 0 or > 2048 || height is 0 or > 2048 ||
+            BinaryPrimitives.ReadUInt32LittleEndian(bytes[0x10..]) != HeaderLength ||
+            BinaryPrimitives.ReadUInt32LittleEndian(bytes[0x1c..]) != 0)
+        {
+            return false;
+        }
+
+        // ⚑ The declared payload must hold at least one qword, as the exact relation implied before a pad
+        // was allowed: a header declaring none followed by a zero pad is not a texture.
+        var declared = qwords * 16 + HeaderLength;
+        var pad = bytes.Length - declared;
+        if (qwords == 0 || pad < 0 || pad > MaximumTrailingPadLength || pad % 16 != 0 ||
+            bytes[declared..].ContainsAnyExcept((byte)0))
+        {
+            return false;
+        }
+
+        payloadLength = declared;
         return true;
     }
 
