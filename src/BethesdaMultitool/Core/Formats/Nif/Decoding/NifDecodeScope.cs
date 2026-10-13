@@ -133,6 +133,25 @@ internal sealed class NifDecodeScope
         };
     }
 
+    /// <summary>
+    ///     True when a name resolves to a string holding text, for the strict grammar's <c>$</c> operand (cut-2 package K7,
+    ///     <see cref="StringPresenceNode" />): a decoded header string reference whose entry resolves to at least one
+    ///     byte, or a decoded inline sized string of at least one byte. False for index -1, an empty entry, an empty sized
+    ///     string, and a name declared but absent. Raises a schema fault for any other decoded value (see
+    ///     <see cref="Resolve" /> for the other faults).
+    /// </summary>
+    public bool ResolveStringPresence(string name)
+    {
+        return Resolve(name) switch
+        {
+            null => false,
+            NifStringValue reference => reference.RawBytes.Length > 0,
+            NifSizedStringValue sized => sized.RawBytes.Length > 0,
+            var other => throw new NifDecodeFault(NifDecodeFailureKind.Schema,
+                $"'${name}' tests a string, but '{name}' decoded as {other.Kind} ({other.TypeName})")
+        };
+    }
+
     /// <summary>The decoded integers visible from this scope (innermost first), for enumeration.</summary>
     public IEnumerable<KeyValuePair<string, long>> VisibleIntegers()
     {

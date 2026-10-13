@@ -65,6 +65,14 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         (<see cref="NifModelGeometryData.VertexSkinLanes" />). A shape whose Data Size is 0 stores no vertex data and
 ///         yields no primitive. BSSubIndexTriShape's segments and BSMeshLODTriShape's LOD sizes stay native.
 ///     </para>
+///     <para>
+///         Fallout 76 (cut-2 package K7, 20.2.0.7, user 12, BS 155): BSTriShape and BSSubIndexTriShape store the same
+///         BSVertexData under the same descriptor rules as Fallout 4 (<see cref="NifModelProbe.IsFalloutVertexDataKey" />;
+///         measured on the Fallout 76 archives: <c>TestOutput/cut2-k7-fallout76-reader-20261012/receipts/k7-census-*.json</c>),
+///         with nif.xml's Bounding Box (center and half-extents) after the Bounding Sphere, kept as a native fact. Every
+///         Fallout 76 shape keeps its own vertex data, skinned ones included, and a skinned shape's lanes are its skin's
+///         influences as at the Fallout 4 key.
+///     </para>
 /// </remarks>
 internal static class NifSkyrimSeShapeData
 {
@@ -143,11 +151,14 @@ internal static class NifSkyrimSeShapeData
                 state.Info.IsBigEndian))
         {
             return NifModelGeometryData.Untyped(shape, NifModelCoverage.OtherGeometryReason,
-                "a BSTriShape is read only at the Skyrim SE key (20.2.0.7, user 12, BS 100, little-endian) and the " +
-                "Fallout 4 key (BS 130)");
+                "a BSTriShape is read only at the Skyrim SE key (20.2.0.7, user 12, BS 100, little-endian), the " +
+                "Fallout 4 key (BS 130) and the Fallout 76 key (BS 155)");
         }
 
-        var fallout4 = NifModelProbe.IsFallout4Key(state.Info.BinaryVersion, state.Info.UserVersion,
+        // Cut-2 package K7: Fallout 76 stores the Fallout 4 BSVertexData, so every Fallout 4 rule below holds there too.
+        var fallout4 = NifModelProbe.IsFalloutVertexDataKey(state.Info.BinaryVersion, state.Info.UserVersion,
+            state.Info.BsVersion, state.Info.IsBigEndian);
+        var fallout76 = NifModelProbe.IsFallout76Key(state.Info.BinaryVersion, state.Info.UserVersion,
             state.Info.BsVersion, state.Info.IsBigEndian);
 
         var facts = new JsonObject
@@ -159,6 +170,10 @@ internal static class NifSkyrimSeShapeData
             ["boundingSphere"] = Field(shape.Root, "Bounding Sphere"),
             ["particleDataSize"] = Field(shape.Root, "Particle Data Size")
         };
+        if (fallout76)
+        {
+            facts["boundingBox"] = Field(shape.Root, "Bounding Box");
+        }
         var descriptor = Descriptor(shape, shape.Root);
         NifArrayValue vertexData;
         NifDecodedBlock vertexBlock;
@@ -174,11 +189,12 @@ internal static class NifSkyrimSeShapeData
         {
             // Cut-2 package K6: a Fallout 4 shape keeps its vertices in itself, skinned or not; Data Size 0 stores none
             // (the precombined meshes: every shape of the MeshesExtra archive, whose geometry the NIF does not hold).
+            // Cut-2 package K7: the same holds at the Fallout 76 key.
             return NifModelGeometryData.Untyped(shape, NifModelCoverage.EmptyGeometryReason, string.Create(
                 CultureInfo.InvariantCulture,
                 $"it stores no vertex data: its Data Size is 0 (Num Vertices {facts["shapeNumVertices"]}, Num " +
-                $"Triangles {facts["shapeNumTriangles"]}; a Fallout 4 shape has no NiSkinPartition, and a precombined " +
-                $"mesh's geometry is not stored in the NIF)"));
+                $"Triangles {facts["shapeNumTriangles"]}; a {(fallout76 ? "Fallout 76" : "Fallout 4")} shape has no " +
+                $"NiSkinPartition, and a precombined mesh's geometry is not stored in the NIF)"));
         }
         else if (Partition(state, shape) is { } partition)
         {

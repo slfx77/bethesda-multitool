@@ -9,9 +9,11 @@ namespace BethesdaMultitool.Core.Formats.Nif.Decoding;
 ///     Strict by design: the expression nodes read a missing name as 0, so this view never reports a name as
 ///     missing. <see cref="TryGetValue" /> returns the integer (0 for a declared-but-absent field) or raises a
 ///     <see cref="NifDecodeFault" /> for a name that is undeclared, not yet read, or not an integer. Since cut-2 package
-///     K6 it also resolves a float field for the strict grammar's float comparisons (<see cref="ResolveFloat" />).
+///     K6 it also resolves a float field for the strict grammar's float comparisons (<see cref="ResolveFloat" />), and
+///     since cut-2 package K7 a string field's presence for the strict grammar's <c>$</c> operand
+///     (<see cref="IsStringPresent" />).
 /// </summary>
-internal sealed class NifScopeFieldView : IReadOnlyDictionary<string, object>, IFloatFieldSource
+internal sealed class NifScopeFieldView : IReadOnlyDictionary<string, object>, IFloatFieldSource, IStringFieldSource
 {
     private readonly NifDecodeScope _scope;
 
@@ -54,6 +56,12 @@ internal sealed class NifScopeFieldView : IReadOnlyDictionary<string, object>, I
     public float ResolveFloat(string name)
     {
         return _scope.ResolveFloat(name);
+    }
+
+    /// <summary>Resolves a string field's presence strictly (<see cref="NifDecodeScope.ResolveStringPresence" />).</summary>
+    public bool IsStringPresent(string name)
+    {
+        return _scope.ResolveStringPresence(name);
     }
 
     /// <summary>Resolves a name strictly (see the class remarks); never returns false.</summary>

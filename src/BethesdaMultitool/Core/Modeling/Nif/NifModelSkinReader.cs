@@ -110,6 +110,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         Bounding Sphere stay native. Joint resolution, repeated bones, skeleton roots and the native rows are the
 ///         earlier keys'.
 ///     </para>
+///     <para>
+///         Fallout 76 (cut-2 package K7): the same BSSkin::Instance and BSSkin::BoneData blocks and the same vertex
+///         lanes, read by the same rules; the inverse-bind rule is recorded with its own Fallout 76 measurement
+///         (<see cref="Fallout76BoneDataBindRule" />).
+///     </para>
 /// </remarks>
 internal sealed class NifModelSkinReader
 {
@@ -172,12 +177,21 @@ internal sealed class NifModelSkinReader
         "rest by one matrix on 5,139 under this reading, 1,094 transposed, 562 inverted, and on none under another " +
         "reading but not this one";
 
+    /// <summary>The rule recorded for a Fallout 76 BSSkin skin's inverse binds (cut-2 package K7).</summary>
+    public const string Fallout76BoneDataBindRule =
+        "joint k = Bones[k]; inverse bind k = S R^T T of BSSkin::BoneData Bone List[k] (Rotation, Translation, Scale " +
+        "read as an NiSkinData Skin Transform), each element rounded to Float32 once; no orthonormalization; there is " +
+        "no overall transform; the Fallout 4 reading, measured on the 22,414 Fallout 76 retail skins with two or more " +
+        "bones: every bone maps bind to rest by one matrix on 10,749 under this reading, 1,905 transposed, 1,122 and " +
+        "1,119 inverted, and on none under another reading but not this one";
+
     /// <summary>The rule recorded for the inverse binds.</summary>
     public const string InverseBindRule =
         "joint k = bone k; inverse bind k = S R^T T of bone k's NiSkinData Skin Transform, each element rounded to " +
         "Float32 once (exact copies when s = 1); no orthonormalization; the overall Skin Transform is not folded";
 
     private readonly bool _bsSkin;
+    private readonly bool _fallout76;
     private readonly CancellationToken _cancellationToken;
     private readonly bool _shapeIndexedPartitionTriangles;
     private readonly Dictionary<int, (Matrix4x4[]? Binds, string? Detail)> _bindsByData = [];
@@ -208,8 +222,10 @@ internal sealed class NifModelSkinReader
         _cancellationToken = cancellationToken;
         _shapeIndexedPartitionTriangles = NifModelProbe.IsSkyrimSeKey(state.Info.BinaryVersion, state.Info.UserVersion,
             state.Info.BsVersion, state.Info.IsBigEndian);
-        _bsSkin = NifModelProbe.IsFallout4Key(state.Info.BinaryVersion, state.Info.UserVersion, state.Info.BsVersion,
-            state.Info.IsBigEndian);
+        _bsSkin = NifModelProbe.IsFalloutVertexDataKey(state.Info.BinaryVersion, state.Info.UserVersion,
+            state.Info.BsVersion, state.Info.IsBigEndian);
+        _fallout76 = NifModelProbe.IsFallout76Key(state.Info.BinaryVersion, state.Info.UserVersion,
+            state.Info.BsVersion, state.Info.IsBigEndian);
         _parentByNode = new int[graph.Nodes.Count];
         Array.Fill(_parentByNode, -1);
         for (var node = 0; node < graph.Nodes.Count; node++)
@@ -349,7 +365,8 @@ internal sealed class NifModelSkinReader
         (SceneSkinInfluences? Influences, string? Reason, string? Detail, JsonObject Facts) built;
         if (bsSkin)
         {
-            // Cut-2 package K6: a Fallout 4 skin's weights are the shape's own vertex lanes.
+            // Cut-2 package K6: a Fallout 4 skin's weights are the shape's own vertex lanes (cut-2 package K7: Fallout 76's
+            // too).
             built = data.VertexSkinLanes is { } lanes
                 ? NifModelSkinInfluences.FromVertexLanes(shape, lanes, instance.Bones.Count)
                 : (null, NifModelCoverage.SkinNoInfluencesReason,
@@ -542,10 +559,11 @@ internal sealed class NifModelSkinReader
 
     /// <summary>
     ///     The shape's skin instance, or null for none: NiGeometry's Skin Instance, or (Skyrim SE, cut-2 package K5) a
-    ///     BSTriShape's Skin, which at the Fallout 4 key (cut-2 package K6) names a BSSkin::Instance.
+    ///     BSTriShape's Skin, which at the Fallout 4 key (cut-2 package K6) and the Fallout 76 key (cut-2 package K7) names
+    ///     a BSSkin::Instance.
     /// </summary>
     /// <exception cref="InvalidDataException">
-    ///     The link names a block that is not an NiSkinInstance (at the Fallout 4 key, not a BSSkin::Instance).
+    ///     The link names a block that is not an NiSkinInstance (at the Fallout 4 and 76 keys, not a BSSkin::Instance).
     /// </exception>
     private int? SkinInstanceLink(NifDecodedBlock shape)
     {
@@ -568,7 +586,7 @@ internal sealed class NifModelSkinReader
                 ? link.Index
                 : throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
                     $"NIF block {shape.Index} ({shape.Type}) links block {link.Index} ({target}) as its Skin; a " +
-                    $"Fallout 4 shape's skin must be a {BsSkinInstanceType}."));
+                    $"Fallout 4 or 76 shape's skin must be a {BsSkinInstanceType}."));
         }
 
         return _state.Schema.Inherits(target, SkinInstanceType)
@@ -859,13 +877,24 @@ internal sealed class NifModelSkinReader
             ["jointOccurrences"] = NifModelNativeValues.Integers(resolution.Joints),
             ["jointBlockOccurrenceCounts"] = NifModelNativeValues.Integers(
                 jointBlocks.Select(b => _graph.OccurrencesByBlock[b].Count).ToList()),
-            ["inverseBindRule"] = data.IsBoneData ? BoneDataBindRule : InverseBindRule,
+            ["inverseBindRule"] = BindRule(data),
             ["bones"] = BonesJson(data),
             ["overallTransform"] = data.IsBoneData
                 ? JsonValue.Create("none: a BSSkin::BoneData stores no overall transform")
                 : OverallJson(data)
         };
         return payload;
+    }
+
+    /// <summary>The inverse-bind rule recorded for a skin's data (cut-2 package K7: Fallout 76's own measurement).</summary>
+    private string BindRule(NifSkinDataView data)
+    {
+        if (!data.IsBoneData)
+        {
+            return InverseBindRule;
+        }
+
+        return _fallout76 ? Fallout76BoneDataBindRule : BoneDataBindRule;
     }
 
     private static JsonNode BonesJson(NifSkinDataView data)

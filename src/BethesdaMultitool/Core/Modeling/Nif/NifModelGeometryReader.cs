@@ -8,8 +8,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// <summary>
 ///     Types the geometry of every placed NiTriShape, BSSegmentedTriShape, BSLODTriShape and NiTriStrips block (plan
 ///     section 3, "Geometry"; section 6, slice 3), since cut-2 package K5 every placed Skyrim SE BSTriShape,
-///     BSDynamicTriShape and BSSubIndexTriShape, and since cut-2 package K6 every placed Fallout 4 BSTriShape,
-///     BSSubIndexTriShape and BSMeshLODTriShape: one <see cref="SceneMesh" /> with one <see cref="ScenePrimitive" /> per
+///     BSDynamicTriShape and BSSubIndexTriShape, since cut-2 package K6 every placed Fallout 4 BSTriShape,
+///     BSSubIndexTriShape and BSMeshLODTriShape, and since cut-2 package K7 every placed Fallout 76 BSTriShape and
+///     BSSubIndexTriShape: one <see cref="SceneMesh" /> with one <see cref="ScenePrimitive" /> per
 ///     geometry block and effective material, in geometry-block order. Streams follow <see cref="NifModelGeometryData" />
 ///     (<see cref="NifSkyrimSeShapeData" /> for the Skyrim SE shapes, which are their own data block), triangles
 ///     <see cref="NifStripTriangulator" />, morphs <see cref="NifModelMorphReader" />.

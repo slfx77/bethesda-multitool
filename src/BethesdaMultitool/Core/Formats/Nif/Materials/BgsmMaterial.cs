@@ -87,9 +87,25 @@ public sealed class BgsmMaterial
 
     /// <summary>
     ///     The emittance multiplier exactly as stored when the material stores one, before the 0..8 guard and the
-    ///     glow-flag gate of <see cref="EmissiveScale" /> (lighting materials; cut-2 package K6).
+    ///     glow-flag gate of <see cref="EmissiveScale" /> (lighting materials; cut-2 package K6). Cut-2 package K7: for a
+    ///     Fallout 76 file whose emit byte is clear but which names a glow map, the multiplier that follows the emit
+    ///     byte (the file stores no emittance color then), which <see cref="EmissiveScale" />'s fallback does not read.
     /// </summary>
     public float StoredEmissiveScale { get; private set; }
+
+    /// <summary>
+    ///     True when the file stores an emittance color: its emit byte is set (lighting materials; cut-2 package K7).
+    /// </summary>
+    public bool StoredEmissiveColorPresent { get; private set; }
+
+    /// <summary>
+    ///     The common header's z-write byte (0x2B) is set (cut-2 package K7: a Fallout 76 shader that names a material
+    ///     file stores no flags of its own).
+    /// </summary>
+    public bool ZBufferWrite { get; private set; }
+
+    /// <summary>The common header's z-test byte (0x2C) is set (cut-2 package K7).</summary>
+    public bool ZBufferTest { get; private set; }
 
     /// <summary>The effect base color exactly as stored, before the 0..1 guard (effect materials; cut-2 package K6).</summary>
     public Vector3 StoredBaseColor { get; private set; } = Vector3.One;
@@ -146,10 +162,37 @@ public sealed class BgsmMaterial
     ///     The Fallout 4 (version 2) model-space normals byte, which follows the emittance block: after the emit enable
     ///     byte, the emittance color when it is set, and the emittance multiplier (cut-2 package K6; an independent
     ///     walker tiles 9,635 of 9,635 retail material files under that layout and finds the byte set on 3 of 8,911
-    ///     BGSM files: TestOutput/cut2-k6-fallout4-reader-20261012/receipts/k6-material-census.json). False for Fallout 76
-    ///     files and for a file too short to hold it.
+    ///     BGSM files: TestOutput/cut2-k6-fallout4-reader-20261012/receipts/k6-material-census.json). Cut-2 package K7: the
+    ///     same byte of a Fallout 76 version-22 file, read only when the file's lighting tail tiles exactly (set on 3 of
+    ///     25,888 retail files: TestOutput/cut2-k7-fallout76-reader-20261012/receipts/k7-material-census.json). False for
+    ///     the other Fallout 76 versions and for a file too short to hold it.
     /// </summary>
     public bool ModelSpaceNormals { get; private set; }
+
+    /// <summary>
+    ///     The glowmap byte of a Fallout 76 version-22 lighting file, located by the file's own layout (cut-2 package K7;
+    ///     <see cref="ReadFallout76Tail" />): null for any other file or a tail that does not tile. The renderer-facing
+    ///     gate of <see cref="EmissiveEnabled" /> reads the byte 24 bytes before the end instead, which a terrain file
+    ///     (whose three terrain floats follow) does not keep there.
+    /// </summary>
+    public bool? StoredGlowmap { get; private set; }
+
+    /// <summary>
+    ///     True when the file's emission is on by its stored bytes: the glowmap byte (<see cref="StoredGlowmap" />, else
+    ///     the renderer-facing EOF-relative read) and an emission payload (an emittance color, or for Fallout 76 a glow
+    ///     map), before any guard (cut-2 package K7).
+    /// </summary>
+    public bool StoredEmissiveEnabled { get; private set; }
+
+    /// <summary>
+    ///     The grayscale-to-palette scale of a Fallout 76 version-22 lighting file exactly as stored, located by the
+    ///     file's own layout (cut-2 package K7), or null; <see cref="GradientMapV" /> is the renderer's guarded,
+    ///     EOF-relative read.
+    /// </summary>
+    public float? StoredGrayscaleToPaletteScale { get; private set; }
+
+    /// <summary>The terrain byte of a Fallout 76 version-22 lighting file whose tail tiles (cut-2 package K7).</summary>
+    public bool Terrain { get; private set; }
 
     /// <summary>Specular lighting enabled (lighting materials only).</summary>
     public bool SpecularEnabled { get; private set; }
@@ -360,7 +403,7 @@ public sealed class BgsmMaterial
             // Keep it bounds-checked so a truncated tail can never enable emissive rendering.
             var glowFlagOffset = data.Length - (isFallout4 ? 45 : 24);
             var glowFlag = glowFlagOffset >= 0 && data[glowFlagOffset] != 0;
-            material.ReadLightingParams(data, endPos, isFallout4, envScale, glowFlag);
+            material.ReadLightingParams(data, endPos, version, envScale, glowFlag);
 
             // Grayscale-to-palette row: an EOF-relative float (fo76utils loadBGSMFile), meaningful
             // only when the gradient slot was populated.
@@ -390,6 +433,8 @@ public sealed class BgsmMaterial
         DestinationBlendMode = (byte)(BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(0x25)) & 15);
         AlphaTestThreshold = data[0x29];
         AlphaTestEnabled = data[0x2A] != 0;
+        ZBufferWrite = data[0x2B] != 0;
+        ZBufferTest = data[0x2C] != 0;
         Decal = data[0x2F] != 0;
         TwoSided = data[0x30] != 0;
     }
@@ -402,8 +447,9 @@ public sealed class BgsmMaterial
     ///     FO76 emits a scalar scale with white RGB when the explicit byte is clear but slot 2 is populated.
     ///     The payload is effective only when the EOF-relative glow flag is also set. Short data fails closed.
     /// </summary>
-    private void ReadLightingParams(byte[] data, int pos, bool isFallout4, float envScale, bool glowFlag)
+    private void ReadLightingParams(byte[] data, int pos, byte version, float envScale, bool glowFlag)
     {
+        var isFallout4 = version == 2;
         // Emissive fields must not inherit an apparent glow from partial or disabled material data.
         EmissiveEnabled = false;
         EmissiveColor = Vector3.Zero;
@@ -474,10 +520,15 @@ public sealed class BgsmMaterial
             var modelSpace = pos + (data[pos] != 0 ? 17 : 5);
             ModelSpaceNormals = modelSpace < data.Length && data[modelSpace] != 0;
         }
+        else if (version == 22)
+        {
+            ReadFallout76Tail(data, pos);
+        }
 
         var hasPayload = false;
         if (data[pos] != 0)
         {
+            StoredEmissiveColorPresent = true;
             StoredEmissiveColor = new Vector3(BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 1)),
                 BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 5)),
                 BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 9)));
@@ -496,9 +547,14 @@ public sealed class BgsmMaterial
             EmissiveColor = Vector3.One;
             EmissiveScale = Math.Clamp(
                 BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 13)), 0f, 8f);
+            // Cut-2 package K7: with the emit byte clear the file stores no emittance color, so the multiplier is the
+            // float right after the byte (measured: every retail Fallout 76 BGSM tiles under that layout). The
+            // renderer-facing EmissiveScale above keeps its fallback read unchanged.
+            StoredEmissiveScale = BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 1));
             hasPayload = true;
         }
 
+        StoredEmissiveEnabled = (StoredGlowmap ?? glowFlag) && hasPayload;
         if (!glowFlag || !hasPayload)
         {
             EmissiveColor = Vector3.Zero;
@@ -507,6 +563,34 @@ public sealed class BgsmMaterial
         }
 
         EmissiveEnabled = true;
+    }
+
+    /// <summary>
+    ///     Cut-2 package K7: locates the version-22 lighting tail from the emit byte at <paramref name="emit" /> by the
+    ///     file's own layout (the emit byte, the emittance color only when it is set, the emittance multiplier, the
+    ///     model-space and external-emittance bytes, the luminance float, the adaptive-emissive byte and three floats,
+    ///     five flag bytes, the glowmap byte, the hair byte and tint color, four flag bytes, the grayscale-to-palette
+    ///     scale, the skew byte and the terrain byte, then three terrain floats only when that byte is set) and, only
+    ///     when that layout ends exactly at the end of the file, records <see cref="ModelSpaceNormals" />,
+    ///     <see cref="StoredGlowmap" />, <see cref="StoredGrayscaleToPaletteScale" /> and <see cref="Terrain" />. Every
+    ///     retail version-22 BGSM tiles under it (25,888 of 25,888, an independent walker:
+    ///     TestOutput/cut2-k7-fallout76-reader-20261012/receipts/k7-material-census.json); the 150 terrain files carry
+    ///     their glowmap byte 36 bytes before the end, not the 24 the renderer-facing read assumes, which disagrees on 3.
+    /// </summary>
+    private void ReadFallout76Tail(byte[] data, int emit)
+    {
+        var colorBytes = data[emit] != 0 ? 12 : 0;
+        var glowmap = emit + 29 + colorBytes;
+        var terrain = glowmap + 23;
+        if (terrain >= data.Length || terrain + 1 + (data[terrain] != 0 ? 12 : 0) != data.Length)
+        {
+            return;
+        }
+
+        ModelSpaceNormals = data[emit + 5 + colorBytes] != 0;
+        StoredGlowmap = data[glowmap] != 0;
+        StoredGrayscaleToPaletteScale = BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(glowmap + 18));
+        Terrain = data[terrain] != 0;
     }
 
     /// <summary>

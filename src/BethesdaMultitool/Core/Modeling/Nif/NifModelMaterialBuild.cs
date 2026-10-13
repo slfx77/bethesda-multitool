@@ -130,9 +130,22 @@ internal sealed class NifModelMaterialBuild
 
     /// <summary>
     ///     The Fallout 4 material file (.bgsm or .bgem) the shader's Name named, when it resolved and parsed (cut-2 package
-    ///     K6); its alpha block replaces the NiAlphaProperty's once the alpha property is applied.
+    ///     K6; cut-2 package K7 sets it for a Fallout 76 file too, with <see cref="MaterialFileAssumedPrefix" />); its alpha
+    ///     block replaces the NiAlphaProperty's once the alpha property is applied.
     /// </summary>
     public NifFallout4MaterialFile? Fallout4MaterialFile { get; set; }
+
+    /// <summary>
+    ///     The assumption prefix of the shader mapping that set <see cref="Fallout4MaterialFile" /> (cut-2 package K7: the
+    ///     Fallout 76 mapping's), or null for the Fallout 4 mapping's own.
+    /// </summary>
+    public string? MaterialFileAssumedPrefix { get; set; }
+
+    /// <summary>
+    ///     True when the placed geometry has a BSLeafAnimNode or BSTreeNode ancestor (cut-2 package K7: BMT's renderer
+    ///     reads such a shape's vertex alpha as wind data, not opacity, when the shader stores no vertex-alpha flag).
+    /// </summary>
+    public bool TreeAnimationGeometry { get; set; }
 
     /// <summary>The per-property native facts.</summary>
     public JsonObject Facts { get; } = new();

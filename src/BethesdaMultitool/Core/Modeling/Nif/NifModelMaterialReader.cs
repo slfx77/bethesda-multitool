@@ -54,6 +54,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         Fallout 4 rule is an assumption.
 ///     </para>
 ///     <para>
+///         Cut-2 package K7: at the Fallout 76 key the two shaders are typed by <see cref="NifFallout76ShaderMaterial" />:
+///         from the material file a shader's Name names (the block then stores no data), else from the block's own
+///         'Shader Property Data'. A placement under a BSLeafAnimNode or BSTreeNode joins the material key (its vertex
+///         alpha is wind data when the shader stores no vertex-alpha flag). Every Fallout 76 rule is an assumption.
+///     </para>
+///     <para>
 ///         A layer whose texture-coordinate set the geometry does not store is left out (Shared would reject the binding)
 ///         and reported; the key then includes the usable set limit so geometry that does store it gets its own material.
 ///         A property block this reader types must have decoded exactly (<see cref="NifModelPropertyFields.RequireComplete" />).
@@ -173,14 +179,30 @@ internal sealed class NifModelMaterialReader
 
         // -1 when the geometry stores no texture coordinates: every texture layer is then left out, never bound to set 0.
         var highestUvSet = data.UvSetCount - 1;
-        var skyrim = NifModelProbe.IsFallout4Key(_state.Info.BinaryVersion, _state.Info.UserVersion,
-            _state.Info.BsVersion, _state.Info.IsBigEndian)
-            ? NifFallout4ShaderMaterial.GeometryContext(_state, _resolver.BlockOf(nodeIndex), data)
-            : NifSkyrimShaderMaterial.GeometryContext(_state, properties, _resolver.BlockOf(nodeIndex), data);
+        var info = _state.Info;
+        var fallout76 = NifModelProbe.IsFallout76Key(info.BinaryVersion, info.UserVersion, info.BsVersion,
+            info.IsBigEndian);
+        var treeAnimation = fallout76 && _resolver.HasTreeAnimationAncestor(nodeIndex);
+        (bool Skinned, bool StoresColors, string Key) skyrim;
+        if (fallout76)
+        {
+            // Cut-2 package K7: the tree-animation ancestry decides a Fallout 76 material file's vertex alpha.
+            skyrim = NifFallout76ShaderMaterial.GeometryContext(_state, _resolver.BlockOf(nodeIndex), data,
+                treeAnimation);
+        }
+        else if (NifModelProbe.IsFallout4Key(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian))
+        {
+            skyrim = NifFallout4ShaderMaterial.GeometryContext(_state, _resolver.BlockOf(nodeIndex), data);
+        }
+        else
+        {
+            skyrim = NifSkyrimShaderMaterial.GeometryContext(_state, properties, _resolver.BlockOf(nodeIndex), data);
+        }
+
         var key = properties.Key + (highestUvSet < 0 ? "|uv=none" : UvKey(properties, highestUvSet)) + skyrim.Key;
         if (!_materialByKey.TryGetValue(key, out var index))
         {
-            index = Build(properties, highestUvSet, key, skyrim.Skinned, skyrim.StoresColors);
+            index = Build(properties, highestUvSet, key, skyrim.Skinned, skyrim.StoresColors, treeAnimation);
             _materialByKey.Add(key, index);
         }
 
@@ -226,12 +248,13 @@ internal sealed class NifModelMaterialReader
     }
 
     private int Build(NifModelPropertySet properties, int highestUvSet, string key, bool skinnedGeometry,
-        bool geometryStoresColors)
+        bool geometryStoresColors, bool treeAnimationGeometry)
     {
         var build = new NifModelMaterialBuild(properties, highestUvSet)
         {
             SkinnedGeometry = skinnedGeometry,
             GeometryStoresColors = geometryStoresColors,
+            TreeAnimationGeometry = treeAnimationGeometry,
             EngineRulesAssumed = NifModelProbe.IsSkyrimSeKey(_state.Info.BinaryVersion, _state.Info.UserVersion,
                 _state.Info.BsVersion, _state.Info.IsBigEndian)
         };
@@ -377,6 +400,12 @@ internal sealed class NifModelMaterialReader
     {
         var block = _state.Blocks[property.BlockIndex];
         var type = block.Type;
+        if (NifFallout76ShaderMaterial.IsFallout76Shader(_state, type))
+        {
+            NifFallout76ShaderMaterial.Apply(this, build, block);
+            return;
+        }
+
         if (NifFallout4ShaderMaterial.IsFallout4Shader(_state, type))
         {
             NifFallout4ShaderMaterial.Apply(this, build, block);

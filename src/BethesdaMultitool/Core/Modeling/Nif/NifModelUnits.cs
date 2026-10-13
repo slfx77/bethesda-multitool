@@ -67,8 +67,9 @@ internal static class NifModelUnits
     /// <summary>
     ///     Resolves explicit game evidence first, then the bounded Oblivion key inference, then (cut-2 package K4) the
     ///     Skyrim inference from the exact Skyrim LE key and (cut-2 package K5) the exact Skyrim SE key, and (cut-2
-    ///     package K6) the Fallout 4 inference from the exact Fallout 4 key. Reused Fallout names remain ambiguous; a
-    ///     name excludes inference but never proves a particular game or edition.
+    ///     package K6) the Fallout 4 inference from the exact Fallout 4 key, and (cut-2 package K7) the Fallout 76
+    ///     inference from the exact Fallout 76 key. Reused Fallout names remain ambiguous; a name excludes inference but
+    ///     never proves a particular game or edition.
     /// </summary>
     public static SceneUnits Resolve(IReadOnlyDictionary<string, string> appOptions, NifInfo info, string path)
     {
@@ -89,6 +90,11 @@ internal static class NifModelUnits
         if (NifModelProbe.IsFallout4Key(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian))
         {
             return InferredFallout4(info);
+        }
+
+        if (NifModelProbe.IsFallout76Key(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian))
+        {
+            return InferredFallout76(info);
         }
 
         if (!NifModelProbe.IsLegacySceneGraphKey(info.BinaryVersion, info.UserVersion, info.BsVersion,
@@ -143,6 +149,24 @@ internal static class NifModelUnits
         return new SceneUnits(units.MetersPerUnit, SceneValueProvenance.Assumed,
             string.Create(CultureInfo.InvariantCulture,
                 $"Fallout 4 inferred from the NIF key ({identity}); the game inference is Assumed; the profile unit " +
+                $"factor is {units.Provenance}: {units.Evidence}"));
+    }
+
+    /// <summary>
+    ///     The Fallout 76 profile's units for a file of the Fallout 76 key with no game established (cut-2 package K7).
+    ///     Only Fallout 76 ships the key among the corpus's games (every NIF-family entry of its archives:
+    ///     <c>TestOutput/cut2-k7-fallout76-reader-20261012/receipts/k7-keys.json</c>; none of Fallout 4's, Skyrim's or
+    ///     Starfield's). The game is inferred, never read from the file, so the provenance is Assumed; the profile factor
+    ///     is itself Assumed (the Creation Engine lineage factor; Fallout76.exe has not been read), and its evidence says
+    ///     so.
+    /// </summary>
+    private static SceneUnits InferredFallout76(NifInfo info)
+    {
+        var units = GameProfiles.For(BethesdaGame.Fallout76).Units;
+        var identity = NifModelProbe.Describe(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian);
+        return new SceneUnits(units.MetersPerUnit, SceneValueProvenance.Assumed,
+            string.Create(CultureInfo.InvariantCulture,
+                $"Fallout 76 inferred from the NIF key ({identity}); the game inference is Assumed; the profile unit " +
                 $"factor is {units.Provenance}: {units.Evidence}"));
     }
 

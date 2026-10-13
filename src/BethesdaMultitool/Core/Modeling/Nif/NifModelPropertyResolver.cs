@@ -18,8 +18,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     <see cref="NifSkyrimGeometryPropertyLinks" /> (which refuses a link to a block of the wrong family), are its own
 ///     properties in that stored order, and a node contributes none, so nothing is inherited. Cut-2 package K5: the same
 ///     holds at the Skyrim SE key (<see cref="NifModelProbe.IsSkyrimSeKey" />), where a BSTriShape, BSDynamicTriShape
-///     or BSSubIndexTriShape stores the two links itself (nif.xml BSTriShape), and (cut-2 package K6) at the Fallout 4
-///     key (<see cref="NifModelProbe.IsFallout4Key" />) for BSTriShape, BSSubIndexTriShape and BSMeshLODTriShape.
+///     or BSSubIndexTriShape stores the two links itself (nif.xml BSTriShape), (cut-2 package K6) at the Fallout 4
+///     key (<see cref="NifModelProbe.IsFallout4Key" />) for BSTriShape, BSSubIndexTriShape and BSMeshLODTriShape, and
+///     (cut-2 package K7) at the Fallout 76 key (<see cref="NifModelProbe.IsFallout76Key" />) for BSTriShape and
+///     BSSubIndexTriShape.
 /// </remarks>
 internal sealed class NifModelPropertyResolver
 {
@@ -68,6 +70,24 @@ internal sealed class NifModelPropertyResolver
     public int BlockOf(int nodeIndex)
     {
         return _blockByNode[nodeIndex];
+    }
+
+    /// <summary>
+    ///     True when an ancestor occurrence of the node was built from a BSLeafAnimNode or a BSTreeNode (or a subclass of
+    ///     either), the tree-animation ancestry BMT's renderer reads vertex alpha as wind data under (cut-2 package K7).
+    /// </summary>
+    public bool HasTreeAnimationAncestor(int nodeIndex)
+    {
+        for (var node = _parentByNode[nodeIndex]; node >= 0; node = _parentByNode[node])
+        {
+            var type = _state.Blocks[_blockByNode[node]].Type;
+            if (_state.Schema.Inherits(type, "BSLeafAnimNode") || _state.Schema.Inherits(type, "BSTreeNode"))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>The effective property set of one node occurrence.</summary>

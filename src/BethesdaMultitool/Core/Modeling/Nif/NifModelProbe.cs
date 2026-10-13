@@ -18,7 +18,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     20.2.0.7/user 12/BS 100, is a scene-graph key as well (<see cref="IsSkyrimSeKey" />), its <c>.kf</c> streams
 ///     declined the same way, and since cut-2 package K6 the exact Fallout 4 key, little-endian 20.2.0.7/user 12/BS 130
 ///     (<see cref="IsFallout4Key" />), its <c>.kf</c> streams declined the same way (the Fallout 4 archives ship none:
-///     its animations are Havok <c>.hkx</c> files).
+///     its animations are Havok <c>.hkx</c> files). Since cut-2 package K7 the exact Fallout 76 key, little-endian
+///     20.2.0.7/user 12/BS 155 (<see cref="IsFallout76Key" />), is a scene-graph key too, its <c>.kf</c> streams declined
+///     the same way (the Fallout 76 archives ship none either).
 /// </summary>
 /// <remarks>
 ///     The legacy header has no block sizes or string table. Block 0 decides the bounded probe's provisional kind;
@@ -27,7 +29,7 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     and types are declined before legacy measurement can misclassify an out-of-scope layout as corrupt data. The
 ///     Skyrim LE key stores block sizes, so it takes no header-type bound: its blocks decode as the 20.2.0.7 user-11
 ///     keys' do (strict for the node, geometry and geometry-data types, tolerant for the rest). The Skyrim SE key
-///     (cut-2 package K5) and the Fallout 4 key (cut-2 package K6) do too.
+///     (cut-2 package K5), the Fallout 4 key (cut-2 package K6) and the Fallout 76 key (cut-2 package K7) do too.
 /// </remarks>
 internal static class NifModelProbe
 {
@@ -58,6 +60,9 @@ internal static class NifModelProbe
 
     /// <summary>The BS stream version of the Fallout 4 key (cut-2 package K6; its user version is the Skyrim 12).</summary>
     public const uint Fallout4BsVersion = 130;
+
+    /// <summary>The BS stream version of the Fallout 76 key (cut-2 package K7; its user version is the Skyrim 12).</summary>
+    public const uint Fallout76BsVersion = 155;
 
     /// <summary>The suffix the evidence description carries for a <c>.kf</c> animation stream.</summary>
     public const string AnimationStreamSuffix = ", .kf animation stream";
@@ -319,33 +324,72 @@ internal static class NifModelProbe
     }
 
     /// <summary>
-    ///     True for the three user-12 scene keys (<see cref="IsSkyrimLeKey" />, <see cref="IsSkyrimSeKey" /> and, since
-    ///     cut-2 package K6, <see cref="IsFallout4Key" />), whose geometry links its shader and alpha properties directly.
+    ///     True for the exact Fallout 76 key (cut-2 package K7): 20.2.0.7, user 12, BS 155, little-endian. It is the key
+    ///     of every one of the 102,980 NIF-family entries in the Fallout 76 archives that hold them (99,924 .nif in
+    ///     Meshes, StaticMeshes, GeneratedMeshes01 and Startup, and 3,056 .bto in GeneratedMeshes01 and 02; no .btr and
+    ///     no .kf), all scene graphs, measured 2026-10-12 by
+    ///     <c>TestOutput/cut2-k7-fallout76-reader-20261012/scratch/k7_keys.py</c> (<c>receipts/k7-keys.json</c>). Neither
+    ///     Fallout 4 (BS 130), Starfield (BS 170 to 175), the BS 132 and 139 development streams nor a big-endian file of
+    ///     the key is admitted by it.
     /// </summary>
     /// <param name="version">The binary version.</param>
     /// <param name="userVersion">The user version.</param>
     /// <param name="bsVersion">The BS stream version.</param>
     /// <param name="bigEndian">Whether the body byte order is big-endian.</param>
-    /// <returns>True for the Skyrim LE, Skyrim SE or Fallout 4 key.</returns>
-    public static bool IsUserTwelveKey(uint version, uint userVersion, uint bsVersion, bool bigEndian)
+    /// <returns>True for the Fallout 76 key.</returns>
+    public static bool IsFallout76Key(uint version, uint userVersion, uint bsVersion, bool bigEndian)
     {
-        return IsSkyrimKey(version, userVersion, bsVersion, bigEndian) ||
-               IsFallout4Key(version, userVersion, bsVersion, bigEndian);
+        return version == SupportedVersion && userVersion == SkyrimLeUserVersion && bsVersion == Fallout76BsVersion &&
+               !bigEndian;
     }
 
     /// <summary>
-    ///     True for the two keys whose geometry is a BSTriShape with a BSVertexDesc and per-vertex records: Skyrim SE
-    ///     (BSVertexDataSSE, cut-2 package K5) and Fallout 4 (BSVertexData, cut-2 package K6).
+    ///     True for the Fallout 4 and Fallout 76 keys (cut-2 packages K6 and K7), whose shapes store nif.xml's BSVertexData
+    ///     (half-float positions unless the descriptor's Full_Precision bit is set) and keep their vertices themselves,
+    ///     whose skins are BSSkin::Instance and BSSkin::BoneData, and whose shaders may name a .bgsm or .bgem material
+    ///     file.
     /// </summary>
     /// <param name="version">The binary version.</param>
     /// <param name="userVersion">The user version.</param>
     /// <param name="bsVersion">The BS stream version.</param>
     /// <param name="bigEndian">Whether the body byte order is big-endian.</param>
-    /// <returns>True for the Skyrim SE or Fallout 4 key.</returns>
+    /// <returns>True for the Fallout 4 or Fallout 76 key.</returns>
+    public static bool IsFalloutVertexDataKey(uint version, uint userVersion, uint bsVersion, bool bigEndian)
+    {
+        return IsFallout4Key(version, userVersion, bsVersion, bigEndian) ||
+               IsFallout76Key(version, userVersion, bsVersion, bigEndian);
+    }
+
+    /// <summary>
+    ///     True for the four user-12 scene keys (<see cref="IsSkyrimLeKey" />, <see cref="IsSkyrimSeKey" />, since cut-2
+    ///     package K6 <see cref="IsFallout4Key" /> and since cut-2 package K7 <see cref="IsFallout76Key" />), whose
+    ///     geometry links its shader and alpha properties directly.
+    /// </summary>
+    /// <param name="version">The binary version.</param>
+    /// <param name="userVersion">The user version.</param>
+    /// <param name="bsVersion">The BS stream version.</param>
+    /// <param name="bigEndian">Whether the body byte order is big-endian.</param>
+    /// <returns>True for the Skyrim LE, Skyrim SE, Fallout 4 or Fallout 76 key.</returns>
+    public static bool IsUserTwelveKey(uint version, uint userVersion, uint bsVersion, bool bigEndian)
+    {
+        return IsSkyrimKey(version, userVersion, bsVersion, bigEndian) ||
+               IsFalloutVertexDataKey(version, userVersion, bsVersion, bigEndian);
+    }
+
+    /// <summary>
+    ///     True for the three keys whose geometry is a BSTriShape with a BSVertexDesc and per-vertex records: Skyrim SE
+    ///     (BSVertexDataSSE, cut-2 package K5), Fallout 4 (BSVertexData, cut-2 package K6) and Fallout 76 (BSVertexData,
+    ///     cut-2 package K7).
+    /// </summary>
+    /// <param name="version">The binary version.</param>
+    /// <param name="userVersion">The user version.</param>
+    /// <param name="bsVersion">The BS stream version.</param>
+    /// <param name="bigEndian">Whether the body byte order is big-endian.</param>
+    /// <returns>True for the Skyrim SE, Fallout 4 or Fallout 76 key.</returns>
     public static bool IsVertexDataKey(uint version, uint userVersion, uint bsVersion, bool bigEndian)
     {
         return IsSkyrimSeKey(version, userVersion, bsVersion, bigEndian) ||
-               IsFallout4Key(version, userVersion, bsVersion, bigEndian);
+               IsFalloutVertexDataKey(version, userVersion, bsVersion, bigEndian);
     }
 
     /// <summary>True for either Skyrim key: <see cref="IsSkyrimLeKey" /> or <see cref="IsSkyrimSeKey" />.</summary>
@@ -361,9 +405,9 @@ internal static class NifModelProbe
     }
 
     /// <summary>
-    ///     The reason a file whose roots are animation sequences is not read as a <c>.kf</c> stream: at either Skyrim key
-    ///     and (cut-2 package K6) the Fallout 4 key the scene-graph-only decline (no <c>.kf</c> of those keys has been
-    ///     measured: none of the three games' archives ships one),
+    ///     The reason a file whose roots are animation sequences is not read as a <c>.kf</c> stream: at either Skyrim key,
+    ///     (cut-2 package K6) the Fallout 4 key and (cut-2 package K7) the Fallout 76 key the scene-graph-only decline (no
+    ///     <c>.kf</c> of those keys has been measured: none of the four games' archives ships one),
     ///     otherwise <see cref="LegacyKfBlockTypeRejection" />. Null when the stream is read. The probe applies it to the
     ///     types its header walk read and the read to the whole block table.
     /// </summary>
@@ -398,6 +442,14 @@ internal static class NifModelProbe
             return string.Create(CultureInfo.InvariantCulture,
                 $"{LaterCutTwoCategory}: NIF 20.2.0.7, user {SkyrimLeUserVersion}, BS {Fallout4BsVersion} is admitted " +
                 $"as a scene graph only; no .kf stream of this key has been measured (the Fallout 4 archives ship " +
+                $"none: its animations are Havok .hkx files).");
+        }
+
+        if (IsFallout76Key(version, userVersion, bsVersion, bigEndian))
+        {
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{LaterCutTwoCategory}: NIF 20.2.0.7, user {SkyrimLeUserVersion}, BS {Fallout76BsVersion} is admitted " +
+                $"as a scene graph only; no .kf stream of this key has been measured (the Fallout 76 archives ship " +
                 $"none: its animations are Havok .hkx files).");
         }
 
@@ -552,8 +604,8 @@ internal static class NifModelProbe
             $"keys (20.2.0.7, user 11: a scene graph at BS 14, 21, 26, 32 or 34; a .kf animation stream also at BS 24, " +
             $"25, 27, 28, 30, 31 or 33; and little-endian 20.0.0.4 at user 10 or 11, BS 11: a .kf animation stream or a " +
             $"scene graph, each over its bounded block types; little-endian 20.0.0.5, user 11, BS 11 scene graphs; and " +
-            $"little-endian 20.2.0.7, user 12, BS 83 (Skyrim LE), BS 100 (Skyrim SE) and BS 130 (Fallout 4) scene " +
-            $"graphs).");
+            $"little-endian 20.2.0.7, user 12, BS 83 (Skyrim LE), BS 100 (Skyrim SE), BS 130 (Fallout 4) and BS 155 " +
+            $"(Fallout 76) scene graphs).");
     }
 
     /// <summary>
