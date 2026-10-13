@@ -12,17 +12,21 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         Entries: <c>arena/mif/MAGE6.MIF</c> (a map, which opens its starting level), <c>arena/mif/MAGE6.MIF/L01</c> (one
 ///         level of a map with several), <c>arena/rmd/WILD001.RMD</c>, <c>arena/location/0:3</c> (a CITYDATA location),
 ///         <c>arena/location/0:3/wilderness</c> (the wilderness window outside a city), <c>arena/location/0:32/L01</c> (a
-///         level of a main-quest or random dungeon), <c>arena/location/0:3/wilderness/dungeon/30,29</c> (the dungeon behind
-///         the wilderness door in grid chunk (30, 29)) and <c>arena/location/0:3/wilderness/dungeon/30,29/L01</c> (one of its
-///         levels).
+///         level of a main-quest or random dungeon), <c>arena/location/0:3/wilderness/window/30,28</c> (another wilderness
+///         window of the city, listed for the taverns, temples and dungeon doors it holds),
+///         <c>arena/location/0:3/wilderness/dungeon/30,29</c> (the dungeon behind the wilderness door in grid chunk (30, 29))
+///         and <c>arena/location/0:3/wilderness/dungeon/30,29/L01</c> (one of its levels).
 ///     </para>
 ///     <para>
 ///         Documents: <c>arena/mif/MAGE6.MIF/L00</c> (every map level, single-level maps included),
-///         <c>arena/rmd/WILD001.RMD</c>, <c>arena/city/0:3</c>, <c>arena/city/0:3/wilderness/31,31</c>,
+///         <c>arena/rmd/WILD001.RMD</c>, <c>arena/city/0:3</c>, <c>arena/city/0:3/wilderness/31,31</c> (every wilderness
+///         window, keyed by its corner, -1 on an edge: the default window and a listed one with the same corner are one
+///         document),
 ///         <c>arena/dungeon/0:34/L00</c> (every level of a named random dungeon) and
 ///         <c>arena/city/0:3/dungeon/29,28/L00</c> (every level of a wilderness dungeon, keyed by the window its door is entered
 ///         from, which with the city decides its seed). Several entries may open one document (a map's entry and its starting
-///         level's, a main-quest location and its numeric map, two doors entered from one window), and they then share its
+///         level's, a main-quest location and its numeric map, two doors entered from one window, two entries reaching one
+///         wilderness window), and they then share its
 ///         frame, so a focus carries between them.
 ///     </para>
 /// </remarks>
@@ -105,6 +109,17 @@ internal static class ArenaWorldIds
         return Location(province, local) + "/wilderness";
     }
 
+    /// <summary>The entry of one listed wilderness window of a city, a child of the city's wilderness entry.</summary>
+    /// <param name="province">The city's province.</param>
+    /// <param name="local">The city's local slot.</param>
+    /// <param name="x">The window's corner column (-1 to 63, the game's arithmetic).</param>
+    /// <param name="y">The window's corner row.</param>
+    /// <returns>The identity.</returns>
+    public static string LocationWildernessWindow(int province, int local, int x, int y)
+    {
+        return LocationWilderness(province, local) + string.Create(CultureInfo.InvariantCulture, $"/window/{x},{y}");
+    }
+
     /// <summary>The entry of the dungeon behind a wilderness door, a child of the city's wilderness entry.</summary>
     /// <param name="province">The city's province.</param>
     /// <param name="local">The city's local slot.</param>
@@ -161,10 +176,10 @@ internal static class ArenaWorldIds
         return string.Create(CultureInfo.InvariantCulture, $"{CityPrefix}{province}:{local}");
     }
 
-    /// <summary>The document of a generated wilderness window.</summary>
+    /// <summary>The document of a generated wilderness window, keyed by its corner (one document per window per city).</summary>
     /// <param name="province">The city's province.</param>
     /// <param name="local">The city's local slot.</param>
-    /// <param name="x">The window's top-left chunk column in the wilderness grid.</param>
+    /// <param name="x">The window's top-left chunk column in the wilderness grid (-1 to 63, the game's arithmetic).</param>
     /// <param name="y">The window's top-left chunk row in the wilderness grid.</param>
     /// <returns>The identity.</returns>
     public static string Wilderness(int province, int local, int x, int y)

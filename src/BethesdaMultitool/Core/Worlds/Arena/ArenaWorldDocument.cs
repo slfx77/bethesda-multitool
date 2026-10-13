@@ -12,7 +12,10 @@ internal enum ArenaWorldDocumentKind
     /// <summary>A CITYDATA city generated as the game generates it (<c>ArenaWorldGenerator.GenerateCity</c>).</summary>
     City,
 
-    /// <summary>The 2 x 2 chunk wilderness window around a generated city (<c>ArenaWorldGenerator.WildernessLevel</c>).</summary>
+    /// <summary>
+    ///     A 2 x 2 chunk wilderness window of a generated city's grid (<c>ArenaWorldGenerator.WildernessLevel</c>): the one
+    ///     the game opens outside the city, or a listed one (<see cref="ArenaWorldDocument.Window" />).
+    /// </summary>
     Wilderness,
 
     /// <summary>
@@ -26,8 +29,8 @@ internal enum ArenaWorldDocumentKind
 }
 
 /// <summary>
-///     One map and scene the Arena world source can build: a map level, a wilderness chunk, a city, a window or a random
-///     dungeon level.
+///     One map and scene the Arena world source can build: a map level, a wilderness chunk, a city, a wilderness window or a
+///     random dungeon level.
 /// </summary>
 /// <param name="Id">
 ///     The document identity (<see cref="ArenaWorldIds" />): the frame's world identity and the scene's model key.
@@ -51,8 +54,9 @@ internal sealed record ArenaWorldDocument(
     int Local)
 {
     /// <summary>
-    ///     The wilderness window a wilderness dungeon's door is entered from (its corner chunk, -1 on an edge), or null for
-    ///     every other kind.
+    ///     A wilderness window's corner chunk, or the window a wilderness dungeon's door is entered from (-1 on an edge,
+    ///     63 for the second half of the last chunk: the game's arithmetic, <c>ArenaWildernessWindow</c>); null for every
+    ///     other kind.
     /// </summary>
     public (int X, int Y)? Window { get; init; }
 
@@ -94,10 +98,27 @@ internal sealed record ArenaWorldDocument(
     /// <returns>The document.</returns>
     public static ArenaWorldDocument ForWilderness(int province, int local, string label)
     {
-        return new ArenaWorldDocument(
-            ArenaWorldIds.Wilderness(province, local, ArenaWorldSource.WildernessCorner,
-                ArenaWorldSource.WildernessCorner),
-            ArenaWorldDocumentKind.Wilderness, label, null, 0, province, local);
+        return ForWildernessWindow(province, local, ArenaWorldSource.WildernessCorner, ArenaWorldSource.WildernessCorner,
+            label);
+    }
+
+    /// <summary>
+    ///     A generated wilderness window of a city, keyed by its corner, so that every entry reaching one window of one city
+    ///     opens one document.
+    /// </summary>
+    /// <param name="province">The city's province.</param>
+    /// <param name="local">The city's local slot.</param>
+    /// <param name="x">The window's corner column (-1 to 63, the game's arithmetic).</param>
+    /// <param name="y">The window's corner row.</param>
+    /// <param name="label">The display label.</param>
+    /// <returns>The document.</returns>
+    public static ArenaWorldDocument ForWildernessWindow(int province, int local, int x, int y, string label)
+    {
+        return new ArenaWorldDocument(ArenaWorldIds.Wilderness(province, local, x, y), ArenaWorldDocumentKind.Wilderness,
+            label, null, 0, province, local)
+        {
+            Window = (x, y)
+        };
     }
 
     /// <summary>One level of a named random dungeon.</summary>
