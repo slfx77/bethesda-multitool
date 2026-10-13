@@ -64,9 +64,27 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         (<see cref="NormalMapMerge.IsNormalMapPath" />): <see cref="NormalMapMerge.ComputeSpecularPath" /> names the
 ///         companion, which becomes its own image with origin PlatformCompanion when found. BC5 and BC4 are never merged.
 ///     </para>
+///     <para>
+///         Morrowind (cut-2 package K8, <see cref="MorrowindDdsRule" />): at the NetImmerse 4.0.0.2 key a name that does
+///         not resolve as stored is retried once with its extension replaced by <c>.dds</c>, BMT's renderer's rule
+///         (<see cref="NifTexturePathUtility.TrySwapToDdsExtension" />, used by NifTextureResolver and
+///         NifGpuTextureResolver), Assumed: Morrowind.exe has not been read. The image keeps the authored name; the request
+///         records the spelling that resolved, and a name missing both ways says so.
+///     </para>
 /// </remarks>
 internal sealed class NifModelTextureSource
 {
+    /// <summary>
+    ///     The texture-name rule at the 4.0.0.2 key (cut-2 package K8), Assumed. Retail (the three Morrowind archives'
+    ///     22,021 NiSourceTexture names: 15,031 .tga, 3,576 .bmp, 3,405 .dds, 8 .nif, 1 .psd): 18,535 resolve only by the
+    ///     .dds spelling, 3,401 as stored (every one a .dds), none both ways, and 85 neither
+    ///     (TestOutput/cut2-k8-morrowind-reader-20261013/receipts/k8-features.json), so the order of the two lookups is not
+    ///     tested by retail.
+    /// </summary>
+    public const string MorrowindDdsRule =
+        "a texture name that does not resolve as stored is retried once with its extension replaced by .dds (BMT's " +
+        "renderer's rule; Assumed, Morrowind.exe not read), and the image keeps the authored name";
+
     /// <summary>The native-state kind of the per-image rows.</summary>
     public const string TextureKind = "bmt.nif.texture";
 
@@ -450,6 +468,21 @@ internal sealed class NifModelTextureSource
         }
 
         var (matches, retried, resolverFailure) = Candidates(name);
+        string? ddsSpelling = null;
+        if (matches.Count == 0 && IsMorrowind &&
+            NifTexturePathUtility.TrySwapToDdsExtension(name.Replace('/', '\\'), out var swapped))
+        {
+            // Cut-2 package K8 (MorrowindDdsRule): the authored .tga or .bmp name, retried as the .dds the archives hold.
+            ddsSpelling = swapped;
+            var retry = Candidates(swapped);
+            if (retry.Matches.Count > 0)
+            {
+                (matches, retried, resolverFailure) = retry;
+                request["ddsSpelling"] = swapped;
+                request["ddsRule"] = MorrowindDdsRule;
+            }
+        }
+
         int? index;
         if (matches.Count == 1)
         {
@@ -464,20 +497,29 @@ internal sealed class NifModelTextureSource
         }
         else
         {
-            var reason = matches.Count == 0
-                ? string.Create(CultureInfo.InvariantCulture,
+            string reason;
+            if (matches.Count == 0)
+            {
+                reason = string.Create(CultureInfo.InvariantCulture,
                     $"no companion matches '{name}' (lookup key '{lookup}'" +
-                    $"{(retried is null ? "" : ", basename retry '" + retried + "'")})" +
-                    $"{(resolverFailure is null ? "" : ": " + resolverFailure)}")
-                : string.Create(CultureInfo.InvariantCulture,
+                    $"{(retried is null ? "" : ", basename retry '" + retried + "'")}" +
+                    $"{(ddsSpelling is null ? "" : ", .dds spelling '" + ddsSpelling + "'")})" +
+                    $"{(resolverFailure is null ? "" : ": " + resolverFailure)}");
+            }
+            else
+            {
+                reason = string.Create(CultureInfo.InvariantCulture,
                     $"'{name}' is ambiguous across {matches.Count} occurrences: " +
                     $"{string.Join(", ", matches.Take(4).Select(m => m.Reference.Path))}" +
                     $"{(matches.Count > 4 ? ", ..." : "")}");
+            }
+
             index = AddMissing(name, ContainerFromName(name), origin, reason, sourceBlock, new JsonObject
             {
                 ["outcome"] = matches.Count == 0 ? "missing" : "ambiguous",
                 ["lookupKey"] = lookup,
                 ["basenameRetry"] = retried,
+                ["ddsSpelling"] = ddsSpelling,
                 ["candidates"] = matches.Count
             });
         }
@@ -490,6 +532,10 @@ internal sealed class NifModelTextureSource
 
         return index;
     }
+
+    /// <summary>True for a file of the NetImmerse 4.0.0.2 key (cut-2 package K8).</summary>
+    private bool IsMorrowind => NifModelProbe.IsMorrowindKey(_state.Info.BinaryVersion, _state.Info.UserVersion,
+        _state.Info.BsVersion, _state.Info.IsBigEndian);
 
     private void Fed(int index, JsonObject request, int sourceBlock)
     {

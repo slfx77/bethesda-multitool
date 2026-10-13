@@ -33,8 +33,9 @@ internal static class NifModelFormatMetadata
     public const string DisplayName =
         "Gamebryo NIF (20.2.0.7, user 11: scene graphs at BS 14, 21, 26, 32 and 34; .kf animation streams at BS 14, " +
         "21, 24 to 28 and 30 to 34; 20.0.0.4, user 10 or 11, BS 11, little-endian: .kf animation streams, and scene " +
-        "graphs; 20.0.0.5, user 11, BS 11, little-endian scene graphs; 20.2.0.7, user 12, BS 83, BS 100 and BS 130, " +
-        "little-endian (Skyrim LE, Skyrim SE and Fallout 4) scene graphs)";
+        "graphs; 20.0.0.5, user 11, BS 11, little-endian scene graphs; 20.2.0.7, user 12, BS 83, BS 100, BS 130 and " +
+        "BS 155, little-endian (Skyrim LE, Skyrim SE, Fallout 4 and Fallout 76) scene graphs; NetImmerse 4.0.0.2, " +
+        "little-endian (Morrowind) scene graphs)";
 
     /// <summary>The immutable description the reader returns as its format metadata.</summary>
     public static ModelSourceFormatMetadata Description { get; } = Create();
@@ -50,14 +51,15 @@ internal static class NifModelFormatMetadata
     ///     <c>NIF 20.0.0.4, user 11, BS 11, little-endian, scene graph (nodes typed)</c>), the 20.0.0.5 scene graph,
     ///     (cut-2 package K4) the Skyrim LE scene graph (<c>NIF 20.2.0.7, user 12, BS 83, little-endian</c>), (cut-2
     ///     package K5) the Skyrim SE scene graph (<c>NIF 20.2.0.7, user 12, BS 100, little-endian</c>), (cut-2 package
-    ///     K6) the Fallout 4 scene graph (<c>NIF 20.2.0.7, user 12, BS 130, little-endian</c>) and (cut-2 package K7) the
-    ///     Fallout 76 scene graph (<c>NIF 20.2.0.7, user 12, BS 155, little-endian</c>).
+    ///     K6) the Fallout 4 scene graph (<c>NIF 20.2.0.7, user 12, BS 130, little-endian</c>), (cut-2 package K7) the
+    ///     Fallout 76 scene graph (<c>NIF 20.2.0.7, user 12, BS 155, little-endian</c>) and (cut-2 package K8) the Morrowind
+    ///     scene graph (<c>NIF 4.0.0.2, user 0, BS 0, little-endian, scene graph</c>).
     /// </summary>
     public static IReadOnlyList<string> Variants()
     {
         var variants = new List<string>(
             (NifModelProbe.SupportedBsVersions.Count + NifModelProbe.AnimationStreamBsVersions.Count) * 2 +
-            NifModelProbe.LegacyKfUserVersions.Count * 2 + 5);
+            NifModelProbe.LegacyKfUserVersions.Count * 2 + 6);
         foreach (var bs in NifModelProbe.SupportedBsVersions)
         {
             variants.Add(NifModelProbe.Describe(NifModelProbe.SupportedVersion, NifModelProbe.SupportedUserVersion, bs,
@@ -95,6 +97,7 @@ internal static class NifModelFormatMetadata
             NifModelProbe.Fallout4BsVersion, false));
         variants.Add(NifModelProbe.Describe(NifModelProbe.SupportedVersion, NifModelProbe.SkyrimLeUserVersion,
             NifModelProbe.Fallout76BsVersion, false));
+        variants.Add(NifModelProbe.DescribeLegacySceneGraph(NifModelProbe.MorrowindVersion, 0, 0, false));
 
         return variants.AsReadOnly();
     }
@@ -125,7 +128,10 @@ internal static class NifModelFormatMetadata
             $"The Skyrim LE and SE keys (20.2.0.7, user 12, BS 83 and BS 100) infer Skyrim and its 1/69.99125 factor " +
             $"as Assumed, the Fallout 4 key (BS 130) infers Fallout 4 and its profile factor (itself Assumed: " +
             $"Fallout4.exe not read) as Assumed, and the Fallout 76 key (BS 155) infers Fallout 76 and its profile " +
-            $"factor (itself Assumed: Fallout76.exe not read) as Assumed. " +
+            $"factor (itself Assumed: Fallout76.exe not read) as Assumed. The NetImmerse 4.0.0.2 key infers Morrowind " +
+            $"and its 1/70 factor (itself Assumed: Morrowind.exe not read) as Assumed, except the four editor-marker " +
+            $"names Oblivion also ships at that key (marker_arrow, marker_divine, marker_temple and marker_travel), " +
+            $"which remain ambiguous. " +
             $"For other identities, the game is not established and FNV's value is used as Assumed " +
             $"({NifModelUnits.AssumedGameEvidence}). Any other value is refused, never replaced by a default. The " +
             $"basis is +Z up, +Y forward, right-handed (Assumed) and is not normalized by the reader. The " +
@@ -397,6 +403,37 @@ internal static class NifModelFormatMetadata
                     $"refraction, the root material, the shader-type fields, the texture arrays of the LOD objects, the " +
                     $"environment term and the soft effect are 'uncarried' rows " +
                     $"({NifFallout76ShaderMaterial.UncarriedDiagnostic}).")),
+            new ModelStaticAdmissionRule("scene-graph-morrowind",
+                "NIF 4.0.0.2 (NetImmerse), little-endian, with scene roots (Morrowind, cut-2 package K8; the .nif files " +
+                "of Morrowind.bsa, Tribunal.bsa and Bloodmoon.bsa)",
+                string.Create(culture,
+                    $"Supported over the {NifModelProbe.MorrowindBlockTypes.Count} block types the retail scene graphs " +
+                    $"use. The header stores only the version and Num Blocks; each block carries its own type name and no " +
+                    $"size, so the decoder measures every block with its nif.xml fields (bool is 32-bit at this version " +
+                    $"and strings are inline), each next type name starting exactly where the previous block's fields " +
+                    $"end and the footer ending at EOF; a type outside the bound is declined before it is walked, and " +
+                    $"every block then decodes strictly. NiTriShape geometry (the UV set count is the Data Flags' low six " +
+                    $"bits), NiSkinInstance and NiSkinData skins (vertex weights are always stored before 4.2.1.0), " +
+                    $"NiGeomMorpherController morph targets and the properties are typed as at the Oblivion keys. A " +
+                    $"RootCollisionNode is a Collision node and the geometry under it Collision-purpose primitives " +
+                    $"(Assumed: BMT's renderer never draws them). An NiBillboardNode's mode is its Flags bits 5 and 6 " +
+                    $"(nif.xml, before 10.1.0.0). Controllers that predate interpolators (before 10.1.0.104 an " +
+                    $"NiKeyframeController, NiGeomMorpherController, NiAlphaController, NiVisController or " +
+                    $"NiMaterialColorController links its key data directly) stay native " +
+                    $"(\"{NifModelAnimationReasons.PreInterpolatorController}\"); NiUVController keeps cut 1b's " +
+                    $"mapping. Particles, NiTextureEffect, NiCamera (\"{NifModelCoverage.CameraLegacyLayoutReason}\") " +
+                    $"and extra data stay native. Declined ({NifModelProbe.LaterCutTwoCategory}): a .kf stream (an " +
+                    $"NiSequenceStreamHelper root), an NiPixelData block (two textures stored as NIFs) and any other type " +
+                    $"outside the bound.")),
+            new ModelStaticAdmissionRule("morrowind-materials",
+                "Properties and textures effective on drawable placed geometry at the 4.0.0.2 key",
+                string.Create(culture,
+                    $"Typed with the legacy NiTexturingProperty rules (Apply Mode; per-map clamp, filter and UV set; the " +
+                    $"TexDesc PS2 and Unknown Short fields stay native) and these Assumed rules (Morrowind.exe has not " +
+                    $"been read): {NifModelTextureSource.MorrowindDdsRule}; {NifZBufferPropertyView.UnstoredFunctionRule}; " +
+                    $"{NifModelMaterialReader.MorrowindSpecularRule}. APPLY_HILIGHT is typed as a product with a " +
+                    $"diagnostic, as at every legacy key. NiWireframeProperty, NiDitherProperty and NiShadeProperty have " +
+                    $"no carrier and stay native facts.")),
             new ModelStaticAdmissionRule("later-cut-2-version",
                 string.Create(culture,
                     $"NIF 20.0.0.4/20.0.0.5 outside the admitted identities (another user or BS version, big-endian order, a .kf stream with a " +
@@ -417,7 +454,8 @@ internal static class NifModelFormatMetadata
                     $"animation stream; and little-endian 20.0.0.4 at user 10 or 11, BS 11: a .kf animation stream or a " +
                     $"scene graph over its bounded block types; 20.0.0.5, user 11, BS 11, little-endian scene graphs; " +
                     $"20.2.0.7, user 12, BS 83, BS 100, BS 130 and BS 155, little-endian (Skyrim LE, Skyrim SE, " +
-                    $"Fallout 4 and Fallout 76) scene graphs).")),
+                    $"Fallout 4 and Fallout 76) scene graphs; NetImmerse 4.0.0.2, little-endian (Morrowind) scene " +
+                    $"graphs over their bounded block types).")),
             new ModelStaticAdmissionRule("root-type",
                 "A footer root that is not an NiAVObject, when no root is an animation sequence",
                 "The read fails as invalid data."),
@@ -431,7 +469,8 @@ internal static class NifModelFormatMetadata
             new ModelStaticAdmissionRule("corrupt-input",
                 "A header, block layout or footer inconsistent with the file, or a strictly decoded block (NiNode " +
                 "subclasses, the placed geometry types, their geometry data, NiMorphData and " +
-                "BSPackedAdditionalGeometryData, and every block of a 20.0.0.4 scene graph) that does not decode exactly",
+                "BSPackedAdditionalGeometryData, and every block of a 20.0.0.4 or 4.0.0.2 scene graph) that does not " +
+                "decode exactly, or a 4.0.0.2 stream whose blocks cannot be measured",
                 "The read fails as invalid data; nothing is fabricated."),
             new ModelStaticAdmissionRule("partial-decode",
                 "Any other block that decodes only partially",

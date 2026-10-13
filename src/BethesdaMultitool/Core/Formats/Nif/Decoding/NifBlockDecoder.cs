@@ -46,13 +46,37 @@ internal sealed class NifBlockDecoder
     /// <exception cref="NotSupportedException">The file predates the Block Size array (20.2.0.5).</exception>
     /// <exception cref="InvalidDataException">The header cannot be re-read or disagrees with <paramref name="info" />.</exception>
     public NifBlockDecoder(NifSchema schema, NifInfo info, ReadOnlyMemory<byte> file)
+        : this(schema, info, file, null)
+    {
+    }
+
+    /// <summary>
+    ///     Creates a decoder over one parsed file. Since cut-2 package K8 a NetImmerse 4.0.0.2 stream (Morrowind), whose
+    ///     header has no block table, is measured by this decoder's own walk (<see cref="NifInlineTypeStream" />), and the
+    ///     measured table replaces the one <paramref name="info" /> holds.
+    /// </summary>
+    /// <param name="schema">The nif.xml definitions (normally <see cref="NifSchema.LoadEmbedded" />).</param>
+    /// <param name="info">The result of <see cref="NifParser.Parse" /> for <paramref name="file" />.</param>
+    /// <param name="file">The whole file.</param>
+    /// <param name="inlineTypeRejection">
+    ///     For a 4.0.0.2 stream, the caller's admission of each inline block type before it is walked (the reason a type is
+    ///     not admitted, or null); null admits every nif.xml type. Ignored for every other version.
+    /// </param>
+    /// <exception cref="NotSupportedException">
+    ///     The file predates the Block Size array (20.2.0.5) and is not one of the legacy identities the decoder reads, or
+    ///     a 4.0.0.2 block type is not admitted.
+    /// </exception>
+    /// <exception cref="InvalidDataException">
+    ///     The header cannot be re-read or disagrees with <paramref name="info" />, or a 4.0.0.2 stream cannot be measured.
+    /// </exception>
+    public NifBlockDecoder(NifSchema schema, NifInfo info, ReadOnlyMemory<byte> file,
+        Func<string, string?>? inlineTypeRejection)
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(info);
         _schema = schema;
         _info = info;
         _file = file;
-        Header = NifHeaderLayout.Read(file.Span, info);
         _version = new NifVersionContext
         {
             Version = info.BinaryVersion,
@@ -60,6 +84,9 @@ internal sealed class NifBlockDecoder
             BsVersion = checked((int)info.BsVersion)
         };
         _bulk = NifBulkElementTable.Build(schema);
+        Header = NifInlineTypeStream.Applies(info)
+            ? NifInlineTypeStream.Measure(schema, info, file, _version, _bulk, DeclaredNames, inlineTypeRejection)
+            : NifHeaderLayout.Read(file.Span, info);
     }
 
     /// <summary>The re-read header, including the raw string table.</summary>
@@ -141,11 +168,18 @@ internal sealed class NifBlockDecoder
     /// <summary>
     ///     Checks the file layout: the first block starts at the header's end, each block starts where the previous
     ///     one ends and lies inside the file, and the footer follows the last block and ends exactly at EOF with every
-    ///     root in range. Returns the footer.
+    ///     root in range. Returns the footer. At 4.0.0.2 (cut-2 package K8) each block starts with its inline type name,
+    ///     whose length field must sit where the previous block ends and whose body must start right after the name.
     /// </summary>
     /// <exception cref="InvalidDataException">Any of those checks fails.</exception>
     public NifFooter ValidateLayout()
     {
+        if (Header.HasInlineBlockTypes)
+        {
+            Header.CheckInlineAgainst(_info, _file.Span);
+            return ReadFooter();
+        }
+
         var expected = Header.HeaderEnd;
         foreach (var block in _info.Blocks)
         {

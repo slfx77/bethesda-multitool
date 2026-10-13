@@ -25,7 +25,8 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     orthonormal, the stored linear-slot components (<see cref="SceneLinearTrs" />), so a channel that drives such a
 ///     node finds explicit bases whichever document (this file's, or a <c>.kf</c> read over it) carries the channel.
 ///     Roles: Transform for NiNode subclasses and geometry placements, Helper for particles, cameras, lights and any
-///     other NiAVObject. After the sub-readers have run,
+///     other NiAVObject, and since cut-2 package K8 Collision for a RootCollisionNode (Morrowind's collision hull, whose
+///     geometry <see cref="NifModelGeometryReader" /> types as collision). After the sub-readers have run,
 ///     <see cref="WithPlacements" /> gives occurrences their mesh and skin indices, the Joint role for skin bones and
 ///     their billboards; switch, LOD and hidden layer sets are document-level (<see cref="NifModelLayerReader" />), and
 ///     the hidden flag also stays in native state. Since cut 2, after the animation stage, <see cref="WithCameras" />
@@ -41,6 +42,12 @@ internal static class NifModelNodeReader
 
     /// <summary>Diagnostic code for a footer root whose stored transform is not the identity.</summary>
     public const string RootTransformDiagnostic = "bmt.nif.root-transform";
+
+    /// <summary>
+    ///     The Morrowind collision node type (cut-2 package K8; nif.xml: "Morrowind-specific node for collision mesh",
+    ///     defined for 4.0.0.2 only).
+    /// </summary>
+    public const string RootCollisionNodeType = "RootCollisionNode";
 
     private const string AvObjectType = "NiAVObject";
     private const string NodeType = "NiNode";
@@ -479,6 +486,11 @@ internal static class NifModelNodeReader
     private static SceneNodeRole RoleFor(NifModelReadState state, string type)
     {
         var schema = state.Schema;
+        if (schema.Inherits(type, RootCollisionNodeType))
+        {
+            return SceneNodeRole.Collision;
+        }
+
         if (schema.Inherits(type, NodeType))
         {
             return SceneNodeRole.Transform;

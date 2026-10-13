@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using System.Text;
 using BethesdaMultitool.Core.Formats.Nif.Decoding;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Schema;
@@ -20,7 +21,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     (<see cref="IsFallout4Key" />), its <c>.kf</c> streams declined the same way (the Fallout 4 archives ship none:
 ///     its animations are Havok <c>.hkx</c> files). Since cut-2 package K7 the exact Fallout 76 key, little-endian
 ///     20.2.0.7/user 12/BS 155 (<see cref="IsFallout76Key" />), is a scene-graph key too, its <c>.kf</c> streams declined
-///     the same way (the Fallout 76 archives ship none either).
+///     the same way (the Fallout 76 archives ship none either). Since cut-2 package K8 the NetImmerse 4.0.0.2 key
+///     (Morrowind; <see cref="IsMorrowindKey" />) is a scene-graph key over its 50 measured scene-graph block types
+///     (<see cref="MorrowindBlockTypes" />); its <c>.kf</c> streams (an NiSequenceStreamHelper root) and its two texture
+///     files stored as NIFs (an NiPixelData root) are declined (<see cref="MorrowindBlockTypeRejection" />).
 /// </summary>
 /// <remarks>
 ///     The legacy header has no block sizes or string table. Block 0 decides the bounded probe's provisional kind;
@@ -29,7 +33,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     and types are declined before legacy measurement can misclassify an out-of-scope layout as corrupt data. The
 ///     Skyrim LE key stores block sizes, so it takes no header-type bound: its blocks decode as the 20.2.0.7 user-11
 ///     keys' do (strict for the node, geometry and geometry-data types, tolerant for the rest). The Skyrim SE key
-///     (cut-2 package K5), the Fallout 4 key (cut-2 package K6) and the Fallout 76 key (cut-2 package K7) do too.
+///     (cut-2 package K5), the Fallout 4 key (cut-2 package K6) and the Fallout 76 key (cut-2 package K7) do too. The
+///     4.0.0.2 key (cut-2 package K8) stores no block-type table either: each block is preceded by its own type name, so
+///     the probe sees block 0's type (the footer's first root on every retail file) and the read applies the bound to
+///     each type as the decoder's measure reaches it, before the block is walked; every block then decodes strictly.
 /// </remarks>
 internal static class NifModelProbe
 {
@@ -63,6 +70,27 @@ internal static class NifModelProbe
 
     /// <summary>The BS stream version of the Fallout 76 key (cut-2 package K7; its user version is the Skyrim 12).</summary>
     public const uint Fallout76BsVersion = 155;
+
+    /// <summary>The binary version of the Morrowind key (cut-2 package K8): NetImmerse 4.0.0.2, no user or BS version.</summary>
+    public const uint MorrowindVersion = NifVersions.NetImmerse4002;
+
+    /// <summary>The root type of a NetImmerse 4.0.0.2 <c>.kf</c> stream (cut-2 package K8).</summary>
+    public const string SequenceStreamHelperType = "NiSequenceStreamHelper";
+
+    /// <summary>The root type of a texture stored as a NIF at 4.0.0.2 (cut-2 package K8).</summary>
+    public const string PixelDataType = "NiPixelData";
+
+    /// <summary>The reason a NetImmerse 4.0.0.2 <c>.kf</c> stream is declined (cut-2 package K8).</summary>
+    public const string MorrowindKfReason =
+        LaterCutTwoCategory + ": a NetImmerse 4.0.0.2 .kf stream (an NiSequenceStreamHelper root over " +
+        "NiKeyframeController and NiKeyframeData blocks, the pre-10.1 animation layout) is not read; only 4.0.0.2 " +
+        "scene graphs are (cut-2 package K8), and the 162 .kf streams of the Morrowind archives are declined.";
+
+    /// <summary>The reason a 4.0.0.2 NiPixelData block is declined (cut-2 package K8).</summary>
+    public const string MorrowindPixelDataReason =
+        LaterCutTwoCategory + ": NIF 4.0.0.2 block type NiPixelData (pixel data stored in the NIF) is not read; the " +
+        "Morrowind archives ship it only as the root of two textures stored as NIFs (meshes/i/tx_crystal_02.nif and " +
+        "tx_crystal_03.nif), which are not scene graphs.";
 
     /// <summary>The suffix the evidence description carries for a <c>.kf</c> animation stream.</summary>
     public const string AnimationStreamSuffix = ", .kf animation stream";
@@ -159,6 +187,29 @@ internal static class NifModelProbe
         "bhkRigidBody", "bhkRigidBodyT", "bhkSphereShape", "bhkStiffSpringConstraint"
     ];
 
+    /// <summary>
+    ///     The 50 block types the Morrowind scene graphs use (cut-2 package K8), in ordinal order: every type of the 7,320
+    ///     <c>.nif</c> entries of Morrowind.bsa, Tribunal.bsa and Bloodmoon.bsa (Steam, the archives the 2002 to 2003 disc
+    ///     trees duplicate byte for byte), all of which tile exactly under nif.xml's 4.0.0.2 fields by an independent walk
+    ///     (measured 2026-10-13, <c>TestOutput/cut2-k8-morrowind-reader-20261013/receipts/k8-census.json</c>). The two other
+    ///     types the key's files use are <see cref="SequenceStreamHelperType" /> (the 162 <c>.kf</c> streams' root) and
+    ///     <see cref="PixelDataType" /> (two textures stored as NIFs); <see cref="MorrowindBlockTypeRejection" /> declines
+    ///     both with their own reasons, and any other type as outside this bound.
+    /// </summary>
+    public static IReadOnlyList<string> MorrowindBlockTypes { get; } =
+    [
+        "AvoidNode", "NiAlphaController", "NiAlphaProperty", "NiAutoNormalParticles", "NiAutoNormalParticlesData",
+        "NiBSAnimationNode", "NiBSPArrayController", "NiBSParticleNode", "NiBillboardNode", "NiCamera", "NiColorData",
+        "NiDitherProperty", "NiFloatData", "NiGeomMorpherController", "NiGravity", "NiKeyframeController",
+        "NiKeyframeData", "NiMaterialColorController", "NiMaterialProperty", "NiMorphData", "NiNode",
+        "NiParticleColorModifier", "NiParticleGrowFade", "NiParticleRotation", "NiParticleSystemController",
+        "NiPathController", "NiPlanarCollider", "NiPosData", "NiRotatingParticles", "NiRotatingParticlesData",
+        "NiShadeProperty", "NiSkinData", "NiSkinInstance", "NiSourceTexture", "NiSpecularProperty", "NiStringExtraData",
+        "NiTextKeyExtraData", "NiTextureEffect", "NiTexturingProperty", "NiTriShape", "NiTriShapeData",
+        "NiUVController", "NiUVData", "NiVertWeightsExtraData", "NiVertexColorProperty", "NiVisController", "NiVisData",
+        "NiWireframeProperty", "NiZBufferProperty", "RootCollisionNode"
+    ];
+
     /// <summary>Probes one bounded candidate.</summary>
     public static ModelProbeResult Probe(ModelSourceCandidate candidate)
     {
@@ -184,6 +235,11 @@ internal static class NifModelProbe
         {
             return new ModelProbeResult(ModelProbeKind.Unsupported, ModelProbeConfidence.Confirmed,
                 new ModelProbeEvidence(0, identityEnd, description), rejection);
+        }
+
+        if (IsMorrowindKey(id.BinaryVersion, id.UserVersion, id.BsVersion, id.IsBigEndian))
+        {
+            return MorrowindProbe(content, candidate.IsComplete, identityEnd, description);
         }
 
         // The key has a fixed identity layout: version, endian byte, user version, Num Blocks, BS version.
@@ -341,6 +397,57 @@ internal static class NifModelProbe
     {
         return version == SupportedVersion && userVersion == SkyrimLeUserVersion && bsVersion == Fallout76BsVersion &&
                !bigEndian;
+    }
+
+    /// <summary>
+    ///     True for the Morrowind key (cut-2 package K8): NetImmerse 4.0.0.2, little-endian (the version has no endian
+    ///     byte, user version or BSStreamHeader, so NifParser reports user 0 and BS 0). It is the key of every one of the
+    ///     7,482 NIF-family entries of the three Morrowind archives (Steam Morrowind.bsa 5,895, Tribunal.bsa 652,
+    ///     Bloodmoon.bsa 935; the Construction Set, Tribunal and Bloodmoon disc trees under Sample/Builds hold the same
+    ///     files byte for byte, but for three Construction Set 2002-4-18 leftovers) and of four Oblivion editor markers
+    ///     (<c>meshes/marker_arrow.nif</c>, <c>marker_divine.nif</c>, <c>marker_temple.nif</c> and
+    ///     <c>marker_travel.nif</c> in Oblivion - Meshes.bsa, names Morrowind ships too), measured 2026-10-13
+    ///     (<c>TestOutput/cut2-k8-morrowind-reader-20261013/receipts/k8-census.json</c>, <c>k8-oblivion-4002.json</c>).
+    ///     Its neighbors 3.3.0.13 and 4.2.1.0 stay outside.
+    /// </summary>
+    /// <param name="version">The binary version.</param>
+    /// <param name="userVersion">The user version.</param>
+    /// <param name="bsVersion">The BS stream version.</param>
+    /// <param name="bigEndian">Whether the body byte order is big-endian.</param>
+    /// <returns>True for the Morrowind key.</returns>
+    public static bool IsMorrowindKey(uint version, uint userVersion, uint bsVersion, bool bigEndian)
+    {
+        return version == MorrowindVersion && userVersion == 0 && bsVersion == 0 && !bigEndian;
+    }
+
+    /// <summary>
+    ///     The reason a block type of the Morrowind key is not read (cut-2 package K8), or null when it is one of the 50
+    ///     <see cref="MorrowindBlockTypes" />: <see cref="MorrowindKfReason" /> for <see cref="SequenceStreamHelperType" />,
+    ///     <see cref="MorrowindPixelDataReason" /> for <see cref="PixelDataType" />, else the <c>later-cut(2)</c> bound
+    ///     reason naming the type. The probe applies it to block 0's type, the read to each type as the decoder's measure
+    ///     reaches it (before the block is walked), so the two decline the same files.
+    /// </summary>
+    /// <param name="type">The inline block type name.</param>
+    /// <returns>The reason, or null.</returns>
+    public static string? MorrowindBlockTypeRejection(string type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        if (string.Equals(type, SequenceStreamHelperType, StringComparison.Ordinal))
+        {
+            return MorrowindKfReason;
+        }
+
+        if (string.Equals(type, PixelDataType, StringComparison.Ordinal))
+        {
+            return MorrowindPixelDataReason;
+        }
+
+        return MorrowindBlockTypes.Contains(type, StringComparer.Ordinal)
+            ? null
+            : string.Create(CultureInfo.InvariantCulture,
+                $"{LaterCutTwoCategory}: NIF 4.0.0.2 (user 0, BS 0) is read as a scene graph only over the " +
+                $"{MorrowindBlockTypes.Count} block types the Morrowind archives' scene graphs use; {type} is not among " +
+                $"them. Admission still requires exact strict decoding of every block.");
     }
 
     /// <summary>
@@ -586,7 +693,8 @@ internal static class NifModelProbe
         }
 
         if (IsLegacySceneGraphKey(version, userVersion, bsVersion, bigEndian) ||
-            IsUserTwelveKey(version, userVersion, bsVersion, bigEndian))
+            IsUserTwelveKey(version, userVersion, bsVersion, bigEndian) ||
+            IsMorrowindKey(version, userVersion, bsVersion, bigEndian))
         {
             return null;
         }
@@ -605,20 +713,25 @@ internal static class NifModelProbe
             $"25, 27, 28, 30, 31 or 33; and little-endian 20.0.0.4 at user 10 or 11, BS 11: a .kf animation stream or a " +
             $"scene graph, each over its bounded block types; little-endian 20.0.0.5, user 11, BS 11 scene graphs; and " +
             $"little-endian 20.2.0.7, user 12, BS 83 (Skyrim LE), BS 100 (Skyrim SE), BS 130 (Fallout 4) and BS 155 " +
-            $"(Fallout 76) scene graphs).");
+            $"(Fallout 76) scene graphs; and little-endian NetImmerse 4.0.0.2 (Morrowind) scene graphs over their " +
+            $"bounded block types).");
     }
 
     /// <summary>
     ///     The reason a scene graph (no animation-stream root) is not read: at the 20.0.0.4 key the scene-graph bound
     ///     (<see cref="LegacySceneGraphBlockTypeRejection" />, cut-2 slice K1), null when every block is within it; at
     ///     20.2.0.7 the <c>animation-stream key</c> reason for a BS version only streams use, null when the BS version is
-    ///     one a scene graph is read at or the identity is a user-12 key (<see cref="IsUserTwelveKey" />).
+    ///     one a scene graph is read at or the identity is a user-12 key (<see cref="IsUserTwelveKey" />); at the 4.0.0.2
+    ///     key (cut-2 package K8) the first block's <see cref="MorrowindBlockTypeRejection" />, null when every block is
+    ///     within the bound.
     /// </summary>
     /// <param name="version">The binary version.</param>
     /// <param name="userVersion">The user version.</param>
     /// <param name="bsVersion">The BS stream version.</param>
     /// <param name="bigEndian">Whether the body byte order is big-endian.</param>
-    /// <param name="blockTypes">The type of every block, in block order (the bound of the 20.0.0.4 key reads it).</param>
+    /// <param name="blockTypes">
+    ///     The type of every block, in block order (the bounds of the 20.0.0.4 and 4.0.0.2 keys read it).
+    /// </param>
     /// <returns>The reason, or null.</returns>
     public static string? GraphScopeRejection(uint version, uint userVersion, uint bsVersion, bool bigEndian,
         IEnumerable<string> blockTypes)
@@ -627,6 +740,12 @@ internal static class NifModelProbe
         if (IsLegacySceneGraphKey(version, userVersion, bsVersion, bigEndian))
         {
             return LegacySceneGraphBlockTypeRejection(version, userVersion, bsVersion, bigEndian, blockTypes);
+        }
+
+        if (IsMorrowindKey(version, userVersion, bsVersion, bigEndian))
+        {
+            // Cut-2 package K8: the decoder's measure applied the bound type by type already; re-checked here.
+            return blockTypes.Select(MorrowindBlockTypeRejection).FirstOrDefault(reason => reason is not null);
         }
 
         return IsUserTwelveKey(version, userVersion, bsVersion, bigEndian) || SupportedBsVersions.Contains(bsVersion)
@@ -723,6 +842,78 @@ internal static class NifModelProbe
         var graphEvidence = new ModelProbeEvidence(0, length,
             DescribeLegacySceneGraph(id.BinaryVersion, id.UserVersion, id.BsVersion, id.IsBigEndian));
         return ByHeaderStatus(header, isComplete, contentLength, confidence, graphEvidence);
+    }
+
+    /// <summary>
+    ///     The probe's answer for the 4.0.0.2 key (cut-2 package K8). The stream has no block table: Num Blocks follows the
+    ///     version directly and block 0 starts with its own type name, which decides the kind, as block 0 does for the
+    ///     legacy keys (the footer's first root is block 0 on all 7,482 retail files). A type
+    ///     <see cref="MorrowindBlockTypeRejection" /> declines (the .kf root, a stand-alone texture, a type outside the
+    ///     bound) is Unsupported with that reason and the plain identity; any other is Supported with
+    ///     <see cref="LegacySceneGraphSuffix" />. A prefix that ends before the name, or a name that cannot be one, stays
+    ///     Supported so that the read reports the exact problem.
+    /// </summary>
+    private static ModelProbeResult MorrowindProbe(ReadOnlySpan<byte> content, bool isComplete, int identityEnd,
+        string description)
+    {
+        var blockCount = BinaryPrimitives.ReadUInt32LittleEndian(content[(identityEnd - 4)..]);
+        var identity = new ModelProbeEvidence(0, identityEnd, description);
+        if (blockCount == 0)
+        {
+            return new ModelProbeResult(ModelProbeKind.Supported, ModelProbeConfidence.Confirmed, identity,
+                "malformed header: Num Blocks is 0, so no scene root can exist; reading reports the error.");
+        }
+
+        if (content.Length < identityEnd + 4)
+        {
+            return MorrowindExhausted(isComplete, content.Length, identity, "block 0's type name length");
+        }
+
+        var length = BinaryPrimitives.ReadUInt32LittleEndian(content[identityEnd..]);
+        if (length is 0 or > NifInlineTypeStream.MaximumTypeNameLength)
+        {
+            return new ModelProbeResult(ModelProbeKind.Supported, ModelProbeConfidence.Confirmed, identity,
+                string.Create(CultureInfo.InvariantCulture,
+                    $"malformed header: block 0's type name declares {length} bytes; reading reports the error."));
+        }
+
+        var end = identityEnd + 4 + (int)length;
+        if (content.Length < end)
+        {
+            return MorrowindExhausted(isComplete, content.Length, identity, "block 0's type name");
+        }
+
+        var name = content[(identityEnd + 4)..end];
+        if (name.IndexOfAnyExceptInRange((byte)0x21, (byte)0x7E) >= 0)
+        {
+            return new ModelProbeResult(ModelProbeKind.Supported, ModelProbeConfidence.Confirmed, identity,
+                "malformed header: block 0's type name is not printable ASCII; reading reports the error.");
+        }
+
+        var type = Encoding.ASCII.GetString(name);
+        if (MorrowindBlockTypeRejection(type) is { } rejection)
+        {
+            return new ModelProbeResult(ModelProbeKind.Unsupported, ModelProbeConfidence.Confirmed,
+                new ModelProbeEvidence(0, end, description), rejection);
+        }
+
+        return new ModelProbeResult(ModelProbeKind.Supported, ModelProbeConfidence.Confirmed,
+            new ModelProbeEvidence(0, end, DescribeLegacySceneGraph(MorrowindVersion, 0, 0, false)));
+    }
+
+    /// <summary>The 4.0.0.2 probe's answer when the content ends inside <paramref name="problem" />.</summary>
+    private static ModelProbeResult MorrowindExhausted(bool isComplete, int contentLength,
+        ModelProbeEvidence identity, string problem)
+    {
+        return isComplete
+            ? new ModelProbeResult(ModelProbeKind.Supported, ModelProbeConfidence.Confirmed, identity,
+                string.Create(CultureInfo.InvariantCulture,
+                    $"truncated: the complete {contentLength}-byte content ends inside {problem}; reading reports the " +
+                    $"error."))
+            : new ModelProbeResult(ModelProbeKind.Supported, ModelProbeConfidence.Tentative, identity,
+                string.Create(CultureInfo.InvariantCulture,
+                    $"The header extends past the {contentLength}-byte probe prefix (the prefix ends inside {problem}); " +
+                    $"the block types were not checked."));
     }
 
     /// <summary>The Supported result for a header status: Confirmed and silent when complete, else Tentative with the problem.</summary>

@@ -174,6 +174,21 @@ internal static class NifModelCoverage
     /// <summary>Reason for a placed NiCamera whose camera fields did not decode exactly.</summary>
     public const string CameraDecodeReason = "NiCamera fields did not decode exactly";
 
+    /// <summary>
+    ///     Reason for a placed NiCamera of a version that stores no Camera Flags (before 10.1.0.0; cut-2 package K8: the
+    ///     NetImmerse 4.0.0.2 layout, which also stores no orthographic flag and no screen-texture count).
+    /// </summary>
+    public const string CameraLegacyLayoutReason =
+        "later-cut(2): an NiCamera before 10.1.0.0 (no Camera Flags, orthographic flag or screen-texture count): its " +
+        "lens is not mapped at that layout";
+
+    /// <summary>
+    ///     Reason for NiTextureEffect and the other dynamic effects that are not lights (cut-2 package K8: Morrowind's
+    ///     projected environment maps).
+    /// </summary>
+    public const string TextureEffectReason =
+        "texture effect (a projected or environment texture applied to the affected nodes): no typed vocabulary";
+
     /// <summary>Reason for a placed NiCamera whose frustum has no Shared or glTF lens (<see cref="NifModelCameraLens" />).</summary>
     public const string CameraLensReason =
         "NiCamera frustum outside the Shared and glTF lens domain (a non-finite value, a zero or mirrored perspective " +
@@ -234,11 +249,14 @@ internal static class NifModelCoverage
 
     private const string AvObjectType = "NiAVObject";
 
-    /// <summary>The plan's node table: NiNode subclasses whose semantics are the typed node alone.</summary>
+    /// <summary>
+    ///     The plan's node table: NiNode subclasses whose semantics are the typed node alone, and (cut-2 package K8)
+    ///     RootCollisionNode, whose collision semantics the node's Collision role and its geometry's Collision purpose type.
+    /// </summary>
     private static readonly HashSet<string> TypedNodeTypes = new(StringComparer.Ordinal)
     {
         "NiNode", "BSFadeNode", "BSValueNode", "BSOrderedNode", "BSMultiBoundNode", "BSRangeNode", "BSBlastNode",
-        "BSDamageStage", "BSDebrisNode", "BSMasterParticleSystem"
+        "BSDamageStage", "BSDebrisNode", "BSMasterParticleSystem", NifModelNodeReader.RootCollisionNodeType
     };
 
     private static readonly HashSet<string> GeometryDataTypes = new(StringComparer.Ordinal)
@@ -507,6 +525,11 @@ internal static class NifModelCoverage
             return CameraLightReason;
         }
 
+        if (schema.Inherits(type, "NiTextureEffect"))
+        {
+            return TextureEffectReason;
+        }
+
         if (NifModelGeometryReader.IsGeometryType(type))
         {
             return null;
@@ -627,6 +650,7 @@ internal static class NifModelCoverage
                type.StartsWith("BSPSys", StringComparison.Ordinal) ||
                ParticleSupportTypes.Contains(type) ||
                schema.Inherits(type, "NiParticlesData") ||
+               schema.Inherits(type, "NiParticleModifier") ||
                schema.Inherits(type, "NiPSysModifier") ||
                schema.Inherits(type, "NiPSysCollider") ||
                schema.Inherits(type, "NiPSysEmitterCtlr");

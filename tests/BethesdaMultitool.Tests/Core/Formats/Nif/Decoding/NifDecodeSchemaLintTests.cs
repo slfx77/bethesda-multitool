@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.Formats.Nif.Conditions;
 using BethesdaMultitool.Core.Formats.Nif.Conversion;
 using BethesdaMultitool.Core.Formats.Nif.Decoding;
 using BethesdaMultitool.Core.Formats.Nif.Schema;
+using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -9,8 +10,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Decoding;
 
 /// <summary>
 ///     Schema lint for the cut-1a typed block types (the Typed rows of the plan's mapping table), since cut-2 package K6
-///     for the types K6 types at the Fallout 4 key and since cut-2 package K7 for the types K7 types at the Fallout 76
-///     key: at 20.2.0.7, user 11 and every cut-1a BS version (BS 130 at user 12 for K6, BS 155 for K7), every
+///     for the types K6 types at the Fallout 4 key, since cut-2 package K7 for the types K7 types at the Fallout 76
+///     key and since cut-2 package K8 for the 50 Morrowind types at NetImmerse 4.0.0.2: at 20.2.0.7, user 11 and every
+///     cut-1a BS version (BS 130 at user 12 for K6, BS 155 for K7; 4.0.0.2, user 0, BS 0 for K8), every
 ///     <c>cond</c>, <c>vercond</c>, <c>length</c>, <c>width</c> and <c>arg</c>
 ///     reachable from those types compiles strictly and names only fields an enclosing definition declares; every
 ///     <c>#ARG#</c> has an argument passed to it; every vercond <c>#MACRO#</c> is known to <see cref="NifVersionExpr" />;
@@ -61,6 +63,9 @@ public class NifDecodeSchemaLintTests
         "NiBillboardNode", "BSDistantObjectInstancedNode", "BSTriShape", "BSSubIndexTriShape", "BSSkin::Instance",
         "BSSkin::BoneData", "BSLightingShaderProperty", "BSEffectShaderProperty", "NiAlphaProperty", "BSShaderTextureSet"
     ];
+
+    /// <summary>The NetImmerse 4.0.0.2 key (Morrowind) cut-2 package K8 reads.</summary>
+    private static readonly NifVersionContext Morrowind = new() { Version = 0x04000002, UserVersion = 0, BsVersion = 0 };
 
     /// <summary>The non-macro tokens a vercond may use (variables and operators), written out independently.</summary>
     private static readonly HashSet<string> VersionTokens = new(StringComparer.Ordinal)
@@ -136,6 +141,41 @@ public class NifDecodeSchemaLintTests
             checkedExpressions);
         Assert.Contains("BSEffectShaderProperty.Shader Property Data cond", checkedExpressions);
         Assert.Contains("BSSkin::BoneData.Bone List length", checkedExpressions);
+    }
+
+    /// <summary>
+    ///     Cut-2 package K8: at the Morrowind key (4.0.0.2, user 0, BS 0) every expression reachable from the 50 block types
+    ///     its archives use (<see cref="NifModelProbe.MorrowindBlockTypes" />) compiles strictly and names only declared
+    ///     fields. The walk reaches the fields only 4.0.0.2 stores: the NiSourceTexture pixel data behind 'Use External == 0
+    ///     #AND# Use Internal == 1', the NiKeyframeData quaternion keys and the keyed NiMorphData morphs (an independent
+    ///     Python mirror of this walk: TestOutput/cut2-k8-morrowind-reader-20261013/receipts/k8-lint-reach.json, 62
+    ///     expressions, 25 of them outside the earlier passes). Control: the same 50 types walked at 20.2.0.7, user 11, BS 34
+    ///     do not reach the conditions only 4.0.0.2 stores (Has Bounding Volume's, Use Internal's and the morph keys'
+    ///     argument), so the version context decides what is walked.
+    /// </summary>
+    [Fact]
+    public void MorrowindTypedExpressionsCompileStrictly()
+    {
+        Assert.Equal(50, NifModelProbe.MorrowindBlockTypes.Count);
+        var problems = Lint(NifSchema.LoadEmbedded(), NifModelProbe.MorrowindBlockTypes, [Morrowind], true,
+            out var checkedExpressions);
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+        Assert.Contains("NiSourceTexture.Pixel Data cond", checkedExpressions);
+        Assert.Contains("NiSourceTexture.Use Internal cond", checkedExpressions);
+        Assert.Contains("NiNode.Bounding Volume cond", checkedExpressions);
+        Assert.Contains("NiMorphData.Morphs<Morph>.Keys arg", checkedExpressions);
+        Assert.Contains("NiKeyframeData.Quaternion Keys arg", checkedExpressions);
+        Assert.Contains("NiKeyframeData.Quaternion Keys<QuatKey>.Value cond", checkedExpressions);
+        Assert.Contains("NiMorphData.Morphs<Morph>.Vectors length", checkedExpressions);
+        Assert.Contains("NiTriShapeData.UV Sets length", checkedExpressions);
+
+        var later = new NifVersionContext { Version = 0x14020007, UserVersion = 11, BsVersion = 34 };
+        Lint(NifSchema.LoadEmbedded(), NifModelProbe.MorrowindBlockTypes, [later], true, out var laterExpressions);
+        Assert.DoesNotContain("NiSourceTexture.Use Internal cond", laterExpressions);
+        Assert.DoesNotContain("NiNode.Bounding Volume cond", laterExpressions);
+        Assert.DoesNotContain("NiMorphData.Morphs<Morph>.Keys arg", laterExpressions);
+        Assert.Contains("NiTriShapeData.UV Sets length", laterExpressions);
     }
 
     /// <summary>Control: the lint reports each kind of defect in a deliberately broken definition.</summary>

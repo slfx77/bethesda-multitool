@@ -15,9 +15,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// </summary>
 /// <remarks>
 ///     Accepted option values are <c>fnv</c>, <c>fo3</c> and the <see cref="BethesdaGame" /> names of the games that ship
-///     Gamebryo 20.x NIF streams (Oblivion, Fallout3, FalloutNewVegas, Skyrim, Fallout4, Fallout76, Starfield), matched
-///     without regard to case; <c>auto</c> means the shell did not establish a game and is treated as absent. Any other
-///     value is an error rather than a silent fallback.
+///     Gamebryo 20.x NIF streams (Oblivion, Fallout3, FalloutNewVegas, Skyrim, Fallout4, Fallout76, Starfield) and, since
+///     cut-2 package K8, Morrowind (NetImmerse 4.0.0.2), matched without regard to case; <c>auto</c> means the shell did
+///     not establish a game and is treated as absent. Any other value is an error rather than a silent fallback.
 /// </remarks>
 internal static class NifModelUnits
 {
@@ -31,8 +31,8 @@ internal static class NifModelUnits
 
     private static readonly BethesdaGame[] NifGames =
     [
-        BethesdaGame.Oblivion, BethesdaGame.Fallout3, BethesdaGame.FalloutNewVegas, BethesdaGame.Skyrim,
-        BethesdaGame.Fallout4, BethesdaGame.Fallout76, BethesdaGame.Starfield
+        BethesdaGame.Morrowind, BethesdaGame.Oblivion, BethesdaGame.Fallout3, BethesdaGame.FalloutNewVegas,
+        BethesdaGame.Skyrim, BethesdaGame.Fallout4, BethesdaGame.Fallout76, BethesdaGame.Starfield
     ];
 
     /// <summary>
@@ -68,8 +68,9 @@ internal static class NifModelUnits
     ///     Resolves explicit game evidence first, then the bounded Oblivion key inference, then (cut-2 package K4) the
     ///     Skyrim inference from the exact Skyrim LE key and (cut-2 package K5) the exact Skyrim SE key, and (cut-2
     ///     package K6) the Fallout 4 inference from the exact Fallout 4 key, and (cut-2 package K7) the Fallout 76
-    ///     inference from the exact Fallout 76 key. Reused Fallout names remain ambiguous; a name excludes inference but
-    ///     never proves a particular game or edition.
+    ///     inference from the exact Fallout 76 key, and (cut-2 package K8) the Morrowind inference from the 4.0.0.2 key.
+    ///     Reused Fallout names, and the four Oblivion editor-marker names that 4.0.0.2 also ships, remain ambiguous; a name
+    ///     excludes inference but never proves a particular game or edition.
     /// </summary>
     public static SceneUnits Resolve(IReadOnlyDictionary<string, string> appOptions, NifInfo info, string path)
     {
@@ -95,6 +96,11 @@ internal static class NifModelUnits
         if (NifModelProbe.IsFallout76Key(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian))
         {
             return InferredFallout76(info);
+        }
+
+        if (NifModelProbe.IsMorrowindKey(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian))
+        {
+            return InferredMorrowind(info, explicitOrDefault, path);
         }
 
         if (!NifModelProbe.IsLegacySceneGraphKey(info.BinaryVersion, info.UserVersion, info.BsVersion,
@@ -170,6 +176,46 @@ internal static class NifModelUnits
                 $"factor is {units.Provenance}: {units.Evidence}"));
     }
 
+    /// <summary>
+    ///     The Morrowind profile's units for a file of the 4.0.0.2 key with no game established (cut-2 package K8): the
+    ///     key is Morrowind's (every NIF-family entry of its three archives) and the profile's 1/70 factor is itself
+    ///     Assumed (Morrowind.exe has not been read for it, RE-1). Four Oblivion editor markers ship at the key too, under
+    ///     names Morrowind also ships (<see cref="IsSharedMarkerName" />): for those the game is not established and the
+    ///     default units stay, as for the reused Fallout names at 20.0.0.4. The game is inferred, never read from the file,
+    ///     so the provenance is Assumed.
+    /// </summary>
+    private static SceneUnits InferredMorrowind(NifInfo info, SceneUnits explicitOrDefault, string path)
+    {
+        var identity = NifModelProbe.Describe(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian);
+        var name = path.Replace('\\', '/').Split('/')[^1];
+        if (IsSharedMarkerName(name))
+        {
+            return new SceneUnits(explicitOrDefault.MetersPerUnit, SceneValueProvenance.Assumed,
+                "4.0.0.2 is shared by Morrowind and four Oblivion editor markers of the same names; this name is " +
+                "ambiguous, not proof of a game; game not established, FNV units assumed; select --game for an " +
+                "established profile");
+        }
+
+        var units = GameProfiles.For(BethesdaGame.Morrowind).Units;
+        return new SceneUnits(units.MetersPerUnit, SceneValueProvenance.Assumed,
+            string.Create(CultureInfo.InvariantCulture,
+                $"Morrowind inferred from the NIF key ({identity}); the game inference is Assumed; the profile unit " +
+                $"factor is {units.Provenance}: {units.Evidence}"));
+    }
+
+    /// <summary>
+    ///     The four editor-marker names Oblivion - Meshes.bsa ships at NetImmerse 4.0.0.2 (measured 2026-10-13,
+    ///     <c>TestOutput/cut2-k8-morrowind-reader-20261013/receipts/k8-oblivion-4002.json</c>), which Morrowind.bsa ships
+    ///     at the same key under the same names.
+    /// </summary>
+    private static bool IsSharedMarkerName(string name)
+    {
+        return name.Equals("marker_arrow.nif", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("marker_divine.nif", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("marker_temple.nif", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("marker_travel.nif", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool IsReusedFalloutName(string name)
     {
         return name.Equals("eatidle.kf", StringComparison.OrdinalIgnoreCase) ||
@@ -205,8 +251,8 @@ internal static class NifModelUnits
         }
 
         throw new ArgumentException(
-            $"The {BethesdaModelRegistration.GameOption} option '{value}' names no game that ships Gamebryo 20.x NIF " +
-            "files (use fnv, fo3 or one of Oblivion, Fallout3, FalloutNewVegas, Skyrim, Fallout4, Fallout76, Starfield).",
+            $"The {BethesdaModelRegistration.GameOption} option '{value}' names no game that ships NIF files (use fnv, " +
+            "fo3 or one of Morrowind, Oblivion, Fallout3, FalloutNewVegas, Skyrim, Fallout4, Fallout76, Starfield).",
             nameof(value));
     }
 

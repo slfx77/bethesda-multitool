@@ -63,6 +63,16 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         <c>TestOutput/cut2-k6-fallout4-reader-20261012/receipts/k6-census.json</c>).
 ///     </para>
 ///     <para>
+///         RootCollisionNode (cut-2 package K8; nif.xml defines it for NetImmerse 4.0.0.2 only, "Morrowind-specific node
+///         for collision mesh"): the geometry placed at or under one of its occurrences is typed with
+///         <see cref="ScenePrimitivePurpose.Collision" />, never as ordinary visible geometry, and the node carries
+///         <see cref="SceneNodeRole.Collision" /> (<see cref="NifModelNodeReader" />). That the engine does not draw it is
+///         Assumed (Morrowind.exe has not been read): BMT's renderer excludes those shapes
+///         (<c>NifSceneGraphWalker.ClassifyBlocks</c>), and the retail hulls carry no texture (7,292 of 7,353 placed
+///         collision shapes have no property of their own; receipts/k8-features.json). Occurrences of one geometry that
+///         differ in purpose get separate meshes, as differing materials do (no retail geometry is placed both ways).
+///     </para>
+///     <para>
 ///         Corrupt input throws <see cref="InvalidDataException" />: a geometry whose Data link names a block of the
 ///         wrong data type, or the data errors listed on <see cref="NifModelGeometryData" />.
 ///     </para>
@@ -86,6 +96,11 @@ internal static class NifModelGeometryReader
 
     /// <summary>Diagnostic code for a BSLODTriShape read at its default level, its other levels kept native.</summary>
     public const string LodShapeDiagnostic = "bmt.nif.lod-shape";
+
+    /// <summary>The rule a collision primitive's native row states (cut-2 package K8).</summary>
+    public const string CollisionPurposeRule =
+        "placed at or under a RootCollisionNode (Morrowind's collision hull): typed as Collision-purpose geometry, not " +
+        "drawn; that the engine never draws it is Assumed (BMT's renderer excludes it; Morrowind.exe not read)";
 
     /// <summary>The geometry block types this reader types, with the data type each must reference.</summary>
     private static readonly Dictionary<string, string> DataTypeByGeometryType = new(StringComparer.Ordinal)
@@ -143,6 +158,7 @@ internal static class NifModelGeometryReader
         var rows = new List<NifModelPrimitiveRow>();
         var diagnostics = new NifModelDiagnosticSink();
         var dataCache = new Dictionary<(int Data, int Skin), NifModelGeometryData>();
+        var collisionNodes = CollisionNodes(state, graph);
 
         for (var index = 0; index < state.Blocks.Count; index++)
         {
@@ -190,7 +206,8 @@ internal static class NifModelGeometryReader
                 continue;
             }
 
-            var groups = GroupByMaterial(graph.OccurrencesByBlock[index], data, materialFor, cancellationToken);
+            var groups = GroupByMaterial(graph.OccurrencesByBlock[index], data, materialFor, collisionNodes,
+                cancellationToken);
             var morph = NifModelMorphReader.Read(state, shape, data, diagnostics);
             var skin = skins?.Read(shape, data, graph.OccurrencesByBlock[index]) ?? NifModelShapeSkin.None;
             var binaryTangents = NifModelBinaryTangentReader.Read(state, shape, data, diagnostics, cancellationToken);
@@ -222,7 +239,7 @@ internal static class NifModelGeometryReader
 
             for (var variant = 0; variant < groups.Count; variant++)
             {
-                var (material, nodes) = groups[variant];
+                var (material, purpose, nodes) = groups[variant];
                 var primitive = new ScenePrimitive(NifModelCoverage.Identity(data.BlockIndex), data.Vertices,
                     data.Triangulation!.Indices, material, SceneColorEncoding.FloatingPoint, morph.Targets,
                     skinInfluences: skin.Influences, tangents: binaryTangents?.Tangents ?? data.Tangents,
@@ -232,7 +249,8 @@ internal static class NifModelGeometryReader
                     PointIndices = data.PointIndices,
                     Attributes = attributes,
                     PrimaryColorAttributeIndex = data.PrimaryColorAttributeIndex,
-                    NormalProvenance = data.NormalProvenance
+                    NormalProvenance = data.NormalProvenance,
+                    Purpose = purpose
                 };
 
                 var meshIndex = meshes.Count;
@@ -255,6 +273,12 @@ internal static class NifModelGeometryReader
                 }
 
                 var payload = PrimitivePayload(state, shape, data, morph, skin, nodes, material, variant, groups.Count);
+                if (purpose != ScenePrimitivePurpose.Render)
+                {
+                    payload["purpose"] = purpose.ToString();
+                    payload["purposeRule"] = CollisionPurposeRule;
+                }
+
                 if (binaryTangents is not null)
                 {
                     payload["binaryTangentAttachment"] = binaryTangents.Facts.DeepClone();
@@ -299,20 +323,23 @@ internal static class NifModelGeometryReader
             rows.AsReadOnly(), diagnostics.ToList());
     }
 
-    /// <summary>The occurrences of one geometry grouped by material, in first-occurrence order.</summary>
-    private static List<(int? Material, List<int> Nodes)> GroupByMaterial(IReadOnlyList<int> occurrences,
-        NifModelGeometryData data, Func<int, NifModelGeometryData, int?>? materialFor,
-        CancellationToken cancellationToken)
+    /// <summary>
+    ///     The occurrences of one geometry grouped by material and (cut-2 package K8) purpose, in first-occurrence order.
+    /// </summary>
+    private static List<(int? Material, ScenePrimitivePurpose Purpose, List<int> Nodes)> GroupByMaterial(
+        IReadOnlyList<int> occurrences, NifModelGeometryData data, Func<int, NifModelGeometryData, int?>? materialFor,
+        HashSet<int> collisionNodes, CancellationToken cancellationToken)
     {
-        var groups = new List<(int? Material, List<int> Nodes)>();
+        var groups = new List<(int? Material, ScenePrimitivePurpose Purpose, List<int> Nodes)>();
         foreach (var node in occurrences)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var material = materialFor?.Invoke(node, data);
-            var group = groups.FindIndex(g => g.Material == material);
+            var purpose = collisionNodes.Contains(node) ? ScenePrimitivePurpose.Collision : ScenePrimitivePurpose.Render;
+            var group = groups.FindIndex(g => g.Material == material && g.Purpose == purpose);
             if (group < 0)
             {
-                groups.Add((material, new List<int> { node }));
+                groups.Add((material, purpose, new List<int> { node }));
             }
             else
             {
@@ -321,6 +348,46 @@ internal static class NifModelGeometryReader
         }
 
         return groups;
+    }
+
+    /// <summary>
+    ///     The node occurrences at or under a RootCollisionNode occurrence (cut-2 package K8), whose geometry is collision.
+    ///     Empty for every file without that block type.
+    /// </summary>
+    internal static HashSet<int> CollisionNodes(NifModelReadState state, NifModelNodeGraph graph)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(graph);
+        var result = new HashSet<int>();
+        var pending = new Stack<int>();
+        for (var block = 0; block < graph.OccurrencesByBlock.Count; block++)
+        {
+            if (!string.Equals(state.Blocks[block].Type, NifModelNodeReader.RootCollisionNodeType,
+                    StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (var node in graph.OccurrencesByBlock[block])
+            {
+                pending.Push(node);
+            }
+        }
+
+        while (pending.TryPop(out var node))
+        {
+            if (!result.Add(node))
+            {
+                continue;
+            }
+
+            foreach (var child in graph.Nodes[node].Children)
+            {
+                pending.Push(child);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>
