@@ -10,7 +10,8 @@ namespace BethesdaMultitool;
 /// <remarks>The browser must await disposal before releasing its source lease. Each attachment creates one loader;
 /// source replacement never changes the decoder captured by an in-flight request. DDS/DDX thumbnails and movie
 /// posters persist through the application's one owner, <see cref="ApplicationThumbnailStorage" /> (shared with the
-/// Actors tab's tiles), under distinct recipes. A movie above the poster ceiling is declined, not failed: its tile keeps
+/// Actors tab's tiles), under distinct recipes, and each poster's description is stored beside it, so a stored poster
+/// shows its tile without opening the movie. A movie above the poster ceiling is declined, not failed: its tile keeps
 /// the movie glyph and shows the reason.</remarks>
 internal sealed class AssetThumbnailLoader : IAsyncDisposable
 {
@@ -22,8 +23,8 @@ internal sealed class AssetThumbnailLoader : IAsyncDisposable
     private bool _started;
 
     /// <summary>
-    ///     Clears stored thumbnails, posters and actor tiles (with their manifests) through the application's one owner,
-    ///     leaving previews and memory caches intact.
+    ///     Clears stored thumbnails, posters (with their descriptions) and actor tiles (with their manifests) through the
+    ///     application's one owner, leaving previews and memory caches intact.
     /// </summary>
     /// <param name="cancellationToken">Cancels admission and clearing between storage operations.</param>
     /// <returns>Whether clearing completed; ongoing producers may subsequently store new thumbnails.</returns>
@@ -41,7 +42,8 @@ internal sealed class AssetThumbnailLoader : IAsyncDisposable
         _loader = new ThumbnailLoader<AssetNode>(dispatcher, cellPixels, deviceScale,
             maximumCacheEntries: 2048, maximumCacheBytes: 64L * 1024 * 1024);
         _persistentDds = new DdsThumbnailProducer(ApplicationThumbnailStorage.Thumbnails);
-        _videoPosters = new VideoPosterProducer(ApplicationThumbnailStorage.Thumbnails);
+        _videoPosters = new VideoPosterProducer(ApplicationThumbnailStorage.Thumbnails,
+            ApplicationThumbnailStorage.VideoPosterDescriptions);
         _deviceScale = deviceScale;
         _observation = observation;
         _observation.Attach(this, () => _loader.CacheStatistics, _loader.TrimCacheToBytes);

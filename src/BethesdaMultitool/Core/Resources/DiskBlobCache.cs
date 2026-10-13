@@ -206,6 +206,37 @@ internal abstract class DiskBlobCache : ITrackableResource
     }
 
     /// <summary>
+    ///     Deletes every committed entry of this cache (files with its extension, in every shard directory), for a
+    ///     cache-clearing command. A file that cannot be deleted is left and reported through the return value.
+    /// </summary>
+    /// <param name="cancellationToken">Observed between files; entries already deleted stay deleted.</param>
+    /// <returns>Whether every entry was deleted; true when the directory does not exist.</returns>
+    protected bool DeleteAllEntries(CancellationToken cancellationToken)
+    {
+        var directory = new DirectoryInfo(CacheDirectory);
+        if (!directory.Exists)
+        {
+            return true;
+        }
+
+        var cleared = true;
+        foreach (var file in directory.EnumerateFiles("*" + _fileExtension, SearchOption.AllDirectories))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                file.Delete();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                cleared = false;
+            }
+        }
+
+        return cleared;
+    }
+
+    /// <summary>
     ///     Best-effort background size-cap enforcement: measures the cache directory and, when it
     ///     exceeds the cap, deletes the oldest files (by last-write time) until under 80% of the cap.
     ///     Runs off-thread so it never blocks startup; failures are swallowed.

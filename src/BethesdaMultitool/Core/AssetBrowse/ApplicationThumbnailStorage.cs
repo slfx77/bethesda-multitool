@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
+using BethesdaMultitool.Core.Resources;
 using Slfx77.Multitool.Core.Caching;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
@@ -9,7 +10,8 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///     moved out of the asset browser's thumbnail loader). The asset browser's DDS thumbnails and movie posters and the
 ///     Actors tab's tiles store their pixels in the same Shared <see cref="ApplicationThumbnailCache" />, one 512 MiB
 ///     budget for the application, each under identities that open with its own recipe or rule, so none can alias
-///     another; the actor tiles' dependency manifests live beside it in <see cref="ActorTileManifestStore" />.
+///     another; the actor tiles' dependency manifests live beside it in <see cref="ActorTileManifestStore" />, and the
+///     movie posters' descriptions in <see cref="VideoPosterDescriptionStore" />.
 ///     Constructing this owner touches no file: storage is opened on the workers that use it.
 /// </summary>
 internal static class ApplicationThumbnailStorage
@@ -20,8 +22,15 @@ internal static class ApplicationThumbnailStorage
     /// </summary>
     internal const string ApplicationId = "BethesdaMultitool";
 
-    private static readonly Lazy<ActorTileManifestStore?> Manifests =
-        new(CreateManifestStore, LazyThreadSafetyMode.ExecutionAndPublication);
+    private static readonly Lazy<ActorTileManifestStore?> Manifests = new(
+        static () => CreateStore(ActorTileManifestStore.CategoryName,
+            static directory => new ActorTileManifestStore(directory), "actor tile manifests"),
+        LazyThreadSafetyMode.ExecutionAndPublication);
+
+    private static readonly Lazy<VideoPosterDescriptionStore?> Descriptions = new(
+        static () => CreateStore(VideoPosterDescriptionStore.CategoryName,
+            static directory => new VideoPosterDescriptionStore(directory), "video poster descriptions"),
+        LazyThreadSafetyMode.ExecutionAndPublication);
 
     /// <summary>The shared pixel store for DDS thumbnails, movie posters and actor tiles.</summary>
     internal static ApplicationThumbnailCache Thumbnails { get; } = new(ApplicationId);
@@ -29,43 +38,51 @@ internal static class ApplicationThumbnailStorage
     /// <summary>The actor tile manifests, or null when the per-user cache directory cannot be resolved.</summary>
     internal static ActorTileManifestStore? ActorTileManifests => Manifests.Value;
 
-    /// <summary>Clears every stored thumbnail, poster, actor tile and actor tile manifest.</summary>
+    /// <summary>The movie posters' descriptions, or null when the per-user cache directory cannot be resolved.</summary>
+    internal static VideoPosterDescriptionStore? VideoPosterDescriptions => Descriptions.Value;
+
+    /// <summary>Clears every stored thumbnail, poster, poster description, actor tile and actor tile manifest.</summary>
     /// <param name="cancellationToken">Cancels between storage operations.</param>
-    /// <returns>Whether both stores were cleared; previews and in-memory caches are untouched either way.</returns>
+    /// <returns>Whether every store was cleared; previews and in-memory caches are untouched either way.</returns>
     internal static bool Clear(CancellationToken cancellationToken)
     {
-        return Clear(Thumbnails, ActorTileManifests, cancellationToken);
+        return Clear(Thumbnails, ActorTileManifests, VideoPosterDescriptions, cancellationToken);
     }
 
     /// <summary>The clearing rule over explicit stores, so it can be exercised on a test's own directories.</summary>
     /// <param name="thumbnails">The pixel store.</param>
     /// <param name="manifests">The manifest store, or null when there is none.</param>
+    /// <param name="descriptions">The poster description store, or null when there is none.</param>
     /// <param name="cancellationToken">Cancels between storage operations.</param>
-    /// <returns>Whether both stores were cleared.</returns>
+    /// <returns>Whether every store was cleared.</returns>
     internal static bool Clear(ApplicationThumbnailCache thumbnails, ActorTileManifestStore? manifests,
-        CancellationToken cancellationToken)
+        VideoPosterDescriptionStore? descriptions, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(thumbnails);
         var pixelsCleared = thumbnails.Clear(cancellationToken);
         var manifestsCleared = manifests?.Clear(cancellationToken) ?? true;
-        return pixelsCleared && manifestsCleared;
+        var descriptionsCleared = descriptions?.Clear(cancellationToken) ?? true;
+        return pixelsCleared && manifestsCleared && descriptionsCleared;
     }
 
-    /// <summary>Resolves the per-user manifest directory beside the thumbnail cache and registers the store.</summary>
+    /// <summary>Resolves a store's per-user directory beside the thumbnail cache and registers the store.</summary>
+    /// <param name="category">The store's directory name under the application's cache root.</param>
+    /// <param name="create">Constructs the store over its directory without touching it.</param>
+    /// <param name="what">The store's name in the warning logged when it is unavailable.</param>
     /// <returns>The store, or null when no per-user cache directory is available.</returns>
-    private static ActorTileManifestStore? CreateManifestStore()
+    private static T? CreateStore<T>(string category, Func<string, T> create, string what)
+        where T : DiskBlobCache
     {
         try
         {
-            var store = new ActorTileManifestStore(
-                ApplicationCacheLocation.GetDirectory(ApplicationId, ActorTileManifestStore.CategoryName));
+            var store = create(ApplicationCacheLocation.GetDirectory(ApplicationId, category));
             store.RegisterWith(ResourceRegistry.Instance);
             store.SchedulePrune();
             return store;
         }
         catch (Exception error) when (error is IOException or ArgumentException)
         {
-            Logger.Instance.Warn("[ThumbnailStorage] actor tile manifests are unavailable: {0}", error.Message);
+            Logger.Instance.Warn("[ThumbnailStorage] {0} are unavailable: {1}", what, error.Message);
             return null;
         }
     }

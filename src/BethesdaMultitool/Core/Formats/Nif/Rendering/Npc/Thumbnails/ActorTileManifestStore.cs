@@ -58,30 +58,7 @@ internal sealed class ActorTileManifestStore : DiskBlobCache
     /// <summary>Deletes every stored manifest; tiles already drawn and the thumbnail pixels are untouched.</summary>
     /// <param name="cancellationToken">Observed between files; manifests already deleted stay deleted.</param>
     /// <returns>Whether every manifest was deleted.</returns>
-    internal bool Clear(CancellationToken cancellationToken)
-    {
-        var directory = new DirectoryInfo(CacheDirectory);
-        if (!directory.Exists)
-        {
-            return true;
-        }
-
-        var cleared = true;
-        foreach (var file in directory.EnumerateFiles("*" + FileExtension, SearchOption.AllDirectories))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                file.Delete();
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                cleared = false;
-            }
-        }
-
-        return cleared;
-    }
+    internal bool Clear(CancellationToken cancellationToken) => DeleteAllEntries(cancellationToken);
 
     /// <summary>Writes the count, then each dependency's kind, path, limit, outcome and optional 32-byte hash.</summary>
     private static void WritePayload(BinaryWriter writer, ActorTileDependencySet dependencies)
