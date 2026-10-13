@@ -171,6 +171,10 @@ esm cell npc-trace <file> <id>  # Trace NPC from FormID to cell
 #   ⚠ All 134 retail blocks open 00 06 (RAW literals), so the DCL decoder's 256-symbol CODED-literal
 #   table is exercised by no shipped byte — it is pinned instead by a hand-packed vector that codes
 #   all 256 symbols and must decode to the bytes 0..255.
+#   Brotherhood of Steel .CLP clumps (S8, `BosClumpBackend`; PS2 and Xbox): the CLMP magic and the slot table's CRC-32
+#   (BoS block below) gate the probe; entries are the known asset name or `#XXXXXXXX` (a repeated tag's second
+#   section `~1`; quote a `#` name in PowerShell and POSIX shells); `mesh info|convert --entry '#TAG'` reads a type-1
+#   section. ⚠ A .clp inside a mounted disc image does not expand in the GUI tree (archive-backed leaves are refused).
 #   `archive` is canonical; `bsa` and `ba2` are deprecated aliases of the same group.
 archive list <file>                 # List files in an archive
 archive extract <file> -o <dir>     # Extract archive contents (-c/--convert: BSA Xbox->PC only)
@@ -373,15 +377,23 @@ sprite info <file> [-e <entry>]            # Frame count/sizes/offsets without w
 #     decodes every .tex section in a clump through the GS layout — CLUT 16x16 PSMCT32 CSM1,
 #     pixels PSMT8 stored as PSMCT32 — labelled by the asset name the executable hashes
 #     (bos_logo, 2202_desert_eagle) or tag_XXXXXXXX for the ~95% with no string name. HUD 130,
-#     INV_SWAP 27, SFX 25, GLOBAL 138, ARMOR 92; 2,876 across the disc.
+#     INV_SWAP 27, SFX 25, GLOBAL 140, ARMOR 92; 2,983 across the disc: 2,876 exact plus 107 whose
+#     1,616-byte section carries a 64/96/224-byte zero pad after the declared payload (the unused rows
+#     of one 8 x 8 PSMCT32 block; the game DMAs exactly +6 qwords, D2_QWC at 0x00138F38, so BosTexture
+#     accepts a zero pad of whole qwords up to 224 and walks the declared bytes). ⚠ Near miss: a looser
+#     rule also admits the two image-less SFX.CLP placeholders (1,472 zero bytes) and the clump render throws.
 #     ⚠ A streamed <level>_T.CLP holds texture PACKS, not single textures, and yields nothing.
-#     ⚑ ALPHA IS A COVERAGE FLAG on 2,137 of the 2,873 CLUT textures — every texel they sample
-#     carries a GS alpha of 0 or 1, and at the GS scale (0x80 = 1.0) an alpha of 1 is 0.8%, which
-#     no blend mode could show. Those export 0/255; the other 736 carry a graded ramp and are
-#     scaled a*255/128. ⛔ Scaling all of them exports 2,137 textures — the walls, floors and
-#     armour — as effectively blank. A raw-GS-alpha decode therefore DISAGREES with ours on
-#     exactly those, and agrees byte-for-byte elsewhere (8 of 9 spot checks identical over the
-#     full RGBA buffer; the 9th differs in alpha only, 0 RGB bytes).
+#     ⚑⚑ ALPHA FOLLOWS THE TFX AND THE BINDING MESH (OBJ-ALPHA investigator + verifier 2026-10-12, landed
+#     `140bba4a`; docs/formats/bos-texture-alpha-20261012.md; BosObjectAlpha). TFX-0 sections
+#     (352: HUD, inventory, SFX sprites, water; the sprite path's TEST GREATER 1) keep the GS convention: 0x80 opaque,
+#     a*255/128, 0/255 on the 2 all-0 sections. Every object and actor texture is TFX 3 (2,631; HIGHLIGHT2, As = At)
+#     drawn under TEST 0x507F5 = LESS 0x7F, so its alpha is TRANSPARENCY: At <= 1 opaque, 0x7F and up a hole, 1 - At/128
+#     between. Exported alone it takes BosObjectAlphaTable's binding by tag: the 9 textures bound only to additive 0x48
+#     meshes are normal (At/128), the 53 others bound to no 0x01 mesh opaque apart from holes (measured from the 55 DDFs
+#     without the class-3 records the fix-up skips). ⛔ The old 0/255 "coverage flag" mapping was right only because the
+#     2,242 all-1 TFX-3 sections hold nothing but 1 (they still export opaque); its scaled branch made an opaque body
+#     (At 1) about 1% visible and a hole solid: 356 of the 389 graded TFX-3 sections export differently now. The Xbox
+#     stores object palettes as a' = (256 - 2a) & 0xFF (2a on the 9 additive textures), read back before the rule.
 #     ⚠ Icons that look DOUBLED are authored variant pairs, not a swizzle fault: no decoded
 #     image has an exact vertical period, and every texture uploads at least w*h pixel bytes.
 #     ⚠ `loading.tex`'s mirrored plates are likewise the stored pixel order, not the decode —
@@ -414,7 +426,16 @@ video export <file> -o <dir> [--every N]   # Render frames to PNG (VID also writ
 #   Daggerfall .VID: 17 movies, 320x200 (DAG2.VID is 256x200), 4,661 frames total. Frames paint
 #   onto ONE persistent canvas; a full frame's run carries a value byte, an incremental frame's
 #   run instead SKIPS pixels. Interleaved audio is 11,025 Hz 8-bit unsigned mono and exports as
-#   <name>.wav beside the PNGs.
+#   <name>.wav beside the PNGs. ⚠ A VID frame shows for (header delay + its own delay) x 185 samples at
+#   11,025 Hz (16.78 ms a unit): the audio blocks before frame k hold exactly that span on 4,470 of 4,661
+#   frames (P58, MEASURED; FALL.EXE's player not read). ⛔ NOT milliseconds: the retired legacy clip read
+#   them so and ran 16.8 to 35.5 times too fast. `video info` still reports a VID's frame rate as frames
+#   over the audio's length.
+#   GUI (P58, P58b, P58c): Explore > Assets plays FLC/CEL, VID, SMK, BIK (and Van Buren's Bink .mve) and
+#   Interplay MVE on Shared's native video surface through ONE strict decoder per format (Core/Media/Video/);
+#   a decline is stated in the preview status, never played another way. Gallery posters come from the same
+#   decoder (recipe bmt-video-poster/v2), and each tile's description is cached beside its poster, so a
+#   cache hit opens no movie. Bink plays video only (no Bink audio decoder).
 audio decode <file> -o <dir>               # Decode classic audio to WAV
 audio decode <archive> --all -o <dir>      #   ...or every supported file in an archive (-e for one)
 audio info <file> [-e <entry>]             # Sample rate, depth, duration, loop/text metadata
@@ -580,7 +601,7 @@ classic block export <BLOCKS.BSA|dir> -e NAME -o <dir> [--scale N]  # A TEXTURED
 #   referenced (123 unproducible + 140 producible but unasked, not "123 never asked for"); w/h swapped scores 13,373
 #   (not 11,780); the climate near miss reads column (X >> 15) + 1, raising the ext +46 agreement to 15,157; the debug
 #   blockStr copy is an unbounded strcpy; the 47 h = 8 grids end one unit past their pixel. Explore > Maps opens every
-#   exterior (location > Exterior): 2D composed automap + blocks + buildings, 3D one RMB block document per slot.
+#   exterior (location > Exterior; its detail opens with the location's name, so the Worlds search finds it): 2D composed automap + blocks + buildings, 3D one RMB block document per slot.
 # ⚑⚑ RMB CONTENT IS READ FROM FALL.EXE (RE-31 + an independent verifier, 2026-10-08; docs/formats/daggerfall-fall-exe-rmb-content-20261008.md):
 #   every RMB model turns by Rz(C) Rx(A) Ry(-B) of its record's +0x30/+0x34/+0x38 (& 0x7FF), a sub-block's yaw added to B; heights over
 #   one flat ground H = 0 (FALL.EXE flattens a city's terrain): block-level content at y, a sub-block's at y - 6 (FALL.EXE 1.0: y - 4).
@@ -810,6 +831,9 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #   BMT (ArenaChasmSurfaces, a stated approximation): walls opaque down to the water line 100*R0/64-2, R0 = the first texel row holding ANY index 0 (WCAS/WATER family 27.6875, every lava texture 32.375, rivers 8.9375, PIT/SEAWALL 98) and 98 for dry pits and EVERY city chasm; one unlit quad there of rows 36..72 of frame 0, world-space, mirrored repeat (the 2D map averages the same rows); dry pits closed by an unlit 0x70 quad at -98. ⛔ OpenTESArena's -83 surface (its "guess-and-checked value") is gone: -25/-50/-10 (swimming) and -80 (dry) are ACD.EXE's EYE targets (FA06..FA5F), used only by the walk collision, which keeps a swimming eye 2 above the drawn water (a river's 8.9375 is above the game's -10 eye).
 #   ⚑ Arena TEXTURES + PLATFORMS READ from ACD.EXE (2026-10-09, investigator + verifier, docs/formats/arena-texture-directions-20261009.md): every .INF chunk is stored TRANSPOSED (0000:B15B); image column 0 at a wall face's left edge seen from outside; an edge plate keys u on the dispatcher's row-pass face, so its N/W/E outward sides read MIRRORED as in the game (N inner side: BMT keeps the rows-south view, an owner choice); a closed door is the voxel's FOUR wall faces (no plate); floors, ceilings and platform undersides lay rows WEST + columns SOUTH from the NE corner, caps (platform tops, block and MAP2 caps) rows west + columns NORTH from the SE corner; a platform side shows 4(t+1) rows ending at 64 - offset (8h / city 0,16,32,48,36,8,44,16 / wilderness (8h+4)&63), never scaled, the window unclamped; the underside is *BOXCAP two units above the bottom; MAP2 outdoors only, 99-unit storeys, low & 0x3F; texel 0 is see-through where BA7F != 0 (0x9 walls, edges, doors, platform sides: the assembly's keyed records 0x4000 + slot, a masked material). Platform words as loaded: wilderness (w x 192) >> 8, every *CEILING line's second number n >= 32 then (w x n) >> 8 in turn, in EVERY world (heights too; B7b), thickness word 24 + t in interiors AND cities, 40 + t in the wilderness. A solid word has its WHOLE low and high bytes equal (19 retail words differ from a 7-bit compare). ⛔ The OpenTESArena-derived rules drew floors turned 90 degrees, doors as a mid-voxel plate, banner text backwards on edges and city/wilderness platforms at the wrong size.
 #   ⚑ Arena WALK + *CEILING READ from ACD.EXE (2026-10-10, B7b, investigator + verifier, TestOutput/arena-light-walk-re-20261010{,-verify}, verifier binding; docs/formats/arena-light-and-walk-20261010.md): *CEILING runs on EVERY line in file order (0000:EF7A): the LAST line's first number > 32 is the wall height D80C (else 100), its third number != 0 the fog-interior flag (FogInterior, was OutdoorDungeon), every second number >= 32 scales the platform words in turn and nothing undoes it, the ceiling texture is the one loaded after the LAST line. ⛔ BMT kept the first @FLOORS entry's directive: RD1.INF ends at 100 WITH its 282 scale (RANDOM1's 132 platforms move), RD2.INF at 100 not 120. The number reader 0000:F06B runs on into the next line after a one-number line. Walk (FB81/F697/F73B): a 40-unit square body (40 from a low face, 41 from a high one, the native frame), walls block at every height, a platform is walked under only when its bottom is ABOVE the eye, else blocked when top + 60 >= D80C or top + 60 - eye > 48; the wilderness (kind Wilderness) skips both, a step of 108; the step is instant. Census = the verifier's C8 (945 interior / 389 wilderness platforms BMT's step 32 blocked). Motion is stated (ArenaWalkMotion: 364/s = 20 a frame at the INFERRED 18.2 Hz cap, gravity 1,300 fitted to the doubling fall, apex 30, no headroom). Lighting (octagonal distance, two row functions, LGT tables, fog interiors' floors at 320 / walls at 640) is documented, NOT drawn (R7).
+#   ⚑ Arena RANDOM DUNGEONS READ from ACD.EXE (2026-10-12, investigator + verifier, verifier binding; docs/formats/arena-random-dungeons-20261012.md; `ArenaRandomDungeonGenerator`): named = CITYDATA locals 34..47 of provinces 0..7 (112), seed 1194:3B0C = NOT(ROL32(x | y << 16 with the province added to the LOW BYTE without carry, 5)) (⚠ the <digits>.MIF oracle cannot see the carry, only emulation does); wilderness = the door flat ITEM[15] (MAP1 0x8025, once each in WILD010/017/049), seed = the city record's +0x34 + ((((wy << 6) & 0xFFFF) + wx) & 0xFFFF), window (cx - (lx < 32), cy - (ly < 32)), -1 on the west/north edge (reachability open). RNG state *= 0x006D002D, next = state >> 16; N = 1 + next % 2 (4 for the active quest target), base = the state after that draw; stairs row first, redrawn until different, [p0, p1, p1, ..., pN]; level L reseeds base + L: tileset (next & 3) * 8, chunks ROW-major (next & 7) + tileset from RANDOM1.MIF, MAP1/FLOR verbatim, TARG + the chunk offset (a chunk past 64 adds none), TRIG/LOCK NOT offset (a game quirk), up 0x1D1D, down 0x1C1C except the last level, ring 0x7800, no MAP2, RD1.INF on every level, start south of the up stair (0000:2978). ⚠⚠ RANDOM1.MIF: the game opens the LOOSE file first (0000:6B26) and the GLOBAL.BSA copy is another revision (25 of 32 levels differ; it reproduces 8 of the 112 named dungeons); BMT reads loose, else GLOBAL.BSA, and records which. Quest chest 0x8000 | ITEM[7] (⛔ not ITEM[13]): a generator option, off. The monster spawner (1194:86F2) is not synthesized.
+#   ⚑ Arena BUILDING NAMES + the IMPERIAL PALACE GATE READ from ACD.EXE (2026-10-12, investigator + verifier, verifier binding; docs/formats/arena-building-names-20261012.md): NAMECHNK.DAT (loose, 58 lists) through 1194:080B (race = the province byte, 8 Imperial; race 1 one word, race 2 "sen", races 8-16 lists 47-49); store templates expand %ef (seed (row << 16) | col, first word), %n (seed (col << 16) | row: the two seeds are SWAPPED) and %ct (lower case, as stored); wilderness taverns (r % 23, r % 23, inland) and temples (r % 3, r % 5) are named by the door's chunk cell, seed (gy << 16) | gx, never by the city. The Imperial City's palace doors (60,127)/(61,127) are a gate to IMPPAL.MIF at main-quest stage 8 only (0000:4192); ⛔ never key Imperial behavior on the location id byte (0, as North Point's). ⚠ v1.04's record builder has no id 0x02/0xE0 temple override (`ArenaGenerationBuild.ForcesFirstTemples`). Not modeled: the Riverbridge 59-byte %nt test, %en's stale coordinates.
+#   ⚑ Arena WILDERNESS WINDOWS (2026-10-12, `ArenaWildernessWindowPlanner`): each city's wilderness entry lists, after window (31, 31) (the city's quarters only, no named door), the windows holding its 2 nearest taverns, 2 nearest temples and 4 nearest dungeon doors, window = (cx - (lx < 32), cy - (ly < 32)) of the pick, one entry per window labeled with every name it shows; key arena/city/p:l/wilderness/x,y, generated only when opened. Retail 1,886 windows (5..8 per city, none on an edge) and 1,059 dungeon entries. ⚠ A Shared map marker cannot open a document: a window's dungeon door names its dungeon, listed as a sibling entry. ⚠ Corners run -1..63 over the game's unbounded y * 64 + x: an edge window wraps to the neighboring row; one reading outside the grid is listed with no view.
 #   Daggerfall WOODS.WLD (1000x500 heightmap -> greyscale PNG; 5x5 sub-grid per pixel read on
 #   demand) and CLIMATE/POLITIC.PAK (1001x500 RLE overlays -> hue-per-value PNG).
 #   Redguard maps\*.WLD (4 outdoor worlds, all exactly 263,432 B; RedguardWldFile, read off RG.EXE's scape
@@ -886,6 +910,14 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #   atlases, OMSC scripts, OMTX lang strings), Shadowkey 9,365 (SZON zones, SENT placements, STRG
 #   triggers, SSUR surfaces, SMSH meshes, SSPR sprites) and Oblivion PSP 87 (OPAK pack entries,
 #   keyed by a NAME hash so a cross-build diff over the seven dated betas compares like with like).
+# ⚑ Shadowkey TEXTURES READ from 6R51.APP (investigator + verifier pairs 2026-10-12; docs/formats/shadowkey-6r51-texture-sampling-20261012.md):
+#   a mesh skin is drawn ONE WORD LATER than stored (record word T + 4 + s*w*h + n, T = the texture count word; the
+#   last skin's last texel shows the sequence-count word): never "fix" the shift back. A displayed 0x0F0F (all 16
+#   bits) is a CUTOUT (no color, no depth) on all 10 mesh rasterizers; ⛔ zone .ztx textures are NOT keyed (palette
+#   index 6 draws magenta although the .zlu maps it to 0x0F0F); sprites key the palette ENTRY 0x0F0F, not an index.
+#   A .zsk sky shows a fixed 256 x 256 window at word T + 4 whatever its header says (counted: stored n + 1;
+#   uncounted: n + 2), unkeyed and unlit. ⚠ Retail's all-zero interior skies cannot tell the uncounted two-word
+#   shift from one word; only a synthetic sky can.
 # ⚑ A CONSOLE DISC IS AN INSTALL too: `stats <FALLOUTBOS.iso>` works on Fallout: Brotherhood of
 #   Steel (2004, PS2). `ClassicSourceProbe.TryDetectDiscImage` mounts the ISO through the archive
 #   probe chain and matches the profile markers (SYSTEM.CNF + DATA\ALL.DDF) against its ENTRY
@@ -980,8 +1012,8 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #   single-letter strings. The walk stops at the first non-printable byte — a heuristic bound.
 #   ⚠ Section CONTENTS are typed by the `.DDF` field that references them (`0x00140548`: 1 mesh
 #   `.vif`, 2 texture `.tex`, 3 sound `.vag`, 4 `.anm`, 5 level `.lmp`, 8 font `.fnt`) or by a
-#   content probe (`BosTexture.IsTexture`, `BosSoundBank`); the mesh and animation payloads are
-#   still undecoded.
+#   content probe (`BosTexture.IsTexture`, `BosSoundBank`; meshes `BosPs2Mesh`/`BosXboxMesh` since S8);
+#   the animation (.anm, type 4) payloads are still undecoded.
 #   ⚠ `archive list` prints only the first 100 of the disc's 352 files — NEVER use it for a
 #   census (that error made every figure in an earlier BOS count wrong).
 #   ⚑ BoS LEVELS (plan docs/design/bos-level-implementation-plan-20261007.md; spec docs/formats/bos-level-worlds.md; CLEAN ROOM:
@@ -1010,7 +1042,60 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #     (Shared 799ea467) and pass the Khronos validator with 0 errors/0 warnings: one node, mesh, material and image per element
 #     (BAR 3,711 fidelity rows) overflowed Shared's 4 MiB carrier until Shared grouped repeated element rows (schemaVersion 3,
 #     its docs/glb-fidelity-summary.md), hashes included. Explicit tool: BosLevelSceneGlbTool -> TestOutput/bos-level-glb.
-#     Next: S5 (the Xbox branch).
+#     S5 landed (`cc27e9a8`): the Xbox branch (BosXboxWorldMesh: 16-byte record and vertices, one strip over
+#     the whole index count minus stitches; UVs through the power-of-two texture, spec 7.4; the P8 water texture with its
+#     stored alpha; GLOBAL_X/INV_SWAP in a second load pass): 53 Xbox levels compose, LAB_2b refused; an XDVDFS image (.iso,
+#     .xiso, .chd) is a scene container by its own descriptor. ⚠ The Xbox loader's 1.3 saturation boost is not applied
+#     (diagnostic bmt.bos.level.xbox-saturation). The scene declares RightHanded (V-HAND basis; no coordinate change).
+#     S8 (`4b903a64`): `.CLP` is an archive family (above); bmt.bos.mesh.ps2 (BosPs2Mesh: 2,356 sections,
+#     the weight walk exact at n + 2 on 10,209 batches, shell normals iff flag 0x20) and bmt.bos.mesh.xbox (BosXboxMesh
+#     corrected to spec 15.3: N segments, the T table at +0xAC, two batches; ⛔ no LOD rows). Positions / 16 on BOTH
+#     consoles (the Xbox stores the PS2 twin's integers, 305,257/305,257). ⚠ On retail the old one-strip reading drew the
+#     same triangles: only the synthetic tests separate them.
+#     S9 (`2250650b`): placed objects (classes 1, 2, 3, 13; 7,799 PS2 / 7,701 Xbox) at world = p + s Rz(2 pi
+#     (a + 0x4000) / 65536) (v / 16) (V-OBJ), one document per (mesh, texture) pair, default-visible submeshes only, +0x30 = 0
+#     skipped; containment 7,755 (rival unit / 4: 3,298, and only z discriminates it); the yaw sign by vertex coincidence
+#     53,153 vs the flip's 36,340. S9b (`2891ea57`): actors (class 0; 2,568 / 2,501) in their BIND
+#     POSE, the stored skinned vertices / 16 with identity bones, which is what the engine draws with no active animation
+#     channel (0x0012A6E8 falls back to the 64 identity bones 0x0012A7E8 builds); facing open space beats the sign flip
+#     1,217 to 680 (⛔ floor contact cannot see the yaw, 229 vs 191). ⚠ Assumed: the game ANIMATES every actor (.anm
+#     undecoded), held weapons are not drawn, the scale jitter (1,665 PS2 actors) is not applied.
+#     ⚑ Alpha READ (V-ALPHA + OBJ-ALPHA; docs/formats/bos-texture-alpha-20261012.md): world cutouts (flag 0x400) keep
+#     (At x Af) >> 7 < 0x2F (LOW alpha solid; the dirty-room GEQUAL is wrong), plain surfaces DARKEN by As, flag 0x10
+#     weights an additive env map; Af = the record's +0xD3 unless the start script's setGlobalAmbient overrides it
+#     (DCKS_1/2/3, MILL_2: 0x80); object alpha is transparency (LESS 0x7F).
+#     S7 (`9034168e`): the ground patches are the scene.collision layer: one node per drawable record
+#     placing its patch's TERRACED mesh (each sample a flat square over its cell [4i, 4i + 4), as the point query 0x001A92A8
+#     reads it: floor(u x 0.25); equal neighbors merged; one primitive per sample class) by the record's exact inverse frame;
+#     the highest-match choice in native rows; BosGroundQuery is the read query. ⚠⚠ It rounds every float32 result TOWARD
+#     ZERO (the EE FPU): spec 14.4's 17,774 reproduces only to nearest, the engine's arithmetic gives 17,873, and the stored z
+#     side with it 80 to 1 where the two split. ⛔ An interpolated height field fits WORSE (17,355) and prefers the wrong
+#     center; ⛔ the placement z cannot separate the 4i center (1,323 vs 1,187): the read does. ⚠ A world view draws
+#     default-off sets: hide scene.collision there. S6 (`4510fffe`): Explore > Assets previews a
+#     level .DDF/.CLP (PS2 folder or disc image, Xbox tree or XISO) in the native document preview (BosLevelPreviewSource,
+#     NativeDocumentLowering, one AssetNativeDocumentPreview shared with Shadowkey); the default-off sets (collision,
+#     markers) are not drawn; Xbox LAB_2b is declined with its reason.
+#     S10 (`b7014957`, BosWorldAlpha + BosLevelAmbient): cutouts MASK 0.5 over a coverage tRNS
+#     keeping (At x Af) >> 7 < 0x2F; plain palettes darkened c + floor(-c As / 128) per level (exact: no descriptor,
+#     palette block or pack is shared across classes or levels); flag 0x10 keeps its base and splits its 1,707 post-FLUSH
+#     darkening batches into '/darkened' primitives (156 elements). Af = record +0xD3 overridden by a first-visit
+#     start-script table keyed by the RECORD KEY (the long name's name hash, never the directory code), 16 levels,
+#     reconciled with V-LIGHT; the Xbox reads a = (a' + 1) >> 1 back (Assumed). ⚠ Plain images declare Opaque, not
+#     Auxiliary: Shared refuses an Auxiliary image in both lowerings, so the reader lowers the alpha itself.
+#     Object alpha (`140bba4a`, BosObjectAlpha): per (mesh, texture) document by the mesh's
+#     ALPHA_1 class, its batches' PRIM (0x11C = blending off: apple, hardwood, Chain-Link Gate) and the texture's UPLOADED
+#     texels: 0x01 OPAQUE / MASK / BLEND over 1 - At/128, 0x09 and 0x29 opaque apart from holes, 0x48 BLEND At/128
+#     standing in for additive; PS2 185 of 1,496 documents no longer opaque; the Xbox class and blending from
+#     BosObjectAlphaTable (flags & 0x18 misses 12 tags); record +0x08 bit 4 (no depth write) is counted, not drawn.
+#     S11 (`abfa8d6c`; V-LIGHT investigator + verifier, docs/formats/bos-vertex-lighting-20261013.md):
+#     the world vertex color Cf = min(255, B + A + floor(sum C att)), att = clamp(1 - d^2 / r^2, 0, 1), bit-exact (VU1
+#     toward zero); B = BosLevelAmbient's start state, A = record +0xC0..+0xC2. ⚠ The FIRST THREE lights the grid lists,
+#     not the nearest (a hoisted sort key; 3 retail elements list four); lights from the placement walk (class 10,
+#     class-6 effect children) plus LAB_4's start-up hides and DCKS_1's start light. ⛔ COLOR_0 cannot carry Cf (linear,
+#     capped at 1.0; 18.24% of PS2 pool vertices exceed 0x80), so it is BAKED: palettes exactly on 70,972 of 80,213 PS2
+#     elements, truecolor texel-center PNGs on the 9,241 varying ones (approximated); GLBs about 3.5% larger (estimated).
+#     The Xbox draws the PS2 rule (Assumed): its own chain, the four nearest lights x max(0, N.L), no A, is not drawn.
+#     Next: actor animation, a BoS world adapter, the environment reflection.
 # stats/list/show also accept a classic INSTALL DIRECTORY (those games have no single plugin
 #   file). Arena synthesizes ATPL (TEMPLATE.DAT strings), AINF (.INF level definitions),
 #   ALOC (CITYDATA world-map locations) and APRV (provinces) — 1,186 records on a retail install.
@@ -1180,6 +1265,19 @@ export nif <path> -o <dir>                  # Export NIF model to GLB
 export npc <meshes-bsa> --esm <e> -o <dir>  # Export NPC with FaceGen morphs + equipment
                                             #   (--dmp / --dmp-equip work here too)
 export scripts <esm|dmp> -o <dir>           # One file per SCPT: SCTX VERBATIM (Windows-1252 bytes, no BOM/header) as <EditorID>.gek (FNV/FO3; else .txt; --ext), SCDA reconstruction as <EditorID>.decompiled.gek only when no source (--decompiled missing|all|none), provenance+SHA-256 in scripts.manifest.json; --id 0xFormID|EditorID (repeatable), -f substring, --overwrite, --build-label; exit 1 on unmatched --id or existing target. ⚠ VS Code opens .gek as UTF-8: set files.encoding windows1252 for *.gek or saving corrupts 0x92 (retail 0x001746C1)
+mesh info <model> | mesh convert <model> <out>  # The shared model workflow (ModelDocument -> GLB or Blender package;
+                                            #   `mesh formats` lists the readers, -e names an archive entry). Cut-2 NIF keys,
+                                            #   each EXACT (version/user/BS/endian) and decoded strictly from nif.xml: K4 Skyrim LE
+                                            #   20.2.0.7/12/83, K5 Skyrim SE /100, K6 Fallout 4 /130, K7 Fallout 76 /155, K8
+                                            #   Morrowind NetImmerse 4.0.0.2. Engine rules are Assumed unless an RE doc reads them
+                                            #   (Skyrim LE: docs/formats/skyrim-tesv-shader-semantics-20261012.md); each game's
+                                            #   board lists its open engine questions. ⚠ BS 131 and later store a uint Unknown Int
+                                            #   where Process Script was (a four-string header walk misreads every Fallout 76
+                                            #   file), and a BS 155 shader stores its data ONLY when its Name holds no string
+                                            #   (nif.xml '!$Name'; every non-empty retail Name is a .bgsm/.bgem path, so that file
+                                            #   is the only source). ⚠ 4.0.0.2 has no block-type table and no Block Size array:
+                                            #   a block's size is what its nif.xml fields consume, walked from the inline type
+                                            #   names; bool is 32-bit (Has fields hold pointer-like values).
 
 # DMP commands
 dmp to-esm <file> -o <out>      # Rebuild a loadable ESM plugin from a dump. Output is ESM-FLAGGED
