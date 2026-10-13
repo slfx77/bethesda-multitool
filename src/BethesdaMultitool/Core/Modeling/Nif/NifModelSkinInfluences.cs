@@ -43,6 +43,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         input, in every slot.
 ///     </para>
 ///     <para>
+///         From the Fallout 4 vertex lanes (cut-2 package K6, <see cref="FromVertexLanes" />): stride 4 in stored vertex
+///         order, slot k = (joint Bone Indices[k], the slot of the BSSkin::Instance's Bones it names, weight Bone
+///         Weights[k] widened exactly from the half); a lane whose weight is exactly 0 is padding, typed (joint 0, the
+///         stored weight). A weighted lane naming a slot at or beyond the instance's Num Bones is corrupt input.
+///     </para>
+///     <para>
 ///         A non-finite weight cannot be carried (Shared rejects it), so the influences are not typed and the caller
 ///         keeps the skin as native state with <see cref="NifModelCoverage.SkinNonFiniteReason" />. A weight's vertex
 ///         index at or beyond the geometry's Num Vertices is corrupt input.
@@ -85,6 +91,14 @@ internal static class NifModelSkinInfluences
     ///     allocating gigabytes.
     /// </summary>
     public const int MaximumStride = 256;
+
+    /// <summary>The rule recorded for influences built from the Fallout 4 vertex lanes (cut-2 package K6).</summary>
+    public const string VertexLaneRule =
+        "stride 4 in stored vertex order; slot k = (joint = the BSSkin::Instance Bones slot Bone Indices[k] names, " +
+        "weight = Bone Weights[k], the half widened exactly); a lane whose weight is exactly 0 is padding, typed (joint " +
+        "0, its stored weight), as the deformation never reads its index; no sorting, pruning or normalization " +
+        "(Assumed: Fallout4.exe not read; measured: every weighted index is below Num Bones and every weighted " +
+        "vertex's four halves sum to 1 within 2e-3 on the retail archives)";
 
     /// <summary>The rule recorded for influences built from NiSkinData.</summary>
     public const string SkinDataRule =
@@ -402,6 +416,65 @@ internal static class NifModelSkinInfluences
         facts["zeroWeightSlotsPaddedWithJointZero"] = paddedSlots;
         AddCensus(facts, joints, values, counts, PackedStride, vertexCount * PackedStride);
         return (new SceneSkinInfluences(PackedStride, joints, values), null, null, facts);
+    }
+
+    /// <summary>
+    ///     Builds the influences of a skinned Fallout 4 shape from its vertex lanes (cut-2 package K6;
+    ///     <see cref="VertexLaneRule" />).
+    /// </summary>
+    /// <param name="shape">The shape block (for messages).</param>
+    /// <param name="lanes">The shape's lanes.</param>
+    /// <param name="boneCount">The skin instance's Num Bones.</param>
+    /// <returns>The influences and facts, or a NativeOnly reason and detail when they cannot be typed.</returns>
+    /// <exception cref="InvalidDataException">A weighted lane names a slot at or beyond <paramref name="boneCount" />.</exception>
+    public static (SceneSkinInfluences? Influences, string? Reason, string? Detail, JsonObject Facts) FromVertexLanes(
+        NifDecodedBlock shape, NifVertexSkinLanes lanes, int boneCount)
+    {
+        ArgumentNullException.ThrowIfNull(shape);
+        ArgumentNullException.ThrowIfNull(lanes);
+        var facts = new JsonObject
+        {
+            ["source"] = "BSVertexData Bone Weights and Bone Indices",
+            ["rule"] = VertexLaneRule
+        };
+        var total = lanes.Weights.Count;
+        var joints = new int[total];
+        var values = new float[total];
+        var counts = new int[lanes.VertexCount];
+        var padded = 0;
+        for (var lane = 0; lane < total; lane++)
+        {
+            var weight = lanes.Weights[lane];
+            if (!float.IsFinite(weight))
+            {
+                return (null, NifModelCoverage.SkinNonFiniteReason, string.Create(CultureInfo.InvariantCulture,
+                    $"block {shape.Index} ({shape.Type}) vertex {lane / NifVertexSkinLanes.LanesPerVertex} stores a " +
+                    $"non-finite Bone Weight."), facts);
+            }
+
+            counts[lane / NifVertexSkinLanes.LanesPerVertex] = NifVertexSkinLanes.LanesPerVertex;
+            values[lane] = weight;
+            if (weight == 0f)
+            {
+                padded++;
+                continue;
+            }
+
+            var bone = lanes.BoneIndices[lane];
+            if (bone >= boneCount)
+            {
+                throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                    $"NIF block {shape.Index} ({shape.Type}) vertex {lane / NifVertexSkinLanes.LanesPerVertex} lane " +
+                    $"{lane % NifVertexSkinLanes.LanesPerVertex} weights bone slot {bone}, which is not below its " +
+                    $"skin's {boneCount} bones."));
+            }
+
+            joints[lane] = bone;
+        }
+
+        facts["zeroWeightLanesPaddedWithJointZero"] = padded;
+        AddCensus(facts, joints, values, counts, NifVertexSkinLanes.LanesPerVertex, total);
+        return (new SceneSkinInfluences(NifVertexSkinLanes.LanesPerVertex, joints, values), null, null, facts);
     }
 
     /// <summary>

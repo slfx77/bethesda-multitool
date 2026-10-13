@@ -52,6 +52,19 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         descriptor names that did not decode, a dynamic vertex count that differs from the vertex data's, or a
 ///         partition that feeds the geometry and did not decode exactly.
 ///     </para>
+///     <para>
+///         Fallout 4 (cut-2 package K6, 20.2.0.7, user 12, BS 130): BSTriShape and its subclasses BSSubIndexTriShape and
+///         BSMeshLODTriShape store nif.xml's BSVertexData, which differs from BSVertexDataSSE in one way: the position is
+///         a HalfVector3 (with a half-float bitangent X, or an unused ushort) unless the descriptor's Full_Precision bit
+///         is set, when it is the Vector3 and float of the SE struct. The schema decoder chooses the struct by those
+///         bits, so this reader takes whichever width decoded and widens a half exactly; the census measured the bit
+///         against each shape's Bounding Sphere (control V2,
+///         <c>TestOutput/cut2-k6-fallout4-reader-20261012/receipts/k6-census.json</c>). Every Fallout 4 shape stores its
+///         own vertex data, skinned ones included (no NiSkinPartition), and a skinned shape's per-vertex Bone Weights
+///         (half) and Bone Indices (bytes, into its BSSkin::Instance's Bones) are the skin's influences
+///         (<see cref="NifModelGeometryData.VertexSkinLanes" />). A shape whose Data Size is 0 stores no vertex data and
+///         yields no primitive. BSSubIndexTriShape's segments and BSMeshLODTriShape's LOD sizes stay native.
+///     </para>
 /// </remarks>
 internal static class NifSkyrimSeShapeData
 {
@@ -63,6 +76,9 @@ internal static class NifSkyrimSeShapeData
 
     /// <summary>The Skyrim SE shape with triangle segments.</summary>
     public const string SubIndexTriShapeType = "BSSubIndexTriShape";
+
+    /// <summary>The Fallout 4 shape with three LOD triangle counts (cut-2 package K6; nif.xml defines it for FO4 only).</summary>
+    public const string MeshLodTriShapeType = "BSMeshLODTriShape";
 
     /// <summary>nif.xml VertexAttribute bit 0, Vertex.</summary>
     public const int VertexBit = 0x001;
@@ -100,15 +116,20 @@ internal static class NifSkyrimSeShapeData
         "position, Y and Z in the normal's and tangent's fourth bytes) runs along +dP/du and the stored Tangent along " +
         "+dP/dv, as the earlier keys' Bitangents and Tangents arrays do";
 
-    /// <summary>True for the shape types whose vertices are BSVertexDataSSE (cut-2 package K5).</summary>
+    /// <summary>
+    ///     True for the shape types whose vertices are BSVertexDataSSE (cut-2 package K5) or BSVertexData (cut-2 package
+    ///     K6: BSMeshLODTriShape is Fallout 4's own).
+    /// </summary>
     public static bool IsVertexDataShape(string type)
     {
-        return type is TriShapeType or DynamicTriShapeType or SubIndexTriShapeType;
+        return type is TriShapeType or DynamicTriShapeType or SubIndexTriShapeType or MeshLodTriShapeType;
     }
 
     /// <summary>Reads one placed shape's geometry (see the type remarks).</summary>
     /// <param name="state">The read state.</param>
-    /// <param name="shape">A BSTriShape, BSDynamicTriShape or BSSubIndexTriShape that decoded strictly.</param>
+    /// <param name="shape">
+    ///     A BSTriShape, BSDynamicTriShape, BSSubIndexTriShape or BSMeshLODTriShape that decoded strictly.
+    /// </param>
     /// <param name="diagnostics">Where non-finite texture-coordinate and tangent diagnostics go.</param>
     /// <param name="cancellationToken">Observed per 4096 vertices.</param>
     /// <exception cref="InvalidDataException">See the type remarks.</exception>
@@ -118,12 +139,16 @@ internal static class NifSkyrimSeShapeData
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(shape);
         ArgumentNullException.ThrowIfNull(diagnostics);
-        if (!NifModelProbe.IsSkyrimSeKey(state.Info.BinaryVersion, state.Info.UserVersion, state.Info.BsVersion,
+        if (!NifModelProbe.IsVertexDataKey(state.Info.BinaryVersion, state.Info.UserVersion, state.Info.BsVersion,
                 state.Info.IsBigEndian))
         {
             return NifModelGeometryData.Untyped(shape, NifModelCoverage.OtherGeometryReason,
-                "a BSTriShape is read only at the Skyrim SE key (20.2.0.7, user 12, BS 100, little-endian)");
+                "a BSTriShape is read only at the Skyrim SE key (20.2.0.7, user 12, BS 100, little-endian) and the " +
+                "Fallout 4 key (BS 130)");
         }
+
+        var fallout4 = NifModelProbe.IsFallout4Key(state.Info.BinaryVersion, state.Info.UserVersion,
+            state.Info.BsVersion, state.Info.IsBigEndian);
 
         var facts = new JsonObject
         {
@@ -144,6 +169,16 @@ internal static class NifSkyrimSeShapeData
             vertexData = VertexArray(shape, shape.Root, "Vertex Data");
             stored = Triangles(shape, shape.Root, "Triangles");
             facts["source"] = "the shape's own Vertex Data and Triangles (Data Size above 0)";
+        }
+        else if (fallout4)
+        {
+            // Cut-2 package K6: a Fallout 4 shape keeps its vertices in itself, skinned or not; Data Size 0 stores none
+            // (the precombined meshes: every shape of the MeshesExtra archive, whose geometry the NIF does not hold).
+            return NifModelGeometryData.Untyped(shape, NifModelCoverage.EmptyGeometryReason, string.Create(
+                CultureInfo.InvariantCulture,
+                $"it stores no vertex data: its Data Size is 0 (Num Vertices {facts["shapeNumVertices"]}, Num " +
+                $"Triangles {facts["shapeNumTriangles"]}; a Fallout 4 shape has no NiSkinPartition, and a precombined " +
+                $"mesh's geometry is not stored in the NIF)"));
         }
         else if (Partition(state, shape) is { } partition)
         {
@@ -184,6 +219,17 @@ internal static class NifSkyrimSeShapeData
         facts["vertexDesc"] = Hex(descriptor);
         facts["vertexAttributes"] = AttributeNames(attributes);
         facts["vertexStride"] = (int)(descriptor & 0xF) * 4;
+        facts["vertexStruct"] = fallout4 ? "BSVertexData" : "BSVertexDataSSE";
+        if (fallout4)
+        {
+            facts["positionPrecision"] = (attributes & (VertexBit | FullPrecisionBit)) switch
+            {
+                VertexBit | FullPrecisionBit => "float32 (Full_Precision set)",
+                VertexBit => "half float (Full_Precision clear), widened exactly",
+                _ => "none (Vertex bit clear)"
+            };
+        }
+
         var vertexCount = vertexData.Count;
         cancellationToken.ThrowIfCancellationRequested();
         if (vertexCount == 0)
@@ -201,7 +247,7 @@ internal static class NifSkyrimSeShapeData
             }
         }
 
-        var streams = Decode(vertexBlock, vertexData, attributes, cancellationToken);
+        var streams = Decode(vertexBlock, vertexData, attributes, fallout4, cancellationToken);
         if (string.Equals(shape.Type, DynamicTriShapeType, StringComparison.Ordinal))
         {
             ApplyDynamic(shape, streams, vertexCount, facts);
@@ -216,9 +262,13 @@ internal static class NifSkyrimSeShapeData
         {
             facts["segments"] = new JsonObject
             {
+                ["numPrimitives"] = Field(shape.Root, "Num Primitives"),
                 ["numSegments"] = Field(shape.Root, "Num Segments"),
+                ["totalSegments"] = Field(shape.Root, "Total Segments"),
                 ["segment"] = Field(shape.Root, "Segment"),
-                ["rule"] = "every stored triangle is drawn; the segments stay native"
+                ["segmentData"] = Field(shape.Root, "Segment Data"),
+                ["rule"] = "every stored triangle is drawn; the segments (and at BS 130 their sub-segments, shared data " +
+                           "and .ssf file) stay native"
             };
         }
 
@@ -252,7 +302,7 @@ internal static class NifSkyrimSeShapeData
 
         return NifModelGeometryData.FromVertexData(shape, vertexCount, streams.Positions!, streams.Normals,
             streams.TexCoords, streams.Colors, streams.BitangentVectors, streams.Tangents, triangulation, diagnostics,
-            facts, ReferenceEquals(vertexBlock, shape) ? null : vertexBlock.Index);
+            facts, ReferenceEquals(vertexBlock, shape) ? null : vertexBlock.Index, streams.Lanes);
     }
 
     /// <summary>The NiSkinPartition the shape's skin instance names, or null when it names none.</summary>
@@ -332,8 +382,11 @@ internal static class NifSkyrimSeShapeData
         return result.ToArray();
     }
 
-    /// <summary>Decodes every vertex of a BSVertexDataSSE array (see the type remarks for the rules).</summary>
-    private static Streams Decode(NifDecodedBlock block, NifArrayValue vertexData, int attributes,
+    /// <summary>
+    ///     Decodes every vertex of a BSVertexDataSSE or (Fallout 4) BSVertexData array (see the type remarks for the
+    ///     rules); at the Fallout 4 key a skinned shape's lanes are kept for its BSSkin skin.
+    /// </summary>
+    private static Streams Decode(NifDecodedBlock block, NifArrayValue vertexData, int attributes, bool fallout4,
         CancellationToken cancellationToken)
     {
         var count = vertexData.Count;
@@ -350,6 +403,8 @@ internal static class NifSkyrimSeShapeData
         var colors = (attributes & ColorBit) != 0 ? new byte[count * 4] : null;
         var eye = (attributes & EyeBit) != 0 ? new float[count] : null;
         var skinned = (attributes & SkinnedBit) != 0;
+        var laneWeights = fallout4 && skinned ? new float[count * 4] : null;
+        var laneBones = fallout4 && skinned ? new byte[count * 4] : null;
         int weightSumNotOne = 0, nonZeroSlot3 = 0, nonFiniteWeights = 0;
         for (var v = 0; v < count; v++)
         {
@@ -370,7 +425,7 @@ internal static class NifSkyrimSeShapeData
 
             if (bitangentX is not null)
             {
-                bitangentX[v] = FloatField(block, vertex, "Bitangent X", v);
+                bitangentX[v] = Scalar(block, vertex, "Bitangent X", v);
             }
 
             if (texCoords is not null)
@@ -403,7 +458,7 @@ internal static class NifSkyrimSeShapeData
 
             if (skinned)
             {
-                var (sum, slot3, finite) = Weights(block, vertex, v);
+                var (sum, slot3, finite) = Weights(block, vertex, v, laneWeights, laneBones);
                 weightSumNotOne += Math.Abs(sum - 1f) > 1e-3f ? 1 : 0;
                 nonZeroSlot3 += slot3 ? 1 : 0;
                 nonFiniteWeights += finite ? 0 : 1;
@@ -415,6 +470,13 @@ internal static class NifSkyrimSeShapeData
             }
         }
 
+        var skinRule = fallout4
+            ? "four half-float Bone Weights and four Bone Indices into the BSSkin::Instance's Bones per " +
+              "vertex: the skin's influences when the shape links one (cut-2 package K6)"
+            : "four half-float Bone Weights and four Bone Indices into the owning partition's bones " +
+              "per vertex: kept as the NiSkinPartition block's native state; the skin is typed from " +
+              "NiSkinData or the partitions";
+
         var streams = new Streams
         {
             Positions = positions,
@@ -424,6 +486,7 @@ internal static class NifSkyrimSeShapeData
             TexCoords = texCoords,
             Colors = colors,
             EyeData = eye,
+            Lanes = laneWeights is null ? null : new NifVertexSkinLanes(laneWeights, laneBones!),
             SkinLanes = skinned
                 ? new JsonObject
                 {
@@ -431,9 +494,7 @@ internal static class NifSkyrimSeShapeData
                     ["verticesWithWeightSumNotOne"] = weightSumNotOne,
                     ["verticesWithFourthWeight"] = nonZeroSlot3,
                     ["verticesWithNonFiniteWeights"] = nonFiniteWeights,
-                    ["rule"] = "four half-float Bone Weights and four Bone Indices into the owning partition's bones " +
-                               "per vertex: kept as the NiSkinPartition block's native state; the skin is typed from " +
-                               "NiSkinData or the partitions"
+                    ["rule"] = skinRule
                 }
                 : new JsonObject { ["present"] = false }
         };
@@ -524,16 +585,22 @@ internal static class NifSkyrimSeShapeData
         return result;
     }
 
-    private static (float Sum, bool Slot3, bool Finite) Weights(NifDecodedBlock block, NifStructValue vertex, int v)
+    private static (float Sum, bool Slot3, bool Finite) Weights(NifDecodedBlock block, NifStructValue vertex, int v,
+        float[]? laneWeights, byte[]? laneBones)
     {
         if (!vertex.TryGet("Bone Weights", out var value) || value is not NifArrayValue { Count: 4 } weights)
         {
             throw Shape(block, "Vertex Data", "four Bone Weights", v);
         }
 
-        if (!vertex.TryGet("Bone Indices", out var indices) || indices is not NifByteArrayValue { Count: 4 })
+        if (!vertex.TryGet("Bone Indices", out var indices) || indices is not NifByteArrayValue { Count: 4 } bones)
         {
             throw Shape(block, "Vertex Data", "four Bone Indices", v);
+        }
+
+        if (laneBones is not null)
+        {
+            bones.Bytes.Span.CopyTo(laneBones.AsSpan(v * 4, 4));
         }
 
         var sum = 0f;
@@ -547,6 +614,11 @@ internal static class NifSkyrimSeShapeData
             }
 
             var weight = half.ToSingle();
+            if (laneWeights is not null)
+            {
+                laneWeights[v * 4 + k] = weight;
+            }
+
             finite &= float.IsFinite(weight);
             sum += weight;
             slot3 |= k == 3 && weight != 0f;
@@ -588,12 +660,29 @@ internal static class NifSkyrimSeShapeData
         return value / 127.5f - 1f;
     }
 
+    /// <summary>
+    ///     A position: a Vector3 of floats, or (Fallout 4, Full_Precision clear) a HalfVector3 widened exactly; the decoder
+    ///     chose the struct by the descriptor's bits.
+    /// </summary>
     private static void Vector3Bits(NifDecodedBlock block, NifStructValue vertex, string field, int v, float[] target)
     {
         var vector = StructField(block, vertex, field, v);
-        target[v * 3] = FloatField(block, vector, "x", v);
-        target[v * 3 + 1] = FloatField(block, vector, "y", v);
-        target[v * 3 + 2] = FloatField(block, vector, "z", v);
+        target[v * 3] = Scalar(block, vector, "x", v);
+        target[v * 3 + 1] = Scalar(block, vector, "y", v);
+        target[v * 3 + 2] = Scalar(block, vector, "z", v);
+    }
+
+    /// <summary>A float, or a half float widened exactly (BSVertexData's half-precision position and bitangent X).</summary>
+    private static float Scalar(NifDecodedBlock block, NifStructValue owner, string field, int v)
+    {
+        return owner.TryGet(field, out var value)
+            ? value switch
+            {
+                NifFloatValue single => single.Value,
+                NifHalfFloatValue half => half.ToSingle(),
+                _ => throw Shape(block, field, "a float or half float", v)
+            }
+            : throw Shape(block, field, "a float or half float", v);
     }
 
     private static void ByteTriple(NifDecodedBlock block, NifStructValue vertex, string field, int v, float[] target)
@@ -759,6 +848,8 @@ internal static class NifSkyrimSeShapeData
         public float[]? EyeData { get; init; }
 
         public JsonObject SkinLanes { get; init; } = new();
+
+        public NifVertexSkinLanes? Lanes { get; init; }
 
         public string PositionField { get; set; } = "Vertex Data";
     }

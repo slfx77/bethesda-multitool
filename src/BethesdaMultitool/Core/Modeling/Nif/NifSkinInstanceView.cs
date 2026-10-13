@@ -7,6 +7,8 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     A typed view of one NiSkinInstance (nif.xml:12128-12150) or BSDismemberSkinInstance (nif.xml:16084-16090) block at
 ///     20.2.0.7: the Data and Skin Partition links, the Skeleton Root and Bones back pointers, and for the Bethesda
 ///     subclass its body-part list. Links are kept as stored (-1 for none); resolving them is the skin reader's work.
+///     Since cut-2 package K6 it also reads a Fallout 4 BSSkin::Instance (nif.xml: Skeleton Root, Data, Bones, Scales),
+///     which stores no Skin Partition (-1 here) and no body parts.
 /// </summary>
 internal sealed class NifSkinInstanceView
 {
@@ -25,10 +27,10 @@ internal sealed class NifSkinInstanceView
     /// <summary>The skin instance block index.</summary>
     public int BlockIndex { get; }
 
-    /// <summary>The block type (NiSkinInstance or BSDismemberSkinInstance).</summary>
+    /// <summary>The block type (NiSkinInstance, BSDismemberSkinInstance or, cut-2 package K6, BSSkin::Instance).</summary>
     public string Type { get; }
 
-    /// <summary>The Data link (NiSkinData), -1 for none.</summary>
+    /// <summary>The Data link (NiSkinData, or BSSkin::BoneData for a BSSkin::Instance), -1 for none.</summary>
     public int DataLink { get; }
 
     /// <summary>The Skin Partition link (NiSkinPartition), -1 for none.</summary>

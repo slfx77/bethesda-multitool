@@ -100,6 +100,16 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         maps index them exactly as at the earlier keys; the vertex data's own half-float weights and partition bone
 ///         indices stay in the NiSkinPartition block's native state.
 ///     </para>
+///     <para>
+///         Fallout 4 (cut-2 package K6): a shape's Skin names a BSSkin::Instance (Skeleton Root, Data, Bones, Scales),
+///         read by <see cref="NifSkinInstanceView" /> (no partition, no body parts), whose Data names a BSSkin::BoneData
+///         (<see cref="NifSkinDataView.ReadBoneData" />): bone k's Rotation, Translation and Scale are joint k's inverse
+///         bind, composed exactly as an NiSkinData Skin Transform (measured: the only reading under which every bone of a
+///         retail skin agrees on one bind-to-rest map), and there is no overall transform. The influences are the shape's
+///         own vertex lanes (<see cref="NifModelSkinInfluences.FromVertexLanes" />); the instance's Scales and each bone's
+///         Bounding Sphere stay native. Joint resolution, repeated bones, skeleton roots and the native rows are the
+///         earlier keys'.
+///     </para>
 /// </remarks>
 internal sealed class NifModelSkinReader
 {
@@ -151,11 +161,23 @@ internal sealed class NifModelSkinReader
     /// <summary>The Bethesda dismember skin instance type.</summary>
     public const string DismemberType = "BSDismemberSkinInstance";
 
+    /// <summary>The Fallout 4 skin instance type (cut-2 package K6).</summary>
+    public const string BsSkinInstanceType = "BSSkin::Instance";
+
+    /// <summary>The rule recorded for a BSSkin skin's inverse binds (cut-2 package K6).</summary>
+    public const string BoneDataBindRule =
+        "joint k = Bones[k]; inverse bind k = S R^T T of BSSkin::BoneData Bone List[k] (Rotation, Translation, Scale " +
+        "read as an NiSkinData Skin Transform), each element rounded to Float32 once; no orthonormalization; there is " +
+        "no overall transform; measured on the 13,809 retail skins with two or more bones: every bone maps bind to " +
+        "rest by one matrix on 5,139 under this reading, 1,094 transposed, 562 inverted, and on none under another " +
+        "reading but not this one";
+
     /// <summary>The rule recorded for the inverse binds.</summary>
     public const string InverseBindRule =
         "joint k = bone k; inverse bind k = S R^T T of bone k's NiSkinData Skin Transform, each element rounded to " +
         "Float32 once (exact copies when s = 1); no orthonormalization; the overall Skin Transform is not folded";
 
+    private readonly bool _bsSkin;
     private readonly CancellationToken _cancellationToken;
     private readonly bool _shapeIndexedPartitionTriangles;
     private readonly Dictionary<int, (Matrix4x4[]? Binds, string? Detail)> _bindsByData = [];
@@ -186,6 +208,8 @@ internal sealed class NifModelSkinReader
         _cancellationToken = cancellationToken;
         _shapeIndexedPartitionTriangles = NifModelProbe.IsSkyrimSeKey(state.Info.BinaryVersion, state.Info.UserVersion,
             state.Info.BsVersion, state.Info.IsBigEndian);
+        _bsSkin = NifModelProbe.IsFallout4Key(state.Info.BinaryVersion, state.Info.UserVersion, state.Info.BsVersion,
+            state.Info.IsBigEndian);
         _parentByNode = new int[graph.Nodes.Count];
         Array.Fill(_parentByNode, -1);
         for (var node = 0; node < graph.Nodes.Count; node++)
@@ -219,16 +243,18 @@ internal sealed class NifModelSkinReader
 
         var instanceBlock = _state.Blocks[instanceIndex];
         RequireComplete(instanceBlock);
+        var bsSkin = string.Equals(instanceBlock.Type, BsSkinInstanceType, StringComparison.Ordinal);
         var instance = NifSkinInstanceView.Read(instanceBlock,
             _state.Schema.Inherits(instanceBlock.Type, DismemberType));
-        var dataBlock = RequireLinked(instanceBlock, instance.DataLink, "Data", "NiSkinData");
+        var dataBlock = RequireLinked(instanceBlock, instance.DataLink, "Data",
+            bsSkin ? NifSkinDataView.BoneDataType : "NiSkinData");
         RequireComplete(dataBlock);
         var skinData = DataView(dataBlock);
         if (instance.Bones.Count != skinData.Bones.Count)
         {
             throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
                 $"NIF block {instanceBlock.Index} ({instanceBlock.Type}) lists {instance.Bones.Count} bones, but its " +
-                $"NiSkinData block {dataBlock.Index} stores {skinData.Bones.Count}."));
+                $"{dataBlock.Type} block {dataBlock.Index} stores {skinData.Bones.Count}."));
         }
 
         var partitionBlock = instance.PartitionLink == -1
@@ -243,6 +269,15 @@ internal sealed class NifModelSkinReader
             ["hasVertexWeights"] = skinData.HasVertexWeights,
             ["occurrences"] = NifModelNativeValues.Integers(occurrences)
         };
+        if (bsSkin)
+        {
+            facts["boneData"] = dataBlock.Index;
+            facts["scales"] = instanceBlock.Root.TryGet("Scales", out var scales)
+                ? NifModelNativeValues.ToJson(scales)
+                : null;
+            facts["scalesRule"] = "the BSSkin::Instance Scales are kept as stored (their engine use is not read)";
+        }
+
         ReportOverall(dataBlock, skinData);
 
         IReadOnlyList<NifSkinPartitionView>? partitions = null;
@@ -312,7 +347,16 @@ internal sealed class NifModelSkinReader
             (slot, other) => SameBits(skinData.Bones[slot].Transform, skinData.Bones[other].Transform));
 
         (SceneSkinInfluences? Influences, string? Reason, string? Detail, JsonObject Facts) built;
-        if (data.Packed is { } packed && partitions is not null && data.PackedPartitionStarts is { } starts)
+        if (bsSkin)
+        {
+            // Cut-2 package K6: a Fallout 4 skin's weights are the shape's own vertex lanes.
+            built = data.VertexSkinLanes is { } lanes
+                ? NifModelSkinInfluences.FromVertexLanes(shape, lanes, instance.Bones.Count)
+                : (null, NifModelCoverage.SkinNoInfluencesReason,
+                    "the BSSkin::Instance's shape stores no Skinned vertex lanes (its descriptor's Skinned bit is clear).",
+                    new JsonObject { ["source"] = "none" });
+        }
+        else if (data.Packed is { } packed && partitions is not null && data.PackedPartitionStarts is { } starts)
         {
             built = NifModelSkinInfluences.FromPacked(packed, partitions, starts);
             built.Facts["skinDataStoresWeights"] = skinData.StoresWeights;
@@ -460,7 +504,9 @@ internal sealed class NifModelSkinReader
         Mark(instanceIndex, disposition);
         var (dataLink, partitionLink) = NifSkinInstanceView.TryReadLinks(_state.Blocks[instanceIndex],
             _state.Blocks.Count);
-        if (dataLink is { } dataIndex && _state.Schema.Inherits(_state.Blocks[dataIndex].Type, "NiSkinData"))
+        if (dataLink is { } dataIndex && (_state.Schema.Inherits(_state.Blocks[dataIndex].Type, "NiSkinData") ||
+                                          string.Equals(_state.Blocks[dataIndex].Type, NifSkinDataView.BoneDataType,
+                                              StringComparison.Ordinal)))
         {
             Mark(dataIndex, disposition);
         }
@@ -496,9 +542,11 @@ internal sealed class NifModelSkinReader
 
     /// <summary>
     ///     The shape's skin instance, or null for none: NiGeometry's Skin Instance, or (Skyrim SE, cut-2 package K5) a
-    ///     BSTriShape's Skin.
+    ///     BSTriShape's Skin, which at the Fallout 4 key (cut-2 package K6) names a BSSkin::Instance.
     /// </summary>
-    /// <exception cref="InvalidDataException">The link names a block that is not an NiSkinInstance.</exception>
+    /// <exception cref="InvalidDataException">
+    ///     The link names a block that is not an NiSkinInstance (at the Fallout 4 key, not a BSSkin::Instance).
+    /// </exception>
     private int? SkinInstanceLink(NifDecodedBlock shape)
     {
         if (!SkinLinkValue(shape, out var value) || value is not NifRefValue link || link.IsNone)
@@ -506,15 +554,28 @@ internal sealed class NifModelSkinReader
             return null;
         }
 
-        if ((uint)link.Index >= (uint)_state.Blocks.Count ||
-            !_state.Schema.Inherits(_state.Blocks[link.Index].Type, SkinInstanceType))
+        if ((uint)link.Index >= (uint)_state.Blocks.Count)
         {
             throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
-                $"NIF block {shape.Index} ({shape.Type}) links block {link.Index} as its Skin Instance, which is not " +
-                $"an NiSkinInstance."));
+                $"NIF block {shape.Index} ({shape.Type}) links block {link.Index} as its Skin Instance, which names no " +
+                $"block."));
         }
 
-        return link.Index;
+        var target = _state.Blocks[link.Index].Type;
+        if (_bsSkin)
+        {
+            return string.Equals(target, BsSkinInstanceType, StringComparison.Ordinal)
+                ? link.Index
+                : throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                    $"NIF block {shape.Index} ({shape.Type}) links block {link.Index} ({target}) as its Skin; a " +
+                    $"Fallout 4 shape's skin must be a {BsSkinInstanceType}."));
+        }
+
+        return _state.Schema.Inherits(target, SkinInstanceType)
+            ? link.Index
+            : throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                $"NIF block {shape.Index} ({shape.Type}) links block {link.Index} as its Skin Instance, which is not " +
+                $"an NiSkinInstance."));
     }
 
     /// <summary>
@@ -567,7 +628,9 @@ internal sealed class NifModelSkinReader
     {
         if (!_dataViews.TryGetValue(block.Index, out var view))
         {
-            view = NifSkinDataView.Read(block);
+            view = string.Equals(block.Type, NifSkinDataView.BoneDataType, StringComparison.Ordinal)
+                ? NifSkinDataView.ReadBoneData(block)
+                : NifSkinDataView.Read(block);
             _dataViews.Add(block.Index, view);
         }
 
@@ -591,7 +654,7 @@ internal sealed class NifModelSkinReader
             if (!transform.IsFinite || !SceneAffineTransform.IsFiniteAffine(binds[b]))
             {
                 result = (null, string.Create(CultureInfo.InvariantCulture,
-                    $"NiSkinData block {block.Index} Bone List[{b}] Skin Transform is not finite, or its scale times " +
+                    $"{block.Type} block {block.Index} Bone List[{b}] transform is not finite, or its scale times " +
                     $"its rotation overflows Float32 ({transform.Describe()})."));
                 break;
             }
@@ -796,9 +859,11 @@ internal sealed class NifModelSkinReader
             ["jointOccurrences"] = NifModelNativeValues.Integers(resolution.Joints),
             ["jointBlockOccurrenceCounts"] = NifModelNativeValues.Integers(
                 jointBlocks.Select(b => _graph.OccurrencesByBlock[b].Count).ToList()),
-            ["inverseBindRule"] = InverseBindRule,
+            ["inverseBindRule"] = data.IsBoneData ? BoneDataBindRule : InverseBindRule,
             ["bones"] = BonesJson(data),
-            ["overallTransform"] = OverallJson(data)
+            ["overallTransform"] = data.IsBoneData
+                ? JsonValue.Create("none: a BSSkin::BoneData stores no overall transform")
+                : OverallJson(data)
         };
         return payload;
     }

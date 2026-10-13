@@ -5,14 +5,16 @@ using BethesdaMultitool.Core.Formats.Nif.Schema;
 namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
-///     The two stored geometry property references for the exact Skyrim LE key and (cut-2 package K5) the exact Skyrim
-///     SE key. This view does not interpret either property's shader or rendering semantics.
+///     The two stored geometry property references for the exact Skyrim LE key, (cut-2 package K5) the exact Skyrim SE
+///     key and (cut-2 package K6) the exact Fallout 4 key. This view does not interpret either property's shader or
+///     rendering semantics.
 /// </summary>
 /// <remarks>
 ///     At BS 83 nif.xml NiGeometry stores Shader Property then Alpha Property in place of the older NiAVObject
 ///     Properties list. At BS 100 NiGeometry keeps both links (its rows for BS 100 and later exclude only
 ///     NiParticleSystem) and BSTriShape, the SE geometry, stores them itself after its Bounding Sphere and Skin; its
-///     subclasses BSDynamicTriShape and BSSubIndexTriShape inherit them.
+///     subclasses BSDynamicTriShape and BSSubIndexTriShape inherit them. At BS 130 BSTriShape stores them the same way
+///     (only a Bounding Box above BS 130 would come between), and BSSubIndexTriShape and BSMeshLODTriShape inherit them.
 /// </remarks>
 internal sealed class NifSkyrimGeometryPropertyLinks
 {
@@ -34,7 +36,8 @@ internal sealed class NifSkyrimGeometryPropertyLinks
 
     /// <summary>
     ///     Reads complete decoded geometry at 20.2.0.7, user 12, BS 83 (NiTriShape, NiTriStrips, BSLODTriShape and
-    ///     BSSegmentedTriShape) or BS 100 (those and BSTriShape, BSDynamicTriShape and BSSubIndexTriShape), little-endian.
+    ///     BSSegmentedTriShape), BS 100 (those and BSTriShape, BSDynamicTriShape and BSSubIndexTriShape) or BS 130
+    ///     (BSTriShape, BSSubIndexTriShape and BSMeshLODTriShape), little-endian.
     ///     The view requires both fields even when their values are null and verifies each non-null target against its
     ///     schema template.
     /// </summary>
@@ -48,15 +51,20 @@ internal sealed class NifSkyrimGeometryPropertyLinks
         ArgumentNullException.ThrowIfNull(block);
         cancellationToken.ThrowIfCancellationRequested();
         var specialEdition = info.BsVersion == 100;
-        if (info.BinaryVersion != 0x14020007u || info.UserVersion != 12 || info.BsVersion is not (83 or 100) ||
+        var fallout4 = info.BsVersion == 130;
+        if (info.BinaryVersion != 0x14020007u || info.UserVersion != 12 || info.BsVersion is not (83 or 100 or 130) ||
             info.IsBigEndian)
         {
             throw new NotSupportedException(
-                "Skyrim geometry property links require 20.2.0.7/user12/BS83/LE or 20.2.0.7/user12/BS100/LE.");
+                "Skyrim geometry property links require 20.2.0.7/user12/BS83/LE or 20.2.0.7/user12/BS100/LE (Fallout 4: " +
+                "20.2.0.7/user12/BS130/LE).");
         }
 
-        if (block.Type is not ("NiTriShape" or "NiTriStrips" or "BSLODTriShape" or "BSSegmentedTriShape") &&
-            !(specialEdition && block.Type is ("BSTriShape" or "BSDynamicTriShape" or "BSSubIndexTriShape")))
+        var covered = fallout4
+            ? block.Type is "BSTriShape" or "BSSubIndexTriShape" or "BSMeshLODTriShape"
+            : block.Type is "NiTriShape" or "NiTriStrips" or "BSLODTriShape" or "BSSegmentedTriShape" ||
+              (specialEdition && block.Type is "BSTriShape" or "BSDynamicTriShape" or "BSSubIndexTriShape");
+        if (!covered)
         {
             throw new NotSupportedException($"Skyrim geometry property links do not cover {block.Type}.");
         }

@@ -5,9 +5,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
 ///     The bounded header walk behind <see cref="NifModelReader.Probe" /> for the cut-1a key (20.2.0.7, user 11,
-///     BS 14 to 34) and, since cut 2, the 20.0.0.4 <c>.kf</c> key. It starts after the BS version, reads the three
-///     BSStreamHeader export strings (Author, Process Script, Export Script; BS below 103 has no Max Filepath and BS
-///     below 131 no Unknown Int), the block-type table, the per-block type indices, then the sizes (20.2.0.5 and later),
+///     BS 14 to 34) and, since cut 2, the 20.0.0.4 <c>.kf</c> key. It starts after the BS version, reads the
+///     BSStreamHeader export strings (Author, Process Script, Export Script, and since cut-2 package K6 the Max Filepath
+///     nif.xml stores from BS 103, the Fallout 4 key's fourth string; a BS above 130, whose Unknown Int replaces Process
+///     Script, is outside every admitted key and never walked), the block-type table, the per-block type indices, then
+///     the sizes (20.2.0.5 and later),
 ///     the string table (20.1.0.1 and later) and the groups, and reports exactly where a 64 KiB prefix ran out. A
 ///     20.0.0.4 header has neither the Block Size array nor the string table, so its walk ends after the groups with
 ///     <see cref="HasBlockSizes" /> false and the footer out of the probe's reach. <c>NifParser.Parse</c> cannot be used on a prefix because it returns null both for a header that does
@@ -23,6 +25,12 @@ internal sealed class NifModelProbeHeader
     private const uint MaximumBlockCount = 100000;
     private const uint MaximumTypeNameLength = 256;
     private const uint MaximumStringLength = 65536;
+
+    /// <summary>
+    ///     The first BS version whose BSStreamHeader stores Max Filepath after Export Script (nif.xml: BS 103 to 169;
+    ///     cut-2 package K6, for the Fallout 4 key's BS 130).
+    /// </summary>
+    public const uint FirstBsVersionWithMaxFilepath = 103;
 
     private NifModelProbeHeader()
     {
@@ -59,8 +67,12 @@ internal sealed class NifModelProbeHeader
     /// <param name="bigEndian">Whether the body byte order is big-endian (endian byte 0).</param>
     /// <param name="hasBlockSizes">Whether the header stores the Block Size array (20.2.0.5 and later).</param>
     /// <param name="hasStringTable">Whether the header stores the string table (20.1.0.1 and later).</param>
+    /// <param name="bsVersion">
+    ///     The BS version (cut-2 package K6): from <see cref="FirstBsVersionWithMaxFilepath" /> the walk reads a fourth
+    ///     export string, Max Filepath. The default, 0, is every key admitted before K6.
+    /// </param>
     public static NifModelProbeHeader Read(ReadOnlySpan<byte> content, int start, uint blockCount, bool bigEndian,
-        bool hasBlockSizes = true, bool hasStringTable = true)
+        bool hasBlockSizes = true, bool hasStringTable = true, uint bsVersion = 0)
     {
         var names = new List<string>();
         var indices = new List<ushort>();
@@ -73,7 +85,8 @@ internal sealed class NifModelProbeHeader
                 cursor.Position, names, indices, sizes);
         }
 
-        for (var i = 0; i < 3; i++)
+        var exportStrings = ExportStringCount(bsVersion);
+        for (var i = 0; i < exportStrings; i++)
         {
             if (!cursor.TryU8(out var length) || !cursor.TrySkip(length))
             {
@@ -183,6 +196,17 @@ internal sealed class NifModelProbeHeader
             BlockSizes = sizes,
             HasBlockSizes = hasBlockSizes
         };
+    }
+
+    /// <summary>
+    ///     The BSStreamHeader export strings a BS version at most 130 stores: Author, Process Script and Export Script,
+    ///     then Max Filepath from <see cref="FirstBsVersionWithMaxFilepath" />.
+    /// </summary>
+    /// <param name="bsVersion">The BS version (at most 130 for every admitted key).</param>
+    /// <returns>3 below BS 103, else 4.</returns>
+    public static int ExportStringCount(uint bsVersion)
+    {
+        return bsVersion >= FirstBsVersionWithMaxFilepath ? 4 : 3;
     }
 
     private static NifModelProbeHeader Exhausted(string what, int contentLength, List<string> names,

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Ddx;
+using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using DDXConv;
 using Slfx77.Multitool.Core.Assets;
@@ -50,6 +51,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         <see cref="SceneTextureDescriptor" /> has no numeric-domain member yet (TEXTURES-BC ask S1), and a
 ///         <see cref="TextureDomainDiagnostic" /> diagnostic: no lossless representation in another domain is made, so
 ///         whether a writer reproduces such a texture exactly is reported, not assumed.
+///     </para>
+///     <para>
+///         Material files (cut-2 package K6, <see cref="ReadMaterialFile" />): the .bgsm or .bgem a Fallout 4 shader's Name
+///         names resolves through the same resolver (the lookup key roots a material path at <c>materials\</c>) and is read
+///         through the same budgeted cache, once per lookup key; its bytes are not an image, add no image and are parsed
+///         by <see cref="BgsmMaterial" />.
 ///     </para>
 ///     <para>
 ///         The Xbox specular companion (<see cref="TryResolveSpecularCompanion" />) applies only to a normal-map slot
@@ -128,6 +135,7 @@ internal sealed class NifModelTextureSource
     private readonly CancellationToken _cancellationToken;
     private readonly INifTextureCodec _codec;
     private readonly Dictionary<int, int?> _companions = [];
+    private readonly Dictionary<string, NifFallout4MaterialFile> _materialFiles = new(StringComparer.Ordinal);
     private readonly ModelReadContext _context;
     private readonly NifModelDiagnosticSink _diagnostics = new();
     private readonly Dictionary<int, NifModelBlockDisposition> _dispositions = [];
@@ -175,6 +183,76 @@ internal sealed class NifModelTextureSource
         }
 
         return index;
+    }
+
+    /// <summary>
+    ///     Resolves, reads and parses the Fallout 4 material file a shader's Name names (cut-2 package K6), once per lookup
+    ///     key: missing or ambiguous (the resolver's answer), unread (the companion read failed), unparsed
+    ///     (<see cref="BgsmMaterial.Parse" /> refused it), or resolved. Nothing is added to the images.
+    /// </summary>
+    /// <param name="authored">The Name, exactly as stored (a .bgsm or .bgem path).</param>
+    public NifFallout4MaterialFile ReadMaterialFile(string authored)
+    {
+        ArgumentNullException.ThrowIfNull(authored);
+        _cancellationToken.ThrowIfCancellationRequested();
+        var lookup = LookupKey(authored);
+        if (_materialFiles.TryGetValue(lookup, out var known))
+        {
+            return known;
+        }
+
+        var (matches, retried, resolverFailure) = Candidates(authored);
+        var facts = new JsonObject
+        {
+            ["authored"] = authored,
+            ["lookupKey"] = lookup,
+            ["basenameRetry"] = retried,
+            ["candidates"] = matches.Count
+        };
+        NifFallout4MaterialFile result;
+        if (matches.Count != 1)
+        {
+            string detail;
+            if (matches.Count == 0)
+            {
+                detail = string.Create(CultureInfo.InvariantCulture,
+                    $"no companion matches '{authored}' (lookup key '{lookup}')" +
+                    $"{(resolverFailure is null ? "" : ": " + resolverFailure)}");
+            }
+            else
+            {
+                detail = string.Create(CultureInfo.InvariantCulture,
+                    $"'{authored}' is ambiguous across {matches.Count} occurrences");
+            }
+
+            result = NifFallout4MaterialFile.Failed(authored, matches.Count == 0 ? "missing" : "ambiguous", detail,
+                facts);
+        }
+        else
+        {
+            var match = matches[0];
+            facts["path"] = match.Reference.Path;
+            facts["sourceId"] = match.Reference.SourceId;
+            facts["provenance"] = match.Entry.Provenance;
+            var read = _cache.ReadCompanion(match, _cancellationToken);
+            if (read.Bytes is not { } bytes)
+            {
+                result = NifFallout4MaterialFile.Failed(authored, "unread", string.Create(CultureInfo.InvariantCulture,
+                    $"'{authored}' resolved to {match.Reference.Path}, but {read.FailureReason}"), facts);
+            }
+            else
+            {
+                facts["bytes"] = bytes.Length;
+                facts["sha256"] = read.Sha256;
+                result = BgsmMaterial.Parse(bytes) is { } material
+                    ? NifFallout4MaterialFile.Read(authored, material, facts)
+                    : NifFallout4MaterialFile.Failed(authored, "unparsed", string.Create(CultureInfo.InvariantCulture,
+                        $"'{match.Reference.Path}' is not a Fallout 4 or 76 BGSM or BGEM file BgsmMaterial reads"), facts);
+            }
+        }
+
+        _materialFiles.Add(lookup, result);
+        return result;
     }
 
     /// <summary>

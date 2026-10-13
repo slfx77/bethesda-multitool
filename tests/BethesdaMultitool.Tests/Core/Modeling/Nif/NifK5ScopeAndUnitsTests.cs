@@ -18,14 +18,15 @@ public sealed class NifK5ScopeAndUnitsTests
     private const string SkyrimInferenceMarker = "Skyrim inferred from the NIF key";
 
     /// <summary>
-    ///     Only the exact identity is admitted. Controls: the big-endian order, user 11 at BS 100, Fallout 4's BS 130, BS 99
-    ///     and the previous binary version are each refused with a reason; the Skyrim LE key stays admitted by its own test.
+    ///     Only the exact identity is admitted. Controls: the big-endian order, user 11 at BS 100, Fallout 76's BS 155, BS 99
+    ///     and the previous binary version are each refused with a reason; the Skyrim LE key stays admitted by its own test
+    ///     and Fallout 4's BS 130 by its own since cut-2 package K6 (NifK6ScopeAndUnitsTests).
     /// </summary>
     [Theory]
     [InlineData(0x14020007u, 12u, 100u, false, true)]
     [InlineData(0x14020007u, 12u, 100u, true, false)]
     [InlineData(0x14020007u, 11u, 100u, false, false)]
-    [InlineData(0x14020007u, 12u, 130u, false, false)]
+    [InlineData(0x14020007u, 12u, 155u, false, false)]
     [InlineData(0x14020007u, 12u, 99u, false, false)]
     [InlineData(0x14020006u, 12u, 100u, false, false)]
     public void OnlyTheExactSkyrimSeKeyIsAdmitted(uint version, uint user, uint bs, bool bigEndian, bool admitted)

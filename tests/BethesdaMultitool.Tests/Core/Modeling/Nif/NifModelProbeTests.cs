@@ -289,10 +289,10 @@ public class NifModelProbeTests
             "NIF 4.2.1.0, user 0, BS 0, little-endian"
         },
         {
-            // Since cut-2 packages K4 and K5 the Skyrim LE and SE keys (user 12, BS 83 and 100) are read; their
-            // neighbors stay outside.
-            IdentityPrefix("Gamebryo File Format, Version 20.2.0.7", 0x14020007, false, 12, 2, 130),
-            "NIF 20.2.0.7, user 12, BS 130, little-endian"
+            // Since cut-2 packages K4, K5 and K6 the Skyrim LE, Skyrim SE and Fallout 4 keys (user 12, BS 83, 100 and
+            // 130) are read; their neighbors (Fallout 76's BS 155 here) stay outside.
+            IdentityPrefix("Gamebryo File Format, Version 20.2.0.7", 0x14020007, false, 12, 2, 155),
+            "NIF 20.2.0.7, user 12, BS 155, little-endian"
         },
         {
             IdentityPrefix("Gamebryo File Format, Version 20.2.0.7", 0x14020007, false, 11, 2, 83),

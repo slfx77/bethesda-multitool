@@ -8,8 +8,9 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Decoding;
 
 /// <summary>
-///     Schema lint for the cut-1a typed block types (the Typed rows of the plan's mapping table): at 20.2.0.7, user 11
-///     and every cut-1a BS version, every <c>cond</c>, <c>vercond</c>, <c>length</c>, <c>width</c> and <c>arg</c>
+///     Schema lint for the cut-1a typed block types (the Typed rows of the plan's mapping table), and since cut-2
+///     package K6 for the types K6 types at the Fallout 4 key: at 20.2.0.7, user 11 and every cut-1a BS version (BS 130
+///     at user 12 for K6), every <c>cond</c>, <c>vercond</c>, <c>length</c>, <c>width</c> and <c>arg</c>
 ///     reachable from those types compiles strictly and names only fields an enclosing definition declares; every
 ///     <c>#ARG#</c> has an argument passed to it; every vercond <c>#MACRO#</c> is known to <see cref="NifVersionExpr" />;
 ///     every type resolves; every Ref/Ptr template is a block type. The walk here is independent of the decoder's: it
@@ -37,6 +38,17 @@ public class NifDecodeSchemaLintTests
         "TileShaderProperty", "TallGrassShaderProperty", "BSShaderTextureSet", "NiTexturingProperty", "NiSourceTexture"
     ];
 
+    /// <summary>
+    ///     The block types cut-2 package K6 types at the Fallout 4 key (20.2.0.7, user 12, BS 130): the node types its
+    ///     archives place, the three vertex-data shapes, the BSSkin pair and the shader, alpha and texture-set blocks.
+    /// </summary>
+    private static readonly string[] Fallout4TypedBlocks =
+    [
+        "NiNode", "BSFadeNode", "BSLeafAnimNode", "BSMultiBoundNode", "BSOrderedNode", "BSValueNode", "NiSwitchNode",
+        "NiBillboardNode", "BSTriShape", "BSSubIndexTriShape", "BSMeshLODTriShape", "BSSkin::Instance",
+        "BSSkin::BoneData", "BSLightingShaderProperty", "BSEffectShaderProperty", "NiAlphaProperty", "BSShaderTextureSet"
+    ];
+
     /// <summary>The non-macro tokens a vercond may use (variables and operators), written out independently.</summary>
     private static readonly HashSet<string> VersionTokens = new(StringComparer.Ordinal)
     {
@@ -59,6 +71,30 @@ public class NifDecodeSchemaLintTests
             "BSPackedAdditionalGeometryData.Blocks<NiAGDDataBlocks>.Data Block<NiAGDDataBlock>.Shader Index cond",
             checkedExpressions);
         Assert.Contains("NiTriStripsData.Points width", checkedExpressions);
+    }
+
+    /// <summary>
+    ///     Cut-2 package K6: at the Fallout 4 key every expression reachable from the types K6 types compiles strictly and
+    ///     names only declared fields, given the two decoder rules K6 adds: an abstract field is not stored, and
+    ///     '#FLT_MAX#' and '#FLT_INF#' compare a float field. Control: walked as if abstract fields were stored, the
+    ///     shaders' 'Material' fields fail on '$Name', so the abstract rule is what makes these types decodable.
+    /// </summary>
+    [Fact]
+    public void Fallout4TypedExpressionsCompileStrictly()
+    {
+        var fallout4 = new NifVersionContext { Version = 0x14020007, UserVersion = 12, BsVersion = 130 };
+        var problems = Lint(NifSchema.LoadEmbedded(), Fallout4TypedBlocks, [fallout4], true, out var checkedExpressions);
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+        Assert.Contains("BSTriShape.Vertex Data arg", checkedExpressions);
+        Assert.Contains("BSTriShape.Vertex Data<BSVertexData>.Vertex cond", checkedExpressions);
+        Assert.Contains("BSLightingShaderProperty.Backlight Power cond", checkedExpressions);
+        Assert.Contains("BSSubIndexTriShape.Segment Data cond", checkedExpressions);
+        Assert.Contains("BSSkin::BoneData.Bone List length", checkedExpressions);
+
+        var storedAbstract = Lint(NifSchema.LoadEmbedded(), Fallout4TypedBlocks, [fallout4], false, out _);
+        Assert.Contains(storedAbstract, p => p.StartsWith("BSLightingShaderProperty.Material", StringComparison.Ordinal));
+        Assert.Contains(storedAbstract, p => p.StartsWith("BSEffectShaderProperty.Material", StringComparison.Ordinal));
     }
 
     /// <summary>Control: the lint reports each kind of defect in a deliberately broken definition.</summary>
@@ -96,6 +132,19 @@ public class NifDecodeSchemaLintTests
 
     private static List<string> Lint(NifSchema schema, IEnumerable<string> blockTypes, out HashSet<string> checkedAt)
     {
+        var cutOneA = NifTestFileBuilder.CutOneABsVersions
+            .Select(bs => new NifVersionContext { Version = 0x14020007, UserVersion = 11, BsVersion = (int)bs })
+            .ToArray();
+        return Lint(schema, blockTypes, cutOneA, true, out checkedAt);
+    }
+
+    /// <summary>
+    ///     The lint at the given versions; <paramref name="skipAbstract" /> false walks abstract fields as if stored (the
+    ///     cut-2 package K6 control).
+    /// </summary>
+    private static List<string> Lint(NifSchema schema, IEnumerable<string> blockTypes,
+        IReadOnlyList<NifVersionContext> versions, bool skipAbstract, out HashSet<string> checkedAt)
+    {
         var problems = new HashSet<string>(StringComparer.Ordinal);
         checkedAt = new HashSet<string>(StringComparer.Ordinal);
         foreach (var type in blockTypes)
@@ -107,11 +156,9 @@ public class NifDecodeSchemaLintTests
                 continue;
             }
 
-            foreach (var bs in NifTestFileBuilder.CutOneABsVersions)
+            foreach (var version in versions)
             {
-                var walk = new LintWalk(schema, type,
-                    new NifVersionContext { Version = 0x14020007, UserVersion = 11, BsVersion = (int)bs },
-                    problems, checkedAt);
+                var walk = new LintWalk(schema, type, version, problems, checkedAt, skipAbstract);
                 walk.Fields(definition.AllFields, [Names(definition.AllFields)], false, null, type);
             }
         }
@@ -130,7 +177,8 @@ public class NifDecodeSchemaLintTests
         string blockType,
         NifVersionContext version,
         HashSet<string> problems,
-        HashSet<string> checkedAt)
+        HashSet<string> checkedAt,
+        bool skipAbstract)
     {
         private readonly HashSet<string> _visited = new(StringComparer.Ordinal);
 
@@ -208,6 +256,12 @@ public class NifDecodeSchemaLintTests
 
         private bool IsReachable(NifFieldDef field, string at)
         {
+            // Cut-2 package K6: the decoder never reads an abstract field (NifFieldDef.IsAbstract).
+            if (skipAbstract && field.IsAbstract)
+            {
+                return false;
+            }
+
             if (field.OnlyT is { } onlyT)
             {
                 var known = IsBlockType(onlyT, at, "onlyT");

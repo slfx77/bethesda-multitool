@@ -7,8 +7,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
 ///     Types the geometry of every placed NiTriShape, BSSegmentedTriShape, BSLODTriShape and NiTriStrips block (plan
-///     section 3, "Geometry"; section 6, slice 3), and since cut-2 package K5 every placed Skyrim SE BSTriShape,
-///     BSDynamicTriShape and BSSubIndexTriShape: one <see cref="SceneMesh" /> with one <see cref="ScenePrimitive" /> per
+///     section 3, "Geometry"; section 6, slice 3), since cut-2 package K5 every placed Skyrim SE BSTriShape,
+///     BSDynamicTriShape and BSSubIndexTriShape, and since cut-2 package K6 every placed Fallout 4 BSTriShape,
+///     BSSubIndexTriShape and BSMeshLODTriShape: one <see cref="SceneMesh" /> with one <see cref="ScenePrimitive" /> per
 ///     geometry block and effective material, in geometry-block order. Streams follow <see cref="NifModelGeometryData" />
 ///     (<see cref="NifSkyrimSeShapeData" /> for the Skyrim SE shapes, which are their own data block), triangles
 ///     <see cref="NifStripTriangulator" />, morphs <see cref="NifModelMorphReader" />.
@@ -54,6 +55,13 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         Triangles on 2,458 of 2,458, and 1,719 draw nothing at level 1).
 ///     </para>
 ///     <para>
+///         BSMeshLODTriShape (cut-2 package K6; nif.xml defines it for Fallout 4 only) draws its whole stored triangle
+///         list too, its LOD0, LOD1 and LOD2 Size kept in the same native 'lod' fact with a <see cref="LodShapeDiagnostic" />
+///         diagnostic: Fallout4.exe has not been read, so which level the engine draws, and when, is Assumed from the
+///         BSLODTriShape rule (retail: the three sizes sum to Num Triangles on 15,622 of the 15,622 that store data,
+///         <c>TestOutput/cut2-k6-fallout4-reader-20261012/receipts/k6-census.json</c>).
+///     </para>
+///     <para>
 ///         Corrupt input throws <see cref="InvalidDataException" />: a geometry whose Data link names a block of the
 ///         wrong data type, or the data errors listed on <see cref="NifModelGeometryData" />.
 ///     </para>
@@ -71,6 +79,9 @@ internal static class NifModelGeometryReader
 
     /// <summary>The Skyrim LOD shape type (cut-2 package K4b).</summary>
     public const string LodShapeType = "BSLODTriShape";
+
+    /// <summary>The Fallout 4 LOD shape type (cut-2 package K6).</summary>
+    public const string MeshLodShapeType = NifSkyrimSeShapeData.MeshLodTriShapeType;
 
     /// <summary>Diagnostic code for a BSLODTriShape read at its default level, its other levels kept native.</summary>
     public const string LodShapeDiagnostic = "bmt.nif.lod-shape";
@@ -198,6 +209,14 @@ internal static class NifModelGeometryReader
                     $"LOD sizes {sizes[0]}, {sizes[1]} and {sizes[2]} (levels 1 and 2, chosen by the BSFadeNode mesh LOD " +
                     $"distance, and the crossfade ranges) stay in the primitive's native 'lod' fact" +
                     $"{(IsSkyrimSe(state) ? " (Skyrim SE: the TESV.exe rule, Assumed; SkyrimSE.exe has not been read)" : "")}."));
+            }
+            else if (string.Equals(shape.Type, MeshLodShapeType, StringComparison.Ordinal))
+            {
+                var sizes = LodSizes(shape);
+                diagnostics.Add(LodShapeDiagnostic, string.Create(CultureInfo.InvariantCulture,
+                    $"Block {shape.Index} ({shape.Type}) draws its whole triangle list; its LOD0, LOD1 and LOD2 sizes " +
+                    $"{sizes[0]}, {sizes[1]} and {sizes[2]} stay in the primitive's native 'lod' fact (Fallout 4: " +
+                    $"TESV.exe's BSLODTriShape rule, Assumed; Fallout4.exe has not been read)."));
             }
 
             for (var variant = 0; variant < groups.Count; variant++)
@@ -469,6 +488,16 @@ internal static class NifModelGeometryReader
         if (string.Equals(shape.Type, LodShapeType, StringComparison.Ordinal))
         {
             payload["lod"] = LodFacts(shape);
+        }
+        else if (string.Equals(shape.Type, MeshLodShapeType, StringComparison.Ordinal))
+        {
+            var lod = LodFacts(shape);
+            lod["drawnLevel"] = "every stored triangle (Assumed)";
+            lod["rule"] = "Fallout 4 (cut-2 package K6): the primitive carries every stored triangle; the LOD0, LOD1 " +
+                          "and LOD2 Size are consecutive triangle counts as in TESV.exe's BSLODTriShape, which level " +
+                          "Fallout4.exe draws is not read (Assumed); the ranges index the stored triangle list, before " +
+                          "degenerate triangles are dropped.";
+            payload["lod"] = lod;
         }
 
         payload["morph"] = morph.Facts?.DeepClone();

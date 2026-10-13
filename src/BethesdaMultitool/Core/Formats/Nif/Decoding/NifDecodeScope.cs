@@ -116,6 +116,23 @@ internal sealed class NifDecodeScope
         };
     }
 
+    /// <summary>
+    ///     Resolves a name to a float32 for the strict grammar's float comparisons (cut-2 package K6): a decoded float, a
+    ///     decoded half float widened exactly, or 0 when the name is declared but absent. Raises a schema fault for any
+    ///     other decoded value (see <see cref="Resolve" /> for the other faults).
+    /// </summary>
+    public float ResolveFloat(string name)
+    {
+        return Resolve(name) switch
+        {
+            null => 0f,
+            NifFloatValue single => single.Value,
+            NifHalfFloatValue half => half.ToSingle(),
+            var other => throw new NifDecodeFault(NifDecodeFailureKind.Schema,
+                $"'{name}' decoded as {other.Kind} ({other.TypeName}), which a float comparison cannot use")
+        };
+    }
+
     /// <summary>The decoded integers visible from this scope (innermost first), for enumeration.</summary>
     public IEnumerable<KeyValuePair<string, long>> VisibleIntegers()
     {

@@ -56,8 +56,11 @@ internal static class NifModelNativeState
     /// <summary>The note a row carries when the document budget forced it down to its minimal form.</summary>
     public const string BudgetNote = "document native-state budget";
 
-    /// <summary>The BSStreamHeader export strings present below BS 103, in file order.</summary>
-    private static readonly string[] StreamHeaderFields = ["author", "processScript", "exportScript"];
+    /// <summary>
+    ///     The BSStreamHeader export strings in file order: the first three below BS 103, all four from BS 103 to 130 (Max
+    ///     Filepath; cut-2 package K6, the Fallout 4 key).
+    /// </summary>
+    private static readonly string[] StreamHeaderFields = ["author", "processScript", "exportScript", "maxFilepath"];
 
     /// <summary>Builds the header row, one row per block, one row per primitive and the prebuilt rows.</summary>
     /// <param name="state">The read state.</param>
@@ -388,7 +391,7 @@ internal static class NifModelNativeState
             ["userVersion"] = header.UserVersion,
             ["bsVersion"] = header.BsVersion,
             ["byteOrder"] = header.IsBigEndian ? "big-endian" : "little-endian",
-            ["streamHeader"] = StreamHeader(file, header.HeaderString.Length),
+            ["streamHeader"] = StreamHeader(file, header.HeaderString.Length, header.BsVersion),
             ["blockCount"] = header.BlockCount,
             ["blockTypes"] = NifModelNativeValues.Texts(header.BlockTypeNames),
             ["blockTypeIndices"] = NifModelNativeValues.Integers(header.BlockTypeIndices.Select(i => (int)i).ToList()),
@@ -425,15 +428,16 @@ internal static class NifModelNativeState
     }
 
     /// <summary>
-    ///     The BSStreamHeader export strings for BS below 103 (Author, Process Script, Export Script), each a length byte
-    ///     that counts the terminator followed by that many bytes, starting 17 bytes past the header line's newline
-    ///     (version 4, endian 1, user version 4, Num Blocks 4, BS version 4).
+    ///     The BSStreamHeader export strings (Author, Process Script, Export Script, and from BS 103 Max Filepath; every
+    ///     admitted key is at most BS 130), each a length byte that counts the terminator followed by that many bytes,
+    ///     starting 17 bytes past the header line's newline (version 4, endian 1, user version 4, Num Blocks 4, BS
+    ///     version 4).
     /// </summary>
-    private static JsonObject StreamHeader(ReadOnlySpan<byte> file, int newline)
+    private static JsonObject StreamHeader(ReadOnlySpan<byte> file, int newline, uint bsVersion)
     {
         var result = new JsonObject();
         var position = newline + 1 + 17;
-        foreach (var name in StreamHeaderFields)
+        foreach (var name in StreamHeaderFields.Take(NifModelProbeHeader.ExportStringCount(bsVersion)))
         {
             if (position >= file.Length || file[position] > file.Length - position - 1)
             {

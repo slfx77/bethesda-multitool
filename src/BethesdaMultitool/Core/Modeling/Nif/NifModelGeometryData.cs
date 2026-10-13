@@ -50,7 +50,8 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         Skyrim SE vertex data (cut-2 package K5): a BSTriShape stores no separate data block, so
 ///         <see cref="NifSkyrimSeShapeData" /> reads its BSVertexDataSSE streams (from the shape or its NiSkinPartition) and
 ///         builds this type through <see cref="FromVertexData" />, with the shape as the data block, the vertices in
-///         stored order, and the same color, texture-coordinate and tangent rules.
+///         stored order, and the same color, texture-coordinate and tangent rules. Fallout 4 (cut-2 package K6) builds
+///         the same form from its BSVertexData, and a skinned shape's lanes ride along in <see cref="VertexSkinLanes" />.
 ///     </para>
 ///     <para>
 ///         Corrupt input throws <see cref="InvalidDataException" /> naming the block, field, element and offset: a
@@ -282,6 +283,12 @@ internal sealed class NifModelGeometryData
     ///     fed the geometry; null otherwise.
     /// </summary>
     public int? VertexDataBlock { get; private init; }
+
+    /// <summary>
+    ///     For the Fallout 4 vertex-data form of a skinned shape (cut-2 package K6), the per-vertex Bone Weights and Bone
+    ///     Indices its BSSkin skin types; null otherwise.
+    /// </summary>
+    public NifVertexSkinLanes? VertexSkinLanes { get; private init; }
 
     /// <summary>The decoded packed channels for the console form; null for inline streams.</summary>
     public NifPackedGeometryStreams? Packed { get; }
@@ -577,8 +584,9 @@ internal sealed class NifModelGeometryData
     }
 
     /// <summary>
-    ///     Builds the Skyrim SE vertex-data form (cut-2 package K5) from the streams <see cref="NifSkyrimSeShapeData" />
-    ///     decoded, in stored vertex order: positions as stored (the caller has refused non-finite ones), normals
+    ///     Builds the Skyrim SE (cut-2 package K5) and Fallout 4 (cut-2 package K6) vertex-data form from the streams
+    ///     <see cref="NifSkyrimSeShapeData" /> decoded, in stored vertex order: positions as stored, half floats widened
+    ///     exactly (the caller has refused non-finite ones), normals
     ///     authored when present (else zero with Flat mode, as inline), UV set 0 with the inline rule for non-finite
     ///     components, colors as bytes / 255 in the primary color attribute (always finite and inside the unit range),
     ///     and the tangent basis from the stream that runs along +dP/du with the handedness from the other, untyped with a
@@ -596,10 +604,11 @@ internal sealed class NifModelGeometryData
     /// <param name="diagnostics">Where the non-finite texture-coordinate and tangent diagnostics go.</param>
     /// <param name="vertexDataFacts">The shape's own facts (source, descriptor, counts, rules).</param>
     /// <param name="vertexDataBlock">The NiSkinPartition that stored the vertex data, or null for the shape itself.</param>
+    /// <param name="skinLanes">A skinned Fallout 4 shape's per-vertex lanes (cut-2 package K6), or null.</param>
     public static NifModelGeometryData FromVertexData(NifDecodedBlock block, int vertexCount, float[] positions,
         float[]? normals, float[]? texCoords, byte[]? colors, float[]? uDirection, float[]? vDirection,
         NifTriangulation triangulation, NifModelDiagnosticSink diagnostics, JsonObject vertexDataFacts,
-        int? vertexDataBlock = null)
+        int? vertexDataBlock = null, NifVertexSkinLanes? skinLanes = null)
     {
         ArgumentNullException.ThrowIfNull(block);
         ArgumentNullException.ThrowIfNull(positions);
@@ -700,7 +709,8 @@ internal sealed class NifModelGeometryData
             vertices, triangulation, normals is not null, tangents, handedness, texCoords is null ? 0 : 1,
             attributes.AsReadOnly(), primaryColor, hasFrame, texCoordNonFinite, vertexDataFacts)
         {
-            VertexDataBlock = vertexDataBlock
+            VertexDataBlock = vertexDataBlock,
+            VertexSkinLanes = skinLanes
         };
     }
 

@@ -24,9 +24,18 @@ namespace BethesdaMultitool.Core.Formats.Nif.Conditions;
 ///     '#RSH#' below the bitwise operators and a division ('/' or '#DIV#') below that (cut-2 package K5: the
 ///     <c>arg="Vertex Desc #RSH# 44"</c> of every BSVertexData field and the <c>length="Data Size / Vertex Size"</c> of
 ///     the Skyrim SE NiSkinPartition), so a field name stops at '/' there; the fail-open evaluators keep their grammar.
+///     Since cut-2 package K6 the strict compile also reads nif.xml's float constants '#FLT_MAX#' and '#FLT_INF#' on the
+///     right of a comparison with one field, compared as float32 (the BS 130 BSLightingShaderProperty's
+///     <c>cond="(Rimlight Power #GTE# #FLT_MAX#) #AND# (Rimlight Power #LT# #FLT_INF#)"</c>).
 /// </summary>
 public sealed class NifConditionExpr
 {
+    /// <summary>nif.xml's condexpr token for float32 max (3.402823466e+38), a strict-grammar float constant.</summary>
+    internal const string FloatMaxToken = "#FLT_MAX#";
+
+    /// <summary>nif.xml's condexpr token for +infinity, a float constant of the strict grammar.</summary>
+    internal const string FloatInfinityToken = "#FLT_INF#";
+
     // Static caches for compiled expressions - expressions are constant strings from nif.xml
     private static readonly ConcurrentDictionary<string, Func<IReadOnlyDictionary<string, object>, bool>>
         ConditionCache = new();
@@ -134,7 +143,9 @@ public sealed class NifConditionExpr
     ///     silently drops together with everything after it), or when it uses a <c>#TOKEN#</c> other than <c>#ARG#</c>
     ///     (the fail-open path reads any such token as a field worth 0). Cut-2 package K5: this grammar alone also reads
     ///     '#RSH#' (an unsigned right shift) and '/' or '#DIV#' (an integer division) inside a value expression; '#MUL#'
-    ///     stays unsupported.
+    ///     stays unsupported. Cut-2 package K6: it also reads '#FLT_MAX#' and '#FLT_INF#' on the right of a comparison
+    ///     whose left side is one field name, as a float32 comparison (<see cref="FloatCompareCondNode" />); anywhere else
+    ///     such a token is still a name a field expression cannot evaluate.
     /// </summary>
     /// <param name="expression">The nif.xml attribute text.</param>
     /// <param name="kind">Whether to parse a boolean condition or an integer value.</param>
@@ -428,9 +439,7 @@ public sealed class NifConditionExpr
                 // If followed by comparison operator, it's a value comparison
                 if (PeekOperator())
                 {
-                    var op = ReadOperator();
-                    var right = ParseValueExpr();
-                    return new CompareCondNode(valueExpr, op, right);
+                    return Comparison(valueExpr, ReadOperator());
                 }
 
                 // Not followed by operator - could be boolean field in parens like "(Has Normals)"
@@ -455,9 +464,7 @@ public sealed class NifConditionExpr
                 // Check if this is followed by an operator (bit comparison result)
                 if (PeekOperator())
                 {
-                    var op = ReadOperator();
-                    var right = ParseValueExpr();
-                    return new CompareCondNode(new WrappedNode(expr), op, right);
+                    return Comparison(new WrappedNode(expr), ReadOperator());
                 }
 
                 return expr;
@@ -470,13 +477,53 @@ public sealed class NifConditionExpr
         // Check for comparison operator
         if (PeekOperator())
         {
-            var op = ReadOperator();
-            var right = ParseValueExpr();
-            return new CompareCondNode(left, op, right);
+            return Comparison(left, ReadOperator());
         }
 
         // Boolean field: "Has Vertices" means fieldValue != 0
         return new BoolCondNode(left);
+    }
+
+    /// <summary>
+    ///     The right side of a comparison: in the strict grammar alone a float constant (<c>#FLT_MAX#</c> or
+    ///     <c>#FLT_INF#</c>, cut-2 package K6) compares a bare field as a float32 (<see cref="FloatCompareCondNode" />);
+    ///     otherwise a value expression compared as an integer.
+    /// </summary>
+    /// <exception cref="FormatException">A float constant is compared with anything but one field name.</exception>
+    private ICondNode Comparison(IValueNode left, ConditionCompareOp op)
+    {
+        if (!_arithmetic || !TryReadFloatConstant(out var constant))
+        {
+            return new CompareCondNode(left, op, ParseValueExpr());
+        }
+
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        left.GatherFields(names);
+        if (left is not FieldNode || names.Count != 1)
+        {
+            throw new FormatException($"A float constant compares only with a field name, at position {_pos}.");
+        }
+
+        return new FloatCompareCondNode(names.First(), op, constant);
+    }
+
+    /// <summary>Reads a float constant token: <c>#FLT_MAX#</c> (float32 max) or <c>#FLT_INF#</c> (+infinity).</summary>
+    private bool TryReadFloatConstant(out float value)
+    {
+        if (Match(FloatMaxToken))
+        {
+            value = float.MaxValue;
+            return true;
+        }
+
+        if (Match(FloatInfinityToken))
+        {
+            value = float.PositiveInfinity;
+            return true;
+        }
+
+        value = 0f;
+        return false;
     }
 
     /// <summary>

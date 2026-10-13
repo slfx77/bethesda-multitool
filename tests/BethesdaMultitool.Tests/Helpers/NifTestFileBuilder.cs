@@ -4,11 +4,12 @@ namespace BethesdaMultitool.Tests.Helpers;
 
 /// <summary>
 ///     Hand-laid 20.2.0.7 NIF writer for the block-decoder tests. It writes a Bethesda header (little- or big-endian
-///     body order, BS 14, 21, 26, 32 or 34, user version 11), the block-type table, per-block type indices and sizes,
-///     a string table whose entries are raw bytes, zero groups, the blocks exactly as the test lays them out, and the
-///     footer. It deliberately knows nothing about NifSchema: every block body is written field by field by the test
-///     (or by <see cref="NifTestBlockLayouts" />) from a reading of nif.xml, so the decoder is never compared with
-///     itself.
+///     body order, BS 14, 21, 26, 32 or 34, user version 11; any other BS and user version with the export strings
+///     nif.xml's BSStreamHeader gives it, since cut-2 package K6 Max Filepath at BS 103 to 169), the block-type table,
+///     per-block type indices and sizes, a string table whose entries are raw bytes, zero groups, the blocks exactly as
+///     the test lays them out, and the footer. It deliberately knows nothing about NifSchema: every block body is
+///     written field by field by the test (or by <see cref="NifTestBlockLayouts" />) from a reading of nif.xml, so the
+///     decoder is never compared with itself.
 /// </summary>
 /// <remarks>
 ///     Header byte order follows retail Xbox files and the existing <see cref="BigEndianNifBuilder" />: the header
@@ -106,8 +107,21 @@ internal sealed class NifTestFileBuilder
         w.RawU32Le((uint)_blocks.Count);
         w.RawU32Le(BsVersion);
         w.RawExportString(); // Author
-        w.RawExportString(); // Process Script (BS below 131)
-        w.RawExportString(); // Export Script (no Max Filepath below BS 103)
+        if (BsVersion > 130)
+        {
+            w.RawU32Le(0); // Unknown Int (BS above 130)
+        }
+
+        if (BsVersion < 131)
+        {
+            w.RawExportString(); // Process Script (BS below 131)
+        }
+
+        w.RawExportString(); // Export Script
+        if (BsVersion is >= 103 and < 170)
+        {
+            w.RawExportString(); // Max Filepath (BS 103 to 169: Fallout 4 and 76; cut-2 package K6)
+        }
 
         // Header, body-order segment.
         var typeNames = _blocks.Select(b => b.Type).Distinct(StringComparer.Ordinal).ToList();
