@@ -112,6 +112,14 @@ namespace BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 ///         <see cref="Rgba" /> reports it unscaled and 254 is what "opaque" looks like here.
 ///     </para>
 ///     <para>
+///         ⚑ <b>Object textures are stored INVERTED</b> (OBJ-ALPHA 2026-10-12, verifier binding;
+///         <see cref="BosObjectAlpha" />): the port rewrote every object palette as a' = (256 - 2a) &amp; 0xFF, so a PS2
+///         At of 1 (opaque) is 254 and 0x80 (a hole) is 0, except on the 9 textures bound only to ALPHA_1 0x48 meshes,
+///         stored a' = 2a (normal polarity). Over the TFX-3 PS2 textures whose Xbox index image is equal: 7 of the 9
+///         additive textures read 2a, all 536 others (256 - 2a) &amp; 0xFF, 3 more both ways. <see cref="Rgba" /> stays the
+///         stored byte; the object rule reads a = (256 - a') / 2, or a' / 2 on those 9.
+///     </para>
+///     <para>
 ///         ⛔ This is NOT a DXT/BCn format and there is no swizzle to undo — both were plausible
 ///         (an Xbox port would normally use them) and both are refuted by the loader, which asks
 ///         for <c>D3DFMT_P8</c> and does the swizzling itself. ⛔ It is also NOT
@@ -266,6 +274,34 @@ internal sealed class BosXboxTexture
 
         texture = new BosXboxTexture(name, width, height, flags, dataOffset, palette, indices, rgba);
         error = string.Empty;
+        return true;
+    }
+
+    /// <summary>
+    ///     Counts every texel by its STORED palette alpha a' (256 bins), the census the object alpha rule reads
+    ///     (<see cref="BosObjectAlpha.Counts" />). False when the section is not an Xbox texture.
+    /// </summary>
+    /// <param name="bytes">The section.</param>
+    /// <param name="counts">256 bins, added to.</param>
+    /// <returns>Whether the section was counted.</returns>
+    public static bool TryCountStoredAlpha(ReadOnlySpan<byte> bytes, Span<int> counts)
+    {
+        if (counts.Length != 256)
+        {
+            throw new ArgumentException("A stored-alpha histogram has 256 bins.", nameof(counts));
+        }
+
+        if (!TryReadHeader(bytes, out var width, out var height, out _, out var dataOffset))
+        {
+            return false;
+        }
+
+        var palette = bytes.Slice(dataOffset, PaletteLength);
+        foreach (var index in bytes.Slice(dataOffset + PaletteLength, width * height))
+        {
+            counts[palette[index * 4 + 3]]++;
+        }
+
         return true;
     }
 

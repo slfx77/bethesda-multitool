@@ -99,6 +99,23 @@ internal readonly record struct BosTextureUpload(
 ///         after its declared 1,280) that the dimension gate refuses, as BosXboxTexture refuses its Xbox twin.
 ///     </para>
 ///     <para>
+///         ⚑⚑ <b>WHAT THE ALPHA MEANS DEPENDS ON THE TFX</b> (OBJ-ALPHA 2026-10-12, investigator and verifier, binding;
+///         <see cref="BosObjectAlpha" />). The header's TFX (bits 21..22) is 3, HIGHLIGHT2, on 2,631 sections, every
+///         object and actor texture, and 0, MODULATE, on 352 (HUD, INVENTRY, INV_SWAP, most of SFX, the level water and
+///         icons; 349 CLUT and the 3 true-colour). A TFX-0 texture draws through the sprite path (TEST GREATER 1,
+///         ALPHA (Cs - Cd) As + Cd, 0x001414EC..0x001415EC): NORMAL polarity, 0x80 opaque, scaled a x 255 / 128 as before.
+///         A TFX-3 texture is drawn by the object draw, whose TEST_1 0x507F5 discards At &gt;= 0x7F in every blend class
+///         and whose ALPHA_1 0x01 makes low alpha SOLID: a TRANSPARENCY, 1 opaque, 0x80 a hole. ⛔ The old scaled branch
+///         made a graded TFX-3 texture's opaque body (At = 1) about 1% visible and its holes solid; the export now differs
+///         on 356 of the 389 graded TFX-3 sections (189 Transparency, 148 Auxiliary, 19 Additive; scratch census).
+///         So <see cref="Rgba" /> lowers a TFX-3 texture by <see cref="BosObjectAlpha.StandaloneAlpha" /> with the texture's
+///         <see cref="AlphaBinding" /> (the default <see cref="BosObjectTextureBinding.Transparency" />; a caller that knows
+///         the texture's tag passes <see cref="BosObjectAlphaTable.Binding" />): a transparency, or an additive intensity
+///         of normal polarity for the 9 textures bound only to ALPHA_1 0x48 meshes, or opaque apart from the holes for the
+///         53 bound only to 0x09 and 0x29 meshes. The 2,242 TFX-3 sections whose every covered alpha is exactly 1 export
+///         opaque under every reading, as <see cref="AlphaIsFlag" /> made them.
+///     </para>
+///     <para>
 ///         ⚠ The streamed <c>&lt;level&gt;.tex</c> sections of the <c>_T</c> clumps are NOT this
 ///         format: they are PACKS of textures indexed by the level's <c>.lmp</c> (open); none of
 ///         the 54 passes <see cref="IsTexture" />.
@@ -115,8 +132,14 @@ internal sealed class BosTexture
     /// <summary>Bytes of a 256-entry CLUT transfer.</summary>
     public const int ClutLength = 1024;
 
-    /// <summary>GS alpha meaning fully opaque (0x80 = 1.0).</summary>
+    /// <summary>GS alpha meaning fully opaque (0x80 = 1.0) on a TFX-0 texture.</summary>
     public const byte OpaqueAlpha = 0x80;
+
+    /// <summary>TEX0 TFX 0, MODULATE: a sprite-path texture whose alpha has normal polarity (352 retail sections).</summary>
+    public const int TfxModulate = 0;
+
+    /// <summary>TEX0 TFX 3, HIGHLIGHT2: an object or actor texture, As = At (2,631 retail sections).</summary>
+    public const int TfxHighlight2 = 3;
 
     /// <summary>
     ///     Most zero bytes a section may carry after its declared payload: 224, the pad of a 1,616-byte section whose
@@ -134,7 +157,7 @@ internal sealed class BosTexture
     private BosTexture(string name, int width, int height, ushort unknown4, ushort payloadQwords, uint flags,
         uint packed,
         IReadOnlyList<BosTextureUpload> uploads, uint[]? clut, byte[]? indices, byte[] rgba, int coveredTexels,
-        bool alphaIsFlag, int trailingPadLength)
+        bool alphaIsFlag, int trailingPadLength, BosObjectTextureBinding alphaBinding)
     {
         Name = name;
         Width = width;
@@ -150,6 +173,7 @@ internal sealed class BosTexture
         CoveredTexels = coveredTexels;
         AlphaIsFlag = alphaIsFlag;
         TrailingPadLength = trailingPadLength;
+        AlphaBinding = alphaBinding;
     }
 
     /// <summary>Source name, for messages.</summary>
@@ -180,6 +204,15 @@ internal sealed class BosTexture
     /// <summary>TEX0 TH, bits 16–19: <c>ceil(log2 Height)</c> on every shipped texture.</summary>
     public int HeightLog2 => (int)((Packed >> 16) & 0xF);
 
+    /// <summary>TEX0 TFX, bits 21–22: <see cref="TfxHighlight2" /> on every object texture, <see cref="TfxModulate" /> elsewhere.</summary>
+    public int TextureFunction => (int)((Packed >> 21) & 3);
+
+    /// <summary>True for a TFX-3 (HIGHLIGHT2) texture, whose alpha the object rule lowers (see the type remarks).</summary>
+    public bool IsHighlight2 => TextureFunction == TfxHighlight2;
+
+    /// <summary>The binding a TFX-3 texture's <see cref="Rgba" /> alpha was lowered with (ignored on any other TFX).</summary>
+    public BosObjectTextureBinding AlphaBinding { get; }
+
     /// <summary>Every IMAGE transfer, in packet order.</summary>
     public IReadOnlyList<BosTextureUpload> Uploads { get; }
 
@@ -190,9 +223,10 @@ internal sealed class BosTexture
     public byte[]? Indices { get; }
 
     /// <summary>
-    ///     Row-major RGBA8. Alpha is rescaled from the GS 0x80-opaque convention, except on a
-    ///     texture whose sampled alphas are all 0 or 1 (<see cref="AlphaIsFlag" />), where 1 is
-    ///     opaque; uncovered texels are transparent black.
+    ///     Row-major RGBA8; uncovered texels are transparent black. A TFX-0 texture's alpha is rescaled from the GS
+    ///     0x80-opaque convention, except where every sampled alpha is 0 or 1 (<see cref="AlphaIsFlag" />), 1 opaque; a
+    ///     TFX-3 texture's alpha is lowered by <see cref="BosObjectAlpha.StandaloneAlpha" /> with <see cref="AlphaBinding" />
+    ///     (a transparency by default: At &lt;= 1 opaque, 0x7F and up a hole). See the type remarks.
     /// </summary>
     public byte[] Rgba { get; }
 
@@ -200,10 +234,10 @@ internal sealed class BosTexture
     public int CoveredTexels { get; }
 
     /// <summary>
-    ///     True when every sampled texel's GS alpha is 0 or 1 — 2,244 of the 2,980 CLUT textures
-    ///     on the disc, whose alpha is a coverage flag rather than a translucency (an alpha of
-    ///     1/128 is not a visible surface in any blend mode). Their <see cref="Rgba" /> alpha is
-    ///     0 or 255; the 736 graded textures are scaled from 0x80 = opaque.
+    ///     True when every sampled texel's GS alpha is 0 or 1: 2,244 of the 2,980 CLUT textures on the disc, 2,242 TFX-3
+    ///     sections whose every covered alpha is exactly 1 and 2 TFX-0 sections whose every one is 0. On a TFX-0 texture
+    ///     <see cref="Rgba" /> then writes 0 or 255 and a graded texture is scaled from 0x80 = opaque; on a TFX-3 texture the
+    ///     flag does not choose the lowering (the object rule does, and gives the all-1 textures 255 as well).
     /// </summary>
     public bool AlphaIsFlag { get; }
 
@@ -239,7 +273,16 @@ internal sealed class BosTexture
     /// <summary>Parses and decodes a texture, throwing <see cref="InvalidDataException" /> when it does not fit.</summary>
     public static BosTexture Parse(ReadOnlySpan<byte> bytes, string name)
     {
-        if (!TryParse(bytes, name, out var texture, out var error))
+        return Parse(bytes, name, BosObjectTextureBinding.Transparency);
+    }
+
+    /// <summary>
+    ///     Parses and decodes a texture whose binding is known (a TFX-3 texture's alpha is lowered by it, see the type
+    ///     remarks), throwing <see cref="InvalidDataException" /> when it does not fit.
+    /// </summary>
+    public static BosTexture Parse(ReadOnlySpan<byte> bytes, string name, BosObjectTextureBinding binding)
+    {
+        if (!TryParse(bytes, name, binding, out var texture, out var error))
         {
             throw new InvalidDataException(error);
         }
@@ -249,6 +292,13 @@ internal sealed class BosTexture
 
     /// <summary>Parses and decodes a texture, reporting why rather than throwing.</summary>
     public static bool TryParse(ReadOnlySpan<byte> bytes, string name, out BosTexture texture, out string error)
+    {
+        return TryParse(bytes, name, BosObjectTextureBinding.Transparency, out texture, out error);
+    }
+
+    /// <summary>Parses and decodes a texture whose binding is known, reporting why rather than throwing.</summary>
+    public static bool TryParse(ReadOnlySpan<byte> bytes, string name, BosObjectTextureBinding binding,
+        out BosTexture texture, out string error)
     {
         texture = null!;
         if (!TryReadPayloadLength(bytes, out var payloadLength))
@@ -264,6 +314,7 @@ internal sealed class BosTexture
         var qwords = BinaryPrimitives.ReadUInt16LittleEndian(bytes[6..]);
         var flags = BinaryPrimitives.ReadUInt32LittleEndian(bytes[8..]);
         var packed = BinaryPrimitives.ReadUInt32LittleEndian(bytes[0xc..]);
+        var textureFunction = (int)((packed >> 21) & 3);
 
         // The packets are walked over the DECLARED payload only: the zero pad after it is the
         // section's, never the GIF stream's (the game sends +6 qwords; see the type remarks).
@@ -374,25 +425,18 @@ internal sealed class BosTexture
             // ⚑ ALPHA IS A FLAG ON 2,244 OF THE 2,980 CLUT TEXTURES (measured 2026-09-07, the 107
             // padded sections added 2026-10-12): every texel they sample carries a GS alpha of 0 or
             // 1, 1,885 of them from a CLUT whose every entry is ≤ 1 and 359 (252, and all 107 padded
-            // ones) from the low entries of a graded CLUT. At the GS scale
-            // (0x80 = 1.0) an alpha of 1 is 0.8%: no blend mode could show such a surface, so
-            // the game can only be drawing them unblended, and the value marks coverage, not
-            // translucency. Scaling it would export 2,244 textures — the level walls, floors
-            // and armour — as blank PNGs. The other 736 carry a graded ramp and are scaled.
+            // ones) from the low entries of a graded CLUT. ⚑ OBJ-ALPHA (2026-10-12): 2,242 of them are
+            // TFX-3 object textures whose every covered alpha is exactly 1, which the object draw shows
+            // OPAQUE (TEST LESS 0x7F, ALPHA_1 0x01), and the other 2 TFX-0 textures whose every alpha is
+            // 0. A TFX-0 texture keeps the GS convention below; a TFX-3 one is lowered by the object
+            // rule (LowerAlpha), which gives the all-1 textures 255 as the flag reading did.
             alphaIsFlag = maxSampledAlpha <= 1;
             for (var texel = 0; texel < coveredTexels.Length; texel++)
             {
                 if (coveredTexels[texel])
                 {
                     var at = texel * 4 + 3;
-                    if (alphaIsFlag)
-                    {
-                        rgba[at] = rgba[at] == 0 ? (byte)0 : (byte)255;
-                    }
-                    else
-                    {
-                        rgba[at] = ScaleAlpha(rgba[at]);
-                    }
+                    rgba[at] = LowerAlpha(textureFunction, alphaIsFlag, binding, rgba[at]);
                 }
             }
         }
@@ -413,13 +457,13 @@ internal sealed class BosTexture
                     rgba[texel * 4] = memory[address];
                     rgba[texel * 4 + 1] = memory[address + 1];
                     rgba[texel * 4 + 2] = memory[address + 2];
-                    rgba[texel * 4 + 3] = ScaleAlpha(memory[address + 3]);
+                    rgba[texel * 4 + 3] = LowerAlpha(textureFunction, false, binding, memory[address + 3]);
                 }
             }
         }
 
         texture = new BosTexture(name, width, height, unknown4, qwords, flags, packed, uploads, clut, indices, rgba,
-            covered, alphaIsFlag, bytes.Length - payloadLength);
+            covered, alphaIsFlag, bytes.Length - payloadLength, binding);
         error = string.Empty;
         return true;
     }
@@ -428,6 +472,70 @@ internal sealed class BosTexture
     public static byte ScaleAlpha(byte gsAlpha)
     {
         return (byte)Math.Min(255, (gsAlpha * 255 + 64) / 128);
+    }
+
+    /// <summary>
+    ///     Counts the texels a texture UPLOADS by stored GS alpha (256 bins): for a CLUT texture, the CLUT alpha of every
+    ///     index byte its pixel transfers carry, read in transfer order, no GS layout and no image decoded; for a
+    ///     true-colour one, every pixel's alpha byte. ⚑ Measured: the object alpha decision these counts give equals the
+    ///     one the decoded covered texels give on all 1,496 object documents of the 54 PS2 levels (and the covered texels'
+    ///     equals the sampled texels' on 524 of 524 pairs, <see cref="BosObjectAlpha" />), though 245 of those textures
+    ///     upload index bytes that land outside the image or twice. False when the section is not a texture this reads.
+    /// </summary>
+    /// <param name="bytes">The section.</param>
+    /// <param name="counts">256 bins, added to.</param>
+    /// <returns>Whether the section's transfers were counted.</returns>
+    public static bool TryCountStoredAlpha(ReadOnlySpan<byte> bytes, Span<int> counts)
+    {
+        if (counts.Length != 256)
+        {
+            throw new ArgumentException("A stored-alpha histogram has 256 bins.", nameof(counts));
+        }
+
+        if (!TryReadPayloadLength(bytes, out var payloadLength) ||
+            !TryWalkPackets(bytes[..payloadLength], "count", out var uploads, out _) || uploads.Count == 0)
+        {
+            return false;
+        }
+
+        var flags = BinaryPrimitives.ReadUInt32LittleEndian(bytes[8..]);
+        var first = uploads[0];
+        var trueColour = (flags & TrueColourFlag) != 0;
+        var hasClut = first.Width == 16 && first.Height == 16 && first.Length == ClutLength && !trueColour;
+        if (!hasClut && !trueColour)
+        {
+            return false;
+        }
+
+        if (trueColour)
+        {
+            foreach (var upload in uploads)
+            {
+                var data = bytes.Slice(upload.DataOffset, upload.Length);
+                for (var at = 3; at < data.Length; at += 4)
+                {
+                    counts[data[at]]++;
+                }
+            }
+
+            return true;
+        }
+
+        if (uploads.Count < 2)
+        {
+            return false;
+        }
+
+        var clut = BosGsLayout.ReadClut256(bytes.Slice(first.DataOffset, first.Length));
+        for (var u = 1; u < uploads.Count; u++)
+        {
+            foreach (var index in bytes.Slice(uploads[u].DataOffset, uploads[u].Length))
+            {
+                counts[(int)(clut[index] >> 24)]++;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>The decoded image as the texture seam the PNG writer and GUI consume.</summary>
@@ -440,6 +548,25 @@ internal sealed class BosTexture
     public IndexedBitmap ToIndexedBitmap()
     {
         return new IndexedBitmap(Width, Height, Indices ?? new byte[Width * Height]);
+    }
+
+    /// <summary>
+    ///     A covered texel's 8-bit alpha (see the type remarks): TFX 3 by <see cref="BosObjectAlpha.StandaloneAlpha" />
+    ///     with the binding; any other TFX by the GS convention, 0 or 255 on a flag texture, else <see cref="ScaleAlpha" />.
+    /// </summary>
+    private static byte LowerAlpha(int textureFunction, bool alphaIsFlag, BosObjectTextureBinding binding, byte gsAlpha)
+    {
+        if (textureFunction == TfxHighlight2)
+        {
+            return BosObjectAlpha.StandaloneAlpha(binding, gsAlpha);
+        }
+
+        if (alphaIsFlag)
+        {
+            return gsAlpha == 0 ? (byte)0 : (byte)255;
+        }
+
+        return ScaleAlpha(gsAlpha);
     }
 
     /// <summary>

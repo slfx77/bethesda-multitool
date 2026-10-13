@@ -108,13 +108,17 @@ internal static class BosLevelSceneObjectFixture
 
     /// <summary>The level as path to bytes (see the type remarks).</summary>
     /// <param name="hiddenMask">The two-part mesh's <c>+0x08</c>.</param>
+    /// <param name="crateMesh">The crate mesh section in place of <see cref="CrateMesh()" />, or null.</param>
+    /// <param name="crateTexture">The crate texture section in place of the S4 water texture's shape, or null.</param>
+    /// <param name="crateFlags">The crate record's u64 <c>+0x08</c> (the first crate placement's only).</param>
     /// <returns>The files.</returns>
-    public static Dictionary<string, byte[]> Files(ulong hiddenMask = 0b10)
+    public static Dictionary<string, byte[]> Files(ulong hiddenMask = 0b10, byte[]? crateMesh = null,
+        byte[]? crateTexture = null, ulong crateFlags = 0)
     {
         var (pack, cells) = Pack(Fixture.Chunk());
         return new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase)
         {
-            [Fixture.DataFilePath] = DataFile(),
+            [Fixture.DataFilePath] = DataFile(crateFlags),
             [Fixture.LevelClumpPath] = BosClumpFixture.Build(256,
             [
                 new BosClumpFixture.Entry(BosLevelFixture.WorldTag, Fixture.World(cells)),
@@ -122,8 +126,8 @@ internal static class BosLevelSceneObjectFixture
                 new BosClumpFixture.Entry(BosLevelFixture.ScriptTag, [9, 10, 11, 12]),
                 new BosClumpFixture.Entry(BosLevelFixture.VoiceTag, [13, 14]),
                 new BosClumpFixture.Entry(BosLevelFixture.WaterTag, Fixture.WaterTexture()),
-                new BosClumpFixture.Entry(CrateMeshTag, CrateMesh()),
-                new BosClumpFixture.Entry(CrateTextureTag, Fixture.WaterTexture()),
+                new BosClumpFixture.Entry(CrateMeshTag, crateMesh ?? CrateMesh()),
+                new BosClumpFixture.Entry(CrateTextureTag, crateTexture ?? Fixture.WaterTexture()),
                 new BosClumpFixture.Entry(HiddenMeshTag, TwoPartMesh(hiddenMask))
             ], "c1/" + Fixture.Code + "/" + Fixture.Code + ".clp"),
             [Fixture.TextureClumpPath] = BosClumpFixture.Build(4096,
@@ -136,13 +140,16 @@ internal static class BosLevelSceneObjectFixture
     }
 
     /// <summary>The level file: the level record, the S4 class-0 record, then the object records (see the type remarks).</summary>
+    /// <param name="crateFlags">The crate record's u64 <c>+0x08</c>.</param>
     /// <returns>The <c>.DDF</c> bytes.</returns>
-    public static byte[] DataFile()
+    public static byte[] DataFile(ulong crateFlags = 0)
     {
+        var crate = ObjectRecord(1, CrateName, 0f, CrateMeshTag, CrateTextureTag);
+        BinaryPrimitives.WriteUInt64LittleEndian(crate.Payload.AsSpan(0x08), crateFlags);
         return BosLevelFixture.DataFile(
             BosLevelFixture.Record(BosLevelFixture.LevelRecord(Fixture.LevelKey, [])),
             BosLevelFixture.Record(BosLevelFixture.Plain(0, Fixture.ActorKey, 24)),
-            ObjectRecord(1, CrateName, 0f, CrateMeshTag, CrateTextureTag),
+            crate,
             ObjectRecord(1, BigCrateName, 2f, CrateMeshTag, CrateTextureTag),
             ObjectRecord(1, HiddenName, 0f, HiddenMeshTag, 0),
             ObjectRecord(1, InvisibleName, 0f, 0, 0),
@@ -172,6 +179,18 @@ internal static class BosLevelSceneObjectFixture
     public static byte[] CrateMesh()
     {
         return BosPs2MeshFixture.Section([Span(BosPs2MeshFixture.Triangle(0))]);
+    }
+
+    /// <summary>The crate mesh with its ALPHA_1 (<c>+0x18</c>) and its batch's base PRIM given.</summary>
+    /// <param name="alpha1">The u64 ALPHA_1.</param>
+    /// <param name="prim">0x15C (blended) or 0x11C (blending off).</param>
+    /// <param name="flags">The u16 flags at <c>+0x10</c>.</param>
+    /// <returns>The section.</returns>
+    public static byte[] CrateMesh(ulong alpha1, int prim, ushort flags = 0)
+    {
+        var builder = new BosVifPacketBuilder();
+        BosPs2MeshFixture.ObjectBatch(builder, BosPs2MeshFixture.Triangle(0), BosPs2MeshFixture.OpenRun(0), prim: prim);
+        return BosPs2MeshFixture.Section([builder.Build()], flags, alpha1: alpha1);
     }
 
     /// <summary>The two-part mesh: the crate triangle, then the same 160 stored units along x, with +0x08 given.</summary>

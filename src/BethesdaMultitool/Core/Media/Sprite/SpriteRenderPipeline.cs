@@ -714,6 +714,9 @@ internal static class SpriteRenderPipeline
     ///     ⚠ A streamed <c>&lt;level&gt;_T.CLP</c> holds texture PACKS, not single textures, and
     ///     yields nothing here; the resident level clump, <c>HUD/SFX/INVENTRY/INV_SWAP/GLOBAL/ARMOR</c>
     ///     are where the decodable textures live (2,983 across the disc).
+    ///     ⚑ A TFX-3 (object) texture's alpha is lowered by the object alpha rule with the binding its tag
+    ///     has in <see cref="BosObjectAlphaTable" /> (a transparency unless the tag is listed; OBJ-ALPHA,
+    ///     <see cref="BosObjectAlpha" />); a TFX-0 one keeps the GS convention.
     /// </summary>
     private static DecodedFrames DecodeBosClump(byte[] bytes, string logicalName)
     {
@@ -722,7 +725,8 @@ internal static class SpriteRenderPipeline
         foreach (var section in BosTexture.FindTextureSections(bytes, clump))
         {
             var label = BosKnownAssetNames.NameOrTag(section.Tag);
-            var texture = BosTexture.Parse(BosClumpFile.Read(bytes, section), $"{logicalName}:{label}");
+            var texture = BosTexture.Parse(BosClumpFile.Read(bytes, section), $"{logicalName}:{label}",
+                BosObjectAlphaTable.Binding(section.Tag));
             frames.Add(new DecodedFrame(label, texture.ToDecodedTexture(), 0, 0));
         }
 
@@ -737,15 +741,57 @@ internal static class SpriteRenderPipeline
             Path.GetFileNameWithoutExtension(logicalName));
     }
 
-    /// <summary>One loose Brotherhood of Steel <c>.tex</c>.</summary>
+    /// <summary>
+    ///     One loose Brotherhood of Steel <c>.tex</c>: a clump entry listed by its tag (<c>#XXXXXXXX</c>, from
+    ///     <c>archive extract</c> or <c>sprite render -e</c>) or labelled <c>tag_XXXXXXXX</c> takes that tag's binding in
+    ///     <see cref="BosObjectAlphaTable" />; any other name the default (a TFX-3 texture read as a transparency).
+    /// </summary>
     private static DecodedFrames DecodeBosTexture(byte[] bytes, string logicalName)
     {
-        var texture = BosTexture.Parse(bytes, logicalName);
+        var binding = TryReadBosTag(logicalName, out var tag)
+            ? BosObjectAlphaTable.Binding(tag)
+            : BosObjectTextureBinding.Transparency;
+        var texture = BosTexture.Parse(bytes, logicalName, binding);
         return new DecodedFrames(
             [new DecodedFrame(string.Empty, texture.ToDecodedTexture(), 0, 0)],
             texture.IsTrueColour ? "none (true colour)" : "embedded (CLUT)",
             ClassicSpriteGame.BrotherhoodOfSteel,
             Path.GetFileNameWithoutExtension(logicalName));
+    }
+
+    /// <summary>
+    ///     The tag a Brotherhood of Steel entry name carries: <c>#XXXXXXXX</c> (the clump backend's name for a section no
+    ///     string names, with or without a <c>~N</c> duplicate suffix or an extension) or <c>tag_XXXXXXXX</c> (the sprite
+    ///     label); false for any other name.
+    /// </summary>
+    internal static bool TryReadBosTag(string logicalName, out uint tag)
+    {
+        ArgumentNullException.ThrowIfNull(logicalName);
+        tag = 0;
+        const int digits = 8;
+        var file = Path.GetFileName(logicalName.Replace('\\', '/'));
+        int start;
+        if (file.StartsWith('#'))
+        {
+            start = 1;
+        }
+        else if (file.StartsWith("tag_", StringComparison.OrdinalIgnoreCase))
+        {
+            start = 4;
+        }
+        else
+        {
+            return false;
+        }
+
+        var end = start + digits;
+        if (file.Length < end || (end < file.Length && file[end] is not ('~' or '.')))
+        {
+            return false;
+        }
+
+        return uint.TryParse(file.AsSpan(start, digits), System.Globalization.NumberStyles.AllowHexSpecifier,
+            System.Globalization.CultureInfo.InvariantCulture, out tag);
     }
 
     private static Decoded DecodeFrames(byte[] bytes, string logicalName, ClassicSpriteGame game)

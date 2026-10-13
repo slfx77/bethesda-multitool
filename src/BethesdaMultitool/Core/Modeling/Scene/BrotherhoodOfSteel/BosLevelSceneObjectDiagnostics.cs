@@ -31,8 +31,14 @@ internal static class BosLevelSceneObjectDiagnostics
     /// <summary>The placements of records the V-OBJ verification found off the rule, drawn by it (<see cref="BosLevelSceneObjectAnomalies" />).</summary>
     public const string Anomalies = "bmt.bos.level.object-anomalies";
 
-    /// <summary>The object textures: bound, untextured, the alpha, UV (Assumed wrap) and saturation notes.</summary>
+    /// <summary>The object textures: bound, untextured, the UV (Assumed wrap) and saturation notes.</summary>
     public const string Textures = "bmt.bos.level.object-textures";
+
+    /// <summary>
+    ///     The object texture alpha (<see cref="BosLevelSceneFormat.ObjectAlphaRuleId" />): the documents by class and mode,
+    ///     what each approximation leaves out, the no-depth-write placements, the Xbox read-back, and the Assumed state.
+    /// </summary>
+    public const string Alpha = "bmt.bos.level.object-alpha";
 
     /// <summary>The objects' orientation and normal counts (the S8 rules; the normal repair Assumed).</summary>
     public const string Geometry = "bmt.bos.level.object-geometry";
@@ -66,6 +72,7 @@ internal static class BosLevelSceneObjectDiagnostics
         AddScale(placed, diagnostics);
         AddAnomalies(objects, diagnostics);
         AddTextures(inputs, documents, diagnostics);
+        AddAlpha(inputs, documents, diagnostics);
         AddGeometry(documents, diagnostics);
         AddSubmeshes(documents, diagnostics);
         return diagnostics;
@@ -205,9 +212,69 @@ internal static class BosLevelSceneObjectDiagnostics
             : string.Empty;
         diagnostics.Add(BosLevelSceneDiagnostics.Create(Textures, string.Create(culture,
             $"{bound} of {documents.Count} object document(s) textured with their record's +0x34 texture{listed}; " +
-            $"the alpha stays raw in each palette ({(xbox ? "Xbox 0..254" : "PS2 0..0x80")}) and every object material is " +
-            $"opaque with the alpha meaning Unknown until V-ALPHA{saturation}; Assumed rule " +
-            $"{BosLevelSceneFormat.ObjectUvRuleId}: {BosLevelSceneFormat.ObjectUvRule}")));
+            $"each palette row keeps the stored alpha ({(xbox ? "Xbox 0..254" : "PS2 0..0x80")}) and each image's alpha " +
+            $"is lowered by the object alpha rule ({BosLevelSceneFormat.ObjectAlphaRuleId}, the {Alpha} diagnostic)" +
+            $"{saturation}; Assumed rule {BosLevelSceneFormat.ObjectUvRuleId}: {BosLevelSceneFormat.ObjectUvRule}")));
+    }
+
+    private static void AddAlpha(BosLevelSceneInputs inputs, List<BosLevelSceneObjectDocument> documents,
+        List<SceneDiagnostic> diagnostics)
+    {
+        var textured = documents.Where(static document => document.Texture!.Alpha is not null).ToList();
+        if (textured.Count == 0)
+        {
+            return;
+        }
+
+        var culture = CultureInfo.InvariantCulture;
+        var byClass = textured.GroupBy(static document => document.Texture!.Alpha!.Context.Class)
+            .OrderBy(static group => group.Key)
+            .Select(group => string.Create(culture, $"{BosLevelSceneFormat.ObjectAlphaClassName(group.Key)} " +
+                                                    $"{Modes(group)}"));
+        var environment = CountClass(textured, BosObjectAlphaClass.Environment);
+        var fixedAdditive = CountClass(textured, BosObjectAlphaClass.FixedAdditive);
+        var additive = CountClass(textured, BosObjectAlphaClass.Additive);
+        var unclassified = CountClass(textured, BosObjectAlphaClass.Unclassified);
+        var unblended = textured.Count(static document => document.Texture!.Alpha!.Context.Unblended);
+        var uncounted = textured.Count(static document => !document.Texture!.Alpha!.Counted);
+        var noDepth = documents.Sum(static document => document.NoDepthWritePlacements);
+        var placements = documents.Sum(static document => document.Placements);
+        var fromTable = textured.Count(static document =>
+            document.Texture!.Alpha!.Context.ClassSource == BosLevelSceneObjectAlphaContext.XboxTableClassSource);
+        var xbox = inputs.Level.Platform == BosPlatform.Xbox;
+        var xboxNote = xbox
+            ? string.Create(culture,
+                $"; Xbox: each stored a' is read back as the PS2 alpha (a = (256 - a') / 2, a' / 2 on the " +
+                $"{BosObjectAlphaTable.AdditiveTextures.Count} additive-only textures) and each mesh's class taken from its " +
+                $"flags with {fromTable} " +
+                $"from the measured exception table; the PS2 look is drawn ({BosLevelSceneFormat.ObjectXboxAlphaRuleId}: " +
+                $"{BosLevelSceneFormat.ObjectXboxAlphaRule})")
+            : string.Empty;
+        diagnostics.Add(BosLevelSceneDiagnostics.Create(Alpha, string.Create(culture,
+            $"{textured.Count} textured object document(s) by the mesh's ALPHA_1 class ({BosLevelSceneFormat.ObjectAlphaRuleId}, " +
+            $"decided from each texture's uploaded texels): {string.Join("; ", byClass)}; every class discards At >= 0x7F " +
+            $"(TEST_1 0x507F5); an At <= 1 texel is drawn opaque, the GS's 1/128 destination leak not drawn; " +
+            $"{unblended} drawn with blending off (PRIM 0x11C: MASK); {environment} environment-mapped (0x09): base drawn " +
+            $"whole, the reflection pass not reproduced, the alpha (its weight) declared Opaque or Coverage, not Auxiliary; " +
+            $"{fixedAdditive} FIX-blended (0x29): drawn opaque, Cs + Cd FIX / 128 approximated; {additive} additive " +
+            $"(0x48): drawn BLEND with alpha At / 128, Cs At / 128 + Cd approximated; {unclassified} of an ALPHA_1 no retail " +
+            $"mesh carries, drawn by the hole test alone; {uncounted} whose texels could not be counted (drawn opaque); " +
+            $"{noDepth} of {placements} placements draw without a depth write in the game (record +0x08 bit 4), which " +
+            $"glTF cannot express{xboxNote}; Assumed rule {BosLevelSceneFormat.ObjectAlphaStateRuleId}: " +
+            $"{BosLevelSceneFormat.ObjectAlphaStateRule}")));
+    }
+
+    private static int CountClass(List<BosLevelSceneObjectDocument> documents, BosObjectAlphaClass alphaClass)
+    {
+        return documents.Count(document => document.Texture!.Alpha!.Context.Class == alphaClass);
+    }
+
+    private static string Modes(IEnumerable<BosLevelSceneObjectDocument> documents)
+    {
+        var modes = documents.GroupBy(static document => document.Texture!.Alpha!.Mode).OrderBy(static group => group.Key)
+            .Select(static group => string.Create(CultureInfo.InvariantCulture,
+                $"{group.Key.ToString().ToUpperInvariant()} {group.Count()}"));
+        return string.Join(", ", modes);
     }
 
     private static void AddGeometry(List<BosLevelSceneObjectDocument> documents, List<SceneDiagnostic> diagnostics)
