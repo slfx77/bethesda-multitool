@@ -7,14 +7,15 @@ namespace BethesdaMultitool.Tests.Core.Formats.Audio;
 ///     Builds HMI songs with the layout FALL.EXE reads and every shipped song has: a 0x172-byte header (the
 ///     NUL-terminated tag, the controller slot map at +0x26, PPQN 480, timer 120 Hz, 256 note-off slots), the
 ///     track table, the run-time table, a one-entry tempo map (120 BPM) and meter map (4 beats per bar), then
-///     each track: a 0xA9-byte header, the state array (one byte per tracked slot), the optional name block, the
-///     optional branch table, and the caller's event bytes, which run from the first delta to <c>FF 2F 00</c>.
+///     each track: a 0xA9-byte header, the state array (one byte per tracked slot, 0xFF as in every shipped
+///     track unless the track gives its own), the optional name block, the optional branch table, and the
+///     caller's event bytes, which run from the first delta to <c>FF 2F 00</c>.
 ///     The optional 16-byte source name follows the last track.
 ///     <para>
 ///         The layout is the investigator's vector builder's (TestOutput/daggerfall-hmi-re-20261013,
-///         scripts/make_vector.py): the two-track vector rebuilt here is byte-identical to its VECTOR.HMI. The
-///         staged package's receipts/scripts/fixture_mirror.py is this class in Python and produced every
-///         expected value of the HMI tests.
+///         scripts/make_vector.py): the two-track vector rebuilt here is byte-identical to its VECTOR.HMI, whose
+///         state arrays are zeros. TestOutput/daggerfall-hmi-engine-faithful-20261013/scripts/fixture_mirror.py
+///         is this class in Python and produced every expected value of the HMI tests.
 ///     </para>
 /// </summary>
 internal static class HmiSongFixture
@@ -155,7 +156,19 @@ internal static class HmiSongFixture
         }
 
         var body = new List<byte>(header);
-        body.AddRange(new byte[slots]);
+        if (track.State is { } state)
+        {
+            if (state.Count != slots)
+            {
+                throw new ArgumentException($"Track {index} gives {state.Count} state bytes for {slots} slots.", nameof(track));
+            }
+
+            body.AddRange(state);
+        }
+        else
+        {
+            body.AddRange(Enumerable.Repeat((byte)0xFF, slots));
+        }
         if (track.Name is not null)
         {
             body.AddRange([1, (byte)track.Name.Length, .. Encoding.ASCII.GetBytes(track.Name)]);
@@ -206,5 +219,8 @@ internal static class HmiSongFixture
 
         /// <summary>The initial running status at +0x42 (0 in every shipped track).</summary>
         public byte InitialStatus { get; init; }
+
+        /// <summary>The state array (one byte per tracked slot); null for all 0xFF, as in every shipped track.</summary>
+        public IReadOnlyList<byte>? State { get; init; }
     }
 }

@@ -90,13 +90,13 @@ public static class AudioCommand
         return command;
     }
 
-    /// <summary>The HMI device option: the tracks a song plays are those whose device list names it.</summary>
+    /// <summary>The HMI device option: the driver type FALL.EXE plays for, which picks the tracks (HmiTrack.DeviceMatches).</summary>
     private static Option<string?> CreateDeviceOption()
     {
         return new Option<string?>("--device")
         {
             Description =
-                "HMI songs only: the device id whose tracks are converted, in hex (default A000, General MIDI; TEST.HMI also has A002-only FM tracks)"
+                "HMI songs only: the driver type to play for, in hex as HMISET.CFG names it (default A000, General MIDI; A001 and A008 play the same tracks, A002 and A009 the FM ones; TEST.HMI has device-specific tracks)"
         };
     }
 
@@ -560,8 +560,9 @@ public static class AudioCommand
 
     /// <summary>
     ///     Writes an HMI song as a format 0 standard MIDI file, <c>&lt;stem&gt;.mid</c>, through
-    ///     <see cref="HmiMidiConverter" />: the tracks for <paramref name="device" /> in FALL.EXE's play order.
-    ///     Tracks written for other devices are reported even in a quiet batch, since they are left out.
+    ///     <see cref="HmiMidiConverter" />: what FALL.EXE sends a driver of type <paramref name="device" />, in its
+    ///     order. Tracks written for other devices, and events the engine leaves unsent because their track is
+    ///     muted, are reported even in a quiet batch.
     /// </summary>
     private static void WriteHmiMidi(HmiFile song, ushort device, string outputDir, bool quiet = false)
     {
@@ -569,18 +570,26 @@ public static class AudioCommand
         var path = Path.Combine(outputDir, Path.GetFileNameWithoutExtension(song.Name) + ".mid");
         File.WriteAllBytes(path, conversion.Bytes);
         var selection = conversion.Selection;
+        var playback = conversion.Playback;
         if (selection.DroppedTracks.Count > 0)
         {
-            AnsiConsole.MarkupLine("  [yellow]{0}[/]: {1} track(s) do not list device {2:X4} and were left out: {3}",
+            AnsiConsole.MarkupLine("  [yellow]{0}[/]: {1} track(s) do not play on device {2:X4} and were left out: {3}",
                 Markup.Escape(song.Name), selection.DroppedTracks.Count, device,
                 string.Join(", ", selection.DroppedTracks.Select(static t => t.Index)));
+        }
+
+        if (playback.MutedEvents + playback.ReleasesNotSent > 0)
+        {
+            AnsiConsole.MarkupLine(
+                "  [yellow]{0}[/]: {1} event(s) and {2} release(s) of muted tracks are left out, as FALL.EXE does not send them",
+                Markup.Escape(song.Name), playback.MutedEvents, playback.ReleasesNotSent);
         }
 
         if (!quiet)
         {
             AnsiConsole.MarkupLine(
                 "[green]Wrote[/] {0}  [grey]{1} track(s) for device {2:X4}, {3} note-ons, {4}, {5:F3} s[/]",
-                Markup.Escape(path), selection.Tracks.Count, device, conversion.NoteOns,
+                Markup.Escape(path), selection.Tracks.Count, device, playback.NoteOns,
                 Markup.Escape(DescribeLoop(song, selection.Loop)), song.TicksToSeconds(selection.EndTick));
         }
     }
@@ -1014,21 +1023,38 @@ public static class AudioCommand
     }
 
     /// <summary>
-    ///     Reports an HMI song through the reader <c>audio decode</c> converts it with: a song table (tag, source
-    ///     name, timer, the declared PPQN, tempo and meter, and the global loop and length for the device) and a
-    ///     track table (channel, devices, events, note-ons, end tick and the name block, when there is one).
+    ///     Reports an HMI song through the reader and the player <c>audio decode</c> converts it with: a song table
+    ///     (tag, source name, timer, the declared PPQN, tempo and meter, the tracks the device plays, the drum
+    ///     velocities the engine scales, and the global loop and length) and a track table (channel, the output
+    ///     channel the engine plays it on, devices, events, note-ons, end tick and the name block, if any).
     /// </summary>
     private static void ShowHmi(HmiFile song, ushort device)
     {
         var culture = CultureInfo.InvariantCulture;
         var selection = song.Select(device);
+        HmiPlayback? playback = null;
+        var drums = "no track plays on this device";
+        if (selection.Tracks.Count > 0)
+        {
+            try
+            {
+                playback = HmiPlayer.Play(song, selection);
+                drums = string.Create(culture,
+                    $"{playback.DrumNotes:N0} note(s) on channel 9, {playback.DrumVelocitiesChanged:N0} velocity(ies) scaled by its volume (master volume {HmiPlayer.DefaultMasterVolume})");
+            }
+            catch (NotSupportedException ex)
+            {
+                drums = "not modelled: " + ex.Message;
+            }
+        }
+
         AnsiConsole.MarkupLine("[bold cyan]{0}[/] [grey]HMI song, {1} track(s)[/]",
             Markup.Escape(song.Name), song.Tracks.Count.ToString(culture));
 
         var dropped = selection.DroppedTracks.Count == 0
             ? string.Empty
             : string.Create(culture,
-                $"; tracks {string.Join(", ", selection.DroppedTracks.Select(static t => t.Index))} do not list it");
+                $"; tracks {string.Join(", ", selection.DroppedTracks.Select(static t => t.Index))} do not play on it");
         var table = new Table { Border = TableBorder.Rounded };
         table.AddColumn("Property");
         table.AddColumn("Value");
@@ -1042,6 +1068,7 @@ public static class AudioCommand
         table.AddRow("Device", Markup.Escape(string.Create(culture,
             $"{device:X4}: {selection.Tracks.Count} of {song.Tracks.Count} track(s){dropped}")));
         table.AddRow("Note-ons", selection.Tracks.Sum(static t => t.NoteOnCount).ToString("N0", culture));
+        table.AddRow("Drums", Markup.Escape(drums));
         table.AddRow("Loop", Markup.Escape(DescribeLoop(song, selection.Loop)));
         table.AddRow("Length", string.Create(culture,
             $"{selection.EndTick:N0} ticks ({song.TicksToSeconds(selection.EndTick):F3} s)"));
@@ -1050,6 +1077,7 @@ public static class AudioCommand
         var tracks = new Table { Border = TableBorder.Rounded };
         tracks.AddColumn("Track", c => c.RightAligned());
         tracks.AddColumn("Channel", c => c.RightAligned());
+        tracks.AddColumn("Output", c => c.RightAligned());
         tracks.AddColumn("Devices");
         tracks.AddColumn("Events", c => c.RightAligned());
         tracks.AddColumn("Note-ons", c => c.RightAligned());
@@ -1060,6 +1088,7 @@ public static class AudioCommand
             tracks.AddRow(
                 track.Index.ToString(culture),
                 track.Channel.ToString(culture),
+                DescribeOutput(track, selection, playback),
                 string.Join(" ", track.Devices.Select(d => d.ToString("X4", culture))),
                 track.Events.Count.ToString("N0", culture),
                 track.NoteOnCount.ToString("N0", culture),
@@ -1068,5 +1097,18 @@ public static class AudioCommand
         }
 
         AnsiConsole.Write(tracks);
+    }
+
+    /// <summary>A track's output channel for the info table: the channel, "-" when the device drops it, "none" when it never claims one.</summary>
+    private static string DescribeOutput(HmiTrack track, HmiSelection selection, HmiPlayback? playback)
+    {
+        if (playback is null || !selection.Tracks.Contains(track))
+        {
+            return "-";
+        }
+
+        return playback.OutputChannels.TryGetValue(track.Index, out var channel)
+            ? channel.ToString(CultureInfo.InvariantCulture)
+            : "none";
     }
 }

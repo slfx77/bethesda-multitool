@@ -114,7 +114,7 @@ internal sealed class HmiEvent
     /// <summary>A SysEx payload, or a branch point's restore bytes (controller, value pairs).</summary>
     public ReadOnlyMemory<byte> Payload { get; init; }
 
-    /// <summary>The low nibble of the stream status. FALL.EXE ignores it and uses the track header's channel.</summary>
+    /// <summary>The low nibble of the stream status. FALL.EXE ignores it and uses the track's output channel.</summary>
     public int StreamChannel => Status & 0x0F;
 
     /// <summary>True for a note-on, aftertouch, controller, program change, channel pressure or pitch bend.</summary>
