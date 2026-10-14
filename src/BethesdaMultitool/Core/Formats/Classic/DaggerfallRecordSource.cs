@@ -216,8 +216,11 @@ internal static class DaggerfallRecordSource
     }
 
     /// <summary>
-    ///     Builds the record form of one MIDI.BSA entry. The HMI container is read for its track
-    ///     table; its event stream is not decoded.
+    ///     Builds the record form of one MIDI.BSA entry: the song decoded the way FALL.EXE plays it
+    ///     (<see cref="HmiFile" />), with its track table, note-ons, end tick and length in seconds at its
+    ///     120 Hz timer, the global loop in seconds (null without one), the source name trailer and the first
+    ///     declared BPM. A song the strict decoder refuses keeps its byte count and records the reason as
+    ///     <c>DecodeError</c> rather than failing the whole install.
     /// </summary>
     public static GenericEsmRecord BuildMusicRecord(int index, string name, byte[]? bytes)
     {
@@ -230,10 +233,26 @@ internal static class DaggerfallRecordSource
 
         if (bytes is not null && HmiFile.IsHmi(bytes))
         {
-            var song = HmiFile.Parse(bytes, name);
-            fields["Tag"] = song.Tag;
-            fields["Tracks"] = song.Tracks.Count;
-            fields["LargestTrack"] = song.Tracks.Max(t => t.Length);
+            try
+            {
+                var song = HmiFile.Parse(bytes, name);
+                fields["Tag"] = song.Tag;
+                fields["Tracks"] = song.Tracks.Count;
+                fields["LargestTrack"] = song.Tracks.Max(t => t.Length);
+                fields["NoteOns"] = song.NoteOnCount;
+                fields["EndTick"] = song.EndTick;
+                fields["Seconds"] = Math.Round(song.TicksToSeconds(song.EndTick), 3);
+                fields["LoopStartSeconds"] =
+                    song.LoopStartTick is { } loopStart ? Math.Round(song.TicksToSeconds(loopStart), 3) : null;
+                fields["LoopEndSeconds"] =
+                    song.LoopEndTick is { } loopEnd ? Math.Round(song.TicksToSeconds(loopEnd), 3) : null;
+                fields["SourceName"] = song.SourceName;
+                fields["DeclaredBpm"] = song.DeclaredBpm is { } bpm ? (int)bpm : null;
+            }
+            catch (InvalidDataException ex)
+            {
+                fields["DecodeError"] = ex.Message;
+            }
         }
 
         return new GenericEsmRecord

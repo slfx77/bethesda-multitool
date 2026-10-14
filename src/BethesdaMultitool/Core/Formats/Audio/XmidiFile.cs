@@ -165,25 +165,17 @@ internal sealed class XmidiFile
         return count;
     }
 
-    /// <summary>Converts one sequence to a standard MIDI file (format 0).</summary>
+    /// <summary>
+    ///     Converts one sequence to a standard MIDI file (format 0) through <see cref="StandardMidiWriter" />,
+    ///     the writer the HMI converter shares. The output is byte-identical to this method's own writer before
+    ///     the two were merged: the SHA-256 of all 33 Arena <c>.XMI</c> conversions was recorded first and is
+    ///     pinned by a Bucket-B test.
+    /// </summary>
     public byte[] ToStandardMidi(int sequenceIndex = 0)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(sequenceIndex);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(sequenceIndex, Sequences.Count);
 
-        var track = Sequences[sequenceIndex].ToMidiTrack(Name);
-
-        var midi = new List<byte>(track.Count + 22);
-        midi.AddRange("MThd"u8);
-        midi.AddRange([0, 0, 0, 6]);
-        midi.AddRange([0, 0]); // format 0
-        midi.AddRange([0, 1]); // one track
-        midi.AddRange([TicksPerQuarterNote >> 8, TicksPerQuarterNote]);
-        midi.AddRange("MTrk"u8);
-        midi.AddRange([
-            (byte)(track.Count >> 24), (byte)(track.Count >> 16), (byte)(track.Count >> 8), (byte)track.Count
-        ]);
-        midi.AddRange(track);
-        return [.. midi];
+        return StandardMidiWriter.WriteFormat0(TicksPerQuarterNote, Sequences[sequenceIndex].ToMidiTrack(Name));
     }
 }
