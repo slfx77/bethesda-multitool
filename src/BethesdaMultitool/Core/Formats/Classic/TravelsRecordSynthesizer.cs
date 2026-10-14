@@ -80,6 +80,15 @@ internal static class TravelsRecordSynthesizer
     /// <summary>Signature body for an <c>npcstrings.dat</c> line.</summary>
     public const string StringCode = "NPC";
 
+    /// <summary>
+    ///     The dungeon graph both games ship (loose in Stormhold's JAR, in Dawnstar's
+    ///     <c>datfiles.lmp</c>).
+    /// </summary>
+    public const string DungeonFile = "geomin.dat";
+
+    /// <summary>Stormhold's dungeon names; Dawnstar ships none.</summary>
+    public const string DungeonNameFile = "dungnamesin.dat";
+
     private const int ClassTableId = 0x01;
     private const int RaceTableId = 0x02;
     private const int SkillTableId = 0x03;
@@ -97,8 +106,6 @@ internal static class TravelsRecordSynthesizer
     private const string MonsterFile = "monstersin.dat";
     private const string SpriteFile = "monsterfilenamesin.dat";
     private const string DropFile = "droppeditemsin.dat";
-    private const string DungeonFile = "geomin.dat";
-    private const string DungeonNameFile = "dungnamesin.dat";
     private const string HelpFile = "helptext.dat";
     private const string StringFile = "npcstrings.dat";
 
@@ -540,15 +547,11 @@ internal static class TravelsRecordSynthesizer
         DawnstarLumpArchive? lump,
         CancellationToken cancellationToken)
     {
-        if (ReadTable(install, lump, DungeonFile) is not { } geomin)
+        var (geometry, names) = ReadDungeonTables(install, lump);
+        if (geometry is null)
         {
             return;
         }
-
-        var geometry = TravelsGeometryTable.Parse(geomin.Span, DungeonFile);
-        var names = ReadTable(install, lump, DungeonNameFile) is { } dungnames
-            ? TravelsDungeonNameTable.Parse(dungnames.Span, DungeonNameFile)
-            : null;
 
         foreach (var dungeon in geometry.Dungeons)
         {
@@ -556,6 +559,63 @@ internal static class TravelsRecordSynthesizer
             var name = names?.Names.FirstOrDefault(n => n.Id == dungeon.Id);
             context.Add(BuildDungeonRecord(context, dungeon, name));
         }
+    }
+
+    /// <summary>
+    ///     Reads a mounted install's dungeon graph and, when the game ships one, its name pairs:
+    ///     the one path both these records and the Explore &gt; Maps world adapter
+    ///     (<c>TravelsWorldInstall</c>) read the dungeons through, so the two always agree. The
+    ///     mounted copy is read first and the lump member second, exactly as for every table here.
+    /// </summary>
+    /// <param name="install">The mounted install: the JAR, or the directory it was unpacked into.</param>
+    /// <param name="lumpName">
+    ///     The lump holding the tables (Dawnstar's <c>datfiles.lmp</c>), or null when they are loose
+    ///     (Stormhold).
+    /// </param>
+    /// <returns>
+    ///     The graph, or null when the install ships no <c>geomin.dat</c>; the names, or null when it
+    ///     ships no <c>dungnamesin.dat</c> (or no graph).
+    /// </returns>
+    /// <exception cref="InvalidDataException">The lump or a table does not read.</exception>
+    internal static (TravelsGeometryTable? Graph, TravelsDungeonNameTable? Names) ReadDungeonTables(
+        IGameFileSystem install, string? lumpName)
+    {
+        ArgumentNullException.ThrowIfNull(install);
+        return ReadDungeonTables(install, OpenLump(install, lumpName));
+    }
+
+    /// <summary>
+    ///     The graph and names of <see cref="ReadDungeonTables(IGameFileSystem, string)" />, over a
+    ///     lump already opened.
+    /// </summary>
+    private static (TravelsGeometryTable? Graph, TravelsDungeonNameTable? Names) ReadDungeonTables(
+        IGameFileSystem install, DawnstarLumpArchive? lump)
+    {
+        if (ReadTable(install, lump, DungeonFile) is not { } geomin)
+        {
+            return (null, null);
+        }
+
+        var geometry = TravelsGeometryTable.Parse(geomin.Span, DungeonFile);
+        var names = ReadTable(install, lump, DungeonNameFile) is { } dungnames
+            ? TravelsDungeonNameTable.Parse(dungnames.Span, DungeonNameFile)
+            : null;
+        return (geometry, names);
+    }
+
+    /// <summary>
+    ///     The FormID of the dungeon record (<c>SGEO</c>, <c>DGEO</c>) this source builds for a
+    ///     dungeon: the composite index of the dungeon table and the row ordinal (id - 1) in the
+    ///     game's first domain, as <see cref="TravelsRecordContext.Create" /> composes it.
+    /// </summary>
+    /// <param name="firstDomain">The game's first reserved domain.</param>
+    /// <param name="dungeonId">The 1-based dungeon id.</param>
+    /// <returns>The FormID.</returns>
+    internal static uint DungeonFormId(byte firstDomain, int dungeonId)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(dungeonId, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(dungeonId, TravelsRecordContext.MaxRowOrdinal + 1);
+        return ClassicFormIdScheme.Compose(firstDomain, (uint)((DungeonTableId << 16) | (dungeonId - 1)));
     }
 
     /// <summary>
