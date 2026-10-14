@@ -4,15 +4,16 @@ namespace BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
 
 /// <summary>
 ///     The Brotherhood of Steel world source as the Shared world viewer host loads it: <see cref="BosLevelWorldSource" />'s
-///     catalog, and each entry's scene wrapped in its presentation with the inspection text
-///     (<see cref="BosLevelWorldInspection" />); no entry offers a map. Registered for Fallout: Brotherhood of Steel in
+///     catalog, and each entry's map and scene wrapped in their presentations with the inspection text
+///     (<see cref="BosLevelWorldInspection" />). Registered for Fallout: Brotherhood of Steel in
 ///     <see cref="ClassicWorldAdapters" />, with <see cref="HiddenLayerSets" />.
 /// </summary>
 /// <remarks>
 ///     Everything else is the wrapped source's: one decode path, loads one at a time on the thread pool, cancellation,
 ///     stale and foreign entries refused with <see cref="ArgumentException" />, and the geometry loaded later through the
-///     scene's content provider. The scene presentation names no element bridge. The wrapped source reads nothing until the
-///     catalog loads, and <see cref="Open" /> only checks that the root exists.
+///     scene's content provider. The map presentation names its materialized marker bridge explicitly, so its descriptions
+///     and the host's selection use one numbering; the scene presentation names no element bridge. The wrapped source
+///     reads nothing until the catalog loads, and <see cref="Open" /> only checks that the root exists.
 /// </remarks>
 internal sealed class BosLevelWorldDocumentSource : IClassicWorldDocumentSource
 {
@@ -67,11 +68,11 @@ internal sealed class BosLevelWorldDocumentSource : IClassicWorldDocumentSource
     }
 
     /// <inheritdoc />
-    public ValueTask<WorldMapPresentation?> LoadMapAsync(WorldEntry entry,
+    public async ValueTask<WorldMapPresentation?> LoadMapAsync(WorldEntry entry,
         CancellationToken cancellationToken = default)
     {
-        Source.CheckMapEntry(entry);
-        return ValueTask.FromResult<WorldMapPresentation?>(null);
+        var map = await Source.LoadMapAsync(entry, cancellationToken).ConfigureAwait(false);
+        return map is null ? null : BosLevelWorldInspection.MapPresentation(entry, map);
     }
 
     /// <inheritdoc />

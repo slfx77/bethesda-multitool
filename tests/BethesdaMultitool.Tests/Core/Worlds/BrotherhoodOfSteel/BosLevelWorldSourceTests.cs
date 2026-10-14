@@ -19,7 +19,7 @@ public sealed class BosLevelWorldSourceTests
 {
     /// <summary>
     ///     The catalog lists every level directory in the locator's order under one group per chapter directory: TST with its
-    ///     scene, labeled by the long name its string database names and its directory code; NOW and BAD listed with the
+    ///     map and scene, labeled by the long name its string database names and its directory code; NOW and BAD listed with the
     ///     reason each opens nothing (a world its clump does not hold, read from the clump's table; no level record). ALL.DDF,
     ///     the master table at the data root, is no level directory's file and is not listed.
     /// </summary>
@@ -42,7 +42,7 @@ public sealed class BosLevelWorldSourceTests
         Assert.Equal("TEST_1a (TST)", level.Label);
         Assert.Equal(WorldEntryKind.Level, level.Kind);
         Assert.Equal("bos.chapter/data/c1", level.GroupId);
-        Assert.Equal(WorldCapabilities.Scene3D, level.Capabilities);
+        Assert.Equal(WorldCapabilities.Map2D | WorldCapabilities.Scene3D, level.Capabilities);
         Assert.Equal("DATA/C1/TST/TST.DDF, long name from TST.SDB (its name hash is the level record's key)",
             level.Detail);
         Assert.Equal(LevelId, level.Coordinates?.WorldId);
@@ -133,9 +133,9 @@ public sealed class BosLevelWorldSourceTests
     }
 
     /// <summary>
-    ///     A disc image: the catalog lists the same three entries, but NOW offers a scene, its world not checked until it
-    ///     opens (a disc image's clump is read whole); TST's scene and model read out of the image as from the tree, and NOW's
-    ///     scene is refused with the S1 loader's reason.
+    ///     A disc image: the catalog lists the same three entries, but NOW offers a map and a scene, its world not checked
+    ///     until it opens (a disc image's clump is read whole); TST's scene, model and map read out of the image as from the
+    ///     tree, and NOW's scene and map are both refused with the S1 loader's reason.
     /// </summary>
     [Fact]
     public async Task DiscImage_ChecksTheWorldWhenTheLevelOpens()
@@ -148,7 +148,7 @@ public sealed class BosLevelWorldSourceTests
 
         Assert.Equal([LevelId, NoWorldId, NotALevelId], catalog.Entries.Select(static entry => entry.Id));
         var noWorld = catalog.Entries[1];
-        Assert.Equal(WorldCapabilities.Scene3D, noWorld.Capabilities);
+        Assert.Equal(WorldCapabilities.Map2D | WorldCapabilities.Scene3D, noWorld.Capabilities);
         Assert.Contains("its world is checked when the level opens", noWorld.Detail, StringComparison.Ordinal);
         Assert.Equal(WorldCapabilities.None, catalog.Entries[2].Capabilities);
         var scene = await source.LoadSceneAsync(Entry(catalog, LevelId), token);
@@ -160,15 +160,22 @@ public sealed class BosLevelWorldSourceTests
         var refused = await Assert.ThrowsAsync<NotSupportedException>(async () =>
             await source.LoadSceneAsync(noWorld, token));
         Assert.Contains("ships no world for NOW", refused.Message, StringComparison.Ordinal);
+        var map = await source.LoadMapAsync(Entry(catalog, LevelId), token);
+        Assert.NotNull(map);
+        Assert.Equal(AutomapIndices(), map.Automap.Indices);
+        var refusedMap = await Assert.ThrowsAsync<NotSupportedException>(async () =>
+            await source.LoadMapAsync(noWorld, token));
+        Assert.Contains("ships no world for NOW", refusedMap.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
     ///     The presentation describes the one geometry element (the level, its file, the console, the ground, the walls, the
-    ///     walk, what of the engine's walk is not reproduced and where it opened) and nothing else; no entry offers a map, so
-    ///     a map load of a valid entry is null; a stale entry is refused.
+    ///     walk, what of the engine's walk is not reproduced and where it opened) and nothing else; the map presentation
+    ///     wraps the level's map (the automap and the starts, <see cref="BosLevelWorldMapTests" />) for the same entry; a
+    ///     stale entry is refused by both.
     /// </summary>
     [Fact]
-    public async Task Presentation_DescribesTheGeometry_AndOffersNoMap()
+    public async Task Presentation_DescribesTheGeometry_AndOffersTheMap()
     {
         using var install = CreateTree();
         await using var source = BosLevelWorldDocumentSource.Open(install.Root, 2);
@@ -180,7 +187,11 @@ public sealed class BosLevelWorldSourceTests
         var map = await source.LoadMapAsync(entry, token);
 
         Assert.NotNull(presentation);
-        Assert.Null(map);
+        Assert.NotNull(map);
+        Assert.Same(entry, map.Entry);
+        Assert.Equal(2, map.Document.Layers.Count);
+        Assert.Equal(BosLevelWorldMapBuilder.AutomapLayerId, map.Document.Layers[0].Id);
+        Assert.Equal(BosLevelWorldMapBuilder.StartsLayerId, map.Document.Layers[1].Id);
         Assert.NotNull(presentation.DescribeElement);
         var details = presentation.DescribeElement(BosLevelWorldIds.GeometryElement);
         Assert.NotNull(details);
@@ -192,11 +203,14 @@ public sealed class BosLevelWorldSourceTests
         Assert.Equal(BosLevelWorldInspection.Walls, properties["Walls"]);
         Assert.Equal(BosLevelWorldWalkMotion.Summary, properties["Walk"]);
         Assert.Equal(BosLevelWorldWalkMotion.NotReproduced, properties["Walk not reproduced"]);
+        Assert.Equal(BosLevelWorldInspection.NotDrawn, properties["Not drawn"]);
+        Assert.DoesNotContain("not decoded", properties["Not drawn"], StringComparison.Ordinal);
         Assert.StartsWith("placement 2, the Player1 entry with a default property", properties["Opens at"],
             StringComparison.Ordinal);
         Assert.Null(presentation.DescribeElement(7));
         var stale = new WorldEntry(LevelId, entry.Label, entry.Kind, entry.GroupId, entry.Capabilities, 9);
         await Assert.ThrowsAsync<ArgumentException>(async () => await source.LoadSceneAsync(stale, token));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await source.LoadMapAsync(stale, token));
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 using Slfx77.Multitool.Core.Maps;
 
@@ -16,10 +17,12 @@ namespace BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
 ///         and the placement list use these same numbers, so the collision and the start pose need no conversion.
 ///     </para>
 ///     <para>
-///         <b>Map.</b> No level offers a 2D map yet (the PS2 automap is not decoded, spec 13.4), but the scene document
-///         needs a coordinate space and a later map must share it: a map point (x, y) is the document point (x, -y, 0),
+///         <b>Map.</b> The map document (<see cref="BosLevelWorldMapBuilder" />) and the scene document share one coordinate
+///         space, so a focus carries between them: a map point (x, y) is the document point (x, -y, 0),
 ///         <c>MapCoordinateSpace(level, null, Units, (0, 0, 0), (1, 0, 0), (0, -1, 0))</c>, whose plane normal is +Z, world
-///         up, so the map's top is the compass North, as the stored automap's (rows drawn bottom-up, spec 13.4 and 16).
+///         up, so the map's top is the compass North, as the game's automap draws it (stored rows bottom-up, +y up and +x
+///         right, spec 13.4 and 16). A world point maps by <see cref="ToMap" />, a placement's heading by
+///         <see cref="MapHeading" />, and the automap covers <see cref="AutomapBounds" />.
 ///     </para>
 /// </remarks>
 internal static class BosLevelWorldFrame
@@ -58,5 +61,38 @@ internal static class BosLevelWorldFrame
     {
         var turn = angle * (2 * Math.PI / AngleUnitsPerTurn);
         return new Vector3((float)Math.Cos(turn), (float)Math.Sin(turn), 0);
+    }
+
+    /// <summary>The map point of a world point: (x, -y), the map's top the compass North.</summary>
+    /// <param name="x">World x.</param>
+    /// <param name="y">World y.</param>
+    /// <returns>The map point.</returns>
+    public static MapPoint ToMap(double x, double y)
+    {
+        return new MapPoint(x, -y);
+    }
+
+    /// <summary>
+    ///     A placement's heading on the map, in radians from map +X toward map +Y (a marker's heading): the world heading
+    ///     (cos a, sin a) is the map direction (cos a, -sin a), so -a.
+    /// </summary>
+    /// <param name="angle">The stored s16 binary angle.</param>
+    /// <returns>-angle x 2 pi / 65,536.</returns>
+    public static double MapHeading(short angle)
+    {
+        return -angle * (2 * Math.PI / AngleUnitsPerTurn);
+    }
+
+    /// <summary>
+    ///     The map rectangle the automap covers (<see cref="BosAutomapPlacement" />): world x from its west to its east edge,
+    ///     world y from its south to its north edge, so (West, -North, w / 0.12, h / 0.12) on the map, the north edge at the
+    ///     top.
+    /// </summary>
+    /// <param name="placement">Where the automap lies.</param>
+    /// <returns>The rectangle.</returns>
+    public static MapRectangle AutomapBounds(BosAutomapPlacement placement)
+    {
+        return new MapRectangle(placement.West, -placement.North, placement.East - placement.West,
+            placement.North - placement.South);
     }
 }
