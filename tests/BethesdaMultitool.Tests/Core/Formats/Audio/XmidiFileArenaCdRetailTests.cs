@@ -1,0 +1,109 @@
+using BethesdaMultitool.Core.Formats.Audio;
+using BethesdaMultitool.Core.Formats.Bsa.Index;
+using BethesdaMultitool.Tests.Helpers;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.Formats.Audio;
+
+/// <summary>
+///     Opt-in (<c>RUN_BUCKET_B=1</c>): the XMIDI facts <c>audio info</c> reports, on the Arena CD's own files.
+///     The figures were measured 2026-10-13 by an independent Python walk (NOTES.txt of the
+///     arena-flic-xmi-fixes-20261013 package): 107 XMIDI files found by content (66 entries of the root
+///     GLOBAL.BSA, 34 of the Delta-V demo's, 6 loose under the NCAA demo and WINGAME.XFM at the root), each a
+///     single sequence whose TIMB tiles. The 33 root .XMI reproduce the 2026-09-06 census of the Arena board:
+///     24,130 NOTE ONs and 209 tempo events.
+/// </summary>
+[Collection(SequentialIntegrationGroup.Name)]
+[Trait("Category", TestCategories.BucketB)]
+public sealed class XmidiFileArenaCdRetailTests
+{
+    private const string ArenaCdBuild = @"Builds\The Elder Scrolls - Arena (1994-10-18, PC - Final)";
+
+    [Fact]
+    public void EveryXmidiOnTheDisc_ParsesAndSummarizes()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var root = RealAssetPaths.SampleDirectory(ArenaCdBuild);
+        Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("Arena 1994-10-18 CD build"));
+
+        var sequences = new Dictionary<string, XmidiSequence>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (label, bytes) in EnumerateXmidi(root))
+        {
+            var sequence = Assert.Single(XmidiFile.Parse(bytes, label).Sequences);
+            Assert.InRange(sequence.TimbreCount ?? 0, 1, 23);
+            sequences.Add(label, sequence);
+        }
+
+        Assert.Equal(107, sequences.Count);
+
+        var rootXmi = sequences
+            .Where(static s => s.Key.StartsWith("GLOBAL.BSA::", StringComparison.OrdinalIgnoreCase) &&
+                               s.Key.EndsWith(".XMI", StringComparison.OrdinalIgnoreCase))
+            .Select(static s => s.Value.Summarize(s.Key))
+            .ToList();
+        Assert.Equal(33, rootXmi.Count);
+        Assert.Equal(24_130, rootXmi.Sum(static s => s.NoteCount));
+        Assert.Equal(209, rootXmi.Sum(static s => s.Tempos.Count));
+
+        // WINGAME.XMI: 22 tempo events between 60 and 240 BPM over 9,100 ticks.
+        var wingame = sequences["GLOBAL.BSA::WINGAME.XMI"];
+        Assert.Equal(11, wingame.TimbreCount);
+        Assert.Equal(5_224, wingame.Events.Length);
+        var summary = wingame.Summarize("WINGAME.XMI");
+        Assert.Equal(961, summary.NoteCount);
+        Assert.Equal(22, summary.Tempos.Count);
+        Assert.Equal(250_000, summary.Tempos.Min(static t => t.MicrosecondsPerQuarter));
+        Assert.Equal(1_000_000, summary.Tempos.Max(static t => t.MicrosecondsPerQuarter));
+        Assert.Equal(9_100, summary.LengthTicks);
+        Assert.Equal(130.395880133, summary.DurationSeconds, 9);
+
+        // SUNNYDAY.XMI ends on a 1,193,520-tick rest under its one tempo, 120 BPM: about two hours and 46 minutes
+        // of the converted file are silence.
+        var sunnyday = sequences["GLOBAL.BSA::SUNNYDAY.XMI"].Summarize("SUNNYDAY.XMI");
+        Assert.Equal(1_199_309, sunnyday.LengthTicks);
+        Assert.Equal(9_994.241666667, sunnyday.DurationSeconds, 9);
+
+        // NIGHT.XMI carries 86 tempo events, the slowest at 2,000,000 us per quarter (30 BPM).
+        var night = sequences["GLOBAL.BSA::NIGHT.XMI"].Summarize("NIGHT.XMI");
+        Assert.Equal(86, night.Tempos.Count);
+        Assert.Equal(2_000_000, night.Tempos.Max(static t => t.MicrosecondsPerQuarter));
+    }
+
+    /// <summary>
+    ///     Loose files that open with FORM...XDIR, then the entries of each GLOBAL.BSA, labeled by their path under
+    ///     the build (an entry as <c>archive::entry</c>). One file is read at a time.
+    /// </summary>
+    private static IEnumerable<(string Label, byte[] Bytes)> EnumerateXmidi(string root)
+    {
+        var files = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        foreach (var path in files)
+        {
+            var head = new byte[12];
+            int read;
+            using (var stream = File.OpenRead(path))
+            {
+                read = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+            }
+
+            if (read == head.Length && XmidiFile.IsXmidi(head))
+            {
+                yield return (Path.GetRelativePath(root, path), File.ReadAllBytes(path));
+            }
+        }
+
+        foreach (var path in files.Where(static f => Path.GetFileName(f).Equals("GLOBAL.BSA", StringComparison.OrdinalIgnoreCase)))
+        {
+            using var archive = ArchiveReader.Open(path);
+            foreach (var entry in archive.ListFiles())
+            {
+                var bytes = archive.Extract(entry);
+                if (XmidiFile.IsXmidi(bytes))
+                {
+                    yield return ($"{Path.GetRelativePath(root, path)}::{entry.Name}", bytes);
+                }
+            }
+        }
+    }
+}

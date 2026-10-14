@@ -13,6 +13,14 @@ namespace BethesdaMultitool.Core.Formats.Audio;
 ///         EOF and every event stream walks within its chunk.
 ///     </para>
 ///     <para>
+///         A <c>TIMB</c> chunk is a u16 LE entry count followed by one (patch, bank) byte pair per
+///         entry, so it is exactly 2 + 2 x count bytes. Measured 2026-10-13 on all 175 XMIDI files
+///         the Arena CD build, the v1.04 floppies and the Steam install carry (both
+///         <c>GLOBAL.BSA</c>s, the Delta-V demo's <c>GLOBAL.BSA</c>, the NCAA demo's loose files and
+///         <c>WINGAME.XFM</c>): every one tiles, with 1 to 23 entries. A chunk that does not is
+///         refused rather than reported with a count it does not hold.
+///     </para>
+///     <para>
 ///         Three differences from SMF, each confirmed on that corpus:
 ///         <list type="number">
 ///             <item>
@@ -30,9 +38,10 @@ namespace BethesdaMultitool.Core.Formats.Audio;
 ///     <para>
 ///         ⚠ <b>Tempo must be preserved, not replaced.</b> The common advice is that XMIDI runs at a
 ///         fixed 120 Hz so a converter may impose its own tempo and drop the source's. That is only
-///         the default-tempo case: this corpus carries 209 tempo events ranging from 57 to 240 BPM,
-///         and one file has 86 of them. Imposing a fixed tempo would flatten a deliberately
-///         tempo-mapped piece. The correct reading is that XMIDI's implicit division is
+///         the default-tempo case: this corpus carries 209 tempo events ranging from 30 to 240 BPM
+///         (re-measured 2026-10-13: NIGHT.XMI carries three at 30 and four at 40, below the 57 once
+///         recorded here), and one file has 86 of them. Imposing a fixed tempo would flatten a
+///         deliberately tempo-mapped piece. The correct reading is that XMIDI's implicit division is
 ///         <see cref="TicksPerQuarterNote" /> (60), under which the default 500,000 µs/quarter gives
 ///         exactly the 120 ticks/second the folklore describes — so delays map 1:1 and the source's
 ///         own tempo events carry through untouched.
@@ -109,6 +118,7 @@ internal sealed class XmidiFile
             var formLength = (int)BinaryPrimitives.ReadUInt32BigEndian(bytes[(position + 4)..]);
             var formEnd = Math.Min(position + 8 + formLength, catalogueEnd);
             var inner = position + 12;
+            int? timbreCount = null;
             while (inner + 8 <= formEnd)
             {
                 var tag = bytes.Slice(inner, 4);
@@ -118,9 +128,14 @@ internal sealed class XmidiFile
                     throw new InvalidDataException($"'{name}' has a chunk running past its enclosing FORM.");
                 }
 
+                if (tag.SequenceEqual("TIMB"u8))
+                {
+                    timbreCount = ReadTimbreCount(bytes.Slice(inner + 8, length), name);
+                }
+
                 if (tag.SequenceEqual("EVNT"u8))
                 {
-                    sequences.Add(new XmidiSequence(bytes.Slice(inner + 8, length).ToArray()));
+                    sequences.Add(new XmidiSequence(bytes.Slice(inner + 8, length).ToArray(), timbreCount));
                 }
 
                 inner += 8 + length + (length & 1);
@@ -135,6 +150,19 @@ internal sealed class XmidiFile
         }
 
         return new XmidiFile(name, sequences);
+    }
+
+    /// <summary>A <c>TIMB</c> chunk's entry count, refused unless the chunk is exactly 2 + 2 x count bytes.</summary>
+    private static int ReadTimbreCount(ReadOnlySpan<byte> chunk, string name)
+    {
+        var count = chunk.Length >= 2 ? BinaryPrimitives.ReadUInt16LittleEndian(chunk) : -1;
+        if (count < 0 || chunk.Length != 2 + 2 * count)
+        {
+            throw new InvalidDataException(
+                $"'{name}' has a {chunk.Length}-byte TIMB chunk that is not a u16 count and two bytes per entry.");
+        }
+
+        return count;
     }
 
     /// <summary>Converts one sequence to a standard MIDI file (format 0).</summary>

@@ -6,13 +6,17 @@ namespace BethesdaMultitool.Tests.Core.Formats.Xngine.Flic;
 internal static class FlicMediaFixture
 {
     /// <summary>Writes four display slots and one ring block, optionally prefixed by CEL authoring metadata.</summary>
+    /// <remarks><paramref name="firstPalette" /> and <paramref name="paletteUpdate" /> replace the first and third
+    /// blocks' COLOR_256 chunk bodies verbatim: packet count, packets and any pad byte.</remarks>
     internal static byte[] Create(uint speed = 142, bool prefix = false, int declaredFrames = 4,
         ushort extraChunk = 18, bool partialPalette = false, ushort frameExtension = 0,
-        byte[]? firstRun = null, byte[]? deltaBody = null, byte ringIndex = 7)
+        byte[]? firstRun = null, byte[]? deltaBody = null, byte ringIndex = 7,
+        byte[]? firstPalette = null, byte[]? paletteUpdate = null)
     {
-        var first = Frame([Chunk(4, Palette(false, partialPalette)), Chunk(15, firstRun ?? [1, 2, 7])], frameExtension);
+        var first = Frame([Chunk(4, firstPalette ?? Palette(false, partialPalette)), Chunk(15, firstRun ?? [1, 2, 7])],
+            frameExtension);
         var hold = Frame([Chunk(extraChunk, [])]);
-        var palette = Frame([Chunk(4, Palette(true, false))]);
+        var palette = Frame([Chunk(4, paletteUpdate ?? Palette(true, false))]);
         var delta = Frame([Chunk(7, deltaBody ?? [1, 0, 1, 0, 0, 1, 8, 9])]);
         var ring = Frame([Chunk(4, Palette(false, false)), Chunk(15, [1, 2, ringIndex])]);
         using var stream = new MemoryStream();
@@ -38,6 +42,7 @@ internal static class FlicMediaFixture
     }
 
     /// <summary>Changes each red channel by an explicit palette rule while retaining full-range color and opaque alpha.</summary>
+    /// <remarks>A partial palette keeps count 0 (all 256) but skips one entry, so its packet runs past entry 255.</remarks>
     private static byte[] Palette(bool changed, bool partial)
     {
         var bytes = new byte[772];

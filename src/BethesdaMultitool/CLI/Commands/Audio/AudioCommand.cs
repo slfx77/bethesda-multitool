@@ -13,9 +13,10 @@ namespace BethesdaMultitool.CLI.Commands.Audio;
 
 /// <summary>
 ///     <c>audio</c> command group — decodes the classic games' audio containers to standard files.
-///     Creative Voice (<c>.VOC</c>), Daggerfall's <c>DAGGER.SND</c> and Redguard's <c>MAIN.SFX</c>
-///     to WAV today, plus HMI music-container inspection; the other DOS-era containers (ACM, XMI)
-///     join as their game verticals land.
+///     Creative Voice (<c>.VOC</c>), Interplay ACM, Daggerfall's <c>DAGGER.SND</c> and Redguard's
+///     <c>MAIN.SFX</c> to WAV, XMIDI (<c>.XMI</c>/<c>.XFM</c>) to standard MIDI, plus HMI
+///     music-container inspection. <c>info</c> reports each format through the same reader
+///     <c>decode</c> converts it with.
 /// </summary>
 public static class AudioCommand
 {
@@ -66,7 +67,10 @@ public static class AudioCommand
     {
         var command = new Command("info", "Show sample rate, depth and duration without writing files");
         var inputArg = new Argument<string>("input")
-            { Description = "A .VOC or .ACM file, DAGGER.SND, MAIN.SFX, ENGLISH.RTX, or an archive with --entry" };
+        {
+            Description =
+                "A .VOC, .ACM, .XMI or .XFM file, DAGGER.SND, MAIN.SFX, ENGLISH.RTX, or an archive with --entry"
+        };
         var entryOption = new Option<string?>("--entry", "-e")
         {
             Description =
@@ -700,6 +704,13 @@ public static class AudioCommand
             name = Path.GetFileName(entryName.Replace('/', '\\'));
         }
 
+        // Content first, as decode routes it: an XMIDI file is no VOC whatever its name says.
+        if (XmidiFile.IsXmidi(bytes))
+        {
+            ShowXmidi(XmidiFile.Parse(bytes, name));
+            return;
+        }
+
         if (HmiFile.IsHmi(bytes))
         {
             ShowHmi(HmiFile.Parse(bytes, name));
@@ -869,6 +880,52 @@ public static class AudioCommand
             $"{DaggerfallSoundFile.SampleRate} Hz, {DaggerfallSoundFile.BitsPerSample}-bit unsigned, mono");
         AnsiConsole.MarkupLine("[bold cyan]{0}[/]", Markup.Escape(Path.GetFileName(input)));
         AnsiConsole.Write(table);
+    }
+
+    /// <summary>
+    ///     Reports an XMIDI file through the reader <c>audio decode</c> converts it with: one table
+    ///     per sequence, its figures read off the same walk that writes the sequence's MIDI track.
+    ///     The length and duration are therefore the converted file's, any trailing rest included
+    ///     (<c>SUNNYDAY.XMI</c> ends on a rest of 1,193,520 ticks, about two hours and 46 minutes).
+    /// </summary>
+    private static void ShowXmidi(XmidiFile xmidi)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        AnsiConsole.MarkupLine(
+            "[bold cyan]{0}[/] [grey]XMIDI (FORM XDIR + CAT XMID): {1} sequence(s), {2} ticks per quarter note[/]",
+            Markup.Escape(xmidi.Name), xmidi.Sequences.Count.ToString(culture),
+            XmidiFile.TicksPerQuarterNote.ToString(culture));
+
+        for (var i = 0; i < xmidi.Sequences.Count; i++)
+        {
+            var sequence = xmidi.Sequences[i];
+            var summary = sequence.Summarize(xmidi.Name);
+            var table = new Table { Border = TableBorder.Rounded };
+            table.AddColumn("Property");
+            table.AddColumn("Value");
+            table.AddRow("Sequence", i.ToString(culture));
+            table.AddRow("TIMB entries", sequence.TimbreCount?.ToString(culture) ?? "none");
+            table.AddRow("EVNT bytes", sequence.Events.Length.ToString("N0", culture));
+            table.AddRow("Note-ons", summary.NoteCount.ToString("N0", culture));
+            table.AddRow("Tempo events", DescribeTempos(summary.Tempos));
+            table.AddRow("Length", $"{summary.LengthTicks.ToString("N0", culture)} ticks");
+            table.AddRow("Duration", $"{summary.DurationSeconds.ToString("F3", culture)} s");
+            AnsiConsole.Write(table);
+        }
+    }
+
+    /// <summary>The tempo events' count and the range they span in BPM; the default 120 BPM when there are none.</summary>
+    private static string DescribeTempos(IReadOnlyList<(long Tick, int MicrosecondsPerQuarter)> tempos)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        if (tempos.Count == 0)
+        {
+            return "none (120 BPM throughout)";
+        }
+
+        var slowest = 60_000_000.0 / tempos.Max(static t => t.MicrosecondsPerQuarter);
+        var fastest = 60_000_000.0 / tempos.Min(static t => t.MicrosecondsPerQuarter);
+        return $"{tempos.Count.ToString(culture)} ({slowest.ToString("F1", culture)} to {fastest.ToString("F1", culture)} BPM)";
     }
 
     private static void ShowHmi(HmiFile song)

@@ -14,19 +14,95 @@ internal sealed class XmidiSequence
     /// <summary>Velocity written on the synthesized note-offs.</summary>
     public const byte ReleaseVelocity = 64;
 
+    /// <summary>The SMF default tempo, 120 BPM, in force until the first tempo event.</summary>
+    public const int DefaultMicrosecondsPerQuarter = 500_000;
+
     private readonly byte[] _events;
 
-    public XmidiSequence(byte[] events)
+    public XmidiSequence(byte[] events, int? timbreCount = null)
     {
         ArgumentNullException.ThrowIfNull(events);
         _events = events;
+        TimbreCount = timbreCount;
     }
 
     /// <summary>Raw event bytes, as they sit in the chunk.</summary>
     public ReadOnlySpan<byte> Events => _events;
 
+    /// <summary>
+    ///     Entries in the <c>TIMB</c> chunk of this sequence's FORM (the patch and bank pairs it asks
+    ///     the driver to load), or null when the FORM carries none.
+    /// </summary>
+    public int? TimbreCount { get; }
+
     /// <summary>Builds the SMF track body (no <c>MTrk</c> header) for this sequence.</summary>
     public List<byte> ToMidiTrack(string sourceName)
+    {
+        var scheduled = Schedule(sourceName);
+        scheduled.Sort(static (a, b) => a.Tick != b.Tick ? a.Tick.CompareTo(b.Tick) : a.Order.CompareTo(b.Order));
+
+        var track = new List<byte>(_events.Length + 64);
+        long previous = 0;
+        foreach (var (at, _, bytes) in scheduled)
+        {
+            track.AddRange(EncodeVariableLength((int)(at - previous)));
+            track.AddRange(bytes);
+            previous = at;
+        }
+
+        track.AddRange([0x00, 0xFF, 0x2F, 0x00]);
+        return track;
+    }
+
+    /// <summary>
+    ///     What the converted track holds, read off the same walk <see cref="ToMidiTrack" /> writes
+    ///     it from: the NOTE ONs, the tempo events, the tick of the last event (releases included)
+    ///     and the playing time through the tempo map at <see cref="XmidiFile.TicksPerQuarterNote" />.
+    /// </summary>
+    public XmidiSequenceSummary Summarize(string sourceName)
+    {
+        var scheduled = Schedule(sourceName);
+        var notes = 0;
+        var tempos = new List<(long Tick, int MicrosecondsPerQuarter)>();
+        long length = 0;
+        foreach (var (tick, _, bytes) in scheduled)
+        {
+            length = Math.Max(length, tick);
+            if (bytes.Length == 3 && (bytes[0] & 0xF0) == 0x90)
+            {
+                notes++;
+            }
+
+            // A tempo meta as scheduled: FF 51, the encoded length 3, then 24-bit microseconds per quarter.
+            // The walk only moves forward, so these arrive in tick order.
+            if (bytes is [0xFF, 0x51, 0x03, var high, var middle, var low])
+            {
+                tempos.Add((tick, (high << 16) | (middle << 8) | low));
+            }
+        }
+
+        // Integer tick-microseconds until the one division, so a long tempo map adds no rounding.
+        long elapsed = 0;
+        long previousTick = 0;
+        var microseconds = DefaultMicrosecondsPerQuarter;
+        foreach (var (tick, value) in tempos)
+        {
+            elapsed += (tick - previousTick) * microseconds;
+            previousTick = tick;
+            microseconds = value;
+        }
+
+        elapsed += (length - previousTick) * microseconds;
+        return new XmidiSequenceSummary(notes, tempos, length,
+            elapsed / (XmidiFile.TicksPerQuarterNote * 1_000_000.0));
+    }
+
+    /// <summary>
+    ///     Walks the event stream into events at absolute ticks, in source order: every source event
+    ///     the track carries plus one release per NOTE ON. <see cref="ToMidiTrack" /> sorts and writes
+    ///     these; <see cref="Summarize" /> counts them.
+    /// </summary>
+    private List<(long Tick, int Order, byte[] Bytes)> Schedule(string sourceName)
     {
         ArgumentNullException.ThrowIfNull(sourceName);
 
@@ -102,19 +178,7 @@ internal sealed class XmidiSequence
             position += dataBytes;
         }
 
-        scheduled.Sort(static (a, b) => a.Tick != b.Tick ? a.Tick.CompareTo(b.Tick) : a.Order.CompareTo(b.Order));
-
-        var track = new List<byte>(_events.Length + 64);
-        long previous = 0;
-        foreach (var (at, _, bytes) in scheduled)
-        {
-            track.AddRange(EncodeVariableLength((int)(at - previous)));
-            track.AddRange(bytes);
-            previous = at;
-        }
-
-        track.AddRange([0x00, 0xFF, 0x2F, 0x00]);
-        return track;
+        return scheduled;
     }
 
     private static void Require(bool condition, string sourceName, string what)
@@ -168,3 +232,17 @@ internal sealed class XmidiSequence
         return value;
     }
 }
+
+/// <summary>What one XMIDI sequence's converted track holds (see <see cref="XmidiSequence.Summarize" />).</summary>
+/// <param name="NoteCount">NOTE ON events; each also schedules one release.</param>
+/// <param name="Tempos">Tempo events in stream order: the tick and the microseconds per quarter note.</param>
+/// <param name="LengthTicks">Tick of the track's last event, releases included.</param>
+/// <param name="DurationSeconds">
+///     Playing time to <paramref name="LengthTicks" /> through the tempo map at 60 ticks per quarter note, with
+///     <see cref="XmidiSequence.DefaultMicrosecondsPerQuarter" /> in force until the first tempo event.
+/// </param>
+internal sealed record XmidiSequenceSummary(
+    int NoteCount,
+    IReadOnlyList<(long Tick, int MicrosecondsPerQuarter)> Tempos,
+    long LengthTicks,
+    double DurationSeconds);

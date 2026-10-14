@@ -6,6 +6,11 @@
 // InvalidDataException naming the file. The reference walks the chunk data with raw pointers and
 // no length guards because it only ever opens shipped assets; this decoder is reachable from the
 // CLI with arbitrary input.
+//
+// A second divergence: the reference reads every COLOR_256 chunk as one whole 256-entry palette and
+// never looks at its packet fields. Here the packets are walked as the format defines them (skip,
+// count, colors) over the palette in force, because the Arena CD's NCAA and Delta-V demos write
+// partial updates that the whole-palette reading cannot decode (see ApplyPalettePackets).
 
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Imaging;
@@ -18,9 +23,10 @@ namespace BethesdaMultitool.Core.Formats.Xngine.Flic;
 ///     Daggerfall and Battlespire reuse the format).
 ///     <para>
 ///         A 128-byte header is followed by frame blocks, each holding typed chunks. Only three
-///         chunk types carry picture data in these games: a 256-entry palette, a whole-frame RLE
-///         image, and a delta against the previous frame. Because delta frames mutate a running
-///         image, a FLIC must be decoded from the start — there is no random access to frame N.
+///         chunk types carry picture data in these games: a palette update (all 256 entries, or
+///         runs of them), a whole-frame RLE image, and a delta against the previous frame. Because
+///         delta frames mutate a running image and palette updates a running palette, a FLIC must
+///         be decoded from the start; there is no random access to frame N.
 ///     </para>
 /// </summary>
 internal sealed class FlicFile
@@ -192,6 +198,11 @@ internal sealed class FlicFile
         var blocks = 0;
         Palette? palette = null;
 
+        // The colors in force. A palette chunk rewrites runs of entries in place, so like the canvas
+        // they carry over from block to block; the flags record which entries some chunk has written.
+        var paletteRgb = new byte[Palette.RgbByteCount];
+        var paletteWritten = new bool[Palette.EntryCount];
+
         var offset = HeaderLength;
         while (offset + FrameHeaderLength <= bytes.Length)
         {
@@ -248,7 +259,8 @@ internal sealed class FlicFile
                                 {
                                     AdmitBytes(ref admittedBytes, Palette.EntryCount * 4, limits, name);
                                 }
-                                palette = ReadPalette(data, name, limits is not null);
+                                ApplyPalettePackets(data, paletteRgb, paletteWritten, name, limits is not null);
+                                palette = Palette.FromRgb8(paletteRgb);
                                 break;
                             case ChunkByteRun:
                                 DecodeFullFrame(data, canvas, width, height, name, limits is not null, cancellationToken);
@@ -341,25 +353,80 @@ internal sealed class FlicFile
     }
 
     /// <summary>
-    ///     A COLOR_256 chunk: a packet count (always 1 here), then a skip count and colour count
-    ///     that both go unused, then 256 full-range RGB triplets.
+    ///     A COLOR_256 chunk: a u16 packet count, then per packet a skip count (entries left as they
+    ///     are), a color count (0 means 256) and that many full-range RGB triplets, written over the
+    ///     palette in force starting at the entry after the skip. Most chunks are one packet that
+    ///     rewrites all 256 entries; the Arena CD's NCAA and Delta-V demos also write partial ones
+    ///     (NCAA's LOGO1.FLC: skip 1, count 1) and runs of up to 31 packets.
+    ///     <para>
+    ///         A chunk's size is rounded up to an even length, so packets that end on an odd byte
+    ///         are followed by one pad byte they do not account for. Measured 2026-10-13 over the 515
+    ///         FLICs in the corpus (the Arena CD's 91, the Steam Arena's 20, 19 in each of four
+    ///         Daggerfall installs, 164 in each of two Battlespire installs): every palette, byte-run
+    ///         and delta chunk (18,028) is exactly its 6-byte header plus what its packets consume,
+    ///         rounded up to even. 9 palette chunks (all in the CD's demos) and 191 byte-run chunks
+    ///         carry the pad byte, no delta chunk does (its packets are whole words), and the byte is
+    ///         not zero (6 of the 9 palette pads read 01, 03, 08, 1E or FF), so whatever follows the
+    ///         last packet is skipped, never checked, as the byte-run and delta decoders already
+    ///         skip it. Packets that need more bytes than the chunk declares are refused: what
+    ///         follows belongs to the next chunk.
+    ///     </para>
+    ///     <para>
+    ///         An entry no chunk has written yet is black. That is an assumption, since the file
+    ///         does not say: every shipped FLIC opens with a whole palette. The strict profile
+    ///         declines such a file instead of assuming.
+    ///     </para>
     /// </summary>
-    private static Palette ReadPalette(ReadOnlySpan<byte> data, string name, bool strict)
+    private static void ApplyPalettePackets(
+        ReadOnlySpan<byte> data,
+        Span<byte> rgb,
+        Span<bool> written,
+        string name,
+        bool strict)
     {
-        const int packetHeader = 4;
-        if (data.Length < packetHeader + Palette.RgbByteCount)
+        if (data.Length < 2)
         {
-            throw new InvalidDataException($"'{name}' has a truncated palette chunk.");
+            throw new InvalidDataException($"'{name}' has a truncated palette chunk with no packet count.");
         }
 
         var packetCount = BinaryPrimitives.ReadUInt16LittleEndian(data);
-        if (packetCount != 1 || (strict && (data[2] != 0 || data[3] != 0)))
+        var offset = 2;
+        var entry = 0;
+        for (var packet = 0; packet < packetCount; packet++)
         {
-            throw new NotSupportedException(
-                $"'{name}' has a palette chunk with {packetCount} packets; only whole-palette updates are supported.");
+            if (offset + 2 > data.Length)
+            {
+                throw new InvalidDataException(
+                    $"'{name}' has a truncated palette chunk: packet {packet + 1} of {packetCount} starts past its end.");
+            }
+
+            entry += data[offset];
+            var count = data[offset + 1] == 0 ? Palette.EntryCount : data[offset + 1];
+            offset += 2;
+            if (entry + count > Palette.EntryCount)
+            {
+                throw new InvalidDataException(
+                    $"'{name}' has a palette packet writing entries {entry} to {entry + count - 1}, past entry 255.");
+            }
+
+            if (offset + count * 3 > data.Length)
+            {
+                throw new InvalidDataException(
+                    $"'{name}' has a truncated palette chunk: packet {packet + 1} of {packetCount} needs " +
+                    $"{count * 3} color bytes and {data.Length - offset} remain.");
+            }
+
+            data.Slice(offset, count * 3).CopyTo(rgb[(entry * 3)..]);
+            written.Slice(entry, count).Fill(true);
+            entry += count;
+            offset += count * 3;
         }
 
-        return Palette.FromRgb8(data.Slice(packetHeader, Palette.RgbByteCount));
+        if (strict && written.Contains(false))
+        {
+            throw new NotSupportedException(
+                $"'{name}' has a palette chunk that leaves entries no palette chunk has written; the file does not say their color.");
+        }
     }
 
     /// <summary>

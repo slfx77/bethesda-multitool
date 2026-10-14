@@ -13,6 +13,10 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 /// <summary>Exercises exact browser-source admission and retained decoder ownership with tiny FLC inputs.</summary>
 public sealed class FlicPreviewPreparationTests
 {
+    /// <summary>A first palette chunk writing entry 7 alone: well formed, but the file does not say the other entries'
+    /// colors, so only the strict profile declines it.</summary>
+    private static readonly byte[] PartialFirstPalette = [1, 0, 7, 1, 1, 2, 3, 0];
+
     private const string VideoPath = "movies\\same.flc";
     private static readonly byte[] FirstPixels = [7, 248, 21, 255, 7, 248, 21, 255];
     private static readonly byte[] LastPixels = [98, 40, 10, 255, 99, 40, 10, 255];
@@ -66,12 +70,12 @@ public sealed class FlicPreviewPreparationTests
     [Fact]
     public async Task StrictDeclineStatesItsReasonWithoutASecondRead()
     {
-        var bytes = FlicMediaFixture.Create(partialPalette: true);
+        var bytes = FlicMediaFixture.Create(firstPalette: PartialFirstPalette);
         var filesystem = new MemoryFileSystem(bytes, "actual-layer");
         await using var mounted = await MountAsync(filesystem);
         await using var prepared = await OpenAsync(mounted);
         Assert.Null(prepared.DecodedSession);
-        Assert.Contains("whole-palette", prepared.StrictDeclineReason, StringComparison.Ordinal);
+        Assert.Contains("no palette chunk has written", prepared.StrictDeclineReason, StringComparison.Ordinal);
         Assert.Equal(Hash(bytes), prepared.EncodedSha256, ignoreCase: true);
         Assert.Equal("actual-layer", prepared.Provenance.Source);
         Assert.Equal(1, filesystem.ReadCount);
@@ -377,12 +381,12 @@ public sealed class FlicPreviewPreparationTests
     /// <param name="decline">One strict-only refusal over otherwise well-formed bytes.</param>
     /// <param name="reason">Text the adapter's reason for that refusal contains.</param>
     [Theory]
-    [InlineData("partial-palette", "whole-palette")]
+    [InlineData("partial-first", "no palette chunk has written")]
     [InlineData("unknown-chunk", "unsupported FLC picture chunk 99")]
     [InlineData("zero-speed", "no positive FLC millisecond delay")]
     public async Task NonArenaStrictDeclineIsStatedWithoutASecondRead(string decline, string reason)
     {
-        var bytes = FlicMediaFixture.Create(partialPalette: decline == "partial-palette",
+        var bytes = FlicMediaFixture.Create(firstPalette: decline == "partial-first" ? PartialFirstPalette : null,
             extraChunk: decline == "unknown-chunk" ? (ushort)99 : (ushort)18,
             speed: decline == "zero-speed" ? 0u : 142u);
         var filesystem = new MemoryFileSystem(bytes, "declined-source");

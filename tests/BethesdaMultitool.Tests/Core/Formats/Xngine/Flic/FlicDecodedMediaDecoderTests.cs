@@ -128,23 +128,65 @@ public sealed class FlicDecodedMediaDecoderTests
     }
 
     /// <summary>The new strict profile declines unknown semantics while the existing permissive parser remains available.</summary>
+    /// <remarks>"partial-first" opens with a palette chunk that writes entry 7 alone: the legacy route paints the
+    /// other entries black, an assumption the file does not support, so the strict profile declines it.</remarks>
     [Theory]
     [InlineData("speed")]
     [InlineData("unknown")]
-    [InlineData("partial")]
+    [InlineData("partial-first")]
     [InlineData("frame-extension")]
     [InlineData("frame-extension-tail")]
     public void StrictProfileDeclinesWithoutChangingLegacyRoute(string kind)
     {
         var input = FlicMediaFixture.Create(speed: kind == "speed" ? 0u : 142u,
             extraChunk: kind == "unknown" ? (ushort)99 : (ushort)18,
-            partialPalette: kind == "partial", frameExtension: kind == "frame-extension" ? (ushort)10 : (ushort)0);
+            frameExtension: kind == "frame-extension" ? (ushort)10 : (ushort)0,
+            firstPalette: kind == "partial-first" ? new byte[] { 1, 0, 7, 1, 1, 2, 3, 0 } : null);
         if (kind == "frame-extension-tail")
         {
             input[143] = 1;
         }
         Assert.Equal(4, FlicFile.Parse(input, "legacy.flc").Frames.Count);
         Assert.Throws<NotSupportedException>(() => new FlicDecodedMediaDecoder(input, "strict.flc", "one",
+            cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     A word-padded partial update in the shape of the NCAA demo's LOGO1.FLC (one packet, skip 7 and count 1,
+    ///     then a pad byte to an even chunk) decodes on the strict route too: entry 7 changes and every entry it
+    ///     skips keeps its color, so the delta's indices 8 and 9 still show the first palette's colors.
+    /// </summary>
+    [Fact]
+    public async Task PaddedPartialPaletteUpdateRewritesOnlyItsEntries()
+    {
+        var input = FlicMediaFixture.Create(paletteUpdate: [1, 0, 7, 1, 1, 2, 3, 0xEE]);
+        await using var decoder = new FlicDecodedMediaDecoder(input, "logo.flc", "one",
+            cancellationToken: TestContext.Current.CancellationToken);
+        byte[][] expected =
+        [
+            [7, 248, 21, 255, 7, 248, 21, 255],
+            [7, 248, 21, 255, 7, 248, 21, 255],
+            [1, 2, 3, 255, 1, 2, 3, 255],
+            [8, 247, 24, 255, 9, 246, 27, 255]
+        ];
+        foreach (var pixels in expected)
+        {
+            var frame = Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(TestContext.Current.CancellationToken));
+            Assert.Equal(pixels, frame.Image.Pixels.ToArray());
+        }
+        Assert.Null(await decoder.ReadVideoAsync(TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     A whole-palette packet that skips one entry would write an entry 256. The whole-palette reader ignored the
+    ///     skip and the strict profile declined it as unsupported; both routes now refuse it as malformed.
+    /// </summary>
+    [Fact]
+    public void PalettePacketPastEntry255IsRefusedByBothRoutes()
+    {
+        var input = FlicMediaFixture.Create(partialPalette: true);
+        Assert.Throws<InvalidDataException>(() => FlicFile.Parse(input, "legacy.flc"));
+        Assert.Throws<InvalidDataException>(() => new FlicDecodedMediaDecoder(input, "strict.flc", "one",
             cancellationToken: TestContext.Current.CancellationToken));
     }
 
