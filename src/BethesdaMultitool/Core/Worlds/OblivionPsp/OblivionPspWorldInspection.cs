@@ -1,0 +1,249 @@
+using System.Globalization;
+using System.Numerics;
+using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
+using Slfx77.Multitool.Core.Inspection;
+using Slfx77.Multitool.Core.Maps;
+using Slfx77.Multitool.Core.Worlds;
+
+namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
+
+/// <summary>
+///     What the world viewer's Inspection panel shows for an Oblivion PSP map marker or scene element, and the presentations
+///     that carry it.
+/// </summary>
+/// <remarks>
+///     <para>
+///         <b>Markers.</b> The title is the marker's label; the properties, read back from the entity through its element
+///         identity (<see cref="OblivionPspWorldLegend.TryDecode" />), are the legend category, the class and name, the
+///         position and the matrix rows (right, up, at as stored), the entity's ordinal and GUID in the pack entry, the
+///         resources it attaches (type, name and authoring path), and for an exit where it leads and whether that zone and
+///         entrance exist, for an entrance which exits of the pack land on it. Property names are English, as the World
+///         tab's are.
+///     </para>
+///     <para>
+///         <b>Scene.</b> One element, the render world (<see cref="OblivionPspWorldLegend.GeometryElement" />): its resource,
+///         its sectors and triangles, how it is drawn and what is assumed about it, the collision, and where the scene opened.
+///     </para>
+/// </remarks>
+internal static class OblivionPspWorldInspection
+{
+    /// <summary>The category the render world is described under.</summary>
+    public const string GeometryCategory = "Zone world";
+
+    /// <summary>How the world is drawn, and what is assumed (the census's open question P2).</summary>
+    public const string DrawState =
+        "as stored (right-handed, +Y up, counter-clockwise fronts, single-sided); textures by exact name in the zone's " +
+        "own dictionaries (unswizzled); prelit worlds unlit with their vertex colors, material color when the world " +
+        "modulates; Assumed: culling, a 0.5 cutout for transparent texels, RenderWare's filter and addressing";
+
+    /// <summary>How the scene is walked.</summary>
+    public const string Walk =
+        "on the shown render world (no document collision; the CZoneCollision world is not walked yet)";
+
+    /// <summary>The map presentation of an entry, describing its markers over the materialized bridge.</summary>
+    /// <param name="entry">The entry, which offers a map.</param>
+    /// <param name="map">The entry's map.</param>
+    /// <param name="catalog">The loaded catalog (its links).</param>
+    /// <returns>The presentation.</returns>
+    public static WorldMapPresentation MapPresentation(WorldEntry entry, OblivionPspWorldMapResult map,
+        OblivionPspWorldCatalogResult catalog)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(map);
+        ArgumentNullException.ThrowIfNull(catalog);
+        var document = map.Document;
+        var elements = new MaterializedMarkerTargets(document.Domain, document.Layers);
+        var markers = new Dictionary<ulong, MapMarker>();
+        foreach (var marker in document.Layers.SelectMany(static layer => layer.Markers))
+        {
+            markers[marker.Id] = marker;
+        }
+
+        return new WorldMapPresentation(entry, document)
+        {
+            Elements = elements,
+            Describe = target => elements.TryGetElementId(target, out var id) && markers.TryGetValue(id, out var marker)
+                ? DescribeMarker(map.Zone, catalog, document, marker)
+                : throw new ArgumentException("The occurrence is not a marker of this Oblivion PSP zone map.",
+                    nameof(target))
+        };
+    }
+
+    /// <summary>The scene presentation of an entry, describing its one geometry element.</summary>
+    /// <param name="entry">The entry, which offers a scene.</param>
+    /// <param name="scene">The entry's scene.</param>
+    /// <returns>The presentation.</returns>
+    public static WorldScenePresentation ScenePresentation(WorldEntry entry, OblivionPspWorldSceneResult scene)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(scene);
+        return new WorldScenePresentation(entry, scene.Document)
+        {
+            DescribeElement = element => DescribeSceneElement(entry, scene, element)
+        };
+    }
+
+    /// <summary>A marker's inspection details (see the type remarks).</summary>
+    /// <param name="zone">The zone the map was built from.</param>
+    /// <param name="catalog">The loaded catalog.</param>
+    /// <param name="document">The map document holding the marker.</param>
+    /// <param name="marker">The marker.</param>
+    /// <returns>The details.</returns>
+    public static MapInspectionDetails DescribeMarker(OblivionPspWorldZone zone, OblivionPspWorldCatalogResult catalog,
+        MapDocument document, MapMarker marker)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(document);
+        var categories = document.Legend.Categories;
+        var properties = new List<KeyValuePair<string, string>>(16);
+        if (marker.CategoryIndex >= 0 && marker.CategoryIndex < categories.Count)
+        {
+            properties.Add(Property("Category", categories[marker.CategoryIndex].Label));
+        }
+
+        if (OblivionPspWorldLegend.TryDecode(marker.Id, out var ordinal) && ordinal < zone.Entities.Count)
+        {
+            AddEntity(properties, zone, catalog, zone.Entities[ordinal]);
+        }
+
+        properties.Add(Property("Element ID", ElementId(marker.Id)));
+        return new MapInspectionDetails(marker.Label.Length > 0 ? marker.Label : "Entity", properties);
+    }
+
+    /// <summary>A scene element's inspection details, or null for an identity the scene does not place.</summary>
+    /// <param name="entry">The entry the scene belongs to.</param>
+    /// <param name="scene">The scene.</param>
+    /// <param name="elementId">The element identity.</param>
+    /// <returns>The world's details, or null.</returns>
+    public static MapInspectionDetails? DescribeSceneElement(WorldEntry entry, OblivionPspWorldSceneResult scene,
+        ulong elementId)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(scene);
+        if (elementId != OblivionPspWorldLegend.GeometryElement)
+        {
+            return null;
+        }
+
+        var zone = scene.Zone;
+        var properties = new List<KeyValuePair<string, string>>(10)
+        {
+            Property("Category", GeometryCategory),
+            Property("Pack entry", string.Create(CultureInfo.InvariantCulture,
+                $"{zone.EntryName} ({OblivionPspWorldInstall.PackFileName} entry {zone.Entry.Index})"))
+        };
+        if (zone.WorldResource is { } resource)
+        {
+            properties.Add(Property("World resource", resource.AuthoringPath));
+        }
+
+        if (zone.World is { } world)
+        {
+            properties.Add(Property("World", world.Describe()));
+        }
+
+        properties.Add(Property("Drawn", DrawState));
+        if (zone.Textures is { MissingReferences: > 0 } textures)
+        {
+            properties.Add(Property("Unresolved textures", string.Create(CultureInfo.InvariantCulture,
+                $"{textures.MissingReferences} references to {textures.MissingNames.Count} names, drawn untextured: ") +
+                string.Join(", ", textures.MissingNames.Take(12)) + (textures.MissingNames.Count > 12 ? ", ..." : string.Empty)));
+        }
+
+        properties.Add(Property("Collision", zone.Collision switch
+        {
+            OblivionPspCollisionSource.Separate => "a separate CZoneCollision world",
+            OblivionPspCollisionSource.RenderWorld => "the render world (CZoneCollision attaches it)",
+            _ => "the render world (no CZoneCollision world is attached)"
+        }));
+        properties.Add(Property("Walk", Walk));
+        properties.Add(Property("Opens at", scene.Start.Describe()));
+        properties.Add(Property("Element ID", ElementId(elementId)));
+        return new MapInspectionDetails(entry.Label, properties);
+    }
+
+    private static void AddEntity(List<KeyValuePair<string, string>> properties, OblivionPspWorldZone zone,
+        OblivionPspWorldCatalogResult catalog, OblivionPspEntity entity)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        properties.Add(Property("Class", entity.ClassName));
+        if (!string.IsNullOrEmpty(entity.Name))
+        {
+            properties.Add(Property("Name", entity.Name));
+        }
+
+        if (entity.Matrix is { } matrix)
+        {
+            properties.Add(Property("Position (x, y, z)", Vector(matrix.Position)));
+            properties.Add(Property("Matrix rows (right; up; at)",
+                Vector(matrix.Right) + "; " + Vector(matrix.Up) + "; " + Vector(matrix.At)));
+        }
+
+        properties.Add(Property("Entity", string.Create(culture,
+            $"{zone.EntryName} entity {entity.Ordinal}, GUID {entity.Guid:D}")));
+        foreach (var guid in entity.Attachments)
+        {
+            var resource = zone.Resources.FirstOrDefault(candidate => candidate.Guid == guid);
+            properties.Add(Property("Attaches", resource is null
+                ? guid.ToString("D") + " (no resource of the entry)"
+                : Describe(resource)));
+        }
+
+        if (entity.ClassName == OblivionPspWorldZone.TriggerClass)
+        {
+            properties.Add(Property("Leads to", LeadsTo(zone, catalog, entity)));
+        }
+        else if (entity.ClassName == OblivionPspWorldZone.SpawnerClass)
+        {
+            var name = entity.Name ?? string.Empty;
+            var from = catalog.LinksInto(zone.Key, name).Select(link =>
+                catalog.Zones.TryGetValue(link.FromKey, out var source) ? source.EntryName : link.FromKey).ToArray();
+            properties.Add(Property("Reached from", from.Length == 0
+                ? "no exit of this build names this entrance"
+                : string.Join(", ", from)));
+        }
+    }
+
+    private static string LeadsTo(OblivionPspWorldZone zone, OblivionPspWorldCatalogResult catalog,
+        OblivionPspEntity entity)
+    {
+        var link = catalog.LinkOf(zone.Key, entity.Ordinal);
+        if (link?.TargetZone is not { Length: > 0 } target)
+        {
+            return "no zone named";
+        }
+
+        if (link.ResolvedKey is null)
+        {
+            return target + ": no zone entry of this build has that name";
+        }
+
+        var resolved = catalog.Zones[link.ResolvedKey].EntryName;
+        var name = link.ExactCase ? resolved : resolved + " (the name differs in case)";
+        return link.EntranceFound
+            ? name + ", entrance " + link.Entrance
+            : name + ", entrance " + (link.Entrance ?? "(none)") + " (no CPlayerSpawner there has that name)";
+    }
+
+    private static string Describe(OblivionPspResourceWrapper resource)
+    {
+        var name = resource.Name.Length > 0 ? " '" + resource.Name + "'" : string.Empty;
+        return resource.TypeName + name + " (" + resource.AuthoringPath + ")";
+    }
+
+    private static string Vector(Vector3 value)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"{value.X:0.###}, {value.Y:0.###}, {value.Z:0.###}");
+    }
+
+    private static string ElementId(ulong id)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"0x{id:X16}");
+    }
+
+    private static KeyValuePair<string, string> Property(string name, string value)
+    {
+        return new KeyValuePair<string, string>(name, value);
+    }
+}

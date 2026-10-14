@@ -6,8 +6,8 @@ namespace BethesdaMultitool.Core.Games;
 /// </summary>
 /// <remarks>
 ///     This is the game's capability, not an entry's: a three-dimensional game's world entry still offers a 3D view only
-///     when its scene is decoded (Oblivion PSP offers none yet), while a two-dimensional game's
-///     entries never offer one, so the world viewer creates no 3D presenter for it.
+///     when its scene is decoded (an Oblivion PSP zone whose world does not read offers none), while a two-dimensional
+///     game's entries never offer one, so the world viewer creates no 3D presenter for it.
 /// </remarks>
 public enum WorldDimensions
 {
