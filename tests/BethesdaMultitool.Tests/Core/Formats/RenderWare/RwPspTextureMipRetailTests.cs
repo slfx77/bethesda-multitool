@@ -8,6 +8,9 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.RenderWare;
 
 /// <summary>Checks one original indexed PSP raster against an independent raw-byte decode of every authored mip.</summary>
+/// <remarks>Levels 0 and 1 (row pitch 64 and 32) were re-pinned on October 13, 2026 for the PSP block unswizzle,
+/// by two independent Python decoders that both reproduce the earlier linear hashes bit for bit. Levels 2 to 7 have
+/// a 16-byte pitch, where swizzled storage is row order, so their hashes did not change.</remarks>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", BucketBTestGuard.Category)]
 public sealed class RwPspTextureMipRetailTests
@@ -16,8 +19,8 @@ public sealed class RwPspTextureMipRetailTests
     private const string BodyHash = "4D24000295AF419E4F10AB4DB42E2FD5B3BD5E690EC1947B4E29FC4A50E24C75";
     private static readonly (int Size, int Pitch, int Offset, string Hash)[] ExpectedMips =
     [
-        (128, 64, 236, "33C0A38674BE2F184DA4E60147ACEFFE768C2DF902D1627125CE97954C23D443"),
-        (64, 32, 8428, "60AF34325DCC61ADC0764AC26F82AA5C6FE78FD08E7E07537A5F646DDB89B6D2"),
+        (128, 64, 236, "CA69599496C28B3DEF8D9DB466FE7D138633BB1F876C7AF685E7E415621E48F9"),
+        (64, 32, 8428, "F46A866657DF2956C4D6AA953DB7605E69480D2C6223322AF5F004F28AC4E012"),
         (32, 16, 10476, "0BC8A362E6E3AC28EB6ECCFF3E5981FD92846E449D7712161C0BD9B919048218"),
         (16, 16, 10988, "C7572DCDCB64369AB9F9EFE8AA41FB6DB98FED04990AAAFAF1DE1A4132DB1650"),
         (8, 16, 11244, "5557A364C4F951E1FB6B3BDEBA1CC63E690315FE53E50BB22D4CC6148DF8B736"),
@@ -69,11 +72,17 @@ public sealed class RwPspTextureMipRetailTests
         Assert.Equal(BodyHash, Hash(body));
         Assert.Equal(0x00800080u, BinaryPrimitives.ReadUInt32LittleEndian(body[4..]));
         Assert.Equal(4u, BinaryPrimitives.ReadUInt32LittleEndian(body[0x5C..]));
+        Assert.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(body[0x60..]));
         var texture = RwPspTexture.TryParse(body);
         Assert.NotNull(texture);
         Assert.Equal("ob_Rock2", texture.Name);
+        Assert.Empty(texture.MaskName);
         Assert.Equal(RwPspPixelFormat.Indexed4, texture.Format);
         Assert.Equal((128, 128), (texture.Width, texture.Height));
+        Assert.Equal(1u, texture.SwizzleWord);
+        Assert.True(texture.IsSwizzled);
+        // This raster's raw filter/addressing word is 0x1103, where most carry 0x1102; it is kept, not interpreted.
+        Assert.Equal(0x1103u, texture.FilterAddressingWord);
         Assert.Equal(BodyHash, Hash(body));
         Assert.Equal(EntryHash, Hash(bytes));
         AssertAuthoredMips(texture);
@@ -160,7 +169,8 @@ public sealed class RwPspTextureMipRetailTests
         return result;
     }
 
-    /// <summary>Checks hashes from an independent Python low-nibble-first CLUT lookup of each raw padded level.</summary>
+    /// <summary>Checks hashes from an independent Python low-nibble-first CLUT lookup of each padded level after the
+    /// 16-byte by 8-row unswizzle at that level's own pitch.</summary>
     /// <param name="texture">The actual reader result, before or after overwriting the caller's source buffer.</param>
     private static void AssertAuthoredMips(RwPspTexture texture)
     {

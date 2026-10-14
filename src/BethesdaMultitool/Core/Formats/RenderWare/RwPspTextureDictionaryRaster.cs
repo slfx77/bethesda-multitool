@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.RenderWare;
 /// <param name="Chunk">Original native chunk envelope.</param>
 /// <param name="Structure">Original raster Struct and opaque PSP header.</param>
 /// <param name="Children">Every direct child, including uninterpreted extension/plugin bytes.</param>
-/// <param name="NameBytes">Complete fixed 64-byte name field, or empty for a truncated header.</param>
+/// <param name="NameBytes">Complete fixed 32-byte name field (the mask name follows it at +0x8C), or empty for a truncated header.</param>
 /// <param name="ExactName">NUL-terminated Latin-1 byte representation, without case or path normalization.</param>
 /// <param name="NameError">Why the original name cannot be used for exact lookup.</param>
 /// <param name="DecodeRestriction">Unproven header metadata that prevents PSP pixel interpretation.</param>
@@ -17,11 +17,13 @@ internal sealed record RwPspTextureDictionaryRaster(
 {
     /// <summary>Decodes this selected occurrence's complete authored mip chain under an explicit RGBA-byte budget.</summary>
     /// <param name="maxDecodedBytes">Caller admission limit for decoded RGBA bytes, not total process memory.</param>
-    /// <param name="error">An explicit unsupported-layout or admission reason, or null on success.</param>
-    /// <returns>All authored levels from the existing decoder; no mip, sampler or material defaults are generated.</returns>
+    /// <param name="error">An explicit unsupported-layout, undefined-swizzle-layout or admission reason, or null on success.</param>
+    /// <returns>All authored levels from the existing decoder, unswizzled; no mip, sampler or material defaults are generated.</returns>
     /// <remarks>Before allocation, admission conservatively reserves eight RGBA bytes per encoded body byte.
     /// Four-bit indexed texels are the largest supported expansion; row padding and palette/header bytes only
     /// increase this bound. This is intentionally an upper bound, not a duplicate of mip-count inference.
+    /// A swizzled level wider than one block is rearranged through a transient copy of its stored bytes (never
+    /// more than the body length); the budget counts decoded RGBA only.
     /// The dictionary's ExactName remains authoritative: the existing decoder's ASCII display name can be lossy.</remarks>
     public RwPspTexture? TryDecode(long maxDecodedBytes, out string? error)
     {
@@ -33,8 +35,6 @@ internal sealed record RwPspTextureDictionaryRaster(
             error = "The conservative authored-mip RGBA budget exceeds the caller's limit.";
             return null;
         }
-        var texture = RwPspTexture.TryParse(Structure.Payload.Span);
-        if (texture is null) error = "The raster does not match the supported PSP dimensions, format and complete authored-mip layout.";
-        return texture;
+        return RwPspTexture.TryParse(Structure.Payload.Span, out error);
     }
 }
