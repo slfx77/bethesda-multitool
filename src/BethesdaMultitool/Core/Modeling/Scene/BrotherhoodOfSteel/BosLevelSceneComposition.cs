@@ -6,16 +6,18 @@ using Slfx77.Multitool.Core.Models.Composition;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The level's composition through Shared's <see cref="ModelSceneComposer" /> (BoS level plan, slices S4, S7, S9
-///     and S9b): the world document is placed first, as <see cref="WorldIdentity" />, at identity, in the scene's own
+///     The level's composition through Shared's <see cref="ModelSceneComposer" /> (BoS level plan, slices S4, S7, S9,
+///     S9b and S9c): the world document is placed first, as <see cref="WorldIdentity" />, at identity, in the scene's own
 ///     units and basis, so its node indices keep their values in the composed document and the composer's helper root
 ///     follows them; then every placed object (<see cref="BosLevelSceneObjects" />), as <c>object:&lt;placement
-///     index&gt;</c>, places its (mesh, texture) document at <see cref="BosLevelSceneObjectMatrix" />'s transform, the
-///     same document object for every placement of the pair, so the composer installs its mesh, material, image and
-///     palette once and copies only its node per placement (the precedent of the Battlespire and Shadowkey scene
-///     readers); last, when the level draws a ground record, the collision layer's ground document
-///     (<see cref="BosLevelSceneGround" />) as <see cref="GroundIdentity" />, at identity, so every earlier node keeps
-///     its index whether or not the level has ground.
+///     index&gt;</c>, places its (mesh, texture) document (an actor's posed by its rest animation) at
+///     <see cref="BosLevelSceneObjectMatrix" />'s transform, the same document object for every placement of the
+///     document, so the composer installs its mesh, material, image and palette once and copies only its node per
+///     placement (the precedent of the Battlespire and Shadowkey scene readers); then every drawn weapon an actor holds,
+///     as <c>weapon:&lt;actor placement index&gt;</c>, at its composed transform (S9c, after every object so the
+///     objects' node indices do not move); last, when the level draws a ground record, the collision layer's ground
+///     document (<see cref="BosLevelSceneGround" />) as <see cref="GroundIdentity" />, at identity, so every earlier node
+///     keeps its index whether or not the level has ground.
 /// </summary>
 /// <remarks>
 ///     Bounds, checked before composing: at most <see cref="ModelSceneComposer.MaximumPlacements" /> placements, and the
@@ -24,7 +26,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///     (3,257 drawable, 17 water) and its document needs about 17,000 rows (scripts/census_level_scene.py); the objects
 ///     and actors add at most 515 placements and 1,398 rows to a level (WARE_2 on both discs: 390 objects and 1,076 rows,
 ///     S9 scripts/census_objects.py, plus 125 actors and 322 rows, S9b scripts/census_actors.py; the most actors, 142,
-///     are DCKS_3's); the ground document adds at most 3,066 rows (PS2 LAB_2B: its root, 2,850 record nodes, the
+///     are DCKS_3's); the held weapons add at most 104 placements (DCKS_2 on both consoles; 1,023 over the 54 PS2 levels,
+///     1,021 over the 53 Xbox levels) and posed duplicates and weapon documents at most 12 documents (PS2 MILL_2; S9c
+///     scratch/scripts/census_s9c.py); the ground document adds at most 3,066 rows (PS2 LAB_2B: its root, 2,850 record nodes, the
 ///     distinct patch meshes, their primitives and the class materials; slice S7 scripts/census_terrace.py) and one
 ///     placement.
 /// </remarks>
@@ -45,7 +49,7 @@ internal static class BosLevelSceneComposition
     /// <param name="cancellationToken">Cancels composition.</param>
     /// <returns>
     ///     The composed document and its placement maps: the world's first, then one per placed object in placement-list
-    ///     order, then the ground's.
+    ///     order, then one per drawn weapon in its actor's placement-list order, then the ground's.
     /// </returns>
     /// <exception cref="NotSupportedException">The placements or rows exceed the composer's budgets.</exception>
     public static ModelCompositionResult Compose(string name, ModelDocument world, BosLevelSceneObjectsResult objects,
@@ -69,6 +73,18 @@ internal static class BosLevelSceneComposition
             }
         }
 
+        foreach (var weapon in objects.DrawnWeapons)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var document = weapon.Document!.Document!;
+            placements.Add(new ModelScenePlacement(weapon.Identity, document, weapon.Transform!.Value));
+            rows += document.Nodes.Count + 1L;
+            if (installed.Add(document))
+            {
+                rows += Rows(document) - document.Nodes.Count;
+            }
+        }
+
         if (ground is not null)
         {
             placements.Add(new ModelScenePlacement(GroundIdentity, ground, Matrix4x4.Identity));
@@ -78,7 +94,7 @@ internal static class BosLevelSceneComposition
         if (placements.Count > ModelSceneComposer.MaximumPlacements)
         {
             throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
-                $"'{name}': its {placements.Count} placements (the world, the placed objects and the ground) exceed the composer's {ModelSceneComposer.MaximumPlacements}."));
+                $"'{name}': its {placements.Count} placements (the world, the placed objects, the held weapons and the ground) exceed the composer's {ModelSceneComposer.MaximumPlacements}."));
         }
 
         if (rows > ModelSceneComposer.MaximumRows)

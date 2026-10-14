@@ -9,14 +9,25 @@ internal sealed class BosLevelSceneObjectsResult
         Outcomes = [],
         Documents = [],
         MarkerClasses = new SortedDictionary<uint, int>(),
-        ResidentClumps = []
+        ResidentClumps = [],
+        Weapons = [],
+        Animations = []
     };
 
     /// <summary>Every placement of a drawn-class record, in placement-list order.</summary>
     public required IReadOnlyList<BosLevelSceneObjectOutcome> Outcomes { get; init; }
 
-    /// <summary>Every distinct (mesh tag, texture tag) pair met, drawn or not, in first-use order.</summary>
+    /// <summary>
+    ///     Every distinct (mesh tag, texture tag, animation tag) triple met, drawn or not, in first-use order: the
+    ///     placements' first, then the held weapons' (slice S9c).
+    /// </summary>
     public required IReadOnlyList<BosLevelSceneObjectDocument> Documents { get; init; }
+
+    /// <summary>Every placed actor's first weapon (slice S9c), drawn or not, in the actors' placement-list order.</summary>
+    public required IReadOnlyList<BosLevelSceneActorWeapon> Weapons { get; init; }
+
+    /// <summary>Every rest animation the actors asked for (slice S9c), usable or not, in first-use order.</summary>
+    public required IReadOnlyList<BosLevelSceneActorAnimation> Animations { get; init; }
 
     /// <summary>
     ///     The record placements of every other class (6 effects, 12 debris sets, ...), by class: markers only.
@@ -40,4 +51,7 @@ internal sealed class BosLevelSceneObjectsResult
 
     /// <summary>The placed outcomes, in placement-list order.</summary>
     public IEnumerable<BosLevelSceneObjectOutcome> Placed => Outcomes.Where(static outcome => outcome.IsPlaced);
+
+    /// <summary>The drawn weapons, in the actors' placement-list order.</summary>
+    public IEnumerable<BosLevelSceneActorWeapon> DrawnWeapons => Weapons.Where(static weapon => weapon.IsDrawn);
 }

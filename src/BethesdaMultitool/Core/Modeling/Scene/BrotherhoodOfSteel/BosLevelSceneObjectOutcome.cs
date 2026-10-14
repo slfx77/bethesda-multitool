@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
 ///     One placement of a drawn-class record (class 0, 1, 2, 3 or 13) and what the scene made of it (BoS level plan, slices
-///     S9 and S9b), for the composition, the native rows, the coverage and the diagnostics.
+///     S9, S9b and S9c), for the composition, the native rows, the coverage and the diagnostics.
 /// </summary>
 internal sealed class BosLevelSceneObjectOutcome
 {
@@ -33,6 +33,9 @@ internal sealed class BosLevelSceneObjectOutcome
 
     /// <summary>The V-OBJ anomaly its name matches, or null.</summary>
     public BosLevelSceneObjectAnomaly? Anomaly { get; init; }
+
+    /// <summary>An actor's rest pose (slice S9c), or null for every other class and an actor not placed.</summary>
+    public BosLevelSceneActorPose? Pose { get; init; }
 
     /// <summary>True when the object is composed.</summary>
     public bool IsPlaced => Kind == BosLevelSceneObjectKind.Placed;

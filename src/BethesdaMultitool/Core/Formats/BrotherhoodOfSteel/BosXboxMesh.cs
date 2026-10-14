@@ -82,13 +82,31 @@ internal readonly record struct BosXboxMeshTriangle(int Batch, int Segment, int 
 ///         VERTEX COUNT · <c>+0x24</c> and <c>+0x64</c> two 64-ENTRY BONE TABLES (see below) ·
 ///         <c>+0xA7</c> a byte slot for an optional shadow mesh, whose header sits at
 ///         <c>slot × 16</c> as <c>(u32 a, u32 b, u32 runtime)</c> with <c>a + b</c> ten-byte
-///         vertices from <c>+12</c>. The fixed header is <c>0xF0</c> bytes
-///         (<see cref="HeaderLength" />), ⚠ but the segment table does NOT necessarily stop there:
-///         the loader reads the index count at <c>+0xB0 + N × 8</c> (<c>0x00076AD0</c>,
-///         <c>*(int *)(mesh + 0xB0 + *(char *)(mesh + 0x12) * 8)</c>, which is T(2N+1)), and the
-///         table of a mesh with eight or more segments runs into the bytes that precede the index
-///         buffer (78 of 2,358 retail sections; it ends before the index buffer on 2,358 and before the
-///         shadow header on 534 of 534, and <see cref="TryParse" /> requires both).
+///         vertices from <c>+12</c>. The fixed fields end at the segment-table end,
+///         <c>+0xAC + 4(2N + 2)</c> (<see cref="SegmentTableEnd" />): the loader reads the index count at
+///         <c>+0xB0 + N × 8</c> (<c>0x00076AD0</c>, <c>*(int *)(mesh + 0xB0 + *(char *)(mesh + 0x12) * 8)</c>,
+///         which is T(2N+1)), and the table of a mesh with eight or more segments runs past <c>0xF0</c> (78 of
+///         2,358 retail sections; it ends before the index buffer on 2,358 and before the shadow header on 534 of
+///         534, and <see cref="TryParse" /> requires both). After the segment table come the VARIANT table (512
+///         bytes of 16-byte {u64 show, u64 hide} entries at <c>16 × +0xA4</c>, read when <c>+0x10 &amp; 0x02</c>,
+///         <see cref="VariantTableQwordOffset" />) and the HARDPOINT table (32 × 0x34 bytes at
+///         <c>16 × +0xA5</c>, <see cref="HardpointTableQwordOffset" />); these tables start below <c>0xF0</c> on
+///         365 of the 599 retail sections with a hardpoint table; next comes a non-hardpoint block shared with the
+///         PS2 twin, then the shadow header or the index buffer. <see cref="HeaderLength" /> (<c>0xF0</c>) is only
+///         the minimum section length and the lowest buffer offset the reader admits, not the end of the fixed
+///         fields.
+///     </para>
+///     <para>
+///         ⚑⚑ <b>Weapon hardpoints (2026-10-13, TestOutput/bos-xbox-hardpoints-re-20261013, independently verified
+///         by bos-xbox-hardpoints-re-verify-20261013).</b> <c>+0x13</c> is the held-weapon hardpoint index into the
+///         WEARER's table (<see cref="Hardpoint" />): <c>0x00077C70</c> reads it at <c>0x00077CA2</c>, skips the
+///         attachment when it is <c>0xFF</c> (<c>0x00077CA8</c>) and sign-extends it (<c>movsx</c> at
+///         <c>0x00077CB4</c>); the wearer's table is at <c>16 × +0xA5</c> (<see cref="HardpointTableQword" />;
+///         <c>0x00077CB7</c> and <c>0x00076CED</c>, the only two readers of the byte), 32 entries of the PS2 layout
+///         (<see cref="BosMeshHardpoint" />). Measured: the 32-entry tables equal their PS2 twins on 598 of 598; the
+///         <c>+0xA5</c> locator places 598 twins, the best rival byte (<c>+0x1D</c>) 43, <c>+0xA4</c> and
+///         <c>+0xA6</c> none. <c>+0xA6</c> is never read and is 0 on all 2,358 sections. <c>+0xA4</c> is 0 on the
+///         2,133 sections without the 0x02 flag; the 192 variant tables equal the PS2 twin's <c>+0x21</c> tables.
 ///     </para>
 ///     <para>
 ///         ⚑⚑ <b>THE GATE — the section must tile exactly</b>: the index buffer ends precisely where
@@ -250,19 +268,24 @@ internal readonly record struct BosXboxMeshTriangle(int Batch, int Segment, int 
 ///         carry a mesh where the two readings differ.
 ///     </para>
 ///     <para>
-///         ⚠ NOT decoded, and returned raw rather than guessed: <c>+0x11</c> and <c>+0x13</c> (equal to the
-///         PS2 twin's on 2,356 of 2,356), the non-<c>0x20</c> bits of the <c>+0x10</c> flags (the whole
+///         ⚠ NOT decoded, and returned raw rather than guessed: <c>+0x11</c> (equal to the PS2 twin's on 2,356 of
+///         2,356; <c>+0x13</c>, also equal on 2,356, is the hardpoint index above), the non-<c>0x20</c> bits of the
+///         <c>+0x10</c> flags beyond the variant bit <c>0x02</c> (the whole
 ///         byte equals the PS2 twin's flags byte on 2,356, and the halo bit IS the PS2 shell-normal flag
 ///         0x20: stride 38 on 472 of 472 flag-0x20 twins and on none of the 1,884 others), the bytes
-///         between the segment table and the index buffer (the shadow block when there is one), and
+///         between the segment table and the index buffer other than the variant table, the hardpoint table and
+///         the shadow block (20, 28, 44, 52 or 84 bytes before the hardpoint table on sections without variants, and
+///         the block shared with the PS2 after it), and
 ///         the winding convention — the exporter marks its material double-sided rather than pick one.
 ///     </para>
 /// </summary>
 internal sealed class BosXboxMesh
 {
     /// <summary>
-    ///     Bytes of header: a shadow block may start at exactly this offset. The segment table at <c>+0xAC</c> runs past
-    ///     it on the 78 retail sections with eight or more segments, always ending before the index buffer.
+    ///     The minimum section length and the lowest buffer offset the reader admits (a shadow block may start at exactly
+    ///     this offset). ⚠ Not the end of the fixed fields: the segment table at <c>+0xAC</c> runs past it on the 78
+    ///     retail sections with eight or more segments (always ending before the index buffer), and the variant and
+    ///     hardpoint tables start below it on 365 of 599 (see the type summary).
     /// </summary>
     public const int HeaderLength = 0xF0;
 
@@ -298,6 +321,13 @@ internal sealed class BosXboxMesh
     /// </summary>
     public const int SegmentCountOffset = 0x12;
 
+    /// <summary>
+    ///     Offset of the byte a held weapon's mesh names its hardpoint with: the entry of the WEARER's table
+    ///     (<see cref="HardpointTableQwordOffset" />), <c>0xFF</c> for none, read signed (<c>0x00077CA2</c>,
+    ///     <c>0x00077CB4</c>); the PS2 twin's <see cref="BosPs2Mesh.HardpointOffset" />.
+    /// </summary>
+    public const int HardpointOffset = 0x13;
+
     /// <summary>Offset of the vertex-buffer offset.</summary>
     public const int VertexBufferPointerOffset = 0x18;
 
@@ -321,6 +351,21 @@ internal sealed class BosXboxMesh
     ///     <c>FUN_00077EA0</c>. ⛔ It was <c>0x80</c> until 2026-09-08, which merged the two tables.
     /// </summary>
     public const int BonePaletteLength = 0x40;
+
+    /// <summary>
+    ///     Offset of the variant table's qword index: 32 16-byte {u64 show, u64 hide} entries at <c>16 × +0xA4</c>, read
+    ///     by <c>0x00076640</c> and <c>0x000766A0</c> (the byte reads at <c>0x0007665E</c> and <c>0x000766AA</c>) when
+    ///     <c>+0x10 &amp; 0x02</c> is set; the PS2 twin's <see cref="BosPs2Mesh.VariantTableQwordOffset" /> (192 of 192
+    ///     tables equal). Not decoded by this reader.
+    /// </summary>
+    public const int VariantTableQwordOffset = 0xA4;
+
+    /// <summary>
+    ///     Offset of the hardpoint table's qword index: the wearer's 32 × 0x34-byte table at <c>16 × +0xA5</c>, 0 for
+    ///     none (<c>0x00077CB7</c>, <c>0x00076CED</c>; <see cref="BosMeshHardpoint.TryReadXbox" />); the PS2 twin's
+    ///     <see cref="BosPs2Mesh.HardpointTableQwordOffset" />.
+    /// </summary>
+    public const int HardpointTableQwordOffset = 0xA5;
 
     /// <summary>Offset of the shadow-mesh slot byte.</summary>
     public const int ShadowSlotOffset = 0xA7;
@@ -463,6 +508,19 @@ internal sealed class BosXboxMesh
     /// </summary>
     public bool RebindsBones => BonePaletteEntries.Zip(SecondBonePaletteEntries)
         .Any(static pair => pair.Second != BonePaletteUnused && pair.Second != pair.First);
+
+    /// <summary>
+    ///     The byte at <c>+0x13</c>: as a held weapon's mesh, the entry of its wearer's hardpoint table it hangs from,
+    ///     <c>0xFF</c> for none (read signed by the game; retail 0, 1, 3, 6, 8, 22 or 0xFF, equal to the PS2 twin's
+    ///     <see cref="BosPs2Mesh.Hardpoint" /> on 2,356 of 2,356).
+    /// </summary>
+    public byte Hardpoint { get; private init; }
+
+    /// <summary>
+    ///     The byte at <c>+0xA5</c>: this mesh's own hardpoint table's qword index (the table at 16 times it), 0 for
+    ///     none (599 of 2,358 retail sections carry one; "no table" agrees with the PS2 twin on 2,356 of 2,356).
+    /// </summary>
+    public byte HardpointTableQword { get; private init; }
 
     /// <summary>The byte at <c>+0xA7</c>: 0 when the mesh has no shadow volume, else its header sits at <c>slot × 16</c>.</summary>
     public int ShadowSlot { get; private init; }
@@ -679,6 +737,8 @@ internal sealed class BosXboxMesh
             Name = name,
             Stride = stride,
             RenderFlags = renderFlags,
+            Hardpoint = section[HardpointOffset],
+            HardpointTableQword = section[HardpointTableQwordOffset],
             WearerMask = BinaryPrimitives.ReadUInt64LittleEndian(section[WearerMaskOffset..]),
             HiddenMask = hiddenMask,
             SegmentCount = segmentCount,

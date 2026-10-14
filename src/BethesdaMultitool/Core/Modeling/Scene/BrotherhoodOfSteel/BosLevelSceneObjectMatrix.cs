@@ -36,8 +36,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///     <para>
 ///         Actors (class 0, slice S9b) take the same matrix: their constructors call 0x0017FBD8 first and both actor
 ///         vtables hold 0x00182420 at <c>+0x12C</c> (read 2026-10-12, S9b scripts/actor_vtables.py); the draw then
-///         composes each bone with it, and the scene's actor documents hold the bind pose, every bone at identity
-///         (<see cref="BosLevelSceneFormat.ActorPoseRule" />). ⚑ Measured on the PS2 actors (S9b
+///         composes each bone with it, and the scene's actor documents hold the skinned frame 0 of the rest animation
+///         (<see cref="BosLevelSceneFormat.ActorPoseRule" />, slice S9c), the held weapon's transform this matrix times
+///         M_bone x H (<see cref="BosLevelSceneFormat.ActorWeaponRule" />). ⚑ Measured on the PS2 actors (S9b
 ///         scripts/census_actor_facing.py, mean free distance over five horizontal rays from mid height along the
 ///         heading, the image of model -y): the rule's heading sees more open space than the sign flip's on 1,217 of
 ///         the 1,968 placements the flip turns (the flip on 680), than no quarter turn's on 1,701 of 2,568 (772) and

@@ -15,7 +15,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///     actor's skinned mesh composes in its bind pose (the stored vertices / 16, every bone at identity) at the V-OBJ
 ///     matrix world = p + s Rz(2 pi (a + 0x4000) / 65536) (v / 16) with its rivals, two actors of one mesh share one
 ///     document, a record without a mesh and one too short for the fields stay markers, and the rows, diagnostics and
-///     census describe the actors.
+///     census describe the actors. Since slice S9c the fixture's 816-byte records hold no animation set (their set count
+///     is 0, so the walk ends at +0x218, not at 816): their rest pose is refused and they are drawn in the bind pose as a
+///     stated fallback (<see cref="BosLevelScenePosedActorTests" /> covers the posed actors).
 /// </summary>
 public sealed class BosLevelSceneActorTests
 {
@@ -114,7 +116,9 @@ public sealed class BosLevelSceneActorTests
     ///     The rows, diagnostics and census: 16 nodes (the S4 document's 9, three more marker nodes for placements 4 to 6,
     ///     and a helper and a root per placed actor); the objects row lists the 4 class-0 placements (the skinned actor's
     ///     flags and jitter as stored), the documents row the 1 pair; the summary counts class 0 among the placed classes
-    ///     and no marker-only class; the actors diagnostic names the bind-pose rule, the 2 skeleton flags and the 1 jitter;
+    ///     and no marker-only class; the actors diagnostic counts both placed actors as bind-pose fallbacks (S9c: their
+    ///     records hold no set) and names the pose rule, the 2 skeleton flags and the 1 jitter; the fallback diagnostic gives
+    ///     the walk's reason;
     ///     the scale and classes diagnostics count the actors; the census types the placed actor records and the mesh and
     ///     texture sections and keeps the meshless and the short record native; the metadata declares the pose rule.
     /// </summary>
@@ -140,8 +144,12 @@ public sealed class BosLevelSceneActorTests
         Assert.EndsWith("record placements that stay markers only: none",
             Diagnostic(document, BosLevelSceneObjectDiagnostics.Objects), StringComparison.Ordinal);
         var actors = Diagnostic(document, BosLevelSceneObjectDiagnostics.Actors);
-        Assert.StartsWith("2 of 4 actor placement(s) (class 0) drawn in the bind pose through 1 document(s) of 2 kept " +
-                          "triangles", actors, StringComparison.Ordinal);
+        Assert.StartsWith("2 of 4 actor placement(s) (class 0) drawn through 1 document(s) of 2 kept triangles: 0 posed " +
+                          "at frame 0 of their rest animation", actors, StringComparison.Ordinal);
+        Assert.Contains("2 in the bind pose as a fallback", actors, StringComparison.Ordinal);
+        Assert.Contains("placement 4 (test_raider): the record's animation sets do not read: the walk of 0 set(s) and " +
+                        "the three tables ends at 536, not at the record's end 816",
+            Diagnostic(document, BosLevelSceneObjectDiagnostics.ActorPoseFallback), StringComparison.Ordinal);
         Assert.Contains("2 carry the skeleton flag 0x200", actors, StringComparison.Ordinal);
         Assert.Contains("1 carry a scale jitter", actors, StringComparison.Ordinal);
         Assert.Contains(BosLevelSceneFormat.ActorPoseRuleId, actors, StringComparison.Ordinal);

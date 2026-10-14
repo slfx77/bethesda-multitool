@@ -4,13 +4,15 @@ using Slfx77.Multitool.Core.Models.Sources;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The placed objects' share of the level census (BoS level plan, slice S9), added to the S4/S5 census
+///     The placed objects' share of the level census (BoS level plan, slices S9 and S9c), added to the S4/S5 census
 ///     (<see cref="BosLevelSceneCoverage" />) only when the level has a placement of a drawn-class record.
 /// </summary>
 /// <remarks>
 ///     Added: every object mesh section a (mesh, texture) pair names (<c>object-mesh:0xXXXXXXXX</c>), Typed when its
 ///     document is drawn, NativeOnly with the reason otherwise; every texture section a drawn document names
-///     (<c>object-texture:0xXXXXXXXX</c>), Typed when bound, NativeOnly with the reason otherwise. Re-classified: a level
+///     (<c>object-texture:0xXXXXXXXX</c>), Typed when bound, NativeOnly with the reason otherwise; every rest animation an
+///     actor asked for (<c>object-animation:0xXXXXXXXX</c>, slice S9c), Typed when a drawn actor is posed by it,
+///     NativeOnly with the reason otherwise (its header and palette stay in the actor-animations row). Re-classified: a level
 ///     <c>.DDF</c> record with at least one placed object becomes Typed (the document draws its mesh, texture, scale and
 ///     placements; its other fields stay in the level row). Everything else keeps its S4/S5 classification.
 /// </remarks>
@@ -18,8 +20,9 @@ internal static class BosLevelSceneObjectCoverage
 {
     /// <summary>The evidence appended to the census evidence.</summary>
     public const string CensusEvidence =
-        "; the placed objects' mesh sections (object-mesh:<tag>) and the texture sections their drawn documents bind " +
-        "(object-texture:<tag>), found in the resident clumps (spec 15)";
+        "; the placed objects' mesh sections (object-mesh:<tag>), the texture sections their drawn documents bind " +
+        "(object-texture:<tag>) and the actors' rest animations (object-animation:<tag>), found in the resident clumps " +
+        "(spec 15)";
 
     private const string DocumentsRow = "kept in " + BosLevelSceneObjectNativeState.DocumentsKind;
 
@@ -78,6 +81,23 @@ internal static class BosLevelSceneObjectCoverage
                     : new ModelSourceClassification(texture, ModelSourceCoverageKind.NativeOnly,
                         "not bound (" + document.Texture.UntexturedReason + "); " + DocumentsRow));
             }
+        }
+
+        foreach (var animation in objects.Animations)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var element = string.Create(culture, $"object-animation:0x{animation.Tag:X8}");
+            if (!seen.Add(element))
+            {
+                continue;
+            }
+
+            elements.Add(new ModelSourceElement(element, "actor rest animation section"));
+            rows.Add(animation.IsUsable && animation.Placements > 0
+                ? new ModelSourceClassification(element, ModelSourceCoverageKind.Typed)
+                : new ModelSourceClassification(element, ModelSourceCoverageKind.NativeOnly,
+                    "not drawn (" + (animation.Problem ?? "no drawn actor is posed by it") + "); kept in " +
+                    BosLevelSceneObjectNativeState.ActorAnimationsKind));
         }
 
         return new ModelSourceCoverage(coverage.Source, coverage.CensusEvidence + CensusEvidence, elements, rows,

@@ -104,7 +104,9 @@ internal sealed class BosMeshPart
 ///     Builds the submesh arrays of both object mesh readers (BoS level plan, slice S8): the kept triangles of a PS2
 ///     submesh's batches (<see cref="BosStripAssembler" />) or of an Xbox segment's draws (<see cref="BosXboxMesh" />),
 ///     oriented by <see cref="BosMeshModelFormat.OrientationRule" /> and given normals by
-///     <see cref="BosMeshModelFormat.NormalRepairRule" />, in exact integer arithmetic on the stored values.
+///     <see cref="BosMeshModelFormat.NormalRepairRule" />, in exact integer arithmetic on the stored values. With a
+///     <see cref="BosMeshPose" /> (slice S9c, the level scene's posed actors) every emitted vertex of a default-visible
+///     part is then skinned; the orientation, the repairs and the vertex sharing stay the stored values' (one decode path).
 /// </summary>
 internal static class BosMeshModelGeometry
 {
@@ -121,8 +123,9 @@ internal static class BosMeshModelGeometry
     /// <param name="mesh">The parsed mesh.</param>
     /// <param name="width">The bound texture's width, or 0.</param>
     /// <param name="height">The bound texture's height, or 0.</param>
+    /// <param name="pose">The skinning of the default-visible submeshes, or null for the stored (bind) pose.</param>
     /// <returns>The parts in submesh order.</returns>
-    public static List<BosMeshPart> BuildPs2(BosPs2Mesh mesh, int width, int height)
+    public static List<BosMeshPart> BuildPs2(BosPs2Mesh mesh, int width, int height, BosMeshPose? pose = null)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         var textured = width > 0 && height > 0;
@@ -132,8 +135,10 @@ internal static class BosMeshModelGeometry
         foreach (var submesh in mesh.Submeshes)
         {
             var part = new PartBuilder(Ps2NormalScale);
-            foreach (var batch in submesh.Batches)
+            var posed = pose is not null && mesh.IsVisibleByDefault(submesh.Index);
+            for (var j = 0; j < submesh.Batches.Count; j++)
             {
+                var batch = submesh.Batches[j];
                 var slots = batch.Strip.Slots;
                 var triangles = new List<BosMeshStripTriangle>(batch.Strip.Triangles.Count);
                 foreach (var triangle in batch.Strip.Triangles)
@@ -142,8 +147,11 @@ internal static class BosMeshModelGeometry
                         Corner(slots[triangle.Third]), false));
                 }
 
+                var (index, group) = (submesh.Index, j);
+                Func<int, SceneVertex, SceneVertex>? skin =
+                    posed ? (vertex, stored) => pose!.Ps2(index, group, vertex, stored) : null;
                 part.AddGroup(triangles, batch.Batch.Positions, batch.Batch.Normals,
-                    corner => new Vector2((float)(corner.U / scaleU), (float)(corner.V / scaleV)));
+                    corner => new Vector2((float)(corner.U / scaleU), (float)(corner.V / scaleV)), skin);
             }
 
             parts.Add(part.Build(submesh.Index, mesh.IsVisibleByDefault(submesh.Index)));
@@ -159,8 +167,9 @@ internal static class BosMeshModelGeometry
     /// </summary>
     /// <param name="mesh">The parsed mesh.</param>
     /// <param name="section">The section bytes, for the stored integer positions and normals.</param>
+    /// <param name="pose">The skinning of the default draws, or null for the stored (bind) pose.</param>
     /// <returns>The parts in segment order.</returns>
-    public static List<BosMeshPart> BuildXbox(BosXboxMesh mesh, ReadOnlySpan<byte> section)
+    public static List<BosMeshPart> BuildXbox(BosXboxMesh mesh, ReadOnlySpan<byte> section, BosMeshPose? pose = null)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         var positions = new BosVifInt3[mesh.Vertices.Count];
@@ -202,7 +211,8 @@ internal static class BosMeshModelGeometry
             }
 
             var part = new PartBuilder(XboxNormalScale);
-            part.AddGroup(triangles, positions, normals, corner => mesh.Vertices[corner.Vertex].TexCoord);
+            Func<int, SceneVertex, SceneVertex>? skin = pose is not null && visible ? pose.Xbox : null;
+            part.AddGroup(triangles, positions, normals, corner => mesh.Vertices[corner.Vertex].TexCoord, skin);
             parts.Add(part.Build(k, visible));
         }
 
@@ -252,10 +262,12 @@ internal static class BosMeshModelGeometry
 
         /// <summary>
         ///     Adds one group of triangles sharing a vertex domain (a PS2 batch, an Xbox part): oriented, given normals,
-        ///     and one vertex per distinct (vertex, UV words) of its corners.
+        ///     and one vertex per distinct (vertex, UV words) of its corners, each emitted vertex passed through
+        ///     <paramref name="pose" /> (the corner's vertex index and its stored-pose vertex) when one is given.
         /// </summary>
         public void AddGroup(List<BosMeshStripTriangle> triangles, IReadOnlyList<BosVifInt3> positions,
-            IReadOnlyList<BosVifInt3> normals, Func<BosMeshCorner, Vector2> uv)
+            IReadOnlyList<BosVifInt3> normals, Func<BosMeshCorner, Vector2> uv,
+            Func<int, SceneVertex, SceneVertex>? pose = null)
         {
             var faces = new List<Face>(triangles.Count);
             foreach (var triangle in triangles)
@@ -290,8 +302,9 @@ internal static class BosMeshModelGeometry
                     {
                         index = _vertices.Count;
                         map.Add(corner, index);
-                        _vertices.Add(new SceneVertex(Position(positions[corner.Vertex]), unit[corner.Vertex],
-                            Vector4.One, uv(corner)));
+                        var vertex = new SceneVertex(Position(positions[corner.Vertex]), unit[corner.Vertex],
+                            Vector4.One, uv(corner));
+                        _vertices.Add(pose is null ? vertex : pose(corner.Vertex, vertex));
                     }
 
                     _indices.Add(index);

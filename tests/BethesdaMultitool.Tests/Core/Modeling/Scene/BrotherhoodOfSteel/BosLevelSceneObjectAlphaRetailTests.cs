@@ -32,9 +32,11 @@ public sealed class BosLevelSceneObjectAlphaRetailTests
     private const string Cobweb = "0xF8275956";
 
     /// <summary>
-    ///     ⚑ Every PS2 level: 1,496 drawn object and actor documents: 0x01 OPAQUE 1,140, MASK 22, BLEND 79; 0x09 OPAQUE 40,
-    ///     MASK 13; 0x29 OPAQUE 131; 0x48 BLEND 71; their 10,367 placements, 2,226 of them on a record with <c>+0x08</c>
-    ///     bit 4 (no depth write). Pins: CRB_5's Chain-Link Gate (BF8FDF63 / BF8FD563) MASK with blending off on its 5
+    ///     ⚑ Every PS2 level: 1,662 drawn object, actor and held-weapon documents (S9c: an actor's document is posed per
+    ///     rest animation, 56 more than S9b's 1,496, and 110 weapon documents are new): 0x01 OPAQUE 1,295, MASK 22, BLEND 84;
+    ///     0x09 OPAQUE 46, MASK 13; 0x29 OPAQUE 131; 0x48 BLEND 71; their 11,390 placements (10,367 plus 1,023 held weapons),
+    ///     2,226 of them on a record with <c>+0x08</c> bit 4 (no depth write; S9c scratch/scripts/census_alpha_s9c.py, the
+    ///     OBJ-ALPHA census with S9c's document keys). Pins: CRB_5's Chain-Link Gate (BF8FDF63 / BF8FD563) MASK with blending off on its 5
     ///     context-1 tags, 150,040 of its 262,144 uploaded texels cut (81,614 at most 1, 30,490 graded, kept solid);
     ///     GARDEN's NPC_chingtsun (0A178A98) BLEND, 8,514 of 77,824 cut; WARE_1's cobweb texture F8275956 (additive-only)
     ///     BLEND under 0x48 with 14,772 low and 50,764 graded texels and no hole.
@@ -49,9 +51,9 @@ public sealed class BosLevelSceneObjectAlphaRetailTests
             census.Add(level.Code, (await ReadAsync(root, level.DataFilePath, ModelReadPurpose.Inspection)).Document);
         }
 
-        Assert.Equal("Additive Blend 71, Environment Mask 13, Environment Opaque 40, FixedAdditive Opaque 131, " +
-                     "Translucent Blend 79, Translucent Mask 22, Translucent Opaque 1140", census.Modes());
-        Assert.Equal((1496, 10367L, 2226L), (census.Documents, census.Placements, census.NoDepth));
+        Assert.Equal("Additive Blend 71, Environment Mask 13, Environment Opaque 46, FixedAdditive Opaque 131, " +
+                     "Translucent Blend 84, Translucent Mask 22, Translucent Opaque 1295", census.Modes());
+        Assert.Equal((1662, 11390L, 2226L), (census.Documents, census.Placements, census.NoDepth));
 
         var gate = census.Find("CRB_5", ChainLinkGate);
         Assert.Equal(("Translucent", "Mask", true), (gate.Text("alphaClass"), gate.Text("alphaMode"), gate.Flag("unblended")));
@@ -71,9 +73,16 @@ public sealed class BosLevelSceneObjectAlphaRetailTests
     }
 
     /// <summary>
-    ///     ⚑ Every Xbox level (LAB_2b refused, no world): 1,471 documents: 0x01 OPAQUE 1,120, MASK 21, BLEND 79; 0x09 OPAQUE
-    ///     39, MASK 13; 0x29 OPAQUE 128; 0x48 BLEND 71; 10,202 placements, 2,185 without a depth write. Each stored a' is read
-    ///     back to the PS2 alpha and each class taken from the flags or the table: 1,470 of the 1,471 decide as the PS2
+    ///     ⚑ Every Xbox level (LAB_2b refused, no world): 1,634 documents (S9c: 55 posed duplicates more than S9b's 1,471,
+    ///     and 108 held-weapon documents: 110 weapon (mesh, texture) keys less MILL_3 aa7f1451 and CRB_5 757e1869, which
+    ///     placed objects already make; 6 Environment and 102 Translucent by the PS2 twin's ALPHA_1): 0x01 OPAQUE 1,272,
+    ///     MASK 21, BLEND 84; 0x09 OPAQUE 45, MASK 13; 0x29 OPAQUE 128; 0x48 BLEND 71; 11,223 placements (10,202 plus 1,021
+    ///     held weapons, no weapon record setting +0x08 bit 4), 2,185 without a depth write. ⚠ ESTIMATES
+    ///     (bos-xbox-hardpoints-re-verify-20261013 section 5): the class totals and the counts are CERTAIN increments over
+    ///     S9c's base, but which alpha MODE the 108 weapon documents land in (all OPAQUE here: Environment Opaque 45,
+    ///     Translucent Opaque 1,272) and the 1,578 agreeing decisions are estimated; confirm both on the first
+    ///     RUN_BUCKET_B run and re-pin from it if they differ. Each stored a' is read
+    ///     back to the PS2 alpha and each class taken from the flags or the table: 1,578 of the 1,579 decide as the PS2
     ///     document of the same level and tags, the one other BRDG_1's NPC_harold (348F4BD4 / 348F30A4: MASK on the PS2,
     ///     whose texture cuts 1,024 texels, OPAQUE on the Xbox, whose texture is another image). Pins: CRB_5's gate MASK
     ///     through the table's blending-off entry with the PS2 counts; WARE_1's cobwebs read a' / 2 and count as on the PS2.
@@ -105,13 +114,15 @@ public sealed class BosLevelSceneObjectAlphaRetailTests
         }
 
         Assert.Equal(["LAB_2b"], refused);
-        Assert.Equal("Additive Blend 71, Environment Mask 13, Environment Opaque 39, FixedAdditive Opaque 128, " +
-                     "Translucent Blend 79, Translucent Mask 21, Translucent Opaque 1120", xbox.Modes());
-        Assert.Equal((1471, 10202L, 2185L), (xbox.Documents, xbox.Placements, xbox.NoDepth));
+        // ESTIMATE: Environment Opaque 45 and Translucent Opaque 1272 (the weapon documents' mode); see the summary.
+        Assert.Equal("Additive Blend 71, Environment Mask 13, Environment Opaque 45, FixedAdditive Opaque 128, " +
+                     "Translucent Blend 84, Translucent Mask 21, Translucent Opaque 1272", xbox.Modes());
+        Assert.Equal((1634, 11223L, 2185L), (xbox.Documents, xbox.Placements, xbox.NoDepth));
 
         var disagree = xbox.Decisions.Where(pair => ps2.Decisions.TryGetValue(pair.Key, out var twin) && twin != pair.Value)
             .Select(static pair => pair.Key).ToList();
-        Assert.Equal(1470, xbox.Decisions.Count(pair => ps2.Decisions.TryGetValue(pair.Key, out var twin) && twin == pair.Value));
+        // ESTIMATE: 1,578 (1,470 plus the 108 weapon keys, each expected to decide as its PS2 twin); see the summary.
+        Assert.Equal(1578, xbox.Decisions.Count(pair => ps2.Decisions.TryGetValue(pair.Key, out var twin) && twin == pair.Value));
         Assert.Equal(("BRDG_1", "0x348F4BD4", "0x348F30A4"), Assert.Single(disagree));
 
         var gate = xbox.Find("CRB_5", ChainLinkGate);
