@@ -9,8 +9,8 @@ namespace BethesdaMultitool.CLI.Commands.FaceGen;
 
 /// <summary>
 ///     Inspects one bounded original EGM basis file without assigning an actor, evaluating coefficients or binding TRI/NIF
-///     shapes. The machine-readable document keeps every header field and, with <c>--data</c>, every packed component, so
-///     the accepted source bytes can be rebuilt from it exactly.
+///     shapes. The machine-readable document keeps the byte order, every header field and, with <c>--data</c>, every packed
+///     component, so the accepted source bytes can be rebuilt from it exactly.
 /// </summary>
 internal static class EgmCommand
 {
@@ -28,7 +28,7 @@ internal static class EgmCommand
     internal static Command Create()
     {
         var root = new Command("egm", "Inspect original FaceGen FREGM002 basis data");
-        var inspect = new Command("inspect", "Read one complete little-endian EGM file");
+        var inspect = new Command("inspect", "Read one complete EGM file, little- or big-endian");
         var input = new Argument<string>("input") { Description = "Complete .egm file path" };
         var json = new Option<bool>("--json") { Description = "Write source metadata as JSON to stdout" };
         var data = new Option<bool>("--data") { Description = "Include every original packed XYZ short (implies --json)" };
@@ -75,8 +75,9 @@ internal static class EgmCommand
             }
             else
             {
+                var layout = document.IsBigEndian ? "FREGM002 (big-endian)" : "FREGM002";
                 await textOutput.WriteLineAsync(FormattableString.Invariant(
-                    $"FREGM002: {document.VertexCount} vertices, {document.SymmetricModes.Count} symmetric modes, {document.AsymmetricModes.Count} asymmetric modes")).ConfigureAwait(false);
+                    $"{layout}: {document.VertexCount} vertices, {document.SymmetricModes.Count} symmetric modes, {document.AsymmetricModes.Count} asymmetric modes")).ConfigureAwait(false);
                 await textOutput.WriteLineAsync(FormattableString.Invariant(
                     $"Geometry basis key: {document.BasisKey}; SHA-256: {document.SourceHash}; encoded bytes: {document.EncodedSize}")).ConfigureAwait(false);
                 await textOutput.WriteLineAsync(
@@ -94,8 +95,9 @@ internal static class EgmCommand
     }
 
     /// <summary>
-    ///     Streams a versioned, reflection-free description of the source: every header field, family and mode order, exact
-    ///     float32 scale bits and, when <paramref name="includeData" /> is set, every packed component in source order.
+    ///     Streams a versioned, reflection-free description of the source: its byte order, every header field, family and mode
+    ///     order, exact float32 scale bits and, when <paramref name="includeData" /> is set, every packed component in source
+    ///     order.
     /// </summary>
     /// <param name="output">Receives UTF-8 JSON; it stays open.</param>
     /// <param name="document">The accepted source document.</param>
@@ -114,6 +116,7 @@ internal static class EgmCommand
         writer.WriteNumber("schemaVersion", JsonSchemaVersion);
         writer.WriteString("toolVersion", CliConsoles.ToolVersion);
         writer.WriteString("format", "FREGM002");
+        writer.WriteString("byteOrder", document.IsBigEndian ? "big-endian" : "little-endian");
         writer.WriteString("sha256", document.SourceHash);
         writer.WriteNumber("encodedBytes", document.EncodedSize);
         writer.WriteString("valueSpace", "original source basis; actor coefficient and geometry correspondence unverified");

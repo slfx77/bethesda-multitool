@@ -4,7 +4,10 @@ namespace BethesdaMultitool.Core.Formats.FaceGen;
 
 /// <summary>
 ///     FaceGen EGM geometry-morph file format module (FREGM002).
-///     EGM files are always little-endian, even on Xbox 360.
+///     EGM files are little-endian on PC and Xbox 360 (New Vegas: byte-identical); the PlayStation 3
+///     stores them big-endian with the same magic. This carving profile sizes only the little-endian
+///     layout: a big-endian mode count read little-endian exceeds the caps, so Parse returns null.
+///     The strict reader reads both.
 ///     Size is exact and header-computed: 64-byte header, then (sym + asym) morphs of
 ///     (4-byte float scale + vertexCount * 6 bytes of int16 XYZ deltas) each.
 ///     Layout mirrors the strict reader, <c>Core/Formats/FaceGen/Egm/EgmReader.cs</c>.

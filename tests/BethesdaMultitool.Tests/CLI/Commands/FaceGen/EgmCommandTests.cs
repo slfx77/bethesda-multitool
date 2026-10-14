@@ -60,6 +60,7 @@ public sealed class EgmCommandTests : IDisposable
             Assert.Equal(1, root.GetProperty("schemaVersion").GetInt32());
             Assert.False(string.IsNullOrWhiteSpace(root.GetProperty("toolVersion").GetString()));
             Assert.Equal("FREGM002", root.GetProperty("format").GetString());
+            Assert.Equal("little-endian", root.GetProperty("byteOrder").GetString());
             Assert.Equal(Convert.ToHexString(SHA256.HashData(bytes)), root.GetProperty("sha256").GetString());
             Assert.Equal(bytes.Length, root.GetProperty("encodedBytes").GetInt32());
             Assert.True(root.GetProperty("includesPackedData").GetBoolean());
@@ -221,6 +222,50 @@ public sealed class EgmCommandTests : IDisposable
         Assert.Equal("Geometry basis key: 2001060901; SHA-256: " + Convert.ToHexString(SHA256.HashData(bytes)) +
                      "; encoded bytes: 166", lines[1]);
         Assert.Contains("not established", lines[2], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     A big-endian source's complete JSON names its byte order and rebuilds the big-endian bytes exactly. Rejects a
+    ///     document without the byte order, which would rebuild the source as its little-endian twin.
+    /// </summary>
+    [Fact]
+    public void CompleteJsonNamesTheByteOrderAndRebuildsABigEndianSource()
+    {
+        var bytes = EgmFixture.CreateBigEndian();
+        using var output = new MemoryStream();
+        EgmCommand.WriteJson(output, EgmReader.Read(bytes, TestContext.Current.CancellationToken), includeData: true,
+            TestContext.Current.CancellationToken);
+        using var json = JsonDocument.Parse(output.ToArray());
+        Assert.Equal("big-endian", json.RootElement.GetProperty("byteOrder").GetString());
+        Assert.Equal(5, json.RootElement.GetProperty("header").GetProperty("vertices").GetInt32());
+        Assert.Equal(2001060901u, json.RootElement.GetProperty("header").GetProperty("basisKey").GetUInt32());
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(bytes)), json.RootElement.GetProperty("sha256").GetString());
+        Assert.Equal(bytes, EgmInspectionRebuilder.Rebuild(json.RootElement));
+    }
+
+    /// <summary>
+    ///     The text summary names a big-endian source's byte order and keeps the little-endian summary's counts. Rejects a
+    ///     summary that hides the order of a console file.
+    /// </summary>
+    /// <returns>A task that completes when the summary has been checked.</returns>
+    [Fact]
+    public async Task TextSummaryNamesABigEndianSource()
+    {
+        var path = Path.Combine(_directory, "big-endian.egm");
+        var bytes = EgmFixture.CreateBigEndian();
+        await File.WriteAllBytesAsync(path, bytes, TestContext.Current.CancellationToken);
+        await using var output = new MemoryStream();
+        await using var text = new StringWriter(CultureInfo.InvariantCulture);
+        await using var error = new StringWriter(CultureInfo.InvariantCulture);
+        Assert.Equal(0, await EgmCommand.InspectAsync(path, false, false, output, text, error,
+            TestContext.Current.CancellationToken));
+        Assert.Equal(0, output.Length);
+        Assert.Equal(string.Empty, error.ToString());
+        var lines = text.ToString().Split(text.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(3, lines.Length);
+        Assert.Equal("FREGM002 (big-endian): 5 vertices, 2 symmetric modes, 1 asymmetric modes", lines[0]);
+        Assert.Equal("Geometry basis key: 2001060901; SHA-256: " + Convert.ToHexString(SHA256.HashData(bytes)) +
+                     "; encoded bytes: 166", lines[1]);
     }
 
     /// <summary>

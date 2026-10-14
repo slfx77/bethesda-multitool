@@ -104,27 +104,42 @@ public sealed class EgmRenderSourceTests
     }
 
     /// <summary>
-    ///     The PlayStation 3 build stores FREGM002 with big-endian header words; the strict reader refuses it as
-    ///     unsupported and the loader reports it like any other refusal. (The retired parser could not read it either: its
-    ///     little-endian counts ask for arrays of hundreds of millions of entries, so it is not run here.)
+    ///     The PlayStation 3 build stores FREGM002 big-endian, every header word, scale and packed component swapped; the
+    ///     production path loads it and decodes the little-endian fixture's values, and a big-endian file one byte short is
+    ///     refused and reported like any other refusal, naming its length. Rejects a loader that still refuses the console
+    ///     layout, and a reader that reports a truncated big-endian file through its oversized little-endian counts.
     /// </summary>
     [Fact]
-    public void BigEndianHeaderIsRefusedAndReported()
+    public void BigEndianSourceLoadsAndATruncatedOneIsReported()
     {
-        var bytes = EgmFixture.Create();
-        for (var offset = 8; offset < 24; offset += 4)
+        using var directory = new TempDirectory();
+        var little = EgmReader.Read(EgmFixture.Create(), TestContext.Current.CancellationToken);
+        var archive = WriteBsa(directory, (HeadEgm, EgmFixture.CreateBigEndian()));
+        using (var archives = MeshArchiveSet.Open(archive, null))
         {
-            BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(offset),
-                BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(offset)));
+            var source = EgmRenderSource.Read(HeadEgm, archives);
+            Assert.Equal(EgmRenderSourceStatus.Loaded, source.Status);
+            var document = Assert.IsType<EgmDocument>(source.RequireDocument());
+            Assert.True(document.IsBigEndian);
+            Assert.Equal(little.VertexCount, document.VertexCount);
+            Assert.Equal(little.BasisKey, document.BasisKey);
+            var expectedModes = little.SymmetricModes.Concat(little.AsymmetricModes).ToArray();
+            var actualModes = document.SymmetricModes.Concat(document.AsymmetricModes).ToArray();
+            Assert.Equal(expectedModes.Length, actualModes.Length);
+            for (var index = 0; index < expectedModes.Length; index++)
+            {
+                Assert.Equal(BitConverter.SingleToUInt32Bits(expectedModes[index].Scale),
+                    BitConverter.SingleToUInt32Bits(actualModes[index].Scale));
+                Assert.Equal(expectedModes[index].PackedDeltas.ToArray(), actualModes[index].PackedDeltas.ToArray());
+            }
         }
 
-        using var directory = new TempDirectory();
-        var archive = WriteBsa(directory, (HeadEgm, bytes));
-        using var archives = MeshArchiveSet.Open(archive, null);
-        var source = EgmRenderSource.Read(HeadEgm, archives);
-
-        Assert.Equal(EgmRenderSourceStatus.Rejected, source.Status);
-        Assert.Throws<InvalidDataException>(() => source.RequireDocument());
+        var truncatedArchive = WriteBsa(directory, (HeadEgm, EgmFixture.CreateBigEndian()[..^1]), "truncated.bsa");
+        using var truncatedArchives = MeshArchiveSet.Open(truncatedArchive, null);
+        var truncated = EgmRenderSource.Read(HeadEgm, truncatedArchives);
+        Assert.Equal(EgmRenderSourceStatus.Rejected, truncated.Status);
+        Assert.Contains("exact encoded length is 166", truncated.Failure, StringComparison.Ordinal);
+        Assert.Throws<InvalidDataException>(() => truncated.RequireDocument());
     }
 
     /// <summary>
