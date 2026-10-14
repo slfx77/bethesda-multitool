@@ -206,13 +206,21 @@ public sealed class FlicDecodedMediaDecoderTests
             cancellationToken: TestContext.Current.CancellationToken));
     }
 
-    /// <summary>The strict decoder rejects clipped runs and missing delta controls that the old reader tolerated.</summary>
+    /// <summary>
+    ///     The strict decoder rejects clipped runs, missing delta controls and every delta line past the canvas that
+    ///     the old reader tolerated. A last-pixel word does not move its row, so nothing makes room for a line on row
+    ///     <c>height</c> or later: one row past, two rows past, a pair past the row's end after a last-pixel word,
+    ///     and a pair past the row's end inside the canvas are all refused.
+    /// </summary>
     [Theory]
     [InlineData("run")]
     [InlineData("delta-width")]
     [InlineData("delta-control")]
     [InlineData("empty-row-overrun")]
     [InlineData("skip-to-end")]
+    [InlineData("row-past")]
+    [InlineData("two-rows-past")]
+    [InlineData("last-pixel-column-overrun")]
     public void MalformedPacketsCannotBeSilentlyClipped(string kind)
     {
         var input = kind switch
@@ -221,6 +229,10 @@ public sealed class FlicDecodedMediaDecoderTests
             "delta-width" => FlicMediaFixture.Create(deltaBody: [1, 0, 1, 0, 1, 1, 8, 9]),
             "empty-row-overrun" => FlicMediaFixture.Create(deltaBody: [2, 0, 0, 0, 0, 0]),
             "skip-to-end" => FlicMediaFixture.Create(deltaBody: [1, 0, 255, 255, 0, 0]),
+            "row-past" => FlicMediaFixture.Create(deltaBody: [2, 0, 1, 0, 0, 1, 8, 9, 1, 0, 0, 1, 5, 6]),
+            "two-rows-past" => FlicMediaFixture.Create(
+                deltaBody: [3, 0, 1, 0, 0, 1, 8, 9, 1, 0, 0, 1, 5, 6, 1, 0, 0, 1, 3, 4]),
+            "last-pixel-column-overrun" => FlicMediaFixture.Create(deltaBody: [1, 0, 9, 128, 1, 0, 1, 1, 8, 9]),
             _ => FlicMediaFixture.Create(deltaBody: [1, 0])
         };
         Assert.Equal(4, FlicFile.Parse(input, "legacy.flc").Frames.Count);
@@ -228,7 +240,7 @@ public sealed class FlicDecodedMediaDecoderTests
             cancellationToken: TestContext.Current.CancellationToken));
     }
 
-    /// <summary>The inherited final-pixel control may end exactly at the canvas boundary with no following packets.</summary>
+    /// <summary>The final-pixel control on the last row, then an empty packet count: the pixel lands and the row stays.</summary>
     [Fact]
     public async Task FinalPixelControlPreservesItsValidTerminalBoundary()
     {
@@ -239,6 +251,24 @@ public sealed class FlicDecodedMediaDecoderTests
             TestContext.Current.CancellationToken);
         var frame = Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(TestContext.Current.CancellationToken));
         Assert.Equal(new byte[] { 97, 40, 10, 255, 99, 40, 10, 255 }, frame.Image.Pixels.ToArray());
+    }
+
+    /// <summary>
+    ///     The final-pixel control leaves its row in place, so the packet count after it writes that same row, as the
+    ///     Delta-V demo's player reads it (D.EXE, 18D1:0989), and both routes agree. Advancing the row moved this pair
+    ///     past the one-row canvas: the legacy route dropped it (frame 3 kept indices 7 and 9) and this route refused.
+    /// </summary>
+    [Fact]
+    public async Task FinalPixelControlKeepsItsRowForThePacketsAfterIt()
+    {
+        var input = FlicMediaFixture.Create(deltaBody: [1, 0, 9, 128, 1, 0, 0, 1, 8, 9]);
+        Assert.Equal([8, 9], FlicFile.Parse(input, "legacy.flc").Frames[3].Image.Indices);
+        await using var decoder = new FlicDecodedMediaDecoder(input, "last-pixel-row.flc", "one",
+            cancellationToken: TestContext.Current.CancellationToken);
+        await decoder.SeekAsync(new DecodedMediaSeekRequest(TimeSpan.FromMilliseconds(426), decoder.Selection),
+            TestContext.Current.CancellationToken);
+        var frame = Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(new byte[] { 98, 40, 10, 255, 99, 40, 10, 255 }, frame.Image.Pixels.ToArray());
     }
 
     /// <summary>An extra ordinary picture cannot be discarded merely because it follows the declared display count.</summary>

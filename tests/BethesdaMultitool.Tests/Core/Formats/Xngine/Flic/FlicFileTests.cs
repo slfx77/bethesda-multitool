@@ -334,7 +334,7 @@ public class FlicFileTests
     [Fact]
     public void Parse_DeltaFrame_BitFifteenAloneSetsTheRowsLastPixel()
     {
-        // 0x80AB: bit 15 set, bit 14 clear -> write 0xAB at the end of row 0, then advance.
+        // 0x80AB: bit 15 set, bit 14 clear -> write 0xAB at the end of row 0; the row stays.
         var delta = Chunk(7, new byte[] { 1, 0, 0xAB, 0x80, 0, 0 });
 
         var flic = FlicFile.Parse(
@@ -347,6 +347,85 @@ public class FlicFileTests
             "T.FLC");
 
         Assert.Equal([7, 7, 7, 0xAB, 1, 2, 3, 4], flic.Frames[1].Image.Indices);
+    }
+
+    /// <summary>
+    ///     The last-pixel word does not advance the row: the packet count after it is for the same row,
+    ///     as the Delta-V demo's player (D.EXE, 18D1:0989) reads it. Advancing the row, this decoder's
+    ///     reading until 2026-10-13, put the pair on row 1: [7, 7, 7, 0xAB, 0x11, 0x22, 3, 4].
+    /// </summary>
+    [Fact]
+    public void Parse_DeltaFrame_LastPixelWordDoesNotAdvanceTheRow()
+    {
+        // 0x80AB, then packet count 1: skip 0, one literal pair (0x11, 0x22).
+        var delta = Chunk(7, new byte[] { 1, 0, 0xAB, 0x80, 1, 0, 0, 1, 0x11, 0x22 });
+
+        var flic = FlicFile.Parse(
+            BuildFlic(
+            [
+                FrameBlock(PaletteChunk(), ByteRunChunk()),
+                FrameBlock(delta),
+                FrameBlock(ByteRunChunk())
+            ], 2),
+            "T.FLC");
+
+        Assert.Equal([0x11, 0x22, 7, 0xAB, 1, 2, 3, 4], flic.Frames[1].Image.Indices);
+    }
+
+    /// <summary>
+    ///     The Delta-V demo's QT-BOTN.CEL in miniature (its blocks 17, 18 and 20): a last-pixel word on
+    ///     an earlier row, then a line on the canvas's last row. Every line stays in the canvas and the
+    ///     strict route decodes the same frames as the legacy route. Advancing the row put that last line
+    ///     one row past the canvas, which the legacy route dropped and the strict route refused.
+    /// </summary>
+    [Fact]
+    public void ParseBounded_LinesAfterALastPixelWord_StayInTheCanvasOnBothRoutes()
+    {
+        // Line 0: last pixel 0xAB, then one pair (0x11, 0x22). Line 1: one pair (0x33, 0x44) on row 1.
+        var delta = Chunk(7, new byte[] { 2, 0, 0xAB, 0x80, 1, 0, 0, 1, 0x11, 0x22, 1, 0, 0, 1, 0x33, 0x44 });
+        var bytes = BuildFlic(
+        [
+            FrameBlock(PaletteChunk(), ByteRunChunk()),
+            FrameBlock(delta),
+            FrameBlock(ByteRunChunk())
+        ], 2);
+
+        var legacy = FlicFile.Parse(bytes, "QT.CEL");
+        var strict = FlicFile.ParseBounded(bytes, "QT.CEL", new FlicDecodeLimits());
+
+        Assert.Equal([0x11, 0x22, 7, 0xAB, 0x33, 0x44, 3, 4], legacy.Frames[1].Image.Indices);
+        Assert.Equal(legacy.Frames.Count, strict.Frames.Count);
+        for (var i = 0; i < legacy.Frames.Count; i++)
+        {
+            Assert.Equal(legacy.Frames[i].Image.Indices, strict.Frames[i].Image.Indices);
+        }
+    }
+
+    /// <summary>
+    ///     A line past the canvas with no last-pixel word before it is still refused by the strict
+    ///     route; the legacy route drops its pixels, as before.
+    /// </summary>
+    [Fact]
+    public void ParseBounded_DeltaLinePastTheCanvas_IsStillRefused()
+    {
+        // Three lines on a two-row canvas: the third starts on row 2.
+        var delta = Chunk(7, new byte[]
+        {
+            3, 0,
+            1, 0, 0, 1, 0x11, 0x22,
+            1, 0, 0, 1, 0x33, 0x44,
+            1, 0, 0, 1, 0x55, 0x66
+        });
+        var bytes = BuildFlic(
+        [
+            FrameBlock(PaletteChunk(), ByteRunChunk()),
+            FrameBlock(delta),
+            FrameBlock(ByteRunChunk())
+        ], 2);
+
+        Assert.Equal([0x11, 0x22, 7, 7, 0x33, 0x44, 3, 4], FlicFile.Parse(bytes, "T.FLC").Frames[1].Image.Indices);
+        var ex = Assert.Throws<InvalidDataException>(() => FlicFile.ParseBounded(bytes, "T.FLC", new FlicDecodeLimits()));
+        Assert.Contains("outside its canvas", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
