@@ -35,24 +35,48 @@ internal enum RwPspPixelFormat
 ///         </b>
 ///         This is the "genuinely new decode" the porting plan
 ///         identified: the sibling tool's <c>TEXTURENATIVE</c> path is PS2 from the first byte of
-///         the raster header — PSMT4/8, CSM1 CLUT swizzle, GS block unswizzle — and none of it
+///         the raster header (PSMT4/8, CSM1 CLUT swizzle, GS block unswizzle) and none of it
 ///         applies here. Only the chunk envelope was reusable.
 ///     </para>
 ///     <code>
 ///     +0x04  u16 width, u16 height   width in the LOW half, height in the HIGH half
 ///     +0x5C  u32 pixel format        the PSP GE enum (RwPspPixelFormat)
-///     +0x6C  char[64] name           FIXED length, NUL padded
+///     +0x60  u32 swizzle word        bit 0 set: every level is stored in GE swizzle order
+///     +0x68  u32 filter/addressing   low byte filter, bits 8..11 U addressing, bits 12..15 V
+///     +0x6C  char[32] name           NUL padded
+///     +0x8C  char[32] mask name      NUL padded
 ///     +0xAC  CLUT                    32-bit RGBA; 16 entries for Indexed4, 256 for Indexed8
 ///            pixels                  rows padded to max(16, align16(width * bpp / 8))
 ///     </code>
 ///     <para>
+///         ⚑ <b>Every level is stored SWIZZLED when bit 0 of +0x60 is set, and it is set on all
+///         19,801 retail rasters</b> (read and measured 2026-10-13). The GE stores a level in blocks
+///         16 bytes wide and 8 rows tall, left to right across the row pitch P, then the next band of
+///         8 rows, so row y, byte column x is at
+///         <c>((y &gt;&gt; 3) * (P &gt;&gt; 4) + (x &gt;&gt; 4)) * 128 + (y &amp; 7) * 16 + (x &amp; 15)</c>
+///         (<see cref="SwizzledOffset" />). The texture loader of all six PSP executables copies the
+///         word into the runtime texture's GE swizzle bit (2007-1-31 EBOOT: 0x00223268), and the
+///         engine's own swizzle routine, which runs only on a texture the loader did not mark, uses
+///         the same 16-byte columns and 8-row bands. Each level unswizzles with its own pitch; at
+///         P = 16 the layout is the identity whatever the height (every retail level shorter than 8
+///         rows has P = 16). A swizzled level with P &gt; 16 and a height that is not a multiple of 8
+///         has no defined layout here and refuses the texture; retail has none.
+///     </para>
+///     <para>
+///         ⛔ <b>Rows were read LINEARLY until 2026-10-13</b>, and the retail pixel pins held the
+///         scrambled images: palette, alpha and pixel-count checks cannot see an arrangement fault.
+///         Legible text is the control that settles it: the 2007-1-31 <c>LegalScreen</c> raster reads
+///         as the copyright notice only unswizzled. Effect-stream (RWS) image dictionaries (chunk
+///         0x0023, images 0x0018) are linear and are not read by this type.
+///     </para>
+///     <para>
 ///         ⚠ <b>The dimensions are LINEAR u16, not log2.</b> An earlier search of this header for a
-///         log2 pair found nothing and the rasters were briefly recorded as unsolvable — the answer
+///         log2 pair found nothing and the rasters were briefly recorded as unsolvable; the answer
 ///         was inside the searched bytes the whole time, in an encoding that search never tried.
 ///     </para>
 ///     <para>
 ///         ⚠ <b>The row pitch has a 16-byte FLOOR.</b> Below 32 pixels at 4bpp every width shares
-///         pitch 16, so the byte total alone cannot recover a width — which is why the dimension
+///         pitch 16, so the byte total alone cannot recover a width, which is why the dimension
 ///         field matters rather than being a convenience.
 ///     </para>
 /// </summary>
@@ -64,17 +88,42 @@ internal sealed class RwPspTexture
     /// <summary>Offset of the pixel-format word.</summary>
     public const int FormatOffset = 0x5C;
 
+    /// <summary>Offset of the swizzle word; see <see cref="SwizzleFlag" />.</summary>
+    public const int SwizzleOffset = 0x60;
+
+    /// <summary>The bit of the swizzle word that marks every level as stored in GE swizzle order.</summary>
+    public const uint SwizzleFlag = 1;
+
+    /// <summary>Offset of the filter/addressing word.</summary>
+    public const int FilterAddressingOffset = 0x68;
+
     /// <summary>Offset of the fixed-length name field.</summary>
     public const int NameOffset = 0x6C;
 
-    /// <summary>Bytes in the name field.</summary>
-    public const int NameLength = 0x40;
+    /// <summary>Bytes in the name field; the mask name follows it.</summary>
+    public const int NameLength = 0x20;
 
-    /// <summary>Offset of the CLUT — <see cref="NameOffset" /> plus <see cref="NameLength" />.</summary>
-    public const int ClutOffset = NameOffset + NameLength;
+    /// <summary>Offset of the fixed-length mask-name field: <see cref="NameOffset" /> plus <see cref="NameLength" />.</summary>
+    public const int MaskNameOffset = NameOffset + NameLength;
+
+    /// <summary>Bytes in the mask-name field.</summary>
+    public const int MaskNameLength = 0x20;
+
+    /// <summary>Offset of the CLUT: <see cref="MaskNameOffset" /> plus <see cref="MaskNameLength" />.</summary>
+    public const int ClutOffset = MaskNameOffset + MaskNameLength;
 
     /// <summary>Row pitch alignment, and also its minimum.</summary>
     public const int PitchAlignment = 16;
+
+    /// <summary>Bytes across one swizzle block; a level whose pitch is this wide is stored in row order.</summary>
+    public const int SwizzleBlockWidth = 16;
+
+    /// <summary>Rows in one swizzle block.</summary>
+    public const int SwizzleBlockHeight = 8;
+
+    /// <summary>Why <c>TryParse</c> declines a body that does not fit the layout.</summary>
+    public const string LayoutMismatch =
+        "The raster does not match the supported PSP dimensions, format and complete authored-mip layout.";
 
     private RwPspTexture(
         string name, int width, int height, RwPspPixelFormat format,
@@ -90,6 +139,9 @@ internal sealed class RwPspTexture
     /// <summary>The texture's name, e.g. <c>SFX_Skydome_1_lava</c>.</summary>
     public string Name { get; }
 
+    /// <summary>The mask name from its own 32-byte field; empty when none is stored (all 32 bytes are zero on every retail raster).</summary>
+    public string MaskName { get; private init; } = string.Empty;
+
     /// <summary>Width in pixels.</summary>
     public int Width { get; }
 
@@ -99,10 +151,23 @@ internal sealed class RwPspTexture
     /// <summary>The stored pixel format.</summary>
     public RwPspPixelFormat Format { get; }
 
+    /// <summary>The raw word at <see cref="SwizzleOffset" />; 1 on every retail raster.</summary>
+    public uint SwizzleWord { get; private init; }
+
+    /// <summary>Whether the levels were stored in GE swizzle order: bit 0 of <see cref="SwizzleWord" />.</summary>
+    public bool IsSwizzled => (SwizzleWord & SwizzleFlag) != 0;
+
+    /// <summary>
+    ///     The raw word at <see cref="FilterAddressingOffset" />, which the game's texture loader splits into
+    ///     the filter (low byte) and the U and V addressing modes (bits 8..11 and 12..15). The values are
+    ///     retained, not interpreted.
+    /// </summary>
+    public uint FilterAddressingWord { get; private init; }
+
     /// <summary>Levels in the mip chain; 1 for all but fifteen retail textures.</summary>
     public int MipCount => MipLevels.Count;
 
-    /// <summary>Authored mip levels decoded in source order; no levels are generated.</summary>
+    /// <summary>Authored mip levels decoded in source order, unswizzled; no levels are generated.</summary>
     public IReadOnlyList<DecodedTextureMipLevel> MipLevels { get; }
 
     /// <summary>The base level decoded to RGBA, row-major, four bytes per pixel.</summary>
@@ -155,12 +220,32 @@ internal sealed class RwPspTexture
     }
 
     /// <summary>
-    ///     Parses a TEXTURENATIVE Struct body, decoding every authored mip to RGBA. Returns null when
-    ///     the bytes do not fit the layout — including when no mip count reproduces the body length
-    ///     exactly, which is the check that keeps a mis-located chunk from decoding as noise.
+    ///     Where byte column <paramref name="x" /> of row <paramref name="y" /> is stored in a swizzled
+    ///     level of row pitch <paramref name="pitch" />: blocks of <see cref="SwizzleBlockWidth" /> bytes by
+    ///     <see cref="SwizzleBlockHeight" /> rows (128 bytes each), left to right across the pitch, then the
+    ///     next band of rows.
     /// </summary>
+    public static int SwizzledOffset(int x, int y, int pitch)
+    {
+        return ((y >> 3) * (pitch >> 4) + (x >> 4)) * 128 + (y & 7) * 16 + (x & 15);
+    }
+
+    /// <summary>Parses a TEXTURENATIVE Struct body; the overload with an <c>error</c> says why it returns null.</summary>
     public static RwPspTexture? TryParse(ReadOnlySpan<byte> body)
     {
+        return TryParse(body, out _);
+    }
+
+    /// <summary>
+    ///     Parses a TEXTURENATIVE Struct body, decoding every authored mip to RGBA. Returns null when
+    ///     the bytes do not fit the layout (<see cref="LayoutMismatch" />), including when no mip count
+    ///     reproduces the body length exactly, which is the check that keeps a mis-located chunk from
+    ///     decoding as noise; and when a swizzled level has no defined block layout, with
+    ///     <paramref name="error" /> naming the level.
+    /// </summary>
+    public static RwPspTexture? TryParse(ReadOnlySpan<byte> body, out string? error)
+    {
+        error = LayoutMismatch;
         if (body.Length <= ClutOffset)
         {
             return null;
@@ -199,7 +284,19 @@ internal sealed class RwPspTexture
             return null;
         }
 
+        var swizzleWord = BinaryPrimitives.ReadUInt32LittleEndian(body[SwizzleOffset..]);
+        var swizzled = (swizzleWord & SwizzleFlag) != 0;
+        if (swizzled)
+        {
+            error = SwizzleRefusal(width, height, format, mipCount);
+            if (error is not null)
+            {
+                return null;
+            }
+        }
+
         var name = RwChunk.ReadString(body, NameOffset, NameLength);
+        var maskName = RwChunk.ReadString(body, MaskNameOffset, MaskNameLength);
         var clut = clutBytes > 0 ? body.Slice(ClutOffset, clutBytes) : default;
         var mipLevels = new DecodedTextureMipLevel[mipCount];
         var offset = pixelStart;
@@ -207,25 +304,75 @@ internal sealed class RwPspTexture
         {
             var mipWidth = Math.Max(1, width >> level);
             var mipHeight = Math.Max(1, height >> level);
-            var byteCount = Pitch(mipWidth, format) * mipHeight;
+            var pitch = Pitch(mipWidth, format);
+            var byteCount = pitch * mipHeight;
+
+            // One block per row (pitch 16) is already row order, whatever the height.
+            var rows = body.Slice(offset, byteCount);
+            if (swizzled && pitch > SwizzleBlockWidth)
+            {
+                rows = Unswizzle(rows, pitch, mipHeight);
+            }
+
             mipLevels[level] = new DecodedTextureMipLevel
             {
                 Width = mipWidth,
                 Height = mipHeight,
-                Pixels = Decode(body.Slice(offset, byteCount), mipWidth, mipHeight, format, clut)
+                Pixels = Decode(rows, mipWidth, mipHeight, pitch, format, clut)
             };
             offset += byteCount;
         }
 
-        return new RwPspTexture(name, width, height, format, Array.AsReadOnly(mipLevels));
+        error = null;
+        return new RwPspTexture(name, width, height, format, Array.AsReadOnly(mipLevels))
+        {
+            MaskName = maskName,
+            SwizzleWord = swizzleWord,
+            FilterAddressingWord = BinaryPrimitives.ReadUInt32LittleEndian(body[FilterAddressingOffset..])
+        };
     }
 
-    /// <summary>Decodes one mip level into RGBA.</summary>
+    /// <summary>
+    ///     Why a swizzled chain cannot be rearranged, or null when it can: a level wider than one block
+    ///     must hold whole <see cref="SwizzleBlockHeight" />-row bands, or its block layout is undefined.
+    /// </summary>
+    private static string? SwizzleRefusal(int width, int height, RwPspPixelFormat format, int mipCount)
+    {
+        for (var level = 0; level < mipCount; level++)
+        {
+            var pitch = Pitch(Math.Max(1, width >> level), format);
+            var rows = Math.Max(1, height >> level);
+            if (pitch > SwizzleBlockWidth && rows % SwizzleBlockHeight != 0)
+            {
+                return $"Mip level {level} is swizzled at a {pitch}-byte row pitch but has {rows} rows, not a whole " +
+                       $"number of {SwizzleBlockHeight}-row blocks; its swizzle layout is undefined.";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Rearranges one swizzled level into rows of <paramref name="pitch" /> bytes, one 16-byte block row at a time.</summary>
+    private static byte[] Unswizzle(ReadOnlySpan<byte> stored, int pitch, int height)
+    {
+        var rows = new byte[pitch * height];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < pitch; x += SwizzleBlockWidth)
+            {
+                stored.Slice(SwizzledOffset(x, y, pitch), SwizzleBlockWidth).CopyTo(rows.AsSpan(y * pitch + x));
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>Decodes one mip level, already in row order, into RGBA.</summary>
     private static byte[] Decode(
-        ReadOnlySpan<byte> pixels, int width, int height, RwPspPixelFormat format, ReadOnlySpan<byte> clut)
+        ReadOnlySpan<byte> pixels, int width, int height, int pitch, RwPspPixelFormat format,
+        ReadOnlySpan<byte> clut)
     {
         var rgba = new byte[width * height * 4];
-        var pitch = Pitch(width, format);
 
         for (var y = 0; y < height; y++)
         {

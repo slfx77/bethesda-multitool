@@ -127,8 +127,10 @@ public sealed class RwPspTextureDictionaryTests
         var raster = dictionary.Rasters[1];
         Assert.Null(raster.ExactName);
         Assert.NotNull(raster.NameError);
-        Assert.Equal(64, raster.NameBytes.Length);
+        // The name field is 32 bytes; the mask name follows it at +0x8C.
+        Assert.Equal(32, raster.NameBytes.Length);
         Assert.Equal(plugin, raster.Children[1].Payload.ToArray());
+        Assert.Equal(RwPspTextureCandidateStatus.IncompleteNames, dictionary.FindExactName(new string('A', 32)).Status);
         Assert.Equal(RwPspTextureCandidateStatus.IncompleteNames, dictionary.FindExactName(new string('A', 64)).Status);
         var known = dictionary.FindExactName("known");
         Assert.Equal(RwPspTextureCandidateStatus.IncompleteNames, known.Status);
@@ -137,6 +139,47 @@ public sealed class RwPspTextureDictionaryTests
         Assert.Empty(dictionary.FindExactName("absent").Occurrences);
         Assert.Equal(RwPspTextureCandidateStatus.IncompleteNames, dictionary.FindExactName("absent").Status);
         Assert.Contains(dictionary.Diagnostics, text => text.Contains("uninterpreted", StringComparison.Ordinal));
+    }
+
+    /// <summary>A name filling its 32-byte field is unterminated there; it does not borrow the mask name's terminator.</summary>
+    [Fact]
+    public void ANameFillingItsFieldDoesNotRunIntoTheMaskName()
+    {
+        var body = RasterBody("ignored");
+        body.AsSpan(0x6C, 32).Fill((byte)'n');
+        "mask"u8.CopyTo(body.AsSpan(0x8C)); // NUL-terminated by the zeros RasterBody leaves before +0xAC
+        var dictionary = Read(Dictionary(Chunk(0x15, Join(Chunk(1, body), Chunk(3, [])))));
+        var raster = Assert.Single(dictionary.Rasters);
+        Assert.Null(raster.ExactName);
+        Assert.NotNull(raster.NameError);
+        Assert.Equal(RwPspTextureCandidateStatus.IncompleteNames,
+            dictionary.FindExactName(new string('n', 32) + "mask").Status);
+        Assert.Empty(dictionary.FindExactName(new string('n', 32) + "mask").Occurrences);
+    }
+
+    /// <summary>A swizzled level with no defined block layout is declined with the decoder's own reason, not a generic one.</summary>
+    [Fact]
+    public void UndefinedSwizzleLayoutReachesTheSelectedDecodeError()
+    {
+        // 32 x 12 Indexed8: a 32-byte pitch and 12 rows, which are not whole 8-row blocks.
+        var body = new byte[0xAC + 256 * 4 + 32 * 12];
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(4), (12u << 16) | 32u);
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(0x5C), 5);
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(0x60), 1);
+        Encoding.Latin1.GetBytes("partial").CopyTo(body, 0x6C);
+        var dictionary = Read(Dictionary(Chunk(0x15, Join(Chunk(1, body), Chunk(3, [])))));
+        var raster = Assert.Single(dictionary.FindExactName("partial").Occurrences);
+        Assert.Null(raster.DecodeRestriction);
+        Assert.Null(raster.TryDecode(long.MaxValue, out var error));
+        Assert.NotNull(error);
+        Assert.Contains("swizzle", error, StringComparison.Ordinal);
+        Assert.Contains("level 0 ", error, StringComparison.Ordinal);
+
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(0x60), 0);
+        var linear = Read(Dictionary(Chunk(0x15, Join(Chunk(1, body), Chunk(3, []))))).Rasters[0]
+            .TryDecode(long.MaxValue, out var linearError);
+        Assert.Null(linearError);
+        Assert.NotNull(linear);
     }
 
     /// <summary>Unknown direct children restrict exactly their proven source scope while retaining unique names.</summary>
