@@ -14,8 +14,8 @@ namespace BethesdaMultitool.CLI.Commands.Audio;
 /// <summary>
 ///     <c>audio</c> command group — decodes the classic games' audio containers to standard files.
 ///     Creative Voice (<c>.VOC</c>), Interplay ACM, Daggerfall's <c>DAGGER.SND</c> and Redguard's
-///     <c>MAIN.SFX</c> to WAV, XMIDI (<c>.XMI</c>/<c>.XFM</c>) to standard MIDI, plus HMI
-///     music-container inspection. <c>info</c> reports each format through the same reader
+///     <c>MAIN.SFX</c> to WAV, XMIDI (<c>.XMI</c>/<c>.XFM</c>) and Daggerfall's HMI songs (<c>.HMI</c>,
+///     MIDI.BSA) to standard MIDI. <c>info</c> reports each format through the same reader
 ///     <c>decode</c> converts it with.
 /// </summary>
 public static class AudioCommand
@@ -30,11 +30,11 @@ public static class AudioCommand
 
     private static Command CreateDecodeCommand()
     {
-        var command = new Command("decode", "Decode an audio file (or a whole archive) to WAV");
+        var command = new Command("decode", "Decode an audio file (or a whole archive) to WAV or MIDI");
         var inputArg = new Argument<string>("input")
         {
             Description =
-                "A .VOC or .ACM file, DAGGER.SND, MAIN.SFX, ENGLISH.RTX, or an archive (BSA, Fallout DAT, ...) when --entry or --all is given"
+                "A .VOC, .ACM, .XMI, .XFM or .HMI file, DAGGER.SND, MAIN.SFX, ENGLISH.RTX, or an archive (BSA, Fallout DAT, ...) when --entry or --all is given"
         };
         var entryOption = new Option<string?>("--entry", "-e")
         {
@@ -50,16 +50,19 @@ public static class AudioCommand
             Description = "Output directory",
             DefaultValueFactory = _ => "TestOutput/classic-audio"
         };
+        var deviceOption = CreateDeviceOption();
 
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
         command.Options.Add(allOption);
         command.Options.Add(outputOption);
+        command.Options.Add(deviceOption);
         command.SetAction((parseResult, _) => Guarded(() => RunDecode(
             parseResult.GetValue(inputArg)!,
             parseResult.GetValue(entryOption),
             parseResult.GetValue(allOption),
-            parseResult.GetValue(outputOption)!)));
+            parseResult.GetValue(outputOption)!,
+            ParseDevice(parseResult.GetValue(deviceOption)))));
         return command;
     }
 
@@ -69,19 +72,46 @@ public static class AudioCommand
         var inputArg = new Argument<string>("input")
         {
             Description =
-                "A .VOC, .ACM, .XMI or .XFM file, DAGGER.SND, MAIN.SFX, ENGLISH.RTX, or an archive with --entry"
+                "A .VOC, .ACM, .XMI, .XFM or .HMI file, DAGGER.SND, MAIN.SFX, ENGLISH.RTX, or an archive with --entry"
         };
         var entryOption = new Option<string?>("--entry", "-e")
         {
             Description =
                 "Virtual path of the entry inside the archive input (a sound id for DAGGER.SND, a 0-based index for MAIN.SFX)"
         };
+        var deviceOption = CreateDeviceOption();
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
+        command.Options.Add(deviceOption);
         command.SetAction((parseResult, _) => Guarded(() => RunInfo(
             parseResult.GetValue(inputArg)!,
-            parseResult.GetValue(entryOption))));
+            parseResult.GetValue(entryOption),
+            ParseDevice(parseResult.GetValue(deviceOption)))));
         return command;
+    }
+
+    /// <summary>The HMI device option: the tracks a song plays are those whose device list names it.</summary>
+    private static Option<string?> CreateDeviceOption()
+    {
+        return new Option<string?>("--device")
+        {
+            Description =
+                "HMI songs only: the device id whose tracks are converted, in hex (default A000, General MIDI; TEST.HMI also has A002-only FM tracks)"
+        };
+    }
+
+    /// <summary>Parses a <c>--device</c> value: 16-bit hex, with or without a <c>0x</c> prefix.</summary>
+    private static ushort ParseDevice(string? value)
+    {
+        if (value is null)
+        {
+            return HmiFile.DefaultDevice;
+        }
+
+        var digits = value.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? value[2..] : value;
+        return ushort.TryParse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var device)
+            ? device
+            : throw new InvalidOperationException($"'{value}' is not a 16-bit hex device id (for example A000).");
     }
 
     private static Task<int> Guarded(Action action)
@@ -159,7 +189,7 @@ public static class AudioCommand
         return index;
     }
 
-    private static void RunDecode(string input, string? entryName, bool all, string outputDir)
+    private static void RunDecode(string input, string? entryName, bool all, string outputDir, ushort device)
     {
         if (!File.Exists(input))
         {
@@ -195,6 +225,12 @@ public static class AudioCommand
                 return;
             }
 
+            if (HmiFile.IsHmi(bytes))
+            {
+                WriteHmiMidi(HmiFile.Parse(bytes, Path.GetFileName(input)), device, outputDir);
+                return;
+            }
+
             if (RiffWaveFile.IsRiffWave(bytes))
             {
                 WriteRiff(RiffWaveFile.Parse(bytes, Path.GetFileName(input)), outputDir);
@@ -222,6 +258,12 @@ public static class AudioCommand
             if (XmidiFile.IsXmidi(bytes))
             {
                 WriteMidi(XmidiFile.Parse(bytes, logicalName), outputDir);
+                return;
+            }
+
+            if (HmiFile.IsHmi(bytes))
+            {
+                WriteHmiMidi(HmiFile.Parse(bytes, logicalName), device, outputDir);
                 return;
             }
 
@@ -255,13 +297,14 @@ public static class AudioCommand
             var isVoc = entry.Name.EndsWith(".VOC", StringComparison.OrdinalIgnoreCase);
             var isXmidi = XmidiFile.IsXmidiFileName(entry.Name);
             var isAcm = entry.Name.EndsWith(".ACM", StringComparison.OrdinalIgnoreCase);
+            var isHmi = HmiFile.IsHmiFileName(entry.Name);
 
             // Battlespire's SPIRE.SND names every entry by NUMBER, so extension routing cannot see
             // its 370 RIFF/WAVE sounds — content has to decide.
             var bytes = archive.ReadFile(entry.FullPath);
             if (bytes is null)
             {
-                if (isVoc || isXmidi || isAcm)
+                if (isVoc || isXmidi || isAcm || isHmi)
                 {
                     skipped++;
                 }
@@ -270,7 +313,7 @@ public static class AudioCommand
             }
 
             var isRiff = RiffWaveFile.IsRiffWave(bytes);
-            if (!isVoc && !isXmidi && !isRiff && !isAcm)
+            if (!isVoc && !isXmidi && !isRiff && !isAcm && !isHmi)
             {
                 continue;
             }
@@ -290,6 +333,11 @@ public static class AudioCommand
                         : Path.Combine(outputDir, entry.FolderPath.Replace('/', Path.DirectorySeparatorChar));
                     Directory.CreateDirectory(acmDir);
                     WriteAcm(InterplayAcmFile.Parse(bytes, entry.Name), acmDir, true);
+                }
+                else if (isHmi)
+                {
+                    // MIDI.BSA's 131 names are unique, so <stem>.mid never collides.
+                    WriteHmiMidi(HmiFile.Parse(bytes, entry.Name), device, outputDir, true);
                 }
                 else if (isRiff)
                 {
@@ -511,6 +559,43 @@ public static class AudioCommand
     }
 
     /// <summary>
+    ///     Writes an HMI song as a format 0 standard MIDI file, <c>&lt;stem&gt;.mid</c>, through
+    ///     <see cref="HmiMidiConverter" />: the tracks for <paramref name="device" /> in FALL.EXE's play order.
+    ///     Tracks written for other devices are reported even in a quiet batch, since they are left out.
+    /// </summary>
+    private static void WriteHmiMidi(HmiFile song, ushort device, string outputDir, bool quiet = false)
+    {
+        var conversion = HmiMidiConverter.Convert(song, device);
+        var path = Path.Combine(outputDir, Path.GetFileNameWithoutExtension(song.Name) + ".mid");
+        File.WriteAllBytes(path, conversion.Bytes);
+        var selection = conversion.Selection;
+        if (selection.DroppedTracks.Count > 0)
+        {
+            AnsiConsole.MarkupLine("  [yellow]{0}[/]: {1} track(s) do not list device {2:X4} and were left out: {3}",
+                Markup.Escape(song.Name), selection.DroppedTracks.Count, device,
+                string.Join(", ", selection.DroppedTracks.Select(static t => t.Index)));
+        }
+
+        if (!quiet)
+        {
+            AnsiConsole.MarkupLine(
+                "[green]Wrote[/] {0}  [grey]{1} track(s) for device {2:X4}, {3} note-ons, {4}, {5:F3} s[/]",
+                Markup.Escape(path), selection.Tracks.Count, device, conversion.NoteOns,
+                Markup.Escape(DescribeLoop(song, selection.Loop)), song.TicksToSeconds(selection.EndTick));
+        }
+    }
+
+    /// <summary>A loop as "loop 0 to 26,128 ticks (0.000 to 217.733 s)", or "no loop".</summary>
+    private static string DescribeLoop(HmiFile song, HmiGlobalLoop? loop)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        return loop is null
+            ? "no loop"
+            : string.Create(culture,
+                $"loop {loop.StartTick:N0} to {loop.EndTick:N0} ticks ({song.TicksToSeconds(loop.StartTick):F3} to {song.TicksToSeconds(loop.EndTick):F3} s)");
+    }
+
+    /// <summary>
     ///     A <c>.CLP</c> entry is a Brotherhood of Steel clump and nothing else, so one that is not a
     ///     sound bank is reported with the parser's reason rather than handed on to the VOC reader.
     /// </summary>
@@ -664,7 +749,7 @@ public static class AudioCommand
         }
     }
 
-    private static void RunInfo(string input, string? entryName)
+    private static void RunInfo(string input, string? entryName, ushort device)
     {
         if (!File.Exists(input))
         {
@@ -713,7 +798,7 @@ public static class AudioCommand
 
         if (HmiFile.IsHmi(bytes))
         {
-            ShowHmi(HmiFile.Parse(bytes, name));
+            ShowHmi(HmiFile.Parse(bytes, name), device);
             return;
         }
 
@@ -928,24 +1013,60 @@ public static class AudioCommand
         return $"{tempos.Count.ToString(culture)} ({slowest.ToString("F1", culture)} to {fastest.ToString("F1", culture)} BPM)";
     }
 
-    private static void ShowHmi(HmiFile song)
+    /// <summary>
+    ///     Reports an HMI song through the reader <c>audio decode</c> converts it with: a song table (tag, source
+    ///     name, timer, the declared PPQN, tempo and meter, and the global loop and length for the device) and a
+    ///     track table (channel, devices, events, note-ons, end tick and the name block, when there is one).
+    /// </summary>
+    private static void ShowHmi(HmiFile song, ushort device)
     {
-        AnsiConsole.MarkupLine("[bold cyan]{0}[/] — [grey]{1}[/]", Markup.Escape(song.Name), Markup.Escape(song.Tag));
+        var culture = CultureInfo.InvariantCulture;
+        var selection = song.Select(device);
+        AnsiConsole.MarkupLine("[bold cyan]{0}[/] [grey]HMI song, {1} track(s)[/]",
+            Markup.Escape(song.Name), song.Tracks.Count.ToString(culture));
+
+        var dropped = selection.DroppedTracks.Count == 0
+            ? string.Empty
+            : string.Create(culture,
+                $"; tracks {string.Join(", ", selection.DroppedTracks.Select(static t => t.Index))} do not list it");
         var table = new Table { Border = TableBorder.Rounded };
-        table.AddColumn("Track", c => c.RightAligned());
-        table.AddColumn("Offset", c => c.RightAligned());
-        table.AddColumn("Bytes", c => c.RightAligned());
-        for (var i = 0; i < song.Tracks.Count; i++)
+        table.AddColumn("Property");
+        table.AddColumn("Value");
+        table.AddRow("Tag", Markup.Escape(song.Tag));
+        table.AddRow("Source name", Markup.Escape(song.SourceName ?? "(none)"));
+        table.AddRow("Timer", $"{song.TimerRateHz.ToString(culture)} Hz (the unit of every delta and duration)");
+        table.AddRow("Declared PPQN", song.PulsesPerQuarterNote.ToString(culture));
+        table.AddRow("Declared tempo", Markup.Escape(song.DescribeDeclaredTempo()));
+        table.AddRow("Declared meter", Markup.Escape(song.DescribeDeclaredMeter()));
+        table.AddRow("Controller slots", song.ControllerSlotCount.ToString(culture));
+        table.AddRow("Device", Markup.Escape(string.Create(culture,
+            $"{device:X4}: {selection.Tracks.Count} of {song.Tracks.Count} track(s){dropped}")));
+        table.AddRow("Note-ons", selection.Tracks.Sum(static t => t.NoteOnCount).ToString("N0", culture));
+        table.AddRow("Loop", Markup.Escape(DescribeLoop(song, selection.Loop)));
+        table.AddRow("Length", string.Create(culture,
+            $"{selection.EndTick:N0} ticks ({song.TicksToSeconds(selection.EndTick):F3} s)"));
+        AnsiConsole.Write(table);
+
+        var tracks = new Table { Border = TableBorder.Rounded };
+        tracks.AddColumn("Track", c => c.RightAligned());
+        tracks.AddColumn("Channel", c => c.RightAligned());
+        tracks.AddColumn("Devices");
+        tracks.AddColumn("Events", c => c.RightAligned());
+        tracks.AddColumn("Note-ons", c => c.RightAligned());
+        tracks.AddColumn("End tick", c => c.RightAligned());
+        tracks.AddColumn("Name");
+        foreach (var track in song.Tracks)
         {
-            table.AddRow(
-                i.ToString(CultureInfo.InvariantCulture),
-                song.TrackOffsets[i].ToString("N0", CultureInfo.InvariantCulture),
-                song.Tracks[i].Length.ToString("N0", CultureInfo.InvariantCulture));
+            tracks.AddRow(
+                track.Index.ToString(culture),
+                track.Channel.ToString(culture),
+                string.Join(" ", track.Devices.Select(d => d.ToString("X4", culture))),
+                track.Events.Count.ToString("N0", culture),
+                track.NoteOnCount.ToString("N0", culture),
+                track.EndTick.ToString("N0", culture),
+                Markup.Escape(track.Name is null ? string.Empty : $"'{track.Name}'"));
         }
 
-        AnsiConsole.Write(table);
-        AnsiConsole.MarkupLine(
-            "[grey]The container is read; the HMI event stream is not converted to a standard MIDI file " +
-            "(no specification for its extensions is available here).[/]");
+        AnsiConsole.Write(tracks);
     }
 }

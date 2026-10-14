@@ -35,23 +35,18 @@ internal sealed class XmidiSequence
     /// </summary>
     public int? TimbreCount { get; }
 
-    /// <summary>Builds the SMF track body (no <c>MTrk</c> header) for this sequence.</summary>
+    /// <summary>
+    ///     Builds the SMF track body (no <c>MTrk</c> header) for this sequence through
+    ///     <see cref="StandardMidiWriter.BuildTrackBody" />. The end of track sits on the last scheduled event
+    ///     (a delta of 0), so the bytes are those this method wrote before the writer was shared.
+    /// </summary>
     public List<byte> ToMidiTrack(string sourceName)
     {
         var scheduled = Schedule(sourceName);
         scheduled.Sort(static (a, b) => a.Tick != b.Tick ? a.Tick.CompareTo(b.Tick) : a.Order.CompareTo(b.Order));
 
-        var track = new List<byte>(_events.Length + 64);
-        long previous = 0;
-        foreach (var (at, _, bytes) in scheduled)
-        {
-            track.AddRange(EncodeVariableLength((int)(at - previous)));
-            track.AddRange(bytes);
-            previous = at;
-        }
-
-        track.AddRange([0x00, 0xFF, 0x2F, 0x00]);
-        return track;
+        var endTick = scheduled.Count == 0 ? 0 : scheduled[^1].Tick;
+        return StandardMidiWriter.BuildTrackBody(scheduled.Select(static s => (s.Tick, s.Bytes)), endTick);
     }
 
     /// <summary>
@@ -189,21 +184,13 @@ internal sealed class XmidiSequence
         }
     }
 
-    /// <summary>Encodes a delta time as MIDI's variable-length quantity.</summary>
+    /// <summary>
+    ///     Encodes a length as MIDI's variable-length quantity; forwards to
+    ///     <see cref="StandardMidiWriter.EncodeVariableLength" />, which owns the encoding.
+    /// </summary>
     internal static byte[] EncodeVariableLength(int value)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(value);
-
-        var buffer = new Stack<byte>();
-        buffer.Push((byte)(value & 0x7F));
-        value >>= 7;
-        while (value > 0)
-        {
-            buffer.Push((byte)((value & 0x7F) | 0x80));
-            value >>= 7;
-        }
-
-        return [.. buffer];
+        return StandardMidiWriter.EncodeVariableLength(value);
     }
 
     private byte[] ReadMeta(int position, out int next)

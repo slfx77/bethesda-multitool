@@ -507,12 +507,48 @@ public class DaggerfallRecordSourceTests
             Assert.Equal(DaggerfallRecordSource.MusicDomain, ClassicFormIdScheme.DomainOf(music.FormId));
             Assert.Equal("HMI-MIDISONG061595", music.Fields["Tag"]);
             Assert.Equal(2, music.Fields["Tracks"]);
-            Assert.Equal(77, music.Fields["LargestTrack"]);
+
+            // HmiFileTests.Song(64, 16): a 0xB0-byte header part plus 4 + 5 x 64 + 8 event bytes; the 16-note track
+            // carries the 16-byte name too (284). 80 notes; the 64-note track ends last, at 12 x 65 = 780 ticks.
+            Assert.Equal(508, music.Fields["LargestTrack"]);
+            Assert.Equal(80, music.Fields["NoteOns"]);
+            Assert.Equal(780L, music.Fields["EndTick"]);
+            Assert.Equal(6.5, music.Fields["Seconds"]);
+            Assert.Null(music.Fields["LoopStartSeconds"]);
+            Assert.Null(music.Fields["LoopEndSeconds"]);
+            Assert.Equal("test.mid", music.Fields["SourceName"]);
+            Assert.Equal(120, music.Fields["DeclaredBpm"]);
+            Assert.False(music.Fields.ContainsKey("DecodeError"));
         }
         finally
         {
             Directory.Delete(directory, true);
         }
+    }
+
+    [Fact]
+    public void BuildMusicRecord_RecordsADecodeErrorInsteadOfThrowing()
+    {
+        // An HMI-tagged entry the strict decoder refuses (another build stamp) still becomes a record.
+        var bytes = HmiFileTests.Song("HMI-MIDISONG061596", 1);
+
+        var music = DaggerfallRecordSource.BuildMusicRecord(0, "BAD.HMI", bytes);
+
+        Assert.Equal(bytes.Length, music.Fields["Bytes"]);
+        Assert.Contains("HMI-MIDISONG061595", Assert.IsType<string>(music.Fields["DecodeError"]),
+            StringComparison.Ordinal);
+        Assert.False(music.Fields.ContainsKey("Tag"));
+    }
+
+    [Fact]
+    public void BuildMusicRecord_CarriesTheGlobalLoopInSeconds()
+    {
+        var music = DaggerfallRecordSource.BuildMusicRecord(0, "VECTOR.HMI", HmiMidiConverterTests.Vector());
+
+        Assert.Equal(0d, music.Fields["LoopStartSeconds"]);
+        Assert.Equal(6d, music.Fields["LoopEndSeconds"]);
+        Assert.Equal(6.05, music.Fields["Seconds"]);
+        Assert.Equal(726L, music.Fields["EndTick"]);
     }
 
     [Fact]
