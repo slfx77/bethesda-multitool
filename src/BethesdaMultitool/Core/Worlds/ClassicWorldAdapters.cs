@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
 using BethesdaMultitool.Core.Worlds.Fallout;
 using BethesdaMultitool.Core.Worlds.OblivionMobile;
+using BethesdaMultitool.Core.Worlds.OblivionPsp;
 using BethesdaMultitool.Core.Worlds.Redguard;
 using BethesdaMultitool.Core.Worlds.Shadowkey;
 using BethesdaMultitool.Core.Worlds.Tactics;
@@ -22,13 +23,14 @@ namespace BethesdaMultitool.Core.Worlds;
 ///     <para>
 ///         Registered: Arena (<see cref="ArenaWorldDocumentSource" />, slice S5) and, in slice S6, Daggerfall
 ///         (<see cref="DaggerfallWorldDocumentSource" />), Battlespire (<see cref="BattlespireWorldDocumentSource" />),
-///         Redguard (<see cref="RedguardWorldDocumentSource" />), Shadowkey (<see cref="ShadowkeyWorldDocumentSource" />) and
-///         Fallout: Brotherhood of Steel (<see cref="BosLevelWorldDocumentSource" />, either disc, its levels in 3D only)
+///         Redguard (<see cref="RedguardWorldDocumentSource" />), Shadowkey (<see cref="ShadowkeyWorldDocumentSource" />),
+///         Fallout: Brotherhood of Steel (<see cref="BosLevelWorldDocumentSource" />, either disc, its levels in 3D only) and
+///         Oblivion PSP (<see cref="OblivionPspWorldDocumentSource" />, every prototype build's zones, with a 2D map each)
 ///         in 3D; Fallout 1 and Fallout 2 (one adapter, <see cref="FalloutWorldDocumentSource" />), Fallout Tactics
 ///         (<see cref="TacticsWorldDocumentSource" />), Stormhold and Dawnstar (one adapter,
 ///         <see cref="TravelsWorldDocumentSource" />, the layout of their 37 maps) and Oblivion mobile
-///         (<see cref="OblivionMobileWorldDocumentSource" />) in 2D. Oblivion PSP, the one classic game left, keeps the
-///         classic pane until its adapter lands. The plugin-era games keep the World tab until slice S7.
+///         (<see cref="OblivionMobileWorldDocumentSource" />) in 2D. Every classic game now has an adapter. The plugin-era
+///         games keep the World tab until slice S7.
 ///     </para>
 ///     <para>
 ///         An adapter may name layer sets its scenes open with turned off (<see cref="ClassicWorldAdapter.HiddenLayerSets" />):
@@ -64,6 +66,8 @@ internal static class ClassicWorldAdapters
             new(BethesdaGame.Shadowkey, ShadowkeyWorldDocumentSource.Open, ShadowkeyWorldDocumentSource.EntryForAsset),
             new(BethesdaGame.OblivionMobile, OblivionMobileWorldDocumentSource.Open,
                 OblivionMobileWorldDocumentSource.EntryForAsset),
+            new(BethesdaGame.OblivionPsp, OblivionPspWorldDocumentSource.Open,
+                OblivionPspWorldDocumentSource.EntryForAsset),
             new(BethesdaGame.FalloutBrotherhoodOfSteel, BosLevelWorldDocumentSource.Open,
                 BosLevelWorldDocumentSource.EntryForAsset, BosLevelWorldDocumentSource.HiddenLayerSets)
         }.ToFrozenDictionary(static adapter => adapter.Game);

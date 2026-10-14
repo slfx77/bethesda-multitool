@@ -18,17 +18,18 @@ public sealed class ClassicWorldAdaptersTests
     [
         BethesdaGame.Arena, BethesdaGame.Daggerfall, BethesdaGame.Battlespire, BethesdaGame.Redguard,
         BethesdaGame.Fallout1, BethesdaGame.Fallout2, BethesdaGame.FalloutTactics, BethesdaGame.Stormhold,
-        BethesdaGame.Dawnstar, BethesdaGame.Shadowkey, BethesdaGame.OblivionMobile,
+        BethesdaGame.Dawnstar, BethesdaGame.Shadowkey, BethesdaGame.OblivionMobile, BethesdaGame.OblivionPsp,
         BethesdaGame.FalloutBrotherhoodOfSteel
     ];
 
     /// <summary>
     ///     Arena, Daggerfall, Battlespire, Redguard, Fallout 1, Fallout 2, Fallout Tactics, Stormhold, Dawnstar, Shadowkey,
-    ///     Oblivion mobile and Fallout: Brotherhood of Steel are the registered games, each finding its own adapter, and every
+    ///     Oblivion mobile, Oblivion PSP and Fallout: Brotherhood of Steel are the registered games (every classic game),
+    ///     each finding its own adapter, and every
     ///     registered game is a classic one (no plugin stream).
     /// </summary>
     [Fact]
-    public void Registry_HoldsTheTwelveClassicWorldGames()
+    public void Registry_HoldsTheThirteenClassicWorldGames()
     {
         Assert.Equal(RegisteredGames, ClassicWorldAdapters.Games.Order());
         Assert.All(ClassicWorldAdapters.Games,
@@ -43,6 +44,8 @@ public sealed class ClassicWorldAdaptersTests
             ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Shadowkey))?.Game);
         Assert.Equal(BethesdaGame.OblivionMobile,
             ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.OblivionMobile))?.Game);
+        Assert.Equal(BethesdaGame.OblivionPsp,
+            ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.OblivionPsp))?.Game);
         Assert.Equal(BethesdaGame.Fallout1, ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Fallout1))?.Game);
         Assert.Equal(BethesdaGame.Fallout2, ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Fallout2))?.Game);
         Assert.Equal(BethesdaGame.FalloutTactics,
@@ -86,11 +89,10 @@ public sealed class ClassicWorldAdaptersTests
     }
 
     /// <summary>
-    ///     Every other game keeps the classic 2D map pane (or, for a plugin-era game, the World tab): no adapter, no source,
-    ///     whatever the install root.
+    ///     A plugin-era game keeps the World tab and an unrecognized source the classic 2D map pane (every classic game now
+    ///     has an adapter): no adapter, no source, whatever the install root.
     /// </summary>
     [Theory]
-    [InlineData(BethesdaGame.OblivionPsp)]
     [InlineData(BethesdaGame.FalloutNewVegas)]
     [InlineData(BethesdaGame.Unknown)]
     public void UnregisteredGames_GetNoWorldSource(BethesdaGame game)
@@ -224,6 +226,34 @@ public sealed class ClassicWorldAdaptersTests
         Assert.Null(source.EntryForAsset("azra_models.txt"));
         Assert.Null(source.EntryForAsset("azra.s"));
         Assert.Null(source.EntryForAsset("models.huge"));
+    }
+
+    /// <summary>
+    ///     Oblivion PSP's source reads nothing when opened either: a missing install root yields a source (with 3D views,
+    ///     Oblivion PSP being a three-dimensional game) whose catalog load reports it; a browsed pack entry opens the zone of
+    ///     its name, whatever its case or separator, the June 2006 build's loose <c>NAME.txd</c> opens its zone, and a file
+    ///     outside the pack, the pack itself and a bare entry name open nothing.
+    /// </summary>
+    [Fact]
+    public async Task OblivionPsp_OpensLazily_AndMapsItsBrowsedPackEntries()
+    {
+        var oblivionPsp = GameProfiles.For(BethesdaGame.OblivionPsp);
+        var missing = Path.Combine(Path.GetTempPath(), "bmt-no-oblivion-psp-" + Guid.NewGuid().ToString("N"));
+
+        await using var source = ClassicWorldAdapters.TryOpen(oblivionPsp, missing, 7);
+
+        Assert.NotNull(source);
+        Assert.Same(oblivionPsp, source.Profile);
+        Assert.True(source.OffersScenes);
+        Assert.Empty(source.HiddenLayerSets);
+        await Assert.ThrowsAsync<DirectoryNotFoundException>(async () =>
+            await source.LoadCatalogAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("oblivion-psp/zone/rhalta_2", source.EntryForAsset(@"PSP_GAME\USRDIR\GR.ARC\Rhalta_2"));
+        Assert.Equal("oblivion-psp/zone/hub_1", source.EntryForAsset("PSP_GAME/USRDIR/gr.arc/HUB_1"));
+        Assert.Equal("oblivion-psp/zone/1_1_prison", source.EntryForAsset(@"GR.ARC\1_1_Prison.txd"));
+        Assert.Null(source.EntryForAsset(@"PSP_GAME\USRDIR\GR.ARC"));
+        Assert.Null(source.EntryForAsset(@"PSP_GAME\USRDIR\DATA\MUSTITLE.RWS"));
+        Assert.Null(source.EntryForAsset("Rhalta_2"));
     }
 
     /// <summary>

@@ -1,0 +1,428 @@
+using System.Globalization;
+using System.Numerics;
+using BethesdaMultitool.Core.Formats.RenderWare;
+using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
+
+namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
+
+/// <summary>Where a zone's walk collision comes from.</summary>
+internal enum OblivionPspCollisionSource
+{
+    /// <summary>The <c>CZoneCollision</c> entity attaches a world of its own (175 of 281 retail zones).</summary>
+    Separate,
+
+    /// <summary>The <c>CZoneCollision</c> entity attaches the render world itself (105).</summary>
+    RenderWorld,
+
+    /// <summary>
+    ///     No <c>CZoneCollision</c> world: the entity attaches nothing (2007-1-11 <c>GlenpointOb_3</c>) or the zone has no
+    ///     such entity; the render world stands in (verifier section 9.B).
+    /// </summary>
+    Fallback
+}
+
+/// <summary>The header facts of a decoded world.</summary>
+/// <param name="Flags">The world flags.</param>
+/// <param name="Planes">The plane sectors.</param>
+/// <param name="Sectors">The atomic sectors.</param>
+/// <param name="Triangles">The triangles.</param>
+/// <param name="Vertices">The vertices.</param>
+/// <param name="Materials">The materials.</param>
+/// <param name="TexturedMaterials">The materials naming a texture.</param>
+/// <param name="Inf">The lower bounds corner.</param>
+/// <param name="Sup">The upper bounds corner.</param>
+internal sealed record OblivionPspWorldSummary(
+    uint Flags,
+    int Planes,
+    int Sectors,
+    long Triangles,
+    long Vertices,
+    int Materials,
+    int TexturedMaterials,
+    Vector3 Inf,
+    Vector3 Sup)
+{
+    /// <summary>Whether the world is textured (flag 0x04); a world without is a greybox drawn in material colors.</summary>
+    public bool IsTextured => (Flags & RwWorldFlags.Textured) != 0;
+
+    /// <summary>Whether its vertices carry prelit colors (flag 0x08).</summary>
+    public bool IsPrelit => (Flags & RwWorldFlags.Prelit) != 0;
+
+    /// <summary>The facts of a decoded world.</summary>
+    /// <param name="world">The world.</param>
+    /// <returns>The summary.</returns>
+    public static OblivionPspWorldSummary Of(RwWorld world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        return new OblivionPspWorldSummary(world.Flags, world.PlaneCount, world.Sectors.Count, world.TriangleCount,
+            world.VertexCount, world.Materials.Count, world.Materials.Count(static material => material.Texture is not null),
+            world.Inf, world.Sup);
+    }
+
+    /// <summary>A short description: sectors, triangles, vertices and how it is drawn.</summary>
+    /// <returns>The text.</returns>
+    public string Describe()
+    {
+        var kind = IsTextured ? "textured" : "greybox";
+        var lighting = IsPrelit ? ", prelit" : string.Empty;
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{Sectors:N0} sectors, {Triangles:N0} triangles, {Vertices:N0} vertices, {kind}{lighting} (flags 0x{Flags:X8})");
+    }
+}
+
+/// <summary>A <c>ZoneTrigger</c>: where it leads.</summary>
+/// <param name="EntityOrdinal">The trigger entity's ordinal in its entry.</param>
+/// <param name="TargetZone">The zone it names (command 0), or null.</param>
+/// <param name="Entrance">The entrance tag it names (command 1): a <c>CPlayerSpawner</c> name in the target, or null.</param>
+internal sealed record OblivionPspWorldExit(int EntityOrdinal, string? TargetZone, string? Entrance);
+
+/// <summary>How a zone world's texture references resolve inside the zone's own entry.</summary>
+/// <param name="References">Materials of the render world that name a texture.</param>
+/// <param name="InEntry">Those found by exact name in the entry's own texture dictionaries.</param>
+/// <param name="InLooseDictionary">Those found only in the loose <c>NAME.txd</c> entry (the June 2006 build).</param>
+/// <param name="MissingNames">The distinct names found in neither, in first-reference order.</param>
+/// <param name="MissingReferences">The references to those names.</param>
+/// <param name="MissingReferenceCounts">The references to each of those names.</param>
+internal sealed record OblivionPspWorldTextureCensus(
+    int References,
+    int InEntry,
+    int InLooseDictionary,
+    IReadOnlyList<string> MissingNames,
+    int MissingReferences,
+    IReadOnlyDictionary<string, int> MissingReferenceCounts);
+
+/// <summary>
+///     One zone of an Oblivion PSP pack as the catalog reads it: a pack entry whose class registry declares a <c>CZone</c>,
+///     its strict content (<see cref="OblivionPspEntryContent" />), the render world the <c>CZone</c> entity attaches (decoded
+///     and summarized), the collision world, the texture census, the entities, its exits and entrances; or why it opens
+///     nothing.
+/// </summary>
+/// <remarks>
+///     <para>
+///         <b>Render world.</b> The first <c>rwID_WORLD</c> resource the <c>CZone</c> entity's system commands attach: it
+///         attaches exactly one on 281 of 281 retail zones, always the entry's first world (verifier section 4). It is
+///         decoded whole when the catalog is built (<see cref="RwWorldReader" />, strips checked), so an entry offers a view
+///         only when its world reads; the geometry itself is dropped and read again when a view opens.
+///     </para>
+///     <para>
+///         <b>Area.</b> The segment after <c>\zones\</c> in the world resource's authoring path (<c>...\Zones\Rhalta\Rhalta_2\
+///         ...</c>); the next segment equals the entry name on 281 of 281 retail zones.
+///     </para>
+///     <para>
+///         <b>Textures.</b> A material's texture is looked up by EXACT name in the entry's own texture dictionaries, then in
+///         the loose dictionary entry <c>NAME.txd</c> (2006-6-9 keeps its zone rasters there). Nothing else is searched: the
+///         2006-11-21 and 2007-1-11 zones whose rasters live only in another entry (1,483 and 30 references) are reported,
+///         never resolved by a first match (<see cref="OblivionPspWorldCatalogBuilder" /> names the entries that hold them).
+///     </para>
+/// </remarks>
+internal sealed class OblivionPspWorldZone
+{
+    /// <summary>The class whose entity owns the render world.</summary>
+    public const string ZoneClass = "CZone";
+
+    /// <summary>The class whose entity owns the collision world.</summary>
+    public const string CollisionClass = "CZoneCollision";
+
+    /// <summary>The class of an entrance.</summary>
+    public const string SpawnerClass = "CPlayerSpawner";
+
+    /// <summary>The class of an exit.</summary>
+    public const string TriggerClass = "ZoneTrigger";
+
+    /// <summary>The class whose command 0 is taken as the eye height.</summary>
+    public const string CameraClass = "CFirstPersonCamera";
+
+    /// <summary>The largest texture dictionary read, as the dictionary reader's source limit.</summary>
+    public const int MaximumDictionaryBytes = 64 * 1024 * 1024;
+
+    /// <summary>The authoring path's separators: the backslash (0x5C) it is written with, and the slash.</summary>
+    private static readonly char[] PathSeparators = [(char)0x5C, '/'];
+
+    private OblivionPspWorldZone(OblivionPspArchiveEntry entry)
+    {
+        Entry = entry;
+        Key = OblivionPspWorldIds.Key(entry.Name);
+    }
+
+    /// <summary>The pack entry.</summary>
+    public OblivionPspArchiveEntry Entry { get; }
+
+    /// <summary>The lower-case entry name, the zone's key.</summary>
+    public string Key { get; }
+
+    /// <summary>The entry name.</summary>
+    public string EntryName => Entry.Name;
+
+    /// <summary>Why the zone opens nothing, or null when it offers both views.</summary>
+    public string? Refusal { get; private set; }
+
+    /// <summary>The area the authoring path names, or null.</summary>
+    public string? Area { get; private set; }
+
+    /// <summary>The <c>CZone</c> entity's own zone name (command 1); differs from the entry name on 28 retail zones.</summary>
+    public string? ZoneName { get; private set; }
+
+    /// <summary>The render world's resource, whose payload offsets index the entry.</summary>
+    public OblivionPspResourceWrapper? WorldResource { get; private set; }
+
+    /// <summary>The render world's facts.</summary>
+    public OblivionPspWorldSummary? World { get; private set; }
+
+    /// <summary>Where the walk collision comes from.</summary>
+    public OblivionPspCollisionSource Collision { get; private set; } = OblivionPspCollisionSource.Fallback;
+
+    /// <summary>The separate collision world's facts, when <see cref="Collision" /> is <see cref="OblivionPspCollisionSource.Separate" />.</summary>
+    public OblivionPspWorldSummary? CollisionWorld { get; private set; }
+
+    /// <summary>Why a separate collision world does not read, or null.</summary>
+    public string? CollisionProblem { get; private set; }
+
+    /// <summary>The entry's texture dictionary resources, in stored order.</summary>
+    public IReadOnlyList<OblivionPspResourceWrapper> Dictionaries { get; private set; } = [];
+
+    /// <summary>The loose dictionary entry, or null.</summary>
+    public OblivionPspArchiveEntry? LooseDictionary { get; private set; }
+
+    /// <summary>Every raster name of the entry's own dictionaries and its loose dictionary.</summary>
+    public IReadOnlySet<string> RasterNames { get; private set; } = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>Why a dictionary does not read, or null.</summary>
+    public string? DictionaryProblem { get; private set; }
+
+    /// <summary>The raster names of the entry's own dictionaries.</summary>
+    private HashSet<string> EntryNames { get; set; } = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>The raster names of the loose dictionary.</summary>
+    private HashSet<string> LooseNames { get; set; } = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>The render world's texture census.</summary>
+    public OblivionPspWorldTextureCensus? Textures { get; private set; }
+
+    /// <summary>The entry's resources, in stored order (attachments are described through them).</summary>
+    public IReadOnlyList<OblivionPspResourceWrapper> Resources { get; private set; } = [];
+
+    /// <summary>The entry's entities, in stored order.</summary>
+    public IReadOnlyList<OblivionPspEntity> Entities { get; private set; } = [];
+
+    /// <summary>The <c>ZoneTrigger</c> exits, in stored order.</summary>
+    public IReadOnlyList<OblivionPspWorldExit> Exits { get; private set; } = [];
+
+    /// <summary>The <c>CPlayerSpawner</c> names (entrance tags), in stored order; empty names included.</summary>
+    public IReadOnlyList<string> Entrances { get; private set; } = [];
+
+    /// <summary>The <c>CFirstPersonCamera</c> command 0, taken as the eye height (1.5 on every 2007 zone), or null.</summary>
+    public float? CameraHeight { get; private set; }
+
+    /// <summary>The entities that carry a placement matrix, the map's markers.</summary>
+    public int PlacedEntities => Entities.Count(static entity => entity.Matrix is not null);
+
+    /// <summary>Whether the zone offers its map and scene.</summary>
+    public bool HasView => Refusal is null && World is not null && WorldResource is not null;
+
+    /// <summary>Reads a zone entry (see the type remarks); never throws for bad data, which becomes the refusal.</summary>
+    /// <param name="install">The install.</param>
+    /// <param name="entry">The zone entry.</param>
+    /// <param name="cancellationToken">Observed between steps.</param>
+    /// <returns>The zone.</returns>
+    public static OblivionPspWorldZone Read(OblivionPspWorldInstall install, OblivionPspArchiveEntry entry,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(install);
+        ArgumentNullException.ThrowIfNull(entry);
+        var zone = new OblivionPspWorldZone(entry);
+        var bytes = install.Read(entry);
+        cancellationToken.ThrowIfCancellationRequested();
+        zone.Refusal = zone.ReadContent(install, bytes, cancellationToken);
+        return zone;
+    }
+
+    /// <summary>The render world's payload: the bytes of exactly its root chunk.</summary>
+    /// <param name="entryBytes">The entry's bytes.</param>
+    /// <returns>The payload.</returns>
+    public ReadOnlySpan<byte> WorldPayload(byte[] entryBytes)
+    {
+        ArgumentNullException.ThrowIfNull(entryBytes);
+        var resource = WorldResource ?? throw new InvalidOperationException("The zone has no render world.");
+        return entryBytes.AsSpan(resource.PayloadOffset, resource.PayloadLength);
+    }
+
+    /// <summary>The area segment of an authoring path: the directory after <c>\zones\</c>, or null.</summary>
+    /// <param name="authoringPath">The path.</param>
+    /// <returns>The area as spelled, or null.</returns>
+    public static string? AreaOf(string authoringPath)
+    {
+        ArgumentNullException.ThrowIfNull(authoringPath);
+        var segments = authoringPath.Split(PathSeparators, StringSplitOptions.RemoveEmptyEntries);
+        for (var index = 0; index < segments.Length - 1; index++)
+        {
+            if (string.Equals(segments[index], "zones", StringComparison.OrdinalIgnoreCase))
+            {
+                return segments[index + 1];
+            }
+        }
+
+        return null;
+    }
+
+    private string? ReadContent(OblivionPspWorldInstall install, byte[] bytes, CancellationToken cancellationToken)
+    {
+        var content = OblivionPspEntryContent.TryRead(bytes, out var error);
+        if (content is null)
+        {
+            return "the entry does not read: " + error;
+        }
+
+        Resources = content.Resources;
+        Entities = content.Entities;
+        Exits = content.OfClass(TriggerClass).Select(static trigger => new OblivionPspWorldExit(trigger.Ordinal,
+            trigger.CommandText(TriggerClass, 0), trigger.CommandText(TriggerClass, 1))).ToArray();
+        Entrances = content.OfClass(SpawnerClass).Select(static spawner => spawner.Name ?? string.Empty).ToArray();
+        CameraHeight = content.OfClass(CameraClass).Select(static camera => camera.CommandSingle(CameraClass, 0))
+            .FirstOrDefault(static height => height is { } value && float.IsFinite(value) && value > 0);
+        var zones = content.OfClass(ZoneClass).ToArray();
+        if (zones.Length != 1)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"the entry holds {zones.Length} CZone entities, not one");
+        }
+
+        ZoneName = zones[0].CommandText(ZoneClass, 1);
+        var world = FirstWorld(content, zones[0]);
+        if (world is null)
+        {
+            return "its CZone entity attaches no rwID_WORLD resource of the entry";
+        }
+
+        WorldResource = world;
+        Area = AreaOf(world.AuthoringPath);
+        var decoded = RwWorldReader.TryRead(WorldPayload(bytes), out error, cancellationToken);
+        if (decoded is null)
+        {
+            return "its world does not read: " + error;
+        }
+
+        World = OblivionPspWorldSummary.Of(decoded);
+        ReadCollision(content, bytes, world, cancellationToken);
+        ReadDictionaries(install, content, bytes);
+        Textures = Census(decoded);
+        return null;
+    }
+
+    private void ReadCollision(OblivionPspEntryContent content, byte[] bytes, OblivionPspResourceWrapper renderWorld,
+        CancellationToken cancellationToken)
+    {
+        var owner = content.OfClass(CollisionClass).FirstOrDefault();
+        var world = owner is null ? null : FirstWorld(content, owner);
+        if (world is null)
+        {
+            Collision = OblivionPspCollisionSource.Fallback;
+            return;
+        }
+
+        if (ReferenceEquals(world, renderWorld))
+        {
+            Collision = OblivionPspCollisionSource.RenderWorld;
+            return;
+        }
+
+        Collision = OblivionPspCollisionSource.Separate;
+        var decoded = RwWorldReader.TryRead(bytes.AsSpan(world.PayloadOffset, world.PayloadLength), out var error,
+            cancellationToken);
+        CollisionWorld = decoded is null ? null : OblivionPspWorldSummary.Of(decoded);
+        CollisionProblem = decoded is null ? error : null;
+    }
+
+    private void ReadDictionaries(OblivionPspWorldInstall install, OblivionPspEntryContent content, byte[] bytes)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var problems = new List<string>();
+        var dictionaries = content.Resources.Where(static resource =>
+            string.Equals(resource.TypeName, OblivionPspResourceWrapper.TextureDictionaryType, StringComparison.Ordinal))
+            .ToArray();
+        Dictionaries = dictionaries;
+        for (var index = 0; index < dictionaries.Length; index++)
+        {
+            var resource = dictionaries[index];
+            var dictionary = OblivionPspWorldTextures.ReadDictionary(install, Entry, bytes, resource, out var error);
+            if (dictionary is null)
+            {
+                problems.Add(error ?? "the dictionary does not read");
+                continue;
+            }
+
+            names.UnionWith(dictionary.Rasters.Select(static raster => raster.ExactName).OfType<string>());
+        }
+
+        LooseDictionary = install.LooseDictionary(Entry.Name);
+        if (LooseDictionary is { } loose)
+        {
+            var dictionary = OblivionPspWorldTextures.ReadLooseDictionary(install, loose, install.Read(loose), out var error);
+            if (dictionary is null)
+            {
+                problems.Add(loose.Name + ": " + error);
+            }
+            else
+            {
+                LooseNames = dictionary.Rasters.Select(static raster => raster.ExactName).OfType<string>()
+                    .ToHashSet(StringComparer.Ordinal);
+            }
+        }
+
+        EntryNames = names;
+        RasterNames = names.Union(LooseNames, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+        DictionaryProblem = problems.Count == 0 ? null : string.Join("; ", problems);
+    }
+
+    private OblivionPspWorldTextureCensus Census(RwWorld world)
+    {
+        int references = 0, inEntry = 0, loose = 0, missingReferences = 0;
+        var missing = new List<string>();
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var material in world.Materials)
+        {
+            if (material.Texture is not { } texture)
+            {
+                continue;
+            }
+
+            references++;
+            if (EntryNames.Contains(texture.Name))
+            {
+                inEntry++;
+            }
+            else if (LooseNames.Contains(texture.Name))
+            {
+                loose++;
+            }
+            else
+            {
+                missingReferences++;
+                if (counts.TryGetValue(texture.Name, out var count))
+                {
+                    counts[texture.Name] = count + 1;
+                }
+                else
+                {
+                    counts.Add(texture.Name, 1);
+                    missing.Add(texture.Name);
+                }
+            }
+        }
+
+        return new OblivionPspWorldTextureCensus(references, inEntry, loose, missing.AsReadOnly(), missingReferences,
+            counts);
+    }
+
+    private static OblivionPspResourceWrapper? FirstWorld(OblivionPspEntryContent content, OblivionPspEntity owner)
+    {
+        foreach (var guid in owner.Attachments)
+        {
+            if (content.FindResource(guid) is { } resource &&
+                string.Equals(resource.TypeName, OblivionPspResourceWrapper.WorldType, StringComparison.Ordinal))
+            {
+                return resource;
+            }
+        }
+
+        return null;
+    }
+}

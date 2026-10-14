@@ -1,0 +1,108 @@
+using Slfx77.Multitool.Core.Worlds;
+
+namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
+
+/// <summary>
+///     The Oblivion PSP world source as the Shared world viewer host loads it: <see cref="OblivionPspWorldSource" />'s catalog,
+///     and each entry's map and scene wrapped in their presentations with the Oblivion PSP inspection text
+///     (<see cref="OblivionPspWorldInspection" />). Registered for <c>BethesdaGame.OblivionPsp</c> in
+///     <see cref="ClassicWorldAdapters" />.
+/// </summary>
+/// <remarks>
+///     Everything else is the wrapped source's: one decode path, loads one at a time on the thread pool, cancellation,
+///     stale and foreign entries refused with <see cref="ArgumentException" />, and the geometry loaded later through the
+///     scene's content provider. The wrapped source reads nothing until the catalog loads, and <see cref="Open" /> only
+///     checks that the directory exists.
+/// </remarks>
+internal sealed class OblivionPspWorldDocumentSource : IClassicWorldDocumentSource
+{
+    /// <summary>Virtual paths use backslashes (0x5C); a path from elsewhere may use slashes.</summary>
+    private static readonly char[] PathSeparators = [(char)0x5C, '/'];
+
+    private OblivionPspWorldDocumentSource(OblivionPspWorldSource source)
+    {
+        Source = source;
+    }
+
+    /// <summary>The wrapped Oblivion PSP world source.</summary>
+    internal OblivionPspWorldSource Source { get; }
+
+    /// <inheritdoc />
+    public long CurrentGeneration => Source.CurrentGeneration;
+
+    /// <summary>
+    ///     Opens the source over an extracted Oblivion PSP UMD tree (the install root the classic locator detects, the
+    ///     directory holding <c>PSP_GAME\PARAM.SFO</c> and <c>PSP_GAME\USRDIR\GR.ARC</c>).
+    /// </summary>
+    /// <param name="root">The install root.</param>
+    /// <param name="generation">The nonnegative source generation.</param>
+    /// <returns>The source, which the caller disposes.</returns>
+    /// <exception cref="DirectoryNotFoundException">The directory does not exist.</exception>
+    public static OblivionPspWorldDocumentSource Open(string root, long generation)
+    {
+        return new OblivionPspWorldDocumentSource(OblivionPspWorldSource.Open(root, generation));
+    }
+
+    /// <summary>
+    ///     The catalog entry a browsed pack entry opens: an entry of <c>GR.ARC</c> (<c>...\GR.ARC\Rhalta_2</c>) opens the zone
+    ///     of its name, and the June 2006 build's loose dictionary <c>...\GR.ARC\1_1_Prison.txd</c> opens <c>1_1_Prison</c>;
+    ///     null for anything outside the pack. An entry that is not a zone (a weapon set, the boot sequence) names an
+    ///     identity the catalog does not hold, which the host ignores.
+    /// </summary>
+    /// <param name="assetPath">The asset's virtual path, with either separator.</param>
+    /// <returns>The entry identity, or null.</returns>
+    /// <exception cref="ArgumentNullException">The path is null.</exception>
+    public static string? EntryForAsset(string assetPath)
+    {
+        ArgumentNullException.ThrowIfNull(assetPath);
+        var segments = assetPath.Split(PathSeparators, StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length < 2 || !string.Equals(segments[^2], OblivionPspWorldInstall.PackFileName,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var name = segments[^1];
+        if (name.EndsWith(OblivionPspWorldInstall.DictionaryExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            name = name[..^OblivionPspWorldInstall.DictionaryExtension.Length];
+        }
+
+        return string.IsNullOrWhiteSpace(name) ? null : OblivionPspWorldIds.Zone(name);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<WorldCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default)
+    {
+        return Source.LoadCatalogAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<WorldMapPresentation?> LoadMapAsync(WorldEntry entry,
+        CancellationToken cancellationToken = default)
+    {
+        var map = await Source.LoadMapAsync(entry, cancellationToken).ConfigureAwait(false);
+        if (map is null)
+        {
+            return null;
+        }
+
+        var catalog = Source.CatalogResult ??
+                      throw new InvalidOperationException("The Oblivion PSP catalog has not been loaded.");
+        return OblivionPspWorldInspection.MapPresentation(entry, map, catalog);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<WorldScenePresentation?> LoadSceneAsync(WorldEntry entry,
+        CancellationToken cancellationToken = default)
+    {
+        var scene = await Source.LoadSceneAsync(entry, cancellationToken).ConfigureAwait(false);
+        return scene is null ? null : OblivionPspWorldInspection.ScenePresentation(entry, scene);
+    }
+
+    /// <inheritdoc />
+    public ValueTask DisposeAsync()
+    {
+        return Source.DisposeAsync();
+    }
+}
