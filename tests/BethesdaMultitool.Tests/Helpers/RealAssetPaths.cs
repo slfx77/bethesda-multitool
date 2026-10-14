@@ -613,6 +613,18 @@ internal static class RealAssetPaths
             var path = Path.Combine(mirror, "PACKED.DAT");
             return File.Exists(path) ? path : null;
         }
+
+        /// <summary>
+        ///     The 1.0 CD's <c>ARENA2</c> directory, for tests of its quest files (QBN, QRC, COUNT.DAT, FACTION.TXT,
+        ///     MAPS.BSA): the staged disc build, else the Steam install's <c>DF\DFCD</c> mirror, the same press (its
+        ///     231 QBN, 228 QRC, COUNT.DAT, FACTION.TXT and MAPS.BSA are md5-identical to the staged disc's, measured
+        ///     2026-10-13).
+        /// </summary>
+        public static string? DaggerfallCdArena2()
+        {
+            return SampleDirectory(@"Builds\The Elder Scrolls II - Daggerfall (1996-9-6, PC - Final)\DAGGER\ARENA2")
+                   ?? SteamGameDirectory("The Elder Scrolls Daggerfall", @"DF\DFCD\DAGGER\ARENA2");
+        }
     }
 
     /// <summary>

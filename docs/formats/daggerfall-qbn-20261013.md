@@ -1,0 +1,200 @@
+# Daggerfall compiled quests (.QBN), read from FALL.EXE (2026-10-13)
+
+Status: **read, measured, independently verified; reader landed.** An investigator read the quest loader, the section
+initializer, the dispatchers and the text scanner from FALL.EXE 1.07 and checked them against the 1.0 CD build; an
+independent verifier rebuilt the loader and the parsers on its own and confirmed the decode with 14 corrections. Where the
+two differ, the verifier's binding brief (its section 8) and corrections (its section 7) are what this document and the
+reader follow. Nothing here was emulated.
+
+Receipts:
+
+- Investigator: `TestOutput/daggerfall-qbn-re-20261013/REPORT.md` (scripts, disassembly dumps, `out/opcode_table.tsv`,
+  `out/qbn_dumps/` for all 232 Steam files; inputs in `receipts/inputs.sha256`).
+- Verifier: `TestOutput/daggerfall-qbn-re-verify-20261013/REPORT.md` (own loader `vle.py`, own parsers `myqbn.py`,
+  `myqrc.py`, `mymaps.py`; outputs `v01`..`v44`, pins in `out/v41_pins.txt`).
+- Reader package: `TestOutput/daggerfall-qbn-reader-20261013/` (a standard-library mirror of the C# reader,
+  `receipts/scripts/mirror.py`, and its census over both corpora, `receipts/mirror_census.txt`).
+
+Inputs: FALL.EXE 1.07 `0c89487d...1bea`, 1.0 `ee37d9e5...2b53`; Steam COUNT.DAT `b2f76fb9...32a6`, CD COUNT.DAT
+`7c082493...b52d`. Addresses are 1.07 unless marked 1.0.
+
+## 1. Container
+
+The loader (`sub_4BDB7`) copies the whole file into a quest object and uses it in place; `sub_332F7` initializes the
+sections. Record sizes come from the word table `sub_4BA70` writes (1.0 `sub_4A580`, identical): **19, 94, 34, 20, 24, 16,
+33, 14, 87, 8** for sections 0..9.
+
+Header (60 bytes):
+
+| Offset | Field |
+|---|---|
+| 0x00 u16 | quest id (runtime; 0 in the file) |
+| 0x02 i16 | questor faction (runtime; set when the name's sixth letter is 'Y') |
+| 0x04 u16 | runtime word (written by the unused ops 66 and 67) |
+| 0x06..0x0D | the quest's 8-character name (runtime strncpy) |
+| 0x0E | unused |
+| 0x0F u8 | 1 exactly when a symbol table is present (232/232); runtime bit 1 = reward given |
+| 0x10 + 2s | i16 record count of section s |
+| 0x24 + 2s | i16 file offset of section s (read with movsx) |
+| 0x38 u32 | symbol table offset, 0 = none |
+
+Bytes 0..14 are zero in every retail file. The board's old "16 zero bytes in 225 files" is the 225 files without a symbol
+table; the u16 at 36 is the item section's offset, always 60.
+
+**Tiling (the parse's only refusals):** sort the non-empty sections by offset; they must tile exactly from byte 60 to the
+symbol table (or to EOF without one). The symbol table is 27-byte entries ending with a FULL 27-byte record whose first byte
+is 0, and that terminator ends the file. An empty section may carry any offset. A negative count, a gap, an overlap, a
+truncation or trailing bytes refuse the file. Holds on 232/232 Steam and 231/231 CD files; one size off by one keeps only
+the files where that section is empty, two sizes swapped keep at most 21, the counts read two bytes off keep none.
+
+**Writer order (a diagnostic, never a refusal):** item, place, NPC, sections 1 and 5 (empty, at the start of the next
+written section), clock, state, foe, action, then the symbol table; section 2's offset is 0. 232/232 and 231/231. The order
+of 1 against 5 cannot be told apart.
+
+| s | Section | Size | Notes |
+|---|---|---|---|
+| 0 | item | 19 | |
+| 1, 2, 5 | unused | 94, 34, 16 | empty in every file; no 1.07 code reads them (the sizes rest on the exe table alone) |
+| 3 | NPC | 20 | |
+| 4 | place | 24 | |
+| 6 | clock | 33 | |
+| 7 | foe | 14 | |
+| 8 | action | 87 | |
+| 9 | state | 8 | |
+
+Every named record (items, NPCs, places, clocks, foes, states) leads with its own index: 4,521/4,521.
+
+## 2. Records
+
+"Runtime" fields hold zero or residue in the file and are exposed raw.
+
+- **Item (19):** +2 flags (bit 1 gold; bit 0 undecoded, on 24 records; 0x80 runtime, cleared by qkey); +3 and +5 i16:
+  gold high (+3) and low (+5) bounds, both -1 = level-based gold (112), else template group (+3, -1 random) and subgroup
+  (+5, -1 random); a letter is group 9 subgroup 5 (127), its text +0x11; +7 hash; +0xB runtime object; +0xF and +0x11
+  message ids, **0 = none**.
+- **NPC (20):** +2 u16 flags: low byte scope, **0 local, 0xFF random, any other value remote** (retail: 1, and one 0x8C in
+  C0B10Y07); 0x200 female, 0x400 male, **0x200 tested first** (both set on 17 NPCs); 0x100 a mode bit; the high nibble of
+  byte 3 is cleared at load (daggerfall-unity's "face"; at run time 0x2000 = op 82 mute, 0x4000 = op 81, 0x8000 = hidden from
+  dialog). +4 i16 kind: >= 0 people group (21 = the questor), -1 FACTION.TXT faction at +6 (94/94), -2 faction type, -8
+  FACTION.TXT individual (52/52), -3..-7 not decoded. +8 hash, +0xC runtime, +0x10 and +0x12 message ids (0 = none).
+- **Place (24):** +2 = 0 in the file (0x40, 0x80 runtime); +3 scope 0 permanent, 1 local, 2 remote (rewritten at load);
+  permanent: +4 MAPS.BSA location id (an exterior's header id at +33, or a dungeon's, which is its exterior's + 1), +6 sub id
+  (1, 2 or 0xFA01..0xFA0C on exterior and dungeon places alike); otherwise +4 = 0 building / 1 dungeon, +6 type (-1
+  random), +8 filter (-1 any, 0 flag 0x4000, 1 flag 0x1000); +0xA two residue bytes; +0xC hash; +0x10 runtime; +0x14 and
+  +0x16 message ids.
+- **Clock (33):** +2 u16 flags, +4 kind, +5 and +9 i32 minutes, +0xD and +0x11 runtime start and duration, +0x15 and +0x19
+  i32 endpoint indices A and B, +0x1D hash. Kinds: 0 random(+5, +9), 1 fixed +5, 2 and 4 travel to A, 3 A to B, 5 to A then
+  A to B; travel is x1.5 plus 10,080 minutes per listed endpoint type; 0x10 doubles. Kinds 2..5 use A, 3 and 5 also B;
+  0x100 / 0x200 make A / B an NPC instead of a place; kinds 0 and 1 zero A and B at load. Expiry: 0x1 or 0x2 set 0x80, else
+  0x4 toggles it, 0x8 re-arms (else 0x40 is cleared), and the first state with the clock's hash gets 0x80. 0x40, 0x80, 0x400
+  are runtime. 365/368 clocks link to a state (no state: S0000003, S0000007, S0000999).
+- **Foe (14):** +3 monster id (0x80 and up a class, id & 0x7F; below 0x2B a creature), +4 group size, +5 runtime kill
+  counter, +6 hash, +0xA runtime.
+- **State (8):** +2 global flag, +3 local value (0 in the file) or global variable index (all below 64), +4 hash. Hash 0x7E
+  ("~") repeats among global states in 8 files, 0xF5 in Q0C10Y00; clock expiry takes the first.
+- **Action (87):** +0 i16 opcode, +2 flags (0 in the file; runtime done bit), +4 i16 the file's operand count, +6 five
+  15-byte operand slots, +0x51 i16 message (-1 none; bit 15 = an engine TEXT.RSC id in the low 15 bits, unused in retail;
+  else a QRC id), +0x53 runtime timestamp.
+- **Symbol (27):** 20-byte NUL-terminated name (residue after the NUL), +0x14 section, +0x15 i16 index, +0x17 runtime
+  pointer. 142 entries in 7 files, all naming their record.
+
+## 3. Operands and COUNT.DAT
+
+Operand slot (15): +0 flags (bit 0 negates; only on state references, 298 retail), +1 u32 packed reference
+`(section << 8) | (index & 0xFF)` or 0x12345678, +5 i16 section word, +7 i32 index or value, +0xB runtime pointer.
+
+The loader resolves in this order: the immediate marker first; then -1 (absent: a true condition, a no-op setter) or -2
+(absent list entry, always section 9) in the i32 at +7; else section = packed `sar` 8 and index = packed & 0xFF. It never
+reads +5 and never range-checks. Op 9 alone reads its spawn chance from slot 3's +5 word (0x2961A); op 87 reads it from
+the i32 at +0x3A (slot 3's +7). Retail op 9 immediates hold the same value in both words (207/207); op 87's +5 is 0.
+
+**The loader overwrites +4 with `COUNT.DAT[opcode] - '0'`** (0x3359B..0x335B0; `count.dat` is read at 0x4EFC6), so the
+effective operand count is COUNT.DAT's. Eight op-7 records store 2 where COUNT.DAT says 5 (80C00Y00#19, A0C00Y06#16,
+A0C01Y06#23, B0C00Y13#17, C0B3XY09#7, C0B3XY09#22, O0B00Y00#12, O0B10Y00#12); their slots 2..4 are residue copied from the
+previous record, and the op-7 handler (loop bound 5) clears what they resolve to: A0C00Y06#16 slot 2 is state 4 (hash
+0x1B7D3); C0B3XY09#7 slot 4 is packed 0 (item 0) with +7 = 0x04000000. The dispatcher has 88 entries in 1.07 and 87 in
+1.0; the Steam COUNT.DAT holds 89 digits (op 87 = '5', op 88 = '0') and the CD's 88 (op 87 = '0').
+
+Steam operand census over the COUNT.DAT counts: 10,644 consistent references, 2,055 immediates, 2,415 absent, 1,392 absent
+list entries, 1 reference whose stored words disagree (C0B3XY09#7 slot 4). CD: 10,830 / 2,080 / 2,473 / 1,425 / 1.
+
+## 4. Opcodes
+
+1.07 dispatch: tick dispatcher `sub_29958`, jump table 0x299B4 (88 entries); event walker `sub_2B26B` for ops 1, 2, 3, 5,
+21, 28, 71, 73, 78 (`sub_2C406` also 78; `sub_317AE` walks op 76); no handler in either for 14, 15, 18, 32, 40, 41. 69 of
+the 88 opcodes occur in Steam retail over 5,655 actions (busiest: 6 end quest 492, 52 when and 491, 51 say 449, 12 start
+timer 353, 23 log step 321). Names are from daggerfall-unity's decompiled scripts of these exact files (MIT, a naming
+oracle only) and the handler reads:
+
+| op | name | op | name | op | name | op | name |
+|---|---|---|---|---|---|---|---|
+| 0 | place item at | 22 | place foe at | 44 | destroy npc | 65 | legal repute |
+| 1 | toting item and npc clicked | 23 | log step | 46 | hide npc | 68 | restrain foe |
+| 2 | killed foe | 24 | remove log step | 48 | restore npc | 69 | cast spell on foe |
+| 3 | clicked item | 26 | get item | 49 | cure disease | 70 | have item set |
+| 4 | give pc | 27 | reveal place in province | 50 | play video | 71 | clicked npc with gold otherwise do |
+| 5 | dropped item at | 28 | clicked npc | 51 | say | 72 | make pc ill with |
+| 6 | end quest | 29 | prompt | 52 | when and | 73 | cast spell do |
+| 7 | clear | 30 | place npc at | 53 | when or | 76 | give pc notify |
+| 8 | start quest | 31 | daily from to | 54 | make item permanent | 77 | level completed |
+| 9 | create foe every | 34 | pick one of | 55 | add npc face | 78 | when individual available |
+| 10 | add dialog | 35 | start task | 56 | drop npc face | 79 | when repute with individual at least |
+| 11 | dialog link | 36 | take item from pc | 57 | item used do | 81 | create npc at |
+| 12 | start timer | 37 | repute with npc exceeds do | 58 | cure vampirism | 82 | mute npc |
+| 13 | stop timer | 38 | rumor mill | 59 | cure lycanthropy | 83 | transfer pc inside |
+| 19 | reveal place | 39 | give item to foe | 61 | change repute with | 84 | play sound every |
+| 21 | injured foe | 43 | pc at place set | 64 | drop foe face | 85 / 86 | add / drop npc as questor |
+| | | | | | | 87 | send foe every (1.07 only) |
+
+Unnamed (shown as `op<N>`): 14, 15, 16, 17, 18, 20, 25, 32, 33, 40, 41, 42, 45, 47, 60, 62, 63, 66, 67, 74, 75, 80. Of
+these, 17, 60 and 63 occur in Steam retail and 42 twice on the CD (N0B21Y14#44, R0C11Y27#61).
+
+Cross-build: the 1.0 op-7 handler and condition evaluator lack 1.07's null checks; op 65's +/-100 clamp is 1.07-only;
+op 6's -2 reputation applies only when no reward was given; 1.07 refuses N0C00Y01.QBN by name at load. Op 87 replaced op 9
+in S0000009/10/12 and also appears in K0C30Y03 and S0000021 (6 actions in 5 files).
+
+## 5. Names, text and pairing
+
+The symbol hash is `h = (h << 1) + byte`, 32-bit, to the NUL (`sub_998C8`); "ab" = 292, "zap" = 0x31A. It sits at item +7,
+NPC +8, place +0xC, clock +0x1D, foe +6, state +4. The symbol lookup (qkey, `sub_2CE9E`) searches items, places, NPCs,
+foes, clocks in that order and takes the first match; states are read only by clock expiry.
+
+QRC macros (`sub_4633F`, parse.c): '_' or '=' opens; extra '_' add 0x10 to the mode, extra '=' add 1; the name runs to
+'_' or '`'; a '`' takes a second name. Forms in Steam text (every table entry read to its 0xFE): `_x_` 3,533, `___x_`
+962, `=x_` 899, `__x_` 602, `==x_` 116, `____x_` 7; no backtick. The same loop sends '%' to a text-code branch (0x4651E)
+that BMT does not emulate.
+
+The game pairs a QBN with the QRC of its OWN name ("%s.qrc", 0x3E737..0x3E770). Five QBNs have none (80C00Y00, A0C00Y04,
+N0C00Y01, P0B1XL08, R0C40Y23). P0B10L08.QRC is very likely P0B1XL08's text (33/33 of its macros name P0B1XL08 records,
+against at most 20/33 elsewhere), but the game never attaches it. Under the game's pairing, 1,404/1,404 message references
+resolve (CD 1,443/1,443) and 6,118 of 6,119 macros (CD 6,211 of 6,213): the one Steam miss is a literal `_ _` in A0C00Y06
+message 1011 (the name is a single space); the CD adds 50C00Y00 message 1015's `_2ndparton_`, whose hash names only a
+state, which qkey never searches. (The verifier's 6,112/6,113 reads each id once and to the next table offset; the
+investigator's 6,146/6,147 attached P0B10L08.)
+
+Other id spaces: permanent places resolve against MAPS.BSA (Steam 11 exterior + 19 dungeon of 30; CD 11 + 18 of 29);
+NPC factions and individuals against FACTION.TXT (Steam 94/94 and 52/52; CD 96/96 and 49/49); foes are creatures 0..40 and
+classes 128..145.
+
+## 6. BMT reader
+
+`Core/Formats/Daggerfall/`: `DaggerfallQbnFile` (Parse / TryParse; typed `Items`, `Npcs`, `Places`, `Clocks`, `Foes`,
+`States`, `Actions`, `Symbols`, `SymbolTerminator`; `RecordBytes` for any section; `FindByHash` in qkey order and
+`FindStatesByHash`, both returning every match; `MessageReferences`; `Diagnostics`), `DaggerfallQbnOpcodes` (the baked 1.07
+and 1.0 tables, `FromCountDat`, `ForDataRoot`, names, dispatch), `DaggerfallQbnSymbolHash`, `DaggerfallQrcMacroScanner`,
+`DaggerfallQuestPairing` (the probable-sibling note), `DaggerfallQbnDumpWriter` (the listing). `DaggerfallQuestFile` carries
+the decoded `Program` beside the raw bytes, and DQST records carry its counts, opcode census, diagnostics and listing
+(`show` prints it; `classic text <file>.QBN` prints the listing; `classic text -s quests` summarizes each program).
+
+Diagnostics on retail (Steam and CD alike): 8 `OperandCountDiffers`, 1 `OperandIndexAliases` (the C0B3XY09#7 residue),
+3 `ClockWithoutState`, 5 `TextMissing`, and `MacroUnresolved` 1 (Steam) / 2 (CD). Nothing else fires.
+
+## 7. Open
+
+- Names of opcodes 17, 60, 63 (in retail) and 25, 42, 45, 47, 62, 66, 67, 74, 75, 80; the investigator's prototype called
+  60 "play sound" and 63 "add foe face" (their workers are op 84's and op 55's), unconfirmed.
+- No consumer of op 38 (rumor mill) exists; op 78's event path sets slot 1, which retail fills with an immediate (looks
+  like a defect; not emulated).
+- NPC kinds -3..-7, the people-group table beyond 21, item flag bit 0, header +4 and +0xE, global variable names, item
+  template ids.
+- The QRC scanner's '%' codes are not emulated, so macro counts assume no '%' code swallows a macro character.

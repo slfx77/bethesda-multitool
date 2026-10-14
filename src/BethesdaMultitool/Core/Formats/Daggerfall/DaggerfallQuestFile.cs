@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Daggerfall;
@@ -14,11 +15,12 @@ namespace BethesdaMultitool.Core.Formats.Daggerfall;
 ///         1,000-2,999 (quest-local, unlike TEXT.RSC's 0-9,999).
 ///     </para>
 ///     <para>
-///         The <c>.QBN</c> is the compiled quest program. Its layout is NOT documented in any
-///         source available here, so nothing is decoded from it: the header words are surfaced raw
-///         for the record browser and the rest is left alone. What is measured: 232 files,
-///         254-13,006 bytes, 225 of them opening with sixteen zero bytes, and the u16 at offset 36
-///         is 60 in every file.
+///         The <c>.QBN</c> is the compiled quest program, decoded by <see cref="DaggerfallQbnFile" /> (read from FALL.EXE
+///         and independently verified, 2026-10-13); its bytes also stay available raw (<see cref="Compiled" />,
+///         <see cref="CompiledHeader" />). The game pairs the halves by the quest's own 8-character name ("%s.qrc", 1.07
+///         0x3E737..0x3E770): 227 of the 232 retail QBNs find a QRC that way, and the other 5 get
+///         <see cref="DaggerfallQbnDiagnosticKind.TextMissing" />. P0B1XL08's text is most likely P0B10L08.QRC, which the
+///         game never attaches; <see cref="DaggerfallQuestPairing" /> reports it as a probable sibling only.
 ///     </para>
 /// </summary>
 internal sealed class DaggerfallQuestFile
@@ -39,14 +41,26 @@ internal sealed class DaggerfallQuestFile
     /// <summary>Bytes of the compiled half, or empty when the install has no <c>.QBN</c>.</summary>
     public required ReadOnlyMemory<byte> Compiled { get; init; }
 
-    /// <summary>The first <see cref="QbnHeaderWords" /> little-endian words of the QBN, undecoded.</summary>
+    /// <summary>The first <see cref="QbnHeaderWords" /> little-endian words of the QBN, as stored.</summary>
     public required IReadOnlyList<ushort> CompiledHeader { get; init; }
+
+    /// <summary>The decoded program, or null when there is no QBN or it does not tile (<see cref="ProgramError" />).</summary>
+    public required DaggerfallQbnFile? Program { get; init; }
+
+    /// <summary>Why the QBN did not decode, or null.</summary>
+    public required string? ProgramError { get; init; }
+
+    /// <summary>The program's diagnostics, then the quest's own: unreadable program, missing text, messages and macros.</summary>
+    public required IReadOnlyList<DaggerfallQbnDiagnostic> Diagnostics { get; init; }
 
     /// <summary>Message ids in the text half, in table order.</summary>
     public IEnumerable<int> MessageIds => Text?.Records.Select(r => r.Id) ?? [];
 
-    /// <summary>Loads one quest by base name from a data root.</summary>
-    public static DaggerfallQuestFile Load(string dataRoot, string name)
+    /// <summary>
+    ///     Loads one quest by base name from a data root. The QBN is decoded with
+    ///     <paramref name="opcodes" />, or with the data root's COUNT.DAT (else the baked 1.07 table) when null.
+    /// </summary>
+    public static DaggerfallQuestFile Load(string dataRoot, string name, DaggerfallQbnOpcodes? opcodes = null)
     {
         ArgumentNullException.ThrowIfNull(dataRoot);
         ArgumentNullException.ThrowIfNull(name);
@@ -58,11 +72,16 @@ internal sealed class DaggerfallQuestFile
         return Create(
             name,
             textPath is not null && File.Exists(textPath) ? File.ReadAllBytes(textPath) : null,
-            compiledPath is not null && File.Exists(compiledPath) ? File.ReadAllBytes(compiledPath) : null);
+            compiledPath is not null && File.Exists(compiledPath) ? File.ReadAllBytes(compiledPath) : null,
+            opcodes ?? DaggerfallQbnOpcodes.ForDataRoot(dataRoot));
     }
 
-    /// <summary>Builds a quest from the bytes of its two halves (either may be absent).</summary>
-    public static DaggerfallQuestFile Create(string name, byte[]? textBytes, byte[]? compiledBytes)
+    /// <summary>
+    ///     Builds a quest from the bytes of its two halves (either may be absent). The QBN is decoded with
+    ///     <paramref name="opcodes" />, or the baked 1.07 table when null.
+    /// </summary>
+    public static DaggerfallQuestFile Create(string name, byte[]? textBytes, byte[]? compiledBytes,
+        DaggerfallQbnOpcodes? opcodes = null)
     {
         ArgumentNullException.ThrowIfNull(name);
 
@@ -75,13 +94,39 @@ internal sealed class DaggerfallQuestFile
             }
         }
 
+        var upper = name.ToUpperInvariant();
+        var text = textBytes is null ? null : DaggerfallTextFile.Parse(textBytes);
+        DaggerfallQbnFile? program = null;
+        string? error = null;
+        if (compiledBytes is not null)
+        {
+            // A refusal leaves the program null and says why; the raw bytes stay on the quest either way.
+            _ = DaggerfallQbnFile.TryParse(compiledBytes, upper + ".QBN", opcodes ?? DaggerfallQbnOpcodes.ForBuild(),
+                out program, out error);
+        }
+
         return new DaggerfallQuestFile
         {
-            Name = name.ToUpperInvariant(),
-            Text = textBytes is null ? null : DaggerfallTextFile.Parse(textBytes),
+            Name = upper,
+            Text = text,
             Compiled = compiledBytes ?? ReadOnlyMemory<byte>.Empty,
-            CompiledHeader = header
+            CompiledHeader = header,
+            Program = program,
+            ProgramError = error,
+            Diagnostics = Check(upper, text, compiledBytes is not null, program, error)
         };
+    }
+
+    /// <summary>Every macro in the text half, by message, in table order (every table entry is scanned).</summary>
+    public IEnumerable<(int MessageId, DaggerfallQrcMacro Macro)> Macros()
+    {
+        foreach (var record in Text?.Records ?? [])
+        {
+            foreach (var macro in DaggerfallQrcMacroScanner.Scan(record.Raw.Span))
+            {
+                yield return (record.Id, macro);
+            }
+        }
     }
 
     /// <summary>
@@ -109,5 +154,58 @@ internal sealed class DaggerfallQuestFile
         }
 
         return [.. names.Order(StringComparer.Ordinal)];
+    }
+
+    private static List<DaggerfallQbnDiagnostic> Check(string name, DaggerfallTextFile? text, bool hasCompiled,
+        DaggerfallQbnFile? program, string? error)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var diagnostics = new List<DaggerfallQbnDiagnostic>();
+        if (program is not null)
+        {
+            diagnostics.AddRange(program.Diagnostics);
+        }
+        else if (hasCompiled)
+        {
+            diagnostics.Add(new DaggerfallQbnDiagnostic(DaggerfallQbnDiagnosticKind.ProgramUnreadable,
+                error ?? name + ".QBN does not decode"));
+        }
+
+        if (hasCompiled && text is null)
+        {
+            diagnostics.Add(new DaggerfallQbnDiagnostic(DaggerfallQbnDiagnosticKind.TextMissing,
+                string.Create(culture,
+                    $"no {name}.QRC: the game builds the text file's name from the quest's own name, so it finds no text for this quest")));
+        }
+
+        if (program is null || text is null)
+        {
+            return diagnostics;
+        }
+
+        foreach (var reference in program.MessageReferences)
+        {
+            if (text.FindById(reference.MessageId) is null)
+            {
+                diagnostics.Add(new DaggerfallQbnDiagnostic(DaggerfallQbnDiagnosticKind.MessageMissing,
+                    string.Create(culture,
+                        $"message {reference.MessageId} ({reference.Source} of record {reference.RecordIndex}) is not in {name}.QRC")));
+            }
+        }
+
+        foreach (var record in text.Records)
+        {
+            foreach (var macro in DaggerfallQrcMacroScanner.Scan(record.Raw.Span))
+            {
+                if (program.FindByHash(macro.Hash).Count == 0)
+                {
+                    diagnostics.Add(new DaggerfallQbnDiagnostic(DaggerfallQbnDiagnosticKind.MacroUnresolved,
+                        string.Create(culture,
+                            $"message {record.Id}: macro '{macro.Name}' ({macro.Form}, hash 0x{macro.Hash:X}) names no item, place, NPC, foe or clock")));
+                }
+            }
+        }
+
+        return diagnostics;
     }
 }
