@@ -73,6 +73,7 @@ public sealed class ClassicWorldNativeCaptureCommandTests
     [InlineData("shadowkey", BethesdaGame.Shadowkey)]
     [InlineData("fallout1", BethesdaGame.Fallout1)]
     [InlineData("FALLOUT2", BethesdaGame.Fallout2)]
+    [InlineData("Stormhold", BethesdaGame.Stormhold)]
     [InlineData("falloutbrotherhoodofsteel", BethesdaGame.FalloutBrotherhoodOfSteel)]
     public void ProfileNamesRegisteredGamesCaseInsensitively(string name, BethesdaGame game)
     {
@@ -84,7 +85,7 @@ public sealed class ClassicWorldNativeCaptureCommandTests
     [Theory]
     [InlineData("morrowind")]
     [InlineData("skyrim")]
-    [InlineData("stormhold")]
+    [InlineData("oblivionpsp")]
     [InlineData("unknown")]
     [InlineData("nonsense")]
     [InlineData("12")]

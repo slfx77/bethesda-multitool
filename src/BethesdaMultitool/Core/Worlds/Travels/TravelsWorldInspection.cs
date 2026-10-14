@@ -1,0 +1,258 @@
+using System.Globalization;
+using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Formats.Travels;
+using Slfx77.Multitool.Core.Inspection;
+using Slfx77.Multitool.Core.Maps;
+using Slfx77.Multitool.Core.Worlds;
+
+namespace BethesdaMultitool.Core.Worlds.Travels;
+
+/// <summary>
+///     What the world viewer's Inspection panel shows for a Stormhold or Dawnstar layout marker, and the map
+///     presentation that carries it. Both games are two-dimensional: there is no scene presentation.
+/// </summary>
+/// <remarks>
+///     <para>
+///         A <b>map</b> marker gives the category, the map's id and its <c>geomin.dat</c> row, its name and where it
+///         comes from, its size, its slot and cells on the layout, each edge's link with how it is crossed, its onward
+///         and return doorways (codes, edges, where they lead), the passages from the hub, what of it is not decoded
+///         and why, its dungeon record (<c>SGEO</c> or <c>DGEO</c>, the record Explore's records list shows) and the
+///         element identity.
+///     </para>
+///     <para>
+///         A <b>doorway</b> marker gives the category, its map, its edge, the code that opens it, where it leads and
+///         whether the map beyond opens the shared edge too, the cells its passage covers in its map's own grid, and
+///         the element identity. Property names are English, as the World tab's are.
+///     </para>
+/// </remarks>
+internal static class TravelsWorldInspection
+{
+    /// <summary>
+    ///     The map presentation of an entry: the layout document, the materialized marker bridge the host would build
+    ///     itself, and the marker descriptions over that bridge.
+    /// </summary>
+    /// <param name="entry">The entry, which offers a map.</param>
+    /// <param name="map">The layout map (<see cref="TravelsWorldMapBuilder" />).</param>
+    /// <returns>The presentation.</returns>
+    public static WorldMapPresentation MapPresentation(WorldEntry entry, TravelsWorldMapResult map)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(map);
+        var document = map.Document;
+        var elements = new MaterializedMarkerTargets(document.Domain, document.Layers);
+        var markers = new Dictionary<ulong, MapMarker>();
+        foreach (var marker in document.Layers.SelectMany(static layer => layer.Markers))
+        {
+            markers[marker.Id] = marker;
+        }
+
+        return new WorldMapPresentation(entry, document)
+        {
+            Elements = elements,
+            Describe = target => DescribeTarget(map, elements, markers, target)
+        };
+    }
+
+    /// <summary>A marker's inspection details (see the type remarks).</summary>
+    /// <param name="map">The layout map holding the marker.</param>
+    /// <param name="marker">The marker.</param>
+    /// <returns>The details.</returns>
+    public static MapInspectionDetails DescribeMarker(TravelsWorldMapResult map, MapMarker marker)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        var categories = map.Document.Legend.Categories;
+        var category = marker.CategoryIndex >= 0 && marker.CategoryIndex < categories.Count
+            ? categories[marker.CategoryIndex].Label
+            : null;
+        var properties = new List<KeyValuePair<string, string>>(16);
+        if (category is not null)
+        {
+            properties.Add(Property("Category", category));
+        }
+
+        var id = marker.Id;
+        if (TravelsWorldLegend.TryDecode(id, out var family, out _))
+        {
+            if (family == TravelsWorldLegend.MapFamily &&
+                map.Layout.Maps.FirstOrDefault(candidate => TravelsWorldLegend.MapElement(candidate.Id) == id) is
+                    { } placed)
+            {
+                AddMap(properties, map, placed);
+            }
+            else if (family == TravelsWorldLegend.DoorwayFamily &&
+                     map.Layout.Doorways.FirstOrDefault(candidate =>
+                         TravelsWorldLegend.DoorwayElement(candidate) == id) is { } doorway)
+            {
+                AddDoorway(properties, map, doorway);
+            }
+        }
+
+        properties.Add(Property("Element ID", "0x" + marker.Id.ToString("X16", CultureInfo.InvariantCulture)));
+        var title = marker.Label.Length > 0 ? marker.Label : category ?? "Marker";
+        return new MapInspectionDetails(title, properties);
+    }
+
+    /// <summary>How a link's shared edge is crossed, in words.</summary>
+    /// <param name="kind">The link kind.</param>
+    /// <returns>The phrase.</returns>
+    public static string Crossing(TravelsLinkKind kind)
+    {
+        return kind switch
+        {
+            TravelsLinkKind.Passage => "a passage (both maps open the shared edge)",
+            TravelsLinkKind.OneSided => "only one of the two maps opens the shared edge",
+            _ => "neither map opens the shared edge"
+        };
+    }
+
+    /// <summary>Describes a map occurrence through the presentation's bridge.</summary>
+    /// <exception cref="ArgumentException">The occurrence is not a marker of this map.</exception>
+    private static MapInspectionDetails DescribeTarget(TravelsWorldMapResult map, MaterializedMarkerTargets elements,
+        Dictionary<ulong, MapMarker> markers, InspectionTarget target)
+    {
+        if (elements.TryGetElementId(target, out var id) && markers.TryGetValue(id, out var marker))
+        {
+            return DescribeMarker(map, marker);
+        }
+
+        throw new ArgumentException("The occurrence is not a marker of this layout map.", nameof(target));
+    }
+
+    /// <summary>The properties of a map marker (see the type remarks).</summary>
+    private static void AddMap(List<KeyValuePair<string, string>> properties, TravelsWorldMapResult map,
+        TravelsPlacedMap placed)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var data = map.Data;
+        var layout = map.Layout;
+        var labels = map.Labels;
+        var row = placed.Row;
+        properties.Add(Property("Map id", placed.Id.ToString(culture)));
+        properties.Add(Property("Source", string.Create(culture,
+            $"{TravelsRecordSynthesizer.DungeonFile} row {placed.Id - 1}: {row.North} {row.East} {row.South} " +
+            $"{row.West} {row.ExitDirection} {row.ReturnDirection} (N E S W, exit, return)")));
+        properties.Add(Property("Name", NameText(data, placed.Id)));
+        properties.Add(Property("Size", placed.IsHub
+            ? string.Create(culture, $"{placed.Size} x {placed.Size} cells, the hub")
+            : string.Create(culture, $"{placed.Size} x {placed.Size} cells")));
+        properties.Add(Property("Layout position", string.Create(culture,
+            $"slot ({placed.SlotX}, {placed.SlotY}); cells x {placed.OriginX} to {placed.OriginX + placed.Size - 1}, " +
+            $"y {placed.OriginY} to {placed.OriginY + placed.Size - 1}")));
+        foreach (var edge in new[] { TravelsEdge.North, TravelsEdge.East, TravelsEdge.South, TravelsEdge.West })
+        {
+            properties.Add(Property("Beyond the " + TravelsDungeonLayout.Name(edge) + " edge",
+                Beyond(layout, labels, placed.Id, edge)));
+        }
+
+        if (placed.IsHub)
+        {
+            properties.Add(Property("Doorways",
+                "an opening at the middle of every edge (cell 9): the hub is open across its middle row and column"));
+        }
+        else
+        {
+            properties.Add(Property("Onward doorway", DoorwayText(layout, labels, placed.Id, TravelsDoorwayKind.Onward,
+                row.ExitDirection)));
+            properties.Add(Property("Return doorway", DoorwayText(layout, labels, placed.Id, TravelsDoorwayKind.Return,
+                row.ReturnDirection)));
+        }
+
+        properties.Add(Property("Passages from the hub", layout.StepsFromHub(placed.Id) is { } steps
+            ? steps.ToString(culture)
+            : "none: no chain of passages reaches it"));
+        properties.Add(Property("Interior", placed.IsHub
+            ? "not decoded: the hub's layout and its people are code compiled into the MIDlet"
+            : string.Create(culture,
+                $"not decoded: the MIDlet generates its rooms, monsters and items at run time " +
+                $"(java.util.Random seeded with {placed.Id} x {data.Game.SeedPerMapId:N0}); no data file holds them")));
+        properties.Add(Property("Record", string.Create(culture,
+            $"{data.Game.DungeonRecordType} 0x{data.Game.DungeonFormId(placed.Id):X8}")));
+    }
+
+    /// <summary>The properties of a doorway marker (see the type remarks).</summary>
+    private static void AddDoorway(List<KeyValuePair<string, string>> properties, TravelsWorldMapResult map,
+        TravelsDoorway doorway)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var labels = map.Labels;
+        var cells = doorway.Passage;
+        properties.Add(Property("Map", MapText(labels, doorway.MapId)));
+        properties.Add(Property("Edge", TravelsDungeonLayout.Name(doorway.Edge)));
+        properties.Add(Property("Opened by", doorway.Kind switch
+        {
+            TravelsDoorwayKind.Onward => string.Create(culture,
+                $"the exit code {doorway.Code} ({TravelsRecordSynthesizer.DungeonFile} column 4)"),
+            TravelsDoorwayKind.Return => string.Create(culture,
+                $"the return code {doorway.Code} ({TravelsRecordSynthesizer.DungeonFile} column 5)"),
+            _ => "the hub's own layout (no code)"
+        }));
+        properties.Add(Property("Leads to", doorway.NeighborId is { } neighbor
+            ? MapText(labels, neighbor) + ": " + Crossing(LinkKind(map.Layout, doorway.MapId, doorway.Edge))
+            : "no map: the row names none beyond this edge, so the engine treats it as wall"));
+        properties.Add(Property("Passage", string.Create(culture,
+            $"cells x {cells.X} to {cells.X + cells.Width - 1}, y {cells.Y} to {cells.Y + cells.Height - 1} of the " +
+            $"map ({cells.Width} x {cells.Height}, from the middle of the edge)")));
+    }
+
+    /// <summary>What lies beyond one edge of a map, and how the edge is crossed.</summary>
+    private static string Beyond(TravelsDungeonLayout layout, IReadOnlyDictionary<int, string> labels, int mapId,
+        TravelsEdge edge)
+    {
+        var row = layout.Graph.Dungeons[mapId - 1];
+        return TravelsDungeonLayout.Neighbor(row, edge) is { } neighbor
+            ? MapText(labels, neighbor) + ", " + Crossing(LinkKind(layout, mapId, edge))
+            : "none";
+    }
+
+    /// <summary>A dungeon's doorway of one kind, or why it has none.</summary>
+    private static string DoorwayText(TravelsDungeonLayout layout, IReadOnlyDictionary<int, string> labels, int mapId,
+        TravelsDoorwayKind kind, sbyte code)
+    {
+        var doorway = layout.Doorways.FirstOrDefault(candidate => candidate.MapId == mapId && candidate.Kind == kind);
+        if (doorway is null)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"none (code {code})");
+        }
+
+        var to = doorway.NeighborId is { } neighbor ? MapText(labels, neighbor) : "no map";
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{TravelsDungeonLayout.Name(doorway.Edge)} edge (code {doorway.Code}), to {to}");
+    }
+
+    /// <summary>The kind of the link that leaves a map through an edge, from whichever side lists it.</summary>
+    private static TravelsLinkKind LinkKind(TravelsDungeonLayout layout, int mapId, TravelsEdge edge)
+    {
+        var opposite = TravelsDungeonLayout.Opposite(edge);
+        var link = layout.Links.FirstOrDefault(candidate =>
+            (candidate.FromId == mapId && candidate.Edge == edge) ||
+            (candidate.Reciprocal && candidate.ToId == mapId && candidate.Edge == opposite));
+        return link?.Kind ?? TravelsLinkKind.NoDoorway;
+    }
+
+    /// <summary>A map's name, or why it has none.</summary>
+    private static string NameText(TravelsWorldData data, int mapId)
+    {
+        if (TravelsWorldCatalogBuilder.Name(data, mapId) is { } name &&
+            data.Names?.Names.FirstOrDefault(candidate => candidate.Id == mapId) is { } lines)
+        {
+            return name + " (" + TravelsRecordSynthesizer.DungeonNameFile + " lines \"" + lines.FirstLine +
+                   "\" and \"" + lines.SecondLine + "\")";
+        }
+
+        return data.Names is null
+            ? "none in the data: " + data.Game.Title + "'s map names are compiled into the MIDlet and are not read"
+            : "none: " + TravelsRecordSynthesizer.DungeonNameFile + "'s lines for it are empty";
+    }
+
+    /// <summary>A map's id and label: <c>3 (The Digs)</c>.</summary>
+    private static string MapText(IReadOnlyDictionary<int, string> labels, int mapId)
+    {
+        var number = mapId.ToString(CultureInfo.InvariantCulture);
+        return labels.TryGetValue(mapId, out var label) ? number + " (" + label + ")" : number;
+    }
+
+    private static KeyValuePair<string, string> Property(string name, string value)
+    {
+        return new KeyValuePair<string, string>(name, value);
+    }
+}

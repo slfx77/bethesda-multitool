@@ -17,17 +17,18 @@ public sealed class ClassicWorldAdaptersTests
     private static readonly BethesdaGame[] RegisteredGames =
     [
         BethesdaGame.Arena, BethesdaGame.Daggerfall, BethesdaGame.Battlespire, BethesdaGame.Redguard,
-        BethesdaGame.Fallout1, BethesdaGame.Fallout2, BethesdaGame.FalloutTactics, BethesdaGame.Shadowkey,
-        BethesdaGame.OblivionMobile, BethesdaGame.FalloutBrotherhoodOfSteel
+        BethesdaGame.Fallout1, BethesdaGame.Fallout2, BethesdaGame.FalloutTactics, BethesdaGame.Stormhold,
+        BethesdaGame.Dawnstar, BethesdaGame.Shadowkey, BethesdaGame.OblivionMobile,
+        BethesdaGame.FalloutBrotherhoodOfSteel
     ];
 
     /// <summary>
-    ///     Arena, Daggerfall, Battlespire, Redguard, Fallout 1, Fallout 2, Fallout Tactics, Shadowkey, Oblivion mobile and
-    ///     Fallout: Brotherhood of Steel are the registered games, each finding its own adapter, and every registered game is a
-    ///     classic one (no plugin stream).
+    ///     Arena, Daggerfall, Battlespire, Redguard, Fallout 1, Fallout 2, Fallout Tactics, Stormhold, Dawnstar, Shadowkey,
+    ///     Oblivion mobile and Fallout: Brotherhood of Steel are the registered games, each finding its own adapter, and every
+    ///     registered game is a classic one (no plugin stream).
     /// </summary>
     [Fact]
-    public void Registry_HoldsTheTenClassicWorldGames()
+    public void Registry_HoldsTheTwelveClassicWorldGames()
     {
         Assert.Equal(RegisteredGames, ClassicWorldAdapters.Games.Order());
         Assert.All(ClassicWorldAdapters.Games,
@@ -46,6 +47,9 @@ public sealed class ClassicWorldAdaptersTests
         Assert.Equal(BethesdaGame.Fallout2, ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Fallout2))?.Game);
         Assert.Equal(BethesdaGame.FalloutTactics,
             ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.FalloutTactics))?.Game);
+        Assert.Equal(BethesdaGame.Stormhold,
+            ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Stormhold))?.Game);
+        Assert.Equal(BethesdaGame.Dawnstar, ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Dawnstar))?.Game);
         Assert.Equal(BethesdaGame.FalloutBrotherhoodOfSteel,
             ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.FalloutBrotherhoodOfSteel))?.Game);
         Assert.Null(ClassicWorldAdapters.Find(null));
@@ -86,7 +90,6 @@ public sealed class ClassicWorldAdaptersTests
     ///     whatever the install root.
     /// </summary>
     [Theory]
-    [InlineData(BethesdaGame.Stormhold)]
     [InlineData(BethesdaGame.OblivionPsp)]
     [InlineData(BethesdaGame.FalloutNewVegas)]
     [InlineData(BethesdaGame.Unknown)]
@@ -248,6 +251,39 @@ public sealed class ClassicWorldAdaptersTests
         Assert.Null(source.EntryForAsset("l01_1.scr"));
         Assert.Null(source.EntryForAsset("ts_lvl1.png"));
         Assert.Null(source.EntryForAsset("lang_0.txt"));
+        Assert.Null(source.EntryForAsset(@"META-INF\MANIFEST.MF"));
+    }
+
+    /// <summary>
+    ///     Stormhold's and Dawnstar's sources read nothing when opened either: a missing install (a JAR or the directory it
+    ///     was unpacked into) yields a source without 3D views, both games being two-dimensional here, whose catalog load
+    ///     reports it; a browsed <c>geomin.dat</c> or <c>dungnamesin.dat</c> opens the layout of every map, whatever its case
+    ///     or folder (an unpacked Dawnstar's lump member included), while another table, the lump, a sprite and the manifest
+    ///     open nothing.
+    /// </summary>
+    /// <param name="game">Stormhold or Dawnstar.</param>
+    [Theory]
+    [InlineData(BethesdaGame.Stormhold)]
+    [InlineData(BethesdaGame.Dawnstar)]
+    public async Task Travels_OpenLazily_AndMapTheirBrowsedTables(BethesdaGame game)
+    {
+        var profile = GameProfiles.For(game);
+        var missing = Path.Combine(Path.GetTempPath(), "bmt-no-travels-" + Guid.NewGuid().ToString("N") + ".jar");
+
+        await using var source = ClassicWorldAdapters.TryOpen(profile, missing, 6);
+
+        Assert.NotNull(source);
+        Assert.Same(profile, source.Profile);
+        Assert.False(source.OffersScenes);
+        Assert.Empty(source.HiddenLayerSets);
+        await Assert.ThrowsAsync<FileNotFoundException>(async () =>
+            await source.LoadCatalogAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("travels/dungeons", source.EntryForAsset("GEOMIN.DAT"));
+        Assert.Equal("travels/dungeons", source.EntryForAsset(@"datfiles.lmp\geomin.dat"));
+        Assert.Equal("travels/dungeons", source.EntryForAsset("unpacked/dungnamesin.dat"));
+        Assert.Null(source.EntryForAsset("charin.dat"));
+        Assert.Null(source.EntryForAsset("datfiles.lmp"));
+        Assert.Null(source.EntryForAsset("baglarge.cus"));
         Assert.Null(source.EntryForAsset(@"META-INF\MANIFEST.MF"));
     }
 

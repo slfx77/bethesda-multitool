@@ -9,6 +9,7 @@ using BethesdaMultitool.Core.Worlds.OblivionMobile;
 using BethesdaMultitool.Core.Worlds.Redguard;
 using BethesdaMultitool.Core.Worlds.Shadowkey;
 using BethesdaMultitool.Core.Worlds.Tactics;
+using BethesdaMultitool.Core.Worlds.Travels;
 
 namespace BethesdaMultitool.Core.Worlds;
 
@@ -24,9 +25,10 @@ namespace BethesdaMultitool.Core.Worlds;
 ///         Redguard (<see cref="RedguardWorldDocumentSource" />), Shadowkey (<see cref="ShadowkeyWorldDocumentSource" />) and
 ///         Fallout: Brotherhood of Steel (<see cref="BosLevelWorldDocumentSource" />, either disc, its levels in 3D only)
 ///         in 3D; Fallout 1 and Fallout 2 (one adapter, <see cref="FalloutWorldDocumentSource" />), Fallout Tactics
-///         (<see cref="TacticsWorldDocumentSource" />) and Oblivion mobile (<see cref="OblivionMobileWorldDocumentSource" />)
-///         in 2D. Every other classic game (Stormhold, Dawnstar, Oblivion PSP) keeps the classic pane until its adapter
-///         lands. The plugin-era games keep the World tab until slice S7.
+///         (<see cref="TacticsWorldDocumentSource" />), Stormhold and Dawnstar (one adapter,
+///         <see cref="TravelsWorldDocumentSource" />, the layout of their 37 maps) and Oblivion mobile
+///         (<see cref="OblivionMobileWorldDocumentSource" />) in 2D. Oblivion PSP, the one classic game left, keeps the
+///         classic pane until its adapter lands. The plugin-era games keep the World tab until slice S7.
 ///     </para>
 ///     <para>
 ///         An adapter may name layer sets its scenes open with turned off (<see cref="ClassicWorldAdapter.HiddenLayerSets" />):
@@ -55,6 +57,10 @@ internal static class ClassicWorldAdapters
             new(BethesdaGame.Fallout2, FalloutWorldDocumentSource.OpenFallout2,
                 FalloutWorldDocumentSource.EntryForAsset),
             new(BethesdaGame.FalloutTactics, TacticsWorldDocumentSource.Open, TacticsWorldDocumentSource.EntryForAsset),
+            new(BethesdaGame.Stormhold, TravelsWorldDocumentSource.OpenStormhold,
+                TravelsWorldDocumentSource.EntryForAsset),
+            new(BethesdaGame.Dawnstar, TravelsWorldDocumentSource.OpenDawnstar,
+                TravelsWorldDocumentSource.EntryForAsset),
             new(BethesdaGame.Shadowkey, ShadowkeyWorldDocumentSource.Open, ShadowkeyWorldDocumentSource.EntryForAsset),
             new(BethesdaGame.OblivionMobile, OblivionMobileWorldDocumentSource.Open,
                 OblivionMobileWorldDocumentSource.EntryForAsset),
