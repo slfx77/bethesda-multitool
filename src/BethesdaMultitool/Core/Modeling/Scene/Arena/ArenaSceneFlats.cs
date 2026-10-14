@@ -350,8 +350,8 @@ internal sealed class ArenaSceneFlats
                 $"({census.Lights} carry an S light) take the lit material the voxel faces take; {census.BelowFloor} " +
                 $"flat(s) with Y > 0 are drawn in game only while the eye is below floor level; {census.Puddles} " +
                 $"puddle(s) (F bit 1) reflect the screen about the horizon in game; {census.Translucent} use the untraced " +
-                $"translucent blitter (F bit 4); {census.Colliders} block movement in game (F bit 0), which the walk " +
-                $"collision does not model")));
+                $"translucent blitter (F bit 4); {census.Colliders} block movement in game (F bit 0), which the " +
+                $"document carries no collision for (the world viewer's walk blocks them as the game's diamond)")));
         }
 
         if (_quirks.Count > 0)
