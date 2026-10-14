@@ -15,8 +15,9 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///     map-table classification and coordinates plus the exterior and dungeon summaries. From
 ///     <c>TEXT.RSC</c>: one <c>DTXT</c> per string-table record with its subrecord variants. From
 ///     <c>BOOKS/</c>: one <c>DBOK</c> per book with its pages. Then one <c>DMSH</c> per ARCH3D
-///     mesh, one <c>DBLK</c> per BLOCKS entry, one <c>DQST</c> per quest, one <c>DSND</c> per
-///     DAGGER.SND sound and one <c>DMUS</c> per MIDI.BSA song.
+///     mesh, one <c>DBLK</c> per BLOCKS entry, one <c>DQST</c> per quest (its QRC messages and
+///     its decoded QBN program), one <c>DSND</c> per DAGGER.SND sound and one <c>DMUS</c> per
+///     MIDI.BSA song.
 /// </summary>
 internal static class DaggerfallRecordSource
 {
@@ -247,22 +248,33 @@ internal static class DaggerfallRecordSource
 
     private static void PopulateQuests(string dataRoot, RecordCollection records, CancellationToken cancellationToken)
     {
+        // One operand-count table for the install (its COUNT.DAT, else the baked 1.07 table), and every quest loaded
+        // before any record is built: the pairing note of a QBN without text looks at the text-only quests.
+        var opcodes = DaggerfallQbnOpcodes.ForDataRoot(dataRoot);
+        var quests = new List<DaggerfallQuestFile>();
         foreach (var name in DaggerfallQuestFile.EnumerateNames(dataRoot))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            records.GenericRecords.Add(BuildQuestRecord(DaggerfallQuestFile.Load(dataRoot, name)));
+            quests.Add(DaggerfallQuestFile.Load(dataRoot, name, opcodes));
+        }
+
+        var pairing = DaggerfallQuestPairing.Analyze(quests).ToDictionary(n => n.QuestName, StringComparer.Ordinal);
+        foreach (var quest in quests)
+        {
+            records.GenericRecords.Add(BuildQuestRecord(quest, pairing.GetValueOrDefault(quest.Name)));
         }
     }
 
     /// <summary>
-    ///     Builds the record form of one quest: its text messages, and the QBN's size and header
-    ///     words. The QBN's contents are not decoded — no documentation for that layout is
-    ///     available here — so nothing is claimed about them.
+    ///     Builds the record form of one quest: its text messages, the QBN's size and header words, and from the decoded
+    ///     program its record counts, opcode census, diagnostics and the full listing (<c>Program</c>, the
+    ///     <see cref="DaggerfallQbnDumpWriter" /> text). A QBN that does not decode keeps its raw facts and says why.
     /// </summary>
-    public static GenericEsmRecord BuildQuestRecord(DaggerfallQuestFile quest)
+    public static GenericEsmRecord BuildQuestRecord(DaggerfallQuestFile quest, DaggerfallQuestPairingNote? pairing = null)
     {
         ArgumentNullException.ThrowIfNull(quest);
 
+        var culture = CultureInfo.InvariantCulture;
         var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["Messages"] = quest.Text?.Records.Count ?? 0,
@@ -272,7 +284,47 @@ internal static class DaggerfallRecordSource
         if (quest.Compiled.Length > 0)
         {
             fields["CompiledHeader"] = string.Join(" ",
-                quest.CompiledHeader.Take(16).Select(w => w.ToString("X4", CultureInfo.InvariantCulture)));
+                quest.CompiledHeader.Take(16).Select(w => w.ToString("X4", culture)));
+        }
+
+        if (quest.Program is { } program)
+        {
+            fields["Items"] = program.Items.Count;
+            fields["Npcs"] = program.Npcs.Count;
+            fields["Places"] = program.Places.Count;
+            fields["Clocks"] = program.Clocks.Count;
+            fields["Foes"] = program.Foes.Count;
+            fields["States"] = program.States.Count;
+            fields["Actions"] = program.Actions.Count;
+            if (program.Symbols.Count > 0)
+            {
+                fields["Symbols"] = program.Symbols.Count;
+            }
+
+            fields["Opcodes"] = string.Join(", ", program.Actions
+                .GroupBy(a => (int)a.Opcode)
+                .OrderByDescending(g => g.Count())
+                .ThenBy(g => g.Key)
+                .Select(g => string.Create(culture, $"{g.Key} {DaggerfallQbnOpcodes.NameOf(g.Key)}={g.Count()}")));
+        }
+        else if (quest.ProgramError is not null)
+        {
+            fields["ProgramError"] = quest.ProgramError;
+        }
+
+        if (quest.Diagnostics.Count > 0)
+        {
+            fields["Diagnostics"] = quest.Diagnostics.Count;
+            fields["DiagnosticKinds"] = string.Join(", ", quest.Diagnostics
+                .GroupBy(d => d.Kind)
+                .OrderBy(g => g.Key)
+                .Select(g => string.Create(culture, $"{g.Key}={g.Count()}")));
+        }
+
+        if (pairing?.ProbableSibling is { } sibling)
+        {
+            fields["ProbableText"] = string.Create(culture,
+                $"{sibling}.QRC ({pairing.SiblingMacroHits} of {pairing.SiblingMacroCount} macros name records here; the game never attaches it)");
         }
 
         string? first = null;
@@ -286,6 +338,11 @@ internal static class DaggerfallRecordSource
 
             first ??= text;
             fields[$"Message{record.Id:D4}"] = ClassicRecordNaming.OneLine(text);
+        }
+
+        if (quest.Program is not null)
+        {
+            fields["Program"] = DaggerfallQbnDumpWriter.Write(quest, pairing);
         }
 
         return new GenericEsmRecord

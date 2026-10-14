@@ -107,11 +107,13 @@ public sealed class DaggerfallTextRetailTests
         Assert.Equal(3_359, messages.Count);
         Assert.All(messages, m => Assert.InRange(m.Id, 1_000, 2_999));
 
-        // Undecoded, but two header facts hold across every retail QBN: word 18 is always 60, and
-        // 225 of the 232 open with sixteen zero bytes.
+        // Two header facts hold across every retail QBN: word 18 (byte 36) is the item section's offset, always 60,
+        // and 225 of the 232 open with sixteen zero bytes; the other 7 set byte 15, the symbol-table flag
+        // (DaggerfallQbnRetailTests pins the decoded program).
         var compiled = quests.Where(q => q.Compiled.Length > 0).ToList();
         Assert.All(compiled, q => Assert.Equal(60, q.CompiledHeader[18]));
         Assert.Equal(225, compiled.Count(q => q.Compiled.Span[..16].TrimEnd((byte)0).Length == 0));
+        Assert.Equal(7, compiled.Count(q => q.Compiled.Span[15] == 1));
 
         var vampire = quests.Single(q => q.Name == "$CUREVAM");
         Assert.Equal(5_219, vampire.Compiled.Length);

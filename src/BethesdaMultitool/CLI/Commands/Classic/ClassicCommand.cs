@@ -2716,11 +2716,11 @@ public static class ClassicCommand
         var command = new Command(
             "text",
             "Dump a classic game's authored text (Arena: TEMPLATE.DAT strings + .INF on-screen text; " +
-            "Daggerfall: TEXT.RSC strings + BOOKS)");
+            "Daggerfall: TEXT.RSC strings + BOOKS + quests; a single .QBN prints its decoded quest program)");
         var inputArg = new Argument<string>("input")
         {
             Description =
-                "Install/data directory, or a single TEMPLATE.DAT, .INF, TEXT.RSC, BOKnnnnn.TXT, .QRC or ENGLISH.RTX file"
+                "Install/data directory, or a single TEMPLATE.DAT, .INF, TEXT.RSC, BOKnnnnn.TXT, .QRC, .QBN or ENGLISH.RTX file"
         };
         var filterOption = new Option<string?>("--filter", "-f")
         {
@@ -2868,6 +2868,10 @@ public static class ClassicCommand
             PrintQuest(DaggerfallQuestFile.Create(Path.GetFileNameWithoutExtension(name), bytes, null), filter,
                 ref printed);
         }
+        else if (name.EndsWith(".QBN", StringComparison.OrdinalIgnoreCase))
+        {
+            PrintQuestProgram(input, filter, ref printed);
+        }
         else
         {
             PrintTemplate(ArenaTemplateDat.Parse(bytes), filter, limit, ref printed);
@@ -2945,6 +2949,7 @@ public static class ClassicCommand
     {
         if (wantQuests)
         {
+            var opcodes = DaggerfallQbnOpcodes.ForDataRoot(dataRoot);
             foreach (var name in DaggerfallQuestFile.EnumerateNames(dataRoot))
             {
                 if (limit > 0 && printed >= limit)
@@ -2952,7 +2957,7 @@ public static class ClassicCommand
                     break;
                 }
 
-                PrintQuest(DaggerfallQuestFile.Load(dataRoot, name), filter, ref printed);
+                PrintQuest(DaggerfallQuestFile.Load(dataRoot, name, opcodes), filter, ref printed);
             }
         }
 
@@ -2999,8 +3004,14 @@ public static class ClassicCommand
             return;
         }
 
-        AnsiConsole.MarkupLine("[bold]{0}[/] [grey]{1} message(s), {2:N0}-byte QBN[/]",
-            Markup.Escape(quest.Name), quest.Text?.Records.Count ?? 0, quest.Compiled.Length);
+        var program = quest.Compiled.Length > 0 ? " (not decoded)" : string.Empty;
+        if (quest.Program is { } decoded)
+        {
+            program = " (" + DaggerfallQbnDumpWriter.Summarize(decoded) + ")";
+        }
+
+        AnsiConsole.MarkupLine("[bold]{0}[/] [grey]{1} message(s), {2:N0}-byte QBN{3}[/]",
+            Markup.Escape(quest.Name), quest.Text?.Records.Count ?? 0, quest.Compiled.Length, Markup.Escape(program));
         foreach (var record in messages)
         {
             AnsiConsole.MarkupLine("  [yellow]#{0}[/]", record.Id);
@@ -3008,6 +3019,30 @@ public static class ClassicCommand
             {
                 AnsiConsole.MarkupLine("    {0}", Markup.Escape(line));
             }
+        }
+
+        printed++;
+    }
+
+    /// <summary>
+    ///     A single <c>.QBN</c>: its decoded quest program (<see cref="DaggerfallQbnDumpWriter" />), named through the
+    ///     <c>.QRC</c> of the same name beside it and decoded with the COUNT.DAT beside it, else the baked 1.07 table.
+    ///     <c>--filter</c> keeps the listing when the quest's name or any of its lines matches. Printed as plain text.
+    /// </summary>
+    private static void PrintQuestProgram(string path, string? filter, ref int printed)
+    {
+        var directory = Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".";
+        var quest = DaggerfallQuestFile.Load(directory, Path.GetFileNameWithoutExtension(path),
+            DaggerfallQbnOpcodes.ForDataRoot(directory));
+        var lines = DaggerfallQbnDumpWriter.Write(quest).TrimEnd('\n').Split('\n');
+        if (filter is not null && !Matches(quest.Name, filter) && !Array.Exists(lines, line => Matches(line, filter)))
+        {
+            return;
+        }
+
+        foreach (var line in lines)
+        {
+            AnsiConsole.WriteLine(line);
         }
 
         printed++;

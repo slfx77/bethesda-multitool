@@ -402,6 +402,52 @@ public class DaggerfallRecordSourceTests
     }
 
     [Fact]
+    public void BuildQuestRecord_CarriesTheDecodedProgramsCountsCensusAndListing()
+    {
+        var qbn = DaggerfallQbnFixture.Build(new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+        {
+            [DaggerfallQbnSection.Item] =
+                [DaggerfallQbnFixture.Item(0, 0, 9, 5, DaggerfallQbnFixture.Hash("letter"), 0, 1000)],
+            [DaggerfallQbnSection.State] =
+            [
+                DaggerfallQbnFixture.State(0, false, 0, DaggerfallQbnFixture.Hash("s0")),
+                DaggerfallQbnFixture.State(1, false, 0, DaggerfallQbnFixture.Hash("s1"))
+            ],
+            [DaggerfallQbnSection.Action] =
+            [
+                DaggerfallQbnFixture.ActionRecord(51, 1, 1000, DaggerfallQbnFixture.Reference(9, 0)),
+                DaggerfallQbnFixture.ActionRecord(51, 1, -1, DaggerfallQbnFixture.Reference(9, 1)),
+                DaggerfallQbnFixture.ActionRecord(6, 1, -1, DaggerfallQbnFixture.Reference(9, 1))
+            ]
+        });
+        var paired = DaggerfallRecordSource.BuildQuestRecord(DaggerfallQuestFile.Create("S0000002",
+            DaggerfallTextFixture.TextRsc((1000, DaggerfallTextFixture.Bytes("Read the _letter_."))), qbn));
+
+        Assert.Equal(1, paired.Fields["Items"]);
+        Assert.Equal(0, paired.Fields["Npcs"]);
+        Assert.Equal(2, paired.Fields["States"]);
+        Assert.Equal(3, paired.Fields["Actions"]);
+        Assert.Equal("51 say=2, 6 end quest=1", paired.Fields["Opcodes"]);
+        Assert.False(paired.Fields.ContainsKey("Symbols"));
+        Assert.False(paired.Fields.ContainsKey("Diagnostics"));
+        Assert.False(paired.Fields.ContainsKey("ProgramError"));
+        var listing = Assert.IsType<string>(paired.Fields["Program"]);
+        Assert.StartsWith("QBN S0000002: ", listing, StringComparison.Ordinal);
+        Assert.Contains("I0:letter", listing, StringComparison.Ordinal);
+
+        // A compiled-only quest: the missing text is a diagnostic, and the pairing note names the probable sibling.
+        var orphan = DaggerfallRecordSource.BuildQuestRecord(DaggerfallQuestFile.Create("P0B1XL08", null, qbn),
+            new DaggerfallQuestPairingNote("P0B1XL08", "P0B10L08", 3, 3));
+
+        Assert.Equal(0, orphan.Fields["Messages"]);
+        Assert.Equal(1, orphan.Fields["Diagnostics"]);
+        Assert.Equal("TextMissing=1", orphan.Fields["DiagnosticKinds"]);
+        Assert.Equal("P0B10L08.QRC (3 of 3 macros name records here; the game never attaches it)",
+            orphan.Fields["ProbableText"]);
+        Assert.Contains("probable text: P0B10L08.QRC", (string)orphan.Fields["Program"]!, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Populate_ReadsQuestsBesideTheOtherSources()
     {
         var dataRoot = Path.Combine(Path.GetTempPath(), "bmt-df-quests-" + Guid.NewGuid().ToString("N"));
