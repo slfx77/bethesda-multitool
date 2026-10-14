@@ -66,6 +66,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         effective NiSpecularProperty whose Flags bit 0 is set (<see cref="MorrowindSpecularRule" />); both Assumed.
 ///     </para>
 ///     <para>
+///         Cut-2 package K10: at the Starfield keys a shape's shader names a CE2 layered material the model reader does
+///         not compose, so every placement binds a neutral placeholder keyed by the shader's Name
+///         (<see cref="NifStarfieldShaderMaterial" />); the shader and NiAlphaProperty blocks stay NativeOnly with
+///         their reasons and the Name is in the material's native row.
+///     </para>
+///     <para>
 ///         A layer whose texture-coordinate set the geometry does not store is left out (Shared would reject the binding)
 ///         and reported; the key then includes the usable set limit so geometry that does store it gets its own material.
 ///         A property block this reader types must have decoded exactly (<see cref="NifModelPropertyFields.RequireComplete" />).
@@ -194,6 +200,12 @@ internal sealed class NifModelMaterialReader
             return null;
         }
 
+        if (NifStarfieldShaderMaterial.IsStarfield(_state))
+        {
+            // Cut-2 package K10: the shader names a CE2 material that is not composed; a placeholder stands in for it.
+            return ResolveStarfield(nodeIndex, properties, data);
+        }
+
         // -1 when the geometry stores no texture coordinates: every texture layer is then left out, never bound to set 0.
         var highestUvSet = data.UvSetCount - 1;
         var info = _state.Info;
@@ -262,6 +274,49 @@ internal sealed class NifModelMaterialReader
 
         return new NifModelMaterialResult(_materials.AsReadOnly(), _samplers.AsReadOnly(), rows.AsReadOnly(),
             _dispositions, _materialByFedBlock, _diagnostics.ToList(), materialsByFedBlock, _layerOrigins.AsReadOnly());
+    }
+
+    /// <summary>
+    ///     The placeholder material of one placement at a Starfield key (cut-2 package K10,
+    ///     <see cref="NifStarfieldShaderMaterial" />), built once per key.
+    /// </summary>
+    private int ResolveStarfield(int nodeIndex, NifModelPropertySet properties, NifModelGeometryData data)
+    {
+        var key = NifStarfieldShaderMaterial.Key(_state, properties);
+        if (!_materialByKey.TryGetValue(key, out var index))
+        {
+            index = _materials.Count;
+            var (material, payload, location, diagnostic) =
+                NifStarfieldShaderMaterial.Build(_state, properties, key, index);
+            _materials.Add(material);
+            _payloads.Add(payload);
+            _locationBlocks.Add(location);
+            _layerOrigins.Add(Array.Empty<NifModelLayerOrigin>());
+            _placements.Add(new JsonArray());
+            _placementCounts.Add(0);
+            _materialByKey.Add(key, index);
+            _diagnostics.Add(NifStarfieldShaderMaterial.PlaceholderDiagnostic, diagnostic);
+        }
+
+        // Every placement's own shader and alpha blocks stay native: shapes sharing a placeholder by Name may link
+        // different blocks.
+        foreach (var (block, reason) in NifStarfieldShaderMaterial.NativeBlocks(properties))
+        {
+            MarkNativeOnly(block, reason);
+        }
+
+        _placementCounts[index]++;
+        if (_placements[index].Count < NifModelNativeValues.MaximumInlineElements)
+        {
+            _placements[index].Add((JsonNode)new JsonObject
+            {
+                ["geometryBlock"] = _resolver.BlockOf(nodeIndex),
+                ["dataBlock"] = data.BlockIndex,
+                ["node"] = nodeIndex
+            });
+        }
+
+        return index;
     }
 
     private int Build(NifModelPropertySet properties, int highestUvSet, string key, bool skinnedGeometry,

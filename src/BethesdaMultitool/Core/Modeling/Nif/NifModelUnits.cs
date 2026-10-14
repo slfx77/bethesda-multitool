@@ -68,9 +68,10 @@ internal static class NifModelUnits
     ///     Resolves explicit game evidence first, then the bounded Oblivion key inference, then (cut-2 package K4) the
     ///     Skyrim inference from the exact Skyrim LE key and (cut-2 package K5) the exact Skyrim SE key, and (cut-2
     ///     package K6) the Fallout 4 inference from the exact Fallout 4 key, and (cut-2 package K7) the Fallout 76
-    ///     inference from the exact Fallout 76 key, and (cut-2 package K8) the Morrowind inference from the 4.0.0.2 key.
-    ///     Reused Fallout names, and the four Oblivion editor-marker names that 4.0.0.2 also ships, remain ambiguous; a name
-    ///     excludes inference but never proves a particular game or edition.
+    ///     inference from the exact Fallout 76 key, and (cut-2 package K8) the Morrowind inference from the 4.0.0.2
+    ///     key, and (cut-2 package K10) the Starfield inference from the three Starfield keys. Reused Fallout names,
+    ///     and the four Oblivion editor-marker names that 4.0.0.2 also ships, remain ambiguous; a name excludes
+    ///     inference but never proves a particular game or edition.
     /// </summary>
     public static SceneUnits Resolve(IReadOnlyDictionary<string, string> appOptions, NifInfo info, string path)
     {
@@ -96,6 +97,11 @@ internal static class NifModelUnits
         if (NifModelProbe.IsFallout76Key(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian))
         {
             return InferredFallout76(info);
+        }
+
+        if (NifModelProbe.IsStarfieldKey(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian))
+        {
+            return InferredStarfield(info);
         }
 
         if (NifModelProbe.IsMorrowindKey(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian))
@@ -173,6 +179,25 @@ internal static class NifModelUnits
         return new SceneUnits(units.MetersPerUnit, SceneValueProvenance.Assumed,
             string.Create(CultureInfo.InvariantCulture,
                 $"Fallout 76 inferred from the NIF key ({identity}); the game inference is Assumed; the profile unit " +
+                $"factor is {units.Provenance}: {units.Evidence}"));
+    }
+
+    /// <summary>
+    ///     The Starfield profile's units for a file of a Starfield key with no game established (cut-2 package K10).
+    ///     Only Starfield ships the keys among the corpus's games (BS 172, 173 and 175 are every admitted NIF-family
+    ///     entry of its archives and of no other game's:
+    ///     <c>TestOutput/cut2-k10-starfield-nif-reader-20261013/receipts/k10-keys.json</c>), and the profile row is the
+    ///     one the lone <c>.mesh</c> reader declares (StarfieldMeshModelUnits), so a NIF and the <c>.mesh</c> files it
+    ///     names share one unit. The game is inferred, never read from the file, so the provenance is Assumed; the
+    ///     profile factor is itself Assumed (Starfield.exe has not been read), and its evidence says so.
+    /// </summary>
+    private static SceneUnits InferredStarfield(NifInfo info)
+    {
+        var units = GameProfiles.For(BethesdaGame.Starfield).Units;
+        var identity = NifModelProbe.Describe(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian);
+        return new SceneUnits(units.MetersPerUnit, SceneValueProvenance.Assumed,
+            string.Create(CultureInfo.InvariantCulture,
+                $"Starfield inferred from the NIF key ({identity}); the game inference is Assumed; the profile unit " +
                 $"factor is {units.Provenance}: {units.Evidence}"));
     }
 

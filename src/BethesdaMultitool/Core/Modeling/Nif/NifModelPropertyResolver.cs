@@ -21,7 +21,8 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     or BSSubIndexTriShape stores the two links itself (nif.xml BSTriShape), (cut-2 package K6) at the Fallout 4
 ///     key (<see cref="NifModelProbe.IsFallout4Key" />) for BSTriShape, BSSubIndexTriShape and BSMeshLODTriShape, and
 ///     (cut-2 package K7) at the Fallout 76 key (<see cref="NifModelProbe.IsFallout76Key" />) for BSTriShape and
-///     BSSubIndexTriShape.
+///     BSSubIndexTriShape, and (cut-2 package K10) at the Starfield keys (<see cref="NifModelProbe.IsStarfieldKey" />)
+///     for BSGeometry.
 /// </remarks>
 internal sealed class NifModelPropertyResolver
 {

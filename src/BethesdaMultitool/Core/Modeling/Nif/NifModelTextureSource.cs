@@ -59,6 +59,13 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         by <see cref="BgsmMaterial" />.
 ///     </para>
 ///     <para>
+///         Starfield geometry (cut-2 package K10, <see cref="ReadStarfieldMesh" />): the external <c>.mesh</c> a
+///         <c>BSGeometry</c> slot names resolves through the same resolver under the path
+///         <see cref="NifStarfieldGeometryData.MeshPath" /> builds (rooted at <c>geometries\</c>, which the lookup key
+///         keeps) and is read through the same budgeted cache, once per path; its bytes are not an image and add no
+///         image.
+///     </para>
+///     <para>
 ///         The Xbox specular companion (<see cref="TryResolveSpecularCompanion" />) applies only to a normal-map slot
 ///         whose file resolved to a DDX and whose path follows the <c>_n</c> convention
 ///         (<see cref="NormalMapMerge.IsNormalMapPath" />): <see cref="NormalMapMerge.ComputeSpecularPath" /> names the
@@ -161,6 +168,7 @@ internal sealed class NifModelTextureSource
     private readonly Dictionary<int, int> _imageByFedBlock = [];
     private readonly List<NifModelTextureImage> _images = [];
     private readonly NifModelReadState _state;
+    private readonly Dictionary<string, NifStarfieldMeshRead> _starfieldMeshes = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Creates the source for one read.</summary>
     public NifModelTextureSource(NifModelReadState state, ModelReadContext context, NifModelReadCache cache,
@@ -270,6 +278,66 @@ internal sealed class NifModelTextureSource
         }
 
         _materialFiles.Add(lookup, result);
+        return result;
+    }
+
+    /// <summary>
+    ///     Resolves and reads the external <c>.mesh</c> a Starfield <c>BSGeometry</c> slot names (cut-2 package K10),
+    ///     once per path (<see cref="NifStarfieldGeometryData.MeshPath" />, compared without regard to case): missing
+    ///     or ambiguous (the resolver's answer), unread (the companion read failed), or resolved. The bytes are not
+    ///     decoded here and nothing is added to the images.
+    /// </summary>
+    /// <param name="authored">The slot's Mesh Path, exactly as stored.</param>
+    public NifStarfieldMeshRead ReadStarfieldMesh(string authored)
+    {
+        ArgumentNullException.ThrowIfNull(authored);
+        _cancellationToken.ThrowIfCancellationRequested();
+        var path = NifStarfieldGeometryData.MeshPath(authored);
+        if (_starfieldMeshes.TryGetValue(path, out var known))
+        {
+            return known;
+        }
+
+        var (matches, retried, resolverFailure) = Candidates(path);
+        var facts = new JsonObject
+        {
+            ["authored"] = authored,
+            ["lookupPath"] = path,
+            ["basenameRetry"] = retried,
+            ["candidates"] = matches.Count
+        };
+        NifStarfieldMeshRead result;
+        if (matches.Count == 0)
+        {
+            result = NifStarfieldMeshRead.Failed("missing", string.Create(CultureInfo.InvariantCulture,
+                $"no companion matches '{path}'{(resolverFailure is null ? "" : ": " + resolverFailure)}"), facts);
+        }
+        else if (matches.Count > 1)
+        {
+            result = NifStarfieldMeshRead.Failed("ambiguous", string.Create(CultureInfo.InvariantCulture,
+                $"'{path}' is ambiguous across {matches.Count} occurrences"), facts);
+        }
+        else
+        {
+            var match = matches[0];
+            facts["path"] = match.Reference.Path;
+            facts["sourceId"] = match.Reference.SourceId;
+            facts["provenance"] = match.Entry.Provenance;
+            var read = _cache.ReadCompanion(match, _cancellationToken);
+            if (read.Bytes is { } bytes)
+            {
+                facts["bytes"] = bytes.Length;
+                facts["sha256"] = read.Sha256;
+                result = NifStarfieldMeshRead.Succeeded(bytes, read.Sha256!, facts);
+            }
+            else
+            {
+                result = NifStarfieldMeshRead.Failed("unread", string.Create(CultureInfo.InvariantCulture,
+                    $"'{path}' resolved to {match.Reference.Path}, but {read.FailureReason}"), facts);
+            }
+        }
+
+        _starfieldMeshes.Add(path, result);
         return result;
     }
 

@@ -33,7 +33,14 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     Gamebryo 10.x scenes (10.0.1.0 to 10.2.0.0, <see cref="NifModelProbe.OblivionTenKeys" />) take it as legacy scenes:
 ///     each key's bound is applied to the header's type table before any block is decoded, the decoder measures every
 ///     block (<see cref="NifUnsizedBlockStream" />: the header stores no block sizes), every block decodes strictly, and
-///     the animation stage maps no clip at these keys.
+///     the animation stage maps no clip at these keys. K10 Starfield scenes (20.2.0.7, user 12, BS 172, 173 and 175)
+///     take the user-12 pipeline: each placed BSGeometry is typed from the external <c>.mesh</c> its LOD slot 0 names,
+///     read through this read's companion resolver (<see cref="NifModelTextureSource.ReadStarfieldMesh" />) and built
+///     by the lone <c>.mesh</c> reader's decoder and builder (<see cref="NifStarfieldGeometryData" />); its shader
+///     names a CE2 material that is not composed, so it draws a neutral placeholder
+///     (<see cref="NifStarfieldShaderMaterial" />); its BSSkin skin stays native; BSWeakReferenceNode references are
+///     reported, not drawn (<see cref="NifStarfieldSceneFacts" />). The Starfield rules not read from Starfield.exe are
+///     Assumed.
 /// </summary>
 /// <remarks>
 ///     Original native state and named coverage reasons retain vocabulary gaps, including Havok, particles and
@@ -197,7 +204,7 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
         var textures = new NifModelTextureSource(state, context, cache, _codec, cancellationToken);
         var materials = new NifModelMaterialReader(state, graph, textures, cancellationToken);
         var geometry = NifModelGeometryReader.Read(state, graph, materials.Resolve, skins, platform,
-            cancellationToken);
+            textures.ReadStarfieldMesh, cancellationToken);
         var materialResult = materials.Complete();
         var textureResult = textures.Complete();
         var skinResult = skins.Complete();
@@ -206,6 +213,7 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
         state.Diagnostics.AddRange(textureResult.Diagnostics);
         state.Diagnostics.AddRange(skinResult.Diagnostics);
         state.Diagnostics.AddRange(layers.Diagnostics);
+        state.Diagnostics.AddRange(NifStarfieldSceneFacts.Diagnostics(state, graph));
         var paletteDispositions = NifModelPaletteNames.Dispositions(graph);
         graph = NifModelNodeReader.WithPlacements(graph, new NifModelNodePlacements(geometry.MeshByNode,
             skinResult.SkinByNode, skinResult.JointNodes, layers.BillboardByNode));

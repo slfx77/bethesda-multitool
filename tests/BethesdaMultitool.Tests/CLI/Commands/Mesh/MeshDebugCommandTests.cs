@@ -389,10 +389,11 @@ public sealed class MeshDebugCommandTests : IDisposable
     ///     package K5 the Skyrim SE scene graph (user 12, BS 100), since cut-2 package K6 the Fallout 4 scene graph (user 12,
     ///     BS 130), since cut-2 package K7 the Fallout 76 scene graph (user 12, BS 155), since cut-2 package K8 the
     ///     Morrowind scene graph (NetImmerse 4.0.0.2, user 0, BS 0), since cut-2 package K9 the ten Gamebryo 10.x scene
-    ///     graphs (Oblivion's 10.0.1.0 to 10.2.0.0 keys), and the default units are the resolver's no-game answer.
-    ///     Controls: a scene graph at an animation-only BS version (BS 24), a 20.0.0.4 scene graph with a block type outside
-    ///     the K1 bound and the Starfield identity (user 12, BS 172) probe Unsupported and their evidence is not listed; no
-    ///     rule keeps the retired 'later-cut(1b)' handling.
+    ///     graphs (Oblivion's 10.0.1.0 to 10.2.0.0 keys), since cut-2 package K10 the three Starfield scene graphs
+    ///     (user 12, BS 172, 173 and 175), and the default units are the resolver's no-game answer. Controls: a scene
+    ///     graph at an animation-only BS version (BS 24), a 20.0.0.4 scene graph with a block type outside the K1 bound
+    ///     and the identity between Starfield's keys (user 12, BS 174) probe Unsupported and their evidence is not
+    ///     listed; no rule keeps the retired 'later-cut(1b)' handling.
     /// </summary>
     [Fact]
     public void FormatMetadata_VariantsAreTheKeysTheProbeSupports()
@@ -459,13 +460,21 @@ public sealed class MeshDebugCommandTests : IDisposable
         Assert.Equal("NIF 10.1.0.106, user 10, BS 5, little-endian" + NifModelProbe.LegacySceneGraphSuffix,
             oblivionTen.Evidence!.Description);
         Assert.Contains(oblivionTen.Evidence.Description, metadata.SupportedVariants);
+        foreach (var bs in NifModelProbe.StarfieldBsVersions)
+        {
+            var starfield = NifModelTestSupport.Probe(NifK10StarfieldFixtures.RootOnly(bs));
+            Assert.Equal(ModelProbeKind.Supported, starfield.Kind);
+            Assert.Equal($"NIF 20.2.0.7, user 12, BS {bs}, little-endian", starfield.Evidence!.Description);
+            Assert.Contains(starfield.Evidence.Description, metadata.SupportedVariants);
+        }
+
         Assert.Equal((NifTestFileBuilder.CutOneABsVersions.Length + NifModelProbe.AnimationStreamBsVersions.Count) * 2 +
-                     NifModelProbe.LegacyKfUserVersions.Count * 2 + 6 + 10,
+                     NifModelProbe.LegacyKfUserVersions.Count * 2 + 6 + 10 + 3,
             metadata.SupportedVariants.Count);
-        var starfield = NifModelTestSupport.Probe(NifModelTestSupport.IdentityPrefix(
-            "Gamebryo File Format, Version 20.2.0.7", 0x14020007, false, 12, 2, 172), isComplete: false);
-        Assert.Equal(ModelProbeKind.Unsupported, starfield.Kind);
-        Assert.DoesNotContain(starfield.Evidence!.Description, metadata.SupportedVariants);
+        var betweenStarfieldKeys = NifModelTestSupport.Probe(NifModelTestSupport.IdentityPrefix(
+            "Gamebryo File Format, Version 20.2.0.7", 0x14020007, false, 12, 2, 174), isComplete: false);
+        Assert.Equal(ModelProbeKind.Unsupported, betweenStarfieldKeys.Kind);
+        Assert.DoesNotContain(betweenStarfieldKeys.Evidence!.Description, metadata.SupportedVariants);
         var deferred = NifModelTestSupport.Probe(NifModelTestSupport.SingleTriShape(Streams(QuadVertices),
             QuadTriangles, false, 24));
         Assert.Equal(ModelProbeKind.Unsupported, deferred.Kind);
@@ -487,6 +496,8 @@ public sealed class MeshDebugCommandTests : IDisposable
         Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "scene-graph-morrowind");
         Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "morrowind-materials");
         Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "scene-graph-oblivion-10x");
+        Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "scene-graph-starfield");
+        Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "starfield-geometry");
         Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "skin-repeated-bones");
         Assert.DoesNotContain(metadata.AdmissionRules,
             rule => rule.Handling.Contains("later-cut(1b)", StringComparison.Ordinal));

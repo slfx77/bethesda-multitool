@@ -8,15 +8,15 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     BS 14 to 34) and, since cut 2, the 20.0.0.4 <c>.kf</c> key. It starts after the BS version, reads the
 ///     BSStreamHeader fields (Author, Process Script, Export Script, and since cut-2 package K6 the Max Filepath
 ///     nif.xml stores from BS 103, the Fallout 4 key's fourth string; since cut-2 package K7, above BS 130, the uint
-///     Unknown Int nif.xml stores after Author in place of Process Script, the Fallout 76 key's layout:
+///     Unknown Int nif.xml stores after Author in place of Process Script, the Fallout 76 key's layout; since cut-2
+///     package K10, from BS 170, the ExportDataSF Unknown Data in place of Max Filepath, the Starfield keys' layout:
 ///     <see cref="StreamHeaderLayout" />), the block-type table, the per-block type indices, then the sizes (20.2.0.5
-///     and later),
-///     the string table (20.1.0.1 and later) and the groups, and reports exactly where a 64 KiB prefix ran out. A
-///     20.0.0.4 header has neither the Block Size array nor the string table, so its walk ends after the groups with
-///     <see cref="HasBlockSizes" /> false and the footer out of the probe's reach; so do the Gamebryo 10.x headers (cut-2
-///     package K9), of which 10.0.1.0 stores no BSStreamHeader at all (the walk then starts at Num Block Types).
-///     <c>NifParser.Parse</c> cannot be used on a prefix because it returns null both for a header that does
-///     not fit and for a malformed one; this walk tells the two apart and keeps the type table it did read.
+///     and later), the string table (20.1.0.1 and later) and the groups, and reports exactly where a 64 KiB prefix ran
+///     out. A 20.0.0.4 header has neither the Block Size array nor the string table, so its walk ends after the groups
+///     with <see cref="HasBlockSizes" /> false and the footer out of the probe's reach; so do the Gamebryo 10.x headers
+///     (cut-2 package K9), of which 10.0.1.0 stores no BSStreamHeader at all (the walk then starts at Num Block Types).
+///     <c>NifParser.Parse</c> cannot be used on a prefix because it returns null both for a header that does not fit
+///     and for a malformed one; this walk tells the two apart and keeps the type table it did read.
 /// </summary>
 /// <remarks>
 ///     Byte order follows NifParser and <c>NifHeaderLayout</c>: from Num Block Types on, everything is in the file's
@@ -43,6 +43,20 @@ internal sealed class NifModelProbeHeader
 
     /// <summary>The name <see cref="StreamHeaderLayout" /> gives the uint Unknown Int; every other entry is an export string.</summary>
     public const string UnknownIntField = "unknownInt";
+
+    /// <summary>
+    ///     The first BS version whose BSStreamHeader stores the ExportDataSF Unknown Data after Export Script and no
+    ///     Max Filepath (nif.xml: "BS Version #GTE# 170" and "BS Version #LT# 170"; cut-2 package K10, for the
+    ///     Starfield keys).
+    /// </summary>
+    public const uint FirstBsVersionWithUnknownData = 170;
+
+    /// <summary>
+    ///     The name <see cref="StreamHeaderLayout" /> gives the ExportDataSF Unknown Data (cut-2 package K10): a length
+    ///     byte and that many bytes, the shape of an export string, so the walk reads it as one; its bytes are not
+    ///     text.
+    /// </summary>
+    public const string UnknownDataField = "unknownData";
 
     private NifModelProbeHeader()
     {
@@ -226,9 +240,11 @@ internal sealed class NifModelProbeHeader
     /// <summary>
     ///     The BSStreamHeader export strings a BS version stores: Author, Process Script and Export Script, then Max
     ///     Filepath from <see cref="FirstBsVersionWithMaxFilepath" />; from <see cref="FirstBsVersionWithUnknownInt" />
-    ///     Process Script is gone (cut-2 package K7), so Author, Export Script and Max Filepath.
+    ///     Process Script is gone (cut-2 package K7), so Author, Export Script and Max Filepath; from
+    ///     <see cref="FirstBsVersionWithUnknownData" /> (cut-2 package K10) the ExportDataSF Unknown Data, which has an
+    ///     export string's shape, takes Max Filepath's place.
     /// </summary>
-    /// <param name="bsVersion">The BS version (at most 155 for every admitted key).</param>
+    /// <param name="bsVersion">The BS version (at most 175 for every admitted key).</param>
     /// <returns>3 below BS 103, 4 from BS 103 to 130, 3 above BS 130.</returns>
     public static int ExportStringCount(uint bsVersion)
     {
@@ -241,13 +257,19 @@ internal sealed class NifModelProbeHeader
     ///     <c>processScript</c> and <c>exportScript</c>, each an export string (a length byte counting the terminator,
     ///     then that many bytes); from <see cref="FirstBsVersionWithMaxFilepath" /> <c>maxFilepath</c> after them; from
     ///     <see cref="FirstBsVersionWithUnknownInt" /> (cut-2 package K7) <see cref="UnknownIntField" />, a uint, after
-    ///     <c>author</c>, and no <c>processScript</c>. Every admitted key is at most BS 155, below Starfield's BS 170
-    ///     export data, which this layout does not describe.
+    ///     <c>author</c>, and no <c>processScript</c>; from <see cref="FirstBsVersionWithUnknownData" /> (cut-2 package
+    ///     K10, the Starfield keys) <see cref="UnknownDataField" /> (nif.xml's ExportDataSF: a length byte, then that
+    ///     many bytes) in place of <c>maxFilepath</c>.
     /// </summary>
     /// <param name="bsVersion">The BS version (0 for every key admitted before cut-2 package K6).</param>
     /// <returns>The field names in file order.</returns>
     public static string[] StreamHeaderLayout(uint bsVersion)
     {
+        if (bsVersion >= FirstBsVersionWithUnknownData)
+        {
+            return ["author", UnknownIntField, "exportScript", UnknownDataField];
+        }
+
         if (bsVersion >= FirstBsVersionWithUnknownInt)
         {
             return ["author", UnknownIntField, "exportScript", "maxFilepath"];

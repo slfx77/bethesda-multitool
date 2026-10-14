@@ -502,8 +502,9 @@ internal static class NifModelNodeReader
         }
 
         // Cut-2 package K5: the Skyrim SE geometry (BSTriShape and its subclasses) is an NiAVObject, not an NiGeometry,
-        // and is drawn like one.
-        return schema.Inherits(type, "NiGeometry") || NifSkyrimSeShapeData.IsVertexDataShape(type)
+        // and is drawn like one; so is the Starfield BSGeometry (cut-2 package K10).
+        return schema.Inherits(type, "NiGeometry") || NifSkyrimSeShapeData.IsVertexDataShape(type) ||
+               NifStarfieldGeometryData.IsShape(type)
             ? SceneNodeRole.Transform
             : SceneNodeRole.Helper;
     }

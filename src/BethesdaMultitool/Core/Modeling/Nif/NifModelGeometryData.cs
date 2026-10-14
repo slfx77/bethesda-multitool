@@ -54,6 +54,13 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         the same form from its BSVertexData, and a skinned shape's lanes ride along in <see cref="VertexSkinLanes" />.
 ///     </para>
 ///     <para>
+///         Starfield external geometry (cut-2 package K10): a BSGeometry stores no vertices either, so
+///         <see cref="NifStarfieldGeometryData" /> builds the primitive of the <c>.mesh</c> its LOD slot 0 names with
+///         the lone <c>.mesh</c> reader's builder, and <see cref="FromExternalMesh" /> takes that primitive's vertices,
+///         triangles, tangents, second UV set and source streams unchanged, with the shape as the data block and the
+///         facts the caller recorded (<see cref="CreateFacts" /> returns a copy of them).
+///     </para>
+///     <para>
 ///         Corrupt input throws <see cref="InvalidDataException" /> naming the block, field, element and offset: a
 ///         triangle or strip index at or beyond Num Vertices, or a non-finite position or normal (neither occurs in any
 ///         retail PC file: 0 of 14,880 FNV and 10,988 FO3 meshes).
@@ -304,6 +311,12 @@ internal sealed class NifModelGeometryData
 
     /// <summary>For the packed skinned form, the first primitive vertex of each partition; else null.</summary>
     public IReadOnlyList<int>? PackedPartitionStarts { get; }
+
+    /// <summary>
+    ///     For the Starfield external-geometry form (cut-2 package K10, <see cref="FromExternalMesh" />), the facts the
+    ///     caller recorded for the primitive's native row; null otherwise.
+    /// </summary>
+    private JsonObject? ExternalMeshFacts { get; init; }
 
     /// <summary>Reads one data block with inline streams (see the type remarks for the rules).</summary>
     /// <param name="state">The read state.</param>
@@ -715,6 +728,58 @@ internal sealed class NifModelGeometryData
     }
 
     /// <summary>
+    ///     Builds the Starfield external-geometry form (cut-2 package K10) from the primitive the lone <c>.mesh</c>
+    ///     reader's builder made for the <c>.mesh</c> a BSGeometry's LOD slot 0 names: its vertices, triangles (every
+    ///     stored triangle, none dropped), tangents (glTF w already applied), additional UV set and source streams,
+    ///     unchanged, with no primary color attribute (the color stream stays non-primary, as the lone reader types
+    ///     it).
+    /// </summary>
+    /// <param name="block">The BSGeometry block (its own data block).</param>
+    /// <param name="primitive">The built primitive.</param>
+    /// <param name="uvSetCount">The UV sets the <c>.mesh</c> stores (0 to 2).</param>
+    /// <param name="texCoordNonFinite">The non-finite UV components of both sets.</param>
+    /// <param name="facts">The primitive row's facts (<see cref="CreateFacts" /> returns a copy).</param>
+    public static NifModelGeometryData FromExternalMesh(NifDecodedBlock block, ScenePrimitive primitive,
+        int uvSetCount, int texCoordNonFinite, JsonObject facts)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        ArgumentNullException.ThrowIfNull(primitive);
+        ArgumentNullException.ThrowIfNull(facts);
+        var vertices = primitive.Vertices;
+        var positionBits = new uint[vertices.Count * 3];
+        for (var i = 0; i < vertices.Count; i++)
+        {
+            positionBits[i * 3] = BitConverter.SingleToUInt32Bits(vertices[i].Position.X);
+            positionBits[i * 3 + 1] = BitConverter.SingleToUInt32Bits(vertices[i].Position.Y);
+            positionBits[i * 3 + 2] = BitConverter.SingleToUInt32Bits(vertices[i].Position.Z);
+        }
+
+        var indices = primitive.Indices.ToArray();
+        var triangulation = new NifTriangulation(indices, indices.Length / 3, Array.Empty<int>(), Array.Empty<int>());
+        var positive = 0;
+        var negative = 0;
+        foreach (var tangent in primitive.Tangents?.Values ?? Array.Empty<Vector4>())
+        {
+            if (tangent.W < 0f)
+            {
+                negative++;
+            }
+            else
+            {
+                positive++;
+            }
+        }
+
+        return new NifModelGeometryData(block, vertices.Count, new NifFloatArrayValue("Vector3", 3, positionBits),
+            vertices, triangulation, primitive.NormalMode == SceneNormalMode.Vertex, primitive.Tangents, null, null,
+            (positive, negative, 0), primitive.AdditionalTextureCoordinates, uvSetCount, primitive.Attributes, null, 0, 0,
+            primitive.Tangents is not null, texCoordNonFinite)
+        {
+            ExternalMeshFacts = facts
+        };
+    }
+
+    /// <summary>
     ///     The native facts of this block for a <c>bmt.nif.primitive</c> row, built fresh on each call so several
     ///     primitives sharing the block each own their JSON.
     /// </summary>
@@ -723,6 +788,33 @@ internal sealed class NifModelGeometryData
         if (_vertexDataFacts is { } vertexData)
         {
             return VertexDataFacts(vertexData);
+        }
+
+        if (ExternalMeshFacts is { } external)
+        {
+            // Cut-2 package K10: the Starfield facts are the caller's, with the handedness this form counted.
+            var copy = (JsonObject)external.DeepClone();
+            copy["uvSets"] = UvSetCount;
+            copy["texCoordNonFiniteComponents"] = _texCoordNonFinite;
+            copy["tangents"] = new JsonObject
+            {
+                ["typed"] = Tangents is not null,
+                ["source"] = "the .mesh Dec4 tangents, the correctly rounded channels (unnormalized, the zero sentinel kept)",
+                ["handedness"] = new JsonObject
+                {
+                    ["positive"] = _handednessPositive,
+                    ["negative"] = _handednessNegative
+                },
+                ["rule"] = "glTF w = -1 for the stored W code 3 and +1 for code 0 (the stored bitangent sign negated; the " +
+                           "lone .mesh reader's rule, owner ruling pending with RE-13)",
+                ["provenance"] = nameof(SceneValueProvenance.Assumed)
+            };
+            if (!IsDrawable)
+            {
+                copy["untyped"] = UntypedDetail;
+            }
+
+            return copy;
         }
 
         var root = _block.Root;

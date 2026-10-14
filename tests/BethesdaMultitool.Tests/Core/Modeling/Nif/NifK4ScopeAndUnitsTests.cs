@@ -20,16 +20,17 @@ public sealed class NifK4ScopeAndUnitsTests
     private const string SkyrimInferenceMarker = "Skyrim inferred from the NIF key";
 
     /// <summary>
-    ///     Only the exact identity is admitted. Controls: the big-endian order, user 11 at BS 83, Starfield's BS 172, BS 82
-    ///     and the previous binary version are each refused with a reason (Skyrim SE's BS 100 is admitted by its own key
-    ///     since cut-2 package K5, NifK5ScopeAndUnitsTests, Fallout 4's BS 130 since K6, NifK6ScopeAndUnitsTests, and
-    ///     Fallout 76's BS 155 since K7, NifK7ScopeAndUnitsTests).
+    ///     Only the exact identity is admitted. Controls: the big-endian order, user 11 at BS 83, BS 174 (between
+    ///     Starfield's keys), BS 82 and the previous binary version are each refused with a reason (Skyrim SE's BS 100
+    ///     is admitted by its own key since cut-2 package K5, NifK5ScopeAndUnitsTests, Fallout 4's BS 130 since K6,
+    ///     NifK6ScopeAndUnitsTests, Fallout 76's BS 155 since K7, NifK7ScopeAndUnitsTests, and Starfield's BS 172, 173
+    ///     and 175 since K10, NifK10ScopeAndUnitsTests).
     /// </summary>
     [Theory]
     [InlineData(0x14020007u, 12u, 83u, false, true)]
     [InlineData(0x14020007u, 12u, 83u, true, false)]
     [InlineData(0x14020007u, 11u, 83u, false, false)]
-    [InlineData(0x14020007u, 12u, 172u, false, false)]
+    [InlineData(0x14020007u, 12u, 174u, false, false)]
     [InlineData(0x14020007u, 12u, 82u, false, false)]
     [InlineData(0x14020006u, 12u, 83u, false, false)]
     public void OnlyTheExactSkyrimLeKeyIsAdmitted(uint version, uint user, uint bs, bool bigEndian, bool admitted)

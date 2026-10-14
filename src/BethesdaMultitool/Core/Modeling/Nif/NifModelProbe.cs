@@ -29,6 +29,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     <see cref="IsOblivionTenKey" />: 10.0.1.0 to 10.2.0.0, little-endian) are scene-graph keys among the legacy ones
 ///     (<see cref="IsLegacySceneGraphKey" />), each over its own measured header-type bound
 ///     (<see cref="NifModelLegacyGraphScope" />); their <c>.kf</c> streams are declined (<see cref="OblivionTenKfReason" />).
+///     Since cut-2 package K10 the three Starfield keys, little-endian 20.2.0.7/user 12 at BS 172, 173 and 175
+///     (<see cref="StarfieldBsVersions" />, <see cref="IsStarfieldKey" />), are user-12 scene-graph keys, their
+///     <c>.kf</c> streams declined the same way (the Starfield archives ship none: its animations are <c>.af</c>
+///     files); BS 174 and BS 170 stay outside.
 /// </summary>
 /// <remarks>
 ///     The legacy header has no block sizes or string table. Block 0 decides the bounded probe's provisional kind;
@@ -37,14 +41,15 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     and types are declined before legacy measurement can misclassify an out-of-scope layout as corrupt data. The
 ///     Skyrim LE key stores block sizes, so it takes no header-type bound: its blocks decode as the 20.2.0.7 user-11
 ///     keys' do (strict for the node, geometry and geometry-data types, tolerant for the rest). The Skyrim SE key
-///     (cut-2 package K5), the Fallout 4 key (cut-2 package K6) and the Fallout 76 key (cut-2 package K7) do too. The
-///     4.0.0.2 key (cut-2 package K8) stores no block-type table either: each block is preceded by its own type name, so
-///     the probe sees block 0's type (the footer's first root on every retail file) and the read applies the bound to
-///     each type as the decoder's measure reaches it, before the block is walked; every block then decodes strictly. The
-///     10.x keys (cut-2 package K9) store a block-type table but no block sizes: the probe and the read take block 0's
-///     type for the kind and apply the key's bound to the header's whole table before any block is decoded, and the
-///     decoder then measures every block itself (<see cref="NifUnsizedBlockStream" />); 10.0.1.0 stores no BSStreamHeader,
-///     so its Num Blocks is the last identity field.
+///     (cut-2 package K5), the Fallout 4 key (cut-2 package K6), the Fallout 76 key (cut-2 package K7) and the three
+///     Starfield keys (cut-2 package K10) do too. The 4.0.0.2 key (cut-2 package K8) stores no block-type table either:
+///     each block is preceded by its own type name, so the probe sees block 0's type (the footer's first root on every
+///     retail file) and the read applies the bound to each type as the decoder's measure reaches it, before the block
+///     is walked; every block then decodes strictly. The 10.x keys (cut-2 package K9) store a block-type table but no
+///     block sizes: the probe and the read take block 0's type for the kind and apply the key's bound to the header's
+///     whole table before any block is decoded, and the decoder then measures every block itself
+///     (<see cref="NifUnsizedBlockStream" />); 10.0.1.0 stores no BSStreamHeader, so its Num Blocks is the last
+///     identity field.
 /// </remarks>
 internal static class NifModelProbe
 {
@@ -78,6 +83,15 @@ internal static class NifModelProbe
 
     /// <summary>The BS stream version of the Fallout 76 key (cut-2 package K7; its user version is the Skyrim 12).</summary>
     public const uint Fallout76BsVersion = 155;
+
+    /// <summary>
+    ///     The reason a <c>.kf</c> stream at one of the Starfield keys is declined (cut-2 package K10): the keys are
+    ///     admitted as scene graphs only.
+    /// </summary>
+    public const string StarfieldKfReason =
+        LaterCutTwoCategory + ": the Starfield keys (20.2.0.7, user 12, BS 172, 173 and 175) are admitted as scene " +
+        "graphs only (cut-2 package K10); no .kf stream of these keys has been measured (the Starfield archives ship " +
+        "none: its animations are .af files).";
 
     /// <summary>The binary version of the Morrowind key (cut-2 package K8): NetImmerse 4.0.0.2, no user or BS version.</summary>
     public const uint MorrowindVersion = NifVersions.NetImmerse4002;
@@ -143,6 +157,18 @@ internal static class NifModelProbe
 
     /// <summary>The BS versions a scene graph (<c>.nif</c>) is read at.</summary>
     public static IReadOnlyList<uint> SupportedBsVersions { get; } = [14, 21, 26, 32, 34];
+
+    /// <summary>
+    ///     The BS stream versions of the three Starfield keys (cut-2 package K10; user version 12, little-endian),
+    ///     ascending. Measured 2026-10-13
+    ///     (<c>TestOutput/cut2-k10-starfield-nif-reader-20261013/receipts/k10-keys.json</c> and
+    ///     <c>k10-census.json</c>): the 120,543 NIF-family entries of the Starfield archives are 20.2.0.7, user 12,
+    ///     little-endian at BS 172 (683, every one a BSWeakReferenceNode file), BS 173 (58,137) and BS 175 (61,276),
+    ///     all of which tile exactly under nif.xml, and at BS 174 (447, every one a BSWeakReferenceNode file whose node
+    ///     holds 8 bytes nif.xml does not describe; nif.xml lists no BS 174), which stays outside. The four loose BS
+    ///     170 editor primitives under Data\EditorFiles store their geometry inline and stay outside too.
+    /// </summary>
+    public static IReadOnlyList<uint> StarfieldBsVersions { get; } = [172, 173, 175];
 
     /// <summary>The 20.2.0.7 user-11 BS versions only <c>.kf</c> animation streams use; read as <c>.kf</c> streams only.</summary>
     public static IReadOnlyList<uint> AnimationStreamOnlyBsVersions { get; } = [24, 25, 27, 28, 30, 31, 33];
@@ -461,6 +487,23 @@ internal static class NifModelProbe
     }
 
     /// <summary>
+    ///     True for one of the three Starfield keys (cut-2 package K10): 20.2.0.7, user 12, BS 172, 173 or 175
+    ///     (<see cref="StarfieldBsVersions" />), little-endian. Every NIF-family entry of the Starfield archives at
+    ///     those keys is a scene graph (no .kf ships). Neither Fallout 76 (BS 155), the BS 174 BSWeakReferenceNode
+    ///     files, the BS 170 editor primitives nor a big-endian file of the keys is admitted by it.
+    /// </summary>
+    /// <param name="version">The binary version.</param>
+    /// <param name="userVersion">The user version.</param>
+    /// <param name="bsVersion">The BS stream version.</param>
+    /// <param name="bigEndian">Whether the body byte order is big-endian.</param>
+    /// <returns>True for a Starfield key.</returns>
+    public static bool IsStarfieldKey(uint version, uint userVersion, uint bsVersion, bool bigEndian)
+    {
+        return version == SupportedVersion && userVersion == SkyrimLeUserVersion &&
+               StarfieldBsVersions.Contains(bsVersion) && !bigEndian;
+    }
+
+    /// <summary>
     ///     True for the Morrowind key (cut-2 package K8): NetImmerse 4.0.0.2, little-endian (the version has no endian
     ///     byte, user version or BSStreamHeader, so NifParser reports user 0 and BS 0). It is the key of every one of the
     ///     7,482 NIF-family entries of the three Morrowind archives (Steam Morrowind.bsa 5,895, Tribunal.bsa 652,
@@ -529,19 +572,21 @@ internal static class NifModelProbe
     }
 
     /// <summary>
-    ///     True for the four user-12 scene keys (<see cref="IsSkyrimLeKey" />, <see cref="IsSkyrimSeKey" />, since cut-2
-    ///     package K6 <see cref="IsFallout4Key" /> and since cut-2 package K7 <see cref="IsFallout76Key" />), whose
-    ///     geometry links its shader and alpha properties directly.
+    ///     True for the user-12 scene keys (<see cref="IsSkyrimLeKey" />, <see cref="IsSkyrimSeKey" />, since cut-2
+    ///     package K6 <see cref="IsFallout4Key" />, since cut-2 package K7 <see cref="IsFallout76Key" /> and since
+    ///     cut-2 package K10 the three <see cref="IsStarfieldKey" /> keys), whose geometry links its shader and alpha
+    ///     properties directly (a Starfield BSGeometry stores the same two links).
     /// </summary>
     /// <param name="version">The binary version.</param>
     /// <param name="userVersion">The user version.</param>
     /// <param name="bsVersion">The BS stream version.</param>
     /// <param name="bigEndian">Whether the body byte order is big-endian.</param>
-    /// <returns>True for the Skyrim LE, Skyrim SE, Fallout 4 or Fallout 76 key.</returns>
+    /// <returns>True for the Skyrim LE, Skyrim SE, Fallout 4, Fallout 76 or a Starfield key.</returns>
     public static bool IsUserTwelveKey(uint version, uint userVersion, uint bsVersion, bool bigEndian)
     {
         return IsSkyrimKey(version, userVersion, bsVersion, bigEndian) ||
-               IsFalloutVertexDataKey(version, userVersion, bsVersion, bigEndian);
+               IsFalloutVertexDataKey(version, userVersion, bsVersion, bigEndian) ||
+               IsStarfieldKey(version, userVersion, bsVersion, bigEndian);
     }
 
     /// <summary>
@@ -574,10 +619,10 @@ internal static class NifModelProbe
 
     /// <summary>
     ///     The reason a file whose roots are animation sequences is not read as a <c>.kf</c> stream: at either Skyrim key,
-    ///     (cut-2 package K6) the Fallout 4 key and (cut-2 package K7) the Fallout 76 key the scene-graph-only decline (no
-    ///     <c>.kf</c> of those keys has been measured: none of the four games' archives ships one),
-    ///     otherwise <see cref="LegacyKfBlockTypeRejection" />. Null when the stream is read. The probe applies it to the
-    ///     types its header walk read and the read to the whole block table.
+    ///     (cut-2 package K6) the Fallout 4 key, (cut-2 package K7) the Fallout 76 key and (cut-2 package K10) the
+    ///     Starfield keys the scene-graph-only decline (no <c>.kf</c> of those keys has been measured: none of the five
+    ///     games' archives ships one), otherwise <see cref="LegacyKfBlockTypeRejection" />. Null when the stream is
+    ///     read. The probe applies it to the types its header walk read and the read to the whole block table.
     /// </summary>
     /// <param name="version">The binary version.</param>
     /// <param name="userVersion">The user version.</param>
@@ -619,6 +664,11 @@ internal static class NifModelProbe
                 $"{LaterCutTwoCategory}: NIF 20.2.0.7, user {SkyrimLeUserVersion}, BS {Fallout76BsVersion} is admitted " +
                 $"as a scene graph only; no .kf stream of this key has been measured (the Fallout 76 archives ship " +
                 $"none: its animations are Havok .hkx files).");
+        }
+
+        if (IsStarfieldKey(version, userVersion, bsVersion, bigEndian))
+        {
+            return StarfieldKfReason;
         }
 
         return LegacyKfBlockTypeRejection(version, userVersion, bsVersion, bigEndian, blockTypes);
@@ -786,11 +836,11 @@ internal static class NifModelProbe
             $"keys (20.2.0.7, user 11: a scene graph at BS 14, 21, 26, 32 or 34; a .kf animation stream also at BS 24, " +
             $"25, 27, 28, 30, 31 or 33; and little-endian 20.0.0.4 at user 10 or 11, BS 11: a .kf animation stream or a " +
             $"scene graph, each over its bounded block types; little-endian 20.0.0.5, user 11, BS 11 scene graphs; and " +
-            $"little-endian 20.2.0.7, user 12, BS 83 (Skyrim LE), BS 100 (Skyrim SE), BS 130 (Fallout 4) and BS 155 " +
-            $"(Fallout 76) scene graphs; and little-endian NetImmerse 4.0.0.2 (Morrowind) scene graphs over their " +
-            $"bounded block types; and little-endian Gamebryo 10.0.1.0 (user 0, BS 0), 10.0.1.2 (user 0, BS 1 or 3), " +
-            $"10.1.0.101 (user 10, BS 4), 10.1.0.106 (user 10, BS 5) and 10.2.0.0 (user 10, BS 6, 7, 8, 9 or 11) scene " +
-            $"graphs over their bounded block types).");
+            $"little-endian 20.2.0.7, user 12, BS 83 (Skyrim LE), BS 100 (Skyrim SE), BS 130 (Fallout 4), BS 155 " +
+            $"(Fallout 76) and BS 172, 173 and 175 (Starfield) scene graphs; and little-endian NetImmerse 4.0.0.2 " +
+            $"(Morrowind) scene graphs over their bounded block types; and little-endian Gamebryo 10.0.1.0 (user 0, " +
+            $"BS 0), 10.0.1.2 (user 0, BS 1 or 3), 10.1.0.101 (user 10, BS 4), 10.1.0.106 (user 10, BS 5) and " +
+            $"10.2.0.0 (user 10, BS 6, 7, 8, 9 or 11) scene graphs over their bounded block types).");
     }
 
     /// <summary>

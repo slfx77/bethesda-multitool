@@ -35,7 +35,8 @@ internal static class NifModelFormatMetadata
         "21, 24 to 28 and 30 to 34; 20.0.0.4, user 10 or 11, BS 11, little-endian: .kf animation streams, and scene " +
         "graphs; 20.0.0.5, user 11, BS 11, little-endian scene graphs; 20.2.0.7, user 12, BS 83, BS 100, BS 130 and " +
         "BS 155, little-endian (Skyrim LE, Skyrim SE, Fallout 4 and Fallout 76) scene graphs; NetImmerse 4.0.0.2, " +
-        "little-endian (Morrowind) scene graphs; Gamebryo 10.0.1.0 to 10.2.0.0, little-endian (Oblivion) scene graphs)";
+        "little-endian (Morrowind) scene graphs; Gamebryo 10.0.1.0 to 10.2.0.0, little-endian (Oblivion) scene graphs; " +
+        "20.2.0.7, user 12, BS 172, 173 and 175, little-endian (Starfield) scene graphs)";
 
     /// <summary>The immutable description the reader returns as its format metadata.</summary>
     public static ModelSourceFormatMetadata Description { get; } = Create();
@@ -53,15 +54,18 @@ internal static class NifModelFormatMetadata
     ///     package K5) the Skyrim SE scene graph (<c>NIF 20.2.0.7, user 12, BS 100, little-endian</c>), (cut-2 package
     ///     K6) the Fallout 4 scene graph (<c>NIF 20.2.0.7, user 12, BS 130, little-endian</c>), (cut-2 package K7) the
     ///     Fallout 76 scene graph (<c>NIF 20.2.0.7, user 12, BS 155, little-endian</c>), (cut-2 package K8) the Morrowind
-    ///     scene graph (<c>NIF 4.0.0.2, user 0, BS 0, little-endian, scene graph</c>) and (cut-2 package K9) one scene graph
-    ///     per Gamebryo 10.x key (<see cref="NifModelProbe.OblivionTenKeys" />, for example
-    ///     <c>NIF 10.1.0.106, user 10, BS 5, little-endian, scene graph</c>).
+    ///     scene graph (<c>NIF 4.0.0.2, user 0, BS 0, little-endian, scene graph</c>), (cut-2 package K9) one scene
+    ///     graph per Gamebryo 10.x key (<see cref="NifModelProbe.OblivionTenKeys" />, for example
+    ///     <c>NIF 10.1.0.106, user 10, BS 5, little-endian, scene graph</c>) and (cut-2 package K10) one per Starfield
+    ///     key (<see cref="NifModelProbe.StarfieldBsVersions" />, for example
+    ///     <c>NIF 20.2.0.7, user 12, BS 173, little-endian</c>).
     /// </summary>
     public static IReadOnlyList<string> Variants()
     {
         var variants = new List<string>(
             (NifModelProbe.SupportedBsVersions.Count + NifModelProbe.AnimationStreamBsVersions.Count) * 2 +
-            NifModelProbe.LegacyKfUserVersions.Count * 2 + 6 + NifModelProbe.OblivionTenKeys.Count);
+            NifModelProbe.LegacyKfUserVersions.Count * 2 + 6 + NifModelProbe.OblivionTenKeys.Count +
+            NifModelProbe.StarfieldBsVersions.Count);
         foreach (var bs in NifModelProbe.SupportedBsVersions)
         {
             variants.Add(NifModelProbe.Describe(NifModelProbe.SupportedVersion, NifModelProbe.SupportedUserVersion, bs,
@@ -105,6 +109,12 @@ internal static class NifModelFormatMetadata
             variants.Add(NifModelProbe.DescribeLegacySceneGraph(version, userVersion, bsVersion, false));
         }
 
+        foreach (var bs in NifModelProbe.StarfieldBsVersions)
+        {
+            variants.Add(NifModelProbe.Describe(NifModelProbe.SupportedVersion, NifModelProbe.SkyrimLeUserVersion, bs,
+                false));
+        }
+
         return variants.AsReadOnly();
     }
 
@@ -135,7 +145,9 @@ internal static class NifModelFormatMetadata
             $"The Skyrim LE and SE keys (20.2.0.7, user 12, BS 83 and BS 100) infer Skyrim and its 1/69.99125 factor " +
             $"as Assumed, the Fallout 4 key (BS 130) infers Fallout 4 and its profile factor (itself Assumed: " +
             $"Fallout4.exe not read) as Assumed, and the Fallout 76 key (BS 155) infers Fallout 76 and its profile " +
-            $"factor (itself Assumed: Fallout76.exe not read) as Assumed. The NetImmerse 4.0.0.2 key infers Morrowind " +
+            $"factor (itself Assumed: Fallout76.exe not read) as Assumed, and the Starfield keys (BS 172, 173 and 175) " +
+            $"infer Starfield and its profile factor (itself Assumed: Starfield.exe not read; the row the lone .mesh " +
+            $"reader declares) as Assumed. The NetImmerse 4.0.0.2 key infers Morrowind " +
             $"and its 1/70 factor (itself Assumed: Morrowind.exe not read) as Assumed, except the four editor-marker " +
             $"names Oblivion also ships at that key (marker_arrow, marker_divine, marker_temple and marker_travel), " +
             $"which remain ambiguous. " +
@@ -464,6 +476,42 @@ internal static class NifModelFormatMetadata
                     $"a scene graph with a type outside its key's bound (the six 10.0.1.x scene graphs with Havok " +
                     $"collision, whose 10.0.1.x Havok layout is not measured). Units: Oblivion inferred from the key " +
                     $"(Assumed), as at the 20.0.0.x keys.")),
+            new ModelStaticAdmissionRule("scene-graph-starfield",
+                string.Create(culture,
+                    $"NIF {supportedVersion}, user version {NifModelProbe.SkyrimLeUserVersion}, BS " +
+                    $"{string.Join(", ", NifModelProbe.StarfieldBsVersions)}, little-endian, with scene roots (Starfield, " +
+                    $"cut-2 package K10; the .nif files of its archives)"),
+                string.Create(culture,
+                    $"Supported, through the user-12 scene pipeline with the same property links. The stream header " +
+                    $"stores nif.xml's ExportDataSF Unknown Data in place of Max Filepath (a native header fact, its bytes " +
+                    $"in hex). Every block is decoded from nif.xml (BSGeometry strictly; its four LOD slots are BSMeshArray " +
+                    $"structs selected by the NiAVObject Flags bit 512). Nodes (NiNode, BSFaceGenNiNode, NiSwitchNode, " +
+                    $"NiBillboardNode, BSBlastNode, BSOrderedNode, BSValueNode, BSWeakReferenceNode) are placed; a " +
+                    $"BSWeakReferenceNode's references (meshes named by resource ID, with transforms and material " +
+                    $"overrides) stay native and are not drawn ({NifStarfieldSceneFacts.WeakReferenceDiagnostic}). " +
+                    $"NiCamera, lights, Havok (bhkNPCollisionObject, bhkPhysicsSystem, bhkRagdollSystem) and the extra data " +
+                    $"(SkinAttach, BoneTranslations, BSConnectPoint, BSClothExtraData, the MaterialID NiIntegerExtraData) " +
+                    $"take their usual rules. BS 174 (447 retail BSWeakReferenceNode files whose node holds 8 bytes nif.xml " +
+                    $"does not describe) and the BS 170 editor primitives stay other version; a .kf stream at these keys " +
+                    $"is declined (\"{NifModelProbe.StarfieldKfReason}\").")),
+            new ModelStaticAdmissionRule("starfield-geometry",
+                "BSGeometry placed in the hierarchy at a Starfield key, its shader and alpha properties and its BSSkin skin",
+                string.Create(culture,
+                    $"Typed from the external .mesh its LOD slot 0 names ({NifStarfieldGeometryData.MeshPathRule}; " +
+                    $"{NifStarfieldGeometryData.DrawnSlotRule}), read through the companion resolver, decoded by the one " +
+                    $".mesh decoder and built by the lone .mesh reader's builder: {NifStarfieldGeometryData.StreamsRule}. " +
+                    $"Native only with the reason and a {NifStarfieldGeometryData.MeshDiagnostic} diagnostic: inline " +
+                    $"BSMeshData (\"{NifStarfieldGeometryData.InlineMeshReason}\"), a .mesh that does not resolve or read " +
+                    $"(\"{NifStarfieldGeometryData.MeshUnresolvedReason}\"), does not decode " +
+                    $"(\"{NifStarfieldGeometryData.MeshUndecodedReason}\") or disagrees with the slot's counts " +
+                    $"(\"{NifStarfieldGeometryData.MeshCountsReason}\"). Slots 1 to 3 stay native " +
+                    $"({NifStarfieldGeometryData.LodSlotDiagnostic}). Materials: " +
+                    $"{NifStarfieldShaderMaterial.PlaceholderRule}, one per distinct non-empty shader Name, else one per " +
+                    $"shader block; the shader and NiAlphaProperty stay native " +
+                    $"(\"{NifStarfieldShaderMaterial.ShaderReason}\"; " +
+                    $"\"{NifStarfieldShaderMaterial.AlphaReason}\"; {NifStarfieldShaderMaterial.PlaceholderDiagnostic}). " +
+                    $"Skins: \"{NifModelSkinReader.StarfieldSkinReason}\". " +
+                    $"Every Starfield rule not read from Starfield.exe is Assumed.")),
             new ModelStaticAdmissionRule("later-cut-2-version",
                 string.Create(culture,
                     $"NIF 20.0.0.4/20.0.0.5 outside the admitted identities (another user or BS version, big-endian order, a .kf stream with a " +
@@ -483,9 +531,10 @@ internal static class NifModelFormatMetadata
                     $"{NifModelProbe.SupportedUserVersion}: BS {supportedBs} for a scene graph, BS {streamBs} for a .kf " +
                     $"animation stream; and little-endian 20.0.0.4 at user 10 or 11, BS 11: a .kf animation stream or a " +
                     $"scene graph over its bounded block types; 20.0.0.5, user 11, BS 11, little-endian scene graphs; " +
-                    $"20.2.0.7, user 12, BS 83, BS 100, BS 130 and BS 155, little-endian (Skyrim LE, Skyrim SE, " +
-                    $"Fallout 4 and Fallout 76) scene graphs; NetImmerse 4.0.0.2, little-endian (Morrowind) scene " +
-                    $"graphs over their bounded block types; Gamebryo 10.0.1.0 to 10.2.0.0, little-endian (Oblivion) " +
+                    $"20.2.0.7, user 12, BS 83, BS 100, BS 130, BS 155 and BS 172, 173 and 175, little-endian (Skyrim " +
+                    $"LE, Skyrim SE, Fallout 4, Fallout 76 and Starfield) scene graphs; NetImmerse 4.0.0.2, little-endian " +
+                    $"(Morrowind) scene graphs over their bounded block types; Gamebryo 10.0.1.0 to 10.2.0.0, " +
+                    $"little-endian (Oblivion) " +
                     $"scene graphs at the ten keys of the scene-graph-oblivion-10x rule over their bounded block " +
                     $"types).")),
             new ModelStaticAdmissionRule("root-type",

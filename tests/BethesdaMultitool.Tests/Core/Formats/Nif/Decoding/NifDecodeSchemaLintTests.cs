@@ -11,14 +11,15 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Decoding;
 /// <summary>
 ///     Schema lint for the cut-1a typed block types (the Typed rows of the plan's mapping table), since cut-2 package K6
 ///     for the types K6 types at the Fallout 4 key, since cut-2 package K7 for the types K7 types at the Fallout 76
-///     key, since cut-2 package K8 for the 50 Morrowind types at NetImmerse 4.0.0.2 and since cut-2 package K9 for each
-///     Gamebryo 10.x key's bound at that key: at 20.2.0.7, user 11 and every cut-1a BS version (BS 130 at user 12 for K6,
-///     BS 155 for K7; 4.0.0.2, user 0, BS 0 for K8; the ten 10.x keys for K9), every
-///     <c>cond</c>, <c>vercond</c>, <c>length</c>, <c>width</c> and <c>arg</c>
-///     reachable from those types compiles strictly and names only fields an enclosing definition declares; every
-///     <c>#ARG#</c> has an argument passed to it; every vercond <c>#MACRO#</c> is known to <see cref="NifVersionExpr" />;
-///     every type resolves; every Ref/Ptr template is a block type. The walk here is independent of the decoder's: it
-///     visits every branch without evaluating conditions.
+///     key, since cut-2 package K8 for the 50 Morrowind types at NetImmerse 4.0.0.2, since cut-2 package K9 for each
+///     Gamebryo 10.x key's bound at that key and since cut-2 package K10 for the types K10 reads at the three Starfield
+///     keys: at 20.2.0.7, user 11 and every cut-1a BS version (BS 130 at user 12 for K6, BS 155 for K7; 4.0.0.2, user
+///     0, BS 0 for K8; the ten 10.x keys for K9; user 12, BS 172, 173 and 175 for K10), every <c>cond</c>,
+///     <c>vercond</c>, <c>length</c>, <c>width</c> and <c>arg</c> reachable from those types compiles strictly and
+///     names only fields an enclosing definition declares; every <c>#ARG#</c> has an argument passed to it; every
+///     vercond <c>#MACRO#</c> is known to <see cref="NifVersionExpr" />; every type resolves; every Ref/Ptr template is
+///     a block type. The walk here is independent of the decoder's: it visits every branch without evaluating
+///     conditions.
 /// </summary>
 public class NifDecodeSchemaLintTests
 {
@@ -63,6 +64,18 @@ public class NifDecodeSchemaLintTests
         "NiNode", "BSFadeNode", "BSLeafAnimNode", "BSMultiBoundNode", "BSOrderedNode", "BSValueNode", "NiSwitchNode",
         "NiBillboardNode", "BSDistantObjectInstancedNode", "BSTriShape", "BSSubIndexTriShape", "BSSkin::Instance",
         "BSSkin::BoneData", "BSLightingShaderProperty", "BSEffectShaderProperty", "NiAlphaProperty", "BSShaderTextureSet"
+    ];
+
+    /// <summary>
+    ///     The block types cut-2 package K10 reads at the Starfield keys (20.2.0.7, user 12, BS 172, 173 and 175): the
+    ///     node types its archives place (BSFaceGenNiNode and BSWeakReferenceNode among them), BSGeometry, and the
+    ///     BSSkin pair, shaders and alpha property it keeps native.
+    /// </summary>
+    private static readonly string[] StarfieldBlocks =
+    [
+        "NiNode", "BSFaceGenNiNode", "BSWeakReferenceNode", "BSValueNode", "BSOrderedNode", "BSBlastNode", "NiSwitchNode",
+        "NiBillboardNode", "BSGeometry", "BSSkin::Instance", "BSSkin::BoneData", "BSLightingShaderProperty",
+        "BSEffectShaderProperty", "NiAlphaProperty"
     ];
 
     /// <summary>The NetImmerse 4.0.0.2 key (Morrowind) cut-2 package K8 reads.</summary>
@@ -218,6 +231,44 @@ public class NifDecodeSchemaLintTests
         Assert.Contains("NiSkinPartition.Partitions<SkinPartition>.Strips cond", skinned);
         Assert.Contains("NiSkinPartition.Partitions<SkinPartition>.Triangles cond", skinned);
         Assert.DoesNotContain("NiSkinPartition.Partitions<SkinPartition>.Strips cond", first);
+    }
+
+    /// <summary>
+    ///     Cut-2 package K10: at each Starfield key every expression reachable from the types K10 reads compiles
+    ///     strictly and names only declared fields (an independent Python mirror of this walk:
+    ///     TestOutput/cut2-k10-starfield-nif-reader-20261013/receipts/k10-lint-reach.json, 217, 217 and 218 expressions
+    ///     at BS 172, 173 and 175, none using an operator outside the strict grammar). The walk reaches BSGeometry's
+    ///     Meshes argument (NiAVObject Flags), the BSMeshArray argument (Flags bit 512) and condition, the Mesh Path
+    ///     condition, the inline BSMeshData's triangle length (#DIV#) and cull-data argument, the shaders' '!$Name'
+    ///     data condition and the BSWeakReference Form ID vercond. The version decides the walk: BS 175 reaches the
+    ///     BSWeakReferenceNode unknown structs' condition, BS 173 does not.
+    /// </summary>
+    [Fact]
+    public void StarfieldExpressionsCompileStrictly()
+    {
+        var schema = NifSchema.LoadEmbedded();
+        var reached = new Dictionary<uint, HashSet<string>>();
+        foreach (var bs in NifModelProbe.StarfieldBsVersions)
+        {
+            var context = new NifVersionContext { Version = 0x14020007, UserVersion = 12, BsVersion = (int)bs };
+            var problems = Lint(schema, StarfieldBlocks, [context], true, out var expressions);
+            Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+            reached[bs] = expressions;
+        }
+
+        var stf = reached[173];
+        Assert.Contains("BSGeometry.Meshes arg", stf);
+        Assert.Contains("BSGeometry.Meshes<BSMeshArray>.Mesh arg", stf);
+        Assert.Contains("BSGeometry.Meshes<BSMeshArray>.Mesh cond", stf);
+        Assert.Contains("BSGeometry.Meshes<BSMeshArray>.Mesh<BSMesh>.Mesh Path cond", stf);
+        Assert.Contains("BSGeometry.Meshes<BSMeshArray>.Mesh<BSMesh>.Mesh Data<BSMeshData>.Triangles length", stf);
+        Assert.Contains("BSGeometry.Meshes<BSMeshArray>.Mesh<BSMesh>.Mesh Data<BSMeshData>.Cull Data arg", stf);
+        Assert.Contains("BSLightingShaderProperty.Shader Property Data cond", stf);
+        Assert.Contains("BSWeakReferenceNode.Ref<BSWeakReference>.Form ID vercond", stf);
+        Assert.Contains("BSSkin::BoneData.Bone List length", stf);
+        Assert.Contains("BSWeakReferenceNode.Num Unknown Structs vercond", stf);
+        Assert.DoesNotContain("BSWeakReferenceNode.Num Unknown Structs cond", stf);
+        Assert.Contains("BSWeakReferenceNode.Num Unknown Structs cond", reached[175]);
     }
 
     /// <summary>Control: the lint reports each kind of defect in a deliberately broken definition.</summary>

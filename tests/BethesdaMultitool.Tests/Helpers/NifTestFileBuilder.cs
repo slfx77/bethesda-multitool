@@ -5,11 +5,12 @@ namespace BethesdaMultitool.Tests.Helpers;
 /// <summary>
 ///     Hand-laid 20.2.0.7 NIF writer for the block-decoder tests. It writes a Bethesda header (little- or big-endian
 ///     body order, BS 14, 21, 26, 32 or 34, user version 11; any other BS and user version with the export strings
-///     nif.xml's BSStreamHeader gives it, since cut-2 package K6 Max Filepath at BS 103 to 169), the block-type table,
-///     per-block type indices and sizes, a string table whose entries are raw bytes, zero groups, the blocks exactly as
-///     the test lays them out, and the footer. It deliberately knows nothing about NifSchema: every block body is
-///     written field by field by the test (or by <see cref="NifTestBlockLayouts" />) from a reading of nif.xml, so the
-///     decoder is never compared with itself.
+///     nif.xml's BSStreamHeader gives it, since cut-2 package K6 Max Filepath at BS 103 to 169, since cut-2 package K10
+///     the ExportDataSF Unknown Data at BS 170 and above, one byte 0, the commonest retail Starfield value), the
+///     block-type table, per-block type indices and sizes, a string table whose entries are raw bytes, zero groups, the
+///     blocks exactly as the test lays them out, and the footer. It deliberately knows nothing about NifSchema: every
+///     block body is written field by field by the test (or by <see cref="NifTestBlockLayouts" />) from a reading of
+///     nif.xml, so the decoder is never compared with itself.
 /// </summary>
 /// <remarks>
 ///     Header byte order follows retail Xbox files and the existing <see cref="BigEndianNifBuilder" />: the header
@@ -121,6 +122,11 @@ internal sealed class NifTestFileBuilder
         if (BsVersion is >= 103 and < 170)
         {
             w.RawExportString(); // Max Filepath (BS 103 to 169: Fallout 4 and 76; cut-2 package K6)
+        }
+
+        if (BsVersion >= 170)
+        {
+            w.RawExportString(); // Unknown Data (ExportDataSF, BS 170 and above: Starfield; cut-2 package K10)
         }
 
         // Header, body-order segment.

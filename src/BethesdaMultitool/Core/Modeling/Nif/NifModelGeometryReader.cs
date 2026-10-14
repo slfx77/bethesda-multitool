@@ -9,11 +9,13 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     Types the geometry of every placed NiTriShape, BSSegmentedTriShape, BSLODTriShape and NiTriStrips block (plan
 ///     section 3, "Geometry"; section 6, slice 3), since cut-2 package K5 every placed Skyrim SE BSTriShape,
 ///     BSDynamicTriShape and BSSubIndexTriShape, since cut-2 package K6 every placed Fallout 4 BSTriShape,
-///     BSSubIndexTriShape and BSMeshLODTriShape, and since cut-2 package K7 every placed Fallout 76 BSTriShape and
-///     BSSubIndexTriShape: one <see cref="SceneMesh" /> with one <see cref="ScenePrimitive" /> per
-///     geometry block and effective material, in geometry-block order. Streams follow <see cref="NifModelGeometryData" />
-///     (<see cref="NifSkyrimSeShapeData" /> for the Skyrim SE shapes, which are their own data block), triangles
-///     <see cref="NifStripTriangulator" />, morphs <see cref="NifModelMorphReader" />.
+///     BSSubIndexTriShape and BSMeshLODTriShape, since cut-2 package K7 every placed Fallout 76 BSTriShape and
+///     BSSubIndexTriShape, and since cut-2 package K10 every placed Starfield BSGeometry, whose geometry is the
+///     external <c>.mesh</c> its LOD slot 0 names (<see cref="NifStarfieldGeometryData" />): one
+///     <see cref="SceneMesh" /> with one <see cref="ScenePrimitive" /> per geometry block and effective material, in
+///     geometry-block order. Streams follow <see cref="NifModelGeometryData" /> (<see cref="NifSkyrimSeShapeData" />
+///     for the Skyrim SE shapes, which are their own data block), triangles <see cref="NifStripTriangulator" />, morphs
+///     <see cref="NifModelMorphReader" />.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -113,11 +115,13 @@ internal static class NifModelGeometryReader
 
     /// <summary>
     ///     True for the geometry block types this reader types (NiTriShape, BSSegmentedTriShape, BSLODTriShape,
-    ///     NiTriStrips, and since cut-2 package K5 the Skyrim SE BSTriShape, BSDynamicTriShape and BSSubIndexTriShape).
+    ///     NiTriStrips, since cut-2 package K5 the Skyrim SE BSTriShape, BSDynamicTriShape and BSSubIndexTriShape, and
+    ///     since cut-2 package K10 the Starfield BSGeometry).
     /// </summary>
     public static bool IsGeometryType(string type)
     {
-        return DataTypeByGeometryType.ContainsKey(type) || NifSkyrimSeShapeData.IsVertexDataShape(type);
+        return DataTypeByGeometryType.ContainsKey(type) || NifSkyrimSeShapeData.IsVertexDataShape(type) ||
+               NifStarfieldGeometryData.IsShape(type);
     }
 
     /// <summary>
@@ -132,7 +136,10 @@ internal static class NifModelGeometryReader
                    PackedAdditionalDataType;
     }
 
-    /// <summary>Reads the geometry of every placed geometry block.</summary>
+    /// <summary>
+    ///     Reads the geometry of every placed geometry block without a Starfield <c>.mesh</c> source: a placed
+    ///     BSGeometry is then NativeOnly (<see cref="NifStarfieldGeometryData.MeshUnresolvedReason" />).
+    /// </summary>
     /// <param name="state">The read state.</param>
     /// <param name="graph">The walked hierarchy.</param>
     /// <param name="materialFor">
@@ -146,6 +153,30 @@ internal static class NifModelGeometryReader
     public static NifModelGeometryResult Read(NifModelReadState state, NifModelNodeGraph graph,
         Func<int, NifModelGeometryData, int?>? materialFor, NifModelSkinReader? skins,
         NifPackedPlatformSelection platform, CancellationToken cancellationToken)
+    {
+        return Read(state, graph, materialFor, skins, platform, null, cancellationToken);
+    }
+
+    /// <summary>Reads the geometry of every placed geometry block.</summary>
+    /// <param name="state">The read state.</param>
+    /// <param name="graph">The walked hierarchy.</param>
+    /// <param name="materialFor">
+    ///     The material of one placed occurrence (node index) of drawable geometry, or null for none; null when the
+    ///     caller types no materials.
+    /// </param>
+    /// <param name="skins">The skin reader, or null when the caller types no skins.</param>
+    /// <param name="platform">The console platform packed vertex colors are decoded for.</param>
+    /// <param name="starfieldMeshes">
+    ///     Reads the external <c>.mesh</c> a Starfield BSGeometry slot names (cut-2 package K10,
+    ///     <see cref="NifModelTextureSource.ReadStarfieldMesh" />), or null when the caller resolves none.
+    /// </param>
+    /// <param name="cancellationToken">Observed per block and per occurrence.</param>
+    /// <exception cref="InvalidDataException">See the type remarks and
+    /// <see cref="NifModelSkinReader.Read" />.</exception>
+    public static NifModelGeometryResult Read(NifModelReadState state, NifModelNodeGraph graph,
+        Func<int, NifModelGeometryData, int?>? materialFor, NifModelSkinReader? skins,
+        NifPackedPlatformSelection platform, Func<string, NifStarfieldMeshRead>? starfieldMeshes,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(graph);
@@ -175,6 +206,11 @@ internal static class NifModelGeometryReader
             {
                 // Cut-2 package K5: the shape is its own data block (or reads its NiSkinPartition's vertex data).
                 data = NifSkyrimSeShapeData.Read(state, shape, diagnostics, cancellationToken);
+            }
+            else if (NifStarfieldGeometryData.IsShape(shape.Type))
+            {
+                // Cut-2 package K10: the shape stores no vertices; its geometry is the .mesh its LOD slot 0 names.
+                data = NifStarfieldGeometryData.Read(shape, starfieldMeshes, diagnostics, cancellationToken);
             }
             else
             {
@@ -548,7 +584,10 @@ internal static class NifModelGeometryReader
             }
         }
 
-        if (data.Attributes.Count > 0 && data.PrimaryColorAttributeIndex is null)
+        // A Starfield shape's colors are a non-primary source stream by rule (its 'vertexColors' fact), not because they
+        // are not finite (cut-2 package K10).
+        if (data.Attributes.Count > 0 && data.PrimaryColorAttributeIndex is null &&
+            !NifStarfieldGeometryData.IsShape(shape.Type))
         {
             payload["primaryColor"] = "none: the stored colors are not finite";
         }

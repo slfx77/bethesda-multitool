@@ -491,11 +491,12 @@ internal static class NifModelNativeState
     /// <summary>
     ///     The BSStreamHeader fields in file order (<see cref="NifModelProbeHeader.StreamHeaderLayout" />: Author, Process
     ///     Script, Export Script, from BS 103 Max Filepath (cut-2 package K6), and above BS 130 the uint Unknown Int in
-    ///     place of Process Script (cut-2 package K7, the Fallout 76 key; recorded as its value and its four bytes)),
-    ///     each export string a length byte that counts the terminator followed by that many bytes, starting past the
-    ///     header line's newline and the identity: version 4, the endian byte 1 (since 20.0.0.3), the user version 4
-    ///     (since 10.0.1.8), Num Blocks 4 and the BS version 4, so 17 bytes at every 20.x key and (cut-2 package K9) 16 at
-    ///     10.1.0.101 to 10.2.0.0 and 12 at 10.0.1.2.
+    ///     place of Process Script (cut-2 package K7, the Fallout 76 key; recorded as its value and its four bytes),
+    ///     and from BS 170 the ExportDataSF Unknown Data in place of Max Filepath (cut-2 package K10, the Starfield
+    ///     keys; recorded as its length and its bytes in hex)), each export string a length byte that counts the
+    ///     terminator followed by that many bytes, starting past the header line's newline and the identity: version 4,
+    ///     the endian byte 1 (since 20.0.0.3), the user version 4 (since 10.0.1.8), Num Blocks 4 and the BS version 4,
+    ///     so 17 bytes at every 20.x key and (cut-2 package K9) 16 at 10.1.0.101 to 10.2.0.0 and 12 at 10.0.1.2.
     /// </summary>
     private static JsonObject StreamHeader(ReadOnlySpan<byte> file, int newline, uint version, uint bsVersion)
     {
@@ -530,6 +531,17 @@ internal static class NifModelNativeState
 
             var bytes = file.Slice(position + 1, file[position]);
             position += 1 + bytes.Length;
+            if (string.Equals(name, NifModelProbeHeader.UnknownDataField, StringComparison.Ordinal))
+            {
+                // Cut-2 package K10: the Starfield ExportDataSF is bytes, not text, so it is kept as hex only.
+                result[name] = new JsonObject
+                {
+                    ["length"] = bytes.Length,
+                    ["rawHex"] = Convert.ToHexStringLower(bytes)
+                };
+                continue;
+            }
+
             var terminator = bytes.IndexOf((byte)0);
             var text = terminator < 0 ? bytes : bytes[..terminator];
             var node = new JsonObject { ["text"] = Encoding.Latin1.GetString(text) };
