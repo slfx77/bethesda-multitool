@@ -13,7 +13,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     and later),
 ///     the string table (20.1.0.1 and later) and the groups, and reports exactly where a 64 KiB prefix ran out. A
 ///     20.0.0.4 header has neither the Block Size array nor the string table, so its walk ends after the groups with
-///     <see cref="HasBlockSizes" /> false and the footer out of the probe's reach. <c>NifParser.Parse</c> cannot be used on a prefix because it returns null both for a header that does
+///     <see cref="HasBlockSizes" /> false and the footer out of the probe's reach; so do the Gamebryo 10.x headers (cut-2
+///     package K9), of which 10.0.1.0 stores no BSStreamHeader at all (the walk then starts at Num Block Types).
+///     <c>NifParser.Parse</c> cannot be used on a prefix because it returns null both for a header that does
 ///     not fit and for a malformed one; this walk tells the two apart and keeps the type table it did read.
 /// </summary>
 /// <remarks>
@@ -72,7 +74,10 @@ internal sealed class NifModelProbeHeader
 
     /// <summary>Walks the header from <paramref name="start" /> (the first export string) through the groups.</summary>
     /// <param name="content">The bounded prefix, starting at file offset 0.</param>
-    /// <param name="start">The offset of the Author export string (one past the BS version).</param>
+    /// <param name="start">
+    ///     The offset of the Author export string (one past the BS version), or of Num Block Types when
+    ///     <paramref name="hasStreamHeader" /> is false.
+    /// </param>
     /// <param name="blockCount">The header's Num Blocks.</param>
     /// <param name="bigEndian">Whether the body byte order is big-endian (endian byte 0).</param>
     /// <param name="hasBlockSizes">Whether the header stores the Block Size array (20.2.0.5 and later).</param>
@@ -83,8 +88,12 @@ internal sealed class NifModelProbeHeader
     ///     Unknown Int in place of Process Script (<see cref="StreamHeaderLayout" />). The default, 0, is every key
     ///     admitted before K6.
     /// </param>
+    /// <param name="hasStreamHeader">
+    ///     False when the version stores no BSStreamHeader (cut-2 package K9: 10.0.1.0, nif.xml's
+    ///     <c>#BSSTREAMHEADER#</c>), so the walk reads no export string. The default, true, is every other admitted key.
+    /// </param>
     public static NifModelProbeHeader Read(ReadOnlySpan<byte> content, int start, uint blockCount, bool bigEndian,
-        bool hasBlockSizes = true, bool hasStringTable = true, uint bsVersion = 0)
+        bool hasBlockSizes = true, bool hasStringTable = true, uint bsVersion = 0, bool hasStreamHeader = true)
     {
         var names = new List<string>();
         var indices = new List<ushort>();
@@ -97,7 +106,8 @@ internal sealed class NifModelProbeHeader
                 cursor.Position, names, indices, sizes);
         }
 
-        foreach (var field in StreamHeaderLayout(bsVersion))
+        string[] streamHeader = hasStreamHeader ? StreamHeaderLayout(bsVersion) : [];
+        foreach (var field in streamHeader)
         {
             // The Unknown Int is skipped, never interpreted, by the walk (the header row records its bytes).
             var read = string.Equals(field, UnknownIntField, StringComparison.Ordinal)

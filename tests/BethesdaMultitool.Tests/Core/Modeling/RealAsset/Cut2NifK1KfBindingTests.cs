@@ -25,8 +25,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 /// <remarks>
 ///     Controls, on every row: the same stream with a skeleton whose only node is 'Unrelated Root' keeps every track
 ///     native and is refused for want of an expressible clip; and with the 10.1.0.106 Oblivion first-person skeleton
-///     (a manifest decline control) it is refused because that skeleton is not a scene graph the reader reads (the
-///     <c>other version</c> category), which is how every 20.0.0.4 skeleton was refused before K1.
+///     (a manifest decline control, read as a scene graph since cut-2 package K9) with its BS version patched from 5 to
+///     10, outside the ten Gamebryo 10.x keys, it is refused because that skeleton is not a scene graph the reader reads
+///     (the <c>other version</c> category), which is how every 20.0.0.4 skeleton was refused before K1.
 /// </remarks>
 [Trait("Category", TestCategories.BucketB)]
 [Collection(SequentialIntegrationGroup.Name)]
@@ -79,10 +80,14 @@ public sealed class Cut2NifK1KfBindingTests
             NifModelKfFixtures.OneFile(skeletonName, unrelated.Build()), path: file.DataRelativePath, options: options));
         Assert.StartsWith(NifModelAnimationStreamReader.NoClipExpressibleReason, noClip.Message, StringComparison.Ordinal);
 
-        // Control 2: the 10.1.0.106 first-person skeleton is not a scene graph the reader reads.
+        // Control 2: the 10.1.0.106 first-person skeleton outside the ten 10.x keys (its BS version, after the version,
+        // user version and Num Blocks, patched to 10) is not a scene graph the reader reads.
         var firstPerson = Assert.Single(Cut2NifK1CoverManifest.Files,
             static f => f.IsDeclinedControl && f.Entry == FirstPersonSkeleton);
-        var firstPersonBytes = Cut1aFixtureResolver.Require(firstPerson);
+        var firstPersonBytes = (byte[])Cut1aFixtureResolver.Require(firstPerson).Clone();
+        var bsVersion = Array.IndexOf(firstPersonBytes, (byte)0x0A) + 1 + 12;
+        Assert.Equal(5u, BitConverter.ToUInt32(firstPersonBytes, bsVersion));
+        BitConverter.TryWriteBytes(firstPersonBytes.AsSpan(bsVersion, 4), 10u);
         var refusal = Assert.Throws<NotSupportedException>(() => NifModelTestSupport.ReadWith(bytes,
             NifModelKfFixtures.OneFile(skeletonName, firstPersonBytes), path: file.DataRelativePath, options: options));
         Assert.Contains("is not a scene graph the reader reads: other version", refusal.Message, StringComparison.Ordinal);

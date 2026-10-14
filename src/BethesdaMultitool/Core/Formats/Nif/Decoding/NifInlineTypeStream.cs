@@ -203,8 +203,11 @@ internal static class NifInlineTypeStream
         return walker.Position - dataOffset;
     }
 
-    /// <summary>How NifParser's measured table compares with the decoder's.</summary>
-    private static string CompareParser(NifInfo parser, NifInfo measured)
+    /// <summary>
+    ///     How NifParser's measured table compares with the decoder's: <c>agreed</c>, or the first difference. Shared since
+    ///     cut-2 package K9 with <see cref="NifUnsizedBlockStream" />, which measures the Gamebryo 10.x streams.
+    /// </summary>
+    internal static string CompareParser(NifInfo parser, NifInfo measured)
     {
         if (parser.Blocks.Count != measured.Blocks.Count)
         {

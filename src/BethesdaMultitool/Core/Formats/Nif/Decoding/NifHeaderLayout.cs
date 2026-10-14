@@ -15,7 +15,11 @@ namespace BethesdaMultitool.Core.Formats.Nif.Decoding;
 ///     (every string is stored inline; nif.xml <c>string</c> until 20.0.0.5). Since cut-2 package K8 the NetImmerse 4.0.0.2
 ///     stream (Morrowind) is read too: it has no block-type table at all, each block is preceded by its own type name, and
 ///     its layout is measured by the decoder's own walk (<see cref="NifInlineTypeStream" />), which builds this layout
-///     through <see cref="ReadInlineTypeIdentity" /> and <see cref="WithInlineBlocks" />.
+///     through <see cref="ReadInlineTypeIdentity" /> and <see cref="WithInlineBlocks" />. Since cut-2 package K9 the Gamebryo
+///     10.x streams (Oblivion's 10.0.1.0 to 10.2.0.0 meshes) are read too: their header has a block-type table but no Block
+///     Size array and no string table, below 10.2.0.0 a 4-byte word precedes every block, and the decoder measures them with
+///     the same walk (<see cref="NifUnsizedBlockStream" />, through <see cref="ReadUnsizedTypeTable" /> and
+///     <see cref="WithMeasuredBlocks" />).
 /// </summary>
 /// <remarks>
 ///     Byte order: the header string, version, user version, block count and BS version are little-endian even in a
@@ -89,11 +93,30 @@ internal sealed class NifHeaderLayout
     public IReadOnlyList<int> InlineTypeNameOffsets { get; private init; } = [];
 
     /// <summary>
-    ///     For an inline-type stream, how NifParser's own measure walk (the schema converter the renderer uses) compared
-    ///     with the decoder's: <c>agreed</c>, or what differed. Null for every other layout, where the parser's table is
-    ///     authoritative and must agree.
+    ///     For an inline-type stream or (cut-2 package K9) a Gamebryo 10.x stream, how NifParser's own measure walk (the
+    ///     schema converter the renderer uses) compared with the decoder's: <c>agreed</c>, or what differed. Null for every
+    ///     other layout, where the parser's table is authoritative and must agree.
     /// </summary>
     public string? ParserMeasure { get; private init; }
+
+    /// <summary>
+    ///     True for a Gamebryo 10.x header (cut-2 package K9): a block-type table and per-block type indices, but no Block
+    ///     Size array (nif.xml: since 20.2.0.5) and no string table (since 20.1.0.1), so <see cref="BlockSizes" /> are the
+    ///     decoder's own measure (<see cref="NifUnsizedBlockStream" />) and every string is stored inline.
+    /// </summary>
+    public bool HasUnsizedTypeTable { get; private init; }
+
+    /// <summary>
+    ///     True when a 4-byte word precedes every block body: the Gamebryo 10.x streams below 10.2.0.0 (cut-2 package K9).
+    ///     nif.xml does not model the word; NifParser skips it too. The words are <see cref="BlockSeparators" />.
+    /// </summary>
+    public bool HasBlockSeparators { get; private init; }
+
+    /// <summary>
+    ///     The 4-byte word before each block body, as stored, in block order (empty when <see cref="HasBlockSeparators" />
+    ///     is false). The reader records the values and interprets none of them.
+    /// </summary>
+    public IReadOnlyList<uint> BlockSeparators { get; private init; } = [];
 
     /// <summary>
     ///     Re-reads the header of <paramref name="file" /> and checks it against <paramref name="info" />.
@@ -229,7 +252,8 @@ internal sealed class NifHeaderLayout
                 $"NIF version 0x{info.BinaryVersion:X8} has no Block Size array; the block decoder reads 20.2.0.5 " +
                 "or later, and of the earlier versions only little-endian 20.0.0.4 at user 10 or 11 and " +
                 "20.0.0.5 at user 11, BS 11, whose block sizes come from the legacy measure walk, and (through " +
-                "NifBlockDecoder, which measures it) the little-endian NetImmerse 4.0.0.2 inline-type stream.");
+                "NifBlockDecoder, which measures them) the little-endian NetImmerse 4.0.0.2 inline-type stream and " +
+                "the little-endian Gamebryo 10.0.1.0 to 10.2.0.0 streams.");
         }
 
         if (info.Blocks.Count != info.BlockCount)
@@ -435,6 +459,196 @@ internal sealed class NifHeaderLayout
             InlineTypeNameOffsets = nameOffsets,
             ParserMeasure = parserMeasure
         };
+    }
+
+    /// <summary>
+    ///     Reads the header of a Gamebryo 10.x stream (cut-2 package K9) through the groups, in nif.xml's Header order at the
+    ///     version: the header line; the Version; no Endian Type byte (since 20.0.0.3: every such stream is little-endian);
+    ///     the User Version since 10.0.1.8; Num Blocks; the BSStreamHeader when <c>#BSSTREAMHEADER#</c> holds (10.0.1.2
+    ///     always, 10.1.0.0 to 20.0.0.4 from user version 3; NifParser's rules); Num Block Types, the Block Types and one
+    ///     Block Type Index per block; Num Groups and the Groups. There is no Block Size array and no string table. The
+    ///     returned layout has no block sizes yet; <see cref="NifUnsizedBlockStream" /> measures them and calls
+    ///     <see cref="WithMeasuredBlocks" />. Below 10.2.0.0 <see cref="HasBlockSeparators" /> is set.
+    /// </summary>
+    /// <param name="file">The whole file.</param>
+    /// <param name="info">NifParser's header; its identity and type names must agree with the re-read.</param>
+    /// <returns>The header layout without block sizes, its <see cref="HeaderEnd" /> one past the groups.</returns>
+    /// <exception cref="NotSupportedException">The version is outside 10.0.1.0 to 10.2.0.0 or the file is big-endian.</exception>
+    /// <exception cref="InvalidDataException">
+    ///     The header is truncated or implausible, a block names a type index outside the table, or the re-read disagrees
+    ///     with NifParser's identity or type names.
+    /// </exception>
+    internal static NifHeaderLayout ReadUnsizedTypeTable(ReadOnlySpan<byte> file, NifInfo info)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+        if (!NifUnsizedBlockStream.Applies(info))
+        {
+            throw new NotSupportedException(
+                $"NIF version 0x{info.BinaryVersion:X8} (user {info.UserVersion}, BS {info.BsVersion}) is not a " +
+                "little-endian Gamebryo 10.0.1.0 to 10.2.0.0 stream.");
+        }
+
+        var newline = file[..Math.Min(MaxHeaderLineSearch, file.Length)].IndexOf((byte)0x0A);
+        if (newline < 0)
+        {
+            throw new InvalidDataException("NIF header line has no newline within its first 60 bytes.");
+        }
+
+        var reader = new HeaderReader(file, newline + 1);
+        var version = reader.U32Le("Version");
+        var userVersion = NifVersions.HasUserVersion(version) ? reader.U32Le("User Version") : 0u;
+        var blockCount = reader.U32Le("Num Blocks");
+        if (blockCount > int.MaxValue)
+        {
+            throw new InvalidDataException($"NIF header declares {blockCount} blocks.");
+        }
+
+        var bsVersion = 0u;
+        if (NifVersions.HasBsStreamHeader(version, userVersion))
+        {
+            bsVersion = reader.U32Le("BS Version");
+            SkipStreamHeaderStrings(ref reader, bsVersion);
+        }
+
+        var typeCount = reader.U16("Num Block Types");
+        var typeNames = new string[typeCount];
+        for (var i = 0; i < typeCount; i++)
+        {
+            var length = reader.U32("Block Type name length");
+            if (length > MaxBlockTypeNameLength)
+            {
+                throw new InvalidDataException($"NIF block type name {i} declares {length} bytes.");
+            }
+
+            typeNames[i] = Encoding.Latin1.GetString(reader.Bytes((int)length, "Block Type name"));
+        }
+
+        var count = (int)blockCount;
+        reader.RequireCount(count, 2, "Block Type Index array");
+        var typeIndices = new ushort[count];
+        for (var i = 0; i < count; i++)
+        {
+            typeIndices[i] = reader.U16("Block Type Index");
+            if (typeIndices[i] >= typeCount)
+            {
+                throw new InvalidDataException(
+                    $"NIF block {i} names block type {typeIndices[i]}, but the header declares {typeCount} types.");
+            }
+        }
+
+        // No Block Size array and no Num Strings / Max String Length / Strings: 10.x predates both.
+        var groupCount = reader.U32("Num Groups");
+        reader.RequireCount(groupCount, 4, "groups");
+        var groups = new uint[(int)groupCount];
+        for (var i = 0; i < groups.Length; i++)
+        {
+            groups[i] = reader.U32("Group");
+        }
+
+        Require(version == info.BinaryVersion, "version");
+        Require(userVersion == info.UserVersion, "user version");
+        Require(bsVersion == info.BsVersion, "BS version");
+        Require(count == info.BlockCount, $"block count (header {count}, parser {info.BlockCount})");
+        Require(typeNames.Length == info.BlockTypeNames.Count, "block type count");
+        for (var i = 0; i < typeNames.Length; i++)
+        {
+            // NifParser decodes the names as ASCII; compare in its terms.
+            var ascii = Encoding.ASCII.GetString(Encoding.Latin1.GetBytes(typeNames[i]));
+            Require(string.Equals(ascii, info.BlockTypeNames[i], StringComparison.Ordinal), $"block type name {i}");
+        }
+
+        return new NifHeaderLayout
+        {
+            HeaderString = Encoding.Latin1.GetString(file[..newline]),
+            Version = version,
+            IsBigEndian = false,
+            UserVersion = userVersion,
+            BsVersion = bsVersion,
+            BlockCount = count,
+            BlockTypeNames = typeNames,
+            BlockTypeIndices = typeIndices,
+            Strings = new NifHeaderStringTable(reader.Position, 0, []),
+            Groups = groups,
+            HeaderEnd = reader.Position,
+            HasUnsizedTypeTable = true,
+            HasBlockSeparators = version < NifVersions.Gamebryo10200
+        };
+    }
+
+    /// <summary>
+    ///     This Gamebryo 10.x layout with its measured blocks (cut-2 package K9): each block's measured size, the 4-byte
+    ///     word stored before each block (below 10.2.0.0) and how NifParser's measure compared.
+    /// </summary>
+    internal NifHeaderLayout WithMeasuredBlocks(IReadOnlyList<uint> sizes, IReadOnlyList<uint> separators,
+        string parserMeasure)
+    {
+        ArgumentNullException.ThrowIfNull(sizes);
+        ArgumentNullException.ThrowIfNull(separators);
+        ArgumentNullException.ThrowIfNull(parserMeasure);
+        if (!HasUnsizedTypeTable || sizes.Count != BlockCount ||
+            separators.Count != (HasBlockSeparators ? BlockCount : 0))
+        {
+            throw new InvalidOperationException(
+                $"A Gamebryo 10.x layout of {BlockCount} blocks needs one size per block and, below 10.2.0.0, one " +
+                "separator word per block.");
+        }
+
+        return new NifHeaderLayout
+        {
+            HeaderString = HeaderString,
+            Version = Version,
+            IsBigEndian = IsBigEndian,
+            UserVersion = UserVersion,
+            BsVersion = BsVersion,
+            BlockCount = BlockCount,
+            BlockTypeNames = BlockTypeNames,
+            BlockTypeIndices = BlockTypeIndices,
+            BlockSizes = sizes,
+            Strings = Strings,
+            Groups = Groups,
+            HeaderEnd = HeaderEnd,
+            HasUnsizedTypeTable = true,
+            HasBlockSeparators = HasBlockSeparators,
+            BlockSeparators = separators,
+            ParserMeasure = parserMeasure
+        };
+    }
+
+    /// <summary>
+    ///     Checks a Gamebryo 10.x layout against the block table it was measured into (cut-2 package K9): the first block
+    ///     (its separator word below 10.2.0.0) starts at <see cref="HeaderEnd" />, each next one exactly where the previous
+    ///     block's body ends, each separator word in the file equals the one recorded, and each block's type index, type
+    ///     name, body offset and size agree with <paramref name="info" />.
+    /// </summary>
+    /// <exception cref="InvalidDataException">Any of those checks fails.</exception>
+    internal void CheckUnsizedAgainst(NifInfo info, ReadOnlySpan<byte> file)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+        Require(HasUnsizedTypeTable, "unsized type-table layout");
+        Require(Version == info.BinaryVersion && !info.IsBigEndian && UserVersion == info.UserVersion &&
+                BsVersion == info.BsVersion, "10.x identity");
+        Require(BlockCount == info.BlockCount && info.Blocks.Count == BlockCount,
+            $"block count (header {BlockCount}, parser {info.BlockCount} with {info.Blocks.Count} listed)");
+        var expected = HeaderEnd;
+        for (var i = 0; i < BlockCount; i++)
+        {
+            var block = info.Blocks[i];
+            if (HasBlockSeparators)
+            {
+                Require(expected >= 0 && expected <= file.Length - 4 &&
+                        BinaryPrimitives.ReadUInt32LittleEndian(file[expected..]) == BlockSeparators[i],
+                    $"block {i} separator word");
+                expected += 4;
+            }
+
+            Require(block.Index == i && block.TypeIndex == BlockTypeIndices[i] &&
+                    BlockTypeIndices[i] < BlockTypeNames.Count &&
+                    string.Equals(block.TypeName, BlockTypeNames[BlockTypeIndices[i]], StringComparison.Ordinal),
+                $"block {i} type");
+            Require(block.DataOffset == expected, $"block {i} offset");
+            Require(BlockSizes[i] <= int.MaxValue && block.Size == (int)BlockSizes[i], $"block {i} size");
+            expected = checked(block.DataOffset + block.Size);
+        }
     }
 
     /// <summary>

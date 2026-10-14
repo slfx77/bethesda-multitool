@@ -3,6 +3,13 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// <summary>
 ///     Exact key-specific header type bounds from the preserved 2026-10-03 census, including embedded animation
 ///     vocabulary. This is admission scope, not a field-value oracle; every legacy block must still decode strictly.
+///     Since cut-2 package K9 also the bounds of the ten Gamebryo 10.x keys
+///     (<see cref="NifModelProbe.OblivionTenKeys" />), measured 2026-10-13 over Oblivion - Meshes.bsa
+///     (TestOutput/cut2-k9-oblivion-10x-reader-20261013/scratch/k9_bounds.py): a key's bound is the header types of its
+///     scene graphs that tile exactly under nif.xml and whose every link passes the strict decoder's template check. The
+///     six 10.0.1.x scene graphs that carry Havok collision fall outside their key's bound (three do not tile and three
+///     store a bhkRigidBody Shape link to an NiNode; the 10.0.1.x Havok layout is not measured), so the reader declines
+///     them before decoding.
 /// </summary>
 internal static class NifModelLegacyGraphScope
 {
@@ -334,14 +341,561 @@ internal static class NifModelLegacyGraphScope
         "NiZBufferProperty",
     ];
 
-    /// <summary>Returns the bound for an already admitted legacy identity.</summary>
-    public static IReadOnlyList<string> Types(uint version, uint userVersion)
+    /// <summary>
+    ///     Cut-2 package K9: the 17 header types of the 37 little-endian 10.0.1.0, user 0, BS 0 Oblivion scene graphs
+    ///     the reader reads (every one tiles exactly under nif.xml and passes the strict link checks;
+    ///     receipts/k9-bounds.json); admission scope only.
+    /// </summary>
+    public static IReadOnlyList<string> Types10010 { get; } =
+    [
+        "NiAlphaProperty",
+        "NiBinaryExtraData",
+        "NiBooleanExtraData",
+        "NiDirectionalLight",
+        "NiIntegerExtraData",
+        "NiMaterialProperty",
+        "NiNode",
+        "NiSourceTexture",
+        "NiStencilProperty",
+        "NiStringExtraData",
+        "NiTexturingProperty",
+        "NiTriShape",
+        "NiTriShapeData",
+        "NiTriStrips",
+        "NiTriStripsData",
+        "NiVertexColorProperty",
+        "NiZBufferProperty",
+    ];
+
+    /// <summary>
+    ///     Cut-2 package K9: the 14 header types of the 14 little-endian 10.0.1.2, user 0, BS 1 Oblivion scene graphs
+    ///     the reader reads (every one tiles exactly under nif.xml and passes the strict link checks;
+    ///     receipts/k9-bounds.json); admission scope only.
+    /// </summary>
+    public static IReadOnlyList<string> Types10012Bs1 { get; } =
+    [
+        "NiAlphaProperty",
+        "NiBinaryExtraData",
+        "NiDirectionalLight",
+        "NiMaterialProperty",
+        "NiNode",
+        "NiSourceTexture",
+        "NiStencilProperty",
+        "NiStringExtraData",
+        "NiTexturingProperty",
+        "NiTriShape",
+        "NiTriShapeData",
+        "NiTriStrips",
+        "NiTriStripsData",
+        "NiVertexColorProperty",
+    ];
+
+    /// <summary>
+    ///     Cut-2 package K9: the 19 header types of the 7 little-endian 10.0.1.2, user 0, BS 3 Oblivion scene graphs
+    ///     the reader reads (every one tiles exactly under nif.xml and passes the strict link checks;
+    ///     receipts/k9-bounds.json); admission scope only.
+    /// </summary>
+    public static IReadOnlyList<string> Types10012Bs3 { get; } =
+    [
+        "BSBound",
+        "BSKeyframeController",
+        "NiAlphaProperty",
+        "NiBinaryExtraData",
+        "NiKeyframeData",
+        "NiMaterialProperty",
+        "NiNode",
+        "NiSkinData",
+        "NiSkinInstance",
+        "NiSkinPartition",
+        "NiSourceTexture",
+        "NiStencilProperty",
+        "NiStringExtraData",
+        "NiTexturingProperty",
+        "NiTriShape",
+        "NiTriShapeData",
+        "NiTriStrips",
+        "NiTriStripsData",
+        "NiVertexColorProperty",
+    ];
+
+    /// <summary>
+    ///     Cut-2 package K9: the 12 header types of the 8 little-endian 10.1.0.101, user 10, BS 4 Oblivion scene graphs
+    ///     the reader reads (every one tiles exactly under nif.xml and passes the strict link checks;
+    ///     receipts/k9-bounds.json); admission scope only.
+    /// </summary>
+    public static IReadOnlyList<string> Types101101 { get; } =
+    [
+        "BSFurnitureMarker",
+        "NiAlphaProperty",
+        "NiAmbientLight",
+        "NiDirectionalLight",
+        "NiMaterialProperty",
+        "NiNode",
+        "NiSourceTexture",
+        "NiStringExtraData",
+        "NiTexturingProperty",
+        "NiTriStrips",
+        "NiTriStripsData",
+        "NiWireframeProperty",
+    ];
+
+    /// <summary>
+    ///     Cut-2 package K9: the 55 header types of the 82 little-endian 10.1.0.106, user 10, BS 5 Oblivion scene
+    ///     graphs the reader reads (every one tiles exactly under nif.xml and passes the strict link checks;
+    ///     receipts/k9-bounds.json); admission scope only.
+    /// </summary>
+    public static IReadOnlyList<string> Types101106 { get; } =
+    [
+        "BSBound",
+        "BSXFlags",
+        "NiAlphaProperty",
+        "NiAmbientLight",
+        "NiBillboardNode",
+        "NiBinaryExtraData",
+        "NiBlendFloatInterpolator",
+        "NiBlendPoint3Interpolator",
+        "NiBlendTransformInterpolator",
+        "NiBoolData",
+        "NiBoolInterpolator",
+        "NiBSBoneLODController",
+        "NiColorData",
+        "NiControllerManager",
+        "NiControllerSequence",
+        "NiDefaultAVObjectPalette",
+        "NiDirectionalLight",
+        "NiFlipController",
+        "NiFloatData",
+        "NiFloatInterpolator",
+        "NiGeomMorpherController",
+        "NiMaterialColorController",
+        "NiMaterialProperty",
+        "NiMorphData",
+        "NiNode",
+        "NiParticleSystem",
+        "NiPoint3Interpolator",
+        "NiPosData",
+        "NiPSysAgeDeathModifier",
+        "NiPSysBoundUpdateModifier",
+        "NiPSysBoxEmitter",
+        "NiPSysColorModifier",
+        "NiPSysData",
+        "NiPSysEmitterCtlr",
+        "NiPSysGrowFadeModifier",
+        "NiPSysPositionModifier",
+        "NiPSysSpawnModifier",
+        "NiPSysUpdateCtlr",
+        "NiSkinData",
+        "NiSkinInstance",
+        "NiSkinPartition",
+        "NiSourceTexture",
+        "NiStencilProperty",
+        "NiStringExtraData",
+        "NiTextKeyExtraData",
+        "NiTexturingProperty",
+        "NiTransformController",
+        "NiTransformData",
+        "NiTransformInterpolator",
+        "NiTriShape",
+        "NiTriShapeData",
+        "NiTriStrips",
+        "NiTriStripsData",
+        "NiVertexColorProperty",
+        "NiZBufferProperty",
+    ];
+
+    /// <summary>
+    ///     Cut-2 package K9: the 78 header types of the 172 little-endian 10.2.0.0, user 10, BS 6 Oblivion scene graphs
+    ///     the reader reads (every one tiles exactly under nif.xml and passes the strict link checks;
+    ///     receipts/k9-bounds.json); admission scope only.
+    /// </summary>
+    public static IReadOnlyList<string> Types10200Bs6 { get; } =
+    [
+        "bhkBlendCollisionObject",
+        "bhkBlendController",
+        "bhkBoxShape",
+        "bhkCapsuleShape",
+        "bhkCollisionObject",
+        "bhkConvexTransformShape",
+        "bhkConvexVerticesShape",
+        "bhkHingeConstraint",
+        "bhkListShape",
+        "bhkMoppBvTreeShape",
+        "bhkNiTriStripsShape",
+        "bhkRagdollConstraint",
+        "bhkRigidBody",
+        "bhkRigidBodyT",
+        "bhkSimpleShapePhantom",
+        "bhkSPCollisionObject",
+        "bhkTransformShape",
+        "BSBound",
+        "BSXFlags",
+        "NiAlphaProperty",
+        "NiAmbientLight",
+        "NiBillboardNode",
+        "NiBinaryExtraData",
+        "NiBlendBoolInterpolator",
+        "NiBlendFloatInterpolator",
+        "NiBlendTransformInterpolator",
+        "NiBoolData",
+        "NiBoolInterpolator",
+        "NiBoolTimelineInterpolator",
+        "NiColorData",
+        "NiControllerManager",
+        "NiControllerSequence",
+        "NiDefaultAVObjectPalette",
+        "NiDirectionalLight",
+        "NiFloatData",
+        "NiFloatInterpolator",
+        "NiFogProperty",
+        "NiMaterialProperty",
+        "NiMultiTargetTransformController",
+        "NiNode",
+        "NiParticleSystem",
+        "NiPSysAgeDeathModifier",
+        "NiPSysBoundUpdateModifier",
+        "NiPSysBoxEmitter",
+        "NiPSysColorModifier",
+        "NiPSysData",
+        "NiPSysDragModifier",
+        "NiPSysEmitterCtlr",
+        "NiPSysEmitterSpeedCtlr",
+        "NiPSysGravityModifier",
+        "NiPSysGravityStrengthCtlr",
+        "NiPSysGrowFadeModifier",
+        "NiPSysMeshEmitter",
+        "NiPSysModifierActiveCtlr",
+        "NiPSysPositionModifier",
+        "NiPSysSpawnModifier",
+        "NiPSysSphereEmitter",
+        "NiPSysUpdateCtlr",
+        "NiSkinData",
+        "NiSkinInstance",
+        "NiSkinPartition",
+        "NiSourceTexture",
+        "NiSpecularProperty",
+        "NiStencilProperty",
+        "NiStringExtraData",
+        "NiStringPalette",
+        "NiTextKeyExtraData",
+        "NiTexturingProperty",
+        "NiTransformController",
+        "NiTransformData",
+        "NiTransformInterpolator",
+        "NiTriShape",
+        "NiTriShapeData",
+        "NiTriStrips",
+        "NiTriStripsData",
+        "NiVertexColorProperty",
+        "NiVisController",
+        "NiZBufferProperty",
+    ];
+
+    /// <summary>
+    ///     Cut-2 package K9: the 63 header types of the 16 little-endian 10.2.0.0, user 10, BS 7 Oblivion scene graphs
+    ///     the reader reads (every one tiles exactly under nif.xml and passes the strict link checks;
+    ///     receipts/k9-bounds.json); admission scope only.
+    /// </summary>
+    public static IReadOnlyList<string> Types10200Bs7 { get; } =
+    [
+        "bhkBoxShape",
+        "bhkCollisionObject",
+        "bhkConvexTransformShape",
+        "bhkListShape",
+        "bhkMoppBvTreeShape",
+        "bhkNiTriStripsShape",
+        "bhkRigidBody",
+        "bhkRigidBodyT",
+        "bhkSimpleShapePhantom",
+        "bhkSPCollisionObject",
+        "bhkTransformShape",
+        "BSFurnitureMarker",
+        "BSXFlags",
+        "NiAlphaController",
+        "NiAlphaProperty",
+        "NiBillboardNode",
+        "NiBinaryExtraData",
+        "NiBlendBoolInterpolator",
+        "NiBlendFloatInterpolator",
+        "NiBlendPoint3Interpolator",
+        "NiBlendTransformInterpolator",
+        "NiBoolData",
+        "NiBoolInterpolator",
+        "NiColorData",
+        "NiControllerManager",
+        "NiControllerSequence",
+        "NiDefaultAVObjectPalette",
+        "NiFloatData",
+        "NiFloatInterpolator",
+        "NiMaterialColorController",
+        "NiMaterialProperty",
+        "NiMultiTargetTransformController",
+        "NiNode",
+        "NiParticleSystem",
+        "NiPoint3Interpolator",
+        "NiPosData",
+        "NiPSysAgeDeathModifier",
+        "NiPSysBoundUpdateModifier",
+        "NiPSysBoxEmitter",
+        "NiPSysColorModifier",
+        "NiPSysData",
+        "NiPSysEmitterCtlr",
+        "NiPSysPositionModifier",
+        "NiPSysSpawnModifier",
+        "NiPSysUpdateCtlr",
+        "NiSkinData",
+        "NiSkinInstance",
+        "NiSkinPartition",
+        "NiSourceTexture",
+        "NiStencilProperty",
+        "NiStringExtraData",
+        "NiStringPalette",
+        "NiTextKeyExtraData",
+        "NiTextureTransformController",
+        "NiTexturingProperty",
+        "NiTransformController",
+        "NiTransformInterpolator",
+        "NiTriShape",
+        "NiTriShapeData",
+        "NiTriStrips",
+        "NiTriStripsData",
+        "NiVertexColorProperty",
+        "NiZBufferProperty",
+    ];
+
+    /// <summary>
+    ///     Cut-2 package K9: the 57 header types of the 45 little-endian 10.2.0.0, user 10, BS 8 Oblivion scene graphs
+    ///     the reader reads (every one tiles exactly under nif.xml and passes the strict link checks;
+    ///     receipts/k9-bounds.json); admission scope only.
+    /// </summary>
+    public static IReadOnlyList<string> Types10200Bs8 { get; } =
+    [
+        "bhkBoxShape",
+        "bhkCollisionObject",
+        "bhkConvexTransformShape",
+        "bhkConvexVerticesShape",
+        "bhkListShape",
+        "bhkMoppBvTreeShape",
+        "bhkNiTriStripsShape",
+        "bhkRigidBody",
+        "bhkRigidBodyT",
+        "bhkSimpleShapePhantom",
+        "bhkSPCollisionObject",
+        "bhkTransformShape",
+        "BSXFlags",
+        "NiAlphaProperty",
+        "NiBinaryExtraData",
+        "NiBlendBoolInterpolator",
+        "NiBlendFloatInterpolator",
+        "NiBlendTransformInterpolator",
+        "NiBoolData",
+        "NiBoolInterpolator",
+        "NiColorData",
+        "NiControllerManager",
+        "NiControllerSequence",
+        "NiDefaultAVObjectPalette",
+        "NiDirectionalLight",
+        "NiFloatInterpolator",
+        "NiMaterialProperty",
+        "NiMultiTargetTransformController",
+        "NiNode",
+        "NiParticleSystem",
+        "NiPSysAgeDeathModifier",
+        "NiPSysBoundUpdateModifier",
+        "NiPSysBoxEmitter",
+        "NiPSysColorModifier",
+        "NiPSysData",
+        "NiPSysEmitterCtlr",
+        "NiPSysGravityModifier",
+        "NiPSysGrowFadeModifier",
+        "NiPSysPositionModifier",
+        "NiPSysSpawnModifier",
+        "NiPSysSphereEmitter",
+        "NiPSysUpdateCtlr",
+        "NiSourceTexture",
+        "NiSpecularProperty",
+        "NiStringExtraData",
+        "NiStringPalette",
+        "NiTextKeyExtraData",
+        "NiTexturingProperty",
+        "NiTransformController",
+        "NiTransformData",
+        "NiTransformInterpolator",
+        "NiTriShape",
+        "NiTriShapeData",
+        "NiTriStrips",
+        "NiTriStripsData",
+        "NiVertexColorProperty",
+        "NiZBufferProperty",
+    ];
+
+    /// <summary>
+    ///     Cut-2 package K9: the 74 header types of the 228 little-endian 10.2.0.0, user 10, BS 9 Oblivion scene graphs
+    ///     the reader reads (every one tiles exactly under nif.xml and passes the strict link checks;
+    ///     receipts/k9-bounds.json); admission scope only.
+    /// </summary>
+    public static IReadOnlyList<string> Types10200Bs9 { get; } =
+    [
+        "bhkBoxShape",
+        "bhkCapsuleShape",
+        "bhkCollisionObject",
+        "bhkConvexVerticesShape",
+        "bhkLimitedHingeConstraint",
+        "bhkMoppBvTreeShape",
+        "bhkNiTriStripsShape",
+        "bhkRigidBody",
+        "bhkRigidBodyT",
+        "bhkSimpleShapePhantom",
+        "bhkSPCollisionObject",
+        "BSFurnitureMarker",
+        "BSXFlags",
+        "NiAlphaController",
+        "NiAlphaProperty",
+        "NiBillboardNode",
+        "NiBinaryExtraData",
+        "NiBlendBoolInterpolator",
+        "NiBlendFloatInterpolator",
+        "NiBlendPoint3Interpolator",
+        "NiBlendTransformInterpolator",
+        "NiBoolData",
+        "NiBoolInterpolator",
+        "NiBoolTimelineInterpolator",
+        "NiColorData",
+        "NiControllerManager",
+        "NiControllerSequence",
+        "NiDefaultAVObjectPalette",
+        "NiDirectionalLight",
+        "NiFloatData",
+        "NiFloatInterpolator",
+        "NiGeomMorpherController",
+        "NiMaterialColorController",
+        "NiMaterialProperty",
+        "NiMorphData",
+        "NiMultiTargetTransformController",
+        "NiNode",
+        "NiParticleSystem",
+        "NiPathInterpolator",
+        "NiPoint3Interpolator",
+        "NiPosData",
+        "NiPSysAgeDeathModifier",
+        "NiPSysBoundUpdateModifier",
+        "NiPSysBoxEmitter",
+        "NiPSysColliderManager",
+        "NiPSysColorModifier",
+        "NiPSysData",
+        "NiPSysDragModifier",
+        "NiPSysEmitterCtlr",
+        "NiPSysGravityModifier",
+        "NiPSysGrowFadeModifier",
+        "NiPSysModifierActiveCtlr",
+        "NiPSysPlanarCollider",
+        "NiPSysPositionModifier",
+        "NiPSysSpawnModifier",
+        "NiPSysUpdateCtlr",
+        "NiSourceTexture",
+        "NiSpecularProperty",
+        "NiStencilProperty",
+        "NiStringExtraData",
+        "NiStringPalette",
+        "NiTextKeyExtraData",
+        "NiTextureTransformController",
+        "NiTexturingProperty",
+        "NiTransformController",
+        "NiTransformData",
+        "NiTransformInterpolator",
+        "NiTriShape",
+        "NiTriShapeData",
+        "NiTriStrips",
+        "NiTriStripsData",
+        "NiVertexColorProperty",
+        "NiWireframeProperty",
+        "NiZBufferProperty",
+    ];
+
+    /// <summary>
+    ///     Cut-2 package K9: the 55 header types of the 29 little-endian 10.2.0.0, user 10, BS 11 Oblivion scene graphs
+    ///     the reader reads (every one tiles exactly under nif.xml and passes the strict link checks;
+    ///     receipts/k9-bounds.json); admission scope only.
+    /// </summary>
+    public static IReadOnlyList<string> Types10200Bs11 { get; } =
+    [
+        "bhkBoxShape",
+        "bhkCollisionObject",
+        "bhkMoppBvTreeShape",
+        "bhkNiTriStripsShape",
+        "bhkRigidBody",
+        "bhkRigidBodyT",
+        "BSXFlags",
+        "NiAlphaProperty",
+        "NiBinaryExtraData",
+        "NiBlendBoolInterpolator",
+        "NiBlendFloatInterpolator",
+        "NiBoolData",
+        "NiBoolInterpolator",
+        "NiColorData",
+        "NiControllerManager",
+        "NiControllerSequence",
+        "NiDefaultAVObjectPalette",
+        "NiDirectionalLight",
+        "NiFloatData",
+        "NiFloatInterpolator",
+        "NiGeomMorpherController",
+        "NiMaterialProperty",
+        "NiMorphData",
+        "NiMultiTargetTransformController",
+        "NiNode",
+        "NiParticleSystem",
+        "NiPathInterpolator",
+        "NiPosData",
+        "NiPSysAgeDeathModifier",
+        "NiPSysBoundUpdateModifier",
+        "NiPSysBoxEmitter",
+        "NiPSysColorModifier",
+        "NiPSysCylinderEmitter",
+        "NiPSysData",
+        "NiPSysEmitterCtlr",
+        "NiPSysGrowFadeModifier",
+        "NiPSysPositionModifier",
+        "NiPSysSpawnModifier",
+        "NiPSysSphereEmitter",
+        "NiPSysUpdateCtlr",
+        "NiSourceTexture",
+        "NiSpecularProperty",
+        "NiStencilProperty",
+        "NiStringExtraData",
+        "NiStringPalette",
+        "NiTextKeyExtraData",
+        "NiTextureTransformController",
+        "NiTexturingProperty",
+        "NiTransformData",
+        "NiTransformInterpolator",
+        "NiTriStrips",
+        "NiTriStripsData",
+        "NiVertexColorProperty",
+        "NiVisController",
+        "NiZBufferProperty",
+    ];
+
+    /// <summary>
+    ///     Returns the bound for an already admitted legacy identity: the 20.0.0.x keys by version and user version (all
+    ///     BS 11), the Gamebryo 10.x keys (cut-2 package K9) by version, user version and BS version.
+    /// </summary>
+    public static IReadOnlyList<string> Types(uint version, uint userVersion, uint bsVersion)
     {
-        return (version, userVersion) switch
+        return (version, userVersion, bsVersion) switch
         {
-            (0x14000004, 10) => Types2004User10,
-            (0x14000004, 11) => Types2004User11,
-            (0x14000005, 11) => Types2005User11,
+            (0x14000004, 10, _) => Types2004User10,
+            (0x14000004, 11, _) => Types2004User11,
+            (0x14000005, 11, _) => Types2005User11,
+            (0x0A000100, 0, 0) => Types10010,
+            (0x0A000102, 0, 1) => Types10012Bs1,
+            (0x0A000102, 0, 3) => Types10012Bs3,
+            (0x0A010065, 10, 4) => Types101101,
+            (0x0A01006A, 10, 5) => Types101106,
+            (0x0A020000, 10, 6) => Types10200Bs6,
+            (0x0A020000, 10, 7) => Types10200Bs7,
+            (0x0A020000, 10, 8) => Types10200Bs8,
+            (0x0A020000, 10, 9) => Types10200Bs9,
+            (0x0A020000, 10, 11) => Types10200Bs11,
             _ => []
         };
     }

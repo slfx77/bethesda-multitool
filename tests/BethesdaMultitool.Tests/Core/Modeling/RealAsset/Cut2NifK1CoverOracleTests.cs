@@ -19,7 +19,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///     Every row compares exact census, per-block classification, source node graph, names and transforms.
 ///     Migrated rows additionally compare their independently qualified geometry/material/animation obligations;
 ///     full-detail migrations compare retained original block bytes and explicit TRS components.
-///     The two out-of-key Oblivion skeletons still decline by version. Every available collision-box copy is
+///     The two Gamebryo 10.x Oblivion skeletons, the probe scope's decline controls, are read since cut-2 package K9 and
+///     decline by version once patched out of the ten 10.x keys. Every available collision-box copy is
 ///     resolved independently from its declared source and compared against the same geometry/material oracle.
 /// </summary>
 /// <remarks>
@@ -174,14 +175,16 @@ public sealed class Cut2NifK1CoverOracleTests
     }
 
     /// <summary>
-    ///     A decline control (the 10.1.0.106 and 10.2.0.0 Oblivion skeletons): the probe declines it by its version, the
-    ///     reader's probe and read in the <c>other version</c> category, and the header's block count and type table agree
-    ///     with the probe's. Controls: the category is not the K1 key's <c>later-cut(2)</c>, and the type table one name
-    ///     short differs.
+    ///     A decline control (the 10.1.0.106 and 10.2.0.0 BS 6 Oblivion skeletons): the probe scope that wrote the K1
+    ///     expectations declines it by its version, and since cut-2 package K9 its key is one of the ten Gamebryo 10.x
+    ///     scene-graph keys, so the reader's probe admits it with the scene-graph evidence and the read places its nodes;
+    ///     the header's block count and type table agree with the expectation's. Controls: the same bytes with the BS
+    ///     version patched to 10, outside the ten keys and nothing else changed, probe and read in the <c>other version</c>
+    ///     category, not the K1 key's <c>later-cut(2)</c>; and the type table one name short differs.
     /// </summary>
     [Theory]
     [MemberData(nameof(Cut2NifK1CoverManifest.DeclinedRows), MemberType = typeof(Cut2NifK1CoverManifest))]
-    public void DeclineControl_IsDeclinedByItsVersion(string entry, string sha256)
+    public void DeclineControl_IsReadAtItsGamebryoTenKey(string entry, string sha256)
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var file = Cut2NifK1CoverManifest.Require(sha256);
@@ -193,20 +196,36 @@ public sealed class Cut2NifK1CoverOracleTests
         Assert.DoesNotContain("BS version", declined, StringComparison.Ordinal);
         var bytes = Cut1aFixtureResolver.Require(file);
 
-        var probe = NifModelTestSupport.Probe(bytes);
-        Assert.Equal(ModelProbeKind.Unsupported, probe.Kind);
-        Assert.StartsWith(OtherVersion, probe.Reason, StringComparison.Ordinal);
-        Assert.False(probe.Reason!.StartsWith(NifModelProbe.LaterCutTwoCategory, StringComparison.Ordinal),
-            $"{file}: the decline category comparison cannot discriminate ('{probe.Reason}').");
-        var failure = Assert.Throws<NotSupportedException>(() => Read(bytes, file));
-        Assert.StartsWith(OtherVersion, failure.Message, StringComparison.Ordinal);
-
         var info = NifParser.Parse(bytes);
         Assert.NotNull(info);
+        Assert.True(NifModelProbe.IsOblivionTenKey(info.BinaryVersion, info.UserVersion, info.BsVersion,
+            info.IsBigEndian), $"{file}: not one of the ten Gamebryo 10.x keys.");
+        var probe = NifModelTestSupport.Probe(bytes);
+        Assert.Equal(ModelProbeKind.Supported, probe.Kind);
+        Assert.Equal(NifModelProbe.DescribeLegacySceneGraph(info.BinaryVersion, info.UserVersion, info.BsVersion, false),
+            probe.Evidence!.Description);
+        var document = Read(bytes, file).Document;
+        SceneValidation.ValidateStructure(document);
+        Assert.NotEmpty(document.Nodes);
+
         Assert.Equal(Int(expectation["header"]!["blockCount"]), info.BlockCount);
         var names = expectation["blockTypeNames"]!.AsArray().Select(static n => n!.GetValue<string>()).ToList();
         Assert.Equal(names, info.BlockTypeNames);
         Assert.NotEqual(names.Skip(1), info.BlockTypeNames);
+
+        // Control: the BS version (the last identity field: version, user version and Num Blocks precede it) patched to
+        // 10 leaves the layout as it is and the key outside the ten.
+        var patched = (byte[])bytes.Clone();
+        var bsVersion = Array.IndexOf(patched, (byte)0x0A) + 1 + 12;
+        Assert.Equal(info.BsVersion, BitConverter.ToUInt32(patched, bsVersion));
+        BitConverter.TryWriteBytes(patched.AsSpan(bsVersion, 4), 10u);
+        var outside = NifModelTestSupport.Probe(patched);
+        Assert.Equal(ModelProbeKind.Unsupported, outside.Kind);
+        Assert.StartsWith(OtherVersion, outside.Reason, StringComparison.Ordinal);
+        Assert.False(outside.Reason!.StartsWith(NifModelProbe.LaterCutTwoCategory, StringComparison.Ordinal),
+            $"{file}: the decline category comparison cannot discriminate ('{outside.Reason}').");
+        var failure = Assert.Throws<NotSupportedException>(() => Read(patched, file));
+        Assert.StartsWith(OtherVersion, failure.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

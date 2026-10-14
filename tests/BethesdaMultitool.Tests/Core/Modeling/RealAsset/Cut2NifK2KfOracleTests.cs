@@ -187,7 +187,11 @@ public sealed class Cut2NifK2KfOracleTests
         Assert.NotEqual(originalOverride.M11, changedOverride.M11);
     }
 
-    /// <summary>The 10.2.0.0 cover control remains outside admission although its types include newly admitted ones.</summary>
+    /// <summary>
+    ///     The 10.2.0.0 cover control (a .kf) remains outside admission although its types include newly admitted ones:
+    ///     since cut-2 package K9 its key is a Gamebryo 10.x scene-graph key, and a .kf stream at that key is declined with
+    ///     the K9 reason by the probe and the read.
+    /// </summary>
     [Theory]
     [MemberData(nameof(Cut2NifK2CoverManifest.DeclinedRows), MemberType = typeof(Cut2NifK2CoverManifest))]
     public void OtherKey_StillDeclines(string entry, string sha256)
@@ -198,8 +202,12 @@ public sealed class Cut2NifK2KfOracleTests
         var expected = Cut2NifK2Expectations.Require(file);
         Assert.NotNull(expected["declined"]);
         var bytes = Cut1aFixtureResolver.Require(file);
-        Assert.Equal(ModelProbeKind.Unsupported, NifModelTestSupport.Probe(bytes).Kind);
-        Assert.Throws<NotSupportedException>(() => NifModelTestSupport.ReadWith(bytes, null, path: file.DataRelativePath));
+        var probe = NifModelTestSupport.Probe(bytes);
+        Assert.Equal(ModelProbeKind.Unsupported, probe.Kind);
+        Assert.Equal(NifModelProbe.OblivionTenKfReason, probe.Reason);
+        var refusal = Assert.Throws<NotSupportedException>(() =>
+            NifModelTestSupport.ReadWith(bytes, null, path: file.DataRelativePath));
+        Assert.Equal(NifModelProbe.OblivionTenKfReason, refusal.Message);
     }
 
     /// <summary>Clock, weight and event floats are compared by source bits, including signed zero.</summary>

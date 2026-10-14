@@ -71,7 +71,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         Partitions (PC): read and checked (<see cref="NifSkinPartitionView" />) whenever they decoded exactly, and
 ///         compared with the typed triangles and NiSkinData weights; the comparison is native state. A partition is Typed
 ///         when it feeds typed state (the influences, or the dismember faces of <see cref="NifModelDismemberFaces" />),
-///         otherwise NativeOnly <see cref="NifModelCoverage.PartitionNativeReason" />.
+///         otherwise NativeOnly <see cref="NifModelCoverage.PartitionNativeReason" />. Cut-2 package K9: through 10.1.0.0
+///         nif.xml stores the Skin Partition link on NiSkinData, not on NiSkinInstance (since 10.1.0.101); such a partition
+///         (two retail 10.0.1.2 skins) is not read, its influences coming from NiSkinData, and it takes the skin's
+///         disposition: NativeOnly <see cref="NifModelCoverage.PartitionNativeReason" /> beside a typed skin, else the
+///         skin's own reason. The skin facts name it as <c>dataSkinPartition</c>.
 ///     </para>
 ///     <para>
 ///         Console packed geometry (slice 10): its partitions were read and checked by <see cref="NifPackedGeometryReader" />
@@ -495,6 +499,13 @@ internal sealed class NifModelSkinReader
                 : NifModelBlockDisposition.NativeOnly(NifModelCoverage.PartitionNativeReason));
             _skinByFedBlock.TryAdd(partitionBlock.Index, skinIndices[0]);
         }
+        else if (DataSidePartition(dataBlock) is { } dataPartition)
+        {
+            // Cut-2 package K9: a partition NiSkinData links itself (through 10.1.0.0) is not read.
+            Mark(dataPartition, NifModelBlockDisposition.NativeOnly(NifModelCoverage.PartitionNativeReason));
+            _skinByFedBlock.TryAdd(dataPartition, skinIndices[0]);
+            facts["dataSkinPartition"] = dataPartition;
+        }
 
         facts["typed"] = true;
         facts["skins"] = NifModelNativeValues.Integers(skinIndices);
@@ -526,6 +537,10 @@ internal sealed class NifModelSkinReader
                                               StringComparison.Ordinal)))
         {
             Mark(dataIndex, disposition);
+            if (partitionLink is null && DataSidePartition(_state.Blocks[dataIndex]) is { } dataPartition)
+            {
+                Mark(dataPartition, disposition);
+            }
         }
 
         if (partitionLink is { } partitionIndex &&
@@ -605,6 +620,20 @@ internal sealed class NifModelSkinReader
         ArgumentNullException.ThrowIfNull(shape);
         return shape.Root.TryGet("Skin Instance", out value) ||
                (NifSkyrimSeShapeData.IsVertexDataShape(shape.Type) && shape.Root.TryGet("Skin", out value));
+    }
+
+    /// <summary>
+    ///     Cut-2 package K9: the NiSkinPartition an NiSkinData links itself, or null. nif.xml stores the Skin Partition link
+    ///     on NiSkinData from 4.0.0.2 to 10.1.0.0 and on NiSkinInstance from 10.1.0.101; every retail 4.0.0.2 link is -1, and
+    ///     the two retail 10.0.1.2 skins link one each.
+    /// </summary>
+    private int? DataSidePartition(NifDecodedBlock dataBlock)
+    {
+        return dataBlock.Root.TryGet("Skin Partition", out var value) && value is NifRefValue { IsNone: false } link &&
+               (uint)link.Index < (uint)_state.Blocks.Count &&
+               _state.Schema.Inherits(_state.Blocks[link.Index].Type, "NiSkinPartition")
+            ? link.Index
+            : null;
     }
 
     private NifDecodedBlock RequireLinked(NifDecodedBlock owner, int link, string field, string expectedType)
@@ -1148,6 +1177,10 @@ internal sealed class NifModelSkinReader
         if (partitionBlock is not null)
         {
             Mark(partitionBlock.Index, disposition);
+        }
+        else if (DataSidePartition(dataBlock) is { } dataPartition)
+        {
+            Mark(dataPartition, disposition);
         }
 
         facts["typed"] = false;

@@ -11,8 +11,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Decoding;
 /// <summary>
 ///     Schema lint for the cut-1a typed block types (the Typed rows of the plan's mapping table), since cut-2 package K6
 ///     for the types K6 types at the Fallout 4 key, since cut-2 package K7 for the types K7 types at the Fallout 76
-///     key and since cut-2 package K8 for the 50 Morrowind types at NetImmerse 4.0.0.2: at 20.2.0.7, user 11 and every
-///     cut-1a BS version (BS 130 at user 12 for K6, BS 155 for K7; 4.0.0.2, user 0, BS 0 for K8), every
+///     key, since cut-2 package K8 for the 50 Morrowind types at NetImmerse 4.0.0.2 and since cut-2 package K9 for each
+///     Gamebryo 10.x key's bound at that key: at 20.2.0.7, user 11 and every cut-1a BS version (BS 130 at user 12 for K6,
+///     BS 155 for K7; 4.0.0.2, user 0, BS 0 for K8; the ten 10.x keys for K9), every
 ///     <c>cond</c>, <c>vercond</c>, <c>length</c>, <c>width</c> and <c>arg</c>
 ///     reachable from those types compiles strictly and names only fields an enclosing definition declares; every
 ///     <c>#ARG#</c> has an argument passed to it; every vercond <c>#MACRO#</c> is known to <see cref="NifVersionExpr" />;
@@ -176,6 +177,47 @@ public class NifDecodeSchemaLintTests
         Assert.DoesNotContain("NiNode.Bounding Volume cond", laterExpressions);
         Assert.DoesNotContain("NiMorphData.Morphs<Morph>.Keys arg", laterExpressions);
         Assert.Contains("NiTriShapeData.UV Sets length", laterExpressions);
+    }
+
+    /// <summary>
+    ///     Cut-2 package K9: at each of the ten Gamebryo 10.x keys every expression reachable from that key's bound
+    ///     (<see cref="NifModelLegacyGraphScope.Types" />) compiles strictly and names only declared fields (an independent
+    ///     Python mirror of this walk: TestOutput/cut2-k9-oblivion-10x-reader-20261013/receipts/k9-lint-reach.json, 98
+    ///     expressions over the ten keys, 0 problems; outside the earlier passes and the K3 bounds only the 10.0.1.2
+    ///     SkinPartition strip conditions and the NiSourceTexture pixel-data condition K8 also reaches). The version decides
+    ///     the walk, each key the other's control: 10.0.1.0 reaches 'Use Internal' (until 10.0.1.3) and not the conditions
+    ///     on the strip Points and the triangle list (since 10.0.1.3); 10.1.0.106 the reverse; and the bound decides it too:
+    ///     10.0.1.2 at BS 3 holds NiSkinPartition and reaches the SkinPartition strip conditions, 10.0.1.0 does not.
+    /// </summary>
+    [Fact]
+    public void OblivionTenTypedExpressionsCompileStrictly()
+    {
+        var schema = NifSchema.LoadEmbedded();
+        var reached = new Dictionary<(uint, uint, uint), HashSet<string>>();
+        Assert.Equal(10, NifModelProbe.OblivionTenKeys.Count);
+        foreach (var (version, user, bs) in NifModelProbe.OblivionTenKeys)
+        {
+            var types = NifModelLegacyGraphScope.Types(version, user, bs);
+            Assert.NotEmpty(types);
+            var context = new NifVersionContext { Version = version, UserVersion = user, BsVersion = (int)bs };
+            var problems = Lint(schema, types, [context], true, out var expressions);
+            Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+            reached[(version, user, bs)] = expressions;
+        }
+
+        var first = reached[(0x0A000100, 0, 0)];
+        var skinned = reached[(0x0A000102, 0, 3)];
+        var later = reached[(0x0A01006A, 10, 5)];
+        Assert.Contains("NiSourceTexture.Use Internal cond", first);
+        Assert.DoesNotContain("NiSourceTexture.Use Internal cond", later);
+        Assert.Contains("NiTriStripsData.Points length", first);
+        Assert.DoesNotContain("NiTriStripsData.Points cond", first);
+        Assert.Contains("NiTriStripsData.Points cond", later);
+        Assert.Contains("NiTriShapeData.Triangles cond", later);
+        Assert.DoesNotContain("NiTriShapeData.Triangles cond", first);
+        Assert.Contains("NiSkinPartition.Partitions<SkinPartition>.Strips cond", skinned);
+        Assert.Contains("NiSkinPartition.Partitions<SkinPartition>.Triangles cond", skinned);
+        Assert.DoesNotContain("NiSkinPartition.Partitions<SkinPartition>.Strips cond", first);
     }
 
     /// <summary>Control: the lint reports each kind of defect in a deliberately broken definition.</summary>

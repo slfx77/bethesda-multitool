@@ -53,7 +53,9 @@ internal sealed class NifBlockDecoder
     /// <summary>
     ///     Creates a decoder over one parsed file. Since cut-2 package K8 a NetImmerse 4.0.0.2 stream (Morrowind), whose
     ///     header has no block table, is measured by this decoder's own walk (<see cref="NifInlineTypeStream" />), and the
-    ///     measured table replaces the one <paramref name="info" /> holds.
+    ///     measured table replaces the one <paramref name="info" /> holds. Since cut-2 package K9 so is a Gamebryo 10.x
+    ///     stream (Oblivion's 10.0.1.0 to 10.2.0.0 meshes), whose header has a block-type table but no Block Size array
+    ///     (<see cref="NifUnsizedBlockStream" />).
     /// </summary>
     /// <param name="schema">The nif.xml definitions (normally <see cref="NifSchema.LoadEmbedded" />).</param>
     /// <param name="info">The result of <see cref="NifParser.Parse" /> for <paramref name="file" />.</param>
@@ -67,7 +69,8 @@ internal sealed class NifBlockDecoder
     ///     a 4.0.0.2 block type is not admitted.
     /// </exception>
     /// <exception cref="InvalidDataException">
-    ///     The header cannot be re-read or disagrees with <paramref name="info" />, or a 4.0.0.2 stream cannot be measured.
+    ///     The header cannot be re-read or disagrees with <paramref name="info" />, or a 4.0.0.2 or Gamebryo 10.x stream
+    ///     cannot be measured.
     /// </exception>
     public NifBlockDecoder(NifSchema schema, NifInfo info, ReadOnlyMemory<byte> file,
         Func<string, string?>? inlineTypeRejection)
@@ -84,9 +87,19 @@ internal sealed class NifBlockDecoder
             BsVersion = checked((int)info.BsVersion)
         };
         _bulk = NifBulkElementTable.Build(schema);
-        Header = NifInlineTypeStream.Applies(info)
-            ? NifInlineTypeStream.Measure(schema, info, file, _version, _bulk, DeclaredNames, inlineTypeRejection)
-            : NifHeaderLayout.Read(file.Span, info);
+        if (NifInlineTypeStream.Applies(info))
+        {
+            Header = NifInlineTypeStream.Measure(schema, info, file, _version, _bulk, DeclaredNames, inlineTypeRejection);
+        }
+        else if (NifUnsizedBlockStream.Applies(info))
+        {
+            // Cut-2 package K9: the type table is in the header, the sizes are this decoder's own measure.
+            Header = NifUnsizedBlockStream.Measure(schema, info, file, _version, _bulk, DeclaredNames);
+        }
+        else
+        {
+            Header = NifHeaderLayout.Read(file.Span, info);
+        }
     }
 
     /// <summary>The re-read header, including the raw string table.</summary>
@@ -169,7 +182,9 @@ internal sealed class NifBlockDecoder
     ///     Checks the file layout: the first block starts at the header's end, each block starts where the previous
     ///     one ends and lies inside the file, and the footer follows the last block and ends exactly at EOF with every
     ///     root in range. Returns the footer. At 4.0.0.2 (cut-2 package K8) each block starts with its inline type name,
-    ///     whose length field must sit where the previous block ends and whose body must start right after the name.
+    ///     whose length field must sit where the previous block ends and whose body must start right after the name. In a
+    ///     Gamebryo 10.x stream below 10.2.0.0 (cut-2 package K9) each block starts with its 4-byte word, the one recorded,
+    ///     and its body starts right after it.
     /// </summary>
     /// <exception cref="InvalidDataException">Any of those checks fails.</exception>
     public NifFooter ValidateLayout()
@@ -177,6 +192,12 @@ internal sealed class NifBlockDecoder
         if (Header.HasInlineBlockTypes)
         {
             Header.CheckInlineAgainst(_info, _file.Span);
+            return ReadFooter();
+        }
+
+        if (Header.HasUnsizedTypeTable)
+        {
+            Header.CheckUnsizedAgainst(_info, _file.Span);
             return ReadFooter();
         }
 

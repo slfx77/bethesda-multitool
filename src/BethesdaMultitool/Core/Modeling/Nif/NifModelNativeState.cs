@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Nif.Decoding;
+using BethesdaMultitool.Core.Formats.Nif.Parser;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Sources;
 
@@ -55,6 +56,12 @@ internal static class NifModelNativeState
 
     /// <summary>The note a row carries when the document budget forced it down to its minimal form.</summary>
     public const string BudgetNote = "document native-state budget";
+
+    /// <summary>The non-zero 4-byte block words (cut-2 package K9) the header row lists before it only counts them.</summary>
+    public const int MaximumListedSeparators = 64;
+
+    /// <summary>The first version whose header stores the Endian Type byte (nif.xml: since 20.0.0.3).</summary>
+    private const uint FirstVersionWithEndianByte = 0x14000003;
 
     /// <summary>Builds the header row, one row per block, one row per primitive and the prebuilt rows.</summary>
     /// <param name="state">The read state.</param>
@@ -385,9 +392,10 @@ internal static class NifModelNativeState
             ["userVersion"] = header.UserVersion,
             ["bsVersion"] = header.BsVersion,
             ["byteOrder"] = header.IsBigEndian ? "big-endian" : "little-endian",
-            ["streamHeader"] = header.HasInlineBlockTypes
+            ["streamHeader"] = header.HasInlineBlockTypes ||
+                               !NifVersions.HasBsStreamHeader(header.Version, header.UserVersion)
                 ? null
-                : StreamHeader(file, header.HeaderString.Length, header.BsVersion),
+                : StreamHeader(file, header.HeaderString.Length, header.Version, header.BsVersion),
             ["blockCount"] = header.BlockCount,
             ["blockTypes"] = NifModelNativeValues.Texts(header.BlockTypeNames),
             ["blockTypeIndices"] = NifModelNativeValues.Integers(header.BlockTypeIndices.Select(i => (int)i).ToList()),
@@ -418,6 +426,18 @@ internal static class NifModelNativeState
                 ["parserMeasure"] = header.ParserMeasure
             };
         }
+        else if (header.HasUnsizedTypeTable)
+        {
+            // Cut-2 package K9: a Gamebryo 10.x header has the type table above but no Block Size array, so the sizes
+            // above are the decoder's measure; below 10.2.0.0 a 4-byte word precedes every block.
+            payload["blockTable"] = new JsonObject
+            {
+                ["source"] = "header type table, no Block Size array: the sizes are the decoder's own nif.xml measure " +
+                             "(Gamebryo 10.x stores no block sizes before 20.2.0.5)",
+                ["blockSeparators"] = header.HasBlockSeparators ? SeparatorFacts(header.BlockSeparators) : null,
+                ["parserMeasure"] = header.ParserMeasure
+            };
+        }
 
         ReadOnlyMemory<byte>? raw = null;
         if (!full)
@@ -438,16 +458,50 @@ internal static class NifModelNativeState
     }
 
     /// <summary>
+    ///     Cut-2 package K9: the 4-byte words a Gamebryo 10.x stream below 10.2.0.0 stores before its blocks (not in
+    ///     nif.xml): the rule, how many are not 0, and the first few of those as (block, value).
+    /// </summary>
+    private static JsonObject SeparatorFacts(IReadOnlyList<uint> separators)
+    {
+        var nonZero = new JsonArray();
+        var count = 0;
+        for (var i = 0; i < separators.Count; i++)
+        {
+            if (separators[i] == 0)
+            {
+                continue;
+            }
+
+            count++;
+            if (nonZero.Count < MaximumListedSeparators)
+            {
+                nonZero.Add((JsonNode)new JsonArray(i, separators[i]));
+            }
+        }
+
+        return new JsonObject
+        {
+            ["rule"] = "a 4-byte word precedes every block below 10.2.0.0 (not in nif.xml; NifParser skips it); its " +
+                       "value is recorded and not interpreted",
+            ["nonZeroCount"] = count,
+            ["nonZero"] = nonZero
+        };
+    }
+
+    /// <summary>
     ///     The BSStreamHeader fields in file order (<see cref="NifModelProbeHeader.StreamHeaderLayout" />: Author, Process
     ///     Script, Export Script, from BS 103 Max Filepath (cut-2 package K6), and above BS 130 the uint Unknown Int in
     ///     place of Process Script (cut-2 package K7, the Fallout 76 key; recorded as its value and its four bytes)),
-    ///     each export string a length byte that counts the terminator followed by that many bytes, starting 17 bytes
-    ///     past the header line's newline (version 4, endian 1, user version 4, Num Blocks 4, BS version 4).
+    ///     each export string a length byte that counts the terminator followed by that many bytes, starting past the
+    ///     header line's newline and the identity: version 4, the endian byte 1 (since 20.0.0.3), the user version 4
+    ///     (since 10.0.1.8), Num Blocks 4 and the BS version 4, so 17 bytes at every 20.x key and (cut-2 package K9) 16 at
+    ///     10.1.0.101 to 10.2.0.0 and 12 at 10.0.1.2.
     /// </summary>
-    private static JsonObject StreamHeader(ReadOnlySpan<byte> file, int newline, uint bsVersion)
+    private static JsonObject StreamHeader(ReadOnlySpan<byte> file, int newline, uint version, uint bsVersion)
     {
         var result = new JsonObject();
-        var position = newline + 1 + 17;
+        var position = newline + 1 + 4 + (version >= FirstVersionWithEndianByte ? 1 : 0) +
+                       (NifVersions.HasUserVersion(version) ? 4 : 0) + 8;
         foreach (var name in NifModelProbeHeader.StreamHeaderLayout(bsVersion))
         {
             if (string.Equals(name, NifModelProbeHeader.UnknownIntField, StringComparison.Ordinal))
