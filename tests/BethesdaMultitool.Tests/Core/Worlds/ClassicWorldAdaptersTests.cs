@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds;
+using BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
 using Slfx77.Multitool.Core.Worlds;
 using Xunit;
 
@@ -17,15 +18,16 @@ public sealed class ClassicWorldAdaptersTests
     [
         BethesdaGame.Arena, BethesdaGame.Daggerfall, BethesdaGame.Battlespire, BethesdaGame.Redguard,
         BethesdaGame.Fallout1, BethesdaGame.Fallout2, BethesdaGame.FalloutTactics, BethesdaGame.Shadowkey,
-        BethesdaGame.OblivionMobile
+        BethesdaGame.OblivionMobile, BethesdaGame.FalloutBrotherhoodOfSteel
     ];
 
     /// <summary>
-    ///     Arena, Daggerfall, Battlespire, Redguard, Fallout 1, Fallout 2, Fallout Tactics, Shadowkey and Oblivion mobile are
-    ///     the registered games, each finding its own adapter, and every registered game is a classic one (no plugin stream).
+    ///     Arena, Daggerfall, Battlespire, Redguard, Fallout 1, Fallout 2, Fallout Tactics, Shadowkey, Oblivion mobile and
+    ///     Fallout: Brotherhood of Steel are the registered games, each finding its own adapter, and every registered game is a
+    ///     classic one (no plugin stream).
     /// </summary>
     [Fact]
-    public void Registry_HoldsTheNineClassicWorldGames()
+    public void Registry_HoldsTheTenClassicWorldGames()
     {
         Assert.Equal(RegisteredGames, ClassicWorldAdapters.Games.Order());
         Assert.All(ClassicWorldAdapters.Games,
@@ -44,7 +46,39 @@ public sealed class ClassicWorldAdaptersTests
         Assert.Equal(BethesdaGame.Fallout2, ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Fallout2))?.Game);
         Assert.Equal(BethesdaGame.FalloutTactics,
             ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.FalloutTactics))?.Game);
+        Assert.Equal(BethesdaGame.FalloutBrotherhoodOfSteel,
+            ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.FalloutBrotherhoodOfSteel))?.Game);
         Assert.Null(ClassicWorldAdapters.Find(null));
+    }
+
+    /// <summary>
+    ///     Only Brotherhood of Steel's adapter names a layer set its scenes open with turned off: the scene reader's collision
+    ///     terraces, <c>scene.collision</c>, which the world view would otherwise draw over every floor. Every other adapter
+    ///     names none, so nothing changes for its scenes or its captures.
+    /// </summary>
+    [Fact]
+    public void OnlyBrotherhoodOfSteel_OpensItsScenesWithALayerSetTurnedOff()
+    {
+        foreach (var game in ClassicWorldAdapters.Games)
+        {
+            var adapter = ClassicWorldAdapters.Find(GameProfiles.For(game));
+            Assert.NotNull(adapter);
+            if (game == BethesdaGame.FalloutBrotherhoodOfSteel)
+            {
+                Assert.Equal(["scene.collision"], adapter.HiddenLayerSets);
+            }
+            else
+            {
+                Assert.Empty(adapter.HiddenLayerSets);
+            }
+        }
+
+        Assert.Equal(BosLevelWorldDocumentSource.HiddenLayerSets,
+            ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.FalloutBrotherhoodOfSteel))!.HiddenLayerSets);
+        Assert.Throws<ArgumentException>(() => new ClassicWorldAdapter(BethesdaGame.Arena, static (_, _) => null!,
+            static _ => null, ["scene.collision", "scene.collision"]));
+        Assert.Throws<ArgumentException>(() => new ClassicWorldAdapter(BethesdaGame.Arena, static (_, _) => null!,
+            static _ => null, [" "]));
     }
 
     /// <summary>
@@ -53,7 +87,7 @@ public sealed class ClassicWorldAdaptersTests
     /// </summary>
     [Theory]
     [InlineData(BethesdaGame.Stormhold)]
-    [InlineData(BethesdaGame.FalloutBrotherhoodOfSteel)]
+    [InlineData(BethesdaGame.OblivionPsp)]
     [InlineData(BethesdaGame.FalloutNewVegas)]
     [InlineData(BethesdaGame.Unknown)]
     public void UnregisteredGames_GetNoWorldSource(BethesdaGame game)
@@ -275,6 +309,38 @@ public sealed class ClassicWorldAdaptersTests
         Assert.Null(source.EntryForAsset("Mis-Main_0.bos"));
         Assert.Null(source.EntryForAsset("campaigns/bos.cam"));
         Assert.Null(source.EntryForAsset(@"missions\.mis"));
+    }
+
+    /// <summary>
+    ///     Brotherhood of Steel's source reads nothing when opened either: a missing install yields a source (with 3D views,
+    ///     Brotherhood of Steel being a three-dimensional game) whose catalog load reports it; a browsed level file or level
+    ///     clump opens its level entry by its directory path, lower-cased whatever its case or separator, while ALL.DDF, a
+    ///     level's <c>_T</c> and <c>_S</c> clumps, its string database, a global clump and a file outside a level directory open
+    ///     nothing.
+    /// </summary>
+    [Fact]
+    public async Task BrotherhoodOfSteel_OpensLazily_AndMapsItsBrowsedFiles()
+    {
+        var bos = GameProfiles.For(BethesdaGame.FalloutBrotherhoodOfSteel);
+        var missing = Path.Combine(Path.GetTempPath(), "bmt-no-bos-" + Guid.NewGuid().ToString("N"));
+
+        await using var source = ClassicWorldAdapters.TryOpen(bos, missing, 8);
+
+        Assert.NotNull(source);
+        Assert.Same(bos, source.Profile);
+        Assert.True(source.OffersScenes);
+        Assert.Equal(["scene.collision"], source.HiddenLayerSets);
+        await Assert.ThrowsAsync<DirectoryNotFoundException>(async () =>
+            await source.LoadCatalogAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("bos/level/data/c1/bar", source.EntryForAsset(@"DATA\C1\BAR\BAR.DDF"));
+        Assert.Equal("bos/level/data/c1/bar", source.EntryForAsset("DATA/C1/BAR/bar.clp"));
+        Assert.Equal("bos/level/resx/c1/crb_1a", source.EntryForAsset(@"resx\c1\CRB_1a\CRB_1a.ddf"));
+        Assert.Null(source.EntryForAsset(@"DATA\ALL.DDF"));
+        Assert.Null(source.EntryForAsset(@"DATA\C1\BAR\BAR_T.CLP"));
+        Assert.Null(source.EntryForAsset(@"DATA\C1\BAR\BAR_S.CLP"));
+        Assert.Null(source.EntryForAsset(@"DATA\C1\BAR\BAR.SDB"));
+        Assert.Null(source.EntryForAsset(@"DATA\GLOBAL.CLP"));
+        Assert.Null(source.EntryForAsset("BAR.DDF"));
     }
 
     /// <summary>

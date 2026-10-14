@@ -43,7 +43,8 @@ public sealed class ClassicWorldMapsSourceContractTests
     ///     re-chooses the surface; disposal awaits the viewer after the native document preview, and the window's graphics wait
     ///     for both (WindowResourcesRetired); the window lends its graphics after creating them; Explore runs the viewer only
     ///     for the Maps variant of the Assets pane; and the 3D presenter exists only for a three-dimensional game, on the
-    ///     window's graphics, reused across entries.
+    ///     window's graphics, reused across entries, created with the source's default-off layer sets turned off (an existing
+    ///     presenter is told to turn them off when the source opens).
     /// </summary>
     [Fact]
     public void WorldViewer_IsWiredIntoTheMapsLifecycle()
@@ -76,7 +77,12 @@ public sealed class ClassicWorldMapsSourceContractTests
 
         var pane = SourceContract.ReadAppSource("ClassicWorldMapPane.cs");
         SourceContract.AssertOrderIgnoringWhitespace(pane, "source.OffersScenes && _graphics is { } graphics",
-            "_ => host.Scene ?? new NativeWorldScenePresenter(graphics)");
+            "_ => host.Scene ?? new NativeWorldScenePresenter(graphics, PresenterOptions(source))",
+            "if (source.HiddenLayerSets.Count > 0 && host.Scene is NativeWorldScenePresenter presenter)",
+            "_ = HideLayerSetsAsync(presenter, source.HiddenLayerSets);", "_ = OpenSourceAsync(host, source);");
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "new NativeWorldScenePresenterOptions { HiddenLayerSets = source.HiddenLayerSets }", pane);
+        SourceContract.AssertContainsIgnoringWhitespace("await presenter.SetLayerSetVisibleAsync(setId, false);", pane);
         Assert.Equal(1, SourceContract.CountOccurrences(pane, "new NativeWorldScenePresenter("));
         Assert.Equal(1, SourceContract.CountOccurrences(pane, "new WorldViewerHost()"));
     }

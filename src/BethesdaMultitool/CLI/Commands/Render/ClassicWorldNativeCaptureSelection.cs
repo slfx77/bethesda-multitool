@@ -70,6 +70,37 @@ internal static class ClassicWorldNativeCaptureSelection
         return new ClassicWorldCaptureInstall(source, detected);
     }
 
+    /// <summary>
+    ///     The layer sets a capture turns off: the request's (<c>--hide-layer</c>) in their order, then those the install's
+    ///     world adapter opens its scenes with turned off (<see cref="ClassicWorldSource.HiddenLayerSets" />, as Explore &gt;
+    ///     Maps' presenter is told to: a Brotherhood of Steel level's collision terraces) that the request does not name.
+    /// </summary>
+    /// <param name="options">The validated request.</param>
+    /// <param name="source">The install's world source.</param>
+    /// <returns>The sets; the request's own list, unchanged, when the adapter names none.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    internal static IReadOnlyList<string> HiddenLayerSets(ClassicWorldNativeCaptureOptions options,
+        ClassicWorldSource source)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(source);
+        if (source.HiddenLayerSets.Count == 0)
+        {
+            return options.HiddenLayerSets;
+        }
+
+        var sets = new List<string>(options.HiddenLayerSets);
+        foreach (var id in source.HiddenLayerSets)
+        {
+            if (!sets.Contains(id, StringComparer.Ordinal))
+            {
+                sets.Add(id);
+            }
+        }
+
+        return sets.AsReadOnly();
+    }
+
     /// <summary>Picks the entry a selector names.</summary>
     /// <param name="catalog">The loaded catalog.</param>
     /// <param name="selector">An exact entry id; else a prefix of an entry's name or id, case-insensitively.</param>
