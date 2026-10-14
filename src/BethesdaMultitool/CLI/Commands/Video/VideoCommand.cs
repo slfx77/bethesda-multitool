@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.Globalization;
+using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Bink;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
@@ -8,6 +9,7 @@ using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Interplay;
 using BethesdaMultitool.Core.Formats.Smacker;
 using BethesdaMultitool.Core.Formats.Xngine.Flic;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Imaging;
 using Spectre.Console;
 
@@ -18,9 +20,17 @@ namespace BethesdaMultitool.CLI.Commands.Video;
 ///     (<c>.FLC</c> / <c>.CEL</c>) for the Arena-era cutscenes and Daggerfall's <c>.VID</c> movies,
 ///     whose interleaved audio exports beside the frames. The Fallout <c>.MVE</c> identification
 ///     path joins with that vertical.
+///     <para>
+///         A FLIC draws as the player of the game its input belongs to (<c>--player auto</c>, the default; see
+///         <see cref="ResolveFlicPlayback" />): Arena's own FLICs take Arena's repeat-pair fill, as the browser's
+///         player and the gallery's poster do. <c>--player format</c> or <c>arena</c> forces one.
+///     </para>
 /// </summary>
 public static class VideoCommand
 {
+    /// <summary>The <c>--player</c> values: <c>auto</c> follows the input's game, the others force a playback.</summary>
+    private static readonly string[] PlayerValues = ["auto", "format", "arena"];
+
     public static Command Create()
     {
         var command = new Command("video", "Decode classic-game animations (FLIC, Daggerfall VID, Bink, Smacker, Interplay MVE)");
@@ -37,12 +47,29 @@ public static class VideoCommand
         {
             Description = "Virtual path of the animation inside an archive input"
         };
+        var playerOption = CreatePlayerOption();
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
+        command.Options.Add(playerOption);
         command.SetAction((parseResult, _) => Guarded(() => RunInfo(
             parseResult.GetValue(inputArg)!,
-            parseResult.GetValue(entryOption))));
+            parseResult.GetValue(entryOption),
+            parseResult.GetValue(playerOption)!)));
         return command;
+    }
+
+    /// <summary>The <c>--player</c> option both subcommands take; only a FLIC reads it.</summary>
+    private static Option<string> CreatePlayerOption()
+    {
+        var option = new Option<string>("--player")
+        {
+            Description = "Whose drawing a FLIC follows: auto (default: the player of the game the input belongs to, " +
+                          "so an Arena install's own FLICs take Arena's repeat-pair fill), format (the FLC format) or " +
+                          "arena (Arena's ACD.EXE)",
+            DefaultValueFactory = _ => "auto"
+        };
+        option.AcceptOnlyFromAmong(PlayerValues);
+        return option;
     }
 
     private static Command CreateExportCommand()
@@ -73,19 +100,22 @@ public static class VideoCommand
             Description = "Last frame to export, inclusive (default -1 = to the end)",
             DefaultValueFactory = _ => -1
         };
+        var playerOption = CreatePlayerOption();
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
         command.Options.Add(outputOption);
         command.Options.Add(everyOption);
         command.Options.Add(startOption);
         command.Options.Add(endOption);
+        command.Options.Add(playerOption);
         command.SetAction((parseResult, _) => Guarded(() => RunExport(
             parseResult.GetValue(inputArg)!,
             parseResult.GetValue(entryOption),
             parseResult.GetValue(outputOption)!,
             parseResult.GetValue(everyOption),
             parseResult.GetValue(startOption),
-            parseResult.GetValue(endOption))));
+            parseResult.GetValue(endOption),
+            parseResult.GetValue(playerOption)!)));
         return command;
     }
 
@@ -125,7 +155,60 @@ public static class VideoCommand
         return (bytes, Path.GetFileName(entryName.Replace('/', '\\')));
     }
 
-    private static void RunInfo(string input, string? entryName)
+    /// <summary>
+    ///     The playback a FLIC input takes: forced by <c>--player format</c> or <c>arena</c>, or with <c>auto</c> chosen by
+    ///     <see cref="FlicPlaybackRouting" /> from the game the input belongs to. A loose file belongs to the install whose
+    ///     root is its own directory, never an ancestor's: the Arena CD's <c>DEMOS\NCAA2</c> movies sit below Arena's root
+    ///     but another game's player shows them. An archive entry belongs to the install the archive is (a disc image, a
+    ///     JAR), or else to the install whose root holds the archive (Arena's <c>GLOBAL.BSA</c>), with the entry's own path
+    ///     as its place in it.
+    /// </summary>
+    /// <param name="input">The input file as given on the command line.</param>
+    /// <param name="entryName">The archive entry, or null for a loose file.</param>
+    /// <param name="player">The <c>--player</c> value: <c>auto</c>, <c>format</c> or <c>arena</c>.</param>
+    /// <returns>The playback to decode the FLIC with.</returns>
+    internal static FlicPlayback ResolveFlicPlayback(string input, string? entryName, string player)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(player);
+        if (player.Equals("format", StringComparison.OrdinalIgnoreCase))
+        {
+            return FlicPlayback.Format;
+        }
+
+        if (player.Equals("arena", StringComparison.OrdinalIgnoreCase))
+        {
+            return FlicPlayback.ArenaAcd;
+        }
+
+        if (!player.Equals("auto", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentOutOfRangeException(nameof(player), player, "Expected auto, format or arena.");
+        }
+
+        var path = Path.GetFullPath(input);
+        var directory = Path.GetDirectoryName(path);
+        var rootGame = directory is null ? null : ClassicGameLocator.DetectFromDirectory(directory)?.Game;
+        if (entryName is null)
+        {
+            return FlicPlaybackRouting.Select(rootGame, Path.GetFileName(path));
+        }
+
+        var archiveProfile = ClassicGameLocator.DetectFromArchive(path) ?? ClassicSourceProbe.TryDetectDiscImage(path);
+        return FlicPlaybackRouting.Select(archiveProfile?.Game ?? rootGame, entryName);
+    }
+
+    /// <summary>What the info table and the export summary say about the playback a FLIC was drawn with.</summary>
+    private static string PlayerLabel(FlicPlayback playback, string player)
+    {
+        var label = playback == FlicPlayback.ArenaAcd
+            ? "Arena's ACD.EXE (repeat pairs through its doubleword fill)"
+            : "FLC format";
+        var chosen = player.Equals("auto", StringComparison.OrdinalIgnoreCase) ? "from the input's game" : "forced";
+        return $"{label}, {chosen}";
+    }
+
+    private static void RunInfo(string input, string? entryName, string player)
     {
         var (bytes, name) = Load(input, entryName);
         if (BinkFile.IsBink(bytes))
@@ -152,7 +235,8 @@ public static class VideoCommand
             return;
         }
 
-        var flic = FlicFile.Parse(bytes, name);
+        var playback = ResolveFlicPlayback(input, entryName, player);
+        var flic = FlicFile.Parse(bytes, name, playback);
 
         AnsiConsole.MarkupLine("[bold cyan]{0}[/]", Markup.Escape(flic.Name));
 
@@ -161,6 +245,7 @@ public static class VideoCommand
         table.AddColumn("Value");
         table.AddRow("Size", $"{flic.Width}x{flic.Height}");
         table.AddRow("Frames", flic.Frames.Count.ToString());
+        table.AddRow("Player", Markup.Escape(PlayerLabel(playback, player)));
         table.AddRow("Frame time", $"{flic.SecondsPerFrame * 1000:F0} ms");
         table.AddRow("Duration", $"{flic.DurationSeconds:F2} s");
         table.AddRow("Frame rate", $"{(flic.SecondsPerFrame > 0 ? 1 / flic.SecondsPerFrame : 0):F1} fps");
@@ -522,7 +607,7 @@ public static class VideoCommand
     }
 
     private static void RunExport(
-        string input, string? entryName, string outputDir, int every, int start, int end)
+        string input, string? entryName, string outputDir, int every, int start, int end, string player)
     {
         every = Math.Max(1, every);
         start = Math.Max(0, start);
@@ -551,7 +636,8 @@ public static class VideoCommand
             return;
         }
 
-        var flic = FlicFile.Parse(bytes, name);
+        var playback = ResolveFlicPlayback(input, entryName, player);
+        var flic = FlicFile.Parse(bytes, name, playback);
 
         Directory.CreateDirectory(outputDir);
         var baseName = Path.GetFileNameWithoutExtension(flic.Name);
@@ -573,12 +659,13 @@ public static class VideoCommand
         }
 
         AnsiConsole.MarkupLine(
-            "[green]Wrote {0} of {1} frame(s)[/] to {2}  [grey]{3}x{4}, {5:F2}s total[/]",
+            "[green]Wrote {0} of {1} frame(s)[/] to {2}  [grey]{3}x{4}, {5:F2}s total, player: {6}[/]",
             written,
             flic.Frames.Count,
             Markup.Escape(outputDir),
             flic.Width,
             flic.Height,
-            flic.DurationSeconds);
+            flic.DurationSeconds,
+            Markup.Escape(PlayerLabel(playback, player)));
     }
 }

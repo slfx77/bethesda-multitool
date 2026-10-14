@@ -1,3 +1,4 @@
+using System.Globalization;
 using BethesdaMultitool.Core.Formats.Xngine.Flic;
 using BethesdaMultitool.Core.Imaging;
 using Xunit;
@@ -103,6 +104,47 @@ public class FlicFileTests
             1, 0xFC, 1, 2, 3, 4 // row 1: one packet, -4 = four literals
         });
     }
+
+    /// <summary>BYTE_RUN data filling every row of a canvas up to 127 pixels wide with index 7.</summary>
+    private static List<byte> SolidByteRunChunk(int width, int height)
+    {
+        var data = new List<byte>();
+        for (var row = 0; row < height; row++)
+        {
+            data.Add(1); // one packet
+            data.Add((byte)width); // repeat the next byte width times
+            data.Add(7);
+        }
+
+        return Chunk(15, data);
+    }
+
+    /// <summary>
+    ///     DELTA_FLC data for one line on <paramref name="row" /> (reached with a row-skip word) holding one repeat
+    ///     packet: skip to <paramref name="column" />, then the pair (<paramref name="first" />,
+    ///     <paramref name="second" />) <paramref name="pairs" /> times.
+    /// </summary>
+    private static List<byte> RepeatDeltaChunk(int row, int column, int pairs, byte first, byte second)
+    {
+        var data = new List<byte>();
+        WriteU16(data, 1); // one line
+        if (row > 0)
+        {
+            WriteU16(data, -row & 0xFFFF); // both high bits set: skip that many rows
+        }
+
+        WriteU16(data, 1); // one packet
+        data.Add((byte)column);
+        data.Add((byte)(-pairs & 0xFF)); // a negative count: a repeated pair
+        data.Add(first);
+        data.Add(second);
+        return Chunk(7, data);
+    }
+
+    /// <summary>Parses a space-separated list of small integers, the shape the pair-fill rows are written in.</summary>
+    private static byte[] Bytes(string values) => values.Length == 0
+        ? []
+        : [.. values.Split(' ').Select(static value => byte.Parse(value, CultureInfo.InvariantCulture))];
 
     [Fact]
     public void Parse_ByteRunFrame_DecodesRepeatAndLiteralPackets()
@@ -426,6 +468,133 @@ public class FlicFileTests
         Assert.Equal([0x11, 0x22, 7, 7, 0x33, 0x44, 3, 4], FlicFile.Parse(bytes, "T.FLC").Frames[1].Image.Indices);
         var ex = Assert.Throws<InvalidDataException>(() => FlicFile.ParseBounded(bytes, "T.FLC", new FlicDecodeLimits()));
         Assert.Contains("outside its canvas", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Arena's player fills a repeat packet through ACD.EXE 0000:77CE: from canvas offset o = row * width + column,
+    ///     an odd o takes one byte of the pair's first value, then doublewords of first, second, first, second, then
+    ///     the bytes left over as the first value. Each row is one packet of the pair (first, second) on a canvas of
+    ///     index 7, decoded on both routes; the format's reading, the pair repeated, is the near miss, and the two
+    ///     differ in exactly the listed columns. Every case of the rule: even and odd offsets, even and odd counts,
+    ///     equal and different bytes, and an odd offset made by an odd width with an even column (ROGUE.CEL's and
+    ///     WARRIOR.CEL's shape) beside the same packet on the row above, whose offset is even.
+    /// </summary>
+    [Theory]
+    [InlineData(8, 0, 0, 2, 1, 2, "1 2 1 2 7 7 7 7", "")] // even offset, even count: right
+    [InlineData(8, 0, 2, 1, 1, 2, "7 7 1 1 7 7 7 7", "3")] // even offset, one pair: the last byte is the first value
+    [InlineData(8, 0, 0, 3, 1, 2, "1 2 1 2 1 1 7 7", "5")] // even offset, odd count: one doubleword, two tail bytes
+    [InlineData(10, 0, 0, 5, 1, 2, "1 2 1 2 1 2 1 2 1 1", "9")] // even offset, five pairs: two doublewords
+    [InlineData(8, 0, 1, 1, 1, 2, "7 1 1 7 7 7 7 7", "2")] // odd offset, one pair: the lead byte and one tail byte
+    [InlineData(8, 0, 1, 2, 1, 2, "7 1 1 1 1 7 7 7", "2 4")] // odd offset, two pairs: lead byte, three tail bytes
+    [InlineData(8, 0, 1, 3, 1, 2, "7 1 1 2 1 2 1 7", "2 3 4 5 6")] // odd offset, odd count: a shifted doubleword
+    [InlineData(12, 1, 3, 4, 1, 2, "7 7 7 1 1 2 1 2 1 1 1 7", "4 5 6 7 8 10")] // odd offset, even count
+    [InlineData(7, 1, 0, 2, 1, 2, "1 1 1 1 7 7 7", "1 3")] // odd width: row 1 starts at offset 7
+    [InlineData(7, 0, 0, 2, 1, 2, "1 2 1 2 7 7 7", "")] // the same packet on row 0 starts at offset 0
+    [InlineData(8, 0, 1, 3, 4, 4, "7 4 4 4 4 4 4 7", "")] // equal bytes come out right from any offset
+    public void Parse_ArenaAcdRepeatFill_FollowsTheCanvasOffsetsParity(int width, int row, int column, int pairs,
+        int first, int second, string arenaRow, string differingColumns)
+    {
+        var bytes = BuildFlic(
+        [
+            FrameBlock(PaletteChunk(), SolidByteRunChunk(width, 2)),
+            FrameBlock(RepeatDeltaChunk(row, column, pairs, (byte)first, (byte)second)),
+            FrameBlock(SolidByteRunChunk(width, 2))
+        ], 2, width: width, height: 2);
+
+        var arena = FlicFile.Parse(bytes, "PAIR.CEL", FlicPlayback.ArenaAcd).Frames[1].Image.Indices;
+        var format = FlicFile.Parse(bytes, "PAIR.CEL").Frames[1].Image.Indices;
+
+        var expectedFormat = Enumerable.Repeat((byte)7, width).ToArray();
+        for (var i = 0; i < pairs * 2; i++)
+        {
+            expectedFormat[column + i] = (byte)(i % 2 == 0 ? first : second);
+        }
+
+        var differing = Enumerable.Range(0, width)
+            .Where(c => arena[row * width + c] != format[row * width + c])
+            .Select(static c => (byte)c)
+            .ToArray();
+        Assert.Equal(Bytes(arenaRow), arena.AsSpan(row * width, width).ToArray());
+        Assert.Equal(expectedFormat, format.AsSpan(row * width, width).ToArray());
+        Assert.Equal(Bytes(differingColumns), differing);
+        var otherRow = (1 - row) * width;
+        Assert.All(arena.AsSpan(otherRow, width).ToArray(), static pixel => Assert.Equal((byte)7, pixel));
+
+        // The strict route draws the same pixels under each playback.
+        Assert.Equal(arena,
+            FlicFile.ParseBounded(bytes, "PAIR.CEL", new FlicDecodeLimits(), FlicPlayback.ArenaAcd).Frames[1].Image.Indices);
+        Assert.Equal(format, FlicFile.ParseBounded(bytes, "PAIR.CEL", new FlicDecodeLimits()).Frames[1].Image.Indices);
+    }
+
+    /// <summary>
+    ///     A pixel Arena's fill writes wrongly stands until a later chunk rewrites it, and the file's own loop-back block
+    ///     need not rewrite it: the encoder wrote that block against the format's frames, so it restores frame 0 only as
+    ///     the format reads the file (8 of Arena's 20 root FLICs are like this). The strict route verifies the loop-back
+    ///     block on the format's reading and keeps the player's frames; a last block that restores frame 0 under neither
+    ///     reading is still refused under both playbacks.
+    /// </summary>
+    [Fact]
+    public void ParseBounded_ArenaAcd_VerifiesTheLoopBackBlockOnTheFormatsReading()
+    {
+        // Frame 0: 1 2 7 7 7 7. Frame 1: the pair (1, 2) once from offset 0 (the format rewrites 1 2, Arena's fill
+        // writes 1 1), then the literal pair (9, 9) at column 2. The loop-back block restores columns 2 and 3 only.
+        var frame0 = Chunk(15, new byte[] { 2, 0xFE, 1, 2, 4, 7 });
+        var frame1 = Chunk(7, new byte[] { 1, 0, 2, 0, 0, 0xFF, 1, 2, 0, 1, 9, 9 });
+        var loopBack = Chunk(7, new byte[] { 1, 0, 1, 0, 2, 1, 7, 7 });
+        var notALoopBack = Chunk(7, new byte[] { 1, 0, 1, 0, 2, 1, 8, 8 });
+        byte[] Movie(List<byte> last) => BuildFlic(
+            [FrameBlock(PaletteChunk(), frame0), FrameBlock(frame1), FrameBlock(last)], 2, width: 6, height: 1);
+
+        var ring = Movie(loopBack);
+        var legacy = FlicFile.Parse(ring, "RING.FLC", FlicPlayback.ArenaAcd);
+        var strict = FlicFile.ParseBounded(ring, "RING.FLC", new FlicDecodeLimits(), FlicPlayback.ArenaAcd);
+        var format = FlicFile.ParseBounded(ring, "RING.FLC", new FlicDecodeLimits());
+
+        Assert.Equal([1, 2, 7, 7, 7, 7], strict.Frames[0].Image.Indices);
+        Assert.Equal([1, 1, 9, 9, 7, 7], strict.Frames[1].Image.Indices);
+        Assert.Equal(legacy.Frames.Count, strict.Frames.Count);
+        Assert.Equal(legacy.Frames[1].Image.Indices, strict.Frames[1].Image.Indices);
+        Assert.Equal([1, 2, 9, 9, 7, 7], format.Frames[1].Image.Indices);
+
+        var unrelated = Movie(notALoopBack);
+        Assert.Equal(2, FlicFile.Parse(unrelated, "LAST.FLC", FlicPlayback.ArenaAcd).Frames.Count);
+        Assert.Contains("loop-back", Assert.Throws<NotSupportedException>(() => FlicFile.ParseBounded(unrelated,
+            "LAST.FLC", new FlicDecodeLimits(), FlicPlayback.ArenaAcd)).Message, StringComparison.Ordinal);
+        Assert.Contains("loop-back", Assert.Throws<NotSupportedException>(() => FlicFile.ParseBounded(unrelated,
+            "LAST.FLC", new FlicDecodeLimits())).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     The loop-back check's two extra canvases are charged to the strict route's allocation limit: the 6 x 1 file
+    ///     above needs exactly 1,072 bytes as the format reads it (five canvases' worth up front, three frame blocks, one
+    ///     palette) and 12 more under Arena's playback.
+    /// </summary>
+    [Fact]
+    public void ParseBounded_ArenaAcd_ChargesItsLoopBackCanvases()
+    {
+        var bytes = BuildFlic(
+        [
+            FrameBlock(PaletteChunk(), Chunk(15, new byte[] { 2, 0xFE, 1, 2, 4, 7 })),
+            FrameBlock(Chunk(7, new byte[] { 1, 0, 2, 0, 0, 0xFF, 1, 2, 0, 1, 9, 9 })),
+            FrameBlock(Chunk(7, new byte[] { 1, 0, 1, 0, 2, 1, 7, 7 }))
+        ], 2, width: 6, height: 1);
+        var exact = new FlicDecodeLimits { MaximumDecodedBytes = 1072 };
+
+        Assert.Equal(2, FlicFile.ParseBounded(bytes, "RING.FLC", exact).Frames.Count);
+        Assert.Throws<NotSupportedException>(() => FlicFile.ParseBounded(bytes, "RING.FLC", exact, FlicPlayback.ArenaAcd));
+        Assert.Equal(2, FlicFile.ParseBounded(bytes, "RING.FLC", exact with { MaximumDecodedBytes = 1084 },
+            FlicPlayback.ArenaAcd).Frames.Count);
+    }
+
+    /// <summary>A playback outside the enumeration is a caller error on both routes, not a silent format decode.</summary>
+    [Fact]
+    public void Parse_UnknownPlayback_Throws()
+    {
+        var bytes = BuildFlic([FrameBlock(PaletteChunk(), ByteRunChunk()), FrameBlock(ByteRunChunk())], 1);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => FlicFile.Parse(bytes, "T.FLC", (FlicPlayback)7));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            FlicFile.ParseBounded(bytes, "T.FLC", new FlicDecodeLimits(), (FlicPlayback)7));
     }
 
     [Fact]
