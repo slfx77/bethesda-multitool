@@ -42,10 +42,12 @@ internal sealed record BosLevelWorldCatalogResult(
 ///         <b>Entries.</b> Identity <see cref="BosLevelWorldIds.Level" />; label the long name and directory code
 ///         (<see cref="BosLevelWorldSummary.Label" />: <c>CRATER_1 (CRTR_1)</c>, <c>BAR</c>); kind Level; one group per
 ///         chapter directory in the locator's order, labeled <c>Chapter 1 (C1)</c> for a <c>C&lt;n&gt;</c> directory and by its
-///         name otherwise (<c>T</c>). Views: a 3D scene only. No level offers a 2D map: the PS2 automap is not decoded
-///         (spec 13.4; 10 levels store it as direct PSMT4, 44 in an undecoded GS block layout), and no other honest top view
-///         is drawn. The detail names the level file, where the long name came from and, on a disc image, that the world is
-///         checked when the level opens.
+///         name otherwise (<c>T</c>). Views: every level that can show a scene also offers a 2D map, the game's own automap
+///         (world header <c>+0x6C</c>, present on every retail world of both discs: PS2 10 direct PSMT4 and 44 as PSMT4 page
+///         images, Xbox 53 P8; <see cref="BosLevelWorldMapBuilder" />), so both views read the same world and a level the
+///         catalog refuses offers neither. On a disc image the automap, like the world, is checked when the level opens:
+///         Xbox LAB_2b's map load is refused with the scene's reason. The detail names the level file, where the long name
+///         came from and, on a disc image, that the world is checked when the level opens.
 ///     </para>
 /// </remarks>
 internal static class BosLevelWorldCatalogBuilder
@@ -109,8 +111,8 @@ internal static class BosLevelWorldCatalogBuilder
             };
         }
 
-        return new WorldEntry(summary.Id, summary.Label, WorldEntryKind.Level, groupId, WorldCapabilities.Scene3D,
-            generation)
+        return new WorldEntry(summary.Id, summary.Label, WorldEntryKind.Level, groupId,
+            WorldCapabilities.Map2D | WorldCapabilities.Scene3D, generation)
         {
             Detail = detail,
             Coordinates = BosLevelWorldFrame.Coordinates(summary.Id)

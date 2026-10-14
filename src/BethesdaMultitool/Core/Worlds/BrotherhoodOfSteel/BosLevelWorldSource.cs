@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 using Slfx77.Multitool.Core.Models;
@@ -9,16 +10,18 @@ namespace BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
 
 /// <summary>
 ///     The Fallout: Brotherhood of Steel adapter of the one world viewer: the catalog of an install's levels (either disc:
-///     the PS2 build folder or disc image, the Xbox <c>extracted</c> folder or disc image), and per level its scene document
-///     (the scene reader's composed level by key, the start pose, the walk and the engine's floor search and wall sweep as
-///     the collision, <see cref="BosLevelWorldSceneBuilder" />). No level offers a 2D map (<see cref="BosLevelWorldCatalogBuilder" />).
+///     the PS2 build folder or disc image, the Xbox <c>extracted</c> folder or disc image), and per level its map document
+///     (the game's own automap and the level's starts, <see cref="BosLevelWorldMapBuilder" />) and its scene document (the
+///     scene reader's composed level by key, the start pose, the walk and the engine's floor search and wall sweep as the
+///     collision, <see cref="BosLevelWorldSceneBuilder" />), in one frame (<see cref="BosLevelWorldFrame" />).
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         <b>One decode path.</b> Levels are found by the S1 locator and their files read by the BoS format readers
 ///         (<c>Core/Formats/BrotherhoodOfSteel</c>: the level file, the string database, the clump, the world, the placement
 ///         list); the start, the ground and the walls come from the S1 loader's world (<see cref="BosLevelWorldLevel" />)
-///         and the engine's floor search and wall sweep over its ground tables; 3D is the scene reader <see cref="BosLevelSceneModelReader" /> (<c>bmt.bos.level</c>, owner ruling
+///         and the engine's floor search and wall sweep over its ground tables; 2D is the automap that world holds, decoded
+///         by <see cref="BosAutomap" /> (the one decode path for both consoles); 3D is the scene reader <see cref="BosLevelSceneModelReader" /> (<c>bmt.bos.level</c>, owner ruling
 ///         D2) over the level file, its clumps resolved by the <c>scene</c> command's companion source
 ///         (<see cref="BosLevelSceneCompanionSource" />), exactly as <c>scene info</c> and the Assets preview read a level.
 ///         No new parser.
@@ -38,15 +41,17 @@ namespace BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
 ///         loaded once per level by the presenter, is the scene reader's own read: on a loose tree the clumps by header, table
 ///         and section, on a disc image each clump whole within 64 MiB (the largest retail <c>_T</c> clump is 38,250,496
 ///         bytes, Xbox CRB_1a); the document stays within the reader's budgets of 4 Mi vertices and 128 Mi texels (retail
-///         at most 762,806 vertices, PS2 LAB_2B, and 51,196,863 texels, PS2 LAB_1; <c>BosLevelSceneMemory</c>). The walk
+///         at most 762,806 vertices, PS2 LAB_2B, and 51,196,863 texels, PS2 LAB_1; <c>BosLevelSceneMemory</c>). A map load
+///         reads what a scene load reads (the same cached level) and decodes the automap from the world in memory (at most
+///         995 x 851 texels, PS2 LAB_2B: 3.4 MB of RGBA, held twice while the raster is built). The walk
 ///         reads nothing: its collision queries the loaded world's ground tables in memory, a floor search gathering at
 ///         most 63 records and scanning at most 14 x 14 samples of each, a sweep at most 255 records over the samples
 ///         along its path.
 ///     </para>
 ///     <para>
 ///         <b>Shared host.</b> <see cref="BosLevelWorldDocumentSource" /> presents this source to Shared's
-///         <c>WorldViewerHost</c>: <see cref="LoadSceneAsync" /> returns the scene document a <c>WorldScenePresentation</c>
-///         wraps.
+///         <c>WorldViewerHost</c>: <see cref="LoadMapAsync" /> returns the map document a <c>WorldMapPresentation</c> wraps,
+///         <see cref="LoadSceneAsync" /> the scene document a <c>WorldScenePresentation</c> wraps.
 ///     </para>
 /// </remarks>
 internal sealed class BosLevelWorldSource : IWorldCatalogSource, IAsyncDisposable
@@ -147,15 +152,29 @@ internal sealed class BosLevelWorldSource : IWorldCatalogSource, IAsyncDisposabl
     }
 
     /// <summary>
-    ///     Checks an entry for a map request: no level offers a 2D map (the PS2 automap is not decoded), so a valid entry
-    ///     simply has none.
+    ///     Loads the map of an entry of the loaded catalog: the level's automap and starts (<see cref="BosLevelWorldMapBuilder" />)
+    ///     over the same loaded level its scene uses.
     /// </summary>
     /// <param name="entry">The entry.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <returns>The map, or null when the entry offers none.</returns>
     /// <exception cref="ArgumentException">The entry is stale or not in the loaded catalog.</exception>
-    /// <exception cref="ObjectDisposedException">The source was disposed.</exception>
-    public void CheckMapEntry(WorldEntry entry)
+    /// <exception cref="NotSupportedException">
+    ///     The level does not load (a disc image's level without a world: Xbox LAB_2b), or its automap does not decode (the
+    ///     decoder's reason).
+    /// </exception>
+    public async ValueTask<BosLevelWorldMapResult?> LoadMapAsync(WorldEntry entry,
+        CancellationToken cancellationToken = default)
     {
-        _ = Resolve(entry, WorldCapabilities.Map2D);
+        var summary = Resolve(entry, WorldCapabilities.Map2D);
+        if (summary is null)
+        {
+            return null;
+        }
+
+        return await RunAsync(
+            token => BosLevelWorldMapBuilder.Build(Level(summary, token), this, CurrentGeneration, token),
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

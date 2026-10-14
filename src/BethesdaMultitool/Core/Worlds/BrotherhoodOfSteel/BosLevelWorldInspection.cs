@@ -1,21 +1,30 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
+using Slfx77.Multitool.Core.Inspection;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Worlds;
 
 namespace BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
 
 /// <summary>
-///     What the world viewer's Inspection panel shows for a Brotherhood of Steel scene element, and the presentation that
-///     carries it.
+///     What the world viewer's Inspection panel shows for a Brotherhood of Steel map marker or scene element, and the
+///     presentations that carry it.
 /// </summary>
 /// <remarks>
-///     A Brotherhood of Steel scene places one element, the level's composed geometry
-///     (<see cref="BosLevelWorldIds.GeometryElement" />), described by its long name and directory code, its level file, the
-///     console the scene reader chose from the world's content, its world and placement counts, how the ground, the walls
-///     and the walk are taken and what of the engine's walk the world view cannot reproduce, what the 3D view leaves out and
-///     where the scene opened; any other identity has no scene element and no description. Property names are English, as
-///     the World tab's are.
+///     <para>
+///         <b>Markers.</b> A map's markers are the level's <c>Player1</c> placements (<see cref="BosLevelWorldMapBuilder" />),
+///         described by their category, placement index, stored position and angle, properties, whether the 3D view opens
+///         there, the automap texel under them and its GS alpha (what shows the map and the world agree), how the automap is
+///         stored and what its layer shows (<see cref="BosLevelWorldMapBuilder.StaticNote" />).
+///     </para>
+///     <para>
+///         <b>Scene.</b> A Brotherhood of Steel scene places one element, the level's composed geometry
+///         (<see cref="BosLevelWorldIds.GeometryElement" />), described by its long name and directory code, its level file,
+///         the console the scene reader chose from the world's content, its world and placement counts, how the ground, the
+///         walls and the walk are taken and what of the engine's walk the world view cannot reproduce, what the 3D view
+///         leaves out and where the scene opened; any other identity (a map marker carried over from 2D) has no scene
+///         element and no description. Property names are English, as the World tab's are.
+///     </para>
 /// </remarks>
 internal static class BosLevelWorldInspection
 {
@@ -38,8 +47,93 @@ internal static class BosLevelWorldInspection
 
     /// <summary>What the 3D view does not draw.</summary>
     public const string NotDrawn =
-        "the 2D map (the PS2 automap is not decoded), the actors' animation (bind pose), the environment reflection, " +
-        "the water's ripple; the placement markers are non-drawing nodes (scene.markers)";
+        "the actors' animation (bind pose), the environment reflection, the water's ripple; the placement markers are " +
+        "non-drawing nodes (scene.markers); the game's automap is the 2D view";
+
+    /// <summary>
+    ///     The map presentation of an entry: its document, the materialized marker bridge the host would build itself, and
+    ///     the start descriptions over that bridge.
+    /// </summary>
+    /// <param name="entry">The entry, which offers a map.</param>
+    /// <param name="map">The entry's map (<see cref="BosLevelWorldMapBuilder" />).</param>
+    /// <returns>The presentation.</returns>
+    public static WorldMapPresentation MapPresentation(WorldEntry entry, BosLevelWorldMapResult map)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(map);
+        var document = map.Document;
+        var elements = new MaterializedMarkerTargets(document.Domain, document.Layers);
+        var markers = new Dictionary<ulong, MapMarker>();
+        foreach (var marker in document.Layers.SelectMany(static layer => layer.Markers))
+        {
+            markers[marker.Id] = marker;
+        }
+
+        return new WorldMapPresentation(entry, document)
+        {
+            Elements = elements,
+            Describe = target => DescribeTarget(map, elements, markers, target)
+        };
+    }
+
+    /// <summary>A start marker's inspection details (see the type remarks).</summary>
+    /// <param name="map">The map the marker belongs to.</param>
+    /// <param name="marker">The marker.</param>
+    /// <returns>The details.</returns>
+    public static MapInspectionDetails DescribeMarker(BosLevelWorldMapResult map, MapMarker marker)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        var culture = CultureInfo.InvariantCulture;
+        var categories = map.Document.Legend.Categories;
+        var category = marker.CategoryIndex >= 0 && marker.CategoryIndex < categories.Count
+            ? categories[marker.CategoryIndex].Label
+            : null;
+        var properties = new List<KeyValuePair<string, string>>(12);
+        if (category is not null)
+        {
+            properties.Add(Property("Category", category));
+        }
+
+        if (BosLevelWorldMapBuilder.TryDecodeStart(marker.Id, out var index) && map.Level.Placements is { } list &&
+            index < list.Entries.Count)
+        {
+            var placement = list.Entries[index];
+            properties.Add(Property("Placement", index.ToString(culture)));
+            properties.Add(Property("Position (x, y, z)",
+                string.Create(culture, $"{placement.X:0.###}, {placement.Y:0.###}, {placement.Z:0.###}")));
+            properties.Add(Property("Angle", string.Create(culture,
+                $"{placement.Angle} ({placement.Angle * 360.0 / BosLevelWorldFrame.AngleUnitsPerTurn:0.##} degrees from +x toward +y)")));
+            properties.Add(Property("Properties",
+                placement.Properties.Count == 0 ? "none" : string.Join("; ", placement.Properties)));
+            properties.Add(Property("Opens the 3D view",
+                marker.CategoryIndex == BosLevelWorldMapBuilder.OpeningStartCategory ? "yes" : "no"));
+            properties.Add(Property("Automap texel", AutomapTexel(map, placement.X, placement.Y)));
+        }
+
+        properties.Add(Property("Automap", AutomapSummary(map.Automap)));
+        properties.Add(Property("Map shows", BosLevelWorldMapBuilder.StaticNote));
+        properties.Add(Property("Element ID", "0x" + marker.Id.ToString("X16", culture)));
+        var title = marker.Label.Length > 0 ? marker.Label : category ?? "Marker";
+        return new MapInspectionDetails(title, properties);
+    }
+
+    /// <summary>How an automap is stored, for the Inspection panel.</summary>
+    /// <param name="automap">The automap.</param>
+    /// <returns>The summary.</returns>
+    public static string AutomapSummary(BosAutomap automap)
+    {
+        ArgumentNullException.ThrowIfNull(automap);
+        var culture = CultureInfo.InvariantCulture;
+        return automap.Form switch
+        {
+            BosAutomapForm.Ps2Direct => string.Create(culture,
+                $"PS2 PSMT4, {automap.Width} x {automap.Height} texels, one direct PSMT4 transfer (16-color CLUT)"),
+            BosAutomapForm.Ps2Swizzled => string.Create(culture,
+                $"PS2 PSMT4, {automap.Width} x {automap.Height} texels, uploaded as the PSMT4 pages' memory image ({automap.TransferWidth} x {automap.TransferHeight} PSMCT32 words in {automap.TexelPackets} IMAGE packets; 16-color CLUT)"),
+            _ => string.Create(culture,
+                $"Xbox P8, {automap.Width} x {automap.Height} texels (256-color palette; alpha read as a' / 2, assumed)")
+        };
+    }
 
     /// <summary>The scene presentation of an entry, describing its one geometry element.</summary>
     /// <param name="entry">The entry, which offers a scene.</param>
@@ -95,6 +189,35 @@ internal static class BosLevelWorldInspection
             Property("Element ID", "0x" + elementId.ToString("X16", culture))
         };
         return new MapInspectionDetails(entry.Label, properties);
+    }
+
+    /// <summary>The texel under a world point and the GS alpha there, or that the point lies outside the automap.</summary>
+    private static string AutomapTexel(BosLevelWorldMapResult map, float x, float y)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var column = (int)Math.Floor(map.Placement.Column(x));
+        var row = (int)Math.Floor(map.Placement.Row(y));
+        if (column < 0 || row < 0 || column >= map.Automap.Width || row >= map.Automap.Height)
+        {
+            return string.Create(culture, $"column {column}, stored row {row}: outside the automap");
+        }
+
+        var alpha = map.Automap.GsAlphaAt(column, row);
+        var drawn = alpha >= BosAutomap.DrawnAlpha ? "drawn" : "never drawn";
+        return string.Create(culture, $"column {column}, stored row {row} (row 0 south), GS alpha {alpha}: {drawn}");
+    }
+
+    /// <summary>A marker's details; an occurrence that is not one of the map's markers is refused.</summary>
+    private static MapInspectionDetails DescribeTarget(BosLevelWorldMapResult map, MaterializedMarkerTargets elements,
+        Dictionary<ulong, MapMarker> markers, InspectionTarget target)
+    {
+        if (elements.TryGetElementId(target, out var id) && markers.TryGetValue(id, out var marker))
+        {
+            return DescribeMarker(map, marker);
+        }
+
+        throw new ArgumentException("The occurrence is not a marker of this Brotherhood of Steel level map.",
+            nameof(target));
     }
 
     private static KeyValuePair<string, string> Property(string name, string value)

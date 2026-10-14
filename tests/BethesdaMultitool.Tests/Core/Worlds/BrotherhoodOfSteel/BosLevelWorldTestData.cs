@@ -17,8 +17,8 @@ namespace BethesdaMultitool.Tests.Core.Worlds.BrotherhoodOfSteel;
 ///     <para>
 ///         Files: <c>SYSTEM.CNF</c>; <c>DATA/ALL.DDF</c>, a master table with two level records (no level directory holds
 ///         it); <c>DATA/C1/TST</c>, the S4 level with the S7 ground (<see cref="BosLevelSceneGroundFixture.World" />: at
-///         (106, 41) the floor search stands on record 1's 25 and the point query on record 0's 13),
-///         <see cref="Placements" /> and <c>TST.SDB</c> naming the level
+///         (106, 41) the floor search stands on record 1's 25 and the point query on record 0's 13) and an automap
+///         (<see cref="World" />), <see cref="Placements" /> and <c>TST.SDB</c> naming the level
 ///         record <c>TEST_1a</c> (beside a display string filed under another key); <c>DATA/C3/NOW</c>, a level whose
 ///         record names a world its clump does not hold, as the Xbox disc's LAB_2b, its database naming it
 ///         <see cref="NoWorldLongName" />; <c>DATA/T/BAD/BAD.DDF</c>, a file in a level directory holding no level record.
@@ -27,6 +27,15 @@ namespace BethesdaMultitool.Tests.Core.Worlds.BrotherhoodOfSteel;
 ///         <see cref="Placements" />: 0 <c>Player1</c> at (10, 20, 30), angle 1024, <c>team=1</c> (the first Player1, no
 ///         default); 1 <c>charAmbient_Light</c> (a color, not a position); 2 <c>Player1</c> at (106, 41, 3), angle 16384,
 ///         <c>from=OTHER_1</c>, <c>default=1</c> (the default start); 3 <c>waypoint</c> at (206, 55, 16).
+///     </para>
+///     <para>
+///         Automap (<see cref="AutomapIndices" />, <see cref="AutomapClut" />): a direct PS2 automap of
+///         <see cref="AutomapWidth" /> x <see cref="AutomapHeight" /> texels (<see cref="BosAutomapFixture.Direct" />),
+///         appended to the world 16-byte aligned with header <c>+0x6C</c> pointing at it. Stored row v holds index
+///         1 + v mod 14 in its first 30 columns and index 0 (transparent) in the last 10, so the north edge (stored row 29)
+///         shows index 2 and the south edge (row 0) index 1. The elements' union with the origin centers it at
+///         (77.1, 160.2): the default start (106, 41) falls on column 23, stored row 0 (index 1, drawn), the first Player1
+///         (10, 20) on column 11, row -2 (outside).
 ///     </para>
 /// </remarks>
 internal static class BosLevelWorldTestData
@@ -42,6 +51,12 @@ internal static class BosLevelWorldTestData
 
     /// <summary>The no-world level's long name.</summary>
     public const string NoWorldLongName = "NOWORLD_1";
+
+    /// <summary>The TST automap's width in texels.</summary>
+    public const int AutomapWidth = 40;
+
+    /// <summary>The TST automap's height in texels.</summary>
+    public const int AutomapHeight = 30;
 
     /// <summary>The level's placement list (see the type remarks).</summary>
     public static IReadOnlyList<Fixture.Placement> Placements { get; } =
@@ -67,7 +82,7 @@ internal static class BosLevelWorldTestData
                 (BosNameHash.Compute("someone_else"), "A display string"), (Fixture.LevelKey, Fixture.LongName)),
             [Fixture.LevelClumpPath] = BosClumpFixture.Build(256,
             [
-                new BosClumpFixture.Entry(BosLevelFixture.WorldTag, BosLevelSceneGroundFixture.World().Section),
+                new BosClumpFixture.Entry(BosLevelFixture.WorldTag, World()),
                 new BosClumpFixture.Entry(BosLevelFixture.PlacementTag, Fixture.PlacementList(Placements)),
                 new BosClumpFixture.Entry(BosLevelFixture.ScriptTag, [9, 10, 11, 12]),
                 new BosClumpFixture.Entry(BosLevelFixture.VoiceTag, [13, 14]),
@@ -90,6 +105,61 @@ internal static class BosLevelWorldTestData
             ["DATA/T/BAD/BAD.DDF"] = BosLevelFixture.DataFile(
                 BosLevelFixture.Record(BosLevelFixture.Plain(3, BosNameHash.Compute("bad_item"), 24)))
         };
+    }
+
+    /// <summary>
+    ///     TST's world section: the S7 ground fixture's (<see cref="BosLevelSceneGroundFixture.World" />) with the automap
+    ///     appended at the next 16-byte boundary and header <c>+0x6C</c> pointing at it (see the type remarks).
+    /// </summary>
+    /// <returns>The section bytes.</returns>
+    public static byte[] World()
+    {
+        var section = BosLevelSceneGroundFixture.World().Section;
+        var automap = BosAutomapFixture.Direct(AutomapWidth, AutomapHeight, AutomapIndices(), AutomapClut());
+        var at = (section.Length + 15) / 16 * 16;
+        var world = new byte[at + automap.Length];
+        section.CopyTo(world, 0);
+        automap.CopyTo(world, at);
+        BinaryPrimitives.WriteInt32LittleEndian(world.AsSpan(0x6C), at);
+        return world;
+    }
+
+    /// <summary>The automap's indices, stored row 0 first: 1 + v mod 14 in columns 0 to 29, 0 in 30 to 39.</summary>
+    /// <returns>The row-major indices.</returns>
+    public static byte[] AutomapIndices()
+    {
+        var indices = new byte[AutomapWidth * AutomapHeight];
+        for (var v = 0; v < AutomapHeight; v++)
+        {
+            for (var u = 0; u < 30; u++)
+            {
+                indices[v * AutomapWidth + u] = (byte)(1 + v % 14);
+            }
+        }
+
+        return indices;
+    }
+
+    /// <summary>
+    ///     The automap's CLUT: entry i is (10 i, 200 - 10 i, 7 i) with GS alpha 0 for entry 0, 1 for entry 15 (never
+    ///     drawn) and 0x40 for the rest.
+    /// </summary>
+    /// <returns>The 16 entries, <c>R | G &lt;&lt; 8 | B &lt;&lt; 16 | A &lt;&lt; 24</c>.</returns>
+    public static uint[] AutomapClut()
+    {
+        var clut = new uint[16];
+        for (var i = 0; i < 16; i++)
+        {
+            var alpha = i switch
+            {
+                0 => 0,
+                15 => 1,
+                _ => 0x40
+            };
+            clut[i] = (uint)((10 * i) | ((200 - 10 * i) << 8) | ((7 * i) << 16) | (alpha << 24));
+        }
+
+        return clut;
     }
 
     /// <summary>Writes the tree as a loose directory.</summary>

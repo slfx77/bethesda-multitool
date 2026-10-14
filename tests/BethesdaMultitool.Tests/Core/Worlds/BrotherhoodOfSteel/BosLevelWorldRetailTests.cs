@@ -116,8 +116,8 @@ public sealed class BosLevelWorldRetailTests
 
     /// <summary>
     ///     ⚑ The PS2 build folder: Explore recognizes it as Brotherhood of Steel, Maps gets the adapter, and the catalog lists
-    ///     the 54 levels under the four chapter groups, every one with a scene (each world is a section of its level clump),
-    ///     labeled by the long name its database names and its code.
+    ///     the 54 levels under the four chapter groups, every one with its map and its scene (each world is a section of its
+    ///     level clump and holds its automap), labeled by the long name its database names and its code.
     /// </summary>
     [Fact]
     public async Task Ps2BuildFolder_CatalogsTheFiftyFourLevels()
@@ -131,7 +131,8 @@ public sealed class BosLevelWorldRetailTests
         var catalog = await source.LoadCatalogAsync(token);
 
         AssertChapters(catalog);
-        Assert.All(catalog.Entries, static entry => Assert.Equal(WorldCapabilities.Scene3D, entry.Capabilities));
+        Assert.All(catalog.Entries,
+            static entry => Assert.Equal(WorldCapabilities.Map2D | WorldCapabilities.Scene3D, entry.Capabilities));
         Assert.Equal("BAR", Label(catalog, "bos/level/data/c1/bar"));
         Assert.Equal("CRATER_1 (CRTR_1)", Label(catalog, "bos/level/data/c1/crtr_1"));
         Assert.Equal("CARB_1a (CRB_1A)", Label(catalog, "bos/level/data/c1/crb_1a"));
@@ -141,8 +142,8 @@ public sealed class BosLevelWorldRetailTests
     }
 
     /// <summary>
-    ///     ⚑ The Xbox <c>extracted</c> folder: the same 54 directories; 53 offer a scene and LAB_2b is LISTED with the reason it
-    ///     opens nothing, read from its level clump's table (its world is not a section of it). Mixed-case directories keep
+    ///     ⚑ The Xbox <c>extracted</c> folder: the same 54 directories; 53 offer a map and a scene and LAB_2b is LISTED with the
+    ///     reason it opens nothing, read from its level clump's table (its world is not a section of it). Mixed-case directories keep
     ///     their spelling in the label (<c>CARB_1a (CRB_1a)</c>).
     /// </summary>
     [Fact]
@@ -158,6 +159,7 @@ public sealed class BosLevelWorldRetailTests
 
         AssertChapters(catalog);
         Assert.Equal(Levels - 1, catalog.Entries.Count(static entry => entry.HasScene3D));
+        Assert.Equal(Levels - 1, catalog.Entries.Count(static entry => entry.HasMap2D && entry.HasScene3D));
         Assert.True(catalog.TryGetEntry("bos/level/resx/c3/lab_2b", out var lab2b));
         Assert.Equal("LAB_2b", lab2b.Label);
         Assert.Equal(WorldCapabilities.None, lab2b.Capabilities);
@@ -184,12 +186,14 @@ public sealed class BosLevelWorldRetailTests
         var catalog = await source.LoadCatalogAsync(token);
 
         AssertChapters(catalog);
-        Assert.All(catalog.Entries, static entry => Assert.Equal(WorldCapabilities.Scene3D, entry.Capabilities));
+        Assert.All(catalog.Entries,
+            static entry => Assert.Equal(WorldCapabilities.Map2D | WorldCapabilities.Scene3D, entry.Capabilities));
     }
 
     /// <summary>
-    ///     ⚑ The Xbox disc image: its catalog lists the 54 directories, LAB_2b offering a scene because a disc image's clump is
-    ///     not read for the catalog, and LAB_2b's scene load refuses it with the S1 loader's reason.
+    ///     ⚑ The Xbox disc image: its catalog lists the 54 directories, LAB_2b offering a map and a scene because a disc
+    ///     image's clump is not read for the catalog, and LAB_2b's scene and map loads both refuse it with the S1 loader's
+    ///     reason.
     /// </summary>
     [Fact]
     public async Task XboxDiscImage_RefusesLab2bWhenItOpens()
@@ -206,9 +210,13 @@ public sealed class BosLevelWorldRetailTests
         AssertChapters(catalog);
         Assert.True(catalog.TryGetEntry("bos/level/resx/c3/lab_2b", out var lab2b));
         Assert.True(lab2b.HasScene3D);
+        Assert.True(lab2b.HasMap2D);
         var refused = await Assert.ThrowsAsync<NotSupportedException>(async () =>
             await source.LoadSceneAsync(lab2b, token));
         Assert.Contains("ships no world for LAB_2b", refused.Message, StringComparison.Ordinal);
+        var refusedMap = await Assert.ThrowsAsync<NotSupportedException>(async () =>
+            await source.LoadMapAsync(lab2b, token));
+        Assert.Contains("ships no world for LAB_2b", refusedMap.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
