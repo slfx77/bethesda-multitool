@@ -506,10 +506,33 @@ internal sealed class FlicFile
 
     /// <summary>
     ///     A DELTA_FLC chunk: a count of encoded rows, then per row a sequence of u16 control
-    ///     words. A word with either high bit set is an instruction rather than a count — both set
-    ///     skips rows, bit 15 alone writes the row's last pixel — and the first word with both
-    ///     clear is the packet count for that row. Packets then carry a column skip and a signed
-    ///     count of PIXEL PAIRS, positive for literals and negative for a repeated pair.
+    ///     words. A word with either high bit set is an instruction rather than a count: both set
+    ///     skips rows, bit 15 alone writes the row's last pixel and leaves the row where it is. The
+    ///     first word with both clear is the packet count for that row. Packets then carry a column
+    ///     skip and a signed count of PIXEL PAIRS, positive for literals and negative for a repeated
+    ///     pair.
+    ///     <para>
+    ///         The last-pixel word does not advance the row: the packet count after it, and every
+    ///         later line of the chunk, land where they would without it. Read 2026-10-13 off the
+    ///         player of the Arena CD's Delta-V demo (DEMOS\DELTAV\D.EXE, PKLITE-packed: its DELTA_FLC
+    ///         decoder 18D1:092E stores the byte at 18D1:0989 to 18D1:09A3 and goes back to its word
+    ///         loop with its row and line counters untouched), and confirmed by running those bytes
+    ///         on the demo's QT-BOTN.CEL: the cel the player builds equals this reading on every
+    ///         frame block but for the pixel noted below. QT-BOTN.CEL is the only one of 515 corpus
+    ///         FLICs that uses the word (6 words, blocks 17 to 22). This decoder used to advance the
+    ///         row, which put every later line of those blocks one row low (15 to 328 pixels a frame)
+    ///         and the last line of blocks 17, 18 and 20 on row 111 of the 111-row canvas, which the
+    ///         strict profile refused. Read as the player reads it, those lines are on row 110 and
+    ///         nothing leaves the canvas.
+    ///     </para>
+    ///     <para>
+    ///         The pixel itself goes to the row's last column, where the format puts it. D.EXE
+    ///         computes its address as screen[(y + 1) * width - 1] without the cel's screen offset:
+    ///         the same place for a 320-wide FLIC drawn at the screen origin, but outside a cel drawn
+    ///         elsewhere. In the demo, 4 of QT-BOTN.CEL's last-pixel words change a pixel (blocks 17,
+    ///         18, 20 and 21, one pixel each) and the player puts each outside the button; that
+    ///         misplacement is not reproduced here.
+    ///     </para>
     /// </summary>
     private static void DecodeDeltaFrame(
         ReadOnlySpan<byte> data,
@@ -534,7 +557,6 @@ internal sealed class FlicFile
             cancellationToken.ThrowIfCancellationRequested();
             var packetCount = 0;
             var hasPacketCount = false;
-            var lastPixelReachedEnd = false;
             if (strict && (uint)y >= (uint)height)
             {
                 throw new InvalidDataException($"'{name}' starts a delta row outside its canvas.");
@@ -570,23 +592,20 @@ internal sealed class FlicFile
                 }
                 else
                 {
-                    // Bit 15 alone: the low byte is the row's final pixel.
+                    // Bit 15 alone: the low byte is the row's last pixel. The row stays: the packet
+                    // count still to come is for this same row.
                     if (strict && (uint)y >= (uint)height)
                     {
                         throw new InvalidDataException($"'{name}' has a delta last-pixel write outside its canvas.");
                     }
-                    lastPixelReachedEnd = y == height - 1;
                     if ((uint)y < (uint)height)
                     {
                         canvas[y * width + width - 1] = (byte)(packet & 0xFF);
                     }
-
-                    y++;
                 }
             }
 
-            if (strict && (!hasPacketCount ||
-                ((uint)y >= (uint)height && !(y == height && packetCount == 0 && lastPixelReachedEnd))))
+            if (strict && (!hasPacketCount || (uint)y >= (uint)height))
             {
                 throw new InvalidDataException($"'{name}' has an incomplete or out-of-canvas delta row.");
             }
