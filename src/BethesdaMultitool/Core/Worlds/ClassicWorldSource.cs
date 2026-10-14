@@ -75,6 +75,12 @@ internal sealed class ClassicWorldSource : IWorldDocumentSource, IAsyncDisposabl
     /// <summary>Whether the game's worlds may offer 3D views, so the host needs a 3D presenter.</summary>
     public bool OffersScenes => Profile.WorldDimensions == WorldDimensions.ThreeDimensional;
 
+    /// <summary>
+    ///     The layer sets the source's scenes open with turned off (<see cref="ClassicWorldAdapter.HiddenLayerSets" />):
+    ///     the 3D presenter is told to turn them off when the source is shown, and a capture turns them off as well.
+    /// </summary>
+    public IReadOnlyList<string> HiddenLayerSets => _adapter.HiddenLayerSets;
+
     /// <inheritdoc />
     /// <exception cref="InvalidDataException">A two-dimensional game's catalog offers a 3D view.</exception>
     public async ValueTask<WorldCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default)

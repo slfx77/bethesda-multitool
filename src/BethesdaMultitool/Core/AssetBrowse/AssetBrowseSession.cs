@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
 
@@ -116,6 +117,15 @@ public sealed class AssetBrowseSession : IDisposable
     ///         ⚠ Dawnstar needs more than this: its art lives in <c>imgfiles.lmp</c> NESTED
     ///         inside the jar, and an archive inside an archive is still one opaque leaf here.
     ///     </para>
+    ///     <para>
+    ///         A disc image that IS an install (Fallout: Brotherhood of Steel's PS2 <c>.iso</c> or
+    ///         <c>.chd</c>, its Xbox disc) is recognised the same way, by the one rule
+    ///         <c>stats</c> and Explore's source planner already apply to it
+    ///         (<see cref="ClassicSourceProbe.TryDetectDiscImage" />: a cheap signature gate, then
+    ///         the image's entry names against the install markers), so its session carries the
+    ///         game's profile and Explore &gt; Maps can show its world adapter. The probe mounts
+    ///         the image once more to list it; only a file that passes the signature gate pays.
+    ///     </para>
     /// </summary>
     /// <returns>The session, or null when the archive is not a recognised game.</returns>
     public static AssetBrowseSession? TryOpenGameArchive(string archivePath)
@@ -123,13 +133,27 @@ public sealed class AssetBrowseSession : IDisposable
         ArgumentNullException.ThrowIfNull(archivePath);
 
         var fullPath = Path.GetFullPath(archivePath);
-        if (ClassicGameLocator.DetectFromArchive(fullPath) is not { } profile)
+        if ((ClassicGameLocator.DetectFromArchive(fullPath) ?? DiscInstallProfile(fullPath)) is not { } profile)
         {
             return null;
         }
 
         return Create(GameFileSystem.OpenArchive(fullPath), fullPath, profile);
     }
+
+    /// <summary>
+    ///     The profile of a disc image whose game's readers open the image itself as the install: today Fallout:
+    ///     Brotherhood of Steel's PS2 and Xbox discs. The Arena CD and the Oblivion PSP UMDs carry their games' install
+    ///     markers too (<see cref="ClassicSourceProbe.TryDetectDiscImage" /> names them), but those games' world adapters
+    ///     and record synthesizers read directories, so a session with their profile would fail in Explore &gt; Maps; such an
+    ///     image opens as a plain archive until those readers mount an image.
+    /// </summary>
+    /// <param name="fullPath">The image.</param>
+    /// <returns>The profile, or null.</returns>
+    private static GameProfile? DiscInstallProfile(string fullPath) =>
+        ClassicSourceProbe.TryDetectDiscImage(fullPath) is { Game: BethesdaGame.FalloutBrotherhoodOfSteel } profile
+            ? profile
+            : null;
 
     private static AssetBrowseSession Create(
         IGameFileSystem fs, string sourcePath, GameProfile? profile = null)

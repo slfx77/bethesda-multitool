@@ -73,6 +73,7 @@ public sealed class ClassicWorldNativeCaptureCommandTests
     [InlineData("shadowkey", BethesdaGame.Shadowkey)]
     [InlineData("fallout1", BethesdaGame.Fallout1)]
     [InlineData("FALLOUT2", BethesdaGame.Fallout2)]
+    [InlineData("falloutbrotherhoodofsteel", BethesdaGame.FalloutBrotherhoodOfSteel)]
     public void ProfileNamesRegisteredGamesCaseInsensitively(string name, BethesdaGame game)
     {
         Assert.Equal(game, Options(profile: name).Profile);
@@ -318,6 +319,33 @@ public sealed class ClassicWorldNativeCaptureCommandTests
         }
 
         Assert.False(Directory.Exists(root));
+    }
+
+    /// <summary>
+    ///     A capture turns off the request's layer sets and then the adapter's default-off ones the request does not name, as
+    ///     Explore &gt; Maps tells its presenter to: a Brotherhood of Steel capture hides the collision terraces without
+    ///     --hide-layer and keeps the request's order; every other adapter names none, so an Arena capture's sets are the
+    ///     request's own list, unchanged, and so are its receipts.
+    /// </summary>
+    [Fact]
+    public async Task TheAdaptersDefaultOffLayerSetsJoinTheRequestsOwn()
+    {
+        var bos = ClassicWorldNativeCaptureSelection.ResolveInstall(
+            Options(profile: "FalloutBrotherhoodOfSteel", root: TempRoot()));
+        var arena = ClassicWorldNativeCaptureSelection.ResolveInstall(Options(profile: "arena", root: TempRoot()));
+        await using (bos.Source)
+        await using (arena.Source)
+        {
+            var plain = Options();
+            var named = new ClassicWorldNativeCaptureOptions("install", null, "arena/mif/START.MIF", "capture.png",
+                false, null, null) { HiddenLayerSets = ["scene.markers", "scene.collision"] };
+
+            Assert.Equal(["scene.collision"], ClassicWorldNativeCaptureSelection.HiddenLayerSets(plain, bos.Source));
+            Assert.Equal(["scene.markers", "scene.collision"],
+                ClassicWorldNativeCaptureSelection.HiddenLayerSets(named, bos.Source));
+            Assert.Same(plain.HiddenLayerSets, ClassicWorldNativeCaptureSelection.HiddenLayerSets(plain, arena.Source));
+            Assert.Same(named.HiddenLayerSets, ClassicWorldNativeCaptureSelection.HiddenLayerSets(named, arena.Source));
+        }
     }
 
     [Fact]

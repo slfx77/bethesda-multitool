@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds.Arena;
 using BethesdaMultitool.Core.Worlds.Battlespire;
+using BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
 using BethesdaMultitool.Core.Worlds.Fallout;
 using BethesdaMultitool.Core.Worlds.OblivionMobile;
@@ -20,11 +21,17 @@ namespace BethesdaMultitool.Core.Worlds;
 ///     <para>
 ///         Registered: Arena (<see cref="ArenaWorldDocumentSource" />, slice S5) and, in slice S6, Daggerfall
 ///         (<see cref="DaggerfallWorldDocumentSource" />), Battlespire (<see cref="BattlespireWorldDocumentSource" />),
-///         Redguard (<see cref="RedguardWorldDocumentSource" />) and Shadowkey (<see cref="ShadowkeyWorldDocumentSource" />)
+///         Redguard (<see cref="RedguardWorldDocumentSource" />), Shadowkey (<see cref="ShadowkeyWorldDocumentSource" />) and
+///         Fallout: Brotherhood of Steel (<see cref="BosLevelWorldDocumentSource" />, either disc, its levels in 3D only)
 ///         in 3D; Fallout 1 and Fallout 2 (one adapter, <see cref="FalloutWorldDocumentSource" />), Fallout Tactics
 ///         (<see cref="TacticsWorldDocumentSource" />) and Oblivion mobile (<see cref="OblivionMobileWorldDocumentSource" />)
-///         in 2D. Every other classic game (Stormhold, Dawnstar, Oblivion PSP, Brotherhood of Steel) keeps the classic pane
-///         until its adapter lands. The plugin-era games keep the World tab until slice S7.
+///         in 2D. Every other classic game (Stormhold, Dawnstar, Oblivion PSP) keeps the classic pane until its adapter
+///         lands. The plugin-era games keep the World tab until slice S7.
+///     </para>
+///     <para>
+///         An adapter may name layer sets its scenes open with turned off (<see cref="ClassicWorldAdapter.HiddenLayerSets" />):
+///         only Brotherhood of Steel does, its collision terraces (<c>scene.collision</c>), which the Shared world view would
+///         otherwise draw over every floor.
 ///     </para>
 ///     <para>
 ///         The key is <see cref="GameProfile.Game" />: profiles are one immutable instance per game, and a game is what an
@@ -50,7 +57,9 @@ internal static class ClassicWorldAdapters
             new(BethesdaGame.FalloutTactics, TacticsWorldDocumentSource.Open, TacticsWorldDocumentSource.EntryForAsset),
             new(BethesdaGame.Shadowkey, ShadowkeyWorldDocumentSource.Open, ShadowkeyWorldDocumentSource.EntryForAsset),
             new(BethesdaGame.OblivionMobile, OblivionMobileWorldDocumentSource.Open,
-                OblivionMobileWorldDocumentSource.EntryForAsset)
+                OblivionMobileWorldDocumentSource.EntryForAsset),
+            new(BethesdaGame.FalloutBrotherhoodOfSteel, BosLevelWorldDocumentSource.Open,
+                BosLevelWorldDocumentSource.EntryForAsset, BosLevelWorldDocumentSource.HiddenLayerSets)
         }.ToFrozenDictionary(static adapter => adapter.Game);
 
     /// <summary>The games with a registered adapter.</summary>

@@ -10,9 +10,10 @@ namespace BethesdaMultitool;
 
 /// <summary>
 ///     Explore &gt; Maps for a classic source whose game has a registered world adapter (slice S5 of the one world viewer;
-///     Arena, Daggerfall, Battlespire, Redguard, Shadowkey, Fallout 1 and 2, Fallout Tactics and Oblivion mobile, see
-///     <see cref="ClassicWorldAdapters" />): the Shared <see cref="WorldViewerHost" /> with the source's catalog, its 2D maps and, for a 3D game,
-///     its scenes through the shared default presenter. Every other source keeps the classic 2D map pane.
+///     Arena, Daggerfall, Battlespire, Redguard, Shadowkey, Brotherhood of Steel, Fallout 1 and 2, Fallout Tactics and
+///     Oblivion mobile, see <see cref="ClassicWorldAdapters" />): the Shared <see cref="WorldViewerHost" /> with the
+///     source's catalog, its 2D maps and, for a 3D game, its scenes through the shared default presenter. Every other
+///     source keeps the classic 2D map pane.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -29,6 +30,12 @@ namespace BethesdaMultitool;
 ///         (<see cref="ClassicWorldSource.OffersScenes" />). <see cref="NativeResourcesRetired" /> is false from the host's
 ///         creation until <see cref="DisposeAsync" /> has awaited the host, which awaits its presenter's native retirement,
 ///         and the window keeps its graphics until then.
+///     </para>
+///     <para>
+///         <b>Default-off layer sets.</b> A source's adapter may name layer sets its scenes open with turned off
+///         (<see cref="ClassicWorldSource.HiddenLayerSets" />: a Brotherhood of Steel level's collision terraces). A new
+///         presenter is created with them turned off; the presenter an earlier source created is told to turn them off when
+///         the source opens. Either way the viewer's Layers settings can turn them on again.
 ///     </para>
 ///     <para>
 ///         <b>Assets.</b> A map file selected in Assets (an Arena .MIF or .RMD) opens its catalog entry the next time Maps
@@ -197,9 +204,40 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
         var host = EnsureHost();
         // One presenter serves every entry and source: the factory returns the host's current one once it exists.
         host.SetScenePresenterFactory(source.OffersScenes && _graphics is { } graphics
-            ? _ => host.Scene ?? new NativeWorldScenePresenter(graphics)
+            ? _ => host.Scene ?? new NativeWorldScenePresenter(graphics, PresenterOptions(source))
             : null);
+        if (source.HiddenLayerSets.Count > 0 && host.Scene is NativeWorldScenePresenter presenter)
+        {
+            _ = HideLayerSetsAsync(presenter, source.HiddenLayerSets);
+        }
+
         _ = OpenSourceAsync(host, source);
+    }
+
+    /// <summary>A new presenter's settings: the World tab defaults with the source's default-off layer sets turned off.</summary>
+    /// <param name="source">The source the presenter is created for.</param>
+    /// <returns>The settings.</returns>
+    private static NativeWorldScenePresenterOptions PresenterOptions(ClassicWorldSource source)
+    {
+        return new NativeWorldScenePresenterOptions { HiddenLayerSets = source.HiddenLayerSets };
+    }
+
+    /// <summary>Turns a source's default-off layer sets off on the presenter an earlier source created.</summary>
+    /// <param name="presenter">The host's presenter.</param>
+    /// <param name="setIds">The sets to turn off.</param>
+    private static async Task HideLayerSetsAsync(NativeWorldScenePresenter presenter, IReadOnlyList<string> setIds)
+    {
+        try
+        {
+            foreach (var setId in setIds)
+            {
+                await presenter.SetLayerSetVisibleAsync(setId, false);
+            }
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            Logger.Instance.Warn("[Maps] The world viewer could not turn a default-off layer set off: {0}", failure.Message);
+        }
     }
 
     /// <summary>Creates the host once and places it in the slot.</summary>

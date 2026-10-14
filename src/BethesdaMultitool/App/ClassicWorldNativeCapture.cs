@@ -154,7 +154,10 @@ internal static class ClassicWorldNativeCapture
             presentation.Entry.SourceGeneration != entry.SourceGeneration)
             throw new InvalidDataException("The world source returned the scene of another entry.");
         var sceneMs = phase.ElapsedMilliseconds;
-        var composition = await Task.Run(() => ComposeAsync(presentation, options, token), token).ConfigureAwait(false);
+        // The adapter's default-off layer sets join the request's, as Explore > Maps tells its presenter to turn them off.
+        var hiddenLayerSets = ClassicWorldNativeCaptureSelection.HiddenLayerSets(options, source);
+        var composition = await Task.Run(() => ComposeAsync(presentation, options, hiddenLayerSets, token), token)
+            .ConfigureAwait(false);
         var camera = CreateCamera(presentation.Document, options);
         var light = WorldSceneCameraPlan.ResolveLightDirection(camera.Up, camera.Front);
         var appearance = new NativeSceneAppearance(camera.Camera.Pose, camera.Camera.Lens, Background, light,
@@ -193,12 +196,15 @@ internal static class ClassicWorldNativeCapture
 
     /// <summary>Loads the planned models and composes the placements exactly as the presenter's composer does.</summary>
     /// <param name="presentation">The loaded scene.</param>
-    /// <param name="options">The request, for the display settings (hidden layer sets, faithful filtering).</param>
+    /// <param name="options">The request, for the display settings (faithful filtering).</param>
+    /// <param name="hiddenLayerSets">
+    ///     The layer sets turned off: the request's and the adapter's (<see cref="ClassicWorldNativeCaptureSelection.HiddenLayerSets" />).
+    /// </param>
     /// <param name="token">Cancels loading and composing.</param>
     /// <returns>The composition, its map and what was loaded.</returns>
     /// <exception cref="NotSupportedException">The plan is refused, there is no content provider, or no model loaded.</exception>
     private static async Task<ClassicWorldComposition> ComposeAsync(WorldScenePresentation presentation,
-        ClassicWorldNativeCaptureOptions options, CancellationToken token)
+        ClassicWorldNativeCaptureOptions options, IReadOnlyList<string> hiddenLayerSets, CancellationToken token)
     {
         var document = presentation.Document;
         var plan = WorldSceneCompositionPlan.Create(document, ExcludedStates,
@@ -209,9 +215,9 @@ internal static class ClassicWorldNativeCapture
                 "The scene names no content provider; the shared default renderer cannot resolve its model keys.");
         var phase = Stopwatch.StartNew();
         // The presenter's display settings, as its settings panel would leave them (Shared WorldSceneModelComposer).
-        HashSet<string>? hidden = options.HiddenLayerSets.Count == 0
+        HashSet<string>? hidden = hiddenLayerSets.Count == 0
             ? null
-            : new HashSet<string>(options.HiddenLayerSets, StringComparer.Ordinal);
+            : new HashSet<string>(hiddenLayerSets, StringComparer.Ordinal);
         var models = new ModelDocument?[plan.ModelKeys.Count];
         var lowerings = new WorldSceneLayerLowering?[plan.ModelKeys.Count];
         var sources = new WorldSceneSourceLowering?[plan.ModelKeys.Count];
@@ -487,7 +493,8 @@ internal static class ClassicWorldNativeCapture
             writer.WriteEndObject();
             WriteEntry(writer, input.Catalog, input.Entry);
             WriteDocument(writer, input.Presentation.Document);
-            WriteComposition(writer, input.Composition, input.Options);
+            WriteComposition(writer, input.Composition, input.Options,
+                ClassicWorldNativeCaptureSelection.HiddenLayerSets(input.Options, source));
             WriteComposed(writer, input.Composition.Map.Document);
             WriteCamera(writer, input.Camera, input.Options.Pose);
             WriteAppearance(writer, input.Request.Appearance);
@@ -588,8 +595,10 @@ internal static class ClassicWorldNativeCapture
     /// <summary>Writes the composition plan, what loaded and what the map numbers.</summary>
     /// <param name="writer">The receipt writer.</param>
     /// <param name="composition">The composition.</param>
+    /// <param name="options">The request, for the faithful filtering.</param>
+    /// <param name="hiddenLayerSets">The layer sets the composition turned off: the request's and the adapter's.</param>
     private static void WriteComposition(Utf8JsonWriter writer, ClassicWorldComposition composition,
-        ClassicWorldNativeCaptureOptions options)
+        ClassicWorldNativeCaptureOptions options, IReadOnlyList<string> hiddenLayerSets)
     {
         var plan = composition.Plan;
         writer.WriteStartObject("composition");
@@ -597,7 +606,7 @@ internal static class ClassicWorldNativeCapture
         writer.WriteNumber("maximumPlacements", ClassicWorldNativeCaptureOptions.MaximumPlacements);
         writer.WriteBoolean("pointSampledTextures", options.PointSampledTextures);
         writer.WriteStartArray("hiddenLayerSets");
-        foreach (var id in options.HiddenLayerSets) writer.WriteStringValue(id);
+        foreach (var id in hiddenLayerSets) writer.WriteStringValue(id);
         writer.WriteEndArray();
         writer.WriteString("states", plan.States.ToString());
         writer.WriteNumber("candidateCount", plan.CandidateCount);
