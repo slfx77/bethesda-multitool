@@ -12,9 +12,10 @@ namespace BethesdaMultitool.Tests.CLI.Commands.Audio;
 
 /// <summary>
 ///     <c>audio decode</c> and <c>audio info</c> on HMI songs: a loose file, an archive entry and <c>--all</c> write
-///     exactly what <see cref="HmiFile.ToStandardMidi" /> writes, <c>--device</c> picks the tracks, and
-///     <c>info</c> reports the reader's facts instead of the old "not converted" note. Every input is synthetic;
-///     the command runs against a recording console.
+///     exactly what <see cref="HmiFile.ToStandardMidi" /> writes, <c>--device</c> picks the tracks by FALL.EXE's
+///     device rule, and <c>info</c> reports the reader's facts and the player's (each track's output channel, the
+///     drum velocities it scales) instead of the old "not converted" note. Every input is synthetic; the command
+///     runs against a recording console.
 /// </summary>
 [Collection(GlobalAnsiConsoleGroup.Name)]
 public sealed class AudioHmiCommandTests
@@ -75,7 +76,7 @@ public sealed class AudioHmiCommandTests
         Assert.Equal(0, exitCode);
         Assert.Equal(HmiFile.Parse(song, "T.HMI").ToStandardMidi(0xA002),
             await File.ReadAllBytesAsync(Path.Combine(output, "T.mid"), TestContext.Current.CancellationToken));
-        Assert.Contains("T.HMI: 1 track(s) do not list device A002 and were left out: 2", text, StringComparison.Ordinal);
+        Assert.Contains("T.HMI: 1 track(s) do not play on device A002 and were left out: 2", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -141,12 +142,14 @@ public sealed class AudioHmiCommandTests
         AssertRow(text, "Controller slots", "7");
         AssertRow(text, "Device", "A000: 2 of 2 track(s)");
         AssertRow(text, "Note-ons", "6");
+        AssertRow(text, "Drums", "3 note(s) on channel 9, 3 velocity(ies) scaled by its volume (master volume 127)");
         AssertRow(text, "Loop", "loop 0 to 720 ticks (0.000 to 6.000 s)");
         AssertRow(text, "Length", "726 ticks (6.050 s)");
 
-        // The track table: index, channel, devices, events, note-ons, end tick.
-        Assert.Matches(@"0\s+\S\s+2\s+\S\s+A000 A002 A00A\s+\S\s+11\s+\S\s+3\s+\S\s+726", text);
-        Assert.Matches(@"1\s+\S\s+9\s+\S\s+A000 A002 A00A\s+\S\s+7\s+\S\s+3\s+\S\s+726", text);
+        // The track table: index, channel, output channel, devices, events, note-ons, end tick. Channel 2 is the
+        // first group to claim, so it plays on 0; the drums stay on 9.
+        Assert.Matches(@"0\s+\S\s+2\s+\S\s+0\s+\S\s+A000 A002 A00A\s+\S\s+11\s+\S\s+3\s+\S\s+726", text);
+        Assert.Matches(@"1\s+\S\s+9\s+\S\s+9\s+\S\s+A000 A002 A00A\s+\S\s+7\s+\S\s+3\s+\S\s+726", text);
         Assert.DoesNotContain("not converted", text, StringComparison.Ordinal);
     }
 
@@ -161,8 +164,27 @@ public sealed class AudioHmiCommandTests
             AudioCommand.Create(), ["info", input], TestContext.Current.CancellationToken);
 
         Assert.Equal(0, exitCode);
-        AssertRow(text, "Device", "A000: 2 of 3 track(s); tracks 1 do not list it");
+        AssertRow(text, "Device", "A000: 2 of 3 track(s); tracks 1 do not play on it");
         AssertRow(text, "Length", "20 ticks (0.167 s)");
         Assert.Contains("'[F]FM ONLY'", text, StringComparison.Ordinal);
+
+        // The FM-only track has no output channel under A000: "-".
+        Assert.Matches(@"1\s+\S\s+1\s+\S\s+-\s+\S\s+A002\s", text);
+    }
+
+    [Fact]
+    public async Task Info_WithAnMpu401_PlaysTheGeneralMidiTracks()
+    {
+        // A001 (MPU-401) is not in any device list, and FALL.EXE still plays every track that lists A000 on it:
+        // matching ids exactly would report 0 of 3.
+        using var directory = new CliExeRunner.TempDirectory();
+        var input = Path.Combine(directory.Path, "T.HMI");
+        await File.WriteAllBytesAsync(input, DeviceSong(), TestContext.Current.CancellationToken);
+
+        var (exitCode, text) = await SemanticTes3CommandInvoker.InvokeAsync(
+            AudioCommand.Create(), ["info", input, "--device", "A001"], TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, exitCode);
+        AssertRow(text, "Device", "A001: 2 of 3 track(s); tracks 1 do not play on it");
     }
 }

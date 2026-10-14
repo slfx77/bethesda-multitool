@@ -12,7 +12,10 @@ namespace BethesdaMultitool.Core.Formats.Audio;
 ///         <item><c>+0x57</c>: the offset of the event data; <c>+0x5B</c> equals it.</item>
 ///         <item><c>+0x61</c>: a u16 equal to the event count minus 2 (see <see cref="EventCountField" />).</item>
 ///         <item><c>+0x63</c>: the offset of the branch table, 0 when there is none.</item>
-///         <item><c>+0x79</c>: the logical channel; <c>+0x7B</c> the physical one, equal in every file.</item>
+///         <item>
+///             <c>+0x79</c>: the logical channel; <c>+0x7B</c> the output channel, equal to it in every file and
+///             rewritten at run time when the track claims a channel (<see cref="HmiPlayer" />).
+///         </item>
 ///         <item><c>+0x7D</c>: the offset of the controller state array (0xA9), one byte per tracked slot.</item>
 ///         <item><c>+0x99</c>: up to 8 u16 device ids, ending at the first 0.</item>
 ///     </list>
@@ -32,16 +35,26 @@ internal sealed class HmiTrack
     public int Length => Bytes.Length;
 
     /// <summary>
-    ///     The logical channel (<c>+0x79</c>) FALL.EXE ORs into every channel message; the stream's own low
-    ///     nibble is ignored (it differs on 3,087 retail events, all CC 7 or CC 105 written with nibble 0).
+    ///     The logical channel (<c>+0x79</c>): the tracks sharing it form one channel group, which claims an output
+    ///     channel from the driver's table when it first plays (<see cref="HmiPlayer" />); channel 9 always plays on
+    ///     channel 9. The stream's own low nibble is ignored (it differs on 3,087 retail events, all CC 7 or CC 105
+    ///     written with nibble 0).
     /// </summary>
     public required int Channel { get; init; }
 
     /// <summary>
     ///     The device ids this track is written for (<c>+0x99</c>). Every MIDI.BSA track lists A000, A002 and
     ///     A00A; TEST.HMI has device-specific tracks, named <c>[F]</c> (A002), <c>[G]</c> (A000) and <c>[U]</c> (A00A).
+    ///     An entry is a device CLASS for the driver type: see <see cref="DeviceMatches" />.
     /// </summary>
     public required IReadOnlyList<ushort> Devices { get; init; }
+
+    /// <summary>
+    ///     The controller state array (<c>+0x7D</c>), one byte per tracked slot in slot order, 0xFF = never set
+    ///     (all 9,264 bytes of MIDI.BSA and TEST.HMI are 0xFF). The engine updates it as events play, and a channel
+    ///     claim replays every slot that is not 0xFF; the tracks of a channel group share their first track's array.
+    /// </summary>
+    public required IReadOnlyList<byte> InitialState { get; init; }
 
     /// <summary>
     ///     The name block's text (at <c>+0x4B</c>: a u8 count, then each name as a u8 length and its bytes), or
@@ -78,10 +91,30 @@ internal sealed class HmiTrack
     /// <summary>The number of note-ons.</summary>
     public int NoteOnCount => Events.Count(static e => e.Kind == HmiEventKind.NoteOn);
 
-    /// <summary>True when <see cref="Devices" /> names <paramref name="device" />.</summary>
+    /// <summary>
+    ///     True when FALL.EXE's track init keeps this track for a driver of type <paramref name="device" />: when an
+    ///     entry of <see cref="Devices" /> matches it (<see cref="DeviceMatches" />).
+    /// </summary>
     public bool PlaysOn(ushort device)
     {
-        return Devices.Contains(device);
+        return Devices.Any(listed => DeviceMatches(listed, device));
+    }
+
+    /// <summary>
+    ///     FALL.EXE's device check (<c>sub_b23c1</c>, 1.07 0xB241E to 0xB24B7, read and emulated): a listed A000 (the
+    ///     General MIDI class) matches a driver of type A000, A001 (MPU-401, the Sound Canvas) or A008 (AWE32); a
+    ///     listed A002 (the FM class) matches A002 (OPL2) or A009 (OPL3: Sound Blaster 16, Pro Audio Spectrum 16);
+    ///     any other listed id matches only itself (A00A, the Gravis UltraSound). The rule is one-way: a listed A001
+    ///     does not match an A000 driver. Driver names: SETUP.INI's [MIDI] list.
+    /// </summary>
+    public static bool DeviceMatches(ushort listed, ushort device)
+    {
+        return listed switch
+        {
+            0xA000 => device is 0xA000 or 0xA001 or 0xA008,
+            0xA002 => device is 0xA002 or 0xA009,
+            _ => listed == device
+        };
     }
 }
 

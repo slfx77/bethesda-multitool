@@ -8,10 +8,12 @@ namespace BethesdaMultitool.Tests.Core.Formats.Audio;
 
 /// <summary>
 ///     Opt-in (<c>RUN_BUCKET_B=1</c>): Daggerfall's music through the strict HMI decoder and the converter, on the
-///     retail <c>ARENA2\MIDI.BSA</c> (131 songs) and the loose <c>DAGGER\TEST.HMI</c>. Every figure was measured
-///     twice before this code existed: by the FALL.EXE investigator and by an independent verifier
-///     (TestOutput/daggerfall-hmi-re-20261013 and -verify-20261013), and once more through the staged package's
-///     Python mirror of these rules (receipts/retail_measure.txt, retail_extra.txt).
+///     retail <c>ARENA2\MIDI.BSA</c> (131 songs) and the loose <c>DAGGER\TEST.HMI</c>. The decoder's figures were
+///     measured twice before this code existed: by the FALL.EXE investigator and by an independent verifier
+///     (TestOutput/daggerfall-hmi-re-20261013 and -verify-20261013). The conversion's figures and digests come from
+///     the engine-faithful Python converter (TestOutput/daggerfall-hmi-engine-faithful-20261013, scripts/
+///     retail_pins.py, out/retail_pins.txt), whose channel messages equal those the EMULATED FALL.EXE player sends,
+///     song by song, on all 131 songs (out/retail_convert.txt).
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -205,10 +207,11 @@ public sealed class DaggerfallHmiRetailTests
     }
 
     [Fact]
-    public void MidiBsa_ConvertsToTheVerifiedTotals()
+    public void MidiBsa_ConvertsToWhatTheEmulatedEngineSends()
     {
         var songs = LoadMidiBsa(out _);
         var totals = new Dictionary<string, long>(StringComparer.Ordinal);
+        var digests = new Dictionary<string, (string Sha256, int Length)>(StringComparer.Ordinal);
 
         void Add(string key, long value = 1)
         {
@@ -218,12 +221,21 @@ public sealed class DaggerfallHmiRetailTests
         foreach (var song in songs)
         {
             var conversion = HmiMidiConverter.Convert(song);
+            var playback = conversion.Playback;
             Add("bytes", conversion.Bytes.Length);
             Add("end", conversion.Selection.EndTick);
-            Add("clamped", conversion.ClampedReleases);
-            Add("afterMute", conversion.ReleasesAfterMute);
-            Add("cc121Written", conversion.ResetAllControllers);
             Add("dropped", conversion.Selection.DroppedTracks.Count);
+            Add("notesSent", playback.NotesSent);
+            Add("releasesPlayed", playback.Releases);
+            Add("claims", playback.Claims);
+            Add("replayed", playback.ReplayedMessages);
+            Add("drumNotes", playback.DrumNotes);
+            Add("drumChanged", playback.DrumVelocitiesChanged);
+            Add("unsent", playback.ReleasesAtStop + playback.ReleasesNotSent + playback.MutedEvents);
+            if (song.Tracks.Any(t => playback.OutputChannels[t.Index] != t.Channel))
+            {
+                Add("songsMoved");
+            }
 
             var (division, events) = StandardMidiTestReader.Read(conversion.Bytes);
             Assert.Equal(60, division);
@@ -233,11 +245,16 @@ public sealed class DaggerfallHmiRetailTests
                 switch (bytes[0] & 0xF0)
                 {
                     case 0x90:
-                        Add(bytes[2] == 0 ? "release" : "noteOn");
+                        Add(bytes[2] == 0 ? "noteVelocity0" : "noteVelocity");
                         break;
                     case 0xB0:
                         Add("controller");
                         Add(bytes[1] == 121 ? "cc121" : "otherController");
+                        if (bytes is [0xB9, 0x07, _])
+                        {
+                            Add("drumVolume");
+                        }
+
                         break;
                     case 0xE0:
                         Add("bend");
@@ -272,26 +289,60 @@ public sealed class DaggerfallHmiRetailTests
                 }
             }
 
-            if (song.Name == "D1.HMI")
-            {
-                Assert.Equal("dc3a2fb48b85379f5aa10763e0b5f4c7895812f9d9b5a2eefaefbe192795f829",
-                    System.Convert.ToHexStringLower(SHA256.HashData(conversion.Bytes)));
-            }
+            digests[song.Name] = (System.Convert.ToHexStringLower(SHA256.HashData(conversion.Bytes)), conversion.Bytes.Length);
         }
 
-        Assert.Equal(104_827, totals["noteOn"]);
-        Assert.Equal(104_827, totals["release"]);
+        // Every note sent and released; 78 drum notes go out at velocity 0 (their channel's volume scales them to
+        // nothing), so 104,827 + 78 note-ons of velocity 0 and 104,827 - 78 of more. Keeping the file's velocities
+        // (the near miss) would give 104,827 each.
+        Assert.Equal((104_827, 104_827), (totals["notesSent"], totals["releasesPlayed"]));
+        Assert.Equal((104_749, 104_905), (totals["noteVelocity"], totals["noteVelocity0"]));
+        Assert.Equal((15_279, 7_777), (totals["drumNotes"], totals["drumChanged"]));
+
+        // CC 7 is sent on channel 9 like everywhere else (264 times); suppressing it would leave 0.
+        Assert.Equal(264, totals["drumVolume"]);
         Assert.Equal(120_358, totals["controller"]); // the 119,457 the stream sends plus 901 CC 121
-        Assert.Equal(901, totals["cc121Written"]);
-        Assert.Equal(1_103, totals["cc121"]); // the 901 plus the stream's own 202
+        Assert.Equal((901, 1_103), (totals["claims"], totals["cc121"])); // the 901 plus the stream's own 202
         Assert.Equal(20_532, totals["bend"]);
         Assert.Equal(855, totals["program"]);
         Assert.Equal((130, 130), (totals["loopStart"], totals["loopEnd"]));
         Assert.Equal(3_196_707, totals["end"]);
-        Assert.Equal((0, 0, 0), (totals["clamped"], totals["afterMute"], totals["dropped"]));
+
+        // The channel groups claim output channels in play order: 113 of the 131 songs play on channels other than
+        // the ones their headers name.
+        Assert.Equal(113, totals["songsMoved"]);
+        Assert.Equal(0, totals["replayed"]);
+        Assert.Equal((0, 0), (totals["dropped"], totals["unsent"]));
         Assert.Equal((140, 140), (totals["restrike"], totals["restrikeReleaseFirst"]));
         Assert.False(totals.ContainsKey("restrikeStrikeFirst"));
-        Assert.Equal(1_630_881, totals["bytes"]);
+        Assert.Equal(1_656_657, totals["bytes"]);
+
+        Assert.Equal(("175447edafdef380d190c152921a601ce4f39dc434dc8d0d64a1e94f7958711c", 25_181), digests["D1.HMI"]);
+        Assert.Equal(("a4ddeb5bada77c446d5ad385115feacd549bc90e15f5786d041b828a5ebb0c9d", 4_543), digests["09.HMI"]);
+        Assert.Equal(("164cb6ecaac381cd3d96474aabe0446f0738002ccb3ce37999421f799ca418b7", 7_518), digests["DUNGEON6.HMI"]);
+        Assert.Equal(("f993766bf9e0847a4173326278fd46915993ee77b083817d2c608650e27d084b", 9_279), digests["TAVERN.HMI"]);
+        Assert.Equal(("ab463b7eca611ee0c1021542c05f62431acb2781bb8c3c41d255dfa15bc7f1de", 9_635), digests["FMOVER_C.HMI"]);
+    }
+
+    [Fact]
+    public void MidiBsa_DrumsAndChannels_AreTheEnginesOnTheSongsThatShowThem()
+    {
+        var songs = LoadMidiBsa(out _).ToDictionary(static s => s.Name, StringComparer.OrdinalIgnoreCase);
+
+        // 09.HMI's track 3 strikes note 55 at velocity 100 at tick 0, before any channel-9 CC 7: a freshly
+        // initialized driver's drum volume is 0, so it goes out at velocity 0 (Assumed: the first song after the
+        // driver starts; in the game the previous song's last drum volume would apply).
+        var nine = StandardMidiTestReader.Describe(HmiMidiConverter.Convert(songs["09.HMI"]).Bytes);
+        Assert.Contains("0 99 37 00", nine);
+        Assert.DoesNotContain("0 99 37 64", nine);
+
+        // D1.HMI's channels 4, 5 and 6 claim first and play on 0, 1 and 2; its drums stay on 9.
+        var d1 = HmiMidiConverter.Convert(songs["D1.HMI"]).Playback.OutputChannels;
+        Assert.Equal([(4, 0), (5, 1), (6, 2), (9, 9)],
+            songs["D1.HMI"].Tracks.Select(t => (t.Channel, d1[t.Index])));
+
+        // DUNGEON6.HMI fills all 15 free channels (the most any song needs: no channel stealing on retail data).
+        Assert.Equal(15, HmiMidiConverter.Convert(songs["DUNGEON6.HMI"]).Playback.Claims);
     }
 
     [Fact]
@@ -338,10 +389,24 @@ public sealed class DaggerfallHmiRetailTests
         Assert.Equal(6_863, song.EndTick);
         Assert.Null(song.LoopEndTick);
 
+        // FALL.EXE's device rule: a listed A000 also plays on A001 (MPU-401) and A008 (AWE32), a listed A002 on A009.
+        Assert.Equal([2, 11], song.Select(0xA001).DroppedTracks.Select(static t => t.Index));
+        Assert.Equal([2, 11], song.Select(0xA008).DroppedTracks.Select(static t => t.Index));
+        Assert.Equal([5, 12], song.Select(0xA009).DroppedTracks.Select(static t => t.Index));
+
         var conversion = HmiMidiConverter.Convert(song);
         Assert.Equal([2, 11], conversion.Selection.DroppedTracks.Select(static t => t.Index));
         Assert.Equal(11, StandardMidiTestReader.Describe(conversion.Bytes)
             .Count(static l => l.StartsWith("0 FF01 HMI track ", StringComparison.Ordinal)));
+        Assert.Equal("f6a9fac4462f6bc09d7e5dd6c8e511fef0ba4a00268bb01156b72f5c3556c5d4",
+            System.Convert.ToHexStringLower(SHA256.HashData(conversion.Bytes)));
+        Assert.Equal("434b19ebf2e226bcd6aecfca79b92dee802c71ead079c6ea3d02beecc62e36ff",
+            System.Convert.ToHexStringLower(SHA256.HashData(HmiMidiConverter.Convert(song, 0xA009).Bytes)));
+
+        // TEST.HMI's drum track sets CC 7 eleven times (127 and 110 at tick 0, then 101 to 119); only its first drum note
+        // (tick 0, velocity 11, ahead of those CC 7s) plays at velocity 0 under a fresh driver, and all 525 change because
+        // every later volume is below 127.
+        Assert.Equal((525, 525), (conversion.Playback.DrumNotes, conversion.Playback.DrumVelocitiesChanged));
     }
 
     private static bool CounterAt(HmiTrack track, HmiEvent loopEnd, int fromFe14)

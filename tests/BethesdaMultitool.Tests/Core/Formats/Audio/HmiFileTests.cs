@@ -97,6 +97,9 @@ public class HmiFileTests
         Assert.All(song.Tracks, static t => Assert.Equal(t.Events.Count - 2, t.EventCountField));
         Assert.All(song.Tracks, static t => Assert.Null(t.Name));
         Assert.All(song.Tracks, static t => Assert.Empty(t.BranchTable));
+
+        // The state array: one byte per tracked slot, 0xFF (never set) as in every shipped track.
+        Assert.All(song.Tracks, static t => Assert.Equal(Enumerable.Repeat((byte)0xFF, 7), t.InitialState));
         Assert.Equal([3, 1, 2], song.Tracks.Select(static t => t.NoteOnCount));
         Assert.Equal(new long[] { 48, 24, 36 }, song.Tracks.Select(static t => t.EndTick));
         Assert.Equal(6, song.NoteOnCount);

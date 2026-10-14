@@ -26,9 +26,10 @@ namespace BethesdaMultitool.Core.Formats.Audio;
 ///         event, until <c>FF 2F</c>. Any byte at or above 0x80 sets the running status, F0, FE and FF included;
 ///         it starts as the track header's <c>+0x42</c> byte. A note-on carries a VLQ DURATION after its
 ///         velocity and the stream holds no note-off: the engine releases the note at tick + duration + 1, as a
-///         note-on of velocity 0. Every channel message plays on the track header's channel, whatever the stream's
-///         low nibble says. <c>FE 10</c> to <c>FE 16</c> are HMI's branch and loop events, with fixed lengths per
-///         subtype (FE 10: 9 + its restore byte count).
+///         note-on of velocity 0. Every channel message plays on its track's output channel (the one its channel
+///         group claims from the driver, channel 9 for the drums; see <see cref="HmiPlayer" />), whatever the
+///         stream's low nibble says. <c>FE 10</c> to <c>FE 16</c> are HMI's branch and loop events, with fixed
+///         lengths per subtype (FE 10: 9 + its restore byte count).
 ///     </para>
 ///     <para>
 ///         <b>Strict decode.</b> Every track is decoded eagerly, and anything the engine would freeze or lose sync
@@ -57,7 +58,10 @@ internal sealed class HmiFile
     /// <summary>Offset of the u32 track-offset table (0x172), which the u32 at 0xE8 must name.</summary>
     public const int TrackTableOffset = 370;
 
-    /// <summary>The device the converter selects by default: General MIDI (every MIDI.BSA track lists it).</summary>
+    /// <summary>
+    ///     The driver type the converter plays for by default: A000, the General MIDI class every MIDI.BSA track
+    ///     lists. A001 (MPU-401) and A008 (AWE32) select the same tracks (<see cref="HmiTrack.DeviceMatches" />).
+    /// </summary>
     public const ushort DefaultDevice = 0xA000;
 
     /// <summary>Bytes in a track header, before its controller state array.</summary>
@@ -182,9 +186,10 @@ internal sealed class HmiFile
     }
 
     /// <summary>
-    ///     The tracks that play on <paramref name="device" />: those whose device list names it (FALL.EXE drops
-    ///     the rest at track init, <c>sub_b23c1</c>). Every MIDI.BSA track names A000, A002 and A00A; under A000,
-    ///     TEST.HMI drops its two FM-only tracks, 2 and 11.
+    ///     The tracks that play on a driver of type <paramref name="device" />: those with a device list entry that
+    ///     matches it (<see cref="HmiTrack.DeviceMatches" />; FALL.EXE drops the rest at track init,
+    ///     <c>sub_b23c1</c>). Every MIDI.BSA track names A000, A002 and A00A; under A000, A001 or A008, TEST.HMI
+    ///     drops its two FM-only tracks, 2 and 11, and under A002 or A009 its two A000/A00A-only tracks, 5 and 12.
     ///     <para>
     ///         The end tick is the last <c>FF 2F</c> over the kept tracks. The global loop is the first
     ///         <c>FE 15</c> in play order (tick, then track index, then stream position) and the branch point its
@@ -206,12 +211,13 @@ internal sealed class HmiFile
     }
 
     /// <summary>
-    ///     Converts the song to a format 0 standard MIDI file for <paramref name="device" />
-    ///     (see <see cref="HmiMidiConverter" />).
+    ///     Converts the song to a format 0 standard MIDI file of what FALL.EXE sends a driver of type
+    ///     <paramref name="device" /> at master volume <paramref name="masterVolume" /> (see
+    ///     <see cref="HmiMidiConverter" />).
     /// </summary>
-    public byte[] ToStandardMidi(ushort device = DefaultDevice)
+    public byte[] ToStandardMidi(ushort device = DefaultDevice, int masterVolume = HmiPlayer.DefaultMasterVolume)
     {
-        return HmiMidiConverter.Convert(this, device).Bytes;
+        return HmiMidiConverter.Convert(this, device, masterVolume).Bytes;
     }
 
     /// <summary>The declared tempo for display: "120 BPM", or "144 entries from 65 BPM", or "none".</summary>
@@ -506,6 +512,7 @@ internal sealed class HmiFile
             BranchTable = branchTable,
             DataOffset = (int)dataOffset,
             InstrumentBitmap = bitmap,
+            InitialState = track.Slice((int)stateOffset, slotCount).ToArray(),
             EventCountField = BinaryPrimitives.ReadUInt16LittleEndian(track[TrackEventCountOffset..]),
             Events = events
         };
