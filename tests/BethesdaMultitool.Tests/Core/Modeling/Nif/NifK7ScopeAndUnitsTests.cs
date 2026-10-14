@@ -29,7 +29,8 @@ public sealed class NifK7ScopeAndUnitsTests
 
     /// <summary>
     ///     Only the exact identity is admitted. Controls: the big-endian order, user 11 at BS 155, Fallout 4's BS 130 (its
-    ///     own key), Starfield's BS 172, the BS 139 development stream, BS 154 and the previous binary version are each
+    ///     own key), BS 174 (between Starfield's keys, which cut-2 package K10 admits by their own key,
+    ///     NifK10ScopeAndUnitsTests), the BS 139 development stream, BS 154 and the previous binary version are each
     ///     refused by this key; the Fallout 4 key stays admitted by its own key, never by this one.
     /// </summary>
     [Theory]
@@ -37,7 +38,7 @@ public sealed class NifK7ScopeAndUnitsTests
     [InlineData(0x14020007u, 12u, 155u, true, false)]
     [InlineData(0x14020007u, 11u, 155u, false, false)]
     [InlineData(0x14020007u, 12u, 130u, false, false)]
-    [InlineData(0x14020007u, 12u, 172u, false, false)]
+    [InlineData(0x14020007u, 12u, 174u, false, false)]
     [InlineData(0x14020007u, 12u, 139u, false, false)]
     [InlineData(0x14020007u, 12u, 154u, false, false)]
     [InlineData(0x14020006u, 12u, 155u, false, false)]
@@ -157,7 +158,7 @@ public sealed class NifK7ScopeAndUnitsTests
 
     /// <summary>
     ///     The format metadata names the key exactly as the probe's evidence and declares its two rules; the Fallout 4
-    ///     variant stays listed beside it. Control: Starfield's BS 172 is not listed.
+    ///     variant stays listed beside it. Control: BS 174 (between Starfield's keys) is not listed.
     /// </summary>
     [Fact]
     public void FormatMetadataListsTheKey()
@@ -167,7 +168,7 @@ public sealed class NifK7ScopeAndUnitsTests
         Assert.Contains("NIF 20.2.0.7, user 12, BS 130, little-endian", metadata.SupportedVariants);
         Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "scene-graph-fallout76");
         Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "fallout76-shaders");
-        Assert.DoesNotContain("NIF 20.2.0.7, user 12, BS 172, little-endian", metadata.SupportedVariants);
+        Assert.DoesNotContain("NIF 20.2.0.7, user 12, BS 174, little-endian", metadata.SupportedVariants);
     }
 
     /// <summary>

@@ -6,8 +6,8 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
 ///     The two stored geometry property references for the exact Skyrim LE key, (cut-2 package K5) the exact Skyrim SE
-///     key, (cut-2 package K6) the exact Fallout 4 key and (cut-2 package K7) the exact Fallout 76 key. This view does
-///     not interpret either property's shader or rendering semantics.
+///     key, (cut-2 package K6) the exact Fallout 4 key, (cut-2 package K7) the exact Fallout 76 key and (cut-2 package
+///     K10) the three Starfield keys. This view does not interpret either property's shader or rendering semantics.
 /// </summary>
 /// <remarks>
 ///     At BS 83 nif.xml NiGeometry stores Shader Property then Alpha Property in place of the older NiAVObject
@@ -18,6 +18,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     At BS 155 BSTriShape stores that Bounding Box (nif.xml, #BS_GTE_F76#) between the Bounding Sphere and the Skin,
 ///     then the two links as at BS 130; BSSubIndexTriShape inherits them, and nif.xml defines BSMeshLODTriShape for
 ///     Fallout 4 only (no BS 155 file stores one: <c>TestOutput/cut2-k7-fallout76-reader-20261012/receipts/k7-keys.json</c>).
+///     At BS 172, 173 and 175 (Starfield) the geometry is a BSGeometry (nif.xml: an NiAVObject whose Bounding Sphere
+///     and Bounding Box precede its Skin, Shader Property and Alpha Property links, with the same templates); no
+///     Starfield file stores another geometry type
+///     (<c>TestOutput/cut2-k10-starfield-nif-reader-20261013/receipts/k10-census.json</c>).
 /// </remarks>
 internal sealed class NifSkyrimGeometryPropertyLinks
 {
@@ -40,10 +44,9 @@ internal sealed class NifSkyrimGeometryPropertyLinks
     /// <summary>
     ///     Reads complete decoded geometry at 20.2.0.7, user 12, BS 83 (NiTriShape, NiTriStrips, BSLODTriShape and
     ///     BSSegmentedTriShape), BS 100 (those and BSTriShape, BSDynamicTriShape and BSSubIndexTriShape), BS 130
-    ///     (BSTriShape, BSSubIndexTriShape and BSMeshLODTriShape) or BS 155 (BSTriShape and BSSubIndexTriShape),
-    ///     little-endian.
-    ///     The view requires both fields even when their values are null and verifies each non-null target against its
-    ///     schema template.
+    ///     (BSTriShape, BSSubIndexTriShape and BSMeshLODTriShape), BS 155 (BSTriShape and BSSubIndexTriShape) or BS
+    ///     172, 173 and 175 (BSGeometry), little-endian. The view requires both fields even when their values are null
+    ///     and verifies each non-null target against its schema template.
     /// </summary>
     /// <exception cref="NotSupportedException">The source key or geometry family is outside this view.</exception>
     /// <exception cref="InvalidDataException">Identity, decode completeness, field shape or target is invalid.</exception>
@@ -57,16 +60,22 @@ internal sealed class NifSkyrimGeometryPropertyLinks
         var specialEdition = info.BsVersion == 100;
         var fallout4 = info.BsVersion == 130;
         var fallout76 = info.BsVersion == 155;
+        var starfield = NifModelProbe.StarfieldBsVersions.Contains(info.BsVersion);
         if (info.BinaryVersion != 0x14020007u || info.UserVersion != 12 ||
-            info.BsVersion is not (83 or 100 or 130 or 155) || info.IsBigEndian)
+            (info.BsVersion is not (83 or 100 or 130 or 155) && !starfield) || info.IsBigEndian)
         {
             throw new NotSupportedException(
                 "Skyrim geometry property links require 20.2.0.7/user12/BS83/LE or 20.2.0.7/user12/BS100/LE (Fallout 4: " +
-                "20.2.0.7/user12/BS130/LE; Fallout 76: 20.2.0.7/user12/BS155/LE).");
+                "20.2.0.7/user12/BS130/LE; Fallout 76: 20.2.0.7/user12/BS155/LE; Starfield: 20.2.0.7/user12 at BS172, " +
+                "BS173 or BS175, LE).");
         }
 
         bool covered;
-        if (fallout76)
+        if (starfield)
+        {
+            covered = NifStarfieldGeometryData.IsShape(block.Type);
+        }
+        else if (fallout76)
         {
             covered = block.Type is "BSTriShape" or "BSSubIndexTriShape";
         }

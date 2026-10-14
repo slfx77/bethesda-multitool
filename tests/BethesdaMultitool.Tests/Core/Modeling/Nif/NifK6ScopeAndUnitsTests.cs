@@ -20,16 +20,17 @@ public sealed class NifK6ScopeAndUnitsTests
     private const string Fallout4InferenceMarker = "Fallout 4 inferred from the NIF key";
 
     /// <summary>
-    ///     Only the exact identity is admitted. Controls: the big-endian order, user 11 at BS 130, Starfield's BS 172,
-    ///     the BS 132 development stream, BS 129 and the previous binary version are each refused with a reason; the
-    ///     two Skyrim keys are admitted by their own keys, never by this one, and so (since cut-2 package K7) is Fallout
-    ///     76's BS 155 (NifK7ScopeAndUnitsTests).
+    ///     Only the exact identity is admitted. Controls: the big-endian order, user 11 at BS 130, BS 174 (between
+    ///     Starfield's keys), the BS 132 development stream, BS 129 and the previous binary version are each refused
+    ///     with a reason; the two Skyrim keys are admitted by their own keys, never by this one, and so (since cut-2
+    ///     package K7) is Fallout 76's BS 155 (NifK7ScopeAndUnitsTests) and (since cut-2 package K10) are Starfield's
+    ///     BS 172, 173 and 175 (NifK10ScopeAndUnitsTests).
     /// </summary>
     [Theory]
     [InlineData(0x14020007u, 12u, 130u, false, true)]
     [InlineData(0x14020007u, 12u, 130u, true, false)]
     [InlineData(0x14020007u, 11u, 130u, false, false)]
-    [InlineData(0x14020007u, 12u, 172u, false, false)]
+    [InlineData(0x14020007u, 12u, 174u, false, false)]
     [InlineData(0x14020007u, 12u, 132u, false, false)]
     [InlineData(0x14020007u, 12u, 129u, false, false)]
     [InlineData(0x14020006u, 12u, 130u, false, false)]
@@ -155,7 +156,7 @@ public sealed class NifK6ScopeAndUnitsTests
         Assert.Contains("NIF 20.2.0.7, user 12, BS 83, little-endian", metadata.SupportedVariants);
         Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "scene-graph-fallout4");
         Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "fallout4-shaders");
-        Assert.DoesNotContain("NIF 20.2.0.7, user 12, BS 172, little-endian", metadata.SupportedVariants);
+        Assert.DoesNotContain("NIF 20.2.0.7, user 12, BS 174, little-endian", metadata.SupportedVariants);
     }
 
     private static System.Text.Json.Nodes.JsonObject Header(ModelDocument document)

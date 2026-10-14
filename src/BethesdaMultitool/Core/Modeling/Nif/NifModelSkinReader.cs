@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Nif.Decoding;
+using BethesdaMultitool.Core.Modeling.Starfield;
 using Slfx77.Multitool.Core.Models;
 
 namespace BethesdaMultitool.Core.Modeling.Nif;
@@ -119,6 +120,17 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         lanes, read by the same rules; the inverse-bind rule is recorded with its own Fallout 76 measurement
 ///         (<see cref="Fallout76BoneDataBindRule" />).
 ///     </para>
+///     <para>
+///         Starfield (cut-2 package K10): a BSGeometry's Skin names a BSSkin::Instance and BSSkin::BoneData as at
+///         Fallout 4, but the skin is not typed: the instance and its data stay NativeOnly
+///         (<see cref="StarfieldSkinReason" />) with a <see cref="NotTypedDiagnostic" /> diagnostic, and the geometry
+///         is placed unskinned, as stored in bind space, its <c>.mesh</c> weight pairs kept as the typed streams the
+///         lone <c>.mesh</c> reader makes. Measured over the 23,209 retail instances: 20,716 store only null bone links
+///         and 90 some (the palette binds by name, through the shape's SkinAttach extra data, to a skeleton outside the
+///         file), so the joints cannot be established from the file, and the influences (up to 8 per vertex, bone
+///         indices below Num Bones on every retail skinned slot) are the external <c>.mesh</c>'s, which the BSSkin
+///         vertex-lane form does not hold; the bind reading of BSSkin::BoneData at these keys is not measured.
+///     </para>
 /// </remarks>
 internal sealed class NifModelSkinReader
 {
@@ -189,6 +201,14 @@ internal sealed class NifModelSkinReader
         "bones: every bone maps bind to rest by one matrix on 10,749 under this reading, 1,905 transposed, 1,122 and " +
         "1,119 inverted, and on none under another reading but not this one";
 
+    /// <summary>
+    ///     Coverage reason for the BSSkin::Instance and BSSkin::BoneData of a Starfield BSGeometry (cut-2 package K10).
+    /// </summary>
+    public const string StarfieldSkinReason =
+        "later-cut(2): a Starfield BSSkin skin is not typed: its bone palette binds by name (SkinAttach) to a skeleton " +
+        "outside the file (most bone links are null), and its influences are the external .mesh's weight pairs, kept as " +
+        "typed attribute streams; the geometry is placed unskinned in bind space";
+
     /// <summary>The rule recorded for the inverse binds.</summary>
     public const string InverseBindRule =
         "joint k = bone k; inverse bind k = S R^T T of bone k's NiSkinData Skin Transform, each element rounded to " +
@@ -196,6 +216,7 @@ internal sealed class NifModelSkinReader
 
     private readonly bool _bsSkin;
     private readonly bool _fallout76;
+    private readonly bool _starfield;
     private readonly CancellationToken _cancellationToken;
     private readonly bool _shapeIndexedPartitionTriangles;
     private readonly Dictionary<int, (Matrix4x4[]? Binds, string? Detail)> _bindsByData = [];
@@ -229,6 +250,8 @@ internal sealed class NifModelSkinReader
         _bsSkin = NifModelProbe.IsFalloutVertexDataKey(state.Info.BinaryVersion, state.Info.UserVersion,
             state.Info.BsVersion, state.Info.IsBigEndian);
         _fallout76 = NifModelProbe.IsFallout76Key(state.Info.BinaryVersion, state.Info.UserVersion,
+            state.Info.BsVersion, state.Info.IsBigEndian);
+        _starfield = NifModelProbe.IsStarfieldKey(state.Info.BinaryVersion, state.Info.UserVersion,
             state.Info.BsVersion, state.Info.IsBigEndian);
         _parentByNode = new int[graph.Nodes.Count];
         Array.Fill(_parentByNode, -1);
@@ -299,6 +322,24 @@ internal sealed class NifModelSkinReader
         }
 
         ReportOverall(dataBlock, skinData);
+        if (_starfield)
+        {
+            // Cut-2 package K10: the palette and the influences live outside the NIF (see the type remarks).
+            var nullBones = instance.Bones.Count(static bone => bone < 0);
+            facts["starfield"] = new JsonObject
+            {
+                ["bones"] = instance.Bones.Count,
+                ["nullBones"] = nullBones,
+                ["influences"] = "the external .mesh's weight pairs, kept as the streams " +
+                                 $"{StarfieldMeshModelGeometry.BoneAttributePrefix}k and " +
+                                 $"{StarfieldMeshModelGeometry.WeightAttributePrefix}k"
+            };
+            return NotTyped(shape, instance, dataBlock, null, facts, StarfieldSkinReason,
+                string.Create(CultureInfo.InvariantCulture,
+                    $"{nullBones} of its {instance.Bones.Count} bone links are null (Starfield binds the palette by " +
+                    $"name through SkinAttach), and its influences are the .mesh weight pairs, kept as attribute " +
+                    $"streams."));
+        }
 
         IReadOnlyList<NifSkinPartitionView>? partitions = null;
         if (data.Packed is not null)
@@ -595,13 +636,13 @@ internal sealed class NifModelSkinReader
         }
 
         var target = _state.Blocks[link.Index].Type;
-        if (_bsSkin)
+        if (_bsSkin || _starfield)
         {
             return string.Equals(target, BsSkinInstanceType, StringComparison.Ordinal)
                 ? link.Index
                 : throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
                     $"NIF block {shape.Index} ({shape.Type}) links block {link.Index} ({target}) as its Skin; a " +
-                    $"Fallout 4 or 76 shape's skin must be a {BsSkinInstanceType}."));
+                    $"Fallout 4, Fallout 76 or Starfield shape's skin must be a {BsSkinInstanceType}."));
         }
 
         return _state.Schema.Inherits(target, SkinInstanceType)
@@ -613,13 +654,14 @@ internal sealed class NifModelSkinReader
 
     /// <summary>
     ///     The stored skin link of a geometry block: NiGeometry's Skin Instance, else (cut-2 package K5) the Skin field of a
-    ///     BSTriShape, BSDynamicTriShape or BSSubIndexTriShape.
+    ///     BSTriShape, BSDynamicTriShape or BSSubIndexTriShape, or (cut-2 package K10) of a Starfield BSGeometry.
     /// </summary>
     internal static bool SkinLinkValue(NifDecodedBlock shape, [MaybeNullWhen(false)] out NifValue value)
     {
         ArgumentNullException.ThrowIfNull(shape);
         return shape.Root.TryGet("Skin Instance", out value) ||
-               (NifSkyrimSeShapeData.IsVertexDataShape(shape.Type) && shape.Root.TryGet("Skin", out value));
+               ((NifSkyrimSeShapeData.IsVertexDataShape(shape.Type) || NifStarfieldGeometryData.IsShape(shape.Type)) &&
+                shape.Root.TryGet("Skin", out value));
     }
 
     /// <summary>
