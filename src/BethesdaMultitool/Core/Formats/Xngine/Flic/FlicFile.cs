@@ -28,6 +28,11 @@ namespace BethesdaMultitool.Core.Formats.Xngine.Flic;
 ///         delta frames mutate a running image and palette updates a running palette, a FLIC must
 ///         be decoded from the start; there is no random access to frame N.
 ///     </para>
+///     <para>
+///         A decode draws as the format defines unless the caller names a game's player
+///         (<see cref="FlicPlayback" />): Arena's ACD.EXE fills repeated pixel pairs its own way,
+///         and its FLICs show that (see <see cref="DecodeDeltaFrame" />).
+///     </para>
 /// </summary>
 internal sealed class FlicFile
 {
@@ -111,27 +116,54 @@ internal sealed class FlicFile
     }
 
     /// <summary>Decodes every frame of a FLIC.</summary>
-    public static FlicFile Parse(ReadOnlySpan<byte> bytes, string name) => ParseCore(bytes, name, null, default);
+    /// <param name="bytes">The whole file.</param>
+    /// <param name="name">Source label used in diagnostics.</param>
+    /// <param name="playback">
+    ///     Whose drawing the frames reproduce: the format (the default) or a game's player, chosen by the game the
+    ///     source declares (<see cref="FlicPlaybackRouting" />).
+    /// </param>
+    public static FlicFile Parse(ReadOnlySpan<byte> bytes, string name, FlicPlayback playback = FlicPlayback.Format) =>
+        ParseCore(bytes, name, null, playback, default);
 
     /// <summary>Decodes only the explicitly supported media profile within preallocation limits.</summary>
     /// <param name="bytes">Borrowed encoded bytes, stable until this synchronous call returns.</param>
     /// <param name="name">Source label used in diagnostics.</param>
     /// <param name="limits">Encoded, canvas, actual frame-block and decoded allocation admission limits.</param>
+    /// <param name="playback">
+    ///     Whose drawing the frames reproduce, as for <see cref="Parse" />. Every strict check is the same for each
+    ///     playback; the loop-back block is verified on the format's reading (see <see cref="ParseCore" />).
+    /// </param>
     /// <param name="cancellationToken">Cancels frame, chunk, row and packet work before return.</param>
     /// <returns>Detached indexed frames; no encoded input is retained.</returns>
     internal static FlicFile ParseBounded(ReadOnlySpan<byte> bytes, string name, FlicDecodeLimits limits,
-        CancellationToken cancellationToken = default)
+        FlicPlayback playback = FlicPlayback.Format, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(limits);
         limits.Validate();
-        return ParseCore(bytes, name, limits, cancellationToken);
+        return ParseCore(bytes, name, limits, playback, cancellationToken);
     }
 
     /// <summary>Shares the existing codec while optional admission checks protect the media adapter.</summary>
-    /// <remarks>Every frame block is decoded, so strict limits always see every block.</remarks>
+    /// <remarks>
+    ///     <para>Every frame block is decoded, so strict limits always see every block.</para>
+    ///     <para>
+    ///         The strict profile drops the extra block only once it has shown that the block restores frame 0. That is a
+    ///         fact of the file, so under a player's playback it is checked on a second canvas decoded alongside as the
+    ///         format reads it, while the frames keep the player's pixels. Arena's player leaves some of its wrongly
+    ///         filled pixels standing through the loop-back block (in 8 of its 20 root FLICs: CHAOSVSN.FLC keeps 28,
+    ///         NUJAGDTH.FLC 9, MAGE.CEL and VISION.FLC 4, AFLC2.FLC 3, ROGUE.CEL and WARRIOR.CEL 2, STAFF.FLC 1), because
+    ///         the file's encoder wrote that block against the format's frames; checked on the player's canvas, the
+    ///         strict profile would refuse those files.
+    ///     </para>
+    /// </remarks>
     private static FlicFile ParseCore(ReadOnlySpan<byte> bytes, string name, FlicDecodeLimits? limits,
-        CancellationToken cancellationToken)
+        FlicPlayback playback, CancellationToken cancellationToken)
     {
+        if (playback is not (FlicPlayback.Format or FlicPlayback.ArenaAcd))
+        {
+            throw new ArgumentOutOfRangeException(nameof(playback), playback, "Unknown FLIC playback.");
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         if (limits is not null && bytes.Length > limits.MaximumEncodedBytes)
         {
@@ -190,10 +222,20 @@ internal sealed class FlicFile
             }
             // Reserve the working index canvas and the adapter's one RGBA conversion buffer.
             AdmitBytes(ref admittedBytes, (long)width * height * 5, limits, name);
+            if (playback != FlicPlayback.Format)
+            {
+                // And the loop-back check's format canvas with its copy of frame 0.
+                AdmitBytes(ref admittedBytes, (long)width * height * 2, limits, name);
+            }
         }
 
         // The running frame: whole-frame chunks replace it, delta chunks patch it in place.
         var canvas = new byte[width * height];
+
+        // Under a player's playback the strict profile also keeps the format's running frame and its frame 0, to
+        // verify the loop-back block as the file defines it.
+        var ringCanvas = limits is not null && playback != FlicPlayback.Format ? new byte[canvas.Length] : null;
+        byte[]? ringFirst = null;
         var frames = new List<FlicFrame>();
         var blocks = 0;
         Palette? palette = null;
@@ -264,9 +306,19 @@ internal sealed class FlicFile
                                 break;
                             case ChunkByteRun:
                                 DecodeFullFrame(data, canvas, width, height, name, limits is not null, cancellationToken);
+                                if (ringCanvas is not null)
+                                {
+                                    DecodeFullFrame(data, ringCanvas, width, height, name, true, cancellationToken);
+                                }
                                 break;
                             case ChunkDeltaFlc:
-                                DecodeDeltaFrame(data, canvas, width, height, name, limits is not null, cancellationToken);
+                                DecodeDeltaFrame(data, canvas, width, height, name, limits is not null, playback,
+                                    cancellationToken);
+                                if (ringCanvas is not null)
+                                {
+                                    DecodeDeltaFrame(data, ringCanvas, width, height, name, true, FlicPlayback.Format,
+                                        cancellationToken);
+                                }
                                 break;
                             case 18: // Known non-display postage-stamp thumbnail, not a picture update.
                                 break;
@@ -286,6 +338,10 @@ internal sealed class FlicFile
                     // previous image and still occupy their slot in time — 8 of KING.FLC's 90
                     // frames are like this, and skipping them would shorten the animation.
                     frames.Add(NewFrame(canvas, width, height, palette, name));
+                    if (ringCanvas is not null && ringFirst is null)
+                    {
+                        ringFirst = (byte[])ringCanvas.Clone();
+                    }
                     blocks++;
                     break;
                 }
@@ -320,8 +376,11 @@ internal sealed class FlicFile
         var frameCount = blocks > 1 ? blocks - 1 : blocks;
         if (frames.Count > frameCount)
         {
+            // The format's frame 0 and loop-back result; the frames themselves when they are the format's.
+            var ringStart = ringFirst ?? frames[0].Image.Indices;
+            var ringEnd = ringCanvas ?? frames[^1].Image.Indices;
             if (limits is not null &&
-                (!frames[0].Image.Indices.AsSpan().SequenceEqual(frames[^1].Image.Indices) ||
+                (!ringStart.AsSpan().SequenceEqual(ringEnd) ||
                  !frames[0].Palette.Rgba.SequenceEqual(frames[^1].Palette.Rgba)))
             {
                 throw new NotSupportedException($"'{name}' has no verified palette-and-index loop-back block.");
@@ -533,6 +592,33 @@ internal sealed class FlicFile
     ///         18, 20 and 21, one pixel each) and the player puts each outside the button; that
     ///         misplacement is not reproduced here.
     ///     </para>
+    ///     <para>
+    ///         A repeat packet's pair is written as the <paramref name="playback" />'s player writes it. The format
+    ///         repeats the pair, and so do Daggerfall's FALL.EXE (<c>rep stosw</c> of the pair) and Battlespire's
+    ///         GAME.EXE (pair by pair). Arena's ACD.EXE does not: its DELTA_FLC decoder (0000:63B4) hands the pair in
+    ///         AX, twice the count in CX and the canvas offset y * width + x in DI to the runtime's fill at 0000:77CE
+    ///         (the call at 0000:6405). The fill doubles AX into EAX, stores one byte of AL when DI is odd, then CX / 4
+    ///         doublewords (the pair twice, first byte lowest) and the CX mod 4 bytes left as AL again. Arena's canvas
+    ///         starts at offset 0 of the segment its allocator returns, so DI's parity is the canvas offset's, and a
+    ///         pair (a, b) repeated n times from canvas offset o comes out as follows. From an odd o: a, then
+    ///         (2n - 1) / 4 doublewords of a b a b, then (2n - 1) mod 4 bytes of a. From an even o: n / 2 doublewords
+    ///         of a b a b, then 2n mod 4 bytes of a. That is the pair only when a equals b or when o and n are both
+    ///         even. From an even o an odd count ends the run with a where b belongs; from an odd o every doubleword
+    ///         byte holds the other value of the pair, and so does every tail byte at an odd position in the run.
+    ///     </para>
+    ///     <para>
+    ///         Read and emulated 2026-10-13 (the routine is byte-identical to the Delta-V demo's D.EXE 0000:F268;
+    ///         ACD.EXE's BYTE_RUN decoder, 0000:644A, enters it at 0000:77CC, which first copies AL into AH, so a run's
+    ///         bytes all agree and come out right; A.EXE v1.06 and v1.04 carry the same decoder and fill bytes). Over
+    ///         Arena's 20 root FLICs it changes 1,272 of 434,195 repeat packets, 1,274 pixels: 1,270 runs of 1, 3 or 5
+    ///         pairs from an even offset, one pixel each, and 2 runs of 2 pairs from an odd offset, in ROGUE.CEL and
+    ///         WARRIOR.CEL, whose widths of 175 and 183 start every other row at an odd offset. A wrong pixel stands
+    ///         until a later chunk rewrites it, so 609 of the 1,061 display frames change, in 13 of the 20 files
+    ///         (KING.FLC 77 of 90, WALK.FLC 278 of 390, MAGE.CEL 10 of 15). <see cref="FlicPlayback.ArenaAcd" />
+    ///         reproduces this fill. ACD.EXE's other departures from the format are not reproduced, because no Arena
+    ///         FLIC reaches them: it writes a last-pixel word's byte one row up (0000:63DA), takes a zero packet count
+    ///         as a no-op that does not count a line, and bounds the rows by the line count alone.
+    ///     </para>
     /// </summary>
     private static void DecodeDeltaFrame(
         ReadOnlySpan<byte> data,
@@ -541,6 +627,7 @@ internal sealed class FlicFile
         int height,
         string name,
         bool strict,
+        FlicPlayback playback,
         CancellationToken cancellationToken)
     {
         if (data.Length < 2)
@@ -648,9 +735,16 @@ internal sealed class FlicFile
 
                     var first = data[offset];
                     var second = data[offset + 1];
-                    for (var j = 0; j < -count && x < width; j++)
+                    if (playback == FlicPlayback.ArenaAcd && first != second)
                     {
-                        WritePair(canvas, width, height, y, ref x, first, second);
+                        WriteArenaRepeat(canvas, width, height, y, ref x, first, second, -count);
+                    }
+                    else
+                    {
+                        for (var j = 0; j < -count && x < width; j++)
+                        {
+                            WritePair(canvas, width, height, y, ref x, first, second);
+                        }
                     }
 
                     offset += 2;
@@ -658,6 +752,50 @@ internal sealed class FlicFile
             }
         }
     }
+
+    /// <summary>
+    ///     Writes a repeat packet of two different bytes as Arena's fill writes it (see <see cref="DecodeDeltaFrame" />),
+    ///     pair by pair through <see cref="WritePair" />, so the column advances and clips exactly as the format's does
+    ///     and only the bytes differ.
+    /// </summary>
+    /// <param name="canvas">The running frame.</param>
+    /// <param name="width">Canvas width.</param>
+    /// <param name="height">Canvas height.</param>
+    /// <param name="y">The packet's row.</param>
+    /// <param name="x">The packet's first column; advanced past the run.</param>
+    /// <param name="first">The pair's first byte, the fill's AL.</param>
+    /// <param name="second">The pair's second byte, the fill's AH.</param>
+    /// <param name="pairs">The pair count, 1 to 128.</param>
+    private static void WriteArenaRepeat(
+        byte[] canvas,
+        int width,
+        int height,
+        int y,
+        ref int x,
+        byte first,
+        byte second,
+        int pairs)
+    {
+        // The run starts at canvas offset y * width + x, and the canvas at an even address, so that offset's parity
+        // is the destination's. An odd one takes a lead byte of AL; the doublewords end where fewer than four bytes
+        // remain, and the tail after them is AL again.
+        var length = pairs * 2;
+        var lead = (int)(((long)y * width + x) & 1);
+        var doublewordEnd = lead + ((length - lead) & ~3);
+        for (var j = 0; j < pairs && x < width; j++)
+        {
+            WritePair(canvas, width, height, y, ref x,
+                ArenaFillByte(2 * j, lead, doublewordEnd, first, second),
+                ArenaFillByte(2 * j + 1, lead, doublewordEnd, first, second));
+        }
+    }
+
+    /// <summary>
+    ///     The byte Arena's fill stores at position <paramref name="index" /> of a run: AL in the lead byte and the tail,
+    ///     and inside the doublewords AL at an even distance from their start and AH at an odd one.
+    /// </summary>
+    private static byte ArenaFillByte(int index, int lead, int doublewordEnd, byte first, byte second) =>
+        index >= lead && index < doublewordEnd && ((index - lead) & 1) != 0 ? second : first;
 
     /// <summary>Writes a pixel pair, advancing the column and clipping at the row's end.</summary>
     private static void WritePair(

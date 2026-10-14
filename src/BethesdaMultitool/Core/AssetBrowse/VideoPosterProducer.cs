@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Xngine.Flic;
 using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Caching;
 using Slfx77.Multitool.Core.Documents;
@@ -37,20 +38,38 @@ internal sealed class VideoPosterProducer
     ///     position rule or the scaler changes, or stored posters would outlive the pixels they stand for.
     /// </summary>
     /// <remarks>
-    ///     v2 (P58b): every frame comes from the player's strict decoder at its own timestamps
-    ///     (<see cref="ClassicDecodedMediaDecoders" />), so Daggerfall VID posters move off the millisecond reading of
-    ///     the header delay onto the 185-sample clock, and the other formats' positions follow their exact timelines.
-    ///     The description stored beside a poster is keyed by the same identity, so a decoder change that alters only a
-    ///     movie's running time, size, frame count or audio tracks still needs a new version here.
+    ///     <para>
+    ///         v2 (P58b): every frame comes from the player's strict decoder at its own timestamps
+    ///         (<see cref="ClassicDecodedMediaDecoders" />), so Daggerfall VID posters move off the millisecond reading
+    ///         of the header delay onto the 185-sample clock, and the other formats' positions follow their exact
+    ///         timelines. The description stored beside a poster is keyed by the same identity, so a decoder change that
+    ///         alters only a movie's running time, size, frame count or audio tracks still needs a new version here.
+    ///     </para>
+    ///     <para>
+    ///         v3 (2026-10-13): a FLC/CEL poster is drawn as the player of the game its source declares draws it
+    ///         (<see cref="FlicPlaybackRouting" />). An Arena install's own movies take Arena's repeat-pair fill, which
+    ///         changes 5 of the 20 retail posters (AFLC2.FLC, CHAOSVSN.FLC, SCROLL.FLC, STAFF.FLC and VISION.FLC), and
+    ///         the playback is part of each poster's identity (<see cref="RecipeFor" />), so one movie read under two
+    ///         playbacks never shares an entry.
+    ///     </para>
     /// </remarks>
     internal const string Recipe =
-        "bmt-video-poster/v2;VideoPosterPosition(tenth,cap-1s,frame-at-position);" +
+        "bmt-video-poster/v3;VideoPosterPosition(tenth,cap-1s,frame-at-position);" +
         "ClassicDecodedMediaDecoders(FlicDecodedMediaDecoder,DaggerfallVidDecodedMediaDecoder,SmackerDecodedMediaDecoder," +
-        "BinkDecodedMediaDecoder,InterplayMveDecodedMediaDecoder);seek-then-read;rgba8;whole-nearest-up;" +
-        "alpha-weighted-box-down";
+        "BinkDecodedMediaDecoder,InterplayMveDecodedMediaDecoder);FlicPlaybackRouting(source-game,root-entry);" +
+        "seek-then-read;rgba8;whole-nearest-up;alpha-weighted-box-down";
 
     /// <summary>The localization key of the reason a movie above the ceiling is declined; its argument is the ceiling in MiB.</summary>
     internal const string TooLargeKey = "AssetGallery_VideoPosterTooLarge";
+
+    /// <summary>
+    ///     The recipe one poster's identity carries: <see cref="Recipe" /> and the FLIC playback its source chose, so the
+    ///     same bytes at the same path posted under two playbacks are two entries.
+    /// </summary>
+    /// <param name="flicPlayback">The playback the poster's movie decodes with.</param>
+    /// <returns>The recipe text for <see cref="PersistentThumbnailKey" />.</returns>
+    internal static string RecipeFor(FlicPlayback flicPlayback) =>
+        Recipe + (flicPlayback == FlicPlayback.ArenaAcd ? ";flic-playback=arena-acd" : ";flic-playback=format");
 
     private readonly ApplicationThumbnailCache? _cache;
     private readonly VideoPosterDescriptionStore? _descriptions;
@@ -87,7 +106,11 @@ internal sealed class VideoPosterProducer
     /// <param name="cache">The application's shared thumbnail owner, or null to render without persistence.</param>
     /// <param name="descriptions">The store that keeps each poster's description beside it, or null.</param>
     /// <param name="maximumSourceBytes">The largest movie this producer decodes, in bytes.</param>
-    /// <param name="open">Opens a movie for its poster; <see cref="AssetVideoPosterSource.TryOpen" /> in production.</param>
+    /// <param name="open">
+    ///     Opens a movie for its poster;
+    ///     <see cref="AssetVideoPosterSource.TryOpen(byte[], string, FlicPlayback, CancellationToken, out string)" /> in
+    ///     production.
+    /// </param>
     internal VideoPosterProducer(ApplicationThumbnailCache? cache, VideoPosterDescriptionStore? descriptions,
         long maximumSourceBytes, VideoPosterOpener open)
     {
@@ -156,10 +179,12 @@ internal sealed class VideoPosterProducer
             return TooLarge();
         }
 
+        // The player the browser uses for this occurrence decides a FLIC's pixels, so the poster takes the same one.
+        var playback = FlicPlaybackRouting.Select(session.Profile?.Game, node.VirtualPath);
         var key = _cache is null
             ? null
-            : PersistentThumbnailKey.TryCreate(Recipe, session.SourcePath, node.VirtualPath, read, cellPixels,
-                deviceScale);
+            : PersistentThumbnailKey.TryCreate(RecipeFor(playback), session.SourcePath, node.VirtualPath, read,
+                cellPixels, deviceScale);
         cancellationToken.ThrowIfCancellationRequested();
 
         // The description is looked up first: a miss there touches no directory, so a movie that never had a poster
@@ -177,7 +202,7 @@ internal sealed class VideoPosterProducer
             }
         }
 
-        using var movie = _open(read.Data, node.Name, cancellationToken, out var declined);
+        using var movie = _open(read.Data, node.Name, playback, cancellationToken, out var declined);
         cancellationToken.ThrowIfCancellationRequested();
         if (movie is null)
         {

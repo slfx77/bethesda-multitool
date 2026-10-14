@@ -1,6 +1,9 @@
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Xngine.Flic;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Tests.Core.Formats.Daggerfall;
+using BethesdaMultitool.Tests.Core.Formats.Xngine.Flic;
 using Slfx77.Multitool.Core.Caching;
 using Slfx77.Multitool.Core.Media;
 using Xunit;
@@ -173,6 +176,38 @@ public sealed class VideoPosterCacheHitTests : IDisposable
         Assert.False(Directory.Exists(DescriptionPath));
     }
 
+    /// <summary>
+    ///     One movie at one path, posted from a source that declares Arena and from one that declares no game, is two
+    ///     entries: each poster is its own player's frame (Arena's repeat-pair fill against the format's), each is stored
+    ///     under its own identity, and each later visit hits its own entry and opens nothing. Keyed by bytes and path
+    ///     alone, the second source would have been handed the first one's poster.
+    /// </summary>
+    [Fact]
+    public void TheSameMovieUnderTwoPlaybacksIsTwoEntries()
+    {
+        Write("PAIR.FLC", FlicPairFillFixture.Create());
+        var arena = GameProfiles.For(BethesdaGame.Arena);
+
+        var arenaMiss = Render(Producer(withDescriptions: true), "PAIR.FLC", arena);
+        var formatMiss = Render(Producer(withDescriptions: true), "PAIR.FLC");
+
+        Assert.False(arenaMiss.CacheHit);
+        Assert.False(formatMiss.CacheHit);
+        Assert.Equal(2, _opener.Opens);
+        Assert.Equal(FlicPairFillFixture.ArenaFrame1(), Assert.NotNull(arenaMiss.Thumbnail).Rgba);
+        Assert.Equal(FlicPairFillFixture.FormatFrame1(), Assert.NotNull(formatMiss.Thumbnail).Rgba);
+        Assert.Equal(2, Directory.EnumerateFiles(PixelPath, "*.thumb", SearchOption.AllDirectories).Count());
+
+        var arenaHit = Render(Producer(withDescriptions: true), "PAIR.FLC", arena);
+        var formatHit = Render(Producer(withDescriptions: true), "PAIR.FLC");
+
+        Assert.True(arenaHit.CacheHit);
+        Assert.True(formatHit.CacheHit);
+        Assert.Equal(2, _opener.Opens);
+        Assert.Equal(FlicPairFillFixture.ArenaFrame1(), Assert.NotNull(arenaHit.Thumbnail).Rgba);
+        Assert.Equal(FlicPairFillFixture.FormatFrame1(), Assert.NotNull(formatHit.Thumbnail).Rgba);
+    }
+
     /// <summary>Writes one synthetic source file.</summary>
     private void Write(string name, byte[] bytes)
     {
@@ -188,11 +223,15 @@ public sealed class VideoPosterCacheHitTests : IDisposable
         new(PixelOwner(), withDescriptions ? new VideoPosterDescriptionStore(DescriptionPath) : null,
             VideoPosterProducer.MaximumSourceBytes, _opener.Open);
 
-    /// <summary>Opens the source afresh, as a reopened browser does, and renders one movie's tile.</summary>
-    private AssetThumbnailResult Render(VideoPosterProducer producer, string name)
+    /// <summary>
+    ///     Opens the source afresh, as a reopened browser does, declaring <paramref name="profile" />'s game (none by
+    ///     default), and renders one movie's tile.
+    /// </summary>
+    private AssetThumbnailResult Render(VideoPosterProducer producer, string name, GameProfile? profile = null)
     {
         var loose = new LooseFileSystem(SourcePath);
-        using var session = new AssetBrowseSession(loose, "source", SourcePath, AssetTreeBuilder.Build(loose, "source"));
+        using var session = new AssetBrowseSession(loose, "source", SourcePath, AssetTreeBuilder.Build(loose, "source"),
+            profile);
         var node = Assert.Single(session.Root.Children, child => child.Name == name);
         return producer.TryRender(session, node, 4, 1, TestContext.Current.CancellationToken);
     }
@@ -224,11 +263,11 @@ public sealed class VideoPosterCacheHitTests : IDisposable
         internal int Opens { get; private set; }
 
         /// <summary>The production opener, counted.</summary>
-        internal AssetVideoPosterSource? Open(byte[] bytes, string fileName, CancellationToken cancellationToken,
-            out string? declineReason)
+        internal AssetVideoPosterSource? Open(byte[] bytes, string fileName, FlicPlayback flicPlayback,
+            CancellationToken cancellationToken, out string? declineReason)
         {
             Opens++;
-            return AssetVideoPosterSource.TryOpen(bytes, fileName, cancellationToken, out declineReason);
+            return AssetVideoPosterSource.TryOpen(bytes, fileName, flicPlayback, cancellationToken, out declineReason);
         }
     }
 }

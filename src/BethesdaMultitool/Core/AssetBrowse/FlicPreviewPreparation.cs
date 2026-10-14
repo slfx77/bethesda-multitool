@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
+using BethesdaMultitool.Core.Formats.Xngine.Flic;
 using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.Core.Media;
@@ -17,6 +18,11 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         App's <c>AssetFlicPreview</c> that consumes it.
 ///     </para>
 ///     <para>
+///         A FLIC plays as the player of the game its source declares draws it: <see cref="FlicPlaybackRouting" />
+///         chooses from the session's profile and the leaf's virtual path, so an Arena install's own FLICs show Arena's
+///         repeat-pair fill and every other FLIC the format's (<see cref="Playback" />).
+///     </para>
+///     <para>
 ///         The representable VFS winner is read once. Strict decoder limits do not bound that inherited whole read. A
 ///         decoded session owns its source lease until all retained samples retire; a decline releases it as soon as
 ///         preparation drains.
@@ -29,10 +35,12 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
     private IDecodedMediaSession? _decoded;
     private Task? _retirement;
 
-    private FlicPreviewPreparation(BrowserSnapshot snapshot, AssetNode node, IAsyncDisposable lease)
+    private FlicPreviewPreparation(BrowserSnapshot snapshot, AssetNode node, FlicPlayback playback,
+        IAsyncDisposable lease)
     {
         Snapshot = snapshot;
         Node = node;
+        Playback = playback;
         _owner = lease;
     }
 
@@ -40,6 +48,9 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
     internal BrowserSnapshot Snapshot { get; }
     /// <summary>The builder-owned real source leaf, never a reconstructed path-only selection.</summary>
     internal AssetNode Node { get; }
+    /// <summary>Whose drawing a FLIC's frames reproduce, chosen from the source's game and the leaf's place in it before
+    /// anything is read; the other formats ignore it.</summary>
+    internal FlicPlayback Playback { get; }
     /// <summary>The actual successful read layer, which may differ from the stat-first layer.</summary>
     internal GameFileEntry Provenance { get; private set; } = null!;
     /// <summary>SHA256 of the bytes actually read, independent of mutable labels and stat-first provenance.</summary>
@@ -93,7 +104,8 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
         {
             throw new OperationCanceledException(token);
         }
-        var result = new FlicPreviewPreparation(snapshot, node, lease);
+        var result = new FlicPreviewPreparation(snapshot, node,
+            FlicPlaybackRouting.Select(source.Session.Profile?.Game, node.VirtualPath), lease);
         try
         {
             await Task.Run(() => result.Read(source.Session.FileSystem, token), token).ConfigureAwait(false);
@@ -177,7 +189,7 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
         IDecodedMediaDecoder decoder;
         try
         {
-            decoder = ClassicDecodedMediaDecoders.Open(read.Data, Node.Name, identity, _owner, token);
+            decoder = ClassicDecodedMediaDecoders.Open(read.Data, Node.Name, identity, Playback, _owner, token);
         }
         catch (Exception decline) when (decline is InvalidDataException or NotSupportedException)
         {

@@ -25,13 +25,17 @@ internal sealed class FlicDecodedMediaDecoder : IClassicMovieDecoder
     /// <param name="trackId">Caller-supplied stable occurrence identity within the retained source.</param>
     /// <param name="limits">Explicit allocation admission limits, or the bounded default profile.</param>
     /// <param name="retainedInput">A source lease or other prerequisite transferred only by successful construction.</param>
+    /// <param name="playback">
+    ///     Whose drawing the frames reproduce: the format, or the player of the game the source declares
+    ///     (<see cref="FlicPlaybackRouting" />); the caller chooses, this adapter only applies it.
+    /// </param>
     /// <param name="cancellationToken">Cancels preparation before ownership is transferred.</param>
     internal FlicDecodedMediaDecoder(ReadOnlySpan<byte> encoded, string name, string trackId,
         FlicDecodeLimits? limits = null, IAsyncDisposable? retainedInput = null,
-        CancellationToken cancellationToken = default)
+        FlicPlayback playback = FlicPlayback.Format, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(trackId);
-        var file = FlicFile.ParseBounded(encoded, name, limits ?? new FlicDecodeLimits(), cancellationToken);
+        var file = FlicFile.ParseBounded(encoded, name, limits ?? new FlicDecodeLimits(), playback, cancellationToken);
         _frameTicks = checked((long)file.MillisecondsPerFrame * TimeSpan.TicksPerMillisecond);
         _frameCount = file.Frames.Count;
         Selection = new DecodedMediaTrackSelection(trackId, null);

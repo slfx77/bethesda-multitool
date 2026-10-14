@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Xngine.Flic;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Media;
@@ -26,6 +28,8 @@ public sealed class VideoPosterRetailTests
 {
     private const string ArenaCdBuild = @"Builds\The Elder Scrolls - Arena (1994-10-18, PC - Final)";
     private const string NewVegasVideo = @"Builds\Fallout - New Vegas (2022-5-24, Steam - Final)\Data\Video";
+    private static readonly string[] ChangedArenaPosters =
+        ["AFLC2.FLC", "CHAOSVSN.FLC", "SCROLL.FLC", "STAFF.FLC", "VISION.FLC"];
 
     /// <summary>
     ///     Per retail VID: the poster position in ticks and the frame on screen there on the player's 185-sample clock,
@@ -53,33 +57,57 @@ public sealed class VideoPosterRetailTests
             ["DAG2.VID"] = (10_000_000, 0, 116)
         };
 
-    /// <summary>The 20 loose FLC/CEL animations at the Arena CD's root each poster the FLC player's frame.</summary>
+    /// <summary>
+    ///     The 20 loose FLC/CEL animations at the Arena CD's root, opened as the Arena install the browser opens, each
+    ///     poster the FLC player's frame as Arena's player draws it (<see cref="FlicPlayback.ArenaAcd" />, the playback
+    ///     <see cref="FlicPlaybackRouting" /> gives a root entry of an Arena source), and the gallery's own path shows the
+    ///     same pixels. The control is the format's poster: five differ from it, AFLC2.FLC, CHAOSVSN.FLC, SCROLL.FLC,
+    ///     STAFF.FLC and VISION.FLC, whose poster frames hold pixels Arena's fill draws differently (measured 2026-10-13
+    ///     by the arena-flic-pairfill-20261013 package's independent Python decoder).
+    /// </summary>
     [Fact]
     public async Task ArenaFlcAndCelPostersAreThePlayersFrame()
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var root = RealAssetPaths.SampleDirectory(ArenaCdBuild);
         Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("Arena 1994-10-18 CD build"));
-        using var session = AssetBrowseSession.OpenFolder(root);
+        using var session = AssetBrowseSession.TryOpenGameRoot(root);
+        Assert.NotNull(session);
+        Assert.Equal(BethesdaGame.Arena, session.Profile?.Game);
         var movies = TopLevelMovies(session);
 
         Assert.Equal(20, movies.Count);
         var colorful = 0;
+        var changed = new List<string>();
         foreach (var node in movies)
         {
+            var playback = FlicPlaybackRouting.Select(session.Profile?.Game, node.VirtualPath);
+            Assert.Equal(FlicPlayback.ArenaAcd, playback);
             var bytes = await File.ReadAllBytesAsync(Path.Combine(root, node.Name), TestContext.Current.CancellationToken);
-            using var movie = OpenPoster(bytes, node.Name, out var poster);
+            using var movie = OpenPoster(bytes, node.Name, playback, out var poster);
             colorful += DistinctColors(poster) > 1 ? 1 : 0;
-            Assert.True(GalleryPoster(session, node).Thumbnail.HasValue, $"{node.Name} has no gallery poster.");
+
+            // The gallery's own path, at the movie's own size, where the scaler hands the frame back unchanged.
+            var gallery = GalleryPoster(session, node, Math.Max(movie.Width, movie.Height)).Thumbnail;
+            Assert.True(gallery is { } shown && shown.Rgba.AsSpan().SequenceEqual(poster.Rgba),
+                $"{node.Name}: the gallery's poster is missing or is not the player's frame.");
 
             // The header's own frame count and delay word, read here rather than through any decoder.
             var duration = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(6)) *
                            (BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(16)) * TimeSpan.TicksPerMillisecond);
             Assert.Equal(TimeSpan.FromTicks(duration), movie.Duration);
-            await AssertPosterIsThePlayersFrameAsync(bytes, node.Name, movie, poster);
+            await AssertPosterIsThePlayersFrameAsync(bytes, node.Name, movie, poster, playback);
+
+            using var formatMovie = OpenPoster(bytes, node.Name, FlicPlayback.Format, out var formatPoster);
+            if (!formatPoster.Rgba.AsSpan().SequenceEqual(poster.Rgba))
+            {
+                changed.Add(node.Name);
+            }
         }
 
         Assert.True(colorful > 0, "Every Arena poster is a single color; the comparison proved nothing.");
+        Assert.Equal(ChangedArenaPosters, changed,
+            StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -256,10 +284,11 @@ public sealed class VideoPosterRetailTests
     /// </summary>
     /// <returns>The shown frame's timestamp.</returns>
     private static async Task<TimeSpan> AssertPosterIsThePlayersFrameAsync(byte[] bytes, string name,
-        AssetVideoPosterSource movie, RgbaThumbnail poster)
+        AssetVideoPosterSource movie, RgbaThumbnail poster, FlicPlayback flicPlayback = FlicPlayback.Format)
     {
         var token = TestContext.Current.CancellationToken;
-        await using var player = ClassicDecodedMediaDecoders.Open(bytes, name, "retail:" + name, null, token);
+        await using var player = ClassicDecodedMediaDecoders.Open(bytes, name, "retail:" + name, flicPlayback, null,
+            token);
         var duration = Assert.NotNull(player.Description.Duration);
         Assert.Equal(duration, movie.Duration);
         Assert.Equal(player.FrameCount, movie.FrameCount);
@@ -276,9 +305,15 @@ public sealed class VideoPosterRetailTests
     }
 
     /// <summary>Opens a movie for its poster and decodes the poster frame at full size, requiring both.</summary>
-    private static AssetVideoPosterSource OpenPoster(byte[] bytes, string name, out RgbaThumbnail poster)
+    private static AssetVideoPosterSource OpenPoster(byte[] bytes, string name, out RgbaThumbnail poster) =>
+        OpenPoster(bytes, name, FlicPlayback.Format, out poster);
+
+    /// <summary>Opens a movie for its poster under a FLIC playback and decodes the poster frame, requiring both.</summary>
+    private static AssetVideoPosterSource OpenPoster(byte[] bytes, string name, FlicPlayback flicPlayback,
+        out RgbaThumbnail poster)
     {
-        var movie = AssetVideoPosterSource.TryOpen(bytes, name, TestContext.Current.CancellationToken, out var declined);
+        var movie = AssetVideoPosterSource.TryOpen(bytes, name, flicPlayback, TestContext.Current.CancellationToken,
+            out var declined);
         Assert.True(movie is not null, $"{name} did not open for a poster: {declined}");
         var decoded = movie.TryDecodePoster(TestContext.Current.CancellationToken);
         if (!decoded.HasValue)
@@ -305,9 +340,9 @@ public sealed class VideoPosterRetailTests
         return read.Image.Pixels.ToArray();
     }
 
-    /// <summary>The gallery's own path, uncached, at the default cell size.</summary>
-    private static AssetThumbnailResult GalleryPoster(AssetBrowseSession session, AssetNode node) =>
-        AssetThumbnailSource.Render(session, node, 128, null, null, 1, TestContext.Current.CancellationToken);
+    /// <summary>The gallery's own path, uncached, at the default cell size or <paramref name="cellPixels" />.</summary>
+    private static AssetThumbnailResult GalleryPoster(AssetBrowseSession session, AssetNode node, int cellPixels = 128) =>
+        AssetThumbnailSource.Render(session, node, cellPixels, null, null, 1, TestContext.Current.CancellationToken);
 
     /// <summary>The movies directly under the source root, by name.</summary>
     private static List<AssetNode> TopLevelMovies(AssetBrowseSession session) =>

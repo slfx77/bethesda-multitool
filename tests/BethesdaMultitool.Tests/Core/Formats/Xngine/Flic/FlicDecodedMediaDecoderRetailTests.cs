@@ -8,9 +8,15 @@ using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Xngine.Flic;
 
-/// <summary>Compares the strict decoded-media route with a separately captured, verified prior implementation.</summary>
-/// <remarks>The full-frame hashes are legacy output parity, not an independent engine or codec oracle.
-/// Both rows together read 4,177,252 original bytes, including the final source rechecks; no payload is written.</remarks>
+/// <summary>
+///     Compares the strict decoded-media route with a separately captured, verified prior implementation, as the format
+///     reads each file, and with Arena's player, as an Arena install's own FLICs play.
+/// </summary>
+/// <remarks>The format's full-frame hashes are legacy output parity, not an independent engine or codec oracle. Arena's
+/// player hashes (<see cref="FlicPlayback.ArenaAcd" />) were computed 2026-10-13 by the arena-flic-pairfill-20261013
+/// package's own Python decoder, written from ACD.EXE's fill rule; the same decoder reproduces the format's 105 of 105, the
+/// control that it reads these files as this adapter does. Both rows together read 4,177,252 original bytes, including the
+/// final source rechecks; no payload is written.</remarks>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", BucketBTestGuard.Category)]
 public sealed class FlicDecodedMediaDecoderRetailTests
@@ -132,16 +138,134 @@ public sealed class FlicDecodedMediaDecoderRetailTests
         "fe691a7a2597888f357975ec1505a08dde857433004134a56cfe59723d7e1d54"
     ];
 
-    private static readonly (string Name, int Bytes, string SourceHash, int Width, int Height,
-        int Frames, int Milliseconds, string[] FrameHashes)[] Fixtures =
+    // Arena's player (FlicPlayback.ArenaAcd): computed 2026-10-13 by the arena-flic-pairfill-20261013 package's
+    // own decoder (scripts/flic_pairfill.py, census_arena.py), which also reproduces both arrays above exactly.
+    // MAGE.CEL frames 5 to 14 and 77 of KING.FLC's 90 differ from the format's reading.
+    private static readonly string[] MageArenaFrameHashes =
     [
-        ("MAGE.CEL", 27206, "47314ef76a02f0ed9461098b02807eedef5f4d9e1f7963e21dcb48a4f3898e90",
-            110, 119, 15, 71, MageFrameHashes),
-        ("KING.FLC", 2061420, "849ef103ca47ed7fe935eb1a1870dbaf860c1dd84ec695aea668bca2889bf524",
-            320, 200, 90, 114, KingFrameHashes)
+        "31ac74ee14a37ef411b8e5a105dec25babdf1256b5bd1c1d756decb6783a9c50",
+        "91a3a344b8aac62ea3d91186dbfe3e6e032f6d816f441881cc5b813398109aa6",
+        "54bcf2b906a39ccf97aa49cb9d303f25acc72898ff085a1766a1f7ac14082bf9",
+        "0f3b9e712ff0926adb040e49de02c709529199e8f834eb3293f1291b792dff1b",
+        "e41b20028677ea7136fa56e3e1cd000c14a2de0a6cf7254941ce7144ddd59335",
+        "cba1d08e28b0ba812ac63aa88651bcfe98802170ed08dbacc928ea9b25a39e22",
+        "ba91dfa2dfd1f0a85332bc3ec0da914423b82873e87dd6e4487602603e99fe59",
+        "8dc09242626498dfe6d1394b5e68785005c8ac22925baccf67fd93eea9e656ba",
+        "576bafc13fe135dd1969e73ef4d781c627b52a1a7f9f49f23beeba3f97342edd",
+        "1dee508ac44c51a1a8a17d1d3f082c206284accea4c14c76f353bec0df7e3ba0",
+        "41870188b9007486475e2a4b39f3f472c5fa9b6a24d20595d53b8c8d9bfc9490",
+        "bbf2493b16c46f1d7a2dc243571980da53c00b749bdffb03632dffdcdd146a0b",
+        "c67f49321f1b057ed29b707fe39ffd926a881abd01959ea5687db95975f60d9d",
+        "eaf08656add276484b8e1b64b44d1781ad26066cc5fd701616b43701bd6f41d9",
+        "adab5d1e59f8a5155b828223658fd099e5fa4e4e0fd7447b3bb7fc97d51fb2ed"
+    ];
+    private static readonly string[] KingArenaFrameHashes =
+    [
+        "bb3f25b4cb5f06bd199ecb0a291f7c6a40faeba188705e583982c97e062c27cd",
+        "bb3f25b4cb5f06bd199ecb0a291f7c6a40faeba188705e583982c97e062c27cd",
+        "bb3f25b4cb5f06bd199ecb0a291f7c6a40faeba188705e583982c97e062c27cd",
+        "bb3f25b4cb5f06bd199ecb0a291f7c6a40faeba188705e583982c97e062c27cd",
+        "bb3f25b4cb5f06bd199ecb0a291f7c6a40faeba188705e583982c97e062c27cd",
+        "bb3f25b4cb5f06bd199ecb0a291f7c6a40faeba188705e583982c97e062c27cd",
+        "bb3f25b4cb5f06bd199ecb0a291f7c6a40faeba188705e583982c97e062c27cd",
+        "bb3f25b4cb5f06bd199ecb0a291f7c6a40faeba188705e583982c97e062c27cd",
+        "bb3f25b4cb5f06bd199ecb0a291f7c6a40faeba188705e583982c97e062c27cd",
+        "0e827d32e95bf15c81da06ae61cfaed0cc3e3ecd396a45ee91c292208f7dc5fa",
+        "819bee736d38cd666fb8ade9a0768f45ffead26b6868829fe440762a79001c78",
+        "49bb952d4baaa5c19372d7a76b0c07b2cb6b7ccff41f77b7f12fdd42fc6604d7",
+        "d7a5cb894e81cdc93336dbfc5b9e4bb00121355b4fb888cc64893a827a13fff4",
+        "011934b7d11b065dfb5858c99277ef850a7b77879fee383207105b864c5d04e5",
+        "d786ebccb4489bccc501fc2333aa5a733762603cd614281767316ab4c04d1af2",
+        "fe5f592b551a6e873a3632b536df1eb624a1e073083607ef018071660d56e831",
+        "d7bf765aafefd2e11d8bde6eb2940921847732b66b29559ad0ae5573b5a82bc4",
+        "de01c199a598c511f6bef80028f0ff92320bc21a060efbc8527d9e1f97d942f6",
+        "568e6ce7eb0f7100da56f35a0d6059ea73ba9ff1761a05828ca9498b03127a67",
+        "40140524dc6adab9daab05ba87f8052a871c6fdf8b266a984eb8c3a6e2744feb",
+        "aa11c8e147d4fbd42a7ab22588c33358b6e06c3a0423613a56b15c883829fc4a",
+        "e4fd67e4f4be692dba386d7e8c53d75fc49038f42dc960d4105b9c5e47c30875",
+        "cb5acf75681be541ef30b9f0218ec36547a411d51e2be64177e6c54cc33ee85f",
+        "aefd07ea51d4de3e506ce16ba72f9e0e51bd778764ba280375d1a7c4989c8f4b",
+        "5f796ed8a8671bc2faf81b50fd27cba0c32c38dd11c2e1117aa7df83dd351ef9",
+        "b5cdc3315d5fd25f9eb7d6c6ef9ebc592210a0a2e1e272ee38049bcfbad98772",
+        "fd83a322db31262f80a54dc2908f113fd2458d7b1fd353ba77ab043c03766131",
+        "7b13b0cef9f0a2c336870ffd395c0c7f2f3ebbae7c10a5a8cbc401e005b3910c",
+        "ac78ef516037e415f3f71c790c4fb476be5b159a559f6bb9a2113641f781276c",
+        "83cd140cccd48782ba130311bc5f255c2c76d9dfe7b4ed18f7cda00c9c394695",
+        "b15c1d560ec3eef940eb9192ad5a33066977efc559757f5f0de007f9fb4984b7",
+        "cfd2786ec016454f041e3e897a7e59c0f87ac69148ac28f0ace688a1a347c813",
+        "7ad258f825855d009dba6d9010e500e3ed8aa071e83816265a648cbc317ddbb5",
+        "fc7451a11de00f69fbac1c0630f2b54c2dce7373c49f0d0534c2ca36d9f7a556",
+        "4798f319d1e38db2d7b2ffa9514d53d360f24c8968d3e3509fa3d041eff01118",
+        "27c82ace40a02308a21333a9569d63481ebbec6a49ec8c0d751eeaa5f14c83b6",
+        "799faf26b5b1d1dcca5dcc20a132fff295ea8bc1dc6b55b5c0aab43e2c08a02e",
+        "02198f1fcf1bad3bffa495aba08c1e89e42fe8ef814a87fb01145c02ef584c06",
+        "248a0b33c1f9306be6ac5123d176529ea78026a804415e9cac9aa036e1727f40",
+        "d4ee9ebab8cfe9dcd2ef901622c90bf8e77bff52188530af5af461fb099d257d",
+        "d79a5f8f5970ffd0156aaf27b9e99f509fe82543cbca44763385cc19722d9a70",
+        "54b289ccb44086e7cc6d9c317fe65503a56d55e70fd7ffa665badbbeda349a41",
+        "22d45d9282721c3009f5a4a49af75417d71044813ab86272b7123a7310da4439",
+        "fa72bdcbeb02d356061a1879875e6866255ba34cb0bdc3b8c7e90e428a2f4481",
+        "f71af12644bf6c2a3e50c39ae51076a7cb805b96a10c4a6ce4d2500e7ffdf6fa",
+        "d05388d9d6cdfcd37d69afad9470e8a548fbbfe192c9039c9e625726d25b717f",
+        "7a2640e0ff07d8be46b6446c06a87a2ba9d44f0f1b6cc9d1894643b2ddd42081",
+        "0eff56865c0d1c6e713b54bc48f510818f755eb9cdc0f9f811b180d8074926d1",
+        "351ae4ef764305c3b199f565751614e1f84bfb83b1e006845b386faa6ecbced8",
+        "4c10d5dabfbc8aecaf05d25c396701c51ef3ec9a17cb6e44b91df8984c94e09d",
+        "18c4294fa90a5e82e9c360632637f2be34f2a224318b7cdb4eac6b402b5e5fb1",
+        "62b40779a92e9162c1810379f9f4b8569a2987bd1bdd2204f111f487c8c1bb3b",
+        "54954d3664b86bfec30cff996dcba7ffdbd89e3932d6ce557d8c1683ad3a05e2",
+        "c516682b0919c074244349167903950f0fb2033ef8ed1ec4ab4100eefe6a5a2e",
+        "22f8d4f8593d764d7fbad16014819e2587ef73749bdf449c79e3992814fb7128",
+        "be96aeb94d03b61024af91c7d52f278cca27d9fc374ecf84e84386d711f7fa3c",
+        "208ef4fe041aa193be5127bf9b755d14867bbed2687aaaaf1857a7ea6351c474",
+        "c9a5a9d056775d2cd5a263ca4b01a7f8452023362efd7e7610098403ca9d3816",
+        "168e4380d1e8ca5de05e9e847ea241438cfe315a612eb765fa700a664fd76876",
+        "3d00dbe0f58d824aad6bc9b76f0d73e8c2be905ed709f82b3c76c8b7424a6e97",
+        "09af6768a20152dd7c01a61e03598730966f9eb84699c79b0970e1a4f8776830",
+        "dd5eb3881cb4c0cea3efd93afce0b0d9af8481380db767f9446e740df37241be",
+        "ec0154961471f82caad8966fbd4c2d627ff30960f7dc2eb510e576917c4bd25d",
+        "cee78c96562d42059a172d90f15ba739d6665ea881041097852d97885d25974d",
+        "0238d4f185d4441a9c06a0e71c3580772f7ebe32a53991845cc0215e7ed648ef",
+        "dc112a7f01d89a2f6df3eeec8750c269239158d4e674f61aa32762e008539fd5",
+        "81396469b870e7e98424c7ce3456003ffad862681f24c661df3c73db02cbb95d",
+        "efd7cf61fdb640aee07155db6163fef9585879f7ea1d70abb2d0b3589b671eca",
+        "a33f9ded797ddff251e3bbcca700801567b073e685134e602558f1173bb5a870",
+        "bce59d97c88ce3e836d17f6f6f39cb292ad450b0f269ba0d3760684464b250f6",
+        "d08d9f0234194078fb00eab37efff56e441bc5cdf4287970ae8f19f45cf5adcd",
+        "c5fffaf0e472cef872b3ca2fbc5b86b721bd0780b5aaf215b002bf9080582910",
+        "2e8162a492451e74287879d0f1df6810359558fec615366d24576982ff0ff46d",
+        "0214d17862375e829c26711a07ecacf145dc463383f429c6140b64905399029d",
+        "ce56dde3de04be2321bcd36c40e4492916ff884246517a76edbc8c23f40cc36c",
+        "07bfa15170773527ef5472469231a2fb565b99f0effda7ab1db45dae1db49d8f",
+        "79dc67c9d07301d8b6a6d170019e2dc7a3fbdc8bb5a407c10881176d5e7e60e9",
+        "7afe2e5886d142fbcd1880b5cec7a9eed219f10a8d3709bbc32cdd741669a2a6",
+        "b6eb23a3611ba137bd4d099473e24ac9b66c3d84878af28f0a4a06e2f2e29895",
+        "d47604c672759078e2c898be723354f45e0ab4e364cf4ccc210ffe9db784585a",
+        "d69aa07f05aec77fdc82e63ceab4ac8b94d715e3725a7c1ceea0479d58131297",
+        "14a10dd6a191f830ba9be61164b92651c77978c944f85de5532ea72d606de5d1",
+        "351923cde4c9a7a5dfc9f07db27bd66eb1f05fbf38a487c9d59c69cb5624f387",
+        "48127fded126680653e74745d90e4837933a65b4c266f83688166f8d7c98a8d8",
+        "192536a4841fd84ba212677436d9b1e374b1103e8299386ca4676825573464ad",
+        "dc56635d1dd61e975501b0fbc859d0dfbcf8d1e14ac5f5127d516f926610ee4b",
+        "8d8ce1bfb73ad955c4c5d32d8d55bbcd15d5c8b5be246e91ec5cdae385c8c82b",
+        "8b4989ebcb5e7c770efd151fd6bbe6f5d798c2826513a20e62b234f54521ff71",
+        "2bb175863ac59dcb414ec58f02583e705675e19dcf0f9ff52de66d91f3c9c6b3",
+        "a47e65292b87fa85f8fdd96af5179696913ed552ad35ba008e6be86eb7f32dae"
     ];
 
-    /// <summary>Checks every display frame, exact integer clock, reverse indexed seeking, EOF, replay and unchanged originals.</summary>
+    private static readonly (string Name, int Bytes, string SourceHash, int Width, int Height,
+        int Frames, int Milliseconds, string[] FrameHashes, string[] ArenaFrameHashes, int ArenaDiffering)[] Fixtures =
+    [
+        ("MAGE.CEL", 27206, "47314ef76a02f0ed9461098b02807eedef5f4d9e1f7963e21dcb48a4f3898e90",
+            110, 119, 15, 71, MageFrameHashes, MageArenaFrameHashes, 10),
+        ("KING.FLC", 2061420, "849ef103ca47ed7fe935eb1a1870dbaf860c1dd84ec695aea668bca2889bf524",
+            320, 200, 90, 114, KingFrameHashes, KingArenaFrameHashes, 77)
+    ];
+
+    /// <summary>
+    ///     Checks every display frame, exact integer clock, reverse indexed seeking, EOF, replay and unchanged originals, as
+    ///     the format reads the file and as Arena's player draws it; the two differ in exactly the pinned frame count.
+    /// </summary>
     /// <param name="fileName">One exact original fixture whose source identity and legacy frame sequence are pinned.</param>
     [Theory]
     [InlineData("MAGE.CEL")]
@@ -151,6 +275,9 @@ public sealed class FlicDecodedMediaDecoderRetailTests
         BucketBTestGuard.SkipUnlessEnabled();
         var expected = Assert.Single(Fixtures, fixture => fixture.Name == fileName);
         Assert.Equal(expected.Frames, expected.FrameHashes.Length);
+        Assert.Equal(expected.Frames, expected.ArenaFrameHashes.Length);
+        Assert.Equal(expected.ArenaDiffering,
+            expected.FrameHashes.Zip(expected.ArenaFrameHashes).Count(static pair => pair.First != pair.Second));
         Assert.InRange(2L * Fixtures.Sum(static fixture => fixture.Bytes), 1, MaximumOriginalReadBytes);
         var path = RealAssetPaths.SampleFile(Path.Combine("Builds", OriginalBuild, fileName));
         Assert.SkipWhen(path is null, RealAssetPaths.SkipMessage($"Arena 1994-10-18 {fileName}"));
@@ -168,8 +295,14 @@ public sealed class FlicDecodedMediaDecoderRetailTests
         var trackId = $"Arena:1994-10-18:{fileName}:video:0";
         var frameTicks = (long)expected.Milliseconds * TimeSpan.TicksPerMillisecond;
         var durationTicks = frameTicks * expected.Frames;
-        await using (var session = await CreateSessionAsync(bytes, fileName, trackId, token))
+        var playbacks = new[]
         {
+            (Playback: FlicPlayback.Format, Hashes: expected.FrameHashes),
+            (Playback: FlicPlayback.ArenaAcd, Hashes: expected.ArenaFrameHashes)
+        };
+        foreach (var (playback, hashes) in playbacks)
+        {
+            await using var session = await CreateSessionAsync(bytes, fileName, trackId, playback, token);
             Assert.Equal(TimeSpan.Zero, session.Description.TimelineOrigin);
             Assert.Equal(TimeSpan.FromTicks(durationTicks), session.Description.Duration);
             Assert.Equal(DecodedMediaSeekKind.Indexed, session.Description.SeekKind);
@@ -184,7 +317,7 @@ public sealed class FlicDecodedMediaDecoderRetailTests
             Assert.Equal(new DecodedMediaTrackSelection(trackId, null), session.Selection);
             Assert.Null(await session.ReadAudioAsync(1, token));
 
-            await AssertSequenceAsync(session, expected.FrameHashes, expected.Width, expected.Height, frameTicks, token);
+            await AssertSequenceAsync(session, hashes, expected.Width, expected.Height, frameTicks, token);
             Assert.Null(await session.ReadVideoAsync(token));
             Assert.Null(await session.ReadVideoAsync(token));
 
@@ -198,7 +331,7 @@ public sealed class FlicDecodedMediaDecoderRetailTests
                 Assert.Equal(session.Selection, seek.Selection);
                 Assert.True(seek.Generation > previousGeneration);
                 Assert.Equal(session.Generation, seek.Generation);
-                await AssertFrameAsync(session, expected.FrameHashes[index], expected.Width, expected.Height,
+                await AssertFrameAsync(session, hashes[index], expected.Width, expected.Height,
                     index * frameTicks, frameTicks, token);
             }
 
@@ -207,7 +340,7 @@ public sealed class FlicDecodedMediaDecoderRetailTests
             Assert.Null(await session.ReadVideoAsync(token));
             var replay = await session.SeekAsync(new DecodedMediaSeekRequest(TimeSpan.Zero, session.Selection), token);
             Assert.Equal(TimeSpan.Zero, replay.Position);
-            await AssertSequenceAsync(session, expected.FrameHashes, expected.Width, expected.Height, frameTicks, token);
+            await AssertSequenceAsync(session, hashes, expected.Width, expected.Height, frameTicks, token);
             Assert.Null(await session.ReadVideoAsync(token));
         }
 
@@ -240,10 +373,11 @@ public sealed class FlicDecodedMediaDecoderRetailTests
     /// <param name="bytes">Borrowed original bytes, retained unchanged by the test.</param>
     /// <param name="name">The exact original filename.</param>
     /// <param name="trackId">The exact selected occurrence identity.</param>
+    /// <param name="playback">Whose drawing the frames reproduce.</param>
     /// <param name="cancellationToken">Current test lifetime.</param>
     /// <returns>The owning decoded session, with at most one retained video sample.</returns>
     private static async Task<DecodedMediaSession> CreateSessionAsync(byte[] bytes, string name, string trackId,
-        CancellationToken cancellationToken)
+        FlicPlayback playback, CancellationToken cancellationToken)
     {
         var decoder = new FlicDecodedMediaDecoder(bytes, name, trackId, new FlicDecodeLimits
         {
@@ -251,7 +385,7 @@ public sealed class FlicDecodedMediaDecoderRetailTests
             MaximumCanvasPixels = 320 * 200,
             MaximumFrameBlocks = 91,
             MaximumDecodedBytes = 8L * 1024 * 1024
-        }, cancellationToken: cancellationToken);
+        }, playback: playback, cancellationToken: cancellationToken);
         try
         {
             return new DecodedMediaSession(decoder, new DecodedMediaSessionLimits

@@ -271,6 +271,44 @@ public sealed class FlicDecodedMediaDecoderTests
         Assert.Equal(new byte[] { 98, 40, 10, 255, 99, 40, 10, 255 }, frame.Image.Pixels.ToArray());
     }
 
+    /// <summary>
+    ///     The adapter draws with the playback its caller chooses, and the format by default: one repeat packet of the pair
+    ///     (8, 9) from canvas offset 0 shows 8 9 as the format reads it and 8 8 as Arena's player fills it (ACD.EXE
+    ///     0000:77CE: from an even offset an odd pair count ends with the pair's first value).
+    /// </summary>
+    [Fact]
+    public async Task PlaybackChoosesHowARepeatedPairIsFilled()
+    {
+        var input = FlicMediaFixture.Create(deltaBody: [1, 0, 1, 0, 0, 0xFF, 8, 9]);
+        byte[] format = [98, 40, 10, 255, 99, 40, 10, 255];
+        byte[] arena = [98, 40, 10, 255, 98, 40, 10, 255];
+
+        await using (var byDefault = new FlicDecodedMediaDecoder(input, "pair.flc", "one",
+                         cancellationToken: TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(format, await DeltaFrameAsync(byDefault));
+        }
+
+        await using (var asFormat = new FlicDecodedMediaDecoder(input, "pair.flc", "one", playback: FlicPlayback.Format,
+                         cancellationToken: TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(format, await DeltaFrameAsync(asFormat));
+        }
+
+        await using var asArena = new FlicDecodedMediaDecoder(input, "pair.flc", "one", playback: FlicPlayback.ArenaAcd,
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(arena, await DeltaFrameAsync(asArena));
+    }
+
+    /// <summary>Reads display frame 3, the fixture's delta frame, at its 426 ms timestamp.</summary>
+    private static async Task<byte[]> DeltaFrameAsync(FlicDecodedMediaDecoder decoder)
+    {
+        await decoder.SeekAsync(new DecodedMediaSeekRequest(TimeSpan.FromMilliseconds(426), decoder.Selection),
+            TestContext.Current.CancellationToken);
+        var frame = Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(TestContext.Current.CancellationToken));
+        return frame.Image.Pixels.ToArray();
+    }
+
     /// <summary>An extra ordinary picture cannot be discarded merely because it follows the declared display count.</summary>
     [Fact]
     public void RingMustRestoreFirstIndicesAndPalette()
