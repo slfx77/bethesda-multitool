@@ -2,7 +2,7 @@ using System.Collections.ObjectModel;
 
 namespace BethesdaMultitool.Core.Formats.FaceGen.Egm;
 
-/// <summary>A complete little-endian FREGM002 document with geometry-basis identity and both source mode families.</summary>
+/// <summary>A complete FREGM002 document, in either byte order, with geometry-basis identity and both source mode families.</summary>
 public sealed class EgmDocument
 {
     /// <summary>Publishes owned source arrays without discarding the basis key or statistical-domain suffix.</summary>
@@ -13,8 +13,9 @@ public sealed class EgmDocument
     /// <param name="asymmetric">The parser-owned asymmetric mode array, wrapped without copying.</param>
     /// <param name="sourceHash">Uppercase SHA-256 of the complete encoded document.</param>
     /// <param name="encodedSize">The exactly consumed source length in bytes.</param>
+    /// <param name="isBigEndian">Whether the source stored every multi-byte field big-endian.</param>
     internal EgmDocument(int vertexCount, uint basisKey, byte[] reserved, EgmBasisMode[] symmetric,
-        EgmBasisMode[] asymmetric, string sourceHash, int encodedSize)
+        EgmBasisMode[] asymmetric, string sourceHash, int encodedSize, bool isBigEndian)
     {
         VertexCount = vertexCount;
         BasisKey = basisKey;
@@ -23,6 +24,7 @@ public sealed class EgmDocument
         AsymmetricModes = Array.AsReadOnly(asymmetric);
         SourceHash = sourceHash;
         EncodedSize = encodedSize;
+        IsBigEndian = isBigEndian;
     }
 
     /// <summary>Complete source domain size; exact TRI binding requires this to equal V+K.</summary>
@@ -39,4 +41,10 @@ public sealed class EgmDocument
     public string SourceHash { get; }
     /// <summary>The exactly consumed encoded file length.</summary>
     public int EncodedSize { get; }
+    /// <summary>
+    ///     True when the source stored every header word, scale and packed component big-endian (the PlayStation 3 layout);
+    ///     false for the little-endian PC and Xbox 360 layout. The decoded values do not depend on it; only the encoded
+    ///     bytes, and so <see cref="SourceHash" />, do.
+    /// </summary>
+    public bool IsBigEndian { get; }
 }

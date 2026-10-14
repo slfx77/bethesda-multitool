@@ -861,6 +861,16 @@ internal static class RealAssetPaths
             return SampleFile($@"Builds\Fallout - New Vegas (2010-8-22, X360 - Final)\Data\{plugin}");
         }
 
+        /// <summary>
+        ///     A file in the PlayStation 3 retail disc's data directory (<c>PS3_GAME\USRDIR\DATA</c>), named as the disc
+        ///     stores it, in upper case. Its FaceGen geometry morphs are not in the meshes archive but in
+        ///     <c>FALLOUT - FACEGEN.BSA</c>, big-endian.
+        /// </summary>
+        public static string? Ps3Final2010(string plugin = "FALLOUTNV.ESM")
+        {
+            return SampleFile($@"Builds\Fallout - New Vegas (2010-9-5, PS3 - Final)\PS3_GAME\USRDIR\DATA\{plugin}");
+        }
+
         /// <summary>The February 2011 Xbox 360 prototype: a complete base-game plus DLC build.</summary>
         public static string? X360Proto2011(string plugin = "FalloutNV.esm")
         {
