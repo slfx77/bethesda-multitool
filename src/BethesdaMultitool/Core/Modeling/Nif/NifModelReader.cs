@@ -29,7 +29,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     carry their own type names and no sizes (<see cref="NifInlineTypeStream" />), each type admitted by
 ///     <see cref="NifModelProbe.MorrowindBlockTypeRejection" /> before it is walked, and every block then decodes
 ///     strictly; the geometry under a RootCollisionNode is typed as collision, the controllers that predate interpolators
-///     stay native (NiUVController excepted), and the Morrowind rules not read from Morrowind.exe are Assumed.
+///     stay native (NiUVController excepted), and the Morrowind rules not read from Morrowind.exe are Assumed. K9 Oblivion
+///     Gamebryo 10.x scenes (10.0.1.0 to 10.2.0.0, <see cref="NifModelProbe.OblivionTenKeys" />) take it as legacy scenes:
+///     each key's bound is applied to the header's type table before any block is decoded, the decoder measures every
+///     block (<see cref="NifUnsizedBlockStream" />: the header stores no block sizes), every block decodes strictly, and
+///     the animation stage maps no clip at these keys.
 /// </summary>
 /// <remarks>
 ///     Original native state and named coverage reasons retain vocabulary gaps, including Havok, particles and
@@ -385,8 +389,9 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
     /// <param name="everyBlockStrict">
     ///     True for a 20.0.0.4 scene graph: its header stores no block sizes, so each block's size is the legacy measure
     ///     walk's alone and every block, whatever its type, must decode exactly against it; a block that does not would
-    ///     misplace every later block. True for a 4.0.0.2 scene graph too (cut-2 package K8), whose sizes are the
-    ///     decoder's own measure: the strict decode then checks every link against the whole block table.
+    ///     misplace every later block. True for a 4.0.0.2 scene graph too (cut-2 package K8) and for a Gamebryo 10.x scene
+    ///     graph (cut-2 package K9, a legacy scene-graph key), whose sizes are the decoder's own measure: the strict decode
+    ///     then checks every link against the whole block table.
     /// </param>
     /// <param name="cancellationToken">Observed per block.</param>
     /// <exception cref="InvalidDataException">A strictly decoded block does not decode exactly.</exception>

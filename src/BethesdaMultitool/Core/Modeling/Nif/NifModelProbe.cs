@@ -24,7 +24,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     the same way (the Fallout 76 archives ship none either). Since cut-2 package K8 the NetImmerse 4.0.0.2 key
 ///     (Morrowind; <see cref="IsMorrowindKey" />) is a scene-graph key over its 50 measured scene-graph block types
 ///     (<see cref="MorrowindBlockTypes" />); its <c>.kf</c> streams (an NiSequenceStreamHelper root) and its two texture
-///     files stored as NIFs (an NiPixelData root) are declined (<see cref="MorrowindBlockTypeRejection" />).
+///     files stored as NIFs (an NiPixelData root) are declined (<see cref="MorrowindBlockTypeRejection" />). Since cut-2
+///     package K9 the ten Gamebryo 10.x keys Oblivion's meshes use (<see cref="OblivionTenKeys" />,
+///     <see cref="IsOblivionTenKey" />: 10.0.1.0 to 10.2.0.0, little-endian) are scene-graph keys among the legacy ones
+///     (<see cref="IsLegacySceneGraphKey" />), each over its own measured header-type bound
+///     (<see cref="NifModelLegacyGraphScope" />); their <c>.kf</c> streams are declined (<see cref="OblivionTenKfReason" />).
 /// </summary>
 /// <remarks>
 ///     The legacy header has no block sizes or string table. Block 0 decides the bounded probe's provisional kind;
@@ -36,7 +40,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     (cut-2 package K5), the Fallout 4 key (cut-2 package K6) and the Fallout 76 key (cut-2 package K7) do too. The
 ///     4.0.0.2 key (cut-2 package K8) stores no block-type table either: each block is preceded by its own type name, so
 ///     the probe sees block 0's type (the footer's first root on every retail file) and the read applies the bound to
-///     each type as the decoder's measure reaches it, before the block is walked; every block then decodes strictly.
+///     each type as the decoder's measure reaches it, before the block is walked; every block then decodes strictly. The
+///     10.x keys (cut-2 package K9) store a block-type table but no block sizes: the probe and the read take block 0's
+///     type for the kind and apply the key's bound to the header's whole table before any block is decoded, and the
+///     decoder then measures every block itself (<see cref="NifUnsizedBlockStream" />); 10.0.1.0 stores no BSStreamHeader,
+///     so its Num Blocks is the last identity field.
 /// </remarks>
 internal static class NifModelProbe
 {
@@ -92,6 +100,16 @@ internal static class NifModelProbe
         "Morrowind archives ship it only as the root of two textures stored as NIFs (meshes/i/tx_crystal_02.nif and " +
         "tx_crystal_03.nif), which are not scene graphs.";
 
+    /// <summary>
+    ///     The reason a <c>.kf</c> stream (block 0 an NiSequence) at one of the Gamebryo 10.x keys is declined (cut-2 package
+    ///     K9): the keys are admitted as scene graphs only.
+    /// </summary>
+    public const string OblivionTenKfReason =
+        LaterCutTwoCategory + ": the Gamebryo 10.x keys (Oblivion's 10.0.1.0 to 10.2.0.0 meshes) are admitted as scene " +
+        "graphs only (cut-2 package K9); a .kf stream at these keys (nine in Oblivion - Meshes.bsa, an " +
+        "NiControllerSequence at block 0) is not read: the 10.1.0.106 and 10.2.0.0 NiControllerSequence layouts are not " +
+        "mapped.";
+
     /// <summary>The suffix the evidence description carries for a <c>.kf</c> animation stream.</summary>
     public const string AnimationStreamSuffix = ", .kf animation stream";
 
@@ -111,6 +129,9 @@ internal static class NifModelProbe
     public const string LaterCutTwoCategory = "later-cut(2)";
 
     private const uint FirstVersionWithEndianByte = 0x14000003;
+
+    /// <summary>NIF 10.1.0.106, the version of 83 Oblivion meshes (cut-2 package K9).</summary>
+    private const uint Gamebryo101106 = 0x0A01006A;
     private const uint FirstVersionWithBlockSizes = 0x14020005;
     private const uint FirstVersionWithStringTable = 0x14010001;
     private const int MaximumHeaderLine = 60;
@@ -210,6 +231,24 @@ internal static class NifModelProbe
         "NiWireframeProperty", "NiZBufferProperty", "RootCollisionNode"
     ];
 
+    /// <summary>
+    ///     The ten Gamebryo 10.x keys (cut-2 package K9) as (version, user version, BS version), each little-endian: every
+    ///     key Oblivion's 10.x meshes use, all in Oblivion - Meshes.bsa (653 NIF-family entries: 10.0.1.0 41; 10.0.1.2 at
+    ///     BS 1 14 and BS 3 9; 10.1.0.101, user 10, BS 4 8; 10.1.0.106, user 10, BS 5 83; 10.2.0.0, user 10, at BS 6 173,
+    ///     BS 7 16, BS 8 45, BS 9 233 and BS 11 31), measured 2026-10-13 by
+    ///     <c>TestOutput/cut2-k9-oblivion-10x-reader-20261013/scratch/k9_census.py</c> (<c>receipts/k9-census.json</c>; the
+    ///     2006 retail disc, the Game of the Year discs, the Shivering Isles disc and the Knights of the Nine installers
+    ///     under Sample/Builds hold byte-identical archives, <c>receipts/k9-disc-compare.json</c>). 10.0.1.0 and 10.0.1.2
+    ///     store no User Version (nif.xml: since 10.0.1.8), and 10.0.1.0 no BSStreamHeader.
+    /// </summary>
+    public static IReadOnlyList<(uint Version, uint UserVersion, uint BsVersion)> OblivionTenKeys { get; } =
+    [
+        (NifVersions.Gamebryo10010, 0, 0), (NifVersions.Gamebryo10012, 0, 1), (NifVersions.Gamebryo10012, 0, 3),
+        (NifVersions.Gamebryo101101, 10, 4), (Gamebryo101106, 10, 5), (NifVersions.Gamebryo10200, 10, 6),
+        (NifVersions.Gamebryo10200, 10, 7), (NifVersions.Gamebryo10200, 10, 8), (NifVersions.Gamebryo10200, 10, 9),
+        (NifVersions.Gamebryo10200, 10, 11)
+    ];
+
     /// <summary>Probes one bounded candidate.</summary>
     public static ModelProbeResult Probe(ModelSourceCandidate candidate)
     {
@@ -242,10 +281,13 @@ internal static class NifModelProbe
             return MorrowindProbe(content, candidate.IsComplete, identityEnd, description);
         }
 
-        // The key has a fixed identity layout: version, endian byte, user version, Num Blocks, BS version.
-        var blockCount = BinaryPrimitives.ReadUInt32LittleEndian(content[(identityEnd - 8)..]);
+        // Num Blocks is the last identity field before the BS version, which every key but 10.0.1.0 stores (cut-2 package
+        // K9: 10.0.1.0 has no BSStreamHeader, so its Num Blocks ends the identity).
+        var hasStreamHeader = NifVersions.HasBsStreamHeader(id.BinaryVersion, id.UserVersion);
+        var blockCount = BinaryPrimitives.ReadUInt32LittleEndian(content[(identityEnd - (hasStreamHeader ? 8 : 4))..]);
         var header = NifModelProbeHeader.Read(content, identityEnd, blockCount, id.IsBigEndian,
-            id.BinaryVersion >= FirstVersionWithBlockSizes, id.BinaryVersion >= FirstVersionWithStringTable, id.BsVersion);
+            id.BinaryVersion >= FirstVersionWithBlockSizes, id.BinaryVersion >= FirstVersionWithStringTable, id.BsVersion,
+            hasStreamHeader);
         var complete = header.Status == NifModelProbeHeaderStatus.Complete;
         var examined = header.ExaminedBytes;
         var rootTypes = RootTypes(content, candidate.IsComplete, header, blockCount, id.IsBigEndian, ref examined,
@@ -316,11 +358,30 @@ internal static class NifModelProbe
                bsVersion == LegacyKfBsVersion;
     }
 
-    /// <summary>The three measured Oblivion-era scene-graph identities; extension does not affect admission.</summary>
+    /// <summary>
+    ///     The measured Oblivion-era scene-graph identities: the three 20.0.0.x keys and, since cut-2 package K9, the ten
+    ///     Gamebryo 10.x keys (<see cref="IsOblivionTenKey" />). Extension does not affect admission.
+    /// </summary>
     public static bool IsLegacySceneGraphKey(uint version, uint userVersion, uint bsVersion, bool bigEndian)
     {
         return IsLegacyKfKey(version, userVersion, bsVersion, bigEndian) ||
-               (version == NifVersions.Gamebryo20005 && userVersion == 11 && bsVersion == 11 && !bigEndian);
+               (version == NifVersions.Gamebryo20005 && userVersion == 11 && bsVersion == 11 && !bigEndian) ||
+               IsOblivionTenKey(version, userVersion, bsVersion, bigEndian);
+    }
+
+    /// <summary>
+    ///     True for one of the ten Gamebryo 10.x keys (cut-2 package K9, <see cref="OblivionTenKeys" />): exactly its
+    ///     version, user version and BS version, little-endian (the versions store no endian byte; a 10.x file is
+    ///     little-endian). Their neighbors (another BS or user version, 10.1.0.0, 10.1.0.105, 20.0.0.3) stay outside.
+    /// </summary>
+    /// <param name="version">The binary version.</param>
+    /// <param name="userVersion">The user version.</param>
+    /// <param name="bsVersion">The BS stream version.</param>
+    /// <param name="bigEndian">Whether the body byte order is big-endian.</param>
+    /// <returns>True for a Gamebryo 10.x key.</returns>
+    public static bool IsOblivionTenKey(uint version, uint userVersion, uint bsVersion, bool bigEndian)
+    {
+        return !bigEndian && OblivionTenKeys.Contains((version, userVersion, bsVersion));
     }
 
     /// <summary>
@@ -569,7 +630,9 @@ internal static class NifModelProbe
     ///     <c>legacy_kf_decline</c> names it. Null when the identity is not the key, or every block's type is one of
     ///     the 16. The probe applies it to the types its header walk read, the read to the whole block table, so
     ///     the two gate instruments and the read decline the same files (since cut-2 slice K2 no shipped Oblivion
-    ///     <c>.kf</c> of the key: all 2,448 are within the bound).
+    ///     <c>.kf</c> of the key: all 2,448 are within the bound). At a Gamebryo 10.x key (cut-2 package K9) every <c>.kf</c>
+    ///     is declined with <see cref="OblivionTenKfReason" />, whatever its types, so the probe, the read's block-table check
+    ///     and the read after decoding decline the nine retail ones the same way.
     /// </summary>
     /// <param name="version">The binary version.</param>
     /// <param name="userVersion">The user version.</param>
@@ -585,6 +648,11 @@ internal static class NifModelProbe
         {
             return LaterCutTwoCategory + ": NIF 20.0.0.5 is admitted as a scene graph only; no .kf stream " +
                    "of this version has been measured.";
+        }
+
+        if (IsOblivionTenKey(version, userVersion, bsVersion, bigEndian))
+        {
+            return OblivionTenKfReason;
         }
 
         if (!IsLegacyKfKey(version, userVersion, bsVersion, bigEndian) ||
@@ -604,7 +672,8 @@ internal static class NifModelProbe
     ///     The reason a scene graph of the 20.0.0.4 key uses a block type outside
     ///     <see cref="LegacySceneGraphBlockTypes" /> (cut-2 slice K1): the <c>later-cut(2)</c> decline naming the first
     ///     such type in ordinal order, as the Python probe's <c>legacy_kf_decline</c> names it at scope <c>cut2</c>. Null
-    ///     when the identity is not an admitted legacy key, or every block is within its own census bound.
+    ///     when the identity is not an admitted legacy key, or every block is within its own census bound. Since cut-2
+    ///     package K9 the bound of a Gamebryo 10.x key is that key's own (<see cref="NifModelLegacyGraphScope.Types" />).
     /// </summary>
     /// <param name="version">The binary version.</param>
     /// <param name="userVersion">The user version.</param>
@@ -616,7 +685,7 @@ internal static class NifModelProbe
         bool bigEndian, IEnumerable<string> blockTypes)
     {
         ArgumentNullException.ThrowIfNull(blockTypes);
-        var allowed = NifModelLegacyGraphScope.Types(version, userVersion);
+        var allowed = NifModelLegacyGraphScope.Types(version, userVersion, bsVersion);
         if (!IsLegacySceneGraphKey(version, userVersion, bsVersion, bigEndian) ||
             FirstOutside(blockTypes, allowed) is not { } other)
         {
@@ -638,7 +707,10 @@ internal static class NifModelProbe
     ///     <c>.kf</c> bound (<see cref="LegacyKfBlockTypeRejection" />) when block 0 is an NiSequence, else the scene-graph
     ///     bound (<see cref="LegacySceneGraphBlockTypeRejection" />). The read decides again from the real footer once the
     ///     layout is validated. Null when the identity is not the key, the header cannot be walked (the decoder reports
-    ///     that), or every block is within the bound.
+    ///     that), or every block is within the bound. Since cut-2 package K9 the Gamebryo 10.x keys take this check too
+    ///     (their header has the type table and no block sizes; 10.0.1.0 stores no BSStreamHeader), so a type outside a
+    ///     key's bound is declined before the decoder measures any block, and a 10.x <c>.kf</c> is declined
+    ///     (<see cref="OblivionTenKfReason" />).
     /// </summary>
     /// <param name="file">The whole file.</param>
     /// <param name="info">NifParser's header.</param>
@@ -658,7 +730,8 @@ internal static class NifModelProbe
             return null;
         }
 
-        var header = NifModelProbeHeader.Read(file, identityEnd, (uint)info.BlockCount, info.IsBigEndian, false, false);
+        var header = NifModelProbeHeader.Read(file, identityEnd, (uint)info.BlockCount, info.IsBigEndian, false, false,
+            info.BsVersion, NifVersions.HasBsStreamHeader(info.BinaryVersion, info.UserVersion));
         if (header.Status != NifModelProbeHeaderStatus.Complete || header.BlockTypeIndices.Count == 0)
         {
             return null;
@@ -673,7 +746,8 @@ internal static class NifModelProbe
 
     /// <summary>
     ///     The reason a header identity is outside every key the reader reads, or null when it is 20.2.0.7, user 11 at
-    ///     one of <see cref="AnimationStreamBsVersions" />, a user-12 key (<see cref="IsUserTwelveKey" />), or the
+    ///     one of <see cref="AnimationStreamBsVersions" />, a user-12 key (<see cref="IsUserTwelveKey" />), a legacy
+    ///     scene-graph key (since cut-2 package K9 the Gamebryo 10.x keys among them), the 4.0.0.2 key, or the
     ///     20.0.0.4 key (whether a file at any of them is read depends on its roots and, at 20.0.0.4, on its block types:
     ///     <see cref="GraphScopeRejection" />,
     ///     <see cref="LegacyKfBlockTypeRejection" />). Used by the probe and, as a <see cref="NotSupportedException" />
@@ -714,7 +788,9 @@ internal static class NifModelProbe
             $"scene graph, each over its bounded block types; little-endian 20.0.0.5, user 11, BS 11 scene graphs; and " +
             $"little-endian 20.2.0.7, user 12, BS 83 (Skyrim LE), BS 100 (Skyrim SE), BS 130 (Fallout 4) and BS 155 " +
             $"(Fallout 76) scene graphs; and little-endian NetImmerse 4.0.0.2 (Morrowind) scene graphs over their " +
-            $"bounded block types).");
+            $"bounded block types; and little-endian Gamebryo 10.0.1.0 (user 0, BS 0), 10.0.1.2 (user 0, BS 1 or 3), " +
+            $"10.1.0.101 (user 10, BS 4), 10.1.0.106 (user 10, BS 5) and 10.2.0.0 (user 10, BS 6, 7, 8, 9 or 11) scene " +
+            $"graphs over their bounded block types).");
     }
 
     /// <summary>

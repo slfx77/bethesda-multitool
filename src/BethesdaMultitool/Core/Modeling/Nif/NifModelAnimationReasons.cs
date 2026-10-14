@@ -301,6 +301,24 @@ internal static class NifModelAnimationReasons
     /// <summary>The code of <see cref="PreInterpolatorController" />.</summary>
     public const string PreInterpolatorControllerCode = "preInterpolatorController";
 
+    /// <summary>
+    ///     Cut-2 package K9: the reason every NiControllerManager, NiControllerSequence and transform, morph and property
+    ///     controller of a Gamebryo 10.x scene graph (Oblivion's 10.0.1.0 to 10.2.0.0 meshes) stays native. Before 10.1.0.104
+    ///     a controller links its key data directly (<see cref="PreInterpolatorController" />); from 10.1.0.104 to 10.1.0.108
+    ///     NiInterpController stores a Manager Controlled bool before the Interpolator, which the interpolator and morpher
+    ///     views do not read; and the 10.x NiControllerSequence layouts (10.1.0.106: each controlled block's names stored
+    ///     inline with a blend interpolator and index; 10.2.0.0: an extra Phase float) are not mapped, so no sequence can say
+    ///     which controllers its manager drives. No clip is read at these keys; the interpolators and key data keep their
+    ///     table rows (not reached by any clip).
+    /// </summary>
+    public const string GamebryoTenAnimation =
+        "later-cut(2): animation at the Gamebryo 10.x keys (Oblivion's 10.0.1.0 to 10.2.0.0 meshes) is not mapped: " +
+        "controllers before 10.1.0.104 link their key data directly, 10.1.0.104 to 10.1.0.108 store a Manager " +
+        "Controlled bool before the Interpolator, and the 10.x NiControllerSequence layouts are not read";
+
+    /// <summary>The code of <see cref="GamebryoTenAnimation" />.</summary>
+    public const string GamebryoTenAnimationCode = "gamebryoTenAnimation";
+
     /// <summary>A morpher's Data ref that names no NiMorphData block.</summary>
     public const string MorphDataUnresolved = "morpher data ref names no NiMorphData";
 

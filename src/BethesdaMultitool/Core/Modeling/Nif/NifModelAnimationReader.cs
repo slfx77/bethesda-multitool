@@ -141,6 +141,16 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         188 NiAlphaController, 309 NiVisController and 10 NiMaterialColorController blocks, and 116 NiUVController
 ///         (receipts/k8-census.json).
 ///     </para>
+///     <para>
+///         Cut-2 package K9: at the ten Gamebryo 10.x keys (<see cref="NifModelProbe.IsOblivionTenKey" />, Oblivion's
+///         10.0.1.0 to 10.2.0.0 meshes) no clip is read. Their controllers predate interpolators (before 10.1.0.104),
+///         store NiInterpController's Manager Controlled bool before the Interpolator (10.1.0.104 to 10.1.0.108, the
+///         10.1.0.106 key), or sit under NiControllerSequence layouts the sequence view does not read (10.1.0.106 and
+///         10.2.0.0), so no sequence can say which controllers its manager drives. Every manager, sequence and transform,
+///         morph and property controller stays native with <see cref="NifModelAnimationReasons.GamebryoTenAnimation" />;
+///         the interpolators and key data keep their table rows. Retail: 589 such blocks in the 638 readable scene graphs
+///         (TestOutput/cut2-k9-oblivion-10x-reader-20261013/receipts/k9-oracle-sweep.json).
+///     </para>
 /// </remarks>
 internal sealed class NifModelAnimationReader
 {
@@ -245,6 +255,14 @@ internal sealed class NifModelAnimationReader
         ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(platform);
         var reader = new NifModelAnimationReader(state, platform, targets, true, cancellationToken);
+        if (NifModelProbe.IsOblivionTenKey(state.Info.BinaryVersion, state.Info.UserVersion, state.Info.BsVersion,
+                state.Info.IsBigEndian))
+        {
+            // Cut-2 package K9: no clip at a Gamebryo 10.x key; the blocks that would map stay native.
+            reader.DecideGamebryoTenNative();
+            return new NifModelAnimationResult(reader._clips.AsReadOnly(), reader._decisions.AsReadOnly());
+        }
+
         for (var block = 0; block < reader._source.BlockCount; block++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -311,6 +329,29 @@ internal sealed class NifModelAnimationReader
     private static NifPackedPlatformSelection DefaultPlatform()
     {
         return NifPackedPlatformOption.Resolve(NoAppOptions);
+    }
+
+    /// <summary>
+    ///     Cut-2 package K9: at a Gamebryo 10.x key every block the stage would otherwise map is NativeOnly with
+    ///     <see cref="NifModelAnimationReasons.GamebryoTenAnimation" />: the managers, the sequences, the transform
+    ///     controllers (NiKeyframeController and its subclasses, NiTransformController and BSKeyframeController among them),
+    ///     NiMultiTargetTransformController, NiGeomMorpherController and the property controllers. Particle, light, Havok,
+    ///     bone-LOD and flip controllers keep their table rows, as at every key.
+    /// </summary>
+    private void DecideGamebryoTenNative()
+    {
+        for (var block = 0; block < _source.BlockCount; block++)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (_source.Inherits(block, ManagerType) || _source.Inherits(block, SequenceType) ||
+                _source.Inherits(block, "NiKeyframeController") || _source.Is(block, MultiTargetType) ||
+                _source.Is(block, NifModelAnimationMorphs.MorpherControllerType) ||
+                NifModelPropertyController.IsControllerType(_source.TypeOf(block)))
+            {
+                Decide(block, NifModelAnimationReasons.GamebryoTenAnimation,
+                    NifModelAnimationReasons.GamebryoTenAnimationCode, block);
+            }
+        }
     }
 
     /// <summary>Reads one NiControllerManager's sequences in list order.</summary>

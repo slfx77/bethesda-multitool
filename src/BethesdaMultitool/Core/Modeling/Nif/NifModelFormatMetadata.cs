@@ -35,7 +35,7 @@ internal static class NifModelFormatMetadata
         "21, 24 to 28 and 30 to 34; 20.0.0.4, user 10 or 11, BS 11, little-endian: .kf animation streams, and scene " +
         "graphs; 20.0.0.5, user 11, BS 11, little-endian scene graphs; 20.2.0.7, user 12, BS 83, BS 100, BS 130 and " +
         "BS 155, little-endian (Skyrim LE, Skyrim SE, Fallout 4 and Fallout 76) scene graphs; NetImmerse 4.0.0.2, " +
-        "little-endian (Morrowind) scene graphs)";
+        "little-endian (Morrowind) scene graphs; Gamebryo 10.0.1.0 to 10.2.0.0, little-endian (Oblivion) scene graphs)";
 
     /// <summary>The immutable description the reader returns as its format metadata.</summary>
     public static ModelSourceFormatMetadata Description { get; } = Create();
@@ -52,14 +52,16 @@ internal static class NifModelFormatMetadata
     ///     (cut-2 package K4) the Skyrim LE scene graph (<c>NIF 20.2.0.7, user 12, BS 83, little-endian</c>), (cut-2
     ///     package K5) the Skyrim SE scene graph (<c>NIF 20.2.0.7, user 12, BS 100, little-endian</c>), (cut-2 package
     ///     K6) the Fallout 4 scene graph (<c>NIF 20.2.0.7, user 12, BS 130, little-endian</c>), (cut-2 package K7) the
-    ///     Fallout 76 scene graph (<c>NIF 20.2.0.7, user 12, BS 155, little-endian</c>) and (cut-2 package K8) the Morrowind
-    ///     scene graph (<c>NIF 4.0.0.2, user 0, BS 0, little-endian, scene graph</c>).
+    ///     Fallout 76 scene graph (<c>NIF 20.2.0.7, user 12, BS 155, little-endian</c>), (cut-2 package K8) the Morrowind
+    ///     scene graph (<c>NIF 4.0.0.2, user 0, BS 0, little-endian, scene graph</c>) and (cut-2 package K9) one scene graph
+    ///     per Gamebryo 10.x key (<see cref="NifModelProbe.OblivionTenKeys" />, for example
+    ///     <c>NIF 10.1.0.106, user 10, BS 5, little-endian, scene graph</c>).
     /// </summary>
     public static IReadOnlyList<string> Variants()
     {
         var variants = new List<string>(
             (NifModelProbe.SupportedBsVersions.Count + NifModelProbe.AnimationStreamBsVersions.Count) * 2 +
-            NifModelProbe.LegacyKfUserVersions.Count * 2 + 6);
+            NifModelProbe.LegacyKfUserVersions.Count * 2 + 6 + NifModelProbe.OblivionTenKeys.Count);
         foreach (var bs in NifModelProbe.SupportedBsVersions)
         {
             variants.Add(NifModelProbe.Describe(NifModelProbe.SupportedVersion, NifModelProbe.SupportedUserVersion, bs,
@@ -98,6 +100,10 @@ internal static class NifModelFormatMetadata
         variants.Add(NifModelProbe.Describe(NifModelProbe.SupportedVersion, NifModelProbe.SkyrimLeUserVersion,
             NifModelProbe.Fallout76BsVersion, false));
         variants.Add(NifModelProbe.DescribeLegacySceneGraph(NifModelProbe.MorrowindVersion, 0, 0, false));
+        foreach (var (version, userVersion, bsVersion) in NifModelProbe.OblivionTenKeys)
+        {
+            variants.Add(NifModelProbe.DescribeLegacySceneGraph(version, userVersion, bsVersion, false));
+        }
 
         return variants.AsReadOnly();
     }
@@ -123,8 +129,9 @@ internal static class NifModelFormatMetadata
             $"fo3 (Fallout3): {fo3.MetersPerUnit:R} m per unit, " +
             $"{NifModelUnits.ToSceneProvenance(fo3.Provenance)}: {fo3.Evidence}. " +
             $"The other Gamebryo 20.x game names (Oblivion, Skyrim, Fallout4, Fallout76, Starfield) select their own " +
-            $"profiles. Omitted or auto, the three admitted 20.0.0.x scene keys infer Oblivion and its 1/69.9904 " +
-            $"factor as Assumed, except the six reused Fallout asset names at 20.0.0.4; those remain ambiguous. " +
+            $"profiles. Omitted or auto, the three admitted 20.0.0.x scene keys and the ten Gamebryo 10.x keys infer " +
+            $"Oblivion and its 1/69.9904 factor as Assumed, except the six reused Fallout asset names at 20.0.0.4; " +
+            $"those remain ambiguous. " +
             $"The Skyrim LE and SE keys (20.2.0.7, user 12, BS 83 and BS 100) infer Skyrim and its 1/69.99125 factor " +
             $"as Assumed, the Fallout 4 key (BS 130) infers Fallout 4 and its profile factor (itself Assumed: " +
             $"Fallout4.exe not read) as Assumed, and the Fallout 76 key (BS 155) infers Fallout 76 and its profile " +
@@ -434,6 +441,29 @@ internal static class NifModelFormatMetadata
                     $"{NifModelMaterialReader.MorrowindSpecularRule}. APPLY_HILIGHT is typed as a product with a " +
                     $"diagnostic, as at every legacy key. NiWireframeProperty, NiDitherProperty and NiShadeProperty have " +
                     $"no carrier and stay native facts.")),
+            new ModelStaticAdmissionRule("scene-graph-oblivion-10x",
+                "NIF 10.0.1.0 (user 0, BS 0), 10.0.1.2 (user 0, BS 1 or 3), 10.1.0.101 (user 10, BS 4), 10.1.0.106 " +
+                "(user 10, BS 5) or 10.2.0.0 (user 10, BS 6, 7, 8, 9 or 11), little-endian, with scene roots (Oblivion's " +
+                "Gamebryo 10.x meshes, cut-2 package K9; the 653 NIF-family entries of Oblivion - Meshes.bsa)",
+                string.Create(culture,
+                    $"Supported over each key's own header-type bound (the types of that key's retail scene graphs that " +
+                    $"decode exactly), through the scene pipeline of the 20.0.0.x keys with every block strict: nodes, " +
+                    $"NiTriShape and NiTriStrips geometry, skins, morph targets, properties, textures (the Oblivion _n.dds " +
+                    $"companion included) and billboards. The header stores the block-type table but no Block Size array " +
+                    $"or string table (strings are inline), so the decoder measures every block with its nif.xml fields, " +
+                    $"each next block starting exactly where the previous block's fields end and the footer ending at EOF; " +
+                    $"below 10.2.0.0 a 4-byte word (not in nif.xml) precedes every block and is recorded in the header row, " +
+                    $"not interpreted. Field versions follow nif.xml: no Group ID before 10.1.0.114; no Keep and Compress " +
+                    $"Flags, Has Triangles or texture transform before 10.1.0.0; no Has Points before 10.0.1.3; the Skin " +
+                    $"Partition on NiSkinData through 10.1.0.0, kept native (\"{NifModelCoverage.PartitionNativeReason}\"); " +
+                    $"the property Flags of NiMaterialProperty, NiStencilProperty and NiTexturingProperty through 10.0.1.2 " +
+                    $"and the TexDesc PS2 fields kept native; a Billboard Mode field from 10.1.0.0. Animation is not " +
+                    $"mapped: the managers, sequences and transform, morph and property controllers stay native " +
+                    $"(\"{NifModelAnimationReasons.GamebryoTenAnimation}\"). Declined " +
+                    $"({NifModelProbe.LaterCutTwoCategory}): a .kf stream (\"{NifModelProbe.OblivionTenKfReason}\") and " +
+                    $"a scene graph with a type outside its key's bound (the six 10.0.1.x scene graphs with Havok " +
+                    $"collision, whose 10.0.1.x Havok layout is not measured). Units: Oblivion inferred from the key " +
+                    $"(Assumed), as at the 20.0.0.x keys.")),
             new ModelStaticAdmissionRule("later-cut-2-version",
                 string.Create(culture,
                     $"NIF 20.0.0.4/20.0.0.5 outside the admitted identities (another user or BS version, big-endian order, a .kf stream with a " +
@@ -455,7 +485,9 @@ internal static class NifModelFormatMetadata
                     $"scene graph over its bounded block types; 20.0.0.5, user 11, BS 11, little-endian scene graphs; " +
                     $"20.2.0.7, user 12, BS 83, BS 100, BS 130 and BS 155, little-endian (Skyrim LE, Skyrim SE, " +
                     $"Fallout 4 and Fallout 76) scene graphs; NetImmerse 4.0.0.2, little-endian (Morrowind) scene " +
-                    $"graphs over their bounded block types).")),
+                    $"graphs over their bounded block types; Gamebryo 10.0.1.0 to 10.2.0.0, little-endian (Oblivion) " +
+                    $"scene graphs at the ten keys of the scene-graph-oblivion-10x rule over their bounded block " +
+                    $"types).")),
             new ModelStaticAdmissionRule("root-type",
                 "A footer root that is not an NiAVObject, when no root is an animation sequence",
                 "The read fails as invalid data."),
@@ -469,8 +501,8 @@ internal static class NifModelFormatMetadata
             new ModelStaticAdmissionRule("corrupt-input",
                 "A header, block layout or footer inconsistent with the file, or a strictly decoded block (NiNode " +
                 "subclasses, the placed geometry types, their geometry data, NiMorphData and " +
-                "BSPackedAdditionalGeometryData, and every block of a 20.0.0.4 or 4.0.0.2 scene graph) that does not " +
-                "decode exactly, or a 4.0.0.2 stream whose blocks cannot be measured",
+                "BSPackedAdditionalGeometryData, and every block of a 20.0.0.4, Gamebryo 10.x or 4.0.0.2 scene graph) " +
+                "that does not decode exactly, or a 4.0.0.2 or Gamebryo 10.x stream whose blocks cannot be measured",
                 "The read fails as invalid data; nothing is fabricated."),
             new ModelStaticAdmissionRule("partial-decode",
                 "Any other block that decodes only partially",
