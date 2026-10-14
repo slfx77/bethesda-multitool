@@ -6,7 +6,9 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///     Arena's walk motion in the Shared camera's terms (<see cref="CameraMotionOptions" />: native units, seconds): each
 ///     value a stated choice, with the game's rule it stands for beside it (B7b, 2026-10-10; investigator and verifier,
 ///     <c>TestOutput/arena-light-walk-re-20261010</c> and <c>-verify</c>; docs/formats/arena-light-and-walk-20261010.md).
-///     Where the walk STOPS is the collision's (<see cref="ArenaVoxelCollision" />), which is exact; these are its pace.
+///     Where the walk STOPS is the collision's (<see cref="ArenaVoxelCollision" />: ACD.EXE's rules, with the approximations
+///     it states); these are its pace. A swimmer's climb out of a pool rises at once through <see cref="StepSmoothingRate" />,
+///     where the game rises 6 units a frame.
 /// </summary>
 /// <remarks>
 ///     The game moves the walker once per rendered frame and renders at most one frame per timer tick: its loop waits for

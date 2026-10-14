@@ -29,18 +29,21 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         that eye, else the floor).
 ///     </para>
 ///     <para>
-///         <b>Walk</b> (B7b, 2026-10-10): where the walker goes is ACD.EXE's rule (<see cref="ArenaVoxelCollision" />: the
-///         40-unit square body, the 48-unit step with the ceiling test, 108 in the wilderness, walking under a platform
-///         whose bottom is above the eye), and how fast it moves, jumps and falls are stated choices
-///         (<see cref="ArenaWalkMotion" />).
+///         <b>Walk</b> (B7b, 2026-10-10; walk masks, 2026-10-13): where the walker goes is ACD.EXE's rule
+///         (<see cref="ArenaVoxelCollision" />: the body grid with each kind's mask, so a transparent wall blocks only without
+///         bit 0x100, an edge plate only with it, a diagonal as its band and a collider flat as its diamond; the 48-unit step
+///         with the ceiling test, 108 in the wilderness, walking under a platform whose bottom is above the eye; FLOR below an
+///         eye of 60, so a swimmer stays in its pool, swims under walls and climbs out facing an edge), with the approximations
+///         it states (doors passable, the stale eye target stateless, an instant climb), and how fast it moves, jumps and falls
+///         are stated choices (<see cref="ArenaWalkMotion" />).
 ///     </para>
 ///     <para>
 ///         Flats (slice B11) are part of the geometry: the scene readers draw each as a camera-plane billboard in the
 ///         level's model document, in the default day, clear state, through the same .INF the voxel faces resolve
 ///         through (a generated city's or wilderness window's climate and weather .INF). The instance's bounds stay the
 ///         walk collision's, which a tall flat may rise above (NOAK2.IMG at x4 stands 592 units, 4.6 voxels); the walk collision
-///         does not block on F bit 0. Not modeled: lights, the sky, fog and the chasm surfaces' animation (the scene
-///         readers draw frame 0), as the scene readers state.
+///         blocks a MAP1 flat with F bit 0 as the game's diamond, through the same .INF. Not modeled: lights, the sky, fog and
+///         the chasm surfaces' animation (the scene readers draw frame 0), as the scene readers state.
 ///     </para>
 /// </remarks>
 internal static class ArenaWorldSceneBuilder
@@ -71,14 +74,17 @@ internal static class ArenaWorldSceneBuilder
         };
     }
 
-    /// <summary>The walk collision of a level, through the .INF the scene readers texture it with.</summary>
+    /// <summary>
+    ///     The walk collision of a level, through the .INF the scene readers texture it with: its heights, and its @FLATS and
+    ///     ITEM table for the flats that collide (a map level's MAP2 chunk decides the day lamp swap, as for the drawn flats).
+    /// </summary>
     /// <param name="level">The level.</param>
     /// <returns>The collision.</returns>
     public static ArenaVoxelCollision Collision(ArenaWorldLevel level)
     {
         ArgumentNullException.ThrowIfNull(level);
         return new ArenaVoxelCollision(level.Planes, level.Kind, level.Textures ?? ArenaSceneInf.EmptyTextures(),
-            waterLines: level.WaterLines);
+            waterLines: level.WaterLines, inf: level.Inf, map2Chunk: level.MifLevel is { Map2.Length: > 0 });
     }
 
     /// <summary>The start pose (see the type remarks).</summary>
