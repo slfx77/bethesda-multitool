@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
 ///     The static description of the Fallout: Brotherhood of Steel level scene reader, <c>bmt.bos.level</c> (BoS level
-///     plan, slices S4, S5, S7, S9 and S9b; docs/design/bos-level-implementation-plan-20261007.md and docs/formats/bos-level-worlds.md):
+///     plan, slices S4, S5, S7, S9, S9b and S9c; docs/design/bos-level-implementation-plan-20261007.md and docs/formats/bos-level-worlds.md):
 ///     its format id, its bounds, the ids of every rule it follows, and its format metadata, whose admission rules state
 ///     the dimension (<see cref="SceneDimension" />), what each source structure becomes on each console, and every
 ///     Assumed rule.
@@ -181,7 +181,7 @@ internal static class BosLevelSceneFormat
 
     /// <summary>The placed-object rule's text.</summary>
     public const string ObjectsRule =
-        "a placement whose name keys a level .DDF record of class 0 (actor, in the bind pose, " + ActorPoseRuleId + "), 1 " +
+        "a placement whose name keys a level .DDF record of class 0 (actor, posed by " + ActorPoseRuleId + "), 1 " +
         "(world object), 2 (weapon), 3 (inventory item, when its +0xC0 is 0, spec 15.1) or 13 (trap) with a non-zero +0x30 " +
         "mesh tag places one object document: the (mesh tag, texture tag) pair's, built once and placed per placement " +
         "through ModelSceneComposer at " + ObjectMatrixRuleId + "; the tags are searched in the resident clumps in the " +
@@ -191,26 +191,88 @@ internal static class BosLevelSceneFormat
         "is skipped without a warning (the engine draws nothing, 0x001813E4: 293 class-1 placements of 7 invisible " +
         "records and 97 class-2 placements on each disc, no actor); the placement stays a marker too";
 
-    /// <summary>The actor pose rule (Assumed: a static pose for an animated actor).</summary>
-    public const string ActorPoseRuleId = "bmt.bos.level.actor-pose/1";
+    /// <summary>The actor pose rule (read; slice S9c): frame 0 of the rest animation.</summary>
+    public const string ActorPoseRuleId = "bmt.bos.level.actor-pose/2";
 
     /// <summary>The actor pose rule's text.</summary>
     public const string ActorPoseRule =
-        "a placed actor (class 0) draws its +0x30 mesh in the bind pose: the stored vertices / 16 with every bone at " +
-        "identity, so its skin weights move no vertex; that is the pose the engine itself draws when the actor has no " +
-        "active animation channel [C: the draw 0x00177200 uploads the actor's evaluated bones through 0x0012A6E8, which " +
-        "falls back to the 64 bones 0x0012A7E8 builds at 0x002A3140, a 1.0 (0x1000) diagonal and a zero translation, " +
-        "when 0x00129BE8 evaluates no pose; VU1 program 58 turns them into the palette and program 12 composes each with " +
-        "the object matrix; a mesh drawn without a skeleton takes the object matrix in every bone slot, program 30]; " +
-        "measured (S9b scripts/census_actor_bindpose.py, 91 PS2 actor meshes): the stored vertices form one posed body " +
-        "in one model frame (humanoids in a T-pose, arms along x, 70 to 85 units tall, feet at z 0; toes to -y on 39 of " +
-        "45 upright meshes, V-OBJ), 11 of 3,247 per-bone vertex centroids lie within a tenth of the mesh height of the " +
-        "model origin, where a bone-local store would bunch them, and 2,260 real vertices blend two to four bones from " +
-        "one stored position; Assumed: the scene shows this static pose, while the game animates its actors (every " +
-        "placed actor carries the skeleton flag 0x200; animations are played from the record's animation table into the " +
-        "skeleton through 0x001803C8, 62 call sites, and 0x00127ED8; the .anm sections are not decoded); the up to three " +
-        "weapons the actor constructor 0x0013BBD8 spawns from the record or the weapon property, which the render " +
-        "0x0013D400 draws attached to the actor, are not drawn; the scale jitter is not applied (" + ObjectScaleRuleId + ")";
+        "a placed actor (class 0) draws its +0x30 mesh at frame 0 of its rest animation: the record's animation sets are " +
+        "walked in the FILE layout (set count +0x160; set 0's stance at +0x218 and slot 0 at +0x21C; per set a u32 stance, " +
+        "68 u32 slot tags, a u32 count c and c x 16 bytes, the next set 0x118 + 16c later; then the tables counted at " +
+        "+0x1FC, +0x204 and +0x20C, 8 bytes per entry; the walk must end at the record's end) [C 0x0012F288, 0x00130160, " +
+        "0x001803C8]; the stance is the signed +0x100 byte of the first weapon whose hash names a level record (the i-th " +
+        "weapon= property, each byte sign-extended and name-hashed, else the record's +0x164 + 4i), else 0 [C 0x0013BBD8]; " +
+        "the stance maps to the last set answering it, -1 for none [C 0x00180240]; the initial AI state is atoi of the " +
+        "first idle= property (default 0) and plays slot 0 for states 0, 1 and 2 and slot 55 for state 3 [C 0x001099C0, " +
+        "0x0010B5D8, 0x0010B840, 0x0010C7E8, 0x0010BFA0]; the slot's .anm (type 4) is found in the resident clumps in " +
+        "load order, parsed strictly, sampled at frame 0 and turned into the palette M_b = N_b T(o_b), N_b = " +
+        "N_slot[depth_b] [R(q_b) | p_b], q stored w first, o = stored / 64 [C 0x001296D0, 0x00129BE8, the VU0 overlay " +
+        "entry 0; E: the investigator's and the verifier's own emulations reproduce their decodes on every palette word], " +
+        "the PS2 palette quantized as the EE stores it (ftoi12, ftoi4 of the translation x 4, low 16 bits) and read back " +
+        "as VU1 program 58 does, the Xbox palette in double (E: the shipped Xbox evaluator equals it on 251 of 251 rest " +
+        "poses within 9.05e-05, bos-xbox-hardpoints-re); every vertex of a default-visible submesh is skinned " +
+        "(sum w_k M_k v, the normal renormalized; PS2 bone = the weight entry's slot, weight / 255; Xbox bone = the +0x24 " +
+        "table's entry for the lane's slot, or the +0x64 entry where batch 2 rebinds it), after the S8 orientation and " +
+        "normal rules ran on the stored values; a slot tag of 0, or one in no resident clump, pushes no channel and the " +
+        "engine draws the bind pose (S9b), as the scene does; measured: every placed actor rests posed (2,568 PS2 and 2,501 " +
+        "Xbox placements, 2,545 and 2,478 on slot 0, 23 on slot 55 on each; 91 and 85 animations); controls (verifier, data " +
+        "only): the depth stack fits the bind offsets of 72,380 of 73,925 unkeyed non-root bones, the previous bone as " +
+        "parent 55,615; the rotation R(q) puts the lowest posed joint within 2 units of the bind floor on 168 of 182 start " +
+        "poses, the conjugate on 101; the Xbox table reading names the PS2 twin's bones on 119,192 of 119,231 vertices, the " +
+        "raw slot on 19,048 (S9c); the stance-to-set map is read but unobservable on retail (the 2 set-1 placements, " +
+        "GARDEN NPC_chingtsun, rest in the tag set 0 would give); any other failure (the walk, a stance with no set, a " +
+        "state not traced, an animation refused or not normalizing, a drawn bone past the animation's) draws the bind pose " +
+        "with the reason (diagnostic bmt.bos.level.actor-pose-fallback; none on retail)";
+
+    /// <summary>What the actor pose leaves assumed (slice S9c).</summary>
+    public const string ActorPoseAssumedRuleId = "bmt.bos.level.actor-pose-assumed/1";
+
+    /// <summary>The assumed part of the actor pose.</summary>
+    public const string ActorPoseAssumedRule =
+        "Assumed: the scene shows one frame, frame 0 of the rest loop: the game first shows the spawn's own push (set 0, " +
+        "slot 0, flags 0x201 at 0x0017FDC4, before the stance map is built at 0x0017FF10) cross-fading over 0.2 s into the " +
+        "AI state's push, and the fidget timer (state 5), patrols, enemies and scripts (initScript on 232 placements, " +
+        "cutscene and action on 101 each, setCreatureIdle 0x00123258, setCreatureAi 0x00123690) can change the pose after " +
+        "load; every AI class in use shares states 0 to 3 (the two classes that replace state 0, 0x0010E750 and " +
+        "0x0010DF08, key no placement); the arithmetic is double, not the EE and VU0 float32 nor the Xbox SSE float32: the " +
+        "toward-zero model of the EE and VU0 is a MODEL (every self-consistent rounding model reproduces its own " +
+        "emulation, so no data settles the hardware's) and is not implemented, the double path quantized lying within 1 " +
+        "LSB of it on every word sampled (2,896,416 words, 99.81% equal); the 1/512 position velocity unit stands on the " +
+        "code constant alone; the scale jitter is not applied (" + ObjectScaleRuleId + ")";
+
+    /// <summary>The held-weapon rule (slice S9c, both consoles; the visibility, scale and draw-order parts Assumed).</summary>
+    public const string ActorWeaponRuleId = "bmt.bos.level.actor-weapon/2";
+
+    /// <summary>The held-weapon rule's text.</summary>
+    public const string ActorWeaponRule =
+        "a placed actor's first weapon (the one that sets its stance) is drawn on both consoles as the weapon record's " +
+        "+0x30 mesh and +0x34 texture (an object document) at the actor's object matrix x M_bone x H: the weapon mesh's " +
+        "+0x13 names an entry of the wearer mesh's 32-entry hardpoint table (0x34-byte entries {i32 bone, f32 X[3], " +
+        "Y[3], Z[3], T[3]}; PS2 at +0x22 x 16, Xbox at +0xA5 x 16; 0xFF names none), M_bone is the drawn palette's bone " +
+        "(the identity for an actor drawn in its bind pose: the engine's identity bones, on the Xbox the 64 identities " +
+        "0x00065060 writes at 0x00114CC8; and, a choice, for a bone outside 0..63, which neither console guards and no " +
+        "retail entry names) and H = [X | Y | Z | T] as columns; PS2 [C 0x001749E8 with VU1 programs 58, 12 and 26, " +
+        "new_k = sum_i H_ik Q_i; 0x00178020 passes the owner's mesh and matrix]; Xbox [C 0x0005D140 (0x0005D405.." +
+        "0x0005D42A), 0x00077C70 (0x00077CA2..0x00077D03: +0x13 read, 0xFF skipped, movsx, the table at 16 x +0xA5, " +
+        "the upload (H x P_bone) x (object x view-projection)), 0x00076CE0, 0x00064F80, 0x000767C0, 0x000313A0, " +
+        "0x00077EA0, 0x00032A70; E: the shipped code run unmodified on synthetic owners uploads the entry +0x13 names on " +
+        "64 of 64 runs and equals S H P C within 4.2e-06 on 64 of 64, every rival (H transposed, the reversed order, P " +
+        "transposed, no 1/16 scale) on 0; the decoy tables at 16 x +0xA4 and 16 x +0xA6 are read on 0] " +
+        "(TestOutput/bos-xbox-hardpoints-re-20261013, independently verified by bos-xbox-hardpoints-re-verify-20261013); " +
+        "H, not its transpose, is settled on data (the off hand reaches the 7 two-handed long guns under H on 7 of 7, " +
+        "1.07 to 3.79 units from the weapon against 5.36 to 15.39 for the transpose and 18.83 to 120.38 for the reversed " +
+        "order, on both consoles); measured: the 32-entry tables are byte-identical across the consoles on 598 of 598 " +
+        "twins, the +0xA5 locator places 598 against 43 for the best rival byte (+0x1D) and 0 for +0xA4 and +0xA6, no " +
+        "plausible entry lies at index 32 or above on either console; PS2 (S9c scratch/scripts/census_s9c.py): 1,028 " +
+        "first weapons with a resident mesh (816 in GLOBAL.CLP, 212 in the level clump), 1,023 drawn; Xbox: 1,021 drawn, " +
+        "every one matching its PS2 twin's placement, mesh, entry and bone (M_bone x H within 3.1e-4 on the axes and " +
+        "0.028 units on the translation, the PS2 quantization); on both the 5 CRB_2 creature_raider_torch_hammer weapons " +
+        "name an all-zero entry and are not drawn (diagnosed), and the meshless first weapons (claws, bites; 1,336 PS2, " +
+        "1,317 Xbox) draw nothing, as in the engine; Assumed: only the first weapon is drawn (which of the up to three " +
+        "weapon objects 0x0013BBD8 spawns is visible at rest is not traced); the weapon record's own scale is not " +
+        "applied (the draw passes the owner's matrix; 3 retail first weapons store 1.1); the weapon is composed with " +
+        "its owner's own pose and object matrix, while the game's weapon draw reads the globals the last actor draw " +
+        "left (0x0029A078, 0x0029A0D8): the in-level draw order is not traced";
 
     /// <summary>The placed-object matrix rule.</summary>
     public const string ObjectMatrixRuleId = "bmt.bos.level.object-matrix/1";
@@ -738,8 +800,8 @@ internal static class BosLevelSceneFormat
         "water texture) and <code>_T.CLP (texture pack, section 9) resolved as companions; the world's elements drawn " +
         "from their PS2 VIF packets (sections 4 to 6) or Xbox mesh records (section 7), textured from the pack (section " +
         "9), water as flat quads (section 10), placements as markers (section 14), the world objects, weapons, items, " +
-        "traps and actors (in their bind pose) placed with their own meshes and textures (sections 14.2, 15), and the " +
-        "ground patches as the collision layer (section 12)";
+        "traps and actors (at frame 0 of their rest animation, holding their first weapon on the PS2) placed with their " +
+        "own meshes and textures (sections 14.2, 15), and the ground patches as the collision layer (section 12)";
 
     /// <summary>The unit policy text.</summary>
     public const string UnitPolicy =
@@ -817,6 +879,8 @@ internal static class BosLevelSceneFormat
             new ModelStaticAdmissionRule(ObjectClassesRuleId, "a placement of a class 0, 2, 3 or 13 record",
                 ObjectClassesRule),
             new ModelStaticAdmissionRule(ActorPoseRuleId, "a placed actor (class 0)", ActorPoseRule),
+            new ModelStaticAdmissionRule(ActorPoseAssumedRuleId, "a placed actor (class 0)", ActorPoseAssumedRule),
+            new ModelStaticAdmissionRule(ActorWeaponRuleId, "a placed actor's first weapon", ActorWeaponRule),
             new ModelStaticAdmissionRule(ObjectScaleRuleId, "every placed object", ObjectScaleRule),
             new ModelStaticAdmissionRule("bmt.bos.level.object-submeshes", "every placed object's mesh",
                 ObjectSubmeshRule),

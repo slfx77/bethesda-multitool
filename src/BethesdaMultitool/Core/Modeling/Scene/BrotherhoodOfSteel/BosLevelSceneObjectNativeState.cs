@@ -7,21 +7,29 @@ using Slfx77.Multitool.Core.Models.Composition;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The placed objects' native rows (BoS level plan, slices S9 and S9b), added after the S4/S5 rows only when the level
-///     has a placement of a drawn-class record: <see cref="ObjectsKind" />, every such placement with its record's fields, its
-///     outcome and its helper node, paged; <see cref="DocumentsKind" />, every distinct (mesh, texture) pair with where its
-///     sections were found, what was drawn of it, its composed image and its texture's alpha decision (OBJ-ALPHA: the
-///     mesh's class and blending, the uploaded texels by band, the mode, the placements without a depth write). Node and
-///     image indices are the composed document's. No raw bytes: the mesh and texture sections stay addressable through the
-///     <c>.CLP</c> archive and the S8 mesh readers (<c>mesh info --entry '#XXXXXXXX'</c>), whose rows keep their skin weights, variants and tables.
+///     The placed objects' native rows (BoS level plan, slices S9, S9b and S9c), added after the S4/S5 rows only when the
+///     level has a placement of a drawn-class record: <see cref="ObjectsKind" />, every such placement with its record's
+///     fields, its outcome and its helper node, and for an actor its rest pose and its first weapon, paged;
+///     <see cref="DocumentsKind" />, every distinct (mesh, texture, animation) triple with where its sections were found,
+///     what was drawn of it, its composed image and its texture's alpha decision (OBJ-ALPHA: the mesh's class and
+///     blending, the uploaded texels by band, the mode, the placements without a depth write);
+///     <see cref="ActorAnimationsKind" /> (S9c, only when a class-0 placement's rest pose was resolved), what the posed documents do not draw: every
+///     placed actor record's animation sets (all 68 slot tags of each, the extras' counts, the trailing tables' counts and
+///     the stance map) and every rest animation asked for (where it lies, its header, and the palette at the frame drawn).
+///     Node and image indices are the composed document's. No raw bytes: the mesh, texture and animation sections stay
+///     addressable through the <c>.CLP</c> archive and the S8 mesh readers (<c>mesh info --entry '#XXXXXXXX'</c>), whose
+///     rows keep their skin weights, variants and tables.
 /// </summary>
 internal static class BosLevelSceneObjectNativeState
 {
     /// <summary>The object rows: every placement of a class 0, 1, 2, 3 or 13 record, paged.</summary>
     public const string ObjectsKind = "bmt.bos.level.objects";
 
-    /// <summary>The object document row: every distinct (mesh tag, texture tag) pair.</summary>
+    /// <summary>The object document row: every distinct (mesh tag, texture tag, animation tag) triple.</summary>
     public const string DocumentsKind = "bmt.bos.level.object-documents";
+
+    /// <summary>The actors' animation row (slice S9c): the placed actor records' sets and the rest animations.</summary>
+    public const string ActorAnimationsKind = "bmt.bos.level.actor-animations";
 
     /// <summary>The payload version of every row.</summary>
     public const int PayloadVersion = 1;
@@ -32,7 +40,9 @@ internal static class BosLevelSceneObjectNativeState
     private static readonly string[] ObjectColumns =
     [
         "placement", "name", "class", "record", "recordIndex", "outcome", "node", "document", "angle", "phiDegrees",
-        "position", "storedScale", "scale", "jitter", "flags", "meshTag", "textureTag", "itemType", "anomaly", "reason"
+        "position", "storedScale", "scale", "jitter", "flags", "meshTag", "textureTag", "itemType", "anomaly", "reason",
+        "pose", "poseReason", "animation", "animationClump", "stance", "set", "idle", "slot", "weaponSlot", "weapon",
+        "weaponFromProperty", "weaponOutcome", "weaponNode", "weaponDocument", "hardpoint", "hardpointBone", "weaponReason"
     ];
 
     private static readonly string[] DocumentColumns =
@@ -43,7 +53,21 @@ internal static class BosLevelSceneObjectNativeState
         "textureClump", "textureOffset", "textureSize", "width", "height", "image", "palette", "placements",
         "untexturedReason", "problem", "alphaClass", "alpha1", "alpha2Fix", "meshFlags", "alphaClassSource",
         "blendedTags", "unblendedTags", "unblended", "additiveTexture", "alphaTexels", "alphaLow", "alphaGraded",
-        "alphaHoles", "alphaMode", "alphaRule", "alphaMeaning", "noDepthWritePlacements"
+        "alphaHoles", "alphaMode", "alphaRule", "alphaMeaning", "noDepthWritePlacements", "animation", "highestBone",
+        "hardpointIndex"
+    ];
+
+    private static readonly string[] RecordColumns =
+    [
+        "record", "key", "walk", "sets", "tableCounts", "stanceMap", "stancesOutsideMap"
+    ];
+
+    private static readonly string[] SetColumns = ["set", "stance", "offset", "extras", "slots"];
+
+    private static readonly string[] AnimationColumns =
+    [
+        "animation", "clump", "offset", "size", "homes", "bones", "duration", "keys", "maxDepth", "soundTables",
+        "lastKeyFrame", "placements", "problem", "frame", "palette"
     ];
 
     /// <summary>The rows, or none when the level has no placement of a drawn-class record.</summary>
@@ -61,6 +85,7 @@ internal static class BosLevelSceneObjectNativeState
         }
 
         var maps = composed.Placements.ToDictionary(static map => map.Placement.Identity, StringComparer.Ordinal);
+        var weapons = objects.Weapons.ToDictionary(static weapon => weapon.Actor.Placement.Index);
         var outcomes = objects.Outcomes;
         for (var first = 0; first < outcomes.Count; first += Page)
         {
@@ -68,7 +93,7 @@ internal static class BosLevelSceneObjectNativeState
             var last = Math.Min(outcomes.Count, first + Page);
             for (var i = first; i < last; i++)
             {
-                entries.Add((JsonNode)ObjectRow(outcomes[i], maps));
+                entries.Add((JsonNode)ObjectRow(outcomes[i], maps, weapons.GetValueOrDefault(outcomes[i].Placement.Index)));
             }
 
             rows.Add(Row(ObjectsKind, new JsonObject
@@ -106,6 +131,11 @@ internal static class BosLevelSceneObjectNativeState
             ["alphaState"] = BosLevelSceneFormat.ObjectAlphaStateRule,
             ["documents"] = documents
         }));
+        if (objects.Outcomes.Any(static outcome => outcome.Pose is not null))
+        {
+            rows.Add(Row(ActorAnimationsKind, ActorAnimations(objects)));
+        }
+
         return rows;
     }
 
@@ -124,7 +154,7 @@ internal static class BosLevelSceneObjectNativeState
     }
 
     private static JsonArray ObjectRow(BosLevelSceneObjectOutcome outcome,
-        IReadOnlyDictionary<string, ModelCompositionMap> maps)
+        Dictionary<string, ModelCompositionMap> maps, BosLevelSceneActorWeapon? weapon)
     {
         var placement = outcome.Placement;
         var record = outcome.Record;
@@ -149,7 +179,26 @@ internal static class BosLevelSceneObjectNativeState
             record is null ? null : Hex(record.TextureTag),
             record?.ItemType,
             outcome.Anomaly?.Pattern,
-            outcome.Reason);
+            outcome.Reason,
+            outcome.Pose?.Kind.ToString(),
+            outcome.Pose?.Reason,
+            outcome.Pose is { AnimationTag: not 0 } tagged ? Hex(tagged.AnimationTag) : null,
+            outcome.Pose?.Animation?.Home?.ClumpPath,
+            outcome.Pose?.Stance,
+            outcome.Pose?.Set,
+            outcome.Pose?.IdleState,
+            outcome.Pose?.Slot,
+            outcome.Pose?.Weapon?.Slot,
+            outcome.Pose?.Weapon is { } choice ? Hex(choice.Hash) : null,
+            outcome.Pose?.Weapon?.FromProperty,
+            weapon?.Kind.ToString(),
+            weapon is { IsDrawn: true } && maps.TryGetValue(weapon.Identity, out var held)
+                ? held.NodeOffset + held.Placement.Model.Nodes.Count
+                : (int?)null,
+            weapon?.Document?.Index,
+            weapon?.HardpointIndex,
+            weapon?.Hardpoint?.Bone,
+            weapon?.Reason);
     }
 
     private static JsonArray DocumentRow(BosLevelSceneObjectDocument document, BosLevelSceneObjectsResult objects,
@@ -170,7 +219,7 @@ internal static class BosLevelSceneObjectNativeState
         BosObjectAlphaCounts? counted = alpha is { Counted: true } ? alpha.Counts : null;
         return new JsonArray(
             document.Index,
-            BosLevelSceneObjects.DocumentName(document.MeshTag, document.TextureTag),
+            BosLevelSceneObjects.DocumentName(document.MeshTag, document.TextureTag, document.AnimationTag),
             document.Kind.ToString(),
             Hex(document.MeshTag),
             document.MeshHome?.ClumpPath,
@@ -218,7 +267,98 @@ internal static class BosLevelSceneObjectNativeState
             alpha?.Mode.ToString(),
             alpha is null ? null : BosLevelSceneFormat.ObjectAlphaRuleId,
             context is null ? null : BosLevelSceneFormat.ObjectAlphaMeaning(context.Class),
-            document.NoDepthWritePlacements);
+            document.NoDepthWritePlacements,
+            document.AnimationTag == 0 ? null : Hex(document.AnimationTag),
+            document.HighestBone,
+            document.HardpointIndex);
+    }
+
+    /// <summary>The actors' animation row (see the type summary).</summary>
+    private static JsonObject ActorAnimations(BosLevelSceneObjectsResult objects)
+    {
+        var records = new JsonArray();
+        var seen = new HashSet<int>();
+        foreach (var outcome in objects.Outcomes)
+        {
+            if (outcome.Pose is not { } pose || outcome.Record is not { } record || !seen.Add(record.Index))
+            {
+                continue;
+            }
+
+            var sets = pose.Sets;
+            records.Add((JsonNode)new JsonArray(
+                record.Index,
+                Hex(record.Key),
+                sets is null ? pose.Reason : "read",
+                sets is null ? null : new JsonArray(sets.Sets.Select(static set => (JsonNode?)SetRow(set)).ToArray()),
+                sets is null ? null : new JsonArray(sets.TableCounts.Select(static count => (JsonNode?)count).ToArray()),
+                sets is null ? null : new JsonArray(sets.StanceMap().Select(static set => (JsonNode?)set).ToArray()),
+                sets is null ? null : new JsonArray(sets.FindStancesOutsideMap().Select(static set => (JsonNode?)set).ToArray())));
+        }
+
+        var animations = new JsonArray();
+        foreach (var animation in objects.Animations)
+        {
+            animations.Add((JsonNode)AnimationRow(animation));
+        }
+
+        return new JsonObject
+        {
+            ["columns"] = Columns(RecordColumns),
+            ["setColumns"] = Columns(SetColumns),
+            ["records"] = records,
+            ["animationColumns"] = Columns(AnimationColumns),
+            ["animations"] = animations,
+            ["palette"] = "PS2: the s16 words the EE stores, 12 per bone (rows R00 R01 R02 T0 x 64, ...); Xbox: the 12 " +
+                          "doubles per bone, rounded to 6 decimals",
+            ["rules"] = new JsonArray(BosLevelSceneFormat.ActorPoseRuleId, BosLevelSceneFormat.ActorPoseAssumedRuleId,
+                BosLevelSceneFormat.ActorWeaponRuleId)
+        };
+    }
+
+    private static JsonArray SetRow(BosActorAnimationSet set)
+    {
+        return new JsonArray(
+            set.Index,
+            set.Stance,
+            set.Offset,
+            set.ExtraCount,
+            new JsonArray(set.Slots.Select(static tag => (JsonNode?)(tag == 0 ? null : Hex(tag))).ToArray()));
+    }
+
+    private static JsonArray AnimationRow(BosLevelSceneActorAnimation animation)
+    {
+        var anm = animation.Animation;
+        JsonArray? palette = null;
+        if (animation.Words.Count > 0)
+        {
+            palette = new JsonArray(animation.Words.Select(static word => (JsonNode?)word).ToArray());
+        }
+        else if (animation.Palette is { } bones)
+        {
+            palette = new JsonArray(bones.SelectMany(static bone => new[]
+            {
+                bone.R00, bone.R01, bone.R02, bone.T0, bone.R10, bone.R11, bone.R12, bone.T1, bone.R20, bone.R21,
+                bone.R22, bone.T2
+            }).Select(static value => (JsonNode?)Math.Round(value, 6)).ToArray());
+        }
+
+        return new JsonArray(
+            Hex(animation.Tag),
+            animation.Home?.ClumpPath,
+            animation.Home?.Section.Offset,
+            animation.Home?.Section.Size,
+            animation.Home?.Homes,
+            anm?.BoneCount,
+            anm?.Duration,
+            anm?.Keys.Count,
+            anm?.MaximumDepth,
+            anm?.HasSoundTables,
+            anm?.LastKeyFrame,
+            animation.Placements,
+            animation.Problem,
+            animation.Sample?.SampledFrame,
+            palette);
     }
 
     private static JsonObject MarkerClasses(BosLevelSceneObjectsResult objects)

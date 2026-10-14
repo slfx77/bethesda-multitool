@@ -9,10 +9,11 @@ using Slfx77.Multitool.Core.Models.Sources;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The placed objects of a level (BoS level plan, slices S9 and S9b): each placement whose name keys a record of class
-///     0 (actor), 1 (world object), 2 (weapon), 3 (inventory item) or 13 (trap) places the object document of its record's
-///     mesh and texture at <see cref="BosLevelSceneObjectMatrix" />'s transform; the composition places every document once
-///     per placement (<see cref="BosLevelSceneComposition" />).
+///     The placed objects of a level (BoS level plan, slices S9, S9b and S9c): each placement whose name keys a record of
+///     class 0 (actor), 1 (world object), 2 (weapon), 3 (inventory item) or 13 (trap) places the object document of its
+///     record's mesh and texture at <see cref="BosLevelSceneObjectMatrix" />'s transform, an actor's document posed at
+///     frame 0 of its rest animation, and each actor's first weapon hangs from its hardpoint; the composition places
+///     every document once per placement (<see cref="BosLevelSceneComposition" />).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -23,16 +24,28 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         scale after it (read 2026-10-12, S9 scripts/ctor_args.py and ctor_stores.py), and all 20 base-constructed types
 ///         share the matrix slot (V-OBJ). Class 0 (actors, slice S9b) is placed by the same rule too: its constructors
 ///         0x0013BBD8 and 0x00187240 (record flag 0x400) forward the position and angle unchanged into 0x0017FBD8 and store
-///         no position, angle, scale, mesh or texture after it (read 2026-10-12, S9b scripts/actor_ctors.py), and its
-///         document draws the mesh's stored vertices, the pose every bone at identity gives
-///         (<see cref="BosLevelSceneFormat.ActorPoseRule" />). Class 12 (debris sets, whose render function is not traced,
-///         spec 20) and every other class stay markers only.
+///         no position, angle, scale, mesh or texture after it (read 2026-10-12, S9b scripts/actor_ctors.py). Class 12
+///         (debris sets, whose render function is not traced, spec 20) and every other class stay markers only.
+///     </para>
+///     <para>
+///         Actors (slice S9c, <see cref="BosLevelSceneFormat.ActorPoseRule" />): the rest pose
+///         (<see cref="BosLevelSceneActorPose.Resolve" />: the record's animation sets, the first weapon's stance, the
+///         stance map, the initial AI state's slot) names a rest animation (<see cref="BosLevelSceneActorAnimations" />),
+///         and the actor's document is its (mesh, texture) document skinned at that animation's frame 0
+///         (<see cref="BosMeshPose" />, the PS2 palette quantized as the EE stores it), one document per (mesh, texture,
+///         animation) triple. An actor whose slot is 0 or whose tag is in no resident clump has no channel and draws its
+///         bind pose, as the engine does; any other failure (the walk, the stance, the state, the animation, a drawn bone
+///         past the animation's) draws the bind pose with the reason (the bmt.bos.level.actor-pose-fallback diagnostic).
+///         Then, after every placement, each actor's first weapon (<see cref="Weapons" />): the weapon record's (mesh,
+///         texture) document hung at object x M_bone x H from the wearer's hardpoint (<see cref="BosMeshHardpoint" />,
+///         <see cref="BosLevelSceneFormat.ActorWeaponRule" />): the PS2 table at the wearer mesh's <c>+0x22</c> x 16,
+///         the Xbox table at its <c>+0xA5</c> x 16, the same entries and the same transform on both consoles.
 ///     </para>
 ///     <para>
 ///         A placement: the record's fields (<see cref="BosLevelSceneObjectRecord" />); a mesh tag of 0 is skipped
 ///         (the engine draws nothing, 0x001813E4: 293 class-1 and 97 class-2 placements on each disc); a class-3 record
-///         whose <c>+0xC0</c> is not 0 is not drawn (spec 15.1; none on retail); otherwise its (mesh tag, texture tag) pair's
-///         document, built once.
+///         whose <c>+0xC0</c> is not 0 is not drawn (spec 15.1; none on retail); otherwise its (mesh tag, texture tag)
+///         pair's document (with the rest animation for an actor), built once.
 ///     </para>
 ///     <para>
 ///         A document: the mesh tag and the texture tag (the record's <c>+0x34</c>, the first type-2 slot after the mesh
@@ -47,7 +60,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         drawn, with no variant: one root node holding one mesh of one primitive per drawn submesh
 ///         (<c>submesh:&lt;k&gt;</c>), one material (the texture's image, or the untextured material), the level's units and
 ///         basis, and no native rows, diagnostics or layer sets (the composer copies those once per placement; the scene
-///         keeps the objects' rows once, <see cref="BosLevelSceneObjectNativeState" />).
+///         keeps the objects' rows once, <see cref="BosLevelSceneObjectNativeState" />). Documents of one (mesh, texture)
+///         pair posed by different animations share its texture binding (bound and charged once).
 ///     </para>
 ///     <para>
 ///         Alpha (OBJ-ALPHA, <see cref="BosLevelSceneFormat.ObjectAlphaRule" />): the material's mode is the object rule's
@@ -56,10 +70,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         <see cref="BosObjectAlpha.CountPrims" />; Xbox the table), and the texture's texels by alpha band
 ///         (<see cref="BosLevelSceneObjectTextures" />): MASK with cutoff 0.5, BLEND, or OPAQUE. A placement whose record
 ///         sets <c>+0x08</c> bit 4 draws without a depth write in the game, which a material cannot say: it is counted per
-///         document (<see cref="BosLevelSceneObjectDocument.NoDepthWritePlacements" />). ⚑ Fixed-up records: the class-3
-///         slot fix-up 0x0012F808 skips a class-3 record whose <c>+0xC0</c> is not 0 (bnel 0x0012F820), and this pass
-///         already refuses such a placement (<see cref="BosLevelSceneObjectKind.ItemTypeNotZero" />; none on retail), so the
-///         pairs it draws are fixed-up pairs.
+///         document (<see cref="BosLevelSceneObjectDocument.NoDepthWritePlacements" />; a held weapon by its own record's
+///         flags). ⚑ Fixed-up records: the class-3 slot fix-up 0x0012F808 skips a class-3 record whose <c>+0xC0</c> is not 0
+///         (bnel 0x0012F820), and this pass already refuses such a placement (<see cref="BosLevelSceneObjectKind.ItemTypeNotZero" />;
+///         none on retail), so the pairs it draws are fixed-up pairs.
 ///     </para>
 ///     <para>
 ///         Budgets: a document's vertices are charged to the level's <see cref="BosLevelSceneFormat.MaximumVertices" />
@@ -68,7 +82,11 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         (<see cref="BosLevelSceneMemory" />) needs no change: it charges the whole texel budget, and the world plus the
 ///         objects and actors keep at most 0.68 vertex per four bytes of the level clump (PS2 BRDG_2 0.678, Xbox BRDG_2
 ///         0.570; 0 of 54 PS2 and 0 of 53 Xbox levels pass one per four bytes, the bound it charges; S9
-///         scripts/census_objects.py and S9b scripts/census_actors.py).
+///         scripts/census_objects.py and S9b scripts/census_actors.py); posed duplicates and held weapons add at most 12
+///         documents to a level (PS2 MILL_2: 5 posed duplicates and 7 weapon documents; S9c scratch/scripts/census_s9c.py)
+///         and at most 0.011 vertex per four level-clump bytes (PS2 MILL_2 0.0105; Xbox at most 0.0087: MILL_2 0.0079 with
+///         its held weapons, the largest weapon-only increment 0.0033 at RESD_1, bos-xbox-hardpoints-re-verify; S9c
+///         scratch/scripts/memory_ratio.py), so the S7 maximum of 0.715 with the ground stays below one.
 ///     </para>
 /// </remarks>
 internal static class BosLevelSceneObjects
@@ -113,6 +131,7 @@ internal static class BosLevelSceneObjects
             outcomes.Add(Place(state, placement, record));
         }
 
+        var weapons = Weapons(state, outcomes, cancellationToken);
         return new BosLevelSceneObjectsResult
         {
             Outcomes = outcomes,
@@ -121,7 +140,9 @@ internal static class BosLevelSceneObjects
             ResidentClumps = state.ResidentsOpened ? state.Residents.Paths.ToArray() : [],
             Vertices = state.Vertices,
             Texels = state.Textures.Texels,
-            TexturesDecoded = state.Textures.DecodedCount
+            TexturesDecoded = state.Textures.DecodedCount,
+            Weapons = weapons,
+            Animations = state.AnimationsOpened ? state.Animations.All : []
         };
     }
 
@@ -134,6 +155,20 @@ internal static class BosLevelSceneObjects
         return textureTag == 0
             ? string.Create(CultureInfo.InvariantCulture, $"#{meshTag:X8}")
             : string.Create(CultureInfo.InvariantCulture, $"#{meshTag:X8}/#{textureTag:X8}");
+    }
+
+    /// <summary>
+    ///     The name of a (mesh, texture, animation) document: <see cref="DocumentName(uint, uint)" />, followed by
+    ///     <c>@#ANIMATION</c> when the document is posed (slice S9c).
+    /// </summary>
+    /// <param name="meshTag">The mesh tag.</param>
+    /// <param name="textureTag">The texture tag, or 0.</param>
+    /// <param name="animationTag">The rest animation's tag, or 0 for the stored pose.</param>
+    /// <returns>The name.</returns>
+    public static string DocumentName(uint meshTag, uint textureTag, uint animationTag)
+    {
+        var name = DocumentName(meshTag, textureTag);
+        return animationTag == 0 ? name : string.Create(CultureInfo.InvariantCulture, $"{name}@#{animationTag:X8}");
     }
 
     /// <summary>The world document's vertices, as its build charged them (a water quad counts 4).</summary>
@@ -195,7 +230,14 @@ internal static class BosLevelSceneObjects
             };
         }
 
-        var document = state.Document(fields.MeshTag, fields.TextureTag);
+        var pose = fields.IsActor ? state.Pose(placement, record) : null;
+        var document = state.Document(fields.MeshTag, fields.TextureTag, pose is { IsPosed: true } ? pose.Animation : null,
+            out var poseProblem);
+        if (pose is not null && poseProblem is not null)
+        {
+            pose = pose with { Kind = BosLevelSceneActorPoseKind.BindPose, Reason = poseProblem };
+        }
+
         if (document.Document is null)
         {
             return new BosLevelSceneObjectOutcome
@@ -205,7 +247,8 @@ internal static class BosLevelSceneObjects
                 Kind = document.Kind,
                 Document = document,
                 Anomaly = anomaly,
-                Reason = document.Problem
+                Reason = document.Problem,
+                Pose = pose
             };
         }
 
@@ -213,6 +256,11 @@ internal static class BosLevelSceneObjects
         if ((fields.Flags & BosObjectAlpha.NoDepthWriteRecordFlag) != 0)
         {
             document.NoDepthWritePlacements++;
+        }
+
+        if (pose is { IsPosed: true })
+        {
+            pose.Animation!.Placements++;
         }
 
         return new BosLevelSceneObjectOutcome
@@ -223,14 +271,152 @@ internal static class BosLevelSceneObjects
             Document = document,
             Anomaly = anomaly,
             Transform = BosLevelSceneObjectMatrix.Of(placement.Angle, fields.Scale,
-                new Vector3(placement.X, placement.Y, placement.Z))
+                new Vector3(placement.X, placement.Y, placement.Z)),
+            Pose = pose
         };
     }
 
-    /// <summary>The collections one build fills and the documents it builds once per (mesh, texture) pair.</summary>
+    /// <summary>
+    ///     Every placed actor's first weapon (see the type remarks and <see cref="BosLevelSceneFormat.ActorWeaponRule" />):
+    ///     the weapon record's (mesh, texture) document, hung from the wearer's hardpoint named by the weapon mesh's
+    ///     <c>+0x13</c> at object x M_bone x H, on both consoles (M_bone the drawn palette's bone; the identity for an actor
+    ///     in its bind pose, which on the Xbox is the 64 identities 0x00065060 writes at 0x00114CC8, and, as a choice, for a
+    ///     bone outside 0..63, which neither console guards and no retail entry names; H the entry's [X | Y | Z | T] as
+    ///     columns).
+    /// </summary>
+    private static List<BosLevelSceneActorWeapon> Weapons(BuildState state, List<BosLevelSceneObjectOutcome> outcomes,
+        CancellationToken cancellationToken)
+    {
+        var weapons = new List<BosLevelSceneActorWeapon>();
+        foreach (var actor in outcomes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!actor.IsPlaced || actor.Pose?.Weapon is not { } choice)
+            {
+                continue;
+            }
+
+            weapons.Add(Weapon(state, actor, choice));
+        }
+
+        return weapons;
+    }
+
+    /// <summary>
+    ///     One placed actor's first weapon. The gates run before the weapon's document is built, so a weapon that is not
+    ///     drawn adds no document: the record, the weapon mesh's <c>+0x13</c>, the wearer's entry (the console's table) and its bone,
+    ///     then the (mesh, texture) document.
+    /// </summary>
+    private static BosLevelSceneActorWeapon Weapon(BuildState state, BosLevelSceneObjectOutcome actor,
+        BosActorWeaponChoice choice)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var weapon = new BosLevelSceneActorWeapon
+        {
+            Actor = actor, Choice = choice, Kind = BosLevelSceneActorWeaponKind.RecordTooShort
+        };
+        if (!BosLevelSceneObjectRecord.TryRead(state.Inputs.DataFileBytes, choice.Record, out var fields, out var error))
+        {
+            return Carry(weapon, BosLevelSceneActorWeaponKind.RecordTooShort, error);
+        }
+
+        weapon = Carry(weapon, BosLevelSceneActorWeaponKind.Meshless, string.Empty, record: fields);
+        if (fields.MeshTag == 0)
+        {
+            return Carry(weapon, BosLevelSceneActorWeaponKind.Meshless,
+                "the weapon record's +0x30 mesh tag is 0: nothing is drawn");
+        }
+
+        if (!state.TryReadHardpointIndex(fields.MeshTag, out var index, out error))
+        {
+            return Carry(weapon, BosLevelSceneActorWeaponKind.DocumentNotDrawn, error);
+        }
+
+        weapon = Carry(weapon, BosLevelSceneActorWeaponKind.NoHardpointIndex, string.Empty, index: index);
+        if (index == BosMeshHardpoint.NoIndex)
+        {
+            return Carry(weapon, BosLevelSceneActorWeaponKind.NoHardpointIndex,
+                "the weapon mesh's +0x13 is 0xFF: it names no hardpoint");
+        }
+
+        if (!state.TryReadHardpoint(actor.Document!, index, out var hardpoint, out error))
+        {
+            return Carry(weapon, BosLevelSceneActorWeaponKind.NoHardpoint, error);
+        }
+
+        weapon = Carry(weapon, BosLevelSceneActorWeaponKind.EmptyHardpoint, string.Empty, hardpoint: hardpoint);
+        if (hardpoint.IsEmpty)
+        {
+            return Carry(weapon, BosLevelSceneActorWeaponKind.EmptyHardpoint, string.Create(culture,
+                $"hardpoint {index} of the wearer's table is all zero: H = 0 would collapse the weapon to a point"));
+        }
+
+        var palette = actor.Pose!.Palette;
+        var bone = BosBoneMatrix.Identity;
+        if (!hardpoint.UsesIdentity && palette is not null)
+        {
+            if (hardpoint.Bone >= palette.Count)
+            {
+                return Carry(weapon, BosLevelSceneActorWeaponKind.BonePastAnimation, string.Create(culture,
+                    $"hardpoint {index}'s bone {hardpoint.Bone} is past the rest animation's {palette.Count} bones"));
+            }
+
+            bone = palette[hardpoint.Bone];
+        }
+
+        var document = state.Document(fields.MeshTag, fields.TextureTag, null, out _);
+        if (document.Document is null)
+        {
+            return Carry(weapon, BosLevelSceneActorWeaponKind.DocumentNotDrawn, document.Problem!, document);
+        }
+
+        document.Placements++;
+        if ((fields.Flags & BosObjectAlpha.NoDepthWriteRecordFlag) != 0)
+        {
+            document.NoDepthWritePlacements++;
+        }
+
+        return new BosLevelSceneActorWeapon
+        {
+            Actor = actor,
+            Choice = choice,
+            Record = fields,
+            Document = document,
+            HardpointIndex = index,
+            Hardpoint = hardpoint,
+            Transform = bone.Compose(hardpoint.Frame).ToRowVector() * actor.Transform!.Value,
+            Kind = BosLevelSceneActorWeaponKind.Drawn
+        };
+    }
+
+    /// <summary>A weapon outcome carried forward with a new kind and reason, and any field the latest gate learned.</summary>
+    private static BosLevelSceneActorWeapon Carry(BosLevelSceneActorWeapon weapon, BosLevelSceneActorWeaponKind kind,
+        string reason, BosLevelSceneObjectDocument? document = null, BosLevelSceneObjectRecord? record = null,
+        int? index = null, BosMeshHardpoint? hardpoint = null)
+    {
+        return new BosLevelSceneActorWeapon
+        {
+            Actor = weapon.Actor,
+            Choice = weapon.Choice,
+            Record = record ?? weapon.Record,
+            Document = document ?? weapon.Document,
+            HardpointIndex = index ?? weapon.HardpointIndex,
+            Hardpoint = hardpoint ?? weapon.Hardpoint,
+            Kind = kind,
+            Reason = reason.Length == 0 ? null : reason
+        };
+    }
+
+    /// <summary>The collections one build fills and the documents it builds once per (mesh, texture, animation) triple.</summary>
     private sealed class BuildState(BosLevelSceneInputs inputs, long worldVertices, BosLevelSceneObjectTextures textures)
     {
-        private readonly Dictionary<(uint Mesh, uint Texture), BosLevelSceneObjectDocument> _byTags = new();
+        private readonly Dictionary<(uint Mesh, uint Texture), BosLevelSceneObjectTexture> _bindings = new();
+        private readonly Dictionary<(uint Mesh, uint Texture, uint Animation), BosLevelSceneObjectDocument> _byTags = new();
+        private readonly Dictionary<(uint Mesh, uint Texture, uint Animation), string> _poseProblems = new();
+        private readonly Dictionary<uint, (byte? Index, string Error)> _hardpointIndices = new();
+        private readonly Dictionary<uint, byte[]?> _wearers = new();
+        private BosLevelSceneActorAnimations? _animations;
+        private Dictionary<uint, BosDataRecord>? _records;
         private BosLevelSceneObjectResidents? _residents;
 
         public BosLevelSceneInputs Inputs { get; } = inputs;
@@ -247,24 +433,129 @@ internal static class BosLevelSceneObjects
 
         public bool ResidentsOpened => _residents is not null;
 
-        /// <summary>The document of a (mesh, texture) pair, built once.</summary>
-        public BosLevelSceneObjectDocument Document(uint meshTag, uint textureTag)
+        /// <summary>The level's rest animations, loaded on first need.</summary>
+        public BosLevelSceneActorAnimations Animations =>
+            _animations ??= new BosLevelSceneActorAnimations(Residents, Inputs.Level.Platform);
+
+        public bool AnimationsOpened => _animations is not null;
+
+        /// <summary>An actor placement's rest pose (<see cref="BosLevelSceneActorPose.Resolve" />).</summary>
+        public BosLevelSceneActorPose Pose(BosPlacement placement, BosDataRecord record)
         {
-            if (!_byTags.TryGetValue((meshTag, textureTag), out var document))
+            var bytes = Inputs.DataFileBytes;
+            return BosLevelSceneActorPose.Resolve(placement.Properties, BosDataFile.Read(bytes, record), bytes, Lookup,
+                Animations);
+        }
+
+        /// <summary>
+        ///     The document of a (mesh, texture) pair, posed by <paramref name="animation" /> when given, built once. A pose
+        ///     the mesh refuses falls back to the pair's stored-pose document, and <paramref name="poseProblem" /> says why.
+        /// </summary>
+        public BosLevelSceneObjectDocument Document(uint meshTag, uint textureTag, BosLevelSceneActorAnimation? animation,
+            out string? poseProblem)
+        {
+            var key = (meshTag, textureTag, animation?.Tag ?? 0u);
+            if (!_byTags.TryGetValue(key, out var document))
             {
-                document = BuildDocument(meshTag, textureTag);
-                _byTags.Add((meshTag, textureTag), document);
-                Documents.Add(document);
+                document = BuildDocument(meshTag, textureTag, animation, out var problem);
+                if (document is null)
+                {
+                    _poseProblems.Add(key, problem!);
+                    document = Document(meshTag, textureTag, null, out _);
+                }
+                else
+                {
+                    Documents.Add(document);
+                }
+
+                _byTags.Add(key, document);
             }
 
+            poseProblem = _poseProblems.GetValueOrDefault(key);
             return document;
         }
 
-        private BosLevelSceneObjectDocument BuildDocument(uint meshTag, uint textureTag)
+        /// <summary>A weapon mesh's <c>+0x13</c> (its hardpoint index), read from the section before any document is built.</summary>
+        public bool TryReadHardpointIndex(uint meshTag, out byte index, out string error)
+        {
+            if (!_hardpointIndices.TryGetValue(meshTag, out var known))
+            {
+                var home = Residents.Find(meshTag);
+                if (home is null)
+                {
+                    known = (null, string.Create(CultureInfo.InvariantCulture,
+                        $"weapon mesh tag 0x{meshTag:X8} is in no resident clump ({string.Join(", ", Residents.Paths)})"));
+                }
+                else if (!Residents.TryRead(home, BosLevelSceneFormat.MaximumObjectSectionBytes, out var bytes,
+                             out var readError))
+                {
+                    known = (null, readError);
+                }
+                else
+                {
+                    known = bytes.Length > BosMeshHardpoint.IndexOffset
+                        ? (bytes[BosMeshHardpoint.IndexOffset], string.Empty)
+                        : (null, "the weapon mesh section is too short for its +0x13");
+                }
+
+                _hardpointIndices.Add(meshTag, known);
+            }
+
+            index = known.Index ?? 0;
+            error = known.Error;
+            return known.Index is not null;
+        }
+
+        /// <summary>Entry <paramref name="index" /> of a placed actor document's mesh hardpoint table (PS2).</summary>
+        public bool TryReadHardpoint(BosLevelSceneObjectDocument wearer, int index, out BosMeshHardpoint hardpoint,
+            out string error)
+        {
+            hardpoint = null!;
+            if (!_wearers.TryGetValue(wearer.MeshTag, out var bytes))
+            {
+                bytes = wearer.MeshHome is { } home &&
+                        Residents.TryRead(home, BosLevelSceneFormat.MaximumObjectSectionBytes, out var read, out _)
+                    ? read
+                    : null;
+                _wearers.Add(wearer.MeshTag, bytes);
+            }
+
+            if (bytes is null)
+            {
+                error = "the wearer's mesh section does not read";
+                return false;
+            }
+
+            return BosMeshHardpoint.TryRead(Inputs.Level.Platform, bytes, index, out hardpoint, out error);
+        }
+
+        /// <summary>The level record a hash names (first in directory order), as 0x0012FD20 looks a weapon up.</summary>
+        private BosDataRecord? Lookup(uint hash)
+        {
+            if (_records is null)
+            {
+                _records = new Dictionary<uint, BosDataRecord>();
+                foreach (var record in Inputs.DataFile.Records)
+                {
+                    _records.TryAdd(record.Hash, record);
+                }
+            }
+
+            return _records.TryGetValue(hash, out var found) ? found : null;
+        }
+
+        /// <summary>
+        ///     Builds one document, or returns null with the pose problem when <paramref name="animation" /> is given and the
+        ///     mesh refuses it (nothing charged or bound then).
+        /// </summary>
+        private BosLevelSceneObjectDocument? BuildDocument(uint meshTag, uint textureTag,
+            BosLevelSceneActorAnimation? animation, out string? poseProblem)
         {
             var culture = CultureInfo.InvariantCulture;
+            poseProblem = null;
             var index = Documents.Count;
-            var name = DocumentName(meshTag, textureTag);
+            var animationTag = animation?.Tag ?? 0u;
+            var name = DocumentName(meshTag, textureTag, animationTag);
             var meshHome = Residents.Find(meshTag);
             if (meshHome is null)
             {
@@ -291,11 +582,20 @@ internal static class BosLevelSceneObjects
                     "it does not read as " + shape + ": " + parseError);
             }
 
+            BosMeshPose? pose = null;
+            if (animation is not null && !TryPose(animation.Palette!, ps2Mesh, xboxMesh, out pose, out var problem))
+            {
+                poseProblem = string.Create(culture,
+                    $"animation 0x{animationTag:X8} cannot pose mesh 0x{meshTag:X8}: {problem}");
+                return null;
+            }
+
             var (textureHome, textureBytes, header, untextured) = TextureSection(textureTag);
-            var parts = Parts(ps2Mesh, xboxMesh, meshBytes, header.Width, header.Height);
+            var parts = Parts(ps2Mesh, xboxMesh, meshBytes, header.Width, header.Height, pose);
             var drawn = parts.Where(static part => part.VisibleByDefault && part.Triangles > 0).ToList();
             var submeshes = ps2Mesh?.SubmeshCount ?? xboxMesh!.SegmentCount;
             var hidden = ps2Mesh?.HiddenMask ?? xboxMesh!.HiddenMask;
+            var hardpointIndex = ps2Mesh?.Hardpoint ?? xboxMesh!.Hardpoint;
             var drawnMask = drawn.Aggregate(0UL, static (mask, part) => mask | (1UL << part.Index));
             if (drawn.Count == 0)
             {
@@ -304,6 +604,9 @@ internal static class BosLevelSceneObjects
                     Index = index,
                     MeshTag = meshTag,
                     TextureTag = textureTag,
+                    AnimationTag = animationTag,
+                    HighestBone = pose?.HighestBone,
+                    HardpointIndex = hardpointIndex,
                     MeshHome = meshHome,
                     TextureHome = textureHome,
                     Submeshes = submeshes,
@@ -323,6 +626,9 @@ internal static class BosLevelSceneObjects
                     Index = index,
                     MeshTag = meshTag,
                     TextureTag = textureTag,
+                    AnimationTag = animationTag,
+                    HighestBone = pose?.HighestBone,
+                    HardpointIndex = hardpointIndex,
                     MeshHome = meshHome,
                     TextureHome = textureHome,
                     Submeshes = submeshes,
@@ -334,16 +640,11 @@ internal static class BosLevelSceneObjects
                 };
             }
 
-            var alphaContext = ps2Mesh is not null
-                ? Ps2AlphaContext(ps2Mesh, drawnMask)
-                : XboxAlphaContext(meshTag, xboxMesh!);
-            var texture = textureBytes is not null && textureHome is not null
-                ? Textures.Bind(textureTag, textureBytes, Residents.Source(textureHome), alphaContext)
-                : new BosLevelSceneObjectTexture { UntexturedReason = untextured };
+            var texture = Binding(meshTag, textureTag, textureHome, textureBytes, untextured, ps2Mesh, xboxMesh, drawnMask);
             if (!texture.IsBound && header.Width > 0)
             {
                 // The UVs were normalized by a texture that did not bind: rebuild them in their stored units.
-                parts = Parts(ps2Mesh, xboxMesh, meshBytes, 0, 0);
+                parts = Parts(ps2Mesh, xboxMesh, meshBytes, 0, 0, pose);
                 drawn = parts.Where(static part => part.VisibleByDefault && part.Triangles > 0).ToList();
             }
             else if (texture.IsBound && !ps2)
@@ -357,6 +658,9 @@ internal static class BosLevelSceneObjects
                 Index = index,
                 MeshTag = meshTag,
                 TextureTag = textureTag,
+                AnimationTag = animationTag,
+                HighestBone = pose?.HighestBone,
+                HardpointIndex = hardpointIndex,
                 MeshHome = meshHome,
                 TextureHome = textureHome,
                 Submeshes = submeshes,
@@ -367,6 +671,28 @@ internal static class BosLevelSceneObjects
                 Document = Model(name, drawn, texture),
                 Kind = BosLevelSceneObjectKind.Placed
             };
+        }
+
+        /// <summary>
+        ///     The texture binding of a (mesh, texture) pair, bound once: documents of the pair posed by different
+        ///     animations share it (the same image, alpha and texel charge).
+        /// </summary>
+        private BosLevelSceneObjectTexture Binding(uint meshTag, uint textureTag, BosLevelSceneObjectHome? textureHome,
+            byte[]? textureBytes, string? untextured, BosPs2Mesh? ps2Mesh, BosXboxMesh? xboxMesh, ulong drawnMask)
+        {
+            if (_bindings.TryGetValue((meshTag, textureTag), out var known))
+            {
+                return known;
+            }
+
+            var alphaContext = ps2Mesh is not null
+                ? Ps2AlphaContext(ps2Mesh, drawnMask)
+                : XboxAlphaContext(meshTag, xboxMesh!);
+            var texture = textureBytes is not null && textureHome is not null
+                ? Textures.Bind(textureTag, textureBytes, Residents.Source(textureHome), alphaContext)
+                : new BosLevelSceneObjectTexture { UntexturedReason = untextured };
+            _bindings.Add((meshTag, textureTag), texture);
+            return texture;
         }
 
         /// <summary>
@@ -401,13 +727,25 @@ internal static class BosLevelSceneObjects
             return (home, bytes, header, null);
         }
 
-        /// <summary>Every submesh's arrays through the S8 builder (texel units when no texture size is given).</summary>
+        /// <summary>The skinning of the console's mesh by a palette (<see cref="BosMeshPose" />), or why not.</summary>
+        private static bool TryPose(IReadOnlyList<BosBoneMatrix> palette, BosPs2Mesh? ps2Mesh, BosXboxMesh? xboxMesh,
+            out BosMeshPose? pose, out string problem)
+        {
+            BosMeshPose created;
+            var ok = ps2Mesh is not null
+                ? BosMeshPose.TryCreate(ps2Mesh, palette, out created, out problem)
+                : BosMeshPose.TryCreate(xboxMesh!, palette, out created, out problem);
+            pose = ok ? created : null;
+            return ok;
+        }
+
+        /// <summary>Every submesh's arrays through the S8 builder (texel units when no texture size is given), posed or not.</summary>
         private static List<BosMeshPart> Parts(BosPs2Mesh? ps2Mesh, BosXboxMesh? xboxMesh, byte[] meshBytes, int width,
-            int height)
+            int height, BosMeshPose? pose)
         {
             return ps2Mesh is not null
-                ? BosMeshModelGeometry.BuildPs2(ps2Mesh, width, height)
-                : BosMeshModelGeometry.BuildXbox(xboxMesh!, meshBytes);
+                ? BosMeshModelGeometry.BuildPs2(ps2Mesh, width, height, pose)
+                : BosMeshModelGeometry.BuildXbox(xboxMesh!, meshBytes, pose);
         }
 
         private static BosLevelSceneObjectDocument Refused(int index, uint meshTag, uint textureTag,
@@ -484,7 +822,7 @@ internal static class BosLevelSceneObjects
         }
 
         /// <summary>
-        ///     The placement document of a drawn (mesh, texture) pair (see the remarks of
+        ///     The placement document of a drawn (mesh, texture, animation) triple (see the remarks of
         ///     <see cref="BosLevelSceneObjects" />).
         /// </summary>
         private static ModelDocument Model(string name, IReadOnlyList<BosMeshPart> parts,

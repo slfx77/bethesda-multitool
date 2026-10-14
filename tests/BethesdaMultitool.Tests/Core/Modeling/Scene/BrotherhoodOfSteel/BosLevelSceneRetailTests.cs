@@ -143,11 +143,13 @@ public sealed class BosLevelSceneRetailTests
 
     /// <summary>
     ///     ⚑ <c>scene info &lt;disc&gt; --entry DATA/C1/BAR/BAR.DDF</c> on the PS2 disc image (the staged .iso, else the
-    ///     corpus .chd, read natively) reads BAR with its clumps out of the image, GLOBAL.CLP included: 127,915 faces over
-    ///     154,847 vertices, the loose build's figures: the world's 90,404 over 107,131, since slice S9 its 23 placed
-    ///     object documents' 2,679 over 3,676 (each distinct mesh counted once; S9 census_objects.py), since slice S9b
-    ///     its 11 actor documents' 23,762 over 21,900 (S9b census_actors.py) and since slice S7 its collision layer's 105
-    ///     patch meshes, 11,070 triangles over 22,140 vertices (S7 scripts/pins.py).
+    ///     corpus .chd, read natively) reads BAR with its clumps out of the image, GLOBAL.CLP included: 132,274 faces over
+    ///     158,853 vertices, the loose build's figures: the world's 90,404 over 107,131, since slice S9 its 23 placed
+    ///     object documents' 2,679 over 3,676 (each distinct mesh counted once; S9 census_objects.py), since slice S9c its
+    ///     13 posed actor documents' 27,637 over 25,240 (two meshes rest in two animations each; S9b's 11 bind-pose
+    ///     documents held 23,762 over 21,900) and the two held weapons' documents, 0xAC77E23F (303 over 380, from
+    ///     GLOBAL.CLP) and 0x13211C5A (181 over 286) (S9c scratch/scripts/census_posed.py and bar_weapon_docs.py), and since
+    ///     slice S7 its collision layer's 105 patch meshes, 11,070 triangles over 22,140 vertices (S7 scripts/pins.py).
     /// </summary>
     [Fact]
     public async Task DiscImage_ReadsBarThroughEntry()
@@ -161,7 +163,7 @@ public sealed class BosLevelSceneRetailTests
 
         Assert.Equal(ModelInfoStatus.Completed, result.Status);
         Assert.Equal(BosLevelSceneFormat.FormatId, result.Document!.Format);
-        Assert.Equal((127915L, 154847L), (result.Document.Faces, result.Document.Vertices));
+        Assert.Equal((132274L, 158853L), (result.Document.Faces, result.Document.Vertices));
     }
 
     private static async Task<ModelReadResult> ReadAsync(string build, string path)

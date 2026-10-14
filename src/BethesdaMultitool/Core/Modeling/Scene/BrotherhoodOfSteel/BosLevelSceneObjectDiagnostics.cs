@@ -6,7 +6,7 @@ using Slfx77.Multitool.Core.Models;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The placed objects' document diagnostics (BoS level plan, slices S9 and S9b: "every Assumed rule appears in format
+///     The placed objects' document diagnostics (BoS level plan, slices S9, S9b and S9c: "every Assumed rule appears in format
 ///     metadata and a diagnostic"), raised after the S4/S5 codes, each at most once, and only when the level has a
 ///     placement of a class 0, 1, 2, 3 or 13 record. Every message is raw text
 ///     (<see cref="BosLevelSceneDiagnostics.Create" />).
@@ -19,8 +19,17 @@ internal static class BosLevelSceneObjectDiagnostics
     /// <summary>Placements of drawn-class records that are not placed for another reason than a mesh tag of 0.</summary>
     public const string Refused = "bmt.bos.level.object-refused";
 
-    /// <summary>The placed actors: drawn in the bind pose (<see cref="BosLevelSceneFormat.ActorPoseRuleId" />, Assumed).</summary>
+    /// <summary>
+    ///     The placed actors: posed at frame 0 of their rest animation, or in the bind pose
+    ///     (<see cref="BosLevelSceneFormat.ActorPoseRuleId" />, with <see cref="BosLevelSceneFormat.ActorPoseAssumedRuleId" />).
+    /// </summary>
     public const string Actors = "bmt.bos.level.actors";
+
+    /// <summary>The actors drawn in the bind pose as a fallback, each with the reason (raised only when there is one).</summary>
+    public const string ActorPoseFallback = "bmt.bos.level.actor-pose-fallback";
+
+    /// <summary>The actors' first weapons: drawn, or why not (<see cref="BosLevelSceneFormat.ActorWeaponRuleId" />).</summary>
+    public const string ActorWeapons = "bmt.bos.level.actor-weapons";
 
     /// <summary>Classes 0, 2, 3 and 13 are placed by the class-1 rule (<see cref="BosLevelSceneFormat.ObjectClassesRuleId" />, partly Assumed).</summary>
     public const string Classes = "bmt.bos.level.object-classes";
@@ -68,6 +77,8 @@ internal static class BosLevelSceneObjectDiagnostics
         diagnostics.Add(BosLevelSceneDiagnostics.Create(Objects, Summary(objects, placed, documents)));
         AddRefused(objects, diagnostics);
         AddActors(objects, placed, diagnostics);
+        AddActorFallbacks(objects, diagnostics);
+        AddActorWeapons(objects, diagnostics);
         AddClasses(placed, diagnostics);
         AddScale(placed, diagnostics);
         AddAnomalies(objects, diagnostics);
@@ -136,13 +147,62 @@ internal static class BosLevelSceneObjectDiagnostics
         var documents = actors.Select(static outcome => outcome.Document!).Distinct().ToList();
         var skeletons = actors.Count(static outcome => outcome.Record!.HasSkeleton);
         var jittered = actors.Count(static outcome => !IsZero(outcome.Record!.Jitter));
+        var posed = actors.Where(static outcome => outcome.Pose!.IsPosed).ToList();
+        var restSlot = posed.Count(static outcome => outcome.Pose!.Slot == BosActorRestAnimation.RestSlot);
+        var idleSlot = posed.Count(static outcome => outcome.Pose!.Slot == BosActorRestAnimation.IdleThreeSlot);
+        var animations = posed.Select(static outcome => outcome.Pose!.AnimationTag).Distinct().Count();
+        var noChannel = actors.Count(static outcome => outcome.Pose!.Kind == BosLevelSceneActorPoseKind.NoChannel);
+        var fallback = actors.Count(static outcome => outcome.Pose!.Kind == BosLevelSceneActorPoseKind.BindPose);
         diagnostics.Add(BosLevelSceneDiagnostics.Create(Actors, string.Create(culture,
-            $"{actors.Count} of {all} actor placement(s) (class 0) drawn in the bind pose through " +
-            $"{documents.Count} document(s) of {documents.Sum(static d => d.Triangles)} kept triangles: the stored " +
-            $"vertices / 16 with every bone at identity, the engine's no-animation pose; {skeletons} carry the skeleton " +
-            $"flag 0x200, so the game animates them (not drawn); their weapons are not drawn; {jittered} carry a scale " +
-            $"jitter, drawn at the base scale; Assumed rule {BosLevelSceneFormat.ActorPoseRuleId}: " +
-            $"{BosLevelSceneFormat.ActorPoseRule}")));
+            $"{actors.Count} of {all} actor placement(s) (class 0) drawn through {documents.Count} document(s) of " +
+            $"{documents.Sum(static d => d.Triangles)} kept triangles: {posed.Count} posed at frame 0 of their rest " +
+            $"animation ({restSlot} resting on slot 0, {idleSlot} on slot 55 for idle=3; {animations} animation(s)), " +
+            $"{noChannel} in the bind pose with no animation channel (a slot tag of 0 or in no resident clump, which the " +
+            $"engine skips), {fallback} in the bind pose as a fallback ({ActorPoseFallback}); {skeletons} carry the " +
+            $"skeleton flag 0x200; {jittered} carry a scale jitter, drawn at the base scale; rule " +
+            $"{BosLevelSceneFormat.ActorPoseRuleId}: {BosLevelSceneFormat.ActorPoseRule}; Assumed rule " +
+            $"{BosLevelSceneFormat.ActorPoseAssumedRuleId}: {BosLevelSceneFormat.ActorPoseAssumedRule}")));
+    }
+
+    private static void AddActorFallbacks(BosLevelSceneObjectsResult objects, List<SceneDiagnostic> diagnostics)
+    {
+        var fallbacks = objects.Outcomes
+            .Where(static outcome => outcome.IsPlaced && outcome.Pose?.Kind == BosLevelSceneActorPoseKind.BindPose)
+            .Select(static outcome => string.Create(CultureInfo.InvariantCulture,
+                $"placement {outcome.Placement.Index} ({outcome.Placement.Name}): {outcome.Pose!.Reason}"))
+            .ToList();
+        if (fallbacks.Count > 0)
+        {
+            diagnostics.Add(BosLevelSceneDiagnostics.Create(ActorPoseFallback, string.Create(CultureInfo.InvariantCulture,
+                $"{fallbacks.Count} actor placement(s) drawn in the bind pose instead of their rest animation's frame 0 " +
+                $"({BosLevelSceneFormat.ActorPoseRuleId}): {Join(fallbacks)}")));
+        }
+    }
+
+    private static void AddActorWeapons(BosLevelSceneObjectsResult objects, List<SceneDiagnostic> diagnostics)
+    {
+        if (objects.Weapons.Count == 0)
+        {
+            return;
+        }
+
+        var culture = CultureInfo.InvariantCulture;
+        var drawn = objects.Weapons.Where(static weapon => weapon.IsDrawn).ToList();
+        var documents = drawn.Select(static weapon => weapon.Document!).Distinct().Count();
+        var kinds = objects.Weapons.Where(static weapon => !weapon.IsDrawn).GroupBy(static weapon => weapon.Kind)
+            .OrderBy(static group => group.Key)
+            .Select(group => string.Create(culture, $"{group.Key} {group.Count()}"));
+        var reasons = objects.Weapons
+            .Where(static weapon => !weapon.IsDrawn && weapon.Kind != BosLevelSceneActorWeaponKind.Meshless)
+            .Select(static weapon => string.Create(CultureInfo.InvariantCulture,
+                $"placement {weapon.Actor.Placement.Index} ({weapon.Actor.Placement.Name}): {weapon.Reason}"))
+            .ToList();
+        var listed = reasons.Count > 0 ? "; not drawn: " + Join(reasons) : string.Empty;
+        diagnostics.Add(BosLevelSceneDiagnostics.Create(ActorWeapons, string.Create(culture,
+            $"{objects.Weapons.Count} placed actor(s) hold a first weapon that names a record (the one that sets the " +
+            $"stance; the second and third are not drawn): {drawn.Count} drawn at the actor's object matrix x M_bone x H " +
+            $"through {documents} document(s); not drawn by kind: {(drawn.Count == objects.Weapons.Count ? "none" : string.Join(", ", kinds))}" +
+            $"{listed}; rule {BosLevelSceneFormat.ActorWeaponRuleId}: {BosLevelSceneFormat.ActorWeaponRule}")));
     }
 
     private static void AddClasses(List<BosLevelSceneObjectOutcome> placed, List<SceneDiagnostic> diagnostics)
@@ -202,7 +262,7 @@ internal static class BosLevelSceneObjectDiagnostics
         var bound = documents.Count(static document => document.Texture!.IsBound);
         var untextured = documents.Where(static document => !document.Texture!.IsBound)
             .Select(static document => string.Create(CultureInfo.InvariantCulture,
-                $"{BosLevelSceneObjects.DocumentName(document.MeshTag, document.TextureTag)} ({document.Placements} " +
+                $"{BosLevelSceneObjects.DocumentName(document.MeshTag, document.TextureTag, document.AnimationTag)} ({document.Placements} " +
                 $"placement(s)): {document.Texture!.UntexturedReason}"))
             .ToList();
         var listed = untextured.Count > 0 ? "; untextured: " + Join(untextured) : string.Empty;
@@ -313,7 +373,7 @@ internal static class BosLevelSceneObjectDiagnostics
         }
 
         var listed = hiding.Select(static document => string.Create(CultureInfo.InvariantCulture,
-            $"{BosLevelSceneObjects.DocumentName(document.MeshTag, document.TextureTag)}: " +
+            $"{BosLevelSceneObjects.DocumentName(document.MeshTag, document.TextureTag, document.AnimationTag)}: " +
             $"{System.Numerics.BitOperations.PopCount(document.HiddenMask & SubmeshMask(document.Submeshes))} of " +
             $"{document.Submeshes} submesh(es) hidden")).ToList();
         diagnostics.Add(BosLevelSceneDiagnostics.Create(Submeshes, string.Create(CultureInfo.InvariantCulture,

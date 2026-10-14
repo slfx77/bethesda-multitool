@@ -14,11 +14,12 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     Opt-in checks (<c>RUN_BUCKET_B=1</c>) of the placed actors (BoS level plan, slice S9b) on both discs. Every figure
-///     was measured beforehand by the S9b package's census (TestOutput/bos-s9b-actors-20261012/scratch/scripts:
-///     census_actors.py, census_actor_facing.py, census_actor_bindpose.py), a Python port of the S9b rules over the retail
-///     data using BMT's own S2, S5 and S8 mirrors, never reading back from the code under test. Reads are inspection reads
-///     (no pixel decoded), which build the same nodes and bindings.
+///     Opt-in checks (<c>RUN_BUCKET_B=1</c>) of the placed actors (BoS level plan, slices S9b and S9c) on both discs, posed
+///     at frame 0 of their rest animation since S9c. Every figure was measured beforehand by the S9c package's census
+///     (TestOutput/bos-s9c-posed-actors-20261013/scratch/scripts: census_posed.py, census_s9c.py; S9b's
+///     census_actor_facing.py run on the posed geometry), a Python port of the S9b and S9c rules over the retail data
+///     using BMT's own S2, S5 and S8 mirrors and the verifier's .anm parser, never reading back from the code under test.
+///     Reads are inspection reads (no pixel decoded), which build the same nodes and bindings.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -56,34 +57,40 @@ public sealed class BosLevelSceneActorRetailTests
     private static readonly double[] Fan = [-20.0, -10.0, 0.0, 10.0, 20.0];
 
     /// <summary>
-    ///     ⚑ PS2 BAR: 34 actor placements, all placed through 11 documents of 23,762 kept triangles and 21,900 vertices,
-    ///     none untextured; 14 carry a scale jitter and 1 a record scale other than 1; all 34 inside the element extent.
-    ///     ⛔ Control: the model unit read as / 4 leaves 0 inside.
+    ///     ⚑ PS2 BAR: 34 actor placements, all placed and all posed, through 13 documents (two meshes rest in two animations
+    ///     each) of 27,637 kept triangles and 25,240 vertices, none untextured; 14 carry a scale jitter and 1 a record scale
+    ///     other than 1; all 34 inside the element extent; 8 hold a drawn first weapon. ⛔ Control: the model unit read as
+    ///     / 4 leaves 0 inside.
     /// </summary>
     [Fact]
-    public async Task Ps2Bar_PlacesItsActorsInTheBindPose()
+    public async Task Ps2Bar_PlacesItsActorsPosedWithTheirWeapons()
     {
         var build = RequirePs2Build();
         var census = new ActorCensus();
         census.Add((await ReadAsync(build, Ps2Bar)).Document);
 
         Assert.Equal("Placed 34", census.Outcomes());
-        Assert.Equal((11, 23762L, 21900L, 0), (census.Documents, census.Triangles, census.Vertices, census.Untextured));
+        Assert.Equal("Posed 34", census.Poses());
+        Assert.Equal((13, 27637L, 25240L, 0), (census.Documents, census.Triangles, census.Vertices, census.Untextured));
         Assert.Equal((34, 14, 1), (census.Skeletons, census.Jittered, census.Scaled));
         Assert.Equal((34, 0), (census.Inside, census.InsideQuarterUnit));
+        Assert.Equal(8, census.WeaponOutcomes.GetValueOrDefault("Drawn"));
     }
 
     /// <summary>
-    ///     ⚑ Every PS2 level: 2,568 actor placements, all placed (none meshless or refused), through 300 documents (summed
-    ///     per level) of 521,788 kept triangles and 508,066 vertices, none untextured; the skeleton flag 0x200 on all
-    ///     2,568, a scale jitter on 1,665 (drawn at the base scale), a record scale other than 1 on 985; at most 142 actors
-    ///     in one level (DCKS_3). Containment: 2,531 of 2,568 inside. ⛔ Control: / 4 leaves 956. The yaw: the code's
-    ///     heading sees more open space than the sign flip's on 1,217 of the 1,968 placements the flip turns (the flip on
-    ///     680), than no quarter turn's on 1,701 of 2,568 (772) and than the half turn's on 1,660 of 2,568 (818); each
-    ///     pinned within 2 percent (float32 transforms against the census's doubles), and each rival must lose by 400.
+    ///     ⚑ Every PS2 level: 2,568 actor placements, all placed (none meshless or refused) and all posed at frame 0 of
+    ///     their rest animation (2,545 on slot 0, 23 on slot 55; set 1 on the 2 GARDEN NPC_chingtsun placements), through
+    ///     356 documents (summed per level; S9b's bind pose took 300) of 630,581 kept triangles and 620,826 vertices, none
+    ///     untextured; the skeleton flag 0x200 on all 2,568, a scale jitter on 1,665 (drawn at the base scale), a record
+    ///     scale other than 1 on 985; at most 142 actors in one level (DCKS_3). First weapons: 1,023 drawn, 5 on an empty
+    ///     hardpoint (CRB_2 creature_raider_torch_hammer), 1,336 without a mesh, 204 actors with none. Containment: 2,542
+    ///     of 2,568 inside (S9b's bind pose: 2,531). ⛔ Control: / 4 leaves 1,169. The yaw, on the posed geometry: the code's
+    ///     heading sees more open space than the sign flip's on 1,219 of the 1,968 placements the flip turns (the flip on
+    ///     682), than no quarter turn's on 1,696 of 2,568 (781) and than the half turn's on 1,637 of 2,568 (837); each pinned
+    ///     within 2 percent (float32 transforms against the census's doubles), and each rival must lose by 400.
     /// </summary>
     [Fact]
-    public async Task EveryPs2Level_PlacesTheCensusActorsFacingByTheCodeAngle()
+    public async Task EveryPs2Level_PlacesTheCensusActorsPosedAndFacingByTheCodeAngle()
     {
         var build = RequirePs2Build();
         var census = new ActorCensus { Facing = true };
@@ -93,19 +100,26 @@ public sealed class BosLevelSceneActorRetailTests
         }
 
         Assert.Equal("Placed 2568", census.Outcomes());
-        Assert.Equal((300, 521788L, 508066L, 0), (census.Documents, census.Triangles, census.Vertices, census.Untextured));
+        Assert.Equal("Posed 2568", census.Poses());
+        Assert.Equal("0: 2545, 55: 23", census.RestSlots());
+        Assert.Equal(2, census.SetOne);
+        Assert.Equal((356, 630581L, 620826L, 0), (census.Documents, census.Triangles, census.Vertices, census.Untextured));
         Assert.Equal((2568, 1665, 985, 142), (census.Skeletons, census.Jittered, census.Scaled, census.MostPlaced));
-        Assert.Equal((2531, 956), (census.Inside, census.InsideQuarterUnit));
-        AssertFacing(census.Facings["flip"], 1968, 1217, 680);
-        AssertFacing(census.Facings["no quarter turn"], 2568, 1701, 772);
-        AssertFacing(census.Facings["half turn"], 2568, 1660, 818);
+        Assert.Equal("Drawn 1023, EmptyHardpoint 5, Meshless 1336, none 204", census.Weapons());
+        Assert.Equal((2542, 1169), (census.Inside, census.InsideQuarterUnit));
+        AssertFacing(census.Facings["flip"], 1968, 1219, 682);
+        AssertFacing(census.Facings["no quarter turn"], 2568, 1696, 781);
+        AssertFacing(census.Facings["half turn"], 2568, 1637, 837);
     }
 
     /// <summary>
     ///     ⚑ Every Xbox level (53 worlds; LAB_2b refused as before, its 67 actors with it): 2,501 actor placements, all
-    ///     placed, through 288 documents of 510,098 kept triangles and 387,248 vertices (one per vertex-buffer entry a drawn
-    ///     segment uses), none untextured; the skeleton flag on all 2,501, a jitter on 1,659, a scale other than 1 on 983.
-    ///     Containment 2,467 of 2,501. ⛔ Control: / 4 leaves 952.
+    ///     placed and all posed (the palette in double, bones through the +0x24 table or the +0x64 rebinding), through 343
+    ///     documents of 616,985 kept triangles and 473,492 vertices (one per vertex-buffer entry a drawn segment uses), none
+    ///     untextured; the skeleton flag on all 2,501, a jitter on 1,659, a scale other than 1 on 983. First weapons (the
+    ///     Xbox table at +0xA5 x 16, bos-xbox-hardpoints-re-20261013, CERTAIN in its verification): 1,021 drawn, every one
+    ///     the PS2 twin's placement, mesh, entry and bone; the same 5 CRB_2 torch hammers on an empty entry; 1,317 without a
+    ///     mesh; 158 actors with none. Containment 2,475 of 2,501. ⛔ Control: / 4 leaves 1,165.
     /// </summary>
     [Fact]
     public async Task EveryXboxLevel_PlacesTheCensusActors()
@@ -127,14 +141,19 @@ public sealed class BosLevelSceneActorRetailTests
 
         Assert.Equal(["LAB_2b"], refused);
         Assert.Equal("Placed 2501", census.Outcomes());
-        Assert.Equal((288, 510098L, 387248L, 0), (census.Documents, census.Triangles, census.Vertices, census.Untextured));
+        Assert.Equal("Posed 2501", census.Poses());
+        Assert.Equal("0: 2478, 55: 23", census.RestSlots());
+        Assert.Equal((343, 616985L, 473492L, 0), (census.Documents, census.Triangles, census.Vertices, census.Untextured));
         Assert.Equal((2501, 1659, 983), (census.Skeletons, census.Jittered, census.Scaled));
-        Assert.Equal((2467, 952), (census.Inside, census.InsideQuarterUnit));
+        Assert.Equal("Drawn 1021, EmptyHardpoint 5, Meshless 1317, none 158", census.Weapons());
+        Assert.Equal((2475, 1165), (census.Inside, census.InsideQuarterUnit));
     }
 
     /// <summary>
-    ///     ⚑ The Xbox BAR places the same 34 actors as the PS2 BAR (the placement lists are byte-identical, spec 14.5): 11
-    ///     documents of 23,762 kept triangles (the twins' triangles) and 16,993 vertices; all 34 inside, / 4 none.
+    ///     ⚑ The Xbox BAR places the same 34 actors as the PS2 BAR (the placement lists are byte-identical, spec 14.5), all
+    ///     posed: 13 documents of 27,637 kept triangles (the twins' triangles) and 19,638 vertices (the tuple counts the
+    ///     actors' documents only, so the weapon documents leave it unchanged); all 34 inside, / 4 none; 8 hold a drawn
+    ///     first weapon, as on the PS2 (bos-xbox-hardpoints-re-20261013, CERTAIN in its verification).
     /// </summary>
     [Fact]
     public async Task XboxBar_PlacesItsActors()
@@ -144,8 +163,10 @@ public sealed class BosLevelSceneActorRetailTests
         census.Add((await ReadAsync(root, XboxBar)).Document);
 
         Assert.Equal("Placed 34", census.Outcomes());
-        Assert.Equal((11, 23762L, 16993L, 0), (census.Documents, census.Triangles, census.Vertices, census.Untextured));
+        Assert.Equal("Posed 34", census.Poses());
+        Assert.Equal((13, 27637L, 19638L, 0), (census.Documents, census.Triangles, census.Vertices, census.Untextured));
         Assert.Equal((34, 0), (census.Inside, census.InsideQuarterUnit));
+        Assert.Equal(8, census.WeaponOutcomes.GetValueOrDefault("Drawn"));
     }
 
     private static void AssertFacing((int Turned, int Code, int Rival) facing, int turned, int code, int rival)
@@ -205,6 +226,8 @@ public sealed class BosLevelSceneActorRetailTests
     private sealed class ActorCensus
     {
         private readonly SortedDictionary<string, int> _outcomes = new(StringComparer.Ordinal);
+        private readonly SortedDictionary<string, int> _poses = new(StringComparer.Ordinal);
+        private readonly SortedDictionary<int, int> _slots = [];
 
         /// <summary>Whether to run the PS2 facing control (it ray-casts against every world triangle of a level).</summary>
         public bool Facing { get; init; }
@@ -229,6 +252,12 @@ public sealed class BosLevelSceneActorRetailTests
 
         public int InsideQuarterUnit { get; private set; }
 
+        /// <summary>The placed actors resting in set 1.</summary>
+        public int SetOne { get; private set; }
+
+        /// <summary>The placed actors' first weapons by outcome ("none" when no weapon names a record).</summary>
+        public SortedDictionary<string, int> WeaponOutcomes { get; } = new(StringComparer.Ordinal);
+
         /// <summary>Per rival: placements it turns, placements where the code sees more open space, and where it does.</summary>
         public Dictionary<string, (int Turned, int Code, int Rival)> Facings { get; } = new(StringComparer.Ordinal)
         {
@@ -240,7 +269,9 @@ public sealed class BosLevelSceneActorRetailTests
         public void Add(ModelDocument document)
         {
             var parents = Parents(document);
-            var actors = Rows(document, BosLevelSceneObjectNativeState.ObjectsKind)
+            var objectRows = Rows(document, BosLevelSceneObjectNativeState.ObjectsKind).ToList();
+            var columns = objectRows[0]["columns"]!.AsArray().Select(static column => column!.GetValue<string>()).ToList();
+            var actors = objectRows
                 .SelectMany(static row => row["objects"]!.AsArray()).Select(static entry => entry!.AsArray())
                 .Where(static entry => entry[2]!.GetValue<long>() == 0).ToList();
             var placedDocuments = actors.Where(static entry => entry[5]!.GetValue<string>() == "Placed")
@@ -267,6 +298,7 @@ public sealed class BosLevelSceneActorRetailTests
                 }
 
                 placed++;
+                CountPose(entry, columns);
                 Untextured += untexturedDocuments.Contains(entry[7]!.GetValue<int>()) ? 1 : 0;
                 var flags = ulong.Parse(entry[14]!.GetValue<string>().AsSpan(2), NumberStyles.HexNumber,
                     CultureInfo.InvariantCulture);
@@ -297,6 +329,41 @@ public sealed class BosLevelSceneActorRetailTests
         {
             return string.Join(", ", _outcomes.Select(static pair => string.Create(CultureInfo.InvariantCulture,
                 $"{pair.Key} {pair.Value}")));
+        }
+
+        public string Poses()
+        {
+            return string.Join(", ", _poses.Select(static pair => string.Create(CultureInfo.InvariantCulture,
+                $"{pair.Key} {pair.Value}")));
+        }
+
+        public string RestSlots()
+        {
+            return string.Join(", ", _slots.Select(static pair => string.Create(CultureInfo.InvariantCulture,
+                $"{pair.Key}: {pair.Value}")));
+        }
+
+        public string Weapons()
+        {
+            return string.Join(", ", WeaponOutcomes.Select(static pair => string.Create(CultureInfo.InvariantCulture,
+                $"{pair.Key} {pair.Value}")));
+        }
+
+        /// <summary>One placed actor's pose, rest slot, set and first weapon, read by column name (slice S9c).</summary>
+        private void CountPose(JsonArray entry, List<string> columns)
+        {
+            JsonNode? Column(string name) => entry[columns.IndexOf(name)];
+            var pose = Column("pose")!.GetValue<string>();
+            _poses[pose] = _poses.GetValueOrDefault(pose) + 1;
+            if (Column("slot") is { } slot)
+            {
+                var value = slot.GetValue<int>();
+                _slots[value] = _slots.GetValueOrDefault(value) + 1;
+            }
+
+            SetOne += Column("set") is { } set && set.GetValue<int>() == 1 ? 1 : 0;
+            var weapon = Column("weaponOutcome")?.GetValue<string>() ?? "none";
+            WeaponOutcomes[weapon] = WeaponOutcomes.GetValueOrDefault(weapon) + 1;
         }
 
         /// <summary>

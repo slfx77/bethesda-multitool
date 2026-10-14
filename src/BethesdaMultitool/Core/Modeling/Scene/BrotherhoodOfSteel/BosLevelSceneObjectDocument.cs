@@ -4,8 +4,10 @@ using Slfx77.Multitool.Core.Models;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     One distinct (mesh tag, texture tag) pair of a level's placed objects (BoS level plan, slice S9): the mesh and
-///     texture sections it was built from and the placement document every placement of it shares, or why it is not drawn.
+///     One distinct (mesh tag, texture tag, animation tag) triple of a level's placed objects (BoS level plan, slices S9
+///     and S9c): the mesh and texture sections it was built from and the placement document every placement of it shares,
+///     or why it is not drawn. The animation tag is 0 for an object and for an actor drawn in its bind pose, else the rest
+///     animation whose frame 0 the document's vertices are skinned to.
 /// </summary>
 internal sealed class BosLevelSceneObjectDocument
 {
@@ -17,6 +19,15 @@ internal sealed class BosLevelSceneObjectDocument
 
     /// <summary>The texture tag, or 0.</summary>
     public required uint TextureTag { get; init; }
+
+    /// <summary>The rest animation the document is posed by (slice S9c), or 0 for the stored (bind) pose.</summary>
+    public uint AnimationTag { get; init; }
+
+    /// <summary>The highest palette bone the posed document's drawn vertices name, or null when not posed.</summary>
+    public int? HighestBone { get; init; }
+
+    /// <summary>The mesh's own <c>+0x13</c> (a held weapon's hardpoint index into its wearer's table; 0xFF for none).</summary>
+    public byte? HardpointIndex { get; init; }
 
     /// <summary>Where the mesh section was found, or null.</summary>
     public BosLevelSceneObjectHome? MeshHome { get; init; }
@@ -48,7 +59,7 @@ internal sealed class BosLevelSceneObjectDocument
     /// <summary>Why it is not drawn, or null.</summary>
     public string? Problem { get; init; }
 
-    /// <summary>The placements composed with it.</summary>
+    /// <summary>The placements composed with it (objects, actors and held weapons).</summary>
     public int Placements { get; set; }
 
     /// <summary>

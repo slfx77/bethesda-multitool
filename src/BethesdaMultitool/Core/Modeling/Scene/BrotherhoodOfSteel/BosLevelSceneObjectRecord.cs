@@ -75,7 +75,10 @@ internal sealed record BosLevelSceneObjectRecord
     /// <summary>The trap class.</summary>
     public const uint TrapClass = 13;
 
-    /// <summary>The actor class, drawn in the bind pose (slice S9b, <see cref="BosLevelSceneFormat.ActorPoseRuleId" />).</summary>
+    /// <summary>
+    ///     The actor class, drawn at frame 0 of its rest animation (slices S9b and S9c,
+    ///     <see cref="BosLevelSceneFormat.ActorPoseRuleId" />).
+    /// </summary>
     public const uint ActorClass = 0;
 
     /// <summary>The debris-set class (its own render function, not traced).</summary>
@@ -123,7 +126,7 @@ internal sealed record BosLevelSceneObjectRecord
     public bool HasSkeleton => (Flags & SkeletonFlag) != 0;
 
     /// <summary>
-    ///     True for the classes whose placements the scene draws: 0 (actors, in the bind pose, slice S9b), 1, 2, 3 and 13.
+    ///     True for the classes whose placements the scene draws: 0 (actors, posed, slices S9b and S9c), 1, 2, 3 and 13.
     /// </summary>
     /// <param name="type">The record's class.</param>
     /// <returns>Whether the class is drawn by the placed-object rule.</returns>

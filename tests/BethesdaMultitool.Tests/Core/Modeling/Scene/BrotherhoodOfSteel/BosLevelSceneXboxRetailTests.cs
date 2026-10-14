@@ -151,11 +151,15 @@ public sealed class BosLevelSceneXboxRetailTests
 
     /// <summary>
     ///     ⚑ <c>scene info &lt;disc&gt; --entry resx/c1/BAR/BAR.ddf</c> on the Xbox disc image (the staged .iso, else the
-    ///     corpus .chd, both XDVDFS, read natively) reads BAR with its clumps out of the image: 127,916 faces over 142,263
+    ///     corpus .chd, both XDVDFS, read natively) reads BAR with its clumps out of the image: 132,275 faces over 145,469
     ///     vertices, the extracted tree's figures (the tree is the disc's, md5 for md5, xbox_md5.json): the world's 90,404
     ///     over 99,622, since slice S9 its 23 placed object documents' 2,680 over 3,508 (S9 census_objects.py), since
-    ///     slice S9b its 11 actor documents' 23,762 over 16,993 (S9b census_actors.py) and since slice S7 its collision
-    ///     layer's 105 patch meshes, 11,070 triangles over 22,140 vertices (the PS2 BAR's ground; S7 scripts/pins.py).
+    ///     slice S9c its 13 posed actor documents' 27,637 over 19,638 (two meshes rest in two animations each; S9c
+    ///     scratch/scripts/census_posed.py; S9b's 11 bind-pose documents held 23,762 over 16,993), the two held weapons'
+    ///     documents, 0xAC77E23F (303 over 309, from global.clp) and 0x13211C5A (181 over 252, from BAR.clp), new in BAR
+    ///     (bos-xbox-hardpoints-re-20261013 bar_weapon_docs_xbox; the increments CERTAIN in its verification, the base S9c's
+    ///     own prediction), and since slice S7 its collision layer's 105 patch meshes, 11,070 triangles over 22,140
+    ///     vertices (the PS2 BAR's ground; S7 scripts/pins.py).
     /// </summary>
     [Fact]
     public async Task XboxDiscImage_ReadsBarThroughEntry()
@@ -169,7 +173,7 @@ public sealed class BosLevelSceneXboxRetailTests
 
         Assert.Equal(ModelInfoStatus.Completed, result.Status);
         Assert.Equal(BosLevelSceneFormat.FormatId, result.Document!.Format);
-        Assert.Equal((127916L, 142263L), (result.Document.Faces, result.Document.Vertices));
+        Assert.Equal((132275L, 145469L), (result.Document.Faces, result.Document.Vertices));
     }
 
     private static async Task<ModelReadResult> ReadAsync(string root, string path)
