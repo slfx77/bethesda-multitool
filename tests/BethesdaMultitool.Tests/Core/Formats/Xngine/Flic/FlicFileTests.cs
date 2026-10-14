@@ -131,6 +131,147 @@ public class FlicFileTests
         Assert.Equal(((byte)7, (byte)7, (byte)7, (byte)255), palette.GetEntry(7));
     }
 
+    /// <summary>
+    ///     A partial palette update shaped like the NCAA demo's LOGO1.FLC: one packet (skip 7, count
+    ///     1) is 7 data bytes, so the chunk is 13 bytes and its size rounds up to 14 with a pad byte.
+    ///     The pad here is 0x03, as in LOGO1's block 1: shipped pads are not zero.
+    /// </summary>
+    [Fact]
+    public void Parse_PaddedPartialPaletteChunk_RewritesOnlyItsEntries()
+    {
+        var update = Chunk(4, new byte[] { 1, 0, 7, 1, 0x11, 0x22, 0x33, 0x03 });
+        Assert.Equal(14, update.Count);
+
+        var flic = FlicFile.Parse(
+            BuildFlic([FrameBlock(PaletteChunk(), ByteRunChunk()), FrameBlock(update), FrameBlock(ByteRunChunk())], 2),
+            "LOGO.FLC");
+
+        Assert.Equal(2, flic.Frames.Count);
+        Assert.Equal(((byte)7, (byte)7, (byte)7, (byte)255), flic.Frames[0].Palette.GetEntry(7));
+        Assert.Equal(((byte)0x11, (byte)0x22, (byte)0x33, (byte)255), flic.Frames[1].Palette.GetEntry(7));
+
+        // The skip is honored and the rest of the palette in force carries over, neither reset nor
+        // read from the update.
+        Assert.Equal(((byte)6, (byte)6, (byte)6, (byte)255), flic.Frames[1].Palette.GetEntry(6));
+        Assert.Equal(((byte)8, (byte)8, (byte)8, (byte)255), flic.Frames[1].Palette.GetEntry(8));
+        Assert.Equal(((byte)255, (byte)255, (byte)255, (byte)255), flic.Frames[1].Palette.GetEntry(255));
+    }
+
+    /// <summary>The same update without its pad byte (an odd 13-byte chunk) decodes identically.</summary>
+    [Fact]
+    public void Parse_UnpaddedPartialPaletteChunk_DecodesLikeItsPaddedTwin()
+    {
+        var padded = Chunk(4, new byte[] { 1, 0, 7, 1, 0x11, 0x22, 0x33, 0x03 });
+        var unpadded = Chunk(4, new byte[] { 1, 0, 7, 1, 0x11, 0x22, 0x33 });
+        Assert.Equal(13, unpadded.Count);
+
+        var withPad = FlicFile.Parse(
+            BuildFlic([FrameBlock(PaletteChunk(), ByteRunChunk()), FrameBlock(padded), FrameBlock(ByteRunChunk())], 2),
+            "PADDED.FLC");
+        var withoutPad = FlicFile.Parse(
+            BuildFlic([FrameBlock(PaletteChunk(), ByteRunChunk()), FrameBlock(unpadded), FrameBlock(ByteRunChunk())], 2),
+            "UNPADDED.FLC");
+
+        Assert.Equal(((byte)0x11, (byte)0x22, (byte)0x33, (byte)255), withoutPad.Frames[1].Palette.GetEntry(7));
+        Assert.Equal(withPad.Frames[1].Palette.Rgba.ToArray(), withoutPad.Frames[1].Palette.Rgba.ToArray());
+        Assert.Equal(withPad.Frames[1].Image.Indices, withoutPad.Frames[1].Image.Indices);
+    }
+
+    /// <summary>
+    ///     A skip counts from where the previous packet ended, not from entry 0. The Delta-V demo's
+    ///     INTRO5.FLC update chains 31 packets this way.
+    /// </summary>
+    [Fact]
+    public void Parse_PalettePacketSkips_CountFromThePreviousPacket()
+    {
+        // Packet 1: skip 1, two colors (entries 1 and 2). Packet 2: skip 3 more, one color (entry 6).
+        // 15 data bytes, so one pad byte.
+        var update = Chunk(4, new byte[] { 2, 0, 1, 2, 10, 10, 10, 20, 20, 20, 3, 1, 30, 30, 30, 0 });
+
+        var flic = FlicFile.Parse(
+            BuildFlic([FrameBlock(PaletteChunk(), ByteRunChunk()), FrameBlock(update), FrameBlock(ByteRunChunk())], 2),
+            "INTRO.FLC");
+
+        var palette = flic.Frames[1].Palette;
+        Assert.Equal(((byte)10, (byte)10, (byte)10, (byte)255), palette.GetEntry(1));
+        Assert.Equal(((byte)20, (byte)20, (byte)20, (byte)255), palette.GetEntry(2));
+        Assert.Equal(((byte)3, (byte)3, (byte)3, (byte)255), palette.GetEntry(3));
+        Assert.Equal(((byte)5, (byte)5, (byte)5, (byte)255), palette.GetEntry(5));
+        Assert.Equal(((byte)30, (byte)30, (byte)30, (byte)255), palette.GetEntry(6));
+    }
+
+    /// <summary>
+    ///     A chunk that declares one byte less than its packet needs is refused, although the missing
+    ///     byte exists in the file: it belongs to the chunk after it, which the palette must not take.
+    /// </summary>
+    [Fact]
+    public void Parse_PalettePacketRunningPastTheChunksDeclaredSize_Throws()
+    {
+        // The packet needs 7 data bytes (packet count, skip, count, three color bytes); 6 are declared.
+        var shortChunk = new List<byte>();
+        WriteU32(shortChunk, 6 + 6);
+        WriteU16(shortChunk, 4);
+        shortChunk.AddRange(new byte[] { 1, 0, 7, 1, 0x11, 0x22 });
+
+        var ex = Assert.Throws<InvalidDataException>(() => FlicFile.Parse(
+            BuildFlic(
+            [
+                FrameBlock(PaletteChunk(), ByteRunChunk()),
+                FrameBlock(shortChunk, ByteRunChunk()),
+                FrameBlock(ByteRunChunk())
+            ], 2),
+            "T.FLC"));
+
+        Assert.Contains("truncated palette chunk", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A chunk declaring two packets but holding one (and its pad byte) is refused, not cut short.</summary>
+    [Fact]
+    public void Parse_PaletteChunkShortOfItsDeclaredPackets_Throws()
+    {
+        var update = Chunk(4, new byte[] { 2, 0, 7, 1, 0x11, 0x22, 0x33, 0x00 });
+
+        var ex = Assert.Throws<InvalidDataException>(() => FlicFile.Parse(
+            BuildFlic([FrameBlock(PaletteChunk(), ByteRunChunk()), FrameBlock(update), FrameBlock(ByteRunChunk())], 2),
+            "T.FLC"));
+
+        Assert.Contains("truncated palette chunk", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Skip 1 with count 0 (all 256) would write an entry 256. The whole-palette reader used to
+    ///     ignore the skip and accept it; no shipped FLIC has such a packet, and it is refused.
+    /// </summary>
+    [Fact]
+    public void Parse_PalettePacketPastEntry255_Throws()
+    {
+        var data = new List<byte> { 1, 0, 1, 0 };
+        data.AddRange(new byte[Palette.RgbByteCount]);
+
+        var ex = Assert.Throws<InvalidDataException>(() => FlicFile.Parse(
+            BuildFlic([FrameBlock(Chunk(4, data), ByteRunChunk()), FrameBlock(ByteRunChunk())], 1), "T.FLC"));
+
+        Assert.Contains("past entry 255", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Entries no palette chunk has written are black. That is an assumption, since the file does
+    ///     not say (every shipped FLIC opens with a whole palette); it is pinned so a change is
+    ///     deliberate.
+    /// </summary>
+    [Fact]
+    public void Parse_PartialFirstPalette_LeavesUnwrittenEntriesBlack()
+    {
+        var first = Chunk(4, new byte[] { 1, 0, 7, 1, 0x11, 0x22, 0x33, 0x00 });
+
+        var flic = FlicFile.Parse(
+            BuildFlic([FrameBlock(first, ByteRunChunk()), FrameBlock(ByteRunChunk())], 1), "T.FLC");
+
+        var palette = Assert.Single(flic.Frames).Palette;
+        Assert.Equal(((byte)0x11, (byte)0x22, (byte)0x33, (byte)255), palette.GetEntry(7));
+        Assert.Equal(((byte)0, (byte)0, (byte)0, (byte)255), palette.GetEntry(8));
+    }
+
     [Fact]
     public void Parse_DeltaFrame_WritesLiteralPixelPairsAfterAColumnSkip()
     {

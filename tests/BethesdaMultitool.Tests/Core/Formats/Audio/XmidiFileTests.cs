@@ -15,21 +15,42 @@ public sealed class XmidiFileTests
     /// <summary>Wraps an EVNT payload in the container Arena ships: FORM XDIR + CAT XMID + FORM XMID.</summary>
     private static byte[] Container(params byte[] events)
     {
-        static byte[] Chunk(string tag, byte[] body)
+        return Assemble(null, events);
+    }
+
+    /// <summary>The same container with a TIMB chunk ahead of the EVNT, as every shipped file has.</summary>
+    private static byte[] ContainerWithTimbres(byte[] timbres, params byte[] events)
+    {
+        return Assemble(timbres, events);
+    }
+
+    private static byte[] Assemble(byte[]? timbres, byte[] events)
+    {
+        var evnt = Chunk("EVNT", events);
+        byte[] form;
+        if (timbres is null)
         {
-            return
-            [
-                .. Encoding.ASCII.GetBytes(tag),
-                (byte)(body.Length >> 24), (byte)(body.Length >> 16), (byte)(body.Length >> 8), (byte)body.Length,
-                .. body
-            ];
+            form = [.. "XMID"u8, .. evnt];
+        }
+        else
+        {
+            form = [.. "XMID"u8, .. Chunk("TIMB", timbres), .. evnt];
         }
 
-        var evnt = Chunk("EVNT", events);
-        var xmidForm = Chunk("FORM", [.. "XMID"u8, .. evnt]);
+        var xmidForm = Chunk("FORM", form);
         var cat = Chunk("CAT ", [.. "XMID"u8, .. xmidForm]);
         var dir = Chunk("FORM", [.. "XDIR"u8, .. Chunk("INFO", [1, 0])]);
         return [.. dir, .. cat];
+    }
+
+    private static byte[] Chunk(string tag, byte[] body)
+    {
+        return
+        [
+            .. Encoding.ASCII.GetBytes(tag),
+            (byte)(body.Length >> 24), (byte)(body.Length >> 16), (byte)(body.Length >> 8), (byte)body.Length,
+            .. body
+        ];
     }
 
     /// <summary>Splits an SMF into (delta, eventBytes) pairs, so assertions read in musical terms.</summary>
@@ -134,7 +155,7 @@ public sealed class XmidiFileTests
     public void ToStandardMidi_PreservesSourceTempoEvents()
     {
         // ⚠ The common advice — XMIDI is fixed 120 Hz, so drop tempo — would flatten a
-        // tempo-mapped piece. Arena's corpus carries 209 tempo events from 57 to 240 BPM.
+        // tempo-mapped piece. Arena's corpus carries 209 tempo events from 30 to 240 BPM.
         var midi = XmidiFile.Parse(
             Container(0xFF, 0x51, 0x03, 0x07, 0xA1, 0x20, 0xFF, 0x2F, 0x00), "T.XMI").ToStandardMidi();
 
@@ -163,6 +184,77 @@ public sealed class XmidiFileTests
 
         var offs = events.Where(e => (e.Event[0] & 0xF0) == 0x80).Select(e => e.Event[1]).ToList();
         Assert.Equal([64, 60], offs);
+    }
+
+    [Fact]
+    public void Parse_ReadsTheTimbreCount()
+    {
+        var file = XmidiFile.Parse(ContainerWithTimbres([3, 0, 0, 0, 1, 0, 48, 1], 0xFF, 0x2F, 0x00), "T.XMI");
+        Assert.Equal(3, Assert.Single(file.Sequences).TimbreCount);
+
+        // Without a TIMB chunk there is no count to report, which is not a count of zero.
+        var bare = XmidiFile.Parse(Container(0xFF, 0x2F, 0x00), "N.XMI");
+        Assert.Null(Assert.Single(bare.Sequences).TimbreCount);
+    }
+
+    [Fact]
+    public void Parse_RejectsATimbreChunkThatDoesNotTile()
+    {
+        // Three entries declared and two present: 6 bytes where 2 + 2 x 3 = 8 are needed. All 175 shipped
+        // TIMB chunks tile exactly, so a count read off this one would be a guess.
+        Assert.Throws<InvalidDataException>(() =>
+            XmidiFile.Parse(ContainerWithTimbres([3, 0, 0, 0, 1, 0], 0xFF, 0x2F, 0x00), "T.XMI"));
+    }
+
+    [Fact]
+    public void Summarize_ReadsNotesTemposAndTheTempoMappedDuration()
+    {
+        // Tempo 500,000 us per quarter (120 BPM) at tick 0; a note held 60 ticks; a 60-tick rest; tempo
+        // 1,000,000 (60 BPM); a note held 120 ticks, so the last release lands on tick 180.
+        var file = XmidiFile.Parse(Container(
+            0xFF, 0x51, 0x03, 0x07, 0xA1, 0x20,
+            0x90, 60, 100, 60,
+            60,
+            0xFF, 0x51, 0x03, 0x0F, 0x42, 0x40,
+            0x90, 64, 100, 120,
+            0xFF, 0x2F, 0x00), "S.XMI");
+
+        var summary = Assert.Single(file.Sequences).Summarize(file.Name);
+
+        Assert.Equal(2, summary.NoteCount);
+        Assert.Equal(new (long, int)[] { (0, 500_000), (60, 1_000_000) }, summary.Tempos);
+        Assert.Equal(180, summary.LengthTicks);
+
+        // 60 ticks at 120 BPM (0.5 s), then 120 ticks at 60 BPM (2 s). A fixed 120 BPM would give 1.5 s, a
+        // fixed 60 BPM 3 s, and a length that stopped at the last NOTE ON (tick 60) 0.5 s.
+        Assert.Equal(2.5, summary.DurationSeconds, 9);
+    }
+
+    [Fact]
+    public void Summarize_WithoutTempoEvents_RunsAtTheDefault120Bpm()
+    {
+        var file = XmidiFile.Parse(Container(0x90, 60, 100, 120, 0xFF, 0x2F, 0x00), "D.XMI");
+
+        var summary = Assert.Single(file.Sequences).Summarize(file.Name);
+
+        Assert.Empty(summary.Tempos);
+        Assert.Equal(120, summary.LengthTicks);
+        Assert.Equal(1.0, summary.DurationSeconds, 9);
+    }
+
+    [Fact]
+    public void Summarize_LengthIsTheConvertedTracksLength()
+    {
+        // Note 60 from tick 0 for 100 ticks; an additive 254-tick rest; note 64 from tick 254 for 10 ticks.
+        // The summary describes the file decode writes, so its length is where that track ends: 264.
+        var file = XmidiFile.Parse(
+            Container(0x90, 60, 100, 100, 0x7F, 0x7F, 0x90, 64, 100, 10, 0xFF, 0x2F, 0x00), "L.XMI");
+
+        var summary = file.Sequences[0].Summarize(file.Name);
+
+        Assert.Equal(2, summary.NoteCount);
+        Assert.Equal(264, summary.LengthTicks);
+        Assert.Equal(264, ReadTrack(file.ToStandardMidi()).Sum(e => e.Delta));
     }
 
     [Fact]
