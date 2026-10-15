@@ -8,8 +8,7 @@ source. The cancelled Black Isle "Fallout 3" has its own board, `game-vanburen.m
 
 **Status legend:** 🔴 Open · 🔶 Partial · 🟡 Verify (code present, confirm in GUI; ⚠ = uncommitted) · ✅ Done · ⚪ By design
 
-> No resolved rows yet. When a row closes, move it verbatim to `archive/game-fallout3-resolved.md` (boards hold only
-> remaining work).
+> Resolved rows move verbatim to `archive/game-fallout3-resolved.md` (boards hold only remaining work).
 
 **Depends on shared streams:** `shared-sky-lighting` (HDR-02/05/09, SKY-08), `shared-water` (WATER-06/08 and the FO3
 identity check), `shared-effects-foliage` (SPT-06), `shared-2d-viewer` (map markers). Sibling board: `game-falloutnv.md`,
@@ -71,11 +70,12 @@ for byte, so an FO3 difference is engine-side state, never shader bytecode.
 - The DVD's installer (G7): UDF only, no CD001; InstallShield cabinets of version `0x01009500` (unshield major 9) in two
   volumes, data offsets up to 5,471,952,885 (past 2^32). BMT's `InstallShieldCabinet` takes the InstallShield 5 layout
   in one volume and rejects IS6+ descriptors and multi-volume spans (`InstallShieldCabinet.cs:35-38`; `DataOffset` a
-  u32, `:728`), so it should refuse these cabinets (inferred, not run). `TestOutput/g7-reader-fixes-20261014` stages
-  the same survey's reader fixes: for Fallout 3 its `XdvdfsVolume` and `XdvdfsBackend` changes only record that this
-  disc mounts at the XGD2 base the reader already probes (103 files), and its `InstallShieldCabinet.cs` change skips
-  invalid placeholders (Redguard's `_USER1.CAB`), not the major-9, two-volume or 64-bit-offset support these cabinets
-  would need. That folder has no NOTES.txt, so it is incomplete after the 2026-10-15 restore.
+  u32, `:728`), so it should refuse these cabinets (inferred, not run). `TestOutput/g7-reader-fixes-20261014`
+  (`a36952e2`) lands the same survey's reader fixes: for Fallout 3 its `XdvdfsVolume` and
+  `XdvdfsBackend` changes only record that the X360 disc mounts at the XGD2 base the reader already probes (103
+  files), and its `InstallShieldCabinet.cs` change skips invalid placeholders (Redguard's `_USER1.CAB`), not the
+  major-9, two-volume or 64-bit-offset support these cabinets would need; the DVD's UDF filesystem needs a new
+  reader (left out there).
 - Test reach: no `RealAssetPaths` entry names either build, and no test or helper names a 2008 build. Tests reach
   Fallout 3 only through the Steam install (`RealAssetPaths.Masters.Fallout3()`, `SteamGameFile("Fallout 3 goty", ...)`)
   and the Steam build `Fallout 3 (2026-2-15, Steam - Final)`, through its BSAs: `Fallout - Meshes.bsa` above all
@@ -182,12 +182,6 @@ for byte, so an FO3 difference is engine-side state, never shader bytecode.
   `NpcBrowserCliSpriteParityRetailTests`.
 - The audit's interior pose and HDR legs were not captured then. The renderer merge has since added
   `fo3/capture-interior-{noon,dusk,night}`, all three repeating, so what remains is the audit's HDR on/off legs.
-
-### 🔴 A dead fixture path: `SampleFileFixture.Fallout3Esm`
-- `tests/BethesdaMultitool.Tests/SampleFileFixture.cs:34` points at `Sample\ESM\fallout_3\Fallout3.esm`, an extracted
-  tree that is gone, and nothing calls it (git grep, 2026-10-14). Owner 2026-10-14 (review item `sample-fixture-trees`):
-  "These should never have pointed at extracted files. The tests can either be updated to point at the BSAs or
-  discarded." Remove it with the other fixture-tree properties; `Fallout3PcFinalEsm` beside it already names a build.
 
 ## Remaining: verify in GUI (🟡)
 
