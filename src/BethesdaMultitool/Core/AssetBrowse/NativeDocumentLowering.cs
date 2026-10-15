@@ -19,10 +19,10 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         lowered with <see cref="WorldSceneLayerLowering" />, every DEFAULT-OFF set turned off as a viewer would turn it off,
 ///         so the preview draws what a default export draws (a scene reader's <c>scene.collision</c>, <c>scene.markers</c>,
 ///         <c>scene.lights</c>, <c>scene.editor</c> and <c>scene.terrain</c> are not drawn; the default-on
-///         <c>scene.ceilings</c> is); then the source node roles the presenter's pose admission refuses
-///         (<see cref="LowerRoles" />, the one step the world view has no rule for, so it follows Shared's GLB writer's draw
-///         rule: a BoS placement is a <see cref="SceneNodeRole.Marker" /> node, refused even when its set hides it); then the
-///         source geometry forms and source images with <see cref="WorldSceneSourceLowering" />; then the document is
+///         <c>scene.ceilings</c> is); then the source node roles the presenter's pose admission refuses (a BoS placement is a
+///         <see cref="SceneNodeRole.Marker" /> node, refused even when its set hides it), the source geometry forms and the
+///         source images, all with <see cref="WorldSceneSourceLowering" /> (roles by Shared's GLB writer's draw rule, the
+///         rule this preview applied itself until the world view took it over on 2026-10-14); then the document is
 ///         composed once (<see cref="ModelSceneComposer" />) under the rotation that carries its declared up axis onto +Y
 ///         and declares no basis, the minimum cardinal rotation Shared's GLB writer uses for the same declaration (+Z up
 ///         maps (x, y, z) to (x, z, -y)), so the preview and a converted GLB are the same picture. ⛔ The world view's own
@@ -91,8 +91,7 @@ internal static class NativeDocumentLowering
         }
 
         var layers = WorldSceneLayerLowering.Lower(source, identity, hidden, cancellationToken);
-        var roles = LowerRoles(layers.Document, cancellationToken);
-        var forms = WorldSceneSourceLowering.Lower(roles, identity, cancellationToken);
+        var forms = WorldSceneSourceLowering.Lower(layers.Document, identity, cancellationToken);
         var placement = new ModelScenePlacement(PlacementIdentity, forms.Document, rotation);
         var composed = ModelSceneComposer.Compose(source.Name, [placement], forms.Document.Units ?? new SceneUnits(1.0),
             null, identity, cancellationToken).Document;
@@ -110,51 +109,6 @@ internal static class NativeDocumentLowering
             .Select(static set => set.Id).ToArray();
         return new NativeDocumentLoweringResult(composed, bounds, hiddenSets, layers.HiddenNodeCount, nodes, triangles,
             composed.Images.Count, pixels);
-    }
-
-    /// <summary>
-    ///     Lowers every source node role other than <see cref="SceneNodeRole.Transform" />, which the presenter's pose
-    ///     admission refuses ("requires explicit source-role or billboard lowering"), by the draw rule of Shared's GLB writer
-    ///     (a node's own mesh is drawn under no role, Transform or Joint): a <see cref="SceneNodeRole.Joint" /> keeps its
-    ///     geometry; a helper, marker, collision or no-draw node loses its own mesh (with its skin, morph weights and rigid
-    ///     binding) and keeps its visibility and children, whose drawing stays the layer sets' decision. Each lowered node
-    ///     declares <see cref="SceneNodeRole.Transform" /> and keeps everything else, billboards included (the pose stage
-    ///     retains them); an undefined role is left to the admission, which names it.
-    /// </summary>
-    /// <param name="document">The layer-lowered document.</param>
-    /// <param name="cancellationToken">Checked every 1,024 nodes.</param>
-    /// <returns>The lowered document; <paramref name="document" /> itself when no node declares such a role.</returns>
-    internal static ModelDocument LowerRoles(ModelDocument document, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(document);
-        SceneNode[]? nodes = null;
-        for (var index = 0; index < document.Nodes.Count; index++)
-        {
-            if ((index & 1023) == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
-            var node = document.Nodes[index];
-            if (node.Role is not { } role || role == SceneNodeRole.Transform || !Enum.IsDefined(role))
-            {
-                continue;
-            }
-
-            nodes ??= [.. document.Nodes];
-            nodes[index] = Ordinary(node, role == SceneNodeRole.Joint);
-        }
-
-        if (nodes is null)
-        {
-            return document;
-        }
-
-        return new ModelDocument(document.SourceFormat, document.Name, document.Scenes, nodes, document.Meshes,
-                document.Materials, document.Images, document.Samplers, document.Animations, document.DefaultSceneIndex,
-                document.SourceIdentity, document.ExtrasJson, document.Skins, document.Diagnostics, document.Units,
-                document.SourceBasis, document.NativeStates, document.LayerSets, document.Palettes, document.Cameras)
-            { SourceProvenance = document.SourceProvenance, ReflectedFaces = document.ReflectedFaces };
     }
 
     /// <summary>
@@ -278,59 +232,6 @@ internal static class NativeDocumentLowering
         evaluator.EvaluateRest(pose, cancellationToken);
         return new ScenePresentationWorkspace(document, document.DefaultSceneIndex, cancellationToken)
             .MeasureBounds(pose, cancellationToken);
-    }
-
-    /// <summary>
-    ///     A copy of a node declaring <see cref="SceneNodeRole.Transform" /> in its own authored transform form (a Granny 2
-    ///     frame, a linear slot or TRS components keep their constructor), with or without its geometry: the mesh, skin and
-    ///     morph weights, and the rigid binding, which needs the mesh.
-    /// </summary>
-    private static SceneNode Ordinary(SceneNode source, bool keepGeometry)
-    {
-        var mesh = keepGeometry ? source.MeshIndex : null;
-        var skin = keepGeometry ? source.SkinIndex : null;
-        var morphWeights = keepGeometry ? source.MorphWeights : null;
-        var rigid = keepGeometry ? source.RigidSkinBinding : null;
-        if (source.Granny2Transform is { } granny2)
-        {
-            return new SceneNode(source.Name, granny2, source.Children, mesh, source.ExtrasJson, skin,
-                source.Presentation, morphWeights, source.CameraIndex)
-            {
-                Visible = source.Visible, Role = SceneNodeRole.Transform, Billboard = source.Billboard,
-                RestPoseProvenance = source.RestPoseProvenance, WorldComposition = source.WorldComposition,
-                RigidSkinBinding = rigid
-            };
-        }
-
-        if (source.LocalLinearTrs is { } linear)
-        {
-            return new SceneNode(source.Name, linear, source.Children, mesh, source.ExtrasJson, skin,
-                source.Presentation, morphWeights, source.CameraIndex)
-            {
-                Visible = source.Visible, Role = SceneNodeRole.Transform, Billboard = source.Billboard,
-                RestPoseProvenance = source.RestPoseProvenance, WorldComposition = source.WorldComposition,
-                RigidSkinBinding = rigid
-            };
-        }
-
-        if (source.LocalTrs is { } trs)
-        {
-            return new SceneNode(source.Name, trs, source.Children, mesh, source.ExtrasJson, skin,
-                source.Presentation, morphWeights, source.CameraIndex)
-            {
-                Visible = source.Visible, Role = SceneNodeRole.Transform, Billboard = source.Billboard,
-                RestPoseProvenance = source.RestPoseProvenance, WorldComposition = source.WorldComposition,
-                RigidSkinBinding = rigid
-            };
-        }
-
-        return new SceneNode(source.Name, source.LocalTransform, source.Children, mesh, source.ExtrasJson, skin,
-            source.Presentation, morphWeights, source.CameraIndex)
-        {
-            Visible = source.Visible, Role = SceneNodeRole.Transform, Billboard = source.Billboard,
-            RestPoseProvenance = source.RestPoseProvenance, WorldComposition = source.WorldComposition,
-            RigidSkinBinding = rigid
-        };
     }
 
     /// <summary>Recognizes exactly one signed unit component.</summary>
