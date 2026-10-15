@@ -145,10 +145,7 @@ internal sealed class SteamInstallerArchive : IDisposable
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(destination);
 
-        var key = _keys.Find(file.DepotId)
-                  ?? throw new InvalidOperationException(
-                      $"No decryption key for depot {file.DepotId}. Supply a legacy 16-byte depot key " +
-                      $"(see {nameof(SteamDepotKeyStore)}); '{file.Path}' cannot be extracted without one.");
+        var key = RequireKey(file);
 
         var aesKey = new byte[key.Length + KeyCompletion.Length];
         key.CopyTo(aesKey, 0);
@@ -222,6 +219,19 @@ internal sealed class SteamInstallerArchive : IDisposable
             throw new InvalidDataException(
                 $"'{file.Path}': produced {written} bytes, manifest declares {file.Size}.");
         }
+    }
+
+    /// <summary>
+    ///     The legacy depot key <paramref name="file" /> needs, or an <see cref="InvalidOperationException" /> naming the
+    ///     depot. Exposed so a caller can refuse BEFORE it creates anything for the file.
+    /// </summary>
+    internal byte[] RequireKey(SteamInstallerFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        return _keys.Find(file.DepotId)
+               ?? throw new InvalidOperationException(
+                   $"No decryption key for depot {file.DepotId}. Supply a legacy 16-byte depot key " +
+                   $"(see {nameof(SteamDepotKeyStore)}); '{file.Path}' cannot be extracted without one.");
     }
 
     /// <summary>

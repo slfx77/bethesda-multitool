@@ -348,4 +348,151 @@ public sealed class XdvdfsArchiveTests : IDisposable
         Assert.False(XdvdfsBackend.TryProbe(WriteTemp(image, ".bin")));
         Assert.True(XdvdfsBackend.TryProbe(WriteTemp(image, ".xiso")));
     }
+
+    /// <summary>
+    ///     The XGD3 redump base, through the whole probe chain. The Skyrim Xbox 360 disc carries its
+    ///     descriptor at <c>0x02080000 + 0x10000</c> (measured 2026-10-14; root sector 918,736), a base
+    ///     the reader did not probe, so the disc fell through to its ISO9660 descriptor and listed one
+    ///     README.TXT. The literal is the measured base, not the reader's constant, so the test cannot
+    ///     agree with a wrong constant. The image is 34 MB of zeros before the tree.
+    /// </summary>
+    [Fact]
+    public void TheTreeAtTheXgd3RedumpBaseMountsThroughTheProbeChain()
+    {
+        const long xgd3Base = 0x02080000;
+        var path = Path.Combine(Path.GetTempPath(), $"xdvdfs-{Guid.NewGuid():N}.iso");
+        _tempFiles.Add(path);
+        using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+        {
+            file.Position = xgd3Base;
+            file.Write(BuildImage());
+        }
+
+        Assert.True(XdvdfsBackend.TryProbe(path));
+        using var reader = ArchiveReader.Open(path);
+
+        Assert.Equal("XDVDFS (Xbox disc, partition at 0x2080000)", reader.FormatName);
+        Assert.Equal(3, reader.TotalFiles);
+        var entry = reader.ListFiles().Single(e => e.FullPath == "resx/c1/BAR/BAR.ddf");
+        Assert.Equal(xgd3Base + (long)BarDdfSector * SectorSize, entry.Offset);
+
+        var payload = reader.Extract(entry);
+        Assert.Equal(30, payload.Length);
+        Assert.Equal((byte)0xC3, payload[0]);
+    }
+
+    /// <summary>
+    ///     The volume a stream presents at the XGD3 base: the same tree and the same table accounting
+    ///     as the trimmed image, every extent offset by the base.
+    /// </summary>
+    [Fact]
+    public void AnXgd3VolumeReadsTheSameTreeOffsetByItsBase()
+    {
+        const long xgd3Base = 0x02080000;
+        using var stream = new PartitionedImageStream(xgd3Base, BuildImage());
+        var volume = XdvdfsVolume.Read(stream);
+
+        Assert.Equal(xgd3Base, volume.PartitionOffset);
+        Assert.Equal((uint)RootSector, volume.RootSector);
+        Assert.Equal(4, volume.DirectoryCount);
+        Assert.Equal(118L, volume.DirectoryEntryBytes);
+        var xbe = volume.Files.Single(f => f.FullPath == "default.xbe");
+        Assert.Equal(xgd3Base + (long)XbeSector * SectorSize, volume.OffsetOf(xbe));
+    }
+
+    /// <summary>
+    ///     Adding a base must not move a disc that another base already serves. The XGD3 base is probed
+    ///     before XGD1, so this places the tree at the XGD1 base (the Morrowind Xbox discs' 0x18300000):
+    ///     the 34 MB XGD3 candidate reads zeros there and the volume still mounts at XGD1.
+    /// </summary>
+    [Fact]
+    public void TheSameTreeAtTheXgd1BaseStillMountsAtXgd1()
+    {
+        const long xgd1Base = 0x18300000;
+        using var stream = new PartitionedImageStream(xgd1Base, BuildImage());
+
+        Assert.Equal(xgd1Base, XdvdfsVolume.Read(stream).PartitionOffset);
+    }
+
+    /// <summary>
+    ///     The near misses. The base is a fixed list, not a scan, so the tree 64 KB below the XGD3 base
+    ///     is found at no base at all; and at the XGD3 base itself the leading copy of the magic alone
+    ///     does not claim the image without the trailing one.
+    /// </summary>
+    [Fact]
+    public void ATreeOffTheXgd3BaseOrMissingItsTrailingMagicIsNotFound()
+    {
+        using (var below = new PartitionedImageStream(0x02070000, BuildImage()))
+        {
+            var error = Assert.Throws<InvalidDataException>(() => XdvdfsVolume.Read(below));
+            Assert.Contains("XGD3", error.Message, StringComparison.Ordinal);
+        }
+
+        var image = BuildImage();
+        image[DescriptorSector * SectorSize + 0x7EC] = 0;
+        using var oneCopy = new PartitionedImageStream(0x02080000, image);
+        Assert.Throws<InvalidDataException>(() => XdvdfsVolume.Read(oneCopy));
+    }
+
+    /// <summary>
+    ///     A read-only disc image of <c>partitionOffset</c> zero bytes followed by <c>image</c>, without
+    ///     allocating the zeros: a redump base sits 34 MB (XGD3) to 405 MB (XGD1) into the file.
+    /// </summary>
+    private sealed class PartitionedImageStream(long partitionOffset, byte[] image) : Stream
+    {
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => true;
+
+        public override bool CanWrite => false;
+
+        public override long Length => partitionOffset + image.Length;
+
+        public override long Position { get; set; }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            return Read(buffer.AsSpan(offset, count));
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            var count = (int)Math.Min(buffer.Length, Math.Max(0, Length - Position));
+            for (var i = 0; i < count; i++)
+            {
+                var at = Position + i - partitionOffset;
+                buffer[i] = at < 0 ? (byte)0 : image[at];
+            }
+
+            Position += count;
+            return count;
+        }
+
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            Position = origin switch
+            {
+                SeekOrigin.Begin => offset,
+                SeekOrigin.Current => Position + offset,
+                _ => Length + offset
+            };
+            return Position;
+        }
+
+        public override void Flush()
+        {
+            // Read-only: nothing is ever buffered for writing.
+        }
+
+        public override void SetLength(long value)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            throw new NotSupportedException();
+        }
+    }
 }

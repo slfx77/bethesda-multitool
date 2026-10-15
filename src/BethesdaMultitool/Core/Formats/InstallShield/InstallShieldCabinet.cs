@@ -423,7 +423,12 @@ internal sealed class InstallShieldCabinet
                 $"file descriptor {index} names directory {directoryIndex} of {directoryCount}");
         }
 
-        var name = nameOffset == 0 ? string.Empty : region.ReadTableString(nameOffset);
+        // An invalid placeholder's name is never read, as unshield never resolves one: Redguard's _USER1.CAB (retail,
+        // descriptors 35 and 37) and the 1998 demo's _user1.cab (34 and 36) carry placeholders with flags 0x0008,
+        // no sizes, no data and a name offset of 0xFE220706 / 0xFE2206D8, far outside the header. Reading it refused
+        // both whole cabinets; skipped, their other 37 and 36 files all inflate to their declared sizes. A live
+        // entry's name is still read strictly.
+        var name = nameOffset == 0 || (flags & FlagInvalid) != 0 ? string.Empty : region.ReadTableString(nameOffset);
         var descriptor = new InstallShieldFileDescriptor(
             index, name, directoryIndex, flags, expandedSize, compressedSize, dataOffset);
 

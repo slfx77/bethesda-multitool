@@ -10,6 +10,11 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///     record's identity is its 4-character tag, the label the scripts pass; four printable
 ///     characters do not fit the 24-bit index, so it goes through <see cref="ClassicNameHash" />
 ///     and the retail test pins that no two of the 4,866 collide.
+///     <para>
+///         The database is the file <c>SYSTEM.INI</c> names (<see cref="RedguardSystemIni" />), as the engine
+///         reads it: <c>ENGLISH.RTX</c> on Steam and the retail disc, <c>ENGDEMO.RTX</c> in the 1998 demo (the
+///         same 4,866 tags; 172 voiced).
+///     </para>
 /// </summary>
 internal static class RedguardTextRecordSource
 {
@@ -18,14 +23,17 @@ internal static class RedguardTextRecordSource
 
     public const string TextRecordType = "RTXT";
 
-    /// <summary>Reads <c>ENGLISH.RTX</c> under <paramref name="dataRoot" /> and appends its records.</summary>
+    /// <summary>
+    ///     Reads the text database <c>SYSTEM.INI</c> names under <paramref name="dataRoot" /> (else <c>ENGLISH.RTX</c>)
+    ///     and appends its records; nothing when that file is absent.
+    /// </summary>
     public static void Populate(string dataRoot, RecordCollection records,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(dataRoot);
         ArgumentNullException.ThrowIfNull(records);
 
-        var path = Path.Combine(dataRoot, RedguardRtxFile.FileName);
+        var path = Path.Combine(dataRoot, RedguardSystemIni.TextDatabaseName(dataRoot));
         if (!File.Exists(path))
         {
             return;

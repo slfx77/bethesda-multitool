@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Utils;
 using BethesdaMultitool.Core.Vfs;
 
@@ -15,6 +16,19 @@ namespace BethesdaMultitool.Core.Formats.Esm.Localization;
 ///         (<c>SeventySix - Localization.ba2</c>). So the loader checks loose <c>Data\Strings</c>
 ///         first, then the Data folder's BSAs, then its BA2s. The table byte layout is identical
 ///         across Skyrim/FO4/FO76, so only the container differs.
+///     </para>
+///     <para>
+///         ⚑ The Xbox 360 Skyrim master is localized too, and its string IDs are BIG-endian like every
+///         other number in a <c>4SET</c> plugin, while its tables (in <c>Skyrim - Interface.bsa</c>)
+///         stay little-endian. Measured 2026-10-14: TES4 flags read big-endian are <c>0x00000091</c>
+///         (PC 1.0: <c>0x81</c>); the 15 <c>strings\skyrim_*</c> tables tile little-endian
+///         (8 + count x 8 + size == length) and none big-endian; and over the FULL names of six record
+///         types 6,615 of 6,615 IDs resolve when read big-endian and 0 of 6,615 when read
+///         little-endian (WEAP <c>0x00012EB7</c> stores <c>00 00 06 E3</c>, "Iron Sword"; read
+///         little-endian it is <c>0xE3060000</c>, which no table holds). So the plugin's byte order
+///         is recorded here (<see cref="PluginIsBigEndian" />) and every ID goes through
+///         <see cref="ReadStringId" />. The Fallout 3 and New Vegas Xbox 360 masters carry
+///         <c>0x00000011</c>, no localized bit, and stay inline.
 ///     </para>
 /// </summary>
 public sealed class LocalizedStringTables
@@ -50,21 +64,30 @@ public sealed class LocalizedStringTables
     private LocalizedStringTables(
         IReadOnlyDictionary<uint, string> strings,
         IReadOnlyDictionary<uint, string> dlStrings,
-        IReadOnlyDictionary<uint, string> ilStrings)
+        IReadOnlyDictionary<uint, string> ilStrings,
+        bool pluginIsBigEndian)
     {
         _strings = strings;
         _dlStrings = dlStrings;
         _ilStrings = ilStrings;
+        PluginIsBigEndian = pluginIsBigEndian;
     }
+
+    /// <summary>
+    ///     True when the plugin these tables serve is a big-endian (<c>4SET</c>, Xbox 360) file, whose
+    ///     lstring subrecords store their IDs big-endian. The tables themselves are little-endian either way.
+    /// </summary>
+    public bool PluginIsBigEndian { get; }
 
     /// <summary>
     ///     Load the string tables for <paramref name="esmPath" /> if it is a localized plugin and at
     ///     least one table can be found. Returns <c>null</c> for non-localized plugins (FNV/FO3/
-    ///     Oblivion, every Xbox 360 ESM) so callers fall back to reading inline zstrings unchanged.
+    ///     Oblivion, including their Xbox 360 masters) so callers fall back to reading inline zstrings
+    ///     unchanged. The Xbox 360 Skyrim master IS localized (see the type remarks).
     /// </summary>
     public static LocalizedStringTables? TryLoad(string esmPath, string language = "English")
     {
-        if (!IsLocalizedPlugin(esmPath))
+        if (!IsLocalizedPlugin(esmPath, out var bigEndian))
         {
             return null;
         }
@@ -98,7 +121,18 @@ public sealed class LocalizedStringTables
             return null;
         }
 
-        return new LocalizedStringTables(strings, dlStrings, ilStrings);
+        return new LocalizedStringTables(strings, dlStrings, ilStrings, bigEndian);
+    }
+
+    /// <summary>
+    ///     The string ID an lstring subrecord stores in its first four bytes, in the plugin's byte order
+    ///     (<see cref="PluginIsBigEndian" />).
+    /// </summary>
+    public uint ReadStringId(ReadOnlySpan<byte> subrecordData)
+    {
+        return PluginIsBigEndian
+            ? BinaryPrimitives.ReadUInt32BigEndian(subrecordData)
+            : BinaryPrimitives.ReadUInt32LittleEndian(subrecordData);
     }
 
     /// <summary>
@@ -121,8 +155,9 @@ public sealed class LocalizedStringTables
         return table.TryGetValue(stringId, out var value) ? value : null;
     }
 
-    private static bool IsLocalizedPlugin(string esmPath)
+    private static bool IsLocalizedPlugin(string esmPath, out bool bigEndian)
     {
+        bigEndian = false;
         try
         {
             using var fs = new FileStream(esmPath, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -132,14 +167,20 @@ public sealed class LocalizedStringTables
                 return false;
             }
 
-            // TES4/TES5 file header record: type[4] "TES4", dataSize[4], flags[4]. The flags are
-            // little-endian on every localized (PC) build. Bit 0x80 = "Localized".
-            if (header[0] != (byte)'T' || header[1] != (byte)'E' || header[2] != (byte)'S' || header[3] != (byte)'4')
+            // TES4/TES5 file header record: type[4] "TES4", dataSize[4], flags[4]. Bit 0x80 = "Localized".
+            // A PC plugin spells the type "TES4" and stores the flags little-endian; an Xbox 360 plugin
+            // stores the type reversed ("4SET") and the flags big-endian, so the same bit is read in the
+            // file's own byte order.
+            bigEndian = EsmParser.IsBigEndian(header);
+            if (!bigEndian &&
+                (header[0] != (byte)'T' || header[1] != (byte)'E' || header[2] != (byte)'S' || header[3] != (byte)'4'))
             {
                 return false;
             }
 
-            var flags = BinaryPrimitives.ReadUInt32LittleEndian(header[8..12]);
+            var flags = bigEndian
+                ? BinaryPrimitives.ReadUInt32BigEndian(header[8..12])
+                : BinaryPrimitives.ReadUInt32LittleEndian(header[8..12]);
             return (flags & LocalizedFlag) != 0;
         }
         catch (IOException)

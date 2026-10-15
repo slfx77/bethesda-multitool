@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text;
 using BethesdaMultitool.Core.Formats.Xngine;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 
@@ -83,6 +84,14 @@ internal sealed class Redguard3DcFile
 
     /// <summary>Bytes per plane in a narrow file's per-frame plane-data block.</summary>
     public const int NarrowPlaneDataLength = 12;
+
+    /// <summary>
+    ///     Why a Redguard 3dfx (<c>fxart</c>) mesh is not read: its tag is <c>v4.0</c> or <c>v5.0</c> and its layout
+    ///     (10-byte plane headers, point indices) is not the software one this reader walks (plan decision D8). The
+    ///     model reader's decline (<c>XnGineModelFormatMetadata.FxartUnsupportedReason</c>) is this text.
+    /// </summary>
+    public const string FxartUnsupportedReason =
+        "Redguard 3dfx mesh (10-byte plane header, point indices) not decoded: later cut";
 
     private readonly XnGineMeshPoint[] _keyframeNormals;
 
@@ -219,6 +228,13 @@ internal sealed class Redguard3DcFile
     ///     so the reading that TILES is the answer — the frame record width only says which to try
     ///     first. That matters for the single retail file with fewer than three frames, where no
     ///     stride exists to compare and the tiling is the only evidence there is.
+    ///     <para>
+    ///         A 3dfx tag (<c>v4.0</c>, <c>v5.0</c>) is refused first, with <see cref="FxartUnsupportedReason" />. The
+    ///         1998 demo ships only 3dfx art, and its 57 <c>.3DC</c> are all <c>v4.0</c>: their headers put the plane
+    ///         list at 64, so the structural walk refused every one with "the frame table at N does not precede the
+    ///         plane list at 64" (CYRSA001: 16,342), a message about a layout they do not have. No <c>v4.0</c> or
+    ///         <c>v5.0</c> file parsed before, so no accepted file changes.
+    ///     </para>
     /// </summary>
     public static bool TryParse(
         ReadOnlyMemory<byte> bytes,
@@ -231,6 +247,12 @@ internal sealed class Redguard3DcFile
         if (span.Length < XnGineMesh.HeaderLength)
         {
             error = $"{name}: {span.Length} bytes is shorter than the {XnGineMesh.HeaderLength}-byte header.";
+            return false;
+        }
+
+        if (span[..4].SequenceEqual("v4.0"u8) || span[..4].SequenceEqual("v5.0"u8))
+        {
+            error = $"{name}: tag {Encoding.ASCII.GetString(span[..4])}: {FxartUnsupportedReason}.";
             return false;
         }
 

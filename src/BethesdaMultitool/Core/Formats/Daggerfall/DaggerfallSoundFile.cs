@@ -3,6 +3,7 @@
 //   wraps each record's bytes in a PCM WAVE header at 11,025 Hz. License texts are collected
 //   centrally in THIRD_PARTY_LICENSES.
 
+using System.Globalization;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Xngine.Bsa;
 
@@ -16,6 +17,12 @@ namespace BethesdaMultitool.Core.Formats.Daggerfall;
 ///         Measured on retail (2026-09-03): 459 records, ids 0-11,462 with id 220 used twice, one
 ///         zero-length record, and the longest 93,717 bytes (8.5 seconds). Sample means cluster on
 ///         128, the silence level for unsigned 8-bit audio.
+///     </para>
+///     <para>
+///         The 1995 demos ship it in Arena's container instead (<see cref="DaggerfallArenaFormArchive" />), each
+///         record NAMED by its id in decimal. Measured 2026-10-14: 103 records named <c>001</c> to <c>103</c> (no
+///         gap, no repeat, <c>019</c> stored last), identical in both demos; 13 of their payloads are byte-identical to
+///         retail records, and all 13 sit at the same numeric id there (none at another).
 ///     </para>
 /// </summary>
 internal sealed class DaggerfallSoundFile
@@ -44,10 +51,16 @@ internal sealed class DaggerfallSoundFile
     /// <summary>Records in the archive.</summary>
     public int Count => _entries.Count;
 
-    /// <summary>Opens a DAGGER.SND from disk.</summary>
+    /// <summary>Opens a DAGGER.SND from disk: the retail XnGine form, or the 1995 demos' Arena form.</summary>
     public static DaggerfallSoundFile Open(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
+
+        var arenaForm = DaggerfallArenaFormArchive.TryRead(path, SoundIdOf, "a decimal number (001)");
+        if (arenaForm is not null)
+        {
+            return new DaggerfallSoundFile(File.ReadAllBytes(path), arenaForm);
+        }
 
         var archive = XnGineBsaParser.Parse(path);
         if (!archive.IsNumbered)
@@ -102,5 +115,19 @@ internal sealed class DaggerfallSoundFile
     public byte[] ToWav(int index)
     {
         return WavWriter.BuildPcm(Samples(index).Span, SampleRate, BitsPerSample, Channels);
+    }
+
+    /// <summary>The sound id an Arena-form entry name spells: the whole name in decimal digits, else null.</summary>
+    private static uint? SoundIdOf(string name)
+    {
+        foreach (var c in name)
+        {
+            if (!char.IsAsciiDigit(c))
+            {
+                return null;
+            }
+        }
+
+        return uint.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
     }
 }

@@ -192,6 +192,40 @@ public sealed class Redguard3dcFileTests
         Assert.False(Redguard3DcFile.Is3dcFile("v2.6 but nothing else"u8.ToArray()));
     }
 
+    /// <summary>
+    ///     A 3dfx tag is refused with the 3dfx reason before the structural walk, even on bytes that would tile: the
+    ///     1998 demo's 57 <c>.3DC</c> are all <c>v4.0</c>, and the walk used to call them a frame-table fault.
+    /// </summary>
+    [Fact]
+    public void Parse_RefusesA3dfxTagWithTheReason_EvenWhenTheBytesWouldTile()
+    {
+        var retagged = Mesh(false);
+        "v4.0"u8.CopyTo(retagged);
+
+        var error = Assert.Throws<InvalidDataException>(() => Redguard3DcFile.Parse(retagged, "CYRSA001.3DC"));
+
+        Assert.Contains("tag v4.0", error.Message, StringComparison.Ordinal);
+        Assert.Contains(Redguard3DcFile.FxartUnsupportedReason, error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     The demo's shape (the plane list at 64, ahead of the frame table): a software tag still gets the structural
+    ///     message, the same bytes tagged <c>v5.0</c> get the 3dfx reason instead.
+    /// </summary>
+    [Fact]
+    public void Parse_ReportsTheDemoShapeStructurallyOnlyForASoftwareTag()
+    {
+        var demoShaped = Mesh(false);
+        Write(demoShaped, 60, 64);
+
+        Assert.False(Redguard3DcFile.TryParse(demoShaped, "soft.3DC", out _, out var structural));
+        Assert.Contains("does not precede the plane list at 64", structural, StringComparison.Ordinal);
+
+        "v5.0"u8.CopyTo(demoShaped);
+        Assert.False(Redguard3DcFile.TryParse(demoShaped, "fx.3DC", out _, out var fxart));
+        Assert.Contains(Redguard3DcFile.FxartUnsupportedReason, fxart, StringComparison.Ordinal);
+    }
+
     private static XnGineMeshPointTriple Triple(Redguard3DcFile file, int frame, int point)
     {
         var p = file.Frames[frame].Points[point];

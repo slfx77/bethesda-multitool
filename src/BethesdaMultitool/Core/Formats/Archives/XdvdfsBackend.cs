@@ -16,7 +16,10 @@ namespace BethesdaMultitool.Core.Formats.Archives;
 ///         also what claims a full XGD2 redump — <c>Fallout - New Vegas (USA, Europe).iso</c>
 ///         (7,838,695,424 B, partition at <c>0x0FD90000</c>, 172 files, 5,064,591,774 payload
 ///         bytes) mounts here rather than through the ISO9660 backend, which sees only that
-///         image's 13-file <c>_SYSTEMU</c>/<c>VIDEO_TS</c> dummy partition.
+///         image's 13-file <c>_SYSTEMU</c>/<c>VIDEO_TS</c> dummy partition. The same holds for the
+///         XGD1 Morrowind Xbox discs (partition at <c>0x18300000</c>) and, since 2026-10-14, the XGD3
+///         Skyrim Xbox 360 disc (partition at <c>0x02080000</c>, 48 files, where ISO9660 lists one
+///         README.TXT); <see cref="XdvdfsVolume" /> lists every base and the disc that exercises it.
 ///     </para>
 ///     <para>
 ///         Immutable after open and safe for unsynchronised concurrent reads, per the

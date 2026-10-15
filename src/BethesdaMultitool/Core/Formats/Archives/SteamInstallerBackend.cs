@@ -82,6 +82,13 @@ internal sealed class SteamInstallerBackend : IArchiveBackend
     /// <summary>
     ///     Streams straight to disk. Overridden because members run to 1.6 GB (the voice BSA) and
     ///     the interface default would materialise each one in memory first.
+    ///     <para>
+    ///         ⚠ The depot key is checked BEFORE the target is created, and a target whose extraction throws is
+    ///         deleted. Before 2026-10-14 a keyless run created every target first, so on the Skyrim disc (no key file
+    ///         beside its <c>.sim</c>) it would leave an empty file at each of the manifest's 176 distinct paths (178
+    ///         records: <c>reslists/precache.lst</c> and <c>preload.lst</c> appear once per depot, 72851 and 72853),
+    ///         and a later run without overwrite would skip each one as already present.
+    ///     </para>
     /// </summary>
     public async Task<bool> ExtractToDiskAsync(ArchiveEntry entry, string outputDir, bool overwrite)
     {
@@ -101,10 +108,40 @@ internal sealed class SteamInstallerBackend : IArchiveBackend
             return false;
         }
 
+        _archive.RequireKey(file);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        await using var output = File.Create(target);
-        _archive.ExtractTo(file, output);
+        var complete = false;
+        try
+        {
+            await using (var output = File.Create(target))
+            {
+                _archive.ExtractTo(file, output);
+            }
+
+            complete = true;
+        }
+        finally
+        {
+            if (!complete)
+            {
+                DeletePartial(target);
+            }
+        }
+
         return true;
+    }
+
+    /// <summary>Removes a target an extraction left incomplete; a failure to remove it never hides the first error.</summary>
+    private static void DeletePartial(string target)
+    {
+        try
+        {
+            File.Delete(target);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The extraction's own exception is the one to report.
+        }
     }
 
     public void Dispose()

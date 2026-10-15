@@ -23,6 +23,21 @@ namespace BethesdaMultitool.Core.Formats.Bsa.Parsing;
 ///     paths are split on the last '\' into synthetic folders, and <see cref="BsaFileRecord.Offset" />
 ///     is stored ABSOLUTE so <see cref="BsaExtractor" />'s uncompressed read path works unchanged
 ///     (the header carries no Compressed/EmbedFileNames flags).
+///     <para>
+///         ⚑ The original Xbox ships a NAMELESS variant (both Morrowind Xbox discs, 2002 and Game of the Year):
+///         <c>hashOffset</c> is exactly <c>8 x fileCount</c> (87,632 for 10,954 files; 108,424 for 13,553), so
+///         there is no name-offset table and no name block, the hash table follows the records at
+///         <c>12 + 8n</c>, and the data starts at <c>12 + hashOffset + 8n = 12 + 16n</c>, the PC formula. An
+///         entry is then known only by its 64-bit path hash, stored as two dwords (first dword high), and lists
+///         as <c>unknown_{hash:X16}</c> (<see cref="BsaFileRecord.FullPath" />). Measured 2026-10-14: the sorted
+///         data ranges start at 0, leave no gap or overlap and end exactly at EOF on both archives, while data
+///         read from <c>12 + hashOffset</c> (the near miss) misses EOF by 87,632 and 108,424 bytes; the hash
+///         table is strictly ascending; and record i owns hash i, because the 10,925 (2002) and 10,937 (Game of the
+///         Year) hashes the PC Morrowind.bsa also stores name a <c>.nif</c>/<c>.kf</c> there exactly where the Xbox
+///         payload opens <c>NetImmerse</c> and a texture where it opens <c>DDS</c>, every one of them. A PC archive
+///         stores <c>12n</c> plus its names, never <c>8n</c>, so the two cannot be confused. Resolving a path
+///         against these hashes (the engine's own lookup) is a later step: nothing here names an entry.
+///     </para>
 /// </summary>
 public static class MorrowindBsaParser
 {
@@ -62,6 +77,11 @@ public static class MorrowindBsaParser
         {
             sizes[i] = reader.ReadUInt32();
             offsets[i] = reader.ReadUInt32();
+        }
+
+        if (fileCount > 0 && hashOffset == 8L * fileCount)
+        {
+            return ParseNameless(reader, filePath, hashOffset, sizes, offsets);
         }
 
         var nameOffsets = new uint[fileCount];
@@ -150,6 +170,74 @@ public static class MorrowindBsaParser
         {
             Header = header,
             Folders = finalFolders,
+            FilePath = filePath
+        };
+    }
+
+    /// <summary>
+    ///     The nameless Xbox archive (see the type remarks): the hash table follows the records, then the data. The reader
+    ///     stands just after the records. Refuses a hash table that is not strictly ascending or a record whose data
+    ///     leaves the file, since nothing else in the format can check the layout.
+    /// </summary>
+    private static BsaArchive ParseNameless(
+        BinaryReader reader, string filePath, uint hashOffset, uint[] sizes, uint[] offsets)
+    {
+        var fileCount = (uint)sizes.Length;
+        var hashes = new ulong[fileCount];
+        for (var i = 0; i < hashes.Length; i++)
+        {
+            ulong high = reader.ReadUInt32();
+            ulong low = reader.ReadUInt32();
+            hashes[i] = (high << 32) | low;
+            if (i > 0 && hashes[i] <= hashes[i - 1])
+            {
+                throw new InvalidDataException(
+                    $"Corrupt nameless Morrowind BSA: hash {i} (0x{hashes[i]:X16}) does not follow 0x{hashes[i - 1]:X16}.");
+            }
+        }
+
+        var dataStart = 12L + hashOffset + 8L * fileCount;
+        var length = reader.BaseStream.Length;
+        var folder = new BsaFolderRecord { NameHash = 0, FileCount = fileCount, Offset = 0, Name = string.Empty };
+        for (var i = 0; i < hashes.Length; i++)
+        {
+            var end = dataStart + offsets[i] + sizes[i];
+            if (end > length)
+            {
+                throw new InvalidDataException(
+                    $"Corrupt nameless Morrowind BSA: record {i} ends at {end}, past the {length}-byte file.");
+            }
+
+            folder.Files.Add(new BsaFileRecord
+            {
+                NameHash = hashes[i],
+                RawSize = sizes[i],
+                Offset = (uint)(dataStart + offsets[i]),
+                Name = null,
+                Folder = folder
+            });
+        }
+
+        var header = new BsaHeader
+        {
+            FileId = "Morrowind",
+            Version = MorrowindVersion,
+            FolderRecordOffset = 12,
+            // No names at all, NOT compressed and NOT embedded (so BsaExtractor reads raw bytes).
+            ArchiveFlags = BsaArchiveFlags.None,
+            FolderCount = 1,
+            FileCount = fileCount,
+            TotalFolderNameLength = 0,
+            TotalFileNameLength = 0,
+            FileFlags = BsaFileFlags.None,
+            IsMorrowind = true,
+            IsNameless = true
+        };
+
+        return new BsaArchive
+        {
+            Header = header,
+            Folders = [folder],
             FilePath = filePath
         };
     }

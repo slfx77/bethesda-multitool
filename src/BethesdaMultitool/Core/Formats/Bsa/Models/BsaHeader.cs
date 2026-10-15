@@ -42,7 +42,17 @@ public record BsaHeader
     /// </summary>
     public bool IsMorrowind { get; init; }
 
-    /// <summary>Whether this archive originated from Xbox 360 (flag only, data is still little-endian).</summary>
+    /// <summary>
+    ///     True for the nameless Morrowind archive the original Xbox ships (both Morrowind Xbox discs): the header's
+    ///     hash offset is exactly 8 x the file count, so the archive holds no names and every entry is known only by
+    ///     its 64-bit path hash (<see cref="MorrowindBsaParser" />). Always false unless <see cref="IsMorrowind" />.
+    /// </summary>
+    public bool IsNameless { get; init; }
+
+    /// <summary>
+    ///     Whether this archive originated from Xbox 360. Its numbers are still little-endian; only the name hashes
+    ///     store their high dword big-endian (<see cref="BsaArchiveFlags.Xbox360Archive" />).
+    /// </summary>
     public bool IsXbox360 => ArchiveFlags.HasFlag(BsaArchiveFlags.Xbox360Archive);
 
     /// <summary>Whether files are compressed by default.</summary>

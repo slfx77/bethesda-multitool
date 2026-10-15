@@ -259,7 +259,8 @@ public sealed class RecordParserContext
     ///     inline Windows-1252 null-terminated text. On a localized plugin a MISSED lookup returns empty (not
     ///     the index bytes rendered as text) so callers fall back to the EditorID rather than showing mojibake
     ///     — some IDs are genuinely absent from the table (e.g. internal dialogue topics whose player-prompt
-    ///     string was never authored).
+    ///     string was never authored). The ID is read in the plugin's byte order: big-endian in the Xbox 360
+    ///     Skyrim master (<see cref="LocalizedStringTables.ReadStringId" />).
     /// </summary>
     public string ReadLString(ReadOnlySpan<byte> subData, LStringKind kind)
     {
@@ -270,7 +271,7 @@ public sealed class RecordParserContext
                 return string.Empty;
             }
 
-            var stringId = BinaryPrimitives.ReadUInt32LittleEndian(subData);
+            var stringId = tables.ReadStringId(subData);
             return tables.Resolve(stringId, kind) ?? string.Empty;
         }
 
