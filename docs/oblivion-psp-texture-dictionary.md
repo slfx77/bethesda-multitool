@@ -30,7 +30,10 @@ this implementation does not claim to have tightened that existing policy.
 ## Exact candidates and selected decoding
 
 Names use a byte-preserving Latin-1 representation through the first NUL in the
-complete fixed 64-byte field, matching the CLUMP reader. Lookup is ordinal and
+fixed 32-byte name field at +0x6C, matching the CLUMP reader. The game's texture loader reads the name and
+the mask name (+0x8C) as two 32-byte fields. The earlier 64-byte read gave the same names on all 19,801
+retail rasters (every name terminates inside 32 bytes, the longest is 30, and every mask field is zero); a
+name filling its field now reports `IncompleteNames` instead of running on into the mask field. Lookup is ordinal and
 performs no case/path normalization, first/last election, or cross-entry fallback.
 Results retain every known matching occurrence in source order:
 
@@ -44,11 +47,18 @@ Results retain every known matching occurrence in source order:
 `Unique` establishes occurrence cardinality only. A candidate may still have an
 explicit pixel-decoding restriction, and no result establishes material support.
 
-Only a selected raster is decoded through the existing `RwPspTexture` implementation.
+Only a selected raster is decoded through the existing `RwPspTexture` implementation, which unswizzles each
+level (see [authored mips](psp-authored-mips.md)); `TryDecode` passes the decoder's own reason through,
+including the refusal of a swizzled level with no defined block layout. The Oblivion PSP world adapter
+(`e7b3d4bc`) is the first consumer of selected-raster decoding: a material's texture by exact name in the
+zone entry's own dictionaries, then the June 2006 build's loose NAME.txd; ambiguity and cross-entry names
+are reported, never first-matched.
 Before allocation, `TryDecode` checks the caller's decoded RGBA-byte budget against
 `8 * Struct body length` using `long` arithmetic. This conservatively bounds the
 largest supported expansion, 4-bit indexed texels to RGBA. Header, palette and row
 padding bytes make the estimate conservative; it is not a process-memory budget.
+A swizzled level wider than one block is rearranged through a transient copy of its stored bytes, never
+more than the body length, which the RGBA budget does not count.
 All admitted authored mips are returned without generating replacements. Each call
 owns fresh pixel arrays, but the existing `byte[]` pixel API is not deeply immutable.
 The decoder's 4096-dimension and 12-inferred-level limits remain unchanged, and
@@ -87,7 +97,9 @@ Ebony Arrow keeps its two exact raster assignments, Elven LongSword preserves 17
 prelit colors across 298 vertices, IronShield preserves all-black RGB with opaque
 alpha, and IronArrow retains its untextured gray slot beside two textured slots.
 Goodies' empty dictionary remains Missing after explicitly selecting the same
-name's Unique candidate in the separate ClothSack dictionary.
+name's Unique candidate in the separate ClothSack dictionary. Their sixteen raster pixel hashes were
+re-pinned on October 13, 2026 for the unswizzle; the earlier values were the linear reading of swizzled
+rasters.
 
 Those five cases make six bounded entry reads totaling 6,134,148 payload bytes,
 plus bounded archive metadata, and decode 16 selected one-mip raster occurrences.

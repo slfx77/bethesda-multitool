@@ -94,7 +94,10 @@ esm cell npc-trace <file> <id>  # Trace NPC from FormID to cell
 #     flac, and the CD-framed cdzl/cdlz/cdfl. Every hunk is checked against the map's CRC-16 and
 #     the whole image against the header's raw SHA-1. A CD-shaped CHD carries a CHT2 metadata
 #     record per track, so its Redbook tracks survive; a DVD-shaped one is a plain 2048-byte
-#     image and also serves XDVDFS (the NV X360 and BOS Xbox discs mount straight out of it).
+#     image and also serves XDVDFS (the NV X360 and BOS Xbox discs mount straight out of it). XDVDFS bases,
+#     each exercised by a corpus disc: 0 (BoS Xbox), XGD2 0x0FD90000 (New Vegas, Oblivion, Fallout 3 X360), XGD3
+#     0x02080000 (Skyrim X360: 48 files; without the XGD3 probe only its ISO9660 README partition lists), XGD1
+#     0x18300000 (both Morrowind Xbox discs); 0x1FB20000 and 0x2EE80000 unexercised.
 #     ⚠⚠ A cdzl/cdlz hunk is [ecc bitmap][u16 sector length][sector data][subcode]: 2352-byte
 #     sectors and 96-byte subcode are compressed SEPARATELY and interleaved back into 2448-byte
 #     frames, and a SET bit means chdman STRIPPED that sector's sync header and ECC because they
@@ -129,6 +132,23 @@ esm cell npc-trace <file> <id>  # Trace NPC from FormID to cell
 #   nameTableOffset/nameTableSize, 16-byte records, 32-byte-aligned payloads, a NUL-terminated name
 #   table ending exactly at EOF. ⚠ The untagged Jun 2006 revision stores payload offsets RELATIVE
 #   to the data area; alignment is applied in RECORD space and the base added afterwards.
+#   ⚑⚑ Oblivion PSP TEXTURENATIVE pixels are SWIZZLED (`RwPspTexture`, `2380fdfe`; read in all six EBOOTs + verified):
+#     bit 0 of the u32 at +0x60 (1 on all 19,801 retail rasters) = every level is stored in 16-byte x 8-row GE blocks
+#     at its OWN row pitch P: byte (row y, column x) at ((y>>3)*(P>>4) + (x>>4))*128 + (y&7)*16 + (x&15). P == 16
+#     is row order at any height; P > 16 with h % 8 != 0 is refused (none in retail). Name = 32 B at +0x6C, mask
+#     name = 32 B at +0x8C (all zero on retail), +0x68 = the loader's filter/addressing word (kept raw). ⛔ BMT read
+#     rows linearly until then and its pixel pins held scrambled images: palette/alpha/count checks are blind to
+#     ARRANGEMENT; the control is the 2007-1-31 LegalScreen, legible only unswizzled. RWS effect-stream image
+#     dictionaries (0x0023 / 0x0018) are LINEAR.
+#   ⚑⚑ Oblivion PSP WORLDS in Explore > Maps (`e7b3d4bc`, phase 1; census + verifier TestOutput/oblivion-psp-world-census*):
+#     a zone = a pack entry whose 0x071C registry declares a CZone (2/61/71/72/72/3 = 281); its CZone attaches ONE
+#     rwID_WORLD (plain RW 3.7 BSP, no native data). ⚠⚠ The 0x0716 +4 word is a NAME string length (not a version word);
+#     payload bounded by the u32 at headerLength + 4, then 0..3 'X'. 0x0704 entities: lead 0 or 0xFFFFFFFF, class then
+#     GUID packet, 8-byte zero terminator; CSystemCommands 0 = attach GUID, 1 = RwMatrix (rows right, up, at, pos; ROW
+#     vectors), collected across both system sections. Frame AS STORED: right-handed, +Y up, CCW fronts, v = 0 top
+#     (legible sign text; never mirror). Textures by EXACT name in the zone's own TXD (June 2006: loose NAME.txd);
+#     cross-entry names (2006-11-21 1,483, 2007-1-11 30) are reported, never first-matched. RwWorldReader strict
+#     (tiling, counts, BINMESH strips == list); OblivionPspWorld* adapter (map from above, markers, scene at spawner "1").
 #   Arena v1.04 FLOPPY INSTALLER ("Bethesda Softworks Install Utility V2.31"): open it by ARENA.H1
 #   or ARENA.1 — the reader finds the other volumes beside the anchor and, only on a miss, in the
 #   sibling directories of the anchor's parent, so a one-directory-per-disk image dump works.
@@ -175,6 +195,11 @@ esm cell npc-trace <file> <id>  # Trace NPC from FormID to cell
 #   (BoS block below) gate the probe; entries are the known asset name or `#XXXXXXXX` (a repeated tag's second
 #   section `~1`; quote a `#` name in PowerShell and POSIX shells); `mesh info|convert --entry '#TAG'` reads a type-1
 #   section. ⚠ A .clp inside a mounted disc image does not expand in the GUI tree (archive-backed leaves are refused).
+#   Morrowind Xbox BSA (2002 and GOTY): NAMELESS. When hashOffset == 8 x fileCount (87,632 = 8 x 10,954; GOTY
+#     108,424 = 8 x 13,553; a PC TES3 BSA has 12n + names there), the 8n hash table follows the records and data starts
+#     at 12 + 16n; entries list as unknown_<hash> under one root, a non-ascending table or a record past EOF refused.
+#     Record i owns hash i (10,925 / 10,937 hashes are in the PC Morrowind.bsa, every .nif/.kf/.dds name agreeing with
+#     the payload's magic). Resolving names from the hashes needs a TES3 hash function (open, the Morrowind board).
 #   `archive` is canonical; `bsa` and `ba2` are deprecated aliases of the same group.
 archive list <file>                 # List files in an archive
 archive extract <file> -o <dir>     # Extract archive contents (-c/--convert: BSA Xbox->PC only)
@@ -407,6 +432,11 @@ sprite info <file> [-e <entry>]            # Frame count/sizes/offsets without w
 #     slot 0 (it is 4 in two files, 2 in one). ⚠ wardenheads4bit.cus is 8 bits per pixel like every
 #     other .cus — the name describes its colour budget. Multi-pose art is one horizontal strip
 #     whose frame count lives in the game's tables, not the file.
+#   Stormhold/Dawnstar maps (Explore > Maps, TravelsWorldDocumentSource, `3113efb3`): geomin.dat IS the world (37 maps,
+#     80/80 links reciprocal) placed by the engine's edge rule (javap: N = y < 0 = column 0; the 19 x 19 hub centered on
+#     a 35-cell edge, +8; codes 1..4 carve 1 x 5 passages from cell 17). ⚠ Interiors are GENERATED (java.util.Random,
+#     id x 5,000 Stormhold / x 8,000 Dawnstar): no file holds a cell, so 2D layout only. Dawnstar's names live in
+#     i.class, not data.
 #   Raw 768-byte .PAL files are range-sniffed: all components <= 63 = 6-bit VGA (promote), else 8-bit.
 
 # Classic (pre-Morrowind) commands
@@ -416,13 +446,39 @@ classic text <TEMPLATE.DAT|file.INF>       # ...or from one file (also TEXT.RSC 
 #   Arena: TEMPLATE.DAT strings + .INF on-screen text, riddles and door keys.
 #   Daggerfall (pass DF\DAGGER or ARENA2): TEXT.RSC (1,408 records; 0xFF-separated variants
 #   printed as "#id N variant(s)") + BOOKS (91 books, page by page; DOS code page 437 text —
-#   BOK10000 is German with ü/ä/ö/ß) + quests (.QRC message text; the .QBN half is undecoded).
+#   BOK10000 is German with ü/ä/ö/ß) + quests (.QRC message text, each header summarizing the decoded program).
+#   A single .QBN prints its decoded program (docs/formats/daggerfall-qbn-20261013.md): records named from the
+#   symbol table, else QRC macros by hash, else I/P/L/C/F/S labels. ⚠⚠ The operand count is COUNT.DAT's (the
+#   loader overwrites the file's), and the QRC pairs by the quest's OWN name only (P0B1XL08 has no text in game).
 #   Redguard (pass the install root or ENGLISH.RTX): every line of dialogue/examine/menu text keyed
 #   by the 4-char tag the scripts use (4,866 records, 3,933 voiced); -f matches tag or text.
 video info <file> [-e <entry>]             # Geometry, frame count, fps, palette switches/blocks
 video export <file> -o <dir> [--every N]   # Render frames to PNG (VID also writes its audio WAV)
 #   Arena .FLC/.CEL (Autodesk FLIC, magic 0xAF12). A FLIC stores header+1 frame blocks — the
 #   extra one loops back to frame 0 and is dropped, so decoded count == declared count.
+#   ⚠ A DELTA_FLC word with bit 15 set and bit 14 clear sets the CURRENT row's last pixel and does NOT advance the
+#   row (Delta-V D.EXE 18D1:0989, read + emulated; `1a982032`): advancing it pushed QT-BOTN.CEL's lines past its
+#   canvas. Only QT-BOTN.CEL uses the word (6 times) among the 515 corpus FLICs.
+#   PLAYBACK (`6fb283be`): a FLIC draws as the player of the game its source declares (FlicPlaybackRouting;
+#   --player auto|format|arena on `video info` and `video export`). Arena's ACD.EXE fills a DELTA_FLC repeat pair
+#   through 0000:77CE (A.EXE v1.06 and v1.04 the same bytes): from canvas offset o = y*w + x, odd o -> a, then
+#   (2n-1)>>2 dwords of a b a b, then (2n-1)&3 bytes of a; even o -> n>>1 dwords, then 2n&3 bytes of a. Only a
+#   source's ROOT entries take it: the CD's DEMOS\NCAA2 and DEMOS\DELTAV are other games' players (59 of their 71
+#   FLICs would change; owner 2026-10-14: those demos are out of scope). Arena's 20: 13 files, 609 of 1,061 frames,
+#   1,274 pixels. Daggerfall's and Battlespire's players fill a pair right. The strict route checks the loop-back
+#   block on a FORMAT canvas decoded alongside: 8 of the 20 keep wrongly filled pixels through theirs and would be
+#   refused on the player's canvas.
+#   A COLOR_256 chunk is a PACKET RUN (u16 count; per packet a skip, a count (0 = 256) and that many RGB triplets) over
+#   the RUNNING palette; the NCAA and Delta-V demos write partial ones (`34b62c36`). Chunk sizes round up
+#   to even and the pad byte is NOT zero (size == even(6 + consumed) on 18,028/18,028 corpus chunks), so trailing bytes
+#   are skipped, never checked. The strict media route declines a first palette that leaves entries unwritten (none
+#   ships); both routes decode all 515 corpus FLICs identically.
+#   The format's other picture chunks decode on both routes (`cf6c292e`): COLOR_64
+#   (6-bit packets, promoted into the running palette), DELTA_FLI (a skip before every packet, as ACD.EXE and D.EXE
+#   read it), BLACK and FLI_COPY. None ships (the 515 corpus and 48 Daggerfall demo FLICs carry types 4, 7, 15 and 18
+#   only); any other type is passed over and named by `video info` and `video export`. ⚠ FALL.EXE and GAME.EXE read
+#   DELTA_FLI with ONE skip per line; ACD.EXE's BLACK clears another buffer and it ends a frame on an unknown type.
+#   Not reproduced: no shipped FLIC reaches them.
 #   Daggerfall .VID: 17 movies, 320x200 (DAG2.VID is 256x200), 4,661 frames total. Frames paint
 #   onto ONE persistent canvas; a full frame's run carries a value byte, an incremental frame's
 #   run instead SKIPS pixels. Interleaved audio is 11,025 Hz 8-bit unsigned mono and exports as
@@ -434,8 +490,8 @@ video export <file> -o <dir> [--every N]   # Render frames to PNG (VID also writ
 #   GUI (P58, P58b, P58c): Explore > Assets plays FLC/CEL, VID, SMK, BIK (and Van Buren's Bink .mve) and
 #   Interplay MVE on Shared's native video surface through ONE strict decoder per format (Core/Media/Video/);
 #   a decline is stated in the preview status, never played another way. Gallery posters come from the same
-#   decoder (recipe bmt-video-poster/v2), and each tile's description is cached beside its poster, so a
-#   cache hit opens no movie. Bink plays video only (no Bink audio decoder).
+#   decoder (recipe bmt-video-poster/v3, which carries the FLIC playback), and each tile's description is cached
+#   beside its poster, so a cache hit opens no movie. Bink plays video only (no Bink audio decoder).
 audio decode <file> -o <dir>               # Decode classic audio to WAV
 audio decode <archive> --all -o <dir>      #   ...or every supported file in an archive (-e for one)
 audio info <file> [-e <entry>]             # Sample rate, depth, duration, loop/text metadata
@@ -461,13 +517,36 @@ audio info <file> [-e <entry>]             # Sample rate, depth, duration, loop/
 #     FORM/XDIR + CAT/XMID + FORM/XMID with TIMB + EVNT. 3 traps: a delay is an ADDITIVE RUN of
 #     bytes <0x80 (NOT a VLQ - two 0x7F means 254, not 16,383); NOTE ON carries a duration and
 #     there are ZERO NOTE OFFs, so releases are scheduled by the converter; and DO NOT impose a
-#     fixed tempo - 209 source tempo events span 57-240 BPM, so use division 60 and pass them
+#     fixed tempo - 209 source tempo events span 30-240 BPM, so use division 60 and pass them
 #     through. SUNNYDAY ends with a 9,398-byte delay run (~2h46m silence) that is VALID.
+#   `audio info` on XMIDI (loose or -e) prints the reader's facts per sequence: TIMB entries (u16 count + 2 bytes each;
+#     175/175 Arena-corpus files tile), EVNT bytes, NOTE ONs, tempo events and the converted file's tempo-mapped length,
+#     and where the notes end and where it loops (FOR = CC 116, NEXT = CC 117, through the tempo map): SUNNYDAY.XMI
+#     converts to 9,994 s, but its notes end at 48.225 s and it loops 29 to 5,789 ticks forever (the span SUNNYDAY.HMI
+#     loops in FALL.EXE). The converted .mid keeps CC 116/117 as plain controllers (loop markers: owner call).
 #   Daggerfall DAGGER.SND: -e takes a SOUND ID, --all writes every record (459 records, one
 #   empty, id 220 used twice so those two files carry an index suffix). Headerless 11,025 Hz
 #   8-bit unsigned mono; `audio info` with no -e prints the archive census.
-#   Daggerfall MIDI.BSA: `audio info -e NAME.HMI` reads the HMI container (tag, track table).
-#   The HMI event stream is NOT converted to a MIDI file — no spec for its extensions here.
+#   Daggerfall MIDI.BSA (131 songs) and DAGGER\TEST.HMI: HMI-MIDISONG061595, decoded strictly as FALL.EXE plays it
+#   and converted ENGINE-FAITHFULLY (owner ruling 2026-10-13; `28d0e9a8`; docs/formats/daggerfall-hmi-20261013.md).
+#   `audio decode` (loose, -e NAME.HMI, --all) writes <stem>.mid, FORMAT 0, holding exactly what FALL.EXE's player
+#   hands the driver (HmiPlayer; EMULATED message for message on 131/131 songs): division 60 at 500,000 us/quarter
+#   (1:1 ticks); a note-on carries a VLQ DURATION, released at T + D + 1 as velocity 0, before the tick's events;
+#   consumed controllers and FE 10..16 as text; loopStart/loopEnd markers. ⚠⚠ Channel groups play on the OUTPUT
+#   channel they claim in play order (first free driver entry; entry 9 is the drums'), NOT the header's: 113 of 131
+#   songs move. One CC 121 per claim. ⚠⚠ CC 7 IS sent on channel 9 (the engine's skip tests the drum ENTRY's channel
+#   field, which is -1) AND drum velocities are scaled by it (v x vol / 127, truncating: 7,777 of 15,279 change; a
+#   fresh driver's drum volume is 0, so 09.HMI's first kick goes out at velocity 0, Assumed: first song after driver
+#   init). Master volume 127 (the music init); ⛔ a loaded save applies 128, which sends data bytes of 128: not
+#   modeled. --device is the HMISET.CFG driver type (A000 default): a listed A000 plays on A000/A001/A008, A002 on
+#   A002/A009, else exact (TEST.HMI drops its FM-only tracks 2 and 11); `--all` skips and names a song none of whose
+#   tracks plays on the device and converts the rest. `audio info` prints the song table (with a Drums row) and the
+#   track table (with each track's output channel). ⚠ +0xF4 is a run-time table, not a zero terminator. ⚠ An FE
+#   event sets the running status, so a data byte after one is refused. ⛔ CC 108 in a stream makes FALL.EXE lose
+#   sync (0xA7B6A does not advance): refused, with CC 106/107.
+#   RIFF/WAVE (Battlespire SPIRE.SND by NUMBER, a loose .WAV): `audio decode` passes it through (RIFF length
+#   corrected); `audio info` prints format, data bytes, frames, duration, chunks and declared vs present RIFF length.
+#   ⚠ The duration is the DATA chunk's (345 of SPIRE.SND's 370 entries carry LIST after it), not the file less 44.
 #   Redguard ENGLISH.RTX: -e is a 4-CHAR TAG (e.g. zbza), --all writes every voiced line as
 #   rtx_NNNN_tag.wav (tag punctuation replaced). Same 27-byte PCM header as MAIN.SFX per line.
 #   Redguard sound/MAIN.SFX: -e is a 0-BASED INDEX (the bank stores no names), --all writes every
@@ -640,16 +719,19 @@ classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon
 #   mirrored z to 2048-z itself until the 2026-10-06 chirality fix; it now places natively.)
 #   ⚠ load_dungeon_block walks only object lists j*width + i for i, j in {0, 1} (0x35F4A..0x35FEE), so
 #   the game never loads 78 of the 22,961 RDB models (lists 2, 6, 8 and 9 of 4x4 blocks); the cut-2
-#   scene keeps them as native rows with a diagnostic and does not draw them (owner ruling 2026-10-06;
-#   possible cut content, listed on the game-daggerfall board).
+#   scene keeps them as native rows with a diagnostic and does not draw them by default (owner ruling
+#   2026-10-06; possible cut content, listed on the game-daggerfall board); since 2026-10-14 (owner
+#   ruling) they are also placed in the scenes' default-off scene.editor layer set as unloaded:k, which
+#   the Daggerfall world adapter opens turned off (Layers shows them).
 #   ⚑ rdb_parse_objects DELETES a model whose slot text's first 3 chars atoi to 703 or 704 when the block's
 #   MAPS.BSA GRID entry is not (0, 0) (1.07 0x362EA..0x36338, 1.0 0x35781..0x357CF; sub_8DA4D; read + emulated
 #   in both builds + verified, 2026-10-08, TestOutput/fall-exe-dungeon-70300-verify-20261008/REPORT.md). Only
 #   "70300" qualifies: 144 records in 142 blocks, 7,214 placements deleted in 3,446 dungeons (loaded lists;
 #   7,287 / 3,456 over every list). ⚠ The code reads the GRID bytes, not the start flag; retail cannot tell
 #   them apart (every start block is at (0, 0)), so only the code and a synthetic test can. Same handling as
-#   the 78: native row (`deleted` true) + `bmt.daggerfall.scene.grid-deleted-models`, not drawn; a block
-#   read ALONE has no grid entry and draws it. Tower Kingsley is 13 blocks (16 is its region): 3 deleted.
+#   the 78: native row (`deleted` true) + `bmt.daggerfall.scene.grid-deleted-models`, not drawn by default
+#   (deleted:k in scene.editor); a block read ALONE has no grid entry and draws it. Tower Kingsley is 13 blocks
+#   (16 is its region): 3 deleted.
 #   Daggerfall SAVEn slots (`Core/Formats/Daggerfall/DaggerfallSaveSlot`, Bucket-B only — Steam ships
 #     SAVE0..SAVE5 as autocloud stubs, so a slot is recognised by SAVETREE.DAT, never by the directory).
 #     `SAVETREE.DAT` tiles EXACTLY: 19-B header (i32 version 0x126, i32 X/Y/Z, u16 index of the current
@@ -823,14 +905,14 @@ classic level export <BS6.BSA|.BS6|dir> -e NAME -o <dir>  # Assemble one level i
 #     codes are shared XnGine lineage. ⚠ "and the next a length of 655,556,608" was an invented
 #     illustration — that dword lives at offset 35 and follows from no step the framing takes.
 classic map info <file> [-e <entry>]       # Map dimensions, levels, .INF refs, locks/triggers
-classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale px/voxel)
+classic map export <file> -o <dir>         # Arena: textured top view PNG (below); other formats: layers (--scale px/voxel)
 #   Arena .MIF (LZHUF layers) and .RMD (word-RLE wilderness chunks); -e reads from GLOBAL.BSA.
 #   ⚑ Arena orientation READ from ACD/A.EXE (2026-10-07, v1.04/1.06/1.07): column = x>>7 runs EAST to WEST, row = z>>7 NORTH to SOUTH; heading 0 S / 0x80 W / 0x100 N / 0x180 E, clockwise; 3D view proper, so the ArenaYFlip GLB is not mirrored; the sun rises in compass-WEST. docs/formats/arena-orientation-20261007.md
 #   ⚑ Arena FLATS READ from ACD.EXE (2026-10-09, investigator + verifier, TestOutput/arena-flats-re-20261009{,-verify}/REPORT.md, verifier binding): MAP1 (w>>12)==8 without bit 0x0200 = flat w & 0xFF; low bytes in ITEM[32..81] become entities (unset 0xFF slots match); FLOR low byte n = flat n-1 on a MAP1 block's top, n off a block; FLOR n itself in ITEM[32..95] is deleted (0000:47D7). Anchor = voxel centre, bottom edge at -base + Y; one texel = one unit, x4 F bit 2, x2 F bit 6 on .IMG only; camera-plane billboard; index 0 transparent; .DFA frame = (counter mod 256) mod n. ⛔ "snow deletes items 17-20, 29" is refuted. 9,353 drawn in the 271 INFO levels. BMT: ArenaFlatRules + ArenaSceneFlats (day, clear; frame 0).
 #   ⚑ Arena CHASMS READ from ACD.EXE (2026-10-09, investigator + verifier, TestOutput/arena-chasm-re-20261009{,-verify}): the game draws NO water or lava surface. Each frame 0000:DEA8 copies one 320x100 frame of the LOOSE WATERANI.RCI/LAVAANI.RCI (5 raw frames) from the horizon row down as a screen-space background (water in every exterior, 0000:A483), the floor caster skips chasm cells, and a dry pit shows a flat PAL.COL 0x70 fill. *DRYCHASM/*WETCHASM/*LAVACHASM (the file on the NEXT line) texture ONLY the pit walls: the NON-chasm neighbours' faces into the pit (none between two chasm cells), +2 above to 98 below the floor whatever *CEILING, row 0 at the top, index 0 SKIPPED in interiors and the wilderness and DRAWN in cities (BA7F).
 #   BMT (ArenaChasmSurfaces, a stated approximation): walls opaque down to the water line 100*R0/64-2, R0 = the first texel row holding ANY index 0 (WCAS/WATER family 27.6875, every lava texture 32.375, rivers 8.9375, PIT/SEAWALL 98) and 98 for dry pits and EVERY city chasm; one unlit quad there of rows 36..72 of frame 0, world-space, mirrored repeat (the 2D map averages the same rows); dry pits closed by an unlit 0x70 quad at -98. ⛔ OpenTESArena's -83 surface (its "guess-and-checked value") is gone: -25/-50/-10 (swimming) and -80 (dry) are ACD.EXE's EYE targets (FA06..FA5F), used only by the walk collision, which keeps a swimming eye 2 above the drawn water (a river's 8.9375 is above the game's -10 eye).
-#   ⚑ Arena TEXTURES + PLATFORMS READ from ACD.EXE (2026-10-09, investigator + verifier, docs/formats/arena-texture-directions-20261009.md): every .INF chunk is stored TRANSPOSED (0000:B15B); image column 0 at a wall face's left edge seen from outside; an edge plate keys u on the dispatcher's row-pass face, so its N/W/E outward sides read MIRRORED as in the game (N inner side: BMT keeps the rows-south view, an owner choice); a closed door is the voxel's FOUR wall faces (no plate); floors, ceilings and platform undersides lay rows WEST + columns SOUTH from the NE corner, caps (platform tops, block and MAP2 caps) rows west + columns NORTH from the SE corner; a platform side shows 4(t+1) rows ending at 64 - offset (8h / city 0,16,32,48,36,8,44,16 / wilderness (8h+4)&63), never scaled, the window unclamped; the underside is *BOXCAP two units above the bottom; MAP2 outdoors only, 99-unit storeys, low & 0x3F; texel 0 is see-through where BA7F != 0 (0x9 walls, edges, doors, platform sides: the assembly's keyed records 0x4000 + slot, a masked material). Platform words as loaded: wilderness (w x 192) >> 8, every *CEILING line's second number n >= 32 then (w x n) >> 8 in turn, in EVERY world (heights too; B7b), thickness word 24 + t in interiors AND cities, 40 + t in the wilderness. A solid word has its WHOLE low and high bytes equal (19 retail words differ from a 7-bit compare). ⛔ The OpenTESArena-derived rules drew floors turned 90 degrees, doors as a mid-voxel plate, banner text backwards on edges and city/wilderness platforms at the wrong size.
-#   ⚑ Arena WALK + *CEILING READ from ACD.EXE (2026-10-10, B7b, investigator + verifier, TestOutput/arena-light-walk-re-20261010{,-verify}, verifier binding; docs/formats/arena-light-and-walk-20261010.md): *CEILING runs on EVERY line in file order (0000:EF7A): the LAST line's first number > 32 is the wall height D80C (else 100), its third number != 0 the fog-interior flag (FogInterior, was OutdoorDungeon), every second number >= 32 scales the platform words in turn and nothing undoes it, the ceiling texture is the one loaded after the LAST line. ⛔ BMT kept the first @FLOORS entry's directive: RD1.INF ends at 100 WITH its 282 scale (RANDOM1's 132 platforms move), RD2.INF at 100 not 120. The number reader 0000:F06B runs on into the next line after a one-number line. Walk (FB81/F697/F73B): a 40-unit square body (40 from a low face, 41 from a high one, the native frame), walls block at every height, a platform is walked under only when its bottom is ABOVE the eye, else blocked when top + 60 >= D80C or top + 60 - eye > 48; the wilderness (kind Wilderness) skips both, a step of 108; the step is instant. Census = the verifier's C8 (945 interior / 389 wilderness platforms BMT's step 32 blocked). Motion is stated (ArenaWalkMotion: 364/s = 20 a frame at the INFERRED 18.2 Hz cap, gravity 1,300 fitted to the doubling fall, apex 30, no headroom). Lighting (octagonal distance, two row functions, LGT tables, fog interiors' floors at 320 / walls at 640) is documented, NOT drawn (R7).
+#   ⚑ Arena TEXTURES + PLATFORMS READ from ACD.EXE (2026-10-09, investigator + verifier, docs/formats/arena-texture-directions-20261009.md): every .INF chunk is stored TRANSPOSED (0000:B15B); image column 0 at a wall face's left edge seen from outside; an edge plate keys u on the dispatcher's row-pass face, so its N/W/E outward sides read MIRRORED as in the game (N inner side: BMT keeps the rows-south view, owner ruling 2026-10-14); a closed door is the voxel's FOUR wall faces (no plate); floors, ceilings and platform undersides lay rows WEST + columns SOUTH from the NE corner, caps (platform tops, block and MAP2 caps) rows west + columns NORTH from the SE corner; a platform side shows 4(t+1) rows ending at 64 - offset (8h / city 0,16,32,48,36,8,44,16 / wilderness (8h+4)&63), never scaled, the window unclamped; the underside is *BOXCAP two units above the bottom; MAP2 outdoors only, 99-unit storeys, low & 0x3F; texel 0 is see-through where BA7F != 0 (0x9 walls, edges, doors, platform sides: the assembly's keyed records 0x4000 + slot, a masked material). Platform words as loaded: wilderness (w x 192) >> 8, every *CEILING line's second number n >= 32 then (w x n) >> 8 in turn, in EVERY world (heights too; B7b), thickness word 24 + t in interiors AND cities, 40 + t in the wilderness. A solid word has its WHOLE low and high bytes equal (19 retail words differ from a 7-bit compare). ⛔ The OpenTESArena-derived rules drew floors turned 90 degrees, doors as a mid-voxel plate, banner text backwards on edges and city/wilderness platforms at the wrong size.
+#   ⚑ Arena WALK + *CEILING READ from ACD.EXE (2026-10-10, B7b, investigator + verifier, TestOutput/arena-light-walk-re-20261010{,-verify}, verifier binding; docs/formats/arena-light-and-walk-20261010.md): *CEILING runs on EVERY line in file order (0000:EF7A): the LAST line's first number > 32 is the wall height D80C (else 100), its third number != 0 the fog-interior flag (FogInterior, was OutdoorDungeon), every second number >= 32 scales the platform words in turn and nothing undoes it, the ceiling texture is the one loaded after the LAST line. ⛔ BMT kept the first @FLOORS entry's directive: RD1.INF ends at 100 WITH its 282 scale (RANDOM1's 132 platforms move), RD2.INF at 100 not 120. The number reader 0000:F06B runs on into the next line after a one-number line. Walk (FB81/F697/F73B; masks 2026-10-13, TestOutput/arena-walk-masks-re-20261013{,-verify}, verifier binding, docs/formats/arena-walk-masks-20261013.md): each voxel stamps its mask into a 16 x 16 grid of 8-unit NATIVE cells shifted 11 (walls, 0x9 without bit 0x100, 0xA with it and blocking platforms Full, the 40/41-unit square; 0xD bands |cx-cz| <= 3 / |cx+cz-15| <= 3; collider flats (F bit 0, not an entity) the 40-cell diamond; doors passable, a stated choice: BMT has no click verb), below eye 60 FLOR instead (non-chasm Full, MAP1 ignored: a swimmer stays in its pool, swims under walls and climbs out facing an edge within [-16, +15] of 512), the stale target held per walker (E8BC, through Shared's walker state, `b3336942`; a fresh walker 0; a non-zero word with equal bytes gives 60 whatever bit 15, F9F0), the climb tested against the view heading and rising 6 a frame in place (F478's zero test holds a pure z climb in its clamp frame), then 6 frames of hover; no jump below 60, over an air chasm (the voxel the frame started in, [CB90]) or in the hover; a platform is walked under only when its bottom is ABOVE the eye, else blocked when top + 60 >= D80C or top + 60 - eye > 48; the wilderness (kind Wilderness) skips both, a step of 108; the step is instant. The start pose never opens in water (owner ruling 2026-10-14): IsOpen excludes chasms and a start point in a chasm opens at the nearest open voxel; ACD.EXE copies MHDR start point 0 untested (0000:E90B), no retail start is in one. Census = the verifier's C8 (945 interior / 389 wilderness platforms BMT's step 32 blocked). Motion is stated (ArenaWalkMotion: 364/s = 20 a frame at the INFERRED 18.2 Hz cap, gravity 1,300 fitted to the doubling fall, apex 30, no headroom). Lighting (octagonal distance, two row functions, LGT tables, fog interiors' floors at 320 / walls at 640) is documented, NOT drawn (R7).
 #   ⚑ Arena RANDOM DUNGEONS READ from ACD.EXE (2026-10-12, investigator + verifier, verifier binding; docs/formats/arena-random-dungeons-20261012.md; `ArenaRandomDungeonGenerator`): named = CITYDATA locals 34..47 of provinces 0..7 (112), seed 1194:3B0C = NOT(ROL32(x | y << 16 with the province added to the LOW BYTE without carry, 5)) (⚠ the <digits>.MIF oracle cannot see the carry, only emulation does); wilderness = the door flat ITEM[15] (MAP1 0x8025, once each in WILD010/017/049), seed = the city record's +0x34 + ((((wy << 6) & 0xFFFF) + wx) & 0xFFFF), window (cx - (lx < 32), cy - (ly < 32)), -1 on the west/north edge (reachability open). RNG state *= 0x006D002D, next = state >> 16; N = 1 + next % 2 (4 for the active quest target), base = the state after that draw; stairs row first, redrawn until different, [p0, p1, p1, ..., pN]; level L reseeds base + L: tileset (next & 3) * 8, chunks ROW-major (next & 7) + tileset from RANDOM1.MIF, MAP1/FLOR verbatim, TARG + the chunk offset (a chunk past 64 adds none), TRIG/LOCK NOT offset (a game quirk), up 0x1D1D, down 0x1C1C except the last level, ring 0x7800, no MAP2, RD1.INF on every level, start south of the up stair (0000:2978). ⚠⚠ RANDOM1.MIF: the game opens the LOOSE file first (0000:6B26) and the GLOBAL.BSA copy is another revision (25 of 32 levels differ; it reproduces 8 of the 112 named dungeons); BMT reads loose, else GLOBAL.BSA, and records which. Quest chest 0x8000 | ITEM[7] (⛔ not ITEM[13]): a generator option, off. The monster spawner (1194:86F2) is not synthesized.
 #   ⚑ Arena BUILDING NAMES + the IMPERIAL PALACE GATE READ from ACD.EXE (2026-10-12, investigator + verifier, verifier binding; docs/formats/arena-building-names-20261012.md): NAMECHNK.DAT (loose, 58 lists) through 1194:080B (race = the province byte, 8 Imperial; race 1 one word, race 2 "sen", races 8-16 lists 47-49); store templates expand %ef (seed (row << 16) | col, first word), %n (seed (col << 16) | row: the two seeds are SWAPPED) and %ct (lower case, as stored); wilderness taverns (r % 23, r % 23, inland) and temples (r % 3, r % 5) are named by the door's chunk cell, seed (gy << 16) | gx, never by the city. The Imperial City's palace doors (60,127)/(61,127) are a gate to IMPPAL.MIF at main-quest stage 8 only (0000:4192); ⛔ never key Imperial behavior on the location id byte (0, as North Point's). ⚠ v1.04's record builder has no id 0x02/0xE0 temple override (`ArenaGenerationBuild.ForcesFirstTemples`). Not modeled: the Riverbridge 59-byte %nt test, %en's stale coordinates.
 #   ⚑ Arena WILDERNESS WINDOWS (2026-10-12, `ArenaWildernessWindowPlanner`): each city's wilderness entry lists, after window (31, 31) (the city's quarters only, no named door), the windows holding its 2 nearest taverns, 2 nearest temples and 4 nearest dungeon doors, window = (cx - (lx < 32), cy - (ly < 32)) of the pick, one entry per window labeled with every name it shows; key arena/city/p:l/wilderness/x,y, generated only when opened. Retail 1,886 windows (5..8 per city, none on an edge) and 1,059 dungeon entries. ⚠ A Shared map marker cannot open a document: a window's dungeon door names its dungeon, listed as a sibling entry. ⚠ Corners run -1..63 over the game's unbounded y * 64 + x: an edge window wraps to the neighboring row; one reading outside the grid is listed with no view.
@@ -855,7 +937,7 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #   (cellX 143, cellZ 136); ⛔ the old reading put them in "layer 7".
 #   ⚑ Redguard scape SHADING READ from RG.EXE (B6, 2026-10-10, investigator + verifier): one SHADE row per polygon, world_ambient + floor(-(sun . n) b / 2^31) when facing world_sun (n unnormalized, world units), raw texel at row >= 63; keyed by the WORLD.INI world, not the WLD; the 32-bit product wraps for 107 + 107 border polygons (ISLAND w1, HIDEOUT w17), drawn unshaded; flats full-bright (600/600); haze view-z 3,032..3,800 not drawn. World view only: each document its own model key, one unlit variant per (record, row) over the world's palette; exports keep raw texels. ⚠ SHADE.nnn lives in 3dart: ClassicModelCompanions routes it R/3dart then R, and a miss falls back to raw texels SILENTLY (the first verification build drew it unshaded that way; RedguardWorldTerrainLightTests catches it). docs/formats/redguard-rg-exe-scape-shading-20261010.md
 #   ⚑ Redguard WORLD-VIEW WALK (B6 + B13, 2026-10-10; `RedguardWalkMotion`): the eye is the camera TARGET, 116.6875 above the feet (Cyrus's origin 62 + SYSTEM.INI target_offset_y -14000 native), NOT the origin; Cyrus's 24-unit radius from 50 to 128 above the feet, unit scale 256 (the lens near plane follows it); NO full collision. A map with a terrain declares RG.EXE's terrain as its GROUND collision (`WorldSceneDocument.GroundCollision` = `RedguardTerrainCollision` over `scene.terrain`): Shared's presenter leaves the covered terrain out of its geometry collision and walks statics and objects as walls, the floor the higher of the terrain (at ANY height: RG.EXE's terrain is never a wall and its floor search has no upper bound) and a mesh within the 50-unit step (ISLAND: 130,050 covered terrain triangles). ⚠ Slides (51.18 to 80.67 degrees) are not modeled: the walk stands on terrain RG.EXE slides Cyrus down. ⚠ Turning the terrain set off under Layers hides its drawing, not its floor.
-#   Arena layers (and Explore > Maps' Arena rasters, one rule: Core/Rendering/Level2D/ArenaMapTextureColors) are
+#   Explore > Maps' Arena rasters (Core/Rendering/Level2D/ArenaMapTextureColors; the CLI's too until A1, below) are
 #   TEXTURE AVERAGES since 2026-10-09: each voxel takes the mean color of the opaque texels of the texture it draws
 #   with in the 3D view, through the level's .INF and PAL.COL as the scene readers resolve them (FLOR the floor,
 #   MAP1 the wall/door/edge/diagonal texture or a raised platform's *BOXCAP top, MAP2 the storey). 2D rule for
@@ -864,6 +946,16 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #   walls). Unresolved textures, MAP1 flats and the
 #   undocumented nibbles keep the old DIAGNOSTIC hue (stable per voxel id), counted in each layer's label; 0 = black.
 #   No install found around the file = every voxel in diagnostic hues, as before.
+#   CLI (A1, `d211e1f7`): `classic map export` paints the TOP VIEW of the scene document the
+#   3D view draws (Core/Rendering/TopDown: the up-facing front of every surface, highest wins, MAP1/MAP2 tops over FLOR
+#   on a tie), <stem>[_Lnn]_top.png at any --scale (a power of two from 1 to 128 px a voxel; automatic: up to 64 within
+#   4,096 px). Floors (col, row) = (py, 63 - px) and caps (63 - py, 63 - px); 64 px a voxel is texel-exact for every
+#   voxel texture, the world-mapped water/lava (one texel a native unit) only at 128, and below it the report says how
+#   many texels a pixel averages; dry pits PAL.COL 0x70; passages under non-fog interior walls shown; doors, see-through
+#   walls, edges and diagonals stroked unless --thin-walls off; --colors diagnostic or no install = the old hue planes.
+#   The CLI averages are gone; the GUI keeps them until slice A2/A3. Bucket-B pins
+#   (`00732d61`): every ladder level's SHA-256 against V1, a Python reference written
+#   from the RE docs and the formats alone.
 #   Fallout .MAP (72 in FO1's MASTER.DAT at version 19, 155 in FO2's at version 20 — the layout is
 #     otherwise IDENTICAL between the games; BIG-endian): `classic map info` prints the header
 #     and a per-elevation tile census; `classic map export` writes <stem>_elevN_{floor,roof}.png.
@@ -1013,7 +1105,7 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #   ⚠ Section CONTENTS are typed by the `.DDF` field that references them (`0x00140548`: 1 mesh
 #   `.vif`, 2 texture `.tex`, 3 sound `.vag`, 4 `.anm`, 5 level `.lmp`, 8 font `.fnt`) or by a
 #   content probe (`BosTexture.IsTexture`, `BosSoundBank`; meshes `BosPs2Mesh`/`BosXboxMesh` since S8);
-#   the animation (.anm, type 4) payloads are still undecoded.
+#   the animation (.anm, type 4) sections decode since S9c (`BosAnimation`, spec 15.5).
 #   ⚠ `archive list` prints only the first 100 of the disc's 352 files — NEVER use it for a
 #   census (that error made every figure in an earlier BOS count wrong).
 #   ⚑ BoS LEVELS (plan docs/design/bos-level-implementation-plan-20261007.md; spec docs/formats/bos-level-worlds.md; CLEAN ROOM:
@@ -1045,8 +1137,11 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #     S5 landed (`cc27e9a8`): the Xbox branch (BosXboxWorldMesh: 16-byte record and vertices, one strip over
 #     the whole index count minus stitches; UVs through the power-of-two texture, spec 7.4; the P8 water texture with its
 #     stored alpha; GLOBAL_X/INV_SWAP in a second load pass): 53 Xbox levels compose, LAB_2b refused; an XDVDFS image (.iso,
-#     .xiso, .chd) is a scene container by its own descriptor. ⚠ The Xbox loader's 1.3 saturation boost is not applied
-#     (diagnostic bmt.bos.level.xbox-saturation). The scene declares RightHanded (V-HAND basis; no coordinate change).
+#     .xiso, .chd) is a scene container by its own descriptor. ⚑ The Xbox loader's 1.3 saturation boost IS drawn
+#     (`9acda8df`, bmt.bos.level.xbox-saturation/2; read and emulated, both loops equal
+#     BosXboxTexture.BoostPaletteEntry on all 16,777,216 colors): every palette entry boosted BEFORE the vertex color and
+#     the alpha rule, never a lit palette; the rows keep the stored colors; the display gamma ramp is not applied (owner
+#     decision). The scene declares RightHanded (V-HAND basis; no coordinate change).
 #     S8 (`4b903a64`): `.CLP` is an archive family (above); bmt.bos.mesh.ps2 (BosPs2Mesh: 2,356 sections,
 #     the weight walk exact at n + 2 on 10,209 batches, shell normals iff flag 0x20) and bmt.bos.mesh.xbox (BosXboxMesh
 #     corrected to spec 15.3: N segments, the T table at +0xAC, two batches; ⛔ no LOD rows). Positions / 16 on BOTH
@@ -1058,8 +1153,8 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #     53,153 vs the flip's 36,340. S9b (`2891ea57`): actors (class 0; 2,568 / 2,501) in their BIND
 #     POSE, the stored skinned vertices / 16 with identity bones, which is what the engine draws with no active animation
 #     channel (0x0012A6E8 falls back to the 64 identity bones 0x0012A7E8 builds); facing open space beats the sign flip
-#     1,217 to 680 (⛔ floor contact cannot see the yaw, 229 vs 191). ⚠ Assumed: the game ANIMATES every actor (.anm
-#     undecoded), held weapons are not drawn, the scale jitter (1,665 PS2 actors) is not applied.
+#     1,217 to 680 (⛔ floor contact cannot see the yaw, 229 vs 191). S9c (below) poses them at frame 0 of
+#     their rest animation and draws their first weapon; the scale jitter (1,665 PS2 actors) is not applied.
 #     ⚑ Alpha READ (V-ALPHA + OBJ-ALPHA; docs/formats/bos-texture-alpha-20261012.md): world cutouts (flag 0x400) keep
 #     (At x Af) >> 7 < 0x2F (LOW alpha solid; the dirty-room GEQUAL is wrong), plain surfaces DARKEN by As, flag 0x10
 #     weights an additive env map; Af = the record's +0xD3 unless the start script's setGlobalAmbient overrides it
@@ -1095,7 +1190,54 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #     capped at 1.0; 18.24% of PS2 pool vertices exceed 0x80), so it is BAKED: palettes exactly on 70,972 of 80,213 PS2
 #     elements, truecolor texel-center PNGs on the 9,241 varying ones (approximated); GLBs about 3.5% larger (estimated).
 #     The Xbox draws the PS2 rule (Assumed): its own chain, the four nearest lights x max(0, N.L), no A, is not drawn.
-#     Next: actor animation, a BoS world adapter, the environment reflection.
+#     Units (`9acda8df`): the BoS world unit is an Assumed INCH (0.0254 m; the drawn sizes fit
+#     people only at the inch, 10 of 10 size checks and 3 of 3 speeds; the gravity 32.1522 ft/s^2 x 24 is 1 g only at
+#     the half inch); every BoS GLB is in meters; the Assets preview presents a declared unit one unit per unit.
+#     Automap (`ce0a9b7c`; BosAutomap + BosAutomapPlacement + BosLevelWorldMapBuilder; V-PSMT4 investigator + verifier
+#     2026-10-13): world +0x6C. PS2: flags 0x2450, a 16-word CLUT (index i = word i), texels routed on the second
+#     BITBLTBUF DPSM: 0x14 one low-nibble-first stream (10 levels, no row padding), 0 the PSMT4 pages' memory image (44,
+#     closed form, one or two IMAGE packets); Xbox P8 (alpha read as a' / 2, assumed). Explore > Maps shows it as every
+#     level's 2D map, fully revealed, north up, placed by spec 13.4 (112/112 Player1 starts on drawn texels), with the
+#     starts as markers. Bucket B: BosLevelWorldAutomapRetailTests.
+#     S9c (`1d94cbb8`; .anm and Xbox-hardpoint RE, each investigator + verifier,
+#     docs/formats/bos-actor-animation-20261013.md, spec 15.5): actors rest at frame 0 of their rest animation and hold
+#     every weapon they spawn on BOTH consoles (up to three; the 24 dual-wielders per console add a left-hand weapon)
+#     (BosAnimation, BosAnimationSampler, BosSkeletonPose, BosActorAnimationSets, BosActorRestAnimation; BosMeshPose
+#     skins the S8 builder's emitted vertices; BosMeshHardpoint: object x M_bone x H,
+#     H's COLUMNS X|Y|Z|T, settled on data 7 of 7). ⚑ Hardpoint tables hold 32 entries on BOTH consoles; the Xbox
+#     locator is +0xA5 (x 16; +0xA4 is the variant table, +0xA6 is never read), the selector the weapon mesh's +0x13
+#     (signed) on both; the 32-entry tables are byte-identical across the consoles (598 of 598).
+#     ⚠⚠ The actor record's sets are walked in the FILE layout: set 0's slot 0 at +0x21C, the next set 0x118 + 16c later;
+#     the memory stride 0x11C read off the file ends at the record end on only 221 of 376, and S9b's +0x218 is the stance
+#     word (0 of 376 parse). ⚠ An .anm's tables are read THROUGH its header pointers (+0x08 the pose, quaternions w FIRST;
+#     +0x0C the offsets, folded last: M = N T(o); +0x10 a depth STACK, not parent indices). ⚠ The toward-zero float32
+#     rounding is a MODEL (every self-consistent model reproduces its own emulation): double here, within 1 LSB.
+#     Retail: 2,568 PS2 and 2,501 Xbox actors posed; weapons drawn 1,047 PS2 and 1,045 Xbox (the 1,023 / 1,021 stance
+#     weapons, each Xbox one matching its PS2 twin, and 24 left hands), the 5 empty CRB_2 hardpoints diagnosed on both.
+#     ⚑ Read 2026-10-14 (bos-weapons-re-20261014 + verify; `acd67880`): every spawned weapon
+#     is the actor's child, drawn right after it with its owner's pose and matrix; the weapon record's scale never
+#     reaches a held weapon (actor-weapon/3); the rest timing is read (actor-pose-assumed/2). ⛔ The arm pose the owner
+#     reported on Ruby (2026-10-14) is the reading the .anm RE rejected: BMT draws the game's pose
+#     (bos-ruby-arm-re-20261014 + verify); a stretched dual-pistol raider was the investigators' Python render, not BMT.
+#     World adapter (`2e4c5836`; walk RE investigator + verifier,
+#     docs/formats/bos-player-walk-20261013.md, spec 12.1): every level of either disc in Explore > Maps and `render
+#     classic-world` (Core/Worlds/BrotherhoodOfSteel/BosLevelWorld*; the PS2 build folder, the Xbox extracted folder or
+#     either disc image, which Explore now opens with its game profile); 54 levels per disc (Xbox LAB_2b listed with its
+#     reason), long names from <code>.SDB; the scene is the bmt.bos.level document, opening at the Player1 with "default"
+#     (spec 14.4), feet on the floor search at 22.68 (the spawn re-snap 0x00143EE4). ⚑ The walk is the ENGINE's:
+#     WorldSceneDocument.Collision = BosLevelWorldCollision, the radius floor search 0x001A98A0 (BosGroundFloorSearch: a
+#     sample's CORNER strictly within r, bits 0/1 skipped, the patch +0x12 early-out KEPT, at most 63 records) and the
+#     swept circle 0x001A9F38 (BosGroundSweep: bit 0 always, h >= floor(feet) + 12, NO dz term) plus the floor-rise stop;
+#     no drawn geometry, no ceiling; Nadia (the engine's fallback): eye 49.5, 180/s, gravity 771.6528, jump 300. ⛔ The
+#     point query 0x001A92A8 is never an actor's ground, and 0x001A9C20 is no movement test (an item scatter). ⚠ A single
+#     shipped sweep with a walking frame's gravity dz blocks a rise of 11 that the game climbs (its body hovers 0.2 to
+#     0.4 up): test 12 from the floor under the feet. scene.collision is off by default (ClassicWorldAdapter.HiddenLayerSets,
+#     also in `render classic-world`); the 2D view is the level's automap (above). ⚠ Placements are Marker-role
+#     nodes: the world path lowers node roles in Shared (canonical 1a53a35d, pinned by `748731f4`), so every level opens
+#     in Explore > Maps and `render classic-world`; DCKS_3, LAB_3A and other large levels still stop at Shared's
+#     texture/upload budget (each texture's committed allocation plus its own upload buffer, 64 KiB aligned, against
+#     512 MiB): open.
+#     Next: that budget, the environment reflection, the Xbox display gamma ramp (owner decision).
 # stats/list/show also accept a classic INSTALL DIRECTORY (those games have no single plugin
 #   file). Arena synthesizes ATPL (TEMPLATE.DAT strings), AINF (.INF level definitions),
 #   ALOC (CITYDATA world-map locations) and APRV (provinces) — 1,186 records on a retail install.
@@ -1104,13 +1246,16 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #   strings with their variants), DBOK (91 books with page text), DMSH (10,251 ARCH3D meshes:
 #   version, points, planes, triangles, textures, size), DBLK (1,295 BLOCKS.BSA entries: RMB
 #   building/object census, RDB object-list census), DQST (234 quests: .QRC messages plus the
-#   .QBN size/header words), DSND (459 sounds), DMUS (131 HMI songs) and DVID (17 movies)
+#   decoded .QBN: record counts, opcode census, diagnostics and the listing), DSND (459 sounds), DMUS (131 HMI
+#   songs: tracks, note-ons, length, loop seconds, source name) and DVID (17 movies)
 #   — 29,199 records.
 #   Redguard (pass the install root) synthesizes RWLD (29 WORLD.INI worlds), RMAP (27 maps\*.RGM
 #   databases: placement/static/light/flat/marker/rope/nav-graph counts, bounds, entries+exits,
 #   ROB resolution) and ROBJ (1,664 script objects: label, script alias, instances, script bytes,
 #   animation meshes, first placement + mesh) and RTXT (4,866 ENGLISH.RTX lines: text, voiced,
-#   rate/depth/duration). Map identity is a NAME HASH (`ClassicNameHash`) —
+#   rate/depth/duration; the database is the one SYSTEM.INI's [system] rtx_filename names, ENGDEMO.RTX in the
+#   demo, which is not yet detected as an install; `classic text <dir>` still opens ENGLISH.RTX).
+#   Map identity is a NAME HASH (`ClassicNameHash`) —
 #   WORLD.INI registers ISLAND three times and HIDEOUT never, so the world index cannot key a map.
 #   Format spec: docs/research/redguard_rgm_format.md (every chunk tiles 27/27).
 #   Battlespire (pass the install root or GAMEDATA) synthesizes BMSH (2,640 meshes: 3D.BSA minus
@@ -1245,6 +1390,18 @@ render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of on
                                             #   sampled textures, the viewer's faithful filtering), --hide-layer <set id>
                                             #   (repeatable, e.g. scene.ceilings, as the viewer's Layers settings turn a
                                             #   set off). Exit 2 = unsupported.
+                                            #   <data-root> resolves as Explore resolves the path: a directory = the
+                                            #   install at or up to four levels above it; a FILE = the install around it
+                                            #   first, else the file itself when it IS the install, by Explore's own
+                                            #   method (AssetBrowseSession.DetectInstallFile: a JAR, then a disc image
+                                            #   whose game's readers open an image), so the BoS PS2/Xbox .iso/.xiso/.chd
+                                            #   needs no --profile and the adapter opens the image. ⚠ The Arena CD and the
+                                            #   Oblivion PSP UMDs carry their install markers but are REFUSED (usage error
+                                            #   with the method's reason; Explore opens them as plain archives): their
+                                            #   adapters read directories, so pass the extracted build. --profile skips
+                                            #   detection (the named game opens the path as given). ⚠ A disc-image
+                                            #   capture's receipt hashes no input (markers are looked up as files under
+                                            #   the image).
                                             #   ⚠ The Windows exe is a GUI-subsystem app (PE subsystem 2), so PowerShell's
                                             #   `& exe ... 2>&1` neither waits nor captures: it returns at once with no
                                             #   output, $LASTEXITCODE unset, the process still running (measured
@@ -1257,6 +1414,11 @@ render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>
                                             #   exceed the tolerance, else nothing passes (a chirality regression must show).
                                             #   Driver: tools/scripts/Invoke-ClassicCaptureGate.ps1 (-AcceptedDirectory <set>
                                             #   -OutputDirectory <new>; without -AcceptedDirectory it captures a baseline).
+                                            #   Captures run BelowNormal at any time (OD-4, 2026-10-14). A 30 s window
+                                            #   under 5% of a core with a Ready thread is STARVED (hybrid CPU: BelowNormal
+                                            #   gets no CPU while the E-cores are busy): not counted against the timeout,
+                                            #   and past -StarvedLimitMinutes (120) the entry is capture-starved, never
+                                            #   failed as hung. Receipt bmt-classic-capture-gate-v2.
                                             #   Structural half: ClassicCaptureStructuralParityRetailTests (RUN_BUCKET_B=1 AND
                                             #   RUN_GPU_TESTS=1; needs the -Full build). Design: one-world viewer section 4.2.
 
@@ -1269,7 +1431,10 @@ mesh info <model> | mesh convert <model> <out>  # The shared model workflow (Mod
                                             #   `mesh formats` lists the readers, -e names an archive entry). Cut-2 NIF keys,
                                             #   each EXACT (version/user/BS/endian) and decoded strictly from nif.xml: K4 Skyrim LE
                                             #   20.2.0.7/12/83, K5 Skyrim SE /100, K6 Fallout 4 /130, K7 Fallout 76 /155, K8
-                                            #   Morrowind NetImmerse 4.0.0.2. Engine rules are Assumed unless an RE doc reads them
+                                            #   Morrowind NetImmerse 4.0.0.2, K9 Oblivion Gamebryo 10.x (ten keys: 10.0.1.0/0/0,
+                                            #   10.0.1.2/0 BS 1 and 3, 10.1.0.101/10/4, 10.1.0.106/10/5, 10.2.0.0/10 BS 6, 7, 8,
+                                            #   9 and 11), K10 Starfield 20.2.0.7/12 BS 172, 173 and 175. Engine rules are
+                                            #   Assumed unless an RE doc reads them
                                             #   (Skyrim LE: docs/formats/skyrim-tesv-shader-semantics-20261012.md); each game's
                                             #   board lists its open engine questions. ⚠ BS 131 and later store a uint Unknown Int
                                             #   where Process Script was (a four-string header walk misreads every Fallout 76
@@ -1277,7 +1442,18 @@ mesh info <model> | mesh convert <model> <out>  # The shared model workflow (Mod
                                             #   (nif.xml '!$Name'; every non-empty retail Name is a .bgsm/.bgem path, so that file
                                             #   is the only source). ⚠ 4.0.0.2 has no block-type table and no Block Size array:
                                             #   a block's size is what its nif.xml fields consume, walked from the inline type
-                                            #   names; bool is 32-bit (Has fields hold pointer-like values).
+                                            #   names; bool is 32-bit (Has fields hold pointer-like values). ⚠ 10.x (K9) has
+                                            #   a type table but NO Block Size array either: the decoder measures each block
+                                            #   from its nif.xml fields; below 10.2.0.0 a 4-byte word precedes every block (not
+                                            #   in nif.xml; 0 in every readable retail file; recorded, never interpreted);
+                                            #   10.0.1.0 has no BSStreamHeader; NiSkinData links the NiSkinPartition until
+                                            #   10.1.0.0, NiSkinInstance from 10.1.0.101. ⚠ Starfield (K10) geometry is an
+                                            #   EXTERNAL .mesh named by BSGeometry's LOD slot 0 ('/' read as '\', 'geometries\'
+                                            #   and '.mesh' added; the lone .mesh reader decodes it); BS 170+ headers store
+                                            #   Unknown Data bytes where Max Filepath was; BS 174's BSWeakReferenceNode holds 8
+                                            #   bytes nif.xml does not describe (other version); materials are CE2 layered
+                                            #   materials in the .cdb (no .mat file ships): one neutral placeholder per shader
+                                            #   Name; skins bind by name outside the file and stay unbound.
 
 # DMP commands
 dmp to-esm <file> -o <out>      # Rebuild a loadable ESM plugin from a dump. Output is ESM-FLAGGED
@@ -1539,11 +1715,6 @@ Sample/
 ├── Catalog/                # CorpusTool output, kept OUT of Builds/ (+ steam_depot_keys.txt, never checked in)
 │   ├── catalog.json/.md    # census + the deliberate-exclusion list
 │   └── builds/<name>.json  # per build: sources, date provenance, notes, each media item's CHD SHA1
-├── ESM/                    # Individual ESM files
-│   ├── 360_final/          # Xbox 360 final ESM
-│   ├── 360_proto/          # Xbox 360 prototype ESM
-│   ├── fallout_3/          # Fallout 3 ESM
-│   └── pc_final/           # PC final ESM
 ├── MemoryDumps/            # Xbox 360 crash dumps          (was MemoryDump/) — a CorpusTool `fixtures` tree:
 │                           #   regenerated as-is from its retained archive under ../Media/Reference
 ├── DebugSymbols/           # symbol file + the executable it maps onto; every folder is recreated by CorpusTool
@@ -1552,15 +1723,19 @@ Sample/
 │   ├── Fallout 4 (PC)/                                     fixture from ../Media/Reference (was Sample/Fallout 4/)
 │   ├── The Elder Scrolls IV - Oblivion Remastered (PC)/    fixture (was Sample/Oblivion Remastered/)
 │   └── The Elder Scrolls V - Skyrim (PC)/                  fixture (was Sample/Skyrim/)
-├── Meshes/                 # Extracted Meshes BSAs
-├── Textures/               # Extracted Texture BSAs
+├── Textures/               # an extracted copy no test reads since 2026-10-14 (deleting it is the owner's call)
 ├── Reference_Code/         # Source code from useful projects
 ├── Saves/                  # Save game files from 360 prototypes (for save decode testing)
 ├── TCRF/                   # Reference documentation for article writing
-└── Unpacked_Builds/        # Full game data with BSAs extracted
+└── Unpacked_Builds/        # extracted July 2010 and PC trees; no test reads them since 2026-10-14
     ├── 360_July_Unpacked/
     └── PC_Final_Unpacked/
 ```
+
+⛔ **Tests read the BUILDS, never extracted trees** (owner ruling 2026-10-14). `Sample/ESM` and `Sample/Meshes` are
+gone; their masters were byte-identical to the build masters (360_final = the X360 Final and August prototype
+`Data/FalloutNV.esm`, md5 2e80a50a...; pc_final = the 2022 Steam build's, md5 fd13cc17...; 360_proto was, by
+inference, the July 2010 prototype's).
 
 ⚠⚠ **A build directory holds the unpacked game tree and nothing else.** Disc images, floppy
 images and release packages are expanded into the build and then moved to `../Media/<build>/`;
@@ -1794,18 +1969,19 @@ repo reads Ghidra output; never transliterated.
 
 ### ESM Conversion Testing
 
-- **Xbox 360 source**: `Sample/ESM/360_final/FalloutNV.esm`
+- **Xbox 360 source**: `Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/FalloutNV.esm`
 - **Converted output**: `TestOutput/FalloutNV.pc.esm` (standard location, overwritten during testing)
-- **PC reference**: `Sample/ESM/pc_final/FalloutNV.esm`
+- **PC reference**: `Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/FalloutNV.esm` (both
+  byte-identical to the retired `Sample/ESM/360_final` and `pc_final` copies)
 
 ### Three-Way Diff (Primary Debugging Tool)
 
 ```bash
 # Compare all three files for a record type (via main app)
 dotnet run --project src/BethesdaMultitool -f net10.0 -- esm diff \
-     --xbox "Sample/ESM/360_final/FalloutNV.esm" \
+     --xbox "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/FalloutNV.esm" \
      --converted "TestOutput/FalloutNV.pc.esm" \
-     --pc "Sample/ESM/pc_final/FalloutNV.esm" \
+     --pc "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/FalloutNV.esm" \
      -t ALCH --semantic -l 5
 
 # Compare specific FormID across all three
@@ -1936,7 +2112,7 @@ Tests use synthetic byte fixtures by default. Tests that require real game data 
 Every real-asset test class additionally MUST carry `[Collection(SequentialIntegrationGroup.Name)]` and load masters via `RealAssetEsmCache.LoadAsync` (never dispose the returned result — the cache owns it). Without this, xUnit runs the multi-GB parses in parallel and the suite thrashes RAM until it never finishes. A full `RUN_BUCKET_B=1` sweep takes ~7 min and is for when the relevant code (semantic loader, schema decode, profiles) changes.
 
 Classic pre-Morrowind installs resolve through `RealAssetPaths.Classics.*` (data *roots*, not
-masters — those games have no plugin file). Resolve retail masters through `RealAssetPaths.Masters.*` — never a hand-rolled probe. `Masters.FalloutNv()` / `.Fallout3()` deliberately resolve the **installed** master and do NOT fall back to `Sample/ESM/…`: the two are different files (measured 2026-08-21: 266,840,039 vs 245,650,747 bytes, different md5), so substituting one produces field-level "failures" that have nothing to do with the code under test.
+masters — those games have no plugin file). Resolve retail masters through `RealAssetPaths.Masters.*` — never a hand-rolled probe. `Masters.FalloutNv()` / `.Fallout3()` deliberately resolve the **installed** master and do NOT fall back to the build masters under `Sample/Builds/…`: the two are different files (measured 2026-08-21: 266,840,039 vs 245,650,747 bytes, different md5), so substituting one produces field-level "failures" that have nothing to do with the code under test. Fixtures inside a staged build are read with `BuildDataFixtures` (`tests/…/Helpers/BuildDataFixtures.cs`): a path inside `Sample/Builds/<build>/…/Data`, served by the build's production Data mount. Never name an extracted tree (`Sample/ESM`, `Sample/Meshes`, `Sample/Textures`, `Sample/Unpacked_Builds`, copies under `TestOutput`); the resolver throws on those spellings (owner ruling 2026-10-14).
 
 **A test method taking an `internal` type must itself be `internal`** (CS0051 otherwise — "inconsistent accessibility"). This bites `[Theory]` methods whose parameter is one of the internal format enums Track B keeps adding (three separate occurrences on 2026-09-06 alone: `FalloutProType`, `GpuTexturePayloadFormat`, `RwPspPixelFormat`). Mark the method `internal` rather than widening a production API or passing ints and casting — **xUnit v3 discovers and runs non-public test methods** (measured on 3.2.2, internal `[Theory]` included). The test *class* must still be public.
 

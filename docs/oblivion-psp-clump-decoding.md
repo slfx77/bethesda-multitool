@@ -82,5 +82,8 @@ not a Linux source build or publish. Private payloads stay external.
 Further work must establish coordinate basis, texture resolution and material
 semantics, then preserve original frames, geometry occurrences and provenance in
 the normalized contract. Skin/HAnim and other fidelity cannot be silently dropped.
-WORLD decoding, native viewing, animation and normalized export acceptance remain
-separate implementation and validation work.
+WORLD decoding and native viewing landed for zones (phase 1, `e7b3d4bc`: the world drawn as stored,
+right-handed, +Y up, CCW fronts); animation and normalized export acceptance remain separate implementation
+and validation work. Phase 2 places CLUMPs by the CLUMP frame LTM, then the entity RwMatrix (row vectors);
+RWS effect CLUMPs carry LINEAR PI dictionaries (chunk 0x0023, images 0x0018), not the swizzled
+TEXTURENATIVE form.

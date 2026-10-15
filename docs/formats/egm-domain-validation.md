@@ -1,6 +1,6 @@
 # EGM full-domain validation
 
-The new bounded reader retains every little-endian `FREGM002` header field,
+The new bounded reader retains every `FREGM002` header field, in either byte order,
 both principal-component families, original float scales, packed XYZ shorts
 and exact source SHA-256. The geometry-basis version at byte 20 is an identity
 field, followed by forty reserved bytes. The retired renderer parser
@@ -113,7 +113,7 @@ stores the full domain in `HeadPreSkinMorphDeltas`; mesh extraction later
 consumes the visible prefix. Statistical-domain adoption still requires
 source/basis validation, explicit part binding and preservation of
 morph-before-skin behavior. No LIP alias, audio origin, face-animation renderer
-hook or big-endian (PlayStation 3) EGM support is introduced here.
+hook is introduced here (big-endian PlayStation 3 EGMs are read since `24506389`; see the production path).
 
 ## Production render path (P71)
 
@@ -147,9 +147,16 @@ instead of rendering unmorphed. The retired parser returned null for most
 malformed files, which rendered unmorphed without a word, and accepted a
 trailing byte, a NaN scale or a zero vertex count. Every EGM in the retail
 New Vegas (PC, 1.0 retail disc and Xbox 360 builds), Fallout 3 and Oblivion
-archives passes the strict reader. The PlayStation 3 New Vegas FaceGen
-archive stores FREGM002 with big-endian header words and is refused as
-unsupported; the retired parser could not read it either.
+archives passes the strict reader. The PlayStation 3 New Vegas build keeps
+all 275 EGMs in its own `FALLOUT - FACEGEN.BSA` (uncompressed), each the PC file
+with every u32 header word, float32 scale and int16 component byte-swapped and
+the magic and the reserved bytes as stored: all 275 rebuild their PC
+counterparts byte for byte (`24506389`). EgmReader chooses the byte order by
+framing alone, little-endian first, big-endian when only those header words
+frame the input; `EgmDocument.IsBigEndian` records it and `egm inspect` writes
+`byteOrder`, so `--data` still rebuilds the source. The Xbox 360 EGMs and every
+console EGT and TRI are the PC files themselves. The retired parser could not
+read the PlayStation 3 files.
 
 ## Authored method costs
 
