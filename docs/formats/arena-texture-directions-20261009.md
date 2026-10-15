@@ -44,7 +44,7 @@ Texel 0 is skipped (the background shows through) whenever DGROUP:BA7F is non-ze
 ## 5. BMT (`ArenaSceneAssembler`, `ArenaRaisedPlatformTable`)
 
 BMT follows sections 2 and 3 on every face, with three stated presentation choices:
-- An N edge plate's inner side is view-dependent (reads right only from the plate's own row); BMT keeps it mirrored, exact for every viewer outside that one row (the verifier's recommendation; an owner decision is open).
+- An N edge plate's inner side is view-dependent (reads right only from the plate's own row); BMT keeps it mirrored, exact for every viewer outside that one row (the verifier's recommendation, kept by owner ruling 2026-10-14).
 - The wrapped side window keeps its rows and samples the face's own column through a repeating sampler: one column off from the game's (section 4).
 - The game's cap texture CD06 (*TOP & 15) is 0 in 91 of 93 retail .INFs and "*TOP 0" in the other two, so retail caps reference a slot the game never fills; BMT draws a solid block's and a MAP2 cap with the voxel's own texture in the game's cap orientation.
 

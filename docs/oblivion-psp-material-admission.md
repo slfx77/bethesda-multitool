@@ -39,8 +39,12 @@ are:
 
 | Raster | Struct offset within entry | Body SHA256 | Independently decoded RGBA SHA256 |
 | --- | --- | --- | --- |
-| `Ebony_Arrow01` | 193,472 | `6CB2E380F3DE83A698CF48132654435C251B244656993E8D7E1F3698571D7B0D` | `5660AF1830471DB634ABCD0A671885E6A5840623A565F5EF3BCCCADE9B0C3A80` |
-| `Ebony_Arrow02` | 184,048 | `D0C5B903666F63678D87D78F43934A61D6CEE30015539BBE294AF4711857CC89` | `4E385E6623CA1256C07EF121B1074E39CCC7784B9362F4F792CD2A238532DF19` |
+| `Ebony_Arrow01` | 193,472 | `6CB2E380F3DE83A698CF48132654435C251B244656993E8D7E1F3698571D7B0D` | `F84729465825125E91586F1EEC4C5DBF0F6CB8AF303087AB25133BBBCA078A36` |
+| `Ebony_Arrow02` | 184,048 | `D0C5B903666F63678D87D78F43934A61D6CEE30015539BBE294AF4711857CC89` | `3D1DA2AC1AB3B6D310B75E2EB6C45372933D08DFC59109535942C26368E7D3C0` |
+
+Re-measured on October 13, 2026: the September 20 values were the linear reading of rasters the PSP stores
+swizzled (bit 0 of +0x60) and encoded scrambled images. Palette lookup and the alpha census could not see
+it; see [authored mips](psp-authored-mips.md).
 
 Both raster Struct bodies are 9,388 bytes, 64 by 128 pixels, Indexed8, with exactly
 one mip by the encoded byte count. Independent palette lookup finds alpha 255 for
@@ -89,6 +93,8 @@ global, first-match or last-match precedence from names or authoring paths.
   originally validated encoded mip-chain byte counts but exposed only decoded
   base pixels. The authored-mip continuation now decodes every admitted level
   and retains them through `ToDecodedTexture`, without generating replacements.
+  Since October 13, 2026 it also unswizzles each level (16-byte by 8-row GE blocks at the level's own pitch,
+  selected by bit 0 of +0x60, which every retail raster sets).
   Its eight synthetic and one original-raster checks pass on Windows and Ubuntu
   WSL; the [receipt](validation/travels-fidelity-20260920.md) keeps Linux runtime
   evidence distinct from source-build acceptance. A future normalized adapter must also retain these levels through

@@ -110,7 +110,7 @@ Battlespire: 45 levels, placements/lights/flats, textured 3D; no 2D plan yet. Re
 placements, 3D. Shadowkey: 21 zones, ZMP 2D, zone scenes; tile texturing unsolved. BoS: 54 levels, no geometry decode
 (.vif/.lmp; spec `docs/formats/bos-level-worlds.md`, plan `docs/design/bos-level-implementation-plan-20261007.md`).
 Oblivion PSP: no level decode. Van Buren: EMAP 2D, no 3D scene. 2D only: Fallout 1/2 (.MAP), Tactics (128 missions),
-J2ME (OMAP .JTM; Stormhold/Dawnstar tables only).
+J2ME (OMAP .JTM; Stormhold/Dawnstar: the geomin.dat layout, interiors generated at run time).
 
 The paragraph above is the readiness of 2026-10-07. Arena's flats and city generation have landed since; the table
 below is the state of each classic 3D game in Explore > Maps.

@@ -304,10 +304,14 @@ class TESFile {
 
 | File           | Location                                                         | Purpose                    |
 | -------------- | ---------------------------------------------------------------- | -------------------------- |
-| Xbox 360 ESM   | `Sample/ESM/360_final/`                                          | Input for conversion       |
-| PC ESM         | `Sample/ESM/pc_final/`                                           | Reference for verification |
-| Xbox 360 proto | `Sample/ESM/360_proto/`                                          | Earlier Xbox build         |
+| Xbox 360 ESM   | `Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/FalloutNV.esm` | Input for conversion |
+| PC ESM         | `Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/FalloutNV.esm` | Reference for verification |
+| Xbox 360 proto | `Sample/Builds/Fallout - New Vegas (2010-7-21, X360 - Prototype)/FalloutNV/Data/FalloutNV.esm` | Earlier Xbox build |
 | Debug PDB      | `Sample/Builds/Fallout - New Vegas (2010-7-21, X360 - Prototype)/FalloutNV/Fallout.pdb` | Structure definitions |
+
+The first two masters are byte-identical to the retired `Sample/ESM/360_final` and `pc_final` copies; the retired
+`360_proto` copy was, by inference, the July 2010 prototype's (both hold all ten TREE records). Tests read the
+builds, never extracted trees (owner ruling 2026-10-14).
 
 ### Related Documentation
 
