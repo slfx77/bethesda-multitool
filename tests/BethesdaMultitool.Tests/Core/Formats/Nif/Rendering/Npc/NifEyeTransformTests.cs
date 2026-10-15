@@ -8,8 +8,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 
 /// <summary>
 ///     The human eye meshes carry a rotated root that must be compensated before a boneless head attachment places
-///     them. Fixtures load through <see cref="NifSampleLoader" />: the unpacked PC Final tree when it holds the file,
-///     else the Steam Final archives, else the test skips.
+///     them. Fixtures load through <see cref="NifSampleLoader" />: the Steam Final build's archives, else the test
+///     skips.
 /// </summary>
 [Trait("Category", TestCategories.BucketB)]
 [Collection(SequentialIntegrationGroup.Name)]

@@ -9,17 +9,26 @@ namespace BethesdaMultitool.Tests;
 /// <summary>
 ///     Assembly-level fixture that checks sample file availability once per test run.
 ///     Tests inject this via constructor and call Assert.SkipWhen() for proper skip reporting.
+///     <para>
+///         Every master here is the one in its build's <c>Data</c> folder under <c>Sample/Builds</c> (owner ruling
+///         2026-10-14: tests read the builds, never extracted copies). The retired <c>Sample/ESM</c> copies were the
+///         same files: <c>360_final</c> was 246,187,625 bytes, md5 <c>2e80a50a6e4d9ebb1c117d3f8a7d4d0c</c>, which the
+///         Xbox 360 Final build's master reproduces; <c>pc_final</c> was 245,650,747 bytes, md5
+///         <c>fd13cc176f14e6b6dc489e0c2500595b</c>, which the 2022-05-24 Steam build's master reproduces (both re-hashed
+///         2026-10-14); <c>360_proto</c> was the July 2010 prototype's master (the only staged master holding all ten
+///         TREE records, three retail and seven cut, as that copy did), so its one consumer now reads
+///         <see cref="Xbox360July2010Esm" />.
+///     </para>
 /// </summary>
 public class SampleFileFixture
 {
-    /// <summary>Xbox 360 final ESM (full retail).</summary>
-    public string? Xbox360FinalEsm { get; } = FindSamplePath(@"Sample\ESM\360_final\FalloutNV.esm");
+    /// <summary>Xbox 360 final ESM: the master on the retail disc's game partition.</summary>
+    public string? Xbox360FinalEsm { get; } =
+        FindSamplePath(@"Sample\Builds\Fallout - New Vegas (2010-8-22, X360 - Final)\Data\FalloutNV.esm");
 
-    /// <summary>Xbox 360 proto ESM (development build).</summary>
-    public string? Xbox360ProtoEsm { get; } = FindSamplePath(@"Sample\ESM\360_proto\FalloutNV.esm");
-
-    /// <summary>PC final ESM (retail).</summary>
-    public string? PcFinalEsm { get; } = FindSamplePath(@"Sample\ESM\pc_final\FalloutNV.esm");
+    /// <summary>PC final ESM: the master of the 2022-05-24 Steam build (patch 1.4).</summary>
+    public string? PcFinalEsm { get; } =
+        FindSamplePath(@"Sample\Builds\Fallout - New Vegas (2022-5-24, Steam - Final)\Data\FalloutNV.esm");
 
     /// <summary>Xbox 360 July 21, 2010 prototype build ESM.</summary>
     public string? Xbox360July2010Esm { get; } =
@@ -29,9 +38,6 @@ public class SampleFileFixture
     public string? Xbox360Aug2010Esm { get; } =
         FindSamplePath(
             @"Sample\Builds\Fallout - New Vegas (2010-8-22, X360 - Prototype)\Diskuild_1.0.0.252\Data\FalloutNV.esm");
-
-    /// <summary>Fallout 3 PC ESM (Sample/ESM tree).</summary>
-    public string? Fallout3Esm { get; } = FindSamplePath(@"Sample\ESM\fallout_3\Fallout3.esm");
 
     /// <summary>Fallout 3 PC Final full-build ESM (with BSAs alongside).</summary>
     public string? Fallout3PcFinalEsm { get; } =

@@ -15,8 +15,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Textures;
 public sealed class NifTextureAnimationEvaluatorTests
 {
     [Theory]
-    [InlineData(@"Sample\Meshes\meshes_pc\meshes\weapons\hand2hand\powerfistrigid.nif")]
-    [InlineData(@"Sample\Meshes\meshes_360_final\meshes\weapons\hand2hand\powerfistrigid.nif")]
+    [InlineData(BuildDataFixtures.NewVegasPcData + @"\meshes\weapons\hand2hand\powerfistrigid.nif")]
+    [InlineData(BuildDataFixtures.NewVegasX360FinalData + @"\meshes\weapons\hand2hand\powerfistrigid.nif")]
     public void PowerFistRigid_AnimatedBaseTextureController_ResolvesMidCycleTranslateU(string relativePath)
     {
         BucketBTestGuard.SkipUnlessEnabled();
@@ -37,8 +37,8 @@ public sealed class NifTextureAnimationEvaluatorTests
     }
 
     [Theory]
-    [InlineData(@"Sample\Meshes\meshes_pc\meshes\weapons\hand2hand\powerfistrigid.nif")]
-    [InlineData(@"Sample\Meshes\meshes_360_final\meshes\weapons\hand2hand\powerfistrigid.nif")]
+    [InlineData(BuildDataFixtures.NewVegasPcData + @"\meshes\weapons\hand2hand\powerfistrigid.nif")]
+    [InlineData(BuildDataFixtures.NewVegasX360FinalData + @"\meshes\weapons\hand2hand\powerfistrigid.nif")]
     public void PowerFistRigid_Extraction_AppliesAnimatedBaseTextureTransform(string relativePath)
     {
         BucketBTestGuard.SkipUnlessEnabled();
@@ -74,9 +74,9 @@ public sealed class NifTextureAnimationEvaluatorTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var (pcData, pcNif) = LoadNif(@"Sample\Meshes\meshes_pc\meshes\weapons\hand2hand\powerfistrigid.nif");
+        var (pcData, pcNif) = LoadNif(BuildDataFixtures.NewVegasPcData + @"\meshes\weapons\hand2hand\powerfistrigid.nif");
         var (xboxData, xboxNif) =
-            LoadNif(@"Sample\Meshes\meshes_360_final\meshes\weapons\hand2hand\powerfistrigid.nif");
+            LoadNif(BuildDataFixtures.NewVegasX360FinalData + @"\meshes\weapons\hand2hand\powerfistrigid.nif");
 
         var pcModel = Assert.IsType<NifRenderableModel>(NifGeometryExtractor.Extract(pcData, pcNif));
         var xboxModel = Assert.IsType<NifRenderableModel>(NifGeometryExtractor.Extract(xboxData, xboxNif));
@@ -165,14 +165,14 @@ public sealed class NifTextureAnimationEvaluatorTests
     }
 
     /// <summary>
-    ///     Loads a sample through <see cref="UnpackedBuildFixtures" /> (the legacy loose extract, else the unpacked
-    ///     tree, else the build's archives, else the calling test skips) and converts a big-endian source to PC.
+    ///     Loads a sample through <see cref="BuildDataFixtures" /> (the build's archives, else the calling test skips)
+    ///     and converts a big-endian source to PC.
     /// </summary>
-    /// <param name="relativePath">The <c>Sample/</c>-relative path of the NIF.</param>
+    /// <param name="relativePath">The <c>Sample/</c>-relative path of the NIF inside its build.</param>
     /// <returns>The little-endian bytes and their parsed header.</returns>
     private static (byte[] Data, NifInfo Info) LoadNif(string relativePath)
     {
-        var sourceData = UnpackedBuildFixtures.Read(relativePath).Data;
+        var sourceData = BuildDataFixtures.Read(relativePath).Data;
         var sourceNif = NifParser.Parse(sourceData);
         Assert.NotNull(sourceNif);
 

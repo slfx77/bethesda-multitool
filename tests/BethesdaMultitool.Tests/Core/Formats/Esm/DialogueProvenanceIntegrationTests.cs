@@ -62,7 +62,8 @@ public sealed class DialogueProvenanceIntegrationTests(SampleFileFixture samples
     public async Task ProtoEsm_MichelleBarterInfo_ContainsCanonicalShowBarterMenuCommand()
     {
         BucketBTestGuard.SkipUnlessEnabled();
-        Assert.SkipWhen(_samples.Xbox360ProtoEsm is null, "Xbox 360 proto ESM not available");
+        // The July 2010 prototype's master: its INFO 0x000E88EF carries the SCTX "Showbartermenu" (measured 2026-10-14).
+        Assert.SkipWhen(_samples.Xbox360July2010Esm is null, "Xbox 360 July 2010 prototype ESM not available");
 
         const ushort opcode = 0x1173;
         var command = ScriptFunctionTable.Get(opcode);
@@ -70,7 +71,7 @@ public sealed class DialogueProvenanceIntegrationTests(SampleFileFixture samples
         Assert.Equal("ShowBarterMenu", command.Name);
         Assert.Equal("sbm", command.ShortName);
 
-        var dialogue = await WithParsedEsmAsync(_samples.Xbox360ProtoEsm!,
+        var dialogue = await WithParsedEsmAsync(_samples.Xbox360July2010Esm,
             parsed => { return parsed.Dialogues.FirstOrDefault(info => info.FormId == 0x000E88EF); });
 
         Assert.NotNull(dialogue);

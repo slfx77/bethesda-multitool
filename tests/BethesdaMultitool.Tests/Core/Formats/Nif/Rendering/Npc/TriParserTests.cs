@@ -14,8 +14,8 @@ public sealed class TriParserTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var data = UnpackedBuildFixtures.Read(
-            @"Sample\Meshes\meshes_pc\meshes\characters\head\headhuman.tri").Data;
+        var data = BuildDataFixtures.Read(
+            BuildDataFixtures.NewVegasPcData + @"\meshes\characters\head\headhuman.tri").Data;
         var tri = Assert.IsType<TriParser>(TriParser.Parse(data));
 
         Assert.Equal("FRTRI003", tri.Magic);
@@ -190,8 +190,8 @@ public sealed class TriParserTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var data = UnpackedBuildFixtures.Read(
-            @"Sample\Meshes\meshes_pc\meshes\characters\head\eyelefthuman.tri").Data;
+        var data = BuildDataFixtures.Read(
+            BuildDataFixtures.NewVegasPcData + @"\meshes\characters\head\eyelefthuman.tri").Data;
         var tri = Assert.IsType<TriParser>(TriParser.Parse(data));
 
         Assert.Equal("FRTRI003", tri.Magic);
@@ -297,8 +297,8 @@ public sealed class TriParserTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var data = UnpackedBuildFixtures.Read(
-            @"Sample\Meshes\meshes_pc\meshes\characters\head\teethlowerhuman.tri").Data;
+        var data = BuildDataFixtures.Read(
+            BuildDataFixtures.NewVegasPcData + @"\meshes\characters\head\teethlowerhuman.tri").Data;
         var tri = Assert.IsType<TriParser>(TriParser.Parse(data));
 
         Assert.Equal("FRTRI003", tri.Magic);

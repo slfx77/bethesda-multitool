@@ -12,8 +12,8 @@ public class SptFileTests
 {
     private static readonly string?[] ShrubCandidates =
     [
-        @"Sample\Meshes\meshes_360_final\trees\wastelandshrub01.spt",
-        @"Sample\Meshes\meshes_360_proto\trees\wastelandshrub01.spt"
+        BuildDataFixtures.NewVegasX360FinalData + @"\trees\wastelandshrub01.spt",
+        BuildDataFixtures.NewVegasX360July2010Data + @"\trees\wastelandshrub01.spt"
     ];
 
     // ---- Pure-unit: BezierSpline text parsing ----
@@ -104,9 +104,9 @@ public class SptFileTests
     }
 
     [Theory]
-    [InlineData(@"Sample\Meshes\meshes_360_final\trees\pine01.spt", 3, 2, 0.35f, 2u, 90f, 0.14f)]
-    [InlineData(@"Sample\Meshes\meshes_360_final\trees\whiteoak01.spt", 4, 3, 0.45f, 2u, 50f, 0.099999994f)]
-    [InlineData(@"Sample\Meshes\meshes_360_final\trees\wastelandshrub01.spt", 4, 4, 0.31f, 2u, 400f, 0.11f)]
+    [InlineData(BuildDataFixtures.NewVegasX360FinalData + @"\trees\pine01.spt", 3, 2, 0.35f, 2u, 90f, 0.14f)]
+    [InlineData(BuildDataFixtures.NewVegasX360FinalData + @"\trees\whiteoak01.spt", 4, 3, 0.45f, 2u, 50f, 0.099999994f)]
+    [InlineData(BuildDataFixtures.NewVegasX360FinalData + @"\trees\wastelandshrub01.spt", 4, 4, 0.31f, 2u, 400f, 0.11f)]
     public void Parse_RealSamples_CarryTokensUsedByGeometryBuilder(
         string relativePath,
         int branchCount,
@@ -117,7 +117,7 @@ public class SptFileTests
         float firstLeafCorner1X)
     {
         BucketBTestGuard.SkipUnlessEnabled();
-        var model = SptFile.Parse(UnpackedBuildFixtures.Read(relativePath).Data);
+        var model = SptFile.Parse(BuildDataFixtures.Read(relativePath).Data);
 
         Assert.Equal(branchCount, model.Branches.Count);
         Assert.Equal(leafCount, model.Leaves.Count);
@@ -273,7 +273,7 @@ public class SptFileTests
     }
 
     /// <summary>
-    ///     The shrub from the first candidate that resolves (the Xbox 360 Final extract or archive, else the July 2010
+    ///     The shrub from the first candidate that resolves (the Xbox 360 Final build's archive, else the July 2010
     ///     prototype's), or a skip that carries every candidate's own report.
     /// </summary>
     private static byte[] ResolveShrub()
@@ -281,7 +281,7 @@ public class SptFileTests
         var reports = new List<string>(ShrubCandidates.Length);
         foreach (var rel in ShrubCandidates)
         {
-            if (UnpackedBuildFixtures.TryRead(rel!, out var report) is { } fixture)
+            if (BuildDataFixtures.TryRead(rel!, out var report) is { } fixture)
             {
                 return fixture.Data;
             }

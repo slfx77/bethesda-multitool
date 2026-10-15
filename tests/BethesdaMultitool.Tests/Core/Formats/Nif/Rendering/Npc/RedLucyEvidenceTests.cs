@@ -68,10 +68,10 @@ public sealed class RedLucyEvidenceTests(SampleFileFixture samples)
     public void LucassimmsOutfitStaticMetadata_MatchesAcrossPcAndXboxSamples()
     {
         BucketBTestGuard.SkipUnlessEnabled();
-        var pcNif = UnpackedBuildFixtures.Read(
-            @"Sample\Meshes\meshes_pc\meshes\armor\lucassimms\f\outfitf.nif");
-        var xboxNif = UnpackedBuildFixtures.Read(
-            @"Sample\Meshes\meshes_360_final\meshes\armor\lucassimms\f\outfitf.nif");
+        var pcNif = BuildDataFixtures.Read(
+            BuildDataFixtures.NewVegasPcData + @"\meshes\armor\lucassimms\f\outfitf.nif");
+        var xboxNif = BuildDataFixtures.Read(
+            BuildDataFixtures.NewVegasX360FinalData + @"\meshes\armor\lucassimms\f\outfitf.nif");
 
         var pcEvidence = LoadOutfitEvidence(pcNif.Data);
         var xboxEvidence = LoadOutfitEvidence(xboxNif.Data);
@@ -88,12 +88,12 @@ public sealed class RedLucyEvidenceTests(SampleFileFixture samples)
     {
         BucketBTestGuard.SkipUnlessEnabled();
         // The specular companion must exist for the "remains unbound" claim to mean anything; the old gate only
-        // checked the loose file's presence, so reading it (from the loose extract or the X360 textures archive)
-        // and requiring bytes is a strictly stronger check.
-        var xboxSpecular = UnpackedBuildFixtures.Read(
-            @"Sample\Textures\textures_360_final\textures\armor\lucassimms\outfitf_s.ddx");
-        var xboxNif = UnpackedBuildFixtures.Read(
-            @"Sample\Meshes\meshes_360_final\meshes\armor\lucassimms\f\outfitf.nif");
+        // checked the loose file's presence, so reading it from the X360 textures archive and requiring bytes is a
+        // strictly stronger check.
+        var xboxSpecular = BuildDataFixtures.Read(
+            BuildDataFixtures.NewVegasX360FinalData + @"\textures\armor\lucassimms\outfitf_s.ddx");
+        var xboxNif = BuildDataFixtures.Read(
+            BuildDataFixtures.NewVegasX360FinalData + @"\meshes\armor\lucassimms\f\outfitf.nif");
         Assert.NotEmpty(xboxSpecular.Data);
 
         var evidence = LoadOutfitEvidence(xboxNif.Data);

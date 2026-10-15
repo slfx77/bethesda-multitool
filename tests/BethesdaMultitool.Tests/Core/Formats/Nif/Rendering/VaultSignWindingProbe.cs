@@ -27,8 +27,8 @@ public sealed class VaultSignWindingProbe
     [Fact]
     public void VSignStairsR01_BackPlateTriangles_WindTowardAuthoredPlusYNormal()
     {
-        var data = UnpackedBuildFixtures.Read(
-            @"Sample\Unpacked_Builds\PC_Final_Unpacked\Data\meshes\dungeons\vaultruined\accessories\vsignstairsr01.nif").Data;
+        var data = BuildDataFixtures.Read(
+            BuildDataFixtures.NewVegasPcData + @"\meshes\dungeons\vaultruined\accessories\vsignstairsr01.nif").Data;
         var nif = Assert.IsType<NifInfo>(NifParser.Parse(data));
 
         using var textureResolver = new NifTextureResolver();

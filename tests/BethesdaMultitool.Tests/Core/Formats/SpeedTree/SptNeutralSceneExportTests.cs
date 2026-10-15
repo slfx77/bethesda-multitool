@@ -124,20 +124,23 @@ public sealed class SptNeutralSceneExportTests
 
     [Trait("Category", BucketBTestGuard.Category)]
     [Fact]
-    public void RealExtractedTrees_RouteThroughTheNeutralPathOrDeclineWithAReason()
+    public void RealRetailTrees_RouteThroughTheNeutralPathOrDeclineWithAReason()
     {
         BucketBTestGuard.SkipUnlessEnabled();
-        var trees = FindExtractedTrees();
-        Assert.SkipWhen(trees is null, "Extracted SpeedTree fixtures not present; set BETHESDA_TEST_DATA_ROOT " +
-            "to a repository containing TestOutput/fnv_spt/trees or to that directory.");
 
-        // The unpacked PC Final Data when it still holds textures, then the Steam Final texture archives; the
-        // emptied tree's directory alone never satisfies this, so an absent texture set skips instead of failing
-        // the complete-texture fixtures below.
-        var textures = UnpackedBuildFixtures.TextureSources(UnpackedBuildFixtures.PcFinal, out var textureSources);
+        // The ten named trees and their textures come from the Steam Final build's archives (trees\*.spt in
+        // Fallout - Meshes.bsa); until 2026-10-14 the trees came from an extracted copy under TestOutput/fnv_spt.
+        // A machine without the build, or a build without its texture archives, skips instead of failing the
+        // complete-texture fixtures below; a present build that lacks a named tree FAILS, as the File.Exists check
+        // this replaced did, so a renamed or removed retail tree cannot pass as absent data.
+        var textures = BuildDataFixtures.TextureSources(BuildDataFixtures.NewVegasPc, out var textureSources);
         Assert.SkipWhen(textures.Length == 0, textureSources);
+        Assert.SkipWhen(BuildDataFixtures.DataDirectory(BuildDataFixtures.NewVegasPc) is null,
+            RealAssetPaths.SkipMessage(BuildDataFixtures.NewVegasPcData));
         TestContext.Current.TestOutputHelper?.WriteLine($"textures: {textureSources}");
-        var files = RetailTreeNames.Select(name => Path.Combine(trees, name + ".spt")).ToArray();
+        var files = RetailTreeNames
+            .Select(static name => BuildDataFixtures.NewVegasPcData + "/trees/" + name + ".spt")
+            .ToArray();
 
         using var resolver = new NifTextureResolver(textures);
         var carried = 0;
@@ -147,9 +150,11 @@ public sealed class SptNeutralSceneExportTests
         foreach (var path in files)
         {
             TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
-            Assert.True(File.Exists(path), $"Named SpeedTree fixture missing: {path}");
-            Assert.InRange(new FileInfo(path).Length, 1, 1024 * 1024);
-            var model = SptFile.Parse(File.ReadAllBytes(path));
+            var fixture = BuildDataFixtures.TryRead(path, out var report);
+            Assert.True(fixture is not null, "Named SpeedTree fixture missing from the present build. " + report);
+            var bytes = fixture.Data;
+            Assert.InRange(bytes.Length, 1, 1024 * 1024);
+            var model = SptFile.Parse(bytes);
             var name = Path.GetFileNameWithoutExtension(path);
             var renderable = SptGeometryBuilder.Build(model, 1);
             var source = Assert.IsType<GlbScene>(NifExportSceneBuilder.BuildRenderableModel(renderable, name));
@@ -206,7 +211,7 @@ public sealed class SptNeutralSceneExportTests
             }
         }
 
-        Assert.True(carried + declined > 0, "No extracted tree reached the neutral route.");
+        Assert.True(carried + declined > 0, "No retail tree reached the neutral route.");
 
         // Every decline must be a reason this route knows about. Accepting any reason at all would let
         // the gate keep passing while the route quietly stopped carrying anything for a new cause.
@@ -247,19 +252,5 @@ public sealed class SptNeutralSceneExportTests
         Directory.CreateDirectory(directory);
         File.WriteAllBytes(Path.Combine(directory, name + ".native.glb"), nativeBytes);
         File.WriteAllBytes(Path.Combine(directory, name + ".shared.glb"), sharedBytes);
-    }
-
-    /// <summary>Finds existing private extracted fixtures without copying them into this checkout.</summary>
-    private static string? FindExtractedTrees()
-    {
-        var external = Environment.GetEnvironmentVariable(RealAssetPaths.RootVariable);
-        if (!string.IsNullOrWhiteSpace(external))
-        {
-            var nested = Path.Combine(external, "TestOutput", "fnv_spt", "trees");
-            if (Directory.Exists(nested)) return nested;
-            if (Directory.Exists(external) && Directory.EnumerateFiles(external, "*.spt").Any()) return external;
-        }
-        var local = Path.Combine(SourceContract.RepoRoot, "TestOutput", "fnv_spt", "trees");
-        return Directory.Exists(local) ? local : null;
     }
 }

@@ -12,7 +12,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering;
 public sealed class NifBillboardFacingTests
 {
     private const string FxFireMeshSmall =
-        @"Sample\Meshes\meshes_pc\meshes\effects\fxfiremeshsmall.nif";
+        BuildDataFixtures.NewVegasPcData + @"\meshes\effects\fxfiremeshsmall.nif";
 
     [Fact]
     public void ResolveFrontAxis_UsesIndexedWindingInsteadOfAssumingPositiveY()
@@ -168,7 +168,7 @@ public sealed class NifBillboardFacingTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var data = UnpackedBuildFixtures.Read(FxFireMeshSmall).Data;
+        var data = BuildDataFixtures.Read(FxFireMeshSmall).Data;
         var nif = NifParser.Parse(data);
         Assert.NotNull(nif);
         Assert.False(nif.IsBigEndian);

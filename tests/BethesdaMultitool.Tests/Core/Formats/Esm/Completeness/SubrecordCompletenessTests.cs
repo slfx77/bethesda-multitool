@@ -11,7 +11,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.Completeness;
 ///     typed handlers silently drop). The count is pinned so it can only go DOWN: every record/subrecord
 ///     we model lowers it toward zero ("everything properly modeled; gaps flagged"). The xEdit schema
 ///     oracle (tools/EsmSchemaGen) supplies the expected structure for each gap when fixing them.
-///     Skipped when the game master isn't present (set BETHESDA_TEST_DATA_ROOT or have Sample/ESM).
+///     Skipped when the game master isn't present: FNV reads the 2022-05-24 Steam build's master under Sample/Builds
+///     (byte-identical to the retired Sample/ESM/pc_final copy the baseline was measured on, md5 fd13cc17...), Skyrim
+///     the installed game; BETHESDA_TEST_DATA_ROOT redirects both.
 /// </summary>
 [Trait("Category", TestCategories.BucketB)]
 [Collection(SequentialIntegrationGroup.Name)]
@@ -47,10 +49,10 @@ public class SubrecordCompletenessTests
     [Fact]
     public void Fnv_Master_Has_No_New_Unmodeled_Subrecord_Shapes()
     {
-        var esm = ResolveEsm("FalloutNV.esm", Path.Combine("Sample", "ESM", "pc_final", "FalloutNV.esm"));
+        var esm = RealAssetPaths.NewVegasBuilds.Steam2022();
         BucketBTestGuard.SkipUnlessEnabled();
         Assert.SkipUnless(esm is not null,
-            "FalloutNV.esm not found (set BETHESDA_TEST_DATA_ROOT or place it under Sample/ESM/pc_final).");
+            RealAssetPaths.SkipMessage("The 2022-05-24 Steam build's FalloutNV.esm under Sample/Builds"));
 
         var result = EsmCoverageAnalyzer.AnalyzeFile(esm);
         var gaps = result.Subrecords
@@ -102,42 +104,5 @@ public class SubrecordCompletenessTests
 
         var steam = RealAssetPaths.SteamGameFile("Skyrim", @"Data\Skyrim.esm");
         return File.Exists(steam) ? steam : null;
-    }
-
-    private static string? ResolveEsm(string fileName, string repoRelativePath)
-    {
-        var root = Environment.GetEnvironmentVariable("BETHESDA_TEST_DATA_ROOT");
-        if (!string.IsNullOrEmpty(root) && File.Exists(Path.Combine(root, fileName)))
-        {
-            return Path.Combine(root, fileName);
-        }
-
-        var repo = FindRepoRoot();
-        if (repo is not null)
-        {
-            var candidate = Path.Combine(repo, repoRelativePath);
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        return null;
-    }
-
-    private static string? FindRepoRoot()
-    {
-        var dir = AppContext.BaseDirectory;
-        for (var i = 0; i < 12 && dir is not null; i++)
-        {
-            if (Directory.Exists(Path.Combine(dir, "Sample", "ESM")))
-            {
-                return dir;
-            }
-
-            dir = Path.GetDirectoryName(dir);
-        }
-
-        return null;
     }
 }

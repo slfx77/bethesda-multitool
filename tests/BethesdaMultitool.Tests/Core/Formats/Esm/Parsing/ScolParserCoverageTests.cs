@@ -9,7 +9,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.Parsing;
 
 /// <summary>
 ///     Phase A regression: SCOL parser handles every subrecord signature that appears
-///     in vanilla FNV SCOLs. Empirical scan of `Sample/ESM/pc_final/FalloutNV.esm`
+///     in vanilla FNV SCOLs. Empirical scan of the 2022-05-24 Steam build's FalloutNV.esm
+///     (`Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data`, byte-identical
+///     to the retired `Sample/ESM/pc_final` copy that was scanned)
 ///     enumerated exactly: EDID, OBND, MODL, MODT, ONAM, DATA (98 records). Any new
 ///     signature surfacing in real data (or in a mod) will trigger a debug warning
 ///     in MiscStaticObjectHandler.ParseScolFromAccessor; this test pins the

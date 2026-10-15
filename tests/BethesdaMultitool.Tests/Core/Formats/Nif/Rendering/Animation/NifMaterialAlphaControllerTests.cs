@@ -8,19 +8,22 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Animation;
 
 [Trait("Category", TestCategories.BucketB)]
+[Collection(SequentialIntegrationGroup.Name)]
 public class NifMaterialAlphaControllerTests
 {
+    /// <summary>
+    ///     The PC SandDust02 in the Steam Final build's <c>Fallout - Meshes.bsa</c> (23,317 bytes; blocks 51, 58 and 69
+    ///     are its NiMaterialProperty blocks, measured 2026-10-14). It replaces an extracted copy under
+    ///     <c>TestOutput/fnv-opacity-audit</c>, which no longer exists.
+    /// </summary>
     private const string RetailSandDust02 =
-        @"TestOutput\fnv-opacity-audit\meshes\effects\nv\sanddust\sanddust02.nif";
+        BuildDataFixtures.NewVegasPcData + @"\meshes\effects\nv\sanddust\sanddust02.nif";
 
     [Fact]
     public void RetailSandDust02_ZeroAlphaStormSheetsResolveToControllerTargets()
     {
         BucketBTestGuard.SkipUnlessEnabled();
-        var path = SampleFileFixture.FindSamplePath(RetailSandDust02);
-        Assert.SkipUnless(path is not null,
-            "Extracted FNV SandDust02 NIF not present (dev-machine-only asset).");
-        var data = File.ReadAllBytes(path);
+        var data = BuildDataFixtures.Read(RetailSandDust02).Data;
         var nif = NifParser.Parse(data);
         Assert.NotNull(nif);
 

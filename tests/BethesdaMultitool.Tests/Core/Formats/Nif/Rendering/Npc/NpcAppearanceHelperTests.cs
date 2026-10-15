@@ -18,7 +18,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 
 /// <summary>
 ///     Appearance, attachment and animation helpers. The retail cases load their NIFs and KFs through
-///     <see cref="NifSampleLoader" /> (the unpacked PC Final tree, else the Steam Final archives, else skip) and the
+///     <see cref="NifSampleLoader" /> (the Steam Final build's archives, else skip) and the
 ///     Xbox 360 meshes archive through <see cref="RealAssetPaths" />, so <c>BETHESDA_TEST_DATA_ROOT</c> applies to both.
 /// </summary>
 [Trait("Category", TestCategories.BucketB)]
@@ -29,8 +29,8 @@ public sealed class NpcAppearanceHelperTests
     private const string XboxFinalMeshesBsa =
         "Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa";
 
-    /// <summary>The PC Final weapon meshes, relative to <c>Sample/</c>.</summary>
-    private const string PcWeapons = "Unpacked_Builds/PC_Final_Unpacked/Data/meshes/Weapons";
+    /// <summary>The PC Final weapon meshes inside the Steam Final build, relative to <c>Sample/</c>.</summary>
+    private const string PcWeapons = BuildDataFixtures.NewVegasPcData + "/meshes/Weapons";
 
     [Fact]
     public void Build_UsesRaceDefaults_MergesGeometryAndTextureCoefficients()
@@ -1594,7 +1594,7 @@ public sealed class NpcAppearanceHelperTests
 
     /// <summary>
     ///     Loads a NIF or KF below the PC Final male character directory through <see cref="NifSampleLoader" />:
-    ///     the unpacked tree, else the Steam Final archives, else the calling test skips. Nullable only so the
+    ///     the Steam Final build's archives, else the calling test skips. Nullable only so the
     ///     callers' existing guards keep their shape; a present file that fails to parse fails inside the loader.
     /// </summary>
     private static (byte[] Data, NifInfo Info)? LoadMaleNif(string fileName)

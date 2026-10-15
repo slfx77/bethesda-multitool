@@ -45,14 +45,14 @@ internal static class NifGlbParityCorpus
     private const string MeshesPrefix = @"meshes\";
 
     /// <summary>
-    ///     The PC Final tree: its loose Data when it still holds the files, else the Steam Final build's archives
-    ///     (the base Meshes archive, Update.bsa and the nine DLC Main archives carry the same 20,542 NIF paths, and
-    ///     listing them with the meshes prefix stripped reproduces the frozen S1 and S2 selections).
+    ///     The PC Steam Final build, read from its archives (the base Meshes archive, Update.bsa and the nine DLC Main
+    ///     archives carry the 20,542 NIF paths the retired unpacked PC tree held, and listing them with the meshes
+    ///     prefix stripped reproduces the frozen S1 and S2 selections).
     /// </summary>
-    private static readonly UnpackedBuildTree PcTree = UnpackedBuildFixtures.PcFinal;
+    private static readonly BuildDataTree PcTree = BuildDataFixtures.NewVegasPc;
 
-    /// <summary>The July 2010 prototype tree: its loose Data when it holds the files, else the prototype's Meshes archive (22,014 NIFs).</summary>
-    private static readonly UnpackedBuildTree JulyTree = UnpackedBuildFixtures.July2010;
+    /// <summary>The July 2010 prototype build, read from its Meshes archive (22,014 NIFs).</summary>
+    private static readonly BuildDataTree JulyTree = BuildDataFixtures.NewVegasX360July2010;
 
     /// <summary>The ten named retail trees, the same set <c>SptNeutralSceneExportTests</c> pins.</summary>
     private static readonly string[] RetailTreeNames =
@@ -90,15 +90,15 @@ internal static class NifGlbParityCorpus
     /// <summary>Every stratum, one theory row each.</summary>
     internal static IReadOnlyList<NifGlbParityStratum> Strata { get; } =
     [
-        new("S1", "FNV PC loose meshes, textured", NifGlbParityRoute.CliAssembly, 600,
-            MeshesRootDescription(PcTree),
-            static () => ResolveMeshesRoot(PcTree)) { RequiresTextureSources = true, Tree = PcTree },
-        new("S2", "FNV PC loose meshes through the Mesh Viewer", NifGlbParityRoute.GuiAssembly, 150,
-            MeshesRootDescription(PcTree) + " via NifBrowserService.CreateFromDirectory",
-            static () => ResolveMeshesRoot(PcTree)) { Tree = PcTree },
-        new("S3", "FNV Xbox 360 July 2010 loose meshes, big-endian", NifGlbParityRoute.CliAssembly, 100,
-            MeshesRootDescription(JulyTree),
-            static () => ResolveMeshesRoot(JulyTree))
+        new("S1", "FNV PC meshes, textured", NifGlbParityRoute.CliAssembly, 600,
+            DataRootDescription(PcTree),
+            static () => ResolveDataRoot(PcTree)) { RequiresTextureSources = true, Tree = PcTree },
+        new("S2", "FNV PC meshes through the Mesh Viewer", NifGlbParityRoute.GuiAssembly, 150,
+            DataRootDescription(PcTree) + " via NifBrowserService.CreateFromDirectory",
+            static () => ResolveDataRoot(PcTree)) { Tree = PcTree },
+        new("S3", "FNV Xbox 360 July 2010 meshes, big-endian", NifGlbParityRoute.CliAssembly, 100,
+            DataRootDescription(JulyTree),
+            static () => ResolveDataRoot(JulyTree))
         {
             RequiresBigEndianConversion = true,
             RequiresTextureSources = true,
@@ -128,16 +128,16 @@ internal static class NifGlbParityCorpus
             static () => RealAssetPaths.SteamGameFile("Starfield", @"Data\Starfield - Meshes01.ba2")),
         new("S8", "SpeedTree retail trees at seeds 1, 2 and 7", NifGlbParityRoute.SpeedTree,
             RetailTreeNames.Length * SpeedTreeSeeds.Length,
-            $"TestOutput/fnv_spt/trees under {RealAssetPaths.RootVariable} or this checkout",
-            SpeedTreeRoot)
+            DataRootDescription(PcTree) + " (trees\\*.spt)",
+            static () => ResolveDataRoot(PcTree))
         {
+            Tree = PcTree,
             ResolveSupportSources = static () => SupportTextureSources(PcTree),
-            SupportDescription = $"UnpackedBuildFixtures.TextureSources: {PcTree.LooseDataDirectory} when it holds a " +
-                                 $"texture, then the texture archives in {PcTree.ArchiveDataDirectory}"
+            SupportDescription = $"BuildDataFixtures.TextureSources: the texture archives in {PcTree.DataDirectory}"
         },
         new("S9", "Fixed FNV retail fixtures", NifGlbParityRoute.FixedFixtures, Fixtures.Length,
-            FixturesRootDescription(PcTree),
-            static () => ResolveFixturesRoot(PcTree))
+            DataRootDescription(PcTree),
+            static () => ResolveDataRoot(PcTree))
         {
             Tree = PcTree,
             RequiredComparedPaths = [.. Fixtures.Where(static fixture => !fixture.InformationOnly)
@@ -151,80 +151,41 @@ internal static class NifGlbParityCorpus
     internal static NifGlbParityStratum Stratum(string id) => Strata.Single(stratum => stratum.Id == id);
 
     /// <summary>
-    ///     The loose meshes directory when it holds at least one NIF, else the staged build's Data folder (the one
-    ///     holding the archives), else null. The directory alone never counts: the unpacked trees were emptied on
-    ///     2026-09-24 with their directories left in place, and a root that held no candidate failed the stratum
-    ///     (S1 measured 0 candidates against a floor of 539) instead of skipping it or serving the archives.
+    ///     The build's Data folder (the one holding the archives), or null when the build is not staged. A folder
+    ///     without an archive never counts: a root that held no candidate failed the stratum (S1 once measured 0
+    ///     candidates against a floor of 539) instead of skipping it.
     /// </summary>
-    /// <param name="tree">The unpacked tree.</param>
-    /// <returns>The root to run, or null when neither the loose tree nor the staged build is present.</returns>
-    private static string? ResolveMeshesRoot(UnpackedBuildTree tree)
-    {
-        if (UnpackedBuildFixtures.LooseDataDirectory(tree) is { } loose)
-        {
-            var meshes = Path.Combine(loose, "meshes");
-            if (Directory.Exists(meshes) &&
-                Directory.EnumerateFiles(meshes, "*.nif", SearchOption.AllDirectories).Any())
-            {
-                return meshes;
-            }
-        }
+    /// <param name="tree">The build.</param>
+    /// <returns>The root to run, or null when the build is not present.</returns>
+    private static string? ResolveDataRoot(BuildDataTree tree) => BuildDataFixtures.DataDirectory(tree);
 
-        return UnpackedBuildFixtures.ArchiveDataDirectory(tree);
-    }
-
-    /// <summary>
-    ///     The loose Data directory when it holds every named fixture, else the staged build's Data folder, else
-    ///     null. A named fixture missing from a present root is then a fixture mismatch, which fails the stratum.
-    /// </summary>
-    /// <param name="tree">The unpacked tree.</param>
-    /// <returns>The root to run, or null.</returns>
-    private static string? ResolveFixturesRoot(UnpackedBuildTree tree)
-    {
-        if (UnpackedBuildFixtures.LooseDataDirectory(tree) is { } loose &&
-            Fixtures.All(fixture => File.Exists(Path.Combine(loose, fixture.Path.ToLowerInvariant()))))
-        {
-            return loose;
-        }
-
-        return UnpackedBuildFixtures.ArchiveDataDirectory(tree);
-    }
-
-    /// <summary>How a meshes root resolves, for the skip message and the receipt.</summary>
-    /// <param name="tree">The unpacked tree.</param>
+    /// <summary>How a build's Data root resolves, for the skip message and the receipt.</summary>
+    /// <param name="tree">The build.</param>
     /// <returns>The description.</returns>
-    private static string MeshesRootDescription(UnpackedBuildTree tree) =>
-        $"RealAssetPaths.SampleDirectory(\"{tree.LooseDataDirectory}/meshes\") holding NIFs, else the archives in " +
-        $"RealAssetPaths.SampleDirectory(\"{tree.ArchiveDataDirectory}\")";
+    private static string DataRootDescription(BuildDataTree tree) =>
+        $"the archives in RealAssetPaths.SampleDirectory(\"{tree.DataDirectory}\")";
 
-    /// <summary>How the fixed-fixture root resolves, for the skip message and the receipt.</summary>
-    /// <param name="tree">The unpacked tree.</param>
-    /// <returns>The description.</returns>
-    private static string FixturesRootDescription(UnpackedBuildTree tree) =>
-        $"RealAssetPaths.SampleDirectory(\"{tree.LooseDataDirectory}\") holding the named fixtures, else the archives " +
-        $"in RealAssetPaths.SampleDirectory(\"{tree.ArchiveDataDirectory}\")";
-
-    /// <summary>Whether a resolved root is the staged build's Data folder (archive mode) rather than a loose tree.</summary>
+    /// <summary>Whether a resolved root is a build's Data folder (archive mode) rather than a loose directory.</summary>
     /// <param name="stratum">The stratum.</param>
     /// <param name="root">Its resolved root.</param>
     /// <returns>True in archive mode.</returns>
     private static bool IsArchiveRoot(NifGlbParityStratum stratum, string root) =>
         stratum.Tree is { } tree &&
-        UnpackedBuildFixtures.ArchiveDataDirectory(tree) is { } data &&
+        BuildDataFixtures.DataDirectory(tree) is { } data &&
         string.Equals(Path.GetFullPath(root), Path.GetFullPath(data), StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The texture sources for the SpeedTree route, or null when the tree offers none.</summary>
-    /// <param name="tree">The unpacked tree.</param>
+    /// <summary>The texture sources for the SpeedTree route, or null when the build offers none.</summary>
+    /// <param name="tree">The build.</param>
     /// <returns>The sources, or null.</returns>
-    private static string[]? SupportTextureSources(UnpackedBuildTree tree)
+    private static string[]? SupportTextureSources(BuildDataTree tree)
     {
-        var sources = UnpackedBuildFixtures.TextureSources(tree, out _);
+        var sources = BuildDataFixtures.TextureSources(tree, out _);
         return sources.Length == 0 ? null : sources;
     }
 
     /// <summary>
-    ///     Explicit texture sourcing for an archive-backed CLI stratum: the staged Data folder as the data root (the
-    ///     production option that replaces the walk-up for a sibling <c>textures</c> directory) plus the tree's
+    ///     Explicit texture sourcing for an archive-backed CLI stratum: the build's Data folder as the data root (the
+    ///     production option that replaces the walk-up for a sibling <c>textures</c> directory) plus the build's
     ///     texture sources. Loose mode passes null and the CLI's own detection runs unchanged.
     /// </summary>
     /// <param name="DataRoots">The explicit data roots.</param>
@@ -232,11 +193,11 @@ internal static class NifGlbParityCorpus
     private sealed record CliTextureSourcing(string[] DataRoots, string[] TextureSourcePaths);
 
     /// <summary>The sourcing for an archive-backed stratum.</summary>
-    /// <param name="tree">The unpacked tree.</param>
-    /// <param name="dataDirectory">The staged build's Data folder.</param>
+    /// <param name="tree">The build.</param>
+    /// <param name="dataDirectory">The build's Data folder.</param>
     /// <returns>The sourcing.</returns>
-    private static CliTextureSourcing ArchiveSourcing(UnpackedBuildTree tree, string dataDirectory) =>
-        new([dataDirectory], UnpackedBuildFixtures.TextureSources(tree, out _));
+    private static CliTextureSourcing ArchiveSourcing(BuildDataTree tree, string dataDirectory) =>
+        new([dataDirectory], BuildDataFixtures.TextureSources(tree, out _));
 
     /// <summary>The selection key: SHA-256 of the lower-cased relative path with forward slashes.</summary>
     /// <param name="relativePath">A path relative to the stratum root, or archive-internal.</param>
@@ -318,7 +279,7 @@ internal static class NifGlbParityCorpus
 
     /// <summary>Runs one stratum and returns its measured receipt without asserting anything.</summary>
     /// <param name="stratum">The stratum.</param>
-    /// <param name="root">Its resolved root: a loose directory, a mesh archive, or an FNV stratum's staged Data folder.</param>
+    /// <param name="root">Its resolved root: a mesh archive or an FNV stratum's build Data folder.</param>
     /// <param name="supportSources">Its resolved supporting texture sources, when the route needs them.</param>
     /// <param name="validator">The Khronos validator executable, or null when unavailable.</param>
     /// <param name="full">Whether to inspect every candidate.</param>
@@ -490,34 +451,13 @@ internal static class NifGlbParityCorpus
         return violations;
     }
 
-    /// <summary>Resolves the extracted SpeedTree fixtures exactly as <c>SptNeutralSceneExportTests</c> does.</summary>
-    private static string? SpeedTreeRoot()
-    {
-        var external = Environment.GetEnvironmentVariable(RealAssetPaths.RootVariable);
-        if (!string.IsNullOrWhiteSpace(external))
-        {
-            var nested = Path.Combine(external, "TestOutput", "fnv_spt", "trees");
-            if (Directory.Exists(nested))
-            {
-                return nested;
-            }
-
-            if (Directory.Exists(external) && Directory.EnumerateFiles(external, "*.spt").Any())
-            {
-                return external;
-            }
-        }
-
-        var local = Path.Combine(SourceContract.RepoRoot, "TestOutput", "fnv_spt", "trees");
-        return Directory.Exists(local) ? local : null;
-    }
-
     /// <summary>
-    ///     The CLI route over loose files, or, when the root is an FNV stratum's staged Data folder, over the same
-    ///     paths read from its archives: the mount lists every <c>meshes\</c> NIF across the archives (first archive
-    ///     in file-name order wins a duplicate path, as the production mount resolves it), the <c>meshes\</c> prefix
-    ///     is stripped so the selection keys equal the loose tree's, and each member goes through the same assembly
-    ///     with the Data folder as its explicit data root plus the tree's texture sources.
+    ///     The CLI route over loose files, or, when the root is an FNV stratum's build Data folder (every FNV stratum's
+    ///     root since 2026-10-14), over the paths read from its archives: the mount lists every <c>meshes\</c> NIF
+    ///     across the archives (first archive in file-name order wins a duplicate path, as the production mount
+    ///     resolves it), the <c>meshes\</c> prefix is stripped so the selection keys equal the frozen ones, and each
+    ///     member goes through the same assembly with the Data folder as its explicit data root plus the build's
+    ///     texture sources.
     /// </summary>
     private static void RunCli(NifGlbParityStratum stratum, string root, NifGlbParityStratumReceipt receipt,
         string? validator, bool full, CancellationToken cancellationToken)
@@ -544,7 +484,7 @@ internal static class NifGlbParityCorpus
         }
     }
 
-    /// <summary>The CLI route over the archives of an FNV stratum's staged build.</summary>
+    /// <summary>The CLI route over the archives of an FNV stratum's build.</summary>
     private static void RunCliFromArchives(NifGlbParityStratum stratum, string dataDirectory,
         NifGlbParityStratumReceipt receipt, string? validator, bool full, CancellationToken cancellationToken)
     {
@@ -634,12 +574,12 @@ internal static class NifGlbParityCorpus
     }
 
     /// <summary>
-    ///     The GUI Mesh Viewer route over a loose directory, a mesh archive, or an FNV stratum's staged Data folder.
+    ///     The GUI Mesh Viewer route over a loose directory, a mesh archive, or an FNV stratum's build Data folder.
     ///     In the last case the service is still created from the directory (so it discovers the build's texture
     ///     archives and resolves model-family siblings through the Data folder's archives, as the GUI does for a
     ///     Data folder), while the candidates come from the production Data mount with the <c>meshes\</c> prefix
-    ///     stripped, which reproduces the loose tree's selection keys; each entry's bytes are read from that mount
-    ///     and labeled by its path under the Data folder.
+    ///     stripped, which reproduces the frozen selection keys; each entry's bytes are read from that mount and
+    ///     labeled by its path under the Data folder.
     /// </summary>
     private static void RunGui(NifGlbParityStratum stratum, string root, NifGlbParityStratumReceipt receipt,
         string? validator, bool full, CancellationToken cancellationToken)
@@ -747,21 +687,25 @@ internal static class NifGlbParityCorpus
     }
 
     /// <summary>
-    ///     The SpeedTree route: every named tree at every seed, textured from the FNV texture sources (the loose
-    ///     Data directory when it holds textures, then the Steam Final texture archives behind it).
+    ///     The SpeedTree route: every named tree at every seed, read as <c>trees\&lt;name&gt;.spt</c> from the build's
+    ///     Data mount (the base <c>Fallout - Meshes.bsa</c> ships all ten) and textured from the build's texture
+    ///     archives.
     /// </summary>
     private static void RunSpeedTree(NifGlbParityStratum stratum, string root, string[] textureSources,
         NifGlbParityStratumReceipt receipt, string? validator, bool full, CancellationToken cancellationToken)
     {
+        using var files = GameFileSystem.OpenDataFolder(root, includeBa2: false, registry: ArchiveHandleRegistry.Shared);
+        var trees = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var candidates = new List<(string Name, uint Seed, string Relative)>();
         foreach (var name in RetailTreeNames)
         {
-            if (!File.Exists(Path.Combine(root, name + ".spt")))
+            if (files.TryReadAllBytes(@"trees\" + name + ".spt") is not { } bytes)
             {
-                receipt.FixtureMismatches.Add($"{name}.spt: missing");
+                receipt.FixtureMismatches.Add($"{name}.spt: missing from {root}");
                 continue;
             }
 
+            trees[name] = bytes;
             candidates.AddRange(SpeedTreeSeeds.Select(seed =>
                 (name, seed, string.Create(CultureInfo.InvariantCulture, $"{name}.spt#seed{seed}"))));
         }
@@ -778,7 +722,7 @@ internal static class NifGlbParityCorpus
             GlbScene? scene;
             try
             {
-                var model = SptFile.Parse(File.ReadAllBytes(Path.Combine(root, name + ".spt")));
+                var model = SptFile.Parse(trees[name]);
                 scene = NifExportSceneBuilder.BuildRenderableModel(SptGeometryBuilder.Build(model, seed), name);
             }
             catch (Exception exception) when (Recordable(exception))
@@ -800,9 +744,9 @@ internal static class NifGlbParityCorpus
     }
 
     /// <summary>
-    ///     The named, hash-pinned fixtures through the CLI assembly, from the loose Data directory or, in archive
-    ///     mode, from the staged build's Data mount. The pinned SHA-256 is what proves the two sources identical, so
-    ///     a missing or changed fixture is a mismatch (a stratum failure) in either mode.
+    ///     The named, hash-pinned fixtures through the CLI assembly, from a loose Data directory or, in archive mode
+    ///     (the S9 root since 2026-10-14), from the build's Data mount. The pinned SHA-256 is what proves the bytes,
+    ///     so a missing or changed fixture is a mismatch (a stratum failure) in either mode.
     /// </summary>
     private static void RunFixtures(NifGlbParityStratum stratum, string root, NifGlbParityStratumReceipt receipt,
         string? validator, CancellationToken cancellationToken)

@@ -44,13 +44,13 @@ public sealed class NifPackedDataExtractorTests
     }
 
     [Theory]
-    [InlineData(@"Sample\Meshes\meshes_360_final\meshes\armor\cass\cass_companion.nif")]
-    [InlineData(@"Sample\Meshes\meshes_360_final\meshes\armor\leatherarmor\f\outfitf.nif")]
+    [InlineData(BuildDataFixtures.NewVegasX360FinalData + @"\meshes\armor\cass\cass_companion.nif")]
+    [InlineData(BuildDataFixtures.NewVegasX360FinalData + @"\meshes\armor\leatherarmor\f\outfitf.nif")]
     public void XboxPackedBoneWeights_KnownProblemMeshesStayNormalized(string relativePath)
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var data = UnpackedBuildFixtures.Read(relativePath).Data;
+        var data = BuildDataFixtures.Read(relativePath).Data;
         var info = Assert.IsType<NifInfo>(NifParser.Parse(data));
         Assert.True(info.IsBigEndian);
 

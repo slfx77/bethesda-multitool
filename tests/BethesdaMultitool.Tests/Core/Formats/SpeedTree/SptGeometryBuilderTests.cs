@@ -156,13 +156,13 @@ public class SptGeometryBuilderTests
     public void Build_RealShrub_ProducesTexturedTree()
     {
         BucketBTestGuard.SkipUnlessEnabled();
-        // The Xbox 360 Final extract or archive, else the July 2010 prototype's; each candidate reports its own
-        // loose and archive probes when both are absent.
-        var shrub = UnpackedBuildFixtures.TryRead(@"Sample\Meshes\meshes_360_final\trees\wastelandshrub01.spt",
-            out var finalReport);
+        // The Xbox 360 Final build's archive, else the July 2010 prototype's; each candidate reports the archives it
+        // tried when both are absent.
+        var shrub = BuildDataFixtures.TryRead(
+            BuildDataFixtures.NewVegasX360FinalData + @"\trees\wastelandshrub01.spt", out var finalReport);
         var protoReport = string.Empty;
-        shrub ??= UnpackedBuildFixtures.TryRead(@"Sample\Meshes\meshes_360_proto\trees\wastelandshrub01.spt",
-            out protoReport);
+        shrub ??= BuildDataFixtures.TryRead(
+            BuildDataFixtures.NewVegasX360July2010Data + @"\trees\wastelandshrub01.spt", out protoReport);
         Assert.SkipWhen(shrub is null, "Missing sample: wastelandshrub01.spt. " + finalReport + " " + protoReport);
 
         var model = SptFile.Parse(shrub!.Data);

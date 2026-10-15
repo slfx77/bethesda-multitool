@@ -16,10 +16,10 @@ public sealed class TriNifGeometryInspectorTests
     [Fact]
     public void Inspect_HeadHumanSiblingNif_HasExactGeometryMatch()
     {
-        var triBytes = UnpackedBuildFixtures.Read(
-            @"Sample\Meshes\meshes_pc\meshes\characters\head\headhuman.tri").Data;
-        var nifBytes = UnpackedBuildFixtures.Read(
-            @"Sample\Meshes\meshes_pc\meshes\characters\head\headhuman.nif").Data;
+        var triBytes = BuildDataFixtures.Read(
+            BuildDataFixtures.NewVegasPcData + @"\meshes\characters\head\headhuman.tri").Data;
+        var nifBytes = BuildDataFixtures.Read(
+            BuildDataFixtures.NewVegasPcData + @"\meshes\characters\head\headhuman.nif").Data;
 
         var tri = Assert.IsType<TriParser>(TriParser.Parse(triBytes));
         var inspection = Assert.IsType<TriNifGeometryInspection>(
@@ -40,10 +40,10 @@ public sealed class TriNifGeometryInspectorTests
     [Fact]
     public void Inspect_EyeLeftHumanSiblingNif_HasVertexCountMatchButNotExactTriangleMatch()
     {
-        var triBytes = UnpackedBuildFixtures.Read(
-            @"Sample\Meshes\meshes_pc\meshes\characters\head\eyelefthuman.tri").Data;
-        var nifBytes = UnpackedBuildFixtures.Read(
-            @"Sample\Meshes\meshes_pc\meshes\characters\head\eyelefthuman.nif").Data;
+        var triBytes = BuildDataFixtures.Read(
+            BuildDataFixtures.NewVegasPcData + @"\meshes\characters\head\eyelefthuman.tri").Data;
+        var nifBytes = BuildDataFixtures.Read(
+            BuildDataFixtures.NewVegasPcData + @"\meshes\characters\head\eyelefthuman.nif").Data;
 
         var tri = Assert.IsType<TriParser>(TriParser.Parse(triBytes));
         var inspection = Assert.IsType<TriNifGeometryInspection>(

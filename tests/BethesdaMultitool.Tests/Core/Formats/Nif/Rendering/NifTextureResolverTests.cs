@@ -14,6 +14,7 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering;
 
 [Trait("Category", TestCategories.BucketB)]
+[Collection(SequentialIntegrationGroup.Name)]
 public sealed class NifTextureResolverTests
 {
     [Fact]
@@ -563,25 +564,39 @@ public sealed class NifTextureResolverTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        // The subject is loose data-root detection from a loose NIF beside its loose textures, so only the unpacked
-        // July tree can serve it: the July 2010 archive ships barracks01.ddx, and the loose barracks01.dds this test
-        // decodes is a DDX to DDS conversion that no archive carries. An archive stand-in would test something else.
-        const string julyNif =
-            @"Sample\Unpacked_Builds\360_July_Unpacked\FalloutNV\Data\meshes\architecture\barracks\barracks01.nif";
-        var nifPath = UnpackedBuildFixtures.LooseFile(julyNif);
-        Assert.SkipWhen(nifPath is null,
-            "Loose July NIF required: this test detects the data root from a loose file beside its converted " +
-            "textures, which the July 2010 archive (barracks01.ddx only) cannot stand in for. " +
-            UnpackedBuildFixtures.LooseSkipMessage(julyNif));
+        // The subject is loose data-root detection from a loose NIF beside its loose textures. The NIF and its
+        // texture are read from the Steam Final build's archives (Fallout - Meshes.bsa, Fallout - Textures.bsa) and
+        // laid out as a loose Data folder in a temporary directory, so the loose path runs on retail bytes without an
+        // extracted tree. (Until 2026-10-14 this read the unpacked July extract and its DDX-to-DDS conversions.)
+        const string nifRelative = @"meshes\architecture\barracks\barracks01.nif";
+        const string textureRelative = @"textures\architecture\barracks\barracks01.dds";
+        var nif = BuildDataFixtures.Read(BuildDataFixtures.NewVegasPcData + @"\" + nifRelative);
+        var dds = BuildDataFixtures.Read(BuildDataFixtures.NewVegasPcData + @"\" + textureRelative);
+        var staged = Directory.CreateTempSubdirectory("bmt-loose-data-root-").FullName;
+        try
+        {
+            var data = Path.Combine(staged, "Data");
+            var nifPath = Path.Combine(data, nifRelative);
+            var texturePath = Path.Combine(data, textureRelative);
+            Directory.CreateDirectory(Path.GetDirectoryName(nifPath)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(texturePath)!);
+            File.WriteAllBytes(nifPath, nif.Data);
+            File.WriteAllBytes(texturePath, dds.Data);
 
-        Assert.True(NifExportPathResolver.TryDetectDataRoot(nifPath!, out var dataRoot));
+            Assert.True(NifExportPathResolver.TryDetectDataRoot(nifPath, out var dataRoot));
+            Assert.Equal(Path.GetFullPath(data), Path.GetFullPath(dataRoot));
 
-        using var resolver = new NifTextureResolver(dataRoot);
-        var texture = resolver.GetTexture(@"textures\architecture\barracks\barracks01.dds");
+            using var resolver = new NifTextureResolver(dataRoot);
+            var texture = resolver.GetTexture(textureRelative);
 
-        Assert.NotNull(texture);
-        Assert.True(texture.Width > 0);
-        Assert.True(texture.Height > 0);
+            Assert.NotNull(texture);
+            Assert.True(texture.Width > 0);
+            Assert.True(texture.Height > 0);
+        }
+        finally
+        {
+            Directory.Delete(staged, true);
+        }
     }
 
     [Fact]
