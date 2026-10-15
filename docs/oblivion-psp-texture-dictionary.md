@@ -105,7 +105,10 @@ Those five cases make six bounded entry reads totaling 6,134,148 payload bytes,
 plus bounded archive metadata, and decode 16 selected one-mip raster occurrences.
 They pin full entry/root/raster/pixel hashes, per-material triangle counts and UV
 and color arrays before and after candidate lookup. Original CLUMP sampler
-`0x11102` and native raster word `0x1102` remain uninterpreted. A transcribed
+`0x11102` remains uninterpreted. The native raster word `0x1102` is the sampler the
+zone WORLD path hands the GE (filter 2, linear; wrap), read from the EBOOT on October 15,
+2026 ([world materials](formats/oblivion-psp-world-materials-20261015.md)); whether a
+CLUMP draw takes the raster's word too is not traced. A transcribed
 ClothSack digest was independently corrected after a retained failing run; the
 decoder did not change.
 

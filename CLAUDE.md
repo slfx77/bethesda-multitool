@@ -132,6 +132,13 @@ esm cell npc-trace <file> <id>  # Trace NPC from FormID to cell
 #   nameTableOffset/nameTableSize, 16-byte records, 32-byte-aligned payloads, a NUL-terminated name
 #   table ending exactly at EOF. ⚠ The untagged Jun 2006 revision stores payload offsets RELATIVE
 #   to the data area; alignment is applied in RECORD space and the base added afterwards.
+#   ⚑ An Oblivion PSP UMD image (.iso, or the DVD-shaped .chd under ../Media/<build>/) IS its build's install since
+#     2026-10-15 (`4b735048`): `stats`/`list`/`show`, Explore and the world adapter read GR.ARC INSIDE the image
+#     through `IArchiveBackend.OpenRead` (DiscImageBackend: a window over the file's sectors, DiscImageFileStream,
+#     when the image has no raw sectors; anything else is extracted whole), never extracting the pack (up to 216 MB);
+#     records and catalogs equal the extracted tree's on all six builds, Rhalta_2's map and model on 2007-1-31
+#     (OblivionPspDiscRetailTests). ⚠ The catalog root is labeled by the image's file name (iND-TESTO310107.chd):
+#     the image carries no build name.
 #   ⚑⚑ Oblivion PSP TEXTURENATIVE pixels are SWIZZLED (`RwPspTexture`, `2380fdfe`; read in all six EBOOTs + verified):
 #     bit 0 of the u32 at +0x60 (1 on all 19,801 retail rasters) = every level is stored in 16-byte x 8-row GE blocks
 #     at its OWN row pitch P: byte (row y, column x) at ((y>>3)*(P>>4) + (x>>4))*128 + (y&7)*16 + (x&15). P == 16
@@ -953,7 +960,10 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   voxel texture, the world-mapped water/lava (one texel a native unit) only at 128, and below it the report says how
 #   many texels a pixel averages; dry pits PAL.COL 0x70; passages under non-fog interior walls shown; doors, see-through
 #   walls, edges and diagonals stroked unless --thin-walls off; --colors diagnostic or no install = the old hue planes.
-#   The CLI averages are gone; the GUI keeps them until slice A2/A3. Bucket-B pins
+#   The CLI averages are gone; the GUI keeps them until slice A2/A3. ⚠ A2 (Explore > Maps paints the top view) is
+#   HELD: built 2026-10-15 on Shared's S0a sampling and S0c thin walls, it passed gate G1 and failed G2 (a 3D-first
+#   open added 363 / 199 / 168 ms on IMPERIAL.MIF, city 0:3 and North Point against 150), so it was not committed
+#   (TestOutput/textured-maps-a2-20261015/, a lazy variant beside it; the owner's call). Bucket-B pins
 #   (`00732d61`): every ladder level's SHA-256 against V1, a Python reference written
 #   from the RE docs and the formats alone.
 #   Fallout .MAP (72 in FO1's MASTER.DAT at version 19, 155 in FO2's at version 20 — the layout is
@@ -995,7 +1005,8 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   ClassicGameLocator matches the install markers against the archive's ENTRY NAMES, and the
 #   analyzer mounts a file source as an archive and a directory through the profile — so a JAR and
 #   the directory it was unpacked into behave identically. Shadowkey's root is the Symbian
-#   application directory (…\system\apps\6R51); an Oblivion PSP root is one extracted UMD tree.
+#   application directory (…\system\apps\6R51); an Oblivion PSP root is one extracted UMD tree,
+#   or the UMD image itself since 2026-10-15 (the GR.ARC note above).
 #   Travels record synthesis (measured 2026-09-05): Stormhold 440 (S* — classes, races, skills,
 #   items, spells, monsters, sprite families, drops, dungeons, NPC strings), Dawnstar 482 (D*, the
 #   SAME table readers over its .lmp lumps plus helptext), Oblivion mobile 616 (OMAP levels, OATL
@@ -1010,11 +1021,29 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   A .zsk sky shows a fixed 256 x 256 window at word T + 4 whatever its header says (counted: stored n + 1;
 #   uncounted: n + 2), unkeyed and unlit. ⚠ Retail's all-zero interior skies cannot tell the uncounted two-word
 #   shift from one word; only a synthetic sky can.
+# ⚑ Oblivion PSP WORLD MATERIALS AND LIGHTS READ from the EBOOT (`c4c75c04`; materials investigator + binding
+#   verifier, TestOutput/oblivion-psp-materials-verify-20261014/REPORT.md section 3;
+#   docs/formats/oblivion-psp-world-materials-20261015.md): the GE samples by the BOUND RASTER's +0x68 word, never the
+#   material's (0x1103 -> nearest; RW mirror REPEATS); a MIPMAP raster's GE levels come from its WIDTH (128 four,
+#   64 three), sampled only under a mip min filter and carried as authored mips; Blend / Mask / Opaque over those
+#   levels (2007-1-31 835 / 506 / 15,341; level 0 alone is the near miss). Every world material is unlit with the GE
+#   lighting baked per sector into the vertex colors: unlit = material x prelit ALWAYS (not only with 0x40); lit (the
+#   zone's own CColorLight world lights, flags & 2) = prelit + trunc(255 A [x M with 0x40]) + DMC x light x N.L,
+#   greybox Pp 0 (2007-1-31: 43 of 72 zones lit, Rhalta_2 +30); a world without flag 0x20 draws every sector unlit
+#   (0x1F3848, none in retail). ⚠ 2007-4-27 lights put a NAME at command 0; the layout is decided ONCE PER PACK
+#   (Assumed: retail cannot tell it from a per-zone choice). ⚠ Binding by exact name in the zone's own dictionaries
+#   is Assumed (the game binds the newest live dictionary holding the name). ⚠ Shared lowers no blend + alpha test
+#   pair: the GE state (ALPHA 0xDF000032 with ATST 0xDBFF0006, depth, cull, draw order) is a native row
+#   (bmt.oblivionpsp.world.render-state). The 2D map keeps the stored colors (owner call).
 # ⚑ A CONSOLE DISC IS AN INSTALL too: `stats <FALLOUTBOS.iso>` works on Fallout: Brotherhood of
 #   Steel (2004, PS2). `ClassicSourceProbe.TryDetectDiscImage` mounts the ISO through the archive
 #   probe chain and matches the profile markers (SYSTEM.CNF + DATA\ALL.DDF) against its ENTRY
-#   NAMES, exactly as a J2ME JAR is claimed. Gated on the ISO9660 `CD001` descriptor at 0x8001 so
-#   an ordinary file never pays for a mount; ⚠ that gate passes only for 2048-byte-sector .iso.
+#   NAMES, exactly as a J2ME JAR is claimed. Gated on three cheap signatures (the ISO9660 `CD001`
+#   descriptor at 0x8001, the XDVDFS descriptor, the CHD magic) so an ordinary file never pays for a
+#   mount; ⚠ a raw 2352-byte .bin or a .cue passes none. ONE rule decides which disc images ARE
+#   installs (`ClassicSourceProbe.TryDetectDiscInstall`, 2026-10-15): Brotherhood of Steel's discs,
+#   the Oblivion PSP UMDs and the Arena v1.07 CD; an image of any other game is refused with the
+#   rule's reason by `stats`, Explore and `render classic-world` alike.
 #   Yields 6,230 records: BOSD (2,243 master object definitions from DATA\ALL.DDF) + BOSL (54
 #   levels with a per-class census) + BOST (3,933 dialogue/UI strings). ⚑ **The `.SDB` beside a level is the NAME TABLE for its
 #   `.DDF`** — 7,383/7,383 of a level's strings name one of its records, and the union of all 56
@@ -1234,13 +1263,28 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #     0.4 up): test 12 from the floor under the feet. scene.collision is off by default (ClassicWorldAdapter.HiddenLayerSets,
 #     also in `render classic-world`); the 2D view is the level's automap (above). ⚠ Placements are Marker-role
 #     nodes: the world path lowers node roles in Shared (canonical 1a53a35d, pinned by `748731f4`), so every level opens
-#     in Explore > Maps and `render classic-world`; DCKS_3, LAB_3A and other large levels still stop at Shared's
-#     texture/upload budget (each texture's committed allocation plus its own upload buffer, 64 KiB aligned, against
-#     512 MiB): open.
-#     Next: that budget, the environment reflection, the Xbox display gamma ramp (owner decision).
+#     in Explore > Maps and `render classic-world`. Since Shared packs scene texture staging into shared 64 MiB
+#     upload pages (canonical 1d2b9f18, pinned by `b5b9cdc1`; before, each texture had its own upload buffer, 64 KiB
+#     aligned), 52 of 54 levels render per console (46 before: MILL_3, DCKS_1, DCKS_3, LAB_1B, LAB_2A and LAB_3A now
+#     open; of the 46, 38 are byte-identical and 8 within capture noise). ⚠ LAB_1 still exceeds the 512 MiB texture
+#     budget on both consoles (predicted 543.8 MiB: 233 MiB of staging peak beside 310 MiB of textures, so only
+#     bounded staging or a larger budget admits it) and PS2 LAB_2B the separate scene buffer budget (Xbox LAB_2b has
+#     no world).
+#     Next: LAB_1's texture budget (owner call) and PS2 LAB_2B's scene buffer budget (measure first), the
+#     environment reflection, the Xbox display gamma ramp (owner decision).
 # stats/list/show also accept a classic INSTALL DIRECTORY (those games have no single plugin
 #   file). Arena synthesizes ATPL (TEMPLATE.DAT strings), AINF (.INF level definitions),
 #   ALOC (CITYDATA world-map locations) and APRV (provinces) — 1,186 records on a retail install.
+#   ⚑ The Arena v1.07 CD IMAGE is the install too (`809dfbc1`, 2026-10-15): a classic data root may be one file read
+#   as the directory it holds (Core/Vfs/ImageDataRoot: root entries = loose files, the root GLOBAL.BSA read out whole
+#   and parsed in memory, ArenaBsaParser.TryParse). ArenaLevelLibrary and ClassicModelCompanions follow it, so
+#   records, catalog, maps, scenes and models from the .chd equal the unpacked build's (ArenaDiscInstallRetailTests).
+#   ⚠ Only the ROOT GLOBAL.BSA: DEMOS\DELTAV\GLOBAL.BSA on the CD is the Delta-V demo's, another Arena-format
+#   archive. ⚠ The CD ships CITYDATA.65 and no CITYDATA.00, so neither the image nor its tree generates cities,
+#   wilderness or random dungeons (its catalog's 890 entries are the MIF files with their levels and the 70 RMDs).
+#   ⚠ An image data root that holds an XnGine BSA at a companion archive location (BSI.BSA, 3D.BSA, 3D.BS6,
+#   ARCH3D.BSA, BLOCKS.BSA) or a root GLOBAL.BSA above 64 MiB is REFUSED by ClassicModelCompanions
+#   (NotSupportedException), never left silently empty.
 #   Daggerfall (pass DF\DAGGER, the dir holding ARENA2) synthesizes DREG (62 regions), DLOC
 #   (15,251 MAPS.BSA locations: type, map pixel, buildings, dungeon blocks), DTXT (1,408 TEXT.RSC
 #   strings with their variants), DBOK (91 books with page text), DMSH (10,251 ARCH3D meshes:
@@ -1394,14 +1438,21 @@ render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of on
                                             #   install at or up to four levels above it; a FILE = the install around it
                                             #   first, else the file itself when it IS the install, by Explore's own
                                             #   method (AssetBrowseSession.DetectInstallFile: a JAR, then a disc image
-                                            #   whose game's readers open an image), so the BoS PS2/Xbox .iso/.xiso/.chd
-                                            #   needs no --profile and the adapter opens the image. ⚠ The Arena CD and the
-                                            #   Oblivion PSP UMDs carry their install markers but are REFUSED (usage error
-                                            #   with the method's reason; Explore opens them as plain archives): their
-                                            #   adapters read directories, so pass the extracted build. --profile skips
-                                            #   detection (the named game opens the path as given). ⚠ A disc-image
-                                            #   capture's receipt hashes no input (markers are looked up as files under
-                                            #   the image).
+                                            #   the one disc-install rule admits,
+                                            #   ClassicSourceProbe.TryDetectDiscInstall), so the BoS PS2/Xbox
+                                            #   .iso/.xiso/.chd, an Oblivion PSP UMD (.iso or .chd) and the Arena v1.07
+                                            #   CD (the .chd or a 2048-byte-sector .iso) need no --profile and the
+                                            #   adapter opens the image (the UMDs and the CD since 2026-10-15, measured
+                                            #   from the stored CHDs: the 2007-2-1 UMD lists 72 zones and draws
+                                            #   Anticlere_1 within 3 pixels, at most 3 of 255, of the extracted tree; the
+                                            #   CD lists the tree's 890 entries and draws IMPERIAL.MIF byte-identically).
+                                            #   ⚠ A disc image of any other game is REFUSED (usage error with the rule's
+                                            #   reason; Explore opens it as a plain archive; `stats` fails with the same
+                                            #   reason): its readers read directories, so pass the extracted build.
+                                            #   ⚠ A .cue/.bin pair passes none of the disc probe's gates: only
+                                            #   --profile Arena opens one. --profile skips detection (the named game
+                                            #   opens the path as given). ⚠ A disc-image capture's receipt hashes no
+                                            #   input (markers are looked up as files under the image).
                                             #   ⚠ The Windows exe is a GUI-subsystem app (PE subsystem 2), so PowerShell's
                                             #   `& exe ... 2>&1` neither waits nor captures: it returns at once with no
                                             #   output, $LASTEXITCODE unset, the process still running (measured
@@ -1957,7 +2008,7 @@ The five TES Travels titles are NOT Steam installs — each is its own build dir
 | Dawnstar | `The Elder Scrolls Travels - Dawnstar (J2ME - Final)` | the .jar itself | BIG-endian; tables in `datfiles.lmp`, 43 PNG in `imgfiles.lmp`; `../Media/<same>/` holds `Dawnstar.jar` + `test_dawnstar_176x208_eng.jar` |
 | Shadowkey | Resolve `shadowkey-ngage` in `../CorpusTool/profiles/BethesdaMultitool.json` | `system\apps\6R51` | **LITTLE-endian**; 21 zones x 12 per-zone formats |
 | Oblivion mobile | `The Elder Scrolls Travels - Oblivion (2006-7-14, J2ME - Final)` | the .jar itself | BIG-endian; `.jtm`/`.cml`/`.scr` + `lang_N.txt`; `../Media/<same>/` holds the unmodified `elder_scrolls_iv_oblivion.jar` (it replaced the modified `oblivion-repaired.jar` 2026-09-21; the manifest entry dates the build) |
-| Oblivion PSP | `The Elder Scrolls Travels - Oblivion (yyyy-M-d, PSP - Prototype)` x6 | `PSP_GAME\USRDIR` | cancelled; 6 dated UMD builds (a fan-mod repack was dropped 2026-09-08); one `GR.ARC` pack each. ⚠ Titled *Travels - Oblivion* like the J2ME game though it is a different game; it is NOT *TES IV*, and was misnamed so until 2026-09-08 |
+| Oblivion PSP | `The Elder Scrolls Travels - Oblivion (yyyy-M-d, PSP - Prototype)` x6 | `PSP_GAME\USRDIR` | cancelled; 6 dated UMD builds (a fan-mod repack was dropped 2026-09-08); one `GR.ARC` pack each; the UMD image itself (the `.chd` under `../Media/<build>/`) opens as the install too (2026-10-15). ⚠ Titled *Travels - Oblivion* like the J2ME game though it is a different game; it is NOT *TES IV*, and was misnamed so until 2026-09-08 |
 
 ⚠⚠ The endianness split runs through the middle of this block: the three J2ME titles are BIG-endian
 (Java `DataInputStream`) and Shadowkey, on N-Gage/Symbian ARM, is LITTLE-endian. Getting it
