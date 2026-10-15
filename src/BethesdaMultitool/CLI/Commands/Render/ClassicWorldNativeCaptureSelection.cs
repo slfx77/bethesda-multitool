@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text;
+using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds;
 using Slfx77.Multitool.Core.Presentation;
@@ -28,16 +29,43 @@ internal static class ClassicWorldNativeCaptureSelection
     /// <summary>The most matches an ambiguity message lists.</summary>
     private const int PreviewLimit = 12;
 
-    /// <summary>Resolves the install a request names: the given game over the data root, or the game the classic locator detects.</summary>
+    /// <summary>
+    ///     Resolves the install a request names: the given game over the data root, or the game detected from the data
+    ///     root as Explore detects it from the same path.
+    /// </summary>
     /// <param name="options">The validated request.</param>
     /// <returns>The world source (unopened; the caller disposes it) and whether it was detected.</returns>
-    /// <exception cref="ArgumentException">No classic install was detected at or above the data root.</exception>
+    /// <exception cref="ArgumentException">
+    ///     No classic install was detected at or above the data root, and the data root is no file that is an install
+    ///     (a disc image Explore opens as a plain archive included, with the shared rule's reason).
+    /// </exception>
     /// <exception cref="NotSupportedException">The game is two-dimensional or has no world adapter.</exception>
     /// <remarks>
-    ///     Detection reuses <see cref="ClassicGameLocator.DetectRootForFile" />, which walks up from the directory of a
-    ///     file name, so the data root itself is probed first and then its ancestors, as <c>stats</c> does for a file
-    ///     inside an install; the install root the locator names is what the adapter opens, which is what Explore &gt; Maps
-    ///     opens (<c>AssetBrowseSession.SourcePath</c>). A named game is opened over the data root as given.
+    ///     <para>
+    ///         A directory is resolved by <see cref="ClassicGameLocator.DetectRootForFile" />, which walks up from the
+    ///         directory of a file name, so the data root itself is probed first and then its ancestors, as
+    ///         <c>stats</c> does for a file inside an install; the install root the locator names is what the adapter
+    ///         opens, which is what Explore &gt; Maps opens (<c>AssetBrowseSession.SourcePath</c>).
+    ///     </para>
+    ///     <para>
+    ///         A file is resolved as Explore resolves it (<see cref="DetectInstall" />): the install at or above the
+    ///         file's directory first, as Explore's source planner opens the install around a classic file, else the
+    ///         file itself when it is an install in one file, by the one rule Explore opens such a file with
+    ///         (<see cref="AssetBrowseSession.DetectInstallFile" />, which
+    ///         <see cref="AssetBrowseSession.TryOpenGameArchive" /> calls): a JAR whose entries carry a game's install
+    ///         markers, else a disc image whose game's readers open the image itself (Fallout: Brotherhood of Steel's
+    ///         PS2 and Xbox discs, raw or as the CHD the corpus stores). The adapter then opens the file itself, as
+    ///         Explore &gt; Maps opens it.
+    ///     </para>
+    ///     <para>
+    ///         A disc image that rule refuses although its entries carry a game's install markers (the Arena CD, an
+    ///         Oblivion PSP UMD: those games' world adapters read directories) is the usage error, carrying the rule's
+    ///         reason; Explore opens the same image as a plain archive, with no game.
+    ///     </para>
+    ///     <para>
+    ///         A named game (<c>--profile</c>) is opened over the data root as given, file or directory; nothing is
+    ///         detected.
+    ///     </para>
     /// </remarks>
     internal static ClassicWorldCaptureInstall ResolveInstall(ClassicWorldNativeCaptureOptions options)
     {
@@ -52,11 +80,10 @@ internal static class ClassicWorldNativeCaptureSelection
         }
         else
         {
-            var found = ClassicGameLocator.DetectRootForFile(Path.Combine(options.DataRoot, "_")) ??
-                        throw new ArgumentException("No classic install was detected at or above '" + options.DataRoot +
-                                                    "'; pass the install root, or name the game with --profile (" +
-                                                    ClassicWorldNativeCaptureOptions.ThreeDimensionalProfileNames() +
-                                                    ").", nameof(options));
+            var isFile = File.Exists(options.DataRoot);
+            var (install, refusal) = DetectInstall(options.DataRoot, isFile);
+            var found = install ??
+                        throw new ArgumentException(NotDetected(options.DataRoot, isFile, refusal), nameof(options));
             profile = found.Profile;
             root = found.Root;
             detected = true;
@@ -68,6 +95,78 @@ internal static class ClassicWorldNativeCaptureSelection
         var source = ClassicWorldAdapters.TryOpen(profile, root, Generation) ??
                      throw new NotSupportedException(profile.Game + " has no world adapter.");
         return new ClassicWorldCaptureInstall(source, detected);
+    }
+
+    /// <summary>
+    ///     The classic install a data root resolves to when no game is named (see <see cref="ResolveInstall" />): for a
+    ///     directory, the install at or above it; for a file, the install at or above the file's directory, else the
+    ///     file itself when it is an install in one file (a JAR or a disc image).
+    /// </summary>
+    /// <param name="dataRoot">The canonical data root.</param>
+    /// <param name="isFile">Whether the data root names an existing file.</param>
+    /// <returns>
+    ///     The game and the root its adapter opens, or null when nothing is detected; and the reason the shared rule
+    ///     refused the file (a disc image whose game's readers need a directory), else null.
+    /// </returns>
+    /// <remarks>
+    ///     <para>
+    ///         A file walks from its own directory (<see cref="ClassicGameLocator.DetectRootForFile" /> over the file,
+    ///         the call <c>ExploreSourcePlanner</c> makes), so a file that lies in an install opens that install, as
+    ///         Explore opens it; only a file no walk claims is probed as an install in one file, so the walk wins.
+    ///     </para>
+    ///     <para>
+    ///         That probe is Explore's own method, <see cref="AssetBrowseSession.DetectInstallFile" />, never a copy
+    ///         of it: one rule decides for both, so a disc image Explore opens as a plain archive is refused here with
+    ///         the same reason. Its probes are gated (the JAR behind the zip signature, the disc image behind the ISO
+    ///         9660, XDVDFS or CHD one), so an ordinary file is never mounted. A two-dimensional game's JAR is then
+    ///         refused as two-dimensional, as <c>--profile</c> refuses it, rather than reported as no install.
+    ///     </para>
+    /// </remarks>
+    private static ((GameProfile Profile, string Root)? Install, string? Refusal) DetectInstall(string dataRoot,
+        bool isFile)
+    {
+        if (!isFile)
+        {
+            return (ClassicGameLocator.DetectRootForFile(Path.Combine(dataRoot, "_")), null);
+        }
+
+        if (ClassicGameLocator.DetectRootForFile(dataRoot) is { } around)
+        {
+            return (around, null);
+        }
+
+        // Explore's rule for an install in one file, the method AssetBrowseSession.TryOpenGameArchive calls.
+        var (packaged, refusal) = AssetBrowseSession.DetectInstallFile(dataRoot);
+        if (packaged is null)
+        {
+            return (null, refusal);
+        }
+
+        return ((packaged, dataRoot), null);
+    }
+
+    /// <summary>The usage error for a data root nothing was detected from, naming what the command accepts.</summary>
+    /// <param name="dataRoot">The canonical data root.</param>
+    /// <param name="isFile">Whether the data root names an existing file.</param>
+    /// <param name="refusal">
+    ///     Why the shared rule refused the file although its entries name a game
+    ///     (<see cref="AssetBrowseSession.DetectInstallFile" />), or null.
+    /// </param>
+    /// <returns>The message.</returns>
+    private static string NotDetected(string dataRoot, bool isFile, string? refusal)
+    {
+        var message = "No classic install was detected at or above '" + dataRoot + "'";
+        if (refusal is not null)
+        {
+            message += ", and " + refusal;
+        }
+        else if (isFile)
+        {
+            message += ", and the file is no JAR or disc image whose entries carry a classic game's install markers";
+        }
+
+        return message + "; pass the install root or a disc image that is the install, or name the game with " +
+               "--profile (" + ClassicWorldNativeCaptureOptions.ThreeDimensionalProfileNames() + ").";
     }
 
     /// <summary>

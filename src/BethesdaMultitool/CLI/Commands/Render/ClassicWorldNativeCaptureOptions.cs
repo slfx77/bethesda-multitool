@@ -89,7 +89,10 @@ internal sealed class ClassicWorldNativeCaptureOptions
     private static readonly char[] PoseSeparators = [',', ';', ' '];
 
     /// <summary>Validates the request's syntax and canonicalizes its paths without reading anything.</summary>
-    /// <param name="dataRoot">The install root (or, with a profile, the directory that game's adapter accepts).</param>
+    /// <param name="dataRoot">
+    ///     The install root, a directory below it, or a file that is the install (a disc image); with a profile, the
+    ///     directory or file that game's adapter opens.
+    /// </param>
     /// <param name="profile">The game's name, or null to detect it from the data root.</param>
     /// <param name="entry">An entry id or a name prefix; with <paramref name="list" />, an optional filter.</param>
     /// <param name="outputPath">A new PNG; a new sibling .capture.json receipt is also required. Optional when listing.</param>
@@ -120,7 +123,11 @@ internal sealed class ClassicWorldNativeCaptureOptions
         Pose = ParsePose(pose);
     }
 
-    /// <summary>The canonical data root as given; detection may open the adapter on an ancestor of it.</summary>
+    /// <summary>
+    ///     The canonical data root as given, a directory or a file; detection may open the adapter on an ancestor of
+    ///     it, or on the file itself when it is the install
+    ///     (<see cref="ClassicWorldNativeCaptureSelection.ResolveInstall" />).
+    /// </summary>
     internal string DataRoot { get; }
 
     /// <summary>The named game, or null to detect it from the data root.</summary>
