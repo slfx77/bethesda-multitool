@@ -48,8 +48,12 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.Export.Scripts;
 [Trait("Category", TestCategories.BucketB)]
 public sealed class ScriptExportRetailTests : IDisposable
 {
-    private const string BannerFirstLine =
-        "; Reconstruction from SCDA — BethesdaMultitool\r\n";
+    /// <summary>
+    ///     The reconstruction banner's first line as the writer stores it: Windows-1252 like every .gek byte, so its
+    ///     dash is 0x97 (ASCII would read it as '?'), then CRLF.
+    /// </summary>
+    private static readonly byte[] BannerFirstLineBytes =
+        [.. "; Reconstruction from SCDA "u8.ToArray(), 0x97, .. " BethesdaMultitool\r\n"u8.ToArray()];
 
     private static readonly DateTimeOffset CreatedUtc = new(2026, 9, 29, 0, 0, 0, TimeSpan.Zero);
 
@@ -174,7 +178,7 @@ public sealed class ScriptExportRetailTests : IDisposable
         foreach (var path in reconstructions)
         {
             var bytes = File.ReadAllBytes(path);
-            Assert.True(bytes.AsSpan().StartsWith(Encoding.ASCII.GetBytes(BannerFirstLine)), path);
+            Assert.True(bytes.AsSpan().StartsWith(BannerFirstLineBytes), path);
             Assert.True(bytes.AsSpan().IndexOf("UnknownFunc_0x1D00"u8) < 0, path);
             Assert.True(bytes.AsSpan().IndexOf("; Bytecode byte order: little-endian ("u8) >= 0, path);
         }
