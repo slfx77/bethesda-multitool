@@ -8,7 +8,7 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///     The Daggerfall world source as the Shared world viewer host loads it (slice S6): <see cref="DaggerfallWorldSource" />'s
 ///     catalog, and each entry's map and scene (the world map, an exterior's or a dungeon's) wrapped in their presentations
 ///     with the Daggerfall inspection text (<see cref="DaggerfallWorldInspection" />, <see cref="DaggerfallExteriorInspection" />).
-///     Registered for Daggerfall in <see cref="ClassicWorldAdapters" />.
+///     Registered for Daggerfall in <see cref="ClassicWorldAdapters" />, with <see cref="HiddenLayerSets" />.
 /// </summary>
 /// <remarks>
 ///     Everything else is the wrapped source's: one decode path, loads one at a time on the thread pool, cancellation,
@@ -36,6 +36,14 @@ internal sealed class DaggerfallWorldDocumentSource : IClassicWorldDocumentSourc
     {
         Source = source;
     }
+
+    /// <summary>
+    ///     The layer sets a Daggerfall scene opens with turned off: the dungeon scene reader's editor layer,
+    ///     <c>scene.editor</c> (<see cref="DaggerfallDungeonSceneBuilder.EditorLayerSet" />), which holds the models FALL.EXE
+    ///     never loads or deletes off the grid origin (owner ruling 2026-10-14). The world view draws default-off sets, so it
+    ///     is turned off here, and the viewer's Layers settings turn it on; an exterior's scene declares the set empty.
+    /// </summary>
+    public static IReadOnlyList<string> HiddenLayerSets { get; } = [DaggerfallDungeonSceneBuilder.EditorLayerSet];
 
     /// <summary>The wrapped Daggerfall world source.</summary>
     internal DaggerfallWorldSource Source { get; }

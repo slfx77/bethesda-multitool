@@ -37,6 +37,20 @@ public sealed class DaggerfallDungeonSceneModelReaderTests : IDisposable
     /// <summary>The (slot, ordinal) of every deleted model row, in row order.</summary>
     private static readonly (int Slot, int Ordinal)[] GridDeletedRows = [(0, 0), (0, 1), (1, 0), (1, 1)];
 
+    /// <summary>
+    ///     The grid-deletion dungeon's editor-layer placements (owner ruling 2026-10-14) in composition order, each with its
+    ///     translation worked out from FALL.EXE's placement, 256 (x + 2048 X, -y, 2048 - z - 2048 Z) for the model's (x, y, z)
+    ///     and its slot's grid cell (X, Z): slot 0 at (1, 0) and slot 1 at (0, -1) place their deleted 70300 (x 0) and 70301
+    ///     (x 100) and their list-2 model (x 400); slot 2 at (0, 0) only its list-2 model.
+    /// </summary>
+    private static readonly (string Identity, Vector3 Translation)[] GridEditorPlacements =
+    [
+        ("block:0/deleted:0", new Vector3(524288, 0, 524288)), ("block:0/deleted:1", new Vector3(549888, 0, 524288)),
+        ("block:0/unloaded:4", new Vector3(626688, 0, 524288)), ("block:1/deleted:0", new Vector3(0, 0, 1048576)),
+        ("block:1/deleted:1", new Vector3(25600, 0, 1048576)), ("block:1/unloaded:4", new Vector3(102400, 0, 1048576)),
+        ("block:2/unloaded:4", new Vector3(102400, 0, 524288))
+    ];
+
     /// <summary>The grid-deletion block's placements when it is read alone.</summary>
     private static readonly string[] BlockAloneIdentities = ["object:0", "object:1", "object:2", "object:3"];
 
@@ -194,15 +208,20 @@ public sealed class DaggerfallDungeonSceneModelReaderTests : IDisposable
     ///     times: slot 0 at (1, 0) with the start flag set, slot 1 at (0, -1), slot 2 at (0, 0). List 0 holds four models
     ///     naming the slot texts 70300, 70301, 70500 and 5090 (ordinals 0 to 3) and list 2, which FALL.EXE never loads, a
     ///     fifth naming 70300 (ordinal 4). At (0, 0) all four loaded models are placed. Off the origin the 70300 and the
-    ///     70301 (both read 703) are native rows marked deleted, with the rule's reason and no root, while the 70500 (705)
-    ///     and the 5090 are placed: the start flag on slot 0 saves nothing (the code reads the grid bytes) and (0, -1)
+    ///     70301 (both read 703) are native rows marked deleted, with the rule's reason and no object root, while the 70500
+    ///     (705) and the 5090 are placed: the start flag on slot 0 saves nothing (the code reads the grid bytes) and (0, -1)
     ///     rejects an x-only reading. The list-2 model stays unloaded and is never counted as deleted. One diagnostic counts
     ///     four deletions in two slots; the census types the 70300's and 70301's nodes, deleted in slots 0 and 1 and placed
-    ///     in slot 2 (a census that walked only a block's first slot would keep them NativeOnly); the pre-pass counts
-    ///     2 + 2 + 4 placements of four distinct meshes (the 70300 is still placed at the origin); the block row lists
+    ///     in slot 2 (a census that walked only a block's first slot would keep them NativeOnly); the block row lists
     ///     ordinals 0 and 1. Rejects a reader that deletes nothing (twelve placements), one that deletes outside the start
     ///     block (slot 0's 70300 placed, slot 2's deleted), one that deletes by x alone (slot 1's placed), one that also
     ///     deletes in unloaded lists (six deleted rows) and one that compares the whole id with 70300 (the 70301 placed).
+    ///     Editor layer (owner ruling 2026-10-14): the four deleted models and the three list-2 models place again, after
+    ///     the kept ones, as the seven members of the default-off editor set, in slot then object order, each at FALL.EXE's
+    ///     translation for its slot's cell (<see cref="GridEditorPlacements" />), named in their rows' editorIdentity, so
+    ///     the census types the list-2 model too and the pre-pass counts 5 + 5 + 5 placements of the same four meshes.
+    ///     Rejects a layer that leaves out the deleted or the unloaded models, places them without their grid cell or as
+    ///     kept object:k nodes, or declares the set on by default.
     /// </summary>
     [Fact]
     public void GridDeletion_DropsSlots703And704OffTheGridOrigin()
@@ -239,6 +258,25 @@ public sealed class DaggerfallDungeonSceneModelReaderTests : IDisposable
         Assert.Contains(DaggerfallSceneBlock.GridDeletionRuleId, deleted.Reason, StringComparison.Ordinal);
         Assert.Equal("block:2/object:0", Assert.Single(models, static row => row is { Slot: 2, Ordinal: 0 }).Identity);
 
+        var editor = Assert.Single(document.LayerSets,
+            static set => set.Id == DaggerfallSceneBlock.EditorLayerSet);
+        Assert.False(editor.DefaultOn);
+        Assert.Equal(GridEditorPlacements.Select(static placement => placement.Identity),
+            editor.Members.Select(index => document.Nodes[index].Name));
+        var rootNodes = document.Scenes[document.DefaultSceneIndex].RootNodeIndices;
+        for (var member = 0; member < editor.Members.Count; member++)
+        {
+            var node = editor.Members[member];
+            Assert.Contains(node, rootNodes);
+            Assert.True(Vector3.Distance(GridEditorPlacements[member].Translation,
+                document.Nodes[node].LocalTransform.Translation) < 1e-3f, GridEditorPlacements[member].Identity);
+        }
+
+        Assert.Equal(GridEditorPlacements.Select(static placement => placement.Identity),
+            models.Select(static row => row.EditorIdentity).OfType<string>());
+        Assert.All(models.Where(static row => row.Identity is not null),
+            static row => Assert.Null(row.EditorIdentity));
+
         var culture = CultureInfo.InvariantCulture;
         var message = Assert.Single(document.Diagnostics,
                 static candidate => candidate.Code == DaggerfallSceneDiagnostics.GridDeletedModels).Message
@@ -252,14 +290,14 @@ public sealed class DaggerfallDungeonSceneModelReaderTests : IDisposable
 
         Assert.Equal(ModelSourceCoverageKind.Typed, result.Coverage.GetClassification(NodeIdentity(models, 0)).Kind);
         Assert.Equal(ModelSourceCoverageKind.Typed, result.Coverage.GetClassification(NodeIdentity(models, 1)).Kind);
-        Assert.Equal(ModelSourceCoverageKind.NativeOnly, result.Coverage.GetClassification(NodeIdentity(models, 4)).Kind);
+        Assert.Equal(ModelSourceCoverageKind.Typed, result.Coverage.GetClassification(NodeIdentity(models, 4)).Kind);
         var block = DaggerfallSceneBlock.Parse(bytes, "N0000000.RDB");
         var prePass = DaggerfallSceneMemory.Measure(
         [
             new DaggerfallScenePlacedBlock(0, block, 1, 0), new DaggerfallScenePlacedBlock(1, block, 0, -1),
             new DaggerfallScenePlacedBlock(2, block, 0, 0)
         ], false);
-        Assert.Equal((8, 4), (prePass.Placements, prePass.DistinctMeshes));
+        Assert.Equal((15, 4), (prePass.Placements, prePass.DistinctMeshes));
         using var blockRow = JsonDocument.Parse(Assert.Single(document.NativeStates,
             static row => row.Kind == DaggerfallSceneNativeState.BlockKind).PayloadJson);
         Assert.Equal(GridDeletableOrdinals,
@@ -270,7 +308,8 @@ public sealed class DaggerfallDungeonSceneModelReaderTests : IDisposable
     ///     The deletion needs the MAPS.BSA grid entry, which a block read alone does not have: the same block read alone
     ///     places its four loaded models, the 70300 and the 70301 among them, marks no row deleted and raises no deletion
     ///     diagnostic, while its block row still names ordinals 0 and 1 and both readers declare the rule, whose handling
-    ///     says a block read alone is drawn.
+    ///     says a block read alone is drawn. Its editor layer holds the list-2 model alone, unloaded:4 at 256 (400, 0, 2048),
+    ///     and no deleted model.
     /// </summary>
     [Fact]
     public void GridDeletion_NeedsTheGrid_SoABlockReadAloneDrawsThem()
@@ -280,6 +319,11 @@ public sealed class DaggerfallDungeonSceneModelReaderTests : IDisposable
         var roots = DefaultRoots(document);
         Assert.All(BlockAloneIdentities, identity => Assert.Contains(identity, roots));
         Assert.DoesNotContain(document.Nodes, static node => node.Name == "object:4");
+        var editor = Assert.Single(document.LayerSets,
+            static set => set.Id == DaggerfallSceneBlock.EditorLayerSet);
+        var editorNode = document.Nodes[Assert.Single(editor.Members)];
+        Assert.Equal("unloaded:4", editorNode.Name);
+        Assert.True(Vector3.Distance(new Vector3(102400, 0, 524288), editorNode.LocalTransform.Translation) < 1e-3f);
         var models = ModelRows(document);
         Assert.Equal(5, models.Count);
         Assert.All(models, static row => Assert.False(row.Deleted));
@@ -585,7 +629,7 @@ public sealed class DaggerfallDungeonSceneModelReaderTests : IDisposable
                 rows.Add(new ModelRow(slot, model.GetProperty("ordinal").GetInt32(),
                     model.GetProperty("offset").GetInt32(), model.GetProperty("loaded").GetBoolean(),
                     model.GetProperty("deleted").GetBoolean(), model.GetProperty("identity").GetString(),
-                    model.GetProperty("reason").GetString()));
+                    model.GetProperty("reason").GetString(), model.GetProperty("editorIdentity").GetString()));
             }
         }
 
@@ -657,6 +701,7 @@ public sealed class DaggerfallDungeonSceneModelReaderTests : IDisposable
     /// <param name="Deleted">Whether FALL.EXE deletes the model off the grid origin.</param>
     /// <param name="Identity">The placement identity, or null when not placed.</param>
     /// <param name="Reason">Why the model is not placed, or null.</param>
+    /// <param name="EditorIdentity">The editor-layer placement identity, or null (owner ruling 2026-10-14).</param>
     private sealed record ModelRow(
         int Slot,
         int Ordinal,
@@ -664,5 +709,6 @@ public sealed class DaggerfallDungeonSceneModelReaderTests : IDisposable
         bool Loaded,
         bool Deleted,
         string? Identity,
-        string? Reason);
+        string? Reason,
+        string? EditorIdentity);
 }

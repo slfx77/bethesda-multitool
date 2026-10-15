@@ -33,6 +33,14 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         most 22 blocks, 2,497 placed models and flats (2,503 before the grid deletion, version 3), 312 distinct meshes
 ///         and 116 distinct flat sprites.
 ///     </para>
+///     <para>
+///         Since 2026-10-14 the count includes the editor layer (<see cref="DaggerfallSceneBlock.EditorLayerSet" />): a model
+///         FALL.EXE does not keep (<see cref="DaggerfallScenePlacedBlock.IsEditorModel" />) whose slot names a numbered id is
+///         resolved and placed there, so it is charged as a placement and its id as a distinct mesh. Measured from the
+///         version-4 oracle's rows: the 187 blocks read alone add their 78 never-loaded models (five blocks gain a distinct
+///         mesh), and the four oracle dungeons add Privateer's Hold 0, Scourg Barrow 4, Wayrest 13 (2,510 placements) and
+///         Tower Kingsley 16, no distinct mesh among them; the other dungeons were not re-measured.
+///     </para>
 /// </remarks>
 internal static class DaggerfallSceneMemory
 {
@@ -85,8 +93,16 @@ internal static class DaggerfallSceneMemory
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!slot.IsKept(entry))
                 {
-                    // An object in a list FALL.EXE never loads, or a model it deletes off the dungeon's grid origin, is not
-                    // resolved or drawn, so it loads nothing.
+                    // An object in a list FALL.EXE never loads, or a model it deletes off the dungeon's grid origin, is
+                    // not drawn by default; a model among them is resolved and placed in the default-off editor layer
+                    // set (DaggerfallSceneBlock.EditorLayerSet), so it is charged like a kept one, and a flat or light
+                    // loads nothing.
+                    if (entry.Object.Model is { } unkept && slot.Block.ModelId(unkept, out _) is { } editorId)
+                    {
+                        meshes.Add(editorId);
+                        placements++;
+                    }
+
                     continue;
                 }
 

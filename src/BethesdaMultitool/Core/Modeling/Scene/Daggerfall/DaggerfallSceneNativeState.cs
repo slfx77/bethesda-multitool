@@ -27,7 +27,9 @@ internal static class DaggerfallSceneNativeState
 
     /// <summary>
     ///     A placed block's model objects with their fields, outcome and identity (<c>loaded</c> false for a list FALL.EXE
-    ///     never loads, <c>deleted</c> true for a model it deletes off the dungeon's grid origin).
+    ///     never loads, <c>deleted</c> true for a model it deletes off the dungeon's grid origin; such a model's
+    ///     <c>identity</c> is null and its <c>editorIdentity</c> names its placement in the default-off <c>scene.editor</c>
+    ///     layer set, or is null when it has none, its <c>reason</c> then saying why; null for every other model).
     /// </summary>
     public const string PlacementsKind = "bmt.daggerfall.rdb.placements";
 
@@ -189,9 +191,12 @@ internal static class DaggerfallSceneNativeState
                 ["soundIndex"] = model.SoundIndex,
                 ["actionOffset"] = model.ActionOffset,
                 ["identity"] = mesh is { IsResolved: true } ? DaggerfallSceneComposition.ObjectIdentity(placed, entry.Ordinal) : null,
+                ["editorIdentity"] = resolved.IsPlacedInEditorLayer(entry.Ordinal)
+                    ? DaggerfallSceneComposition.EditorIdentity(placed, entry)
+                    : null,
                 ["reason"] = mesh is { IsResolved: true }
                     ? null
-                    : placed.NotKeptReason(entry) ?? mesh?.Reason ?? resolved.SlotReasons[entry.Ordinal]
+                    : resolved.NotKeptReason(entry) ?? mesh?.Reason ?? resolved.SlotReasons[entry.Ordinal]
             });
         }
 

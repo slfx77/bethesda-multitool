@@ -25,7 +25,9 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Capture;
 ///         with the disabled, helper and level-of-detail states excluded and at most 4,096 placements; each model loaded
 ///         once and lowered by <see cref="WorldSceneLayerLowering" /> then <see cref="WorldSceneSourceLowering" />; one
 ///         placement per planned placement whose model loaded; <see cref="ModelSceneComposer.Compose" /> over the
-///         document's units; <see cref="WorldSceneCompositionMap.Create" />). The capture route is the Windows build's
+///         document's units; <see cref="WorldSceneCompositionMap.Create" />), with the layer sets the adapter opens its
+///         scenes with turned off (<see cref="ClassicWorldSource.HiddenLayerSets" />), as Explore &gt; Maps tells its
+///         presenter and the capture route joins them to its request. The capture route is the Windows build's
 ///         <c>render classic-world</c>, run as a child process (owner decision OD-8: exe-level receipts; this project
 ///         targets net10.0 only). Its receipt must record the same catalog, entry, document facts, composition counts, per
 ///         model counts, layer-set decisions, source-form lowering counts and composed counts.
@@ -87,7 +89,7 @@ public sealed class ClassicCaptureStructuralParityRetailTests
         Assert.True(catalog.TryGetEntry(gate.EntryId, out var entry), gate.EntryId);
         var presentation = await source.LoadSceneAsync(entry, token);
         Assert.NotNull(presentation);
-        var composition = await ExploreComposition.ComposeAsync(presentation, token);
+        var composition = await ExploreComposition.ComposeAsync(presentation, source.HiddenLayerSets, token);
 
         using var receipt = JsonDocument.Parse(
             await File.ReadAllBytesAsync(ClassicCaptureImage.ReceiptPathFor(png), token));
@@ -170,7 +172,10 @@ public sealed class ClassicCaptureStructuralParityRetailTests
         checks.ExpectString("composition.excludedStates", PresenterExcludedStates.ToString());
         checks.ExpectInteger("composition.maximumPlacements", WorldSceneCompositionPlan.DefaultMaximumPlacements);
         checks.ExpectBoolean("composition.pointSampledTextures", false);
-        checks.ExpectCount("composition.hiddenLayerSets", 0);
+        // The adapter's default-off sets, in its order (the request names none): Daggerfall's scene.editor, else none.
+        checks.ExpectCount("composition.hiddenLayerSets", composition.HiddenLayerSets.Count);
+        for (var index = 0; index < composition.HiddenLayerSets.Count; index++)
+            checks.ExpectString(Element("composition.hiddenLayerSets", index), composition.HiddenLayerSets[index]);
         checks.ExpectString("composition.states", plan.States.ToString());
         checks.ExpectInteger("composition.candidateCount", plan.CandidateCount);
         checks.ExpectInteger("composition.excludedCount", plan.ExcludedCount);
@@ -324,15 +329,18 @@ public sealed class ClassicCaptureStructuralParityRetailTests
     private sealed class ExploreComposition
     {
         private ExploreComposition(WorldSceneCompositionPlan plan, WorldSceneCompositionMap map, int missingCount,
-            IReadOnlyList<ExploreModel> models)
+            IReadOnlyList<ExploreModel> models, IReadOnlyList<string> hiddenLayerSets)
         {
             Plan = plan;
             Map = map;
             MissingCount = missingCount;
             Models = models;
+            HiddenLayerSets = hiddenLayerSets;
         }
 
         internal WorldSceneCompositionPlan Plan { get; }
+
+        internal IReadOnlyList<string> HiddenLayerSets { get; }
 
         internal WorldSceneCompositionMap Map { get; }
 
@@ -340,13 +348,23 @@ public sealed class ClassicCaptureStructuralParityRetailTests
 
         internal IReadOnlyList<ExploreModel> Models { get; }
 
-        /// <summary>Composes a scene at the presenter's defaults: no layer set turned off, samplers as declared.</summary>
+        /// <summary>
+        ///     Composes a scene at the presenter's defaults, samplers as declared, with the adapter's default-off layer
+        ///     sets turned off as Explore &gt; Maps' presenter options turn them off
+        ///     (<c>NativeWorldScenePresenterOptions.HiddenLayerSets</c>).
+        /// </summary>
         /// <param name="presentation">The scene.</param>
+        /// <param name="hiddenLayerSets">
+        ///     The adapter's default-off layer sets (<see cref="ClassicWorldSource.HiddenLayerSets" />).
+        /// </param>
         /// <param name="token">Cancellation.</param>
         /// <returns>The composition.</returns>
         internal static async Task<ExploreComposition> ComposeAsync(WorldScenePresentation presentation,
-            CancellationToken token)
+            IReadOnlyList<string> hiddenLayerSets, CancellationToken token)
         {
+            HashSet<string>? hidden = hiddenLayerSets.Count == 0
+                ? null
+                : new HashSet<string>(hiddenLayerSets, StringComparer.Ordinal);
             var document = presentation.Document;
             var plan = WorldSceneCompositionPlan.Create(document, PresenterExcludedStates,
                 WorldSceneCompositionPlan.DefaultMaximumPlacements, token);
@@ -362,7 +380,7 @@ public sealed class ClassicCaptureStructuralParityRetailTests
                     continue;
                 }
 
-                var layers = WorldSceneLayerLowering.Lower(loaded, key, null, token);
+                var layers = WorldSceneLayerLowering.Lower(loaded, key, hidden, token);
                 var sources = WorldSceneSourceLowering.Lower(layers.Document, key, token);
                 models.Add(new ExploreModel(key, sources.Document, layers, sources));
             }
@@ -392,7 +410,7 @@ public sealed class ClassicCaptureStructuralParityRetailTests
             var name = string.IsNullOrWhiteSpace(entry.Label) ? entry.Id : entry.Label;
             var composition = ModelSceneComposer.Compose(name, placements, document.Units, null, entry.Id, token);
             var map = WorldSceneCompositionMap.Create(composition, elementIds, selectable, token);
-            return new ExploreComposition(plan, map, missing, models);
+            return new ExploreComposition(plan, map, missing, models, hiddenLayerSets);
         }
     }
 }

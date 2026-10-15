@@ -327,7 +327,7 @@ public sealed class ShadowkeyZoneMapRetailTests
     }
 
     [Fact]
-    public void ThirteenZonesCarryTheMagentaColourKeyAtIndexSix()
+    public void ThirteenZonesCarryTheMagentaEntryAtIndexSix()
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var root = RequireRoot();
@@ -336,7 +336,7 @@ public sealed class ShadowkeyZoneMapRetailTests
         foreach (var row in Census)
         {
             var bytes = File.ReadAllBytes(Path.Combine(root, row.Zone + ".pal"));
-            var key = ShadowkeyZonePalette.FindColourKeyIndex(bytes);
+            var key = ShadowkeyZonePalette.FindMagentaIndex(bytes);
             if (key.HasValue)
             {
                 Assert.Equal(6, key.Value);

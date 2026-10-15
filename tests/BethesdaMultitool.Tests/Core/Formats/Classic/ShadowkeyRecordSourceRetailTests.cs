@@ -97,12 +97,15 @@ public sealed class ShadowkeyRecordSourceRetailTests
         Assert.Equal(20, zones.Values.Count(z => (int)z.Fields["MapWidth"]! == 128));
 
         // Palettes: RGB888 in 21/21 — the repo's 6-bit range sniff must leave these unpromoted —
-        // and the magenta colour key sits at entry 6 in 13 of them and is absent in the other 8.
+        // and the magenta entry sits at entry 6 in 13 of them and is absent in the other 8 (the fields renamed from
+        // PaletteHasColourKey / PaletteColourKeyIndex, owner ruling 2026-10-14: the zone textures draw it opaque).
         Assert.All(zones.Values, z => Assert.True(Assert.IsType<bool>(z.Fields["PaletteIs8Bit"])));
-        Assert.Equal(13, zones.Values.Count(z => (bool)z.Fields["PaletteHasColourKey"]!));
+        Assert.Equal(13, zones.Values.Count(z => (bool)z.Fields["PaletteHasMagenta"]!));
         Assert.All(
-            zones.Values.Where(z => (bool)z.Fields["PaletteHasColourKey"]!),
-            z => Assert.Equal(6, z.Fields["PaletteColourKeyIndex"]));
+            zones.Values.Where(z => (bool)z.Fields["PaletteHasMagenta"]!),
+            z => Assert.Equal(6, z.Fields["PaletteMagentaIndex"]));
+        Assert.All(zones.Values, z => Assert.False(z.Fields.ContainsKey("PaletteHasColourKey") ||
+                                                   z.Fields.ContainsKey("PaletteColourKeyIndex")));
 
         // azra alone ships a .sta — 201 records of the 32-byte core, two months older than its .ent.
         Assert.Equal(201, zones["azra"].Fields["StatePlacementRecords"]);

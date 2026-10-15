@@ -25,10 +25,12 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         in the scene frame (+2048 X and +2048 Z natively). A slot whose block does not resolve stays a native row with
 ///         its reason; a dungeon whose blocks place nothing is declined (NotSupported). A slot's grid cell also decides
 ///         FALL.EXE's grid deletion: in a block off (0, 0) a model whose reference slot reads 703 or 704 is created and
-///         deleted again by the game, so it stays a native row and is not drawn
-///         (<see cref="DaggerfallScenePlacedBlock.IsDeleted" />). A slot's start flag decides FALL.EXE's start marker: a
-///         TEXTURE.199 record-10 flat is a marker only in the start slot, and every TEXTURE.199 flat is a marker row, never a
-///         billboard (<see cref="DaggerfallRdbMarkers" />), carrying the serial FALL.EXE gives it
+///         deleted again by the game, so it stays a native row and is not drawn by default: once its mesh resolves, it
+///         is placed only in the default-off <see cref="DaggerfallSceneBlock.EditorLayerSet" /> layer set, as
+///         <c>deleted:&lt;k&gt;</c> (owner ruling 2026-10-14; <see cref="DaggerfallScenePlacedBlock.IsDeleted" />).
+///         A slot's start flag decides FALL.EXE's start marker: a TEXTURE.199 record-10 flat is a marker only in the
+///         start slot, and every TEXTURE.199 flat is a marker row, never a billboard
+///         (<see cref="DaggerfallRdbMarkers" />), carrying the serial FALL.EXE gives it
 ///         (<see cref="DaggerfallDungeonSerials" />, from the record's root serial). The record's origin and location id
 ///         decide the meshes' texture context
 ///         (<see cref="TextureVariants(ModelSourceItem, ModelReadContext, DaggerfallDungeonRecord, CancellationToken)" />,

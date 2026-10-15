@@ -61,10 +61,12 @@ internal sealed class ShadowkeyLightTable
     public const int LightDivisor = 408;
 
     /// <summary>
-    ///     The value every 0xFF00FF palette entry holds at every bank and level: the engine's mesh color key value, drawn
-    ///     as magenta in a zone texture (see the type remarks).
+    ///     The value every <see cref="ShadowkeyZonePalette.MagentaRgb" /> palette entry holds at every bank and level: the
+    ///     value the engine keys out of mesh skins and sprites (<see cref="ShadowkeyMesh.MagentaColourKey" />), drawn as
+    ///     magenta in a zone texture (see the type remarks), so it is named for its color, not as a key (owner ruling
+    ///     2026-10-14).
     /// </summary>
-    public const ushort ColourKeyEntry = 0x0F0F;
+    public const ushort MagentaEntry = 0x0F0F;
 
     private readonly ushort[] _entries;
 
@@ -133,7 +135,7 @@ internal sealed class ShadowkeyLightTable
                     ushort value;
                     if (r == 0xFF && g == 0x00 && b == 0xFF)
                     {
-                        value = ColourKeyEntry;
+                        value = MagentaEntry;
                     }
                     else
                     {

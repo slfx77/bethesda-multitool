@@ -148,7 +148,7 @@ public sealed class ShadowkeyZoneMapTests
         return payload;
     }
 
-    /// <summary>An 8-bit palette: a grey ramp with the 0xFF00FF colour key at index 6.</summary>
+    /// <summary>An 8-bit palette: a grey ramp with the 0xFF00FF magenta entry at index 6.</summary>
     private static byte[] PaletteBytes()
     {
         var rgb = new byte[Palette.RgbByteCount];
@@ -457,7 +457,7 @@ public sealed class ShadowkeyZoneMapTests
     {
         var bytes = PaletteBytes();
 
-        Assert.Equal(6, ShadowkeyZonePalette.FindColourKeyIndex(bytes));
+        Assert.Equal(6, ShadowkeyZonePalette.FindMagentaIndex(bytes));
         Assert.Equal(255, ShadowkeyZonePalette.Parse(bytes, "crypt1.pal").GetEntry(6).A);
         // The game draws a zone texel through entry 6 as magenta (the .ztx rasterizers do not compare; reverse-engineered
         // 2026-10-12), so the parsed palette keeps it opaque.
@@ -470,11 +470,11 @@ public sealed class ShadowkeyZoneMapTests
         var error = Assert.Throws<InvalidDataException>(() => ShadowkeyZonePalette.Parse(new byte[767], "crypt1.pal"));
 
         Assert.Contains("crypt1.pal", error.Message, StringComparison.Ordinal);
-        Assert.Null(ShadowkeyZonePalette.FindColourKeyIndex(new byte[767]));
+        Assert.Null(ShadowkeyZonePalette.FindMagentaIndex(new byte[767]));
     }
 
     [Fact]
-    public void LightTable_RoundTripsTheSynthesisRecipeAndPinsTheColourKey()
+    public void LightTable_RoundTripsTheSynthesisRecipeAndPinsTheMagentaEntry()
     {
         var palette = ShadowkeyZonePalette.Parse(PaletteBytes(), "crypt1.pal");
         var synthesized = ShadowkeyLightTable.Synthesize(palette, "crypt1.zlu");
@@ -482,8 +482,11 @@ public sealed class ShadowkeyZoneMapTests
         var parsed = ShadowkeyLightTable.Parse(ToBytes(synthesized.Entries), "crypt1.zlu");
 
         Assert.True(parsed.MatchesPalette(palette));
-        Assert.Equal(ShadowkeyLightTable.ColourKeyEntry, parsed.Lookup(0, 0, 6));
-        Assert.Equal(ShadowkeyLightTable.ColourKeyEntry, parsed.Lookup(3, 63, 6));
+        // The names ruled on 2026-10-14 keep their values: magenta 0xFF00FF, pinned to 0x0F0F at every bank and level.
+        Assert.Equal(0xFF00FFu, ShadowkeyZonePalette.MagentaRgb);
+        Assert.Equal((ushort)0x0F0F, ShadowkeyLightTable.MagentaEntry);
+        Assert.Equal(ShadowkeyLightTable.MagentaEntry, parsed.Lookup(0, 0, 6));
+        Assert.Equal(ShadowkeyLightTable.MagentaEntry, parsed.Lookup(3, 63, 6));
 
         // Level 0 is black, and the red bank tints green and blue to 2/5 of the palette value.
         Assert.Equal(0, parsed.Lookup(0, 0, 200));

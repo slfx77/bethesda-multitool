@@ -18,9 +18,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///     <para>
 ///         The document: the composition under the reader's format id and the scene's name, with the meshes' units and
 ///         basis, the source's path and SHA-256 as provenance, the composed nodes, meshes, materials, images, palettes and
-///         extras, the six conventional layer sets (<see cref="SceneLayerKinds" />, all empty: the TEXTURE.199
-///         markers, lights and actions are native rows, the lights and actions until SA-L1 and SA-L2, and the ceilings are
-///         part of the placed meshes, so the default-on <c>scene.ceilings</c> lists nothing), each distinct placed
+///         extras, the six conventional layer sets (<see cref="SceneLayerKinds" />, all empty but the default-off
+///         <c>scene.editor</c>, which holds the models FALL.EXE does not keep, below: the TEXTURE.199 markers, lights and
+///         actions are native rows, the lights and actions until SA-L1 and SA-L2, and the ceilings are part of the placed
+///         meshes, so the default-on <c>scene.ceilings</c> lists nothing), each distinct placed
 ///         document's native rows and diagnostics once (re-targeted through its first placement), and the scene's own rows
 ///         (<see cref="DaggerfallSceneNativeState" />) and diagnostics (<see cref="DaggerfallSceneDiagnostics" />). No
 ///         reflected-face rule is declared: the placed documents declare none, and nothing is reflected, every placement
@@ -46,13 +47,27 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         which it reads FLATS.CFG once, only when a loaded person exists; its byte +0xA is no action.
 ///     </para>
 ///     <para>
-///         An object in a list FALL.EXE never loads (<see cref="DaggerfallSceneBlock.LoadedListsRuleId" />) resolves
-///         nothing and is not drawn; it keeps its native row with the reason, and the scene reports it
+///         An object in a list FALL.EXE never loads (<see cref="DaggerfallSceneBlock.LoadedListsRuleId" />) is not drawn by
+///         default; it keeps its native row with the reason, and the scene reports it
 ///         (<see cref="DaggerfallSceneDiagnostics.UnloadedObjects" />). So does a model FALL.EXE creates and deletes
 ///         again, a 703 or 704 reference slot in a dungeon block off the grid origin
 ///         (<see cref="DaggerfallSceneBlock.GridDeletionRuleId" />, <see cref="DaggerfallScenePlacedBlock.IsDeleted" />,
 ///         reported as <see cref="DaggerfallSceneDiagnostics.GridDeletedModels" />); a block read alone has no grid entry
 ///         and deletes nothing.
+///     </para>
+///     <para>
+///         Editor layer (owner ruling 2026-10-14): every model among them
+///         (<see cref="DaggerfallScenePlacedBlock.IsEditorModel" />) is resolved after the kept objects and placed after
+///         them (<see cref="DaggerfallSceneComposition.EditorPlacements" />, named <c>unloaded:&lt;k&gt;</c> or
+///         <c>deleted:&lt;k&gt;</c>) at the matrix a kept model takes, and their helper roots are exactly the members of the
+///         default-off <see cref="DaggerfallSceneBlock.EditorLayerSet" />. So the default selection draws and exports what
+///         FALL.EXE keeps, and a viewer's Layers settings or <c>--include editor</c> show the rest; its native row names
+///         the placement (<c>editorIdentity</c>) and the meshes row counts it (<c>editorPlacements</c>). A model among them
+///         whose slot names no numbered id or whose mesh does not resolve is not placed there: the slot and mesh
+///         diagnostics count it with the kept models' failures, its row's <c>editorIdentity</c> is null and its reason
+///         says why (<see cref="DaggerfallSceneResolvedBlock.EditorFailure" />; no retail model does this). A flat or a
+///         light the game never loads places nothing (no retail flat sits in an unloaded list; lights are native rows
+///         until SA-L1).
 ///     </para>
 ///     <para>
 ///         Inspection (<see cref="ModelReadPurpose.Inspection" />) decodes no pixel: the mesh reads and the sprites build their
@@ -87,11 +102,20 @@ internal static class DaggerfallSceneReading
         var flats = new DaggerfallSceneFlats(item, context, codec,
             prePass.DistinctFlatArchives * DaggerfallSceneMemory.TextureFileBound + DaggerfallSceneMemory.PaletteAllowance,
             cancellationToken);
-        var resolved = new List<DaggerfallSceneResolvedBlock>(inputs.Placed.Count);
+        var kept = new List<DaggerfallSceneResolvedBlock>(inputs.Placed.Count);
         foreach (var placed in inputs.Placed)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            resolved.Add(Resolve(placed, meshes, flats, cancellationToken));
+            kept.Add(Resolve(placed, meshes, flats, cancellationToken));
+        }
+
+        // The editor layer's meshes resolve after every kept one, so a scene without editor models resolves, orders and
+        // composes exactly as before the layer existed.
+        var resolved = new List<DaggerfallSceneResolvedBlock>(kept.Count);
+        foreach (var block in kept)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            resolved.Add(block with { EditorMeshes = ResolveEditorModels(block.Placed, meshes, cancellationToken) });
         }
 
         var placements = DaggerfallSceneComposition.Placements(resolved);
@@ -103,8 +127,9 @@ internal static class DaggerfallSceneReading
                 $"mesh or sprite resolves through the companions (ARCH3D.BSA, TEXTURE.nnn)."));
         }
 
-        var composed = DaggerfallSceneComposition.Compose(inputs.Name, placements, item.Reference.ToString(),
-            cancellationToken);
+        var editorPlacements = DaggerfallSceneComposition.EditorPlacements(resolved);
+        var composed = DaggerfallSceneComposition.Compose(inputs.Name, [.. placements, .. editorPlacements],
+            item.Reference.ToString(), cancellationToken);
         var flatsConfig = resolved.Any(static block => block.Placed.Block.Objects.Any(entry =>
             entry.Object.Flat is { } flat && DaggerfallPersonFlats.IsRdbPerson(flat) && block.Placed.Block.IsLoaded(entry)))
             ? DaggerfallPersonFlats.ReadConfig(item, context, cancellationToken)
@@ -169,8 +194,9 @@ internal static class DaggerfallSceneReading
             if (!placed.IsKept(entry))
             {
                 // FALL.EXE never loads this list (DaggerfallSceneBlock.LoadedListsRuleId) or deletes this model off the
-                // grid origin (DaggerfallSceneBlock.GridDeletionRuleId): no mesh or sprite is resolved for it, so it is
-                // neither drawn nor charged; its native row carries the reason.
+                // grid origin (DaggerfallSceneBlock.GridDeletionRuleId): nothing is resolved for it here, so it is not
+                // drawn by default; a model among them resolves in ResolveEditorModels for the default-off editor layer
+                // set and the pre-pass charges it; its native row carries the reason.
                 continue;
             }
 
@@ -195,6 +221,29 @@ internal static class DaggerfallSceneReading
         return new DaggerfallSceneResolvedBlock(placed, objectMeshes, objectFlats, reasons);
     }
 
+    /// <summary>
+    ///     Resolves the mesh of every model of one placed block that FALL.EXE does not keep
+    ///     (<see cref="DaggerfallScenePlacedBlock.IsEditorModel" />), for the default-off editor layer set
+    ///     (<see cref="DaggerfallSceneBlock.EditorLayerSet" />); a slot that names no numbered id resolves nothing (its native
+    ///     row keeps the reason the game does not keep it).
+    /// </summary>
+    private static DaggerfallSceneMesh?[] ResolveEditorModels(DaggerfallScenePlacedBlock placed,
+        DaggerfallSceneMeshes meshes, CancellationToken cancellationToken)
+    {
+        var editorMeshes = new DaggerfallSceneMesh?[placed.Block.Objects.Count];
+        foreach (var entry in placed.Block.Objects)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (placed.IsEditorModel(entry) && entry.Object.Model is { } model &&
+                placed.Block.ModelId(model, out _) is { } id)
+            {
+                editorMeshes[entry.Ordinal] = meshes.Resolve(id);
+            }
+        }
+
+        return editorMeshes;
+    }
+
     private static ModelDocument Restate(ModelSourceItem item, ModelReadContext context, DaggerfallSceneInputs inputs,
         ModelCompositionResult composed, IReadOnlyList<DaggerfallSceneResolvedBlock> resolved,
         IReadOnlyList<DaggerfallSceneMesh> meshes, IReadOnlyList<DaggerfallSceneFlat> flats,
@@ -207,6 +256,7 @@ internal static class DaggerfallSceneReading
         var native = new List<SceneNativeState>(scene.NativeStates);
         var placedDiagnostics = new List<(string Owner, SceneDiagnostic Diagnostic)>();
         var placementCounts = new Dictionary<DaggerfallSceneMesh, int>(ReferenceEqualityComparer.Instance);
+        var editorPlacementCounts = new Dictionary<DaggerfallSceneMesh, int>(ReferenceEqualityComparer.Instance);
         foreach (var block in resolved)
         {
             foreach (var entry in block.Placed.Block.Objects)
@@ -214,6 +264,11 @@ internal static class DaggerfallSceneReading
                 if (block.Meshes[entry.Ordinal] is { } mesh)
                 {
                     placementCounts[mesh] = placementCounts.GetValueOrDefault(mesh) + 1;
+                }
+
+                if (block.EditorMesh(entry.Ordinal) is { } editorMesh)
+                {
+                    editorPlacementCounts[editorMesh] = editorPlacementCounts.GetValueOrDefault(editorMesh) + 1;
                 }
             }
         }
@@ -229,6 +284,7 @@ internal static class DaggerfallSceneReading
                 ["companion"] = mesh.Item?.Reference.Path,
                 ["recordBytes"] = mesh.RecordBytes,
                 ["placements"] = placementCounts.GetValueOrDefault(mesh),
+                ["editorPlacements"] = editorPlacementCounts.GetValueOrDefault(mesh),
                 ["resolved"] = mesh.IsResolved,
                 ["reason"] = mesh.Reason
             };
@@ -327,8 +383,14 @@ internal static class DaggerfallSceneReading
 
         diagnostics.AddRange(sceneDiagnostics);
 
-        // Every include set is empty: the TEXTURE.199 markers are native rows, not nodes (DaggerfallRdbMarkers).
-        var layerSets = SceneLayerKinds.CreateLayerSets(static _ => []);
+        // Every include set is empty but the editor set, which holds the models FALL.EXE does not keep (owner ruling
+        // 2026-10-14, DaggerfallSceneBlock.EditorLayerSet); the TEXTURE.199 markers are native rows, not nodes
+        // (DaggerfallRdbMarkers).
+        var editorIdentities = DaggerfallSceneComposition.EditorPlacements(resolved)
+            .Select(static placement => placement.Identity).ToHashSet(StringComparer.Ordinal);
+        var editorMembers = DaggerfallSceneComposition.HelperRoots(composed, editorIdentities);
+        var layerSets = SceneLayerKinds.CreateLayerSets(kind =>
+            string.Equals(kind, SceneLayerKinds.Editor, StringComparison.Ordinal) ? editorMembers : []);
         return new ModelDocument(inputs.FormatId, scene.Name, scene.Scenes, scene.Nodes, scene.Meshes,
             materials: scene.Materials, images: scene.Images, samplers: scene.Samplers, animations: scene.Animations,
             defaultSceneIndex: scene.DefaultSceneIndex, sourceIdentity: item.Reference.ToString(),
@@ -360,6 +422,11 @@ internal static class DaggerfallSceneReading
         var unloadedBlocks = new List<string>();
         var deletedModels = 0;
         var deletedSlots = new List<string>();
+        var unloadedInEditor = 0;
+        var deletedInEditor = 0;
+        var editorSlotFailures = 0;
+        var editorSlotReasons = new List<string>();
+        var editorUnresolvedPlacements = 0;
         foreach (var block in resolved)
         {
             foreach (var entry in block.Placed.Block.Objects)
@@ -368,6 +435,41 @@ internal static class DaggerfallSceneReading
                 if (value.Light is not null)
                 {
                     lights++;
+                }
+
+                // A model FALL.EXE does not keep is placed in the editor layer set once its mesh resolves; one that is not
+                // counts with the kept models' failures, so a missing mesh is reported, never silently absent.
+                if (block.Placed.IsEditorModel(entry))
+                {
+                    if (block.IsPlacedInEditorLayer(entry.Ordinal))
+                    {
+                        if (block.Placed.Block.IsLoaded(entry))
+                        {
+                            deletedInEditor++;
+                        }
+                        else
+                        {
+                            unloadedInEditor++;
+                        }
+                    }
+                    else if (block.EditorMesh(entry.Ordinal) is { } editorMesh)
+                    {
+                        editorUnresolvedPlacements++;
+                        unresolvedMeshPlacements++;
+                        if (!unresolvedMeshes.Contains(editorMesh))
+                        {
+                            unresolvedMeshes.Add(editorMesh);
+                        }
+                    }
+                    else
+                    {
+                        editorSlotFailures++;
+                        slotFailures++;
+                        if (block.EditorFailure(entry) is { } failure)
+                        {
+                            editorSlotReasons.Add(failure);
+                        }
+                    }
                 }
 
                 // A marker's byte +0xA is its creature payload's +0x24 (DaggerfallRdbMarkers.RoleEvidence) and a person's
@@ -451,18 +553,20 @@ internal static class DaggerfallSceneReading
 
         if (slotFailures > 0)
         {
-            var reasons = resolved.SelectMany(static block => block.SlotReasons).OfType<string>()
+            var reasons = resolved.SelectMany(static block => block.SlotReasons).OfType<string>().Concat(editorSlotReasons)
                 .Distinct(StringComparer.Ordinal).Take(8);
             diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallSceneDiagnostics.SlotUnresolved, string.Create(culture,
-                $"{slotFailures} model object(s) name a reference slot that holds no numbered ARCH3D id and are kept in " +
-                $"{DaggerfallSceneNativeState.PlacementsKind} only: {string.Join("; ", reasons)}")));
+                $"{slotFailures} model object(s){EditorShare(editorSlotFailures, culture)} name a reference slot that " +
+                $"holds no numbered ARCH3D id and are kept in {DaggerfallSceneNativeState.PlacementsKind} only: " +
+                $"{string.Join("; ", reasons)}")));
         }
 
         if (unresolvedMeshPlacements > 0)
         {
             diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallSceneDiagnostics.MeshUnresolved, string.Create(culture,
-                $"{unresolvedMeshPlacements} model placement(s) of {unresolvedMeshes.Count} ARCH3D id(s) resolve to no " +
-                $"placeable mesh and are kept in {DaggerfallSceneNativeState.PlacementsKind} only: " +
+                $"{unresolvedMeshPlacements} model placement(s){EditorShare(editorUnresolvedPlacements, culture)} of " +
+                $"{unresolvedMeshes.Count} ARCH3D id(s) resolve to no placeable mesh and are kept in " +
+                $"{DaggerfallSceneNativeState.PlacementsKind} only: " +
                 $"{string.Join("; ", unresolvedMeshes.Take(16).Select(static mesh => mesh.RequestedName + " (" + mesh.Reason + ")"))}" +
                 $"{(unresolvedMeshes.Count > 16 ? "; ..." : string.Empty)}")));
         }
@@ -483,8 +587,9 @@ internal static class DaggerfallSceneReading
                 $"{unloaded} object(s) ({unloadedModels} model(s), {unloadedFlats} flat(s), {unloadedLights} light(s)) of " +
                 $"{unloadedBlocks.Count} block(s) ({string.Join(", ", unloadedBlocks.Take(16))}" +
                 $"{(unloadedBlocks.Count > 16 ? ", ..." : string.Empty)}) sit in object lists FALL.EXE never loads; they " +
-                $"are kept as native rows with the reason and not drawn (possibly cut content, an open question): " +
-                $"{DaggerfallSceneBlock.LoadedListsEvidence}")));
+                $"are kept as native rows with the reason and not drawn by default, {unloadedInEditor} of the " +
+                $"{unloadedModels} model(s) among them placed in the default-off {DaggerfallSceneBlock.EditorLayerSet} " +
+                $"layer set (possibly cut content, an open question): {DaggerfallSceneBlock.LoadedListsEvidence}")));
         }
 
         if (deletedModels > 0)
@@ -495,7 +600,8 @@ internal static class DaggerfallSceneReading
                 $"({string.Join(", ", deletedSlots.Take(16))}{(deletedSlots.Count > 16 ? ", ..." : string.Empty)}) name " +
                 $"a reference slot whose first {DaggerfallSceneBlock.SlotClassCharacters} characters read " +
                 $"{DaggerfallSceneBlock.GridDeletedClass703} or {DaggerfallSceneBlock.GridDeletedClass704}; FALL.EXE " +
-                $"creates them and deletes them again, so they are kept as native rows with the reason and not drawn: " +
+                $"creates them and deletes them again, so they are kept as native rows with the reason, {deletedInEditor} " +
+                $"of them placed only in the default-off {DaggerfallSceneBlock.EditorLayerSet} layer set: " +
                 $"{DaggerfallSceneBlock.GridDeletionEvidence}")));
         }
 
@@ -566,6 +672,19 @@ internal static class DaggerfallSceneReading
         }
 
         return diagnostics;
+    }
+
+    /// <summary>
+    ///     The share of an unresolved count that belongs to models FALL.EXE does not keep, whose placement the default-off
+    ///     editor layer set misses (<see cref="DaggerfallSceneResolvedBlock.EditorFailure" />): empty when there are none.
+    /// </summary>
+    private static string EditorShare(int count, CultureInfo culture)
+    {
+        return count == 0
+            ? string.Empty
+            : string.Create(culture,
+                $" ({count} of them models FALL.EXE does not keep, missing from the default-off " +
+                $"{DaggerfallSceneBlock.EditorLayerSet} layer set)");
     }
 
     /// <summary>

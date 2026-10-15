@@ -94,11 +94,14 @@ public sealed class ShadowkeyRecordSourceTests : IDisposable
         Assert.Equal(1, zone.Fields["MaxSurfaceTextureIndex"]);
 
         // Palette facts are measured, not assumed: a component over 63 is what says these are
-        // RGB888 rather than 6-bit VGA, and the magenta key is present at the fixture's entry 6.
+        // RGB888 rather than 6-bit VGA, and the magenta entry is present at the fixture's entry 6, under the names the
+        // owner ruled on 2026-10-14 (a zone texture draws it opaque, so it is no color key); the old names are gone.
         Assert.True(Assert.IsType<bool>(zone.Fields["PaletteIs8Bit"]));
         Assert.Equal(255, zone.Fields["PaletteMaxComponent"]);
-        Assert.True(Assert.IsType<bool>(zone.Fields["PaletteHasColourKey"]));
-        Assert.Equal(6, zone.Fields["PaletteColourKeyIndex"]);
+        Assert.True(Assert.IsType<bool>(zone.Fields["PaletteHasMagenta"]));
+        Assert.Equal(6, zone.Fields["PaletteMagentaIndex"]);
+        Assert.False(zone.Fields.ContainsKey("PaletteHasColourKey"));
+        Assert.False(zone.Fields.ContainsKey("PaletteColourKeyIndex"));
 
         // The two tables too small to deserve a family ride inline on the zone.
         Assert.Equal("chest1=resistDisarm[15]", zone.Fields["Locks"]);
@@ -482,7 +485,7 @@ public sealed class ShadowkeyRecordSourceTests : IDisposable
         return record;
     }
 
-    /// <summary>256 RGB triplets with the magenta colour key at entry 6, as 13 of the 21 zones have.</summary>
+    /// <summary>256 RGB triplets with the magenta entry at index 6, as 13 of the 21 zones have.</summary>
     private static byte[] Pal()
     {
         var bytes = new byte[768];

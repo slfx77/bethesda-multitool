@@ -34,11 +34,12 @@ internal static class ShadowkeyZonePalette
     public const int FileLength = Palette.RgbByteCount;
 
     /// <summary>
-    ///     Magenta, entry 6 in 13 of the 21 retail zones: the entry the <c>.zlu</c> maps to the engine's key value
-    ///     0x0F0F. A zone texture draws it as an opaque color (see the type remarks), so the name records the light-table
-    ///     value, not a transparency.
+    ///     Magenta, entry 6 in 13 of the 21 retail zones: the entry the <c>.zlu</c> maps to 0x0F0F
+    ///     (<see cref="ShadowkeyLightTable.MagentaEntry" />), the value the engine keys out of mesh skins and sprites. A zone
+    ///     texture draws it as an opaque color (see the type remarks), so it is named for its color, not as a key (owner
+    ///     ruling 2026-10-14).
     /// </summary>
-    public const uint ColourKeyRgb = 0xFF00FFu;
+    public const uint MagentaRgb = 0xFF00FFu;
 
     /// <summary>
     ///     Parses a <c>.pal</c> file. Throws <see cref="InvalidDataException" /> naming
@@ -58,11 +59,11 @@ internal static class ShadowkeyZonePalette
     }
 
     /// <summary>
-    ///     Returns the index of the single 0xFF00FF entry, or null when the palette has none.
+    ///     Returns the index of the single <see cref="MagentaRgb" /> entry, or null when the palette has none.
     ///     Retail: 6 in 13 zones, absent in the other 8. The entry is drawn opaque in a zone texture
     ///     (see the type remarks); the index is a palette fact, not a transparency.
     /// </summary>
-    public static int? FindColourKeyIndex(ReadOnlySpan<byte> bytes)
+    public static int? FindMagentaIndex(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length != FileLength)
         {

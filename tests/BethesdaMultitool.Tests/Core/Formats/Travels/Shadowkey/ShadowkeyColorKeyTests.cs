@@ -171,8 +171,8 @@ public sealed class ShadowkeyColorKeyTests
         var legacy = ShadowkeyZonePalette.Parse(paletteRgb, "t.pal");
         Assert.Equal(((byte)255, (byte)0, (byte)255, (byte)255), legacy.GetEntry(6));
         var table = ShadowkeyLightTable.Synthesize(legacy, "t.zlu");
-        Assert.Equal(ShadowkeyLightTable.ColourKeyEntry, table.Lookup(0, 25, 6));
-        Assert.Equal(ShadowkeyLightTable.ColourKeyEntry, table.Lookup(3, 63, 6));
+        Assert.Equal(ShadowkeyLightTable.MagentaEntry, table.Lookup(0, 25, 6));
+        Assert.Equal(ShadowkeyLightTable.MagentaEntry, table.Lookup(3, 63, 6));
         var tableBytes = new byte[ShadowkeyLightTable.PayloadLength];
         var entries = table.Entries.Span;
         for (var i = 0; i < entries.Length; i++)

@@ -415,7 +415,9 @@ internal static class ShadowkeyRecordSource
     /// <summary>
     ///     Palette facts, measured rather than assumed: the components really do exceed 63 in all
     ///     21 retail files, which is why the repo's shared 6-bit range sniff correctly leaves these
-    ///     unpromoted, and the magenta colour key sits at entry 6 in 13 zones and is absent in 8.
+    ///     unpromoted, and the magenta entry sits at entry 6 in 13 zones and is absent in 8. A zone texture draws that entry
+    ///     as an opaque color, so the fields name it Magenta, not a color key (owner ruling 2026-10-14; they were
+    ///     <c>PaletteHasColourKey</c> and <c>PaletteColourKeyIndex</c> until then).
     /// </summary>
     private static void AddPaletteFields(Dictionary<string, object?> fields, string stem, byte[] paletteBytes)
     {
@@ -435,11 +437,11 @@ internal static class ShadowkeyRecordSource
         fields["PaletteDistinctColours"] = distinct.Count;
         fields["PaletteFirstEntry"] = $"{first.R:X2}{first.G:X2}{first.B:X2}";
 
-        var colourKey = ShadowkeyZonePalette.FindColourKeyIndex(paletteBytes);
-        fields["PaletteHasColourKey"] = colourKey.HasValue;
-        if (colourKey is { } keyIndex)
+        var magenta = ShadowkeyZonePalette.FindMagentaIndex(paletteBytes);
+        fields["PaletteHasMagenta"] = magenta.HasValue;
+        if (magenta is { } magentaIndex)
         {
-            fields["PaletteColourKeyIndex"] = keyIndex;
+            fields["PaletteMagentaIndex"] = magentaIndex;
         }
     }
 

@@ -34,8 +34,9 @@ namespace BethesdaMultitool.Core.Worlds;
 ///     </para>
 ///     <para>
 ///         An adapter may name layer sets its scenes open with turned off (<see cref="ClassicWorldAdapter.HiddenLayerSets" />):
-///         only Brotherhood of Steel does, its collision terraces (<c>scene.collision</c>), which the Shared world view would
-///         otherwise draw over every floor.
+///         Brotherhood of Steel its collision terraces (<c>scene.collision</c>), which the Shared world view would otherwise
+///         draw over every floor, and Daggerfall its dungeons' editor layer (<c>scene.editor</c>), the models FALL.EXE never
+///         loads or deletes off the grid origin (owner ruling 2026-10-14).
 ///     </para>
 ///     <para>
 ///         The key is <see cref="GameProfile.Game" />: profiles are one immutable instance per game, and a game is what an
@@ -50,7 +51,7 @@ internal static class ClassicWorldAdapters
         {
             new(BethesdaGame.Arena, ArenaWorldDocumentSource.Open, ArenaWorldDocumentSource.EntryForAsset),
             new(BethesdaGame.Daggerfall, DaggerfallWorldDocumentSource.Open,
-                DaggerfallWorldDocumentSource.EntryForAsset),
+                DaggerfallWorldDocumentSource.EntryForAsset, DaggerfallWorldDocumentSource.HiddenLayerSets),
             new(BethesdaGame.Battlespire, BattlespireWorldDocumentSource.Open,
                 BattlespireWorldDocumentSource.EntryForAsset),
             new(BethesdaGame.Redguard, RedguardWorldDocumentSource.Open, RedguardWorldDocumentSource.EntryForAsset),

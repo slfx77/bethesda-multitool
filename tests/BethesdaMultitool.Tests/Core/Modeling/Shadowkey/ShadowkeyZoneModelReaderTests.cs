@@ -112,7 +112,7 @@ public class ShadowkeyZoneModelReaderTests
         var table = Assert.Single(palette.AuxiliaryTables);
         Assert.Equal(("zlu", 131072), (table.Name, table.ByteLength));
         // The light table does pin entry 6 to 0x0F0F (the builder's default), so the empty key is the reader's rule.
-        Assert.Equal(ShadowkeyLightTable.ColourKeyEntry,
+        Assert.Equal(ShadowkeyLightTable.MagentaEntry,
             BinaryPrimitives.ReadUInt16LittleEndian(ShadowkeyCompressedFile.Inflate(
                 new ShadowkeyTestBuilder.Zone().Build()["testzone.zlu"], "testzone.zlu").AsSpan(6 * 2)));
         Assert.Empty(Assert.Single(unpinned.Palettes).TransparentIndices);
