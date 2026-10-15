@@ -261,8 +261,24 @@ public static class VideoCommand
         }
 
         table.AddRow("Palette switches", paletteChanges.ToString());
+        if (flic.SkippedChunkTypes.Count > 0)
+        {
+            table.AddRow("Skipped chunks", Markup.Escape(DescribeSkippedChunks(flic)));
+        }
 
         AnsiConsole.Write(table);
+    }
+
+    /// <summary>
+    ///     The chunk types a FLIC decode passed over, as "type 31 x2, type 99 x1 (no picture data the FLC format
+    ///     defines; passed over)".
+    /// </summary>
+    private static string DescribeSkippedChunks(FlicFile flic)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var types = string.Join(", ", flic.SkippedChunkTypes.Select(pair =>
+            string.Create(culture, $"type {pair.Key} x{pair.Value}")));
+        return $"{types} (no picture data the FLC format defines; passed over)";
     }
 
     private static void ShowBink(BinkFile bink)
@@ -667,5 +683,10 @@ public static class VideoCommand
             flic.Height,
             flic.DurationSeconds,
             Markup.Escape(PlayerLabel(playback, player)));
+        if (flic.SkippedChunkTypes.Count > 0)
+        {
+            AnsiConsole.MarkupLine("  [yellow]{0}[/]: {1}", Markup.Escape(flic.Name),
+                Markup.Escape(DescribeSkippedChunks(flic)));
+        }
     }
 }

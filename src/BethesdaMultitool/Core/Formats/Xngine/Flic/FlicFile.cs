@@ -11,6 +11,11 @@
 // never looks at its packet fields. Here the packets are walked as the format defines them (skip,
 // count, colors) over the palette in force, because the Arena CD's NCAA and Delta-V demos write
 // partial updates that the whole-palette reading cannot decode (see ApplyPalettePackets).
+//
+// A third divergence: the reference decodes COLOR_256, DELTA_FLC and BYTE_RUN and passes over every
+// other chunk. Here the format's four other picture chunks (COLOR_64, DELTA_FLI, BLACK and FLI_COPY)
+// are decoded too, and a chunk type the format defines no picture for is counted in
+// SkippedChunkTypes, so a caller can report what was passed over.
 
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Imaging;
@@ -27,6 +32,14 @@ namespace BethesdaMultitool.Core.Formats.Xngine.Flic;
 ///         runs of them), a whole-frame RLE image, and a delta against the previous frame. Because
 ///         delta frames mutate a running image and palette updates a running palette, a FLIC must
 ///         be decoded from the start; there is no random access to frame N.
+///     </para>
+///     <para>
+///         The format defines four more picture chunks, which no shipped file uses (0 of the 515 corpus FLICs) but
+///         every player read so far handles: a 6-bit palette update (COLOR_64), the FLI line delta (DELTA_FLI), a
+///         clear to index 0 (BLACK) and an uncompressed frame (FLI_COPY). They are decoded as the format defines
+///         them on both routes. Any other chunk type is passed over, as the format says to and as Daggerfall's,
+///         Battlespire's and the Delta-V demo's players do, and counted in <see cref="SkippedChunkTypes" />; the
+///         strict profile refuses it.
 ///     </para>
 ///     <para>
 ///         A decode draws as the format defines unless the caller names a game's player
@@ -50,7 +63,15 @@ internal sealed class FlicFile
 
     private const ushort ChunkColor256 = 4;
     private const ushort ChunkDeltaFlc = 7;
+    private const ushort ChunkColor64 = 11;
+    private const ushort ChunkDeltaFli = 12;
+    private const ushort ChunkBlack = 13;
     private const ushort ChunkByteRun = 15;
+    private const ushort ChunkFliCopy = 16;
+    private const ushort ChunkPostageStamp = 18;
+
+    /// <summary>The largest component a COLOR_64 packet may carry: its colors are 6-bit.</summary>
+    private const byte MaximumSixBitComponent = 63;
 
     private const int FrameHeaderLength = 16;
     private const int ChunkHeaderLength = 6;
@@ -61,16 +82,17 @@ internal sealed class FlicFile
         int height,
         uint millisecondsPerFrame,
         int declaredFrameCount,
-        int frameCount,
-        IReadOnlyList<FlicFrame> frames)
+        IReadOnlyList<FlicFrame> frames,
+        IReadOnlyDictionary<int, int> skippedChunkTypes)
     {
         Name = name;
         Width = width;
         Height = height;
         MillisecondsPerFrame = millisecondsPerFrame;
         DeclaredFrameCount = declaredFrameCount;
-        FrameCount = frameCount;
+        FrameCount = frames.Count;
         Frames = frames;
+        SkippedChunkTypes = skippedChunkTypes;
     }
 
     /// <summary>
@@ -102,6 +124,13 @@ internal sealed class FlicFile
 
     /// <summary>Total running time.</summary>
     public double DurationSeconds => FrameCount * SecondsPerFrame;
+
+    /// <summary>
+    ///     The chunk types the decode passed over because the FLC format defines no picture data for them, each with how
+    ///     many times it occurred, in type order. The postage stamp (type 18), a known thumbnail, is not counted. Empty on
+    ///     all 515 corpus FLICs; only <see cref="Parse" /> can fill it, since the strict route refuses such a chunk.
+    /// </summary>
+    public IReadOnlyDictionary<int, int> SkippedChunkTypes { get; }
 
     /// <summary>True when the header carries a recognized FLIC magic.</summary>
     public static bool IsFlic(ReadOnlySpan<byte> bytes)
@@ -238,6 +267,7 @@ internal sealed class FlicFile
         byte[]? ringFirst = null;
         var frames = new List<FlicFrame>();
         var blocks = 0;
+        var skipped = new SortedDictionary<int, int>();
         Palette? palette = null;
 
         // The colors in force. A palette chunk rewrites runs of entries in place, so like the canvas
@@ -297,11 +327,13 @@ internal sealed class FlicFile
                         switch (chunkType)
                         {
                             case ChunkColor256:
+                            case ChunkColor64:
                                 if (limits is not null)
                                 {
                                     AdmitBytes(ref admittedBytes, Palette.EntryCount * 4, limits, name);
                                 }
-                                ApplyPalettePackets(data, paletteRgb, paletteWritten, name, limits is not null);
+                                ApplyPalettePackets(data, paletteRgb, paletteWritten, name, limits is not null,
+                                    chunkType == ChunkColor64);
                                 palette = Palette.FromRgb8(paletteRgb);
                                 break;
                             case ChunkByteRun:
@@ -320,13 +352,40 @@ internal sealed class FlicFile
                                         cancellationToken);
                                 }
                                 break;
-                            case 18: // Known non-display postage-stamp thumbnail, not a picture update.
+                            case ChunkDeltaFli:
+                                DecodeLineDeltaFrame(data, canvas, width, height, name, limits is not null,
+                                    cancellationToken);
+                                if (ringCanvas is not null)
+                                {
+                                    DecodeLineDeltaFrame(data, ringCanvas, width, height, name, true, cancellationToken);
+                                }
+                                break;
+                            case ChunkBlack:
+                                ClearFrame(data, canvas, name, limits is not null);
+                                if (ringCanvas is not null)
+                                {
+                                    ClearFrame(data, ringCanvas, name, true);
+                                }
+                                break;
+                            case ChunkFliCopy:
+                                CopyFrame(data, canvas, name, limits is not null);
+                                if (ringCanvas is not null)
+                                {
+                                    CopyFrame(data, ringCanvas, name, true);
+                                }
+                                break;
+                            case ChunkPostageStamp: // Known non-display postage-stamp thumbnail, not a picture update.
                                 break;
                             default:
                                 if (limits is not null)
                                 {
                                     throw new NotSupportedException($"'{name}' has unsupported FLC picture chunk {chunkType}.");
                                 }
+
+                                // The format says to pass over a chunk a reader does not know, and FALL.EXE, GAME.EXE
+                                // and the Delta-V demo's D.EXE seek past it (Arena's ACD.EXE ends the frame step
+                                // instead, 0000:64AC). It is counted, so the caller can say what was passed over.
+                                skipped[chunkType] = skipped.GetValueOrDefault(chunkType) + 1;
                                 break;
                         }
 
@@ -388,7 +447,7 @@ internal sealed class FlicFile
             frames.RemoveAt(frames.Count - 1);
         }
 
-        return new FlicFile(name, width, height, speed, declaredFrames, frameCount, frames);
+        return new FlicFile(name, width, height, speed, declaredFrames, frames, skipped);
     }
 
     /// <summary>Charges actual allocations, including discarded ring frames and superseded palettes, before allocation.</summary>
@@ -435,13 +494,26 @@ internal sealed class FlicFile
     ///         does not say: every shipped FLIC opens with a whole palette. The strict profile
     ///         declines such a file instead of assuming.
     ///     </para>
+    ///     <para>
+    ///         A COLOR_64 chunk (<paramref name="sixBit" />) has the same packets with 6-bit components, 0 to 63, as the
+    ///         VGA DAC takes them; each is promoted to full range as <see cref="Palette.FromVga6Bit" /> promotes, so the
+    ///         two chunk types share one running palette. A component above 63 is refused. Read 2026-10-14: Arena's
+    ///         ACD.EXE (0000:62F0, one routine for types 4 and 11) stores a COLOR_64 component as given in its 6-bit
+    ///         palette and shifts a COLOR_256 one right by two (0000:6334 to 0000:634B), and the Delta-V demo's D.EXE
+    ///         calls its packet routine 18D1:0658 with a shift of 2 for type 4 (18D1:03E6) and 0 for type 11
+    ///         (18D1:043A): both read the format. Daggerfall's FALL.EXE (linear 0x52623) and Battlespire's GAME.EXE
+    ///         (0x5BF9E) hand type 11 to their type-4 routine (0x527D6, 0x5C2D6) with the same arguments, storing its
+    ///         components as given; how they then load that palette into the display was not read. No shipped FLIC
+    ///         carries the chunk.
+    ///     </para>
     /// </summary>
     private static void ApplyPalettePackets(
         ReadOnlySpan<byte> data,
         Span<byte> rgb,
         Span<bool> written,
         string name,
-        bool strict)
+        bool strict,
+        bool sixBit)
     {
         if (data.Length < 2)
         {
@@ -475,7 +547,25 @@ internal sealed class FlicFile
                     $"{count * 3} color bytes and {data.Length - offset} remain.");
             }
 
-            data.Slice(offset, count * 3).CopyTo(rgb[(entry * 3)..]);
+            if (sixBit)
+            {
+                for (var i = 0; i < count * 3; i++)
+                {
+                    var component = data[offset + i];
+                    if (component > MaximumSixBitComponent)
+                    {
+                        throw new InvalidDataException(
+                            $"'{name}' has a COLOR_64 component of {component}; the chunk's colors are 6-bit, 0 to {MaximumSixBitComponent}.");
+                    }
+
+                    rgb[entry * 3 + i] = Palette.PromoteVga6Bit(component);
+                }
+            }
+            else
+            {
+                data.Slice(offset, count * 3).CopyTo(rgb[(entry * 3)..]);
+            }
+
             written.Slice(entry, count).Fill(true);
             entry += count;
             offset += count * 3;
@@ -561,6 +651,151 @@ internal sealed class FlicFile
                 }
             }
         }
+    }
+
+    /// <summary>
+    ///     A DELTA_FLI chunk, the FLI format's line delta: a u16 count of lines to leave as they are from the top, a u16
+    ///     count of lines to update, then per line a packet count byte and per packet a column skip byte (counted from
+    ///     where the previous packet ended) and a signed size byte. A positive size copies that many literal bytes, a
+    ///     negative one repeats the next byte that many times, the reverse of BYTE_RUN's sign. Rows past the canvas and
+    ///     columns past a row's end are dropped; the strict profile refuses them, and a packet of size 0.
+    ///     <para>
+    ///         No shipped FLIC carries one. Read 2026-10-14: Arena's ACD.EXE (0000:6354) and the Delta-V demo's D.EXE
+    ///         (18D1:0817) read a skip before every packet, as the format does. Daggerfall's FALL.EXE (linear 0x529FA)
+    ///         and Battlespire's GAME.EXE (0x5C3EF) read one skip per line, before its first packet, and none between
+    ///         packets, so a line of two or more packets plays differently there. That departure is not reproduced
+    ///         here, as no Daggerfall or Battlespire FLIC reaches it.
+    ///     </para>
+    /// </summary>
+    private static void DecodeLineDeltaFrame(
+        ReadOnlySpan<byte> data,
+        byte[] canvas,
+        int width,
+        int height,
+        string name,
+        bool strict,
+        CancellationToken cancellationToken)
+    {
+        if (data.Length < 4)
+        {
+            throw new InvalidDataException($"'{name}' has a truncated line-delta chunk.");
+        }
+
+        var firstLine = BinaryPrimitives.ReadUInt16LittleEndian(data);
+        var lineCount = BinaryPrimitives.ReadUInt16LittleEndian(data[2..]);
+        if (strict && firstLine + lineCount > height)
+        {
+            throw new InvalidDataException($"'{name}' has a line-delta chunk whose lines leave its canvas.");
+        }
+
+        var offset = 4;
+        for (var line = 0; line < lineCount; line++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (offset >= data.Length)
+            {
+                throw new InvalidDataException($"'{name}' has a line-delta chunk that ends at line {line}.");
+            }
+
+            var y = firstLine + line;
+            var packetCount = data[offset++];
+            var x = 0;
+            for (var i = 0; i < packetCount; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (offset + 2 > data.Length)
+                {
+                    throw new InvalidDataException($"'{name}' has a truncated line-delta packet.");
+                }
+
+                x += data[offset];
+                var size = (sbyte)data[offset + 1];
+                offset += 2;
+                var length = Math.Abs((int)size);
+                if (strict && (size == 0 || length > width - x))
+                {
+                    throw new InvalidDataException($"'{name}' has a line-delta packet outside its row or with zero length.");
+                }
+
+                // A literal run carries its bytes, a repeat its one byte, a packet of size 0 nothing.
+                var needed = size switch
+                {
+                    > 0 => length,
+                    < 0 => 1,
+                    _ => 0
+                };
+                if (offset + needed > data.Length)
+                {
+                    throw new InvalidDataException($"'{name}' has a truncated line-delta run.");
+                }
+
+                // What lands inside the canvas; the rest of the run is dropped.
+                var visible = y < height && x < width ? Math.Min(length, width - x) : 0;
+                var target = visible == 0 ? Span<byte>.Empty : canvas.AsSpan(y * width + x, visible);
+                if (size > 0)
+                {
+                    data.Slice(offset, visible).CopyTo(target);
+                }
+                else if (size < 0)
+                {
+                    target.Fill(data[offset]);
+                }
+
+                offset += needed;
+                x += length;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     A BLACK chunk: every pixel of the frame becomes index 0. The chunk carries no data; the strict profile refuses
+    ///     one that does.
+    ///     <para>
+    ///         No shipped FLIC carries one. Read 2026-10-14: Daggerfall's FALL.EXE (linear 0x526A0) and Battlespire's
+    ///         GAME.EXE (0x5BFDC) clear the FLIC's own canvas, width x height bytes, as the format does, and the Delta-V
+    ///         demo's D.EXE (18D1:045B) clears the 64,000-byte screen buffer a 320 x 200 FLIC draws on (0000:648A) and
+    ///         hands a smaller FLIC's rectangle to 0000:F318 (not read further). Arena's ACD.EXE (0000:6430) clears
+    ///         64,000 bytes at 3BA0:[A8FE] instead, a buffer other than the canvas its open allocates (0000:60DD), so
+    ///         the FLIC's own frame keeps its pixels there; that is not reproduced, as no Arena FLIC carries the chunk.
+    ///     </para>
+    /// </summary>
+    private static void ClearFrame(ReadOnlySpan<byte> data, byte[] canvas, string name, bool strict)
+    {
+        if (strict && !data.IsEmpty)
+        {
+            throw new InvalidDataException($"'{name}' has a BLACK chunk carrying {data.Length} byte(s); the chunk has no data.");
+        }
+
+        Array.Clear(canvas);
+    }
+
+    /// <summary>
+    ///     A FLI_COPY chunk: the whole frame uncompressed, row by row, width x height bytes, which an odd count follows
+    ///     with the pad byte that rounds the chunk to an even size. A chunk short of the frame is refused; the strict
+    ///     profile also refuses anything past the pad.
+    ///     <para>
+    ///         No shipped FLIC carries one. Read 2026-10-14: Battlespire's GAME.EXE (0x5C003) reads the chunk's declared
+    ///         bytes into the FLIC's canvas; Daggerfall's FALL.EXE (linear 0x526CF) does too when the FLIC's flag 0x80 is
+    ///         set, and reads them into the buffer at [0x143550] otherwise (not read further); the Delta-V demo's D.EXE
+    ///         (18D1:0499) reads them and copies the FLIC's rectangle of its screen from them; Arena's ACD.EXE (0000:648F,
+    ///         the read at 0000:62A2) reads width x height bytes whatever the chunk declares.
+    ///     </para>
+    /// </summary>
+    private static void CopyFrame(ReadOnlySpan<byte> data, byte[] canvas, string name, bool strict)
+    {
+        if (data.Length < canvas.Length)
+        {
+            throw new InvalidDataException(
+                $"'{name}' has a FLI_COPY chunk of {data.Length} byte(s) for a frame of {canvas.Length} pixel(s).");
+        }
+
+        if (strict && data.Length > canvas.Length + (canvas.Length & 1))
+        {
+            throw new InvalidDataException(
+                $"'{name}' has a FLI_COPY chunk carrying {data.Length - canvas.Length} byte(s) past its frame.");
+        }
+
+        data[..canvas.Length].CopyTo(canvas);
     }
 
     /// <summary>

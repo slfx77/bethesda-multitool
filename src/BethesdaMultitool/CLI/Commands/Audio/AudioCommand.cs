@@ -15,8 +15,8 @@ namespace BethesdaMultitool.CLI.Commands.Audio;
 ///     <c>audio</c> command group — decodes the classic games' audio containers to standard files.
 ///     Creative Voice (<c>.VOC</c>), Interplay ACM, Daggerfall's <c>DAGGER.SND</c> and Redguard's
 ///     <c>MAIN.SFX</c> to WAV, XMIDI (<c>.XMI</c>/<c>.XFM</c>) and Daggerfall's HMI songs (<c>.HMI</c>,
-///     MIDI.BSA) to standard MIDI. <c>info</c> reports each format through the same reader
-///     <c>decode</c> converts it with.
+///     MIDI.BSA) to standard MIDI; a RIFF/WAVE sound (Battlespire's SPIRE.SND) passes through as it is. <c>info</c>
+///     reports each format through the same reader <c>decode</c> converts it with.
 /// </summary>
 public static class AudioCommand
 {
@@ -34,7 +34,7 @@ public static class AudioCommand
         var inputArg = new Argument<string>("input")
         {
             Description =
-                "A .VOC, .ACM, .XMI, .XFM or .HMI file, DAGGER.SND, MAIN.SFX, ENGLISH.RTX, or an archive (BSA, Fallout DAT, ...) when --entry or --all is given"
+                "A .VOC, .ACM, .WAV, .XMI, .XFM or .HMI file, DAGGER.SND, MAIN.SFX, ENGLISH.RTX, or an archive (BSA, Fallout DAT, ...) when --entry or --all is given"
         };
         var entryOption = new Option<string?>("--entry", "-e")
         {
@@ -72,7 +72,7 @@ public static class AudioCommand
         var inputArg = new Argument<string>("input")
         {
             Description =
-                "A .VOC, .ACM, .XMI, .XFM or .HMI file, DAGGER.SND, MAIN.SFX, ENGLISH.RTX, or an archive with --entry"
+                "A .VOC, .ACM, .WAV, .XMI, .XFM or .HMI file, DAGGER.SND, MAIN.SFX, ENGLISH.RTX, or an archive with --entry"
         };
         var entryOption = new Option<string?>("--entry", "-e")
         {
@@ -336,8 +336,20 @@ public static class AudioCommand
                 }
                 else if (isHmi)
                 {
-                    // MIDI.BSA's 131 names are unique, so <stem>.mid never collides.
-                    WriteHmiMidi(HmiFile.Parse(bytes, entry.Name), device, outputDir, true);
+                    // MIDI.BSA's 131 names are unique, so <stem>.mid never collides. The device is one choice for the
+                    // whole batch while each song lists its own, so a song none of whose tracks plays on it is
+                    // skipped and named like any song the batch cannot convert: the converter refuses it as a caller
+                    // error, which used to end the batch at that song.
+                    var song = HmiFile.Parse(bytes, entry.Name);
+                    if (song.Select(device).Tracks.Count == 0)
+                    {
+                        AnsiConsole.MarkupLine("  [yellow]skipped[/] {0}: no track plays on device {1:X4}",
+                            Markup.Escape(entry.Name), device);
+                        skipped++;
+                        continue;
+                    }
+
+                    WriteHmiMidi(song, device, outputDir, true);
                 }
                 else if (isRiff)
                 {
@@ -532,6 +544,34 @@ public static class AudioCommand
                 "[green]Wrote[/] {0} [grey]({1} Hz, {2}-bit, {3} ch, {4:F2}s)[/]",
                 Markup.Escape(path), wave.SampleRate, wave.BitsPerSample, wave.Channels, wave.DurationSeconds);
         }
+    }
+
+    /// <summary>
+    ///     Reports a RIFF/WAVE sound through the reader <c>audio decode</c> passes it through with: its format, its data
+    ///     chunk's length and duration, its chunks, and the RIFF length it declares beside the one decode writes (9 of
+    ///     Battlespire's 370 SPIRE.SND entries declare one byte more than they hold).
+    /// </summary>
+    private static void ShowRiff(RiffWaveFile wave)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        AnsiConsole.MarkupLine("[bold cyan]{0}[/] [grey]RIFF/WAVE, PCM (decode writes it through as .wav)[/]",
+            Markup.Escape(wave.Name));
+
+        var present = (uint)(wave.Riff.Length - RiffWaveFile.HeaderLength);
+        var table = new Table { Border = TableBorder.Rounded };
+        table.AddColumn("Property");
+        table.AddColumn("Value");
+        table.AddRow("Sample rate", $"{wave.SampleRate.ToString(culture)} Hz");
+        table.AddRow("Bit depth", $"{wave.BitsPerSample.ToString(culture)}-bit");
+        table.AddRow("Channels", wave.Channels.ToString(culture));
+        table.AddRow("Data bytes", wave.DataLength.ToString("N0", culture));
+        table.AddRow("Frames", wave.FrameCount.ToString("N0", culture));
+        table.AddRow("Duration", $"{wave.DurationSeconds.ToString("F3", culture)} s");
+        table.AddRow("Chunks", Markup.Escape(string.Join(", ", wave.ChunkTags.Select(static tag => tag.TrimEnd()))));
+        table.AddRow("RIFF length", wave.DeclaredLength == present
+            ? present.ToString("N0", culture)
+            : string.Create(culture, $"{wave.DeclaredLength:N0} declared, {present:N0} present (decode writes {present:N0})"));
+        AnsiConsole.Write(table);
     }
 
     /// <summary>
@@ -811,6 +851,13 @@ public static class AudioCommand
             return;
         }
 
+        // RIFF/WAVE in the order decode routes it: Battlespire's SPIRE.SND numbers its 370 entries, so content decides.
+        if (RiffWaveFile.IsRiffWave(bytes))
+        {
+            ShowRiff(RiffWaveFile.Parse(bytes, name));
+            return;
+        }
+
         if (InterplayAcmFile.IsAcm(bytes))
         {
             ShowAcm(InterplayAcmFile.Parse(bytes, name));
@@ -980,7 +1027,9 @@ public static class AudioCommand
     ///     Reports an XMIDI file through the reader <c>audio decode</c> converts it with: one table
     ///     per sequence, its figures read off the same walk that writes the sequence's MIDI track.
     ///     The length and duration are therefore the converted file's, any trailing rest included
-    ///     (<c>SUNNYDAY.XMI</c> ends on a rest of 1,193,520 ticks, about two hours and 46 minutes).
+    ///     (<c>SUNNYDAY.XMI</c> ends on a rest of 1,193,520 ticks, about two hours and 46 minutes), so the table also
+    ///     says where the notes end and where the sequence loops: SUNNYDAY's last note ends at 48.225 s and its FOR and
+    ///     NEXT loop 0.242 to 48.242 s forever, so the rest is never reached by a player that honors them.
     /// </summary>
     private static void ShowXmidi(XmidiFile xmidi)
     {
@@ -1004,8 +1053,31 @@ public static class AudioCommand
             table.AddRow("Tempo events", DescribeTempos(summary.Tempos));
             table.AddRow("Length", $"{summary.LengthTicks.ToString("N0", culture)} ticks");
             table.AddRow("Duration", $"{summary.DurationSeconds.ToString("F3", culture)} s");
+            table.AddRow("Notes end", summary is { NotesEndTick: { } notesEnd, NotesEndSeconds: { } notesEndSeconds }
+                ? string.Create(culture, $"{notesEnd:N0} ticks ({notesEndSeconds:F3} s)")
+                : "no notes");
+            table.AddRow("Loop", DescribeXmidiLoops(summary));
             AnsiConsole.Write(table);
         }
+    }
+
+    /// <summary>
+    ///     A sequence's FOR/NEXT loops as "29 to 5,789 ticks (0.242 to 48.242 s), forever", joined by "; ", or "none";
+    ///     controllers that pair with nothing are counted after them.
+    /// </summary>
+    private static string DescribeXmidiLoops(XmidiSequenceSummary summary)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var loops = summary.Loops.Select(loop =>
+        {
+            var count = loop.Count == 0 ? "forever" : string.Create(culture, $"FOR count {loop.Count}");
+            return string.Create(culture,
+                $"{loop.StartTick:N0} to {loop.EndTick:N0} ticks ({loop.StartSeconds:F3} to {loop.EndSeconds:F3} s), {count}");
+        });
+        var text = summary.Loops.Count == 0 ? "none" : string.Join("; ", loops);
+        return summary.UnmatchedLoopControllers == 0
+            ? text
+            : string.Create(culture, $"{text}; {summary.UnmatchedLoopControllers} FOR/NEXT controller(s) pair with nothing");
     }
 
     /// <summary>The tempo events' count and the range they span in BPM; the default 120 BPM when there are none.</summary>

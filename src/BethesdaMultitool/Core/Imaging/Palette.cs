@@ -220,8 +220,11 @@ internal sealed class Palette
         return new Palette(rgba);
     }
 
-    /// <summary>Promotes a 6-bit VGA component to 8 bits: <c>(v &lt;&lt; 2) | (v &gt;&gt; 4)</c>.</summary>
-    private static byte PromoteVga6Bit(byte value)
+    /// <summary>
+    ///     Promotes a 6-bit VGA component to 8 bits: <c>(v &lt;&lt; 2) | (v &gt;&gt; 4)</c>. Shared with the FLIC decoder's
+    ///     COLOR_64 packets, which write 6-bit components into a full-range running palette one entry at a time.
+    /// </summary>
+    internal static byte PromoteVga6Bit(byte value)
     {
         return (byte)((value << 2) | (value >> 4));
     }

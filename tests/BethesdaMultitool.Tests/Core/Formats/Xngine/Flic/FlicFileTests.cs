@@ -715,4 +715,186 @@ public class FlicFileTests
     {
         Assert.Throws<InvalidDataException>(() => FlicFile.Parse(new byte[64], "T.FLC"));
     }
+
+    /// <summary>
+    ///     A COLOR_64 chunk carries the same packets as COLOR_256 with 6-bit components, each promoted as a VGA palette's
+    ///     is, (v &lt;&lt; 2) | (v &gt;&gt; 4), into the running palette. Read as COLOR_256 entries 5 and 6 would hold the raw
+    ///     (63, 32, 1) and (0, 16, 62); passed over, as the decoder did until 2026-10-14, they would keep (5, 5, 5) and
+    ///     (6, 6, 6).
+    /// </summary>
+    [Fact]
+    public void Parse_Color64Chunk_PromotesItsSixBitComponents()
+    {
+        // One packet: skip 5, two colors.
+        var update = Chunk(11, new byte[] { 1, 0, 5, 2, 63, 32, 1, 0, 16, 62 });
+
+        var flic = FlicFile.Parse(
+            BuildFlic([FrameBlock(PaletteChunk(), ByteRunChunk()), FrameBlock(update), FrameBlock(ByteRunChunk())], 2),
+            "SIXBIT.FLC");
+
+        var palette = flic.Frames[1].Palette;
+        Assert.Equal(((byte)255, (byte)130, (byte)4, (byte)255), palette.GetEntry(5));
+        Assert.Equal(((byte)0, (byte)65, (byte)251, (byte)255), palette.GetEntry(6));
+        Assert.Equal(((byte)7, (byte)7, (byte)7, (byte)255), palette.GetEntry(7));
+        Assert.Equal(((byte)5, (byte)5, (byte)5, (byte)255), flic.Frames[0].Palette.GetEntry(5));
+        Assert.Empty(flic.SkippedChunkTypes);
+    }
+
+    /// <summary>A COLOR_64 component above 63 is no 6-bit color: it is refused, neither masked nor promoted past 255.</summary>
+    [Fact]
+    public void Parse_Color64ComponentAbove63_Throws()
+    {
+        var update = Chunk(11, new byte[] { 1, 0, 5, 1, 63, 64, 0, 0 });
+
+        var ex = Assert.Throws<InvalidDataException>(() => FlicFile.Parse(
+            BuildFlic([FrameBlock(PaletteChunk(), ByteRunChunk()), FrameBlock(update), FrameBlock(ByteRunChunk())], 2),
+            "T.FLC"));
+
+        Assert.Contains("COLOR_64 component of 64", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     A DELTA_FLI chunk leaves line 0 alone and updates line 1 with two packets: the literals (0xAA, 0xAB) at column
+    ///     0, then, one column on from where they ended, 0xBB repeated once. Three near misses: one skip per line
+    ///     (FALL.EXE's and GAME.EXE's reading) takes the second packet's skip for its size and writes 0xFF at column 2;
+    ///     BYTE_RUN's sign repeats 0xAA twice; a skip counted from the row's start puts 0xBB at column 1. Passed over,
+    ///     the frame would not change.
+    /// </summary>
+    [Fact]
+    public void Parse_DeltaFliChunk_SkipsLinesAndWritesLiteralAndRepeatPackets()
+    {
+        // First line 1, one line; two packets: skip 0, +2 literals; skip 1, -1 = one repeated byte.
+        var delta = Chunk(12, new byte[] { 1, 0, 1, 0, 2, 0, 2, 0xAA, 0xAB, 1, 0xFF, 0xBB });
+
+        var flic = FlicFile.Parse(
+            BuildFlic([FrameBlock(PaletteChunk(), ByteRunChunk()), FrameBlock(delta), FrameBlock(ByteRunChunk())], 2),
+            "LINES.FLC");
+
+        Assert.Equal([7, 7, 7, 7, 0xAA, 0xAB, 3, 0xBB], flic.Frames[1].Image.Indices);
+        Assert.Equal([7, 7, 7, 7, 1, 2, 3, 4], flic.Frames[0].Image.Indices);
+    }
+
+    /// <summary>A BLACK chunk sets every pixel of the frame to index 0; the frame before it keeps its own pixels.</summary>
+    [Fact]
+    public void Parse_BlackChunk_ClearsTheFrameToIndexZero()
+    {
+        var flic = FlicFile.Parse(
+            BuildFlic(
+            [
+                FrameBlock(PaletteChunk(), ByteRunChunk()),
+                FrameBlock(Chunk(13, Array.Empty<byte>())),
+                FrameBlock(ByteRunChunk())
+            ], 2),
+            "BLACK.FLC");
+
+        Assert.Equal(new byte[Width * Height], flic.Frames[1].Image.Indices);
+        Assert.Equal([7, 7, 7, 7, 1, 2, 3, 4], flic.Frames[0].Image.Indices);
+    }
+
+    /// <summary>
+    ///     A FLI_COPY chunk is the whole frame uncompressed, row by row; read column by column it would give
+    ///     10 12 14 16 11 13 15 17. A chunk one byte short of the frame is refused.
+    /// </summary>
+    [Fact]
+    public void Parse_FliCopyChunk_ReplacesTheFrameRowByRow()
+    {
+        var copy = Chunk(16, new byte[] { 10, 11, 12, 13, 14, 15, 16, 17 });
+        var shortCopy = Chunk(16, new byte[] { 10, 11, 12, 13, 14, 15, 16 });
+
+        var flic = FlicFile.Parse(
+            BuildFlic([FrameBlock(PaletteChunk(), ByteRunChunk()), FrameBlock(copy), FrameBlock(ByteRunChunk())], 2),
+            "COPY.FLC");
+
+        Assert.Equal([10, 11, 12, 13, 14, 15, 16, 17], flic.Frames[1].Image.Indices);
+        var ex = Assert.Throws<InvalidDataException>(() => FlicFile.Parse(
+            BuildFlic([FrameBlock(PaletteChunk(), ByteRunChunk()), FrameBlock(shortCopy), FrameBlock(ByteRunChunk())], 2),
+            "SHORT.FLC"));
+        Assert.Contains("FLI_COPY", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     The strict route decodes the four chunks as the legacy route does, frame for frame: a line delta, a clear, a
+    ///     copy and a 6-bit palette update, then a loop-back block that restores frame 0. It used to decline each of them
+    ///     as an unsupported picture chunk.
+    /// </summary>
+    [Fact]
+    public void ParseBounded_TheFormatsOtherPictureChunks_DecodeAsTheLegacyRouteDoes()
+    {
+        var bytes = BuildFlic(
+        [
+            FrameBlock(PaletteChunk(), ByteRunChunk()),
+            FrameBlock(Chunk(12, new byte[] { 1, 0, 1, 0, 2, 0, 2, 0xAA, 0xAB, 1, 0xFF, 0xBB })),
+            FrameBlock(Chunk(13, Array.Empty<byte>())),
+            FrameBlock(Chunk(16, new byte[] { 10, 11, 12, 13, 14, 15, 16, 17 })),
+            FrameBlock(Chunk(11, new byte[] { 1, 0, 5, 2, 63, 32, 1, 0, 16, 62 })),
+            FrameBlock(PaletteChunk(), ByteRunChunk())
+        ], 5);
+
+        var legacy = FlicFile.Parse(bytes, "ALL.FLC");
+        var strict = FlicFile.ParseBounded(bytes, "ALL.FLC", new FlicDecodeLimits());
+
+        Assert.Equal(5, strict.Frames.Count);
+        Assert.Equal(legacy.Frames.Count, strict.Frames.Count);
+        for (var i = 0; i < legacy.Frames.Count; i++)
+        {
+            Assert.Equal(legacy.Frames[i].Image.Indices, strict.Frames[i].Image.Indices);
+            Assert.Equal(legacy.Frames[i].Palette.Rgba.ToArray(), strict.Frames[i].Palette.Rgba.ToArray());
+        }
+
+        Assert.Equal([7, 7, 7, 7, 0xAA, 0xAB, 3, 0xBB], strict.Frames[1].Image.Indices);
+        Assert.Equal(new byte[Width * Height], strict.Frames[2].Image.Indices);
+        Assert.Equal([10, 11, 12, 13, 14, 15, 16, 17], strict.Frames[3].Image.Indices);
+        Assert.Equal(((byte)255, (byte)130, (byte)4, (byte)255), strict.Frames[4].Palette.GetEntry(5));
+    }
+
+    /// <summary>
+    ///     What the legacy route clips or ignores in the four chunks the strict route refuses as malformed: a line-delta
+    ///     packet past its row's end, a line past the canvas, a packet of size 0, a BLACK chunk carrying data and a
+    ///     FLI_COPY chunk longer than its frame and its pad. Each legacy frame is pinned.
+    /// </summary>
+    [Theory]
+    [InlineData("fli-past-row", "7 7 7 85 1 2 3 4")]
+    [InlineData("fli-line-past", "7 7 7 7 85 2 3 4")]
+    [InlineData("fli-zero", "7 7 7 7 1 2 3 4")]
+    [InlineData("black-data", "0 0 0 0 0 0 0 0")]
+    [InlineData("copy-long", "10 11 12 13 14 15 16 17")]
+    public void ParseBounded_MalformedOtherPictureChunks_AreRefusedWhereTheLegacyRouteClips(string kind, string legacyFrame)
+    {
+        var chunk = kind switch
+        {
+            // Line 0: skip 3, two literals; the second falls past the row.
+            "fli-past-row" => Chunk(12, new byte[] { 0, 0, 1, 0, 1, 3, 2, 0x55, 0x66 }),
+            // Lines 1 and 2 of a two-row canvas: the second is past it.
+            "fli-line-past" => Chunk(12, new byte[] { 1, 0, 2, 0, 1, 0, 1, 0x55, 1, 0, 1, 0x66 }),
+            "fli-zero" => Chunk(12, new byte[] { 0, 0, 1, 0, 1, 0, 0 }),
+            "black-data" => Chunk(13, new byte[] { 0, 0 }),
+            _ => Chunk(16, new byte[] { 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 })
+        };
+        var bytes = BuildFlic(
+            [FrameBlock(PaletteChunk(), ByteRunChunk()), FrameBlock(chunk), FrameBlock(ByteRunChunk())], 2);
+
+        Assert.Equal(Bytes(legacyFrame), FlicFile.Parse(bytes, "BAD.FLC").Frames[1].Image.Indices);
+        Assert.Throws<InvalidDataException>(() => FlicFile.ParseBounded(bytes, "BAD.FLC", new FlicDecodeLimits()));
+    }
+
+    /// <summary>
+    ///     A chunk type the format defines no picture for is passed over and counted, by type, on the legacy route (the
+    ///     postage stamp, a known thumbnail, is not counted); the strict route refuses it.
+    /// </summary>
+    [Fact]
+    public void Parse_ChunkTypesWithNoPictureData_AreCountedAsSkipped()
+    {
+        var bytes = BuildFlic(
+        [
+            FrameBlock(PaletteChunk(), ByteRunChunk(), Chunk(31, new byte[] { 1, 2 }), Chunk(18, new byte[4])),
+            FrameBlock(Chunk(99, Array.Empty<byte>()), Chunk(31, Array.Empty<byte>())),
+            FrameBlock(ByteRunChunk())
+        ], 2);
+
+        var flic = FlicFile.Parse(bytes, "LABELS.FLC");
+
+        Assert.Equal([(31, 2), (99, 1)], flic.SkippedChunkTypes.Select(static pair => (pair.Key, pair.Value)));
+        Assert.Equal(flic.Frames[0].Image.Indices, flic.Frames[1].Image.Indices);
+        Assert.Throws<NotSupportedException>(() => FlicFile.ParseBounded(bytes, "LABELS.FLC", new FlicDecodeLimits()));
+    }
 }
