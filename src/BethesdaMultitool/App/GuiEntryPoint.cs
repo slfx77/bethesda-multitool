@@ -33,6 +33,8 @@ public static class GuiEntryPoint
         // Set up global exception handlers
         AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+        AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
+        ConfigureErrorReporting();
 
         try
         {
@@ -41,12 +43,14 @@ public static class GuiEntryPoint
             Application.Start(p =>
             {
                 _ = p;
-                var context = new DispatcherQueueSynchronizationContext(
-                    DispatcherQueue.GetForCurrentThread());
+                var queue = DispatcherQueue.GetForCurrentThread();
+                var context = new DispatcherQueueSynchronizationContext(queue);
                 SynchronizationContext.SetSynchronizationContext(context);
+                TraceDispatcherShutdown(queue);
                 _ = new FalloutApp();
             });
 
+            LogLifecycle("[GuiEntryPoint] Application.Start returned: the UI event loop has ended.");
             return 0;
         }
         catch (Exception ex)
@@ -190,8 +194,108 @@ public static class GuiEntryPoint
     // AV into process death. Native-fault forensics belong to WER LocalDumps,
     // DOTNET_DbgEnableMiniDump, and the Application event log — never an in-process managed VEH.
 
+    /// <summary>Error-mode bit that disables Windows Error Reporting for this process (SEM_NOGPFAULTERRORBOX).</summary>
+    private const uint SemNoGpFaultErrorBox = 0x0002;
+
+    /// <summary>
+    ///     Logs the error mode this process inherited and, when <c>FALLOUT_GUI_RESTORE_WER</c> is enabled, clears
+    ///     <c>SEM_NOGPFAULTERRORBOX</c> so Windows Error Reporting handles the next crash. Never throws.
+    /// </summary>
+    /// <remarks>
+    ///     The error mode is inherited from the launching process. A launcher that sets <c>SEM_NOGPFAULTERRORBOX</c> (test
+    ///     harnesses and some shells do) disables WER for this process: a crash, including a stowed-exception fail fast
+    ///     (0xC000027B), then exits with its exception code and leaves no report, no LocalDumps dump and no Application
+    ///     Error event. Only that bit is cleared; the rest of the inherited mode is kept.
+    /// </remarks>
+    private static void ConfigureErrorReporting()
+    {
+        try
+        {
+            var inherited = GetErrorMode();
+            var suppressed = (inherited & SemNoGpFaultErrorBox) != 0;
+            var restore = suppressed
+                          && EnvironmentVariables.IsEnabled(EnvironmentVariables.Diagnostics.GuiRestoreErrorReporting);
+            if (restore)
+            {
+                _ = SetErrorMode(inherited & ~SemNoGpFaultErrorBox);
+            }
+
+            string reporting;
+            if (!suppressed)
+            {
+                reporting = "enabled";
+            }
+            else if (restore)
+            {
+                reporting = "re-enabled by " + EnvironmentVariables.Diagnostics.GuiRestoreErrorReporting;
+            }
+            else
+            {
+                reporting = "disabled by the launcher (a crash leaves no report and no LocalDumps dump)";
+            }
+
+            Logger.Instance.Info("[GuiEntryPoint] Inherited error mode 0x{0:X4}; Windows Error Reporting {1}.",
+                inherited, reporting);
+        }
+        catch (Exception ex)
+        {
+            // Diagnostics only: the inherited error mode stays in force.
+            Console.Error.WriteLine($"[BethesdaMultitool] Error-mode check failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    ///     Logs the UI dispatcher's shutdown phases, which bracket the end of the event loop, XAML teardown and the
+    ///     queued work that still runs afterwards.
+    /// </summary>
+    /// <param name="queue">The UI thread's dispatcher queue, taken inside <c>Application.Start</c>.</param>
+    /// <remarks>The handlers only log and take no deferral, so shutdown order and timing are unchanged.</remarks>
+    private static void TraceDispatcherShutdown(DispatcherQueue queue)
+    {
+        try
+        {
+            queue.ShutdownStarting += (_, _) => LogLifecycle("[GuiEntryPoint] UI dispatcher shutdown starting.");
+            queue.FrameworkShutdownStarting += (_, _) => LogLifecycle("[GuiEntryPoint] UI framework shutdown starting.");
+            queue.FrameworkShutdownCompleted += (_, _) => LogLifecycle("[GuiEntryPoint] UI framework shutdown completed.");
+            queue.ShutdownCompleted += (_, _) => LogLifecycle("[GuiEntryPoint] UI dispatcher shutdown completed.");
+        }
+        catch (Exception ex)
+        {
+            LogLifecycle("[GuiEntryPoint] UI dispatcher shutdown tracing unavailable: " + ex.Message);
+        }
+    }
+
+    /// <summary>Records a normal process exit; a fail fast never reaches this handler.</summary>
+    /// <param name="sender">The application domain.</param>
+    /// <param name="e">Unused event data.</param>
+    private static void OnProcessExit(object? sender, EventArgs e)
+    {
+        LogLifecycle("[GuiEntryPoint] Process exiting normally.");
+    }
+
+    /// <summary>Writes one line of the startup or shutdown sequence to the GUI log; never throws.</summary>
+    /// <param name="message">The complete line.</param>
+    private static void LogLifecycle(string message)
+    {
+        try
+        {
+            Logger.Instance.Info(message);
+        }
+        catch (Exception ex)
+        {
+            // A lost lifecycle line must never break startup or shutdown.
+            System.Diagnostics.Debug.WriteLine(ex);
+        }
+    }
+
     [DllImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool AttachConsole(int dwProcessId);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetErrorMode();
+
+    [DllImport("kernel32.dll")]
+    private static extern uint SetErrorMode(uint uMode);
 }
 #endif

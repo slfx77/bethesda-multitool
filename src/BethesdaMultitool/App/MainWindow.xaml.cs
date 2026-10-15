@@ -180,6 +180,10 @@ public sealed partial class MainWindow : Window
             return;
         }
         _isClosing = true;
+        // Pane jobs keep running through closure, and a callback that outlives this window's XAML can end the process
+        // with a stowed exception that no managed handler sees: record every managed throw from here on.
+        ShutdownExceptionTrace.Arm(message => Logger.Instance.Warn(message), WinRtErrorInfo.Describe);
+        Logger.Instance.Info("[MainWindow] Close requested; retiring window owners while pane jobs keep running.");
         ApplicationFrame.IsEnabled = false;
         HelpShortcutsButton.IsEnabled = false;
         _shutdownTask = DisposeWindowOwnersAsync();
@@ -200,11 +204,14 @@ public sealed partial class MainWindow : Window
             // Keep its source/window prerequisites and disabled tree; do not imply a release retry.
             // This terminal notice belongs to the closing window itself. Ordinary queued pane reporters
             // are already revoked; the failed retirement barrier deliberately retains these display owners.
+            Logger.Instance.Warn("[MainWindow] Close blocked: scene or thumbnail retirement is incomplete.");
             PublishStatus(WorkflowStatusMessage.Resource("WindowResources_CloseBlocked.Text"));
             return;
         }
+        Logger.Instance.Info("[MainWindow] Window owners retired; closing the native window.");
         try { Close(); }
         catch (Exception exception) { Logger.Instance.Warn("[MainWindow] Final close failed: {0}", exception); }
+        Logger.Instance.Info("[MainWindow] Native window close returned.");
     }
 
     /// <summary>Observes the existing cleanup task, with one fallback for direct programmatic closure.</summary>
@@ -212,6 +219,7 @@ public sealed partial class MainWindow : Window
     /// <param name="args">The native close notification.</param>
     private async void MainWindow_Closed(object sender, WindowEventArgs args)
     {
+        Logger.Instance.Info("[MainWindow] Closed raised.");
         Closed -= MainWindow_Closed;
         AppWindow.Closing -= MainWindow_Closing;
         _isClosing = true;
