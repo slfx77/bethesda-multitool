@@ -11,15 +11,15 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class FaceGenSparseTriMorpherTests
 {
-    /// <summary>The PC mouth morph target: the legacy extract, else the unpacked tree, else the Steam Final archives.</summary>
-    private const string MouthHumanTri = @"Sample\Meshes\meshes_pc\meshes\characters\head\mouthhuman.tri";
+    /// <summary>The PC mouth morph target, read from the Steam Final build's archives.</summary>
+    private const string MouthHumanTri = BuildDataFixtures.NewVegasPcData + @"\meshes\characters\head\mouthhuman.tri";
 
     [Fact]
     public void Parse_MouthHumanSample_CanDecodeNamedDifferentialRecord()
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var fixture = UnpackedBuildFixtures.Read(MouthHumanTri);
+        var fixture = BuildDataFixtures.Read(MouthHumanTri);
 
         var tri = Assert.IsType<TriParser>(TriParser.Parse(fixture.Data));
         Assert.True(tri.TryGetDifferentialRecord("Aah", out var record));
@@ -34,7 +34,7 @@ public sealed class FaceGenSparseTriMorpherTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var fixture = UnpackedBuildFixtures.Read(MouthHumanTri);
+        var fixture = BuildDataFixtures.Read(MouthHumanTri);
 
         var tri = Assert.IsType<TriParser>(TriParser.Parse(fixture.Data));
         var record = (tri.DifferentialRegionCandidate?.Records.Where(candidate =>

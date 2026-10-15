@@ -11,7 +11,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Conversion;
 ///     used to walk it byte-by-byte without any endian swap. The buffer actually holds
 ///     packed multi-byte channel data (typically 4-byte floats for vertex positions /
 ///     normals on LOD meshes), so PC reads garbage after a BE→LE conversion. A full
-///     parity sweep across 14,854 Xbox/PC NIF pairs in <c>Sample/Meshes</c> showed 2,282
+///     parity sweep across 14,854 Xbox/PC NIF pairs (the then-extracted mesh trees) showed 2,282
 ///     same-structure files diverging entirely inside <c>NiAdditionalGeometryData</c> blocks.
 ///     The fix swaps each 4-byte unit in the data buffer when <c>Block Size</c> is a
 ///     multiple of 4. These tests pin the result by converting a real Xbox LOD mesh and
@@ -21,19 +21,19 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Conversion;
 public sealed class NiAgdDataBlockSwapRegressionTests
 {
     private const string XboxStripLod =
-        @"Sample\Meshes\meshes_360_final\meshes\landscape\lod\thestripworldnew\thestripworldnew.level4.x12.y-8.nif";
+        BuildDataFixtures.NewVegasX360FinalData + @"\meshes\landscape\lod\thestripworldnew\thestripworldnew.level4.x12.y-8.nif";
 
     private const string PcStripLod =
-        @"Sample\Meshes\meshes_pc\meshes\landscape\lod\thestripworldnew\thestripworldnew.level4.x12.y-8.nif";
+        BuildDataFixtures.NewVegasPcData + @"\meshes\landscape\lod\thestripworldnew\thestripworldnew.level4.x12.y-8.nif";
 
     [Fact]
     [Trait("Category", BucketBTestGuard.Category)]
     public void Convert_StripLodNif_ProducesByteIdenticalPcOutput()
     {
         BucketBTestGuard.SkipUnlessEnabled();
-        // Each side resolves on its own: the legacy loose extract, else the build's Fallout - Meshes.bsa, else skip.
-        var xboxBytes = UnpackedBuildFixtures.Read(XboxStripLod).Data;
-        var pcBytes = UnpackedBuildFixtures.Read(PcStripLod).Data;
+        // Each side resolves on its own from its build's Fallout - Meshes.bsa, else skips.
+        var xboxBytes = BuildDataFixtures.Read(XboxStripLod).Data;
+        var pcBytes = BuildDataFixtures.Read(PcStripLod).Data;
 
         var result = NifConverter.Convert(xboxBytes);
         Assert.True(result.Success, $"NifConverter failed: {result.ErrorMessage}");
@@ -56,7 +56,7 @@ public sealed class NiAgdDataBlockSwapRegressionTests
         // for the NiAdditionalGeometryData block would be byte-identical to the Xbox
         // source. They must NOT be — the whole point is the buffer gets swapped.
         BucketBTestGuard.SkipUnlessEnabled();
-        var xboxBytes = UnpackedBuildFixtures.Read(XboxStripLod).Data;
+        var xboxBytes = BuildDataFixtures.Read(XboxStripLod).Data;
         var result = NifConverter.Convert(xboxBytes);
         Assert.True(result.Success);
 

@@ -16,10 +16,17 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 /// <remarks>
 ///     <para>
 ///         The manifest's first source for 92 of the 231 files is <c>Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes</c>,
-///         which no longer exists (measured 2026-09-24); 74 of them list an <c>alsoIn</c> alternative and 18 list none,
-///         which is why the Data-folder fallbacks exist. The generator of the checked-in expectations
-///         (<c>tools/scripts/nif_cover_expectations.py</c>) walks the same candidate order and reports 231 of 231
-///         resolved (139 from the source, 74 from <c>alsoIn</c>, 18 from the Steam Final build archives).
+///         an extracted tree that no longer holds meshes (measured 2026-09-24); 74 of them list an <c>alsoIn</c>
+///         alternative and 18 list none, which is why the Data-folder fallbacks exist. The generator of the checked-in
+///         expectations (<c>tools/scripts/nif_cover_expectations.py</c>) walks the same candidate order and reports 231 of
+///         231 resolved (139 from the source, 74 from <c>alsoIn</c>, 18 from the Steam Final build archives).
+///     </para>
+///     <para>
+///         Owner ruling 2026-10-14: tests read the builds, never extracted copies. A source under one of the retired
+///         extracted trees (<c>Sample/Unpacked_Builds</c>, <c>Sample/Meshes</c>, <c>Sample/Textures</c>,
+///         <c>Sample/ESM</c>) is therefore never consulted, even where a stray copy remains: it is reported as not
+///         consulted and the next candidate (an <c>alsoIn</c> archive, then the build's Data folder) serves. The 231
+///         resolutions above are unchanged, because none of the 92 was ever served from the emptied tree.
 ///     </para>
 ///     <para>
 ///         The 95 big-endian files each list the other console's Meshes BSA as an <c>alsoIn</c> source under the same
@@ -48,6 +55,10 @@ internal static class Cut1aFixtureResolver
 
     private const string SteamLibraryPrefix = "<SteamLibrary>/";
     private const string SamplePrefix = "Sample/";
+
+    /// <summary>The retired extracted trees under <c>Sample/</c>: a manifest source may name one, no test reads it.</summary>
+    private static readonly string[] RetiredExtractedRoots =
+        ["Sample/Unpacked_Builds/", "Sample/Meshes/", "Sample/Textures/", "Sample/ESM/"];
 
     private static readonly ConcurrentDictionary<string, Lazy<IGameFileSystem>> Archives =
         new(StringComparer.OrdinalIgnoreCase);
@@ -150,6 +161,11 @@ internal static class Cut1aFixtureResolver
     private static (byte[]? Bytes, string Label) ReadCandidate(Cut1aCoverSource candidate)
     {
         var label = $"{candidate.Source} :: {candidate.Entry}";
+        if (RetiredExtractedRoots.Any(root => candidate.Source.StartsWith(root, StringComparison.OrdinalIgnoreCase)))
+        {
+            return (null, "extracted tree, not consulted (tests read the builds): " + label);
+        }
+
         var location = Locate(candidate.Source);
         if (location is null)
         {

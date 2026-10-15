@@ -22,10 +22,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export;
 ///         <c>BMT_REQUIRE_GLTF_VALIDATOR=1</c> makes a missing Khronos validator fail the run.
 ///     </para>
 ///     <para>
-///         The FNV strata (S1, S2, S3, S9) read their unpacked tree when it still holds the files and otherwise the
-///         staged build's archives, which carry the same paths (see <see cref="UnpackedBuildFixtures" />); a tree
-///         whose directory exists but holds no candidate no longer passes the root gate, so the stratum skips or
-///         runs from the archives instead of failing on an empty folder.
+///         The FNV strata (S1, S2, S3, S8, S9) read their build's archives (see <see cref="BuildDataFixtures" />),
+///         never an extracted tree; a build that is not staged skips the stratum instead of failing it.
 ///     </para>
 /// </remarks>
 [Trait("Category", TestCategories.BucketB)]

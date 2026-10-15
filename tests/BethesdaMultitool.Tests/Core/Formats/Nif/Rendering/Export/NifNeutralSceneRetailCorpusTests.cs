@@ -20,7 +20,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export;
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class NifNeutralSceneRetailCorpusTests
 {
-    private const string DataDirectory = "Unpacked_Builds/PC_Final_Unpacked/Data";
+    private const string DataDirectory = BuildDataFixtures.NewVegasPcData;
     private const string NeonGlowPixels = "94169817AF052EA4C978804086FFAC74186C8EFFC221D2EC5CE0ECAEBE24031F";
     private static readonly (string Path, string Hash)[] NeonTextures =
     [
@@ -49,9 +49,8 @@ public sealed class NifNeutralSceneRetailCorpusTests
         string relativePath, string expectedHash, bool requiresSkin, bool requiresEmission)
     {
         BucketBTestGuard.SkipUnlessEnabled();
-        // The unpacked file when it exists, else the same entry in the Steam Final archives; the pinned SHA-256
-        // below proves both are the same bytes. A machine with neither skips with every archive named; a present
-        // build that lacks the named entry fails, as the File.Exists check this replaced did.
+        // The entry in the Steam Final build's archives; the pinned SHA-256 below proves the bytes. A machine
+        // without the build skips with every archive named; a present build that lacks the named entry fails.
         var fixture = ReadPinned(relativePath.ToLowerInvariant());
         Assert.InRange(fixture.Data.Length, 1, 4 * 1024 * 1024);
         var token = TestContext.Current.CancellationToken;
@@ -69,7 +68,7 @@ public sealed class NifNeutralSceneRetailCorpusTests
         // The legacy writer truncates above four influences. These named parity fixtures must not
         // acquire that limitation silently; complete source-to-neutral influence checks remain separate.
         var textureSources =
-            UnpackedBuildFixtures.TextureSources(UnpackedBuildFixtures.PcFinal, out var textureDescription);
+            BuildDataFixtures.TextureSources(BuildDataFixtures.NewVegasPc, out var textureDescription);
         Assert.SkipWhen(textureSources.Length == 0, textureDescription);
         TestContext.Current.TestOutputHelper?.WriteLine(
             $"{relativePath}: {fixture.Provenance}; textures: {textureDescription}");
@@ -117,22 +116,21 @@ public sealed class NifNeutralSceneRetailCorpusTests
     }
 
     /// <summary>
-    ///     Reads a pinned fixture by its <c>Data</c>-relative path: the loose unpacked file, else the same entry in the
-    ///     Steam Final archives. When neither the loose tree nor the staged build is present the test skips with every
-    ///     archive named; when the staged build is present, a named entry missing from it is a FAILURE naming the
-    ///     entry, so a renamed or removed retail fixture cannot pass as absent data.
+    ///     Reads a pinned fixture by its <c>Data</c>-relative path from the Steam Final build's archives. When the
+    ///     build is not staged the test skips with every archive named; when it is, a named entry missing from it is
+    ///     a FAILURE naming the entry, so a renamed or removed retail fixture cannot pass as absent data.
     /// </summary>
-    /// <param name="dataRelativePath">The path below the unpacked <c>Data</c> directory.</param>
+    /// <param name="dataRelativePath">The path below the build's <c>Data</c> directory.</param>
     /// <returns>The bytes and their provenance.</returns>
-    private static UnpackedBuildFixture ReadPinned(string dataRelativePath)
+    private static BuildDataFixture ReadPinned(string dataRelativePath)
     {
         var path = DataDirectory + "/" + dataRelativePath;
-        if (UnpackedBuildFixtures.ArchiveDataDirectory(UnpackedBuildFixtures.PcFinal) is null)
+        if (BuildDataFixtures.DataDirectory(BuildDataFixtures.NewVegasPc) is null)
         {
-            return UnpackedBuildFixtures.Read(path);
+            return BuildDataFixtures.Read(path);
         }
 
-        var fixture = UnpackedBuildFixtures.TryRead(path, out var report);
+        var fixture = BuildDataFixtures.TryRead(path, out var report);
         Assert.True(fixture is not null, "The named retail fixture is missing from the present build. " + report);
         return fixture;
     }

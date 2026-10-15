@@ -185,12 +185,11 @@ public sealed class DdxDmpMipRegressionTests
 
         Assert.Equal(regressionCase.Kind, ReadDdxKind(ddxPath));
 
-        // The PC reference comes through the unpacked-build resolver: the loose PC_Final_Unpacked texture when the file
-        // exists, else the same entry from the staged Steam Final build's texture archives (all 12 references are in
+        // The PC reference is the same entry in the Steam Final build's texture archives (all 12 references are in
         // Fallout - Textures.bsa or Fallout - Textures2.bsa, measured 2026-10-02), else a skip naming every archive tried.
-        var referenceRelative = "Unpacked_Builds/PC_Final_Unpacked/Data/" +
+        var referenceRelative = BuildDataFixtures.NewVegasPcData + "/" +
                                 regressionCase.OriginalPath.Replace(".ddx", ".dds", StringComparison.OrdinalIgnoreCase);
-        var reference = UnpackedBuildFixtures.Read(referenceRelative);
+        var reference = BuildDataFixtures.Read(referenceRelative);
 
         var artifactRoot = Path.Combine(repoRoot, "TestOutput", "ddx_dmp_regression", regressionCase.Label);
         ResetDirectory(artifactRoot);

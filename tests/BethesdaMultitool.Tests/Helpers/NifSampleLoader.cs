@@ -4,25 +4,23 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Helpers;
 
 /// <summary>
-///     Shared loader for tests that read NIFs and KFs from the PC Final character meshes
-///     (<c>Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes/characters</c>).
+///     Shared loader for tests that read NIFs and KFs from the New Vegas PC character meshes, read out of the
+///     2022-05-24 Steam build's archives (<c>meshes\characters</c> in its <c>Data</c> folder).
 ///     <para>
-///         Every load goes through <see cref="UnpackedBuildFixtures" />: the unpacked file when it exists, else the
-///         same entry in the Steam Final build's archives, else the calling test is skipped with a message naming
-///         the path and every archive tried. A file that is present but does not parse is a failure, not a skip.
-///         (Until 2026-10-02 this walked up from the test binary for the unpacked directory and returned null for a
-///         missing file, which every caller then asserted non-null: the emptied tree failed 19 tests instead of
-///         skipping them.)
+///         Every load goes through <see cref="BuildDataFixtures" />: the build's production Data mount, else the calling
+///         test is skipped with a message naming the path and every archive tried. A file that is present but does not
+///         parse is a failure, not a skip. (Until 2026-10-14 the unpacked <c>Sample/Unpacked_Builds</c> tree was probed
+///         first; tests now read the builds only.)
 ///     </para>
 /// </summary>
 internal static class NifSampleLoader
 {
-    /// <summary>The characters directory of the PC Final tree, relative to <c>Sample/</c>.</summary>
-    public const string CharactersDirectory = "Unpacked_Builds/PC_Final_Unpacked/Data/meshes/characters";
+    /// <summary>The characters directory of the PC Steam build, relative to <c>Sample/</c>.</summary>
+    public const string CharactersDirectory = BuildDataFixtures.NewVegasPcData + "/meshes/characters";
 
     /// <summary>
     ///     Loads a NIF or KF below <see cref="CharactersDirectory" /> (for example <c>head\eyelefthuman.nif</c> or
-    ///     <c>_male\skeleton.nif</c>), skipping the calling test when neither the unpacked tree nor the archives have it.
+    ///     <c>_male\skeleton.nif</c>), skipping the calling test when the build's archives do not have it.
     /// </summary>
     /// <param name="relativePath">The path below the characters directory, either separator.</param>
     /// <returns>The raw bytes and the parsed header.</returns>
@@ -32,14 +30,14 @@ internal static class NifSampleLoader
     }
 
     /// <summary>
-    ///     Loads any <c>Sample/</c>-relative NIF or KF through <see cref="UnpackedBuildFixtures" />, skipping the
-    ///     calling test when it is absent everywhere and failing when its bytes do not parse.
+    ///     Loads any <c>Sample/</c>-relative NIF or KF inside a known build through <see cref="BuildDataFixtures" />,
+    ///     skipping the calling test when it is absent and failing when its bytes do not parse.
     /// </summary>
-    /// <param name="sampleRelativePath">A <c>Sample/</c>-relative path below one of the unpacked trees.</param>
+    /// <param name="sampleRelativePath">A <c>Sample/</c>-relative path inside a known build's <c>Data</c> folder.</param>
     /// <returns>The raw bytes and the parsed header.</returns>
     public static (byte[] Data, NifInfo Info) LoadNif(string sampleRelativePath)
     {
-        var fixture = UnpackedBuildFixtures.Read(sampleRelativePath);
+        var fixture = BuildDataFixtures.Read(sampleRelativePath);
         var info = Assert.IsType<NifInfo>(NifParser.Parse(fixture.Data));
         TestContext.Current.TestOutputHelper?.WriteLine($"{sampleRelativePath}: {fixture.Provenance}");
         return (fixture.Data, info);

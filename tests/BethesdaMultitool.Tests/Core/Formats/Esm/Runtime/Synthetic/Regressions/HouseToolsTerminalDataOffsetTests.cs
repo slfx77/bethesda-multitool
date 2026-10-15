@@ -35,7 +35,8 @@ public sealed class HouseToolsTerminalDataOffsetTests
     private const int TermStructSize = 184; // 168 (PDB-baseline) + _s(16)
     private const int RuntimeDataOffset = 176; // (NOT PDB's +180)
 
-    // Captured from Sample/ESM/pc_final/FalloutNV.esm at TERM record
+    // Captured from the 2022-05-24 Steam build's FalloutNV.esm (then staged as the byte-identical
+    // Sample/ESM/pc_final copy) at TERM record
     // 0x000EBA3A (HouseToolsTerminal) DNAM subrecord payload. Verified
     // byte-for-byte against runtime memdebug_dump @ TesFormOffset+176 in Tier 3.2.
     private static readonly byte[] HouseToolsTerminalDnamPayload =

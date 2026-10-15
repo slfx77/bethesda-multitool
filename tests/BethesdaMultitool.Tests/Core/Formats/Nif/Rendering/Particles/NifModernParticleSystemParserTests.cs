@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Particles;
+using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -12,13 +13,19 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Particles;
 ///     against Skyrim LE (BS 83) and Fallout 4 (BS 130).
 /// </summary>
 [Trait("Category", TestCategories.BucketB)]
+[Collection(SequentialIntegrationGroup.Name)]
 public sealed class NifModernParticleSystemParserTests
 {
-    private const string SkyrimFixture =
-        @"TestOutput\particle_modern\skyrim\meshes\effects\fxdustbursttiny.nif";
+    /// <summary>The Skyrim LE Steam build's meshes archive, relative to <c>Sample/</c>; it ships the fixture below.</summary>
+    private const string SkyrimMeshesArchive =
+        @"Builds\The Elder Scrolls V - Skyrim (2026-6-16, Steam - Final)\Data\Skyrim - Meshes.bsa";
 
-    private const string Fallout4Fixture =
-        @"TestOutput\particle_modern\fo4\Meshes\Effects\MPSSmokeDustDrift.nif";
+    private const string SkyrimFixture = @"meshes\effects\fxdustbursttiny.nif";
+
+    /// <summary>Fallout 4 is not in the build corpus (excluded), so its archive resolves from the Steam install.</summary>
+    private const string Fallout4MeshesArchive = @"Data\Fallout4 - Meshes.ba2";
+
+    private const string Fallout4Fixture = @"meshes\effects\mpssmokedustdrift.nif";
 
     [Theory]
     [InlineData(false)]
@@ -63,10 +70,11 @@ public sealed class NifModernParticleSystemParserTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var path = SampleFileFixture.FindSamplePath(SkyrimFixture);
-        Assert.SkipWhen(path is null, "installed Skyrim particle fixture not available");
+        var archive = RealAssetPaths.SampleFile(SkyrimMeshesArchive)
+                      ?? RealAssetPaths.SteamGameFile("Skyrim", @"Data\Skyrim - Meshes.bsa");
+        Assert.SkipWhen(archive is null, RealAssetPaths.SkipMessage(SkyrimMeshesArchive));
 
-        var (data, nif) = Load(path);
+        var (data, nif) = Load(archive, SkyrimFixture);
         var systems = ParseSystems(data, nif);
 
         Assert.Equal(2, systems.Length);
@@ -88,10 +96,10 @@ public sealed class NifModernParticleSystemParserTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var path = SampleFileFixture.FindSamplePath(Fallout4Fixture);
-        Assert.SkipWhen(path is null, "installed Fallout 4 particle fixture not available");
+        var archive = RealAssetPaths.SteamGameFile("Fallout 4", Fallout4MeshesArchive);
+        Assert.SkipWhen(archive is null, RealAssetPaths.SkipMessage("Fallout 4's " + Fallout4MeshesArchive));
 
-        var (data, nif) = Load(path);
+        var (data, nif) = Load(archive, Fallout4Fixture);
         var definition = Assert.Single(ParseSystems(data, nif));
 
         Assert.Equal(ParticleSystemSourceLayout.BsGeometry, definition.SourceLayout);
@@ -131,9 +139,12 @@ public sealed class NifModernParticleSystemParserTests
             .ToArray();
     }
 
-    private static (byte[] Data, NifInfo Nif) Load(string path)
+    /// <summary>Reads one entry out of a retail archive (BSA or BA2) through the production archive reader.</summary>
+    private static (byte[] Data, NifInfo Nif) Load(string archivePath, string entry)
     {
-        var data = File.ReadAllBytes(path);
+        using var archive = GameFileSystem.OpenArchive(archivePath);
+        var data = archive.TryReadAllBytes(entry);
+        Assert.True(data is not null, $"{entry} is not in {archivePath}.");
         return (data, Assert.IsType<NifInfo>(NifParser.Parse(data)));
     }
 

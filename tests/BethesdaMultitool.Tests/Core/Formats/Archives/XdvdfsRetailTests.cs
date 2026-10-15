@@ -284,10 +284,12 @@ public sealed class XdvdfsRetailTests
     /// <summary>
     ///     ⚑⚑ The control that no self-consistent sector arithmetic could manufacture, and the one
     ///     that actually settles the XGD2 base: the <c>Data/FalloutNV.esm</c> this reader pulls out
-    ///     of the mounted image is BYTE-IDENTICAL to <c>Sample/ESM/360_final/FalloutNV.esm</c>, a
-    ///     copy staged in this repository long before this reader existed —
-    ///     246,187,625 bytes, md5 <c>2e80a50a6e4d9ebb1c117d3f8a7d4d0c</c>. A wrong partition base
-    ///     or a wrong sector would land somewhere else in a 7.8 GB file.
+    ///     of the mounted image is BYTE-IDENTICAL to the master of the August 2010 prototype build
+    ///     (<c>Diskuild_1.0.0.252</c>), a separately leaked development disc that no code in this
+    ///     repository extracted, and to the retired <c>Sample/ESM/360_final</c> copy staged long
+    ///     before this reader existed: 246,187,625 bytes, md5 <c>2e80a50a6e4d9ebb1c117d3f8a7d4d0c</c>
+    ///     (both re-hashed 2026-10-14). A wrong partition base or a wrong sector would land
+    ///     somewhere else in a 7.8 GB file.
     ///     <para>
     ///         ⚑ Its first four bytes are <c>4SET</c>, not <c>TES4</c> — the byte-swapped record
     ///         type that marks an Xbox 360 ESM, exactly as this repository documents for the
@@ -298,8 +300,10 @@ public sealed class XdvdfsRetailTests
     public async Task TheMasterOnTheXbox360DiscIsTheSameFileAsTheSeparatelyStagedOne()
     {
         var iso = RequireX360Iso();
-        var staged = RealAssetPaths.SampleFile(@"ESM\360_final\FalloutNV.esm");
-        Assert.SkipWhen(staged is null, RealAssetPaths.SkipMessage("Sample/ESM/360_final/FalloutNV.esm"));
+        const string prototypeMaster =
+            @"Builds\Fallout - New Vegas (2010-8-22, X360 - Prototype)\Diskuild_1.0.0.252\Data\FalloutNV.esm";
+        var staged = RealAssetPaths.SampleFile(prototypeMaster);
+        Assert.SkipWhen(staged is null, RealAssetPaths.SkipMessage(prototypeMaster));
 
         using var reader = ArchiveReader.Open(iso);
         var entry = reader.ListFiles().SingleOrDefault(e => e.FullPath == "Data/FalloutNV.esm");

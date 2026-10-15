@@ -6,6 +6,7 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.SpeedTree;
 
 [Trait("Category", TestCategories.BucketB)]
+[Collection(SequentialIntegrationGroup.Name)]
 public sealed class SpeedTreeRuntimeLodTests
 {
     [Theory]
@@ -142,16 +143,18 @@ public sealed class SpeedTreeRuntimeLodTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var first = SampleFileFixture.FindSamplePath(
-            @"TestOutput\fnv_spt\trees\wastelandshrub01.spt");
-        Assert.SkipWhen(first is null, "Missing local TestOutput/fnv_spt fixture set.");
-
-        var directory = Path.GetDirectoryName(first)!;
-        var paths = Directory.GetFiles(directory, "*.spt");
-        Assert.NotEmpty(paths);
+        // Every SpeedTree the Steam Final build ships (the ten trees\*.spt in Fallout - Meshes.bsa), read from the
+        // build's Data mount; until 2026-10-14 this read an extracted copy under TestOutput/fnv_spt.
+        using var files = BuildDataFixtures.OpenData(BuildDataFixtures.NewVegasPc, out _);
+        Assert.SkipWhen(files is null, RealAssetPaths.SkipMessage(BuildDataFixtures.NewVegasPcData));
+        var paths = files.EnumerateFiles(@"trees\")
+            .Select(static entry => entry.Path)
+            .Where(static path => path.EndsWith(".spt", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        Assert.Equal(10, paths.Length);
         foreach (var path in paths)
         {
-            var model = SptFile.Parse(File.ReadAllBytes(path));
+            var model = SptFile.Parse(Assert.IsType<byte[]>(files.TryReadAllBytes(path)));
             Assert.NotNull(model.Lod);
             var runtime = SptGeometryBuilder.Build(model, model.General.Token2005, new SptGeometryOptions
             {
