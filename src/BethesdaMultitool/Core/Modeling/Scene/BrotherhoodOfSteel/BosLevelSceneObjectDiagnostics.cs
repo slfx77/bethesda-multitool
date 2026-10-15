@@ -44,7 +44,7 @@ internal static class BosLevelSceneObjectDiagnostics
     /// <summary>The placements of records the V-OBJ verification found off the rule, drawn by it (<see cref="BosLevelSceneObjectAnomalies" />).</summary>
     public const string Anomalies = "bmt.bos.level.object-anomalies";
 
-    /// <summary>The object textures: bound, untextured, the UV (Assumed wrap) and saturation notes.</summary>
+    /// <summary>The object textures: bound, untextured, the UV (Assumed wrap) and the Xbox saturation boost notes.</summary>
     public const string Textures = "bmt.bos.level.object-textures";
 
     /// <summary>
@@ -278,7 +278,9 @@ internal static class BosLevelSceneObjectDiagnostics
         var listed = untextured.Count > 0 ? "; untextured: " + Join(untextured) : string.Empty;
         var xbox = inputs.Level.Platform == BosPlatform.Xbox;
         var saturation = xbox
-            ? string.Create(culture, $"; the Xbox saturation boost is not applied ({BosLevelSceneFormat.XboxSaturationRuleId})")
+            ? string.Create(culture,
+                $"; each Xbox PLTE is the palette's RGB through the loader's saturation boost, the tRNS from the stored " +
+                $"alpha ({BosLevelSceneFormat.XboxSaturationRuleId})")
             : string.Empty;
         diagnostics.Add(BosLevelSceneDiagnostics.Create(Textures, string.Create(culture,
             $"{bound} of {documents.Count} object document(s) textured with their record's +0x34 texture{listed}; " +

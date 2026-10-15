@@ -105,6 +105,35 @@ public sealed class BosLevelSceneShellTests : IDisposable
     }
 
     /// <summary>
+    ///     ⚑ The level's unit, one inch (Assumed since 2026-10-14, <see cref="BosLevelSceneUnits.Units" />), reaches the GLB:
+    ///     Shared's writer applies 0.0254 once on its coordinate parent, so the axis-aligned element 0 (determinant 1 in the
+    ///     level document) has the world determinant 0.0254^3 in the GLB's meters. ⛔ Controls: the factor-one fallback
+    ///     declared before would leave 1, and the half inch would give 0.0127^3.
+    /// </summary>
+    [Fact]
+    public async Task Convert_WritesTheLevelInMetersAtTheAssumedInch()
+    {
+        var level = Install();
+        var output = Path.Combine(_directory, "meters");
+
+        var result = await BethesdaSceneWorkflow.ConvertAsync(level, null, false, output,
+            new ModelConvertOptions("glb"), null, memory: AmpleMemory(),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(ModelItemOutcome.Converted, Assert.Single(result.Items).Outcome);
+        var glb = Assert.Single(Directory.EnumerateFiles(output, "*.glb", SearchOption.AllDirectories));
+        var model = ModelRoot.ParseGLB(await File.ReadAllBytesAsync(glb, TestContext.Current.CancellationToken));
+        var inch = Math.Pow(0.0254, 3);
+        var halfInch = Math.Pow(0.0127, 3);
+        double determinant = Single(model, "element:0").WorldMatrix.GetDeterminant();
+        Assert.InRange(determinant, inch * 0.999, inch * 1.001);
+
+        // ⛔ Controls: one unit a meter, and the half inch.
+        Assert.NotInRange(determinant, 0.999, 1.001);
+        Assert.NotInRange(determinant, halfInch * 0.999, halfInch * 1.001);
+    }
+
+    /// <summary>
     ///     <c>scene convert DATA out</c> (a directory batch) converts the level file, its clumps found beside it on disk,
     ///     and reports the two clumps as no model (no scene reader claims a <c>.CLP</c>).
     /// </summary>

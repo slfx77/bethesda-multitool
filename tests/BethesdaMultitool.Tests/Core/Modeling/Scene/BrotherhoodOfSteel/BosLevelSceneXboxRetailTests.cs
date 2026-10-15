@@ -47,7 +47,8 @@ public sealed class BosLevelSceneXboxRetailTests
     ///     ⚑ The Xbox BAR: 524 elements (the PS2 BAR has 425), all drawn, none water; 90,404 kept triangles (the PS2
     ///     figure) over 99,622 vertices; 178 distinct mesh records; 46 mirrored elements and element 23, whose stored cosine
     ///     and sine (20298, -28988) have length 1.07999; the orientation and normal counts; 246 markers of 255 placements;
-    ///     524 images (one per textured element, no water) under the saturation note. ⛔ Control: keeping every strip
+    ///     524 images (one per textured element, no water), all drawn through the loader's saturation boost (the saturation
+    ///     note). ⛔ Control: keeping every strip
     ///     triangle of every element, stitches included, gives 164,671.
     /// </summary>
     [Fact]
@@ -74,7 +75,7 @@ public sealed class BosLevelSceneXboxRetailTests
             "246 of 255 placements are marker nodes (130 special names, 116 record placements); 3 light-name entries, " +
             "6 names that key no record and 0 unnamed entries stay native rows",
             Message(document, BosLevelSceneDiagnostics.Markers), StringComparison.Ordinal);
-        Assert.StartsWith("524 image(s) keep the disc's palette colors",
+        Assert.StartsWith("524 of 524 image(s) draw their palettes through the Xbox loader's saturation boost",
             Message(document, BosLevelSceneDiagnostics.Saturation), StringComparison.Ordinal);
 
         // ⛔ Control: the records' drawn strip triangles summed over the element references, before the stitch rule.

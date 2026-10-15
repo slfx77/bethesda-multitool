@@ -62,7 +62,8 @@ internal enum BosAutomapForm
 ///     </para>
 ///     <para>
 ///         <b>Layer color and alpha</b> (<see cref="Rgba" />): what the game draws once a texel is fully revealed. RGB is the
-///         palette entry as stored (vertex RGB 0x80 under MODULATE leaves it unchanged). The draw (TCC 1, TFX MODULATE,
+///         palette entry as stored (vertex RGB 0x80 under MODULATE leaves it unchanged; on the Xbox the entry the loader's
+///         saturation boost made, see below). The draw (TCC 1, TFX MODULATE,
 ///         TEST_1 0x3001D, ALPHA_1 0x44) blends with As = (At x Af) &gt;&gt; 7, Af = trunc(reveal byte x edge fade); the
 ///         reveal grid (one byte per 32-texel cell vertex, set to 255 near the player) and the edge fade are run-time
 ///         state, so this layer takes Af = 255: alpha 0 where At &lt;= 1 (never drawn at any Af), else
@@ -75,6 +76,13 @@ internal enum BosAutomapForm
 ///         the stored a' reads back as At = a' &gt;&gt; 1 (<see cref="XboxGsAlpha" />), then the PS2 rule. Measured over the
 ///         53 twins' texels (this package's scratch/scripts/automap.py): the most common a' is 2 At for every PS2 At from
 ///         2 to 50, but no Xbox draw state was read.
+///     </para>
+///     <para>
+///         <b>Xbox color.</b> The world loader creates the automap through the clump upload 0x00084EC0 (world
+///         <c>+0x6C</c>, 0x000888BD), so its palette goes through the loader's saturation boost like every Xbox palette
+///         (<see cref="BosXboxTexture.BoostPaletteEntry" />; TestOutput/bos-xbox-boost-re-20261014, independently verified):
+///         the header's flags are 0xC454 on 53 of 53, bit 0x08 clear, so <see cref="Rgba" /> carries the boosted RGB
+///         (<see cref="IsSaturationBoosted" />) while <see cref="Palette" /> stays as stored. The PS2 has no boost.
 ///     </para>
 /// </remarks>
 internal sealed class BosAutomap
@@ -111,7 +119,7 @@ internal sealed class BosAutomap
     private const int ImageFormat = 2;
 
     private BosAutomap(string name, BosPlatform platform, BosAutomapForm form, int width, int height, uint[] palette,
-        byte[] indices)
+        byte[] indices, bool saturationBoosted)
     {
         Name = name;
         Platform = platform;
@@ -120,7 +128,8 @@ internal sealed class BosAutomap
         Height = height;
         Palette = palette;
         Indices = indices;
-        Rgba = BuildRgba(platform, palette, indices);
+        IsSaturationBoosted = saturationBoosted;
+        Rgba = BuildRgba(platform, palette, saturationBoosted ? BosXboxTexture.BoostPalette(palette) : palette, indices);
     }
 
     /// <summary>Source name, for messages.</summary>
@@ -145,10 +154,18 @@ internal sealed class BosAutomap
     public byte[] Indices { get; }
 
     /// <summary>
-    ///     Row-major RGBA8 in the same order as <see cref="Indices" />: the palette's RGB as stored and the layer alpha of
-    ///     the fully revealed map (see the type remarks).
+    ///     Row-major RGBA8 in the same order as <see cref="Indices" />: the palette's RGB as the game draws it (on the Xbox
+    ///     through the loader's saturation boost, <see cref="IsSaturationBoosted" />; on the PS2 as stored) and the layer
+    ///     alpha of the fully revealed map (see the type remarks).
     /// </summary>
     public byte[] Rgba { get; }
+
+    /// <summary>
+    ///     True when <see cref="Rgba" /> carries the Xbox loader's saturation boost: an Xbox automap whose header leaves bit
+    ///     <see cref="BosXboxTexture.SaturationSuppressedFlag" /> clear (53 of 53 retail). False on the PS2, which has no
+    ///     boost.
+    /// </summary>
+    public bool IsSaturationBoosted { get; }
 
     /// <summary>PS2: the header's <c>+4</c>, the GS allocation in 256-byte blocks (reported, not used); 0 on the Xbox.</summary>
     public int AllocationBlocks { get; private init; }
@@ -284,7 +301,7 @@ internal sealed class BosAutomap
         }
 
         automap = new BosAutomap(name, BosPlatform.Xbox, BosAutomapForm.XboxP8, texture.Width, texture.Height,
-            texture.Palette, texture.Indices)
+            texture.Palette, texture.Indices, texture.IsSaturationBoosted)
         {
             Flags = texture.Flags
         };
@@ -369,7 +386,7 @@ internal sealed class BosAutomap
             return false;
         }
 
-        automap = new BosAutomap(name, BosPlatform.Ps2, form, width, height, palette, indices)
+        automap = new BosAutomap(name, BosPlatform.Ps2, form, width, height, palette, indices, false)
         {
             AllocationBlocks = allocation,
             GifQwords = qwords,
@@ -391,7 +408,8 @@ internal sealed class BosAutomap
         return platform == BosPlatform.Ps2 ? stored : XboxGsAlpha(stored);
     }
 
-    private static byte[] BuildRgba(BosPlatform platform, uint[] palette, byte[] indices)
+    /// <summary>The layer RGBA: RGB from the drawn palette, alpha from the stored one (the boost never changes alpha).</summary>
+    private static byte[] BuildRgba(BosPlatform platform, uint[] palette, uint[] drawn, byte[] indices)
     {
         var alpha = new byte[palette.Length];
         for (var i = 0; i < palette.Length; i++)
@@ -403,7 +421,7 @@ internal sealed class BosAutomap
         for (var texel = 0; texel < indices.Length; texel++)
         {
             var index = indices[texel];
-            var color = palette[index];
+            var color = drawn[index];
             var at = texel * 4;
             rgba[at] = (byte)(color & 0xFF);
             rgba[at + 1] = (byte)((color >> 8) & 0xFF);

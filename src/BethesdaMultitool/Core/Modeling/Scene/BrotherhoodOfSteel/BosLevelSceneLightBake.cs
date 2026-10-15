@@ -31,21 +31,29 @@ internal readonly record struct BosLevelSceneLitCorner(double U, double V, BosWo
 internal readonly record struct BosLevelSceneLitTriangle(BosLevelSceneLitCorner A, BosLevelSceneLitCorner B,
     BosLevelSceneLitCorner C);
 
-/// <summary>The decoded texture a truecolor bake reads: its indices and logical palette.</summary>
+/// <summary>The decoded texture a bake reads: its indices and the logical palette the console draws.</summary>
 /// <param name="Width">The width.</param>
 /// <param name="Height">The height.</param>
 /// <param name="Indices">Row-major palette indices.</param>
-/// <param name="Palette">The logical palette, packed R | G &lt;&lt; 8 | B &lt;&lt; 16 | A &lt;&lt; 24.</param>
+/// <param name="Palette">
+///     The logical palette as the console draws it before the vertex color, packed R | G &lt;&lt; 8 | B &lt;&lt; 16 |
+///     A &lt;&lt; 24: on the Xbox every entry through the loader's saturation boost.
+/// </param>
 /// <param name="Platform">The console it was stored for.</param>
 internal sealed record BosLevelSceneBakeSource(int Width, int Height, byte[] Indices, uint[] Palette, BosPlatform Platform)
 {
-    /// <summary>A decoded world texture as a bake source.</summary>
+    /// <summary>
+    ///     A decoded world texture as a bake source, its palette the one the console draws
+    ///     (<see cref="BosLevelSceneTextures.DrawnPalette" />: on the Xbox every logical entry boosted, before the vertex
+    ///     color and the alpha rule reach it).
+    /// </summary>
     /// <param name="image">The decoded texture.</param>
     /// <returns>The source.</returns>
     public static BosLevelSceneBakeSource Of(BosWorldTextureImage image)
     {
         ArgumentNullException.ThrowIfNull(image);
-        return new BosLevelSceneBakeSource(image.Width, image.Height, image.Indices, image.Palette, image.Platform);
+        return new BosLevelSceneBakeSource(image.Width, image.Height, image.Indices,
+            BosLevelSceneTextures.DrawnPalette(image.Palette, image.Platform), image.Platform);
     }
 }
 
@@ -89,8 +97,10 @@ internal sealed class BosLevelSceneBakedImage
 ///     <para>
 ///         ⚑ Exact when an element's pool vertices share one color (70,972 of the 80,213 PS2 elements, S11 census_s11.py):
 ///         each palette entry is modulated and lowered, as S10 lowered the stored entry, so the indexed PNG holds the drawn
-///         colors byte for byte (<see cref="Palette" />). COLOR_0 could not carry it: glTF multiplies a linear color capped
-///         at 1.0, the GS sRGB-encoded bytes by up to 1.99 (18.24% of the pool vertices exceed 0x80 on a channel).
+///         colors byte for byte (<see cref="Palette" />). On the Xbox the entry is the one the loader's saturation boost
+///         made (<see cref="BosLevelSceneBakeSource.Of" />), which the console creates before any draw. COLOR_0 could not
+///         carry it: glTF multiplies a linear color capped at 1.0, the GS sRGB-encoded bytes by up to 1.99 (18.24% of the
+///         pool vertices exceed 0x80 on a channel).
 ///     </para>
 ///     <para>
 ///         ⚠ Approximated when the colors vary (9,241 elements): every texture descriptor belongs to one element (spec 4.2),
@@ -113,7 +123,10 @@ internal static class BosLevelSceneLightBake
     ///     A palette lowered for one vertex color: every entry modulated by <paramref name="color" />, then by the alpha
     ///     class (plain: darkened; cutout: a coverage tRNS; flag 0x10 and unclassified: as modulated).
     /// </summary>
-    /// <param name="palette">The logical palette, packed R | G &lt;&lt; 8 | B &lt;&lt; 16 | A &lt;&lt; 24.</param>
+    /// <param name="palette">
+    ///     The logical palette the console draws (<see cref="BosLevelSceneBakeSource.Palette" />: on the Xbox already through
+    ///     the loader's saturation boost), packed R | G &lt;&lt; 8 | B &lt;&lt; 16 | A &lt;&lt; 24.
+    /// </param>
     /// <param name="platform">The console it was stored for (its alpha read back by <see cref="BosWorldAlpha.Ps2Alpha" />).</param>
     /// <param name="alphaClass">The image's class (Plain for a darkening image).</param>
     /// <param name="color">The element's one vertex color.</param>

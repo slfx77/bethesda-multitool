@@ -160,8 +160,9 @@ public sealed class BosLevelWorldAutomapRetailTests
     /// <summary>
     ///     ⚑ Every Xbox automap (53; LAB_2b has no Xbox world) is a P8 texture of its PS2 twin's size, flags 0xC454, and the
     ///     two index rasters agree: NMI at least 0.6 on every level (measured 0.649 to 0.942) and ⛔ at least 0.2 above the
-    ///     agreement with the PS2 rows reversed (measured 0.271 or more). Xbox BAR's map is labeled with the assumed alpha
-    ///     scale.
+    ///     agreement with the PS2 rows reversed (measured 0.271 or more). Every one draws through the loader's saturation
+    ///     boost (bit 0x08 clear on 53 of 53, the verified census of 2026-10-14). Xbox BAR's map is labeled with the assumed
+    ///     alpha scale.
     /// </summary>
     [Fact]
     public async Task EveryXboxAutomap_AgreesWithItsPs2Twin()
@@ -195,6 +196,7 @@ public sealed class BosLevelWorldAutomapRetailTests
             Assert.True(BosAutomap.TryRead(level.World, out var p8, out var error), error);
             Assert.Equal(BosAutomapForm.XboxP8, p8.Form);
             Assert.Equal(0xC454u, p8.Flags);
+            Assert.True(p8.IsSaturationBoosted, code);
             Assert.Equal((automap.Width, automap.Height), (p8.Width, p8.Height));
             var agreement = Nmi(automap.Indices, p8.Indices);
             var reversed = Nmi(RowsReversed(automap), p8.Indices);

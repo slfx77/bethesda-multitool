@@ -11,7 +11,9 @@ namespace BethesdaMultitool.Core.Modeling.BrotherhoodOfSteel;
 /// </summary>
 internal static class BosMeshModelDiagnostics
 {
-    /// <summary>Units and handedness are not established; positions are stored / 16 (spec 15.4, 16).</summary>
+    /// <summary>
+    ///     The unit is an Assumed inch and the handedness is not established; positions are stored / 16 (spec 15.4, 16).
+    /// </summary>
     public const string Frame = "bmt.bos.mesh.frame";
 
     /// <summary>No texture is bound; UVs are texel units (PS2) or pow2 fractions (Xbox).</summary>
@@ -167,8 +169,10 @@ internal static class BosMeshModelDiagnostics
         var total = BosMeshModelDocument.Total(parts);
         var diagnostics = new List<SceneDiagnostic>
         {
-            Create(Frame, "positions are the stored integers / 16, the BoS world unit (spec 15.4); its metric scale " +
-                          "and the handedness are not established (spec 16): units Unknown, +Z up, handedness Unknown"),
+            Create(Frame, "positions are the stored integers / 16, the BoS world unit (spec 15.4), one inch, Assumed (the " +
+                          "drawn sizes fit people only at the inch, the gravity constant 1 g at the half inch; the " +
+                          "format's unit evidence states both); the handedness is not established here: +Z up, " +
+                          "handedness Unknown"),
             Create(Untextured, "no texture is bound: " + BosMeshModelFormat.UntexturedRule + "; " + uvNote),
             Create(Orientation, string.Create(culture,
                 $"{total.Agreed} triangle(s) kept their strip order, {total.Flipped} were flipped to agree with their " +

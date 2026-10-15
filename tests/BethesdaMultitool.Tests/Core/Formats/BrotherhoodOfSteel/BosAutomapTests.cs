@@ -37,6 +37,7 @@ public sealed class BosAutomapTests
         Assert.Equal(indices, automap.Indices);
         Assert.Equal(Clut(), automap.Palette);
         Assert.Equal(0x2450u, automap.Flags);
+        Assert.False(automap.IsSaturationBoosted);
         Assert.Equal(0x80, automap.GifOffset);
         Assert.Equal(37, automap.AllocationBlocks);
         Assert.Equal((2, 2, 5, 3, 1), (automap.TextureBufferWidth, automap.TransferBufferWidth,
@@ -160,8 +161,11 @@ public sealed class BosAutomapTests
     }
 
     /// <summary>
-    ///     The Xbox automap is an ordinary P8 texture: 3 x 2 indices into a 256-entry palette as stored, flags 0xC454, RGB
-    ///     as stored and the alpha through a' / 2; no PS2 field is reported.
+    ///     The Xbox automap is an ordinary P8 texture: 3 x 2 indices into a 256-entry palette as stored, flags 0xC454, the
+    ///     alpha through a' / 2, and the RGB the game draws, through the clump upload's saturation boost (bit 0x08 clear):
+    ///     stored (200, 55, 88) shows as (226, 37, 80) and (7, 248, 21) as (0, 255, 0), the executable's own output; no PS2
+    ///     field is reported. ⛔ Controls: the stored RGB is not what the layer shows, and the header's bit 0x08 (flags
+    ///     0xC45C) keeps it.
     /// </summary>
     [Fact]
     public void Xbox_IsAnOrdinaryP8Texture()
@@ -183,9 +187,21 @@ public sealed class BosAutomapTests
         Assert.Equal(palette, automap.Palette);
         Assert.Equal(0xC454u, automap.Flags);
         Assert.Equal((0, 0, 0), (automap.GifQwords, automap.TransferWidth, automap.TexelPackets));
-        Assert.Equal((7, 248, 21, 255), Pixel(automap.Rgba, 0));
-        Assert.Equal((1, 254, 3, 6), Pixel(automap.Rgba, 1));
+        Assert.True(automap.IsSaturationBoosted);
+        Assert.Equal((0, 255, 0, 255), Pixel(automap.Rgba, 0));
+        Assert.Equal((0, 255, 0, 6), Pixel(automap.Rgba, 1));
+        Assert.Equal((226, 37, 80, 6), Pixel(automap.Rgba, 3));
         Assert.Equal(127, automap.GsAlphaAt(0, 0));
+
+        // ⛔ Controls: the stored RGB, which the opt-out bit keeps.
+        Assert.NotEqual((200, 55, 88, 6), Pixel(automap.Rgba, 3));
+        var optOut = BosAutomapFixture.Xbox(3, 2, indices, palette);
+        BinaryPrimitives.WriteUInt32LittleEndian(optOut.AsSpan(4), 0xC45C);
+        Assert.True(BosAutomap.TryParseXbox(optOut, "kept", out var kept, out error), error);
+        Assert.False(kept.IsSaturationBoosted);
+        Assert.Equal(palette, kept.Palette);
+        Assert.Equal((7, 248, 21, 255), Pixel(kept.Rgba, 0));
+        Assert.Equal((200, 55, 88, 6), Pixel(kept.Rgba, 3));
     }
 
     /// <summary>
@@ -260,6 +276,7 @@ public sealed class BosAutomapTests
         Assert.Equal(BosAutomapForm.XboxP8, automap.Form);
         Assert.All(automap.Indices, static index => Assert.Equal((byte)0x44, index));
         Assert.Equal(4, automap.Indices.Length);
+        Assert.True(automap.IsSaturationBoosted);
         Assert.Equal((68, 68, 68, 133), Pixel(automap.Rgba, 3));
 
         var ps2 = BosWorldFile.Parse(BosWorldFixture.Build(BosPlatform.Ps2).Bytes, BosPlatform.Ps2, "ps2 world");

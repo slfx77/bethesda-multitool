@@ -158,15 +158,31 @@ internal static class BosLevelSceneFormat
         "depth either (DEPTH_MASK 0 at 0x0008BAFF); the scene keeps the texture-alpha blend and does not model the " +
         "depth write";
 
-    /// <summary>The Xbox palette saturation rule (the document keeps the disc's colors).</summary>
-    public const string XboxSaturationRuleId = "bmt.bos.level.xbox-saturation/1";
+    /// <summary>
+    ///     The Xbox palette saturation rule (applied since 2026-10-14: read and emulated in default.xbe,
+    ///     TestOutput/bos-xbox-boost-re-20261014, independently verified by bos-xbox-boost-re-20261014-verify).
+    /// </summary>
+    public const string XboxSaturationRuleId = "bmt.bos.level.xbox-saturation/2";
 
     /// <summary>The Xbox palette saturation rule's text.</summary>
     public const string XboxSaturationRule =
-        "the Xbox loader raises every uploaded palette's saturation, each of R, G, B becoming (c - mean) x 1.3 + mean + " +
-        "0.5, truncated and clamped, mean = (R + G + B) x 0.33333334, alpha untouched (spec 9.7 [C Xbox 0x00084710]; " +
-        "BosXboxTexture for the slot-7 texture, whose flags bit 0x08 is clear on every retail texture); the document " +
-        "keeps the disc's colors, which match the PS2 decode, and does not apply the boost";
+        "applied: the Xbox raises the saturation of every palette it creates, once, on the CPU, before any draw " +
+        "(default.xbe, read and emulated: TestOutput/bos-xbox-boost-re-20261014, independently verified by " +
+        "bos-xbox-boost-re-20261014-verify): each of R, G and B becomes clamp(cvttss2si(((float(c) - m) x 1.3f + m) + " +
+        "0.5f), 0, 255) with m = float(R + G + B) x 0.33333334f, every step SSE single precision rounding to nearest even " +
+        "(the default MXCSR; no executable section loads one), so a gray stays itself, and the alpha byte is copied " +
+        "unchanged; the 1.3f (0x000E6850, read-only) is read only by the level streamer's loop 0x0008486B..0x0008494E, " +
+        "which boosts every world texture palette with no test, and the clump upload's loop 0x00085049..0x00085143, which " +
+        "boosts the object, actor, weapon, water, automap and font palettes and skips a texture whose header byte +4 sets " +
+        "bit 0x08 (0x00085083; clear on all 3,686 retail clump textures, the 53 automaps, the 5 fonts and the built-in " +
+        "font); emulated " +
+        "over all 16,777,216 colors, both loops equal this model and BosXboxTexture.BoostPaletteEntry (0 differ), while " +
+        "float64 arithmetic differs on 10,260 and rounding toward zero on 1,619,793; the console then draws T0 x V0 x 2, " +
+        "so the scene boosts each logical entry first, then modulates it by the vertex color (" + LightBakeRuleId +
+        ") and lowers it by its alpha rule, and never boosts an already lit or darkened palette (boosting after the " +
+        "bake changes 63 to 98% of retail entries under a non-neutral light); the palette rows keep the stored RGBA; " +
+        "the PS2 has no boost; not applied: the display's gamma ramp (the Brightness option, g = 1.44 at its default " +
+        "0.5), a later stage on every displayed pixel";
 
     /// <summary>The marker rule.</summary>
     public const string MarkerRule =
@@ -401,7 +417,9 @@ internal static class BosLevelSceneFormat
         "palettized image (the section as its original; on a conversion read an indexed PNG of the decoded indices and the " +
         "palette's RGB in logical order, with the tRNS of " + ObjectAlphaRuleId + " unless OPAQUE) and one double-sided, " +
         "lit material in that rule's mode (OPAQUE, MASK with cutoff 0.5, or BLEND); the palette row keeps the stored alpha " +
-        "(PS2 0..0x80, Xbox 0..254); the Xbox saturation boost is not applied; a texture tag of 0, one in no resident " +
+        "(PS2 0..0x80, Xbox 0..254); an Xbox PLTE is the palette's RGB through the loader's saturation boost (" +
+        XboxSaturationRuleId + "; skipped where the header sets bit 0x08, on no retail texture), its tRNS from the stored " +
+        "alpha, which the boost never changes; a texture tag of 0, one in no resident " +
         "clump, or a section that does not read as the console's texture leaves the document untextured and opaque (none on " +
         "retail: the PS2 fly-swarm textures #CCA91BA3 and #E8C8EA5F, 1,616-byte sections whose header declares 1,552, read " +
         "through the 64-byte zero pad BosTexture accepts); its texels count toward the level's texel budget";
@@ -856,7 +874,9 @@ internal static class BosLevelSceneFormat
 
     /// <summary>The unit policy text.</summary>
     public const string UnitPolicy =
-        "the BoS world unit, metric scale not established (spec 16 [U]): units Unknown (factor 1, provenance Unknown); " +
+        "the BoS world unit, one inch (0.0254 m), Assumed: the drawn sizes fit people only at the inch, while the gravity " +
+        "constant (32.1522 ft/s^2 x 24) fits 1 g at the half inch, and neither executable holds a length conversion (the " +
+        "unit row's evidence states both readings); " +
         "element vertices are the stored quarter units divided by 4 (exact in float32) and placed by [R | R p / 4], placed " +
         "objects' the stored integers divided by 16 and placed by " + ObjectMatrixRuleId + ", so element bounds, placements, " +
         "objects, the ground heights and the water squares share the world unit; basis +Z up (spec 16), right-handed " +
@@ -883,7 +903,8 @@ internal static class BosLevelSceneFormat
                 "a stored normal of length 0 or below half the console's scale (PS2 64, Xbox 16384)", NormalRepairRule),
             new ModelStaticAdmissionRule("bmt.bos.level.textures",
                 "a textured element (cell != 0) whose descriptor resolves in the level's texture pack (spec 9)",
-                "one image (on a conversion read an indexed PNG of the decoded indices and the logical palette modulated " +
+                "one image (on a conversion read an indexed PNG of the decoded indices and the logical palette, on the " +
+                "Xbox first through the loader's saturation boost (" + XboxSaturationRuleId + "), modulated " +
                 "by the element's one vertex color and lowered by its alpha class, or a truecolor PNG baked from its " +
                 "varying vertex colors, " + LightBakeRuleId + "; an inspection read decodes no pixel) " +
                 "and one double-sided material, MASK for a cutout, else OPAQUE (" + CutoutRuleId + ", " +

@@ -98,15 +98,17 @@ internal sealed record BosLevelSceneObjectAlpha
 ///         PS2: the section is a <c>.tex</c> (<see cref="BosTexture" />, shape checked from its header on every read); the
 ///         image keeps the section as its original and, on a conversion read, adds an indexed PNG of the decoded PSMT8
 ///         indices with the CLUT's RGB in logical (CSM1-undone) order. Xbox: a P8 texture (<see cref="BosXboxTexture" />),
-///         the indices and the stored palette's RGB as stored, the loader's saturation boost not applied
-///         (<see cref="BosLevelSceneFormat.XboxSaturationRule" />).
+///         the indices and the palette's RGB through the clump upload's saturation boost, which the console applies when
+///         it creates the texture (<see cref="BosLevelSceneFormat.XboxSaturationRule" />; skipped only when the header sets
+///         bit 0x08, which no retail texture does); the palette row keeps the stored colors.
 ///     </para>
 ///     <para>
 ///         Alpha (OBJ-ALPHA, <see cref="BosLevelSceneFormat.ObjectAlphaRule" />): the binding mesh's class and blending
 ///         (<see cref="BosLevelSceneObjectAlphaContext" />) and the texture's uploaded texels counted by alpha band
 ///         (<see cref="BosTexture.TryCountStoredAlpha" />, <see cref="BosXboxTexture.TryCountStoredAlpha" />; no image
 ///         decoded, so an inspection read decides as a conversion read does) choose the mode; the PNG's tRNS is
-///         <see cref="BosObjectAlpha.Transparency" /> of the palette (none when Opaque), RGB as stored. The source and the
+///         <see cref="BosObjectAlpha.Transparency" /> of the stored palette (none when Opaque; the Xbox boost never changes
+///         alpha, so the order of the two does not matter), RGB as drawn. The source and the
 ///         PNG declare the surface drawn: Opaque, Coverage (Mask) or Straight (Blend); an environment weight or an unused
 ///         alpha is not declared Auxiliary, which Shared's world lowering and glTF image preparation refuse (the slice-S10
 ///         precedent), and is stated in the derivation and the native rows instead. The palette row keeps the stored
@@ -123,8 +125,11 @@ internal sealed class BosLevelSceneObjectTextures
     /// <summary>The recipe of a PS2 object texture's PNG (2: the tRNS of the object alpha rule).</summary>
     public const string Ps2Recipe = "bmt.bos.object-texture.tex/2";
 
-    /// <summary>The recipe of an Xbox object texture's PNG (2: the tRNS of the object alpha rule).</summary>
-    public const string XboxRecipe = "bmt.bos.object-texture.xbox-tex/2";
+    /// <summary>
+    ///     The recipe of an Xbox object texture's PNG (2: the tRNS of the object alpha rule; 3: the PLTE through the
+    ///     loader's saturation boost).
+    /// </summary>
+    public const string XboxRecipe = "bmt.bos.object-texture.xbox-tex/3";
 
     /// <summary>The 256 bins of a stored-alpha histogram.</summary>
     private const int AlphaBins = 256;
@@ -234,9 +239,11 @@ internal sealed class BosLevelSceneObjectTextures
 
         var transparency = BosObjectAlpha.Transparency(decoded.Colors!, _platform, alpha.AdditiveTexture,
             context.Class, alpha.Mode);
-        var png = _codec.EncodeIndexedPng(width, height, decoded.Indices!, Rgb(decoded.Colors!), transparency);
-        var derivation = new SceneImageDerivation(ps2 ? Ps2Recipe : XboxRecipe, [], Details(tag, width, height, alpha),
-            BosLevelSceneFormat.ObjectAlphaLowering(context.Class, alpha.Mode),
+        var png = _codec.EncodeIndexedPng(width, height, decoded.Indices!, Rgb(decoded.Drawn!), transparency);
+        var lowering = BosLevelSceneFormat.ObjectAlphaLowering(context.Class, alpha.Mode);
+        var derivation = new SceneImageDerivation(ps2 ? Ps2Recipe : XboxRecipe, [],
+            Details(tag, width, height, alpha, decoded.Boosted),
+            ps2 ? lowering : XboxLowering(decoded.Boosted) + "; " + lowering,
             new SceneImagePayload(BosLevelSceneTextures.PngContainer, png), PngDescriptor(width, height, meaning));
         Texels += texels;
         DecodedCount++;
@@ -296,11 +303,14 @@ internal sealed class BosLevelSceneObjectTextures
         };
     }
 
-    /// <summary>The derivation details: the tag, the size, the console and the alpha decision with its inputs.</summary>
-    private string Details(uint tag, int width, int height, BosLevelSceneObjectAlpha alpha)
+    /// <summary>
+    ///     The derivation details: the tag, the size, the console and the alpha decision with its inputs; on the Xbox also
+    ///     whether the PLTE carries the loader's saturation boost.
+    /// </summary>
+    private string Details(uint tag, int width, int height, BosLevelSceneObjectAlpha alpha, bool boosted)
     {
         var context = alpha.Context;
-        return new JsonObject
+        var details = new JsonObject
         {
             ["tag"] = Hex(tag),
             ["width"] = width,
@@ -319,7 +329,26 @@ internal sealed class BosLevelSceneObjectTextures
             ["graded"] = alpha.Counts.Graded,
             ["holes"] = alpha.Counts.Holes,
             ["xboxAlpha"] = XboxAlphaNote(alpha)
-        }.ToJsonString();
+        };
+        if (_platform == BosPlatform.Xbox)
+        {
+            details["saturationBoosted"] = boosted;
+            details["saturationRuleId"] = BosLevelSceneFormat.XboxSaturationRuleId;
+        }
+
+        return details.ToJsonString();
+    }
+
+    /// <summary>How an Xbox object image's PLTE is made (the derivation reason's first clause).</summary>
+    /// <param name="boosted">True when the header leaves bit 0x08 clear and the loader boosts the palette.</param>
+    /// <returns>The clause.</returns>
+    private static string XboxLowering(bool boosted)
+    {
+        return boosted
+            ? "the palette's RGB through the Xbox loader's saturation boost first, alpha unchanged (" +
+              BosLevelSceneFormat.XboxSaturationRuleId + ")"
+            : "the palette's RGB as stored: the header's bit 0x08 suppresses the Xbox loader's saturation boost (" +
+              BosLevelSceneFormat.XboxSaturationRuleId + ")";
     }
 
     /// <summary>How an Xbox texture's stored alpha was read back, or null on the PS2.</summary>
@@ -338,12 +367,12 @@ internal sealed class BosLevelSceneObjectTextures
     {
         if (!_codec.TryDecodeTexture(bytes, name, out var texture, out var error))
         {
-            return new Decoded(null, null, null, "the .tex does not decode: " + error);
+            return Decoded.Refused("the .tex does not decode: " + error);
         }
 
         if (texture.Clut is not { } clut || texture.Indices is not { } indices || texture.Uploads.Count == 0)
         {
-            return new Decoded(null, null, null, "the .tex is true color (flag 0x20), which an indexed image cannot hold");
+            return Decoded.Refused("the .tex is true color (flag 0x20), which an indexed image cannot hold");
         }
 
         var upload = texture.Uploads[0];
@@ -352,15 +381,18 @@ internal sealed class BosLevelSceneObjectTextures
             new ScenePaletteRule(BosLevelSceneTextures.WaterPaletteRuleId, SceneValueProvenance.ReverseEngineered,
                 BosLevelSceneTextures.WaterPaletteEvidence),
             source.Location(upload.Length, "/clut", upload.DataOffset));
-        return new Decoded(indices, clut, palette, null);
+        return new Decoded(indices, clut, clut, false, palette, null);
     }
 
-    /// <summary>An Xbox P8 texture: its indices, its stored palette and its palette row, or the problem.</summary>
+    /// <summary>
+    ///     An Xbox P8 texture: its indices, its stored palette, the palette the console draws (through the clump upload's
+    ///     saturation boost unless the header sets bit 0x08) and its palette row, or the problem.
+    /// </summary>
     private Decoded DecodeXbox(byte[] bytes, string name, BosLevelSceneObjectSource source)
     {
         if (!_codec.TryDecodeXboxTexture(bytes, name, out var texture, out var error))
         {
-            return new Decoded(null, null, null, "the P8 texture does not decode: " + error);
+            return Decoded.Refused("the P8 texture does not decode: " + error);
         }
 
         var palette = new ScenePalette(name, ScenePaletteEncoding.Rgba8, BosLevelSceneTextures.XboxWaterContainer,
@@ -369,7 +401,9 @@ internal sealed class BosLevelSceneObjectTextures
             new ScenePaletteRule(BosLevelSceneTextures.XboxWaterPaletteRuleId, SceneValueProvenance.ReverseEngineered,
                 BosLevelSceneTextures.XboxWaterPaletteEvidence),
             source.Location(BosXboxTexture.PaletteLength, "/palette", texture.DataOffset));
-        return new Decoded(texture.Indices, texture.Palette, palette, null);
+        var boosted = texture.IsSaturationBoosted;
+        var drawn = boosted ? BosXboxTexture.BoostPalette(texture.Palette) : texture.Palette;
+        return new Decoded(texture.Indices, texture.Palette, drawn, boosted, palette, null);
     }
 
     /// <summary>The source descriptor of an object texture: indexed, declaring the surface its mode draws.</summary>
@@ -433,6 +467,23 @@ internal sealed class BosLevelSceneObjectTextures
         return string.Create(CultureInfo.InvariantCulture, $"0x{value:X16}");
     }
 
-    /// <summary>A decoded texture's indices, packed colors and palette row, or why it does not decode.</summary>
-    private sealed record Decoded(byte[]? Indices, uint[]? Colors, ScenePalette? Palette, string? Problem);
+    /// <summary>
+    ///     A decoded texture's indices, its stored packed colors (what the alpha rule reads), the packed colors the console
+    ///     draws (the PLTE; the Xbox's through the loader's boost), whether the Xbox boost applies, and its palette row; or
+    ///     why it does not decode.
+    /// </summary>
+    private sealed record Decoded(
+        byte[]? Indices,
+        uint[]? Colors,
+        uint[]? Drawn,
+        bool Boosted,
+        ScenePalette? Palette,
+        string? Problem)
+    {
+        /// <summary>A texture that does not decode, with the reason.</summary>
+        public static Decoded Refused(string problem)
+        {
+            return new Decoded(null, null, null, false, null, problem);
+        }
+    }
 }

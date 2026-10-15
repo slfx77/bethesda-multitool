@@ -9,10 +9,13 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Units: the BoS world unit, whose metric scale is not established (spec 16 [U]): factor 1 with provenance Unknown,
-///         as the plan rules ("units Unknown unless the owner rules an Assumed scale"), so the writers report the
-///         coordinate units as unknown. Element bounds, placements, ground heights and cell sizes share that unit; element
-///         vertices are stored in quarter units (spec 5.1).
+///         Units: the BoS world unit, ONE INCH (0.0254 m), Assumed, the scale the owner ruled on 2026-10-14 ("units Unknown
+///         unless the owner rules an Assumed scale", the plan's rule). No code names a length unit, so the factor stays
+///         Assumed, and <see cref="UnitEvidence" /> states the evidence for both readings the data allow: the drawn sizes
+///         fit people only at the inch (10 of 10 size checks and 3 of 3 speeds, 0 of each at the half inch), while the
+///         physics fit the half inch (gravity 1 g, the jump apex and the step: 3 of 3, 0 at the inch). The writers apply
+///         the factor once, on their coordinate parent, so a GLB is in meters. Element bounds, placements, ground heights
+///         and cell sizes share that unit; element vertices are stored in quarter units (spec 5.1).
 ///     </para>
 ///     <para>
 ///         Basis: +Z up [C ground query 0x001A92A8, the fall height, rotations about z only] (spec 16), RIGHT-HANDED
@@ -39,10 +42,19 @@ internal static class BosLevelSceneUnits
     /// <summary>World units per stored quarter unit.</summary>
     public const float QuarterUnit = 0.25f;
 
-    /// <summary>The evidence of the unit row.</summary>
+    /// <summary>Meters per world unit: one inch (Assumed; see <see cref="UnitEvidence" />).</summary>
+    public const double MetersPerUnit = 0.0254;
+
+    /// <summary>The evidence of the unit row: both readings the data allow, and why the inch is taken.</summary>
     public const string UnitEvidence =
         "the BoS world unit (element bounds, placements, ground heights, cell sizes; element vertices are quarter units " +
-        "divided by 4, spec 5.1); its metric scale is not established (spec 16 [U]): factor 1 is an arithmetic fallback";
+        "divided by 4, spec 5.1), Assumed 1 inch: no code names a length unit and the data allow two readings " +
+        "(bos-xbox-boost-re-20261014, independently verified). The inch: the drawn sizes fit people only there (player " +
+        "bind-pose heights 63.7 to 76.1, the human NPC record height 72 = 6 ft, Nadia and Cain 66 = 5 ft 6 in): 10 of 10 " +
+        "size checks and 3 of 3 speeds, 0 of each at the half inch. The half inch: the gravity 0x4440E9C7 = 32.1522 " +
+        "ft/s^2 x 24 exactly (9.8 m/s^2 in feet) is 1 g there and 2 g at the inch, and the jump apex 58.3 and the 11 to " +
+        "12 unit step fit it, 3 of 3 physics checks, 0 at the inch. The sizes decide; neither executable holds a length " +
+        "conversion";
 
     /// <summary>The evidence of the basis row.</summary>
     public const string BasisEvidence =
@@ -51,8 +63,8 @@ internal static class BosLevelSceneUnits
         "0x00139BA8, VU1 program 70, automap 0x001B07B8 rows drawn bottom-up, signs legible only so; spec 16); +Y forward " +
         "is the compass North, a declared pair member Shared's writers use for no reflection";
 
-    /// <summary>The scene document's units: factor 1, provenance Unknown (see the type remarks).</summary>
-    public static SceneUnits Units { get; } = new(1.0, SceneValueProvenance.Unknown, UnitEvidence);
+    /// <summary>The scene document's units: one inch a unit, provenance Assumed (see the type remarks).</summary>
+    public static SceneUnits Units { get; } = new(MetersPerUnit, SceneValueProvenance.Assumed, UnitEvidence);
 
     /// <summary>The scene document's basis: +Z up, +Y forward (compass North), right-handed (see the type remarks).</summary>
     public static SceneSourceBasis Basis { get; } = new(Vector3.UnitZ, Vector3.UnitY, SceneHandedness.RightHanded,

@@ -251,7 +251,9 @@ internal sealed class BosWorldTextureImage
 
     /// <summary>
     ///     Row-major RGBA8 through the logical palette, alpha RAW (see <see cref="AlphaScale" />); uncovered texels are
-    ///     (0, 0, 0, 0). No Xbox saturation boost: these are the disc's colours (spec 9.7).
+    ///     (0, 0, 0, 0). No Xbox saturation boost: these are the disc's colors (spec 9.7), the decode. The level scene
+    ///     draws an Xbox texture through the loader's boost (<see cref="BosXboxTexture.BoostPaletteEntry" />, applied to
+    ///     every logical entry before the vertex color and the alpha rule; <c>bmt.bos.level.xbox-saturation/2</c>).
     /// </summary>
     public byte[] ToRgba()
     {

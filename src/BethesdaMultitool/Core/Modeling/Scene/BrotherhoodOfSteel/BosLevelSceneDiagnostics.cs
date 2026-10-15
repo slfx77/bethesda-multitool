@@ -20,7 +20,9 @@ internal static class BosLevelSceneDiagnostics
     /// <summary>What loading the level noted: the locator's diagnostics and the companion clumps that did not resolve.</summary>
     public const string Load = "bmt.bos.level.load";
 
-    /// <summary>The units and handedness are not established (spec 16): Unknown units, +Z up, Unknown handedness.</summary>
+    /// <summary>
+    ///     The frame (<see cref="BosLevelSceneFormat.UnitPolicy" />): the world unit an Assumed inch, +Z up, right-handed.
+    /// </summary>
     public const string Frame = "bmt.bos.level.frame";
 
     /// <summary>The orientation counts (<see cref="BosLevelSceneFormat.OrientationRuleId" />).</summary>
@@ -88,8 +90,8 @@ internal static class BosLevelSceneDiagnostics
     public const string Collision = "bmt.bos.level.collision";
 
     /// <summary>
-    ///     Xbox: the colors are the disc's; the loader's palette saturation boost is not applied
-    ///     (<see cref="BosLevelSceneFormat.XboxSaturationRuleId" />).
+    ///     Xbox: the images draw their palettes through the loader's saturation boost, applied before the vertex color and
+    ///     the alpha rule; the palette rows keep the disc's colors (<see cref="BosLevelSceneFormat.XboxSaturationRuleId" />).
     /// </summary>
     public const string Saturation = "bmt.bos.level.xbox-saturation";
 
@@ -240,9 +242,15 @@ internal static class BosLevelSceneDiagnostics
 
         if (xbox && (world.Textures.Images.Count > 0 || world.WaterImage is not null))
         {
+            var textures = world.Textures;
+            var kept = textures.SaturationKept > 0
+                ? string.Create(CultureInfo.InvariantCulture,
+                    $"; {textures.SaturationKept} keep the stored colors (the texture header sets bit 0x08)")
+                : string.Empty;
             diagnostics.Add(Create(Saturation, string.Create(CultureInfo.InvariantCulture,
-                $"{world.Textures.Images.Count} image(s) keep the disc's palette colors; the Xbox draws them with its " +
-                $"loader's saturation boost, which is not applied (rule {BosLevelSceneFormat.XboxSaturationRuleId}: " +
+                $"{textures.SaturationBoosted} of {textures.Images.Count} image(s) draw their palettes through the Xbox " +
+                $"loader's saturation boost, each entry boosted before the vertex color and the alpha rule{kept}; the " +
+                $"palette rows keep the disc's colors (rule {BosLevelSceneFormat.XboxSaturationRuleId}: " +
                 $"{BosLevelSceneFormat.XboxSaturationRule})")));
         }
     }
