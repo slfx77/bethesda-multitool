@@ -476,6 +476,71 @@ public class DaggerfallRecordSourceTests
     }
 
     [Fact]
+    public void Populate_NamesWhatEachQuestPointsAt_FromTheSameInstall()
+    {
+        var dataRoot = Path.Combine(Path.GetTempPath(), "bmt-df-quest-refs-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dataRoot);
+        try
+        {
+            var regions = new Dictionary<int, IReadOnlyList<DaggerfallMapsFixture.Location>>
+            {
+                [17] = [DaggerfallQuestReferenceIndexTests.DaggerfallCity()]
+            };
+            File.WriteAllBytes(Path.Combine(dataRoot, "MAPS.BSA"), DaggerfallMapsFixture.Archive(regions));
+            File.WriteAllText(Path.Combine(dataRoot, "FACTION.TXT"), "#393\nname: Lord Kilbar\n");
+            var qbn = DaggerfallQbnFixture.Build(new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+            {
+                [DaggerfallQbnSection.Npc] =
+                    [DaggerfallQbnFixture.Npc(0, 0x0001, -8, 393, DaggerfallQbnFixture.Hash("lord"))],
+                [DaggerfallQbnSection.Place] =
+                    [DaggerfallQbnFixture.Place(0, 0, 50026 ^ 0x8000, 1, 0, DaggerfallQbnFixture.Hash("crypt"))],
+                [DaggerfallQbnSection.State] =
+                    [DaggerfallQbnFixture.State(0, false, 0, DaggerfallQbnFixture.Hash("s0"))],
+                [DaggerfallQbnSection.Action] =
+                [
+                    DaggerfallQbnFixture.ActionRecord(8, 3, -1, DaggerfallQbnFixture.Reference(9, 0),
+                        DaggerfallQbnFixture.Immediate(3), DaggerfallQbnFixture.Immediate(3))
+                ]
+            });
+            File.WriteAllBytes(Path.Combine(dataRoot, "S0000002.QBN"), qbn);
+            File.WriteAllBytes(Path.Combine(dataRoot, "S0000003.QRC"),
+                DaggerfallTextFixture.TextRsc((1000, DaggerfallTextFixture.Bytes("started"))));
+
+            var records = new RecordCollection { Game = BethesdaGame.Daggerfall };
+            DaggerfallRecordSource.Populate(dataRoot, records, TestContext.Current.CancellationToken);
+
+            // The index is built over the MAPS.BSA the DLOC records came from, and the quest names the dungeon place,
+            // the individual and the quest op 8 starts.
+            var quest = Assert.Single(records.GenericRecords, r => r.EditorId == "S0000002");
+            Assert.Equal(
+                "L0 place 17258 = Daggerfall (dungeon, Daggerfall region); P0 individual 393 = Lord Kilbar; #0 quest 3 = S0000003",
+                quest.Fields["References"]);
+            var listing = Assert.IsType<string>(quest.Fields["Program"]);
+            Assert.Contains("L0=\"Daggerfall\"", listing, StringComparison.Ordinal);
+            Assert.Contains(
+                "game data: MAPS.BSA (1 locations), FACTION.TXT (1 ids), 0 VID file(s), 2 quest name(s), no DAGGER.SND",
+                listing, StringComparison.Ordinal);
+
+            // Each target is a record of the same install: the location's DLOC and the started quest's DQST.
+            var location = Assert.Single(records.GenericRecords, r => r.RecordType == "DLOC");
+            Assert.Equal(
+                ClassicFormIdScheme.Compose(DaggerfallRecordSource.LocationDomain,
+                    DaggerfallRecordSource.LocationIndex(17, 0)),
+                location.FormId);
+            Assert.Contains(records.GenericRecords, r => r.RecordType == "DQST" && r.EditorId == "S0000003");
+
+            // The near miss: a quest record built without the index names nothing and lists no references.
+            var bare = DaggerfallRecordSource.BuildQuestRecord(DaggerfallQuestFile.Create("S0000002", null, qbn));
+            Assert.False(bare.Fields.ContainsKey("References"));
+            Assert.DoesNotContain("Daggerfall", Assert.IsType<string>(bare.Fields["Program"]), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(dataRoot, true);
+        }
+    }
+
+    [Fact]
     public void BuildSoundAndMusicRecords_CarryTheirFormatFacts()
     {
         var directory = Path.Combine(Path.GetTempPath(), "bmt-df-audio-" + Guid.NewGuid().ToString("N"));

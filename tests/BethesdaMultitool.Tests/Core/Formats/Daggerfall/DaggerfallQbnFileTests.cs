@@ -545,6 +545,39 @@ public class DaggerfallQbnFileTests
     }
 
     [Fact]
+    public void Chance_Op84ReadsSlot3sValue_NotTheSectionWordOp9Reads()
+    {
+        // S0000977 #7's slots as retail stores them (the 2026-10-14 verifier's raw dump): owner state 3, then the
+        // immediates 386 (sound), 5 (minutes) and 25 (chance), each with a +5 word of 0, and past COUNT.DAT's four
+        // operands a slot 4 immediate -1 whose +5 word is -1.
+        var sections = Sample();
+        sections[DaggerfallQbnSection.State] =
+        [
+            State(0, false, 0, Hash("timer")), State(1, false, 0, Hash("started")), State(2, false, 0, Hash("s2")),
+            State(3, false, 0, Hash("s3"))
+        ];
+        sections[DaggerfallQbnSection.Action] =
+        [
+            ActionRecord(84, 4, -1, Reference(9, 3), Immediate(386), Immediate(5), Immediate(25), Immediate(-1, -1)),
+            ActionRecord(9, 5, -1, Reference(9, 0), Reference(7, 0), Immediate(5), Immediate(25), Immediate(3))
+        ];
+
+        var parsed = ParseOk(Build(sections));
+        var playSound = parsed.Actions[0];
+
+        Assert.Empty(parsed.Diagnostics);
+        Assert.Equal(4, playSound.EffectiveOperandCount);
+        Assert.True(playSound.TryGetChance(out var chance));
+        Assert.Equal(25, chance);
+
+        // The near miss: the +5 word op 9 reads (and daggerfall-unity prints, "play sound vengence 5 0") holds 0 here,
+        // and op 9 given the same slot bytes does read 0.
+        Assert.Equal(0, playSound.Operands[3].StoredSection);
+        Assert.True(parsed.Actions[1].TryGetChance(out var create));
+        Assert.Equal(0, create);
+    }
+
+    [Fact]
     public void Records_ReportAMisnumberedRecordAndAnUnknownPlaceScope()
     {
         var sections = Sample();

@@ -3084,15 +3084,18 @@ public static class ClassicCommand
 
     /// <summary>
     ///     A single <c>.QBN</c>: its decoded quest program (<see cref="DaggerfallQbnDumpWriter" />), named through the
-    ///     <c>.QRC</c> of the same name beside it and decoded with the COUNT.DAT beside it, else the baked 1.07 table.
-    ///     <c>--filter</c> keeps the listing when the quest's name or any of its lines matches. Printed as plain text.
+    ///     <c>.QRC</c> of the same name beside it and decoded with the COUNT.DAT beside it, else the baked 1.07 table;
+    ///     the values it points at are named from the files beside it (MAPS.BSA, FACTION.TXT, DAGGER.SND, the VID and
+    ///     quest files: <see cref="DaggerfallQuestReferenceIndex" />). <c>--filter</c> keeps the listing when the
+    ///     quest's name or any of its lines matches. Printed as plain text.
     /// </summary>
     private static void PrintQuestProgram(string path, string? filter, ref int printed)
     {
         var directory = Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".";
         var quest = DaggerfallQuestFile.Load(directory, Path.GetFileNameWithoutExtension(path),
             DaggerfallQbnOpcodes.ForDataRoot(directory));
-        var lines = DaggerfallQbnDumpWriter.Write(quest).TrimEnd('\n').Split('\n');
+        var references = DaggerfallQuestReferenceIndex.ForDataRoot(directory);
+        var lines = DaggerfallQbnDumpWriter.Write(quest, references: references).TrimEnd('\n').Split('\n');
         if (filter is not null && !Matches(quest.Name, filter) && !Array.Exists(lines, line => Matches(line, filter)))
         {
             return;

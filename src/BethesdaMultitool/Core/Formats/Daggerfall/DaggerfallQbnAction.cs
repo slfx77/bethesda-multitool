@@ -39,8 +39,8 @@ internal enum DaggerfallQbnMessageKind
 ///     Resolution follows the loader (1.07 0x335DB..0x33659, 1.0 0x32AAE..0x32B5B): the immediate marker first, then -1 or
 ///     -2 in the i32 at +7, then the packed reference. The loader never reads +5 and never range-checks; this reader exposes
 ///     +5 and +7 as stored and reports where they disagree with the packed reference
-///     (<see cref="DaggerfallQbnDiagnosticKind" />). Op 9 alone reads its chance from slot 3's +5 word
-///     (<see cref="DaggerfallQbnAction.TryGetChance" />).
+///     (<see cref="DaggerfallQbnDiagnosticKind" />). Op 9 alone reads its chance from slot 3's +5 word; ops 84 and 87
+///     read it from slot 3's +7 (<see cref="DaggerfallQbnAction.TryGetChance" />).
 /// </remarks>
 internal sealed class DaggerfallQbnOperand
 {
@@ -189,8 +189,11 @@ internal sealed class DaggerfallQbnAction
     }
 
     /// <summary>
-    ///     The spawn chance of op 9 (create foe) and op 87 (send foe): op 9's handler reads slot 3's +5 word (0x2961A),
-    ///     op 87's the i32 at +0x3A, slot 3's +7. Retail op 9 immediates store the same value in both (207/207 Steam).
+    ///     The chance, in percent, of op 9 (create foe), op 84 (play sound every) and op 87 (send foe): op 9's handler
+    ///     reads slot 3's +5 word (0x2961A); ops 84 and 87 compare <c>rand(1, 100)</c> with the i32 at +0x3A, slot 3's
+    ///     +7 (op 84: 1.07 0x2B126, 1.0 0x2AB21; read and independently verified 2026-10-14). Retail op 9 immediates
+    ///     store the same value in both words (207/207 Steam); op 84's one retail action, S0000977 #7, stores 25 at +7
+    ///     and 0 at +5, which is what daggerfall-unity prints ("play sound vengence 5 0"), so the +5 reading gives 0.
     /// </summary>
     public bool TryGetChance(out int chance)
     {
@@ -205,6 +208,7 @@ internal sealed class DaggerfallQbnAction
             case 9:
                 chance = Operands[3].StoredSection;
                 return true;
+            case 84:
             case 87:
                 chance = Operands[3].StoredValue;
                 return true;

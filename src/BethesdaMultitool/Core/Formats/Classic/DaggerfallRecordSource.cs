@@ -16,8 +16,9 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///     <c>TEXT.RSC</c>: one <c>DTXT</c> per string-table record with its subrecord variants. From
 ///     <c>BOOKS/</c>: one <c>DBOK</c> per book with its pages. Then one <c>DMSH</c> per ARCH3D
 ///     mesh, one <c>DBLK</c> per BLOCKS entry, one <c>DQST</c> per quest (its QRC messages and
-///     its decoded QBN program), one <c>DSND</c> per DAGGER.SND sound and one <c>DMUS</c> per
-///     MIDI.BSA song.
+///     its decoded QBN program, whose places, people, sounds, movies and started quests are named
+///     from the install's data: <see cref="DaggerfallQuestReferenceIndex" />), one <c>DSND</c> per
+///     DAGGER.SND sound and one <c>DMUS</c> per MIDI.BSA song.
 /// </summary>
 internal static class DaggerfallRecordSource
 {
@@ -96,12 +97,12 @@ internal static class DaggerfallRecordSource
         ArgumentNullException.ThrowIfNull(dataRoot);
         ArgumentNullException.ThrowIfNull(records);
 
-        PopulateMaps(dataRoot, records, cancellationToken);
+        var maps = PopulateMaps(dataRoot, records, cancellationToken);
         PopulateText(dataRoot, records, cancellationToken);
         PopulateBooks(dataRoot, records, cancellationToken);
         PopulateMeshes(dataRoot, records, cancellationToken);
         PopulateBlocks(dataRoot, records, cancellationToken);
-        PopulateQuests(dataRoot, records, cancellationToken);
+        PopulateQuests(dataRoot, maps, records, cancellationToken);
         PopulateSounds(dataRoot, records, cancellationToken);
         PopulateMusic(dataRoot, records, cancellationToken);
         PopulateVideos(dataRoot, records, cancellationToken);
@@ -265,7 +266,8 @@ internal static class DaggerfallRecordSource
         };
     }
 
-    private static void PopulateQuests(string dataRoot, RecordCollection records, CancellationToken cancellationToken)
+    private static void PopulateQuests(string dataRoot, DaggerfallMapsFile? maps, RecordCollection records,
+        CancellationToken cancellationToken)
     {
         // One operand-count table for the install (its COUNT.DAT, else the baked 1.07 table), and every quest loaded
         // before any record is built: the pairing note of a QBN without text looks at the text-only quests.
@@ -277,19 +279,31 @@ internal static class DaggerfallRecordSource
             quests.Add(DaggerfallQuestFile.Load(dataRoot, name, opcodes));
         }
 
+        if (quests.Count == 0)
+        {
+            return;
+        }
+
+        // One reference index for the install too, over the MAPS.BSA the location records were built from.
+        var references = DaggerfallQuestReferenceIndex.ForDataRoot(dataRoot, maps);
         var pairing = DaggerfallQuestPairing.Analyze(quests).ToDictionary(n => n.QuestName, StringComparer.Ordinal);
         foreach (var quest in quests)
         {
-            records.GenericRecords.Add(BuildQuestRecord(quest, pairing.GetValueOrDefault(quest.Name)));
+            cancellationToken.ThrowIfCancellationRequested();
+            records.GenericRecords.Add(BuildQuestRecord(quest, pairing.GetValueOrDefault(quest.Name), references));
         }
     }
 
     /// <summary>
     ///     Builds the record form of one quest: its text messages, the QBN's size and header words, and from the decoded
     ///     program its record counts, opcode census, diagnostics and the full listing (<c>Program</c>, the
-    ///     <see cref="DaggerfallQbnDumpWriter" /> text). A QBN that does not decode keeps its raw facts and says why.
+    ///     <see cref="DaggerfallQbnDumpWriter" /> text). With the install's <paramref name="references" />, the values
+    ///     the program points at are named from its data, in the listing and in <c>References</c> (one
+    ///     <see cref="DaggerfallQuestReference.Summary" /> per value, separated by "; "). A QBN that does not decode
+    ///     keeps its raw facts and says why.
     /// </summary>
-    public static GenericEsmRecord BuildQuestRecord(DaggerfallQuestFile quest, DaggerfallQuestPairingNote? pairing = null)
+    public static GenericEsmRecord BuildQuestRecord(DaggerfallQuestFile quest,
+        DaggerfallQuestPairingNote? pairing = null, DaggerfallQuestReferenceIndex? references = null)
     {
         ArgumentNullException.ThrowIfNull(quest);
 
@@ -346,6 +360,15 @@ internal static class DaggerfallRecordSource
                 $"{sibling}.QRC ({pairing.SiblingMacroHits} of {pairing.SiblingMacroCount} macros name records here; the game never attaches it)");
         }
 
+        if (references is not null && quest.Program is { } decoded)
+        {
+            var resolved = references.Resolve(decoded);
+            if (resolved.Count > 0)
+            {
+                fields["References"] = string.Join("; ", resolved.Select(r => r.Summary));
+            }
+        }
+
         string? first = null;
         foreach (var record in quest.Text?.Records ?? [])
         {
@@ -361,7 +384,7 @@ internal static class DaggerfallRecordSource
 
         if (quest.Program is not null)
         {
-            fields["Program"] = DaggerfallQbnDumpWriter.Write(quest, pairing);
+            fields["Program"] = DaggerfallQbnDumpWriter.Write(quest, pairing, references);
         }
 
         return new GenericEsmRecord
@@ -491,12 +514,16 @@ internal static class DaggerfallRecordSource
             .Count();
     }
 
-    private static void PopulateMaps(string dataRoot, RecordCollection records, CancellationToken cancellationToken)
+    /// <summary>
+    ///     The region and location records; returns the parsed archive (for the quests' references), or null.
+    /// </summary>
+    private static DaggerfallMapsFile? PopulateMaps(string dataRoot, RecordCollection records,
+        CancellationToken cancellationToken)
     {
         var archivePath = Path.Combine(dataRoot, MapsArchiveName);
         if (!File.Exists(archivePath))
         {
-            return;
+            return null;
         }
 
         var maps = DaggerfallMapsFile.Open(archivePath);
@@ -509,6 +536,8 @@ internal static class DaggerfallRecordSource
                 records.GenericRecords.Add(BuildLocationRecord(region, location));
             }
         }
+
+        return maps;
     }
 
     private static void PopulateText(string dataRoot, RecordCollection records, CancellationToken cancellationToken)
