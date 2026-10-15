@@ -577,5 +577,12 @@ internal static class EnvironmentVariables
 
         /// <summary>When <c>1</c>, the GUI log captures Debug-level output too (default: Info+).</summary>
         public const string GuiLogVerbose = "FALLOUT_GUI_LOG_VERBOSE";
+
+        /// <summary>
+        ///     When <c>1</c>, the WinUI GUI clears an inherited <c>SEM_NOGPFAULTERRORBOX</c> at startup, so Windows Error
+        ///     Reporting (and a configured LocalDumps key) handles a crash of a process whose launcher suppresses crash
+        ///     reporting for its children.
+        /// </summary>
+        public const string GuiRestoreErrorReporting = "FALLOUT_GUI_RESTORE_WER";
     }
 }
