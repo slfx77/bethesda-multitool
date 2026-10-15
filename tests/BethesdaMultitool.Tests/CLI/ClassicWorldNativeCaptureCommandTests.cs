@@ -9,6 +9,7 @@ using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds.Redguard;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel;
 using BethesdaMultitool.Tests.Core.Worlds.BrotherhoodOfSteel;
+using BethesdaMultitool.Tests.Core.Worlds.OblivionPsp;
 using BethesdaMultitool.Tests.Core.Worlds.Redguard;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Models;
@@ -450,6 +451,44 @@ public sealed class ClassicWorldNativeCaptureCommandTests
     }
 
     /// <summary>
+    ///     ⚑ An Oblivion PSP UMD image that IS the install is detected without --profile, as Explore detects it: an ISO
+    ///     9660 image of the synthetic UMD tree (<c>PSP_GAME</c> with <c>PARAM.SFO</c>, <c>SYSDIR/EBOOT.BIN</c> and a
+    ///     <c>USRDIR/GR.ARC</c> holding four zones) alone in a directory resolves to Oblivion PSP with the image itself as
+    ///     the install root, the game and root of the session Explore opens for the same path; the adapter lists the
+    ///     tree's zones from the image, the pack read inside it. The near miss is the shared rule before the PSP readers
+    ///     read an image: it named the game and refused the image (the usage error), and Explore opened it as a plain
+    ///     archive.
+    /// </summary>
+    [Fact]
+    public async Task AnOblivionPspUmdImageIsDetectedAsExploreDetectsIt()
+    {
+        using var tree = OblivionPspDiscTestData.CreateInstall();
+        using var disc = OblivionPspDiscTestData.CreateDisc(tree.Root);
+        var token = TestContext.Current.CancellationToken;
+        var install = ClassicWorldNativeCaptureSelection.ResolveInstall(Options(root: disc.Image));
+        await using (install.Source)
+        {
+            Assert.True(install.Detected);
+            Assert.Equal(BethesdaGame.OblivionPsp, install.Source.Profile.Game);
+            Assert.Equal(Path.GetFullPath(disc.Image), install.Source.InstallRoot);
+            Assert.True(install.Source.OffersScenes);
+            Assert.Empty(install.Source.HiddenLayerSets);
+
+            await using (var browse = BethesdaBrowseSource.Open(ExploreSourcePlanner.Create(disc.Image, token)))
+            {
+                Assert.Equal(install.Source.Profile.Game, browse.Session.Profile?.Game);
+                Assert.Equal(install.Source.InstallRoot, browse.Session.SourcePath);
+            }
+
+            var catalog = await install.Source.LoadCatalogAsync(token);
+            Assert.Equal(["oblivion-psp/zone/gamma", "oblivion-psp/zone/delta", "oblivion-psp/zone/alpha",
+                "oblivion-psp/zone/beta"], catalog.Entries.Select(static entry => entry.Id));
+            Assert.True(catalog.TryGetEntry("oblivion-psp/zone/alpha", out var alpha));
+            Assert.True(alpha.HasScene3D);
+        }
+    }
+
+    /// <summary>
     ///     The Xbox disc is detected by its own descriptor: a synthetic trimmed XDVDFS image (<c>default.xbe</c> and
     ///     <c>resx/all.ddf</c>) that carries no ISO 9660 descriptor, so only the probe's XDVDFS gate admits it,
     ///     resolves to Brotherhood of Steel with the image as the install root.
@@ -545,18 +584,17 @@ public sealed class ClassicWorldNativeCaptureCommandTests
 
     /// <summary>
     ///     ⚑ A disc image Explore opens as a plain archive is refused here by the same rule, with its reason: an ISO 9660
-    ///     image carrying the Arena CD's install markers (<c>GLOBAL.BSA</c> and <c>TEMPLATE.DAT</c> at its root) or an
-    ///     Oblivion PSP UMD's (<c>PSP_GAME</c> with <c>PARAM.SFO</c>, <c>SYSDIR/EBOOT.BIN</c> and
-    ///     <c>USRDIR/GR.ARC</c>). The near miss: the disc probe names the game
-    ///     (<see cref="ClassicSourceProbe.TryDetectDiscImage" />, asserted first), so a direct call to it, as the command
-    ///     made before it shared Explore's rule, detects the game and opens its directory-only world adapter on the
-    ///     image; the shared rule (<see cref="AssetBrowseSession.DetectInstallFile" />) refuses the image, so the usage
-    ///     error names the game and why, and the session Explore opens for the same path carries no game.
+    ///     image carrying the Arena CD's install markers (<c>GLOBAL.BSA</c> and <c>TEMPLATE.DAT</c> at its root). The
+    ///     near miss: the disc probe names the game (<see cref="ClassicSourceProbe.TryDetectDiscImage" />, asserted
+    ///     first), so a direct call to it, as the command made before it shared Explore's rule, detects the game and
+    ///     opens its directory-only world adapter on the image; the shared rule
+    ///     (<see cref="AssetBrowseSession.DetectInstallFile" />) refuses the image, so the usage error names the game and
+    ///     why, and the session Explore opens for the same path carries no game. (An Oblivion PSP UMD was refused the same
+    ///     way until its readers read an image: <see cref="AnOblivionPspUmdImageIsDetectedAsExploreDetectsIt" />.)
     /// </summary>
     /// <param name="game">The game whose install markers the image carries.</param>
     [Theory]
     [InlineData(BethesdaGame.Arena)]
-    [InlineData(BethesdaGame.OblivionPsp)]
     public async Task ADiscImageExploreOpensAsAPlainArchiveIsRefusedWithTheSharedReason(BethesdaGame game)
     {
         var root = TempRoot();
@@ -799,12 +837,6 @@ public sealed class ClassicWorldNativeCaptureCommandTests
             {
                 ["GLOBAL.BSA"] = [0, 1, 2, 3],
                 ["TEMPLATE.DAT"] = [4, 5, 6, 7]
-            },
-            BethesdaGame.OblivionPsp => new Dictionary<string, byte[]>
-            {
-                ["PSP_GAME/PARAM.SFO"] = [0, 1, 2, 3],
-                ["PSP_GAME/SYSDIR/EBOOT.BIN"] = [4, 5, 6, 7],
-                ["PSP_GAME/USRDIR/GR.ARC"] = [8, 9, 10, 11]
             },
             _ => throw new ArgumentOutOfRangeException(nameof(game), game, "No synthetic disc layout for this game.")
         };

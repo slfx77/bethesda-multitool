@@ -12,9 +12,20 @@ namespace BethesdaMultitool.Core.FileFormat;
 ///     install (<see cref="ClassicGameLocator" />) AND itself be one of that game's declared
 ///     artifacts (an archive-glob match or an install marker). The second condition keeps stray
 ///     files inside an install (manuals, DOSBox binaries) honestly <c>Unknown</c>.
+///     <para>
+///         It also states the one rule for a disc image that IS an install
+///         (<see cref="TryDetectDiscInstall" />), which Explore, <c>render classic-world</c> and
+///         <c>stats</c>/<c>list</c>/<c>show</c> all apply.
+///     </para>
 /// </summary>
 internal static class ClassicSourceProbe
 {
+    /// <summary>
+    ///     The disc images that open as an install, as a refusal names them (see
+    ///     <see cref="OpensDiscImageAsInstall" />).
+    /// </summary>
+    private const string DiscInstalls = "Fallout: Brotherhood of Steel's discs and the Oblivion PSP UMDs";
+
     /// <summary>
     ///     The classic install owning <paramref name="filePath" /> when the file is one of its
     ///     declared artifacts; null otherwise.
@@ -84,6 +95,54 @@ internal static class ClassicSourceProbe
         {
             return null;
         }
+    }
+
+    /// <summary>
+    ///     The one rule for a disc image that IS a classic install: the game
+    ///     <see cref="TryDetectDiscImage" /> names, when that game's readers open the image itself as
+    ///     the install (<see cref="OpensDiscImageAsInstall" />), else the reason the image is refused.
+    ///     Explore and <c>render classic-world</c> ask it through
+    ///     <c>AssetBrowseSession.DetectInstallFile</c>, and <c>stats</c>, <c>list</c> and
+    ///     <c>show</c> through <c>ClassicGameAnalyzer</c>, so an image one of them refuses none of
+    ///     them opens, and each gives the same reason.
+    ///     <para>
+    ///         <see cref="FileTypeDetector" /> still classifies every image the probe names as classic
+    ///         data, so <c>stats</c> on a refused image reaches the analyzer and reports this
+    ///         reason rather than an unknown file type. <c>video</c> asks
+    ///         <see cref="TryDetectDiscImage" /> directly: it needs only the game's identity.
+    ///     </para>
+    /// </summary>
+    /// <param name="filePath">The file.</param>
+    /// <returns>
+    ///     The game's profile and no refusal; or no profile and the refusal, a clause naming the game
+    ///     (<c>a disc image of Daggerfall, whose ...</c>) that each caller completes in its own words;
+    ///     or neither, when the file is no disc image whose entries carry a classic game's install
+    ///     markers.
+    /// </returns>
+    public static (GameProfile? Profile, string? Refusal) TryDetectDiscInstall(string filePath)
+    {
+        if (TryDetectDiscImage(filePath) is not { } disc)
+        {
+            return (null, null);
+        }
+
+        return OpensDiscImageAsInstall(disc.Game)
+            ? (disc, null)
+            : (null, "a disc image of " + disc.Game + ", whose world adapter and record synthesizers read an " +
+                     "install directory, not an image (only " + DiscInstalls + " open as an install)");
+    }
+
+    /// <summary>
+    ///     Whether <paramref name="game" />'s readers, its record synthesizer and its world adapter,
+    ///     open a disc image as the install itself: Fallout: Brotherhood of Steel's (its PS2 and Xbox
+    ///     discs) and Oblivion PSP's (its UMDs, whose pack they read inside the image through
+    ///     <c>OblivionPspPackSource</c>). Every other game's readers read an install directory, the
+    ///     J2ME and N-Gage titles included: their installs are a JAR or a directory, which
+    ///     <see cref="ClassicGameLocator" /> claims before any disc probe, and no image of one ships.
+    /// </summary>
+    private static bool OpensDiscImageAsInstall(BethesdaGame game)
+    {
+        return game is BethesdaGame.FalloutBrotherhoodOfSteel or BethesdaGame.OblivionPsp;
     }
 
     /// <summary>

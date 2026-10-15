@@ -7,10 +7,11 @@ using Slfx77.Multitool.Core.Worlds;
 namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 
 /// <summary>
-///     The Oblivion PSP adapter of the one world viewer: the catalog of an extracted UMD tree's zones (the pack entries
-///     whose class registry declares a <c>CZone</c>), and per zone its map document (the render world from above and the
-///     placed entities as markers) and its scene document (the render world's model by key, the start pose), sharing one
-///     frame (<see cref="OblivionPspWorldFrame" />).
+///     The Oblivion PSP adapter of the one world viewer: the catalog of a UMD's zones (the pack entries whose class
+///     registry declares a <c>CZone</c>), the UMD an extracted tree or the image itself
+///     (<see cref="OblivionPspWorldInstall" />), and per zone its map document (the render world from above and the placed
+///     entities as markers) and its scene document (the render world's model by key, the start pose), sharing one frame
+///     (<see cref="OblivionPspWorldFrame" />).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -22,9 +23,10 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     </para>
 ///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the root's existence;
-///         <see cref="LoadCatalogAsync" /> parses the pack's tables, reads every zone entry once (one at a time) and builds
-///         the catalog once. Loads run one at a time on the thread pool and observe cancellation. The source is immutable
-///         for its <see cref="CurrentGeneration" />; a host that reloads the install opens a new source.
+///         <see cref="LoadCatalogAsync" /> parses the pack's tables (an image is mounted then, and held open until the
+///         source is disposed), reads every zone entry once (one at a time) and builds the catalog once. Loads run one at
+///         a time on the thread pool and observe cancellation. The source is immutable for its
+///         <see cref="CurrentGeneration" />; a host that reloads the install opens a new source.
 ///     </para>
 ///     <para>
 ///         <b>Not drawn yet</b> (phase 2): the placed CLUMP objects (doors, containers, static and solid objects) and the
@@ -49,7 +51,7 @@ internal sealed class OblivionPspWorldSource : IWorldCatalogSource, IAsyncDispos
         Content = new OblivionPspWorldSceneContent(this);
     }
 
-    /// <summary>The install root (the extracted UMD tree).</summary>
+    /// <summary>The install root (the extracted UMD tree's directory, or the UMD image).</summary>
     public string Root { get; }
 
     /// <inheritdoc />
@@ -62,16 +64,19 @@ internal sealed class OblivionPspWorldSource : IWorldCatalogSource, IAsyncDispos
     internal OblivionPspWorldCatalogResult? CatalogResult => _catalog;
 
     /// <summary>Opens a source over an install root; nothing is read until the catalog loads.</summary>
-    /// <param name="root">The extracted UMD tree (the directory holding <c>PSP_GAME</c>).</param>
+    /// <param name="root">
+    ///     The extracted UMD tree (the directory holding <c>PSP_GAME</c>), or the UMD image that is the install (a
+    ///     <c>.iso</c>, or the <c>.chd</c> the corpus stores), which <see cref="OblivionPspWorldInstall.Open" /> checks.
+    /// </param>
     /// <param name="generation">The nonnegative source generation every entry and document carries.</param>
     /// <returns>The source, which the caller disposes.</returns>
-    /// <exception cref="DirectoryNotFoundException">The directory does not exist.</exception>
+    /// <exception cref="DirectoryNotFoundException">The root is neither a directory nor a file.</exception>
     public static OblivionPspWorldSource Open(string root, long generation = 0)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         ArgumentOutOfRangeException.ThrowIfNegative(generation);
         var full = Path.GetFullPath(root);
-        if (!Directory.Exists(full))
+        if (!Directory.Exists(full) && !File.Exists(full))
         {
             throw new DirectoryNotFoundException("The Oblivion PSP install root does not exist: " + root);
         }
@@ -202,6 +207,8 @@ internal sealed class OblivionPspWorldSource : IWorldCatalogSource, IAsyncDispos
         {
             _disposed = true;
             _geometry = null;
+            _install?.Dispose();
+            _install = null;
         }
         finally
         {

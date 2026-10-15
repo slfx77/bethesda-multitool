@@ -71,7 +71,12 @@ internal sealed class OblivionPspArchive
         NameTableSize = nameTableSize;
     }
 
-    /// <summary>Path the pack was opened from.</summary>
+    /// <summary>
+    ///     Path the pack was opened from: its file, or for a pack parsed from a stream
+    ///     (<see cref="Parse(Stream, string)" />) the path its caller names it by, such as a UMD
+    ///     image's path followed by the pack's path inside it. Only a pack parsed from its file may
+    ///     be mounted as an archive (<c>OblivionPspArchiveBackend</c> maps this path).
+    /// </summary>
     public string FilePath { get; }
 
     /// <summary>
@@ -126,6 +131,27 @@ internal sealed class OblivionPspArchive
     public static OblivionPspArchive Parse(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return Parse(stream, path);
+    }
+
+    /// <summary>
+    ///     Parses a pack read through <paramref name="stream" />, such as a window over the pack
+    ///     inside a UMD image, by the rule the file parse applies to the same bytes; throws
+    ///     <see cref="InvalidDataException" /> with the reason when it is not one. The stream is
+    ///     read from its start whatever its position, and left open.
+    /// </summary>
+    /// <param name="stream">The pack's bytes: readable and seekable, its length the pack's.</param>
+    /// <param name="path">What the pack is called (<see cref="FilePath" />; its file name names it in a refusal).</param>
+    /// <returns>The pack.</returns>
+    public static OblivionPspArchive Parse(Stream stream, string path)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (!stream.CanRead || !stream.CanSeek)
+        {
+            throw new ArgumentException("The pack's stream must be readable and seekable.", nameof(stream));
+        }
+
         var reason = TryRead(stream, path, out var archive);
         if (reason is not null)
         {
@@ -155,7 +181,7 @@ internal sealed class OblivionPspArchive
     ///     the file is not a pack otherwise, so the probe and the parser share one implementation
     ///     and can never disagree about what is acceptable.
     /// </summary>
-    private static string? TryRead(FileStream stream, string path, out OblivionPspArchive? archive)
+    private static string? TryRead(Stream stream, string path, out OblivionPspArchive? archive)
     {
         archive = null;
         var length = stream.Length;
