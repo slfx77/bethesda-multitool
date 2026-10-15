@@ -25,6 +25,12 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///         sources read through the mounted <see cref="IGameFileSystem" /> rather than a directory,
 ///         which makes a JAR and the directory it was unpacked into interchangeable.
 ///     </para>
+///     <para>
+///         A disc image may be the install too, by the rule Explore and <c>render classic-world</c>
+///         apply (<see cref="ClassicSourceProbe.TryDetectDiscInstall" />, which names the games):
+///         only a game whose readers read the image itself is synthesized from one, and an image of
+///         any other game is refused with the rule's reason.
+///     </para>
 /// </summary>
 internal static class ClassicGameAnalyzer
 {
@@ -37,6 +43,7 @@ internal static class ClassicGameAnalyzer
         cancellationToken.ThrowIfCancellationRequested();
 
         (GameProfile Profile, string Root)? located;
+        string? discRefusal = null;
         if (Directory.Exists(filePath))
         {
             located = ClassicGameLocator.DetectFromDirectory(filePath) is { } profile
@@ -47,22 +54,27 @@ internal static class ClassicGameAnalyzer
         {
             located = (packaged, Path.GetFullPath(filePath));
         }
-        else if (ClassicSourceProbe.TryDetectDiscImage(filePath) is { } disc)
-        {
-            // A console disc image is an install in one file, like a J2ME JAR — the ISO mounts
-            // through the format layer, so the locator sees only its entry names.
-            located = (disc, Path.GetFullPath(filePath));
-        }
         else
         {
-            located = ClassicGameLocator.DetectRootForFile(filePath);
+            // A console disc image is an install in one file, like a J2ME JAR: the image mounts
+            // through the format layer, so the locator sees only its entry names. It is taken by
+            // the rule Explore and render classic-world apply, so only a game whose readers open the
+            // image itself is synthesized from it, never an empty collection for another game; that
+            // game is refused with the rule's reason, unless the image lies inside an install, which
+            // then opens as for any other file there.
+            var (disc, refusal) = ClassicSourceProbe.TryDetectDiscInstall(filePath);
+            discRefusal = refusal;
+            located = disc is { } admitted
+                ? (admitted, Path.GetFullPath(filePath))
+                : ClassicGameLocator.DetectRootForFile(filePath);
         }
 
         if (located is not var (resolvedProfile, root))
         {
-            throw new InvalidOperationException(
-                $"'{Path.GetFileName(filePath)}' is not inside a recognizable classic game install " +
-                "(no profile's install markers matched the directory or its ancestors).");
+            throw new InvalidOperationException(discRefusal is not null
+                ? $"'{Path.GetFileName(filePath)}' is {discRefusal}; pass the install directory the image unpacks to."
+                : $"'{Path.GetFileName(filePath)}' is not inside a recognizable classic game install " +
+                  "(no profile's install markers matched the directory or its ancestors).");
         }
 
         // The install root is where the markers matched; the data lives under the profile's loose

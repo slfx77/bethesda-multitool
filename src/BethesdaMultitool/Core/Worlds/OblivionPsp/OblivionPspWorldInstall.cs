@@ -1,18 +1,28 @@
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
+using BethesdaMultitool.Core.Modeling.Scene;
 
 namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 
 /// <summary>
-///     One extracted Oblivion PSP UMD tree as the world adapter reads it: its one data pack, <c>PSP_GAME\USRDIR\GR.ARC</c>
-///     (<see cref="OblivionPspArchive" />), whose zone entries are the worlds. The pack's header, record table and name
-///     table are read once; entries are read one at a time, each by its own short-lived file handle.
+///     One Oblivion PSP UMD, an extracted tree or the image itself, as the world adapter reads it: its one data pack,
+///     <c>PSP_GAME\USRDIR\GR.ARC</c> (<see cref="OblivionPspArchive" />), whose zone entries are the worlds. The pack's
+///     header, record table and name table are read once; entries are read one at a time, through
+///     <see cref="OblivionPspPackSource" />: in a tree each by its own short-lived file handle, in an image through the
+///     image's window over the pack's sectors, so an image reads the bytes the tree extracted from it holds.
 /// </summary>
 /// <remarks>
-///     The pack is looked for, matching names without regard to case, at <c>PSP_GAME\USRDIR\GR.ARC</c> under the install
-///     root the classic locator detects (the tree's root, which holds <c>PSP_GAME\PARAM.SFO</c>), then at <c>USRDIR\GR.ARC</c>
-///     and <c>GR.ARC</c>, so a caller may also hand it the <c>PSP_GAME</c> or <c>USRDIR</c> directory.
+///     <para>
+///         In a tree the pack is looked for, matching names without regard to case, at <c>PSP_GAME\USRDIR\GR.ARC</c> under
+///         the install root the classic locator detects (the tree's root, which holds <c>PSP_GAME\PARAM.SFO</c>), then at
+///         <c>USRDIR\GR.ARC</c> and <c>GR.ARC</c>, so a caller may also hand it the <c>PSP_GAME</c> or <c>USRDIR</c>
+///         directory. An image (<c>.iso</c>, or the <c>.chd</c> the corpus stores; the root the disc probe names for a
+///         UMD image that is the install) holds it at <c>PSP_GAME/USRDIR/GR.ARC</c>, the path its install markers name.
+///     </para>
+///     <para>
+///         An install over an image holds the image open until it is disposed; one over a tree holds nothing open.
+///     </para>
 /// </remarks>
-internal sealed class OblivionPspWorldInstall
+internal sealed class OblivionPspWorldInstall : IDisposable
 {
     /// <summary>The pack's file name.</summary>
     public const string PackFileName = "GR.ARC";
@@ -27,28 +37,35 @@ internal sealed class OblivionPspWorldInstall
         [PackFileName]
     ];
 
-    private OblivionPspWorldInstall(string root, string packPath, OblivionPspArchive archive)
+    private readonly OblivionPspPackSource _pack;
+
+    private OblivionPspWorldInstall(string root, OblivionPspPackSource pack)
     {
         Root = root;
-        PackPath = packPath;
-        Archive = archive;
+        _pack = pack;
     }
 
-    /// <summary>The install root.</summary>
+    /// <summary>The install root: the tree's directory or the image's file.</summary>
     public string Root { get; }
 
-    /// <summary>The pack's full path.</summary>
-    public string PackPath { get; }
+    /// <summary>
+    ///     The pack's path: its file's full path in a tree; in an image, the image's full path followed by the pack's path
+    ///     inside it (<see cref="OblivionPspPackSource.PackPath" />). The documents name their source by it.
+    /// </summary>
+    public string PackPath => _pack.PackPath;
 
     /// <summary>The parsed pack.</summary>
-    public OblivionPspArchive Archive { get; }
+    public OblivionPspArchive Archive => _pack.Archive;
 
-    /// <summary>The build's label: the install directory's name (the corpus names it by its date and platform).</summary>
+    /// <summary>
+    ///     The build's label: the install's own name, the tree's directory name (the corpus names it by its date and
+    ///     platform) or the image's file name.
+    /// </summary>
     public string BuildLabel => Path.GetFileName(Path.TrimEndingDirectorySeparator(Root)) is { Length: > 0 } name
         ? name
         : Root;
 
-    /// <summary>Finds the pack under an install root (see the type remarks).</summary>
+    /// <summary>Finds the pack under a tree's install root (see the type remarks).</summary>
     /// <param name="root">The install root.</param>
     /// <returns>The pack's full path, or null.</returns>
     public static string? FindPack(string root)
@@ -79,23 +96,38 @@ internal sealed class OblivionPspWorldInstall
         return null;
     }
 
-    /// <summary>Opens the install: finds and parses the pack.</summary>
-    /// <param name="root">The install root.</param>
-    /// <returns>The install.</returns>
-    /// <exception cref="DirectoryNotFoundException">The root does not exist.</exception>
+    /// <summary>Opens the install: finds and parses the pack, in a tree or inside an image.</summary>
+    /// <param name="root">The install root: a tree's directory or a disc image.</param>
+    /// <returns>The install, which the caller disposes.</returns>
+    /// <exception cref="DirectoryNotFoundException">The root is neither a directory nor a file.</exception>
     /// <exception cref="FileNotFoundException">The root holds no pack.</exception>
-    /// <exception cref="InvalidDataException">The pack does not parse.</exception>
+    /// <exception cref="InvalidDataException">
+    ///     The root is a file that is no disc image the scene reader opens, or the pack does not parse.
+    /// </exception>
     public static OblivionPspWorldInstall Open(string root)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
-        if (!Directory.Exists(root))
+        if (Directory.Exists(root))
+        {
+            var pack = FindPack(root) ?? throw new FileNotFoundException(
+                "The Oblivion PSP install holds no " + Path.Combine("PSP_GAME", "USRDIR", PackFileName) + ": " + root);
+            return new OblivionPspWorldInstall(root, OblivionPspPackSource.OpenFile(pack));
+        }
+
+        if (!File.Exists(root))
         {
             throw new DirectoryNotFoundException("The Oblivion PSP install root does not exist: " + root);
         }
 
-        var pack = FindPack(root) ?? throw new FileNotFoundException(
-            "The Oblivion PSP install holds no " + Path.Combine("PSP_GAME", "USRDIR", PackFileName) + ": " + root);
-        return new OblivionPspWorldInstall(root, pack, OblivionPspArchive.Parse(pack));
+        if (!SceneDiscImage.IsDiscImage(root))
+        {
+            throw new InvalidDataException("The Oblivion PSP install " + root + " is neither a directory nor " +
+                                           SceneDiscImage.Kinds + ".");
+        }
+
+        var image = OblivionPspPackSource.TryOpenInImage(root) ?? throw new FileNotFoundException(
+            "The Oblivion PSP disc image holds no " + OblivionPspPackSource.InstallPath + ": " + root);
+        return new OblivionPspWorldInstall(root, image);
     }
 
     /// <summary>Reads an entry's bytes.</summary>
@@ -116,9 +148,7 @@ internal sealed class OblivionPspWorldInstall
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         var length = (int)Math.Min(Math.Min(count, entry.Size), Array.MaxLength);
         var bytes = new byte[length];
-        using var stream = new FileStream(PackPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        stream.Position = entry.Offset;
-        stream.ReadExactly(bytes);
+        _pack.ReadAt(entry.Offset, bytes);
         return bytes;
     }
 
@@ -129,6 +159,12 @@ internal sealed class OblivionPspWorldInstall
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(entryName);
         return Archive.Find(entryName + DictionaryExtension);
+    }
+
+    /// <summary>Closes the image when the install is one; a tree's install holds nothing open.</summary>
+    public void Dispose()
+    {
+        _pack.Dispose();
     }
 
     /// <summary>A child of a directory by name, ignoring case: a file when <paramref name="file" />, else a directory.</summary>

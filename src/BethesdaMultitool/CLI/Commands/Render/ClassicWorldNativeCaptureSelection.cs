@@ -54,13 +54,13 @@ internal static class ClassicWorldNativeCaptureSelection
     ///         (<see cref="AssetBrowseSession.DetectInstallFile" />, which
     ///         <see cref="AssetBrowseSession.TryOpenGameArchive" /> calls): a JAR whose entries carry a game's install
     ///         markers, else a disc image whose game's readers open the image itself (Fallout: Brotherhood of Steel's
-    ///         PS2 and Xbox discs, raw or as the CHD the corpus stores). The adapter then opens the file itself, as
-    ///         Explore &gt; Maps opens it.
+    ///         PS2 and Xbox discs and the Oblivion PSP UMDs, raw or as the CHD the corpus stores). The adapter then
+    ///         opens the file itself, as Explore &gt; Maps opens it.
     ///     </para>
     ///     <para>
-    ///         A disc image that rule refuses although its entries carry a game's install markers (the Arena CD, an
-    ///         Oblivion PSP UMD: those games' world adapters read directories) is the usage error, carrying the rule's
-    ///         reason; Explore opens the same image as a plain archive, with no game.
+    ///         A disc image that rule refuses although its entries carry a game's install markers (the Arena CD:
+    ///         Arena's world adapter reads directories) is the usage error, carrying the rule's reason; Explore opens
+    ///         the same image as a plain archive, with no game.
     ///     </para>
     ///     <para>
     ///         A named game (<c>--profile</c>) is opened over the data root as given, file or directory; nothing is

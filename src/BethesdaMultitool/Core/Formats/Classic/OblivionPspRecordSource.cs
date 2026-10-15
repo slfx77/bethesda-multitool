@@ -2,12 +2,14 @@ using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
+using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Classic;
 
 /// <summary>
-///     Synthesizes browsable records from one extracted Oblivion PSP (cancelled) UMD tree: one
-///     record per entry of the <c>GR.ARC</c> data pack.
+///     Synthesizes browsable records from one Oblivion PSP (cancelled) UMD, an extracted tree or
+///     the image itself (<c>.iso</c>, or the <c>.chd</c> the corpus stores): one record per entry
+///     of the <c>GR.ARC</c> data pack.
 ///     <para>
 ///         Identity is a hash of the ENTRY NAME, never its table position, because the point of
 ///         this title is the cross-build diff: seven dated betas survive, and the same resource
@@ -16,9 +18,12 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///         size shows up as a changed record rather than as a deletion plus an insertion.
 ///     </para>
 ///     <para>
-///         The pack is read through <see cref="OblivionPspArchive" /> from its path rather than
-///         through the mounted filesystem: a retail pack reaches 216 MB and the record source only
-///         needs its header, record table and name table, which together are a few kilobytes.
+///         The pack is read through <see cref="OblivionPspPackSource" /> where it is stored rather
+///         than through the mounted filesystem: a retail pack reaches 216 MB and the record source
+///         only needs its header, record table and name table, which together are a few kilobytes,
+///         plus 12 bytes of each entry. In an image those bytes are read through the image's
+///         window over the pack's sectors, so an image and the tree extracted from it give the same
+///         records.
 ///     </para>
 /// </summary>
 internal static class OblivionPspRecordSource
@@ -39,9 +44,11 @@ internal static class OblivionPspRecordSource
     private const uint RenderWareLibrary37 = 0x1C020065;
 
     /// <summary>
-    ///     Reads the pack under <paramref name="installRoot" /> and appends one record per entry.
-    ///     A tree with no pack leaves the collection empty rather than throwing — the analyzer runs
-    ///     on whatever a staged build actually ships.
+    ///     Reads the pack of the install at <paramref name="installRoot" /> and appends one record
+    ///     per entry. The root is the extracted tree's directory, or the UMD image that IS the
+    ///     install (a file, which <c>ClassicSourceProbe.TryDetectDiscInstall</c> admitted), whose pack
+    ///     is read inside it at the same path. An install with no pack leaves the collection empty
+    ///     rather than throwing: the analyzer runs on whatever a staged build actually ships.
     /// </summary>
     public static void Populate(
         string installRoot, RecordCollection records, CancellationToken cancellationToken = default)
@@ -50,19 +57,16 @@ internal static class OblivionPspRecordSource
         ArgumentNullException.ThrowIfNull(records);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var pack = Path.Combine(installRoot, @"PSP_GAME\USRDIR", PackFileName);
-        if (!File.Exists(pack))
+        using var pack = OpenPack(installRoot);
+        if (pack is null)
         {
             return;
         }
 
-        var archive = OblivionPspArchive.Parse(pack);
-
-        using var stream = new FileStream(pack, FileMode.Open, FileAccess.Read, FileShare.Read);
         var seen = new Dictionary<uint, string>();
         Span<byte> sniff = stackalloc byte[SniffLength];
 
-        foreach (var entry in archive.Entries)
+        foreach (var entry in pack.Archive.Entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -75,8 +79,26 @@ internal static class OblivionPspRecordSource
             }
 
             seen[formId] = entry.Name;
-            records.GenericRecords.Add(BuildEntryRecord(entry, Classify(stream, entry, sniff), formId));
+            records.GenericRecords.Add(BuildEntryRecord(entry, Classify(pack, entry, sniff), formId));
         }
+    }
+
+    /// <summary>
+    ///     The install's pack: <c>PSP_GAME\USRDIR\GR.ARC</c> under a tree's directory, or the file
+    ///     at that path inside an image; null when there is none. Both match the path's names
+    ///     without regard to case: the image through its entry lookup, the tree through
+    ///     <see cref="HostPath" />, which also spells the engine path with the host's separator, so
+    ///     a tree on a case-sensitive host finds the pack its image holds.
+    /// </summary>
+    private static OblivionPspPackSource? OpenPack(string installRoot)
+    {
+        if (File.Exists(installRoot))
+        {
+            return OblivionPspPackSource.TryOpenInImage(installRoot);
+        }
+
+        var pack = HostPath.TryResolveExisting(installRoot, @"PSP_GAME\USRDIR\" + PackFileName);
+        return pack is not null && File.Exists(pack) ? OblivionPspPackSource.OpenFile(pack) : null;
     }
 
     /// <summary>Builds the record form of one pack entry.</summary>
@@ -125,7 +147,7 @@ internal static class OblivionPspRecordSource
     ///         in the June build is most of the pack (<c>.log</c>, <c>.db</c>, <c>.txd</c>).
     ///     </para>
     /// </summary>
-    private static string Classify(FileStream stream, OblivionPspArchiveEntry entry, Span<byte> sniff)
+    private static string Classify(OblivionPspPackSource pack, OblivionPspArchiveEntry entry, Span<byte> sniff)
     {
         if (entry.Size == 0)
         {
@@ -134,8 +156,7 @@ internal static class OblivionPspRecordSource
 
         if (entry.Size >= SniffLength)
         {
-            stream.Position = entry.Offset;
-            stream.ReadExactly(sniff);
+            pack.ReadAt(entry.Offset, sniff);
 
             var library = BinaryPrimitives.ReadUInt32LittleEndian(sniff[8..]);
             if (library is RenderWareLibrary36 or RenderWareLibrary37)

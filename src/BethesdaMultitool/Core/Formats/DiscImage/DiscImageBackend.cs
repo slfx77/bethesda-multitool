@@ -89,6 +89,76 @@ internal sealed class DiscImageBackend : IArchiveBackend
         return output.ToArray();
     }
 
+    /// <summary>
+    ///     Opens a read-only, seekable stream over an entry: exactly the bytes <see cref="Extract" />
+    ///     returns for it. A file of an image whose sectors carry no subheaders (a plain <c>.iso</c>,
+    ///     a DVD-shaped <c>.chd</c>) is read where it lies, through a window over its sectors
+    ///     (<see cref="DiscImageFileStream" />), so a caller that needs a few bytes of a large file
+    ///     decodes only the sectors holding them. Anything else is extracted whole into memory: a
+    ///     CD audio track (a WAV built on the fly), and a file of a raw-sector image, because
+    ///     <see cref="Extract" /> rereads such a file as 2,336-byte sectors when it finds a Form2
+    ///     sector anywhere in it, which only a whole read can know.
+    /// </summary>
+    public Stream OpenRead(ArchiveEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (entry.Record is DiscFileEntry file && !_source.HasRawSectors)
+        {
+            return new DiscImageFileStream(this, file);
+        }
+
+        return new MemoryStream(Extract(entry), false);
+    }
+
+    /// <summary>
+    ///     Copies a file's bytes from <paramref name="position" /> into <paramref name="destination" />:
+    ///     byte <c>p</c> of the file is byte <c>p mod 2,048</c> of sector <c>ExtentLba + p / 2,048</c>,
+    ///     the sectors <see cref="Extract" /> copies out. Reads are serialised under the lock the
+    ///     extractions take (the sector sources share one read buffer); a whole sector is read
+    ///     straight into <paramref name="destination" />, a part of one through a scratch sector.
+    ///     Only for an image without raw sectors (see <see cref="OpenRead" />).
+    /// </summary>
+    /// <param name="file">A file of this image's filesystem.</param>
+    /// <param name="position">The file offset of the first byte to read.</param>
+    /// <param name="destination">Where the bytes go; the range must lie inside the file.</param>
+    internal void ReadFileAt(DiscFileEntry file, long position, Span<byte> destination)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentOutOfRangeException.ThrowIfNegative(position);
+        if (position + destination.Length > file.Size)
+        {
+            throw new ArgumentOutOfRangeException(nameof(destination), "The range must lie inside the file.");
+        }
+        if (_source.HasRawSectors)
+        {
+            throw new InvalidOperationException(
+                "A raw-sector image's file is read whole: one Form2 sector changes every byte of its extraction.");
+        }
+
+        Span<byte> scratch = stackalloc byte[SectorSize];
+        lock (_readLock)
+        {
+            while (destination.Length > 0)
+            {
+                var lba = file.ExtentLba + position / SectorSize;
+                var within = (int)(position % SectorSize);
+                var take = Math.Min(SectorSize - within, destination.Length);
+                if (take == SectorSize)
+                {
+                    _source.ReadSector(lba, destination);
+                }
+                else
+                {
+                    _source.ReadSector(lba, scratch);
+                    scratch.Slice(within, take).CopyTo(destination);
+                }
+
+                destination = destination[take..];
+                position += take;
+            }
+        }
+    }
+
     public async Task<bool> ExtractToDiskAsync(ArchiveEntry entry, string outputDir, bool overwrite)
     {
         var relative = entry.FullPath.Replace('/', '\\').TrimStart('\\');

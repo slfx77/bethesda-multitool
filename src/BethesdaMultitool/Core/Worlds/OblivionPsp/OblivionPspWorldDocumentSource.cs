@@ -12,7 +12,7 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     Everything else is the wrapped source's: one decode path, loads one at a time on the thread pool, cancellation,
 ///     stale and foreign entries refused with <see cref="ArgumentException" />, and the geometry loaded later through the
 ///     scene's content provider. The wrapped source reads nothing until the catalog loads, and <see cref="Open" /> only
-///     checks that the directory exists.
+///     checks that the install root (a directory or a disc image) exists.
 /// </remarks>
 internal sealed class OblivionPspWorldDocumentSource : IClassicWorldDocumentSource
 {
@@ -31,13 +31,14 @@ internal sealed class OblivionPspWorldDocumentSource : IClassicWorldDocumentSour
     public long CurrentGeneration => Source.CurrentGeneration;
 
     /// <summary>
-    ///     Opens the source over an extracted Oblivion PSP UMD tree (the install root the classic locator detects, the
-    ///     directory holding <c>PSP_GAME\PARAM.SFO</c> and <c>PSP_GAME\USRDIR\GR.ARC</c>).
+    ///     Opens the source over an Oblivion PSP UMD: an extracted tree (the install root the classic locator detects, the
+    ///     directory holding <c>PSP_GAME\PARAM.SFO</c> and <c>PSP_GAME\USRDIR\GR.ARC</c>) or the image that is the install
+    ///     (a <c>.iso</c>, or the <c>.chd</c> the corpus stores, as the disc probe names it and Explore opens it).
     /// </summary>
-    /// <param name="root">The install root.</param>
+    /// <param name="root">The install root: the tree's directory or the image.</param>
     /// <param name="generation">The nonnegative source generation.</param>
     /// <returns>The source, which the caller disposes.</returns>
-    /// <exception cref="DirectoryNotFoundException">The directory does not exist.</exception>
+    /// <exception cref="DirectoryNotFoundException">The root is neither a directory nor a file.</exception>
     public static OblivionPspWorldDocumentSource Open(string root, long generation)
     {
         return new OblivionPspWorldDocumentSource(OblivionPspWorldSource.Open(root, generation));

@@ -55,6 +55,23 @@ internal interface IArchiveBackend : IDisposable
     byte[] Extract(ArchiveEntry entry);
 
     /// <summary>
+    ///     Opens a read-only, seekable stream over an entry produced by this backend's
+    ///     <see cref="ListFiles" />: exactly the bytes <see cref="Extract" /> returns for it. The
+    ///     default extracts the entry whole into memory. A backend that can read an entry where it
+    ///     is stored overrides it with a window over the stored bytes, so a caller that needs a
+    ///     few bytes of a large entry (a pack's header and tables, then one payload at a time)
+    ///     reads only those: a disc image whose sectors carry no subheaders does
+    ///     (<c>DiscImageBackend</c>: a plain <c>.iso</c>, a DVD-shaped <c>.chd</c>). Thread-safe:
+    ///     every call returns its own stream, which the caller disposes before the backend.
+    /// </summary>
+    /// <param name="entry">An entry of this backend's <see cref="ListFiles" />.</param>
+    /// <returns>The stream, positioned at the entry's first byte.</returns>
+    Stream OpenRead(ArchiveEntry entry)
+    {
+        return new MemoryStream(Extract(entry), false);
+    }
+
+    /// <summary>
     ///     Called when the handle joins the shared <c>ArchiveHandleRegistry</c>: from then on the
     ///     instance is visible to every lease holder, so per-instance mutable toggles must be locked
     ///     out. Default no-op — correct for any backend that is immutable after open.

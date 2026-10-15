@@ -118,9 +118,9 @@ public sealed class AssetBrowseSession : IDisposable
     ///         inside the jar, and an archive inside an archive is still one opaque leaf here.
     ///     </para>
     ///     <para>
-    ///         A disc image that IS an install (Fallout: Brotherhood of Steel's PS2 <c>.iso</c> or
-    ///         <c>.chd</c>, its Xbox disc) is recognised the same way, by the rule
-    ///         <see cref="DetectInstallFile" /> states (the disc probe
+    ///         A disc image that IS an install (such as Fallout: Brotherhood of Steel's PS2 <c>.iso</c>
+    ///         or <c>.chd</c>, its Xbox disc, or an Oblivion PSP UMD) is recognised the same way, by the
+    ///         rule <see cref="DetectInstallFile" /> applies (the disc probe
     ///         <see cref="ClassicSourceProbe.TryDetectDiscImage" />: a cheap signature gate, then
     ///         the image's entry names against the install markers), so its session carries the
     ///         game's profile and Explore &gt; Maps can show its world adapter. The probe mounts
@@ -145,14 +145,14 @@ public sealed class AssetBrowseSession : IDisposable
     ///     The classic game a file that IS the install belongs to, by the one rule with which Explore opens such a file
     ///     (<see cref="TryOpenGameArchive" />) and <c>render classic-world</c> detects one that no install surrounds: a
     ///     JAR whose entry names carry a game's install markers (<see cref="ClassicGameLocator.DetectFromArchive" />),
-    ///     else a disc image whose game's readers open the image itself as the install: today Fallout: Brotherhood of
-    ///     Steel's PS2 and Xbox discs.
+    ///     else a disc image whose game's readers open the image itself as the install, by the rule
+    ///     <see cref="ClassicSourceProbe.TryDetectDiscInstall" /> states, which names those games and which <c>stats</c>,
+    ///     <c>list</c> and <c>show</c> apply as well.
     ///     <para>
-    ///         The Arena CD and the Oblivion PSP UMDs carry their games' install markers too
-    ///         (<see cref="ClassicSourceProbe.TryDetectDiscImage" /> names them), but those games' world adapters and
-    ///         record synthesizers read directories, so a session with their profile would fail in Explore &gt; Maps;
-    ///         such an image is refused here, with the reason, and Explore opens it as a plain archive until those
-    ///         readers mount an image.
+    ///         The disc probe (<see cref="ClassicSourceProbe.TryDetectDiscImage" />) may name a game whose markers an
+    ///         image's entries carry but whose world adapter and record synthesizers read directories; a session with its
+    ///         profile would fail in Explore &gt; Maps, so such an image is refused here, with the rule's reason, and
+    ///         Explore opens it as a plain archive.
     ///     </para>
     /// </summary>
     /// <param name="fullPath">The file's full path.</param>
@@ -167,19 +167,8 @@ public sealed class AssetBrowseSession : IDisposable
             return (jar, null);
         }
 
-        if (ClassicSourceProbe.TryDetectDiscImage(fullPath) is not { } disc)
-        {
-            return (null, null);
-        }
-
-        if (disc.Game == BethesdaGame.FalloutBrotherhoodOfSteel)
-        {
-            return (disc, null);
-        }
-
-        return (null, "the file is a disc image of " + disc.Game + ", whose world adapter and record synthesizers " +
-                      "read an install directory, not an image (only Fallout: Brotherhood of Steel's discs open as " +
-                      "an install), so Explore opens it as a plain archive");
+        var (disc, refusal) = ClassicSourceProbe.TryDetectDiscInstall(fullPath);
+        return (disc, refusal is null ? null : "the file is " + refusal + ", so Explore opens it as a plain archive");
     }
 
     private static AssetBrowseSession Create(
