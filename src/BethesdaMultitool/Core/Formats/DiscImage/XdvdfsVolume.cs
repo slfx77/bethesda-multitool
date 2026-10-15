@@ -12,6 +12,9 @@
 //     now carries all four; an earlier revision took only two and would have silently DECLINED a
 //     dump laid out at either of the others. See PartitionOffsetCandidates for which are
 //     exercised by this corpus and which are not.
+//   The fifth base, XGD3 0x02080000, is NOT from that reference: it was measured here on the
+//   Skyrim Xbox 360 disc (2026-10-14, both copies of the magic at 0x02080000 + 0x10000 and at no
+//   other base). CorpusTool's descriptor reader lists the same value, as an independent agreement.
 // Everything else here — the twice-repeated magic as the probe gate, the exact-tiling
 // verification and its refusal semantics, the 0xFF-only filler rule, the depth and shared-table
 // refusals, the directory census and the name validation — is this repository's own work
@@ -58,12 +61,18 @@ internal sealed record XdvdfsEntry(string Directory, string Name, uint StartSect
 ///         therefore demands 0xFF and nothing else.
 ///     </para>
 ///     <para>
-///         Trimmed images place the partition at 0; a redump full dump places it at one of the four
-///         bases in <see cref="PartitionOffsetCandidates" />. ⚑ The XGD2 base <c>0x0FD90000</c> is
-///         EXERCISED by this corpus: <c>Fallout - New Vegas (USA, Europe).iso</c> (7,838,695,424 B,
-///         an Xbox 360 XGD2 dump) carries its descriptor at <c>0x0FD90000 + 0x10000</c> and mounts
-///         here with 172 files. ⚠ The other three (XGD1 <c>0x18300000</c>, <c>0x1FB20000</c>,
-///         <c>0x2EE80000</c>) are ported-and-unexercised — no dump at any of them is staged.
+///         Trimmed images place the partition at 0; a redump full dump places it at one of the five
+///         bases in <see cref="PartitionOffsetCandidates" />. Four of the six positions are
+///         EXERCISED by this corpus, each by a disc that carries both copies of the magic at that
+///         base: 0 by the Fallout: Brotherhood of Steel Xbox disc (491 files);
+///         XGD2 <c>0x0FD90000</c> by the three Xbox 360 XGD2 discs, Fallout: New Vegas (172 files),
+///         The Elder Scrolls IV: Oblivion (167) and Fallout 3 (103); XGD1 <c>0x18300000</c> by the
+///         two original-Xbox Morrowind discs, 2002 (6,002 files) and Game of the Year (7,307); and
+///         XGD3 <c>0x02080000</c> by the Skyrim Xbox 360 disc (48 files), the base this reader
+///         lacked until 2026-10-14: without it the disc fell through to the ISO9660 descriptor at its
+///         sector 16 (volume <c>CD_ROM</c>, a 112-byte root at sector 24) and listed one README.TXT.
+///         ⚠ <c>0x1FB20000</c> and <c>0x2EE80000</c> remain
+///         ported-and-unexercised: no dump at either is staged.
 ///     </para>
 /// </summary>
 internal sealed class XdvdfsVolume
@@ -77,11 +86,23 @@ internal sealed class XdvdfsVolume
     /// <summary>Partition base of a trimmed XISO (the whole file IS the partition).</summary>
     public const long TrimmedPartitionOffset = 0;
 
-    /// <summary>Partition base of an XGD2 redump full dump — the one this corpus exercises.</summary>
+    /// <summary>
+    ///     Partition base of an XGD2 redump full dump: the Fallout: New Vegas, Oblivion and Fallout 3 Xbox 360
+    ///     discs.
+    /// </summary>
     public const long RedumpXgd2PartitionOffset = 0x0FD90000;
 
-    /// <summary>Partition base of an XGD1 redump full dump. Ported; no XGD1 dump is staged here.</summary>
+    /// <summary>
+    ///     Partition base of an XGD1 (original Xbox) redump full dump: the two Morrowind Xbox discs, whose
+    ///     descriptors read 2002-05-18 and 2003-10-21 (their build dates).
+    /// </summary>
     public const long RedumpXgd1PartitionOffset = 0x18300000;
+
+    /// <summary>
+    ///     Partition base of an XGD3 redump full dump: the Skyrim Xbox 360 disc (8,738,846,720 logical bytes), whose
+    ///     descriptor at <c>0x02080000 + 0x10000</c> names root sector 918,736 and reads 2011-09-27 16:32:53 UTC.
+    /// </summary>
+    public const long RedumpXgd3PartitionOffset = 0x02080000;
 
     /// <summary>
     ///     A further redump layout carried by the reference. Ported; unexercised here — recorded so
@@ -110,12 +131,19 @@ internal sealed class XdvdfsVolume
     private static readonly byte[] Magic = "MICROSOFT*XBOX*MEDIA"u8.ToArray();
 
     /// <summary>
-    ///     Partition bases probed, trimmed image first (the common case in this corpus), then the
-    ///     four redump full-dump layouts the ported reference lists. ⚑ Two are exercised here —
-    ///     base 0 by the Brotherhood of Steel Xbox disc and 0x0FD90000 by the Fallout: New Vegas
-    ///     Xbox 360 dump — and three are not; the unexercised ones cost one 2,048-byte read each on
-    ///     a file that already passed the extension gate, and omitting them would mean DECLINING a
-    ///     legitimate dump rather than reporting one honestly out of scope.
+    ///     Partition bases probed, trimmed image first, then the redump full-dump layouts: the four the
+    ///     ported reference lists and the XGD3 base measured here. ⚑ Four are exercised (see the type
+    ///     remarks for the discs): 0, 0x0FD90000, 0x18300000 and 0x02080000. Two are not; the
+    ///     unexercised ones cost one 2,048-byte read each on a file that already passed the extension
+    ///     gate, and omitting them would mean DECLINING a legitimate dump rather than reporting one
+    ///     honestly out of scope.
+    ///     <para>
+    ///         The XGD3 base sits after XGD2 and before XGD1. Its descriptor sector is all zero on the
+    ///         Oblivion, Fallout 3 and both Morrowind discs and holds payload bytes without the magic on
+    ///         the Fallout: New Vegas disc, so no disc this corpus mounts at another base is claimed
+    ///         there; the Skyrim disc's sectors at 0x10000 (all zero) and at the four other redump bases
+    ///         (payload, no magic) are why it mounts at XGD3 and nowhere else.
+    ///     </para>
     ///     <para>
     ///         Order is by expected frequency, not by safety: the gate is content, not position.
     ///         A candidate is only accepted when BOTH copies of the 20-byte magic are present at
@@ -127,6 +155,7 @@ internal sealed class XdvdfsVolume
     [
         TrimmedPartitionOffset,
         RedumpXgd2PartitionOffset,
+        RedumpXgd3PartitionOffset,
         RedumpXgd1PartitionOffset,
         RedumpAlternatePartitionOffsetA,
         RedumpAlternatePartitionOffsetB
@@ -274,7 +303,8 @@ internal sealed class XdvdfsVolume
         if (!TryReadDescriptor(stream, out var partitionOffset, out var rootSector, out var rootSize, out var created))
         {
             throw new InvalidDataException(
-                "No XDVDFS volume descriptor found (magic 'MICROSOFT*XBOX*MEDIA' at 0x10000 of a trimmed, XGD1 or XGD2 partition base).");
+                "No XDVDFS volume descriptor found (magic 'MICROSOFT*XBOX*MEDIA' at 0x10000 of a trimmed, XGD1, XGD2 " +
+                "or XGD3 partition base).");
         }
 
         var files = new List<XdvdfsEntry>();

@@ -9,10 +9,11 @@ namespace BethesdaMultitool.Tests.Core.Formats.InstallShield;
 
 /// <summary>
 ///     The InstallShield 5 cabinet reader. The format's tables are far too interlinked to forge a
-///     meaningful cabinet in a test, so correctness is established the strong way instead — against
-///     Redguard's Disc 1 with the Steam install as the ORACLE (the same game data, shipped loose)
-///     — and the synthetic cases here cover only the probe, whose job is to refuse everything that
-///     is not a cabinet.
+///     realistic cabinet in a test, so correctness is established the strong way instead, against
+///     Redguard's Disc 1 with the Steam install as the ORACLE (the same game data, shipped loose).
+///     The synthetic cases here cover the probe, whose job is to refuse everything that is not a
+///     cabinet, plus one minimal hand-built cabinet (one directory, two file descriptors, no groups
+///     or components) for the invalid-placeholder rule.
 /// </summary>
 public sealed class InstallShieldCabinetTests : IDisposable
 {
@@ -69,6 +70,82 @@ public sealed class InstallShieldCabinetTests : IDisposable
         var error = Assert.Throws<InvalidDataException>(() => InstallShieldCabinet.Parse(path));
 
         Assert.Contains(Path.GetFileName(path), error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Redguard's <c>_USER1.CAB</c> (retail) and the 1998 demo's <c>_user1.cab</c> each carry two placeholder
+    ///     descriptors flagged 0x0008 with no sizes, no data and a name offset far outside the header (0xFE220706,
+    ///     0xFE2206D8). unshield never reads such a name; reading it refused both whole cabinets. This forges the
+    ///     same placeholder beside one stored file.
+    /// </summary>
+    [Fact]
+    public void Parse_SkipsTheNameOfAnInvalidPlaceholder_AndListsTheLiveFiles()
+    {
+        var path = WriteTemp(MinimalCabinet(placeholderFlags: InstallShieldCabinet.FlagInvalid));
+
+        var cabinet = InstallShieldCabinet.Parse(path);
+
+        Assert.Equal(2, cabinet.Files.Count);
+        Assert.False(cabinet.Files[1].IsValid);
+        Assert.Equal(string.Empty, cabinet.Files[1].Name);
+
+        using var reader = ArchiveReader.Open(path);
+        var entry = Assert.Single(reader.ListFiles());
+        Assert.Equal("A.TXT", entry.FullPath);
+        Assert.Equal("HELLO", Encoding.ASCII.GetString(reader.Extract(entry)));
+    }
+
+    /// <summary>The control: the same out-of-header name on a LIVE descriptor still refuses the cabinet.</summary>
+    [Fact]
+    public void Parse_StillRefusesALiveDescriptorWhoseNameLiesOutsideTheHeader()
+    {
+        var path = WriteTemp(MinimalCabinet(placeholderFlags: 0));
+
+        var error = Assert.Throws<InvalidDataException>(() => InstallShieldCabinet.Parse(path));
+
+        Assert.Contains("lies outside the header region", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     An IS5 cabinet with one unnamed directory and two file descriptors: <c>A.TXT</c>, five stored bytes, and a
+    ///     second whose name offset is the demo's 0xFE2206D8 and whose flags are <paramref name="placeholderFlags" />.
+    ///     Layout: common header, an empty volume header, the descriptor at 0x200 (fixed fields only, every offset
+    ///     list empty), the file table 0x300 past it, the data at 0x600.
+    /// </summary>
+    private static byte[] MinimalCabinet(ushort placeholderFlags)
+    {
+        const int descriptor = 0x200;
+        const int tableOffset = 0x300;
+        const int table = descriptor + tableOffset;
+        const int data = 0x600;
+        var bytes = new byte[data + 5];
+
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes, InstallShieldCabinet.Signature);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4), 0x01000004);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(12), descriptor);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(16), InstallShieldCabinet.CabDescriptorFixedSize);
+
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(descriptor + 0x0c), tableOffset);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(descriptor + 0x14), 0x100);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(descriptor + 0x1c), 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(descriptor + 0x28), 2);
+
+        // File table: the directory's name, then the two descriptors, every offset relative to the table.
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(table), 0x90);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(table + 4), 0x10);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(table + 8), 0x50);
+        Encoding.ASCII.GetBytes("A.TXT").CopyTo(bytes, table + 0x91);
+
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(table + 0x10), 0x91);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(table + 0x10 + 0x0a), 5);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(table + 0x10 + 0x0e), 5);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(table + 0x10 + 0x26), data);
+
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(table + 0x50), 0xFE2206D8);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(table + 0x50 + 8), placeholderFlags);
+
+        Encoding.ASCII.GetBytes("HELLO").CopyTo(bytes, data);
+        return bytes;
     }
 }
 

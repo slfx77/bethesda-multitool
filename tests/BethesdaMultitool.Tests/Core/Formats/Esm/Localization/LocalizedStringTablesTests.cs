@@ -1,5 +1,7 @@
 using System.Text;
 using BethesdaMultitool.Core.Formats.Esm.Localization;
+using BethesdaMultitool.Core.Formats.Esm.Parsing;
+using BethesdaMultitool.Core.Formats.Esm.Records;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Esm.Localization;
@@ -39,6 +41,112 @@ public class LocalizedStringTablesTests
     public void ParseTable_TruncatedBuffer_ReturnsEmptyWithoutThrowing()
     {
         Assert.Empty(LocalizedStringTables.ParseTable([0x01, 0x02], false));
+    }
+
+    /// <summary>
+    ///     The Xbox 360 Skyrim master: type <c>4SET</c>, flags big-endian <c>0x00000091</c>, and FULL storing its
+    ///     string ID big-endian (WEAP <c>0x00012EB7</c> holds <c>00 00 06 E3</c>, "Iron Sword", in a little-endian
+    ///     table). Before 2026-10-14 the plugin was not recognized as localized at all, and had it been, the ID
+    ///     would have read as <c>0xE3060000</c>.
+    /// </summary>
+    [Fact]
+    public void TryLoad_BigEndianXbox360Plugin_ResolvesItsBigEndianStringIds()
+    {
+        byte[] flags = [0x00, 0x00, 0x00, 0x91];
+        var dir = NewPluginDirectory("4SET"u8, flags);
+        try
+        {
+            var tables = LocalizedStringTables.TryLoad(Path.Combine(dir, "Test.esm"));
+
+            Assert.NotNull(tables);
+            Assert.True(tables.PluginIsBigEndian);
+            byte[] stored = [0x00, 0x00, 0x06, 0xE3];
+            Assert.Equal(0x6E3u, tables.ReadStringId(stored));
+
+            var context = new RecordParserContext(new EsmRecordScanResult(), localizedStrings: tables);
+            Assert.Equal("Iron Sword", context.ReadFullName(stored));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    /// <summary>
+    ///     The control: a PC plugin over the same table reads the same four bytes little-endian, misses, and falls
+    ///     back to empty text; the byte-swapped ID resolves. Without the byte order the two cases cannot both pass.
+    /// </summary>
+    [Fact]
+    public void TryLoad_LittleEndianPcPlugin_KeepsReadingStringIdsLittleEndian()
+    {
+        byte[] flags = [0x81, 0x00, 0x00, 0x00];
+        var dir = NewPluginDirectory("TES4"u8, flags);
+        try
+        {
+            var tables = LocalizedStringTables.TryLoad(Path.Combine(dir, "Test.esm"));
+
+            Assert.NotNull(tables);
+            Assert.False(tables.PluginIsBigEndian);
+            var context = new RecordParserContext(new EsmRecordScanResult(), localizedStrings: tables);
+            byte[] bigEndianBytes = [0x00, 0x00, 0x06, 0xE3];
+            byte[] littleEndianBytes = [0xE3, 0x06, 0x00, 0x00];
+            Assert.Equal(string.Empty, context.ReadFullName(bigEndianBytes));
+            Assert.Equal("Iron Sword", context.ReadFullName(littleEndianBytes));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    /// <summary>
+    ///     The localized bit (0x80) is read in the plugin's own byte order. The Fallout 3 and New Vegas Xbox 360
+    ///     masters carry big-endian flags <c>0x00000011</c> and stay non-localized; and the flag bytes
+    ///     <c>80 00 00 00</c> set the bit only when read little-endian, so they make a <c>TES4</c> plugin localized
+    ///     and leave a <c>4SET</c> one inline.
+    /// </summary>
+    [Fact]
+    public void TryLoad_ReadsTheLocalizedFlagInThePluginsByteOrder()
+    {
+        (byte[] Type, byte[] Flags, bool Localized)[] cases =
+        [
+            ("4SET"u8.ToArray(), new byte[] { 0x00, 0x00, 0x00, 0x11 }, false),
+            ("4SET"u8.ToArray(), new byte[] { 0x80, 0x00, 0x00, 0x00 }, false),
+            ("TES4"u8.ToArray(), new byte[] { 0x80, 0x00, 0x00, 0x00 }, true),
+            ("TES4"u8.ToArray(), new byte[] { 0x00, 0x00, 0x00, 0x80 }, false)
+        ];
+
+        foreach (var (type, flags, localized) in cases)
+        {
+            var dir = NewPluginDirectory(type, flags);
+            try
+            {
+                var tables = LocalizedStringTables.TryLoad(Path.Combine(dir, "Test.esm"));
+                Assert.Equal(localized, tables is not null);
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     A directory holding <c>Test.esm</c> (a 24-byte header: the type, a zero size, the four flag bytes as
+    ///     given) and a loose <c>Strings\Test_English.STRINGS</c> mapping 0x6E3 to "Iron Sword".
+    /// </summary>
+    private static string NewPluginDirectory(ReadOnlySpan<byte> type, byte[] flagBytes)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"lstrings_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(dir, "Strings"));
+
+        var header = new byte[24];
+        type.CopyTo(header);
+        flagBytes.CopyTo(header, 8);
+        File.WriteAllBytes(Path.Combine(dir, "Test.esm"), header);
+        File.WriteAllBytes(Path.Combine(dir, "Strings", "Test_English.STRINGS"),
+            BuildTable(false, (0x6E3u, "Iron Sword")));
+        return dir;
     }
 
     private static byte[] BuildTable(bool lengthPrefixed, params (uint Id, string Text)[] entries)

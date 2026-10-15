@@ -1,5 +1,6 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Battlespire;
+using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling.Units;
 using Slfx77.Multitool.Core.Models;
@@ -46,9 +47,12 @@ internal static class XnGineModelFormatMetadata
     /// </summary>
     public const int MaximumSourceBytes = 16 * 1024 * 1024;
 
-    /// <summary>The probe's decline reason for a Redguard 3dfx mesh (plan section 6.1, D8).</summary>
-    public const string FxartUnsupportedReason =
-        "Redguard 3dfx mesh (10-byte plane header, point indices) not decoded: later cut";
+    /// <summary>
+    ///     The probe's decline reason for a Redguard 3dfx mesh (plan section 6.1, D8). Held by the format layer
+    ///     (<see cref="Redguard3DcFile.FxartUnsupportedReason" />) so the legacy <c>.3DC</c> parse refuses with the same
+    ///     words.
+    /// </summary>
+    public const string FxartUnsupportedReason = Redguard3DcFile.FxartUnsupportedReason;
 
     /// <summary>The immutable description the reader returns as its format metadata.</summary>
     public static ModelSourceFormatMetadata Description { get; } = Create();

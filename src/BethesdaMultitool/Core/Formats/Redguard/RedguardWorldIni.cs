@@ -59,13 +59,19 @@ internal sealed class RedguardWorld
 ///         value rather than by position.
 ///     </para>
 ///     <para>
-///         ⚠ Of the 232 file-valued entries, 101 resolve and 131 do not, and the split is exactly by
-///         kind: every <c>.GXA</c> (36), <c>.RGM</c> (29), <c>.COL</c> (29) and <c>.WLD</c> (7)
-///         reference exists on disk, while every <c>.NOO</c> node map (119) and <c>.BSI</c> sprite
-///         (12) is absent — from the install tree and from the <c>.ROB</c> archives alike. Those two
-///         classes were never shipped, so a caller must treat a node-map or sky-sprite reference as
-///         a name only, never as a file it can open. (<c>.BSI</c> is Battlespire's image extension,
-///         which is a nice confirmation of the shared engine lineage.)
+///         ⚠ Of the 232 file-valued entries, 101 resolve on the Steam release and 131 do not, and the
+///         split is exactly by kind: every <c>.GXA</c> (36), <c>.RGM</c> (29), <c>.COL</c> (29) and
+///         <c>.WLD</c> (7) reference exists on disk, while every <c>.NOO</c> node map (119) and
+///         <c>.BSI</c> sprite (12) is absent, from the install tree and from the <c>.ROB</c> archives
+///         alike. The node maps were never shipped (no <c>.NOO</c> exists on Steam, on Disc 1 or in the
+///         1998 demo), so a caller must treat a node-map reference as a name only. ⚑ The sky sprites
+///         DID ship, as 3dfx art: their values are bare names resolved under <c>fxart</c>, which Steam
+///         omits. Measured 2026-10-14: the 12 references name five files (<c>sun001</c> x5,
+///         <c>sky899</c> x3, <c>sky888</c> x2, <c>skynec</c>, <c>skynit</c>), and Disc 1's
+///         <c>fxart</c> holds all five (12 of 12 references), while the demo's <c>WORLD.INI</c> names
+///         <c>sun001.bsi</c>, which it lacks, and <c>sky888.bsi</c>, which its <c>fxart</c> ships as
+///         <c>SKY888.BSI</c>. (<c>.BSI</c> is Battlespire's image extension, which is a nice
+///         confirmation of the shared engine lineage.)
 ///     </para>
 /// </summary>
 internal sealed partial class RedguardWorldIni

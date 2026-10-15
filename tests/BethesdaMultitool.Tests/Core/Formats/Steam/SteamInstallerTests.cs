@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.Steam;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
@@ -271,6 +272,69 @@ public sealed class SteamInstallerTests : IDisposable
         Assert.Contains("PK local file header", ex.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    ///     Extraction to disk refuses a keyless entry BEFORE creating anything: it used to create the target first,
+    ///     so a keyless run over the Skyrim disc (no key file beside its <c>.sim</c>) would leave an empty file at each
+    ///     of the manifest's 176 distinct paths (178 records: <c>reslists/precache.lst</c> and <c>preload.lst</c>
+    ///     appear once per depot, 72851 and 72853), which a later run without overwrite would skip as already present.
+    /// </summary>
+    [Fact]
+    public async Task Backend_ExtractToDisk_WithoutAKey_CreatesNothing()
+    {
+        var dir = BuildDisc([new Member("Data/x.bsa", 22381, [9, 9, 9, 9], false)], false);
+        using var backend = new SteamInstallerBackend(
+            SteamInstallerArchive.Open(Path.Combine(dir, "game.sim"), SteamDepotKeyStore.Empty));
+        var entry = Assert.Single(backend.ListFiles());
+        var output = Path.Combine(dir, "out");
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => backend.ExtractToDiskAsync(entry, output, false));
+
+        Assert.Contains("22381", ex.Message, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(output));
+    }
+
+    /// <summary>
+    ///     A target whose extraction fails part way (a wrong key fails the PK signature) is deleted, not left empty.
+    /// </summary>
+    [Fact]
+    public async Task Backend_ExtractToDisk_ThatFails_LeavesNoPartialFile()
+    {
+        var payload = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("data ", 200)));
+        var dir = BuildDisc([new Member("Data/y.bsa", 22381, payload, true)], false);
+        var wrongKeys = Path.Combine(dir, "wrong_keys.txt");
+        await File.WriteAllLinesAsync(wrongKeys, ["\"22381\" \"ffeeddccbbaa99887766554433221100\""],
+            TestContext.Current.CancellationToken);
+        using var backend = new SteamInstallerBackend(
+            SteamInstallerArchive.Open(Path.Combine(dir, "game.sim"), SteamDepotKeyStore.Load(wrongKeys)));
+        var entry = Assert.Single(backend.ListFiles());
+        var output = Path.Combine(dir, "out");
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => backend.ExtractToDiskAsync(entry, output, false));
+
+        Assert.False(File.Exists(Path.Combine(output, "Data", "y.bsa")));
+    }
+
+    /// <summary>The control: with the key the same entry is written whole.</summary>
+    [Fact]
+    public async Task Backend_ExtractToDisk_WithTheKey_WritesTheFile()
+    {
+        var payload = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("data ", 200)));
+        var dir = BuildDisc([new Member("Data/y.bsa", 22381, payload, true)], false);
+        var keys = Path.Combine(dir, "test_keys.txt");
+        await File.WriteAllLinesAsync(keys, [$"\"22381\" \"{Convert.ToHexString(TestKey).ToLowerInvariant()}\""],
+            TestContext.Current.CancellationToken);
+        using var backend = new SteamInstallerBackend(
+            SteamInstallerArchive.Open(Path.Combine(dir, "game.sim"), SteamDepotKeyStore.Load(keys)));
+        var entry = Assert.Single(backend.ListFiles());
+        var output = Path.Combine(dir, "out");
+
+        Assert.True(await backend.ExtractToDiskAsync(entry, output, false));
+
+        Assert.Equal(payload, await File.ReadAllBytesAsync(Path.Combine(output, "Data", "y.bsa"),
+            TestContext.Current.CancellationToken));
+    }
+
     // ---------------------------------------------------------------- real disc
 
     /// <summary>
@@ -304,6 +368,58 @@ public sealed class SteamInstallerTests : IDisposable
             f.Path.Equals("FalloutNV.exe", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(16_397_640, exe.Size);
         Assert.Equal(22393u, exe.DepotId);
+    }
+
+    /// <summary>
+    ///     The Skyrim retail disc (2011-10-6), listed WITHOUT a key. The pins come from an independent Python read of
+    ///     the 9,756-byte <c>.sim</c> (2026-10-14): 178 records ending exactly at EOF over four <c>.sid</c> parts, two
+    ///     depots, the 1.0 master in part 2, and no <c>TESV.exe</c> (the disc ships only the launcher). Two paths are
+    ///     declared once per depot. The master's declared size is the decrypted build tree's <c>Skyrim.esm</c>.
+    /// </summary>
+    [Fact]
+    [Trait("Category", TestCategories.BucketB)]
+    public void SkyrimRetailDisc_ManifestListsEveryDeclaredFile()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+
+        const string build = @"Builds\The Elder Scrolls V - Skyrim (2011-10-6, Steam Disc - Final)";
+        var sim = RealAssetPaths.SampleFile(build + @"\The Elder Scrolls V- Skyrim_disk1.sim");
+        Assert.SkipUnless(sim is not null && File.Exists(sim),
+            "The Skyrim Steam retail disc manifest is not staged.");
+        var decrypted = RealAssetPaths.SampleFile(build + @"\Game\Data\Skyrim.esm");
+        Assert.SkipWhen(decrypted is null, "The Skyrim Steam retail disc's decrypted tree is not staged.");
+
+        var manifest = SteamInstallerManifest.Parse(sim);
+
+        Assert.Equal(178, manifest.Files.Count);
+        uint[] depots = [72851u, 72853u];
+        Assert.Equal(depots, manifest.Depots);
+        Assert.Equal(168, manifest.Files.Count(f => f.DepotId == 72851));
+        Assert.Equal(10, manifest.Files.Count(f => f.DepotId == 72853));
+        int[] parts = [0, 1, 2, 3];
+        Assert.Equal(parts, manifest.Files.Select(f => f.PartIndex).Distinct().Order());
+
+        var master = manifest.Files.Single(f =>
+            f.Path.Equals("Data/Skyrim.esm", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(249_371_467, master.Size);
+        Assert.Equal(72851u, master.DepotId);
+        Assert.Equal(2, master.PartIndex);
+        Assert.Equal(858_875_792, master.Offset);
+
+        var launcher = manifest.Files.Single(f =>
+            f.Path.Equals("SkyrimLauncher.exe", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(1_752_400, launcher.Size);
+        Assert.Equal(72853u, launcher.DepotId);
+        Assert.Equal(3, launcher.PartIndex);
+        Assert.DoesNotContain(manifest.Files, f => f.Path.Contains("TESV", StringComparison.OrdinalIgnoreCase));
+
+        string[] repeated = ["reslists/precache.lst", "reslists/preload.lst"];
+        Assert.Equal(repeated, manifest.Files
+            .GroupBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .Order(StringComparer.Ordinal));
+        Assert.Equal(new FileInfo(decrypted).Length, master.Size);
     }
 
     /// <summary>Builds a <c>.sim</c> byte-for-byte: header, string table at +24, records to EOF.</summary>

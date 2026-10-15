@@ -39,7 +39,7 @@ public sealed class RedguardRtxFileTests : IDisposable
         return path;
     }
 
-    private static byte[] Payload(string text, byte[]? pcm = null, int sampleRate = 22050, bool sixteenBit = true)
+    internal static byte[] Payload(string text, byte[]? pcm = null, int sampleRate = 22050, bool sixteenBit = true)
     {
         var bytes = new List<byte>();
         bytes.AddRange(BitConverter.GetBytes((ushort)0)); // placeholder for the BE kind word
@@ -65,7 +65,7 @@ public sealed class RedguardRtxFileTests : IDisposable
         return [.. bytes];
     }
 
-    private static byte[] Build(params (string Tag, byte[] Payload)[] records)
+    internal static byte[] Build(params (string Tag, byte[] Payload)[] records)
     {
         var file = new List<byte>();
         var index = new List<(string Tag, uint Offset, uint Length)>();
