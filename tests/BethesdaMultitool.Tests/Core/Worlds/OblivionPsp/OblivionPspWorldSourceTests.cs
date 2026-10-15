@@ -196,9 +196,11 @@ public sealed class OblivionPspWorldSourceTests
     }
 
     /// <summary>
-    ///     Beta is a greybox: its model draws the material color lit (no prelight, the light flag set) with the stored
-    ///     normals, and its map shades by slope (a flat ground quad: the material color itself). Delta opens at its
-    ///     "initial" spawner with the default eye height, its textures coming from its loose dictionary.
+    ///     Beta is a greybox with no light entity, so its one sector takes the GE's unlit branch: the model bakes the flat
+    ///     material color (100, 150, 200) into its vertex colors, unlit (the near miss, the viewer's light on the stored
+    ///     normals, is what the adapter drew before the EBOOT rules); its map shades by slope (a flat ground quad: the
+    ///     material color itself). Delta opens at its "initial" spawner with the default eye height, its textures coming
+    ///     from its loose dictionary.
     /// </summary>
     [Fact]
     public async Task Greybox_And_LooseDictionary_Zones()
@@ -220,9 +222,13 @@ public sealed class OblivionPspWorldSourceTests
         Assert.Equal(new byte[] { 100, 150, 200, 255 }, Pixel(betaMap.Picture.Image, 100, 100));
         Assert.NotNull(betaModel);
         var material = Assert.Single(betaModel.Materials);
-        Assert.False(material.Unlit);
+        Assert.True(material.Unlit);
         Assert.Null(material.Texture);
-        Assert.Equal(SceneNormalMode.Vertex, Assert.Single(Assert.Single(betaModel.Meshes).Primitives).NormalMode);
+        var primitive = Assert.Single(Assert.Single(betaModel.Meshes).Primitives);
+        Assert.Equal(SceneNormalMode.Flat, primitive.NormalMode);
+        Assert.Equal(0.127438f, primitive.Vertices[0].Color.X, 5);
+        Assert.Equal(0.304987f, primitive.Vertices[0].Color.Y, 5);
+        Assert.Equal(0.577580f, primitive.Vertices[0].Color.Z, 5);
 
         Assert.NotNull(deltaScene);
         Assert.Equal(OblivionPspWorldStartKind.Initial, deltaScene.Start.Kind);

@@ -104,6 +104,14 @@ internal sealed record OblivionPspWorldCatalogResult(
 ///         raster name is indexed by the zones whose own dictionaries hold it, so an unresolved texture can say where it
 ///         lives without being taken from there.
 ///     </para>
+///     <para>
+///         <b>Light layout.</b> The <c>CBaseLight</c> command layout belongs to the executable, which the adapter does not
+///         read, so it is decided ONCE for the pack from every zone entry's light entities
+///         (<see cref="OblivionPspLight.PackLayout" />, Assumed) and set on every zone
+///         (<see cref="OblivionPspWorldZone.LightLayout" />): a zone without lights still carries its build's layout, and
+///         one zone's lights never decide another's reading. Retail: 2007-4-27's 6 zone lights carry the six-command set,
+///         every other build's lights the four-command one.
+///     </para>
 /// </remarks>
 internal static class OblivionPspWorldCatalogBuilder
 {
@@ -134,6 +142,12 @@ internal static class OblivionPspWorldCatalogBuilder
                 zones.TryAdd(OblivionPspWorldIds.Key(entry.Name), OblivionPspWorldZone.Read(install, entry,
                     cancellationToken));
             }
+        }
+
+        var lightLayout = OblivionPspLight.PackLayout(zones.Values.SelectMany(static zone => zone.Entities));
+        foreach (var zone in zones.Values)
+        {
+            zone.LightLayout = lightLayout;
         }
 
         var links = Links(zones);

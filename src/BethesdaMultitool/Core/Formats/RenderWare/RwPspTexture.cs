@@ -39,6 +39,7 @@ internal enum RwPspPixelFormat
 ///         applies here. Only the chunk envelope was reusable.
 ///     </para>
 ///     <code>
+///     +0x00  u32 raster format word  bit 0x8000 = mipmapped (RasterFormatWord, IsMipmapped)
 ///     +0x04  u16 width, u16 height   width in the LOW half, height in the HIGH half
 ///     +0x5C  u32 pixel format        the PSP GE enum (RwPspPixelFormat)
 ///     +0x60  u32 swizzle word        bit 0 set: every level is stored in GE swizzle order
@@ -70,6 +71,14 @@ internal enum RwPspPixelFormat
 ///         0x0023, images 0x0018) are linear and are not read by this type.
 ///     </para>
 ///     <para>
+///         <b>The format word at +0x00</b> is the flags argument the game's native texture read hands to its
+///         raster create (2007-1-31 EBOOT 0x00222FBC..0x00222FC4, ORed with the byte at +0x0A). The world path
+///         gives a raster with the 0x8000 bit a GE level count from its width (0x001EB524..0x001EB548; materials
+///         verifier REPORT.md row 19). That the create keeps the bit where the world path reads it is Assumed (not
+///         traced); on retail the bit is set exactly when the stored chain has more than one level (2007-1-31: 15
+///         of 15 mipmapped rasters, 5,052 of 5,052 single-level ones).
+///     </para>
+///     <para>
 ///         ⚠ <b>The dimensions are LINEAR u16, not log2.</b> An earlier search of this header for a
 ///         log2 pair found nothing and the rasters were briefly recorded as unsolvable; the answer
 ///         was inside the searched bytes the whole time, in an encoding that search never tried.
@@ -82,6 +91,12 @@ internal enum RwPspPixelFormat
 /// </summary>
 internal sealed class RwPspTexture
 {
+    /// <summary>Offset of the raster format word; see <see cref="MipmapFlag" />.</summary>
+    public const int RasterFormatOffset = 0x00;
+
+    /// <summary>The bit of the raster format word that marks a mipmapped raster.</summary>
+    public const uint MipmapFlag = 0x8000;
+
     /// <summary>Offset of the packed width/height word.</summary>
     public const int DimensionsOffset = 0x04;
 
@@ -150,6 +165,12 @@ internal sealed class RwPspTexture
 
     /// <summary>The stored pixel format.</summary>
     public RwPspPixelFormat Format { get; }
+
+    /// <summary>The raw word at <see cref="RasterFormatOffset" />, the flags the game's raster create receives.</summary>
+    public uint RasterFormatWord { get; private init; }
+
+    /// <summary>Whether the raster is mipmapped: <see cref="MipmapFlag" /> of <see cref="RasterFormatWord" />.</summary>
+    public bool IsMipmapped => (RasterFormatWord & MipmapFlag) != 0;
 
     /// <summary>The raw word at <see cref="SwizzleOffset" />; 1 on every retail raster.</summary>
     public uint SwizzleWord { get; private init; }
@@ -327,6 +348,7 @@ internal sealed class RwPspTexture
         return new RwPspTexture(name, width, height, format, Array.AsReadOnly(mipLevels))
         {
             MaskName = maskName,
+            RasterFormatWord = BinaryPrimitives.ReadUInt32LittleEndian(body[RasterFormatOffset..]),
             SwizzleWord = swizzleWord,
             FilterAddressingWord = BinaryPrimitives.ReadUInt32LittleEndian(body[FilterAddressingOffset..])
         };

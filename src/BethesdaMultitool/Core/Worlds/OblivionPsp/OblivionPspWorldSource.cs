@@ -30,8 +30,9 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     </para>
 ///     <para>
 ///         <b>Not drawn yet</b> (phase 2): the placed CLUMP objects (doors, containers, static and solid objects) and the
-///         effect objects (<c>rwID_RWS</c>), the sky, fog and lights, the <c>CZoneCollision</c> world as walk collision, and
-///         the AI navigation mesh.
+///         effect objects (<c>rwID_RWS</c>), the sky and fog, the <c>CZoneCollision</c> world as walk collision, and
+///         the AI navigation mesh. The zone's world lights are drawn, baked into the model's vertex colors
+///         (<see cref="OblivionPspWorldLights" />).
 ///     </para>
 /// </remarks>
 internal sealed class OblivionPspWorldSource : IWorldCatalogSource, IAsyncDisposable

@@ -9,7 +9,7 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 
 /// <summary>
 ///     Builds the <c>ModelDocument</c> a zone's scene draws: the render world's triangles in stored coordinates, one
-///     primitive per material, with the material's texture, color and vertex colors as the census reads them.
+///     primitive per material, with the textures, samplers, vertex colors and alpha the PSP GE draws them with.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -17,30 +17,28 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///         against it when the world was read; the 39 retail list triangles with a repeated corner are left out (they cover
 ///         nothing). Positions, winding (counter-clockwise front) and texture coordinates (set 0; v = 0 the raster's top row)
 ///         as stored: no mirror, no axis swap (<see cref="OblivionPspWorldFrame" />). One node at the identity, one mesh, one
-///         primitive per material that has a triangle, vertices split per sector as the world stores them.
+///         primitive per material that has a triangle, vertices split per sector and material as the world stores them.
 ///     </para>
 ///     <para>
-///         <b>Color.</b> A prelit world (flag 0x08) carries each vertex's prelit RGBA as its vertex color (sRGB bytes
-///         converted to linear) and is drawn unlit: the census's textured worlds are all prelit, so they show their baked
-///         light without runtime lights. A world without prelight is lit by the viewer's light when it has the light flag
-///         (0x20), with its stored normals (divided by 127, normalized) when it has them (flag 0x10) and flat normals
-///         otherwise; without the light flag it is unlit. When the world modulates by material color (0x40) a material's
-///         color multiplies its texture and vertex colors, so a greybox world (no textured material) is drawn in its
-///         material colors.
+///         <b>Color</b> (read from the EBOOT; materials verifier REPORT.md section 3): every material is unlit with base
+///         color (1, 1, 1, 1), and each vertex carries the color the GE lighting outputs for its sector and material
+///         (<see cref="OblivionPspWorldShading" />): unlit sectors the material color times the prelit color, lit sectors
+///         (the zone's own lights, <see cref="OblivionPspWorldLights" />) the prelit color plus the ambient and light terms,
+///         sRGB-decoded. The texture modulates it (TFUNC modulate RGBA, no doubling), which an unlit material does.
 ///     </para>
 ///     <para>
-///         <b>Textures</b> come from <see cref="OblivionPspWorldTextures" />: exact name in the zone's own dictionaries, the
-///         base level unswizzled by <see cref="RwPspTexture" />. A texture that is missing, ambiguous or undecodable leaves
-///         its material untextured in its own color, and the document carries one
-///         <see cref="TextureUnresolvedCode" /> diagnostic per problem.
+///         <b>Textures and samplers</b> (<see cref="OblivionPspWorldTextures" />, <see cref="OblivionPspWorldSampler" />):
+///         exact name in the zone's own dictionaries (Assumed: the game binds the newest live dictionary holding the name;
+///         section 4 item 5), sampled by the BOUND RASTER's word, never the material's; a mip min filter carries the GE's
+///         levels as authored mips. A texture that is missing, ambiguous or undecodable leaves its material untextured,
+///         with one <see cref="TextureUnresolvedCode" /> diagnostic per problem; a world without texture coordinates
+///         (flags 0x84) binds none.
 ///     </para>
 ///     <para>
-///         <b>Stated assumptions</b> (the census's open question P2; nothing of the engine's draw state has been read):
-///         single-sided (back faces culled; inferred from the back-to-back sign panels the authors built), a texture with any
-///         texel alpha below 255 is a cutout at 0.5 (<see cref="AlphaCutoff" />; 165 retail world rasters are binary and 54
-///         carry intermediate alpha, the soft edges of foliage), vertex alpha is ignored for the alpha mode, the sampler's
-///         filter and addressing follow the public RenderWare reading of the material's texture word, and only the base
-///         level is sampled.
+///         <b>Alpha and draw state</b> (<see cref="OblivionPspWorldAlpha" />): Blend, Mask (cutoff
+///         <see cref="AlphaCutoff" />) or Opaque per material; single-sided (back faces culled, counter-clockwise fronts:
+///         Assumed design intent). The GE's own state (blend and alpha test both on, depth, cull, draw order) and what the
+///         document carries only approximately are the native rows of <see cref="OblivionPspWorldNativeState" />.
 ///     </para>
 /// </remarks>
 internal static class OblivionPspWorldModelBuilder
@@ -51,7 +49,16 @@ internal static class OblivionPspWorldModelBuilder
     /// <summary>The code of a texture the material names but the zone cannot draw.</summary>
     public const string TextureUnresolvedCode = "bmt.oblivionpsp.world.texture-unresolved";
 
-    /// <summary>The alpha cutoff of a texture with transparent texels (Assumed).</summary>
+    /// <summary>The code of a bound raster whose filter byte has no GE filter, drawn with the viewer's filtering.</summary>
+    public const string SamplerUndefinedCode = "bmt.oblivionpsp.world.sampler-undefined";
+
+    /// <summary>The code of a light entity that does not read, left out of the lighting.</summary>
+    public const string LightUnreadCode = "bmt.oblivionpsp.world.light-unread";
+
+    /// <summary>
+    ///     The cutoff of a Mask material: its texels are 0 or 255, so any cutoff in (0, 1] keeps the same texels; only the
+    ///     filtered fringe the game blends differs (an approximation the render-state row records).
+    /// </summary>
     public const float AlphaCutoff = 0.5f;
 
     /// <summary>The name of the one node.</summary>
@@ -67,98 +74,65 @@ internal static class OblivionPspWorldModelBuilder
     {
         ArgumentNullException.ThrowIfNull(geometry);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceIdentity);
-        var world = geometry.World;
+        var rules = OblivionPspWorldMaterialRules.Resolve(geometry, cancellationToken);
         var images = new List<SceneImage>();
         var imageIndex = new Dictionary<string, int>(StringComparer.Ordinal);
         var samplers = new List<SceneSampler>();
-        var materials = new List<SceneMaterial>(world.Materials.Count);
-        var unlit = IsUnlit(world.Flags);
-        var modulate = (world.Flags & RwWorldFlags.ModulateMaterialColor) != 0;
-        for (var index = 0; index < world.Materials.Count; index++)
+        var materials = new List<SceneMaterial>(rules.Count);
+        var problems = new List<SceneDiagnostic>();
+        foreach (var rule in rules)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var material = world.Materials[index];
-            var texture = geometry.Materials[index].Texture;
             SceneTextureBinding? binding = null;
-            if (texture is not null && material.Texture is { } reference)
+            if (rule is { Texture: { } texture, Sampler: { } sampler })
             {
                 if (!imageIndex.TryGetValue(texture.Name, out var image))
                 {
                     image = images.Count;
-                    images.Add(new SceneImage(texture.Name,
-                        PngWriter.EncodeRgba(texture.Rgba, texture.Width, texture.Height)));
+                    images.Add(Image(texture));
                     imageIndex.Add(texture.Name, image);
                 }
 
-                binding = new SceneTextureBinding(image, SamplerIndex(samplers, Sampler(reference)));
+                binding = new SceneTextureBinding(image, SamplerIndex(samplers, sampler));
+                if (!rule.SamplerDefined)
+                {
+                    problems.Add(new SceneDiagnostic(SamplerUndefinedCode, DocumentText.Raw(
+                        "texture '" + texture.Name + "' is sampled by the raster word " +
+                        OblivionPspWorldSampler.Describe(texture.FilterAddressing) +
+                        ", whose filter byte has no GE filter; drawn with the viewer's filtering")));
+                }
             }
 
-            var name = material.Texture?.Name ??
-                       string.Create(CultureInfo.InvariantCulture, $"material {index}");
-            var cutout = texture?.HasTransparency == true;
-            materials.Add(new SceneMaterial(name, modulate ? Linear(material) : Vector4.One, binding,
-                cutout ? SceneAlphaMode.Mask : SceneAlphaMode.Opaque, AlphaCutoff, doubleSided: false, unlit: unlit));
+            var name = rule.Material.Texture?.Name ??
+                       string.Create(CultureInfo.InvariantCulture, $"material {rule.Index}");
+            materials.Add(new SceneMaterial(name, Vector4.One, binding, rule.AlphaMode, AlphaCutoff, doubleSided: false,
+                unlit: true));
         }
 
-        var primitives = Primitives(world, unlit, cancellationToken);
+        var primitives = Primitives(geometry, cancellationToken);
         SceneMesh[] meshes = primitives.Count == 0 ? [] : [new SceneMesh(geometry.Zone.EntryName, primitives)];
         var node = new SceneNode(NodeName, Matrix4x4.Identity, meshIndex: meshes.Length == 0 ? null : 0);
         var diagnostics = geometry.GetTextureProblems()
             .Select(static problem => new SceneDiagnostic(TextureUnresolvedCode, DocumentText.Raw(problem)))
+            .Concat(problems)
+            .Concat(geometry.Lights.Problems.Select(static problem =>
+                new SceneDiagnostic(LightUnreadCode, DocumentText.Raw(problem))))
             .Take(ModelDocument.MaximumDiagnostics);
         return new ModelDocument(FormatId, geometry.Zone.EntryName, [new SceneDefinition(geometry.Zone.EntryName, [0])],
             [node], meshes, materials, images, samplers, sourceIdentity: sourceIdentity, diagnostics: diagnostics,
-            units: OblivionPspWorldFrame.DocumentUnits, sourceBasis: OblivionPspWorldFrame.DocumentBasis);
+            units: OblivionPspWorldFrame.DocumentUnits, sourceBasis: OblivionPspWorldFrame.DocumentBasis,
+            nativeStates: OblivionPspWorldNativeState.Rows(geometry, rules));
     }
 
-    /// <summary>Whether a world's materials are drawn unlit: prelit, or without the light flag.</summary>
-    /// <param name="flags">The world flags.</param>
-    /// <returns>True for unlit.</returns>
-    public static bool IsUnlit(uint flags)
+    /// <summary>A texture's image: its base level, and its lower sampled levels as authored mips.</summary>
+    private static SceneImage Image(OblivionPspDecodedTexture texture)
     {
-        return (flags & RwWorldFlags.Prelit) != 0 || (flags & RwWorldFlags.Light) == 0;
-    }
-
-    /// <summary>The sampler a material's texture word reads as (see the type remarks).</summary>
-    /// <param name="texture">The texture reference.</param>
-    /// <returns>The sampler.</returns>
-    public static SceneSampler Sampler(RwWorldTexture texture)
-    {
-        ArgumentNullException.ThrowIfNull(texture);
-
-        // RenderWare filter modes: 1 nearest, 2 linear, 3 nearest mip, 4 linear mip, 5 nearest with mip blend,
-        // 6 trilinear. Only the base level is drawn, so the in-level filter is what remains.
-        var filter = texture.FilterMode is 2 or 4 or 6 ? SceneTextureFilter.Linear : SceneTextureFilter.Nearest;
-        return new SceneSampler(Wrap(texture.AddressU), Wrap(texture.AddressV), filter, filter);
-    }
-
-    /// <summary>The linear RGBA of a material's sRGB color bytes (alpha linear already).</summary>
-    /// <param name="material">The material.</param>
-    /// <returns>The color.</returns>
-    public static Vector4 Linear(RwWorldMaterial material)
-    {
-        ArgumentNullException.ThrowIfNull(material);
-        return new Vector4(SrgbToLinear(material.Red), SrgbToLinear(material.Green), SrgbToLinear(material.Blue),
-            material.Alpha / 255f);
-    }
-
-    /// <summary>The linear value of an 8-bit sRGB component.</summary>
-    /// <param name="value">The component.</param>
-    /// <returns>The linear value in [0, 1].</returns>
-    public static float SrgbToLinear(byte value)
-    {
-        var c = value / 255.0;
-        return (float)(c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4));
-    }
-
-    private static SceneTextureWrap Wrap(int mode)
-    {
-        return mode switch
-        {
-            2 => SceneTextureWrap.MirroredRepeat,
-            3 or 4 => SceneTextureWrap.ClampToEdge,
-            _ => SceneTextureWrap.Repeat
-        };
+        var levels = texture.SampledLevels.Skip(1)
+            .Select(static level => new SceneImageMipLevel(level.Width, level.Height,
+                PngWriter.EncodeRgba(level.Pixels, level.Width, level.Height)))
+            .ToArray();
+        return new SceneImage(texture.Name, PngWriter.EncodeRgba(texture.Rgba, texture.Width, texture.Height),
+            mipLevels: levels);
     }
 
     private static int SamplerIndex(List<SceneSampler> samplers, SceneSampler sampler)
@@ -174,17 +148,20 @@ internal static class OblivionPspWorldModelBuilder
     }
 
     /// <summary>One primitive per material with a triangle, vertices split per sector (see the type remarks).</summary>
-    private static List<ScenePrimitive> Primitives(RwWorld world, bool unlit, CancellationToken cancellationToken)
+    private static List<ScenePrimitive> Primitives(OblivionPspWorldGeometry geometry,
+        CancellationToken cancellationToken)
     {
+        var world = geometry.World;
         var builders = new PrimitiveBuilder?[world.Materials.Count];
         var remap = new int[ushort.MaxValue + 1];
         var stamp = new int[ushort.MaxValue + 1];
         var generation = 0;
-        var useNormals = !unlit && (world.Flags & RwWorldFlags.Normals) != 0;
         var byMaterial = new List<RwWorldTriangle>();
-        foreach (var sector in world.Sectors)
+        for (var sectorIndex = 0; sectorIndex < world.Sectors.Count; sectorIndex++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var sector = world.Sectors[sectorIndex];
+            var lighting = geometry.SectorLighting[sectorIndex];
             byMaterial.Clear();
 
             // Grouped by material, stored order kept within a material (OrderBy is stable).
@@ -206,7 +183,11 @@ internal static class OblivionPspWorldModelBuilder
                     if (stamp[corner] != generation)
                     {
                         stamp[corner] = generation;
-                        remap[corner] = builder!.Add(Vertex(sector, corner, useNormals));
+                        var color = OblivionPspWorldShading.VertexColor(world.Flags, sector, corner,
+                            world.Materials[current], geometry.Lights, lighting);
+                        var uv = sector.TexCoords.Count > 0 ? sector.TexCoords[0][corner] : Vector2.Zero;
+                        remap[corner] = builder!.Add(new SceneVertex(sector.Positions[corner], Vector3.Zero,
+                            OblivionPspWorldShading.Linear(color), uv));
                     }
 
                     builder!.Indices.Add(remap[corner]);
@@ -219,32 +200,11 @@ internal static class OblivionPspWorldModelBuilder
         {
             if (builder is not null)
             {
-                primitives.Add(builder.ToPrimitive(world, unlit, useNormals));
+                primitives.Add(builder.ToPrimitive(world));
             }
         }
 
         return primitives;
-    }
-
-    private static SceneVertex Vertex(RwWorldSector sector, int index, bool useNormals)
-    {
-        var normal = useNormals && sector.Normals is { } normals ? Normalize(normals[index]) : Vector3.Zero;
-        var color = Vector4.One;
-        if (sector.Prelit is { } prelit)
-        {
-            var offset = index * 4;
-            color = new Vector4(SrgbToLinear(prelit[offset]), SrgbToLinear(prelit[offset + 1]),
-                SrgbToLinear(prelit[offset + 2]), prelit[offset + 3] / 255f);
-        }
-
-        var uv = sector.TexCoords.Count > 0 ? sector.TexCoords[0][index] : Vector2.Zero;
-        return new SceneVertex(sector.Positions[index], normal, color, uv);
-    }
-
-    private static Vector3 Normalize(Vector3 value)
-    {
-        var length = value.Length();
-        return length > 1e-6f && float.IsFinite(length) ? value / length : Vector3.Zero;
     }
 
     /// <summary>Gathers one material's vertices and indices across sectors.</summary>
@@ -260,15 +220,12 @@ internal static class OblivionPspWorldModelBuilder
             return _vertices.Count - 1;
         }
 
-        public ScenePrimitive ToPrimitive(RwWorld world, bool unlit, bool useNormals)
+        public ScenePrimitive ToPrimitive(RwWorld world)
         {
-            // Vertex normals only where every one has a direction; a zero normal cannot be shaded, so such a primitive,
-            // like every unlit or normal-less one, takes flat normals from its triangles.
-            var vertexNormals = !unlit && useNormals && _vertices.All(static vertex => vertex.Normal != Vector3.Zero);
+            // Every material is unlit (its lighting is baked into the vertex colors), so no normal is shaded: flat.
             var name = world.Materials[material].Texture?.Name ??
                        string.Create(CultureInfo.InvariantCulture, $"material {material}");
-            return new ScenePrimitive(name, _vertices, Indices, material,
-                normalMode: vertexNormals ? SceneNormalMode.Vertex : SceneNormalMode.Flat);
+            return new ScenePrimitive(name, _vertices, Indices, material, normalMode: SceneNormalMode.Flat);
         }
     }
 }

@@ -1,23 +1,36 @@
 using System.Globalization;
+using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.RenderWare;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 
 namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 
-/// <summary>A world texture decoded to RGBA: the base level of the raster a material names.</summary>
+/// <summary>A world texture decoded to RGBA: the raster a material names, with the levels the GE samples.</summary>
 /// <param name="Name">The raster name, which the material names exactly.</param>
 /// <param name="Width">The base level's width.</param>
 /// <param name="Height">The base level's height.</param>
 /// <param name="Rgba">The base level, row-major RGBA, row 0 the top (v = 0).</param>
-/// <param name="HasTransparency">Whether any texel's alpha is below 255.</param>
 /// <param name="Source">Where it was found: the entry's dictionary or the loose <c>NAME.txd</c>.</param>
+/// <param name="FilterAddressing">The raster's filter/addressing word (header +0x68), the word the GE samples by.</param>
+/// <param name="Mipmapped">Whether the raster's format word carries the mipmap bit.</param>
+/// <param name="GeLevels">
+///     The GE level count (<see cref="OblivionPspWorldSampler.GeLevels" />), at most the stored levels.
+/// </param>
+/// <param name="SampledLevels">
+///     The levels the GE samples, base first: the GE levels under a mip min filter, else the base level alone.
+/// </param>
+/// <param name="Alpha">The texel alpha over the sampled levels.</param>
 internal sealed record OblivionPspDecodedTexture(
     string Name,
     int Width,
     int Height,
     byte[] Rgba,
-    bool HasTransparency,
-    string Source);
+    string Source,
+    uint FilterAddressing,
+    bool Mipmapped,
+    int GeLevels,
+    IReadOnlyList<DecodedTextureMipLevel> SampledLevels,
+    OblivionPspTexelAlpha Alpha);
 
 /// <summary>What one world material draws with: its decoded texture, or why it has none.</summary>
 /// <param name="Texture">The texture, or null.</param>
@@ -39,8 +52,19 @@ internal sealed record OblivionPspMaterialTexture(OblivionPspDecodedTexture? Tex
 ///         entry).
 ///     </para>
 ///     <para>
-///         Only the base level is kept: the world view samples one level, and the 15 multi-level retail rasters carry their
-///         lower levels as authored, which a later document could retain.
+///         <b>Assumed</b> (materials verifier REPORT.md section 4 item 5): the game binds the newest live dictionary
+///         holding the name (the find 0x00218E6C walks every live dictionary, newest first, after the loader clears the
+///         current dictionary at 0x000B5BA8; section 2 item 7). Own-entry binding equals the game's only if this zone's
+///         dictionary is the newest when its world is read, which stream order supports (dictionary before world in 72 of
+///         72 2007-1-31 zones); otherwise 88 bound materials (2007-1-11, 2007-1-31, 2007-2-1; 43 in 2006-11-21) would take
+///         another raster's word, and with it the sampler, the GE levels and the alpha class.
+///     </para>
+///     <para>
+///         <b>Levels.</b> The texture keeps the levels the GE samples (<see cref="OblivionPspWorldSampler" />): the base
+///         level, and below it only under a mip min filter, the raster's GE levels (its width's count, at most the stored
+///         ones). Retail: the 0x1103 and 0x1104 rasters (38 bound 2007-1-31 materials over 15 rasters) sample 3 or 4 of
+///         their 7 or 8 stored levels; every other bound raster has one level. Their texel alpha is classified over those
+///         levels (<see cref="OblivionPspWorldAlpha" />).
 ///     </para>
 /// </remarks>
 internal static class OblivionPspWorldTextures
@@ -156,19 +180,13 @@ internal static class OblivionPspWorldTextures
             return new OblivionPspMaterialTexture(null, "texture '" + name + "' does not decode: " + error);
         }
 
-        var level = texture.MipLevels[0];
-        var transparent = false;
-        for (var alpha = 3; alpha < level.Pixels.Length; alpha += 4)
-        {
-            if (level.Pixels[alpha] != 255)
-            {
-                transparent = true;
-                break;
-            }
-        }
-
-        return new OblivionPspMaterialTexture(
-            new OblivionPspDecodedTexture(name, level.Width, level.Height, level.Pixels, transparent, source), null);
+        var word = texture.FilterAddressingWord;
+        var geLevels = Math.Min(OblivionPspWorldSampler.GeLevels(texture.Width, texture.IsMipmapped), texture.MipCount);
+        var sampled = texture.MipLevels.Take(OblivionPspWorldSampler.UsesLevels(word) ? geLevels : 1).ToArray();
+        var level = sampled[0];
+        return new OblivionPspMaterialTexture(new OblivionPspDecodedTexture(name, level.Width, level.Height,
+            level.Pixels, source, word, texture.IsMipmapped, geLevels, sampled, OblivionPspWorldAlpha.Classify(sampled)),
+            null);
     }
 
     private static List<RwPspTextureDictionaryRaster> Candidates(string name,

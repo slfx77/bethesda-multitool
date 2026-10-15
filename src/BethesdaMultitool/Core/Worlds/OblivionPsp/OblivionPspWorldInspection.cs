@@ -22,7 +22,8 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     </para>
 ///     <para>
 ///         <b>Scene.</b> One element, the render world (<see cref="OblivionPspWorldLegend.GeometryElement" />): its resource,
-///         its sectors and triangles, how it is drawn and what is assumed about it, the collision, and where the scene opened.
+///         its sectors and triangles, how it is drawn and what is assumed about it, its lights, the collision, and where the
+///         scene opened.
 ///     </para>
 /// </remarks>
 internal static class OblivionPspWorldInspection
@@ -30,11 +31,15 @@ internal static class OblivionPspWorldInspection
     /// <summary>The category the render world is described under.</summary>
     public const string GeometryCategory = "Zone world";
 
-    /// <summary>How the world is drawn, and what is assumed (the census's open question P2).</summary>
+    /// <summary>How the world is drawn (the materials verifier's section 3), and what is assumed.</summary>
     public const string DrawState =
-        "as stored (right-handed, +Y up, counter-clockwise fronts, single-sided); textures by exact name in the zone's " +
-        "own dictionaries (unswizzled); prelit worlds unlit with their vertex colors, material color when the world " +
-        "modulates; Assumed: culling, a 0.5 cutout for transparent texels, RenderWare's filter and addressing";
+        "as stored (right-handed, +Y up, counter-clockwise fronts); textures by exact name in the zone's own " +
+        "dictionaries (unswizzled), sampled by the bound raster's filter word as the GE is; vertex colors are the GE " +
+        "lighting baked per sector (material color times prelit unlit, prelit plus the zone's lights lit), modulated by " +
+        "the texture; alpha Blend, Mask or Opaque by which sources can be partial; the GE's blend and alpha test (both " +
+        "on), depth and draw order are recorded in native rows, not drawn exactly; Assumed: texture binding to the " +
+        "zone's own dictionaries, back faces culled (design intent), blend op 0, the inherited depth test, the draw " +
+        "order and the 2007-4-27 alpha test";
 
     /// <summary>How the scene is walked.</summary>
     public const string Walk =
@@ -144,6 +149,11 @@ internal static class OblivionPspWorldInspection
         }
 
         properties.Add(Property("Drawn", DrawState));
+        if (zone.World is { } drawn)
+        {
+            properties.Add(Property("Lights",
+                OblivionPspWorldLights.Read(zone.Entities, zone.LightLayout).Describe(drawn.Flags)));
+        }
         if (zone.Textures is { MissingReferences: > 0 } textures)
         {
             properties.Add(Property("Unresolved textures", string.Create(CultureInfo.InvariantCulture,
