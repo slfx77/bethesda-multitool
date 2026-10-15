@@ -17,8 +17,8 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         numbers the scene's placements in its own domain.
 ///     </para>
 ///     <para>
-///         The wrapped source reads nothing until the catalog loads, and <see cref="Open" /> only checks that the directory
-///         exists.
+///         The wrapped source reads nothing until the catalog loads, and <see cref="Open" /> only checks that the directory,
+///         or the disc image that holds it (the Arena CD, which Explore opens as the install), exists.
 ///     </para>
 /// </remarks>
 internal sealed class ArenaWorldDocumentSource : IClassicWorldDocumentSource
@@ -37,11 +37,14 @@ internal sealed class ArenaWorldDocumentSource : IClassicWorldDocumentSource
     /// <inheritdoc />
     public long CurrentGeneration => Source.CurrentGeneration;
 
-    /// <summary>Opens the source over an ARENA data directory (the install root the classic locator detects).</summary>
-    /// <param name="dataRoot">The directory holding GLOBAL.BSA and TEMPLATE.DAT.</param>
+    /// <summary>
+    ///     Opens the source over an ARENA data directory (the install root the classic locator detects), or over the disc
+    ///     image whose root holds it (the install Explore detects in one file).
+    /// </summary>
+    /// <param name="dataRoot">The directory holding GLOBAL.BSA and TEMPLATE.DAT, or the image.</param>
     /// <param name="generation">The nonnegative source generation.</param>
     /// <returns>The source, which the caller disposes.</returns>
-    /// <exception cref="DirectoryNotFoundException">The directory does not exist.</exception>
+    /// <exception cref="DirectoryNotFoundException">Neither a directory nor a file exists at the data root.</exception>
     public static ArenaWorldDocumentSource Open(string dataRoot, long generation)
     {
         return new ArenaWorldDocumentSource(ArenaWorldSource.Open(dataRoot, generation));

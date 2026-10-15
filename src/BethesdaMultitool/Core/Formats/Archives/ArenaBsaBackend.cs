@@ -7,17 +7,24 @@ namespace BethesdaMultitool.Core.Formats.Archives;
 ///     TES Arena GLOBAL.BSA behind the backend seam. Immutable after open (the
 ///     <see cref="IArchiveBackend.MarkShared" /> default no-op is honest); reads go through one
 ///     long-lived memory-mapped accessor whose positioned reads are safe for unsynchronised
-///     concurrent use, per the <c>Core/Vfs</c> contract.
+///     concurrent use, per the <c>Core/Vfs</c> contract. A container parsed from memory
+///     (<see cref="ArenaBsaParser.TryParse" />, an archive read out of a disc image) maps nothing: its
+///     entries are copied out of <see cref="ArenaBsaArchive.Data" />, which is as safe to read concurrently.
 /// </summary>
 internal sealed class ArenaBsaBackend : IArchiveBackend
 {
-    private readonly MemoryMappedViewAccessor _accessor;
+    private readonly MemoryMappedViewAccessor? _accessor;
     private readonly ArenaBsaArchive _archive;
-    private readonly MemoryMappedFile _mmf;
+    private readonly MemoryMappedFile? _mmf;
 
     public ArenaBsaBackend(ArenaBsaArchive archive)
     {
         _archive = archive;
+        if (archive.Data is not null)
+        {
+            return;
+        }
+
         _mmf = MemoryMappedFile.CreateFromFile(
             archive.FilePath, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);
         _accessor = _mmf.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
@@ -64,7 +71,18 @@ internal sealed class ArenaBsaBackend : IArchiveBackend
         }
 
         var bytes = new byte[record.Size];
-        var read = _accessor.ReadArray(record.Offset, bytes, 0, record.Size);
+        int read;
+        if (_archive.Data is { } data)
+        {
+            // The parser's tiling gate put every payload inside the bytes, before the directory.
+            data.AsSpan(checked((int)record.Offset), record.Size).CopyTo(bytes);
+            read = record.Size;
+        }
+        else
+        {
+            read = _accessor!.ReadArray(record.Offset, bytes, 0, record.Size);
+        }
+
         if (read != record.Size)
         {
             throw new InvalidDataException(
@@ -76,7 +94,7 @@ internal sealed class ArenaBsaBackend : IArchiveBackend
 
     public void Dispose()
     {
-        _accessor.Dispose();
-        _mmf.Dispose();
+        _accessor?.Dispose();
+        _mmf?.Dispose();
     }
 }

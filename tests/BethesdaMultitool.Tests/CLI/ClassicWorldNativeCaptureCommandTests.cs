@@ -8,6 +8,7 @@ using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds.Redguard;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel;
+using BethesdaMultitool.Tests.Core.Worlds.Arena;
 using BethesdaMultitool.Tests.Core.Worlds.BrotherhoodOfSteel;
 using BethesdaMultitool.Tests.Core.Worlds.OblivionPsp;
 using BethesdaMultitool.Tests.Core.Worlds.Redguard;
@@ -489,6 +490,42 @@ public sealed class ClassicWorldNativeCaptureCommandTests
     }
 
     /// <summary>
+    ///     ⚑ An image of the Arena CD's layout that IS the install is detected without --profile, as Explore detects it:
+    ///     an ISO 9660 image of the synthetic Arena install (<see cref="ArenaDiscTestData" />: <c>GLOBAL.BSA</c> and
+    ///     <c>TEMPLATE.DAT</c> at its root with the maps, PAL.COL and CITYDATA.00) alone in a directory resolves to Arena
+    ///     with the image itself as the install root, the game and root of the session Explore opens for the same path;
+    ///     the adapter lists the install's maps from the image (START.MIF loose at its root, BSBD01A.MIF only in its
+    ///     GLOBAL.BSA). The near miss is the shared rule before Arena's readers read an image: it named the game and
+    ///     refused the image (the usage error), and Explore opened it as a plain archive.
+    /// </summary>
+    [Fact]
+    public async Task AnArenaDiscImageIsDetectedAsExploreDetectsIt()
+    {
+        using var disc = ArenaDiscTestData.Create();
+        var token = TestContext.Current.CancellationToken;
+        var install = ClassicWorldNativeCaptureSelection.ResolveInstall(Options(root: disc.Image));
+        await using (install.Source)
+        {
+            Assert.True(install.Detected);
+            Assert.Equal(BethesdaGame.Arena, install.Source.Profile.Game);
+            Assert.Equal(Path.GetFullPath(disc.Image), install.Source.InstallRoot);
+            Assert.True(install.Source.OffersScenes);
+            Assert.Empty(install.Source.HiddenLayerSets);
+
+            await using (var browse = BethesdaBrowseSource.Open(ExploreSourcePlanner.Create(disc.Image, token)))
+            {
+                Assert.Equal(install.Source.Profile.Game, browse.Session.Profile?.Game);
+                Assert.Equal(install.Source.InstallRoot, browse.Session.SourcePath);
+            }
+
+            var catalog = await install.Source.LoadCatalogAsync(token);
+            Assert.True(catalog.TryGetEntry("arena/mif/START.MIF", out var start));
+            Assert.True(start.HasScene3D);
+            Assert.True(catalog.TryGetEntry("arena/mif/BSBD01A.MIF", out _));
+        }
+    }
+
+    /// <summary>
     ///     The Xbox disc is detected by its own descriptor: a synthetic trimmed XDVDFS image (<c>default.xbe</c> and
     ///     <c>resx/all.ddf</c>) that carries no ISO 9660 descriptor, so only the probe's XDVDFS gate admits it,
     ///     resolves to Brotherhood of Steel with the image as the install root.
@@ -584,17 +621,19 @@ public sealed class ClassicWorldNativeCaptureCommandTests
 
     /// <summary>
     ///     ⚑ A disc image Explore opens as a plain archive is refused here by the same rule, with its reason: an ISO 9660
-    ///     image carrying the Arena CD's install markers (<c>GLOBAL.BSA</c> and <c>TEMPLATE.DAT</c> at its root). The
-    ///     near miss: the disc probe names the game (<see cref="ClassicSourceProbe.TryDetectDiscImage" />, asserted
-    ///     first), so a direct call to it, as the command made before it shared Explore's rule, detects the game and
-    ///     opens its directory-only world adapter on the image; the shared rule
-    ///     (<see cref="AssetBrowseSession.DetectInstallFile" />) refuses the image, so the usage error names the game and
-    ///     why, and the session Explore opens for the same path carries no game. (An Oblivion PSP UMD was refused the same
-    ///     way until its readers read an image: <see cref="AnOblivionPspUmdImageIsDetectedAsExploreDetectsIt" />.)
+    ///     image carrying Daggerfall's install markers (<c>ARENA2/ARCH3D.BSA</c> and <c>ARENA2/MAPS.BSA</c> at its root;
+    ///     Daggerfall's readers read directories). The near miss: the disc probe names the game
+    ///     (<see cref="ClassicSourceProbe.TryDetectDiscImage" />, asserted first), so a direct call to it, as the command
+    ///     made before it shared Explore's rule, detects the game and opens its directory-only world adapter on the image;
+    ///     the shared rule (<see cref="AssetBrowseSession.DetectInstallFile" />) refuses the image, so the usage error
+    ///     names the game and why, and the session Explore opens for the same path carries no game. (An Oblivion PSP UMD
+    ///     and the Arena CD were refused the same way until their readers read an image:
+    ///     <see cref="AnOblivionPspUmdImageIsDetectedAsExploreDetectsIt" />,
+    ///     <see cref="AnArenaDiscImageIsDetectedAsExploreDetectsIt" />.)
     /// </summary>
     /// <param name="game">The game whose install markers the image carries.</param>
     [Theory]
-    [InlineData(BethesdaGame.Arena)]
+    [InlineData(BethesdaGame.Daggerfall)]
     public async Task ADiscImageExploreOpensAsAPlainArchiveIsRefusedWithTheSharedReason(BethesdaGame game)
     {
         var root = TempRoot();
@@ -827,16 +866,16 @@ public sealed class ClassicWorldNativeCaptureCommandTests
     }
 
     /// <summary>The entries of a synthetic disc image carrying a game's install markers, as <c>GameProfiles</c> declares them.</summary>
-    /// <param name="game">Arena (the CD's root files) or Oblivion PSP (a UMD's <c>PSP_GAME</c> tree).</param>
+    /// <param name="game">Daggerfall (its <c>ARENA2</c> archives at the image's root).</param>
     /// <returns>Slash-separated paths, upper case like the discs, to bytes.</returns>
     private static Dictionary<string, byte[]> InstallMarkerEntries(BethesdaGame game)
     {
         return game switch
         {
-            BethesdaGame.Arena => new Dictionary<string, byte[]>
+            BethesdaGame.Daggerfall => new Dictionary<string, byte[]>
             {
-                ["GLOBAL.BSA"] = [0, 1, 2, 3],
-                ["TEMPLATE.DAT"] = [4, 5, 6, 7]
+                ["ARENA2/ARCH3D.BSA"] = [0, 1, 2, 3],
+                ["ARENA2/MAPS.BSA"] = [4, 5, 6, 7]
             },
             _ => throw new ArgumentOutOfRangeException(nameof(game), game, "No synthetic disc layout for this game.")
         };

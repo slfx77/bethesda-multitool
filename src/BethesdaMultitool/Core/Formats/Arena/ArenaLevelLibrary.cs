@@ -3,6 +3,8 @@ using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Core.Imaging;
+using BethesdaMultitool.Core.Vfs;
+using ArchiveEntry = BethesdaMultitool.Core.Formats.Archives.ArchiveEntry;
 
 namespace BethesdaMultitool.Core.Formats.Arena;
 
@@ -21,6 +23,17 @@ namespace BethesdaMultitool.Core.Formats.Arena;
 ///         <see cref="DefaultWildernessInf" />, and a caller may override either. That is a
 ///         presentation default, stated as such.
 ///     </para>
+///     <para>
+///         The data root may also be ONE FILE, a disc image whose root holds the data (the Arena v1.07 CD as the
+///         <c>.chd</c> the corpus stores, or any image <see cref="ArchiveReader.Open" /> mounts), read as the directory it
+///         holds (<see cref="ImageDataRoot" />): the loose files are the entries at the image's root, and GLOBAL.BSA is the
+///         one at the root, read out of the image and opened in memory. This library is the one way every Arena reader
+///         reads an install (the record synthesizer, the world adapter, the generator's tables), so each reads an image
+///         exactly as it reads the directory the image unpacks to. Which image a command takes as the Arena install is
+///         the disc probe's to say (<c>ClassicSourceProbe.TryDetectDiscInstall</c>): its gate admits the <c>.chd</c> and
+///         a 2,048-byte-sector <c>.iso</c>, never a <c>.cue</c> or a raw <c>.bin</c>, which reach this library only when a
+///         caller opens one directly (<c>render classic-world --profile arena</c>).
+///     </para>
 /// </summary>
 internal sealed class ArenaLevelLibrary : IDisposable
 {
@@ -38,13 +51,18 @@ internal sealed class ArenaLevelLibrary : IDisposable
 
     private readonly ArchiveReader? _archive;
     private readonly Dictionary<string, string> _archiveEntries;
+    private readonly ArchiveReader? _image;
+    private readonly Dictionary<string, ArchiveEntry> _imageFiles;
     private readonly Dictionary<string, XnGineTexturePng?> _textureCache = new(StringComparer.OrdinalIgnoreCase);
     private Palette? _palette;
     private bool _paletteResolved;
 
-    private ArenaLevelLibrary(string dataRoot, ArchiveReader? archive)
+    private ArenaLevelLibrary(string dataRoot, ArchiveReader? image, Dictionary<string, ArchiveEntry> imageFiles,
+        ArchiveReader? archive)
     {
         DataRoot = dataRoot;
+        _image = image;
+        _imageFiles = imageFiles;
         _archive = archive;
         _archiveEntries = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (archive is not null)
@@ -56,11 +74,17 @@ internal sealed class ArenaLevelLibrary : IDisposable
         }
     }
 
-    /// <summary>The ARENA data directory.</summary>
+    /// <summary>
+    ///     The ARENA data directory, or the disc image whose root holds the data (see the type remarks), as given to
+    ///     <see cref="Open" />.
+    /// </summary>
     public string DataRoot { get; }
 
-    /// <summary>True when GLOBAL.BSA was found beside the data.</summary>
+    /// <summary>True when GLOBAL.BSA was found beside the data (in the directory, or at the image's root).</summary>
     public bool HasArchive => _archive is not null;
+
+    /// <summary>True when <see cref="DataRoot" /> is a disc image read as the directory it holds.</summary>
+    public bool IsImage => _image is not null;
 
     /// <summary>
     ///     Finds the data directory a path belongs to: the directory itself or the nearest
@@ -125,10 +149,22 @@ internal sealed class ArenaLevelLibrary : IDisposable
         }
     }
 
-    /// <summary>Opens the library on a data directory (GLOBAL.BSA optional, but expected).</summary>
+    /// <summary>
+    ///     Opens the library on a data directory (GLOBAL.BSA optional, but expected), or on an existing file, which is a disc
+    ///     image read as the directory it holds (see the type remarks): mounted once here, its GLOBAL.BSA read out whole and
+    ///     opened in memory.
+    /// </summary>
+    /// <exception cref="InvalidDataException">
+    ///     The data root is a file no archive reader opens, or its root's GLOBAL.BSA is no Arena BSA (or is larger than
+    ///     <see cref="ImageDataRoot.ArchiveAllowanceBytes" />); an unreadable GLOBAL.BSA in a directory fails as it always has.
+    /// </exception>
     public static ArenaLevelLibrary Open(string dataRoot)
     {
         ArgumentNullException.ThrowIfNull(dataRoot);
+        if (File.Exists(dataRoot))
+        {
+            return OpenImage(dataRoot);
+        }
 
         var archivePath = Path.Combine(dataRoot, GlobalArchiveName);
         ArchiveReader? archive = null;
@@ -137,7 +173,7 @@ internal sealed class ArenaLevelLibrary : IDisposable
             archive = ArchiveReader.Open(archivePath);
         }
 
-        return new ArenaLevelLibrary(dataRoot, archive);
+        return new ArenaLevelLibrary(dataRoot, null, new Dictionary<string, ArchiveEntry>(), archive);
     }
 
     /// <summary>Reads a data file by name — loose first, then the archive. Null when neither has it.</summary>
@@ -146,10 +182,9 @@ internal sealed class ArenaLevelLibrary : IDisposable
         ArgumentNullException.ThrowIfNull(name);
         fromArchive = false;
 
-        var loosePath = Path.Combine(DataRoot, name);
-        if (File.Exists(loosePath))
+        if (ReadLooseFile(name) is { } loose)
         {
-            return File.ReadAllBytes(loosePath);
+            return loose;
         }
 
         if (_archive is not null && _archiveEntries.TryGetValue(name, out var fullPath))
@@ -162,10 +197,30 @@ internal sealed class ArenaLevelLibrary : IDisposable
     }
 
     /// <summary>
+    ///     Reads a file the data root holds loose, in the directory or at the image's root (a name with a folder in it, in
+    ///     that folder), without consulting GLOBAL.BSA: what the game opens only loose, such as TEMPLATE.DAT, the CITYDATA
+    ///     copies and the executables. Null when there is no such file.
+    /// </summary>
+    /// <param name="name">The file name, as the game spells it.</param>
+    /// <returns>The bytes, or null.</returns>
+    public byte[]? ReadLooseFile(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (_image is not null)
+        {
+            return FindImageFile(name) is { } entry ? _image.Extract(entry) : null;
+        }
+
+        var loosePath = Path.Combine(DataRoot, name);
+        return File.Exists(loosePath) ? File.ReadAllBytes(loosePath) : null;
+    }
+
+    /// <summary>
     ///     Every data file with an extension the library can read, each once: the loose files in <see cref="DataRoot" />
-    ///     and the archive's entries, a loose file shadowing the archive entry of the same name exactly as
-    ///     <see cref="ReadFile" /> does (the game's precedence). Names compare without regard to case; a shadowing loose file
-    ///     keeps its on-disk spelling, which is the one <see cref="ReadFile" /> opens on a case-sensitive file system.
+    ///     (its top level, or the image's root) and the archive's entries, a loose file shadowing the archive entry of the
+    ///     same name exactly as <see cref="ReadFile" /> does (the game's precedence). Names compare without regard to case; a
+    ///     shadowing loose file keeps its on-disk spelling, which is the one <see cref="ReadFile" /> opens on a case-sensitive
+    ///     file system.
     /// </summary>
     /// <param name="extension">The extension, with its dot (<c>.MIF</c>), compared without regard to case.</param>
     /// <returns>The files, in ordinal order of their upper-case names.</returns>
@@ -174,15 +229,11 @@ internal sealed class ArenaLevelLibrary : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(extension);
 
         var files = new Dictionary<string, ArenaDataFile>(StringComparer.OrdinalIgnoreCase);
-        if (Directory.Exists(DataRoot))
+        foreach (var name in LooseNames())
         {
-            foreach (var path in Directory.EnumerateFiles(DataRoot))
+            if (name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
             {
-                var name = Path.GetFileName(path);
-                if (name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
-                {
-                    files.TryAdd(name, new ArenaDataFile(name, ArenaDataFileResidency.Loose));
-                }
+                files.TryAdd(name, new ArenaDataFile(name, ArenaDataFileResidency.Loose));
             }
         }
 
@@ -199,6 +250,67 @@ internal sealed class ArenaLevelLibrary : IDisposable
         }
 
         return [.. files.Values.OrderBy(static file => file.Name.ToUpperInvariant(), StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    ///     Mounts a disc image as the data root (see the type remarks): its root's entries are the loose files, the first of
+    ///     each name ignoring case (<see cref="ImageDataRoot.FilesIn" />), and its root's GLOBAL.BSA, when it has one, is the
+    ///     archive. The image stays mounted until the library is disposed.
+    /// </summary>
+    private static ArenaLevelLibrary OpenImage(string imagePath)
+    {
+        var image = ArchiveReader.Open(imagePath);
+        ArchiveReader? archive = null;
+        try
+        {
+            var files = new Dictionary<string, ArchiveEntry>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (name, entry) in ImageDataRoot.FilesIn(image.ListFiles(), string.Empty))
+            {
+                files.TryAdd(name, entry);
+            }
+
+            if (files.TryGetValue(GlobalArchiveName, out var global))
+            {
+                archive = ImageDataRoot.OpenArchive(image, global);
+            }
+
+            return new ArenaLevelLibrary(imagePath, image, files, archive);
+        }
+        catch
+        {
+            archive?.Dispose();
+            image.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>The names of the loose files: the image's root entries, or the directory's top-level files.</summary>
+    private IEnumerable<string> LooseNames()
+    {
+        if (_image is not null)
+        {
+            return _imageFiles.Keys;
+        }
+
+        return Directory.Exists(DataRoot)
+            ? Directory.EnumerateFiles(DataRoot).Select(static path => Path.GetFileName(path))
+            : [];
+    }
+
+    /// <summary>
+    ///     The image entry a loose name reads: a root file by name, or, for a name with a folder in it, the file of that name
+    ///     in that folder (<see cref="ImageDataRoot.Find" />); null when the image has none.
+    /// </summary>
+    private ArchiveEntry? FindImageFile(string name)
+    {
+        var path = VfsPath.Normalize(name);
+        var cut = path.LastIndexOf('\\');
+        if (cut < 0)
+        {
+            return _imageFiles.TryGetValue(path, out var root) ? root : null;
+        }
+
+        return ImageDataRoot.Find(_image!.ListFiles(), path[..cut], path[(cut + 1)..]);
     }
 
     /// <summary>
@@ -523,6 +635,7 @@ internal sealed class ArenaLevelLibrary : IDisposable
     public void Dispose()
     {
         _archive?.Dispose();
+        _image?.Dispose();
     }
 }
 

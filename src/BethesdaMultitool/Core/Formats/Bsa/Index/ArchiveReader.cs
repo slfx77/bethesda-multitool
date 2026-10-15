@@ -94,6 +94,19 @@ public sealed class ArchiveReader : IDisposable
         return new ArchiveReader(ArchiveProbe.Open(path));
     }
 
+    /// <summary>
+    ///     Opens a container held in memory (an archive read out of a disc image) when its family parses from memory
+    ///     (<see cref="ArchiveProbe.TryOpenInMemory" />: the Arena BSA today). The reader keeps the bytes; nothing is
+    ///     mapped, so disposing it releases nothing but them.
+    /// </summary>
+    /// <param name="bytes">The whole container.</param>
+    /// <param name="name">What the container is called in messages.</param>
+    /// <returns>The reader, or null when no family that parses from memory claims the bytes.</returns>
+    internal static ArchiveReader? TryOpenInMemory(byte[] bytes, string name)
+    {
+        return ArchiveProbe.TryOpenInMemory(bytes, name) is { } backend ? new ArchiveReader(backend) : null;
+    }
+
     /// <summary>All entries in the archive (folder trees flattened; flat containers are already lists).</summary>
     public IReadOnlyList<ArchiveEntry> ListFiles()
     {

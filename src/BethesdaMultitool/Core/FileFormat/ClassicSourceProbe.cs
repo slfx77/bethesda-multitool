@@ -24,7 +24,8 @@ internal static class ClassicSourceProbe
     ///     The disc images that open as an install, as a refusal names them (see
     ///     <see cref="OpensDiscImageAsInstall" />).
     /// </summary>
-    private const string DiscInstalls = "Fallout: Brotherhood of Steel's discs and the Oblivion PSP UMDs";
+    private const string DiscInstalls =
+        "Fallout: Brotherhood of Steel's discs, the Oblivion PSP UMDs and the Arena CD";
 
     /// <summary>
     ///     The classic install owning <paramref name="filePath" /> when the file is one of its
@@ -135,14 +136,16 @@ internal static class ClassicSourceProbe
     /// <summary>
     ///     Whether <paramref name="game" />'s readers, its record synthesizer and its world adapter,
     ///     open a disc image as the install itself: Fallout: Brotherhood of Steel's (its PS2 and Xbox
-    ///     discs) and Oblivion PSP's (its UMDs, whose pack they read inside the image through
-    ///     <c>OblivionPspPackSource</c>). Every other game's readers read an install directory, the
-    ///     J2ME and N-Gage titles included: their installs are a JAR or a directory, which
-    ///     <see cref="ClassicGameLocator" /> claims before any disc probe, and no image of one ships.
+    ///     discs), Oblivion PSP's (its UMDs, whose pack they read inside the image through
+    ///     <c>OblivionPspPackSource</c>) and Arena's (the v1.07 CD, which its library and the scene
+    ///     companions read as the directory it holds, <c>ImageDataRoot</c>). Every other
+    ///     game's readers read an install directory, the J2ME and N-Gage titles included: their
+    ///     installs are a JAR or a directory, which <see cref="ClassicGameLocator" /> claims before any
+    ///     disc probe, and no image of one ships.
     /// </summary>
     private static bool OpensDiscImageAsInstall(BethesdaGame game)
     {
-        return game is BethesdaGame.FalloutBrotherhoodOfSteel or BethesdaGame.OblivionPsp;
+        return game is BethesdaGame.FalloutBrotherhoodOfSteel or BethesdaGame.OblivionPsp or BethesdaGame.Arena;
     }
 
     /// <summary>
