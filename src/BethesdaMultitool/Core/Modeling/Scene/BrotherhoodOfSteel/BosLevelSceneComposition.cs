@@ -14,10 +14,11 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///     <see cref="BosLevelSceneObjectMatrix" />'s transform, the same document object for every placement of the
 ///     document, so the composer installs its mesh, material, image and palette once and copies only its node per
 ///     placement (the precedent of the Battlespire and Shadowkey scene readers); then every drawn weapon an actor holds,
-///     as <c>weapon:&lt;actor placement index&gt;</c>, at its composed transform (S9c, after every object so the
-///     objects' node indices do not move); last, when the level draws a ground record, the collision layer's ground
-///     document (<see cref="BosLevelSceneGround" />) as <see cref="GroundIdentity" />, at identity, so every earlier node
-///     keeps its index whether or not the level has ground.
+///     as <c>weapon:&lt;actor placement index&gt;</c> for its stance weapon and
+///     <c>weapon:&lt;actor placement index&gt;:&lt;slot&gt;</c> for a later one, at its composed transform (S9c, after
+///     every object so the objects' node indices do not move); last, when the level draws a ground record, the collision
+///     layer's ground document (<see cref="BosLevelSceneGround" />) as <see cref="GroundIdentity" />, at identity, so every
+///     earlier node keeps its index whether or not the level has ground.
 /// </summary>
 /// <remarks>
 ///     Bounds, checked before composing: at most <see cref="ModelSceneComposer.MaximumPlacements" /> placements, and the
@@ -26,11 +27,13 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///     (3,257 drawable, 17 water) and its document needs about 17,000 rows (scripts/census_level_scene.py); the objects
 ///     and actors add at most 515 placements and 1,398 rows to a level (WARE_2 on both discs: 390 objects and 1,076 rows,
 ///     S9 scripts/census_objects.py, plus 125 actors and 322 rows, S9b scripts/census_actors.py; the most actors, 142,
-///     are DCKS_3's); the held weapons add at most 104 placements (DCKS_2 on both consoles; 1,023 over the 54 PS2 levels,
-///     1,021 over the 53 Xbox levels) and posed duplicates and weapon documents at most 12 documents (PS2 MILL_2; S9c
-///     scratch/scripts/census_s9c.py); the ground document adds at most 3,066 rows (PS2 LAB_2B: its root, 2,850 record nodes, the
-///     distinct patch meshes, their primitives and the class materials; slice S7 scripts/census_terrace.py) and one
-///     placement.
+///     are DCKS_3's); the held weapons add at most 104 placements (DCKS_2 on both consoles; MILL_3's 68 became 79 when
+///     every spawned weapon was drawn, <see cref="BosLevelSceneFormat.ActorWeaponRuleId" />; 1,047 over the 54 PS2
+///     levels, 1,045 over the 53 Xbox levels) and posed duplicates and weapon documents at most 13 documents (MILL_2 on
+///     both consoles: 5 posed duplicates and 8 weapon documents; S9c scratch/scripts/census_s9c.py,
+///     bos-weapons-re-20261014-verify); the ground document adds at most 3,066 rows (PS2 LAB_2B: its root, 2,850
+///     record nodes, the distinct patch meshes, their primitives and the class materials; slice S7
+///     scripts/census_terrace.py) and one placement.
 /// </remarks>
 internal static class BosLevelSceneComposition
 {
@@ -49,7 +52,7 @@ internal static class BosLevelSceneComposition
     /// <param name="cancellationToken">Cancels composition.</param>
     /// <returns>
     ///     The composed document and its placement maps: the world's first, then one per placed object in placement-list
-    ///     order, then one per drawn weapon in its actor's placement-list order, then the ground's.
+    ///     order, then one per drawn weapon in its actor's placement-list order and slot order, then the ground's.
     /// </returns>
     /// <exception cref="NotSupportedException">The placements or rows exceed the composer's budgets.</exception>
     public static ModelCompositionResult Compose(string name, ModelDocument world, BosLevelSceneObjectsResult objects,

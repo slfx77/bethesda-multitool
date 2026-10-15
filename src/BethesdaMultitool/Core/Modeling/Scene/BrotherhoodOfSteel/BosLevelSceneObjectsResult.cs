@@ -23,7 +23,11 @@ internal sealed class BosLevelSceneObjectsResult
     /// </summary>
     public required IReadOnlyList<BosLevelSceneObjectDocument> Documents { get; init; }
 
-    /// <summary>Every placed actor's first weapon (slice S9c), drawn or not, in the actors' placement-list order.</summary>
+    /// <summary>
+    ///     Every weapon each placed actor spawns (slice S9c; every spawned one since
+    ///     <see cref="BosLevelSceneFormat.ActorWeaponRuleId" />), drawn or not, in the actors' placement-list order and each
+    ///     actor's slot order, its stance weapon first.
+    /// </summary>
     public required IReadOnlyList<BosLevelSceneActorWeapon> Weapons { get; init; }
 
     /// <summary>Every rest animation the actors asked for (slice S9c), usable or not, in first-use order.</summary>
@@ -52,6 +56,6 @@ internal sealed class BosLevelSceneObjectsResult
     /// <summary>The placed outcomes, in placement-list order.</summary>
     public IEnumerable<BosLevelSceneObjectOutcome> Placed => Outcomes.Where(static outcome => outcome.IsPlaced);
 
-    /// <summary>The drawn weapons, in the actors' placement-list order.</summary>
+    /// <summary>The drawn weapons, in the actors' placement-list order and each actor's slot order.</summary>
     public IEnumerable<BosLevelSceneActorWeapon> DrawnWeapons => Weapons.Where(static weapon => weapon.IsDrawn);
 }

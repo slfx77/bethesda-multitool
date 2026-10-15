@@ -12,7 +12,7 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///     The placed objects of a level (BoS level plan, slices S9, S9b and S9c): each placement whose name keys a record of
 ///     class 0 (actor), 1 (world object), 2 (weapon), 3 (inventory item) or 13 (trap) places the object document of its
 ///     record's mesh and texture at <see cref="BosLevelSceneObjectMatrix" />'s transform, an actor's document posed at
-///     frame 0 of its rest animation, and each actor's first weapon hangs from its hardpoint; the composition places
+///     frame 0 of its rest animation, and every weapon an actor spawns hangs from its hardpoint; the composition places
 ///     every document once per placement (<see cref="BosLevelSceneComposition" />).
 /// </summary>
 /// <remarks>
@@ -29,17 +29,19 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///     </para>
 ///     <para>
 ///         Actors (slice S9c, <see cref="BosLevelSceneFormat.ActorPoseRule" />): the rest pose
-///         (<see cref="BosLevelSceneActorPose.Resolve" />: the record's animation sets, the first weapon's stance, the
-///         stance map, the initial AI state's slot) names a rest animation (<see cref="BosLevelSceneActorAnimations" />),
-///         and the actor's document is its (mesh, texture) document skinned at that animation's frame 0
-///         (<see cref="BosMeshPose" />, the PS2 palette quantized as the EE stores it), one document per (mesh, texture,
-///         animation) triple. An actor whose slot is 0 or whose tag is in no resident clump has no channel and draws its
-///         bind pose, as the engine does; any other failure (the walk, the stance, the state, the animation, a drawn bone
-///         past the animation's) draws the bind pose with the reason (the bmt.bos.level.actor-pose-fallback diagnostic).
-///         Then, after every placement, each actor's first weapon (<see cref="Weapons" />): the weapon record's (mesh,
-///         texture) document hung at object x M_bone x H from the wearer's hardpoint (<see cref="BosMeshHardpoint" />,
-///         <see cref="BosLevelSceneFormat.ActorWeaponRule" />): the PS2 table at the wearer mesh's <c>+0x22</c> x 16,
-///         the Xbox table at its <c>+0xA5</c> x 16, the same entries and the same transform on both consoles.
+///         (<see cref="BosLevelSceneActorPose.Resolve" />: the record's animation sets, the spawned weapons and the first
+///         one's stance, the stance map, the initial AI state's slot) names a rest animation
+///         (<see cref="BosLevelSceneActorAnimations" />), and the actor's document is its (mesh, texture) document skinned
+///         at that animation's frame 0 (<see cref="BosMeshPose" />, the PS2 palette quantized as the EE stores it), one
+///         document per (mesh, texture, animation) triple. An actor whose slot is 0 or whose tag is in no resident clump
+///         has no channel and draws its bind pose, as the engine does; any other failure (the walk, the stance, the state,
+///         the animation, a drawn bone past the animation's) draws the bind pose with the reason (the
+///         bmt.bos.level.actor-pose-fallback diagnostic). Then, after every placement, every weapon each actor spawns, in
+///         slot order (<see cref="Weapons" />; the game draws each one as the actor's child, right after it): the weapon
+///         record's (mesh, texture) document hung at object x M_bone x H from the wearer's hardpoint its own mesh's
+///         <c>+0x13</c> names (<see cref="BosMeshHardpoint" />, <see cref="BosLevelSceneFormat.ActorWeaponRule" />): the
+///         PS2 table at the wearer mesh's <c>+0x22</c> x 16, the Xbox table at its <c>+0xA5</c> x 16, the same entries and
+///         the same transform on both consoles.
 ///     </para>
 ///     <para>
 ///         A placement: the record's fields (<see cref="BosLevelSceneObjectRecord" />); a mesh tag of 0 is skipped
@@ -82,11 +84,13 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         (<see cref="BosLevelSceneMemory" />) needs no change: it charges the whole texel budget, and the world plus the
 ///         objects and actors keep at most 0.68 vertex per four bytes of the level clump (PS2 BRDG_2 0.678, Xbox BRDG_2
 ///         0.570; 0 of 54 PS2 and 0 of 53 Xbox levels pass one per four bytes, the bound it charges; S9
-///         scripts/census_objects.py and S9b scripts/census_actors.py); posed duplicates and held weapons add at most 12
-///         documents to a level (PS2 MILL_2: 5 posed duplicates and 7 weapon documents; S9c scratch/scripts/census_s9c.py)
-///         and at most 0.011 vertex per four level-clump bytes (PS2 MILL_2 0.0105; Xbox at most 0.0087: MILL_2 0.0079 with
-///         its held weapons, the largest weapon-only increment 0.0033 at RESD_1, bos-xbox-hardpoints-re-verify; S9c
-///         scratch/scripts/memory_ratio.py), so the S7 maximum of 0.715 with the ground stays below one.
+///         scripts/census_objects.py and S9b scripts/census_actors.py); posed duplicates and held weapons add at most 13
+///         documents to a level (MILL_2 on both consoles: 5 posed duplicates and 8 weapon documents; S9c
+///         scratch/scripts/census_s9c.py, bos-weapons-re-20261014-verify) and at most 0.0111 vertex per four level-clump
+///         bytes (PS2 MILL_2 0.01103: 8,238 posed-duplicate and 4,239 weapon-document vertices; Xbox MILL_2 0.0083, the
+///         largest weapon-only increment 0.0033 at RESD_1; TestOutput/bos-actor-weapons-20261014/receipts/memory_all.py,
+///         which reproduces S9c's first-weapon PS2 0.0105 and the hardpoints verification's Xbox 0.0079), so the S7
+///         maximum of 0.715 with the ground stays below one.
 ///     </para>
 /// </remarks>
 internal static class BosLevelSceneObjects
@@ -277,12 +281,12 @@ internal static class BosLevelSceneObjects
     }
 
     /// <summary>
-    ///     Every placed actor's first weapon (see the type remarks and <see cref="BosLevelSceneFormat.ActorWeaponRule" />):
-    ///     the weapon record's (mesh, texture) document, hung from the wearer's hardpoint named by the weapon mesh's
-    ///     <c>+0x13</c> at object x M_bone x H, on both consoles (M_bone the drawn palette's bone; the identity for an actor
-    ///     in its bind pose, which on the Xbox is the 64 identities 0x00065060 writes at 0x00114CC8, and, as a choice, for a
-    ///     bone outside 0..63, which neither console guards and no retail entry names; H the entry's [X | Y | Z | T] as
-    ///     columns).
+    ///     Every weapon each placed actor spawns (see the type remarks and <see cref="BosLevelSceneFormat.ActorWeaponRule" />),
+    ///     in the actors' placement-list order and each actor's slot order, the stance weapon first: the weapon record's
+    ///     (mesh, texture) document, hung from the wearer's hardpoint named by that weapon's own mesh's <c>+0x13</c> at
+    ///     object x M_bone x H, on both consoles (M_bone the drawn palette's bone; the identity for an actor in its bind
+    ///     pose, which on the Xbox is the 64 identities 0x00065060 writes at 0x00114CC8, and, as a choice, for a bone outside
+    ///     0..63, which neither console guards and no retail entry names; H the entry's [X | Y | Z | T] as columns).
     /// </summary>
     private static List<BosLevelSceneActorWeapon> Weapons(BuildState state, List<BosLevelSceneObjectOutcome> outcomes,
         CancellationToken cancellationToken)
@@ -291,29 +295,33 @@ internal static class BosLevelSceneObjects
         foreach (var actor in outcomes)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!actor.IsPlaced || actor.Pose?.Weapon is not { } choice)
+            if (!actor.IsPlaced || actor.Pose is not { } pose)
             {
                 continue;
             }
 
-            weapons.Add(Weapon(state, actor, choice));
+            for (var i = 0; i < pose.Weapons.Count; i++)
+            {
+                weapons.Add(Weapon(state, actor, pose.Weapons[i], i == 0));
+            }
         }
 
         return weapons;
     }
 
     /// <summary>
-    ///     One placed actor's first weapon. The gates run before the weapon's document is built, so a weapon that is not
-    ///     drawn adds no document: the record, the weapon mesh's <c>+0x13</c>, the wearer's entry (the console's table) and its bone,
-    ///     then the (mesh, texture) document.
+    ///     One weapon a placed actor spawns (<paramref name="stance" /> for the first, the one that sets the stance). The
+    ///     gates run before the weapon's document is built, so a weapon that is not drawn adds no document: the record,
+    ///     the weapon mesh's <c>+0x13</c>, the wearer's entry (the console's table) and its bone, then the (mesh, texture)
+    ///     document.
     /// </summary>
     private static BosLevelSceneActorWeapon Weapon(BuildState state, BosLevelSceneObjectOutcome actor,
-        BosActorWeaponChoice choice)
+        BosActorWeaponChoice choice, bool stance)
     {
         var culture = CultureInfo.InvariantCulture;
         var weapon = new BosLevelSceneActorWeapon
         {
-            Actor = actor, Choice = choice, Kind = BosLevelSceneActorWeaponKind.RecordTooShort
+            Actor = actor, Choice = choice, IsStanceWeapon = stance, Kind = BosLevelSceneActorWeaponKind.RecordTooShort
         };
         if (!BosLevelSceneObjectRecord.TryRead(state.Inputs.DataFileBytes, choice.Record, out var fields, out var error))
         {
@@ -380,6 +388,7 @@ internal static class BosLevelSceneObjects
         {
             Actor = actor,
             Choice = choice,
+            IsStanceWeapon = stance,
             Record = fields,
             Document = document,
             HardpointIndex = index,
@@ -398,6 +407,7 @@ internal static class BosLevelSceneObjects
         {
             Actor = weapon.Actor,
             Choice = weapon.Choice,
+            IsStanceWeapon = weapon.IsStanceWeapon,
             Record = record ?? weapon.Record,
             Document = document ?? weapon.Document,
             HardpointIndex = index ?? weapon.HardpointIndex,

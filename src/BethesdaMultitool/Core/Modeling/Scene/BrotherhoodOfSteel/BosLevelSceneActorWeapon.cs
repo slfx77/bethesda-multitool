@@ -4,7 +4,7 @@ using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
-/// <summary>What the scene made of a placed actor's first weapon (BoS level plan, slice S9c).</summary>
+/// <summary>What the scene made of a weapon a placed actor spawns (BoS level plan, slice S9c).</summary>
 internal enum BosLevelSceneActorWeaponKind
 {
     /// <summary>Drawn at the actor's object matrix x M_bone x H (<see cref="BosLevelSceneFormat.ActorWeaponRuleId" />).</summary>
@@ -29,7 +29,9 @@ internal enum BosLevelSceneActorWeaponKind
     /// </summary>
     NoHardpoint,
 
-    /// <summary>The entry is all zero: H = 0 would collapse the weapon to a point (5 retail PS2 placements).</summary>
+    /// <summary>
+    ///     The entry is all zero: H = 0 would collapse the weapon to a point (the 5 CRB_2 torch hammers on each disc).
+    /// </summary>
     EmptyHardpoint,
 
     /// <summary>The entry's bone is in 0..63 but not below the drawn animation's bone count (stale palette slots).</summary>
@@ -37,8 +39,9 @@ internal enum BosLevelSceneActorWeaponKind
 }
 
 /// <summary>
-///     A placed actor's first weapon, the one that sets its stance (BoS level plan, slice S9c): its record and document,
-///     the wearer's hardpoint it hangs from and its composed transform, or why it is not drawn.
+///     A spawned weapon: one of the up to three weapons a placed actor spawns, every one of which the game draws (BoS
+///     level plan, slice S9c; <see cref="BosLevelSceneFormat.ActorWeaponRuleId" />): its record and document, the
+///     wearer's hardpoint it hangs from and its composed transform, or why it is not drawn.
 /// </summary>
 internal sealed class BosLevelSceneActorWeapon
 {
@@ -48,8 +51,11 @@ internal sealed class BosLevelSceneActorWeapon
     /// <summary>The actor's outcome.</summary>
     public required BosLevelSceneObjectOutcome Actor { get; init; }
 
-    /// <summary>The weapon chosen (the first whose hash names a record).</summary>
+    /// <summary>The spawned weapon: its slot, hash and record.</summary>
     public required BosActorWeaponChoice Choice { get; init; }
+
+    /// <summary>True for the first weapon the actor spawns, the one that sets its stance.</summary>
+    public required bool IsStanceWeapon { get; init; }
 
     /// <summary>The weapon record's object fields, or null when too short.</summary>
     public BosLevelSceneObjectRecord? Record { get; init; }
@@ -75,6 +81,12 @@ internal sealed class BosLevelSceneActorWeapon
     /// <summary>True when the weapon is composed.</summary>
     public bool IsDrawn => Kind == BosLevelSceneActorWeaponKind.Drawn;
 
-    /// <summary>The weapon's identity in the composition: <c>weapon:&lt;actor placement index&gt;</c>.</summary>
-    public string Identity => IdentityPrefix + Actor.Placement.Index.ToString(CultureInfo.InvariantCulture);
+    /// <summary>
+    ///     The weapon's identity in the composition: <c>weapon:&lt;actor placement index&gt;</c> for the stance weapon (the
+    ///     name every first weapon has carried since slice S9c), <c>weapon:&lt;actor placement index&gt;:&lt;slot&gt;</c> for a
+    ///     later one.
+    /// </summary>
+    public string Identity => IsStanceWeapon
+        ? IdentityPrefix + Actor.Placement.Index.ToString(CultureInfo.InvariantCulture)
+        : string.Create(CultureInfo.InvariantCulture, $"{IdentityPrefix}{Actor.Placement.Index}:{Choice.Slot}");
 }
