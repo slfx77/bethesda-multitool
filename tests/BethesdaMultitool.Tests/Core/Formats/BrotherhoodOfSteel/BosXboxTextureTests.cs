@@ -19,6 +19,30 @@ public sealed class BosXboxTextureTests
 {
     private const uint PalettizedFlags = 0x4014;
 
+    /// <summary>
+    ///     The executable's output for each vector: default.xbe's two boost loops run unmodified over every 24-bit color
+    ///     (TestOutput/bos-xbox-boost-re-20261014-verify, out/v_emu_A_mx1F80_65536.u32, read again for this table by the
+    ///     package's receipts/vectors.py). Never computed by the code under test.
+    /// </summary>
+    private static readonly Dictionary<(int R, int G, int B), (int R, int G, int B)> Executable = new()
+    {
+        [(10, 20, 30)] = (7, 20, 33),
+        [(120, 130, 140)] = (117, 130, 143),
+        [(3, 200, 7)] = (0, 239, 0),
+        [(255, 0, 0)] = (255, 0, 0),
+        [(90, 90, 90)] = (90, 90, 90),
+        [(0, 1, 13)] = (0, 0, 15),
+        [(0, 1, 3)] = (0, 1, 4),
+        [(0, 0, 3)] = (0, 0, 4),
+        [(0, 0, 1)] = (0, 0, 1),
+        [(200, 100, 50)] = (225, 95, 30),
+        [(128, 64, 64)] = (141, 58, 58),
+        [(0, 1, 7)] = (0, 1, 8),
+        [(0, 1, 43)] = (0, 0, 52),
+        [(0, 13, 34)] = (0, 12, 39),
+        [(1, 18, 172)] = (0, 4, 205)
+    };
+
     private static byte[] Section(int width, int height, uint flags, byte[] palette, byte[] indices,
         int dataOffset = BosXboxTexture.StandardDataOffset)
     {
@@ -147,6 +171,19 @@ public sealed class BosXboxTextureTests
     [InlineData(255, 0, 0, 255, 0, 0)]
     // A grey has zero saturation to boost, so it must come back unchanged.
     [InlineData(90, 90, 90, 90, 90, 90)]
+    // ⚑ The executable's own output (both boost loops of default.xbe run unmodified over every color, the verified
+    // emulation of 2026-10-14): the investigator's six vectors, the verifier's three and (1, 18, 172), which together
+    // reject every near miss of TheExecutablesVectors_RejectEveryNearMiss.
+    [InlineData(0, 1, 13, 0, 0, 15)]
+    [InlineData(0, 1, 3, 0, 1, 4)]
+    [InlineData(0, 0, 3, 0, 0, 4)]
+    [InlineData(0, 0, 1, 0, 0, 1)]
+    [InlineData(200, 100, 50, 225, 95, 30)]
+    [InlineData(128, 64, 64, 141, 58, 58)]
+    [InlineData(0, 1, 7, 0, 1, 8)]
+    [InlineData(0, 1, 43, 0, 0, 52)]
+    [InlineData(0, 13, 34, 0, 12, 39)]
+    [InlineData(1, 18, 172, 0, 4, 205)]
     public void TheLoadersSaturationBoostIsWhatTheConsoleActuallyDraws(
         byte r, byte g, byte b, byte expectedR, byte expectedG, byte expectedB)
     {
@@ -195,6 +232,133 @@ public sealed class BosXboxTextureTests
         Assert.Equal(new byte[] { 10, 20, 30, 255 }, texture.RgbaAsDrawn());
     }
 
+    /// <summary>
+    ///     ⛔ Every near miss of the boost misses at least one of the executable's vectors (<see cref="Executable" />), so
+    ///     these vectors pin the arithmetic, not just its shape: each row is one rival reading's output on one vector,
+    ///     computed here by the rival's own code (<see cref="Rival" />), which differs from the executable's while
+    ///     <see cref="BosXboxTexture.BoostPaletteEntry" /> equals it. The rivals are the verifier's 15, R1 to R15 of its
+    ///     out/v_score_boost.txt: float64 arithmetic (exact 1.3 and 1 / 3, or the float32 constants widened), SSE rounding
+    ///     toward zero, no +0.5 (truncating, or with the conversion rounding to nearest), the +0.5 added to the mean first,
+    ///     a fused multiply-add, the mean as a float division by 3 or an integer division, the conversion rounding to
+    ///     nearest after the +0.5, a Rec.601, Rec.709 or fixed 128 pivot, the algebraically equal c x 1.3 - m x 0.3, and no
+    ///     boost at all. The investigator's six vectors miss three of them (the +0.5 association, the fused multiply-add
+    ///     and no +0.5 with the conversion rounding to nearest), which the verifier's (0, 13, 34), (0, 1, 43) and (0, 1, 7)
+    ///     catch. Each was measured over all 16,777,216 colors against the emulated loops
+    ///     (TestOutput/bos-xbox-boost-re-20261014-verify); the closest, the +0.5 association, differs on 582.
+    /// </summary>
+    [Theory]
+    [InlineData("double", 0, 1, 13, 0, 0, 16)]
+    [InlineData("double", 0, 13, 34, 0, 12, 40)]
+    [InlineData("double with single constants", 0, 1, 3, 0, 1, 3)]
+    [InlineData("toward zero", 0, 1, 3, 0, 1, 3)]
+    [InlineData("toward zero", 0, 1, 43, 0, 0, 51)]
+    [InlineData("no rounding offset", 0, 1, 7, 0, 0, 8)]
+    [InlineData("no rounding offset", 128, 64, 64, 140, 57, 57)]
+    [InlineData("no offset, conversion to nearest", 0, 1, 7, 0, 0, 8)]
+    [InlineData("no offset, conversion to nearest", 1, 18, 172, 0, 4, 204)]
+    [InlineData("offset added to the mean", 0, 13, 34, 0, 12, 40)]
+    [InlineData("fused multiply-add", 0, 1, 43, 0, 0, 51)]
+    [InlineData("fused multiply-add", 1, 18, 172, 0, 4, 204)]
+    [InlineData("sum divided by 3", 0, 1, 13, 0, 0, 16)]
+    [InlineData("conversion to nearest", 0, 0, 1, 0, 0, 2)]
+    [InlineData("conversion to nearest", 10, 20, 30, 8, 20, 34)]
+    [InlineData("integer mean", 0, 1, 7, 0, 1, 9)]
+    [InlineData("Rec.601 pivot", 10, 20, 30, 8, 21, 34)]
+    [InlineData("Rec.709 pivot", 0, 1, 13, 0, 1, 16)]
+    [InlineData("pivot 128", 90, 90, 90, 79, 79, 79)]
+    [InlineData("reordered", 0, 1, 3, 0, 1, 3)]
+    [InlineData("no boost", 10, 20, 30, 10, 20, 30)]
+    public void TheExecutablesVectors_RejectEveryNearMiss(string rival, int r, int g, int b, int rivalR, int rivalG,
+        int rivalB)
+    {
+        var game = Executable[(r, g, b)];
+
+        Assert.Equal((rivalR, rivalG, rivalB), Rival(rival, r, g, b));
+        Assert.NotEqual(game, (rivalR, rivalG, rivalB));
+        Assert.Equal(game, Unpack(BosXboxTexture.BoostPaletteEntry(Pack(r, g, b, BosXboxTexture.OpaqueAlpha))));
+    }
+
+    /// <summary>
+    ///     ⚑ The constants are the executable's own: 1.3f is 0x3FA66666 (.rdata 0x000E6850) and 0.33333334f is 0x3EAAAAAB
+    ///     (0x000E40FC). ⛔ Control: float64 1.3 and 1 / 3 round to other bits, so a double port would not match them.
+    /// </summary>
+    [Fact]
+    public void TheBoostConstants_AreTheExecutablesFloats()
+    {
+        Assert.Equal(0x3FA66666, BitConverter.SingleToInt32Bits(BosXboxTexture.SaturationFactor));
+        Assert.Equal(0x3EAAAAAB, BitConverter.SingleToInt32Bits(BosXboxTexture.OneThird));
+
+        // ⛔ Control: the doubles are not the floats widened.
+        Assert.NotEqual(BitConverter.DoubleToInt64Bits(1.3), BitConverter.DoubleToInt64Bits(BosXboxTexture.SaturationFactor));
+        Assert.NotEqual(BitConverter.DoubleToInt64Bits(1.0 / 3.0), BitConverter.DoubleToInt64Bits(BosXboxTexture.OneThird));
+    }
+
+    /// <summary>
+    ///     ⚑ Every gray maps to itself and the alpha byte passes through unchanged (256 of 256 grays and every alpha in the
+    ///     executable's run): (200, 100, 50) keeps each of its 256 alphas while its RGB becomes (225, 95, 30).
+    ///     ⛔ Control: a fixed pivot of 128 moves every gray but 128, so the gray check can fail.
+    /// </summary>
+    [Fact]
+    public void GraysAndAlpha_PassThroughTheBoostUnchanged()
+    {
+        for (var v = 0; v < 256; v++)
+        {
+            var gray = Pack(v, v, v, 255 - v);
+            Assert.Equal(gray, BosXboxTexture.BoostPaletteEntry(gray));
+        }
+
+        for (var alpha = 0; alpha < 256; alpha++)
+        {
+            Assert.Equal(Pack(225, 95, 30, alpha), BosXboxTexture.BoostPaletteEntry(Pack(200, 100, 50, alpha)));
+        }
+
+        // ⛔ Control: the pivot-128 reading moves the gray 90.
+        Assert.Equal((79, 79, 79), Rival("pivot 128", 90, 90, 90));
+    }
+
+    /// <summary>
+    ///     ⚑ <see cref="BosXboxTexture.BoostPalette" /> boosts every entry in place order into a new array and leaves the
+    ///     stored palette as it was (the palette rows keep the stored colors).
+    /// </summary>
+    [Fact]
+    public void BoostPalette_BoostsEveryEntryAndLeavesTheStoredPaletteAlone()
+    {
+        uint[] stored = [Pack(10, 20, 30, 240), Pack(90, 90, 90, 7), Pack(0, 1, 13, 0)];
+        uint[] expected = [Pack(7, 20, 33, 240), Pack(90, 90, 90, 7), Pack(0, 0, 15, 0)];
+        var copy = (uint[])stored.Clone();
+
+        var boosted = BosXboxTexture.BoostPalette(stored);
+
+        Assert.Equal(expected, boosted);
+        Assert.Equal(copy, stored);
+        Assert.NotSame(stored, boosted);
+    }
+
+    /// <summary>
+    ///     ⚑ The decoded image the PNG writer and GUI take is the one the console draws: (200, 100, 50) shows as
+    ///     (225, 95, 30). ⛔ Controls: <see cref="BosXboxTexture.Rgba" /> keeps the stored bytes, and the header's bit 0x08
+    ///     keeps them in the decoded image too.
+    /// </summary>
+    [Fact]
+    public void ToDecodedTexture_IsTheImageTheConsoleDraws()
+    {
+        var palette = new byte[BosXboxTexture.PaletteLength];
+        palette[0] = 200;
+        palette[1] = 100;
+        palette[2] = 50;
+        palette[3] = BosXboxTexture.OpaqueAlpha;
+        byte[] drawn = [225, 95, 30, BosXboxTexture.OpaqueAlpha];
+        byte[] stored = [200, 100, 50, BosXboxTexture.OpaqueAlpha];
+
+        var texture = BosXboxTexture.Parse(Section(1, 1, PalettizedFlags, palette, new byte[1]), "drawn");
+        var kept = BosXboxTexture.Parse(
+            Section(1, 1, PalettizedFlags | BosXboxTexture.SaturationSuppressedFlag, palette, new byte[1]), "kept");
+
+        Assert.Equal(drawn, texture.ToDecodedTexture().Pixels);
+        Assert.Equal(stored, texture.Rgba);
+        Assert.Equal(stored, kept.ToDecodedTexture().Pixels);
+    }
+
     [Fact]
     public void APs2SectionIsNotAnXboxTexture()
     {
@@ -207,5 +371,95 @@ public sealed class BosXboxTextureTests
         BinaryPrimitives.WriteUInt32LittleEndian(ps2.AsSpan(0x10), 0x80);
 
         Assert.False(BosXboxTexture.IsTexture(ps2));
+    }
+
+    /// <summary>A packed palette entry, R | G &lt;&lt; 8 | B &lt;&lt; 16 | A &lt;&lt; 24.</summary>
+    private static uint Pack(int r, int g, int b, int a)
+    {
+        return (uint)r | ((uint)g << 8) | ((uint)b << 16) | ((uint)a << 24);
+    }
+
+    /// <summary>A packed entry's R, G and B.</summary>
+    private static (int R, int G, int B) Unpack(uint packed)
+    {
+        return ((int)(packed & 0xFF), (int)((packed >> 8) & 0xFF), (int)((packed >> 16) & 0xFF));
+    }
+
+    /// <summary>
+    ///     A rival reading of the boost on (r, g, b), written out here from its own definition, not the production code.
+    /// </summary>
+    private static (int R, int G, int B) Rival(string rival, int r, int g, int b)
+    {
+        return (RivalChannel(rival, r, r, g, b), RivalChannel(rival, g, r, g, b), RivalChannel(rival, b, r, g, b));
+    }
+
+    /// <summary>
+    ///     One channel <paramref name="c" /> of a rival reading (see <see cref="TheExecutablesVectors_RejectEveryNearMiss" />).
+    /// </summary>
+    private static int RivalChannel(string rival, int c, int r, int g, int b)
+    {
+        var sum = r + g + b;
+        var mean = sum * 0.33333334f;
+        var value = rival switch
+        {
+            "double" => (int)((c - sum / 3.0) * 1.3 + sum / 3.0 + 0.5),
+            "double with single constants" => DoubleWithSingleConstants(c, sum),
+            "toward zero" => TowardZeroBoost(c, sum),
+            "no rounding offset" => (int)((c - mean) * 1.3f + mean),
+            "no offset, conversion to nearest" => (int)MathF.Round((c - mean) * 1.3f + mean),
+            "offset added to the mean" => (int)((c - mean) * 1.3f + (mean + 0.5f)),
+            "fused multiply-add" => (int)(MathF.FusedMultiplyAdd(c - mean, 1.3f, mean) + 0.5f),
+            "sum divided by 3" => Loader(c, sum / 3f),
+            "conversion to nearest" => (int)MathF.Round((c - mean) * 1.3f + mean + 0.5f),
+            "integer mean" => Loader(c, IntegerThird(sum)),
+            "Rec.601 pivot" => Loader(c, r * 0.299f + g * 0.587f + b * 0.114f),
+            "Rec.709 pivot" => Loader(c, r * 0.2126f + g * 0.7152f + b * 0.0722f),
+            "pivot 128" => Loader(c, 128f),
+            "reordered" => (int)(c * 1.3f - mean * 0.3f + 0.5f),
+            "no boost" => c,
+            _ => throw new ArgumentOutOfRangeException(nameof(rival), rival, "not a modeled rival")
+        };
+        return Math.Clamp(value, 0, 255);
+    }
+
+    /// <summary>The integer-mean rival's mean: the channel sum divided by 3 in integers, the fraction dropped.</summary>
+    private static int IntegerThird(int sum)
+    {
+        return sum / 3;
+    }
+
+    /// <summary>The loader's single-precision formula with another mean: ((c - m) x 1.3f + m) + 0.5f, truncated.</summary>
+    private static int Loader(int c, float mean)
+    {
+        return (int)((c - mean) * 1.3f + mean + 0.5f);
+    }
+
+    /// <summary>The loader's formula in double with its float32 constants widened.</summary>
+    private static int DoubleWithSingleConstants(int c, int sum)
+    {
+        var mean = sum * (double)0.33333334f;
+        return (int)((c - mean) * (double)1.3f + mean + 0.5);
+    }
+
+    /// <summary>The loader's formula with every SSE step rounded toward zero (MXCSR rounding control 3).</summary>
+    private static int TowardZeroBoost(int c, int sum)
+    {
+        var mean = TowardZero(sum * (double)0.33333334f);
+        var difference = TowardZero(c - (double)mean);
+        var product = TowardZero(difference * (double)1.3f);
+        var shifted = TowardZero(product + (double)mean);
+        return (int)TowardZero(shifted + 0.5);
+    }
+
+    /// <summary>An exact result (every step here is exact in double) rounded to float toward zero.</summary>
+    private static float TowardZero(double exact)
+    {
+        var nearest = (float)exact;
+        if (Math.Abs((double)nearest) <= Math.Abs(exact))
+        {
+            return nearest;
+        }
+
+        return nearest > 0 ? MathF.BitDecrement(nearest) : MathF.BitIncrement(nearest);
     }
 }

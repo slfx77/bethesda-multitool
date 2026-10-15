@@ -28,9 +28,18 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         flag-0x10 element's base is its RGB as stored, no tRNS (the additive environment pass is not reproduced), and
 ///         its darkening image (<see cref="BosLevelSceneTextureBinding.DarkeningImageIndex" />) is the plain lowering;
 ///         an unclassified element's colors stay as stored. The palette rows keep the stored RGBA, alpha raw (PS2
-///         0..0x80, Xbox 0..255), so the bake is a derivation, never a substitution of the source. The Xbox loader's
-///         saturation boost is not applied (<see cref="BosLevelSceneFormat.XboxSaturationRule" />). An inspection read
+///         0..0x80, Xbox 0..255), so the bake is a derivation, never a substitution of the source. An inspection read
 ///         decodes no pixel: its images carry the provenance and no payload.
+///     </para>
+///     <para>
+///         Xbox saturation (<see cref="BosLevelSceneFormat.XboxSaturationRule" />, applied since 2026-10-14): the level
+///         streamer boosts every world texture palette when it creates it (default.xbe 0x0008486B..0x0008494E, no opt-out
+///         test), before any draw, and the combiner then multiplies the boosted texel by the vertex color. So on the Xbox
+///         every logical entry goes through <see cref="BosXboxTexture.BoostPaletteEntry" /> first
+///         (<see cref="DrawnPalette" />), and only then is it modulated by the vertex color and lowered by the alpha rule,
+///         in the palette bake, the truecolor bake, the darkening image and an unclassified element's image alike; an
+///         already lit or darkened palette is never boosted (the verifier measured 63 to 98% of retail entries differing
+///         when lit first under a non-neutral light). The PS2 has no boost.
 ///     </para>
 ///     <para>
 ///         Vertex color (slice S11, <see cref="BosLevelSceneLightBake" />): each entry is first modulated by the element's
@@ -51,7 +60,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         (<see cref="BosXboxTexture" />); its image keeps the section as its original and, on a conversion read, adds an
 ///         indexed PNG whose tRNS is the alpha the water's blend material uses
 ///         (<see cref="BosLevelSceneFormat.WaterAlphaRule" />): the PS2 CLUT alpha read with BosTexture's GS convention,
-///         or the Xbox palette's stored alpha byte.
+///         or the Xbox palette's stored alpha byte. The Xbox PNG's PLTE is the palette's RGB through the clump upload's
+///         saturation boost unless the texture header sets bit 0x08 (<see cref="BosXboxTexture.IsSaturationBoosted" />;
+///         clear on every retail texture); the boost never changes the alpha the tRNS holds.
 ///     </para>
 /// </remarks>
 internal sealed class BosLevelSceneTextures
@@ -74,8 +85,11 @@ internal sealed class BosLevelSceneTextures
     /// <summary>The source pixel-format namespace.</summary>
     public const string PixelFormatNamespace = "bmt.bos";
 
-    /// <summary>The recipe of a world texture image: decode, then the element's vertex color (S11) and alpha rule (S10).</summary>
-    public const string DecodeRecipe = "bmt.bos.world-texture-decode/3";
+    /// <summary>
+    ///     The recipe of a world texture image: decode, then on the Xbox the loader's saturation boost (4), then the
+    ///     element's vertex color (S11) and alpha rule (S10). A PS2 image's bytes are those of version 3.
+    /// </summary>
+    public const string DecodeRecipe = "bmt.bos.world-texture-decode/4";
 
     /// <summary>The suffix of a flag-0x10 element's darkening image's name.</summary>
     public const string DarkeningSuffix = "/darkened";
@@ -83,8 +97,8 @@ internal sealed class BosLevelSceneTextures
     /// <summary>The recipe of the water texture's PNG.</summary>
     public const string WaterRecipe = "bmt.bos.tex-gs-alpha/1";
 
-    /// <summary>The recipe of the Xbox water texture's PNG.</summary>
-    public const string XboxWaterRecipe = "bmt.bos.xbox-tex-alpha/1";
+    /// <summary>The recipe of the Xbox water texture's PNG (2: its PLTE through the loader's saturation boost).</summary>
+    public const string XboxWaterRecipe = "bmt.bos.xbox-tex-alpha/2";
 
     /// <summary>The palette expansion rule of a PS2 world texture palette.</summary>
     public const string PaletteRuleId = "bmt.bos.world-palette.csm1/1";
@@ -101,7 +115,8 @@ internal sealed class BosLevelSceneTextures
     /// <summary>The color space evidence every image states.</summary>
     public const string ColorSpaceEvidence =
         "8-bit display colors of a console palette, read as sRGB (Assumed; the PS2 GS applies no color space, and the " +
-        "Xbox draws A8R8G8B8 palettes as stored after its saturation boost, which is not applied)";
+        "Xbox draws its A8R8G8B8 palettes after its loader's saturation boost, which the derived images apply; the Xbox " +
+        "display's gamma ramp is not applied)";
 
     /// <summary>Why an inspection read's world texture image carries no payload.</summary>
     public const string InspectionReason =
@@ -114,6 +129,11 @@ internal sealed class BosLevelSceneTextures
         "kept as raw bytes in bmt.bos.level.textures under full native detail; indices as decoded (omitted blocks index " +
         "0), palette in logical order, its stored alpha raw in the palette row; the PLTE and tRNS lowered for";
 
+    /// <summary>The first lowering step of an Xbox world texture image, before its vertex color and alpha rule.</summary>
+    public const string XboxBoostLowering =
+        "the Xbox loader's saturation boost on every entry, alpha unchanged (" + BosLevelSceneFormat.XboxSaturationRuleId +
+        ")";
+
     /// <summary>The evidence of a world texture palette's expansion.</summary>
     public const string PaletteEvidence =
         "a palette block's 256 stored RGBA colors (spec 9.5) in logical order: on the PS2 logical index i is at stored " +
@@ -125,12 +145,14 @@ internal sealed class BosLevelSceneTextures
         "a palette block's 256 stored RGBA colors (spec 9.5), stored and read linearly on the Xbox (spec 9.7 [C Xbox " +
         "0x00084710]); bytes as stored; alpha raw (0..255: 0 where the PS2 alpha is 0, else 2a - 1), what it means is the " +
         "element's alpha class, read back as (a' + 1) >> 1 (V-ALPHA, " + BosLevelSceneFormat.AlphaRowsNote + "); the " +
-        "loader's saturation boost not applied";
+        "colors as stored: each image applies the loader's saturation boost before its vertex color and alpha rule (" +
+        BosLevelSceneFormat.XboxSaturationRuleId + ")";
 
     /// <summary>The evidence of the Xbox water texture's palette expansion.</summary>
     public const string XboxWaterPaletteEvidence =
         "the P8 texture's 1,024-byte RGBA palette at its data offset, read linearly as BosXboxTexture reads it; alpha raw " +
-        "(the byte the loader writes into A8R8G8B8); the saturation boost not applied";
+        "(the byte the loader writes into A8R8G8B8); the colors as stored: the image's PLTE applies the loader's " +
+        "saturation boost unless the header sets bit 0x08 (" + BosLevelSceneFormat.XboxSaturationRuleId + ")";
 
     /// <summary>The evidence of the water texture's CLUT expansion.</summary>
     public const string WaterPaletteEvidence =
@@ -185,6 +207,18 @@ internal sealed class BosLevelSceneTextures
 
     /// <summary>Texels bound so far (width x height summed over the world texture images), within <see cref="BosLevelSceneFormat.MaximumTexels" />.</summary>
     public long Texels { get; private set; }
+
+    /// <summary>
+    ///     Xbox images whose palette the loader's saturation boost reaches
+    ///     (<see cref="BosLevelSceneFormat.XboxSaturationRule" />): every world texture image and the water unless its header
+    ///     sets bit 0x08; counted in both read purposes.
+    /// </summary>
+    public int SaturationBoosted { get; private set; }
+
+    /// <summary>
+    ///     Xbox images whose texture header sets bit 0x08, so the loader keeps their stored colors (none on retail).
+    /// </summary>
+    public int SaturationKept { get; private set; }
 
     private string PackIdentity => _inputs.PackCompanion?.Identity ?? _inputs.Reference.ToString();
 
@@ -318,8 +352,24 @@ internal sealed class BosLevelSceneTextures
     }
 
     /// <summary>
+    ///     The palette a decoded world texture is drawn with (see the type remarks): on the Xbox every logical entry through
+    ///     the level streamer's saturation boost (<see cref="BosXboxTexture.BoostPaletteEntry" />, which runs per
+    ///     descriptor with no opt-out test), alpha unchanged; on the PS2 the logical palette itself.
+    /// </summary>
+    /// <param name="palette">The logical palette as stored, packed R | G &lt;&lt; 8 | B &lt;&lt; 16 | A &lt;&lt; 24.</param>
+    /// <param name="platform">The console it was stored for.</param>
+    /// <returns>The drawn palette: a new array on the Xbox, <paramref name="palette" /> itself on the PS2.</returns>
+    internal static uint[] DrawnPalette(uint[] palette, BosPlatform platform)
+    {
+        ArgumentNullException.ThrowIfNull(palette);
+        return platform == BosPlatform.Xbox ? BosXboxTexture.BoostPalette(palette) : palette;
+    }
+
+    /// <summary>
     ///     The texel counts of a decoded texture under the alpha rules with <paramref name="vertexAlpha" />, over its
-    ///     covered texels (see <see cref="BosLevelSceneAlphaStatistics" />).
+    ///     covered texels (see <see cref="BosLevelSceneAlphaStatistics" />). Counted on the stored palette, which gives the
+    ///     drawn palette's counts too: the Xbox boost keeps every alpha, and an entry keeps a non-zero channel exactly when
+    ///     it had one (16,777,216 of 16,777,216 colors), which is all the plain rule's change test reads.
     /// </summary>
     /// <param name="image">The decoded texture.</param>
     /// <param name="vertexAlpha">Af.</param>
@@ -370,7 +420,10 @@ internal sealed class BosLevelSceneTextures
         return new BosLevelSceneAlphaStatistics(covered, kept, darkening, changed);
     }
 
-    /// <summary>Palette entries a rule acts on: a cutout's kept entries, a plain element's changed ones; else null.</summary>
+    /// <summary>
+    ///     Palette entries a rule acts on: a cutout's kept entries, a plain element's changed ones; else null. Counted on the
+    ///     stored palette, which the Xbox boost would not change (see <see cref="TexelStatistics" />).
+    /// </summary>
     private int? CountRuleEntries(uint[] colors, BosWorldAlphaClass alphaClass)
     {
         var af = Ambient.Alpha;
@@ -494,10 +547,11 @@ internal sealed class BosLevelSceneTextures
         var darkeningPart = part.Darkening;
         var light = part.Bake.Light;
         var stride = BosWorldTexturePack.DescriptorStride(chunk.Platform);
+        var xbox = chunk.Platform == BosPlatform.Xbox;
         var location = new SceneSourceLocation(PackIdentity,
             string.Create(culture, $"cell:{chunk.CellNumber}/descriptor@0x{descriptor.Offset:X}"),
             PackBase + chunk.PackOffset + descriptor.Offset, stride, PackReference);
-        var details = new JsonObject
+        var fields = new JsonObject
         {
             ["cell"] = chunk.CellNumber,
             ["chunkPackOffset"] = chunk.PackOffset,
@@ -518,8 +572,18 @@ internal sealed class BosLevelSceneTextures
             ["vertexColor"] = light.IsConstant ? Color(light.Constant) : null,
             ["vertexColorMinimum"] = Color(light.Minimum),
             ["vertexColorMaximum"] = Color(light.Maximum)
-        }.ToJsonString();
-        var reason = DecodeReason + " " + BosLevelSceneFormat.LightLowering(light.IsConstant) + ", then " +
+        };
+        if (xbox)
+        {
+            // The level streamer's loop boosts every world palette, with no opt-out test (see the type remarks).
+            fields["saturationBoosted"] = true;
+            fields["saturationRuleId"] = BosLevelSceneFormat.XboxSaturationRuleId;
+            SaturationBoosted++;
+        }
+
+        var details = fields.ToJsonString();
+        var reason = DecodeReason + " " + (xbox ? XboxBoostLowering + ", then " : string.Empty) +
+                     BosLevelSceneFormat.LightLowering(light.IsConstant) + ", then " +
                      BosLevelSceneFormat.AlphaLowering(alphaClass, darkeningPart);
         var sourceDescriptor = SourceDescriptor(descriptor.Width, descriptor.Height, chunk.Platform, alphaClass);
         SceneImageSource source;
@@ -551,18 +615,20 @@ internal sealed class BosLevelSceneTextures
     private (byte[] Png, SceneTextureDescriptor Descriptor) Baked(BosWorldTextureImage image,
         BosWorldAlphaClass alphaClass, ImagePart part)
     {
+        // Both bakes read the palette the console draws: on the Xbox every entry boosted BEFORE the vertex color and the
+        // alpha rule (see the type remarks), never a lit or darkened palette boosted afterwards.
+        var drawn = BosLevelSceneBakeSource.Of(image);
         var light = part.Bake.Light;
         if (light.IsConstant)
         {
-            var (rgb, transparency) = BosLevelSceneLightBake.Palette(image.Palette, image.Platform, alphaClass,
+            var (rgb, transparency) = BosLevelSceneLightBake.Palette(drawn.Palette, drawn.Platform, alphaClass,
                 light.Constant);
             return (_codec.EncodeIndexedPng(image.Width, image.Height, image.Indices, rgb, transparency),
                 PngDescriptor(image.Width, image.Height, PngAlpha(alphaClass)));
         }
 
         var arrays = part.Bake.Arrays(image.Width, image.Height);
-        var baked = BosLevelSceneLightBake.Texels(BosLevelSceneBakeSource.Of(image), alphaClass,
-            Triangles(arrays, light, part), light.Unlit);
+        var baked = BosLevelSceneLightBake.Texels(drawn, alphaClass, Triangles(arrays, light, part), light.Unlit);
         part.Bake.Statistics.Add(baked);
         return (_codec.EncodeTruecolorPng(image.Width, image.Height, baked.Pixels, baked.HasAlpha),
             TruecolorDescriptor(image.Width, image.Height, baked.HasAlpha));
@@ -695,8 +761,9 @@ internal sealed class BosLevelSceneTextures
 
     /// <summary>
     ///     The Xbox slot-7 water image: the P8 section (<see cref="BosXboxTexture" />) as its original, and on a conversion
-    ///     read an indexed PNG of its indices with the stored palette's RGB and its stored alpha as the tRNS (see
-    ///     <see cref="BosLevelSceneFormat.WaterAlphaRule" />); or null with the reason.
+    ///     read an indexed PNG of its indices with the palette's RGB through the loader's saturation boost (unless the header
+    ///     sets bit 0x08) and its stored alpha as the tRNS (see <see cref="BosLevelSceneFormat.WaterAlphaRule" />); or null
+    ///     with the reason.
     /// </summary>
     private (int? Image, string? Reason) BuildXboxWater(byte[] bytes)
     {
@@ -707,6 +774,11 @@ internal sealed class BosLevelSceneTextures
 
         var width = BinaryPrimitives.ReadUInt16LittleEndian(bytes);
         var height = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(2));
+
+        // The clump upload (0x00085083) skips the boost when the header's flags at +4 set bit 0x08, as
+        // BosXboxTexture.IsSaturationBoosted reads them; an inspection read decodes nothing, so it reads the bit here.
+        var boosted = (BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(4)) &
+                       BosXboxTexture.SaturationSuppressedFlag) == 0;
         var identity = _inputs.WaterCompanion?.Identity ?? _inputs.Reference.ToString();
         var section = _inputs.Level.Slots[BosLevelRecord.WaterTextureSlot].Section;
         var location = new SceneSourceLocation(identity, "slot:7", section.Offset, bytes.Length,
@@ -722,6 +794,7 @@ internal sealed class BosLevelSceneTextures
         {
             _images.Add(new SceneImage("water", new SceneImageSource(XboxWaterContainer, descriptor, original, location,
                 origin: SceneImageOrigin.SourceReference)));
+            CountSaturation(boosted);
             return (_images.Count - 1, null);
         }
 
@@ -745,24 +818,45 @@ internal sealed class BosLevelSceneTextures
             transparency[i] = (byte)(texture.Palette[i] >> 24);
         }
 
-        var png = _codec.EncodeIndexedPng(texture.Width, texture.Height, texture.Indices,
-            BosWorldAlpha.StoredRgb(texture.Palette), transparency);
+        // The tRNS above is the STORED alpha; the boost never changes alpha, so only the PLTE differs.
+        var drawn = boosted ? BosXboxTexture.BoostPalette(texture.Palette) : texture.Palette;
+        var png = _codec.EncodeIndexedPng(texture.Width, texture.Height, texture.Indices, BosWorldAlpha.StoredRgb(drawn),
+            transparency);
         var details = new JsonObject
         {
             ["width"] = texture.Width,
             ["height"] = texture.Height,
             ["flags"] = texture.Flags,
             ["dataOffset"] = texture.DataOffset,
-            ["saturationBoosted"] = texture.IsSaturationBoosted
+            ["saturationBoosted"] = boosted,
+            ["saturationRuleId"] = BosLevelSceneFormat.XboxSaturationRuleId
         }.ToJsonString();
+        var plte = boosted
+            ? "PLTE the palette's RGB through the loader's saturation boost (" + BosLevelSceneFormat.XboxSaturationRuleId +
+              ")"
+            : "PLTE the palette's RGB as stored (the header's bit 0x08 suppresses the loader's saturation boost, " +
+              BosLevelSceneFormat.XboxSaturationRuleId + ")";
         var derivation = new SceneImageDerivation(XboxWaterRecipe, [], details,
-            "indices as stored; PLTE the palette's RGB as stored (the loader's saturation boost not applied); tRNS: " +
-            BosLevelSceneFormat.WaterAlphaRule,
+            "indices as stored; " + plte + "; tRNS the stored alpha: " + BosLevelSceneFormat.WaterAlphaRule,
             new SceneImagePayload(PngContainer, png),
             PngDescriptor(texture.Width, texture.Height, SceneAlphaMeaning.Straight));
         _images.Add(new SceneImage("water", new SceneImageSource(XboxWaterContainer, descriptor, original, location,
             derivation: derivation, origin: SceneImageOrigin.SourceReference, paletteIndex: paletteIndex)));
+        CountSaturation(boosted);
         return (_images.Count - 1, null);
+    }
+
+    /// <summary>Counts one Xbox clump texture image as boosted, or as kept by its header's bit 0x08.</summary>
+    private void CountSaturation(bool boosted)
+    {
+        if (boosted)
+        {
+            SaturationBoosted++;
+        }
+        else
+        {
+            SaturationKept++;
+        }
     }
 
     /// <summary>A flag alpha (0 or 1 on every sampled texel) as 0 or 255, as BosTexture renders it.</summary>

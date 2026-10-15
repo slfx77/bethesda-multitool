@@ -78,6 +78,11 @@ internal static class BosLevelSceneXboxFixture
     /// <summary>The water palette entry 0's stored alpha (the tRNS the water PNG carries).</summary>
     public const byte WaterAlpha = 240;
 
+    /// <summary>
+    ///     The water texture's header flags: palettized (0x4000), bit 0x08 clear, so the loader boosts its palette.
+    /// </summary>
+    public const uint WaterFlags = 0x4044;
+
     /// <summary>The level file's path.</summary>
     public const string DataFilePath = "resx/c1/" + Code + "/" + Code + ".ddf";
 
@@ -95,8 +100,11 @@ internal static class BosLevelSceneXboxFixture
 
     /// <summary>The level as path to bytes, the paths spelled as the Xbox disc spells them.</summary>
     /// <param name="withWorld">False leaves the world out of the level clump, as the Xbox disc does for LAB_2b.</param>
+    /// <param name="waterFlags">
+    ///     The water texture's header flags (<see cref="WaterFlags" />; with bit 0x08 the loader keeps its colors).
+    /// </param>
     /// <returns>The files.</returns>
-    public static Dictionary<string, byte[]> Files(bool withWorld = true)
+    public static Dictionary<string, byte[]> Files(bool withWorld = true, uint waterFlags = WaterFlags)
     {
         var (pack, cells) = Pack(Chunk());
         var level = new List<BosClumpFixture.Entry>
@@ -104,7 +112,7 @@ internal static class BosLevelSceneXboxFixture
             new(BosLevelFixture.PlacementTag, BosLevelSceneFixture.PlacementList(BosLevelSceneFixture.Placements)),
             new(BosLevelFixture.ScriptTag, [9, 10, 11, 12]),
             new(BosLevelFixture.VoiceTag, [13, 14]),
-            new(BosLevelFixture.WaterTag, WaterTexture())
+            new(BosLevelFixture.WaterTag, WaterTexture(waterFlags))
         };
         if (withWorld)
         {
@@ -153,16 +161,18 @@ internal static class BosLevelSceneXboxFixture
     }
 
     /// <summary>
-    ///     A 16 x 16 Xbox P8 texture (BosXboxTexture: u16 width, height, u32 flags 0x4044, u32 data offset 0x38, a 1,024-byte
-    ///     RGBA palette, then the indices): every texel is entry 0, (10, 20, 30) with alpha <see cref="WaterAlpha" />.
+    ///     A 16 x 16 Xbox P8 texture (BosXboxTexture: u16 width, height, u32 flags (<see cref="WaterFlags" /> unless given),
+    ///     u32 data offset 0x38, a 1,024-byte RGBA palette, then the indices): every texel is entry 0, (10, 20, 30) with alpha
+    ///     <see cref="WaterAlpha" />; entry i above 0 is (i, 0, 0) with alpha 0xFE.
     /// </summary>
+    /// <param name="flags">The header flags.</param>
     /// <returns>The texture bytes.</returns>
-    public static byte[] WaterTexture()
+    public static byte[] WaterTexture(uint flags = WaterFlags)
     {
         var b = new byte[0x38 + 1024 + 16 * 16];
         BinaryPrimitives.WriteUInt16LittleEndian(b, 16);
         BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(2), 16);
-        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(4), 0x4044);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(4), flags);
         BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(8), 0x38);
         for (var i = 0; i < 256; i++)
         {

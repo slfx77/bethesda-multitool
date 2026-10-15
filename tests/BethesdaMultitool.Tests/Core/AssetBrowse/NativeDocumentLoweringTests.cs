@@ -100,14 +100,46 @@ public sealed class NativeDocumentLoweringTests
         Assert.Equal(Matrix4x4.Identity, NativeDocumentLowering.UpRotation(null));
     }
 
-    /// <summary>⚑ The preview neither reflects a left-handed basis nor converts foreign units: both are refused.</summary>
+    /// <summary>⚑ The preview does not reflect: a left-handed basis is refused.</summary>
     [Fact]
-    public void ALeftHandedBasisAndForeignUnitsAreRefused()
+    public void ALeftHandedBasisIsRefused()
     {
         Assert.Throws<NotSupportedException>(() => NativeDocumentLowering.UpRotation(
             new SceneSourceBasis(Vector3.UnitZ, Vector3.UnitY, SceneHandedness.LeftHanded)));
-        Assert.Throws<NotSupportedException>(() =>
-            NativeDocumentLowering.Lower(Document(ZUp, 0.5), "fixture.scene", TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     ⚑ A declared unit factor other than one (the BoS level reader's Assumed inch since 2026-10-14) is presented one
+    ///     source unit per unit, as a factor of one is: the composed document declares the factor-one fallback, the
+    ///     presenter's pose stage admits it, and the bounds are the source's turned upright, unscaled (the camera frames
+    ///     them, so a scale would change nothing it shows). ⛔ Controls: the factor applied would halve the top (2, not 4),
+    ///     and the same composed document declaring the source's 0.5 is refused by the pose stage, which is why the
+    ///     preview declares the fallback; a factor of one keeps its own declaration.
+    /// </summary>
+    [Fact]
+    public void ForeignUnitsArePresentedOneSourceUnitPerUnit()
+    {
+        var token = TestContext.Current.CancellationToken;
+
+        var result = NativeDocumentLowering.Lower(Document(ZUp, 0.5), "fixture.scene", token);
+
+        var presented = result.Document.Units!;
+        Assert.Equal(1d, presented.MetersPerUnit);
+        Assert.Equal(SceneValueProvenance.Unknown, presented.Provenance);
+        AssertClose(new Vector3(0, 0, -1), result.Bounds.Minimum);
+        AssertClose(new Vector3(1, 4, 0), result.Bounds.Maximum);
+        _ = new ScenePoseEvaluator(result.Document, token);
+
+        // ⛔ Controls: the halved top, the source's factor declared, and a factor of one kept as declared.
+        Assert.True(MathF.Abs(result.Bounds.Maximum.Y - 2f) > Tolerance);
+        var doc = result.Document;
+        var declared = new ModelDocument(doc.SourceFormat, doc.Name, doc.Scenes, doc.Nodes, doc.Meshes, doc.Materials,
+            doc.Images, doc.Samplers, doc.Animations, doc.DefaultSceneIndex, doc.SourceIdentity, doc.ExtrasJson, doc.Skins,
+            doc.Diagnostics, new SceneUnits(0.5, SceneValueProvenance.Assumed, "test units"), doc.SourceBasis,
+            doc.NativeStates, doc.LayerSets, doc.Palettes, doc.Cameras);
+        Assert.Throws<InvalidDataException>(() => new ScenePoseEvaluator(declared, token));
+        var unit = new SceneUnits(1d, SceneValueProvenance.Assumed, "test units");
+        Assert.Same(unit, NativeDocumentLowering.PresentedUnits(unit));
     }
 
     /// <summary>

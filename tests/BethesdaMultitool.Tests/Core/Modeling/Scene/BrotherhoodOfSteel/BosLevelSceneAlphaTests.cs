@@ -263,7 +263,9 @@ public sealed class BosLevelSceneAlphaTests
     /// <summary>
     ///     ⚑ Xbox: the palette stores a' = 2a - 1 and the bake reads it back, so the S5 fixture's alpha 0xFE is a = 127 and,
     ///     at a record Af of 0x80, every plain entry's modulated m = min(255, (c x Cf) >> 7) becomes m + floor(-m x 127 / 128)
-    ///     (255 becomes 1, not 0); the Xbox lighting note names the Assumed Xbox rules.
+    ///     (255 becomes 1, not 0), c being the entry the loader's saturation boost made (<see cref="BosXboxTexture" />, its
+    ///     arithmetic pinned to the executable's own output by BosXboxTextureTests; the ordering near misses are
+    ///     BosLevelSceneXboxBoostTests'); the Xbox lighting note names the Assumed Xbox rules.
     ///     ⛔ Control: the raw a' (254) as the PS2 alpha darkens every entry to 0.
     /// </summary>
     [Fact]
@@ -278,7 +280,9 @@ public sealed class BosLevelSceneAlphaTests
         var expected = new byte[768];
         for (var i = 0; i < 256; i++)
         {
-            int[] channels = [i, 255 - i, i ^ 0x5A];
+            var boosted = BosXboxTexture.BoostPaletteEntry(
+                (uint)i | ((uint)(255 - i) << 8) | ((uint)(i ^ 0x5A) << 16) | (0xFEu << 24));
+            int[] channels = [(int)(boosted & 0xFF), (int)((boosted >> 8) & 0xFF), (int)((boosted >> 16) & 0xFF)];
             for (var c = 0; c < 3; c++)
             {
                 var modulated = Math.Min(255, (channels[c] * RecordCf[c]) >> 7);

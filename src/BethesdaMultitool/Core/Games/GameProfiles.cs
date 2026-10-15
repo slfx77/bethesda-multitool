@@ -620,8 +620,10 @@ public static class GameProfiles
                 // mounted disc reports.
                 ClassicLooseRoot = "",
                 Units = ClassicViewerUnits(
-                    "Native unit: the BoS world unit, metric scale not established (spec 16; design section 4.1, " +
-                    "RE-8); object meshes store positions / 16 in it on both consoles (bmt.bos.mesh.ps2 and " +
+                    "Native unit: the BoS world unit, one inch (0.0254 m), Assumed since 2026-10-14: the drawn sizes " +
+                    "fit people only at the inch, the gravity constant 1 g at the half inch (bmt.bos.level's unit " +
+                    "evidence; spec 16; design section 4.1, RE-8); object meshes store positions / 16 in it on both " +
+                    "consoles (bmt.bos.mesh.ps2 and " +
                     "bmt.bos.mesh.xbox, BoS level plan slice S8: the Xbox SHORT3 positions are the PS2 twin's V3-16 " +
                     "integers on 615 of 615 pairs).")
             }

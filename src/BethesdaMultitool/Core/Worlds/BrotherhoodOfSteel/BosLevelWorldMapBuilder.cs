@@ -30,7 +30,8 @@ internal sealed record BosLevelWorldMapResult(
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <b>Raster.</b> The automap's <see cref="BosAutomap.Rgba" />: the palette's RGB as stored, the alpha of the FULLY
+///         <b>Raster.</b> The automap's <see cref="BosAutomap.Rgba" />: the palette's RGB as the game draws it (on the Xbox
+///         through the loader's saturation boost, <see cref="BosAutomap.IsSaturationBoosted" />), the alpha of the FULLY
 ///         REVEALED map (<see cref="BosAutomap.LayerAlpha" />). The game reveals the map cell by cell as the player comes near
 ///         (a byte per 32-texel cell vertex) and fades its edges; both are run-time state, which the layer label says
 ///         (<see cref="StaticNote" />). Placement: texel column k spans world x from West + k / 0.12, stored row r world y from

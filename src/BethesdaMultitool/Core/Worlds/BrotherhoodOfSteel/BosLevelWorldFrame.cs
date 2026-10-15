@@ -27,7 +27,10 @@ namespace BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
 /// </remarks>
 internal static class BosLevelWorldFrame
 {
-    /// <summary>The map-unit identifier: the BoS world unit, whose metric scale is not established (spec 16).</summary>
+    /// <summary>
+    ///     The map-unit identifier: the BoS world unit, one inch, Assumed (<see cref="BosLevelSceneUnits.Units" />, whose
+    ///     evidence states both readings the data allow).
+    /// </summary>
     public const string Units = "bos.world-unit";
 
     /// <summary>The binary angle's units per turn (spec 14.2).</summary>

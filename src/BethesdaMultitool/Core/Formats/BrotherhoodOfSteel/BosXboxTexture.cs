@@ -36,6 +36,17 @@ namespace BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 ///         byte — and <see cref="RgbaAsDrawn" /> is what the console puts on screen.
 ///     </para>
 ///     <para>
+///         ⚑⚑ <b>Read and emulated 2026-10-14</b> (TestOutput/bos-xbox-boost-re-20261014, independently verified by
+///         bos-xbox-boost-re-20261014-verify): this loop is <c>0x00085049..0x00085143</c>, and the level streamer runs the
+///         same arithmetic over every world texture palette at <c>0x0008486B..0x0008494E</c>, with NO opt-out test. Both
+///         loops, run unmodified over all 16,777,216 colors, equal <see cref="BoostPaletteEntry" /> on every one: SSE single
+///         precision rounding to nearest even (the default MXCSR; no executable section loads one), the conversion
+///         truncating; float64 arithmetic differs on 10,260 colors and rounding toward zero on 1,619,793. Every palette the
+///         game creates goes through one of the two (the 53 automaps and the 5 fonts as well: bit 3 is clear on every one),
+///         so BMT draws the boost by default (<c>bmt.bos.level.xbox-saturation/2</c>) and keeps <see cref="Rgba" /> and
+///         <see cref="Palette" /> as stored.
+///     </para>
+///     <para>
 ///         So the layout is: <c>+0</c> u16 width · <c>+2</c> u16 height · <c>+4</c> u32 flags
 ///         (bit <c>0x4000</c> = this palettized form; <c>0x4014</c> on 2,873 sections, then
 ///         <c>0xC014</c> 412, <c>0xC044</c> 207, <c>0x4044</c> 91, <c>0xD044</c> 51,
@@ -312,10 +323,14 @@ internal sealed class BosXboxTexture
         return clump.Sections.Where(section => IsTexture(bytes.Span.Slice(section.Offset, section.Size)));
     }
 
-    /// <summary>The decoded image as the texture seam the PNG writer and GUI consume.</summary>
+    /// <summary>
+    ///     The decoded image as the texture seam the PNG writer and GUI consume: the image the console draws
+    ///     (<see cref="RgbaAsDrawn" />, the loader's saturation boost applied unless the header suppresses it), never the
+    ///     stored bytes alone.
+    /// </summary>
     public DecodedTexture ToDecodedTexture()
     {
-        return DecodedTexture.FromBaseLevel(Rgba, Width, Height, false);
+        return DecodedTexture.FromBaseLevel(RgbaAsDrawn(), Width, Height, false);
     }
 
     /// <summary>
@@ -330,12 +345,7 @@ internal sealed class BosXboxTexture
             return (byte[])Rgba.Clone();
         }
 
-        var boosted = new uint[Palette.Length];
-        for (var i = 0; i < Palette.Length; i++)
-        {
-            boosted[i] = BoostPaletteEntry(Palette[i]);
-        }
-
+        var boosted = BoostPalette(Palette);
         var rgba = new byte[Indices.Length * 4];
         for (var texel = 0; texel < Indices.Length; texel++)
         {
@@ -351,11 +361,32 @@ internal sealed class BosXboxTexture
     }
 
     /// <summary>
+    ///     Every entry of a palette through the loader's boost (<see cref="BoostPaletteEntry" />), in a new array: what both
+    ///     of the game's loops build from a stored palette, the clump upload's when the header leaves bit
+    ///     <see cref="SaturationSuppressedFlag" /> clear and the level streamer's always.
+    /// </summary>
+    /// <param name="palette">The palette as stored, packed <c>R | G &lt;&lt; 8 | B &lt;&lt; 16 | A &lt;&lt; 24</c>.</param>
+    /// <returns>The boosted palette, alpha unchanged.</returns>
+    public static uint[] BoostPalette(ReadOnlySpan<uint> palette)
+    {
+        var boosted = new uint[palette.Length];
+        for (var i = 0; i < boosted.Length; i++)
+        {
+            boosted[i] = BoostPaletteEntry(palette[i]);
+        }
+
+        return boosted;
+    }
+
+    /// <summary>
     ///     One palette entry through the loader's boost: each colour component becomes
     ///     <c>(c − mean) × 1.3 + mean + 0.5</c> truncated and clamped to 0…255, with the mean of
     ///     the three components computed as <c>(r + g + b) × 0.33333334</c>. Single-precision,
     ///     because the loader's arithmetic is <c>subss/mulss/addss/cvttss2si</c>. Alpha passes
-    ///     through untouched.
+    ///     through untouched. Each step rounds to nearest even, the default MXCSR the game never changes, and the order is
+    ///     the loader's, <c>((c - mean) x 1.3f + mean) + 0.5f</c>: it equals both loops on all 16,777,216 colors (the
+    ///     verified emulation of 2026-10-14), so a gray stays itself and the opt-out is the caller's
+    ///     (<see cref="IsSaturationBoosted" />).
     /// </summary>
     public static uint BoostPaletteEntry(uint packed)
     {

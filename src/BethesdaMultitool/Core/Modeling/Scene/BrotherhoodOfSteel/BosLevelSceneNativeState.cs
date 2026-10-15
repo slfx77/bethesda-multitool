@@ -468,9 +468,9 @@ internal static class BosLevelSceneNativeState
                 ? "kept raw in each palette (PS2 0..0x80); each image's PNG is its palette lowered by its element's " +
                   "alpha class with the level's Af (V-ALPHA; " + BosLevelSceneFormat.AlphaRowsNote + ")"
                 : "kept raw in each palette (Xbox 0..255, read back as (a' + 1) >> 1); each image's PNG is its palette " +
+                  "through the loader's saturation boost (" + BosLevelSceneFormat.XboxSaturationRuleId + "), then " +
                   "lowered by its element's alpha class with the level's Af (V-ALPHA; " +
-                  BosLevelSceneFormat.AlphaRowsNote + "); the loader's saturation boost is not applied (" +
-                  BosLevelSceneFormat.XboxSaturationRuleId + ")"
+                  BosLevelSceneFormat.AlphaRowsNote + "); the palette rows keep the stored colors"
         };
         if (inputs.Pack is { } held && detail == ModelNativeDetail.Full)
         {

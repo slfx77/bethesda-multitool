@@ -65,7 +65,9 @@ public sealed class BosMeshModelReaderTests : IDisposable
         Assert.Equal([2], layer.Members);
 
         Assert.Equal(SceneHandedness.Unknown, document.SourceBasis!.Handedness);
-        Assert.Equal(SceneValueProvenance.Unknown, document.Units!.Provenance);
+        // The world unit, one inch, Assumed (2026-10-14), as the level scene reader declares it.
+        Assert.Equal(SceneValueProvenance.Assumed, document.Units!.Provenance);
+        Assert.Equal(0.0254, document.Units.MetersPerUnit);
         Assert.Equal(["bmt.bos.mesh.ps2.header", "bmt.bos.mesh.ps2.submesh", "bmt.bos.mesh.ps2.submesh"],
             document.NativeStates.Select(static row => row.Kind));
         Assert.Contains(document.Diagnostics, static d => d.Code == BosMeshModelDiagnostics.HiddenSubmeshes);

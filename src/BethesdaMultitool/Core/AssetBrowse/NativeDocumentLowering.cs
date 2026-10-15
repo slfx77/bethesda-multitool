@@ -30,8 +30,14 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         document follows the export defaults instead.
 ///     </para>
 ///     <para>
-///         Refused (<see cref="NotSupportedException" />, a reason the preview states): declared units other than one per
-///         unit (the native stack would need a conversion this preview does not make), a declared reflected-face rule, a
+///         Units: the presenter interprets one unit per unit, and the camera frames the measured bounds, so a declared factor
+///         other than one would only rescale what the camera frames. The preview presents such a document one source unit
+///         per unit and composes it under the factor-one fallback (<see cref="PresentedUnits" />; the reader's own unit
+///         stays in its diagnostics), where it used to refuse it: the BoS level reader declares the Assumed inch since
+///         2026-10-14.
+///     </para>
+///     <para>
+///         Refused (<see cref="NotSupportedException" />, a reason the preview states): a declared reflected-face rule, a
 ///         left-handed or non-cardinal basis (the preview does not reflect), a document whose images exceed the native
 ///         presenter's own preparation limits (<see cref="MaximumPixelBytes" />, <see cref="MaximumEncodedImageBytes" />),
 ///         and one with no drawn geometry to frame (<see cref="InvalidDataException" />). The measurement runs the same Shared
@@ -69,12 +75,6 @@ internal static class NativeDocumentLowering
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(identity);
         cancellationToken.ThrowIfCancellationRequested();
-        if (source.Units is { MetersPerUnit: not 1.0 } units)
-        {
-            throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
-                $"the document declares {units.MetersPerUnit} meters per unit; the preview presents one unit per unit only"));
-        }
-
         if (source.ReflectedFaces is not null)
         {
             throw new NotSupportedException("the document declares a reflected-face rule, which the preview does not apply");
@@ -93,8 +93,8 @@ internal static class NativeDocumentLowering
         var layers = WorldSceneLayerLowering.Lower(source, identity, hidden, cancellationToken);
         var forms = WorldSceneSourceLowering.Lower(layers.Document, identity, cancellationToken);
         var placement = new ModelScenePlacement(PlacementIdentity, forms.Document, rotation);
-        var composed = ModelSceneComposer.Compose(source.Name, [placement], forms.Document.Units ?? new SceneUnits(1.0),
-            null, identity, cancellationToken).Document;
+        var composed = ModelSceneComposer.Compose(source.Name, [placement], PresentedUnits(forms.Document.Units), null,
+            identity, cancellationToken).Document;
         var pixels = PixelBytes(composed);
         if (pixels > MaximumPixelBytes)
         {
@@ -109,6 +109,18 @@ internal static class NativeDocumentLowering
             .Select(static set => set.Id).ToArray();
         return new NativeDocumentLoweringResult(composed, bounds, hiddenSets, layers.HiddenNodeCount, nodes, triangles,
             composed.Images.Count, pixels);
+    }
+
+    /// <summary>
+    ///     The units the composed preview declares: the source's when it declares one unit per unit, else the factor-one
+    ///     fallback (see the type remarks), which the presenter's pose stage admits where a declared factor other than one
+    ///     would need a writer's conversion.
+    /// </summary>
+    /// <param name="declared">The source document's units, or null.</param>
+    /// <returns>The units to compose under.</returns>
+    internal static SceneUnits PresentedUnits(SceneUnits? declared)
+    {
+        return declared is { MetersPerUnit: 1.0 } ? declared : new SceneUnits(1.0);
     }
 
     /// <summary>

@@ -8,7 +8,9 @@ namespace BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 ///     The <c>D3DVSDT_SHORT3</c> position as stored. ⚑ These are the PS2 twin's integers: on all 615 distinct PS2/Xbox
 ///     twin pairs every Xbox position is a stored V3-16 pool position of the PS2 mesh (305,257 of 305,257 vertices;
 ///     scaled by 4, 1/4, 16 or 1/16 at most 11 match), so stored / 16 is the world unit on the Xbox as on the PS2
-///     (spec 15.4; scripts/census_xbox_twins.py, 2026-10-12). Not metres: the metric scale is not established.
+///     (spec 15.4; scripts/census_xbox_twins.py, 2026-10-12). Not meters: the world unit is an Assumed inch (the drawn
+///     sizes fit people only at the inch, while the gravity constant fits 1 g at the half inch; see the level scene's
+///     unit evidence, <c>BosLevelSceneUnits.UnitEvidence</c>).
 /// </param>
 /// <param name="Normal">
 ///     The <c>D3DVSDT_NORMSHORT3</c> normal, divided by 32767 (unit length on 143,433 of 143,439

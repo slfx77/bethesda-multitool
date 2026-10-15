@@ -90,8 +90,9 @@ internal sealed record BosLevelWorldSceneResult(WorldSceneDocument Document, Bos
 ///     <para>
 ///         <b>Frame.</b> <see cref="BosLevelWorldFrame" />: the scene reader's document frame (world units, +Z up), so the one
 ///         instance is placed with the identity transform. Units: the reader's own, <see cref="BosLevelSceneUnits.Units" />
-///         (factor 1, provenance Unknown: the metric scale is not established, spec 16), which is why the document carries
-///         its own motion options instead of the defaults Shared would derive from the units.
+///         (one inch, Assumed, 2026-10-14). The document carries its own motion options
+///         (<see cref="BosLevelWorldWalkMotion" />, the walk's metrics in world units at unit scale 1), so Shared's defaults,
+///         which it would derive from those units (a unit scale of about 0.5625 at the inch), do not apply.
 ///     </para>
 ///     <para>
 ///         <b>Start</b> (spec 14.4). The game starts the player at the <c>Player1</c> placement whose <c>from</c> property

@@ -189,8 +189,9 @@ public sealed class BosLevelSceneXboxReaderTests
     }
 
     /// <summary>
-    ///     The Xbox diagnostics: each code once; the saturation note (the disc's colors kept, the boost not applied, three
-    ///     images); the alpha note naming the Xbox range and its read-back, the lighting note naming the Assumed Xbox alpha
+    ///     The Xbox diagnostics: each code once; the saturation note (the boost applied to all three images, rule
+    ///     <see cref="BosLevelSceneFormat.XboxSaturationRuleId" />); the alpha note naming the Xbox range and its read-back,
+    ///     the lighting note naming the Assumed Xbox alpha
     ///     rule (slice S10); the load note naming the Xbox order's GLOBAL_X.CLP, asked for
     ///     once the world is an Xbox one; no refusal. Control: the PS2 fixture raises no saturation note and never asks
     ///     for GLOBAL_X.CLP.
@@ -202,8 +203,10 @@ public sealed class BosLevelSceneXboxReaderTests
         var codes = document.Diagnostics.Select(static d => d.Code).ToList();
 
         Assert.Equal(codes.Distinct(StringComparer.Ordinal), codes);
-        Assert.StartsWith("3 image(s) keep the disc's palette colors",
+        Assert.StartsWith("3 of 3 image(s) draw their palettes through the Xbox loader's saturation boost",
             Diagnostic(document, BosLevelSceneDiagnostics.Saturation), StringComparison.Ordinal);
+        Assert.Contains(BosLevelSceneFormat.XboxSaturationRuleId, Diagnostic(document, BosLevelSceneDiagnostics.Saturation),
+            StringComparison.Ordinal);
         Assert.Contains("(Xbox 0..255, a' = 2a - 1) is read back as (a' + 1) >> 1",
             Diagnostic(document, BosLevelSceneDiagnostics.Alpha), StringComparison.Ordinal);
         Assert.Contains(BosLevelSceneFormat.XboxAlphaRuleId, Diagnostic(document, BosLevelSceneDiagnostics.Lighting),

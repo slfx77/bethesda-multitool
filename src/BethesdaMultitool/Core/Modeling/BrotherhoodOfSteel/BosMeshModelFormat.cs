@@ -15,8 +15,9 @@ namespace BethesdaMultitool.Core.Modeling.BrotherhoodOfSteel;
 ///     <para>
 ///         Units: positions are stored / 16 in model space, which equals the world unit (spec 15.4 [C]); on the Xbox the
 ///         stored integers are the PS2 twin's (305,257 of 305,257 vertices over 615 twin pairs), so the same division
-///         holds. The world unit's metric scale is not established (spec 16 [U]): factor 1 with provenance Unknown, as the
-///         level scene reader declares it.
+///         holds. The world unit is one inch, Assumed, as the level scene reader declares it (the owner's 2026-10-14
+///         decision; the level scene's unit evidence states both readings the data allow), so a placed mesh composes
+///         into a level without a unit change and a converted GLB is in meters.
 ///     </para>
 ///     <para>
 ///         Basis: +Z up (spec 16), handedness Unknown until V-HAND, and the +Y forward placeholder the level scene reader
@@ -103,16 +104,22 @@ internal static class BosMeshModelFormat
 
     /// <summary>The unit policy text.</summary>
     public const string UnitPolicy =
-        "the BoS world unit (positions stored / 16, spec 15.4; the Xbox stores the PS2 twin's integers), metric scale " +
-        "not established (spec 16 [U]): units Unknown (factor 1, provenance Unknown); basis +Z up, handedness Unknown " +
+        "the BoS world unit (positions stored / 16, spec 15.4; the Xbox stores the PS2 twin's integers), one inch " +
+        "(0.0254 m), Assumed, as the level scene reader declares it: the drawn sizes fit people only at the inch, while " +
+        "the gravity constant fits 1 g at the half inch (the unit evidence states both); basis +Z up, handedness Unknown " +
         "until V-HAND, +Y forward a placeholder (the engine's heading is model -Y, spec 14.2); the bmt.game option " +
         "may be absent, auto, bos or FalloutBrotherhoodOfSteel";
+
+    /// <summary>Meters per world unit: one inch, Assumed, the level scene reader's factor.</summary>
+    public const double MetersPerUnit = 0.0254;
 
     /// <summary>The unit evidence.</summary>
     public const string UnitEvidence =
         "the BoS world unit: object positions are stored / 16 in model space, which equals world units (spec 15.4: VU1 " +
-        "program 66's ITOF4 and an unscaled object view); the metric scale is not established (spec 16 [U]): factor 1 " +
-        "is an arithmetic fallback";
+        "program 66's ITOF4 and an unscaled object view), Assumed 1 inch as the level scene reader declares it: the drawn " +
+        "sizes fit people only at the inch (10 of 10 size checks, 0 at the half inch), while the gravity 0x4440E9C7 = " +
+        "32.1522 ft/s^2 x 24 is 1 g at the half inch and 2 g at the inch; the sizes decide, and neither executable holds " +
+        "a length conversion (bos-xbox-boost-re-20261014, independently verified)";
 
     /// <summary>The basis evidence.</summary>
     public const string BasisEvidence =
@@ -120,8 +127,8 @@ internal static class BosMeshModelFormat
         "model -Y (spec 14.2, 0x0013CD90); handedness not established until V-HAND (spec 16 [U]); +Y forward is the " +
         "placeholder the level scene reader declares, read by no writer for a +Z-up basis of unknown handedness";
 
-    /// <summary>The documents' units: factor 1, provenance Unknown.</summary>
-    public static SceneUnits Units { get; } = new(1.0, SceneValueProvenance.Unknown, UnitEvidence);
+    /// <summary>The documents' units: one inch a unit, provenance Assumed.</summary>
+    public static SceneUnits Units { get; } = new(MetersPerUnit, SceneValueProvenance.Assumed, UnitEvidence);
 
     /// <summary>The documents' basis: +Z up, +Y forward placeholder, handedness Unknown.</summary>
     public static SceneSourceBasis Basis { get; } = new(Vector3.UnitZ, Vector3.UnitY, SceneHandedness.Unknown,
