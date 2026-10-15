@@ -3,23 +3,30 @@ using System.CommandLine;
 namespace BethesdaMultitool.CLI.Commands.Render;
 
 /// <summary>
-///     Registers <c>render classic-world</c>: a bounded native offscreen capture of one classic world's 3D scene (Arena,
-///     Daggerfall, Battlespire, Redguard, Shadowkey), composed as Explore &gt; Maps composes it, with explicit portable
-///     unavailability.
+///     Registers <c>render classic-world</c>: a bounded native offscreen capture of one classic world's 3D scene (a
+///     game whose world adapter offers 3D views,
+///     <see cref="ClassicWorldNativeCaptureOptions.ThreeDimensionalProfileNames" />), composed as Explore &gt; Maps
+///     composes it, with explicit portable unavailability.
 /// </summary>
 internal static class ClassicWorldNativeCaptureCommand
 {
     /// <summary>Builds the command without opening the install, creating outputs, or initializing a native device.</summary>
     /// <returns>The same syntax on portable and Windows builds; portable execution returns status two.</returns>
+    /// <remarks>
+    ///     The help is constant text, so building the command reads no registry. The games <c>--profile</c> names are
+    ///     the registry's three-dimensional ones, which its refusals print
+    ///     (<see cref="ClassicWorldNativeCaptureOptions.ThreeDimensionalProfileNames" />); a test holds the two equal.
+    /// </remarks>
     internal static Command Create()
     {
         var command = new Command("classic-world",
-            "Capture a classic world's 3D scene (Arena, Daggerfall, Battlespire, Redguard, Shadowkey) as a new native PNG " +
-            "and provenance receipt, composed and framed as Explore > Maps shows it (Windows GUI build only).");
+            "Capture a classic world's 3D scene (any game --profile names) as a new native PNG and provenance " +
+            "receipt, composed and framed as Explore > Maps shows it (Windows GUI build only).");
         var root = new Argument<string>("data-root")
         {
-            Description = "The install root the classic locator detects, or any directory up to four levels below it; " +
-                          "with --profile, the directory that game's adapter accepts"
+            Description = "The install root the classic locator detects, any directory up to four levels below " +
+                          "it, or a disc image that is the install (.iso, .xiso or .chd), detected as Explore " +
+                          "detects it; with --profile, the directory or file that game's adapter opens"
         };
         var entry = new Option<string?>("--entry", "-e")
         {
@@ -31,7 +38,8 @@ internal static class ClassicWorldNativeCaptureCommand
         };
         var profile = new Option<string?>("--profile")
         {
-            Description = "The game (Arena, Daggerfall, Battlespire, Redguard or Shadowkey); default: detected from the data root"
+            Description = "The game (Arena, Battlespire, Daggerfall, FalloutBrotherhoodOfSteel, OblivionPsp, " +
+                          "Redguard or Shadowkey); default: detected from the data root"
         };
         var size = new Option<string>("--size")
         {

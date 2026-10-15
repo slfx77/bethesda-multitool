@@ -1,9 +1,14 @@
 using System.CommandLine;
+using System.IO.Compression;
 using System.Numerics;
 using BethesdaMultitool.CLI.Commands.Render;
+using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds.Redguard;
+using BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel;
+using BethesdaMultitool.Tests.Core.Worlds.BrotherhoodOfSteel;
 using BethesdaMultitool.Tests.Core.Worlds.Redguard;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Models;
@@ -14,12 +19,16 @@ using Xunit;
 namespace BethesdaMultitool.Tests.CLI;
 
 /// <summary>
-///     Checks the portable half of <c>render classic-world</c>: option admission, entry selection, install resolution,
-///     the explicit pose through the shared camera plan, the stated budgets and the portable refusal. Nothing here needs
-///     native hardware or a game install.
+///     Checks the portable half of <c>render classic-world</c>: option admission, entry selection, install resolution
+///     (a directory, or a file resolved as Explore resolves it, such as a synthetic disc image that is the install or
+///     one Explore opens as a plain archive), the explicit pose through the shared camera plan, the stated budgets and
+///     the portable refusal. Nothing here needs native hardware or a game install.
 /// </summary>
 public sealed class ClassicWorldNativeCaptureCommandTests
 {
+    /// <summary>What separates the names in a help text.</summary>
+    private static readonly char[] HelpSeparators = [' ', ',', '(', ')', ';', ':', '.'];
+
     [Theory]
     [InlineData(null, 1920, 1080)]
     [InlineData("800x600", 800, 600)]
@@ -406,6 +415,281 @@ public sealed class ClassicWorldNativeCaptureCommandTests
         }
     }
 
+    /// <summary>
+    ///     ⚑ A disc image that IS the install is detected without --profile, as Explore detects it: a synthetic
+    ///     Brotherhood of Steel PS2 image (ISO 9660 with <c>SYSTEM.CNF</c>, <c>DATA/ALL.DDF</c> and one level) alone in
+    ///     a directory resolves to Brotherhood of Steel with the image itself as the install root, the game and root of
+    ///     the session Explore opens for the same path (<see cref="ExploreSourcePlanner" />, then
+    ///     <see cref="BethesdaBrowseSource.Open" />), and the adapter lists the image's level from that root, which is
+    ///     what <c>--list</c> prints.
+    /// </summary>
+    [Fact]
+    public async Task ADiscImageThatIsTheInstallIsDetectedAsExploreDetectsIt()
+    {
+        using var disc = BosLevelWorldTestData.CreateDisc();
+        var token = TestContext.Current.CancellationToken;
+        var install = ClassicWorldNativeCaptureSelection.ResolveInstall(Options(root: disc.Image));
+        await using (install.Source)
+        {
+            Assert.True(install.Detected);
+            Assert.Equal(BethesdaGame.FalloutBrotherhoodOfSteel, install.Source.Profile.Game);
+            Assert.Equal(Path.GetFullPath(disc.Image), install.Source.InstallRoot);
+            Assert.True(install.Source.OffersScenes);
+            Assert.Equal(["scene.collision"], install.Source.HiddenLayerSets);
+
+            await using (var browse = BethesdaBrowseSource.Open(ExploreSourcePlanner.Create(disc.Image, token)))
+            {
+                Assert.Equal(install.Source.Profile.Game, browse.Session.Profile?.Game);
+                Assert.Equal(install.Source.InstallRoot, browse.Session.SourcePath);
+            }
+
+            var catalog = await install.Source.LoadCatalogAsync(token);
+            Assert.True(catalog.TryGetEntry(BosLevelWorldTestData.LevelId, out var level));
+            Assert.True(level.HasScene3D);
+        }
+    }
+
+    /// <summary>
+    ///     The Xbox disc is detected by its own descriptor: a synthetic trimmed XDVDFS image (<c>default.xbe</c> and
+    ///     <c>resx/all.ddf</c>) that carries no ISO 9660 descriptor, so only the probe's XDVDFS gate admits it,
+    ///     resolves to Brotherhood of Steel with the image as the install root.
+    /// </summary>
+    [Fact]
+    public async Task AnXboxDiscImageIsDetectedByItsXdvdfsDescriptor()
+    {
+        var root = TempRoot();
+        Directory.CreateDirectory(root);
+        try
+        {
+            var image = BosLevelSceneXboxDiscFixture.Build(new Dictionary<string, byte[]>
+            {
+                ["default.xbe"] = [1, 2, 3, 4],
+                ["resx/all.ddf"] = [5, 6, 7, 8]
+            });
+            Assert.False("CD001"u8.SequenceEqual(image.AsSpan(16 * 2048 + 1, 5)));
+            var path = Path.Combine(root, "xbox.iso");
+            await File.WriteAllBytesAsync(path, image, TestContext.Current.CancellationToken);
+
+            var install = ClassicWorldNativeCaptureSelection.ResolveInstall(Options(root: path));
+            await using (install.Source)
+            {
+                Assert.True(install.Detected);
+                Assert.Equal(BethesdaGame.FalloutBrotherhoodOfSteel, install.Source.Profile.Game);
+                Assert.Equal(path, install.Source.InstallRoot);
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     A file that is no install is not claimed, and the refusal is the usage error that names --profile: a file
+    ///     named <c>.iso</c> with neither disc descriptor, one named <c>.chd</c> without the CHD header, and a
+    ///     <c>.txt</c>, each alone in a directory with no install around it. A signature admits a file to the disc
+    ///     probe, never its name.
+    /// </summary>
+    /// <param name="name">The file's name.</param>
+    [Theory]
+    [InlineData("disc.iso")]
+    [InlineData("disc.chd")]
+    [InlineData("notes.txt")]
+    public void AFileThatIsNoInstallIsNotClaimed(string name)
+    {
+        var root = TempRoot();
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path = Path.Combine(root, name);
+            File.WriteAllBytes(path, new byte[96 * 1024]);
+            var failure = Assert.Throws<ArgumentException>(() =>
+                ClassicWorldNativeCaptureSelection.ResolveInstall(Options(root: path)));
+            Assert.Contains("--profile", failure.Message, StringComparison.Ordinal);
+            Assert.Contains("no JAR or disc image", failure.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     A disc image is claimed by its entries, not by being a disc image: an ISO 9660 image of another PS2 title
+    ///     (<c>SYSTEM.CNF</c> and its executable, no <c>DATA/ALL.DDF</c>) passes the signature gate, is mounted and
+    ///     listed, and matches no game's install markers, so it is the same usage error. The near miss of the detected
+    ///     image: the Brotherhood of Steel boot marker alone claims nothing.
+    /// </summary>
+    [Fact]
+    public void ADiscImageOfAnotherTitleIsNotClaimed()
+    {
+        var root = TempRoot();
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path = Path.Combine(root, "other.iso");
+            File.WriteAllBytes(path, BosLevelSceneDiscFixture.Build(new Dictionary<string, byte[]>
+            {
+                ["SYSTEM.CNF"] = "BOOT2 = cdrom0:SLUS_999.99;1\n"u8.ToArray(),
+                ["SLUS_999.99"] = [0, 1, 2, 3]
+            }));
+            var failure = Assert.Throws<ArgumentException>(() =>
+                ClassicWorldNativeCaptureSelection.ResolveInstall(Options(root: path)));
+            Assert.Contains("--profile", failure.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     ⚑ A disc image Explore opens as a plain archive is refused here by the same rule, with its reason: an ISO 9660
+    ///     image carrying the Arena CD's install markers (<c>GLOBAL.BSA</c> and <c>TEMPLATE.DAT</c> at its root) or an
+    ///     Oblivion PSP UMD's (<c>PSP_GAME</c> with <c>PARAM.SFO</c>, <c>SYSDIR/EBOOT.BIN</c> and
+    ///     <c>USRDIR/GR.ARC</c>). The near miss: the disc probe names the game
+    ///     (<see cref="ClassicSourceProbe.TryDetectDiscImage" />, asserted first), so a direct call to it, as the command
+    ///     made before it shared Explore's rule, detects the game and opens its directory-only world adapter on the
+    ///     image; the shared rule (<see cref="AssetBrowseSession.DetectInstallFile" />) refuses the image, so the usage
+    ///     error names the game and why, and the session Explore opens for the same path carries no game.
+    /// </summary>
+    /// <param name="game">The game whose install markers the image carries.</param>
+    [Theory]
+    [InlineData(BethesdaGame.Arena)]
+    [InlineData(BethesdaGame.OblivionPsp)]
+    public async Task ADiscImageExploreOpensAsAPlainArchiveIsRefusedWithTheSharedReason(BethesdaGame game)
+    {
+        var root = TempRoot();
+        Directory.CreateDirectory(root);
+        try
+        {
+            var token = TestContext.Current.CancellationToken;
+            var path = Path.Combine(root, "disc.iso");
+            await File.WriteAllBytesAsync(path, BosLevelSceneDiscFixture.Build(InstallMarkerEntries(game)), token);
+            var probed = ClassicSourceProbe.TryDetectDiscImage(path);
+            Assert.NotNull(probed);
+            Assert.Equal(game, probed.Game);
+
+            var failure = Assert.Throws<ArgumentException>(() =>
+                ClassicWorldNativeCaptureSelection.ResolveInstall(Options(root: path)));
+            Assert.Contains("disc image of " + game, failure.Message, StringComparison.Ordinal);
+            Assert.Contains("read an install directory", failure.Message, StringComparison.Ordinal);
+            Assert.Contains("--profile", failure.Message, StringComparison.Ordinal);
+
+            await using (var browse = BethesdaBrowseSource.Open(ExploreSourcePlanner.Create(path, token)))
+            {
+                Assert.Null(browse.Session.Profile);
+                Assert.Equal(Path.GetFullPath(path), browse.Session.SourcePath);
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     --profile overrides detection: a named game opens the disc image as given, even when the image is another
+    ///     game's install (Arena over the Brotherhood of Steel image), and naming the image's own game opens it
+    ///     undetected.
+    /// </summary>
+    [Fact]
+    public async Task ANamedGameOverridesTheDiscImagesOwn()
+    {
+        using var disc = BosLevelWorldTestData.CreateDisc();
+        var named = ClassicWorldNativeCaptureSelection.ResolveInstall(Options(profile: "arena", root: disc.Image));
+        var own = ClassicWorldNativeCaptureSelection.ResolveInstall(
+            Options(profile: "FalloutBrotherhoodOfSteel", root: disc.Image));
+        await using (named.Source)
+        await using (own.Source)
+        {
+            Assert.False(named.Detected);
+            Assert.Equal(BethesdaGame.Arena, named.Source.Profile.Game);
+            Assert.Equal(Path.GetFullPath(disc.Image), named.Source.InstallRoot);
+            Assert.False(own.Detected);
+            Assert.Equal(BethesdaGame.FalloutBrotherhoodOfSteel, own.Source.Profile.Game);
+            Assert.Equal(Path.GetFullPath(disc.Image), own.Source.InstallRoot);
+        }
+    }
+
+    /// <summary>
+    ///     A file that lies in an install opens that install, as Explore's source planner opens it, so the disc rule
+    ///     applies only to a file no install surrounds: the Brotherhood of Steel image inside an Arena install root
+    ///     resolves to Arena at that root, the folder Explore plans for the same path.
+    /// </summary>
+    [Fact]
+    public async Task AFileInsideAnInstallOpensTheInstallAsExploreDoes()
+    {
+        using var disc = BosLevelWorldTestData.CreateDisc();
+        disc.Write("GLOBAL.BSA", Array.Empty<byte>());
+        disc.Write("TEMPLATE.DAT", Array.Empty<byte>());
+        var install = ClassicWorldNativeCaptureSelection.ResolveInstall(Options(root: disc.Image));
+        await using (install.Source)
+        {
+            Assert.True(install.Detected);
+            Assert.Equal(BethesdaGame.Arena, install.Source.Profile.Game);
+            Assert.Equal(disc.Root, install.Source.InstallRoot);
+        }
+
+        var plan = ExploreSourcePlanner.Create(disc.Image, TestContext.Current.CancellationToken);
+        Assert.Equal(ExploreAssetSourceKind.Folder, plan.AssetKind);
+        Assert.Equal(disc.Root, plan.AssetPath);
+    }
+
+    /// <summary>
+    ///     A JAR that is the install is recognized by Explore's rule as well (the JAR, then the disc image), so a
+    ///     two-dimensional game's JAR is refused as two-dimensional (exit 2), as --profile refuses it, rather than
+    ///     reported as no install: a zip whose entries are Oblivion mobile's install markers.
+    /// </summary>
+    [Fact]
+    public void AJarThatIsATwoDimensionalGamesInstallIsRefusedAsTwoDimensional()
+    {
+        var root = TempRoot();
+        Directory.CreateDirectory(root);
+        try
+        {
+            var jar = Path.Combine(root, "game.jar");
+            using (var zip = ZipFile.Open(jar, ZipArchiveMode.Create))
+            {
+                // Oblivion mobile's install markers (GameProfiles): everything is loose at the JAR's root.
+                zip.CreateEntry("eso.ver");
+                zip.CreateEntry("startup.scr");
+                zip.CreateEntry("lang_0.txt");
+            }
+
+            var failure = Assert.Throws<NotSupportedException>(() =>
+                ClassicWorldNativeCaptureSelection.ResolveInstall(Options(root: jar)));
+            Assert.Contains("OblivionMobile", failure.Message, StringComparison.Ordinal);
+            Assert.Contains("two-dimensional", failure.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     The help names exactly the games --profile accepts, the registered games whose worlds offer 3D views
+    ///     (<see cref="ClassicWorldNativeCaptureOptions.ThreeDimensionalProfileNames" />, which its refusals print),
+    ///     so a new adapter fails here until the help names it; and it says a disc image is a data root.
+    /// </summary>
+    [Fact]
+    public void TheHelpNamesTheThreeDimensionalGamesAndADiscImage()
+    {
+        var command = ClassicWorldNativeCaptureCommand.Create();
+        var profile = command.Options.Single(option => option.Name == "--profile").Description ?? string.Empty;
+        var games = Enum.GetNames<BethesdaGame>().ToHashSet(StringComparer.Ordinal);
+        var named = profile.Split(HelpSeparators, StringSplitOptions.RemoveEmptyEntries).Where(games.Contains)
+            .Order(StringComparer.Ordinal).ToList();
+
+        Assert.Equal(ClassicWorldNativeCaptureOptions.ThreeDimensionalProfileNames().Split(", "), named);
+        Assert.Contains(nameof(BethesdaGame.FalloutBrotherhoodOfSteel), named);
+        Assert.DoesNotContain(nameof(BethesdaGame.Fallout1), named);
+        Assert.Contains("disc image", Assert.Single(command.Arguments).Description ?? string.Empty,
+            StringComparison.Ordinal);
+        Assert.Contains("--profile", command.Description ?? string.Empty, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(0, 0, 0, 0, -1)]
     [InlineData(90, 0, 1, 0, 0)]
@@ -502,6 +786,28 @@ public sealed class ClassicWorldNativeCaptureCommandTests
     private static string TempRoot()
     {
         return Path.Combine(Path.GetTempPath(), "classic-world-capture-" + Guid.NewGuid().ToString("N"));
+    }
+
+    /// <summary>The entries of a synthetic disc image carrying a game's install markers, as <c>GameProfiles</c> declares them.</summary>
+    /// <param name="game">Arena (the CD's root files) or Oblivion PSP (a UMD's <c>PSP_GAME</c> tree).</param>
+    /// <returns>Slash-separated paths, upper case like the discs, to bytes.</returns>
+    private static Dictionary<string, byte[]> InstallMarkerEntries(BethesdaGame game)
+    {
+        return game switch
+        {
+            BethesdaGame.Arena => new Dictionary<string, byte[]>
+            {
+                ["GLOBAL.BSA"] = [0, 1, 2, 3],
+                ["TEMPLATE.DAT"] = [4, 5, 6, 7]
+            },
+            BethesdaGame.OblivionPsp => new Dictionary<string, byte[]>
+            {
+                ["PSP_GAME/PARAM.SFO"] = [0, 1, 2, 3],
+                ["PSP_GAME/SYSDIR/EBOOT.BIN"] = [4, 5, 6, 7],
+                ["PSP_GAME/USRDIR/GR.ARC"] = [8, 9, 10, 11]
+            },
+            _ => throw new ArgumentOutOfRangeException(nameof(game), game, "No synthetic disc layout for this game.")
+        };
     }
 
     private static ClassicWorldNativeCaptureOptions Options(string? profile = null,
