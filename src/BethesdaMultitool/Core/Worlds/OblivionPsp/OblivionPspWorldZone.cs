@@ -213,6 +213,13 @@ internal sealed class OblivionPspWorldZone
     /// <summary>The <c>CFirstPersonCamera</c> command 0, taken as the eye height (1.5 on every 2007 zone), or null.</summary>
     public float? CameraHeight { get; private set; }
 
+    /// <summary>
+    ///     The light layout of the zone's PACK (<see cref="OblivionPspLight.PackLayout" />, Assumed), decided once from every
+    ///     zone entry's light entities and set on every zone when the catalog is built
+    ///     (<see cref="OblivionPspWorldCatalogBuilder" />); null when no zone entry of the pack carries a light.
+    /// </summary>
+    public OblivionPspLightLayout? LightLayout { get; internal set; }
+
     /// <summary>The entities that carry a placement matrix, the map's markers.</summary>
     public int PlacedEntities => Entities.Count(static entity => entity.Matrix is not null);
 

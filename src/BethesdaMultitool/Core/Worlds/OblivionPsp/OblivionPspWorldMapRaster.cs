@@ -18,7 +18,7 @@ internal sealed record OblivionPspWorldPicture(
 
 /// <summary>
 ///     Draws a zone's render world from above for its 2D map: every upward-facing triangle, the highest surface winning,
-///     textured and colored as the scene draws it.
+///     textured and colored with the world's stored colors.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -34,8 +34,10 @@ internal sealed record OblivionPspWorldPicture(
 ///         as in the census renders. Its color: the material's texture sampled at the interpolated texture coordinate
 ///         (nearest texel, wrapped, v = 0 the top row), white without one; times the material color when the world
 ///         modulates by it (flag 0x40); times the interpolated prelit color when the world is prelit. A texel whose alpha is
-///         below half is transparent, as the scene's cutout. A world without prelight is shaded by slope instead (a
-///         DIAGNOSTIC 0.35 + 0.65 x the face's up component, so greybox walls and ramps read), which the layer label says.
+///         below half is transparent. A world without prelight is shaded by slope instead (a DIAGNOSTIC 0.35 + 0.65 x the
+///         face's up component, so greybox walls and ramps read), which the layer label says. ⚠ These are the STORED
+///         colors, not the game's: the GE lighting (<see cref="OblivionPspWorldShading" />: the zone's lights, the material
+///         color on every unlit draw) and its alpha modes are baked into the 3D scene's model only.
 ///     </para>
 /// </remarks>
 internal static class OblivionPspWorldMapRaster

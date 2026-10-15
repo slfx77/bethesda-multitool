@@ -3,23 +3,30 @@ using BethesdaMultitool.Core.Formats.RenderWare;
 namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 
 /// <summary>
-///     A zone's render world loaded for a view: the decoded <see cref="RwWorld" /> and each material's decoded texture
-///     (<see cref="OblivionPspWorldTextures" />). Both the 2D map and the scene's model are built from it, so the source
-///     keeps the last one loaded.
+///     A zone's render world loaded for a view: the decoded <see cref="RwWorld" />, each material's decoded texture
+///     (<see cref="OblivionPspWorldTextures" />), the zone's world lights (<see cref="OblivionPspWorldLights" />) and which
+///     of them light each sector. Both the 2D map and the scene's model are built from it, so the source keeps the last one
+///     loaded.
 /// </summary>
 /// <param name="Zone">The zone.</param>
 /// <param name="World">The decoded render world.</param>
 /// <param name="Materials">One texture resolution per world material, index-aligned.</param>
+/// <param name="Lights">The zone's lights, read from its entry's light entities with its pack's layout.</param>
+/// <param name="SectorLighting">
+///     Each sector's lighting, index-aligned with the world's sectors (all unlit when the world lacks flag 0x20).
+/// </param>
 internal sealed record OblivionPspWorldGeometry(
     OblivionPspWorldZone Zone,
     RwWorld World,
-    IReadOnlyList<OblivionPspMaterialTexture> Materials)
+    IReadOnlyList<OblivionPspMaterialTexture> Materials,
+    OblivionPspWorldLights Lights,
+    IReadOnlyList<OblivionPspSectorLighting> SectorLighting)
 {
     /// <summary>The distinct problems of the materials' textures, in material order.</summary>
     public IReadOnlyList<string> GetTextureProblems() => Materials.Select(static material => material.Problem)
         .OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
 
-    /// <summary>Reads the zone's entry again and decodes its render world and textures.</summary>
+    /// <summary>Reads the zone's entry again and decodes its render world, textures and lights.</summary>
     /// <param name="install">The install.</param>
     /// <param name="zone">The zone, which offers a view.</param>
     /// <param name="elsewhere">For a missing texture name, the other zone entries that hold it.</param>
@@ -59,6 +66,8 @@ internal sealed record OblivionPspWorldGeometry(
 
         cancellationToken.ThrowIfCancellationRequested();
         var materials = OblivionPspWorldTextures.Resolve(world, dictionaries, loose, elsewhere, cancellationToken);
-        return new OblivionPspWorldGeometry(zone, world, materials);
+        var lights = OblivionPspWorldLights.Read(zone.Entities, zone.LightLayout);
+        var sectors = world.Sectors.Select(sector => lights.Gather(world.Flags, sector.Inf, sector.Sup)).ToArray();
+        return new OblivionPspWorldGeometry(zone, world, materials, lights, sectors);
     }
 }
