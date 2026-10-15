@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text;
 
 namespace BethesdaMultitool.Core.Formats.Audio;
 
@@ -18,6 +19,13 @@ namespace BethesdaMultitool.Core.Formats.Audio;
 ///         output — the audio itself is complete, and refusing a file over a trailing pad would
 ///         lose real content for a bookkeeping mismatch.
 ///     </para>
+///     <para>
+///         The audio is the <c>data</c> chunk, wherever it sits and whatever follows it. Measured 2026-10-14 over the
+///         same 370: the samples start at byte 44 on 256 and at byte 46 on 114 (an 18-byte <c>fmt </c>), and 345 carry a
+///         <c>LIST</c> chunk after it (68 a <c>fact</c> chunk too). Until 2026-10-14 the duration was read as the file
+///         less a 44-byte header, which counts those chunks as audio: 519.408 s in all where the data chunks hold
+///         517.510 s, the figure the Battlespire board records.
+///     </para>
 /// </summary>
 internal sealed class RiffWaveFile
 {
@@ -27,12 +35,16 @@ internal sealed class RiffWaveFile
     /// <summary>The PCM format tag; anything else here is compressed and not passthrough-able.</summary>
     public const int PcmFormatTag = 1;
 
-    private RiffWaveFile(string name, int sampleRate, int bitsPerSample, int channels, byte[] riff)
+    private RiffWaveFile(string name, Layout layout, uint declaredLength, byte[] riff)
     {
         Name = name;
-        SampleRate = sampleRate;
-        BitsPerSample = bitsPerSample;
-        Channels = channels;
+        SampleRate = layout.SampleRate;
+        BitsPerSample = layout.BitsPerSample;
+        Channels = layout.Channels;
+        BlockAlign = layout.BlockAlign;
+        DataLength = layout.DataLength;
+        ChunkTags = layout.ChunkTags;
+        DeclaredLength = declaredLength;
         Riff = riff;
     }
 
@@ -45,20 +57,29 @@ internal sealed class RiffWaveFile
 
     public int Channels { get; }
 
+    /// <summary>Bytes per sample frame, as the <c>fmt </c> chunk states it.</summary>
+    public int BlockAlign { get; }
+
+    /// <summary>
+    ///     Bytes of audio: the <c>data</c> chunk's declared length, or what the file holds of it when that is less; 0
+    ///     without a data chunk.
+    /// </summary>
+    public int DataLength { get; }
+
+    /// <summary>The chunk tags after <c>WAVE</c>, in file order, as four characters each (<c>fmt </c>, <c>data</c>, ...).</summary>
+    public IReadOnlyList<string> ChunkTags { get; }
+
+    /// <summary>The RIFF length as the file declares it, before <see cref="Riff" /> corrects it.</summary>
+    public uint DeclaredLength { get; }
+
     /// <summary>The file's bytes with the RIFF length corrected if it over-declared.</summary>
     public byte[] Riff { get; }
 
-    /// <summary>Seconds of audio, from the payload size and the format.</summary>
-    public double DurationSeconds
-    {
-        get
-        {
-            var bytesPerFrame = Channels * BitsPerSample / 8;
-            return bytesPerFrame == 0 || SampleRate == 0
-                ? 0
-                : (double)(Riff.Length - 44) / bytesPerFrame / SampleRate;
-        }
-    }
+    /// <summary>Whole sample frames in the data chunk.</summary>
+    public int FrameCount => BlockAlign == 0 ? 0 : DataLength / BlockAlign;
+
+    /// <summary>Seconds of audio, from the data chunk and the format.</summary>
+    public double DurationSeconds => SampleRate == 0 ? 0 : (double)FrameCount / SampleRate;
 
     /// <summary>True when the bytes open with a RIFF/WAVE signature.</summary>
     public static bool IsRiffWave(ReadOnlySpan<byte> bytes)
@@ -68,7 +89,7 @@ internal sealed class RiffWaveFile
                && bytes.Slice(8, 4).SequenceEqual("WAVE"u8);
     }
 
-    /// <summary>Reads the format chunk and normalises the declared length.</summary>
+    /// <summary>Reads the format and data chunks and normalises the declared length.</summary>
     public static RiffWaveFile Parse(ReadOnlySpan<byte> bytes, string name)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -77,11 +98,11 @@ internal sealed class RiffWaveFile
             throw new InvalidDataException($"'{name}' is not a RIFF/WAVE file.");
         }
 
-        var (formatTag, channels, sampleRate, bitsPerSample) = ReadFormat(bytes, name);
-        if (formatTag != PcmFormatTag)
+        var layout = ReadLayout(bytes, name);
+        if (layout.FormatTag != PcmFormatTag)
         {
             throw new NotSupportedException(
-                $"'{name}' declares WAVE format {formatTag}; only PCM ({PcmFormatTag}) passes through.");
+                $"'{name}' declares WAVE format {layout.FormatTag}; only PCM ({PcmFormatTag}) passes through.");
         }
 
         var riff = bytes.ToArray();
@@ -94,35 +115,69 @@ internal sealed class RiffWaveFile
             BinaryPrimitives.WriteUInt32LittleEndian(riff.AsSpan(4), actual);
         }
 
-        return new RiffWaveFile(name, sampleRate, bitsPerSample, channels, riff);
+        return new RiffWaveFile(name, layout, declared, riff);
     }
 
-    private static (int FormatTag, int Channels, int SampleRate, int BitsPerSample) ReadFormat(
-        ReadOnlySpan<byte> bytes, string name)
+    /// <summary>
+    ///     Walks the chunks after <c>WAVE</c>: the first <c>fmt </c> chunk gives the format, the first <c>data</c> chunk
+    ///     the audio's length. A chunk whose declared length runs past the file ends the walk; a data chunk's length is
+    ///     what the file holds of it.
+    /// </summary>
+    private static Layout ReadLayout(ReadOnlySpan<byte> bytes, string name)
     {
-        var position = 12;
+        var format = default((int FormatTag, int Channels, int SampleRate, int BlockAlign, int BitsPerSample));
+        var hasFormat = false;
+        int? dataLength = null;
+        var tags = new List<string>();
+        long position = 12;
         while (position + 8 <= bytes.Length)
         {
-            var tag = bytes.Slice(position, 4);
-            var length = (int)BinaryPrimitives.ReadUInt32LittleEndian(bytes[(position + 4)..]);
-            if (tag.SequenceEqual("fmt "u8))
+            var at = (int)position;
+            var tag = bytes.Slice(at, 4);
+            var length = BinaryPrimitives.ReadUInt32LittleEndian(bytes[(at + 4)..]);
+            var body = at + 8;
+            tags.Add(Encoding.Latin1.GetString(tag));
+            if (!hasFormat && tag.SequenceEqual("fmt "u8))
             {
-                if (position + 8 + 16 > bytes.Length)
+                if (body + 16 > bytes.Length)
                 {
                     throw new InvalidDataException($"'{name}' has a truncated fmt chunk.");
                 }
 
-                var chunk = bytes.Slice(position + 8, 16);
-                return (
+                var chunk = bytes.Slice(body, 16);
+                format = (
                     BinaryPrimitives.ReadUInt16LittleEndian(chunk),
                     BinaryPrimitives.ReadUInt16LittleEndian(chunk[2..]),
                     (int)BinaryPrimitives.ReadUInt32LittleEndian(chunk[4..]),
+                    BinaryPrimitives.ReadUInt16LittleEndian(chunk[12..]),
                     BinaryPrimitives.ReadUInt16LittleEndian(chunk[14..]));
+                hasFormat = true;
+            }
+            else if (dataLength is null && tag.SequenceEqual("data"u8))
+            {
+                dataLength = (int)Math.Min(length, (uint)(bytes.Length - body));
             }
 
-            position += 8 + length + (length & 1);
+            // The length is unsigned: read as an int, a huge one would step back and the walk would never end.
+            position = body + (long)length + (length & 1);
         }
 
-        throw new InvalidDataException($"'{name}' has no fmt chunk.");
+        if (!hasFormat)
+        {
+            throw new InvalidDataException($"'{name}' has no fmt chunk.");
+        }
+
+        return new Layout(format.FormatTag, format.Channels, format.SampleRate, format.BlockAlign, format.BitsPerSample,
+            dataLength ?? 0, tags);
     }
+
+    /// <summary>What the chunk walk read: the <c>fmt </c> fields, the data chunk's length and every chunk's tag.</summary>
+    private readonly record struct Layout(
+        int FormatTag,
+        int Channels,
+        int SampleRate,
+        int BlockAlign,
+        int BitsPerSample,
+        int DataLength,
+        IReadOnlyList<string> ChunkTags);
 }

@@ -274,4 +274,87 @@ public sealed class XmidiFileTests
         Assert.True(XmidiFile.IsXmidiFileName("combat.xfm"));
         Assert.False(XmidiFile.IsXmidiFileName("SOUND.VOC"));
     }
+
+    [Fact]
+    public void Summarize_NotesEnd_SeparatesTheLastNoteFromATrailingRest()
+    {
+        // SUNNYDAY.XMI in miniature: a note held 60 ticks, then a 508-tick rest and one controller (CC 123). The
+        // converted track runs to that controller, 508 ticks, but the music stops when the note does, on tick 60.
+        // Neither the length (508) nor the last NOTE ON (tick 0) is where the notes end.
+        var file = XmidiFile.Parse(
+            Container(0x90, 60, 100, 60, 0x7F, 0x7F, 0x7F, 0x7F, 0xB0, 0x7B, 0x00, 0xFF, 0x2F, 0x00), "R.XMI");
+
+        var summary = Assert.Single(file.Sequences).Summarize(file.Name);
+
+        Assert.Equal(508, summary.LengthTicks);
+        Assert.Equal(508 / 120.0, summary.DurationSeconds, 9);
+        Assert.Equal(60, summary.NotesEndTick);
+        Assert.Equal(0.5, summary.NotesEndSeconds ?? double.NaN, 9);
+        Assert.Empty(summary.Loops);
+        Assert.Equal(0, summary.UnmatchedLoopControllers);
+    }
+
+    [Fact]
+    public void Summarize_WithoutNotes_HasNoNotesEnd()
+    {
+        var summary = Assert.Single(XmidiFile.Parse(Container(0x3C, 0xB0, 0x7B, 0x00, 0xFF, 0x2F, 0x00), "Q.XMI")
+            .Sequences).Summarize("Q.XMI");
+
+        Assert.Equal(60, summary.LengthTicks);
+        Assert.Null(summary.NotesEndTick);
+        Assert.Null(summary.NotesEndSeconds);
+    }
+
+    [Fact]
+    public void Summarize_ReadsTheForNextLoop_ThroughTheTempoMap()
+    {
+        // SUNNYDAY.XMI's shape: FOR (CC 116, count 0) at tick 30, a note to tick 80, a tempo change to 60 BPM at tick
+        // 60, NEXT (CC 117 = 127) at tick 90, then a 254-tick rest and a CC 91. The loop runs 0.25 s to 1.0 s: 60 ticks
+        // at 120 BPM, then 30 at 60 BPM (120 BPM throughout would end it at 0.75 s).
+        var file = XmidiFile.Parse(Container(
+            0x1E, 0xBF, 0x74, 0x00,
+            0x90, 60, 100, 50,
+            0x1E, 0xFF, 0x51, 0x03, 0x0F, 0x42, 0x40,
+            0x1E, 0xBF, 0x75, 0x7F,
+            0x7F, 0x7F, 0xB5, 0x5B, 0x4C,
+            0xFF, 0x2F, 0x00), "S.XMI");
+
+        var summary = Assert.Single(file.Sequences).Summarize(file.Name);
+
+        var loop = Assert.Single(summary.Loops);
+        Assert.Equal((30L, 90L, 0), (loop.StartTick, loop.EndTick, loop.Count));
+        Assert.Equal(0.25, loop.StartSeconds, 9);
+        Assert.Equal(1.0, loop.EndSeconds, 9);
+        Assert.Equal(80, summary.NotesEndTick);
+        Assert.Equal(0.5 + 20 / 60.0, summary.NotesEndSeconds ?? double.NaN, 9);
+        Assert.Equal(344, summary.LengthTicks);
+        Assert.Equal(0.5 + 284 / 60.0, summary.DurationSeconds, 9);
+        Assert.Equal(0, summary.UnmatchedLoopControllers);
+    }
+
+    [Fact]
+    public void Summarize_PairsForAndNextInStreamOrder()
+    {
+        // VILLAGE.XMI's shape: a NEXT, then a FOR, on the same tick. The NEXT closes nothing and the FOR is never
+        // closed, so there is no loop and two controllers pair with nothing.
+        var village = Assert.Single(XmidiFile.Parse(
+                Container(0x25, 0xBF, 0x75, 0x7F, 0xBF, 0x74, 0x00, 0x90, 60, 100, 10, 0xFF, 0x2F, 0x00), "V.XMI")
+            .Sequences).Summarize("V.XMI");
+        Assert.Empty(village.Loops);
+        Assert.Equal(2, village.UnmatchedLoopControllers);
+
+        // A BREAK (CC 117 below 64) closes its FOR without a loop.
+        var broken = Assert.Single(XmidiFile.Parse(
+                Container(0xBF, 0x74, 0x00, 0x90, 60, 100, 10, 0x0A, 0xBF, 0x75, 0x00, 0xFF, 0x2F, 0x00), "B.XMI")
+            .Sequences).Summarize("B.XMI");
+        Assert.Empty(broken.Loops);
+        Assert.Equal(0, broken.UnmatchedLoopControllers);
+
+        // Nested loops close inner first: FOR count 2 at 0, FOR at 5, NEXT at 10 (the inner), NEXT at 20 (the outer).
+        var nested = Assert.Single(XmidiFile.Parse(
+                Container(0xBF, 0x74, 0x02, 0x05, 0xBF, 0x74, 0x00, 0x05, 0xBF, 0x75, 0x7F, 0x0A, 0xBF, 0x75, 0x7F,
+                    0xFF, 0x2F, 0x00), "N.XMI")
+            .Sequences).Summarize("N.XMI");
+        Assert.Equal([(5L, 10L, 0), (0L, 20L, 2)], nested.Loops.Select(static l => (l.StartTick, l.EndTick, l.Count)));
+    }
 }

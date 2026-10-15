@@ -17,6 +17,15 @@ internal sealed class XmidiSequence
     /// <summary>The SMF default tempo, 120 BPM, in force until the first tempo event.</summary>
     public const int DefaultMicrosecondsPerQuarter = 500_000;
 
+    /// <summary>XMIDI's FOR controller (CC 116): a loop starts here; the value is its count, 0 meaning forever.</summary>
+    public const byte ForController = 116;
+
+    /// <summary>
+    ///     XMIDI's NEXT controller (CC 117): a value of 64 or more jumps back to the open FOR, a lower one is a BREAK that
+    ///     closes the loop without jumping.
+    /// </summary>
+    public const byte NextController = 117;
+
     private readonly byte[] _events;
 
     public XmidiSequence(byte[] events, int? timbreCount = null)
@@ -53,6 +62,13 @@ internal sealed class XmidiSequence
     ///     What the converted track holds, read off the same walk <see cref="ToMidiTrack" /> writes
     ///     it from: the NOTE ONs, the tempo events, the tick of the last event (releases included)
     ///     and the playing time through the tempo map at <see cref="XmidiFile.TicksPerQuarterNote" />.
+    ///     <para>
+    ///         It also says where the music itself stops and where it loops, which the length alone hides: Arena's
+    ///         <c>SUNNYDAY.XMI</c> converts to 1,199,309 ticks (9,994.242 s), but its last note ends on tick 5,787
+    ///         (48.225 s), and its FOR at tick 29 and NEXT at tick 5,789 loop that span forever, so a player that
+    ///         honors them never reaches the 1,193,520-tick rest and the one controller after it. The same song's
+    ///         HMI version in Daggerfall loops over the same ticks, 29 to 5,789, read from FALL.EXE.
+    ///     </para>
     /// </summary>
     public XmidiSequenceSummary Summarize(string sourceName)
     {
@@ -60,6 +76,10 @@ internal sealed class XmidiSequence
         var notes = 0;
         var tempos = new List<(long Tick, int MicrosecondsPerQuarter)>();
         long length = 0;
+        long? notesEnd = null;
+        var open = new Stack<(long Tick, int Count)>();
+        var closed = new List<(long Start, long End, int Count)>();
+        var unmatched = 0;
         foreach (var (tick, _, bytes) in scheduled)
         {
             length = Math.Max(length, tick);
@@ -68,28 +88,74 @@ internal sealed class XmidiSequence
                 notes++;
             }
 
+            // A release: every NOTE ON schedules one, and a source NOTE OFF (none ships) ends a note too.
+            if (bytes.Length == 3 && (bytes[0] & 0xF0) == 0x80)
+            {
+                notesEnd = Math.Max(notesEnd ?? 0, tick);
+            }
+
             // A tempo meta as scheduled: FF 51, the encoded length 3, then 24-bit microseconds per quarter.
             // The walk only moves forward, so these arrive in tick order.
             if (bytes is [0xFF, 0x51, 0x03, var high, var middle, var low])
             {
                 tempos.Add((tick, (high << 16) | (middle << 8) | low));
             }
+
+            // FOR and NEXT pair up in stream order, which the walk keeps for source events (a release is no controller).
+            // A NEXT with no open FOR, and a FOR no NEXT closes, are counted; a BREAK closes its FOR without a loop.
+            if (bytes is [var status, var controller, var value] && (status & 0xF0) == 0xB0)
+            {
+                if (controller == ForController)
+                {
+                    open.Push((tick, value));
+                }
+                else if (controller == NextController)
+                {
+                    if (!open.TryPop(out var opened))
+                    {
+                        unmatched++;
+                    }
+                    else if (value >= 64)
+                    {
+                        closed.Add((opened.Tick, tick, opened.Count));
+                    }
+                }
+            }
         }
 
-        // Integer tick-microseconds until the one division, so a long tempo map adds no rounding.
+        unmatched += open.Count;
+        var loops = closed
+            .Select(loop => new XmidiLoop(loop.Start, loop.End, loop.Count, SecondsAt(loop.Start, tempos),
+                SecondsAt(loop.End, tempos)))
+            .ToList();
+        return new XmidiSequenceSummary(notes, tempos, length, SecondsAt(length, tempos), notesEnd,
+            notesEnd is { } end ? SecondsAt(end, tempos) : null, loops, unmatched);
+    }
+
+    /// <summary>
+    ///     Playing time from tick 0 to <paramref name="tick" /> through the tempo map at
+    ///     <see cref="XmidiFile.TicksPerQuarterNote" />, with <see cref="DefaultMicrosecondsPerQuarter" /> in force until
+    ///     the first tempo event. Integer tick-microseconds until the one division, so a long tempo map adds no rounding.
+    /// </summary>
+    private static double SecondsAt(long tick, List<(long Tick, int MicrosecondsPerQuarter)> tempos)
+    {
         long elapsed = 0;
         long previousTick = 0;
         var microseconds = DefaultMicrosecondsPerQuarter;
-        foreach (var (tick, value) in tempos)
+        foreach (var (tempoTick, value) in tempos)
         {
-            elapsed += (tick - previousTick) * microseconds;
-            previousTick = tick;
+            if (tempoTick > tick)
+            {
+                break;
+            }
+
+            elapsed += (tempoTick - previousTick) * microseconds;
+            previousTick = tempoTick;
             microseconds = value;
         }
 
-        elapsed += (length - previousTick) * microseconds;
-        return new XmidiSequenceSummary(notes, tempos, length,
-            elapsed / (XmidiFile.TicksPerQuarterNote * 1_000_000.0));
+        elapsed += (tick - previousTick) * microseconds;
+        return elapsed / (XmidiFile.TicksPerQuarterNote * 1_000_000.0);
     }
 
     /// <summary>
@@ -228,8 +294,27 @@ internal sealed class XmidiSequence
 ///     Playing time to <paramref name="LengthTicks" /> through the tempo map at 60 ticks per quarter note, with
 ///     <see cref="XmidiSequence.DefaultMicrosecondsPerQuarter" /> in force until the first tempo event.
 /// </param>
+/// <param name="NotesEndTick">Tick of the last release, where the last note stops sounding; null without notes.</param>
+/// <param name="NotesEndSeconds">Playing time to <paramref name="NotesEndTick" /> through the same tempo map.</param>
+/// <param name="Loops">Every FOR closed by a NEXT that jumps back, in the order the NEXTs come.</param>
+/// <param name="UnmatchedLoopControllers">NEXTs with no open FOR, plus FORs no NEXT or BREAK closes.</param>
 internal sealed record XmidiSequenceSummary(
     int NoteCount,
     IReadOnlyList<(long Tick, int MicrosecondsPerQuarter)> Tempos,
     long LengthTicks,
-    double DurationSeconds);
+    double DurationSeconds,
+    long? NotesEndTick,
+    double? NotesEndSeconds,
+    IReadOnlyList<XmidiLoop> Loops,
+    int UnmatchedLoopControllers);
+
+/// <summary>
+///     One XMIDI loop: the FOR (CC 116) a NEXT (CC 117, value 64 or more) jumps back to. Every looping XMIDI file of the
+///     Arena CD (93 of its 107) holds exactly one, a FOR of count 0, forever.
+/// </summary>
+/// <param name="StartTick">The FOR's tick, where the loop starts again.</param>
+/// <param name="EndTick">The NEXT's tick, where it jumps back.</param>
+/// <param name="Count">The FOR's value: the loop count, 0 meaning forever.</param>
+/// <param name="StartSeconds">Playing time to <paramref name="StartTick" /> through the tempo map.</param>
+/// <param name="EndSeconds">Playing time to <paramref name="EndTick" /> through the tempo map.</param>
+internal readonly record struct XmidiLoop(long StartTick, long EndTick, int Count, double StartSeconds, double EndSeconds);

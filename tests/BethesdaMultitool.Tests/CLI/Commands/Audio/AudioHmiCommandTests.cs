@@ -123,6 +123,50 @@ public sealed class AudioHmiCommandTests
             await File.ReadAllBytesAsync(Path.Combine(all, "VECTOR.mid"), TestContext.Current.CancellationToken));
     }
 
+    /// <summary>
+    ///     <c>--all</c> with a device one song has no track for skips and names that song and converts the rest. It
+    ///     used to stop at that song: the converter refuses it as a caller error (InvalidOperationException), which the
+    ///     batch did not catch, so nothing after it was written and the command failed. The FM-only song comes first, in
+    ///     name order and in directory order, so the old batch never reached the other.
+    /// </summary>
+    [Fact]
+    public async Task Decode_All_SkipsASongWithNoTrackForTheDevice_AndConvertsTheRest()
+    {
+        byte[] claim = [0x00, 0xB0, 0x69, 0x01];
+        byte[] end = [0x00, 0xFF, 0x2F, 0x00];
+        var fmOnly = HmiSongFixture.Build([
+            new HmiSongFixture.Track
+            {
+                Channel = 1, Devices = [0xA002],
+                Events = [.. claim, 0x00, 0x91, 0x3C, 0x64, 0x05, 0x32, 0xB0, 0x69, 0x00, .. end]
+            }
+        ]);
+        var general = HmiMidiConverterTests.Vector();
+        using var directory = new CliExeRunner.TempDirectory();
+        var archive = Path.Combine(directory.Path, "MIDI.BSA");
+        await File.WriteAllBytesAsync(archive, DaggerfallBlockFixture.Archive(("A_FM.HMI", fmOnly), ("B_GM.HMI", general)),
+            TestContext.Current.CancellationToken);
+        var output = Path.Combine(directory.Path, "all");
+
+        var (exitCode, text) = await SemanticTes3CommandInvoker.InvokeAsync(
+            AudioCommand.Create(), ["decode", archive, "--all", "-o", output], TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("skipped A_FM.HMI: no track plays on device A000", text, StringComparison.Ordinal);
+        Assert.Contains("Decoded 1 file(s)", text, StringComparison.Ordinal);
+        Assert.Contains("(1 skipped)", text, StringComparison.Ordinal);
+        Assert.Equal(["B_GM.mid"], Directory.GetFiles(output).Select(static f => Path.GetFileName(f)));
+        Assert.Equal(HmiFile.Parse(general, "B_GM.HMI").ToStandardMidi(),
+            await File.ReadAllBytesAsync(Path.Combine(output, "B_GM.mid"), TestContext.Current.CancellationToken));
+
+        // The same song alone is still refused, as a caller error, with the converter's reason.
+        var (oneExit, oneText) = await SemanticTes3CommandInvoker.InvokeAsync(
+            AudioCommand.Create(), ["decode", archive, "-e", "A_FM.HMI", "-o", output],
+            TestContext.Current.CancellationToken);
+        Assert.Equal(1, oneExit);
+        Assert.Contains("no track plays on device 0xA000", oneText, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Info_OnAnHmiSong_ReportsTheSongAndItsTracks()
     {
