@@ -12,8 +12,10 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///     <c>TestOutput/arena-light-walk-re-20261010</c> and <c>-verify</c>), the body masks, the swimmer, the climb and the
 ///     stale eye target by the walk-masks investigator and an independent verifier (2026-10-13;
 ///     <c>TestOutput/arena-walk-masks-re-20261013</c> and <c>arena-walk-masks-re-verify-20261013</c>); each verifier is
-///     binding where the two differ (docs/formats/arena-light-and-walk-20261010.md). Addresses are ACD.EXE v1.07's; v1.06 and
-///     v1.04 carry the same routines, masks and shift tables.
+///     binding where the two differ (docs/formats/arena-light-and-walk-20261010.md). What the game keeps about its walker
+///     between frames travels with the Shared camera as <see cref="ArenaWalkerState" /> (plan F1; the walker-state design,
+///     <c>TestOutput/arena-walker-state-design-20261013</c>). Addresses are ACD.EXE v1.07's; v1.06 and v1.04 carry the same
+///     routines, masks and shift tables.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -61,56 +63,91 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         does (6,422 interior cells in 55 levels).
 ///     </para>
 ///     <para>
-///         <b>Climb</b> (0000:F955..F9C3, EMULATED: every heading against the four axes, 2,048 of 2,048, by both). While
-///         swimming, a test the swim rule refuses (the full move, then X only, then Z only) is admitted when the walker faces
-///         that test's axis and the destination is clear at an eye of 60 by the MAP1 shapes (<see cref="ClimbAdmits" />): the
-///         axis is the test's own dominant component (a tie picks X), the heading is held for all three tests, and it faces the
-///         axis when it lies within [axis - 16, axis + 15] steps of 512 a turn ([-11.25, +11.25) degrees). The ground of the rim
-///         it lands on (below) raises the eye at once.
+///         <b>Climb</b> (0000:F649..F68E and 0000:F955..F9C3, EMULATED: every heading against the four axes, 2,048 of 2,048,
+///         by both; the rising frames by the investigator and the hover by the verifier). While swimming, a test the swim
+///         rule refuses (the full move, then X only, then Z only, a zero test included: 0000:F478 fills all three at
+///         F483..F49A and tests each) climbs when the walker faces that test's axis and the destination is clear at an eye
+///         of 60 by the MAP1 shapes (<see cref="ClimbAdmits" />): the axis is the test's own dominant component (a tie picks
+///         X, a zero component counts as positive), the heading is the view heading C3DA for all three tests, and it faces
+///         the axis when it lies within [axis - 16, axis + 15] steps of 512 a turn ([-11.25, +11.25) degrees). The climb
+///         raises the eye <see cref="ArenaWalkMotion.ClimbRisePerFrame" /> units a frame with the walker held where it is
+///         and the remaining tests skipped (C398 bit 0x200, 0000:F9BC); in the frame it reaches 60 the eye is clamped there,
+///         the hover E39F is set (0000:F9B0..F9BB) and the remaining tests run at the new eye by the MAP1 rules, so the
+///         walker steps out at once: 15, 24, 19 and 12 frames out of an interior, dry, city and wilderness pit. For a pure z
+///         move the X-only test is the current point, which passes at 60 and ends F478 without a move, so a pure z climb
+///         stays put in its clamp frame where a pure x one steps out (the investigator's emulated runs, held at the same
+///         distance from the edge: +x facing 0x80 left the voxel in frame 17, -z facing 0x100 in 18). The frame's eye
+///         target is read after the move (0000:F57C calls F9C4 at F5A4, after the move at F5A0), at 60 in the clamp frame,
+///         so a raised platform over the pool is stood on in that frame. The hover holds the eye for that frame and 5 more
+///         (the countdown 0000:F57C runs first in every frame; the verifier's C1).
 ///     </para>
 ///     <para>
-///         <b>Ground</b> (0000:F9C4 and 0000:F73B, READ). The game takes the eye's target from FLOR below an eye of 60 or where
-///         MAP1 is 0, from MAP1 otherwise. At an eye of 60 or more a raised platform whose bottom is at or below the eye is stood
-///         on, at its top, unless outside the wilderness top + 60 exceeds D80C; where the game keeps its previous target (that
-///         platform, one walked under, a wall, any MAP1 word with bit 15) the walker stands on the base floor 0, even over a
-///         chasm (FLOR is never read there); where MAP1 is 0, on the floor. Below an eye of 60 FLOR alone decides: a voxel that
-///         is not a chasm gives its floor (so a swimmer whose climb crosses an edge stands up). In a chasm voxel read through
-///         FLOR the ground is 0 on the rim the swim rule blocks and the chasm's depth elsewhere: a walker stepping over an edge
-///         at 60 falls once its center is over the free square (the game starts the fall at once and pulls the walker 16 a frame
-///         toward the center, 0000:FB21), and a climb that lands on the rim stands at 60. The depth is where the game puts a
-///         swimming or falling eye less the eye height (<see cref="ArenaSceneAssembler.FloorSurface" />), over water or lava at
-///         least <see cref="SwimClearance" /> above the surface the scene draws (<see cref="ArenaChasmSurfaces.SurfaceDepth" />),
-///         which the game, drawing no surface, never shows (a wilderness river: the game's eye 10 below the floor, the retail
-///         surface 8.9375). The step up is the motion options' (instant, <see cref="ArenaWalkMotion" />).
+///         <b>Walker</b> (<see cref="ICameraWalkerCollisionProvider" />). The Shared camera asks the walker members, handing
+///         them the walker's <see cref="ArenaWalkerState" />, the camera's ground-plane facing after the sample's look and the
+///         sample's time: <see cref="ResolveWalkerHorizontal" /> tests the move with the facing as the view heading and climbs
+///         <see cref="ArenaWalkMotion.ClimbRiseSpeed" /> times the sample's time; <see cref="SampleWalkerGround" /> counts the
+///         hover down (not in the sample whose climb set it), keeps the walker's previous target where the game keeps E8BC,
+///         holds the eye while the climb or the hover runs (a higher target is still taken at once, 0000:FADA) and refuses a
+///         held jump in the hover, below an eye of 60 and over a chasm under MAP1 0 in the voxel the sample started in
+///         (2826:01DB..0211: the jump reads its words at [CB90], which only 0000:C923 writes, before the frame's move). One
+///         sample per 18.2 Hz frame walks frame for frame with the game; faster samples rise and hover continuously. The
+///         stateless members (<see cref="SampleGround" />, <see cref="Ground" />, <see cref="ResolveHorizontal" />) answer for
+///         a walker the caller does not hold (the start pose, <see cref="IsOpen" />, direct queries): a fresh walker's ground,
+///         and a climb keyed to the requested displacement's direction that moves at once.
+///     </para>
+///     <para>
+///         <b>Ground</b> (0000:F9C4 and 0000:F73B, READ; the stale crossings EMULATED by the verifier, 44 walks). The game
+///         takes the eye's target E8BC from FLOR below an eye of 60 or where MAP1 is 0, from MAP1 otherwise. At an eye of 60
+///         or more any non-zero MAP1 word whose two bytes are equal, bit 15 or not, gives the base floor 0
+///         (<c>cmp ah, al</c> at 0000:F9F0, before F73B's own bit-15 test; on the word as the level loader leaves it in
+///         memory, an entity flat's with bit 0x0200 set, 25CA:0200); a raised platform whose bottom is at or below the eye
+///         is stood on, at its top, unless outside the wilderness top + 60 exceeds D80C; where the game keeps its previous
+///         target (a platform walked under or failing that test, any other MAP1 word with bit 15) the walker keeps its own
+///         (<see cref="ArenaWalkerState.TargetGround" />), so one leaving a platform floats at the platform's eye over the
+///         voxels beside it, water included (FLOR is never read there); where MAP1 is 0, the floor. Below an eye of 60 FLOR
+///         alone decides: a voxel that is not a chasm gives its floor, a chasm its depth. On a chasm voxel's rim, where the
+///         swim rule blocks the point, the ground is 0 whatever the MAP1 word (a stated choice, below): a lower target is
+///         shown at 0 and never stored, so the walker keeps the game's target and one stepping over an edge at 60 falls once
+///         its center is over the free square. The depth is where the game puts a swimming or falling eye less the eye
+///         height (<see cref="ArenaSceneAssembler.FloorSurface" />), over water or lava at least
+///         <see cref="SwimClearance" /> above the surface the scene draws (<see cref="ArenaChasmSurfaces.SurfaceDepth" />),
+///         which the game, drawing no surface, never shows (a wilderness river: the game's eye 10 below the floor, the
+///         retail surface 8.9375). A target above the eye is taken at once (0000:FADA; the motion options' instant step,
+///         <see cref="ArenaWalkMotion" />); a lower one starts the fall unless the climb or the hover holds the eye
+///         (0000:FA6F..FA88).
 ///     </para>
 ///     <para>
 ///         <b>Ceiling.</b> The interior ceiling at D80C (<see cref="ArenaSceneAssembler.HasInteriorCeiling" />) over every
-///         voxel that is not a wall, and a platform's bottom above the eye. The game caps a jump's eye at D80C and stands a
-///         walker whose eye reaches a platform's bottom on its top (the ground rule), so the motion options keep no headroom
-///         and a jump under a low platform ends on it, as in the game.
+///         voxel that is not a wall, and, for an eye of 60 or more, a platform's bottom above the eye. The game caps a
+///         jump's eye at D80C and stands a walker whose eye reaches a platform's bottom on its top (the ground rule), so the
+///         motion options keep no headroom and a jump under a low platform ends on it, as in the game. Below an eye of 60
+///         the game reads MAP1 only for the climb's destination and the jump check, so neither a climb (0000:F955..F9C3) nor
+///         a FLOR target rise (0000:FADA) stops at a platform.
 ///     </para>
 ///     <para>
-///         <b>Stated choices.</b> Doors stay passable: BMT has no click verb; the game blocks a closed door until clicked within
-///         one voxel (2826:09DE..0A42), and its 345 LOCK-listed doors need a key or a pick roll. The stale eye target is
-///         approximated statelessly by the base floor: the game's walker keeps its last target (E8BC), so one leaving a platform
-///         floats at the platform's height over the voxels beside it (0000:F9DF..F9F9 -> F73B), which needs per-walker state in
-///         the Shared collision provider contract. The climb takes the requested displacement's direction for the game's view
-///         heading C3DA, which the provider is not given: exact for walking forward, not for strafing or walking backward; the
-///         rise is instant where the game rises 6 units a frame (15, 24, 19 and 12 frames out of an interior, dry, city and
-///         wilderness pit) and holds the eye at 60 for that frame and 5 more (E39F = 6); no fast climber (C398 bit 0, 24 a frame)
-///         and no boat (C39A bit 0x4000). Swimming under walls is allowed, as the game allows it. A walker placed above a wall or
-///         a MAP2 storey (by flight: the game never puts it there) stands on its top. The zero-stamp quirk (a blocking voxel
-///         whose stamp byte is 0 clears the cells stamped before it, 0000:FBD9) is not modeled: no retail word reaches it. FLOR
-///         ids 0x0F..0x1F, which the game's compare counts as chasms at its EMS frame 0xE000, are floors here: no retail word
-///         carries one.
+///         <b>Stated choices.</b> Doors stay passable: BMT has no click verb; the game blocks a closed door until clicked
+///         within one voxel (2826:09DE..0A42), and its 345 LOCK-listed doors need a key or a pick roll. A fresh walker holds
+///         the base floor's target, 0: the game never initializes E8BC (<see cref="ArenaWalkerState" />). The rim of a chasm
+///         voxel at an eye of 60 is ground 0 whatever its MAP1 word, a lower target shown there and never stored, so a
+///         walker stepping off a floor keeps its feet until its center is over the free square, where the game starts the
+///         fall at once and pulls the walker 16 a frame toward the center (0000:FB21): the Shared camera takes no
+///         displacement from the collision. The rise and the hover are continuous at the 18.2 Hz cap
+///         (<see cref="ArenaWalkMotion.ClimbRiseSpeed" />, <see cref="ArenaWalkMotion.HoverSeconds" />), so at a faster
+///         sample rate the climb reaches 60 within the game's last rise frame; the game also accepts the refused test itself
+///         when a rise lands exactly on 60, which no resting swim eye reaches, and that is not modeled. Swimming under walls
+///         is allowed, as the game allows it. A walker placed above a wall or a MAP2 storey (by flight: the game never puts
+///         it there) stands on its top. The zero-stamp quirk (a blocking voxel whose stamp byte is 0 clears the cells
+///         stamped before it, 0000:FBD9) is not modeled: no retail word reaches it. FLOR ids 0x0F..0x1F, which the game's
+///         compare counts as chasms at its EMS frame 0xE000, are floors here: no retail word carries one.
 ///     </para>
 ///     <para>
-///         <b>Not modeled:</b> the fall's center pull (0000:FB21); the jump's refusal below an eye of 60 or over an air chasm
-///         (2826:01F1..0211), which only the Shared camera could make; water walking; levitation; creatures' 24-unit bodies (the
-///         shift of 13, DGROUP:E7EE) and their door opening.
+///         <b>Not modeled:</b> the fall's center pull (0000:FB21) and its doubling pace (<see cref="ArenaWalkMotion.Gravity" />
+///         stands for it); the walker carried along C3DA without input while it falls or jumps (2826:009A..00A9, read for the
+///         walker-state design, not emulated); water walking; levitation; the fast climber (C398 bit 0, 24 a frame); the boat
+///         (C39A bit 0x4000); creatures' 24-unit bodies (the shift of 13, DGROUP:E7EE) and their door opening.
 ///     </para>
 /// </remarks>
-internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
+internal sealed class ArenaVoxelCollision : ICameraWalkerCollisionProvider
 {
     /// <summary>
     ///     The standing eye height in native units: ACD.EXE's C3D2 on level entry (<c>mov word ptr [0xc3d2], 0x3c</c> at
@@ -135,6 +172,13 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
     ///     standing eye of 60 must not switch the body test to FLOR.
     /// </summary>
     public const float SwimTolerance = 1e-3f;
+
+    /// <summary>
+    ///     How much hover may be left and still count as none, in seconds: six single-precision sample times at the 18.2 Hz
+    ///     cap count <see cref="ArenaWalkMotion.HoverSeconds" /> down to a few nanoseconds, which must not hold the eye for one
+    ///     more sample.
+    /// </summary>
+    public const double HoldTolerance = 1e-6;
 
     /// <summary>The side of one cell of the body grid in native units (0000:F6C6 shifts the voxel offset right by 3).</summary>
     public const int CellUnits = 8;
@@ -175,6 +219,18 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
     /// <summary>A band's half width in cells: |cx - cz| &lt;= 3 or |cx + cz - 15| &lt;= 3 (E5A2, E6A2).</summary>
     private const int BandHalfWidth = 3;
 
+    /// <summary>
+    ///     The base floor's height: the ground of the eye target an equal-byte MAP1 word gives (0000:F9FF) and of a chasm's
+    ///     rim, and a fresh walker's target (the game never initializes E8BC; <see cref="ArenaWalkerState" />).
+    /// </summary>
+    private const float BaseFloor = 0f;
+
+    /// <summary>
+    ///     The bit the level loader sets on a MAP1 flat whose low byte is one of ITEM[32..81] (25CA:0200), which the eye target
+    ///     then compares (0000:F9F0).
+    /// </summary>
+    private const ushort EntityBit = 0x0200;
+
     private readonly bool[] _capped;
     private readonly bool[] _ceiling;
     private readonly bool[] _chasm;
@@ -185,6 +241,7 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
     private readonly float[] _platformBottom;
     private readonly float[] _platformTop;
     private readonly ArenaWalkShape[] _shape;
+    private readonly bool[] _wallTarget;
     private readonly int _width;
 
     /// <summary>Builds the collision of one level.</summary>
@@ -232,6 +289,7 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
         _capped = new bool[cells];
         _kind = new ArenaVoxelKind[cells];
         _shape = new ArenaWalkShape[cells];
+        _wallTarget = new bool[cells];
         _platformBottom = new float[cells];
         _platformTop = new float[cells];
         _map2Top = new float[cells];
@@ -260,6 +318,7 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
                 var map1Kind = ArenaSceneAssembler.Classify(map1);
                 _kind[cell] = map1Kind;
                 _shape[cell] = Map1Shape(map1, map1Kind);
+                _wallTarget[cell] = GivesBaseTarget(map1);
                 _capped[cell] = map1Kind is ArenaVoxelKind.Wall or ArenaVoxelKind.TransparentWall or
                     ArenaVoxelKind.Diagonal;
                 if (map1Kind == ArenaVoxelKind.RaisedPlatform)
@@ -392,9 +451,11 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
 
     /// <summary>
     ///     Whether a swimmer facing a heading climbs on a refused test with a native displacement (0000:F955..F9C3): the test's
-    ///     axis is its dominant component (|dx| &gt;= |dz| picks x, so a tie picks x) in the direction it moves, and the
-    ///     heading, rounded down to the game's integer steps, faces it when it lies within [axis - 16, axis + 15]: 0x70..0x8F
-    ///     for +x, 0x170..0x18F for -x, 0x1F0..0x0F for +z and 0xF0..0x10F for -z. The destination's own test is the caller's.
+    ///     axis is its dominant component (|dx| &gt;= |dz| picks x, so a tie picks x) in the direction it moves, a zero
+    ///     component counting as positive (0000:F649 takes the sign through <c>sub</c> and <c>jns</c> at F65E and F66C, so the
+    ///     zero test of a pure z move takes the +x window), and the heading, rounded down to the game's integer steps, faces it
+    ///     when it lies within [axis - 16, axis + 15]: 0x70..0x8F for +x, 0x170..0x18F for -x, 0x1F0..0x0F for +z and
+    ///     0xF0..0x10F for -z. The destination's own test is the caller's.
     /// </summary>
     /// <param name="heading">The heading in steps of 512 a turn (<see cref="NativeHeading" />).</param>
     /// <param name="deltaX">The test's displacement along native x.</param>
@@ -410,11 +471,11 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
         int axis;
         if (Math.Abs(deltaX) >= Math.Abs(deltaZ))
         {
-            axis = deltaX > 0 ? WestHeading : EastHeading;
+            axis = deltaX >= 0 ? WestHeading : EastHeading;
         }
         else
         {
-            axis = deltaZ > 0 ? SouthHeading : ArenaWorldFrame.NorthHeading;
+            axis = deltaZ >= 0 ? SouthHeading : ArenaWorldFrame.NorthHeading;
         }
 
         var turn = ArenaWorldFrame.HeadingsPerTurn;
@@ -424,6 +485,10 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    ///     A fresh walker's ground (<see cref="Ground" />), for callers that hold no walker; the Shared camera asks
+    ///     <see cref="SampleWalkerGround" /> instead.
+    /// </remarks>
     public float? SampleGround(Vector3 eye, Vector3 worldUp, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -431,6 +496,10 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    ///     The interior's D80C and, for an eye of 60 or more, a platform's bottom above the eye (see the type remarks): a
+    ///     swimmer's climb and its FLOR target rises never stop at a platform.
+    /// </remarks>
     public float? SampleCeiling(Vector3 eye, Vector3 worldUp, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -441,7 +510,8 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
 
         var height = Vector3.Dot(eye, worldUp);
         float? ceiling = _ceiling[cell] && WallHeight > height ? WallHeight : null;
-        var bottom = _platformBottom[cell];
+        // Below 60 neither a climb (0000:F955..F9C3) nor a FLOR target rise (0000:FADA) tests a platform.
+        var bottom = IsSwimming(height) ? float.NaN : _platformBottom[cell];
         if (bottom > height && (ceiling is null || bottom < ceiling))
         {
             ceiling = bottom;
@@ -453,8 +523,10 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
     /// <inheritdoc />
     /// <remarks>
     ///     The full move, then X only, then Z only (0000:F478), each admitted when the body test passes at the destination or,
-    ///     while swimming, when the climb admits it (see the type remarks). The requested displacement's direction stands for
-    ///     the game's view heading in every climb test.
+    ///     while swimming, when the climb admits it (see the type remarks). For callers that hold no walker: the requested
+    ///     displacement's direction stands for the game's view heading in every climb test, an admitted climb moves at once,
+    ///     and a zero test, which could only answer zero here, is not made; the Shared camera asks
+    ///     <see cref="ResolveWalkerHorizontal" /> instead.
     /// </remarks>
     public Vector3 ResolveHorizontal(Vector3 eye, Vector3 requestedDisplacement, Vector3 worldUp,
         CancellationToken cancellationToken)
@@ -484,7 +556,109 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
         return Vector3.Zero;
     }
 
-    /// <summary>The ground under a document position for an eye at a height (see the type remarks).</summary>
+    /// <inheritdoc />
+    /// <remarks>A fresh walker: the base floor's target, no hover and no climb (<see cref="ArenaWalkerState" />).</remarks>
+    public CameraWalkerState CreateWalkerState()
+    {
+        return new ArenaWalkerState(this);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    ///     The full move, then X only, then Z only, a zero test included (0000:F478), each admitted when the body test passes
+    ///     at the destination. While swimming, a refused test whose axis the camera's facing faces (the view heading C3DA,
+    ///     0000:F649..F68E) climbs when its destination is clear at 60 by MAP1: below 60 the walker is held, the remaining
+    ///     tests are skipped and <see cref="ArenaWalkerState.ClimbEye" /> is the eye risen by
+    ///     <see cref="ArenaWalkMotion.ClimbRiseSpeed" /> times the sample's time; at 60 the eye is clamped, the hover starts
+    ///     and the remaining tests run at 60 by MAP1 (see the type remarks). Every answer records whether the voxel the move
+    ///     starts from is a chasm under MAP1 0 (<see cref="ArenaWalkerState.StartOverAirChasm" />), which the same sample's
+    ///     jump check reads.
+    /// </remarks>
+    public CameraWalkerMove ResolveWalkerHorizontal(Vector3 eye, Vector3 requestedDisplacement, Vector3 worldUp,
+        CameraWalkerStep walkerStep, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var height = Vector3.Dot(eye, worldUp);
+        var swimming = IsSwimming(height);
+        var nativeX = (double)_width * ArenaWorldFrame.UnitsPerVoxel - eye.X;
+        // [CB90]: the voxel the frame starts in, refreshed by 0000:C923 before the move (see ArenaWalkerState).
+        var startsOverAirChasm = TryNativeCell(nativeX, eye.Z, out var start) && IsAirChasm(start);
+        var state = Own(walkerStep) with { StartOverAirChasm = startsOverAirChasm };
+        // C3DA: the camera's ground-plane facing in the native frame, whose x runs against the document's (x = 128 W - X).
+        var heading = NativeHeading(-walkerStep.Facing.X, walkerStep.Facing.Z);
+        Span<Vector3> tests = stackalloc Vector3[3];
+        MoveTests(requestedDisplacement, tests);
+        for (var index = 0; index < tests.Length; index++)
+        {
+            var deltaX = -(double)tests[index].X;
+            var deltaZ = (double)tests[index].Z;
+            if (!Blocked(nativeX + deltaX, eye.Z + deltaZ, height, swimming))
+            {
+                return new CameraWalkerMove(tests[index], state);
+            }
+
+            if (swimming && ClimbAdmits(heading, deltaX, deltaZ) &&
+                !Blocked(nativeX + deltaX, eye.Z + deltaZ, EyeHeight, swimming: false))
+            {
+                return Climb(nativeX, eye.Z, height, walkerStep.ElapsedSeconds, state, tests[(index + 1)..]);
+            }
+        }
+
+        return new CameraWalkerMove(Vector3.Zero, state);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    ///     The walker's own ground (see the type remarks): the hover counted down by the sample's time unless this sample's
+    ///     climb set it (0000:F57C); the eye target, read at the eye this sample's climb left (60 in its clamp sample: the
+    ///     game reads C3D2 in F9C4, after the move), the walker's previous one where the game keeps E8BC, stored as the game
+    ///     stores it and shown at the base floor on a chasm voxel's rim; the eye held while the climb or the hover runs, a
+    ///     higher target still taken at once; then the flight-only tops at the same eye. A held jump is admitted outside the
+    ///     hover, at an eye of 60 or more, and not over a chasm under MAP1 0 in the voxel the sample started in
+    ///     (2826:01E2..0211; the eye's own voxel when the sample resolved no move). Off the level there is no ground and the
+    ///     previous target is kept.
+    /// </remarks>
+    public CameraWalkerGround SampleWalkerGround(Vector3 eye, Vector3 worldUp, CameraWalkerStep walkerStep,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var state = Own(walkerStep);
+        var height = Vector3.Dot(eye, worldUp);
+        var hold = Countdown(state, walkerStep.ElapsedSeconds);
+        var nativeX = (double)_width * ArenaWorldFrame.UnitsPerVoxel - eye.X;
+        if (!TryNativeCell(nativeX, eye.Z, out var cell))
+        {
+            return new CameraWalkerGround(null,
+                hold <= HoldTolerance && !IsSwimming(height) && state.StartOverAirChasm is not true,
+                state with { HoldSeconds = hold, ClimbEye = null, StartOverAirChasm = null });
+        }
+
+        // 0000:F57C makes the move (F5A0) before it calls F9C4 (F5A4): the target and the tops are read at the eye this
+        // sample's climb left, C3D2, which a climb reaching 60 clamped there (F9B0); F9C4 reads it at F9DF, F73B at F73E.
+        var targetEye = state.ClimbEye ?? height;
+        var target = TargetGround(cell, targetEye, state.TargetGround);
+        var shown = RimGround(cell, nativeX, eye.Z, target);
+        // 0000:FA6F..FA88: a lower target starts no fall while this sample's move climbed (C398 bit 0x200) or the hover
+        // runs (E39F); one at or above the eye is still taken at once (0000:FADA).
+        var held = state.ClimbEye;
+        if (held is null && hold > HoldTolerance)
+        {
+            held = height;
+        }
+
+        var ground = held is { } keep ? Math.Max(shown, keep - EyeHeight) : shown;
+        // 2826:01E2..0211: no jump while the hover runs, below an eye of 60, or over a chasm under MAP1 0 in the voxel the
+        // frame started in ([CB90]); without a move this sample, that is the eye's own voxel.
+        var airChasm = state.StartOverAirChasm ?? IsAirChasm(cell);
+        var jump = hold <= HoldTolerance && !IsSwimming(height) && !airChasm;
+        return new CameraWalkerGround(WithTops(cell, targetEye, ground), jump,
+            state with { TargetGround = target, HoldSeconds = hold, ClimbEye = null, StartOverAirChasm = null });
+    }
+
+    /// <summary>
+    ///     The ground under a document position for an eye at a height, for a fresh walker (see the type remarks): where the
+    ///     game keeps its previous eye target, the base floor 0.
+    /// </summary>
     /// <param name="x">The document X.</param>
     /// <param name="z">The document Z.</param>
     /// <param name="eye">The eye's height above the base floor.</param>
@@ -497,19 +671,7 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
             return null;
         }
 
-        var ground = TargetGround(cell, nativeX, z, eye);
-        if (_capped[cell] && WallHeight <= eye)
-        {
-            ground = Math.Max(ground, WallHeight);
-        }
-
-        var map2 = _map2Top[cell];
-        if (map2 <= eye)
-        {
-            ground = Math.Max(ground, map2);
-        }
-
-        return ground;
+        return WithTops(cell, eye, RimGround(cell, nativeX, z, TargetGround(cell, eye, BaseFloor)));
     }
 
     /// <summary>
@@ -586,7 +748,8 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
 
     /// <summary>
     ///     Gives a MAP1 flat the diamond when its @FLATS entry carries F bit 0 and the level loader left it a flat
-    ///     (0000:FBE0..FC0D reads the F byte at record + 3; 25CA:0200 turns the flats ITEM[32..81] names into entities first).
+    ///     (0000:FBE0..FC0D reads the F byte at record + 3; 25CA:0200 turns the flats ITEM[32..81] names into entities first),
+    ///     and decides an entity flat's eye target on the word that loader leaves in memory, bit 0x0200 set (0000:F9F0).
     /// </summary>
     private void MarkColliderFlats(ArenaLevelPlanes planes, ArenaMapKind kind, ArenaInfVoxelTextures textures,
         ArenaRaisedPlatformTable platforms, ArenaInfFile? inf, bool map2Chunk)
@@ -595,7 +758,19 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
         foreach (var declaration in ArenaFlatRules.Declarations(planes, ArenaFlatItems.FromInf(inf), kind, map2Chunk,
                      textures, platforms))
         {
-            if (declaration.Source != ArenaFlatSource.Map1 || declaration.Role != ArenaFlatRole.Flat)
+            if (declaration.Source != ArenaFlatSource.Map1)
+            {
+                continue;
+            }
+
+            var cell = declaration.Row * _width + declaration.Column;
+            if (declaration.Role == ArenaFlatRole.Entity)
+            {
+                _wallTarget[cell] = GivesBaseTarget((ushort)(declaration.Word | EntityBit));
+                continue;
+            }
+
+            if (declaration.Role != ArenaFlatRole.Flat)
             {
                 continue;
             }
@@ -603,7 +778,7 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
             var flat = declaration.FlatIndex < flats.Count ? flats[declaration.FlatIndex] : null;
             if ((ArenaFlatRules.Flags(flat) & ArenaFlatRules.ColliderFlag) != 0)
             {
-                _shape[declaration.Row * _width + declaration.Column] = ArenaWalkShape.Diamond;
+                _shape[cell] = ArenaWalkShape.Diamond;
             }
         }
     }
@@ -615,29 +790,140 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
     }
 
     /// <summary>
-    ///     The ground the game's eye target stands for (0000:F9C4, F73B), before the flight-only tops: FLOR below an eye of 60
-    ///     or where MAP1 is 0, MAP1 otherwise (see the type remarks).
+    ///     The eye target E8BC less the eye height (0000:F9C4, F73B), before the rim and the flight-only tops: FLOR below an
+    ///     eye of 60 or where MAP1 is 0, MAP1 otherwise, and the walker's previous target where the game keeps E8BC (see the
+    ///     type remarks). What the walker stores; <see cref="RimGround" /> decides what it is shown.
     /// </summary>
-    private float TargetGround(int cell, double nativeX, double nativeZ, float eye)
+    private float TargetGround(int cell, float eye, float previous)
     {
-        var swimming = IsSwimming(eye);
-        var kind = _kind[cell];
-        if (!swimming && kind == ArenaVoxelKind.RaisedPlatform)
+        if (IsSwimming(eye) || _kind[cell] == ArenaVoxelKind.Air)
+        {
+            // F9DF (an eye below 60) and F9E6 (MAP1 0) -> FA06..FA5F: FLOR, a floor or the chasm's depth.
+            return _floor[cell];
+        }
+
+        if (_wallTarget[cell])
+        {
+            // F9ED..F9FF: a non-zero word whose two bytes are equal (cmp ah, al) gives the base eye, bit 15 or not.
+            return BaseFloor;
+        }
+
+        if (_kind[cell] == ArenaVoxelKind.RaisedPlatform)
         {
             // F73B: stood on at its top; walked under, or failing the ceiling test, the previous target stays.
             var top = _platformTop[cell];
-            return _platformBottom[cell] <= eye && (IsWilderness || top + EyeHeight <= WallHeight) ? top : 0f;
+            return _platformBottom[cell] <= eye && (IsWilderness || top + EyeHeight <= WallHeight) ? top : previous;
         }
 
-        if (!swimming && kind != ArenaVoxelKind.Air)
+        // Every other MAP1 word goes through F73B, which sets no target for it: the previous one stays (F9F4..F9F9).
+        return previous;
+    }
+
+    /// <summary>
+    ///     The stated rim (see the type remarks): on a chasm voxel's rim, where the swim rule blocks the point, a target below
+    ///     the base floor is shown at the base floor, whatever the MAP1 word (a walker from the floor keeps its feet, a climb
+    ///     that crosses an edge stands up); the walker never stores it.
+    /// </summary>
+    private float RimGround(int cell, double nativeX, double nativeZ, float target)
+    {
+        return _chasm[cell] && target < BaseFloor && Blocked(nativeX, nativeZ, EyeHeight, swimming: true)
+            ? BaseFloor
+            : target;
+    }
+
+    /// <summary>Whether a voxel is a chasm under MAP1 0, where the game refuses a jump (2826:0200..0211).</summary>
+    private bool IsAirChasm(int cell)
+    {
+        return _kind[cell] == ArenaVoxelKind.Air && _chasm[cell];
+    }
+
+    /// <summary>
+    ///     Whether a MAP1 word gives the eye target the base eye at an eye of 60 or more: non-zero with its two bytes equal,
+    ///     bit 15 or not (0000:F9E6 tests it non-zero, F9F0 compares the bytes; F73B's own bit-15 test comes after).
+    /// </summary>
+    private static bool GivesBaseTarget(ushort map1)
+    {
+        return map1 != 0 && (map1 & 0xFF) == map1 >> 8;
+    }
+
+    /// <summary>
+    ///     A ground with the flight-only tops (see the type remarks): a wall's, a transparent wall's or a diagonal's top for an
+    ///     eye at or above the ceiling, and a MAP2 storey's top for an eye at or above it.
+    /// </summary>
+    private float WithTops(int cell, float eye, float ground)
+    {
+        var top = ground;
+        if (_capped[cell] && WallHeight <= eye)
         {
-            // A wall's target is the floor; under any MAP1 word with bit 15 the previous target stays (0000:F9DF..F9F9).
-            return 0f;
+            top = Math.Max(top, WallHeight);
         }
 
-        // FLOR: a floor, else on the rim the swim rule blocks 0 (a walker from the floor keeps its feet, a climb stands
-        // up), else the chasm.
-        return _chasm[cell] && Blocked(nativeX, nativeZ, eye, swimming: true) ? 0f : _floor[cell];
+        var map2 = _map2Top[cell];
+        if (map2 <= eye)
+        {
+            top = Math.Max(top, map2);
+        }
+
+        return top;
+    }
+
+    /// <summary>The walker state a query was handed, which must be one this collision created.</summary>
+    private ArenaWalkerState Own(CameraWalkerStep walkerStep)
+    {
+        return walkerStep.State is ArenaWalkerState state && ReferenceEquals(state.Provider, this)
+            ? state
+            : throw new ArgumentException("The walker state was not created by this collision.", nameof(walkerStep));
+    }
+
+    /// <summary>
+    ///     The hover left after a sample: 0000:F57C counts E39F down first in every frame, so the sample whose climb reached 60
+    ///     and set it (0000:F9B6) counts nothing and every later sample counts its time, never below 0.
+    /// </summary>
+    private static double Countdown(ArenaWalkerState state, float elapsedSeconds)
+    {
+        return state.ClimbEye is { } climbed && !IsSwimming(climbed)
+            ? state.HoldSeconds
+            : Math.Max(0, state.HoldSeconds - elapsedSeconds);
+    }
+
+    /// <summary>
+    ///     The tests 0000:F478 makes of a requested move, in order (F483..F4C1): the full move, then X only, then Z only, a
+    ///     zero test included. F483..F49A fill the slots at DGROUP:E8A6 from the new and old position and F49D, F4AF and F4C1
+    ///     test each with no zero check, so for a pure-axis move one test is the current point, which passes when it is free
+    ///     and ends F478 without a move: in the clamp frame of a pure z climb the walker is held one more frame.
+    /// </summary>
+    private static void MoveTests(Vector3 requestedDisplacement, Span<Vector3> tests)
+    {
+        tests[0] = requestedDisplacement;
+        tests[1] = new Vector3(requestedDisplacement.X, 0, 0);
+        tests[2] = new Vector3(0, 0, requestedDisplacement.Z);
+    }
+
+    /// <summary>
+    ///     A climb a move test admitted (0000:F955..F9C3): the eye rises <see cref="ArenaWalkMotion.ClimbRiseSpeed" /> times the
+    ///     sample's time; below 60 the walker is held and F478 stops (0000:F9BC); at 60 the eye is clamped, the hover starts
+    ///     (0000:F9B0..F9BB) and the remaining tests run at the new eye by the MAP1 rules, the first that passes being the
+    ///     walker's move (none when it is a zero test).
+    /// </summary>
+    private CameraWalkerMove Climb(double nativeX, double nativeZ, float eye, float elapsedSeconds,
+        ArenaWalkerState state, ReadOnlySpan<Vector3> remaining)
+    {
+        var risen = (float)(eye + ArenaWalkMotion.ClimbRiseSpeed * elapsedSeconds);
+        if (IsSwimming(risen))
+        {
+            return new CameraWalkerMove(Vector3.Zero, state with { ClimbEye = risen });
+        }
+
+        var clamped = state with { ClimbEye = EyeHeight, HoldSeconds = ArenaWalkMotion.HoverSeconds };
+        foreach (var test in remaining)
+        {
+            if (!Blocked(nativeX - test.X, nativeZ + test.Z, EyeHeight, swimming: false))
+            {
+                return new CameraWalkerMove(test, clamped);
+            }
+        }
+
+        return new CameraWalkerMove(Vector3.Zero, clamped);
     }
 
     /// <summary>A test admits a native displacement: the body test passes, or a swimmer climbs (see the type remarks).</summary>

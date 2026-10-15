@@ -29,13 +29,14 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         that eye, else the floor).
 ///     </para>
 ///     <para>
-///         <b>Walk</b> (B7b, 2026-10-10; walk masks, 2026-10-13): where the walker goes is ACD.EXE's rule
-///         (<see cref="ArenaVoxelCollision" />: the body grid with each kind's mask, so a transparent wall blocks only without
-///         bit 0x100, an edge plate only with it, a diagonal as its band and a collider flat as its diamond; the 48-unit step
-///         with the ceiling test, 108 in the wilderness, walking under a platform whose bottom is above the eye; FLOR below an
-///         eye of 60, so a swimmer stays in its pool, swims under walls and climbs out facing an edge), with the approximations
-///         it states (doors passable, the stale eye target stateless, an instant climb), and how fast it moves, jumps and falls
-///         are stated choices (<see cref="ArenaWalkMotion" />).
+///         <b>Walk</b> (B7b, 2026-10-10; walk masks, 2026-10-13; walker state, plan F1): where the walker goes is ACD.EXE's
+///         rule (<see cref="ArenaVoxelCollision" />: the body grid with each kind's mask, so a transparent wall blocks only
+///         without bit 0x100, an edge plate only with it, a diagonal as its band and a collider flat as its diamond; the
+///         48-unit step with the ceiling test, 108 in the wilderness, walking under a platform whose bottom is above the eye;
+///         FLOR below an eye of 60, so a swimmer stays in its pool, swims under walls and climbs out facing an edge; the eye
+///         target, the climb's rise and the hover kept per walker in <see cref="ArenaWalkerState" />, which the Shared camera
+///         carries), with the approximations it states (doors passable; the rim at the floor), and how fast it moves, jumps
+///         and falls are stated choices (<see cref="ArenaWalkMotion" />).
 ///     </para>
 ///     <para>
 ///         Flats (slice B11) are part of the geometry: the scene readers draw each as a camera-plane billboard in the
