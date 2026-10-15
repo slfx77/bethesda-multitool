@@ -1,3 +1,4 @@
+using System.Globalization;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using Xunit;
 using static BethesdaMultitool.Tests.Core.Formats.Daggerfall.DaggerfallQbnFixture;
@@ -51,7 +52,10 @@ public class DaggerfallQbnDumpWriterTests
         Assert.EndsWith("560 bytes, header flags 0x01, symbol table at 506 (1 entries)", lines[0], StringComparison.Ordinal);
         Assert.Equal("operand counts: baked 1.07 table (1.07, 88 opcodes)", lines[1]);
         Assert.Equal("text: TEST0001.QRC, 2 message(s)", lines[2]);
-        Assert.Contains("names: 1 from the symbol table, 1 from QRC macros, 4 synthetic", lines);
+        Assert.Contains("names: 1 from the symbol table, 1 from QRC macros, 0 from game data, 4 synthetic", lines);
+
+        // Without a reference index nothing is named from game data, and the header says nothing about it.
+        Assert.DoesNotContain(lines, l => l.StartsWith("game data:", StringComparison.Ordinal));
 
         // Item 0 is "prize" to the QRC but "gold" to the symbol table, which wins; the place takes its macro name.
         Assert.Contains(lines, l => l.StartsWith("  I0:gold ", StringComparison.Ordinal));
@@ -118,5 +122,106 @@ public class DaggerfallQbnDumpWriterTests
         Assert.NotNull(program);
         Assert.Equal("2 items, 1 NPC, 1 place, 0 clocks, 0 foes, 2 states, 4 actions",
             DaggerfallQbnDumpWriter.Summarize(program));
+    }
+
+    [Fact]
+    public void Write_ShowsTheSlotUnitsTheHandlersFix_AndTheFileNamesTheyFormat_WithoutAnIndex()
+    {
+        var sections = new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+        {
+            [DaggerfallQbnSection.Foe] = [Foe(0, 0x8C, 1, Hash("priest"))],
+            [DaggerfallQbnSection.State] =
+                [State(0, false, 0, Hash("s0")), State(1, false, 0, Hash("s1")), State(2, false, 0, Hash("s2"))],
+            [DaggerfallQbnSection.Action] =
+            [
+                ActionRecord(60, 2, -1, Reference(9, 0), Immediate(19)),
+                ActionRecord(84, 4, -1, Reference(9, 0), Immediate(386), Immediate(5), Immediate(25)),
+                ActionRecord(50, 2, -1, Reference(9, 1), Immediate(7)),
+                ActionRecord(8, 3, -1, Reference(9, 1), Immediate(977), Immediate(977)),
+                ActionRecord(8, 3, -1, Reference(9, 1), Immediate(10), Immediate(15)),
+                ActionRecord(60, 1, -1, Reference(9, 2), Immediate(19)),
+                ActionRecord(63, 2, -1, Reference(9, 2), Reference(7, 0))
+            ]
+        };
+        var lines = Lines(DaggerfallQbnDumpWriter.Write(DaggerfallQuestFile.Create("s0000977", null, Build(sections))));
+
+        string ActionLine(int index)
+        {
+            return Assert.Single(lines,
+                l => l.StartsWith("  #" + index.ToString(CultureInfo.InvariantCulture) + " ", StringComparison.Ordinal));
+        }
+
+        Assert.Contains("op 60 play sound ", ActionLine(0), StringComparison.Ordinal);
+        Assert.EndsWith(" sound 19", ActionLine(0), StringComparison.Ordinal);
+        Assert.EndsWith(" sound 386 every 5 min 25 (chance 25%)", ActionLine(1), StringComparison.Ordinal);
+        Assert.EndsWith(" movie 7 (ANIM0007.VID)", ActionLine(2), StringComparison.Ordinal);
+        Assert.EndsWith(" quest 977 to 977 (S0000977)", ActionLine(3), StringComparison.Ordinal);
+        Assert.EndsWith(" quest 10 to 15 (S0000010..S0000015)", ActionLine(4), StringComparison.Ordinal);
+
+        // The near miss: a residue slot (the file stores one operand where COUNT.DAT gives two) is shown as stored.
+        Assert.EndsWith(" {19}  [file count 1, table 2]", ActionLine(5), StringComparison.Ordinal);
+        Assert.Contains("op 63 add foe face ", ActionLine(6), StringComparison.Ordinal);
+        Assert.EndsWith(" F0", ActionLine(6), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Write_WithAnIndex_NamesTheValues_AndTheRecordsTheDataIdentifies()
+    {
+        var index = DaggerfallQuestReferenceIndex.Create(
+            DaggerfallQuestReferenceIndexTests.Maps(new Dictionary<int, DaggerfallMapsFixture.Location[]>
+            {
+                [17] = [DaggerfallQuestReferenceIndexTests.DaggerfallCity()]
+            }),
+            DaggerfallQuestReferenceIndexTests.Factions(),
+            [(19, 11025)],
+            ["ANIM0007.VID"],
+            ["S0000977"]);
+        var sections = new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+        {
+            [DaggerfallQbnSection.Npc] = [Npc(0, 0x0001, -8, 393, Hash("lord")), Npc(1, 0x0001, -1, 77, Hash("guild"))],
+            [DaggerfallQbnSection.Place] =
+            [
+                Place(0, 0, 50026, 1, 0, Hash("castfort")), Place(1, 0, 50026 ^ 0x8000, 2, 0, Hash("crypt")),
+                Place(2, 0, 999, 1, 0, Hash("nowhere"))
+            ],
+            [DaggerfallQbnSection.State] = [State(0, false, 0, Hash("s0"))],
+            [DaggerfallQbnSection.Action] =
+            [
+                ActionRecord(60, 2, -1, Reference(9, 0), Immediate(19)),
+                ActionRecord(50, 2, -1, Reference(9, 0), Immediate(8)),
+                ActionRecord(8, 3, -1, Reference(9, 0), Immediate(977), Immediate(977)),
+                ActionRecord(28, 2, -1, Reference(9, 0), Reference(3, 0)),
+                ActionRecord(19, 2, -1, Reference(9, 0), Reference(4, 1))
+            ]
+        };
+        var quest = DaggerfallQuestFile.Create("test0002",
+            DaggerfallTextFixture.TextRsc((1000, DaggerfallTextFixture.Bytes("Go to _castfort_."))), Build(sections));
+
+        var lines = Lines(DaggerfallQbnDumpWriter.Write(quest, references: index));
+
+        // A macro name stays first; the data names the dungeon place and the individual, which are what they select.
+        Assert.Contains("names: 0 from the symbol table, 1 from QRC macros, 2 from game data, 3 synthetic", lines);
+        Assert.Contains(lines, l => l.StartsWith("game data: MAPS.BSA (1 locations), FACTION.TXT (3 ids)",
+            StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.StartsWith("  L0:castfort ", StringComparison.Ordinal) && l.Contains(
+            "permanent location 50026 = Daggerfall (exterior, Daggerfall region), sub 0x0001", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.StartsWith("  L1=\"Daggerfall\" ", StringComparison.Ordinal) && l.Contains(
+            "permanent location 17258 = Daggerfall (dungeon, Daggerfall region)", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.StartsWith("  L2 ", StringComparison.Ordinal) &&
+                                    l.Contains("permanent location 999 (not in MAPS.BSA), sub", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.StartsWith("  P0=\"Lord Kilbar\" ", StringComparison.Ordinal) &&
+                                    l.Contains("individual 393 = Lord Kilbar, ", StringComparison.Ordinal));
+
+        // The near miss: a faction NPC is an NPC, not the faction, so the faction names its value, not the record.
+        Assert.Contains(lines, l => l.StartsWith("  P1 ", StringComparison.Ordinal) && l.Contains(
+            "faction 77 = The Guildmaster / The Master of Initiates, ", StringComparison.Ordinal));
+
+        Assert.Contains(lines, l => l.EndsWith(" sound 19 (DAGGER.SND entry 0, 1.00 s)", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.EndsWith(" movie 8 (ANIM0008.VID, not in this install)", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.EndsWith(" quest 977 to 977 (S0000977)", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.Contains("op 28 clicked npc [event]", StringComparison.Ordinal) &&
+                                    l.EndsWith(" P0=\"Lord Kilbar\"", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.Contains("op 19 reveal place", StringComparison.Ordinal) &&
+                                    l.EndsWith(" L1=\"Daggerfall\"", StringComparison.Ordinal));
     }
 }

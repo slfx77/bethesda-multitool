@@ -4,9 +4,12 @@ using System.Text;
 namespace BethesdaMultitool.Core.Formats.Daggerfall;
 
 /// <summary>
-///     A readable listing of a quest program: header, sections, records and actions, with each record named from the
-///     QBN's symbol table, else from a QRC macro whose name hashes to it, else by a synthetic label (I items, P NPCs,
-///     L places, C clocks, F foes, S states, then the index). Lines end in '\n'.
+///     A readable listing of a quest program: header, sections, records and actions. Each record is named by
+///     <see cref="DaggerfallQbnNames" />: the QBN's symbol table, else a QRC macro whose name hashes to it, else what
+///     the install's data names it (quoted after '='), else a synthetic label (I items, P NPCs, L places, C clocks, F
+///     foes, S states, then the index). With a <see cref="DaggerfallQuestReferenceIndex" />, the values records and
+///     operands point at are named from the install's data too (<see cref="DaggerfallQuestReference" />). Operand slots
+///     whose unit the handler fixes (<see cref="DaggerfallQbnOperandUnit" />) are shown with it. Lines end in '\n'.
 /// </summary>
 internal static class DaggerfallQbnDumpWriter
 {
@@ -27,8 +30,12 @@ internal static class DaggerfallQbnDumpWriter
             Count(program.Actions.Count, "action"));
     }
 
-    /// <summary>The listing of one quest (its QBN, named through its QRC), with an optional pairing note.</summary>
-    public static string Write(DaggerfallQuestFile quest, DaggerfallQuestPairingNote? pairing = null)
+    /// <summary>
+    ///     The listing of one quest (its QBN, named through its QRC), with an optional pairing note and the install's
+    ///     reference index; without an index nothing is named from game data.
+    /// </summary>
+    public static string Write(DaggerfallQuestFile quest, DaggerfallQuestPairingNote? pairing = null,
+        DaggerfallQuestReferenceIndex? references = null)
     {
         ArgumentNullException.ThrowIfNull(quest);
 
@@ -44,9 +51,10 @@ internal static class DaggerfallQbnDumpWriter
             return output.ToString();
         }
 
-        var names = Names(quest, program, out var fromSymbols, out var fromMacros);
-        var context = new DumpContext(program, quest.Text, names);
-        WriteHeader(output, quest, program, pairing, fromSymbols, fromMacros);
+        var resolved = references?.Resolve(program) ?? [];
+        var names = DaggerfallQbnNames.Resolve(quest, resolved);
+        var context = new DumpContext(program, quest.Text, names, resolved);
+        WriteHeader(output, quest, program, pairing, names, references);
         WriteItems(output, context);
         WriteNpcs(output, context);
         WritePlaces(output, context);
@@ -59,7 +67,7 @@ internal static class DaggerfallQbnDumpWriter
     }
 
     private static void WriteHeader(StringBuilder output, DaggerfallQuestFile quest, DaggerfallQbnFile program,
-        DaggerfallQuestPairingNote? pairing, int fromSymbols, int fromMacros)
+        DaggerfallQuestPairingNote? pairing, DaggerfallQbnNames names, DaggerfallQuestReferenceIndex? references)
     {
         var culture = CultureInfo.InvariantCulture;
         var table = program.SymbolTableOffset == 0
@@ -104,10 +112,18 @@ internal static class DaggerfallQbnDumpWriter
         }
 
         output.Append("sections: ").Append(sections.Count == 0 ? "none" : string.Join(", ", sections)).Append('\n');
-        var named = DaggerfallQbnSections.Named.Sum(s => (int)program.Counts[(int)s]);
-        output.Append(culture,
-                $"names: {fromSymbols} from the symbol table, {fromMacros} from QRC macros, {named - fromSymbols - fromMacros} synthetic")
+        var fromSymbols = names.Count(DaggerfallQbnNameSource.SymbolTable);
+        var fromMacros = names.Count(DaggerfallQbnNameSource.QrcMacro);
+        var fromData = names.Count(DaggerfallQbnNameSource.GameData);
+        var synthetic = names.Count(DaggerfallQbnNameSource.Synthetic);
+        output.Append(culture, $"names: {fromSymbols} from the symbol table, {fromMacros} from QRC macros, ")
+            .Append(culture, $"{fromData} from game data, {synthetic} synthetic")
             .Append('\n');
+        if (references is not null)
+        {
+            output.Append("game data: ").Append(references.Describe()).Append('\n');
+        }
+
         if (quest.Diagnostics.Count == 0)
         {
             output.Append("diagnostics: none\n");
@@ -155,12 +171,13 @@ internal static class DaggerfallQbnDumpWriter
         StartList(output, "NPCs", context.Program.Npcs.Count);
         foreach (var npc in context.Program.Npcs)
         {
+            var value = context.ValueNote(DaggerfallQbnSection.Npc, npc.Index);
             var kind = npc.KindClass switch
             {
                 DaggerfallQbnNpcKind.Group => string.Create(culture, $"group {npc.Kind}"),
-                DaggerfallQbnNpcKind.Faction => string.Create(culture, $"faction {npc.Value}"),
+                DaggerfallQbnNpcKind.Faction => string.Create(culture, $"faction {npc.Value}") + value,
                 DaggerfallQbnNpcKind.FactionType => string.Create(culture, $"faction type {npc.Value}"),
-                DaggerfallQbnNpcKind.Individual => string.Create(culture, $"individual {npc.Value}"),
+                DaggerfallQbnNpcKind.Individual => string.Create(culture, $"individual {npc.Value}") + value,
                 _ => string.Create(culture, $"kind {npc.Kind} index {npc.Value}")
             };
             var scope = npc.Scope switch
@@ -189,8 +206,9 @@ internal static class DaggerfallQbnDumpWriter
         {
             var what = place.Scope switch
             {
-                DaggerfallQbnPlaceScope.Permanent => string.Create(culture,
-                    $"permanent location {place.LocationId}, sub 0x{place.SubId:X4}"),
+                DaggerfallQbnPlaceScope.Permanent => string.Create(culture, $"permanent location {place.LocationId}") +
+                                                     context.ValueNote(DaggerfallQbnSection.Place, place.Index) +
+                                                     string.Create(culture, $", sub 0x{place.SubId:X4}"),
                 DaggerfallQbnPlaceScope.Local or DaggerfallQbnPlaceScope.Remote => string.Create(culture,
                     $"{(place.Scope == DaggerfallQbnPlaceScope.Local ? "local" : "remote")} {(place.IsDungeon ? "dungeon" : "building")}, type {RandomOr(place.Word6)}, filter {place.Word8}"),
                 _ => string.Create(culture, $"scope byte {place.ScopeByte}")
@@ -294,7 +312,8 @@ internal static class DaggerfallQbnDumpWriter
             };
             var name = DaggerfallQbnOpcodes.NameOf(action.Opcode) + dispatch;
             var owner = action.Owner is { } first ? context.Operand(first) : "-";
-            var operands = string.Join(" ", action.Operands.Skip(1).Select(context.Operand));
+            var operands = string.Join(" ",
+                action.Operands.Skip(1).Select(operand => context.Operand(action, operand)));
             var chance = action.TryGetChance(out var percent)
                 ? string.Create(culture, $" (chance {percent}%)")
                 : string.Empty;
@@ -306,41 +325,6 @@ internal static class DaggerfallQbnDumpWriter
                     $"  #{action.Index,-4} op {action.Opcode,2} {name,-34} owner {owner,-16} {operands}{chance}{context.Message(action)}{counts}")
                 .Append('\n');
         }
-    }
-
-    private static Dictionary<(DaggerfallQbnSection, int), string> Names(DaggerfallQuestFile quest,
-        DaggerfallQbnFile program, out int fromSymbols, out int fromMacros)
-    {
-        var names = new Dictionary<(DaggerfallQbnSection, int), string>();
-        foreach (var symbol in program.Symbols)
-        {
-            if (DaggerfallQbnSections.IsDefined(symbol.SectionByte) &&
-                program.Record((DaggerfallQbnSection)symbol.SectionByte, symbol.RecordIndex) is { } record)
-            {
-                names.TryAdd((record.Section, record.Index), symbol.Name);
-            }
-        }
-
-        fromSymbols = names.Count;
-        var macroNames = new Dictionary<uint, string>();
-        foreach (var (_, macro) in quest.Macros())
-        {
-            macroNames.TryAdd(macro.Hash, macro.Name);
-        }
-
-        fromMacros = 0;
-        foreach (var section in DaggerfallQbnSections.Named)
-        {
-            foreach (var record in program.NamedRecords(section))
-            {
-                if (macroNames.TryGetValue(record.Hash, out var name) && names.TryAdd((section, record.Index), name))
-                {
-                    fromMacros++;
-                }
-            }
-        }
-
-        return names;
     }
 
     private static void StartList(StringBuilder output, string title, int count)
@@ -384,26 +368,50 @@ internal static class DaggerfallQbnDumpWriter
         };
     }
 
-    /// <summary>What the record and operand renderers need: the program, the text and the names.</summary>
+    /// <summary>
+    ///     What the record and operand renderers need: the program, the text, the names and the references.
+    /// </summary>
     private sealed class DumpContext
     {
-        private readonly Dictionary<(DaggerfallQbnSection, int), string> _names;
+        private readonly DaggerfallQbnNames _names;
+        private readonly Dictionary<(DaggerfallQbnSection, int, int), DaggerfallQuestReference> _references;
         private readonly DaggerfallTextFile? _text;
 
-        public DumpContext(DaggerfallQbnFile program, DaggerfallTextFile? text,
-            Dictionary<(DaggerfallQbnSection, int), string> names)
+        public DumpContext(DaggerfallQbnFile program, DaggerfallTextFile? text, DaggerfallQbnNames names,
+            IReadOnlyList<DaggerfallQuestReference> references)
         {
             Program = program;
             _text = text;
             _names = names;
+            _references = new Dictionary<(DaggerfallQbnSection, int, int), DaggerfallQuestReference>();
+            foreach (var reference in references)
+            {
+                _references.TryAdd((reference.Section, reference.RecordIndex, reference.Slot), reference);
+            }
         }
 
         public DaggerfallQbnFile Program { get; }
 
         public string Label(DaggerfallQbnSection section, int index)
         {
-            var label = DaggerfallQbnSections.Label(section) + index.ToString(CultureInfo.InvariantCulture);
-            return _names.TryGetValue((section, index), out var name) ? label + ":" + name : label;
+            return _names.Of(section, index).Display;
+        }
+
+        /// <summary>
+        ///     A record field's value name for its row: " = name" when the data names it, " (reason)" when it does not,
+        ///     nothing without a reference or when the data file is absent (the header's "game data" line says so).
+        /// </summary>
+        public string ValueNote(DaggerfallQbnSection section, int index)
+        {
+            if (!_references.TryGetValue((section, index, -1), out var reference) ||
+                reference.Status == DaggerfallQuestReferenceStatus.Unavailable)
+            {
+                return string.Empty;
+            }
+
+            return reference.Status == DaggerfallQuestReferenceStatus.Named
+                ? " = " + reference.Text
+                : " (" + reference.Text + ")";
         }
 
         public string Operand(DaggerfallQbnOperand operand)
@@ -417,6 +425,35 @@ internal static class DaggerfallQbnDumpWriter
                 _ => Reference(operand)
             };
             return operand.IsResidue ? "{" + rendered + "}" : rendered;
+        }
+
+        /// <summary>
+        ///     An operand of an action: with its unit where the handler fixes one and the slot holds an immediate that
+        ///     is not residue (<see cref="DaggerfallQbnOpcodes.UnitOf" />), else as stored.
+        /// </summary>
+        public string Operand(DaggerfallQbnAction action, DaggerfallQbnOperand operand)
+        {
+            var unit = DaggerfallQbnOpcodes.UnitOf(action.Opcode, operand.Slot);
+            if (unit == DaggerfallQbnOperandUnit.None || operand.Kind != DaggerfallQbnOperandKind.Immediate ||
+                operand.IsResidue)
+            {
+                return Operand(operand);
+            }
+
+            var culture = CultureInfo.InvariantCulture;
+            var value = operand.StoredValue;
+            return unit switch
+            {
+                DaggerfallQbnOperandUnit.SoundId =>
+                    string.Create(culture, $"sound {value}") + OperandNote(action.Index, operand.Slot, null),
+                DaggerfallQbnOperandUnit.IntervalMinutes => string.Create(culture, $"every {value} min"),
+                DaggerfallQbnOperandUnit.MovieNumber => string.Create(culture, $"movie {value}") +
+                                                        OperandNote(action.Index, operand.Slot,
+                                                            DaggerfallQuestReferenceIndex.MovieFileName(value)),
+                DaggerfallQbnOperandUnit.QuestFirst => string.Create(culture, $"quest {value}"),
+                DaggerfallQbnOperandUnit.QuestLast => string.Create(culture, $"to {value}") + QuestNote(action, value),
+                _ => Operand(operand)
+            };
         }
 
         public string Message(DaggerfallQbnAction action)
@@ -440,6 +477,36 @@ internal static class DaggerfallQbnDumpWriter
             return _text.FindById(action.MessageId) is { } message
                 ? string.Create(culture, $"  message {action.MessageId} \"{Excerpt(message.Text)}\"")
                 : string.Create(culture, $"  message {action.MessageId} (not in the QRC)");
+        }
+
+        /// <summary>
+        ///     The parenthesized name of a unit slot's value: the reference's text when the index resolved it, else
+        ///     <paramref name="fallback" /> (the file name the handler formats, which needs no index), else nothing.
+        /// </summary>
+        private string OperandNote(int action, int slot, string? fallback)
+        {
+            if (_references.TryGetValue((DaggerfallQbnSection.Action, action, slot), out var reference) &&
+                reference.Status != DaggerfallQuestReferenceStatus.Unavailable)
+            {
+                return " (" + reference.Text + ")";
+            }
+
+            return fallback is null ? string.Empty : " (" + fallback + ")";
+        }
+
+        /// <summary>
+        ///     Op 8's quests, after its last number: the reference of its first slot, else the formatted names.
+        /// </summary>
+        private string QuestNote(DaggerfallQbnAction action, int last)
+        {
+            var first = action.Operands[1];
+            if (first.Kind != DaggerfallQbnOperandKind.Immediate || first.IsResidue)
+            {
+                return string.Empty;
+            }
+
+            return OperandNote(action.Index, first.Slot,
+                DaggerfallQuestReferenceIndex.QuestRange(first.StoredValue, last));
         }
 
         private string Reference(DaggerfallQbnOperand operand)

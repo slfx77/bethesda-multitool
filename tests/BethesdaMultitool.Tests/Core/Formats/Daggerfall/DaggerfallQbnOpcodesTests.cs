@@ -109,10 +109,35 @@ public class DaggerfallQbnOpcodesTests
         Assert.Equal("op88", DaggerfallQbnOpcodes.NameOf(88));
         Assert.Equal("op-1", DaggerfallQbnOpcodes.NameOf(-1));
 
-        // 22 of the 88 opcodes are named by no source (17, 60 and 63 occur in Steam retail).
-        Assert.Equal(66, Enumerable.Range(0, 88).Count(DaggerfallQbnOpcodes.IsNamed));
-        Assert.False(DaggerfallQbnOpcodes.IsNamed(60));
-        Assert.False(DaggerfallQbnOpcodes.IsNamed(63));
+        // Ops 60 and 63, read from their handlers and verified 2026-10-14: 60 makes op 84's play call without its gates
+        // (the name is BMT's; no source names it), 63 is op 55's add-face worker given a foe.
+        Assert.Equal("play sound", DaggerfallQbnOpcodes.NameOf(60));
+        Assert.Equal("add foe face", DaggerfallQbnOpcodes.NameOf(63));
+
+        // 20 of the 88 opcodes are named by no source (17 occurs in retail in both builds, 42 on the CD only). The near
+        // miss: op 62 sits between the two, was never read, and stays op62.
+        Assert.Equal(68, Enumerable.Range(0, 88).Count(DaggerfallQbnOpcodes.IsNamed));
+        Assert.False(DaggerfallQbnOpcodes.IsNamed(62));
+        Assert.Equal("op62", DaggerfallQbnOpcodes.NameOf(62));
+    }
+
+    [Fact]
+    public void UnitOf_NamesOnlyTheSlotsTheHandlersRead()
+    {
+        Assert.Equal(DaggerfallQbnOperandUnit.SoundId, DaggerfallQbnOpcodes.UnitOf(60, 1));
+        Assert.Equal(DaggerfallQbnOperandUnit.SoundId, DaggerfallQbnOpcodes.UnitOf(84, 1));
+        Assert.Equal(DaggerfallQbnOperandUnit.IntervalMinutes, DaggerfallQbnOpcodes.UnitOf(84, 2));
+        Assert.Equal(DaggerfallQbnOperandUnit.MovieNumber, DaggerfallQbnOpcodes.UnitOf(50, 1));
+        Assert.Equal(DaggerfallQbnOperandUnit.QuestFirst, DaggerfallQbnOpcodes.UnitOf(8, 1));
+        Assert.Equal(DaggerfallQbnOperandUnit.QuestLast, DaggerfallQbnOpcodes.UnitOf(8, 2));
+
+        // Near misses: the owner slot; op 84's slot 3, its chance (TryGetChance), not a unit; op 63's foe and op 55's NPC
+        // slot 1, which are references; op 9's slot 2, an interval no handler read here names.
+        Assert.Equal(DaggerfallQbnOperandUnit.None, DaggerfallQbnOpcodes.UnitOf(60, 0));
+        Assert.Equal(DaggerfallQbnOperandUnit.None, DaggerfallQbnOpcodes.UnitOf(84, 3));
+        Assert.Equal(DaggerfallQbnOperandUnit.None, DaggerfallQbnOpcodes.UnitOf(63, 1));
+        Assert.Equal(DaggerfallQbnOperandUnit.None, DaggerfallQbnOpcodes.UnitOf(55, 1));
+        Assert.Equal(DaggerfallQbnOperandUnit.None, DaggerfallQbnOpcodes.UnitOf(9, 2));
     }
 
     [Fact]

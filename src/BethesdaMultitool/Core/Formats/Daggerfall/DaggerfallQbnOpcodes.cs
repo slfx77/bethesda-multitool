@@ -30,6 +30,46 @@ internal enum DaggerfallQbnDispatch
 }
 
 /// <summary>
+///     What an operand slot holds where the opcode's handler fixes it, for the slots read from FALL.EXE and
+///     independently verified (<see cref="DaggerfallQbnOpcodes.UnitOf" />). Each of these handlers reads the slot's i32
+///     at +7 whatever the slot's kind; retail stores an immediate in every one of them.
+/// </summary>
+internal enum DaggerfallQbnOperandUnit
+{
+    /// <summary>No unit is read for the slot: it is shown as stored.</summary>
+    None,
+
+    /// <summary>
+    ///     A DAGGER.SND sound id, slot 1 of op 60 (play sound) and op 84 (play sound every): both handlers pass action
+    ///     +0x1C to the play routine (1.07 0x2A992 and 0x2B147), which finds the FIRST directory entry carrying the id
+    ///     (<c>bsa_find</c>, 0x13087..0x1308F) and stops the game with an internal error when none does and sound is
+    ///     on.
+    /// </summary>
+    SoundId,
+
+    /// <summary>
+    ///     Op 84's slot 2: an interval in game minutes. The handler plays only when the minute clock
+    ///     (<c>[0x195BF4]</c>, the SAVEVARS minute count) modulo action +0x2B is 0, once per clock value (1.07
+    ///     0x2B0EF..0x2B110).
+    /// </summary>
+    IntervalMinutes,
+
+    /// <summary>
+    ///     Op 50's slot 1: the movie number the handler formats as <c>anim%04d.vid</c> (action +0x1C, 1.07 0x2A660).
+    /// </summary>
+    MovieNumber,
+
+    /// <summary>
+    ///     Op 8's slot 1: the lowest quest number. The handler loads <c>s%07d.qbn</c> for a random number in [slot 1,
+    ///     slot 2] (action +0x1C and +0x2B passed to the random routine, 1.07 0x29BE2..0x29BEE).
+    /// </summary>
+    QuestFirst,
+
+    /// <summary>Op 8's slot 2: the highest quest number of that range.</summary>
+    QuestLast
+}
+
+/// <summary>
 ///     The opcode side of a quest program: the operand count the loader writes over each action, and the opcode names.
 ///     Read from FALL.EXE 1.07 and the 1.0 CD and independently verified, 2026-10-13
 ///     (<c>TestOutput/daggerfall-qbn-re-20261013/REPORT.md</c>, <c>TestOutput/daggerfall-qbn-re-verify-20261013/REPORT.md</c>).
@@ -47,8 +87,19 @@ internal enum DaggerfallQbnDispatch
 ///     <para>
 ///         Names: the investigator matched 3,824 of 5,518 actions uniquely to daggerfall-unity's decompiled scripts of these
 ///         exact files (MIT, used as a naming oracle only) and the verifier checked 25 handlers against them. Opcodes no
-///         source names are <c>op&lt;N&gt;</c>: 14, 15, 16, 17, 18, 20, 25, 32, 33, 40, 41, 42, 45, 47, 60, 62, 63, 66, 67,
-///         74, 75 and 80 (17, 60 and 63 occur in Steam retail, 42 only on the CD).
+///         source names are <c>op&lt;N&gt;</c>: 14, 15, 16, 17, 18, 20, 25, 32, 33, 40, 41, 42, 45, 47, 62, 66, 67, 74,
+///         75 and 80 (17 occurs in retail in both builds, 42 only on the CD).
+///     </para>
+///     <para>
+///         Ops 60 and 63 were read from their handlers in both builds and independently verified on 2026-10-14
+///         (<c>TestOutput/qbn-60-63-re-20261014</c> and its <c>-verify</c>; the reports, lost in the 2026-10-15
+///         TestOutput wipe, are restored from the session transcript in
+///         <c>TestOutput/daggerfall-quest-q1q2-20261015/receipts</c>). "play sound" (60) is BMT's name, as no source
+///         names it (daggerfall-unity prints <c>_0x3c_</c>): its handler (1.07 0x2A976) makes op 84's play call without
+///         op 84's interval, chance and timestamp gates and without a done check, so it plays again on every quest tick
+///         while its owner is set. "add foe face" (63) is op 55's add-face worker given a foe, and matches
+///         daggerfall-unity's "add foe _x_ face"; it keys the face by the foe object's u16 serial while op 64 drops by
+///         its u32 record id, so op 64 never removes a face op 63 added.
 ///     </para>
 /// </remarks>
 internal sealed class DaggerfallQbnOpcodes
@@ -78,7 +129,7 @@ internal sealed class DaggerfallQbnOpcodes
         null, "hide npc", null, "restore npc", "cure disease", // 45-49
         "play video", "say", "when and", "when or", "make item permanent", // 50-54
         "add npc face", "drop npc face", "item used do", "cure vampirism", "cure lycanthropy", // 55-59
-        null, "change repute with", null, null, "drop foe face", // 60-64
+        "play sound", "change repute with", null, "add foe face", "drop foe face", // 60-64
         "legal repute", null, null, "restrain foe", "cast spell on foe", // 65-69
         "have item set", "clicked npc with gold otherwise do", "make pc ill with", "cast spell do", null, // 70-74
         null, "give pc notify", "level completed", "when individual available", "when repute with individual at least", // 75-79
@@ -232,6 +283,25 @@ internal sealed class DaggerfallQbnOpcodes
     public static string NameOf(int opcode)
     {
         return IsNamed(opcode) ? Names[opcode]! : string.Create(CultureInfo.InvariantCulture, $"op{opcode}");
+    }
+
+    /// <summary>
+    ///     The unit of an operand slot whose meaning the opcode's handler fixes
+    ///     (<see cref="DaggerfallQbnOperandUnit" />), or <see cref="DaggerfallQbnOperandUnit.None" />: slot 0 (the
+    ///     owner) and every slot not read here. Op 84's slot 3 is its chance
+    ///     (<see cref="DaggerfallQbnAction.TryGetChance" />), not a unit.
+    /// </summary>
+    public static DaggerfallQbnOperandUnit UnitOf(int opcode, int slot)
+    {
+        return (opcode, slot) switch
+        {
+            (8, 1) => DaggerfallQbnOperandUnit.QuestFirst,
+            (8, 2) => DaggerfallQbnOperandUnit.QuestLast,
+            (50, 1) => DaggerfallQbnOperandUnit.MovieNumber,
+            (60, 1) or (84, 1) => DaggerfallQbnOperandUnit.SoundId,
+            (84, 2) => DaggerfallQbnOperandUnit.IntervalMinutes,
+            _ => DaggerfallQbnOperandUnit.None
+        };
     }
 
     /// <summary>A short label for a build, e.g. "1.07".</summary>
