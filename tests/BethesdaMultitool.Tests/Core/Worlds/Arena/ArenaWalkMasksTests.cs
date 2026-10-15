@@ -306,12 +306,14 @@ public sealed class ArenaWalkMasksTests
 
     /// <summary>
     ///     End to end through the Shared camera (the defect the verifier confirmed: BMT let a swimmer walk out of a pool under
-    ///     the floor, its feet 85 below it): seated in a pool at -25 and walking west at 364 units a second, the swimmer climbs
-    ///     on its first 0.1 s sample and stands at 60 on the rim at once (the game rises 6 a frame), then walks on to (11, 10)
-    ///     at 60.
+    ///     the floor, its feet 85 below it), which walks the collision's walker members (<see cref="ArenaWalkerState" />):
+    ///     seated in a pool at -25 and walking west at 364 units a second, facing the edge, the swimmer climbs as the game
+    ///     does, held at the pool's center while its eye rises 6 a frame at the 18.2 Hz cap, 10.924 over each 0.1 s sample:
+    ///     -14.076 and -3.152. Near miss: cycle 14's stateless members stood it at 60 on the rim at once and walked it on to
+    ///     (11, 10) (the climb's frames: <see cref="ArenaWalkerStateTests" />).
     /// </summary>
     [Fact]
-    public void Climb_ThroughTheSharedCamera_StandsUpOnTheRim()
+    public void Climb_ThroughTheSharedCamera_RisesWhileHeld()
     {
         var token = TestContext.Current.CancellationToken;
         var pool = Level((10, 10, 0, 0x0D00));
@@ -328,9 +330,10 @@ public sealed class ArenaWalkMasksTests
             eyes.Add(result.Camera.Pose.Position);
         }
 
-        Assert.Equal([Swimmer, 60f, 60f], eyes.Select(static position => position.Y));
-        Assert.InRange(Size * 128f - eyes[1].X, Origin + 88f, Origin + 127.99f);
-        Assert.InRange(Size * 128f - eyes[2].X, 1408f, 1535f);
+        Assert.Equal(Swimmer, eyes[0].Y);
+        Assert.Equal(-14.0761f, eyes[1].Y, 1e-3f);
+        Assert.Equal(-3.1522f, eyes[2].Y, 1e-3f);
+        Assert.All(eyes, static position => Assert.Equal(Origin + 64f, Size * 128f - position.X));
     }
 
     /// <summary>
