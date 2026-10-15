@@ -81,11 +81,23 @@ internal sealed record DaggerfallDungeonSceneResult(WorldSceneDocument Document,
 ///         Not placed in the document: lights stay native rows of the model (the reader keeps them until Shared's
 ///         SceneLight), and the map's markers have no 3D element of their own (gap G2).
 ///     </para>
+///     <para>
+///         <b>Unloaded models</b> (owner ruling 2026-10-14): the geometry's default-off <see cref="EditorLayerSet" /> holds
+///         the models FALL.EXE never loads (lists outside load_dungeon_block's walk) or deletes off the grid origin (the
+///         70300 slots); the adapter opens the scene with it off, and the viewer's Layers settings show them.
+///     </para>
 /// </remarks>
 internal static class DaggerfallDungeonSceneBuilder
 {
     /// <summary>Block units the bounds extend past every block and object position.</summary>
     public const double BoundsMargin = 1024;
+
+    /// <summary>
+    ///     The geometry's default-off layer set that holds the models FALL.EXE never loads or deletes off the grid origin
+    ///     (<see cref="DaggerfallSceneBlock.EditorLayerSet" />, owner ruling 2026-10-14); the Daggerfall adapter opens its
+    ///     scenes with it turned off (<see cref="DaggerfallWorldDocumentSource.HiddenLayerSets" />).
+    /// </summary>
+    public const string EditorLayerSet = DaggerfallSceneBlock.EditorLayerSet;
 
     /// <summary>Builds the scene of a loaded dungeon.</summary>
     /// <param name="level">The level.</param>

@@ -98,6 +98,69 @@ public sealed class ArenaWorldSceneTests
         Assert.Equal(new Vector3(320, 60, 64), scene.StartPose.Position);
     }
 
+    /// <summary>
+    ///     Never open in water (owner ruling 2026-10-14): a 7 x 3 interior whose start point, native (704, 192), lies in a
+    ///     chasm at voxel (5, 1) (dry, wet or lava) walled north, south and west of it opens at the open voxel nearest it,
+    ///     (4, 1), document (128 x 2.5, 60, 192) = (320, 60, 192), on the floor and facing east (+X) down the four open voxels
+    ///     beside it. Rejects a start pose with no water rule (it stands in the chasm at X 192, below the floor) and one that
+    ///     falls back to the level's center voxel (3, 1) (X 448).
+    /// </summary>
+    /// <param name="chasm">The chasm's FLOR word (texture id 0x0C dry, 0x0D wet, 0x0E lava, in the high byte).</param>
+    [Theory]
+    [InlineData((ushort)0x0C00)]
+    [InlineData((ushort)0x0D00)]
+    [InlineData((ushort)0x0E00)]
+    public void Scene_StartPointInAChasm_OpensAtTheOpenVoxelNearestIt(ushort chasm)
+    {
+        var planes = ChasmStartPlanes(chasm, startVoxelWord: 0);
+        var level = ArenaWorldTestData.Level(planes, starts: [new ArenaMifStartPoint(5 * 128 + 64, 128 + 64)]);
+        var collision = ArenaWorldSceneBuilder.Collision(level);
+        Assert.True(collision.FloorAt(5, 1) < 0f);
+        Assert.False(collision.IsOpen(5, 1));
+
+        var scene = ArenaWorldSceneBuilder.Build(level, new RecordingContent());
+
+        Assert.NotNull(scene.StartPose);
+        Assert.Equal(new Vector3(320, 60, 192), scene.StartPose.Position);
+        Assert.True(Vector3.Distance(Vector3.UnitX, scene.StartPose.Forward) < 1e-6f);
+    }
+
+    /// <summary>
+    ///     The water rule moves only a start in a chasm: the same start point on a solid wall over a floor (voxel (5, 1), MAP1
+    ///     0x0101, which <see cref="ArenaVoxelCollision.IsOpen" /> also calls closed) stays where MHDR puts it, document
+    ///     (128 x 7 - 704, 60, 192) = (192, 60, 192). Rejects a rule written as "not open" instead of "a chasm", which would
+    ///     move it to (320, 60, 192).
+    /// </summary>
+    [Fact]
+    public void Scene_StartPointOnAClosedFloorVoxel_StaysOnTheStartPoint()
+    {
+        var planes = ChasmStartPlanes(0, startVoxelWord: 0x0101);
+        var level = ArenaWorldTestData.Level(planes, starts: [new ArenaMifStartPoint(5 * 128 + 64, 128 + 64)]);
+        var collision = ArenaWorldSceneBuilder.Collision(level);
+        Assert.True(collision.FloorAt(5, 1) >= 0f);
+        Assert.False(collision.IsOpen(5, 1));
+
+        var scene = ArenaWorldSceneBuilder.Build(level, new RecordingContent());
+
+        Assert.NotNull(scene.StartPose);
+        Assert.Equal(new Vector3(192, 60, 192), scene.StartPose.Position);
+    }
+
+    /// <summary>
+    ///     A 7 x 3 interior of floor with solid walls (MAP1 0x0101) at voxels (5, 0), (5, 2) and (6, 1), and voxel (5, 1)'s
+    ///     FLOR and MAP1 words given.
+    /// </summary>
+    private static ArenaLevelPlanes ChasmStartPlanes(ushort startVoxelFloor, ushort startVoxelWord)
+    {
+        var planes = ArenaWorldTestData.Planes(7, 3);
+        ArenaWorldTestData.Set(planes.Map1, 7, 5, 0, 0x0101);
+        ArenaWorldTestData.Set(planes.Map1, 7, 5, 2, 0x0101);
+        ArenaWorldTestData.Set(planes.Map1, 7, 6, 1, 0x0101);
+        ArenaWorldTestData.Set(planes.Floor, 7, 5, 1, startVoxelFloor);
+        ArenaWorldTestData.Set(planes.Map1, 7, 5, 1, startVoxelWord);
+        return planes;
+    }
+
     /// <summary>A content provider that records the keys asked for and resolves nothing.</summary>
     private sealed class RecordingContent : IWorldSceneContentProvider
     {

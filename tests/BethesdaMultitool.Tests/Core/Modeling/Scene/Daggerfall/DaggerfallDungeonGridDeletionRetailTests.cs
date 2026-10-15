@@ -133,8 +133,10 @@ public sealed class DaggerfallDungeonGridDeletionRetailTests
     /// <summary>
     ///     Tower Kingsley through the dungeon scene reader: 13 blocks, its origin block W0000021 at (0, 0) keeps and places
     ///     its 70300 (object 137 of slot 3), and the 70300s of W0000021 at (1, -2), W0000020 at (1, -1) and N0000056 at
-    ///     (1, 0) (slots 6, 7 and 8) are native rows marked deleted, with the rule's reason and no root; one diagnostic
-    ///     names the three slots; 835 model placements remain (851 models, 13 in lists FALL.EXE never loads, 3 deleted).
+    ///     (1, 0) (slots 6, 7 and 8) are native rows marked deleted, with the rule's reason and no object root; one diagnostic
+    ///     names the three slots; 835 model placements remain (851 models, 13 in lists FALL.EXE never loads, 3 deleted). The
+    ///     16 models the game does not keep are the members of the default-off editor layer, unloaded:k and deleted:k, each
+    ///     named in its row's editorIdentity (owner ruling 2026-10-14; the version-4 oracle's rows give 13 and 3).
     /// </summary>
     [Fact]
     public async Task TowerKingsley_KeepsItsOrigin70300AndDeletesThreeOthers()
@@ -164,6 +166,8 @@ public sealed class DaggerfallDungeonGridDeletionRetailTests
             var row = Assert.Single(rows, candidate => candidate.Slot == slot && candidate.Ordinal == ordinal);
             Assert.Null(row.Identity);
             Assert.Contains(DaggerfallSceneBlock.GridDeletionRuleId, row.Reason, StringComparison.Ordinal);
+            Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"block:{slot}/deleted:{ordinal}"),
+                row.EditorIdentity);
         }
 
         var kept = Assert.Single(rows, static row => row is { Slot: 3, Offset: 20855 });
@@ -171,6 +175,18 @@ public sealed class DaggerfallDungeonGridDeletionRetailTests
         Assert.Equal("block:3/object:137", kept.Identity);
         Assert.Contains("block:3/object:137", roots);
         Assert.Equal(835, roots.Count(static name => name.Contains("/object:", StringComparison.Ordinal)));
+
+        // Owner ruling 2026-10-14: the 16 models FALL.EXE does not keep (13 never loaded, the three deleted) are the
+        // members of the default-off editor layer, each named in its row; no kept model is among them.
+        var editor = Assert.Single(document.LayerSets, static set => set.Id == DaggerfallSceneBlock.EditorLayerSet);
+        Assert.False(editor.DefaultOn);
+        var editorNames = editor.Members.Select(index => document.Nodes[index].Name).ToList();
+        Assert.Equal(16, editorNames.Count);
+        Assert.Equal(13, editorNames.Count(static name => name.Contains("/unloaded:", StringComparison.Ordinal)));
+        Assert.Equal(TowerKingsleyDeleted.Select(static deleted => string.Create(CultureInfo.InvariantCulture,
+                $"block:{deleted.Slot}/deleted:{deleted.Ordinal}")),
+            editorNames.Where(static name => name.Contains("/deleted:", StringComparison.Ordinal)));
+        Assert.Equal(editorNames, rows.Select(static row => row.EditorIdentity).OfType<string>());
         var message = Assert.Single(document.Diagnostics,
                 static candidate => candidate.Code == DaggerfallSceneDiagnostics.GridDeletedModels).Message
             .Resolve(SharedStrings.Create(CultureInfo.InvariantCulture));
@@ -212,7 +228,8 @@ public sealed class DaggerfallDungeonGridDeletionRetailTests
             {
                 rows.Add(new ModelRow(slot, block, model.GetProperty("ordinal").GetInt32(),
                     model.GetProperty("offset").GetInt32(), model.GetProperty("deleted").GetBoolean(),
-                    model.GetProperty("identity").GetString(), model.GetProperty("reason").GetString()));
+                    model.GetProperty("identity").GetString(), model.GetProperty("reason").GetString(),
+                    model.GetProperty("editorIdentity").GetString()));
             }
         }
 
@@ -227,6 +244,7 @@ public sealed class DaggerfallDungeonGridDeletionRetailTests
     /// <param name="Deleted">Whether FALL.EXE deletes the model off the grid origin.</param>
     /// <param name="Identity">The placement identity, or null when not placed.</param>
     /// <param name="Reason">Why the model is not placed, or null.</param>
+    /// <param name="EditorIdentity">The editor-layer placement identity, or null (owner ruling 2026-10-14).</param>
     private sealed record ModelRow(
         int Slot,
         string Block,
@@ -234,5 +252,6 @@ public sealed class DaggerfallDungeonGridDeletionRetailTests
         int Offset,
         bool Deleted,
         string? Identity,
-        string? Reason);
+        string? Reason,
+        string? EditorIdentity);
 }

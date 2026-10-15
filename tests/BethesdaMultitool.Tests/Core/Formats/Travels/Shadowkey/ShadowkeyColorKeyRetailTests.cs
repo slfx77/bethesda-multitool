@@ -196,7 +196,7 @@ public sealed class ShadowkeyColorKeyRetailTests
         {
             var stem = Path.GetFileNameWithoutExtension(ztx);
             var paletteBytes = File.ReadAllBytes(Path.Combine(root, stem + ".pal"));
-            if (ShadowkeyZonePalette.FindColourKeyIndex(paletteBytes) is not { } magenta)
+            if (ShadowkeyZonePalette.FindMagentaIndex(paletteBytes) is not { } magenta)
             {
                 continue;
             }
@@ -224,7 +224,7 @@ public sealed class ShadowkeyColorKeyRetailTests
         {
             for (var level = 0; level < ShadowkeyLightTable.Levels; level++)
             {
-                Assert.Equal(ShadowkeyLightTable.ColourKeyEntry, table.Lookup(bankIndex, level, 6));
+                Assert.Equal(ShadowkeyLightTable.MagentaEntry, table.Lookup(bankIndex, level, 6));
             }
         }
 

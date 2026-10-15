@@ -178,7 +178,9 @@ public sealed class DaggerfallWorldSourceTests
     ///     start marker (block:0/flat:2) as a marker row, no node (B5: FALL.EXE draws TEXTURE.199 only with the marker
     ///     option), at document 256 (1,000, 64, 1,448), the point its map marker's map position maps to at its height, and
     ///     places the other block's action model (block:1/object:0) at map point (2,248, 2,196); the absent block places
-    ///     nothing.
+    ///     nothing. The other block's list-2 model, which FALL.EXE never loads, is no object node but the one member of the
+    ///     model's default-off editor layer (owner ruling 2026-10-14), block:1/unloaded:2 at map point (500 + 2,048,
+    ///     2,048 - 500 + 2,048) = (2,548, 3,596), the set the Daggerfall adapter opens the scene with turned off.
     /// </summary>
     [Fact]
     public async Task HoldDungeon_MapSceneAndModel_ShareTheFrame()
@@ -219,6 +221,14 @@ public sealed class DaggerfallWorldSourceTests
         Assert.Equal(new MapPoint(2248, 2196), actionPoint);
         Assert.DoesNotContain(model.Nodes, static node => node.Name.StartsWith("block:2/", StringComparison.Ordinal));
         Assert.DoesNotContain(model.Nodes, static node => node.Name == "block:1/object:2");
+        var editor = Assert.Single(model.LayerSets,
+            static set => set.Id == DaggerfallDungeonSceneBuilder.EditorLayerSet);
+        Assert.False(editor.DefaultOn);
+        var unloaded = model.Nodes[Assert.Single(editor.Members)];
+        Assert.Equal("block:1/unloaded:2", unloaded.Name);
+        Assert.True(coordinates.TryFromWorld(unloaded.LocalTransform.Translation, out var unloadedPoint));
+        Assert.Equal(new MapPoint(2548, 3596), unloadedPoint);
+        Assert.Equal([DaggerfallDungeonSceneBuilder.EditorLayerSet], DaggerfallWorldDocumentSource.HiddenLayerSets);
         Assert.Null(await source.Content.LoadModelAsync(RuinDungeon, token));
         Assert.Null(await source.Content.LoadModelAsync("daggerfall/world", token));
         Assert.Null(await source.Content.LoadModelAsync("daggerfall/location/17/9/dungeon", token));

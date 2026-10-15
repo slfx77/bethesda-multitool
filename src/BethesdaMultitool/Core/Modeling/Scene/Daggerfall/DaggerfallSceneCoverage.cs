@@ -15,9 +15,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         A block's elements: <c>header</c> (the 20-byte header whose list counts and root offset drive the walk) and
 ///         <c>references</c> (the 750 slots that resolve model ids) are Typed; <c>modelData</c> and <c>objectHeader</c> are
 ///         NativeOnly (kept in the block row); <c>roots</c> is Typed; per object its 25-byte <c>node@&lt;offset&gt;</c> and
-///         its resource (<c>model@</c>, <c>flat@</c> or <c>light@&lt;offset&gt;</c>) are Typed when the object is placed and
-///         NativeOnly otherwise (an object in a list FALL.EXE never loads among them, a model it deletes off a
-///         dungeon's grid origin, and a TEXTURE.199 marker kept as a row, each with that reason), a light always
+///         its resource (<c>model@</c>, <c>flat@</c> or <c>light@&lt;offset&gt;</c>) are Typed when the object is placed, a
+///         model FALL.EXE does not keep included once it is placed in the default-off editor layer set (owner ruling
+///         2026-10-14), and NativeOnly otherwise (a flat or light in a list FALL.EXE never loads, a model whose mesh does not
+///         resolve, and a TEXTURE.199 marker kept as a row, each with that reason), a light always
 ///         NativeOnly until SA-L1; every chained <c>action@&lt;offset&gt;</c> and every
 ///         node of the object header's linked list (<c>unknown@&lt;offset&gt;</c>) is NativeOnly. A resource two nodes share
 ///         is one element, Typed when any of its objects is placed. Bytes no structure points at are not elements.
@@ -142,7 +143,9 @@ internal static class DaggerfallSceneCoverage
         {
             cancellationToken.ThrowIfCancellationRequested();
             var value = entry.Object;
-            var reason = resolved.IsPlaced(entry.Ordinal) ? null : Reason(resolved, entry);
+            var reason = resolved.IsPlaced(entry.Ordinal) || resolved.IsPlacedInEditorLayer(entry.Ordinal)
+                ? null
+                : Reason(resolved, entry);
             census.Add(prefix + "node@" + value.Position.ToString(CultureInfo.InvariantCulture), "rdb:node", reason);
             var kind = value.Type switch
             {
@@ -169,16 +172,13 @@ internal static class DaggerfallSceneCoverage
             return LightsRow;
         }
 
-        if (resolved.Placed.Block.UnloadedReason(entry) is { } unloaded)
+        // Never loaded, or deleted off the grid origin (only a model is deleted); a model the editor layer set could not
+        // place also says why (DaggerfallSceneResolvedBlock.EditorFailure).
+        if (resolved.NotKeptReason(entry) is { } notKept)
         {
-            return unloaded + "; kept in " + (value.Model is not null
+            return notKept + "; kept in " + (value.Model is not null
                 ? DaggerfallSceneNativeState.PlacementsKind
                 : DaggerfallSceneNativeState.FlatsKind);
-        }
-
-        if (resolved.Placed.DeletedReason(entry) is { } deleted)
-        {
-            return deleted + "; kept in " + DaggerfallSceneNativeState.PlacementsKind;
         }
 
         if (value.Model is not null)

@@ -293,12 +293,14 @@ public sealed class DaggerfallRdbSceneModelReaderTests
     /// <summary>
     ///     A 4 x 4 block with a model in list 0, a model in list 2, a model in list 5, a flat in list 6 and a light in list
     ///     9: FALL.EXE loads lists 0, 1, 4 and 5, so object:0 and object:2 are placed, while the list-2 model and the list-6
-    ///     flat keep native rows with loaded false and the reason and are not drawn, the list-9 light's row says loaded
-    ///     false, the census keeps their nodes NativeOnly, the memory pre-pass counts only the two loaded models, and the
-    ///     scene reports the three. Rejects a reader that walks every list (three models and a flat placed).
+    ///     flat keep native rows with loaded false and the reason and are not drawn by default, the list-9 light's row says
+    ///     loaded false, and the scene reports the three. The list-2 model alone also places as unloaded:1, the one member of
+    ///     the default-off editor layer set (owner ruling 2026-10-14; its row's editorIdentity), so the census types it
+    ///     while the flat stays NativeOnly, and the memory pre-pass counts it beside the two loaded models (three). Rejects a
+    ///     reader that walks every list (object:1 and flat:3 placed by default).
     /// </summary>
     [Fact]
-    public void ObjectsInListsFallExeNeverLoads_StayNativeAndAreNotDrawn()
+    public void ObjectsInListsFallExeNeverLoads_StayNativeAndAreNotDrawnByDefault()
     {
         var builder = new DaggerfallTestBlockBuilder(4, 4);
         builder.Reference(0, DaggerfallSceneTestSupport.MeshName);
@@ -321,8 +323,16 @@ public sealed class DaggerfallRdbSceneModelReaderTests
         Assert.Equal(new[] { true, false, true }, models.EnumerateArray().Select(static row => row.GetProperty("loaded").GetBoolean()));
         Assert.Equal(2, models[1].GetProperty("list").GetInt32());
         Assert.Equal(JsonValueKind.Null, models[1].GetProperty("identity").ValueKind);
+        Assert.Equal("unloaded:1", models[1].GetProperty("editorIdentity").GetString());
+        Assert.Equal(JsonValueKind.Null, models[0].GetProperty("editorIdentity").ValueKind);
         Assert.Contains("load_dungeon_block", models[1].GetProperty("reason").GetString(), StringComparison.Ordinal);
         Assert.Equal(5090u, models[1].GetProperty("id").GetUInt32());
+        var editor = Assert.Single(document.LayerSets,
+            static set => set.Id == SceneLayerKinds.LayerId(SceneLayerKinds.Editor));
+        Assert.False(editor.DefaultOn);
+        Assert.Equal("unloaded:1", document.Nodes[Assert.Single(editor.Members)].Name);
+        Assert.All(document.LayerSets.Where(set => !ReferenceEquals(set, editor)),
+            static set => Assert.Empty(set.Members));
         using var flats = JsonDocument.Parse(Assert.Single(document.NativeStates,
             static row => row.Kind == DaggerfallSceneNativeState.FlatsKind).PayloadJson);
         var flat = flats.RootElement.GetProperty("flats")[0];
@@ -340,14 +350,111 @@ public sealed class DaggerfallRdbSceneModelReaderTests
         var culture = CultureInfo.InvariantCulture;
         Assert.Contains("3 object(s) (1 model(s), 1 flat(s), 1 light(s))",
             diagnostic.Message.Resolve(SharedStrings.Create(culture)), StringComparison.Ordinal);
-        Assert.Equal(ModelSourceCoverageKind.NativeOnly,
+        Assert.Equal(ModelSourceCoverageKind.Typed,
             result.Coverage.GetClassification("node@" + models[1].GetProperty("offset").GetInt32().ToString(culture)).Kind);
         Assert.Equal(ModelSourceCoverageKind.Typed,
             result.Coverage.GetClassification("node@" + models[2].GetProperty("offset").GetInt32().ToString(culture)).Kind);
+        Assert.Equal(ModelSourceCoverageKind.NativeOnly,
+            result.Coverage.GetClassification("node@" + flat.GetProperty("offset").GetInt32().ToString(culture)).Kind);
         var prePass = DaggerfallSceneMemory.Measure(
             [new DaggerfallScenePlacedBlock(null, DaggerfallSceneBlock.Parse(bytes, "N0000002.RDB"), 0, 0)], true);
-        Assert.Equal(2, prePass.Placements);
+        Assert.Equal(3, prePass.Placements);
+        Assert.Equal(1, prePass.DistinctMeshes);
         Assert.Equal(0, prePass.DistinctFlatRecords);
+    }
+
+    /// <summary>
+    ///     A model in a list FALL.EXE never loads whose ARCH3D id has no record among the companions (12345, list 2) and one
+    ///     whose slot names no numbered id (AB?CD, list 3) have no placement in the default-off editor layer set, and the
+    ///     scene says so: the mesh and slot diagnostics count each as a model FALL.EXE does not keep, both rows'
+    ///     editorIdentity is null and each reason ends with the failure (12345's own reason from the meshes row), the census
+    ///     keeps the 12345 node NativeOnly with that reason, the set has no member, and the unloaded diagnostic places 0 of
+    ///     the 2 models. The near miss resolves the same id (12345 among the companions): no mesh diagnostic, unloaded:1 the
+    ///     set's one member and named in its row, its node Typed, 1 of the 2 placed, the slot failure alone left. Rejects a
+    ///     scene that loses the failure silently, or names a placement it never made.
+    /// </summary>
+    [Fact]
+    public void UnloadedModelsWithoutAMesh_AreReportedAndNotEditorMembers()
+    {
+        var builder = new DaggerfallTestBlockBuilder(4, 4);
+        builder.Reference(0, DaggerfallSceneTestSupport.MeshName).Reference(1, "12345").Reference(2, "AB?CD");
+        builder.AddModel(0, (0, 0, 0), (0, 0, 0), 0);
+        builder.AddModel(2, (1, 0, 0), (0, 0, 0), 1);
+        builder.AddModel(3, (2, 0, 0), (0, 0, 0), 2);
+        var bytes = builder.Build();
+        var culture = CultureInfo.InvariantCulture;
+        var strings = SharedStrings.Create(culture);
+        const string editorShare =
+            " (1 of them models FALL.EXE does not keep, missing from the default-off scene.editor layer set)";
+        const string slotFailure = "model slot 2 holds 'AB?CD', which is not a numbered ARCH3D id";
+
+        var missing = DaggerfallSceneTestSupport.ReadBlock(bytes, DaggerfallSceneTestSupport.Companions());
+        var document = missing.Document;
+        Assert.Contains(document.Nodes, static node => node.Name == "object:0");
+        Assert.DoesNotContain(document.Nodes, static node => node.Name is "unloaded:1" or "unloaded:2");
+        var editor = Assert.Single(document.LayerSets,
+            static set => set.Id == SceneLayerKinds.LayerId(SceneLayerKinds.Editor));
+        Assert.False(editor.DefaultOn);
+        Assert.Empty(editor.Members);
+        using var meshes = JsonDocument.Parse(Assert.Single(document.NativeStates,
+            static row => row.Kind == DaggerfallSceneNativeState.MeshesKind).PayloadJson);
+        var unresolved = Assert.Single(meshes.RootElement.GetProperty("meshes").EnumerateArray(),
+            static row => row.GetProperty("requested").GetString() == "12345");
+        Assert.False(unresolved.GetProperty("resolved").GetBoolean());
+        var meshReason = unresolved.GetProperty("reason").GetString();
+        Assert.False(string.IsNullOrEmpty(meshReason));
+        using var placements = JsonDocument.Parse(Assert.Single(document.NativeStates,
+            static row => row.Kind == DaggerfallSceneNativeState.PlacementsKind).PayloadJson);
+        var models = placements.RootElement.GetProperty("models");
+        Assert.Equal(JsonValueKind.Null, models[1].GetProperty("editorIdentity").ValueKind);
+        Assert.Equal(JsonValueKind.Null, models[2].GetProperty("editorIdentity").ValueKind);
+        var reason = models[1].GetProperty("reason").GetString();
+        Assert.Contains("load_dungeon_block", reason, StringComparison.Ordinal);
+        Assert.EndsWith("; it has no editor-layer placement: " + meshReason, reason, StringComparison.Ordinal);
+        Assert.EndsWith("; it has no editor-layer placement: " + slotFailure, models[2].GetProperty("reason").GetString(),
+            StringComparison.Ordinal);
+        var meshMessage = Assert.Single(document.Diagnostics,
+            static candidate => candidate.Code == DaggerfallSceneDiagnostics.MeshUnresolved).Message.Resolve(strings);
+        Assert.StartsWith("1 model placement(s)" + editorShare + " of 1 ARCH3D id(s) resolve to no placeable mesh",
+            meshMessage, StringComparison.Ordinal);
+        Assert.Contains("12345 (" + meshReason + ")", meshMessage, StringComparison.Ordinal);
+        var slotMessage = Assert.Single(document.Diagnostics,
+            static candidate => candidate.Code == DaggerfallSceneDiagnostics.SlotUnresolved).Message.Resolve(strings);
+        Assert.StartsWith("1 model object(s)" + editorShare + " name a reference slot", slotMessage, StringComparison.Ordinal);
+        Assert.Contains(slotFailure, slotMessage, StringComparison.Ordinal);
+        var unloaded = Assert.Single(document.Diagnostics,
+            static candidate => candidate.Code == DaggerfallSceneDiagnostics.UnloadedObjects).Message.Resolve(strings);
+        Assert.Contains("2 object(s) (2 model(s), 0 flat(s), 0 light(s))", unloaded, StringComparison.Ordinal);
+        Assert.Contains("0 of the 2 model(s) among them placed", unloaded, StringComparison.Ordinal);
+        var node = missing.Coverage.GetClassification(
+            "node@" + models[1].GetProperty("offset").GetInt32().ToString(culture));
+        Assert.Equal(ModelSourceCoverageKind.NativeOnly, node.Kind);
+        Assert.Contains("; it has no editor-layer placement: " + meshReason, node.Reason, StringComparison.Ordinal);
+
+        // The near miss: the same id resolves, so the model is placed in the editor layer set and no mesh is unresolved.
+        var companions = DaggerfallSceneTestSupport.Companions();
+        companions["12345"] = DaggerfallSceneTestSupport.SolidMesh();
+        var found = DaggerfallSceneTestSupport.ReadBlock(bytes, companions);
+        var placedDocument = found.Document;
+        Assert.DoesNotContain(placedDocument.Diagnostics,
+            static candidate => candidate.Code == DaggerfallSceneDiagnostics.MeshUnresolved);
+        var placedEditor = Assert.Single(placedDocument.LayerSets,
+            static set => set.Id == SceneLayerKinds.LayerId(SceneLayerKinds.Editor));
+        Assert.Equal("unloaded:1", placedDocument.Nodes[Assert.Single(placedEditor.Members)].Name);
+        using var placedRows = JsonDocument.Parse(Assert.Single(placedDocument.NativeStates,
+            static row => row.Kind == DaggerfallSceneNativeState.PlacementsKind).PayloadJson);
+        var placedModels = placedRows.RootElement.GetProperty("models");
+        Assert.Equal("unloaded:1", placedModels[1].GetProperty("editorIdentity").GetString());
+        Assert.DoesNotContain("no editor-layer placement", placedModels[1].GetProperty("reason").GetString(),
+            StringComparison.Ordinal);
+        Assert.Contains("1 of the 2 model(s) among them placed", Assert.Single(placedDocument.Diagnostics,
+                static candidate => candidate.Code == DaggerfallSceneDiagnostics.UnloadedObjects).Message.Resolve(strings),
+            StringComparison.Ordinal);
+        Assert.StartsWith("1 model object(s)" + editorShare, Assert.Single(placedDocument.Diagnostics,
+                static candidate => candidate.Code == DaggerfallSceneDiagnostics.SlotUnresolved).Message.Resolve(strings),
+            StringComparison.Ordinal);
+        Assert.Equal(ModelSourceCoverageKind.Typed, found.Coverage.GetClassification(
+            "node@" + placedModels[1].GetProperty("offset").GetInt32().ToString(culture)).Kind);
     }
 
     /// <summary>

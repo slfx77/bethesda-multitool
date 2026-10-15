@@ -47,7 +47,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 ///         identity's root with the true matrix (1e-6); a TEXTURE.199 flat the oracle places needs no root and either a
 ///         <see cref="DaggerfallSceneNativeState.MarkersKind" /> entry whose document position is the oracle's true
 ///         translation, or, for a record-10 flat outside the start slot, no entry at all; an object FALL.EXE never loads or
-///         deletes must have no root, and a light's
+///         deletes must have no root, a model among them instead its node in the default-off editor layer set, named
+///         unloaded:k or deleted:k in its row (owner ruling 2026-10-14; the set holds nothing else), and a light's
 ///         <c>documentPosition</c> must equal both the oracle's 4x4 result and the closed form 256 (x + 2048 X, -y,
 ///         2048 - z - 2048 Z) worked out here from the oracle row and its block's cell. A dungeon's record row must list
 ///         the oracle's cells, every slot resolved, with one placements row per used slot.
@@ -102,17 +103,19 @@ public sealed class DaggerfallSceneRetailTests
 
     /// <summary>
     ///     All 187 RDB blocks: 39,467 objects as C# rows, 22,883 of the 22,961 models placed (the 78 in lists FALL.EXE never
-    ///     loads kept as native rows; a block read alone has no grid entry, so none is deleted, the 143 loaded 70300 records
+    ///     loads kept as native rows and placed again as the 78 members of the blocks' default-off editor layers, owner
+    ///     ruling 2026-10-14; a block read alone has no grid entry, so none is deleted, the 143 loaded 70300 records
     ///     included), 7,763 flats placed and the 4,475 TEXTURE.199 flats as marker rows at the oracle's translations (a block
     ///     read alone keeps its record-10 flats too; 12,238 billboards before B12), 4,268 light rows at the oracle's
     ///     positions, every matrix the oracle's, the controls disagreeing on exactly 16,600 (rotation multiplied), 35,033
     ///     (mirror omitted), 11,338 (the Y rotation unnegated: exactly the placed models whose Y % 1024 != 0) and 22,883
     ///     (the per-placement mirror: every placed model) placements and markers and on 0, 4,214, 0 and 0 lights, 327
     ///     distinct flat sprites (the 336 placed records less TEXTURE.199's nine; 74 scaled, none wrapping), each block's
-    ///     pre-pass the oracle's counts (the pre-pass still counts the markers, an upper bound), no pixel decoded by
-    ///     inspection, and (B12, read-only Python census of the same BLOCKS.BSA, agreeing with the B5 verifier's receipt
-    ///     v22) the persons rows holding the 79 loaded flats outside TEXTURE.199 whose byte +0xA is 0x1D, all drawn, 3 of
-    ///     them gated by FLATS.CFG's '?' flag, 39 with a texture FLATS.CFG does not list and 37 listed without the flag.
+    ///     pre-pass the oracle's counts plus the editor layer's (the pre-pass still counts the markers, an upper bound), no
+    ///     pixel decoded by inspection, and (B12, read-only Python census of the same BLOCKS.BSA, agreeing with the B5
+    ///     verifier's receipt v22) the persons rows holding the 79 loaded flats outside TEXTURE.199 whose byte +0xA is
+    ///     0x1D, all drawn, 3 of them gated by FLATS.CFG's '?' flag, 39 with a texture FLATS.CFG does not list and 37
+    ///     listed without the flag.
     /// </summary>
     [Fact]
     public async Task AllRdbBlocks_MatchTheIndependentOracle()
@@ -159,6 +162,7 @@ public sealed class DaggerfallSceneRetailTests
             Assert.Equal(0, totals.NotCreated);
             Assert.Equal(78, totals.Unloaded);
             Assert.Equal(0, totals.Deleted);
+            Assert.Equal(78, totals.Editor);
             Assert.Equal(summary.GetProperty("blockObjects").GetInt32(), totals.Objects);
             Assert.Equal(Counts(summary.GetProperty("blockControlDisagreements"), BlockReadings), totals.Disagreements);
             Assert.Equal(new[] { 16600, 35033, 11338, 22883 }, totals.Disagreements);
@@ -196,8 +200,12 @@ public sealed class DaggerfallSceneRetailTests
     /// <param name="markers">Its TEXTURE.199 flats kept as marker rows.</param>
     /// <param name="notCreated">Its TEXTURE.199 record-10 flats outside the start slot (no marker, no node).</param>
     /// <param name="lights">Its lights.</param>
-    /// <param name="unloaded">Its objects in lists FALL.EXE never loads (native rows, not drawn).</param>
-    /// <param name="deleted">Its models FALL.EXE deletes off the grid origin (native rows, not drawn).</param>
+    /// <param name="unloaded">
+    ///     Its objects in lists FALL.EXE never loads (native rows, not drawn by default; the models in the editor layer).
+    /// </param>
+    /// <param name="deleted">
+    ///     Its models FALL.EXE deletes off the grid origin (native rows, not drawn by default; in the editor layer).
+    /// </param>
     /// <param name="rotationMultiplied">Placements the rotation-multiplied reading moves.</param>
     /// <param name="gridZNotNegated">Placements the Z-not-negated reading moves.</param>
     /// <param name="mirrorOmitted">Placements the mirror-omitted reading moves.</param>
@@ -253,6 +261,7 @@ public sealed class DaggerfallSceneRetailTests
                 (totals.Objects, totals.Models, totals.Flats, totals.Markers, totals.NotCreated, totals.Lights,
                     totals.Unloaded, totals.Deleted));
             Assert.Equal(expected.GetProperty("counts").GetProperty("deletedModels").GetInt32(), totals.Deleted);
+            Assert.Equal(unloaded + deleted, totals.Editor);
             Assert.Equal(expected.GetProperty("counts").GetProperty("editorFlats").GetInt32(), markers + notCreated);
             Assert.Equal(new[] { rotationMultiplied, gridZNotNegated, mirrorOmitted, yRotationUnnegated, placementMirrored },
                 totals.Disagreements);
@@ -425,7 +434,8 @@ public sealed class DaggerfallSceneRetailTests
     /// <summary>
     ///     The shell reads Privateer's Hold straight from the retail MAPS.BSA (the dungeon container, the companion-aware
     ///     estimate, the registry): a completed 3D dungeon whose editor layer is empty, its 56 TEXTURE.199 flats being marker
-    ///     rows since B12 (they were the layer's 56 members before).
+    ///     rows since B12 (they were the layer's 56 members before) and FALL.EXE keeping all 365 of its models (the layer's
+    ///     members since 2026-10-14 are the models the game does not keep).
     /// </summary>
     [Fact]
     public async Task Shell_ReadsPrivateersHoldFromMapsBsa()
@@ -582,9 +592,12 @@ public sealed class DaggerfallSceneRetailTests
 
     /// <summary>
     ///     The pre-pass the oracle's counts imply for a block or dungeon entry: distinct numbered meshes, flat TEXTURE files
-    ///     and sprites, and model plus flat placements, over the objects FALL.EXE loads. The pre-pass counts every numbered
-    ///     id and every loaded flat and the oracle only the placed ones, so the entry must resolve everything (retail does:
-    ///     22,961 of 22,961 models, 12,238 of 12,238 flats), which is asserted rather than assumed.
+    ///     and sprites, and model plus flat placements, over the objects FALL.EXE loads, plus (owner ruling 2026-10-14) the
+    ///     models it does not keep, never loaded or deleted, which the scene places in the default-off editor layer: each
+    ///     one more placement, its id one more distinct mesh where no placed model names it (the oracle's distinct meshes
+    ///     count only placed ones, which is checked against its rows first). The pre-pass counts every numbered id and every
+    ///     loaded flat and the oracle only the placed ones, so the entry must resolve everything (retail does: 22,961 of
+    ///     22,961 models, 12,238 of 12,238 flats), which is asserted rather than assumed.
     /// </summary>
     private static DaggerfallScenePrePass ExpectedPrePass(JsonElement entry, JsonElement rows, int blocks, long blockBytes)
     {
@@ -594,9 +607,17 @@ public sealed class DaggerfallSceneRetailTests
         var archives = rows.EnumerateArray().Where(static row => row.GetProperty("type").GetString() == "flat" &&
                                                                  row.GetProperty("loaded").GetBoolean())
             .Select(static row => row.GetProperty("archive").GetInt32()).Distinct().Count();
-        return new DaggerfallScenePrePass(blocks, blockBytes, entry.GetProperty("distinctMeshes").GetInt32(), archives,
+        var models = rows.EnumerateArray().Where(static row => row.GetProperty("type").GetString() == "model").ToList();
+        var placedIds = models.Where(static row => row.GetProperty("placed").GetBoolean())
+            .Select(static row => OptionalId(row.GetProperty("modelId"))).OfType<uint>().ToHashSet();
+        Assert.Equal(entry.GetProperty("distinctMeshes").GetInt32(), placedIds.Count);
+        var editorIds = models.Where(static row => !row.GetProperty("loaded").GetBoolean() ||
+                                                   row.GetProperty("deleted").GetBoolean())
+            .Select(static row => OptionalId(row.GetProperty("modelId"))).OfType<uint>().ToList();
+        return new DaggerfallScenePrePass(blocks, blockBytes, placedIds.Union(editorIds).Count(), archives,
             entry.GetProperty("distinctFlatTextures").GetInt32(),
-            counts.GetProperty("modelsPlaced").GetInt32() + counts.GetProperty("flatsPlaced").GetInt32());
+            counts.GetProperty("modelsPlaced").GetInt32() + counts.GetProperty("flatsPlaced").GetInt32() +
+            editorIds.Count);
     }
 
     /// <summary>
@@ -623,11 +644,15 @@ public sealed class DaggerfallSceneRetailTests
 
         var native = NativeObjects(document);
         var markers = MarkerEntries(document);
-        Assert.Empty(Assert.Single(document.LayerSets,
-            static set => set.Id == SceneLayerKinds.LayerId(SceneLayerKinds.Editor)).Members);
+        var editor = Assert.Single(document.LayerSets,
+            static set => set.Id == SceneLayerKinds.LayerId(SceneLayerKinds.Editor));
+        Assert.False(editor.DefaultOn);
+        var editorNodes = editor.Members.Select(index => document.Nodes[index].Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(editor.Members.Count, editorNodes.Count);
         var placed = 0;
         var matched = 0;
         var markersMatched = 0;
+        var editorMatched = 0;
         foreach (var row in rows.EnumerateArray())
         {
             var type = row.GetProperty("type").GetString()!;
@@ -665,6 +690,25 @@ public sealed class DaggerfallSceneRetailTests
                 if (row.GetProperty("deleted").GetBoolean())
                 {
                     totals.Deleted++;
+                }
+
+                // Owner ruling 2026-10-14: a model FALL.EXE does not keep places again in the default-off editor layer,
+                // named unloaded:k (a list the game never loads) or deleted:k (off the grid origin); every other model
+                // has no editor placement.
+                var editorIdentity = actual.Row.GetProperty("editorIdentity");
+                if (!row.GetProperty("loaded").GetBoolean() || row.GetProperty("deleted").GetBoolean())
+                {
+                    var expectedEditor = Identity(row, row.GetProperty("loaded").GetBoolean()
+                        ? DaggerfallSceneComposition.DeletedPrefix
+                        : DaggerfallSceneComposition.UnloadedPrefix);
+                    Assert.Equal(expectedEditor, editorIdentity.GetString());
+                    Assert.Contains(expectedEditor, editorNodes);
+                    editorMatched++;
+                    totals.Editor++;
+                }
+                else
+                {
+                    Assert.Equal(JsonValueKind.Null, editorIdentity.ValueKind);
                 }
             }
             else
@@ -716,6 +760,7 @@ public sealed class DaggerfallSceneRetailTests
         Assert.Equal(native.Count, matched);
         Assert.Equal(roots.Count, placed);
         Assert.Equal(markers.Count, markersMatched);
+        Assert.Equal(editorNodes.Count, editorMatched);
     }
 
     /// <summary>
@@ -1012,6 +1057,12 @@ public sealed class DaggerfallSceneRetailTests
 
         /// <summary>Model rows FALL.EXE deletes off a dungeon's grid origin.</summary>
         public int Deleted { get; set; }
+
+        /// <summary>
+        ///     Models FALL.EXE does not keep (never loaded, or deleted) matched to their editor-layer placement (owner ruling
+        ///     2026-10-14).
+        /// </summary>
+        public int Editor { get; set; }
 
         /// <summary>Per wrong reading, the placements whose matrix it changes.</summary>
         public int[] Disagreements { get; } = new int[readings];

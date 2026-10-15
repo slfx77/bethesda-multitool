@@ -28,7 +28,7 @@ internal sealed record DaggerfallDungeonMarkerSet(
 ///         (the scene's object ordinals), at its stored X and Z offset by the slot's grid cell. An object in an object list
 ///         FALL.EXE never loads (<see cref="DaggerfallSceneBlock.IsLoaded" />) is placed in its own category, off by default,
 ///         and so is a model FALL.EXE creates and deletes again because its block sits off the grid origin
-///         (<see cref="DaggerfallScenePlacedBlock.IsDeleted" />), which the 3D scene does not draw either.
+///         (<see cref="DaggerfallScenePlacedBlock.IsDeleted" />), which the 3D scene does not draw by default either.
 ///     </para>
 ///     <para>
 ///         <b>The start marker.</b> TEXTURE.199 record 10 in the start slot's block: FALL.EXE creates it only in the dungeon's

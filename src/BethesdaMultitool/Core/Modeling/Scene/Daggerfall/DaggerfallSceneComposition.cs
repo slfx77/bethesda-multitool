@@ -16,15 +16,17 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         Identities: <c>object:&lt;k&gt;</c> for a model and <c>flat:&lt;k&gt;</c> for a flat, k the object's ordinal over
 ///         the block's lists (<see cref="DaggerfallSceneObject.Ordinal" />, so a model and a flat never share k), prefixed
 ///         <c>block:&lt;slot&gt;/</c> in a dungeon (the block-table slot, so a block used at two cells places two distinct
-///         sets). Placements follow the slots in table order and, inside a block, the object order. The composer names
-///         each placement's helper root after its identity, so a node's world transform is its placement's
-///         (<see cref="DaggerfallSceneUnits.ModelMatrix" /> or <see cref="DaggerfallSceneUnits.FlatMatrix" />) times the
-///         placed document's identity node.
+///         sets). A model FALL.EXE does not keep places in the default-off editor layer set as <c>unloaded:&lt;k&gt;</c> or
+///         <c>deleted:&lt;k&gt;</c> (<see cref="EditorPlacements" />), after every other placement. Placements follow the
+///         slots in table order and, inside a block, the object order. The composer names each placement's helper root
+///         after its identity, so a node's world transform is its placement's (<see cref="DaggerfallSceneUnits.ModelMatrix" />
+///         or <see cref="DaggerfallSceneUnits.FlatMatrix" />) times the placed document's identity node.
 ///     </para>
 ///     <para>
 ///         Bounds, checked before composing: more than <see cref="ModelSceneComposer.MaximumPlacements" /> placements is
 ///         <see cref="NotSupportedException" /> (the pre-pass has already refused such a scene; measured, the largest
-///         retail dungeon places 2,497 models and flats, oracle version 4, counting only what FALL.EXE keeps). The
+///         retail dungeon, Wayrest, places 2,497 models and flats, oracle version 4, counting only what FALL.EXE keeps, and
+///         2,510 with its 13 editor-layer models; the other dungeons were not re-measured with theirs). The
 ///         composer also bounds the source metadata it carries, once per distinct placed document plus each placement's
 ///         identity, at one Mi UTF-16 characters (Shared
 ///         <c>ModelCompositionMetadata.Admit</c>, per document since Shared 87cbb010), and refuses a scene above it
@@ -40,6 +42,18 @@ internal static class DaggerfallSceneComposition
 
     /// <summary>The identity prefix of a flat placement.</summary>
     public const string FlatPrefix = "flat:";
+
+    /// <summary>
+    ///     The identity prefix of an editor-layer placement of a model in an object list FALL.EXE never loads
+    ///     (<see cref="DaggerfallSceneBlock.EditorLayerSet" />).
+    /// </summary>
+    public const string UnloadedPrefix = "unloaded:";
+
+    /// <summary>
+    ///     The identity prefix of an editor-layer placement of a model FALL.EXE deletes off the dungeon's grid origin
+    ///     (<see cref="DaggerfallSceneBlock.EditorLayerSet" />).
+    /// </summary>
+    public const string DeletedPrefix = "deleted:";
 
     /// <summary>The placement identity of a model object.</summary>
     /// <param name="placed">The placed block.</param>
@@ -59,6 +73,23 @@ internal static class DaggerfallSceneComposition
     {
         ArgumentNullException.ThrowIfNull(placed);
         return placed.IdentityPrefix + FlatPrefix + ordinal.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    ///     The editor-layer placement identity of a model FALL.EXE does not keep
+    ///     (<see cref="DaggerfallScenePlacedBlock.IsEditorModel" />): <c>[block:&lt;slot&gt;/]unloaded:&lt;k&gt;</c> for
+    ///     one in a list the game never loads, <c>[block:&lt;slot&gt;/]deleted:&lt;k&gt;</c> for one deleted off the grid
+    ///     origin, so it never shares a name with a kept model's <c>object:&lt;k&gt;</c>.
+    /// </summary>
+    /// <param name="placed">The placed block.</param>
+    /// <param name="entry">The model object.</param>
+    /// <returns>The identity.</returns>
+    public static string EditorIdentity(DaggerfallScenePlacedBlock placed, DaggerfallSceneObject entry)
+    {
+        ArgumentNullException.ThrowIfNull(placed);
+        ArgumentNullException.ThrowIfNull(entry);
+        return placed.IdentityPrefix + (placed.Block.IsLoaded(entry) ? DeletedPrefix : UnloadedPrefix) +
+               entry.Ordinal.ToString(CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -87,6 +118,38 @@ internal static class DaggerfallSceneComposition
                 {
                     placements.Add(new ModelScenePlacement(FlatIdentity(placed, entry.Ordinal), sprite,
                         DaggerfallSceneUnits.FlatMatrix(value.XPos, value.YPos, value.ZPos, placed.GridX, placed.GridZ)));
+                }
+            }
+        }
+
+        return placements;
+    }
+
+    /// <summary>
+    ///     The editor-layer placements (<see cref="DaggerfallSceneBlock.EditorLayerSet" />, owner ruling 2026-10-14): one
+    ///     per model FALL.EXE does not keep whose mesh resolved (<see cref="DaggerfallSceneResolvedBlock.EditorMeshes" />),
+    ///     named <see cref="EditorIdentity" /> and placed by the same matrix a kept model takes, in slot order and, inside a
+    ///     block, object order. They follow every placement of <see cref="Placements" />, so the kept placements' nodes keep
+    ///     their indices.
+    /// </summary>
+    /// <param name="blocks">Every placed block with its resolutions.</param>
+    /// <returns>The editor-layer placements in composition order.</returns>
+    public static IReadOnlyList<ModelScenePlacement> EditorPlacements(
+        IReadOnlyList<DaggerfallSceneResolvedBlock> blocks)
+    {
+        ArgumentNullException.ThrowIfNull(blocks);
+        var placements = new List<ModelScenePlacement>();
+        foreach (var block in blocks)
+        {
+            var placed = block.Placed;
+            foreach (var entry in placed.Block.Objects)
+            {
+                var value = entry.Object;
+                if (value.Model is { } model && block.EditorMesh(entry.Ordinal) is { Placement: { } mesh })
+                {
+                    placements.Add(new ModelScenePlacement(EditorIdentity(placed, entry), mesh,
+                        DaggerfallSceneUnits.ModelMatrix(value.XPos, value.YPos, value.ZPos, model.XRotation,
+                            model.YRotation, model.ZRotation, placed.GridX, placed.GridZ)));
                 }
             }
         }

@@ -21,7 +21,14 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         Loaded lists (<see cref="LoadedListsRuleId" />, read from FALL.EXE): load_dungeon_block walks only the object
 ///         lists j x width + i for i, j in {0, 1} (<see cref="LoadedListsEvidence" />), so an object in any other list is
 ///         never loaded by the game. The scene keeps such an object as a native row with the reason and does not draw it
-///         (<see cref="IsLoaded" />); a list index the formula names beyond the root table is not a list of the record.
+///         by default (<see cref="IsLoaded" />); a list index the formula names beyond the root table is not a list of the
+///         record.
+///     </para>
+///     <para>
+///         Editor layer (owner ruling 2026-10-14): a model the game does not keep, never loaded or deleted off the grid
+///         origin, is placed in the scene's default-off <see cref="EditorLayerSet" /> as well, where a viewer's Layers
+///         settings or <c>scene convert --include editor</c> can show it, at the matrix a kept model there would take. The
+///         default drawing and the default export stay the game's: the set is off.
 ///     </para>
 ///     <para>
 ///         Grid deletion (<see cref="GridDeletionRuleId" />, read from FALL.EXE): rdb_parse_objects deletes a model whose
@@ -36,6 +43,12 @@ internal sealed class DaggerfallSceneBlock
 {
     /// <summary>The rule that only the lists FALL.EXE's load_dungeon_block walks are drawn.</summary>
     public const string LoadedListsRuleId = "bmt.daggerfall.rdb.loaded-lists/1";
+
+    /// <summary>
+    ///     The default-off layer set that holds the models FALL.EXE does not keep (see the remarks): the conventional
+    ///     <c>scene.editor</c> set (<see cref="SceneLayerKinds.Editor" />), editor-only content the game never draws.
+    /// </summary>
+    public const string EditorLayerSet = SceneLayerKinds.LayerIdPrefix + SceneLayerKinds.Editor;
 
     /// <summary>The evidence of <see cref="LoadedListsRuleId" />.</summary>
     public const string LoadedListsEvidence =
@@ -133,7 +146,8 @@ internal sealed class DaggerfallSceneBlock
             : string.Create(CultureInfo.InvariantCulture,
                 $"object list {entry.List} of this {Block.Width} x {Block.Height} block is not one FALL.EXE's " +
                 $"load_dungeon_block walks (it loads lists {string.Join(", ", LoadedLists)}: {LoadedListsRuleId}), so the " +
-                $"game never loads this object; it is kept as a native row and not drawn");
+                $"game never loads this object; it is kept as a native row and not drawn by default (a model is placed " +
+                $"only in the default-off {EditorLayerSet} layer set, once its mesh resolves)");
     }
 
     /// <summary>

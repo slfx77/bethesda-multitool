@@ -31,10 +31,16 @@ internal static class DaggerfallSceneDiagnostics
     /// </summary>
     public const string FlatScaleWrapped = "bmt.daggerfall.scene.flat-scale-wrapped";
 
-    /// <summary>Objects in object lists FALL.EXE never loads, kept as native rows and not drawn.</summary>
+    /// <summary>
+    ///     Objects in object lists FALL.EXE never loads, kept as native rows and not drawn by default; the models among them
+    ///     are placed in the default-off <c>scene.editor</c> layer set (owner ruling 2026-10-14).
+    /// </summary>
     public const string UnloadedObjects = "bmt.daggerfall.scene.unloaded-objects";
 
-    /// <summary>Models FALL.EXE deletes off a dungeon's grid origin (703 or 704 slots), kept as native rows, not drawn.</summary>
+    /// <summary>
+    ///     Models FALL.EXE deletes off a dungeon's grid origin (703 or 704 slots), kept as native rows and placed only in the
+    ///     default-off <c>scene.editor</c> layer set (owner ruling 2026-10-14).
+    /// </summary>
     public const string GridDeletedModels = "bmt.daggerfall.scene.grid-deleted-models";
 
     /// <summary>Flat sprites hold more than frame 0; the quad shows frame 0.</summary>

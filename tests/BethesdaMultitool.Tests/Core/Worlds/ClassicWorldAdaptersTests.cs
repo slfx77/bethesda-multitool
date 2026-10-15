@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
+using BethesdaMultitool.Core.Worlds.Daggerfall;
 using Slfx77.Multitool.Core.Worlds;
 using Xunit;
 
@@ -59,12 +60,14 @@ public sealed class ClassicWorldAdaptersTests
     }
 
     /// <summary>
-    ///     Only Brotherhood of Steel's adapter names a layer set its scenes open with turned off: the scene reader's collision
-    ///     terraces, <c>scene.collision</c>, which the world view would otherwise draw over every floor. Every other adapter
-    ///     names none, so nothing changes for its scenes or its captures.
+    ///     Only Brotherhood of Steel's and Daggerfall's adapters name a layer set their scenes open with turned off: the BoS
+    ///     scene reader's collision terraces, <c>scene.collision</c>, which the world view would otherwise draw over every
+    ///     floor, and the Daggerfall dungeon reader's editor layer, <c>scene.editor</c>, the models FALL.EXE never loads or
+    ///     deletes off the grid origin (owner ruling 2026-10-14). Every other adapter names none, so nothing changes for its
+    ///     scenes or its captures.
     /// </summary>
     [Fact]
-    public void OnlyBrotherhoodOfSteel_OpensItsScenesWithALayerSetTurnedOff()
+    public void OnlyBrotherhoodOfSteelAndDaggerfall_OpenTheirScenesWithALayerSetTurnedOff()
     {
         foreach (var game in ClassicWorldAdapters.Games)
         {
@@ -74,6 +77,10 @@ public sealed class ClassicWorldAdaptersTests
             {
                 Assert.Equal(["scene.collision"], adapter.HiddenLayerSets);
             }
+            else if (game == BethesdaGame.Daggerfall)
+            {
+                Assert.Equal(["scene.editor"], adapter.HiddenLayerSets);
+            }
             else
             {
                 Assert.Empty(adapter.HiddenLayerSets);
@@ -82,6 +89,8 @@ public sealed class ClassicWorldAdaptersTests
 
         Assert.Equal(BosLevelWorldDocumentSource.HiddenLayerSets,
             ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.FalloutBrotherhoodOfSteel))!.HiddenLayerSets);
+        Assert.Equal(DaggerfallWorldDocumentSource.HiddenLayerSets,
+            ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Daggerfall))!.HiddenLayerSets);
         Assert.Throws<ArgumentException>(() => new ClassicWorldAdapter(BethesdaGame.Arena, static (_, _) => null!,
             static _ => null, ["scene.collision", "scene.collision"]));
         Assert.Throws<ArgumentException>(() => new ClassicWorldAdapter(BethesdaGame.Arena, static (_, _) => null!,

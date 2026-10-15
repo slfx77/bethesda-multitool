@@ -20,13 +20,24 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///     <para>
 ///         <b>Start pose.</b> The eye stands <see cref="ArenaVoxelCollision.EyeHeight" /> above the ground under the level's
 ///         first set MHDR start point (a map's starting level, or a generated city's skeleton map), as the loader puts MHDR
-///         start x and z into the player's position (0000:E90B). MHDR stores no heading, so the camera faces the compass
-///         heading with the longest run of open voxels from the start voxel, north on a tie (then east, south, west): a
-///         presentation default that keeps the view off the wall a city gate or a cell puts beside the start point (north
-///         alone opened Shornhelm and START.MIF 240 units from a wall, 2026-10-09). A level without a start point opens at the
-///         open voxel nearest its center (ties broken by row, then column), facing the same way. The ground there is the
-///         one an eye 60 above the base floor stands on, as the game enters a level (a platform whose bottom is at or below
-///         that eye, else the floor).
+///         start x and z into the player's position (0000:E90B); a random dungeon level's start point is its arrival south
+///         of its up stair (0000:2978). MHDR stores no heading, so the camera faces the compass heading with the longest run
+///         of open voxels from the start voxel, north on a tie (then east, south, west): a presentation default that keeps
+///         the view off the wall a city gate or a cell puts beside the start point (north alone opened Shornhelm and
+///         START.MIF 240 units from a wall, 2026-10-09). A level without a start point opens at the open voxel nearest its
+///         center (ties broken by row, then column), facing the same way. The ground there is the one an eye 60 above the
+///         base floor stands on, as the game enters a level (a platform whose bottom is at or below that eye, else the
+///         floor).
+///     </para>
+///     <para>
+///         <b>Never in water</b> (owner ruling 2026-10-14). An open voxel (<see cref="ArenaVoxelCollision.IsOpen" />) is
+///         never a chasm, so the fallback above never opens in water, lava or a dry pit; and a start point whose voxel is a
+///         chasm opens instead at the open voxel nearest that voxel (ties broken by row, then column), facing the same way.
+///         That is a presentation rule, not the game's (0000:E90B copies the start point with no floor test), and it moves
+///         no retail start: measured 2026-10-14 (<c>TestOutput/small-calls-20261014/receipts</c>), the first set start point
+///         of each of the 119 retail maps that carry one, the position ACD.EXE v1.07 holds after building each of the 257
+///         cities (emulated; MHDR start point 0 of its skeleton, the point used here), and the arrival cell of all 32
+///         <c>RANDOM1.MIF</c> chunks, loose and archived, stand on a floor.
 ///     </para>
 ///     <para>
 ///         <b>Walk</b> (B7b, 2026-10-10; walk masks, 2026-10-13; walker state, plan F1): where the walker goes is ACD.EXE's
@@ -103,12 +114,19 @@ internal static class ArenaWorldSceneBuilder
         {
             var point = ArenaWorldFrame.FromNative(planes.Width, start.X, start.Y);
             (x, z) = ((float)point.X, (float)point.Y);
+            if (ArenaWorldFrame.TryGetVoxel(planes.Width, planes.Depth, x, z, out var column, out var row) &&
+                collision.FloorAt(column, row) is < 0f)
+            {
+                // Never open in water (owner ruling 2026-10-14): a start point in a chasm, which no retail start is,
+                // opens at the open voxel nearest it instead.
+                (x, z) = VoxelCenter(planes.Width,
+                    NearestOpenVoxel(collision, planes.Width, planes.Depth, column, row, (column, row)));
+            }
         }
         else
         {
-            var (column, row) = NearestOpenVoxel(collision, planes.Width, planes.Depth);
-            var center = ArenaWorldFrame.VoxelCenter(planes.Width, column, row);
-            (x, z) = ((float)center.X, (float)center.Y);
+            (x, z) = VoxelCenter(planes.Width, NearestOpenVoxel(collision, planes.Width, planes.Depth,
+                (planes.Width - 1) / 2.0, (planes.Depth - 1) / 2.0, (planes.Width / 2, planes.Depth / 2)));
         }
 
         // The game enters a level with the eye 60 above the base floor (0000:A24A) and takes its target from there
@@ -157,12 +175,21 @@ internal static class ArenaWorldSceneBuilder
         return best;
     }
 
-    /// <summary>The open voxel nearest the level's center, or the center voxel when none is open.</summary>
-    private static (int Column, int Row) NearestOpenVoxel(ArenaVoxelCollision collision, int width, int depth)
+    /// <summary>The document (X, Z) of a voxel's center.</summary>
+    private static (float X, float Z) VoxelCenter(int width, (int Column, int Row) voxel)
     {
-        var centerColumn = (width - 1) / 2.0;
-        var centerRow = (depth - 1) / 2.0;
-        var best = (Column: width / 2, Row: depth / 2);
+        var center = ArenaWorldFrame.VoxelCenter(width, voxel.Column, voxel.Row);
+        return ((float)center.X, (float)center.Y);
+    }
+
+    /// <summary>
+    ///     The open voxel (<see cref="ArenaVoxelCollision.IsOpen" />, never a chasm) nearest a voxel position, ties broken by
+    ///     row, then column; <paramref name="fallback" /> when no voxel is open.
+    /// </summary>
+    private static (int Column, int Row) NearestOpenVoxel(ArenaVoxelCollision collision, int width, int depth,
+        double targetColumn, double targetRow, (int Column, int Row) fallback)
+    {
+        var best = fallback;
         var bestDistance = double.PositiveInfinity;
         for (var row = 0; row < depth; row++)
         {
@@ -173,8 +200,8 @@ internal static class ArenaWorldSceneBuilder
                     continue;
                 }
 
-                var distance = (column - centerColumn) * (column - centerColumn) +
-                               (row - centerRow) * (row - centerRow);
+                var distance = (column - targetColumn) * (column - targetColumn) +
+                               (row - targetRow) * (row - targetRow);
                 if (distance < bestDistance)
                 {
                     bestDistance = distance;

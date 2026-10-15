@@ -12,7 +12,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///     object in a list the game never loads is dropped wherever the block sits (<see cref="DaggerfallSceneBlock.IsLoaded" />),
 ///     a 703 or 704 model is deleted only in a dungeon slot off the grid origin (<see cref="IsDeleted" />), and a
 ///     TEXTURE.199 record-10 flat becomes the start marker only in the slot whose grid entry carries the start flag
-///     (<see cref="IsStartBlock" />, <see cref="DaggerfallRdbMarkers.IsCreated" />).
+///     (<see cref="IsStartBlock" />, <see cref="DaggerfallRdbMarkers.IsCreated" />). A model the game does not keep is placed
+///     only in the default-off <c>scene.editor</c> layer set (<see cref="IsEditorModel" />, owner ruling 2026-10-14).
 /// </remarks>
 /// <param name="Slot">The dungeon block-table slot, or null for a block read alone.</param>
 /// <param name="Block">The parsed block.</param>
@@ -62,8 +63,9 @@ internal sealed record DaggerfallScenePlacedBlock(int? Slot, DaggerfallSceneBloc
             $"model slot {model.ModelIndex} holds '{text}', whose first {DaggerfallSceneBlock.SlotClassCharacters} " +
             $"characters read {DaggerfallSceneBlock.SlotClass(text)}, and this block fills dungeon slot {Slot} at grid " +
             $"({GridX}, {GridZ}), off the grid origin, so FALL.EXE's rdb_parse_objects creates the object and deletes it " +
-            $"again ({DaggerfallSceneBlock.GridDeletionRuleId}); the game never shows it, and it is kept as a native row " +
-            $"and not drawn");
+            $"again ({DaggerfallSceneBlock.GridDeletionRuleId}); the game never shows it, so it is kept as a native " +
+            $"row and placed only in the default-off {DaggerfallSceneBlock.EditorLayerSet} layer set, once its mesh " +
+            $"resolves");
     }
 
     /// <summary>Whether FALL.EXE keeps an object of this placement: its list is one the game loads and it is not deleted.</summary>
@@ -73,6 +75,20 @@ internal sealed record DaggerfallScenePlacedBlock(int? Slot, DaggerfallSceneBloc
     {
         ArgumentNullException.ThrowIfNull(entry);
         return Block.IsLoaded(entry) && !IsDeleted(entry);
+    }
+
+    /// <summary>
+    ///     Whether an object is a model FALL.EXE does not keep here (<see cref="IsKept" /> false: in a list the game never
+    ///     loads, or deleted off the dungeon's grid origin), which the scene places only in the default-off
+    ///     <c>scene.editor</c> layer set once its mesh resolves (owner ruling 2026-10-14). A flat or a light the game does
+    ///     not keep is no editor model (no retail flat sits in an unloaded list).
+    /// </summary>
+    /// <param name="entry">An object of the block.</param>
+    /// <returns>True for a model the game does not keep.</returns>
+    public bool IsEditorModel(DaggerfallSceneObject entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return entry.Object.Model is not null && !IsKept(entry);
     }
 
     /// <summary>Why FALL.EXE does not keep an object of this placement (never loaded, or deleted), or null when it does.</summary>
