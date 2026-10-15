@@ -120,7 +120,16 @@ public sealed partial class NifConverterTab : NifFileConverterBase
         if (Directory.Exists(path))
         {
             OutputDirectoryTextBox.Text = Path.Combine(path, "converted_pc");
-            await ScanForNifFilesAsync(path);
+            try
+            {
+                await ScanForNifFilesAsync(path);
+            }
+            catch (Exception error) when (!CanUpdateWindow)
+            {
+                // Rethrown from this async void handler, a scan failure that outlived its window would end the process
+                // with a stowed exception; no surface is left to show it.
+                Logger.Instance.Warn("NIF directory scan of {0} ended after its window closed: {1}", path, error);
+            }
         }
         else
         {
@@ -149,11 +158,11 @@ public sealed partial class NifConverterTab : NifFileConverterBase
     /// <remarks>
     /// This batch owner is independent of the NIF viewer's source, model and animation generations.
     /// Current directory I/O and access failures show their original message without installing rows;
-    /// unexpected failures propagate.
+    /// unexpected failures propagate. Once the owning window starts closing, nothing is presented, as after retirement.
     /// </remarks>
     private async Task ScanForNifFilesAsync(string directory)
     {
-        if (ScanOwnerDisposed) return;
+        if (!CanUpdateWindow) return;
         ClearFileList();
         StatusTextBlock.Text = "Scanning for NIF files...";
 
@@ -177,12 +186,12 @@ public sealed partial class NifConverterTab : NifFileConverterBase
                 {
                     return await ScanAndCreateNifEntriesAsync(
                         directory,
-                        () => preparing && !token.IsCancellationRequested && !ScanOwnerDisposed,
+                        () => preparing && !token.IsCancellationRequested && CanUpdateWindow,
                         token);
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
-                    if (!token.IsCancellationRequested && !ScanOwnerDisposed)
+                    if (!token.IsCancellationRequested && CanUpdateWindow)
                     {
                         Logger.Instance.Warn("NIF directory scan failed for {0}: {1}", directory, error);
                         StatusTextBlock.Text = error.Message;
@@ -193,7 +202,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
                 finally
                 {
                     preparing = false;
-                    if (!token.IsCancellationRequested && !ScanOwnerDisposed && ConversionCts is null)
+                    if (!token.IsCancellationRequested && CanUpdateWindow && ConversionCts is null)
                     {
                         ConversionProgressBar.Visibility = Visibility.Collapsed;
                         ConversionProgressBar.IsIndeterminate = false;
@@ -202,7 +211,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
             },
             entries =>
             {
-                if (entries is null) return;
+                if (entries is null || !CanUpdateWindow) return;
                 OnScanComplete(entries);
                 StatusTextBlock.Text =
                     $"Found {Files.Count} NIF files. {Files.Count(f => f.FormatDescription == "Xbox 360 (BE)")} require conversion.";
@@ -280,6 +289,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
         {
             var progress = new Progress<NifConversionProgress>(p =>
             {
+                if (!CanUpdateWindow) return;
                 StatusTextBlock.Text = $"Converting {p.Current}/{p.Total}: {p.RelativePath}";
                 ConversionProgressBar.Value = p.Current;
             });
@@ -300,8 +310,11 @@ public sealed partial class NifConverterTab : NifFileConverterBase
         {
             ConversionCts.Dispose();
             ConversionCts = null;
-            ConversionProgressBar.Visibility = Visibility.Collapsed;
-            UpdateButtonStates();
+            if (CanUpdateWindow)
+            {
+                ConversionProgressBar.Visibility = Visibility.Collapsed;
+                UpdateButtonStates();
+            }
         }
     }
 

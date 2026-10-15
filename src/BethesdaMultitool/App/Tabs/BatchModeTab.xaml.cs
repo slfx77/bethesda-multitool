@@ -27,6 +27,7 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
     private readonly ObservableCollection<DumpFileEntry> _dumpFiles = [];
     private readonly Dictionary<string, CheckBox> _fileTypeCheckboxes = [];
     private readonly LoadOrder _loadOrder = new();
+    private readonly Microsoft.UI.Dispatching.DispatcherQueue _dispatcherQueue;
     private CancellationTokenSource? _cts;
     private IWindowWorkflowServices? _windowServices;
     private Func<bool>? _isClosing;
@@ -39,6 +40,9 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
     public BatchModeTab()
     {
         InitializeComponent();
+        // Batch workers queue row and progress updates through the queue captured here: WinUI returns a null
+        // DispatcherQueue from this control once its window's XAML is torn down.
+        _dispatcherQueue = DispatcherQueue;
         DumpFilesListView.ItemsSource = _dumpFiles;
         InitializeFileTypeCheckboxes();
         SetupTextBoxContextMenus();
@@ -92,7 +96,7 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
     /// <param name="jobRevision">The admitted batch revision; a newer batch rejects this queued update.</param>
     private void QueueEntryStatus(DumpFileEntry entry, string text, long jobRevision)
     {
-        DispatcherQueue.TryEnqueue(() =>
+        _dispatcherQueue.TryEnqueue(() =>
         {
             if (CanUpdateWindow && jobRevision == _jobRevision) { entry.Status = text; }
         });
@@ -412,7 +416,7 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
                 OutputFormat = "html",
                 Verbose = false
             },
-            status => DispatcherQueue.TryEnqueue(() =>
+            status => _dispatcherQueue.TryEnqueue(() =>
             {
                 if (!IsCurrentJob(job)) { return; }
                 scope.SetLabel(status);
@@ -520,7 +524,7 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
     private void UpdateProgress(int current, int total, CancellationTokenSource job, WindowProgressScope scope,
         Func<bool> isExtracting)
     {
-        DispatcherQueue.TryEnqueue(() =>
+        _dispatcherQueue.TryEnqueue(() =>
         {
             if (!IsCurrentJob(job) || !isExtracting()) { return; }
             scope.SetIndeterminate(false);
@@ -582,7 +586,7 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
                 _loadOrder,
                 dialogResult.Entries,
                 dialogResult.SubtitleCsvPath,
-                status => DispatcherQueue.TryEnqueue(() =>
+                status => _dispatcherQueue.TryEnqueue(() =>
                 {
                     if (loading && CanUpdateWindow) { SetStatus(status, services); }
                 }));

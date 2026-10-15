@@ -18,17 +18,39 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
     private readonly List<DdxFileEntry> _allDdxFiles = [];
     private readonly ConvertibleFileSorter<DdxFileEntry> _sorter = new();
     private readonly LatestOnlyJob _scanJob = new(maximumConcurrency: 1);
+    private readonly Microsoft.UI.Dispatching.DispatcherQueue _dispatcherQueue;
     private CancellationTokenSource? _cts;
     private List<DdxFileEntry> _ddxFiles = [];
     private bool _dependencyCheckDone;
     private bool _disposed;
+    private Func<bool>? _isClosing;
 
     public DdxConverterTab()
     {
         InitializeComponent();
+        // WinUI returns a null DispatcherQueue from this control once its window's XAML is torn down, while scan workers
+        // and queued callbacks keep running; they use the queue captured here instead.
+        _dispatcherQueue = DispatcherQueue;
         SetupTextBoxContextMenus();
         Loaded += DdxConverterTab_Loaded;
     }
+
+    /// <summary>Borrows the owning window's closing state, which stops scan and conversion presentation.</summary>
+    /// <param name="isClosing">The window's closing predicate, evaluated on the UI thread.</param>
+    /// <exception cref="ArgumentNullException">The predicate is null.</exception>
+    /// <exception cref="InvalidOperationException">A window has already configured this tab.</exception>
+    internal void ConfigureWindow(Func<bool> isClosing)
+    {
+        ArgumentNullException.ThrowIfNull(isClosing);
+        if (_isClosing is not null)
+        {
+            throw new InvalidOperationException("The DDX converter already belongs to a window.");
+        }
+        _isClosing = isClosing;
+    }
+
+    /// <summary>Gets whether this tab may still write its controls and the window status.</summary>
+    private bool CanUpdateWindow => !_disposed && !(_isClosing?.Invoke() ?? false);
 
     /// <summary>
     ///     Helper to route status text to the global status bar.
@@ -133,7 +155,17 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
         if (Directory.Exists(path))
         {
             OutputDirectoryTextBox.Text = Path.Combine(path, "converted_dds");
-            await ScanForDdxFilesAsync(path);
+            try
+            {
+                await ScanForDdxFilesAsync(path);
+            }
+            catch (Exception error) when (!CanUpdateWindow)
+            {
+                // Rethrown from this async void handler, a scan failure that outlived its window would end the process
+                // with a stowed exception; no surface is left to show it.
+                Core.Diagnostics.Logger.Instance.Warn("DDX directory scan of {0} ended after its window closed: {1}",
+                    path, error);
+            }
         }
         else
         {
@@ -185,11 +217,12 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
     /// <returns>Completion after this request's preparation, conditional publication and token retirement.</returns>
     /// <remarks>
     /// Shared handles replacement cancellation and obsolete failures. Current directory I/O and access failures
-    /// show their original message without installing rows; unexpected failures propagate.
+    /// show their original message without installing rows; unexpected failures propagate. Once the owning window
+    /// starts closing, nothing is presented, as after retirement.
     /// </remarks>
     private async Task ScanForDdxFilesAsync(string directory)
     {
-        if (_disposed) return;
+        if (!CanUpdateWindow) return;
         ClearScannedFiles();
         StatusTextBlock.Text = "Scanning for DDX files...";
 
@@ -213,12 +246,12 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
                 {
                     return await ScanAndCreateDdxEntriesAsync(
                         directory,
-                        () => preparing && !token.IsCancellationRequested && !_disposed,
+                        () => preparing && !token.IsCancellationRequested && CanUpdateWindow,
                         token);
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
-                    if (!token.IsCancellationRequested && !_disposed)
+                    if (!token.IsCancellationRequested && CanUpdateWindow)
                     {
                         Core.Diagnostics.Logger.Instance.Warn("DDX directory scan failed for {0}: {1}", directory, error);
                         StatusTextBlock.Text = error.Message;
@@ -229,7 +262,7 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
                 finally
                 {
                     preparing = false;
-                    if (!token.IsCancellationRequested && !_disposed && _cts is null)
+                    if (!token.IsCancellationRequested && CanUpdateWindow && _cts is null)
                     {
                         ConversionProgressBar.Visibility = Visibility.Collapsed;
                         ConversionProgressBar.IsIndeterminate = false;
@@ -238,7 +271,7 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
             },
             entries =>
             {
-                if (entries is null) return;
+                if (entries is null || !CanUpdateWindow) return;
                 _allDdxFiles.Clear();
                 _allDdxFiles.Capacity = entries.Length;
                 _allDdxFiles.AddRange(entries);
@@ -302,7 +335,7 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
                     // Update progress every 100 files
                     var current = Interlocked.Increment(ref processedCount);
                     if (current % 100 == 0 || current == ddxFiles.Length)
-                        DispatcherQueue.TryEnqueue(() =>
+                        _dispatcherQueue.TryEnqueue(() =>
                         {
                             if (!canReport()) return;
                             if (current > ConversionProgressBar.Value) ConversionProgressBar.Value = current;
@@ -341,7 +374,7 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
     /// <param name="canReport">Evaluated on the presentation thread before changing controls.</param>
     private void InitializeScanProgress(int fileCount, Func<bool> canReport)
     {
-        DispatcherQueue.TryEnqueue(() =>
+        _dispatcherQueue.TryEnqueue(() =>
         {
             if (!canReport()) return;
             ConversionProgressBar.IsIndeterminate = false;
@@ -470,8 +503,9 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
                 if (!filePathToEntry.TryGetValue(inputPath, out var entry)) return;
 
                 // Update on UI thread
-                DispatcherQueue.TryEnqueue(() =>
+                _dispatcherQueue.TryEnqueue(() =>
                 {
+                    if (!CanUpdateWindow) return;
                     switch (status)
                     {
                         case "OK":
@@ -524,8 +558,11 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
         {
             _cts.Dispose();
             _cts = null;
-            ConversionProgressBar.Visibility = Visibility.Collapsed;
-            UpdateButtonStates();
+            if (CanUpdateWindow)
+            {
+                ConversionProgressBar.Visibility = Visibility.Collapsed;
+                UpdateButtonStates();
+            }
         }
     }
 

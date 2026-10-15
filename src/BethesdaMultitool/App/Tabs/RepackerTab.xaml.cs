@@ -21,6 +21,7 @@ public sealed partial class RepackerTab : UserControl, IDisposable
 {
 
     private readonly ObservableCollection<RepackCategory> _categories = [];
+    private readonly Microsoft.UI.Dispatching.DispatcherQueue _dispatcherQueue;
     private CancellationTokenSource? _cts;
     private IWindowWorkflowServices? _windowServices;
     private Func<bool>? _isClosing;
@@ -34,6 +35,9 @@ public sealed partial class RepackerTab : UserControl, IDisposable
     public RepackerTab()
     {
         InitializeComponent();
+        // WinUI returns a null DispatcherQueue from this control once its window's XAML is torn down, while a conversion
+        // keeps reporting progress; queued updates use the queue captured here instead.
+        _dispatcherQueue = DispatcherQueue;
 
         // Initialize categories
         _categories.Add(new RepackCategory
@@ -523,7 +527,9 @@ public sealed partial class RepackerTab : UserControl, IDisposable
     private void OnProgressUpdate(RepackerProgress progress, CancellationTokenSource job,
         IWindowWorkflowServices services, WindowProgressScope scope)
     {
-        DispatcherQueue.TryEnqueue(() =>
+        // Progress<T> already runs this on the UI thread: a job retired by window closure or replacement queues nothing.
+        if (!IsCurrentJob(job)) { return; }
+        _dispatcherQueue.TryEnqueue(() =>
         {
             if (!IsCurrentJob(job)) { return; }
             try
