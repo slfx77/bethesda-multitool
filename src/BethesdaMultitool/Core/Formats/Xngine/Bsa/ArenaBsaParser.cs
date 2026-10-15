@@ -28,7 +28,7 @@ internal static class ArenaBsaParser
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            return TryReadDirectory(stream) is not null;
+            return TryReadEntries(stream) is not null;
         }
         catch (IOException)
         {
@@ -44,12 +44,31 @@ internal static class ArenaBsaParser
     public static ArenaBsaArchive Parse(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        return TryReadDirectory(stream) ??
-               throw new InvalidDataException(
-                   $"'{Path.GetFileName(path)}' is not an Arena BSA: the trailing directory does not tile the file.");
+        return TryReadEntries(stream) is { } entries
+            ? new ArenaBsaArchive(stream.Name, entries)
+            : throw new InvalidDataException(
+                $"'{Path.GetFileName(path)}' is not an Arena BSA: the trailing directory does not tile the file.");
     }
 
-    private static ArenaBsaArchive? TryReadDirectory(FileStream stream)
+    /// <summary>
+    ///     Parses a container held in memory, by the same exact-tiling gate as <see cref="TryProbe" />: an archive read
+    ///     out of another container, such as the GLOBAL.BSA at the root of the Arena CD's image, which no path names. The
+    ///     archive keeps <paramref name="bytes" /> (<see cref="ArenaBsaArchive.Data" />) and its entries' offsets index
+    ///     them.
+    /// </summary>
+    /// <param name="bytes">The whole container.</param>
+    /// <param name="name">What the archive is called in messages (<see cref="ArenaBsaArchive.FilePath" />).</param>
+    /// <returns>The archive, or null when the trailing directory does not tile the bytes.</returns>
+    public static ArenaBsaArchive? TryParse(byte[] bytes, string name)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        ArgumentNullException.ThrowIfNull(name);
+        using var stream = new MemoryStream(bytes, false);
+        return TryReadEntries(stream) is { } entries ? new ArenaBsaArchive(name, entries, bytes) : null;
+    }
+
+    /// <summary>The directory in on-disk order, or null when it does not tile the stream (see <see cref="TryProbe" />).</summary>
+    private static List<ArenaBsaEntry>? TryReadEntries(Stream stream)
     {
         var fileLength = stream.Length;
         if (fileLength < 2 + EntrySize)
@@ -90,14 +109,19 @@ internal static class ArenaBsaParser
 
             var flag = BinaryPrimitives.ReadUInt16LittleEndian(entry.Slice(NameBytes, 2));
             var size = BinaryPrimitives.ReadUInt32LittleEndian(entry.Slice(NameBytes + 2, 4));
-            entries.Add(new ArenaBsaEntry(name, runningOffset, checked((int)size), flag));
+            if (size > int.MaxValue)
+            {
+                // An entry's size is an int, so a directory naming a larger one describes no Arena BSA: it tiles
+                // nothing rather than overflowing (arbitrary bytes reach this gate when an archive is probed in memory).
+                return null;
+            }
+
+            entries.Add(new ArenaBsaEntry(name, runningOffset, (int)size, flag));
             runningOffset += size;
         }
 
         // The exact-tiling gate: payloads (running sum) must end precisely where the directory starts.
-        return runningOffset == directoryOffset
-            ? new ArenaBsaArchive(stream.Name, entries)
-            : null;
+        return runningOffset == directoryOffset ? entries : null;
     }
 
     /// <summary>
@@ -137,18 +161,29 @@ internal static class ArenaBsaParser
     }
 }
 
-/// <summary>A parsed Arena BSA: the source path plus its directory in on-disk order.</summary>
+/// <summary>
+///     A parsed Arena BSA: the source path plus its directory in on-disk order, and the container's bytes when it was
+///     parsed from memory (<see cref="ArenaBsaParser.TryParse" />).
+/// </summary>
 internal sealed class ArenaBsaArchive
 {
-    public ArenaBsaArchive(string filePath, IReadOnlyList<ArenaBsaEntry> entries)
+    public ArenaBsaArchive(string filePath, IReadOnlyList<ArenaBsaEntry> entries, byte[]? data = null)
     {
         FilePath = filePath;
         Entries = entries;
+        Data = data;
     }
 
+    /// <summary>The file the archive was parsed from, or the name an in-memory container is reported under.</summary>
     public string FilePath { get; }
 
     public IReadOnlyList<ArenaBsaEntry> Entries { get; }
+
+    /// <summary>
+    ///     The whole container when it was parsed from memory, which its entries' offsets index; null when it was parsed from
+    ///     <see cref="FilePath" />, which is then where its entries are read.
+    /// </summary>
+    public byte[]? Data { get; }
 }
 
 /// <summary>

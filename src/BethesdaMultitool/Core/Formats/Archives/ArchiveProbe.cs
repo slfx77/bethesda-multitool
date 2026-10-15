@@ -202,6 +202,23 @@ internal static class ArchiveProbe
         return new BsaBackend(new BsaExtractor(path));
     }
 
+    /// <summary>
+    ///     The in-memory counterpart of <see cref="Open" /> for a container held in memory, an archive read out of
+    ///     another one (the GLOBAL.BSA at the root of the Arena CD's image): the families that parse from memory, each by
+    ///     the same exact gate as its step of the path chain. Today that is the Arena BSA alone
+    ///     (<see cref="ArenaBsaParser.TryParse" />, step 5). Null for any other content, which the caller reports; a family
+    ///     is never guessed, and there is no fallback.
+    /// </summary>
+    /// <param name="bytes">The whole container.</param>
+    /// <param name="name">What the container is called in messages.</param>
+    /// <returns>The backend, which reads from <paramref name="bytes" />, or null.</returns>
+    public static IArchiveBackend? TryOpenInMemory(byte[] bytes, string name)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        ArgumentNullException.ThrowIfNull(name);
+        return ArenaBsaParser.TryParse(bytes, name) is { } arena ? new ArenaBsaBackend(arena) : null;
+    }
+
     private static bool HasGamebryoBsaHeader(string path)
     {
         try

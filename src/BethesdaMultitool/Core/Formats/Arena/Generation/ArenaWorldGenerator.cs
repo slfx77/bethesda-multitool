@@ -59,7 +59,10 @@ internal sealed class ArenaWorldGenerator : IDisposable
     /// <summary>The install's files, for textures and palettes.</summary>
     public ArenaLevelLibrary Library { get; }
 
-    /// <summary>The executable the tables were read from.</summary>
+    /// <summary>
+    ///     The executable the tables were read from (the data root joined with its name: for a disc image, a path into the
+    ///     image, which no file on disk answers).
+    /// </summary>
     public string ExecutablePath { get; }
 
     /// <summary>The city generator.</summary>
@@ -78,9 +81,9 @@ internal sealed class ArenaWorldGenerator : IDisposable
     public IReadOnlyList<ArenaWorldLocation> Locations { get; }
 
     /// <summary>
-    ///     Opens an install's data directory.
+    ///     Opens an install's data directory, or the disc image whose root holds it (<see cref="ArenaLevelLibrary.Open" />).
     /// </summary>
-    /// <param name="dataRoot">The ARENA directory (GLOBAL.BSA, CITYDATA.00, the executables).</param>
+    /// <param name="dataRoot">The ARENA directory (GLOBAL.BSA, CITYDATA.00, the executables), or the image.</param>
     /// <param name="executablePath">An executable to read instead of ACD.EXE / A.EXE in the data root.</param>
     /// <exception cref="FileNotFoundException">A required file is missing.</exception>
     /// <exception cref="NotSupportedException">No executable is a measured build.</exception>
@@ -90,18 +93,35 @@ internal sealed class ArenaWorldGenerator : IDisposable
         var library = ArenaLevelLibrary.Open(dataRoot);
         try
         {
-            var (path, tables) = ReadTables(dataRoot, executablePath);
-            var cityData = ArenaCityDataFile.Parse(Require(library, CityDataName), CityDataName);
-            var terrain = Require(library, TerrainName);
-            var cities = new ArenaCityGenerator(tables, cityData, terrain, name => library.ReadFile(name, out _),
-                library.ResolveInf);
-            return new ArenaWorldGenerator(library, path, cities);
+            return Open(library, executablePath);
         }
         catch
         {
             library.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    ///     Opens the generator over an open library: the executable's tables (ACD.EXE first, then A.EXE, each read loose
+    ///     through the library, so from a directory or the root of a disc image alike), CITYDATA.00 and TERRAIN.IMG. The
+    ///     generator owns the library once this returns and disposes it with itself; when this throws, the library stays the
+    ///     caller's, still open, so a caller that falls back to the library alone reads the install once.
+    /// </summary>
+    /// <param name="library">The install's files.</param>
+    /// <param name="executablePath">An executable to read instead of ACD.EXE / A.EXE in the data root.</param>
+    /// <returns>The generator.</returns>
+    /// <exception cref="FileNotFoundException">A required file is missing.</exception>
+    /// <exception cref="NotSupportedException">No executable is a measured build.</exception>
+    public static ArenaWorldGenerator Open(ArenaLevelLibrary library, string? executablePath = null)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        var (path, tables) = ReadTables(library, executablePath);
+        var cityData = ArenaCityDataFile.Parse(Require(library, CityDataName), CityDataName);
+        var terrain = Require(library, TerrainName);
+        var cities = new ArenaCityGenerator(tables, cityData, terrain, name => library.ReadFile(name, out _),
+            library.ResolveInf);
+        return new ArenaWorldGenerator(library, path, cities);
     }
 
     /// <summary>
@@ -163,28 +183,48 @@ internal sealed class ArenaWorldGenerator : IDisposable
         Library.Dispose();
     }
 
-    private static (string Path, ArenaGenerationTables Tables) ReadTables(string dataRoot, string? executablePath)
+    /// <summary>
+    ///     The tables of the first executable that is a measured build: the one named, else ACD.EXE and then A.EXE as the
+    ///     library holds them loose, each read only when the one before it is not a measured build. An executable's path is
+    ///     <see cref="ArenaLevelLibrary.DataRoot" /> joined with its name, which for a disc image names the file inside the
+    ///     image.
+    /// </summary>
+    private static (string Path, ArenaGenerationTables Tables) ReadTables(ArenaLevelLibrary library,
+        string? executablePath)
     {
-        string[] candidates = executablePath is not null
-            ? [executablePath]
-            : [.. new[] { CdExecutableName, ExecutableName }.Select(n => Path.Combine(dataRoot, n)).Where(File.Exists)];
-        if (candidates.Length == 0)
-        {
-            throw new FileNotFoundException($"No {CdExecutableName} or {ExecutableName} in {dataRoot}.");
-        }
-
+        var dataRoot = library.DataRoot;
+        (string Path, string? LooseName)[] candidates = executablePath is not null
+            ? [(executablePath, null)]
+            :
+            [
+                (Path.Combine(dataRoot, CdExecutableName), CdExecutableName),
+                (Path.Combine(dataRoot, ExecutableName), ExecutableName)
+            ];
         Exception? first = null;
-        foreach (var candidate in candidates)
+        var found = false;
+        foreach (var (candidate, looseName) in candidates)
         {
+            var bytes = looseName is null ? File.ReadAllBytes(candidate) : library.ReadLooseFile(looseName);
+            if (bytes is null)
+            {
+                continue;
+            }
+
+            found = true;
             try
             {
-                var exe = ArenaExeUnpacker.UnpackExecutable(File.ReadAllBytes(candidate), Path.GetFileName(candidate));
+                var exe = ArenaExeUnpacker.UnpackExecutable(bytes, Path.GetFileName(candidate));
                 return (candidate, ArenaGenerationTables.Read(exe));
             }
             catch (Exception e) when (e is NotSupportedException or InvalidDataException)
             {
                 first ??= e;
             }
+        }
+
+        if (!found)
+        {
+            throw new FileNotFoundException($"No {CdExecutableName} or {ExecutableName} in {dataRoot}.");
         }
 
         throw new NotSupportedException($"No measured Arena executable in {dataRoot}: {first!.Message}", first);

@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Scene.Arena;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 using BethesdaMultitool.Core.Rendering.Level2D;
+using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Sources;
 using Slfx77.Multitool.Core.Worlds;
@@ -34,8 +35,15 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         texture's average color through the library (<see cref="ArenaLibraryMapTextures" />).
 ///     </para>
 ///     <para>
+///         <b>A directory or a disc image.</b> The data root is the ARENA directory or the disc image whose root holds it
+///         (the Arena v1.07 CD as its <c>.chd</c>, <c>.iso</c> or <c>.cue</c>): the library and the scene readers'
+///         companions both read an image as the directory it holds (<see cref="ImageDataRoot" />), so the catalog, maps,
+///         scenes and models of an image are those of the directory it unpacks to.
+///     </para>
+///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing; <see cref="LoadCatalogAsync" /> opens the
-///         generator (ACD.EXE first, then A.EXE) or, when no measured executable is present, the library alone, reads
+///         library once and the generator over it (ACD.EXE first, then A.EXE) or, when no measured executable is present,
+///         keeps the library alone, reads
 ///         RANDOM1.MIF (loose, else GLOBAL.BSA), and builds the catalog once. Loads run one at a time on the thread pool (the library's archive
 ///         reader and the generator's caches are not thread-safe), observe cancellation, and keep the last four loaded
 ///         levels, generated cities and generated random dungeons.
@@ -93,7 +101,7 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
         Content = new ArenaWorldSceneContent(this);
     }
 
-    /// <summary>The ARENA data directory.</summary>
+    /// <summary>The ARENA data directory, or the disc image whose root holds it (full path).</summary>
     public string DataRoot { get; }
 
     /// <inheritdoc />
@@ -114,19 +122,26 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
     /// <summary>The built catalog with every entry's target, or null before <see cref="LoadCatalogAsync" /> completes.</summary>
     internal ArenaWorldCatalogResult? CatalogResult => _catalog;
 
-    /// <summary>Opens a source over an ARENA data directory; nothing is read until the catalog loads.</summary>
-    /// <param name="dataRoot">The ARENA directory (GLOBAL.BSA, the maps, CITYDATA.00, the executables).</param>
+    /// <summary>
+    ///     Opens a source over an ARENA data directory, or over the disc image whose root holds it; nothing is read until the
+    ///     catalog loads, so a file that is no image the archive readers open fails there, as an unreadable GLOBAL.BSA does.
+    /// </summary>
+    /// <param name="dataRoot">
+    ///     The ARENA directory (GLOBAL.BSA, the maps, CITYDATA.00, the executables), or the disc image (see the type
+    ///     remarks).
+    /// </param>
     /// <param name="generation">The nonnegative source generation every entry and document carries.</param>
     /// <returns>The source, which the caller disposes.</returns>
-    /// <exception cref="DirectoryNotFoundException">The directory does not exist.</exception>
+    /// <exception cref="DirectoryNotFoundException">Neither a directory nor a file exists at the data root.</exception>
     public static ArenaWorldSource Open(string dataRoot, long generation = 0)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataRoot);
         ArgumentOutOfRangeException.ThrowIfNegative(generation);
         var full = Path.GetFullPath(dataRoot);
-        if (!Directory.Exists(full))
+        if (!Directory.Exists(full) && !File.Exists(full))
         {
-            throw new DirectoryNotFoundException("The Arena data directory does not exist: " + dataRoot);
+            throw new DirectoryNotFoundException(
+                "The Arena data directory (or the disc image holding it) does not exist: " + dataRoot);
         }
 
         return new ArenaWorldSource(full, generation);
@@ -354,7 +369,11 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
             CurrentGeneration, cancellationToken);
     }
 
-    /// <summary>Opens the generator, or the library alone when the generator cannot open.</summary>
+    /// <summary>
+    ///     Opens the library once (for a disc image, one mount), then the generator over it, or keeps the library alone when
+    ///     the generator cannot open. A library that does not open (an unreadable GLOBAL.BSA, a file that is no image) fails
+    ///     the catalog load.
+    /// </summary>
     private void EnsureOpened()
     {
         if (_world is not null || _library is not null)
@@ -362,15 +381,21 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
             return;
         }
 
+        var library = ArenaLevelLibrary.Open(DataRoot);
         try
         {
-            _world = ArenaWorldGenerator.Open(DataRoot);
+            _world = ArenaWorldGenerator.Open(library);
         }
         catch (Exception error) when (error is IOException or NotSupportedException or InvalidDataException
                                           or UnauthorizedAccessException or ArgumentException)
         {
             GeneratorUnavailableReason = error.Message;
-            _library = ArenaLevelLibrary.Open(DataRoot);
+            _library = library;
+        }
+        catch
+        {
+            library.Dispose();
+            throw;
         }
     }
 
@@ -654,8 +679,9 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
     /// <summary>
     ///     The Preview scene read of a document (<see cref="ArenaSceneDocuments" />, the read the top view shares): a map
     ///     level or a chunk over the bytes the library holds, a generated level over its planes, each through the classic
-    ///     companions over the data directory (.INF, images and PAL.COL loose first, then GLOBAL.BSA, each bounded as
-    ///     <c>scene info</c> bounds an Arena companion).
+    ///     companions over the data root (.INF, images and PAL.COL loose first, then GLOBAL.BSA, each bounded as
+    ///     <c>scene info</c> bounds an Arena companion; a disc image is mounted by the companions as the directory it holds,
+    ///     by the rule the library follows, <see cref="ImageDataRoot" />).
     /// </summary>
     private async Task<ModelDocument?> ReadModelAsync(ArenaWorldDocument document,
         CancellationToken cancellationToken)

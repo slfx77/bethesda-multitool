@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Arena;
-using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 
@@ -20,6 +19,12 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///         loose copies in the data directory override their namesakes inside GLOBAL.BSA — which
 ///         is a real content decision here: three of the five loose .INF files differ from the
 ///         archived versions.
+///     </para>
+///     <para>
+///         Every file is read through <see cref="ArenaLevelLibrary" />, the one way an Arena reader reads an install, so
+///         the data root may be the directory or the disc image whose root holds it (the Arena CD), with the same records
+///         from either: TEMPLATE.DAT and the CITYDATA copies loose only, the .INF files loose first and then from
+///         GLOBAL.BSA.
 ///     </para>
 /// </summary>
 internal static class ArenaRecordSource
@@ -48,7 +53,6 @@ internal static class ArenaRecordSource
     /// <summary>The record signature used for a CITYDATA province.</summary>
     public const string ProvinceRecordType = "APRV";
 
-    private const string GlobalArchiveName = "GLOBAL.BSA";
     private const string TemplateFileName = "TEMPLATE.DAT";
 
     /// <summary>
@@ -58,24 +62,24 @@ internal static class ArenaRecordSource
     private static readonly string[] CityDataFileNames = ["CITYDATA.00", "CITYDATA.65", "CITYDATA.64"];
 
     /// <summary>
-    ///     Reads <paramref name="root" /> (the ARENA data directory) and appends every synthesized
-    ///     record to <paramref name="records" />.
+    ///     Reads <paramref name="root" /> (the ARENA data directory, or the disc image whose root holds it) and appends every
+    ///     synthesized record to <paramref name="records" />.
     /// </summary>
     public static void Populate(string root, RecordCollection records, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(records);
 
-        foreach (var (name, bytes) in EnumerateInfFiles(root, cancellationToken))
+        using var library = ArenaLevelLibrary.Open(root);
+        foreach (var (name, bytes) in EnumerateInfFiles(library, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
             records.GenericRecords.Add(BuildInfRecord(name, bytes));
         }
 
-        var templatePath = Path.Combine(root, TemplateFileName);
-        if (File.Exists(templatePath))
+        if (library.ReadLooseFile(TemplateFileName) is { } templateBytes)
         {
-            var template = ArenaTemplateDat.Parse(File.ReadAllBytes(templatePath));
+            var template = ArenaTemplateDat.Parse(templateBytes);
             foreach (var entry in template.Entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -83,9 +87,9 @@ internal static class ArenaRecordSource
             }
         }
 
-        if (FindCityData(root) is { } cityDataPath)
+        if (ReadCityData(library) is { } cityDataFile)
         {
-            var cityData = ArenaCityDataFile.Parse(File.ReadAllBytes(cityDataPath), Path.GetFileName(cityDataPath));
+            var cityData = ArenaCityDataFile.Parse(cityDataFile.Bytes, cityDataFile.Name);
             foreach (var province in cityData.Provinces)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -101,14 +105,18 @@ internal static class ArenaRecordSource
         }
     }
 
-    /// <summary>The CITYDATA copy to read, in preference order, or null when none is present.</summary>
-    public static string? FindCityData(string root)
+    /// <summary>The first CITYDATA copy the install holds loose, in preference order, with its name, or null when none is.</summary>
+    private static (string Name, byte[] Bytes)? ReadCityData(ArenaLevelLibrary library)
     {
-        ArgumentNullException.ThrowIfNull(root);
+        foreach (var name in CityDataFileNames)
+        {
+            if (library.ReadLooseFile(name) is { } bytes)
+            {
+                return (name, bytes);
+            }
+        }
 
-        return CityDataFileNames
-            .Select(name => Path.Combine(root, name))
-            .FirstOrDefault(File.Exists);
+        return null;
     }
 
     /// <summary>Builds the record form of one province.</summary>
@@ -188,48 +196,44 @@ internal static class ArenaRecordSource
     ///     ones. Archived copies are XOR-encrypted and loose copies are not — residency decides,
     ///     never content.
     /// </summary>
+    /// <param name="root">The ARENA data directory, or the disc image whose root holds it.</param>
+    /// <param name="cancellationToken">Cancels the walk.</param>
+    /// <returns>The files, in ordinal order of their upper-case names.</returns>
     public static IReadOnlyList<(string Name, byte[] PlainBytes)> EnumerateInfFiles(
         string root,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(root);
 
-        var result = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        using var library = ArenaLevelLibrary.Open(root);
+        return EnumerateInfFiles(library, cancellationToken);
+    }
 
-        var archivePath = Path.Combine(root, GlobalArchiveName);
-        if (File.Exists(archivePath))
+    /// <summary>
+    ///     <see cref="EnumerateInfFiles(string, CancellationToken)" /> over an open library: each .INF the library lists
+    ///     (<see cref="ArenaLevelLibrary.ListFiles" />, the loose top level and GLOBAL.BSA, a loose file shadowing its archived
+    ///     namesake), read as <see cref="ArenaLevelLibrary.ReadFile" /> reads it and deciphered when it came from the archive.
+    /// </summary>
+    /// <param name="library">The install's files.</param>
+    /// <param name="cancellationToken">Cancels the walk.</param>
+    /// <returns>The files, in ordinal order of their upper-case names.</returns>
+    public static IReadOnlyList<(string Name, byte[] PlainBytes)> EnumerateInfFiles(
+        ArenaLevelLibrary library,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+
+        var result = new List<(string Name, byte[] PlainBytes)>();
+        foreach (var file in library.ListFiles(".INF"))
         {
-            using var archive = ArchiveReader.Open(archivePath);
-            foreach (var entry in archive.ListFiles())
+            cancellationToken.ThrowIfCancellationRequested();
+            if (library.ReadFile(file.Name, out var fromArchive) is { } bytes)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!entry.Name.EndsWith(".INF", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                var raw = archive.ReadFile(entry.FullPath);
-                if (raw is not null)
-                {
-                    result[entry.Name] = ArenaInfFile.Decrypt(raw);
-                }
+                result.Add((file.Name.ToUpperInvariant(), fromArchive ? ArenaInfFile.Decrypt(bytes) : bytes));
             }
         }
 
-        if (Directory.Exists(root))
-        {
-            foreach (var path in Directory.EnumerateFiles(root, "*.INF"))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                result[Path.GetFileName(path)] = File.ReadAllBytes(path);
-            }
-        }
-
-        return
-        [
-            .. result.Select(kvp => (kvp.Key.ToUpperInvariant(), kvp.Value))
-                .OrderBy(x => x.Item1, StringComparer.Ordinal)
-        ];
+        return result;
     }
 
     /// <summary>Parses one already-decrypted .INF into its record form.</summary>
