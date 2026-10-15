@@ -25,6 +25,7 @@ namespace BethesdaMultitool;
                     "graphics, localization, chrome and HWND when scene or thumbnail retirement fails; a separate IDisposable path would bypass that barrier.")]
 public sealed partial class MainWindow : Window
 {
+    private readonly Microsoft.UI.Dispatching.DispatcherQueue _dispatcherQueue;
     private Slfx77.Multitool.WinUI.Shell.WindowChrome? _windowChrome;
     private Task? _shutdownTask;
     private Direct3D12Graphics? _nativeGraphics;
@@ -96,6 +97,9 @@ public sealed partial class MainWindow : Window
 
             Console.WriteLine("[MainWindow] Constructor starting...");
             InitializeComponent();
+            // WinUI returns a null DispatcherQueue from a Window once its XAML core is gone, while pane jobs can still
+            // publish status after closure; status and progress dispatch use the queue captured here.
+            _dispatcherQueue = DispatcherQueue;
             // Bind attached properties directly: the pinned UID vocabulary does not include
             // the namespace-qualified AutomationProperties.HelpText resource suffix.
             Localization.Bind(HelpShortcutsButton, Microsoft.UI.Xaml.Automation.AutomationProperties.NameProperty,
@@ -120,6 +124,8 @@ public sealed partial class MainWindow : Window
                 archiveStatus.SetStatus, archiveStatus.SetStatusResource, ReportNativeWorkflowFailure,
                 Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary);
             BsaExtractorTabContent.ConfigureWindow(archiveWindow, () => _isClosing);
+            DdxConverterTabContent.ConfigureWindow(() => _isClosing);
+            NifConverterTabContent.ConfigureWindow(() => _isClosing);
             _nativeGraphics = new Direct3D12Graphics();
             ExploreTabContent.EnableShadowkeyPreview(_nativeGraphics, nativeWindow);
             ExploreTabContent.EnableWorldScenes(_nativeGraphics);
@@ -960,7 +966,7 @@ public sealed partial class MainWindow : Window
     private void InitializeRecoveryWorkflowServices()
     {
         _windowProgress = new WindowProgressController(
-            callback => DispatcherQueue.TryEnqueue(() => callback()),
+            callback => _dispatcherQueue.TryEnqueue(() => callback()),
             (snapshot, isCurrent) => WindowProgressRenderer.Apply(ApplicationFrame.ProgressElement,
                 ApplicationFrame.ProgressBarElement, ApplicationFrame.ProgressLabelElement, snapshot,
                 () => isCurrent() && (snapshot is null || !_isClosing)),
@@ -1019,15 +1025,16 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Uses the existing window dispatcher to serialize status authority checks with source replacement.</summary>
     /// <param name="callback">The Shared controller's queued mutation.</param>
+    /// <remarks>Uses the queue captured at construction: after XAML teardown the Window returns none.</remarks>
     private void DispatchStatus(Action callback)
     {
-        if (DispatcherQueue.HasThreadAccess)
+        if (_dispatcherQueue.HasThreadAccess)
         {
             callback();
         }
         else
         {
-            DispatcherQueue.TryEnqueue(() => callback());
+            _dispatcherQueue.TryEnqueue(() => callback());
         }
     }
 

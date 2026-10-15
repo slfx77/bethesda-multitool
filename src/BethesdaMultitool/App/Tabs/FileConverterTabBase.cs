@@ -17,6 +17,7 @@ public abstract class FileConverterTabBase<TEntry> : UserControl, IDisposable
     private readonly List<TEntry> _allFiles = [];
     private readonly ConvertibleFileSorter<TEntry> _sorter = new();
     private readonly LatestOnlyJob _scanJob = new(maximumConcurrency: 1);
+    private Func<bool>? _isClosing;
 
     protected List<TEntry> AllFiles => _allFiles;
     protected ConvertibleFileSorter<TEntry> Sorter => _sorter;
@@ -28,6 +29,24 @@ public abstract class FileConverterTabBase<TEntry> : UserControl, IDisposable
 
     /// <summary>Whether scan retirement has begun and batch presentation must reject late callbacks.</summary>
     protected bool ScanOwnerDisposed { get; private set; }
+
+    /// <summary>Gets whether scan and conversion callbacks may still write this tab's controls and status.</summary>
+    /// <remarks>False once scan retirement begins or the owning window starts closing.</remarks>
+    protected bool CanUpdateWindow => !ScanOwnerDisposed && !(_isClosing?.Invoke() ?? false);
+
+    /// <summary>Borrows the owning window's closing state, which stops scan and conversion presentation.</summary>
+    /// <param name="isClosing">The window's closing predicate, evaluated on the UI thread.</param>
+    /// <exception cref="ArgumentNullException">The predicate is null.</exception>
+    /// <exception cref="InvalidOperationException">A window has already configured this tab.</exception>
+    internal void ConfigureWindow(Func<bool> isClosing)
+    {
+        ArgumentNullException.ThrowIfNull(isClosing);
+        if (_isClosing is not null)
+        {
+            throw new InvalidOperationException("The converter tab already belongs to a window.");
+        }
+        _isClosing = isClosing;
+    }
 
     // Abstract UI element accessors — each concrete tab returns its XAML-declared elements
     protected abstract ListView FilesListView { get; }

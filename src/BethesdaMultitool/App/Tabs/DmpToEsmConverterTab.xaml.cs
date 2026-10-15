@@ -518,7 +518,8 @@ public sealed partial class DmpToEsmConverterTab : UserControl, IDisposable
             channel.Writer.Complete();
             // Drain any remaining events synchronously after the engine finishes.
             if (IsCurrentJob(jobCancellation)) { DrainChannel(); }
-            _logDrainTimer.Stop();
+            // A XAML timer: once the window is closing its ticks are already ignored, and it is not touched again.
+            if (CanUpdateWindow) { _logDrainTimer.Stop(); }
             if (ReferenceEquals(_cts, jobCancellation)) { _cts = null; }
             try
             {
