@@ -125,3 +125,19 @@ Those cases establish explicit dictionary candidates, raw material slots and
 unchanged prelit/UV/pixel data. Cross-entry dependency interpretation,
 coordinate proof and material admission remain separate work before a faithful
 normalized adapter can be enabled.
+
+## World sectors (October 15, 2026)
+
+The zone WORLD path is admitted separately from the CLUMP objects above. Since
+`c4c75c04` the Oblivion PSP world adapter draws every world sector by the EBOOT rules
+the materials investigator and its binding verifier read
+(`TestOutput/oblivion-psp-materials-verify-20261014/REPORT.md` section 3): the sampler
+from the bound raster's +0x68 word (never the material's), the GE levels as authored
+mips, Blend, Mask or Opaque by which applied alpha sources can be partial, and the GE
+lighting baked per sector into the vertex colors from the zone's own lights. Culling
+(single-sided, counter-clockwise fronts), the exact-name binding in the zone's own
+dictionaries and the 2007-4-27 alpha test stay Assumed; the blend plus alpha-test pair
+the GE draws is a native row, because Shared lowers no such pair. The rules and their
+evidence: [world materials and lights](formats/oblivion-psp-world-materials-20261015.md).
+None of it admits a CLUMP material: the clump pipelines (0x1F10A0, 0x1F3320) were not
+traced, so the cautions above still apply to placed objects (worlds phase 2).
