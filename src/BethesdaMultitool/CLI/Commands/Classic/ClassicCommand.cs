@@ -34,6 +34,12 @@ public static class ClassicCommand
 
     private static readonly string[] TextSources = ["all", "template", "inf", "text", "books", "quests"];
 
+    /// <summary>The <c>--colors</c> value that writes the textured top view.</summary>
+    private const string TexturesColors = "textures";
+
+    /// <summary>The <c>--colors</c> value that writes the FLOR, MAP1 and MAP2 hue planes.</summary>
+    private const string DiagnosticColors = "diagnostic";
+
     public static Command Create()
     {
         var command = new Command("classic", "Read classic (pre-Morrowind) game data");
@@ -2220,7 +2226,9 @@ public static class ClassicCommand
 
     private static Command CreateMapExportCommand()
     {
-        var command = new Command("export", "Render a map's voxel layers to PNG (one image per layer)");
+        var command = new Command("export",
+            "Render a map to PNG: an Arena map's textured top view (one image per level), or the voxel layers (one " +
+            "image per layer)");
         var inputArg = new Argument<string>("input")
             { Description = "A .MIF or .RMD file, or an archive with --entry (the ARENA directory with --location)" };
         var entryOption = new Option<string?>("--entry", "-e")
@@ -2232,11 +2240,27 @@ public static class ClassicCommand
             Description = "Output directory for PNG layers",
             DefaultValueFactory = _ => "TestOutput/classic-maps"
         };
-        var scaleOption = new Option<int>("--scale")
+        var scaleOption = new Option<int?>("--scale")
         {
-            Description = "Pixels per voxel (default 4)",
-            DefaultValueFactory = _ => 4
+            Description = "Pixels per voxel. Arena top view: a power of two from 1 to 128, automatic when omitted (up to " +
+                          "64 within 4,096 pixels); 64 is texel-exact for every voxel texture, 128 also for the " +
+                          "world-mapped water and lava (one texel a native unit); every other map and the diagnostic " +
+                          "planes: default 4"
         };
+        var colorsOption = new Option<string>("--colors")
+        {
+            Description = "Arena only: textures (the textured top view, the default when an install is found) or " +
+                          "diagnostic (the FLOR, MAP1 and MAP2 planes in hues)",
+            DefaultValueFactory = _ => TexturesColors
+        };
+        colorsOption.AcceptOnlyFromAmong(TexturesColors, DiagnosticColors);
+        var thinWallsOption = new Option<string>("--thin-walls")
+        {
+            Description = "Arena top view only: on strokes doors, see-through walls, edges, diagonals and walls over " +
+                          "passages; off writes the pure top view",
+            DefaultValueFactory = _ => "on"
+        };
+        thinWallsOption.AcceptOnlyFromAmong("on", "off");
         var locationOption = new Option<string?>("--location")
         {
             Description = "Arena: generate a city from the executable's tables instead of reading a map file "
@@ -2251,6 +2275,8 @@ public static class ClassicCommand
         command.Options.Add(entryOption);
         command.Options.Add(outputOption);
         command.Options.Add(scaleOption);
+        command.Options.Add(colorsOption);
+        command.Options.Add(thinWallsOption);
         command.Options.Add(locationOption);
         command.Options.Add(weatherOption);
         command.SetAction((parseResult, _) => Guarded(() => RunMapExport(
@@ -2259,7 +2285,10 @@ public static class ClassicCommand
             parseResult.GetValue(outputOption)!,
             parseResult.GetValue(scaleOption),
             parseResult.GetValue(locationOption),
-            parseResult.GetValue(weatherOption))));
+            parseResult.GetValue(weatherOption),
+            new ArenaMapExportStyle(
+                string.Equals(parseResult.GetValue(colorsOption), DiagnosticColors, StringComparison.Ordinal),
+                !string.Equals(parseResult.GetValue(thinWallsOption), "off", StringComparison.Ordinal)))));
         return command;
     }
 
@@ -2621,16 +2650,17 @@ public static class ClassicCommand
         }
     }
 
-    private static void RunMapExport(string input, string? entryName, string outputDir, int scale, string? location,
-        int weather)
+    private static void RunMapExport(string input, string? entryName, string outputDir, int? requestedScale,
+        string? location, int weather, ArenaMapExportStyle arena)
     {
         if (location is not null)
         {
-            ArenaGeneratedMapCommandSupport.Export(input, location, weather, outputDir, scale);
+            ArenaGeneratedMapCommandSupport.Export(input, location, weather, outputDir, requestedScale, arena);
             return;
         }
 
         var (bytes, name) = LoadMapSource(input, entryName);
+        var scale = requestedScale ?? ArenaMapRenderer.DiagnosticScale;
 
         IReadOnlyList<ArenaMapRenderer.RenderedLayer> layers;
         if (VanBurenMapFile.IsMapFile(bytes))
@@ -2669,20 +2699,40 @@ public static class ClassicCommand
         }
         else if (name.EndsWith(".RMD", StringComparison.OrdinalIgnoreCase))
         {
-            var chunk = ArenaRmdFile.Parse(bytes, name);
-            using var library = OpenArenaMapLibrary(input);
-            layers = ArenaMapRenderer.RenderRmd(chunk, name, outputDir, scale, library);
+            var root = ArenaTopViewRoot(input, arena);
+            layers = root is null
+                ? ArenaMapRenderer.RenderRmd(ArenaRmdFile.Parse(bytes, name), name, outputDir, scale)
+                : ArenaMapRenderer.RenderRmdTopView(bytes, name, root, outputDir, requestedScale, arena.ThinWalls);
         }
         else
         {
-            var map = ArenaMifFile.Parse(bytes, name);
-            using var library = OpenArenaMapLibrary(input);
-            layers = ArenaMapRenderer.RenderMif(map, outputDir, scale, library);
+            var root = ArenaTopViewRoot(input, arena);
+            layers = root is null
+                ? ArenaMapRenderer.RenderMif(ArenaMifFile.Parse(bytes, name), outputDir, scale)
+                : ArenaMapRenderer.RenderMifTopView(bytes, name, root, outputDir, requestedScale, arena.ThinWalls);
         }
 
-        AnsiConsole.MarkupLine("[green]Wrote {0} layer image(s)[/]", layers.Count);
+        PrintLayers(layers);
+    }
+
+    /// <summary>
+    ///     Prints the images an export wrote: a top view with its report line (design section 10), a diagnostic plane with
+    ///     the distinct voxel ids it uses.
+    /// </summary>
+    /// <param name="layers">The images.</param>
+    internal static void PrintLayers(IReadOnlyList<ArenaMapRenderer.RenderedLayer> layers)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        AnsiConsole.MarkupLine("[green]Wrote {0} image(s)[/]", layers.Count(static layer => layer.Width > 0));
         foreach (var layer in layers)
         {
+            if (layer.Report is { } report)
+            {
+                AnsiConsole.MarkupLine("  {0}  [grey]{1} {2}x{3}, {4}[/]", Markup.Escape(layer.Path),
+                    Markup.Escape(layer.Layer), layer.Width, layer.Height, Markup.Escape(report));
+                continue;
+            }
+
             AnsiConsole.MarkupLine(
                 "  {0}  [grey]{1} {2}x{3}, {4} distinct voxel id(s)[/]",
                 Markup.Escape(layer.Path),
@@ -2694,21 +2744,29 @@ public static class ClassicCommand
     }
 
     /// <summary>
-    ///     The Arena install an exported map resolves its textures through (<see cref="ArenaMapRenderer.OpenLibrary" />), or
-    ///     null, with a note that the layers are drawn in diagnostic hues instead of texture averages.
+    ///     The Arena data directory an exported map's top view resolves its .INF, images and PAL.COL through
+    ///     (<see cref="ArenaLevelLibrary.FindDataRoot" />), or null for the diagnostic hue planes: when they were asked for,
+    ///     or when no install is found, with a note.
     /// </summary>
     /// <param name="input">The map file, or the archive the map was read from.</param>
-    /// <returns>The library, which the caller disposes, or null.</returns>
-    private static ArenaLevelLibrary? OpenArenaMapLibrary(string input)
+    /// <param name="arena">The Arena export style.</param>
+    /// <returns>The data root, or null.</returns>
+    internal static string? ArenaTopViewRoot(string input, ArenaMapExportStyle arena)
     {
-        var library = ArenaMapRenderer.OpenLibrary(input);
-        if (library is null)
+        if (arena.Diagnostic)
         {
-            AnsiConsole.MarkupLine(
-                "[yellow]No Arena install found around the file: the layers are drawn in diagnostic hues, not texture averages.[/]");
+            return null;
         }
 
-        return library;
+        var root = ArenaLevelLibrary.FindDataRoot(input);
+        if (root is null)
+        {
+            AnsiConsole.MarkupLine(
+                "[yellow]No Arena install found around the file: the FLOR, MAP1 and MAP2 planes are drawn in diagnostic " +
+                "hues; the textured top view needs the install (GLOBAL.BSA or PAL.COL at or above the map).[/]");
+        }
+
+        return root;
     }
 
     private static Command CreateTextCommand()
@@ -3242,3 +3300,8 @@ public static class ClassicCommand
         return value.Replace('\n', ' ').Replace('\r', ' ').Trim();
     }
 }
+
+/// <summary>How <c>classic map export</c> draws an Arena map.</summary>
+/// <param name="Diagnostic">Whether the FLOR, MAP1 and MAP2 planes are drawn in hues (<c>--colors diagnostic</c>).</param>
+/// <param name="ThinWalls">Whether the top view strokes its thin walls and passage outlines (<c>--thin-walls on</c>).</param>
+internal sealed record ArenaMapExportStyle(bool Diagnostic, bool ThinWalls);

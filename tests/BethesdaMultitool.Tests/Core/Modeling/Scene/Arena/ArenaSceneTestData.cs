@@ -149,15 +149,71 @@ internal static class ArenaSceneTestData
     /// <summary>A raw 64 x 64 wall image (4,096 bytes, no header) whose texel (x, y) is seed + x + y.</summary>
     public static byte[] Wall(byte seed)
     {
+        return Coded(static (x, y) => x + y, seed);
+    }
+
+    /// <summary>
+    ///     A raw 64 x 64 image whose texel (x, y), written in file order (row y, then column x, as the file stores the
+    ///     picture), is x + 1: a pixel's value names the image column it shows (1 to 64, never the cut-out index 0).
+    /// </summary>
+    public static byte[] ColumnCoded()
+    {
+        return Coded(static (x, _) => x + 1);
+    }
+
+    /// <summary>A raw 64 x 64 image whose texel (x, y), written in file order, is y + 1: a pixel's value names its image row.</summary>
+    public static byte[] RowCoded()
+    {
+        return Coded(static (_, y) => y + 1);
+    }
+
+    /// <summary>
+    ///     A raw 64 x 64 image whose texel (x, y), written in file order, is (1 + x + 3y) mod 256: no texel is 0, and its
+    ///     eight dihedral images are pairwise distinct (any two agree on at most 64 of the 4,096 texels), so a picture read
+    ///     back through a wrong turn or mirror cannot pass for the right one.
+    /// </summary>
+    public static byte[] Dihedral()
+    {
+        return Coded(static (x, y) => DihedralTexel(x, y));
+    }
+
+    /// <summary>The value of <see cref="Dihedral" />'s texel (x, y).</summary>
+    /// <param name="x">The image column.</param>
+    /// <param name="y">The image row.</param>
+    /// <returns>The value.</returns>
+    public static byte DihedralTexel(int x, int y)
+    {
+        return (byte)((1 + x + 3 * y) & 0xFF);
+    }
+
+    /// <summary>
+    ///     A raw 64 x 64 image in file order: texel (x, y) at offset 64 y + x holds <paramref name="seed" /> plus
+    ///     <paramref name="value" />(x, y), modulo 256.
+    /// </summary>
+    /// <param name="value">The texel's value before the seed.</param>
+    /// <param name="seed">The value added to every texel.</param>
+    /// <returns>The image.</returns>
+    private static byte[] Coded(Func<int, int, int> value, int seed = 0)
+    {
         var bytes = new byte[64 * 64];
         for (var y = 0; y < 64; y++)
         {
             for (var x = 0; x < 64; x++)
             {
-                bytes[y * 64 + x] = (byte)(seed + x + y);
+                bytes[y * 64 + x] = (byte)((seed + value(x, y)) & 0xFF);
             }
         }
 
+        return bytes;
+    }
+
+    /// <summary>A raw 64 x 64 image whose every texel is <paramref name="value" />.</summary>
+    /// <param name="value">The texel value.</param>
+    /// <returns>The image.</returns>
+    public static byte[] Solid(byte value)
+    {
+        var bytes = new byte[64 * 64];
+        Array.Fill(bytes, value);
         return bytes;
     }
 
@@ -182,6 +238,40 @@ internal static class ArenaSceneTestData
     {
         var bytes = new byte[ArenaRmdFile.UncompressedFileLength];
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(ArenaRmdFile.BytesPerLayer + wallIndex * 2), 0x0101);
+        return bytes;
+    }
+
+    /// <summary>
+    ///     A raw RMD of three given 64 x 64 planes, row-major (index = column + 64 row); the first floor word is the length
+    ///     word, so it must be 0.
+    /// </summary>
+    /// <param name="floor">The FLOR words.</param>
+    /// <param name="map1">The MAP1 words.</param>
+    /// <param name="map2">The MAP2 words.</param>
+    /// <returns>The chunk.</returns>
+    public static byte[] RawRmd(ushort[] floor, ushort[] map1, ushort[] map2)
+    {
+        ArgumentNullException.ThrowIfNull(floor);
+        ArgumentNullException.ThrowIfNull(map1);
+        ArgumentNullException.ThrowIfNull(map2);
+        if (floor[0] != 0)
+        {
+            throw new ArgumentException("A raw RMD's first floor word is its length word, 0.", nameof(floor));
+        }
+
+        var bytes = new byte[ArenaRmdFile.UncompressedFileLength];
+        var offset = 0;
+        ushort[][] planes = [floor, map1, map2];
+        foreach (var plane in planes)
+        {
+            for (var i = 0; i < ArenaRmdFile.VoxelsPerLayer; i++)
+            {
+                BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(offset + i * 2), plane[i]);
+            }
+
+            offset += ArenaRmdFile.BytesPerLayer;
+        }
+
         return bytes;
     }
 
