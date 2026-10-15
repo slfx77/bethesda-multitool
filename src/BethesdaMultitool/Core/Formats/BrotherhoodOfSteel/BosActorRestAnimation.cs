@@ -2,7 +2,9 @@ using System.Buffers.Binary;
 
 namespace BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 
-/// <summary>The first weapon an actor spawns, the one that sets its stance.</summary>
+/// <summary>
+///     A weapon an actor spawns (<see cref="BosActorRestAnimation.SpawnedWeapons" />); the first one sets its stance.
+/// </summary>
 /// <param name="Slot">The weapon slot, 0 to 2.</param>
 /// <param name="Hash">The weapon's name hash.</param>
 /// <param name="FromProperty">True when the hash came from the placement's i-th <c>weapon=</c> property.</param>
@@ -10,19 +12,29 @@ namespace BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 internal sealed record BosActorWeaponChoice(int Slot, uint Hash, bool FromProperty, BosDataRecord Record);
 
 /// <summary>
-///     How a placed actor's resting animation is chosen (TestOutput/bos-anm-re-20261013 sections 3.2 and 3.3, the
-///     verifier's section 4, binding): the stance from the first weapon it spawns, the set the stance maps to
+///     How a placed actor's weapons and resting animation are chosen (TestOutput/bos-anm-re-20261013 sections 3.2 and 3.3,
+///     the verifier's section 4, binding; the weapons TestOutput/bos-weapons-re-20261014 W1, independently verified by
+///     bos-weapons-re-20261014-verify): every weapon it spawns, the stance from the first, the set the stance maps to
 ///     (<see cref="BosActorAnimationSets" />), and the slot its initial AI state plays.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Stance [C 0x0013BBD8]: the stance byte starts at 0; for weapon slot i in 0..2 the hash is the i-th
-///         <c>weapon=</c> property's value (0x00150F00), each byte sign-extended to a UTF-16 unit and name-hashed
-///         (0x0013BE08..0x0013BE70), else the record's u32 at <c>+0x164 + 4i</c>; a zero hash is skipped; the hash is looked
-///         up (0x0012FD20) and spawned (0x00150FF0); the FIRST weapon spawned sets the stance to its record's SIGNED byte
-///         at <c>+0x100</c> (0x0013BEE4). A spawn needs a record, so the first weapon is the first hash that names one.
-///         ⚑ Retail: from the record 2,364 placements, no weapon 204; stances 0 x1,502, 1 x163, 2 x142, 3 x236, 4 x285,
-///         5 x199, 6 x18, 7 x23 (PS2).
+///         Spawn and stance [C PS2 0x0013BBD8, Xbox 0x00030360]: the slots <c>+0x164</c>, <c>+0x168</c> and
+///         <c>+0x16C</c> are zeroed and the stance byte starts at 0; for weapon slot i in 0..2 the hash is the i-th
+///         <c>weapon=</c> property's value (0x00150F00; Xbox 0x0003A420) when that property is present, each byte
+///         sign-extended to a UTF-16 unit and name-hashed (0x0013BE08..0x0013BE70), else the record's u32 at
+///         <c>+0x164 + 4i</c> (0x0013BE88; Xbox 0x000305B7), so a present property that names no record spawns nothing in
+///         its slot while later slots still spawn; a zero hash is skipped; the hash is looked up (0x0012FD20; Xbox
+///         0x0006B550) and spawned (0x00150FF0; Xbox 0x0003A8B0) into slot i; the FIRST weapon spawned sets the stance to
+///         its record's SIGNED byte at <c>+0x100</c> (0x0013BEE4; Xbox 0x00030628); every spawned weapon's owner
+///         <c>+0x134</c> becomes the actor (0x0013BF08; Xbox 0x0002E7D0), it leaves the spatial grid (0x00153998; Xbox
+///         0x0003BBE0) and it is appended to the actor's children (0x00150788; Xbox 0x0003A6A0). The spawn goes through the
+///         class switch (PS2 the jump table at 0x00202F20, Xbox 0x0003AC50), which builds nothing for a class-7, 8 or 9
+///         record; every retail weapon hash names a class-2 record (4,039 PS2 and 3,998 Xbox spawned weapons), so a hash
+///         that names a record is read as a spawned weapon. ⚑ Retail: weapons spawned per placed actor 0 / 1 / 2 / 3 on
+///         204 / 1,055 / 943 / 366 PS2 placements (158 / 1,053 / 925 / 365 Xbox), no <c>weapon=</c> property used; 123
+///         PS2 placements spawn their only weapon in slot 1, so the stance weapon is not always slot 0; stances 0 x1,502,
+///         1 x163, 2 x142, 3 x236, 4 x285, 5 x199, 6 x18, 7 x23 (PS2).
 ///     </para>
 ///     <para>
 ///         Idle [C]: the AI's initial state is atoi of the first <c>idle=</c> property, default 0 (0x001099C0); the state
@@ -58,7 +70,8 @@ internal static class BosActorRestAnimation
     public const string IdleProperty = "idle";
 
     /// <summary>
-    ///     The first weapon that names a record (see the type remarks), or null when none does.
+    ///     The first weapon the actor spawns, the one that sets its stance (the first of <see cref="SpawnedWeapons" />),
+    ///     or null when no slot spawns one.
     /// </summary>
     /// <param name="properties">The placement's properties.</param>
     /// <param name="actorRecord">The actor record's payload (its weapon hashes at <c>+0x164</c>).</param>
@@ -67,8 +80,25 @@ internal static class BosActorRestAnimation
     public static BosActorWeaponChoice? FirstWeapon(IReadOnlyList<string> properties, ReadOnlySpan<byte> actorRecord,
         Func<uint, BosDataRecord?> lookup)
     {
+        var weapons = SpawnedWeapons(properties, actorRecord, lookup);
+        return weapons.Count > 0 ? weapons[0] : null;
+    }
+
+    /// <summary>
+    ///     Every weapon the actor spawns, in slot order (see the type remarks): each slot whose hash, the i-th
+    ///     <c>weapon=</c> property's when present, else the record's <c>+0x164 + 4i</c>, is not zero and names a record.
+    ///     The first is the stance weapon.
+    /// </summary>
+    /// <param name="properties">The placement's properties.</param>
+    /// <param name="actorRecord">The actor record's payload (its weapon hashes at <c>+0x164</c>).</param>
+    /// <param name="lookup">The level <c>.DDF</c> record a hash names (first in directory order), or null.</param>
+    /// <returns>The spawned weapons, at most <see cref="WeaponSlots" />; empty when none.</returns>
+    public static IReadOnlyList<BosActorWeaponChoice> SpawnedWeapons(IReadOnlyList<string> properties,
+        ReadOnlySpan<byte> actorRecord, Func<uint, BosDataRecord?> lookup)
+    {
         ArgumentNullException.ThrowIfNull(properties);
         ArgumentNullException.ThrowIfNull(lookup);
+        var weapons = new List<BosActorWeaponChoice>(WeaponSlots);
         for (var slot = 0; slot < WeaponSlots; slot++)
         {
             var value = Property(properties, WeaponProperty, slot);
@@ -89,11 +119,11 @@ internal static class BosActorRestAnimation
 
             if (hash != 0 && lookup(hash) is { } record)
             {
-                return new BosActorWeaponChoice(slot, hash, value is not null, record);
+                weapons.Add(new BosActorWeaponChoice(slot, hash, value is not null, record));
             }
         }
 
-        return null;
+        return weapons;
     }
 
     /// <summary>

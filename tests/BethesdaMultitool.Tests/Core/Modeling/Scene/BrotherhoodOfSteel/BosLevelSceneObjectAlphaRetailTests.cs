@@ -32,14 +32,20 @@ public sealed class BosLevelSceneObjectAlphaRetailTests
     private const string Cobweb = "0xF8275956";
 
     /// <summary>
-    ///     ⚑ Every PS2 level: 1,662 drawn object, actor and held-weapon documents (S9c: an actor's document is posed per
-    ///     rest animation, 56 more than S9b's 1,496, and 110 weapon documents are new): 0x01 OPAQUE 1,295, MASK 22, BLEND 84;
-    ///     0x09 OPAQUE 46, MASK 13; 0x29 OPAQUE 131; 0x48 BLEND 71; their 11,390 placements (10,367 plus 1,023 held weapons),
-    ///     2,226 of them on a record with <c>+0x08</c> bit 4 (no depth write; S9c scratch/scripts/census_alpha_s9c.py, the
-    ///     OBJ-ALPHA census with S9c's document keys). Pins: CRB_5's Chain-Link Gate (BF8FDF63 / BF8FD563) MASK with blending off on its 5
-    ///     context-1 tags, 150,040 of its 262,144 uploaded texels cut (81,614 at most 1, 30,490 graded, kept solid);
-    ///     GARDEN's NPC_chingtsun (0A178A98) BLEND, 8,514 of 77,824 cut; WARE_1's cobweb texture F8275956 (additive-only)
-    ///     BLEND under 0x48 with 14,772 low and 50,764 graded texels and no hole.
+    ///     ⚑ Every PS2 level: 1,669 drawn object, actor and held-weapon documents (S9c: an actor's document is posed per
+    ///     rest animation, 56 more than S9b's 1,496, and 110 weapon documents are new; bmt.bos.level.actor-weapon/3 adds
+    ///     the 7 left-hand weapon documents: 117 new weapon documents, 119 weapon documents in all, 2 of them already made
+    ///     by placed objects): 0x01 OPAQUE 1,302, MASK 22, BLEND 84; 0x09 OPAQUE 46, MASK 13; 0x29 OPAQUE 131; 0x48 BLEND
+    ///     71; their 11,414 placements (10,367 plus 1,047 held weapons), 2,226 of them on a record with <c>+0x08</c> bit 4
+    ///     (no depth write; S9c scratch/scripts/census_alpha_s9c.py, the OBJ-ALPHA census with S9c's document keys; the 7
+    ///     new documents and their 24 placements by
+    ///     TestOutput/bos-actor-weapons-20261014/receipts/alpha_new.py, the same rule: 7FC5BA4C / 1C90AA41 in CRB_1A, CRB_1B
+    ///     and MILL_B, 7B0323F0 / 45C9A6B3 in MILL_2, MILL_3 and MILL_4, F4634141 / F46324F9 in LAB_BA, every one 0x01 with
+    ///     blending on and every uploaded texel at most 1, so OPAQUE as its right-hand twin; the left-hand records' flags
+    ///     0x300C and 0x3008 leave bit 4 clear). Pins: CRB_5's Chain-Link Gate (BF8FDF63 / BF8FD563) MASK with blending
+    ///     off on its 5 context-1 tags, 150,040 of its 262,144 uploaded texels cut (81,614 at most 1, 30,490 graded, kept
+    ///     solid); GARDEN's NPC_chingtsun (0A178A98) BLEND, 8,514 of 77,824 cut; WARE_1's cobweb texture F8275956
+    ///     (additive-only) BLEND under 0x48 with 14,772 low and 50,764 graded texels and no hole.
     /// </summary>
     [Fact]
     public async Task EveryPs2Level_DrawsTheCensusModes()
@@ -52,8 +58,8 @@ public sealed class BosLevelSceneObjectAlphaRetailTests
         }
 
         Assert.Equal("Additive Blend 71, Environment Mask 13, Environment Opaque 46, FixedAdditive Opaque 131, " +
-                     "Translucent Blend 84, Translucent Mask 22, Translucent Opaque 1295", census.Modes());
-        Assert.Equal((1662, 11390L, 2226L), (census.Documents, census.Placements, census.NoDepth));
+                     "Translucent Blend 84, Translucent Mask 22, Translucent Opaque 1302", census.Modes());
+        Assert.Equal((1669, 11414L, 2226L), (census.Documents, census.Placements, census.NoDepth));
 
         var gate = census.Find("CRB_5", ChainLinkGate);
         Assert.Equal(("Translucent", "Mask", true), (gate.Text("alphaClass"), gate.Text("alphaMode"), gate.Flag("unblended")));
@@ -73,19 +79,23 @@ public sealed class BosLevelSceneObjectAlphaRetailTests
     }
 
     /// <summary>
-    ///     ⚑ Every Xbox level (LAB_2b refused, no world): 1,634 documents (S9c: 55 posed duplicates more than S9b's 1,471,
+    ///     ⚑ Every Xbox level (LAB_2b refused, no world): 1,641 documents (S9c: 55 posed duplicates more than S9b's 1,471,
     ///     and 108 held-weapon documents: 110 weapon (mesh, texture) keys less MILL_3 aa7f1451 and CRB_5 757e1869, which
-    ///     placed objects already make; 6 Environment and 102 Translucent by the PS2 twin's ALPHA_1): 0x01 OPAQUE 1,272,
-    ///     MASK 21, BLEND 84; 0x09 OPAQUE 45, MASK 13; 0x29 OPAQUE 128; 0x48 BLEND 71; 11,223 placements (10,202 plus 1,021
-    ///     held weapons, no weapon record setting +0x08 bit 4), 2,185 without a depth write. ⚠ ESTIMATES
-    ///     (bos-xbox-hardpoints-re-verify-20261013 section 5): the class totals and the counts are CERTAIN increments over
-    ///     S9c's base, but which alpha MODE the 108 weapon documents land in (all OPAQUE here: Environment Opaque 45,
-    ///     Translucent Opaque 1,272) and the 1,578 agreeing decisions are estimated; confirm both on the first
-    ///     RUN_BUCKET_B run and re-pin from it if they differ. Each stored a' is read
-    ///     back to the PS2 alpha and each class taken from the flags or the table: 1,578 of the 1,579 decide as the PS2
-    ///     document of the same level and tags, the one other BRDG_1's NPC_harold (348F4BD4 / 348F30A4: MASK on the PS2,
-    ///     whose texture cuts 1,024 texels, OPAQUE on the Xbox, whose texture is another image). Pins: CRB_5's gate MASK
-    ///     through the table's blending-off entry with the PS2 counts; WARE_1's cobwebs read a' / 2 and count as on the PS2.
+    ///     placed objects already make; 6 Environment and 102 Translucent by the PS2 twin's ALPHA_1; then the 7 left-hand
+    ///     weapon documents of bmt.bos.level.actor-weapon/3, 115 in all): 0x01 OPAQUE 1,279, MASK 21, BLEND 84; 0x09 OPAQUE
+    ///     45, MASK 13; 0x29 OPAQUE 128; 0x48 BLEND 71; 11,247 placements (10,202 plus 1,045 held weapons, no weapon record
+    ///     setting +0x08 bit 4), 2,185 without a depth write. ⚠ ESTIMATES (bos-xbox-hardpoints-re-verify-20261013 section
+    ///     5): the class totals and the counts are CERTAIN increments over S9c's base, but which alpha MODE the 108 S9c
+    ///     weapon documents land in (all OPAQUE here: Environment Opaque 45, Translucent Opaque 1,272 before the left
+    ///     hands) and the 1,578 agreeing decisions before them are estimated; confirm both on the first RUN_BUCKET_B run
+    ///     and re-pin from it if they differ. The 7 left-hand documents are measured, not estimated
+    ///     (TestOutput/bos-actor-weapons-20261014/receipts/alpha_new.py: each Translucent OPAQUE, flags 0x20, every texel
+    ///     read back at most 1, as its PS2 twin), so they add 7 to Translucent Opaque and 7 agreements. Each stored a' is read
+    ///     back to the PS2 alpha and each class taken from the flags or the table: 1,585 of the 1,586 (1,578 of 1,579 before
+    ///     the left hands) decide as the PS2 document of the same level and tags, the one other BRDG_1's NPC_harold
+    ///     (348F4BD4 / 348F30A4: MASK on the PS2, whose texture cuts 1,024 texels, OPAQUE on the Xbox, whose texture is
+    ///     another image). Pins: CRB_5's gate MASK through the table's blending-off entry with the PS2 counts; WARE_1's
+    ///     cobwebs read a' / 2 and count as on the PS2.
     ///     ⛔ Control: the cobweb texture read inverted ((256 - a') / 2) would not reproduce the PS2 counts.
     /// </summary>
     [Fact]
@@ -114,15 +124,17 @@ public sealed class BosLevelSceneObjectAlphaRetailTests
         }
 
         Assert.Equal(["LAB_2b"], refused);
-        // ESTIMATE: Environment Opaque 45 and Translucent Opaque 1272 (the weapon documents' mode); see the summary.
+        // ESTIMATE: Environment Opaque 45 and Translucent Opaque 1272 + 7 (the S9c weapon documents' mode; the 7 left
+        // hands are measured); see the summary.
         Assert.Equal("Additive Blend 71, Environment Mask 13, Environment Opaque 45, FixedAdditive Opaque 128, " +
-                     "Translucent Blend 84, Translucent Mask 21, Translucent Opaque 1272", xbox.Modes());
-        Assert.Equal((1634, 11223L, 2185L), (xbox.Documents, xbox.Placements, xbox.NoDepth));
+                     "Translucent Blend 84, Translucent Mask 21, Translucent Opaque 1279", xbox.Modes());
+        Assert.Equal((1641, 11247L, 2185L), (xbox.Documents, xbox.Placements, xbox.NoDepth));
 
         var disagree = xbox.Decisions.Where(pair => ps2.Decisions.TryGetValue(pair.Key, out var twin) && twin != pair.Value)
             .Select(static pair => pair.Key).ToList();
-        // ESTIMATE: 1,578 (1,470 plus the 108 weapon keys, each expected to decide as its PS2 twin); see the summary.
-        Assert.Equal(1578, xbox.Decisions.Count(pair => ps2.Decisions.TryGetValue(pair.Key, out var twin) && twin == pair.Value));
+        // ESTIMATE: 1,585 (1,470 plus the 108 S9c weapon keys, each expected to decide as its PS2 twin, plus the 7
+        // measured left-hand keys); see the summary.
+        Assert.Equal(1585, xbox.Decisions.Count(pair => ps2.Decisions.TryGetValue(pair.Key, out var twin) && twin == pair.Value));
         Assert.Equal(("BRDG_1", "0x348F4BD4", "0x348F30A4"), Assert.Single(disagree));
 
         var gate = xbox.Find("CRB_5", ChainLinkGate);

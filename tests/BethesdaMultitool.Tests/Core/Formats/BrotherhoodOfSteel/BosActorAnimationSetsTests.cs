@@ -7,12 +7,17 @@ namespace BethesdaMultitool.Tests.Core.Formats.BrotherhoodOfSteel;
 /// <summary>
 ///     Synthetic checks of an actor record's animation sets and the rest-animation choice (BoS level plan, slice S9c) on
 ///     <see cref="BosActorRecordFixture" />: the file-layout walk with extras and trailing tables against the memory-stride
-///     rival, slot 0 at <c>+0x21C</c>, the stance map (last set wins, -1 for none), and the stance weapon, idle and slot
-///     helpers. Expected offsets are worked out in the comments from the layout, never read back from the code under test.
+///     rival, slot 0 at <c>+0x21C</c>, the stance map (last set wins, -1 for none), the spawned weapons (every slot, the
+///     first the stance weapon), and the idle and slot helpers. Expected offsets are worked out in the comments from the
+///     layout, never read back from the code under test.
 /// </summary>
 public sealed class BosActorAnimationSetsTests
 {
     private static readonly uint RifleKey = BosActorRecordFixture.Key("test_rifle");
+
+    private static readonly uint PistolKey = BosActorRecordFixture.Key("test_pistol");
+
+    private static readonly uint ClawKey = BosActorRecordFixture.Key("test_claw");
 
     /// <summary>
     ///     Three sets (stances 1, 0, 1; set 0 with two 0xEE-filled extras) and tables of 1, 0 and 2 entries: set 0 at
@@ -120,6 +125,45 @@ public sealed class BosActorAnimationSetsTests
     }
 
     /// <summary>
+    ///     ⚑ Every spawned weapon (0x0013BBD8, Xbox 0x00030360; bos-weapons-re-20261014 W1, its verification item 1): slot
+    ///     i takes the i-th <c>weapon=</c> property when it is present, else the record's hash at +0x164 + 4i, and spawns
+    ///     when that hash is not zero and names a record, in slot order, the first the stance weapon. A record naming the
+    ///     rifle, the pistol and the claw spawns all three (slots 0, 1, 2). "weapon=none" in front spawns nothing in slot
+    ///     0 while slots 1 and 2 still spawn from the record, so the pistol (slot 1) is the stance weapon. A zero hash in
+    ///     slot 1 is skipped and slot 2 still spawns. Properties for slots 0 and 1 replace the record there, slot 2 still
+    ///     reads the record; three properties that name nothing (the third empty, hash 0) spawn nothing at all. ⛔ Near
+    ///     misses: a present property naming nothing falling back to the record would spawn the rifle in slot 0 and three
+    ///     weapons in the last case; stopping at the first slot that spawns nothing would leave none after "weapon=none";
+    ///     the first weapon alone would leave one.
+    /// </summary>
+    [Fact]
+    public void SpawnedWeapons_EverySlotWhoseHashNamesARecord_InSlotOrder()
+    {
+        var records = new Dictionary<uint, BosDataRecord>
+        {
+            [RifleKey] = new(3, RifleKey, 0, 412, 2, 412),
+            [PistolKey] = new(4, PistolKey, 412, 412, 2, 412),
+            [ClawKey] = new(5, ClawKey, 824, 412, 2, 412)
+        };
+        BosDataRecord? Lookup(uint hash) => records.TryGetValue(hash, out var found) ? found : null;
+        var record = BosActorRecordFixture.Build(7, [], weapons: [RifleKey, PistolKey, ClawKey]);
+
+        Assert.Equal([(0, RifleKey, false, 3), (1, PistolKey, false, 4), (2, ClawKey, false, 5)],
+            Spawned([], record, Lookup));
+        Assert.Equal([(1, PistolKey, false, 4), (2, ClawKey, false, 5)], Spawned(["weapon=none"], record, Lookup));
+        Assert.Equal(new BosActorWeaponChoice(1, PistolKey, false, records[PistolKey]),
+            BosActorRestAnimation.FirstWeapon(["weapon=none"], record, Lookup));
+
+        var gap = BosActorRecordFixture.Build(7, [], weapons: [RifleKey, 0, ClawKey]);
+        Assert.Equal([(0, RifleKey, false, 3), (2, ClawKey, false, 5)], Spawned([], gap, Lookup));
+
+        Assert.Equal([(0, ClawKey, true, 5), (1, RifleKey, true, 3), (2, ClawKey, false, 5)],
+            Spawned(["weapon=test_claw", "idle=2", "weapon=test_rifle"], record, Lookup));
+        Assert.Empty(BosActorRestAnimation.SpawnedWeapons(["weapon=none", "weapon=none", "weapon="], record, Lookup));
+        Assert.Empty(BosActorRestAnimation.SpawnedWeapons([], BosActorRecordFixture.Build(7, []), Lookup));
+    }
+
+    /// <summary>
     ///     The idle state is C atoi of the first <c>idle=</c> (ordinal key, default 0); states 0, 1, 2 rest on slot 0 and 3
     ///     on slot 55; any other state is not traced (null); the stance is the weapon record's SIGNED byte at +0x100.
     /// </summary>
@@ -141,6 +185,14 @@ public sealed class BosActorAnimationSetsTests
         var weapon = BosActorRecordFixture.Weapon(RifleKey, 1, 2, -5);
         Assert.Equal(-5, BosActorRestAnimation.Stance(weapon));
         Assert.Null(BosActorRestAnimation.Stance(weapon.AsSpan(0, 0x100)));
+    }
+
+    /// <summary>Every spawned weapon as (slot, hash, from a property, record index).</summary>
+    private static (int Slot, uint Hash, bool FromProperty, int Record)[] Spawned(IReadOnlyList<string> properties,
+        byte[] record, Func<uint, BosDataRecord?> lookup)
+    {
+        return BosActorRestAnimation.SpawnedWeapons(properties, record, lookup)
+            .Select(static weapon => (weapon.Slot, weapon.Hash, weapon.FromProperty, weapon.Record.Index)).ToArray();
     }
 
     private static void AssertRefused(byte[] record, string reason)

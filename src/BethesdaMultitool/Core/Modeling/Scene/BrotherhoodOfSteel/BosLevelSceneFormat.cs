@@ -224,35 +224,74 @@ internal static class BosLevelSceneFormat
         "state not traced, an animation refused or not normalizing, a drawn bone past the animation's) draws the bind pose " +
         "with the reason (diagnostic bmt.bos.level.actor-pose-fallback; none on retail)";
 
-    /// <summary>What the actor pose leaves assumed (slice S9c).</summary>
-    public const string ActorPoseAssumedRuleId = "bmt.bos.level.actor-pose-assumed/1";
+    /// <summary>
+    ///     The actor pose's timing (slice S9c; read 2026-10-14, TestOutput/bos-weapons-re-20261014 and its verification):
+    ///     the rest timing the game runs, the one-frame still the scene draws (a stated choice), and what stays Assumed.
+    /// </summary>
+    public const string ActorPoseAssumedRuleId = "bmt.bos.level.actor-pose-assumed/2";
 
-    /// <summary>The assumed part of the actor pose.</summary>
+    /// <summary>The actor pose's timing rule: the rest timing read, the still the scene draws, and the Assumed rest.</summary>
     public const string ActorPoseAssumedRule =
-        "Assumed: the scene shows one frame, frame 0 of the rest loop: the game first shows the spawn's own push (set 0, " +
-        "slot 0, flags 0x201 at 0x0017FDC4, before the stance map is built at 0x0017FF10) cross-fading over 0.2 s into the " +
-        "AI state's push, and the fidget timer (state 5), patrols, enemies and scripts (initScript on 232 placements, " +
-        "cutscene and action on 101 each, setCreatureIdle 0x00123258, setCreatureAi 0x00123690) can change the pose after " +
-        "load; every AI class in use shares states 0 to 3 (the two classes that replace state 0, 0x0010E750 and " +
-        "0x0010DF08, key no placement); the arithmetic is double, not the EE and VU0 float32 nor the Xbox SSE float32: the " +
-        "toward-zero model of the EE and VU0 is a MODEL (every self-consistent rounding model reproduces its own " +
+        "read on both consoles (TestOutput/bos-weapons-re-20261014, independently verified by " +
+        "bos-weapons-re-20261014-verify): the spawn pushes set 0 slot 0 with flags 0x201 at clock 0, both weights 1 " +
+        "(0x0017FDC4 -> 0x001803C8 -> 0x00127ED8; Xbox 0x0004D7C0 -> 0x000647C0; the skeleton is allocated cleared, so " +
+        "the stance map is all zero then); the AI, built after the weapons, enters its idle= state at once (0x001099C0 " +
+        "-> 0x001D5EB8) and pushes its slot (0 for states 0, 1 and 2, 55 for state 3) with flags 3 and a 0.2 fade " +
+        "through 0x00180628 -> 0x00128190 (Xbox 0x000501F0 -> 0x00064A30): clock 0, weight 0 rising 1/12 per animation " +
+        "frame, so the fade lasts 12 animation frames (0.2 s only at speed 1.0 and 60 ticks a second) and the spawn " +
+        "channel drops on the next tick; a tick advances every clock by the frame time x 60 x the actor's speed (PS2 " +
+        "+0x30, Xbox +0x38, 1.0 from the constructor; combat states and the native setPsycho change it; 0x00180A50, " +
+        "0x0004DAB0) and a looping clock wraps by subtracting the duration, keeping the remainder; the base update ticks " +
+        "only within 866 units horizontally of the camera reference (x^2 + y^2 below 750,000; PS2 " +
+        "0x00180D68..0x00180D94, Xbox 0x00052DC4..0x00052DFD), the radius the draw cull tests too (0x001813B8, " +
+        "0x00051F90), so the clocks start when the actor can first be drawn; state 0 sets its fidget timer to 5 + 5u " +
+        "seconds (0x0010B67C..0x0010B688) and its update returns state 5 when the timer runs out and 10 on finding an " +
+        "enemy (0x0010B698); E: the pushes, the tick and the wrap run unmodified on both consoles (investigator and " +
+        "verifier harnesses), refuting a random start phase, a fixed 60 a second regardless of speed and a wall-clock " +
+        "fade; measured: the AI push plays the spawn push's tag on every idle 0 to 2 placement (2,545 PS2, 2,478 Xbox), " +
+        "while the 23 idle=3 placements (wasteland townsfolk) push another. Stated choice: the scene shows one frame, " +
+        "frame 0 of the rest animation: for idle 0 to 2 the pose of the first frame the actor can be drawn (in range; " +
+        "frame 0 or 1, by the order of that frame's update and draw); for idle 3 the first drawable pose is set 0 slot 0 " +
+        "frame 0 fading into slot 55 over 12 animation frames, and the slot-55 frame 0 the scene draws is the loop's " +
+        "restart frame. Assumed: the blend (0x00129BE8) is not run; the fidget (state 5), patrols, enemies, combat and " +
+        "scripts (setCloaked hides all three weapons, setPsycho changes the rate, initScript on 232 placements, " +
+        "cutscene and action on 101 each, setCreatureIdle 0x00123258, setCreatureAi 0x00123690) can change the pose " +
+        "after load; every AI class in use shares states 0 to 3 (the two classes that replace state 0, 0x0010E750 and " +
+        "0x0010DF08, key no placement); the arithmetic is double, not the EE and VU0 float32 nor the Xbox SSE float32: " +
+        "the toward-zero model of the EE and VU0 is a MODEL (every self-consistent rounding model reproduces its own " +
         "emulation, so no data settles the hardware's) and is not implemented, the double path quantized lying within 1 " +
         "LSB of it on every word sampled (2,896,416 words, 99.81% equal); the 1/512 position velocity unit stands on the " +
-        "code constant alone; the scale jitter is not applied (" + ObjectScaleRuleId + ")";
+        "code constant alone; the scale jitter is not applied (" + ObjectScaleRuleId + "), to the actor or to the " +
+        "weapons it holds, which the owner's jitter scales too (the held draw uses the owner's matrix)";
 
-    /// <summary>The held-weapon rule (slice S9c, both consoles; the visibility, scale and draw-order parts Assumed).</summary>
-    public const string ActorWeaponRuleId = "bmt.bos.level.actor-weapon/2";
+    /// <summary>
+    ///     The held-weapon rule (slice S9c, both consoles): every weapon a placed actor spawns, its visibility, scale and
+    ///     draw order read 2026-10-14 (TestOutput/bos-weapons-re-20261014 and its verification), its hardpoint read
+    ///     2026-10-13.
+    /// </summary>
+    public const string ActorWeaponRuleId = "bmt.bos.level.actor-weapon/3";
 
     /// <summary>The held-weapon rule's text.</summary>
     public const string ActorWeaponRule =
-        "a placed actor's first weapon (the one that sets its stance) is drawn on both consoles as the weapon record's " +
-        "+0x30 mesh and +0x34 texture (an object document) at the actor's object matrix x M_bone x H: the weapon mesh's " +
-        "+0x13 names an entry of the wearer mesh's 32-entry hardpoint table (0x34-byte entries {i32 bone, f32 X[3], " +
-        "Y[3], Z[3], T[3]}; PS2 at +0x22 x 16, Xbox at +0xA5 x 16; 0xFF names none), M_bone is the drawn palette's bone " +
-        "(the identity for an actor drawn in its bind pose: the engine's identity bones, on the Xbox the 64 identities " +
-        "0x00065060 writes at 0x00114CC8; and, a choice, for a bone outside 0..63, which neither console guards and no " +
-        "retail entry names) and H = [X | Y | Z | T] as columns; PS2 [C 0x001749E8 with VU1 programs 58, 12 and 26, " +
-        "new_k = sum_i H_ik Q_i; 0x00178020 passes the owner's mesh and matrix]; Xbox [C 0x0005D140 (0x0005D405.." +
+        "every weapon a placed actor spawns is drawn on both consoles: up to three, in slot order (slot i takes the i-th " +
+        "weapon= property's hash when that property is present, else the record's +0x164 + 4i; a zero hash, or one that " +
+        "names no record, spawns nothing; the first spawned sets the stance) [C PS2 0x0013BBD8, Xbox 0x00030360]; each " +
+        "becomes the actor's child (owner +0x134 = the actor, 0x0013BF08, Xbox 0x0002E7D0; out of the spatial grid, " +
+        "0x00153998, 0x0003BBE0; appended to the actor's children, 0x00150788, 0x0003A6A0), the update walk (0x00152450, " +
+        "0x0003A650) activates each child on its first visit and the weapon's activate (0x001A89E8, 0x0005DE60) sets its " +
+        "visible flag, and the draw walk (0x00152310, 0x0003A5B0) draws a flagged child right after its owner's draw " +
+        "returns non-zero; no code hides one slot: the only per-actor weapon switch, the cloak toggle (0x0013ED08, " +
+        "0x000302D0, the script native setCloaked), hides or shows all three [E: the link, both walks, the activate and " +
+        "the cloak toggle run unmodified on synthetic owners on both consoles (investigator and verifier harnesses): the " +
+        "flags become (1, 1, 1), the draw order is the actor then weapons 0, 1 and 2, and a cloaked actor draws alone]; " +
+        "each is drawn as its record's +0x30 mesh and +0x34 texture (an object document) at the actor's object matrix x " +
+        "M_bone x H: its own mesh's +0x13 names an entry of the wearer mesh's 32-entry hardpoint table (0x34-byte " +
+        "entries {i32 bone, f32 X[3], Y[3], Z[3], T[3]}; PS2 at +0x22 x 16, Xbox at +0xA5 x 16; 0xFF names none), " +
+        "M_bone is the drawn palette's bone (the identity for an actor drawn in its bind pose: the engine's identity " +
+        "bones, on the Xbox the 64 identities 0x00065060 writes at 0x00114CC8; and, a choice, for a bone outside 0..63, " +
+        "which neither console guards and no retail entry names) and H = [X | Y | Z | T] as columns; PS2 [C 0x001749E8 " +
+        "with VU1 programs 58, 12 and 26, new_k = sum_i H_ik Q_i; 0x00178020 passes the owner's mesh and matrix]; " +
+        "Xbox [C 0x0005D140 (0x0005D405.." +
         "0x0005D42A), 0x00077C70 (0x00077CA2..0x00077D03: +0x13 read, 0xFF skipped, movsx, the table at 16 x +0xA5, " +
         "the upload (H x P_bone) x (object x view-projection)), 0x00076CE0, 0x00064F80, 0x000767C0, 0x000313A0, " +
         "0x00077EA0, 0x00032A70; E: the shipped code run unmodified on synthetic owners uploads the entry +0x13 names on " +
@@ -263,16 +302,28 @@ internal static class BosLevelSceneFormat
         "1.07 to 3.79 units from the weapon against 5.36 to 15.39 for the transpose and 18.83 to 120.38 for the reversed " +
         "order, on both consoles); measured: the 32-entry tables are byte-identical across the consoles on 598 of 598 " +
         "twins, the +0xA5 locator places 598 against 43 for the best rival byte (+0x1D) and 0 for +0xA4 and +0xA6, no " +
-        "plausible entry lies at index 32 or above on either console; PS2 (S9c scratch/scripts/census_s9c.py): 1,028 " +
-        "first weapons with a resident mesh (816 in GLOBAL.CLP, 212 in the level clump), 1,023 drawn; Xbox: 1,021 drawn, " +
-        "every one matching its PS2 twin's placement, mesh, entry and bone (M_bone x H within 3.1e-4 on the axes and " +
-        "0.028 units on the translation, the PS2 quantization); on both the 5 CRB_2 creature_raider_torch_hammer weapons " +
-        "name an all-zero entry and are not drawn (diagnosed), and the meshless first weapons (claws, bites; 1,336 PS2, " +
-        "1,317 Xbox) draw nothing, as in the engine; Assumed: only the first weapon is drawn (which of the up to three " +
-        "weapon objects 0x0013BBD8 spawns is visible at rest is not traced); the weapon record's own scale is not " +
-        "applied (the draw passes the owner's matrix; 3 retail first weapons store 1.1); the weapon is composed with " +
-        "its owner's own pose and object matrix, while the game's weapon draw reads the globals the last actor draw " +
-        "left (0x0029A078, 0x0029A0D8): the in-level draw order is not traced";
+        "plausible entry lies at index 32 or above on either console; the held draw passes the mesh draw (PS2 " +
+        "0x00178020, Xbox 0x00077C70) the weapon's mesh and texture and the owner's mesh and draw state, and reads the " +
+        "scale +0x88 of the owner only (PS2 0x001A7904 and 0x001A793C, Xbox 0x0005D16B and 0x0005D1E2), so the weapon " +
+        "record's own +0x24 scale and +0x28 jitter, which the base constructor (0x0017FBD8, 0x0004FD20) stores in the " +
+        "weapon's +0x88, never reach a held weapon (an unowned pickup draws at its own matrix: 0x001A7A0C -> 0x001813B8, " +
+        "0x0005D2E9 -> 0x00051F90; retail: NPC_jane's two weapons store 1.1 and 1.05, every spawned weapon record's " +
+        "jitter is 0); composing a weapon with its own owner's pose and object matrix is exact: the scene walk draws it " +
+        "right after its owner, the Xbox weapon draw's globals 0x0029A078 and 0x0029A0D8 are written only by the actor " +
+        "draw 0x00077EA0 (0x00077EEC, 0x00077EFC), the PS2 draw passes the owner's packet +0x50 (written at the end of " +
+        "the owner's draw 0x00182420), and no retail actor links a TLEffect child before its weapons; the weapon's draw " +
+        "is slot +0x08 of the vtable 0x000E51C0 (0x0005D140 at 0x000E51C8), not slot +0x24 of 0x000E51A4, correcting the " +
+        "hardpoints verification (TestOutput/bos-weapons-re-20261014, independently verified by " +
+        "bos-weapons-re-20261014-verify); PS2: 1,052 spawned weapons with a resident mesh (840 in GLOBAL.CLP, 212 in the " +
+        "level clump), 1,047 drawn (1,023 stance weapons and 24 left hands: NPC_jane 3, " +
+        "creature_raider_lieutnt_dualpistol 20, creature_mutant_general_gatling 1, each on hardpoint 1, which every " +
+        "meshed slot-1 weapon names); Xbox: 1,050 (839, 211), 1,045 drawn, the 1,021 stance weapons matching their PS2 " +
+        "twins' placement, mesh, entry and bone (M_bone x H within 3.1e-4 on the axes and 0.028 units on the " +
+        "translation, the PS2 quantization) and the same 24 left hands; on both the 5 CRB_2 creature_raider_torch_hammer " +
+        "weapons name an all-zero entry and are not drawn (diagnosed), and the meshless spawned weapons (claws, bites; " +
+        "2,987 PS2, 2,948 Xbox) draw nothing, as in the engine; not drawn, as no class-6 effect is: the idle effect an " +
+        "owned weapon spawns from its record's +0xF0 at its +0x10C point (0x001A7740 -> 0x001A8458; idle_flamethrower " +
+        "26, idle_torch_weapon 5, effect_greengoo_vert_small 30 on each disc)";
 
     /// <summary>The placed-object matrix rule.</summary>
     public const string ObjectMatrixRuleId = "bmt.bos.level.object-matrix/1";
@@ -800,7 +851,7 @@ internal static class BosLevelSceneFormat
         "water texture) and <code>_T.CLP (texture pack, section 9) resolved as companions; the world's elements drawn " +
         "from their PS2 VIF packets (sections 4 to 6) or Xbox mesh records (section 7), textured from the pack (section " +
         "9), water as flat quads (section 10), placements as markers (section 14), the world objects, weapons, items, " +
-        "traps and actors (at frame 0 of their rest animation, holding their first weapon on the PS2) placed with their " +
+        "traps and actors (at frame 0 of their rest animation, holding every weapon they spawn) placed with their " +
         "own meshes and textures (sections 14.2, 15), and the ground patches as the collision layer (section 12)";
 
     /// <summary>The unit policy text.</summary>
@@ -880,7 +931,8 @@ internal static class BosLevelSceneFormat
                 ObjectClassesRule),
             new ModelStaticAdmissionRule(ActorPoseRuleId, "a placed actor (class 0)", ActorPoseRule),
             new ModelStaticAdmissionRule(ActorPoseAssumedRuleId, "a placed actor (class 0)", ActorPoseAssumedRule),
-            new ModelStaticAdmissionRule(ActorWeaponRuleId, "a placed actor's first weapon", ActorWeaponRule),
+            new ModelStaticAdmissionRule(ActorWeaponRuleId, "every weapon a placed actor spawns (up to three)",
+                ActorWeaponRule),
             new ModelStaticAdmissionRule(ObjectScaleRuleId, "every placed object", ObjectScaleRule),
             new ModelStaticAdmissionRule("bmt.bos.level.object-submeshes", "every placed object's mesh",
                 ObjectSubmeshRule),

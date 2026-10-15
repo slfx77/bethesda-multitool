@@ -51,6 +51,7 @@ public sealed class BosLevelScenePosedActorTests
             Column(row, "idle")!.GetValue<int>(), Column(row, "slot")!.GetValue<int>()));
         Assert.Equal("Drawn", Column(row, "weaponOutcome")!.GetValue<string>());
         Assert.False(Column(row, "weaponFromProperty")!.GetValue<bool>());
+        Assert.Null(Column(row, "laterWeapons"));
     }
 
     /// <summary>
@@ -147,7 +148,9 @@ public sealed class BosLevelScenePosedActorTests
     ///     helper and a root per placed actor, the same per drawn weapon: the walker's, the idler's and the lost soldier's
     ///     rifles); four documents (Walk's, Idle's, the bind pose's, the rifle's; the pistol's is never built); the actors
     ///     diagnostic counts 2 posed (1 on slot 0, 1 on slot 55), 1 with no channel and 2 fallbacks; the weapons
-    ///     diagnostic 4 first weapons, 3 drawn through 1 document, the pistol's EmptyHardpoint; the actor-animations row holds the three records' sets and the four animations asked for
+    ///     diagnostic 4 actors spawning 4 weapons, all stance weapons (each soldier record names one weapon and the
+    ///     pistoleer's property replaces it), 3 drawn through 1 document, the pistol's EmptyHardpoint with its slot; the
+    ///     actor-animations row holds the three records' sets and the four animations asked for
     ///     (Walk, Idle, the lost tag, Small) in first-use order, Walk's palette as the EE's words; the census types Walk and
     ///     Idle and keeps the lost tag and Small native; the metadata declares the three rules.
     /// </summary>
@@ -169,9 +172,11 @@ public sealed class BosLevelScenePosedActorTests
         Assert.Contains(BosLevelSceneFormat.ActorPoseRuleId, actors, StringComparison.Ordinal);
         Assert.Contains(BosLevelSceneFormat.ActorPoseAssumedRuleId, actors, StringComparison.Ordinal);
         var weapons = Diagnostic(document, BosLevelSceneObjectDiagnostics.ActorWeapons);
-        Assert.StartsWith("4 placed actor(s) hold a first weapon that names a record", weapons, StringComparison.Ordinal);
-        Assert.Contains("3 drawn at the actor's object matrix x M_bone x H through 1 document(s); not drawn by kind: " +
-                        "EmptyHardpoint 1", weapons, StringComparison.Ordinal);
+        Assert.StartsWith("4 placed actor(s) spawn 4 weapon(s) that name a record (4 stance weapon(s), the first each " +
+                          "spawns, and 0 later", weapons, StringComparison.Ordinal);
+        Assert.Contains("3 drawn (3 stance, 0 later) at the actor's object matrix x M_bone x H through 1 document(s); " +
+                        "not drawn by kind: EmptyHardpoint 1; not drawn: placement 7 (test_soldier) slot 0: hardpoint 1",
+            weapons, StringComparison.Ordinal);
 
         var animations = Row(document, BosLevelSceneObjectNativeState.ActorAnimationsKind);
         Assert.Equal(3, animations["records"]!.AsArray().Count);

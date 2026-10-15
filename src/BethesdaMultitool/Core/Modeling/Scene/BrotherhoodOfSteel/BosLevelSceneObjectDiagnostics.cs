@@ -21,14 +21,18 @@ internal static class BosLevelSceneObjectDiagnostics
 
     /// <summary>
     ///     The placed actors: posed at frame 0 of their rest animation, or in the bind pose
-    ///     (<see cref="BosLevelSceneFormat.ActorPoseRuleId" />, with <see cref="BosLevelSceneFormat.ActorPoseAssumedRuleId" />).
+    ///     (<see cref="BosLevelSceneFormat.ActorPoseRuleId" />, with the timing rule
+    ///     <see cref="BosLevelSceneFormat.ActorPoseAssumedRuleId" />).
     /// </summary>
     public const string Actors = "bmt.bos.level.actors";
 
     /// <summary>The actors drawn in the bind pose as a fallback, each with the reason (raised only when there is one).</summary>
     public const string ActorPoseFallback = "bmt.bos.level.actor-pose-fallback";
 
-    /// <summary>The actors' first weapons: drawn, or why not (<see cref="BosLevelSceneFormat.ActorWeaponRuleId" />).</summary>
+    /// <summary>
+    ///     Every weapon the actors spawn, the stance weapons and the later ones: drawn, or why not
+    ///     (<see cref="BosLevelSceneFormat.ActorWeaponRuleId" />).
+    /// </summary>
     public const string ActorWeapons = "bmt.bos.level.actor-weapons";
 
     /// <summary>Classes 0, 2, 3 and 13 are placed by the class-1 rule (<see cref="BosLevelSceneFormat.ObjectClassesRuleId" />, partly Assumed).</summary>
@@ -160,8 +164,9 @@ internal static class BosLevelSceneObjectDiagnostics
             $"{noChannel} in the bind pose with no animation channel (a slot tag of 0 or in no resident clump, which the " +
             $"engine skips), {fallback} in the bind pose as a fallback ({ActorPoseFallback}); {skeletons} carry the " +
             $"skeleton flag 0x200; {jittered} carry a scale jitter, drawn at the base scale; rule " +
-            $"{BosLevelSceneFormat.ActorPoseRuleId}: {BosLevelSceneFormat.ActorPoseRule}; Assumed rule " +
-            $"{BosLevelSceneFormat.ActorPoseAssumedRuleId}: {BosLevelSceneFormat.ActorPoseAssumedRule}")));
+            $"{BosLevelSceneFormat.ActorPoseRuleId}: {BosLevelSceneFormat.ActorPoseRule}; timing rule (read, the stated " +
+            $"still and the Assumed rest) {BosLevelSceneFormat.ActorPoseAssumedRuleId}: " +
+            $"{BosLevelSceneFormat.ActorPoseAssumedRule}")));
     }
 
     private static void AddActorFallbacks(BosLevelSceneObjectsResult objects, List<SceneDiagnostic> diagnostics)
@@ -187,7 +192,9 @@ internal static class BosLevelSceneObjectDiagnostics
         }
 
         var culture = CultureInfo.InvariantCulture;
+        var actors = objects.Weapons.Count(static weapon => weapon.IsStanceWeapon);
         var drawn = objects.Weapons.Where(static weapon => weapon.IsDrawn).ToList();
+        var drawnStance = drawn.Count(static weapon => weapon.IsStanceWeapon);
         var documents = drawn.Select(static weapon => weapon.Document!).Distinct().Count();
         var kinds = objects.Weapons.Where(static weapon => !weapon.IsDrawn).GroupBy(static weapon => weapon.Kind)
             .OrderBy(static group => group.Key)
@@ -195,14 +202,17 @@ internal static class BosLevelSceneObjectDiagnostics
         var reasons = objects.Weapons
             .Where(static weapon => !weapon.IsDrawn && weapon.Kind != BosLevelSceneActorWeaponKind.Meshless)
             .Select(static weapon => string.Create(CultureInfo.InvariantCulture,
-                $"placement {weapon.Actor.Placement.Index} ({weapon.Actor.Placement.Name}): {weapon.Reason}"))
+                $"placement {weapon.Actor.Placement.Index} ({weapon.Actor.Placement.Name}) slot {weapon.Choice.Slot}: " +
+                $"{weapon.Reason}"))
             .ToList();
         var listed = reasons.Count > 0 ? "; not drawn: " + Join(reasons) : string.Empty;
+        var notDrawn = drawn.Count == objects.Weapons.Count ? "none" : string.Join(", ", kinds);
         diagnostics.Add(BosLevelSceneDiagnostics.Create(ActorWeapons, string.Create(culture,
-            $"{objects.Weapons.Count} placed actor(s) hold a first weapon that names a record (the one that sets the " +
-            $"stance; the second and third are not drawn): {drawn.Count} drawn at the actor's object matrix x M_bone x H " +
-            $"through {documents} document(s); not drawn by kind: {(drawn.Count == objects.Weapons.Count ? "none" : string.Join(", ", kinds))}" +
-            $"{listed}; rule {BosLevelSceneFormat.ActorWeaponRuleId}: {BosLevelSceneFormat.ActorWeaponRule}")));
+            $"{actors} placed actor(s) spawn {objects.Weapons.Count} weapon(s) that name a record ({actors} stance " +
+            $"weapon(s), the first each spawns, and {objects.Weapons.Count - actors} later; the game draws every one): " +
+            $"{drawn.Count} drawn ({drawnStance} stance, {drawn.Count - drawnStance} later) at the actor's object matrix " +
+            $"x M_bone x H through {documents} document(s); not drawn by kind: {notDrawn}{listed}; rule " +
+            $"{BosLevelSceneFormat.ActorWeaponRuleId}: {BosLevelSceneFormat.ActorWeaponRule}")));
     }
 
     private static void AddClasses(List<BosLevelSceneObjectOutcome> placed, List<SceneDiagnostic> diagnostics)

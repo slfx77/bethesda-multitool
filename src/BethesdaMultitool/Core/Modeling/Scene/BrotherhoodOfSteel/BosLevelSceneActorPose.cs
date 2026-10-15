@@ -20,8 +20,9 @@ internal enum BosLevelSceneActorPoseKind
 }
 
 /// <summary>
-///     One placed actor's rest pose (BoS level plan, slice S9c): the record's animation sets, the stance weapon, the set
-///     and slot the game rests in, and the animation drawn, or why the bind pose is drawn instead.
+///     One placed actor's rest pose (BoS level plan, slice S9c): the record's animation sets, the weapons it spawns (the
+///     first sets the stance), the set and slot the game rests in, and the animation drawn, or why the bind pose is drawn
+///     instead.
 /// </summary>
 internal sealed record BosLevelSceneActorPose
 {
@@ -34,8 +35,14 @@ internal sealed record BosLevelSceneActorPose
     /// <summary>The record's animation sets, or null when the walk is refused.</summary>
     public BosActorAnimationSets? Sets { get; init; }
 
+    /// <summary>
+    ///     Every weapon the actor spawns, in slot order (<see cref="BosActorRestAnimation.SpawnedWeapons" />); empty when
+    ///     no slot's hash names a record. The game draws each one (<see cref="BosLevelSceneFormat.ActorWeaponRuleId" />).
+    /// </summary>
+    public IReadOnlyList<BosActorWeaponChoice> Weapons { get; init; } = [];
+
     /// <summary>The first weapon spawned (the stance weapon), or null when none names a record.</summary>
-    public BosActorWeaponChoice? Weapon { get; init; }
+    public BosActorWeaponChoice? Weapon => Weapons.Count > 0 ? Weapons[0] : null;
 
     /// <summary>The stance: the stance weapon record's signed byte at <c>+0x100</c>, else 0.</summary>
     public int Stance { get; init; }
@@ -59,15 +66,16 @@ internal sealed record BosLevelSceneActorPose
     public bool IsPosed => Kind == BosLevelSceneActorPoseKind.Posed;
 
     /// <summary>
-    ///     The palette the actor's held weapon hangs from: the drawn animation's when posed, else null (the bind pose's
+    ///     The palette the actor's held weapons hang from: the drawn animation's when posed, else null (the bind pose's
     ///     identity bones).
     /// </summary>
     public IReadOnlyList<BosBoneMatrix>? Palette => IsPosed ? Animation!.Palette : null;
 
     /// <summary>
     ///     Resolves an actor placement's rest pose (see <see cref="BosActorRestAnimation" /> and
-    ///     <see cref="BosActorAnimationSets" />): the set walk, the first weapon's stance, the stance map (0x00180240: the
-    ///     last set with the stance wins, -1 for none), the initial state's slot, the slot's tag and its animation.
+    ///     <see cref="BosActorAnimationSets" />): the set walk, the spawned weapons and the first one's stance, the stance
+    ///     map (0x00180240: the last set with the stance wins, -1 for none), the initial state's slot, the slot's tag and
+    ///     its animation.
     /// </summary>
     /// <param name="properties">The placement's properties.</param>
     /// <param name="record">The actor record's payload.</param>
@@ -82,7 +90,8 @@ internal sealed record BosLevelSceneActorPose
         ArgumentNullException.ThrowIfNull(lookup);
         ArgumentNullException.ThrowIfNull(animations);
         var culture = CultureInfo.InvariantCulture;
-        var weapon = BosActorRestAnimation.FirstWeapon(properties, record, lookup);
+        var weapons = BosActorRestAnimation.SpawnedWeapons(properties, record, lookup);
+        var weapon = weapons.Count > 0 ? weapons[0] : null;
         var idle = BosActorRestAnimation.IdleState(properties);
         if (!BosActorAnimationSets.TryRead(record, out var sets, out var error))
         {
@@ -90,7 +99,7 @@ internal sealed record BosLevelSceneActorPose
             {
                 Kind = BosLevelSceneActorPoseKind.BindPose,
                 Reason = "the record's animation sets do not read: " + error,
-                Weapon = weapon,
+                Weapons = weapons,
                 IdleState = idle
             };
         }
@@ -107,7 +116,7 @@ internal sealed record BosLevelSceneActorPose
                     Reason = string.Create(culture,
                         $"the stance weapon's record {weapon.Record.Index} is {weapon.Record.Size} bytes, too short for its +0x100 stance"),
                     Sets = sets,
-                    Weapon = weapon,
+                    Weapons = weapons,
                     IdleState = idle
                 };
             }
@@ -120,7 +129,7 @@ internal sealed record BosLevelSceneActorPose
         {
             Kind = BosLevelSceneActorPoseKind.BindPose,
             Sets = sets,
-            Weapon = weapon,
+            Weapons = weapons,
             Stance = stance,
             Set = set,
             IdleState = idle

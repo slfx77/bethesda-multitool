@@ -9,7 +9,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 /// <summary>
 ///     The placed objects' native rows (BoS level plan, slices S9, S9b and S9c), added after the S4/S5 rows only when the
 ///     level has a placement of a drawn-class record: <see cref="ObjectsKind" />, every such placement with its record's
-///     fields, its outcome and its helper node, and for an actor its rest pose and its first weapon, paged;
+///     fields, its outcome and its helper node, and for an actor its rest pose, its stance weapon (the first it spawns) in
+///     the weapon columns and every later spawned weapon in <c>laterWeapons</c> (one entry per weapon, in slot order, in
+///     the columns the row's <c>laterWeaponColumns</c> names), paged;
 ///     <see cref="DocumentsKind" />, every distinct (mesh, texture, animation) triple with where its sections were found,
 ///     what was drawn of it, its composed image and its texture's alpha decision (OBJ-ALPHA: the mesh's class and
 ///     blending, the uploaded texels by band, the mode, the placements without a depth write);
@@ -42,7 +44,15 @@ internal static class BosLevelSceneObjectNativeState
         "placement", "name", "class", "record", "recordIndex", "outcome", "node", "document", "angle", "phiDegrees",
         "position", "storedScale", "scale", "jitter", "flags", "meshTag", "textureTag", "itemType", "anomaly", "reason",
         "pose", "poseReason", "animation", "animationClump", "stance", "set", "idle", "slot", "weaponSlot", "weapon",
-        "weaponFromProperty", "weaponOutcome", "weaponNode", "weaponDocument", "hardpoint", "hardpointBone", "weaponReason"
+        "weaponFromProperty", "weaponOutcome", "weaponNode", "weaponDocument", "hardpoint", "hardpointBone", "weaponReason",
+        "laterWeapons"
+    ];
+
+    /// <summary>The columns of one later spawned weapon in the objects row's <c>laterWeapons</c> column.</summary>
+    private static readonly string[] LaterWeaponColumns =
+    [
+        "weaponSlot", "weapon", "weaponFromProperty", "weaponOutcome", "weaponNode", "weaponDocument", "hardpoint",
+        "hardpointBone", "weaponReason"
     ];
 
     private static readonly string[] DocumentColumns =
@@ -85,7 +95,8 @@ internal static class BosLevelSceneObjectNativeState
         }
 
         var maps = composed.Placements.ToDictionary(static map => map.Placement.Identity, StringComparer.Ordinal);
-        var weapons = objects.Weapons.ToDictionary(static weapon => weapon.Actor.Placement.Index);
+        var weapons = objects.Weapons.GroupBy(static weapon => weapon.Actor.Placement.Index)
+            .ToDictionary(static group => group.Key, static group => group.ToList());
         var outcomes = objects.Outcomes;
         for (var first = 0; first < outcomes.Count; first += Page)
         {
@@ -102,6 +113,7 @@ internal static class BosLevelSceneObjectNativeState
                 ["count"] = last - first,
                 ["total"] = outcomes.Count,
                 ["columns"] = Columns(ObjectColumns),
+                ["laterWeaponColumns"] = Columns(LaterWeaponColumns),
                 ["rule"] = BosLevelSceneFormat.ObjectMatrixRule,
                 ["markerClasses"] = MarkerClasses(objects),
                 ["objects"] = entries
@@ -154,10 +166,11 @@ internal static class BosLevelSceneObjectNativeState
     }
 
     private static JsonArray ObjectRow(BosLevelSceneObjectOutcome outcome,
-        Dictionary<string, ModelCompositionMap> maps, BosLevelSceneActorWeapon? weapon)
+        Dictionary<string, ModelCompositionMap> maps, List<BosLevelSceneActorWeapon>? weapons)
     {
         var placement = outcome.Placement;
         var record = outcome.Record;
+        var weapon = weapons is { Count: > 0 } ? weapons[0] : null;
         var phi = BosLevelSceneObjectMatrix.Phi(placement.Angle) * 180.0 / Math.PI;
         return new JsonArray(
             placement.Index,
@@ -192,13 +205,51 @@ internal static class BosLevelSceneObjectNativeState
             outcome.Pose?.Weapon is { } choice ? Hex(choice.Hash) : null,
             outcome.Pose?.Weapon?.FromProperty,
             weapon?.Kind.ToString(),
-            weapon is { IsDrawn: true } && maps.TryGetValue(weapon.Identity, out var held)
-                ? held.NodeOffset + held.Placement.Model.Nodes.Count
-                : (int?)null,
+            WeaponNode(weapon, maps),
             weapon?.Document?.Index,
             weapon?.HardpointIndex,
             weapon?.Hardpoint?.Bone,
-            weapon?.Reason);
+            weapon?.Reason,
+            LaterWeapons(weapons, maps));
+    }
+
+    /// <summary>
+    ///     The <c>laterWeapons</c> column: every spawned weapon after the stance weapon, in slot order, each in
+    ///     <see cref="LaterWeaponColumns" />; null when the actor spawns at most one.
+    /// </summary>
+    private static JsonArray? LaterWeapons(List<BosLevelSceneActorWeapon>? weapons,
+        Dictionary<string, ModelCompositionMap> maps)
+    {
+        if (weapons is not { Count: > 1 })
+        {
+            return null;
+        }
+
+        var later = new JsonArray();
+        for (var i = 1; i < weapons.Count; i++)
+        {
+            var weapon = weapons[i];
+            later.Add((JsonNode)new JsonArray(
+                weapon.Choice.Slot,
+                Hex(weapon.Choice.Hash),
+                weapon.Choice.FromProperty,
+                weapon.Kind.ToString(),
+                WeaponNode(weapon, maps),
+                weapon.Document?.Index,
+                weapon.HardpointIndex,
+                weapon.Hardpoint?.Bone,
+                weapon.Reason));
+        }
+
+        return later;
+    }
+
+    /// <summary>The composed helper node of a drawn weapon (named after its identity), or null.</summary>
+    private static int? WeaponNode(BosLevelSceneActorWeapon? weapon, Dictionary<string, ModelCompositionMap> maps)
+    {
+        return weapon is { IsDrawn: true } && maps.TryGetValue(weapon.Identity, out var held)
+            ? held.NodeOffset + held.Placement.Model.Nodes.Count
+            : null;
     }
 
     private static JsonArray DocumentRow(BosLevelSceneObjectDocument document, BosLevelSceneObjectsResult objects,
