@@ -2,6 +2,8 @@ using System.Globalization;
 using BethesdaMultitool.CLI.Rendering.Map;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Formats.Arena.Generation;
+using BethesdaMultitool.Core.Modeling.Scene.Arena;
+using BethesdaMultitool.Core.Worlds.Arena;
 using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Commands.Classic;
@@ -9,9 +11,10 @@ namespace BethesdaMultitool.CLI.Commands.Classic;
 /// <summary>
 ///     <c>classic map export &lt;ARENA dir&gt; --location NAME</c>: generates a city location the way the
 ///     game does (<see cref="ArenaWorldGenerator" />, every table read from the install's executable)
-///     and writes its three planes as PNG layers, each voxel in its texture's average color through the
-///     .INF the generator chose (<see cref="ArenaMapRenderer.ColorsFor" />), its wilderness grid as one
-///     image, and the four city quarters as the WILD001..WILD004.RMD files the game writes when the
+///     and writes its textured top view through the .INF the generator chose, read over the generated
+///     planes as the world viewer's 3D view reads them (<see cref="ArenaMapRenderer.RenderGeneratedTopView" />;
+///     <c>--colors diagnostic</c> writes its three planes in hues instead), its wilderness grid as one image
+///     in hues, and the four city quarters as the WILD001..WILD004.RMD files the game writes when the
 ///     player leaves.
 /// </summary>
 internal static class ArenaGeneratedMapCommandSupport
@@ -20,8 +23,16 @@ internal static class ArenaGeneratedMapCommandSupport
     private const int MaxWeather = 7;
 
     /// <summary>Generates and writes one city location.</summary>
-    public static void Export(string input, string location, int weather, string outputDir, int scale)
+    /// <param name="input">The ARENA directory, or a path inside it.</param>
+    /// <param name="location">A CITYDATA name, or province:local.</param>
+    /// <param name="weather">The region weather, 0 to 7, which picks the .INF.</param>
+    /// <param name="outputDir">The output directory.</param>
+    /// <param name="scale">The <c>--scale</c> value, or null (the top view's automatic scale, else 4).</param>
+    /// <param name="arena">How the map is drawn.</param>
+    public static void Export(string input, string location, int weather, string outputDir, int? scale,
+        ArenaMapExportStyle arena)
     {
+        ArgumentNullException.ThrowIfNull(arena);
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(location);
         if (weather is < 0 or > MaxWeather)
@@ -44,14 +55,26 @@ internal static class ArenaGeneratedMapCommandSupport
         var city = world.GenerateCity(target, new ArenaCityGenerationOptions { RegionWeather = weather });
         var stem = FileStem(city.Name);
         var level = city.ToLevel();
-        var colors = ArenaMapRenderer.ColorsFor(world.Library, null, level.Kind, level.InfName);
-        var layers = new List<ArenaMapRenderer.RenderedLayer>(
-            ArenaMapRenderer.RenderPlanes(level.Planes, stem, outputDir, scale, colors));
+        var hueScale = scale ?? ArenaMapRenderer.DiagnosticScale;
+        var layers = new List<ArenaMapRenderer.RenderedLayer>();
+        if (arena.Diagnostic)
+        {
+            layers.AddRange(ArenaMapRenderer.RenderPlanes(level.Planes, stem, outputDir, hueScale));
+        }
+        else
+        {
+            var generated = new ArenaSceneGeneratedLevel(ArenaWorldIds.City(target.Province, target.Local),
+                nameof(ArenaWorldDocumentKind.City), target.Province, target.Local, null, 0, city.Name, level.InfName,
+                level.Planes, level.Kind, null);
+            layers.Add(ArenaMapRenderer.RenderGeneratedTopView(generated, stem, root, outputDir, scale,
+                arena.ThinWalls));
+        }
+
         if (city.WildernessGrid is { } grid)
         {
             var cells = grid.Select(b => (ushort)b).ToArray();
             layers.Add(ArenaMapRenderer.RenderGrid(cells, ArenaWildernessGrid.Size, ArenaWildernessGrid.Size, stem,
-                "WILDGRID", outputDir, scale));
+                "WILDGRID", outputDir, hueScale));
         }
 
         var written = new List<string>();
@@ -63,11 +86,12 @@ internal static class ArenaGeneratedMapCommandSupport
         }
 
         PrintSummary(world, target, city);
-        AnsiConsole.MarkupLine("[green]Wrote {0} layer image(s) and {1} city quarter(s)[/]", layers.Count, written.Count);
+        AnsiConsole.MarkupLine("[green]Wrote {0} image(s) and {1} city quarter(s)[/]", layers.Count, written.Count);
         foreach (var layer in layers)
         {
-            AnsiConsole.MarkupLine("  {0}  [grey]{1} {2}x{3}, {4} distinct id(s)[/]", Markup.Escape(layer.Path),
-                Markup.Escape(layer.Layer), layer.Width, layer.Height, layer.DistinctVoxels);
+            AnsiConsole.MarkupLine("  {0}  [grey]{1} {2}x{3}, {4}[/]", Markup.Escape(layer.Path),
+                Markup.Escape(layer.Layer), layer.Width, layer.Height, Markup.Escape(layer.Report ??
+                    string.Create(CultureInfo.InvariantCulture, $"{layer.DistinctVoxels} distinct id(s)")));
         }
 
         foreach (var path in written)

@@ -1,6 +1,7 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
+using Slfx77.Multitool.Core.Assets;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Catalog;
 using Slfx77.Multitool.Core.Models.Sources;
@@ -86,6 +87,27 @@ public sealed class ArenaRmdSceneModelReader : IModelSourceReader, IModelSourceF
         var bytes = Bs6SceneModelReader.ReadBounded(context.Input, MaximumSourceBytes, cancellationToken);
         var fileName = Path.GetFileName(item.Reference.Path);
         var source = ArenaRmdSceneSource.Read(bytes, fileName, cancellationToken);
+        var inputs = CreateInputs(source, fileName, item.Reference, context.NativeDetail);
+        var (document, _) = ArenaSceneReading.Read(item, context, _codec, inputs, cancellationToken);
+        return new ModelReadResult(document, ArenaSceneCoverage.BuildRmd(item.Reference, source, cancellationToken));
+    }
+
+    /// <summary>
+    ///     What a chunk hands the shared read (<see cref="ArenaSceneReading" />): its one wilderness level labeled with the
+    ///     chunk's stem, the chunk's own row and its diagnostics. <see cref="Read" /> and the world viewer's read
+    ///     (<c>ArenaSceneDocuments</c>) build the same document from it.
+    /// </summary>
+    /// <param name="source">The prepared chunk.</param>
+    /// <param name="fileName">The chunk's file name; its stem names the document and labels the level.</param>
+    /// <param name="reference">The chunk occurrence, for the chunk row.</param>
+    /// <param name="detail">Whether the chunk row retains raw bytes.</param>
+    /// <returns>The inputs.</returns>
+    internal static ArenaSceneInputs CreateInputs(ArenaRmdSceneSource source, string fileName,
+        AssetReference reference, ModelNativeDetail detail)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(fileName);
+        ArgumentNullException.ThrowIfNull(reference);
         var stem = Path.GetFileNameWithoutExtension(fileName);
         var level = new ArenaSceneLevel(0, stem.ToUpperInvariant(), ArenaLevelPlanes.FromRmd(source.Chunk),
             ArenaMapKind.Wilderness, null, null);
@@ -99,9 +121,7 @@ public sealed class ArenaRmdSceneModelReader : IModelSourceReader, IModelSourceF
                 $"{ArenaSceneNativeState.ChunkKind}")));
         }
 
-        var inputs = new ArenaSceneInputs(FormatId, stem, source.Sha256, ArenaRmdFile.Width, [level], 0, null,
-            ArenaSceneNativeState.Chunk(source, item.Reference, context.NativeDetail), diagnostics);
-        var (document, _) = ArenaSceneReading.Read(item, context, _codec, inputs, cancellationToken);
-        return new ModelReadResult(document, ArenaSceneCoverage.BuildRmd(item.Reference, source, cancellationToken));
+        return new ArenaSceneInputs(ArenaSceneFormat.RmdFormatId, stem, source.Sha256, ArenaRmdFile.Width, [level], 0,
+            null, ArenaSceneNativeState.Chunk(source, reference, detail), diagnostics);
     }
 }

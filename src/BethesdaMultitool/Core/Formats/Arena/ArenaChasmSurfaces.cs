@@ -106,9 +106,9 @@ internal static class ArenaChasmSurfaces
     }
 
     /// <summary>
-    ///     The surface record a chasm cell draws: <see cref="DryBottomRecord" /> for a dry pit, <see cref="WaterRecord" />
-    ///     for a wet chasm and for any chasm outside an interior (0000:A483 picks the water in every exterior), else
-    ///     <see cref="LavaRecord" />.
+    ///     The surface record a chasm cell draws: <see cref="DryBottomRecord" /> for a dry pit (0x0C) in every world,
+    ///     <see cref="WaterRecord" /> for a wet chasm (0x0D) anywhere and for a lava chasm (0x0E) outside an interior
+    ///     (0000:A483 picks the water in every exterior), else <see cref="LavaRecord" /> (a lava chasm in an interior).
     /// </summary>
     /// <param name="chasmId">The FLOR texture id.</param>
     /// <param name="kind">The level's world kind.</param>

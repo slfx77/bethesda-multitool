@@ -24,6 +24,18 @@ internal enum ArenaVoxelKind
     Unknown
 }
 
+/// <summary>
+///     A side of a voxel by compass direction: north is row - 1, south row + 1, west column + 1 and east column - 1
+///     (columns run westward, read from the executable: <see cref="ArenaSceneAssembler.NeighborOf" />).
+/// </summary>
+internal enum ArenaCompassFace
+{
+    North,
+    South,
+    East,
+    West
+}
+
 /// <summary>The three voxel planes of one level, in the row-major layout the files store.</summary>
 /// <remarks>An absent plane is an empty array and reads as all-air.</remarks>
 internal sealed record ArenaLevelPlanes(int Width, int Depth, ushort[] Floor, ushort[] Map1, ushort[] Map2)
@@ -91,8 +103,12 @@ internal sealed class ArenaSceneCensus
     public int MaxStoreys { get; set; }
 
     /// <summary>
-    ///     MAP2 voxels with a zero texture byte — 75,491 of them in the retail wilderness chunks,
-    ///     all with a non-zero high byte. Their meaning is not established; they are skipped.
+    ///     MAP2 voxels with a zero texture byte, which build no storey (<see cref="ArenaSceneAssembler.Map2TextureId" />).
+    ///     No shipped word has one: 0 of the 61,194 non-zero MAP2 words of the 726 .MIF levels and the 70 .RMD chunks of
+    ///     GLOBAL.BSA (re-measured 2026-10-14; a former remark here counted 75,491). The game writes WILD001..004.RMD loose,
+    ///     with the quarters of the city the player leaves, and those files shadow the archived chunks, so a played install
+    ///     counts differently (none with a zero texture byte either). The rule is kept as it is and pinned by a synthetic
+    ///     test.
     /// </summary>
     public int Map2ZeroTexture { get; set; }
 
@@ -416,8 +432,8 @@ internal static class ArenaSceneAssembler
 
     /// <summary>
     ///     The texture id a MAP1 word's faces draw with, by its kind (<see cref="Classify" />): a solid wall's, a
-    ///     transparent wall's, an edge's, a door's or a diagonal's. The one rule this mesher builds with and the Arena 2D
-    ///     maps color with (<c>ArenaMapTextureColors</c>).
+    ///     transparent wall's, an edge's, a door's or a diagonal's. The one rule this mesher builds with; every other reader
+    ///     of a MAP1 word's texture goes through it.
     /// </summary>
     /// <param name="map1">A MAP1 word.</param>
     /// <returns>
@@ -499,6 +515,80 @@ internal static class ArenaSceneAssembler
     {
         ArgumentNullException.ThrowIfNull(textures);
         return textures.BoxSide(map1 & 0x000F);
+    }
+
+    /// <summary>The four sides of a voxel in the order the emitters visit them: north, south, east, west.</summary>
+    public static IReadOnlyList<ArenaCompassFace> CompassFaces { get; } =
+        [ArenaCompassFace.North, ArenaCompassFace.South, ArenaCompassFace.East, ArenaCompassFace.West];
+
+    /// <summary>
+    ///     The face an edge plate stands on, from the word's bits 6 and 7: 0 north, 4 west, 8 south, C east (ACD.EXE takes
+    ///     bits 6-7 at 0000:CD4C and draws entry 4 + orientation of its face table, DGROUP:D74A: the voxel's -z, +x, +z and
+    ///     -x edge, docs/formats/arena-orientation-20261007.md). The one rule the mesher builds plates with and the top
+    ///     view's thin walls stroke.
+    /// </summary>
+    /// <param name="map1">A MAP1 word <see cref="Classify" /> reads as <see cref="ArenaVoxelKind.Edge" />.</param>
+    /// <returns>The face.</returns>
+    public static ArenaCompassFace EdgeFace(ushort map1)
+    {
+        return ((map1 & 0x00C0) >> 4) switch
+        {
+            0x0 => ArenaCompassFace.North,
+            0x4 => ArenaCompassFace.West,
+            0x8 => ArenaCompassFace.South,
+            _ => ArenaCompassFace.East
+        };
+    }
+
+    /// <summary>
+    ///     A diagonal wall's ends as fractions of its voxel in index space (a column fraction f lies at x = W - c - f, a row
+    ///     fraction g at z = r + g): bit 0x100 clear joins (0, 0) to (1, 1), the north-east corner to the south-west one;
+    ///     set joins (1, 0) to (0, 1), the north-west corner to the south-east one (measured 640:0 and 322+318:0 on retail
+    ///     neighbor walls, see the type remarks). The one rule the mesher builds diagonals with and the top view strokes.
+    /// </summary>
+    /// <param name="map1">A MAP1 word <see cref="Classify" /> reads as <see cref="ArenaVoxelKind.Diagonal" />.</param>
+    /// <returns>The first end's column and row fractions, then the second end's.</returns>
+    public static (float ColumnA, float RowA, float ColumnB, float RowB) DiagonalCorners(ushort map1)
+    {
+        return (map1 & 0x0100) == 0 ? (0f, 0f, 1f, 1f) : (1f, 0f, 0f, 1f);
+    }
+
+    /// <summary>
+    ///     The voxel across one side, in index space: north row - 1, south row + 1, west column + 1 and east column - 1
+    ///     (columns increase WESTWARD: the face choice at ACD.EXE 0000:CB20 pairs the west face with the neighbor at
+    ///     column + 1).
+    /// </summary>
+    /// <param name="column">The voxel's column.</param>
+    /// <param name="row">The voxel's row.</param>
+    /// <param name="face">The side.</param>
+    /// <returns>The neighbor's column and row, which may lie off the level.</returns>
+    public static (int Column, int Row) NeighborOf(int column, int row, ArenaCompassFace face)
+    {
+        return face switch
+        {
+            ArenaCompassFace.North => (column, row - 1),
+            ArenaCompassFace.South => (column, row + 1),
+            ArenaCompassFace.West => (column + 1, row),
+            _ => (column - 1, row)
+        };
+    }
+
+    /// <summary>
+    ///     Whether a wall-like voxel shows a side: when the voxel across it is not a solid wall (off the level counts as
+    ///     air, <see cref="ArenaLevelPlanes.At" />; ACD.EXE 0000:CCC3..CCDD). The one rule a solid wall's, a transparent
+    ///     wall's and a door's faces are built with, and the top view's thin walls and passage outlines stroke.
+    /// </summary>
+    /// <param name="planes">The level's planes.</param>
+    /// <param name="column">The voxel's column.</param>
+    /// <param name="row">The voxel's row.</param>
+    /// <param name="face">The side.</param>
+    /// <returns>True when the side is built.</returns>
+    public static bool WallFaceShown(ArenaLevelPlanes planes, int column, int row, ArenaCompassFace face)
+    {
+        ArgumentNullException.ThrowIfNull(planes);
+        var (neighborColumn, neighborRow) = NeighborOf(column, row, face);
+        return Classify(ArenaLevelPlanes.At(planes.Map1, planes.Width, planes.Depth, neighborColumn, neighborRow)) !=
+               ArenaVoxelKind.Wall;
     }
 
     /// <summary>
@@ -773,9 +863,7 @@ internal static class ArenaSceneAssembler
                 var slot = ctx.Slot(WallTextureId(map1));
                 foreach (var face in Context.SideFaces)
                 {
-                    var (nc, nr) = Neighbour(c, r, face);
-                    var neighbour = Classify(ArenaLevelPlanes.At(ctx.Planes.Map1, ctx.Planes.Width, ctx.Planes.Depth, nc, nr));
-                    if (neighbour != ArenaVoxelKind.Wall)
+                    if (WallFaceShown(ctx.Planes, c, r, Compass(face)))
                     {
                         ctx.Quad(slot, face, c, r, 0f, h);
                     }
@@ -857,9 +945,7 @@ internal static class ArenaSceneAssembler
     {
         foreach (var face in Context.SideFaces)
         {
-            var (nc, nr) = Neighbour(c, r, face);
-            if (Classify(ArenaLevelPlanes.At(ctx.Planes.Map1, ctx.Planes.Width, ctx.Planes.Depth, nc, nr)) !=
-                ArenaVoxelKind.Wall)
+            if (WallFaceShown(ctx.Planes, c, r, Compass(face)))
             {
                 ctx.Quad(slot, face, c, r, 0f, height);
             }
@@ -874,17 +960,9 @@ internal static class ArenaSceneAssembler
         var fullOffset = ctx.Kind == ArenaMapKind.Interior ? baseOffset * 8 : baseOffset * 32 - 8;
         var yOffset = fullOffset / ArenaUnitsPerVoxel;
 
-        // Orientation (two bits above the texture index): 0 north, 4 west, 8 south, C east. Read
-        // from the executable: ACD.EXE takes bits 6-7 of the voxel word at 0000:CD4C and draws
-        // entry 4 + orientation of its face table (DGROUP:D74A), the voxel's -z (north), +x (west),
-        // +z (south) and -x (east) edge (docs/formats/arena-orientation-20261007.md).
-        var face = ((map1 & 0x00C0) >> 4) switch
-        {
-            0x0 => Face.North,
-            0x4 => Face.West,
-            0x8 => Face.South,
-            _ => Face.East
-        };
+        // Orientation (two bits above the texture index): 0 north, 4 west, 8 south, C east (EdgeFace, read from
+        // ACD.EXE 0000:CD4C and its face table DGROUP:D74A).
+        var face = Side(EdgeFace(map1));
 
         // ACD.EXE keys the plate's u origin on the dispatcher's row-pass face (0000:D27A, D2E6..D2F7): column 0 lies at
         // the N plate's west end (its inner side read from the plate's own row; from rows further south, the east end,
@@ -917,16 +995,10 @@ internal static class ArenaSceneAssembler
         var slot = ctx.Slot(DiagonalTextureId(map1));
         var h = ctx.WallHeight;
 
-        // Bit 0x100 clear: from the (column-min, row-min) corner to the (column-max, row-max) one.
-        // Measured 640:0 / 322+318:0 on retail neighbour walls (see the type remarks).
-        if ((map1 & 0x0100) == 0)
-        {
-            ctx.DiagonalOrPlate(slot, c, r, 0f, 0f, 1f, 1f, 0f, h);
-        }
-        else
-        {
-            ctx.DiagonalOrPlate(slot, c, r, 1f, 0f, 0f, 1f, 0f, h);
-        }
+        // Bit 0x100 clear: from the (column-min, row-min) corner to the (column-max, row-max) one; set: the other two
+        // (DiagonalCorners, measured on retail neighbor walls, see the type remarks).
+        var (columnA, rowA, columnB, rowB) = DiagonalCorners(map1);
+        ctx.DiagonalOrPlate(slot, c, r, columnA, rowA, columnB, rowB, 0f, h);
     }
 
     private static void EmitMap2(Context ctx, int c, int r)
@@ -969,19 +1041,33 @@ internal static class ArenaSceneAssembler
         ctx.Quad(slot, Face.Top, c, r, h * (storeys + 1), h * (storeys + 1), cap: true);
     }
 
-    /// <summary>The neighbouring voxel across a side face, in index space.</summary>
+    /// <summary>The neighboring voxel across a side face, in index space (<see cref="NeighborOf" />).</summary>
     private static (int Column, int Row) Neighbour(int c, int r, Face face)
+    {
+        return face is Face.Top or Face.Bottom ? (c, r) : NeighborOf(c, r, Compass(face));
+    }
+
+    /// <summary>A side face's compass direction.</summary>
+    private static ArenaCompassFace Compass(Face face)
     {
         return face switch
         {
-            Face.North => (c, r - 1),
-            Face.South => (c, r + 1),
-            // Columns increase WESTWARD (read from the executable: the face choice at 0000:CB20
-            // pairs the west face with the neighbor at column + 1), so the west neighbor is
-            // column + 1.
-            Face.West => (c + 1, r),
-            Face.East => (c - 1, r),
-            _ => (c, r)
+            Face.North => ArenaCompassFace.North,
+            Face.South => ArenaCompassFace.South,
+            Face.East => ArenaCompassFace.East,
+            _ => ArenaCompassFace.West
+        };
+    }
+
+    /// <summary>The side face of a compass direction.</summary>
+    private static Face Side(ArenaCompassFace face)
+    {
+        return face switch
+        {
+            ArenaCompassFace.North => Face.North,
+            ArenaCompassFace.South => Face.South,
+            ArenaCompassFace.East => Face.East,
+            _ => Face.West
         };
     }
 

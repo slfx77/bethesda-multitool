@@ -104,10 +104,12 @@ internal sealed record ArenaVoxelCeiling(int Height, IReadOnlyList<int> BoxScale
 ///     </para>
 ///     <para>
 ///         ⚠ An id at or past 64 wraps modulo 64 before lookup (the game's <c>TOTAL_VOXEL_IDS</c>),
-///         and an id past the end of the list falls back to slot 0. Both happen in retail data:
+///         and an id past the end of the list falls back to slot 0. Retail data wraps:
 ///         <c>40852494.MIF</c> carries 135 diagonal walls whose texture byte is 0xC4 against a
-///         42-entry ELDEN1.INF, and 3,464 FLOR voxels carry bit 15 in their texture byte. Callers
-///         that want to count those go through <see cref="TryResolve" />.
+///         42-entry ELDEN1.INF. No retail FLOR word carries bit 15 in its texture byte, inside or
+///         beyond width x depth, in a .MIF or an .RMD (re-measured 2026-10-14 over the 726 levels and
+///         70 chunks; a former remark here counted 3,464). Callers that want to count either case go
+///         through <see cref="TryResolve" />.
 ///     </para>
 /// </summary>
 internal sealed class ArenaInfVoxelTextures

@@ -1,7 +1,5 @@
-using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Formats.Arena.Generation;
@@ -56,17 +54,17 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
     /// <summary>The wilderness window a city entry's wilderness child opens (217B:0122).</summary>
     public const int WildernessCorner = ArenaWorldGenerator.DefaultWindowCorner;
 
-    /// <summary>The format identity of a generated level's model document.</summary>
-    public const string GeneratedFormatId = "bmt.arena.generated";
+    /// <summary>The format identity of a generated level's model document (<see cref="ArenaSceneDocuments" />).</summary>
+    public const string GeneratedFormatId = ArenaSceneDocuments.GeneratedFormatId;
 
     /// <summary>The native row a generated level's model document carries.</summary>
-    public const string GeneratedRowKind = "bmt.arena.generated.level";
+    public const string GeneratedRowKind = ArenaSceneDocuments.GeneratedRowKind;
 
     /// <summary>
     ///     The diagnostic a random dungeon level's model document carries: what was generated, from what, and what is not
     ///     (the quest variant, the monster spawner).
     /// </summary>
-    public const string RandomDungeonDiagnostic = "bmt.arena.random-dungeon";
+    public const string RandomDungeonDiagnostic = ArenaSceneDocuments.RandomDungeonDiagnostic;
 
     private const int CachedLevels = 4;
     private const int CachedCities = 4;
@@ -653,40 +651,42 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
                throw new FileNotFoundException("The Arena install no longer holds " + fileName + ".", fileName);
     }
 
+    /// <summary>
+    ///     The Preview scene read of a document (<see cref="ArenaSceneDocuments" />, the read the top view shares): a map
+    ///     level or a chunk over the bytes the library holds, a generated level over its planes, each through the classic
+    ///     companions over the data directory (.INF, images and PAL.COL loose first, then GLOBAL.BSA, each bounded as
+    ///     <c>scene info</c> bounds an Arena companion).
+    /// </summary>
     private async Task<ModelDocument?> ReadModelAsync(ArenaWorldDocument document,
         CancellationToken cancellationToken)
     {
+        var companions = _companions ??=
+            ClassicModelCompanions.OpenDataRoots([DataRoot], Bs6SceneMemory.MeshCompanionAllowance);
         switch (document.Kind)
         {
             case ArenaWorldDocumentKind.MifLevel:
             {
                 var fileName = document.FileName ?? throw new InvalidOperationException("A map level names its file.");
                 var bytes = ReadRequired(fileName);
-                var source = ArenaMifSceneSource.Read(bytes, fileName, cancellationToken);
-                return await ReadWithAsync(fileName, bytes, (item, context) =>
-                {
-                    var aware = ArenaSceneReading.WithCancellationAwareResolver(context);
-                    var inputs = ArenaMifSceneModelReader.CreateInputs(source, fileName, item.Reference,
-                        aware.NativeDetail, document.LevelIndex);
-                    return ArenaSceneReading.Read(item, aware, ArenaSceneTextureCodec.Instance, inputs,
-                        cancellationToken).Document;
-                }).ConfigureAwait(false);
+                var read = await ArenaSceneDocuments.ReadMifLevelAsync(companions, Occurrence(fileName, bytes), fileName,
+                    bytes, document.LevelIndex, cancellationToken).ConfigureAwait(false);
+                return read.Document;
             }
             case ArenaWorldDocumentKind.RmdChunk:
             {
                 var fileName = document.FileName ??
                                throw new InvalidOperationException("A wilderness chunk names its file.");
                 var bytes = ReadRequired(fileName);
-                return await ReadWithAsync(fileName, bytes,
-                        (item, context) => new ArenaRmdSceneModelReader().Read(item, context, cancellationToken).Document)
-                    .ConfigureAwait(false);
+                var read = await ArenaSceneDocuments.ReadRmdChunkAsync(companions, Occurrence(fileName, bytes), fileName,
+                    bytes, cancellationToken).ConfigureAwait(false);
+                return read.Document;
             }
             case ArenaWorldDocumentKind.RandomDungeon:
             case ArenaWorldDocumentKind.WildernessDungeon:
             {
                 var level = Level(document, cancellationToken);
                 var dungeon = RandomDungeon(document);
-                var bytes = PlaneBytes(level.Planes);
+                var bytes = ArenaSceneDocuments.PlaneBytes(level.Planes);
                 var path = document.Window is { } window
                     ? string.Create(CultureInfo.InvariantCulture,
                         $"generated/wilderness-dungeon-{document.Province}-{document.Local}-{window.X}-{window.Y}-" +
@@ -694,54 +694,38 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
                     : string.Create(CultureInfo.InvariantCulture,
                         $"generated/random-dungeon-{document.Province}-{document.Local}-L{document.LevelIndex:D2}");
                 var seedInputs = SeedInputs(document);
-                return await ReadWithAsync(path, bytes, (item, context) =>
-                {
-                    var aware = ArenaSceneReading.WithCancellationAwareResolver(context);
-                    return ArenaSceneReading.Read(item, aware, ArenaSceneTextureCodec.Instance,
-                        RandomDungeonInputs(level, bytes, dungeon, seedInputs), cancellationToken).Document;
-                }).ConfigureAwait(false);
+                var read = await ArenaSceneDocuments.ReadRandomDungeonAsync(companions, Occurrence(path, bytes), bytes,
+                    Generated(level), dungeon, seedInputs, cancellationToken).ConfigureAwait(false);
+                return read.Document;
             }
             default:
             {
                 var level = Level(document, cancellationToken);
-                var bytes = PlaneBytes(level.Planes);
+                var bytes = ArenaSceneDocuments.PlaneBytes(level.Planes);
                 var path = document.Kind == ArenaWorldDocumentKind.City
                     ? string.Create(CultureInfo.InvariantCulture, $"generated/city-{document.Province}-{document.Local}")
                     : WildernessPath(document);
-                return await ReadWithAsync(path, bytes, (item, context) =>
-                {
-                    var aware = ArenaSceneReading.WithCancellationAwareResolver(context);
-                    return ArenaSceneReading.Read(item, aware, ArenaSceneTextureCodec.Instance,
-                        GeneratedInputs(level, bytes), cancellationToken).Document;
-                }).ConfigureAwait(false);
+                var read = await ArenaSceneDocuments.ReadGeneratedAsync(companions, Occurrence(path, bytes), bytes,
+                    Generated(level), cancellationToken).ConfigureAwait(false);
+                return read.Document;
             }
         }
     }
 
-    /// <summary>
-    ///     Runs one scene read over bytes the source holds: a one-entry asset source, the classic companions over the data
-    ///     directory (.INF, images and PAL.COL loose first, then GLOBAL.BSA, each bounded as <c>scene info</c> bounds an
-    ///     Arena companion), and a fresh cache scope.
-    /// </summary>
-    private async Task<ModelDocument> ReadWithAsync(string path, byte[] bytes,
-        Func<ModelSourceItem, ModelReadContext, ModelDocument> read)
+    /// <summary>The one-entry occurrence a scene read names over bytes the source holds.</summary>
+    private static ModelSourceItem Occurrence(string path, byte[] bytes)
     {
-        var companions = _companions ??=
-            ClassicModelCompanions.OpenDataRoots([DataRoot], Bs6SceneMemory.MeshCompanionAllowance);
         var asset = new ArenaWorldAssetSource(path, bytes);
-        var item = new ModelSourceItem(asset, asset.Entry);
-        var cache = BethesdaModelRegistration.CreateCache();
-        try
-        {
-            using var input = new MemoryStream(bytes, false);
-            var context = new ModelReadContext(item, input, cache, ModelNativeDetail.Metadata, null,
-                companions.ResolveAsync, ModelReadPurpose.Preview);
-            return read(item, context);
-        }
-        finally
-        {
-            await cache.DisposeAsync().ConfigureAwait(false);
-        }
+        return new ModelSourceItem(asset, asset.Entry);
+    }
+
+    /// <summary>A generated level as its scene read names it: the document's identity, kind, slot, window and label.</summary>
+    private static ArenaSceneGeneratedLevel Generated(ArenaWorldLevel level)
+    {
+        var document = level.Document;
+        return new ArenaSceneGeneratedLevel(document.Id, document.Kind.ToString(), document.Province, document.Local,
+            document.Window, document.LevelIndex, document.Label, level.InfName, level.Planes, level.Kind,
+            level.MifLevel);
     }
 
     /// <summary>
@@ -757,122 +741,5 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
         }
 
         return path + string.Create(CultureInfo.InvariantCulture, $"-{window.X}-{window.Y}");
-    }
-
-    /// <summary>The shared read's inputs for a generated level: one level, no map markers, its own native row.</summary>
-    private static ArenaSceneInputs GeneratedInputs(ArenaWorldLevel level, byte[] planeBytes)
-    {
-        var sha256 = Convert.ToHexStringLower(SHA256.HashData(planeBytes));
-        var document = level.Document;
-        var payload = new JsonObject
-        {
-            ["document"] = document.Id,
-            ["kind"] = document.Kind.ToString(),
-            ["province"] = document.Province,
-            ["local"] = document.Local,
-            ["inf"] = level.InfName,
-            ["width"] = level.Planes.Width,
-            ["depth"] = level.Planes.Depth,
-            ["planesSha256"] = sha256,
-            ["rule"] = "generated by ArenaWorldGenerator from the executable's tables and the install's files; the " +
-                       "planes are FLOR, MAP1 and MAP2 in file convention, little-endian words, in that order"
-        };
-        var row = new SceneNativeState(new SceneElementRef(SceneElementKind.Document), GeneratedRowKind, 1,
-            payload.ToJsonString());
-        var sceneLevel = new ArenaSceneLevel(0, document.Label, level.Planes, level.Kind, level.InfName, null);
-        return new ArenaSceneInputs(GeneratedFormatId, document.Label, sha256, level.Planes.Width, [sceneLevel], 0,
-            null, row, []);
-    }
-
-    /// <summary>
-    ///     The shared read's inputs for a random dungeon level: the level with its parsed-level form (its LOCK, TRIG and TARG
-    ///     counts reach the level row), the generated row stating the rules with their addresses (ReverseEngineered), the seed
-    ///     and what it was computed from, the picks, the stairs and the input hashes, and a diagnostic saying what is not
-    ///     generated.
-    /// </summary>
-    private static ArenaSceneInputs RandomDungeonInputs(ArenaWorldLevel level, byte[] planeBytes, ArenaRandomDungeon dungeon,
-        JsonObject seedInputs)
-    {
-        var culture = CultureInfo.InvariantCulture;
-        var sha256 = Convert.ToHexStringLower(SHA256.HashData(planeBytes));
-        var document = level.Document;
-        var layout = dungeon.Layout;
-        var built = dungeon.Levels[document.LevelIndex];
-        var start = layout.Arrival(built.Index);
-        var payload = new JsonObject
-        {
-            ["document"] = document.Id,
-            ["kind"] = document.Kind.ToString(),
-            ["province"] = document.Province,
-            ["local"] = document.Local,
-            ["window"] = document.Window is { } window ? new JsonArray(window.X, window.Y) : null,
-            ["inf"] = level.InfName,
-            ["width"] = level.Planes.Width,
-            ["depth"] = level.Planes.Depth,
-            ["planesSha256"] = sha256,
-            ["provenance"] = nameof(SceneValueProvenance.ReverseEngineered),
-            ["rule"] = ArenaRandomDungeonGenerator.RuleStatement,
-            ["seed"] = layout.Seed.ToString("X8", culture),
-            ["seedInputs"] = seedInputs,
-            ["baseSeed"] = layout.BaseSeed.ToString("X8", culture),
-            ["levels"] = layout.LevelCount,
-            ["level"] = built.Index,
-            ["stairs"] = new JsonArray(layout.Stairs.Select(static position => (JsonNode?)(int)position).ToArray()),
-            ["tileset"] = built.Picks.Tileset,
-            ["chunks"] = new JsonArray(built.Picks.Chunks.Select(static chunk => (JsonNode?)chunk).ToArray()),
-            ["upStair"] = new JsonArray(built.UpStair.Column, built.UpStair.Row),
-            ["downStair"] = built.DownStair is { } down ? new JsonArray(down.Column, down.Row) : null,
-            ["start"] = new JsonArray(start.X, start.Y),
-            ["targets"] = built.Targets.Count,
-            ["triggers"] = built.Triggers.Count,
-            ["inputs"] = new JsonObject
-            {
-                [dungeon.Source.Name] = new JsonObject
-                {
-                    ["residency"] = dungeon.Source.ResidencyLabel,
-                    ["sha256"] = dungeon.Source.Sha256
-                }
-            },
-            ["questTarget"] = dungeon.IsQuestTarget,
-            ["quest"] = ArenaRandomDungeonGenerator.QuestStatement,
-            ["spawner"] = ArenaRandomDungeonGenerator.SpawnerStatement,
-            ["planes"] = "FLOR, MAP1 and MAP2 in file convention, little-endian words, in that order; MAP2 is empty (the " +
-                         "generator writes none)"
-        };
-        var row = new SceneNativeState(new SceneElementRef(SceneElementKind.Document), GeneratedRowKind, 1,
-            payload.ToJsonString());
-        var source = dungeon.Source;
-        var fallback = source.Residency == ArenaDataFileResidency.Archive
-            ? string.Create(culture,
-                $" (the install holds no loose {source.Name}, so the game's open 0000:6B26 falls back to the " +
-                $"{ArenaLevelLibrary.GlobalArchiveName} entry, 0000:692E; that copy is a different revision from the " +
-                $"retail loose file, 25 of its 32 levels differ)")
-            : string.Empty;
-        var diagnostic = ArenaSceneDiagnostics.Create(RandomDungeonDiagnostic, string.Create(culture,
-            $"level {built.Index} of {layout.LevelCount} of a random dungeon generated as ACD.EXE generates it (seed " +
-            $"0x{layout.Seed:X8}, RANDOM1.MIF levels {string.Join(", ", built.Picks.Chunks)}); ReverseEngineered, every rule " +
-            $"with its address in the {GeneratedRowKind} row; {source.Name} read from {source.ResidencyLabel}{fallback}, " +
-            $"SHA-256 {source.Sha256}; {ArenaRandomDungeonGenerator.QuestStatement}; " +
-            $"{ArenaRandomDungeonGenerator.SpawnerStatement}"));
-        var sceneLevel = new ArenaSceneLevel(0, document.Label, level.Planes, level.Kind, level.InfName, level.MifLevel);
-        return new ArenaSceneInputs(GeneratedFormatId, document.Label, sha256, level.Planes.Width, [sceneLevel], 0,
-            null, row, [diagnostic]);
-    }
-
-    /// <summary>A level's three planes as little-endian words, FLOR then MAP1 then MAP2.</summary>
-    private static byte[] PlaneBytes(ArenaLevelPlanes planes)
-    {
-        var bytes = new byte[(planes.Floor.Length + planes.Map1.Length + planes.Map2.Length) * 2];
-        var offset = 0;
-        foreach (var plane in new[] { planes.Floor, planes.Map1, planes.Map2 })
-        {
-            foreach (var word in plane)
-            {
-                BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(offset), word);
-                offset += 2;
-            }
-        }
-
-        return bytes;
     }
 }

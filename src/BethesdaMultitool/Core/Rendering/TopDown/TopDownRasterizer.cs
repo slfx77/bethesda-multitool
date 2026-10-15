@@ -1,0 +1,726 @@
+using System.Globalization;
+using System.Numerics;
+using Slfx77.Multitool.Core.Models;
+
+namespace BethesdaMultitool.Core.Rendering.TopDown;
+
+/// <summary>
+///     Renders a top view's levels from its surface set (textured 2D maps design, sections 3.3 to 3.5): the finest level
+///     pixel by pixel, every coarser level as the reduction of the finest one, or directly from the per-cell table where the
+///     set's direct path holds; each output is premultiplied RGBA8 with sRGB-encoded color, row 0 the smallest map y.
+/// </summary>
+/// <remarks>
+///     <para>
+///         <b>Finest level.</b> Pixel (i, j) of a render of the finest level from pixel (x, y) samples the map point at
+///         its center (<see cref="TopDownLevelLadder.PixelCenter" />), in double precision relative to the render. A pixel
+///         is covered when its center lies inside a triangle, edges included within
+///         <see cref="TopDownTriangle.EdgeTolerance" /> of the barycentric weights. OPAQUE and MASK surfaces are
+///         depth-tested in one pass: the highest wins, a height within <see cref="HeightTolerance" /> is a tie, broken by
+///         the higher tie priority and then the earlier triangle; a MASK texel below the material's cutoff is a hole. BLEND
+///         and ADDITIVE surfaces are composited over that result in a second pass, ascending by height and only where they
+///         lie above it, a stated approximation for interpenetrating translucent faces.
+///     </para>
+///     <para>
+///         <b>Sampling.</b> A triangle's footprint is the image of a pixel square under its affine texture map. When it
+///         spans at most one texel along both axes the pixel takes the single texel under its center, after the sampler's
+///         wrap (nearest, exact at 1:1 and when enlarged); otherwise it takes the box average of the texels the footprint's
+///         bounding box covers, with fractional coverage at the edges, over premultiplied sRGB bytes, rounded half up.
+///         Bounds within <see cref="TexelTolerance" /> of a whole texel are snapped to it: stored texture coordinates are
+///         single precision, and a 320-texel world-mapped surface's u at x = 16,384 already carries about 1e-3 texel, so an
+///         aligned 2 x 2 block must not be given slivers of its neighbors.
+///     </para>
+///     <para>
+///         <b>Coarser levels</b> are the 2 x 2 reductions of the finest level (<see cref="TopDownImage.Reduce" />),
+///         rendered in parallel bands of whole coarse rows. The direct path (<see cref="RenderDirect" />) renders the same
+///         bytes from the per-cell table.
+///     </para>
+/// </remarks>
+internal static class TopDownRasterizer
+{
+    /// <summary>Heights closer than this (in document units) tie.</summary>
+    public const double HeightTolerance = 1e-6;
+
+    /// <summary>
+    ///     The texel tolerance of footprints: a footprint at most this much over one texel is a single texel, and a bound
+    ///     this close to a whole texel is snapped to it.
+    /// </summary>
+    public const double TexelTolerance = 1.0 / 1024;
+
+    /// <summary>The finest pixels one band of a reduction holds at most.</summary>
+    private const long BandPixels = 1L << 22;
+
+    /// <summary>The bound FloorToInt clamps a pixel coordinate to: a quarter of the int range, so sums stay in range.</summary>
+    private const int RowLimit = int.MaxValue / 4;
+
+    /// <summary>
+    ///     Whether a surface at a height and tie priority beats the one already drawn: higher by more than
+    ///     <see cref="HeightTolerance" />, or tied and of a higher priority. An equal priority keeps the earlier triangle.
+    /// </summary>
+    /// <param name="height">The candidate's height.</param>
+    /// <param name="priority">The candidate's tie priority.</param>
+    /// <param name="bestHeight">The drawn surface's height.</param>
+    /// <param name="bestPriority">The drawn surface's tie priority.</param>
+    /// <returns>True when the candidate wins.</returns>
+    public static bool Beats(double height, int priority, double bestHeight, int bestPriority)
+    {
+        if (height > bestHeight + HeightTolerance)
+        {
+            return true;
+        }
+
+        return height >= bestHeight - HeightTolerance && priority > bestPriority;
+    }
+
+    /// <summary>
+    ///     Renders a rectangle of one level: directly from the per-cell table when the set's direct path holds, else as the
+    ///     reduction of the finest level.
+    /// </summary>
+    /// <param name="set">The surface set.</param>
+    /// <param name="level">The level, 0 being the finest.</param>
+    /// <param name="x">The rectangle's first column at that level, from the ladder's origin.</param>
+    /// <param name="y">The rectangle's first row.</param>
+    /// <param name="width">The rectangle's width in pixels.</param>
+    /// <param name="height">The rectangle's height in pixels.</param>
+    /// <param name="cancellationToken">Cancels the render.</param>
+    /// <returns>Premultiplied RGBA8, width x height, row-major.</returns>
+    public static byte[] Render(TopDownSurfaceSet set, int level, int x, int y, int width, int height,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        return set.HasDirectPath
+            ? RenderDirect(set, level, x, y, width, height, cancellationToken)
+            : RenderByReduction(set, level, x, y, width, height, cancellationToken);
+    }
+
+    /// <summary>Renders a rectangle of one level from the per-cell table (the set must hold its direct path).</summary>
+    /// <param name="set">The surface set.</param>
+    /// <param name="level">The level.</param>
+    /// <param name="x">The first column.</param>
+    /// <param name="y">The first row.</param>
+    /// <param name="width">The width.</param>
+    /// <param name="height">The height.</param>
+    /// <param name="cancellationToken">Cancels the render.</param>
+    /// <returns>Premultiplied RGBA8.</returns>
+    /// <exception cref="InvalidOperationException">The set's direct path does not hold.</exception>
+    public static byte[] RenderDirect(TopDownSurfaceSet set, int level, int x, int y, int width, int height,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        RequireRectangle(set, level, width, height);
+        var direct = set.Direct ?? throw new InvalidOperationException(
+            "The surface set renders by reduction: " + set.Census.DirectPathReason);
+        var output = new byte[checked(width * height * 4)];
+        Parallel.For(0, height, new ParallelOptions { CancellationToken = cancellationToken }, row =>
+        {
+            var offset = row * width * 4;
+            for (var column = 0; column < width; column++)
+            {
+                TopDownDirectPath.Write(output, offset + column * 4, direct.Value(level, x + column, y + row));
+            }
+        });
+        return output;
+    }
+
+    /// <summary>
+    ///     Renders a rectangle of one level as the reduction of the finest level (the definition), in parallel bands of
+    ///     whole rows of the level.
+    /// </summary>
+    /// <param name="set">The surface set.</param>
+    /// <param name="level">The level.</param>
+    /// <param name="x">The first column.</param>
+    /// <param name="y">The first row.</param>
+    /// <param name="width">The width.</param>
+    /// <param name="height">The height.</param>
+    /// <param name="cancellationToken">Cancels the render.</param>
+    /// <returns>Premultiplied RGBA8.</returns>
+    public static byte[] RenderByReduction(TopDownSurfaceSet set, int level, int x, int y, int width, int height,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        RequireRectangle(set, level, width, height);
+        if (level == 0)
+        {
+            return RenderFinest(set, x, y, width, height, null, cancellationToken);
+        }
+
+        var scale = 1 << level;
+        var output = new byte[checked(width * height * 4)];
+        var bandRows = (int)Math.Clamp(BandPixels / ((long)width * scale * scale), 1, height);
+        var bands = (height + bandRows - 1) / bandRows;
+        Parallel.For(0, bands, new ParallelOptions { CancellationToken = cancellationToken }, band =>
+        {
+            var first = band * bandRows;
+            var rows = Math.Min(bandRows, height - first);
+            var pixels = RenderFinest(set, x * scale, (y + first) * scale, width * scale, rows * scale, null,
+                cancellationToken);
+            var bandWidth = width * scale;
+            var bandHeight = rows * scale;
+            for (var step = 0; step < level; step++)
+            {
+                pixels = TopDownImage.Reduce(pixels, bandWidth, bandHeight);
+                bandWidth /= 2;
+                bandHeight /= 2;
+            }
+
+            pixels.CopyTo(output, first * width * 4);
+        });
+        return output;
+    }
+
+    /// <summary>Renders a rectangle of the finest level (see the type remarks).</summary>
+    /// <param name="set">The surface set.</param>
+    /// <param name="x">The first column at the finest level.</param>
+    /// <param name="y">The first row.</param>
+    /// <param name="width">The width.</param>
+    /// <param name="height">The height.</param>
+    /// <param name="triangles">
+    ///     The triangles to test, or null for those binned to the tiles the rectangle overlaps (the bins never change the
+    ///     result, only how many triangles are tested).
+    /// </param>
+    /// <param name="cancellationToken">Cancels the render.</param>
+    /// <returns>Premultiplied RGBA8.</returns>
+    public static byte[] RenderFinest(TopDownSurfaceSet set, int x, int y, int width, int height,
+        IReadOnlyList<int>? triangles = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        RequireRectangle(set, 0, width, height);
+        var candidates = triangles is null ? set.TrianglesIn(x, y, width, height) : SortedDistinct(triangles);
+        var canvas = new Canvas(width, height);
+        var frame = new Frame(set.Ladder, x, y);
+        List<int>? blended = null;
+        for (var k = 0; k < candidates.Length; k++)
+        {
+            if ((k & 0xFF) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            var index = candidates[k];
+            var material = set.Materials[set.Triangle(index).Material];
+            if (material.AlphaMode is SceneAlphaMode.Blend or SceneAlphaMode.Additive)
+            {
+                blended ??= [];
+                blended.Add(index);
+                continue;
+            }
+
+            DrawOpaque(set, index, frame, canvas);
+        }
+
+        if (blended is not null)
+        {
+            Composite(set, blended, frame, canvas);
+        }
+
+        return canvas.Pixels;
+    }
+
+    /// <summary>Renders a whole level (the interim raster's form), in parallel strips of <paramref name="stripRows" />.</summary>
+    /// <param name="set">The surface set.</param>
+    /// <param name="level">The level.</param>
+    /// <param name="stripRows">The rows a strip holds.</param>
+    /// <param name="cancellationToken">Cancels the render.</param>
+    /// <returns>Premultiplied RGBA8 of the level's whole extent.</returns>
+    public static byte[] RenderLevel(TopDownSurfaceSet set, int level, int stripRows = 256,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(stripRows);
+        var width = set.Ladder.PixelWidth(level);
+        var height = set.Ladder.PixelHeight(level);
+        var output = new byte[checked(width * height * 4)];
+        var strips = (height + stripRows - 1) / stripRows;
+        Parallel.For(0, strips, new ParallelOptions { CancellationToken = cancellationToken }, strip =>
+        {
+            var first = strip * stripRows;
+            var rows = Math.Min(stripRows, height - first);
+            Render(set, level, 0, first, width, rows, cancellationToken).CopyTo(output, first * width * 4);
+        });
+        return output;
+    }
+
+    /// <summary>
+    ///     Whether a triangle's finest-level pixel spans more than one texel along an axis (the box average, counted by the
+    ///     census as minified at the finest level).
+    /// </summary>
+    /// <param name="triangle">The triangle.</param>
+    /// <param name="image">Its material's image, or null.</param>
+    /// <param name="density">The finest level's pixels per map unit.</param>
+    /// <returns>True when minified.</returns>
+    public static bool IsMinified(in TopDownTriangle triangle, TopDownImage? image, double density)
+    {
+        if (image is null)
+        {
+            return false;
+        }
+
+        var footprint = Footprint.Of(triangle, image, density);
+        return !footprint.Nearest;
+    }
+
+    /// <summary>Premultiplied RGBA8 as straight RGBA8, in place: each color channel times 255 over alpha, rounded half up.</summary>
+    /// <param name="pixels">The pixels.</param>
+    public static void Unpremultiply(Span<byte> pixels)
+    {
+        for (var offset = 0; offset + 3 < pixels.Length; offset += 4)
+        {
+            var alpha = pixels[offset + 3];
+            if (alpha == 255)
+            {
+                continue;
+            }
+
+            if (alpha == 0)
+            {
+                pixels[offset] = 0;
+                pixels[offset + 1] = 0;
+                pixels[offset + 2] = 0;
+                continue;
+            }
+
+            for (var channel = 0; channel < 3; channel++)
+            {
+                pixels[offset + channel] = TopDownImage.RoundToByte(pixels[offset + channel] * 255.0 / alpha);
+            }
+        }
+    }
+
+    /// <summary>The alpha a MASK triangle shows at given barycentric weights (its nearest texel's, shaded).</summary>
+    internal static double MaskAlpha(TopDownSurfaceSet set, in TopDownTriangle triangle, TopDownMaterial material,
+        double w0, double w1, double w2)
+    {
+        var image = set.Image(material.Image);
+        var color = Interpolate(set.Colors(triangle.Colors), w0, w1, w2);
+        if (image is null)
+        {
+            return material.Shade(uint.MaxValue, color).Alpha;
+        }
+
+        var u = w0 * triangle.U0 + w1 * triangle.U1 + w2 * triangle.U2;
+        var v = w0 * triangle.V0 + w1 * triangle.V1 + w2 * triangle.V2;
+        var texelX = TopDownImage.Wrap(FloorToInt(u * image.Width), image.Width, material.WrapU);
+        var texelY = TopDownImage.Wrap(FloorToInt(v * image.Height), image.Height, material.WrapV);
+        return material.Shade(image.Texel(texelX, texelY), color).Alpha;
+    }
+
+    /// <summary>
+    ///     The box average of a footprint's texels (see the type remarks), shaded, premultiplied, on the 0 to 255 scale:
+    ///     red, green and blue times alpha, and alpha times 255.
+    /// </summary>
+    /// <param name="material">The material.</param>
+    /// <param name="image">Its image.</param>
+    /// <param name="sMin">The footprint's smallest texel x.</param>
+    /// <param name="sMax">Its largest texel x.</param>
+    /// <param name="tMin">Its smallest texel y.</param>
+    /// <param name="tMax">Its largest texel y.</param>
+    /// <param name="color">The vertex color at the pixel's center, linear.</param>
+    /// <returns>The premultiplied average.</returns>
+    internal static (double R, double G, double B, double A) Box(TopDownMaterial material, TopDownImage image,
+        double sMin, double sMax, double tMin, double tMax, Vector4 color)
+    {
+        sMin = Snap(sMin);
+        sMax = Snap(sMax);
+        tMin = Snap(tMin);
+        tMax = Snap(tMax);
+        var firstX = FloorToInt(sMin);
+        var lastX = FloorToInt(Math.Ceiling(sMax));
+        var firstY = FloorToInt(tMin);
+        var lastY = FloorToInt(Math.Ceiling(tMax));
+        double red = 0;
+        double green = 0;
+        double blue = 0;
+        double alpha = 0;
+        double total = 0;
+        for (var y = firstY; y < lastY; y++)
+        {
+            var weightY = Math.Min(y + 1, tMax) - Math.Max(y, tMin);
+            if (!(weightY > 0))
+            {
+                continue;
+            }
+
+            var row = TopDownImage.Wrap(y, image.Height, material.WrapV);
+            for (var x = firstX; x < lastX; x++)
+            {
+                var weightX = Math.Min(x + 1, sMax) - Math.Max(x, sMin);
+                if (!(weightX > 0))
+                {
+                    continue;
+                }
+
+                var (r, g, b, a) = material.Shade(image.Texel(TopDownImage.Wrap(x, image.Width, material.WrapU), row),
+                    color);
+                var weight = weightX * weightY;
+                red += weight * r * a;
+                green += weight * g * a;
+                blue += weight * b * a;
+                alpha += weight * a * 255;
+                total += weight;
+            }
+        }
+
+        return total > 0 ? (red / total, green / total, blue / total, alpha / total) : (0, 0, 0, 0);
+    }
+
+    /// <summary>A premultiplied average of an OPAQUE material as a packed opaque pixel.</summary>
+    internal static uint BoxOpaque(TopDownMaterial material, TopDownImage image, double sMin, double sMax, double tMin,
+        double tMax, Vector4 color)
+    {
+        var (r, g, b, _) = Box(material, image, sMin, sMax, tMin, tMax, color);
+        return TopDownDirectPath.Pack(TopDownImage.RoundToByte(r), TopDownImage.RoundToByte(g),
+            TopDownImage.RoundToByte(b));
+    }
+
+    private static void DrawOpaque(TopDownSurfaceSet set, int index, Frame frame, Canvas canvas)
+    {
+        ref readonly var triangle = ref set.Triangle(index);
+        var scan = new Scan(triangle, frame, canvas.Width, canvas.Height);
+        if (scan.IsEmpty)
+        {
+            return;
+        }
+
+        var material = set.Materials[triangle.Material];
+        var image = set.Image(material.Image);
+        var footprint = image is null ? default : Footprint.Of(triangle, image, frame.Density);
+        var colors = set.Colors(triangle.Colors);
+        var white = triangle.Colors < 0;
+        for (var j = scan.FirstRow; j <= scan.LastRow; j++)
+        {
+            for (var i = scan.FirstColumn; i <= scan.LastColumn; i++)
+            {
+                if (!scan.Weights(i, j, out var w0, out var w1, out var w2))
+                {
+                    continue;
+                }
+
+                var height = w0 * triangle.H0 + w1 * triangle.H1 + w2 * triangle.H2;
+                var pixel = j * canvas.Width + i;
+                if (canvas.Covered[pixel] &&
+                    !Beats(height, triangle.TiePriority, canvas.Heights[pixel], canvas.Priorities[pixel]))
+                {
+                    continue;
+                }
+
+                var color = white ? Vector4.One : Interpolate(colors, w0, w1, w2);
+                var (r, g, b, alpha) = Sample(material, image, footprint, triangle, w0, w1, w2, color);
+                if (material.AlphaMode == SceneAlphaMode.Mask && alpha < material.AlphaCutoff)
+                {
+                    continue;
+                }
+
+                canvas.Set(pixel, r, g, b, height, triangle.TiePriority);
+            }
+        }
+    }
+
+    /// <summary>The second pass: BLEND and ADDITIVE fragments above the opaque result, ascending by height.</summary>
+    private static void Composite(TopDownSurfaceSet set, List<int> blended, Frame frame, Canvas canvas)
+    {
+        var fragments = new List<Fragment>();
+        foreach (var index in blended)
+        {
+            ref readonly var triangle = ref set.Triangle(index);
+            var scan = new Scan(triangle, frame, canvas.Width, canvas.Height);
+            if (scan.IsEmpty)
+            {
+                continue;
+            }
+
+            var material = set.Materials[triangle.Material];
+            var image = set.Image(material.Image);
+            var footprint = image is null ? default : Footprint.Of(triangle, image, frame.Density);
+            var colors = set.Colors(triangle.Colors);
+            for (var j = scan.FirstRow; j <= scan.LastRow; j++)
+            {
+                for (var i = scan.FirstColumn; i <= scan.LastColumn; i++)
+                {
+                    if (!scan.Weights(i, j, out var w0, out var w1, out var w2))
+                    {
+                        continue;
+                    }
+
+                    var height = w0 * triangle.H0 + w1 * triangle.H1 + w2 * triangle.H2;
+                    var pixel = j * canvas.Width + i;
+                    if (canvas.Covered[pixel] && height <= canvas.Heights[pixel] + HeightTolerance)
+                    {
+                        continue;
+                    }
+
+                    var (r, g, b, alpha) = Sample(material, image, footprint, triangle, w0, w1, w2,
+                        Interpolate(colors, w0, w1, w2));
+                    fragments.Add(new Fragment(pixel, height, index, r * alpha / 255, g * alpha / 255,
+                        b * alpha / 255, alpha, material.AlphaMode == SceneAlphaMode.Additive));
+                }
+            }
+        }
+
+        fragments.Sort(CompareFragments);
+        var position = 0;
+        while (position < fragments.Count)
+        {
+            var pixel = fragments[position].Pixel;
+            var offset = pixel * 4;
+            var red = canvas.Pixels[offset] / 255.0;
+            var green = canvas.Pixels[offset + 1] / 255.0;
+            var blue = canvas.Pixels[offset + 2] / 255.0;
+            var alpha = canvas.Pixels[offset + 3] / 255.0;
+            for (; position < fragments.Count && fragments[position].Pixel == pixel; position++)
+            {
+                var fragment = fragments[position];
+                if (fragment.Additive)
+                {
+                    red = Math.Min(1, red + fragment.Red);
+                    green = Math.Min(1, green + fragment.Green);
+                    blue = Math.Min(1, blue + fragment.Blue);
+                    alpha = Math.Min(1, alpha + fragment.Alpha);
+                }
+                else
+                {
+                    var keep = 1 - fragment.Alpha;
+                    red = fragment.Red + red * keep;
+                    green = fragment.Green + green * keep;
+                    blue = fragment.Blue + blue * keep;
+                    alpha = fragment.Alpha + alpha * keep;
+                }
+            }
+
+            canvas.Pixels[offset] = TopDownImage.RoundToByte(red * 255);
+            canvas.Pixels[offset + 1] = TopDownImage.RoundToByte(green * 255);
+            canvas.Pixels[offset + 2] = TopDownImage.RoundToByte(blue * 255);
+            canvas.Pixels[offset + 3] = TopDownImage.RoundToByte(alpha * 255);
+        }
+    }
+
+    private static int CompareFragments(Fragment left, Fragment right)
+    {
+        var byPixel = left.Pixel.CompareTo(right.Pixel);
+        if (byPixel != 0)
+        {
+            return byPixel;
+        }
+
+        var byHeight = left.Height.CompareTo(right.Height);
+        return byHeight != 0 ? byHeight : left.Order.CompareTo(right.Order);
+    }
+
+    /// <summary>One sample of a material at a pixel: straight color bytes and alpha, 0 to 1.</summary>
+    private static (byte R, byte G, byte B, double Alpha) Sample(TopDownMaterial material, TopDownImage? image,
+        Footprint footprint, in TopDownTriangle triangle, double w0, double w1, double w2, Vector4 color)
+    {
+        if (image is null)
+        {
+            return material.Shade(uint.MaxValue, color);
+        }
+
+        var s = (w0 * triangle.U0 + w1 * triangle.U1 + w2 * triangle.U2) * image.Width;
+        var t = (w0 * triangle.V0 + w1 * triangle.V1 + w2 * triangle.V2) * image.Height;
+        if (footprint.Nearest)
+        {
+            var texelX = TopDownImage.Wrap(FloorToInt(s), image.Width, material.WrapU);
+            var texelY = TopDownImage.Wrap(FloorToInt(t), image.Height, material.WrapV);
+            return material.Shade(image.Texel(texelX, texelY), color);
+        }
+
+        var (red, green, blue, alpha) = Box(material, image, s - footprint.HalfWidth, s + footprint.HalfWidth,
+            t - footprint.HalfHeight, t + footprint.HalfHeight, color);
+        if (!(alpha > 0))
+        {
+            return (0, 0, 0, 0);
+        }
+
+        var straight = 255 / alpha;
+        return (TopDownImage.RoundToByte(red * straight), TopDownImage.RoundToByte(green * straight),
+            TopDownImage.RoundToByte(blue * straight), alpha / 255);
+    }
+
+    private static Vector4 Interpolate((Vector4 A, Vector4 B, Vector4 C) colors, double w0, double w1, double w2)
+    {
+        return colors.A * (float)w0 + colors.B * (float)w1 + colors.C * (float)w2;
+    }
+
+    private static double Snap(double value)
+    {
+        var nearest = Math.Round(value);
+        return Math.Abs(value - nearest) <= TexelTolerance ? nearest : value;
+    }
+
+    private static int FloorToInt(double value)
+    {
+        var floor = Math.Floor(value);
+        if (!double.IsFinite(floor))
+        {
+            return 0;
+        }
+
+        return (int)Math.Clamp(floor, -RowLimit - 1, RowLimit);
+    }
+
+    private static int[] SortedDistinct(IReadOnlyList<int> triangles)
+    {
+        var sorted = new SortedSet<int>(triangles);
+        var indices = new int[sorted.Count];
+        sorted.CopyTo(indices);
+        return indices;
+    }
+
+    private static void RequireRectangle(TopDownSurfaceSet set, int level, int width, int height)
+    {
+        if (level < 0 || level >= set.Ladder.LevelCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(level), level, string.Create(CultureInfo.InvariantCulture,
+                $"The ladder holds levels 0 to {set.Ladder.LevelCount - 1}."));
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+    }
+
+    /// <summary>A render's frame: the ladder's origin and density and the render's first pixel at the finest level.</summary>
+    private readonly record struct Frame(double OriginX, double OriginY, double Density, int FirstX, int FirstY)
+    {
+        public Frame(TopDownLevelLadder ladder, int firstX, int firstY)
+            : this(ladder.Origin.X, ladder.Origin.Y, ladder.FinestPixelsPerUnit, firstX, firstY)
+        {
+        }
+
+        /// <summary>A map x in the render's pixel space (pixel i's center at i + 0.5).</summary>
+        public double PixelX(double mapX)
+        {
+            return (mapX - OriginX) * Density - FirstX;
+        }
+
+        /// <summary>A map y in the render's pixel space.</summary>
+        public double PixelY(double mapY)
+        {
+            return (mapY - OriginY) * Density - FirstY;
+        }
+    }
+
+    /// <summary>A triangle's corners in a render's pixel space and the pixel rows and columns its centers can cover.</summary>
+    private readonly struct Scan
+    {
+        private readonly double _ax;
+        private readonly double _ay;
+        private readonly double _bx;
+        private readonly double _by;
+        private readonly double _cx;
+        private readonly double _cy;
+        private readonly double _area;
+
+        public Scan(in TopDownTriangle triangle, Frame frame, int width, int height)
+        {
+            _ax = frame.PixelX(triangle.X0);
+            _ay = frame.PixelY(triangle.Y0);
+            _bx = frame.PixelX(triangle.X1);
+            _by = frame.PixelY(triangle.Y1);
+            _cx = frame.PixelX(triangle.X2);
+            _cy = frame.PixelY(triangle.Y2);
+            _area = (_bx - _ax) * (_cy - _ay) - (_by - _ay) * (_cx - _ax);
+            // One pixel of slack on each side: the barycentric test decides, edges included within its tolerance.
+            FirstColumn = Bound(Math.Floor(Math.Min(_ax, Math.Min(_bx, _cx)) - 0.5) - 1, width);
+            LastColumn = Bound(Math.Ceiling(Math.Max(_ax, Math.Max(_bx, _cx)) - 0.5) + 1, width) - 1;
+            FirstRow = Bound(Math.Floor(Math.Min(_ay, Math.Min(_by, _cy)) - 0.5) - 1, height);
+            LastRow = Bound(Math.Ceiling(Math.Max(_ay, Math.Max(_by, _cy)) - 0.5) + 1, height) - 1;
+        }
+
+        public int FirstColumn { get; }
+
+        public int LastColumn { get; }
+
+        public int FirstRow { get; }
+
+        public int LastRow { get; }
+
+        public bool IsEmpty => !(Math.Abs(_area) > 1e-12) || !double.IsFinite(_area) || FirstColumn > LastColumn ||
+                               FirstRow > LastRow;
+
+        /// <summary>Whether pixel (i, j)'s center is covered, and its barycentric weights.</summary>
+        public bool Weights(int i, int j, out double w0, out double w1, out double w2)
+        {
+            var px = i + 0.5;
+            var py = j + 0.5;
+            w0 = ((_bx - px) * (_cy - py) - (_by - py) * (_cx - px)) / _area;
+            w1 = ((_cx - px) * (_ay - py) - (_cy - py) * (_ax - px)) / _area;
+            w2 = 1 - w0 - w1;
+            return w0 >= -TopDownTriangle.EdgeTolerance && w1 >= -TopDownTriangle.EdgeTolerance &&
+                   w2 >= -TopDownTriangle.EdgeTolerance;
+        }
+
+        /// <summary>
+        ///     A pixel bound clamped to 0 to <paramref name="count" />: a first index as it is, a last index plus one (so a
+        ///     triangle wholly outside the render scans nothing).
+        /// </summary>
+        private static int Bound(double value, int count)
+        {
+            if (double.IsNaN(value))
+            {
+                return 0;
+            }
+
+            return (int)Math.Clamp(value, 0, count);
+        }
+    }
+
+    /// <summary>A triangle's footprint per finest pixel: whether it is one texel, else the half extents of its box.</summary>
+    private readonly record struct Footprint(bool Nearest, double HalfWidth, double HalfHeight)
+    {
+        public static Footprint Of(in TopDownTriangle triangle, TopDownImage image, double density)
+        {
+            var (duDx, duDy, dvDx, dvDy) = triangle.Gradients();
+            var width = (Math.Abs(duDx) + Math.Abs(duDy)) * image.Width / density;
+            var height = (Math.Abs(dvDx) + Math.Abs(dvDy)) * image.Height / density;
+            var nearest = width <= 1 + TexelTolerance && height <= 1 + TexelTolerance;
+            return new Footprint(nearest, width / 2, height / 2);
+        }
+    }
+
+    /// <summary>One BLEND or ADDITIVE fragment: premultiplied color 0 to 1.</summary>
+    private readonly record struct Fragment(
+        int Pixel,
+        double Height,
+        int Order,
+        double Red,
+        double Green,
+        double Blue,
+        double Alpha,
+        bool Additive);
+
+    /// <summary>The finest-level render being drawn: premultiplied pixels and the depth state of each.</summary>
+    private sealed class Canvas
+    {
+        public Canvas(int width, int height)
+        {
+            Width = width;
+            Height = height;
+            Pixels = new byte[checked(width * height * 4)];
+            Heights = new double[width * height];
+            Priorities = new int[width * height];
+            Covered = new bool[width * height];
+        }
+
+        public int Width { get; }
+
+        public int Height { get; }
+
+        public byte[] Pixels { get; }
+
+        public double[] Heights { get; }
+
+        public int[] Priorities { get; }
+
+        public bool[] Covered { get; }
+
+        public void Set(int pixel, byte r, byte g, byte b, double height, int priority)
+        {
+            var offset = pixel * 4;
+            Pixels[offset] = r;
+            Pixels[offset + 1] = g;
+            Pixels[offset + 2] = b;
+            Pixels[offset + 3] = 255;
+            Heights[pixel] = height;
+            Priorities[pixel] = priority;
+            Covered[pixel] = true;
+        }
+    }
+}
