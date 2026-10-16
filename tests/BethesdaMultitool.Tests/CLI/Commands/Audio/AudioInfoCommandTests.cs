@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using BethesdaMultitool.CLI.Commands.Audio;
 using BethesdaMultitool.Tests.CLI.Commands.Esm;
 using BethesdaMultitool.Tests.Core.Formats.Esm.Tes3;
+using BethesdaMultitool.Tests.Core.Formats.Audio;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -22,7 +23,7 @@ public sealed class AudioInfoCommandTests
 {
     /// <summary>
     ///     One sequence: a three-entry TIMB, then a note under 120 BPM and a note under 60 BPM. 24 EVNT bytes,
-    ///     2 NOTE ONs, tempo events at ticks 0 and 60, the last release on tick 180: 0.5 s + 2 s = 2.5 s.
+    ///     2 NOTE ONs, tempo events at ticks 0 and 60, the last release on tick 180: 1.5 s at the driver clock, regardless of those tempos.
     /// </summary>
     private static byte[] Xmidi()
     {
@@ -46,7 +47,7 @@ public sealed class AudioInfoCommandTests
     {
         var length = new byte[4];
         BinaryPrimitives.WriteInt32BigEndian(length, body.Length);
-        return [.. Encoding.ASCII.GetBytes(tag), .. length, .. body];
+        return [.. Encoding.ASCII.GetBytes(tag), .. length, .. body, .. new byte[body.Length & 1]];
     }
 
     /// <summary>A version 0x010A VOC holding one 8-bit sound block at time constant 131 (8,000 Hz), four samples.</summary>
@@ -96,24 +97,25 @@ public sealed class AudioInfoCommandTests
 
     private static void AssertXmidiFacts(string output, string name)
     {
-        Assert.Contains($"{name} XMIDI (FORM XDIR + CAT XMID): 1 sequence(s), 60 ticks per quarter note", output,
+        Assert.Contains($"{name} XMIDI (FORM XDIR + CAT XMID): 1 sequence(s), one tick = 1/120 s (the AIL 2 driver's rate)", output,
             StringComparison.Ordinal);
         AssertRow(output, "Sequence", "0");
         AssertRow(output, "TIMB entries", "3");
         AssertRow(output, "EVNT bytes", "24");
         AssertRow(output, "Note-ons", "2");
-        AssertRow(output, "Tempo events", "2 (60.0 to 120.0 BPM)");
-        AssertRow(output, "Length", "180 ticks");
-        AssertRow(output, "Duration", "2.500 s");
-        AssertRow(output, "Notes end", "180 ticks (2.500 s)");
+        AssertRow(output, "Tempo events", "2 (60.0 to 120.0 BPM), not applied");
+        AssertRow(output, "Stored length", "180 ticks");
+        AssertRow(output, "Stored duration", "1.500 s");
+        AssertRow(output, "Notes end", "180 ticks (1.500 s)");
         AssertRow(output, "Loop", "none");
+        AssertRow(output, "Once through", "180 ticks (1.500 s), to the end of track");
         Assert.DoesNotContain("Creative Voice", output, StringComparison.Ordinal);
     }
 
     /// <summary>
     ///     SUNNYDAY.XMI's shape: FOR (CC 116, count 0) at tick 30, a note to tick 80, 60 BPM from tick 60, NEXT (CC 117)
     ///     at tick 90, then a 254-tick rest and one controller. The length runs to that controller; the table also says
-    ///     where the notes end and where the sequence loops, through the tempo map.
+    ///     where the notes end and where the sequence loops, at the fixed driver clock.
     /// </summary>
     private static byte[] LoopingXmidi()
     {
@@ -191,9 +193,7 @@ public sealed class AudioInfoCommandTests
     }
 
     /// <summary>
-    ///     A sequence that loops and then rests: the length (344 ticks, 5.233 s) is the converted file's, and the table
-    ///     says the notes end on tick 80 and the loop runs 30 to 90 ticks, 0.250 to 1.000 s through the tempo map (120 BPM
-    ///     throughout would end it at 0.750 s). The table used to stop at the length.
+    ///     Stored length includes the unreachable tail; the default export ends at the repeating NEXT.
     /// </summary>
     [Fact]
     public async Task Info_OnALoopingXmidi_SaysWhereTheNotesEndAndWhereItLoops()
@@ -206,10 +206,93 @@ public sealed class AudioInfoCommandTests
             AudioCommand.Create(), ["info", path], TestContext.Current.CancellationToken);
 
         Assert.Equal(0, exitCode);
-        AssertRow(output, "Length", "344 ticks");
-        AssertRow(output, "Duration", "5.233 s");
-        AssertRow(output, "Notes end", "80 ticks (0.833 s)");
-        AssertRow(output, "Loop", "30 to 90 ticks (0.250 to 1.000 s), forever");
+        AssertRow(output, "Stored length", "344 ticks");
+        AssertRow(output, "Stored duration", "2.867 s");
+        AssertRow(output, "Notes end", "80 ticks (0.667 s)");
+        AssertRow(output, "Loop", "30 to 90 ticks (0.250 to 0.750 s), forever");
+        AssertRow(output, "Once through", "90 ticks (0.750 s), source loop repeats from tick 30");
+    }
+
+    [Theory]
+    [InlineData("loose", null, 90, 1)]
+    [InlineData("entry", null, 90, 1)]
+    [InlineData("all", null, 90, 1)]
+    [InlineData("loose", "once", 90, 1)]
+    [InlineData("entry", "once", 90, 1)]
+    [InlineData("all", "once", 90, 1)]
+    [InlineData("loose", "passes:2", 150, 2)]
+    [InlineData("entry", "passes:2", 150, 2)]
+    [InlineData("all", "passes:2", 150, 2)]
+    [InlineData("loose", "markers", 90, 1)]
+    [InlineData("entry", "markers", 90, 1)]
+    [InlineData("all", "markers", 90, 1)]
+    [InlineData("loose", "stream", 344, 1)]
+    [InlineData("entry", "stream", 344, 1)]
+    [InlineData("all", "stream", 344, 1)]
+    public async Task Decode_LoopChoiceReachesLooseEntryAndBatchExports(string route, string? mode,
+        long expectedEnd, int expectedNotes)
+    {
+        using var directory = new CliExeRunner.TempDirectory();
+        var input = Path.Combine(directory.Path, route == "loose" ? "SONG.XMI" : "GLOBAL.BSA");
+        var output = Path.Combine(directory.Path, "decoded");
+        var bytes = route == "loose" ? LoopingXmidi()
+            : ArenaBsa(("SONG.XMI", LoopingXmidi()), ("SONG.XFM", LoopingXmidi()), ("SND.VOC", Voc()));
+        await File.WriteAllBytesAsync(input, bytes, TestContext.Current.CancellationToken);
+        var args = new List<string> { "decode", input, "-o", output };
+        if (mode is not null)
+        {
+            args.AddRange(["--loop", mode]);
+        }
+
+        if (route == "entry")
+        {
+            args.AddRange(["-e", "SONG.XMI"]);
+        }
+        else if (route == "all")
+        {
+            args.Add("--all");
+        }
+
+        var (exitCode, _) = await SemanticTes3CommandInvoker.InvokeAsync(
+            AudioCommand.Create(), [.. args], TestContext.Current.CancellationToken);
+        Assert.Equal(0, exitCode);
+        var midiPaths = Directory.GetFiles(output, "*.mid");
+        Assert.Equal(route == "all" ? 2 : 1, midiPaths.Length);
+        Assert.Contains(Path.Combine(output, "SONG_xmi.mid"), midiPaths);
+        if (route == "all")
+        {
+            Assert.Contains(Path.Combine(output, "SONG_xfm.mid"), midiPaths);
+            Assert.True(File.Exists(Path.Combine(output, "SND.wav")));
+        }
+
+        foreach (var path in midiPaths)
+        {
+            var midi = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
+            var track = XmidiTestFiles.ReadTrack(midi);
+            Assert.Equal(expectedEnd, track[^1].Tick);
+            Assert.Equal(expectedNotes, track.Count(static item => item.Event[0] == 0x90));
+            Assert.Equal(mode == "markers" ? 2 : 0, track.Count(static item => item.Event is [0xFF, 0x06, ..]));
+            Assert.Equal(mode == "stream" ? 2 : 0,
+                track.Count(static item => item.Event is [0xBF, 116 or 117, ..]));
+            Assert.Equal(new byte[] { 0xFF, 0x51, 3, 7, 0xA1, 0x20 },
+                Assert.Single(track, static item => item.Event is [0xFF, 0x51, ..]).Event);
+        }
+    }
+
+    [Fact]
+    public async Task Decode_InvalidLoopChoiceFailsBeforeWriting()
+    {
+        using var directory = new CliExeRunner.TempDirectory();
+        var input = Path.Combine(directory.Path, "SONG.XMI");
+        var output = Path.Combine(directory.Path, "decoded");
+        await File.WriteAllBytesAsync(input, LoopingXmidi(), TestContext.Current.CancellationToken);
+
+        var (exitCode, text) = await SemanticTes3CommandInvoker.InvokeAsync(AudioCommand.Create(),
+            ["decode", input, "-o", output, "--loop", "passes:0"], TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("passes:K", text, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(output));
     }
 
     /// <summary>

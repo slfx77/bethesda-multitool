@@ -51,18 +51,25 @@ public static class AudioCommand
             DefaultValueFactory = _ => "TestOutput/classic-audio"
         };
         var deviceOption = CreateDeviceOption();
+        var loopOption = new Option<string?>("--loop")
+        {
+            Description =
+                "XMIDI songs (.XMI/.XFM) only: how the loop is written, as Arena's driver plays it. once (default): the intro and one pass of the loop, a song without one to its end; passes:K: K passes; markers: once, with loopStart/loopEnd markers for a looping player; stream: the stored stream once, FOR/NEXT kept as controllers"
+        };
 
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
         command.Options.Add(allOption);
         command.Options.Add(outputOption);
         command.Options.Add(deviceOption);
+        command.Options.Add(loopOption);
         command.SetAction((parseResult, _) => Guarded(() => RunDecode(
             parseResult.GetValue(inputArg)!,
             parseResult.GetValue(entryOption),
             parseResult.GetValue(allOption),
             parseResult.GetValue(outputOption)!,
-            ParseDevice(parseResult.GetValue(deviceOption)))));
+            ParseDevice(parseResult.GetValue(deviceOption)),
+            XmidiLoopExport.Parse(parseResult.GetValue(loopOption)))));
         return command;
     }
 
@@ -189,7 +196,8 @@ public static class AudioCommand
         return index;
     }
 
-    private static void RunDecode(string input, string? entryName, bool all, string outputDir, ushort device)
+    private static void RunDecode(string input, string? entryName, bool all, string outputDir, ushort device,
+        XmidiLoopExport loop)
     {
         if (!File.Exists(input))
         {
@@ -221,7 +229,7 @@ public static class AudioCommand
             var bytes = File.ReadAllBytes(input);
             if (XmidiFile.IsXmidi(bytes))
             {
-                WriteMidi(XmidiFile.Parse(bytes, Path.GetFileName(input)), outputDir);
+                WriteMidi(XmidiFile.Parse(bytes, Path.GetFileName(input)), outputDir, loop);
                 return;
             }
 
@@ -257,7 +265,7 @@ public static class AudioCommand
             var logicalName = Path.GetFileName(entryName.Replace('/', '\\'));
             if (XmidiFile.IsXmidi(bytes))
             {
-                WriteMidi(XmidiFile.Parse(bytes, logicalName), outputDir);
+                WriteMidi(XmidiFile.Parse(bytes, logicalName), outputDir, loop);
                 return;
             }
 
@@ -357,7 +365,7 @@ public static class AudioCommand
                 }
                 else
                 {
-                    WriteMidi(XmidiFile.Parse(bytes, entry.Name), outputDir, true);
+                    WriteMidi(XmidiFile.Parse(bytes, entry.Name), outputDir, loop, true);
                 }
 
                 written++;
@@ -575,14 +583,15 @@ public static class AudioCommand
     }
 
     /// <summary>
-    ///     Writes one XMIDI sequence as a standard MIDI file.
+    ///     Writes one XMIDI sequence as a standard MIDI file, its loop played as <paramref name="loop" /> asks
+    ///     (<see cref="XmidiPlayer" />: one tick is 1/120 s, the loop as Arena's driver plays it).
     ///     <para>
     ///         The stem keeps the source extension's identity — <c>.XMI</c> and <c>.XFM</c> are the
     ///         General-MIDI and FM-synth arrangements of the SAME track, so writing both as
     ///         <c>NAME.mid</c> would have one silently overwrite the other.
     ///     </para>
     /// </summary>
-    private static void WriteMidi(XmidiFile xmidi, string outputDir, bool quiet = false)
+    private static void WriteMidi(XmidiFile xmidi, string outputDir, XmidiLoopExport loop, bool quiet = false)
     {
         var stem = Path.GetFileNameWithoutExtension(xmidi.Name);
         var variant = Path.GetExtension(xmidi.Name).TrimStart('.').ToLowerInvariant();
@@ -590,12 +599,29 @@ public static class AudioCommand
         {
             var suffix = xmidi.Sequences.Count == 1 ? string.Empty : $"_{i:D2}";
             var path = Path.Combine(outputDir, $"{stem}_{variant}{suffix}.mid");
-            File.WriteAllBytes(path, xmidi.ToStandardMidi(i));
+            var conversion = xmidi.Convert(i, loop);
+            File.WriteAllBytes(path, conversion.Bytes);
             if (!quiet)
             {
-                AnsiConsole.MarkupLine("[green]Wrote[/] {0}", Markup.Escape(path));
+                AnsiConsole.MarkupLine("[green]Wrote[/] {0}  [grey]{1}[/]", Markup.Escape(path),
+                    Markup.Escape(string.Create(CultureInfo.InvariantCulture,
+                        $"{loop.Describe()}, {DescribeXmidiEnd(conversion.Playback.EndTick, conversion.Playback.Stop, conversion.Playback.RepeatingLoop)}")));
             }
         }
+    }
+
+    /// <summary>Where an XMIDI export ends and why, as "5,789 ticks (48.242 s), source loop repeats from tick 29".</summary>
+    private static string DescribeXmidiEnd(long endTick, XmidiStop stop, XmidiLoop? repeating)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var end = string.Create(culture, $"{endTick:N0} ticks ({XmidiFile.TicksToSeconds(endTick):F3} s)");
+        return stop switch
+        {
+            XmidiStop.Loop when repeating is { } loop =>
+                string.Create(culture, $"{end}, source loop repeats from tick {loop.StartTick:N0}"),
+            XmidiStop.EndOfTrack => end + ", to the end of track",
+            _ => end + ", to the end of the stream"
+        };
     }
 
     /// <summary>
@@ -1024,20 +1050,20 @@ public static class AudioCommand
     }
 
     /// <summary>
-    ///     Reports an XMIDI file through the reader <c>audio decode</c> converts it with: one table
-    ///     per sequence, its figures read off the same walk that writes the sequence's MIDI track.
-    ///     The length and duration are therefore the converted file's, any trailing rest included
-    ///     (<c>SUNNYDAY.XMI</c> ends on a rest of 1,193,520 ticks, about two hours and 46 minutes), so the table also
-    ///     says where the notes end and where the sequence loops: SUNNYDAY's last note ends at 48.225 s and its FOR and
-    ///     NEXT loop 0.242 to 48.242 s forever, so the rest is never reached by a player that honors them.
+    ///     Reports an XMIDI file through the reader and the player <c>audio decode</c> converts it with: one table per
+    ///     sequence. One tick is 1/120 s, the driver's rate, whatever the tempo metas say (they set only its beat
+    ///     counter). The stored length and duration include any trailing rest (<c>SUNNYDAY.XMI</c> stores 1,193,520
+    ///     ticks of it, about two hours and 46 minutes), so the table also says where the notes end, how the driver
+    ///     pairs the FOR/NEXT loops, and where the default export (<c>--loop once</c>) ends: SUNNYDAY's last note ends at
+    ///     48.225 s and its loop runs 0.242 to 48.242 s forever, so the export ends at 48.242 s and the rest is never
+    ///     played.
     /// </summary>
     private static void ShowXmidi(XmidiFile xmidi)
     {
         var culture = CultureInfo.InvariantCulture;
         AnsiConsole.MarkupLine(
-            "[bold cyan]{0}[/] [grey]XMIDI (FORM XDIR + CAT XMID): {1} sequence(s), {2} ticks per quarter note[/]",
-            Markup.Escape(xmidi.Name), xmidi.Sequences.Count.ToString(culture),
-            XmidiFile.TicksPerQuarterNote.ToString(culture));
+            "[bold cyan]{0}[/] [grey]XMIDI (FORM XDIR + CAT XMID): {1} sequence(s), one tick = 1/120 s (the AIL 2 driver's rate)[/]",
+            Markup.Escape(xmidi.Name), xmidi.Sequences.Count.ToString(culture));
 
         for (var i = 0; i < xmidi.Sequences.Count; i++)
         {
@@ -1051,47 +1077,71 @@ public static class AudioCommand
             table.AddRow("EVNT bytes", sequence.Events.Length.ToString("N0", culture));
             table.AddRow("Note-ons", summary.NoteCount.ToString("N0", culture));
             table.AddRow("Tempo events", DescribeTempos(summary.Tempos));
-            table.AddRow("Length", $"{summary.LengthTicks.ToString("N0", culture)} ticks");
-            table.AddRow("Duration", $"{summary.DurationSeconds.ToString("F3", culture)} s");
+            table.AddRow("Stored length", string.Create(culture, $"{summary.LengthTicks:N0} ticks"));
+            table.AddRow("Stored duration", string.Create(culture, $"{summary.DurationSeconds:F3} s"));
             table.AddRow("Notes end", summary is { NotesEndTick: { } notesEnd, NotesEndSeconds: { } notesEndSeconds }
                 ? string.Create(culture, $"{notesEnd:N0} ticks ({notesEndSeconds:F3} s)")
                 : "no notes");
             table.AddRow("Loop", DescribeXmidiLoops(summary));
+            table.AddRow("Once through",
+                DescribeXmidiEnd(summary.OnceThroughTicks, summary.OnceThroughStop, summary.RepeatingLoop));
             AnsiConsole.Write(table);
         }
     }
 
     /// <summary>
-    ///     A sequence's FOR/NEXT loops as "29 to 5,789 ticks (0.242 to 48.242 s), forever", joined by "; ", or "none";
-    ///     controllers that pair with nothing are counted after them.
+    ///     A sequence's FOR/NEXT loops as the driver pairs them, as "29 to 5,789 ticks (0.242 to 48.242 s), forever",
+    ///     joined by "; ", or "none"; then each FOR or NEXT that pairs with nothing and why.
     /// </summary>
     private static string DescribeXmidiLoops(XmidiSequenceSummary summary)
     {
         var culture = CultureInfo.InvariantCulture;
-        var loops = summary.Loops.Select(loop =>
+        var parts = summary.Loops.Select(loop =>
         {
             var count = loop.Count == 0 ? "forever" : string.Create(culture, $"FOR count {loop.Count}");
             return string.Create(culture,
                 $"{loop.StartTick:N0} to {loop.EndTick:N0} ticks ({loop.StartSeconds:F3} to {loop.EndSeconds:F3} s), {count}");
-        });
-        var text = summary.Loops.Count == 0 ? "none" : string.Join("; ", loops);
-        return summary.UnmatchedLoopControllers == 0
-            ? text
-            : string.Create(culture, $"{text}; {summary.UnmatchedLoopControllers} FOR/NEXT controller(s) pair with nothing");
+        }).ToList();
+        if (parts.Count == 0)
+        {
+            parts.Add("none");
+        }
+
+        parts.AddRange(summary.UnpairedLoopControllers.Select(DescribeUnpairedLoopController));
+        return string.Join("; ", parts);
     }
 
-    /// <summary>The tempo events' count and the range they span in BPM; the default 120 BPM when there are none.</summary>
+    /// <summary>A FOR or NEXT the driver pairs with nothing, as "NEXT at tick 37 ignored (no FOR open)".</summary>
+    private static string DescribeUnpairedLoopController(XmidiUnpairedController controller)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        return controller.Reason switch
+        {
+            XmidiUnpairedReason.NextBelowThreshold =>
+                string.Create(culture, $"NEXT {controller.Value} at tick {controller.Tick:N0} ignored (below 64)"),
+            XmidiUnpairedReason.NextWithoutFor =>
+                string.Create(culture, $"NEXT at tick {controller.Tick:N0} ignored (no FOR open)"),
+            XmidiUnpairedReason.ForDropped =>
+                string.Create(culture, $"FOR at tick {controller.Tick:N0} dropped (four loops open)"),
+            _ => string.Create(culture, $"FOR at tick {controller.Tick:N0} never closed")
+        };
+    }
+
+    /// <summary>
+    ///     The tempo metas' count and the range they span in BPM, or "none". The driver keeps them for its beat counter
+    ///     only, so none sets the speed.
+    /// </summary>
     private static string DescribeTempos(IReadOnlyList<(long Tick, int MicrosecondsPerQuarter)> tempos)
     {
         var culture = CultureInfo.InvariantCulture;
         if (tempos.Count == 0)
         {
-            return "none (120 BPM throughout)";
+            return "none";
         }
 
         var slowest = 60_000_000.0 / tempos.Max(static t => t.MicrosecondsPerQuarter);
         var fastest = 60_000_000.0 / tempos.Min(static t => t.MicrosecondsPerQuarter);
-        return $"{tempos.Count.ToString(culture)} ({slowest.ToString("F1", culture)} to {fastest.ToString("F1", culture)} BPM)";
+        return string.Create(culture, $"{tempos.Count} ({slowest:F1} to {fastest:F1} BPM), not applied");
     }
 
     /// <summary>

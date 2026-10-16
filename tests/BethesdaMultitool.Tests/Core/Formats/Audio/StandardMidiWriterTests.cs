@@ -5,13 +5,16 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Audio;
 
 /// <summary>
-///     The shared format 0 writer, and the proof that moving XMIDI onto it changed no byte: a synthetic XMIDI
-///     conversion pinned to the bytes the converter wrote before the refactor (computed by the staged package's
-///     line-for-line mirror of it, receipts/xmi_pin.txt). The 33 Arena .XMI files are pinned the same way in
-///     <see cref="StandardMidiWriterArenaRetailTests" /> (Bucket B).
+///     The shared format 0 writer's framing, ordering and VLQ rules, plus an XMIDI conversion whose clock,
+///     channel ordering and SysEx payload are hand-pinned. The retail sibling checks 177 serialized schedules
+///     against independently verified driver predictions; the old pre-refactor byte pins are superseded.
 /// </summary>
 public sealed class StandardMidiWriterTests
 {
+    private static readonly string[] ExpectedXmidiMessages =
+    [
+        "0:903C64", "60:803C00", "60:904064", "60:F0027E7F", "60:B00764", "60:C005", "180:804000"
+    ];
     [Fact]
     public void EncodeVariableLength_SevenBitsPerByte_MostSignificantFirst()
     {
@@ -60,11 +63,9 @@ public sealed class StandardMidiWriterTests
     }
 
     [Fact]
-    public void XmidiConversion_IsTheWritersOwnBytesBeforeTheRefactor()
+    public void XmidiConversion_WritesFixedClockChannelOrderAndSysexThroughTheSharedWriter()
     {
-        // Two tempos, two notes (one releasing on the tick of the second tempo), a SysEx, a controller and a
-        // program change. The release velocity 64, the release ahead of the same-tick tempo (it was queued first)
-        // and the closing 00 FF 2F 00 on the last event's tick are all the old writer's.
+        // Source tempos become text; same-tick releases precede events, at release velocity zero.
         byte[] events =
         [
             0xFF, 0x51, 0x03, 0x07, 0xA1, 0x20, 0x90, 0x3C, 0x64, 0x3C, 0x3C, 0xFF, 0x51, 0x03, 0x0F, 0x42, 0x40,
@@ -75,13 +76,13 @@ public sealed class StandardMidiWriterTests
 
         var midi = XmidiFile.Parse(container, "PIN.XMI").ToStandardMidi();
 
-        Assert.Equal(
-        [
-            0x4D, 0x54, 0x68, 0x64, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x01, 0x00, 0x3C, 0x4D, 0x54, 0x72, 0x6B,
-            0x00, 0x00, 0x00, 0x2E, 0x00, 0xFF, 0x51, 0x03, 0x07, 0xA1, 0x20, 0x00, 0x90, 0x3C, 0x64, 0x3C, 0x80, 0x3C,
-            0x40, 0x00, 0xFF, 0x51, 0x03, 0x0F, 0x42, 0x40, 0x00, 0x90, 0x40, 0x64, 0x00, 0xF0, 0x02, 0x7E, 0x7F, 0x00,
-            0xB0, 0x07, 0x64, 0x00, 0xC0, 0x05, 0x78, 0x80, 0x40, 0x40, 0x00, 0xFF, 0x2F, 0x00
-        ], midi);
+        var track = XmidiTestFiles.ReadTrack(midi);
+        Assert.Equal(ExpectedXmidiMessages, track.Where(static e => e.Event[0] != 0xFF)
+            .Select(static e => XmidiTestFiles.Describe(e.Tick, e.Event)));
+        Assert.Equal(new byte[] { 0xFF, 0x51, 3, 7, 0xA1, 0x20 },
+            Assert.Single(track, static e => e.Event is [0xFF, 0x51, ..]).Event);
+        Assert.Equal(180, track[^1].Tick);
+        Assert.Equal(new byte[] { 0xFF, 0x2F, 0 }, track[^1].Event);
     }
 
     private static byte[] Chunk(string tag, byte[] body)
@@ -90,7 +91,7 @@ public sealed class StandardMidiWriterTests
         [
             .. Encoding.ASCII.GetBytes(tag),
             (byte)(body.Length >> 24), (byte)(body.Length >> 16), (byte)(body.Length >> 8), (byte)body.Length,
-            .. body
+            .. body, .. new byte[body.Length & 1]
         ];
     }
 }
