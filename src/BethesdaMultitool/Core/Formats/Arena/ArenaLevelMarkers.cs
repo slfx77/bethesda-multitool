@@ -25,8 +25,8 @@ internal enum ArenaVoxelMarkerKind
 /// <param name="Row">The voxel row (0 is the north edge).</param>
 /// <param name="Voxel">The MAP1 word.</param>
 /// <param name="TextureId">
-///     The texture id the rule read: <c>(voxel &amp; 0x3F) - 1</c> for a door, the wall id
-///     <c>((voxel &amp; 0x7F00) &gt;&gt; 8) - 1</c> for a level transition or a menu wall, and -1 for a flat.
+///     The texture slot the rule read: <c>(voxel &amp; 0x3F) - 1</c> for a door, and for a level transition or a menu wall
+///     the 0-based slot of its 1-based wall id, likewise <c>(voxel &amp; 0x3F) - 1</c>; -1 for a flat.
 /// </param>
 /// <param name="Index">The <c>*MENU</c> id of a menu wall, the <c>@FLATS</c> index of a flat, else -1.</param>
 internal readonly record struct ArenaVoxelMarker(
@@ -46,12 +46,18 @@ internal readonly record struct ArenaVoxelMarker(
 /// <remarks>
 ///     <para>
 ///         Doors and walls are classified by <see cref="ArenaSceneAssembler.Classify" />, the voxel mesher's own rule. A wall
-///         (high byte equal to low byte) whose texture id, the high byte minus 1 before any wrap, is the .INF's
-///         <c>*LEVELUP</c> or <c>*LEVELDOWN</c> slot is a level transition, and one whose id is a slot a <c>*MENU</c> directive
-///         names is a menu wall (OpenTESArena's MapGeneration reading, Assumed). A flat's low byte indexes the level's
-///         <c>@FLATS</c> list (read from ACD.EXE 2026-10-09). <see cref="Flats" /> lists every type-8 voxel; the 3D scene
-///         classifies them further by the game's rules (<see cref="ArenaFlatRules.Declarations" />: entities, entity-hook
-///         words and FLOR flats), which this 2D scan does not apply.
+///         (high byte equal to low byte) is matched by its wall id, the word's low six bits (<c>voxel &amp; 0x3F</c>), against
+///         the .INF's 1-based ids (the slot plus 1; <see cref="ArenaAutomapIds" />): the <c>*LEVELDOWN</c> id makes a level
+///         transition down, else the <c>*LEVELUP</c> id one up, else one of the <c>*MENU</c> ids a menu wall. That is the
+///         order and the id ACD.EXE's automap colors a wall by (0000:3825, read and emulated 2026-10-14,
+///         <see cref="ArenaAutomapColors.WallColor" />), and the id the 3D view's texture lookup wraps at 64. Until 2026-10-15
+///         the id was the high byte &amp; 0x7F minus 1 (OpenTESArena's MapGeneration reading), which agrees on every retail
+///         wall but the 66 of BLANK.MIF level 0 whose low byte is 0x40 or more: 18 of them are menu walls the old rule
+///         missed. ⚠ Open: how the game ACTS on a menu wall whose low byte is 0x40 or more (its interaction rule) was not
+///         read; the map marks it as the automap draws it. A flat's low byte indexes the level's <c>@FLATS</c> list (read
+///         from ACD.EXE 2026-10-09). <see cref="Flats" /> lists every type-8 voxel; the 3D scene classifies them further by
+///         the game's rules (<see cref="ArenaFlatRules.Declarations" />: entities, entity-hook words and FLOR flats), which
+///         this 2D scan does not apply.
 ///     </para>
 ///     <para>
 ///         Order: row by row from the north edge, each row from column 0 (the east edge), the plane's own order. A level
@@ -89,15 +95,16 @@ internal static class ArenaLevelMarkers
                     continue;
                 }
 
-                var textureId = ((voxel & 0x7F00) >> 8) - 1;
-                if (textures.LevelUpIndex == textureId)
-                {
-                    markers.Add(new ArenaVoxelMarker(ArenaVoxelMarkerKind.LevelUp, column, row, voxel, textureId, -1));
-                }
-                else if (textures.LevelDownIndex == textureId)
+                // The 1-based wall id (voxel & 0x3F) is slot + 1, so its slot is the id minus 1 (0000:3825).
+                var textureId = (voxel & ArenaAutomapColors.IdMask) - 1;
+                if (textures.LevelDownIndex == textureId)
                 {
                     markers.Add(new ArenaVoxelMarker(ArenaVoxelMarkerKind.LevelDown, column, row, voxel, textureId,
                         -1));
+                }
+                else if (textures.LevelUpIndex == textureId)
+                {
+                    markers.Add(new ArenaVoxelMarker(ArenaVoxelMarkerKind.LevelUp, column, row, voxel, textureId, -1));
                 }
                 else if (MenuId(textures, textureId) is { } menu)
                 {

@@ -53,7 +53,8 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Daggerfall;
 ///     <para>
 ///         On request, the world rasters: WOODS.WLD with every height 0 but (613, 382) at 200 and (109, 158) at 90;
 ///         CLIMATE.PAK with every value 223 but (613, 382) at 231; POLITIC.PAK with every value 64 but (613, 382) at 128 and
-///         (109, 158) at 145.
+///         (109, 158) at 145. Also on request, a PAL.RAW (the automap tests write <see cref="PalRaw" />), and a record
+///         header byte 105 for Test City other than its MAPTABLE type 0 (the byte FALL.EXE's town automap gate reads).
 ///     </para>
 /// </remarks>
 internal static class DaggerfallWorldTestData
@@ -78,12 +79,20 @@ internal static class DaggerfallWorldTestData
     /// <param name="startMarker">
     ///     Whether N0000000.RDB holds its start marker (without it, the light is object 2 and no start marker exists).
     /// </param>
+    /// <param name="palRaw">ARENA2\PAL.RAW's bytes, or null to write none.</param>
+    /// <param name="cityByte105">Test City's record header byte 105 (its MAPTABLE type stays 0).</param>
     /// <returns>The install, which the caller disposes.</returns>
-    public static Install CreateInstall(bool rasters = false, bool startMarker = true)
+    public static Install CreateInstall(bool rasters = false, bool startMarker = true, byte[]? palRaw = null,
+        byte cityByte105 = 0)
     {
         var install = new Install();
         using var fixture = new ClassicContainerFixture();
-        install.Write("ARENA2/MAPS.BSA", Maps());
+        install.Write("ARENA2/MAPS.BSA", Maps(cityByte105));
+        if (palRaw is not null)
+        {
+            install.Write("ARENA2/PAL.RAW", palRaw);
+        }
+
         install.Write("ARENA2/BLOCKS.BSA", File.ReadAllBytes(fixture.WriteNamedBsa(
             ("N0000000.RDB", StartBlock(startMarker), false), ("W0000001.RDB", OtherBlock(), false),
             ("RESIAA07.RMB", ResidenceBlock(), false), ("TEMPGAH0.RMB", TempleBlock(), false),
@@ -164,8 +173,38 @@ internal static class DaggerfallWorldTestData
         return block.Build();
     }
 
+    /// <summary>
+    ///     A PAL.RAW for the automap tests: 768 bytes of 6-bit components, entry i (i &amp; 0x3F, (i &gt;&gt; 2) &amp; 0x3F,
+    ///     63 - (i &amp; 0x3F)), so every index the town automap draws has its own color.
+    /// </summary>
+    public static byte[] PalRaw()
+    {
+        var bytes = new byte[768];
+        for (var index = 0; index < 256; index++)
+        {
+            var (red, green, blue) = PalRawEntry(index);
+            bytes[index * 3] = red;
+            bytes[index * 3 + 1] = green;
+            bytes[index * 3 + 2] = blue;
+        }
+
+        return bytes;
+    }
+
+    /// <summary>
+    ///     Entry <paramref name="index" /> of <see cref="PalRaw" />, promoted to 8 bits as <c>(v &lt;&lt; 2) | (v &gt;&gt; 4)</c>.
+    /// </summary>
+    /// <param name="index">The palette index.</param>
+    /// <returns>The color.</returns>
+    public static (byte R, byte G, byte B) PalRawColor(int index)
+    {
+        var (red, green, blue) = PalRawEntry(index);
+        return (Promote(red), Promote(green), Promote(blue));
+    }
+
     /// <summary>MAPS.BSA (see the type remarks), written by the MAPS.BSA parser tests' own fixture.</summary>
-    public static byte[] Maps()
+    /// <param name="cityByte105">Test City's record header byte 105.</param>
+    public static byte[] Maps(byte cityByte105 = 0)
     {
         var regions = new Dictionary<int, IReadOnlyList<DaggerfallMapsFixture.Location>>
         {
@@ -194,7 +233,7 @@ internal static class DaggerfallWorldTestData
                         new DaggerfallMapsFixture.ExteriorSlot(13, 0, 0x17),
                         new DaggerfallMapsFixture.ExteriorSlot(41, 12, 0x2F),
                         new DaggerfallMapsFixture.ExteriorSlot(0, 3, 0x30)
-                    ]))
+                    ], cityByte105))
             ]
         };
         return DaggerfallMapsFixture.Archive(regions);
@@ -271,6 +310,17 @@ internal static class DaggerfallWorldTestData
     private static int Latitude(int y)
     {
         return (499 - y) * 128 + 64;
+    }
+
+    /// <summary>The 6-bit components of <see cref="PalRaw" />'s entry <paramref name="index" />.</summary>
+    private static (byte R, byte G, byte B) PalRawEntry(int index)
+    {
+        return ((byte)(index & 0x3F), (byte)((index >> 2) & 0x3F), (byte)(63 - (index & 0x3F)));
+    }
+
+    private static byte Promote(byte value)
+    {
+        return (byte)((value << 2) | (value >> 4));
     }
 
     /// <summary>A temporary install root, deleted on disposal.</summary>

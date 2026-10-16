@@ -37,6 +37,16 @@ internal sealed record ArenaWorldMapResult(MapDocument Document, int OmittedMark
 ///         author is not a layer. The three are one exclusive group (one shown at a time, FLOR first, as the pane opens).
 ///     </para>
 ///     <para>
+///         <b>The game's automap</b> (owner decision 2026-10-14, an extra engine-drawn layer): <c>arena.automap</c>, the
+///         level in ACD.EXE's own automap colors (<see cref="ArenaAutomapColors" /> through AUTOMAP.IMG's palette,
+///         <see cref="ArenaAutomapPalette" />), one pixel per voxel in the same orientation, every cell seen at full intensity
+///         (a fully explored interior; a city is always drawn so), the wilderness through the game's wilderness reader. A cell
+///         the game's automap leaves empty is transparent. It is checkable, starts hidden (the plane rasters stay the default
+///         picture), belongs to no exclusive group and draws above the planes and below the markers. It is built only with a
+///         palette (the world source's install) and the level's .INF, whose ids name the transitions and menu walls; the
+///         game never draws a level without its .INF.
+///     </para>
+///     <para>
 ///         <b>Markers.</b> Start points (MHDR, at their exact position), locks, triggers and targets (LOCK, TRIG, TARG, their
 ///         (x, y) read as (column, row), the scene reader's measured reading), doors, level transitions and menu walls
 ///         (<see cref="ArenaLevelMarkers.Transitions" />), flats (<see cref="ArenaLevelMarkers.Flats" />) and, for a generated
@@ -62,6 +72,12 @@ internal static class ArenaWorldMapBuilder
 
     /// <summary>The MAP2 layer.</summary>
     public const string UpperLayerId = "arena.map2";
+
+    /// <summary>The game's automap layer.</summary>
+    public const string AutomapLayerId = "arena.automap";
+
+    /// <summary>The game's automap layer's label.</summary>
+    public const string AutomapLabel = "Automap (game colors)";
 
     /// <summary>The marker layer.</summary>
     public const string MarkersLayerId = "arena.markers";
@@ -91,15 +107,19 @@ internal static class ArenaWorldMapBuilder
     ///     Where the voxel textures' images come from (<see cref="ArenaLibraryMapTextures" /> over the install), or null to
     ///     draw every voxel in its diagnostic hue.
     /// </param>
+    /// <param name="automap">
+    ///     AUTOMAP.IMG's palette (<see cref="ArenaAutomapPalette.TryRead" /> over the install), or null for no game automap
+    ///     layer.
+    /// </param>
     /// <returns>The map, the markers it could not place and the rasters' colors.</returns>
     public static ArenaWorldMapResult Build(ArenaWorldLevel level, object sourceIdentity, long generation,
-        IArenaMapTextureSource? textures = null)
+        IArenaMapTextureSource? textures = null, ArenaAutomapPalette? automap = null)
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(sourceIdentity);
         var planes = level.Planes;
         var colors = new ArenaMapTextureColors(level.Textures, textures);
-        var layers = new List<MapLayer>(4);
+        var layers = new List<MapLayer>(5);
         var first = true;
         foreach (var (id, label, plane, kind) in new[]
                  {
@@ -118,6 +138,13 @@ internal static class ArenaWorldMapBuilder
                 ExclusiveGroupId = PlaneGroupId
             });
             first = false;
+        }
+
+        if (automap is not null && level.Textures is { } voxelTextures)
+        {
+            layers.Add(new MapLayer(AutomapLayerId, AutomapLabel,
+                [AutomapRaster(level, ArenaAutomapIds.FromInf(voxelTextures, ArenaFlatItems.FromInf(level.Inf)), automap)],
+                [], visible: false));
         }
 
         var markers = Markers(level, out var omitted);
@@ -139,6 +166,18 @@ internal static class ArenaWorldMapBuilder
         var (pixels, imageWidth, imageHeight, _) =
             ArenaMapLevel2DSource.RasterizeAutomap(plane, width, depth, 1, colorOf);
         return new MapRaster(new DecodedImage(imageWidth, imageHeight, pixels), ArenaWorldFrame.Bounds(width, depth));
+    }
+
+    /// <summary>
+    ///     The level in the game's automap colors (see the type remarks), one pixel per voxel, placed over the whole level.
+    /// </summary>
+    private static MapRaster AutomapRaster(ArenaWorldLevel level, ArenaAutomapIds ids, ArenaAutomapPalette palette)
+    {
+        var planes = level.Planes;
+        var plane = ArenaAutomapColors.IndexPlane(planes, level.Kind, ids);
+        var pixels = ArenaAutomapRaster.Pixels(plane, planes.Width, planes.Depth, palette, 1);
+        return new MapRaster(new DecodedImage(planes.Width, planes.Depth, pixels),
+            ArenaWorldFrame.Bounds(planes.Width, planes.Depth));
     }
 
     /// <summary>Every marker of a level, in legend order then plane order.</summary>

@@ -32,7 +32,9 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         <see cref="ArenaSceneReading" /> with <see cref="ArenaMifSceneModelReader.CreateInputs" /> for that one level, a chunk
 ///         through <see cref="ArenaRmdSceneModelReader" />, and a generated level through the same shared read with the
 ///         generator's planes. The rasters are the existing 2D path's (<see cref="ArenaWorldMapBuilder" />), each voxel in its
-///         texture's average color through the library (<see cref="ArenaLibraryMapTextures" />).
+///         texture's average color through the library (<see cref="ArenaLibraryMapTextures" />), and the game's automap layer
+///         draws through AUTOMAP.IMG's palette (<see cref="ArenaAutomapPalette" />), read from the library once (loose, else
+///         GLOBAL.BSA); without it a map has no such layer (<see cref="AutomapUnavailableReason" />).
 ///     </para>
 ///     <para>
 ///         <b>A directory or a disc image.</b> The data root is the ARENA directory or the disc image whose root holds it
@@ -85,6 +87,8 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
     // from the disposed flag, not from the semaphore.
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly LinkedList<ArenaWorldLevel> _levels = new();
+    private ArenaAutomapPalette? _automapPalette;
+    private bool _automapPaletteRead;
     private volatile ArenaWorldCatalogResult? _catalog;
     private ArenaCityDataFile? _cityData;
     private ClassicModelCompanions? _companions;
@@ -118,6 +122,12 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
     ///     null (known once the catalog has loaded).
     /// </summary>
     public string? RandomDungeonsUnavailableReason { get; private set; }
+
+    /// <summary>
+    ///     Why the maps carry no game automap layer (the install holds no readable AUTOMAP.IMG), or null (known once a map has
+    ///     loaded).
+    /// </summary>
+    public string? AutomapUnavailableReason { get; private set; }
 
     /// <summary>The built catalog with every entry's target, or null before <see cref="LoadCatalogAsync" /> completes.</summary>
     internal ArenaWorldCatalogResult? CatalogResult => _catalog;
@@ -204,7 +214,7 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
         }
 
         return await RunAsync(token => ArenaWorldMapBuilder.Build(Level(document, token), this, CurrentGeneration,
-            new ArenaLibraryMapTextures(Library)), cancellationToken).ConfigureAwait(false);
+            new ArenaLibraryMapTextures(Library), AutomapPalette()), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -397,6 +407,19 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
             library.Dispose();
             throw;
         }
+    }
+
+    /// <summary>AUTOMAP.IMG's palette, read from the library on first use; null when the install holds none readable.</summary>
+    private ArenaAutomapPalette? AutomapPalette()
+    {
+        if (!_automapPaletteRead)
+        {
+            _automapPalette = ArenaAutomapPalette.TryRead(Library, out var reason);
+            AutomapUnavailableReason = reason;
+            _automapPaletteRead = true;
+        }
+
+        return _automapPalette;
     }
 
     /// <summary>A loaded level, from the cache of the last few.</summary>

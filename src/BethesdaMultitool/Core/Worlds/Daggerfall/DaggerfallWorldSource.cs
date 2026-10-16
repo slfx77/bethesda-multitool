@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Daggerfall;
+using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Scene;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
@@ -39,7 +40,9 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         from CLIMATE.PAK as FALL.EXE reads it (<see cref="DaggerfallRmbClimate.PakCell" />, RE-31; the presentation default
 ///         when the install holds no readable CLIMATE.PAK) and with the slot's ground shift (the northmost row of a location
 ///         with 8 block rows, <see cref="DaggerfallExteriorSceneBuilder.GroundShifted" />), keyed by that set, that shift
-///         and the block's entry name.
+///         and the block's entry name. The exterior map's game automap layer draws through PAL.RAW
+///         (<see cref="DaggerfallPalRaw" />), read once; without a readable PAL.RAW an exterior map has no such layer and
+///         opens on its diagnostic automap (<see cref="GamePaletteUnavailableReason" />).
 ///     </para>
 ///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the directory's existence;
@@ -72,6 +75,8 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
     private bool _disposed;
     private DaggerfallDungeonSource? _dungeons;
     private ModelSourceItem? _exteriorOwner;
+    private Palette? _gamePalette;
+    private bool _gamePaletteRead;
     private DaggerfallWorldInstall? _install;
     private DaggerfallWorldMapResult? _worldMap;
 
@@ -90,6 +95,12 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
 
     /// <summary>The provider every dungeon scene of this source resolves its model key through.</summary>
     public IWorldSceneContentProvider Content { get; }
+
+    /// <summary>
+    ///     Why exterior maps carry no game automap layer (the install holds no readable PAL.RAW), or null (known once an
+    ///     exterior map has loaded).
+    /// </summary>
+    public string? GamePaletteUnavailableReason { get; private set; }
 
     /// <summary>The built catalog with every entry's target, or null before <see cref="LoadCatalogAsync" /> completes.</summary>
     internal DaggerfallWorldCatalogResult? CatalogResult => _catalog;
@@ -189,7 +200,7 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
         if (document.Kind == DaggerfallWorldDocumentKind.Exterior)
         {
             var exterior = await RunAsync(token => DaggerfallExteriorMapBuilder.Build(Exterior(document, token), this,
-                CurrentGeneration, token), cancellationToken).ConfigureAwait(false);
+                CurrentGeneration, GamePalette(), token), cancellationToken).ConfigureAwait(false);
             return DaggerfallWorldInspection.MapPresentation(entry, exterior);
         }
 
@@ -452,6 +463,19 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
         var built = DaggerfallWorldMapBuilder.Build(inputs, this, CurrentGeneration, cancellationToken);
         _worldMap = built;
         return built;
+    }
+
+    /// <summary>PAL.RAW, read on first use; null when the install holds none readable.</summary>
+    private Palette? GamePalette()
+    {
+        if (!_gamePaletteRead)
+        {
+            (_gamePalette, GamePaletteUnavailableReason) = ReadRaster(DaggerfallPalRaw.FileName,
+                static (bytes, name) => DaggerfallPalRaw.Parse(bytes, name));
+            _gamePaletteRead = true;
+        }
+
+        return _gamePalette;
     }
 
     /// <summary>A raster file of the data directory parsed, or why it is not drawn.</summary>

@@ -14,8 +14,9 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///     <para>
 ///         <b>Block markers and block instances.</b> Read back from the loaded exterior through the identity's slot: the
 ///         block's name, its slot and grid place, the MAPS.BSA bytes and how FALL.EXE's namer turns them into the name
-///         (<see cref="DaggerfallRmbBlockName" />), the block's placement origin in the engine's units, and its contents or
-///         why it does not resolve.
+///         (<see cref="DaggerfallRmbBlockName" />), the block's placement origin in the engine's units, its contents or
+///         why it does not resolve, and what the game's town automap draws of it by color, the key to the map's game automap
+///         layer (<see cref="DaggerfallExteriorAutomap.DescribeGameColors" />).
 ///     </para>
 ///     <para>
 ///         <b>Building markers.</b> The sub-block's block, index and stored slot, its yaw, the building entry its block
@@ -153,6 +154,9 @@ internal static class DaggerfallExteriorInspection
         {
             properties.Add(DaggerfallWorldInspection.Property("Resolution", block.Reason ?? "not read"));
         }
+
+        properties.Add(DaggerfallWorldInspection.Property("Automap (game colors)",
+            DaggerfallExteriorAutomap.DescribeGameColors(level, block)));
     }
 
     private static void AddBuilding(List<KeyValuePair<string, string>> properties, DaggerfallExteriorBlock block,

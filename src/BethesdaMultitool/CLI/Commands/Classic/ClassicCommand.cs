@@ -15,6 +15,7 @@ using BethesdaMultitool.Core.Formats.Tactics;
 using BethesdaMultitool.Core.Formats.VanBuren;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using Spectre.Console;
 using BethesdaMultitool.Core.Utils;
@@ -37,8 +38,17 @@ public static class ClassicCommand
     /// <summary>The <c>--colors</c> value that writes the textured top view.</summary>
     private const string TexturesColors = "textures";
 
-    /// <summary>The <c>--colors</c> value that writes the FLOR, MAP1 and MAP2 hue planes.</summary>
+    /// <summary>
+    ///     The <c>--colors</c> value that writes diagnostic hues: an Arena map's FLOR, MAP1 and MAP2 planes, a Daggerfall
+    ///     block's automap codes.
+    /// </summary>
     private const string DiagnosticColors = "diagnostic";
+
+    /// <summary>
+    ///     The <c>--colors</c> value that writes the game's own automap: ACD.EXE's colors for an Arena map, FALL.EXE's for
+    ///     a Daggerfall block.
+    /// </summary>
+    private const string AutomapColors = "automap";
 
     public static Command Create()
     {
@@ -735,7 +745,8 @@ public static class ClassicCommand
     private static Command CreateBlockExportCommand()
     {
         var command = new Command("export",
-            "Render one block's diagnostic images to PNG (RMB: automap + ground grid; RDB: object plan)");
+            "Render one block's images to PNG (RMB: the automap, in the game's own colors by default, and the ground " +
+            "grid; RDB: the object plan)");
         var inputArg = new Argument<string>("input")
             { Description = "BLOCKS.BSA, or a Daggerfall install/data directory" };
         var entryOption = new Option<string>("--entry", "-e") { Description = "Block name", Required = true };
@@ -750,15 +761,25 @@ public static class ClassicCommand
                 "Pixels per automap cell (default 8); ground tiles draw 4x this, dungeon plans are 64x this pixels square",
             DefaultValueFactory = _ => 8
         };
+        var colorsOption = new Option<string>("--colors")
+        {
+            Description = "RMB automap only: automap (the default: FALL.EXE's own town automap colors through the " +
+                          "PAL.RAW beside BLOCKS.BSA, codes 0, 250 and 251 transparent; the hues and the reason when " +
+                          "PAL.RAW cannot be read) or diagnostic (stable hues per code, code 0 dark gray)",
+            DefaultValueFactory = _ => AutomapColors
+        };
+        colorsOption.AcceptOnlyFromAmong(AutomapColors, DiagnosticColors);
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
         command.Options.Add(outputOption);
         command.Options.Add(scaleOption);
+        command.Options.Add(colorsOption);
         command.SetAction((parseResult, _) => Guarded(() => RunBlockExport(
             parseResult.GetValue(inputArg)!,
             parseResult.GetValue(entryOption)!,
             parseResult.GetValue(outputOption)!,
-            parseResult.GetValue(scaleOption))));
+            parseResult.GetValue(scaleOption),
+            string.Equals(parseResult.GetValue(colorsOption), AutomapColors, StringComparison.Ordinal))));
         return command;
     }
 
@@ -923,7 +944,7 @@ public static class ClassicCommand
             Markup.Escape(string.Join(", ", modelIds.Take(24)) + (modelIds.Count > 24 ? ", …" : string.Empty)));
     }
 
-    private static void RunBlockExport(string input, string entryName, string outputDir, int scale)
+    private static void RunBlockExport(string input, string entryName, string outputDir, int scale, bool gameColors)
     {
         var path = ResolveBlocksPath(input);
         var blocks = DaggerfallBlocksFile.Open(path);
@@ -952,7 +973,7 @@ public static class ClassicCommand
         {
             case DaggerfallBlockType.Rmb:
                 var rmb = blocks.ParseRmb(index);
-                var automap = DaggerfallBlockRenderer.RenderAutoMap(rmb, scale);
+                var automap = RenderBlockAutomap(rmb, dataRoot, gameColors, scale);
                 var automapPath = Path.Combine(outputDir, stem + "_automap.png");
                 PngWriter.SaveRgba(automap.Pixels, automap.Width, automap.Height, automapPath);
                 written.Add(automapPath);
@@ -993,6 +1014,56 @@ public static class ClassicCommand
         foreach (var file in written)
         {
             AnsiConsole.MarkupLine("[green]Wrote[/] {0}", Markup.Escape(file));
+        }
+    }
+
+    /// <summary>
+    ///     An RMB block's automap image for <c>classic block export</c>: FALL.EXE's own town automap colors through the
+    ///     PAL.RAW beside BLOCKS.BSA (<c>--colors automap</c>, the default; ungated, as a lone block has no location), or
+    ///     the diagnostic hues per code (<c>--colors diagnostic</c>, and the fallback, its reason printed, when PAL.RAW
+    ///     cannot be read).
+    /// </summary>
+    private static (byte[] Pixels, int Width, int Height) RenderBlockAutomap(DaggerfallRmbBlock block,
+        string dataRoot, bool gameColors, int scale)
+    {
+        if (!gameColors)
+        {
+            AnsiConsole.MarkupLine("[grey]Automap: diagnostic hues per code (--colors diagnostic).[/]");
+            return DaggerfallBlockRenderer.RenderAutoMap(block, scale);
+        }
+
+        var (palette, reason) = ReadBlockPalette(dataRoot);
+        if (palette is null)
+        {
+            AnsiConsole.MarkupLine("[yellow]Automap in diagnostic hues per code:[/] {0}",
+                Markup.Escape(reason ?? string.Empty));
+            return DaggerfallBlockRenderer.RenderAutoMap(block, scale);
+        }
+
+        AnsiConsole.MarkupLine(
+            "[grey]Automap: FALL.EXE's town automap colors through {0}; codes 0, 250 and 251 transparent.[/]",
+            Markup.Escape(DaggerfallPalRaw.FileName));
+        return DaggerfallBlockRenderer.RenderGameAutoMap(block, palette, scale);
+    }
+
+    /// <summary>
+    ///     PAL.RAW from the directory BLOCKS.BSA sits in (<see cref="DaggerfallPalRaw.Parse" />), or why it does not read.
+    /// </summary>
+    private static (Palette? Palette, string? Reason) ReadBlockPalette(string dataRoot)
+    {
+        var path = Path.Combine(dataRoot, DaggerfallPalRaw.FileName);
+        if (!File.Exists(path))
+        {
+            return (null, $"no {DaggerfallPalRaw.FileName} beside {DaggerfallBlocksFile.FileName} in {dataRoot}");
+        }
+
+        try
+        {
+            return (DaggerfallPalRaw.Parse(File.ReadAllBytes(path)), null);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return (null, DaggerfallPalRaw.FileName + " does not read: " + error.Message);
         }
     }
 
@@ -2227,8 +2298,8 @@ public static class ClassicCommand
     private static Command CreateMapExportCommand()
     {
         var command = new Command("export",
-            "Render a map to PNG: an Arena map's textured top view (one image per level), or the voxel layers (one " +
-            "image per layer)");
+            "Render a map to PNG: an Arena map's textured top view or the game's own automap (one image per level), " +
+            "or the voxel layers (one image per layer)");
         var inputArg = new Argument<string>("input")
             { Description = "A .MIF or .RMD file, or an archive with --entry (the ARENA directory with --location)" };
         var entryOption = new Option<string?>("--entry", "-e")
@@ -2244,16 +2315,17 @@ public static class ClassicCommand
         {
             Description = "Pixels per voxel. Arena top view: a power of two from 1 to 128, automatic when omitted (up to " +
                           "64 within 4,096 pixels); 64 is texel-exact for every voxel texture, 128 also for the " +
-                          "world-mapped water and lava (one texel a native unit); every other map and the diagnostic " +
-                          "planes: default 4"
+                          "world-mapped water and lava (one texel a native unit); Arena game automap: default 3, the " +
+                          "game's cell; every other map and the diagnostic planes: default 4"
         };
         var colorsOption = new Option<string>("--colors")
         {
-            Description = "Arena only: textures (the textured top view, the default when an install is found) or " +
-                          "diagnostic (the FLOR, MAP1 and MAP2 planes in hues)",
+            Description = "Arena only: textures (the textured top view, the default when an install is found), " +
+                          "diagnostic (the FLOR, MAP1 and MAP2 planes in hues) or automap (the game's own automap " +
+                          "colors from AUTOMAP.IMG, every cell fully explored, empty cells transparent; needs the install)",
             DefaultValueFactory = _ => TexturesColors
         };
-        colorsOption.AcceptOnlyFromAmong(TexturesColors, DiagnosticColors);
+        colorsOption.AcceptOnlyFromAmong(TexturesColors, DiagnosticColors, AutomapColors);
         var thinWallsOption = new Option<string>("--thin-walls")
         {
             Description = "Arena top view only: on strokes doors, see-through walls, edges, diagonals and walls over " +
@@ -2288,7 +2360,10 @@ public static class ClassicCommand
             parseResult.GetValue(weatherOption),
             new ArenaMapExportStyle(
                 string.Equals(parseResult.GetValue(colorsOption), DiagnosticColors, StringComparison.Ordinal),
-                !string.Equals(parseResult.GetValue(thinWallsOption), "off", StringComparison.Ordinal)))));
+                !string.Equals(parseResult.GetValue(thinWallsOption), "off", StringComparison.Ordinal))
+            {
+                Automap = string.Equals(parseResult.GetValue(colorsOption), AutomapColors, StringComparison.Ordinal)
+            })));
         return command;
     }
 
@@ -2697,6 +2772,13 @@ public static class ClassicCommand
         {
             layers = [DaggerfallMapRenderer.RenderOverlay(DaggerfallPakFile.Parse(bytes, name), outputDir, scale)];
         }
+        else if (arena.Automap)
+        {
+            var root = ArenaAutomapRoot(input);
+            layers = name.EndsWith(".RMD", StringComparison.OrdinalIgnoreCase)
+                ? ArenaMapRenderer.RenderRmdAutomap(bytes, name, root, outputDir, requestedScale)
+                : ArenaMapRenderer.RenderMifAutomap(bytes, name, root, outputDir, requestedScale);
+        }
         else if (name.EndsWith(".RMD", StringComparison.OrdinalIgnoreCase))
         {
             var root = ArenaTopViewRoot(input, arena);
@@ -2767,6 +2849,22 @@ public static class ClassicCommand
         }
 
         return root;
+    }
+
+    /// <summary>
+    ///     The Arena data directory <c>--colors automap</c> reads AUTOMAP.IMG and the levels' .INF files through
+    ///     (<see cref="ArenaLevelLibrary.FindDataRoot" />); the game's colors cannot be drawn without it.
+    /// </summary>
+    /// <param name="input">The map file, or the archive the map was read from.</param>
+    /// <returns>The data root.</returns>
+    /// <exception cref="InvalidOperationException">No install is found at or above the input.</exception>
+    internal static string ArenaAutomapRoot(string input)
+    {
+        return ArenaLevelLibrary.FindDataRoot(input) ??
+               throw new InvalidOperationException(
+                   "--colors automap draws the game's own automap colors, which need the Arena install around the map " +
+                   "(AUTOMAP.IMG and the level's .INF; GLOBAL.BSA or PAL.COL at or above it); none was found for " +
+                   input + ".");
     }
 
     private static Command CreateTextCommand()
@@ -3307,4 +3405,8 @@ public static class ClassicCommand
 /// <summary>How <c>classic map export</c> draws an Arena map.</summary>
 /// <param name="Diagnostic">Whether the FLOR, MAP1 and MAP2 planes are drawn in hues (<c>--colors diagnostic</c>).</param>
 /// <param name="ThinWalls">Whether the top view strokes its thin walls and passage outlines (<c>--thin-walls on</c>).</param>
-internal sealed record ArenaMapExportStyle(bool Diagnostic, bool ThinWalls);
+internal sealed record ArenaMapExportStyle(bool Diagnostic, bool ThinWalls)
+{
+    /// <summary>Whether the game's own automap is drawn instead (<c>--colors automap</c>).</summary>
+    public bool Automap { get; init; }
+}
