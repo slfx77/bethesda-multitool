@@ -1,7 +1,12 @@
+using System.Globalization;
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
+using BethesdaMultitool.Core.Modeling;
+using BethesdaMultitool.Tests.Core.Modeling.BrotherhoodOfSteel;
 using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Core.Models.Export;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.BrotherhoodOfSteel;
@@ -14,6 +19,12 @@ namespace BethesdaMultitool.Tests.Core.Formats.BrotherhoodOfSteel;
 [Trait("Category", BucketBTestGuard.Category)]
 public sealed class BosXboxMeshRetailTests
 {
+    /// <summary>
+    ///     Meters per stored integer in a converted GLB: the world unit is stored / 16 (spec 15.4) and one inch, the
+    ///     float32 factor 0.0254f the writer's coordinate parent carries.
+    /// </summary>
+    private const double MetersPerStoredUnit = 0.0254f / 16.0;
+
     /// <summary>The clumps the mesh census covers, relative to <c>extracted\resx</c>.</summary>
     private static readonly string[] Clumps =
     [
@@ -606,17 +617,24 @@ public sealed class BosXboxMeshRetailTests
     }
 
     [Fact]
-    public void TheSixLargestArmourMeshesExportAsGlb()
+    public async Task TheSixLargestArmorMeshesConvertThroughTheModelWorkflowToTheirDefaultDraws()
     {
+        // ⚑ The six meshes the retired BosXboxMeshGlbExporter wrote here, now through mesh convert --entry: the
+        // clump backend, the bmt.bos.mesh.xbox reader and Shared's GLB writer. Each GLB's default scene holds
+        // exactly the triangles of the default draws (BosXboxMesh.TriangleIndices, the exporter's input), compared
+        // as multisets of corner positions carried back to the stored integers through the inverse of the writer's
+        // frame, (x, y, z) to (x, z, -y) times 0.0254 / 16. ⛔ A missing inch moves the corners off the integers
+        // (stored / 0.0254), and a missing / 16 (16 x stored) or a wrong quarter turn moves them onto other
+        // integers, so the off-grid count or the multiset equality fails.
         var resx = RequireResx();
+        var token = TestContext.Current.CancellationToken;
         var directory = Environment.GetEnvironmentVariable("BOS_XBOX_GLB_DIR");
         if (string.IsNullOrEmpty(directory))
         {
             directory = Path.Combine(Path.GetTempPath(), "bos-xbox-mesh-glb");
         }
 
-        Directory.CreateDirectory(directory);
-
+        var armor = Path.Combine(resx, "armor.clp");
         var largest = Meshes(resx, "armor.clp", out _)
             .OrderByDescending(m => m.Mesh.Vertices.Count)
             .Take(6)
@@ -625,14 +643,83 @@ public sealed class BosXboxMeshRetailTests
 
         foreach (var (tag, mesh) in largest)
         {
-            var path = Path.Combine(directory, $"armor_{tag:X8}.glb");
-            BosXboxMeshGlbExporter.Write(mesh, path);
-
-            // SharpGLTF validates on write, so a mesh that decoded to nonsense throws before here.
-            var glb = File.ReadAllBytes(path);
+            var entry = BosClumpBackend.EntryName(tag);
+            var result = await BethesdaModelWorkflow.ConvertAsync(armor, entry, directory,
+                new ModelConvertOptions("glb", overwrite: true), null, null, null, BosMeshGlbReadBack.AmpleMemory(),
+                token);
+            var item = Assert.Single(result.Items);
+            Assert.Equal(ModelItemOutcome.Converted, item.Outcome);
+            var glb = await File.ReadAllBytesAsync(Assert.IsType<string>(item.Item.OutputPath), token);
             Assert.Equal("glTF"u8.ToArray(), glb.Take(4).ToArray());
-            Assert.True(glb.Length > 4096, $"{path} is only {glb.Length} bytes");
-            Assert.True(mesh.TriangleCount > 100, $"{path} has only {mesh.TriangleCount} triangles");
+            Assert.True(mesh.TriangleCount > 100, $"{entry} has only {mesh.TriangleCount} triangles");
+
+            var drawn = StoredTriangles(BosMeshGlbReadBack.Read(glb).Triangles, out var offGrid);
+            Assert.Equal(0, offGrid);
+            Assert.Equal(ExportedTriangles(mesh), drawn);
         }
+    }
+
+    /// <summary>
+    ///     The exporter's triangles: each triple of <see cref="BosXboxMesh.TriangleIndices" /> as its three stored
+    ///     positions (<see cref="Key" />), the list sorted.
+    /// </summary>
+    private static List<string> ExportedTriangles(BosXboxMesh mesh)
+    {
+        var triangles = new List<string>(mesh.TriangleCount);
+        for (var i = 0; i + 2 < mesh.TriangleIndices.Count; i += 3)
+        {
+            triangles.Add(Key([
+                Integers(mesh.Vertices[mesh.TriangleIndices[i]].Position),
+                Integers(mesh.Vertices[mesh.TriangleIndices[i + 1]].Position),
+                Integers(mesh.Vertices[mesh.TriangleIndices[i + 2]].Position)
+            ]));
+        }
+
+        triangles.Sort(StringComparer.Ordinal);
+        return triangles;
+    }
+
+    /// <summary>
+    ///     The drawn triangles carried back to the stored integers through the inverse of the writer's frame,
+    ///     (x, y, z) = (wx, -wz, wy) / (0.0254 / 16), as <see cref="Key" />s, the list sorted;
+    ///     <paramref name="offGrid" /> counts the coordinates that land more than 0.01 from an integer.
+    /// </summary>
+    private static List<string> StoredTriangles(IReadOnlyList<BosMeshGlbReadBack.Corner[]> drawn, out int offGrid)
+    {
+        offGrid = 0;
+        var triangles = new List<string>(drawn.Count);
+        foreach (var triangle in drawn)
+        {
+            var corners = new (int X, int Y, int Z)[triangle.Length];
+            for (var i = 0; i < triangle.Length; i++)
+            {
+                var world = triangle[i].Position;
+                double[] stored =
+                [
+                    world.X / MetersPerStoredUnit, -world.Z / MetersPerStoredUnit, world.Y / MetersPerStoredUnit
+                ];
+                offGrid += stored.Count(static value => Math.Abs(value - Math.Round(value)) > 0.01);
+                corners[i] = ((int)Math.Round(stored[0]), (int)Math.Round(stored[1]), (int)Math.Round(stored[2]));
+            }
+
+            triangles.Add(Key(corners));
+        }
+
+        triangles.Sort(StringComparer.Ordinal);
+        return triangles;
+    }
+
+    private static (int X, int Y, int Z) Integers(Vector3 stored)
+    {
+        return ((int)stored.X, (int)stored.Y, (int)stored.Z);
+    }
+
+    /// <summary>One triangle as its corners' stored integers, sorted, so the corner order does not matter.</summary>
+    private static string Key((int X, int Y, int Z)[] corners)
+    {
+        Array.Sort(corners);
+        return string.Join(';',
+            corners.Select(static corner => string.Create(CultureInfo.InvariantCulture,
+                $"{corner.X},{corner.Y},{corner.Z}")));
     }
 }

@@ -455,20 +455,4 @@ public sealed class BosXboxMeshTests
 
         return triples;
     }
-
-    [Fact]
-    public void GlbExporter_TurnsTheGameZUpIntoGltfYUpAndWritesAGlb()
-    {
-        var section = Section([0, 1, 2, 3], WorldVertices(), 4);
-        var mesh = BosXboxMesh.Parse(section, "world");
-
-        // (x, y, z) -> (x, z, -y): the rotation about X that puts the ground plane at y = 0.
-        Assert.Equal(
-            new Vector3(100, -300, -200),
-            BosXboxMeshGlbExporter.ToGltf(new Vector3(100, 200, -300)));
-
-        var glb = BosXboxMeshGlbExporter.WriteToBytes(mesh);
-        Assert.Equal("glTF"u8.ToArray(), glb.Take(4).ToArray());
-        Assert.True(glb.Length > 512, $"the GLB is only {glb.Length} bytes");
-    }
 }

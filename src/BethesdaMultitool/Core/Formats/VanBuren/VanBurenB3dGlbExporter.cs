@@ -10,9 +10,8 @@ using AlphaMode = SharpGLTF.Materials.AlphaMode;
 namespace BethesdaMultitool.Core.Formats.VanBuren;
 
 /// <summary>
-///     Writes a decoded <see cref="VanBurenB3DFile" /> as a GLB, the way
-///     <c>BrotherhoodOfSteel.BosXboxMeshGlbExporter</c> and <c>Xngine.Mesh.XnGineMeshGlbExporter</c>
-///     do: a <see cref="SceneBuilder" /> holding one rigid mesh per B3D mesh, one primitive per
+///     Writes a decoded <see cref="VanBurenB3DFile" /> as a GLB, the way <c>Xngine.Mesh.XnGineMeshGlbExporter</c>
+///     does: a <see cref="SceneBuilder" /> holding one rigid mesh per B3D mesh, one primitive per
 ///     triangle group, built from <c>MeshBuilder&lt;VertexPositionNormal, VertexTexture1, VertexEmpty&gt;</c>.
 ///     <para>
 ///         ⚑ <b>Y is already up</b>, so Y passes through untouched. Measured 2026-09-08 on the

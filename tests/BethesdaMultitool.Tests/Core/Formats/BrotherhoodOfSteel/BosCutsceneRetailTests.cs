@@ -210,10 +210,12 @@ public sealed class BosCutsceneRetailTests
     [Fact]
     public void TheCameraKeysThirdComponentIsTheTightVerticalOne()
     {
-        // ⚑ THE OTHER HALF of the Z-up evidence in BosXboxMeshGlbExporter, pinned here because it
-        // lives in this format. A camera travels far horizontally and little vertically, so the
+        // ⚑ THE OTHER HALF of the Z-up evidence the retired Xbox GLB exporter recorded (the mesh
+        // half is BosXboxMeshRetailTests.MeshesSitOnTheGroundPlaneInZAndOnlyInZ; the object mesh
+        // readers take +Z up from the engine, spec 16), pinned here because it lives in this
+        // format. A camera travels far horizontally and little vertically, so the
         // vertical lane is the one with the small span — components 1 and 2 span 6,288 and 6,350
-        // units, component 3 only 1,084. ⚠ The exporter's comment quoted "129 … 357" for that lane
+        // units, component 3 only 1,084. ⚠ That exporter's comment quoted "129 … 357" for that lane
         // until 2026-09-08; no subset of these records produces it, and this test now fixes the
         // real numbers. It could fail on any edit that changed the parameter order or the record
         // stride, which would scramble which lane is tight.
