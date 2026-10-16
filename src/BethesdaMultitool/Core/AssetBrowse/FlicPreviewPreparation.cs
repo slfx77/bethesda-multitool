@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
+using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Formats.Smacker;
 using BethesdaMultitool.Core.Formats.Xngine.Flic;
 using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Browsing;
@@ -20,7 +22,11 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///     <para>
 ///         A FLIC plays as the player of the game its source declares draws it: <see cref="FlicPlaybackRouting" />
 ///         chooses from the session's profile and the leaf's virtual path, so an Arena install's own FLICs show Arena's
-///         repeat-pair fill and every other FLIC the format's (<see cref="Playback" />).
+///         repeat-pair fill and every other FLIC the format's (<see cref="Playback" />). A Smacker movie plays as the
+///         player of the install its source leads to shows it (<see cref="SmackerPlaybackRouting" />, chosen on the
+///         worker beside the read because it may probe folders, list a disc image's entries and read SYSTEM.INI;
+///         <see cref="SmackerPlayback" />), and <see cref="PresentationStatus" /> states that decision for the status
+///         line.
 ///     </para>
 ///     <para>
 ///         The representable VFS winner is read once. Strict decoder limits do not bound that inherited whole read. A
@@ -51,6 +57,18 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
     /// <summary>Whose drawing a FLIC's frames reproduce, chosen from the source's game and the leaf's place in it before
     /// anything is read; the other formats ignore it.</summary>
     internal FlicPlayback Playback { get; }
+    /// <summary>Whose player shows a Smacker movie's rows, chosen from the source on the worker before the movie is
+    /// opened; RAD's header rule until then, and for every other format, which ignores it.</summary>
+    internal SmackerPlayback SmackerPlayback { get; private set; } = SmackerPlayback.Format;
+    /// <summary>How a prepared Smacker movie's frames are shown and why (its decoder's presentation), for a status line
+    /// to state; null for every other format and for a declined movie.</summary>
+    internal SmackerPresentation? SmackerPresentation { get; private set; }
+    /// <summary>What the preview's status line adds after the movie's size and duration: a middle dot and a prepared
+    /// Smacker movie's mode and what decided it (<see cref="Formats.Smacker.SmackerPresentation.StatusLabel" />, so the
+    /// missing-SYSTEM.INI default is stated where the movie plays); empty for every other movie.</summary>
+    internal string PresentationStatus => SmackerPresentation is { } presentation
+        ? " · " + presentation.StatusLabel
+        : string.Empty;
     /// <summary>The actual successful read layer, which may differ from the stat-first layer.</summary>
     internal GameFileEntry Provenance { get; private set; } = null!;
     /// <summary>SHA256 of the bytes actually read, independent of mutable labels and stat-first provenance.</summary>
@@ -108,7 +126,7 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
             FlicPlaybackRouting.Select(source.Session.Profile?.Game, node.VirtualPath), lease);
         try
         {
-            await Task.Run(() => result.Read(source.Session.FileSystem, token), token).ConfigureAwait(false);
+            await Task.Run(() => result.Read(source.Session, token), token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             if (result._decoded is null)
             {
@@ -159,11 +177,14 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
         return new ValueTask(completion.Task);
     }
 
-    /// <summary>Reads one actual winner and opens its strict adapter, or records the adapter's reason for declining it.</summary>
-    private void Read(IGameFileSystem filesystem, CancellationToken token)
+    /// <summary>
+    ///     Reads one actual winner, chooses a Smacker movie's player from the session, and opens its strict adapter, or
+    ///     records the adapter's reason for declining it.
+    /// </summary>
+    private void Read(AssetBrowseSession browseSession, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var read = filesystem.TryReadAllBytesBounded(Node.VirtualPath, int.MaxValue)
+        var read = browseSession.FileSystem.TryReadAllBytesBounded(Node.VirtualPath, int.MaxValue)
             ?? throw new IOException("The selected classic video could not be read.");
         token.ThrowIfCancellationRequested();
         if (!VfsPath.Comparer.Equals(VfsPath.Normalize(read.Entry.Path), VfsPath.Normalize(Node.VirtualPath)))
@@ -186,10 +207,18 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
             },
             ["sha256"] = EncodedSha256
         }.ToJsonString();
+        if (ClassicDecodedMediaDecoders.IsSmackerName(Node.Name))
+        {
+            SmackerPlayback = SmackerPlaybackRouting.Select(browseSession.Profile, browseSession.SourcePath,
+                Node.VirtualPath, browseSession.FileSystem);
+            token.ThrowIfCancellationRequested();
+        }
+
         IDecodedMediaDecoder decoder;
         try
         {
-            decoder = ClassicDecodedMediaDecoders.Open(read.Data, Node.Name, identity, Playback, _owner, token);
+            decoder = ClassicDecodedMediaDecoders.Open(read.Data, Node.Name, identity, Playback, SmackerPlayback, _owner,
+                token);
         }
         catch (Exception decline) when (decline is InvalidDataException or NotSupportedException)
         {
@@ -198,6 +227,7 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
             return;
         }
         _owner = decoder;
+        SmackerPresentation = (decoder as SmackerDecodedMediaDecoder)?.Presentation;
         // Every adapter lists its one video track first; the App reads the same slot for the stored geometry.
         var format = decoder.Description.Tracks[0].Video!;
         var session = new DecodedMediaSession(decoder, new DecodedMediaSessionLimits

@@ -3,6 +3,7 @@
 // SmackerRetailCorpusTests pins.
 
 using System.Security.Cryptography;
+using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Smacker;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Tests.Helpers;
@@ -18,10 +19,12 @@ namespace BethesdaMultitool.Tests.Core.Formats.Smacker;
 /// </summary>
 /// <remarks>
 ///     Video: the container's frame count and frame time (within one tick), and a separately driven
-///     <see cref="SmackerVideoDecoder" />'s pixels on the first frames through <see cref="Palette.FromRgb8" />, at the
-///     doubled display height, and again after a backward seek. Audio: track 0 read whole through the adapter, chunk by
-///     chunk, must reproduce ffmpeg's <c>pcm_u8</c> byte count and MD5 (the floats convert back to bytes exactly, since
-///     each is (b - 128) / 128), and must end within one millisecond of the last frame, as measured on all 16 tracks.
+///     <see cref="SmackerVideoDecoder" />'s pixels on the first frames through <see cref="Palette.FromRgb8" />, expanded
+///     by the presentation the movie's own place routes it to (<see cref="SmackerPlaybackRouting" />: Redguard's RG.EXE
+///     with Disc 1's SYSTEM.INI for Disc 2, Battlespire's GAME.EXE for the CD's videos), and again after a backward seek.
+///     Audio: track 0 read whole through the adapter, chunk by chunk, must reproduce ffmpeg's <c>pcm_u8</c> byte count and
+///     MD5 (the floats convert back to bytes exactly, since each is (b - 128) / 128), and must end within one millisecond
+///     of the last frame, as measured on all 16 tracks.
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -37,15 +40,21 @@ public sealed class SmackerDecodedMediaDecoderRetailTests
     public async Task VideoMatchesItsDecoder(string fileName)
     {
         var token = TestContext.Current.CancellationToken;
-        var bytes = await File.ReadAllBytesAsync(Resolve(fileName), token);
+        var path = Resolve(fileName);
+        var bytes = await File.ReadAllBytesAsync(path, token);
         var file = SmackerFile.Parse(bytes, fileName);
         var reference = new SmackerVideoDecoder(file);
-        await using var decoder = new SmackerDecodedMediaDecoder(bytes, fileName, "retail:" + fileName,
+        var playback = SmackerPlaybackRouting.SelectForFile(path);
+        Assert.NotEqual(SmackerPlayer.Format, playback.Player);
+        var presentation = SmackerPresentation.Resolve(playback, file.Flags);
+        var displayHeight = presentation.DisplayHeight(file.Height);
+        await using var decoder = new SmackerDecodedMediaDecoder(bytes, fileName, "retail:" + fileName, playback,
             cancellationToken: token);
 
         var description = decoder.Description;
         var video = Assert.IsType<DecodedVideoFormat>(description.Tracks[0].Video);
-        Assert.Equal((file.Width, file.DisplayHeight), (video.StoredWidth, video.StoredHeight));
+        Assert.Equal((file.Width, displayHeight), (video.StoredWidth, video.StoredHeight));
+        Assert.Equal(presentation.Mode, decoder.Presentation.Mode);
         Assert.Equal(file.AudioTracks.Count(track => track.IsPresent) + 1, description.Tracks.Count);
         Assert.Equal(file.FrameCount, decoder.FrameCount);
         var rate = file.FrameRateField;
@@ -68,8 +77,8 @@ public sealed class SmackerDecodedMediaDecoderRetailTests
         {
             var read = Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(token));
             reference.DecodeFrame(frame);
-            var expected = new IndexedBitmap(file.Width, file.DisplayHeight,
-                    SmackerDecodedMediaDecoder.ExpandRows(reference.GetFrameIndices(), file.Width, file.Height, file.DisplayHeight))
+            var expected = new IndexedBitmap(file.Width, displayHeight,
+                    SmackerPresentation.ExpandRows(reference.GetFrameIndices(), file.Width, file.Height, presentation.Mode))
                 .ToDecodedTexture(Palette.FromRgb8(reference.PaletteRgb)).Pixels;
             Assert.True(read.Image.Pixels.Span.SequenceEqual(expected), $"{fileName}: frame {frame} differs from the decoder.");
             Assert.Equal(frame * frameTicks, read.Timestamp.Ticks);

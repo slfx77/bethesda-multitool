@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Smacker;
 using BethesdaMultitool.Core.Formats.Xngine.Flic;
 using BethesdaMultitool.Core.Media.Video;
 using Slfx77.Multitool.Core.Media;
@@ -52,7 +53,10 @@ internal sealed class AssetVideoPosterSource : IDisposable
     /// <summary>Stored frame width in pixels, as the player presents it.</summary>
     internal int Width => Description.Width;
 
-    /// <summary>Stored frame height in pixels, as the player presents it (Smacker's doubled height included).</summary>
+    /// <summary>
+    ///     Stored frame height in pixels, as the player presents it (a Smacker movie's height as its game shows it,
+    ///     doubled or not by <see cref="SmackerPresentation" />).
+    /// </summary>
     internal int Height => Description.Height;
 
     /// <summary>Display frames, the count the player steps through.</summary>
@@ -86,7 +90,7 @@ internal sealed class AssetVideoPosterSource : IDisposable
 
     /// <summary>
     ///     Opens a movie's bytes through the player's strict decoder, decoding no poster yet; a FLIC decodes as the format
-    ///     reads it.
+    ///     reads it and a Smacker movie under RAD's header rule.
     /// </summary>
     /// <param name="bytes">The whole file; a Smacker, Bink or MVE decoder retains it until disposal.</param>
     /// <param name="fileName">The node's name; its extension and the content select the decoder, as for the player.</param>
@@ -98,10 +102,11 @@ internal sealed class AssetVideoPosterSource : IDisposable
     /// <returns>The opened movie, or null when it is declined, not a movie of that format, or holds no frame.</returns>
     internal static AssetVideoPosterSource? TryOpen(byte[] bytes, string fileName, CancellationToken cancellationToken,
         out string? declineReason) =>
-        TryOpen(bytes, fileName, FlicPlayback.Format, cancellationToken, out declineReason);
+        TryOpen(bytes, fileName, FlicPlayback.Format, SmackerPlayback.Format, cancellationToken, out declineReason);
 
     /// <summary>
-    ///     Opens a movie's bytes through the player's strict decoder, decoding no poster yet.
+    ///     Opens a movie's bytes through the player's strict decoder, decoding no poster yet; a Smacker movie decodes under
+    ///     RAD's header rule.
     /// </summary>
     /// <param name="bytes">The whole file; a Smacker, Bink or MVE decoder retains it until disposal.</param>
     /// <param name="fileName">The node's name; its extension and the content select the decoder, as for the player.</param>
@@ -116,10 +121,34 @@ internal sealed class AssetVideoPosterSource : IDisposable
     /// </param>
     /// <returns>The opened movie, or null when it is declined, not a movie of that format, or holds no frame.</returns>
     internal static AssetVideoPosterSource? TryOpen(byte[] bytes, string fileName, FlicPlayback flicPlayback,
-        CancellationToken cancellationToken, out string? declineReason)
+        CancellationToken cancellationToken, out string? declineReason) =>
+        TryOpen(bytes, fileName, flicPlayback, SmackerPlayback.Format, cancellationToken, out declineReason);
+
+    /// <summary>
+    ///     Opens a movie's bytes through the player's strict decoder, decoding no poster yet.
+    /// </summary>
+    /// <param name="bytes">The whole file; a Smacker, Bink or MVE decoder retains it until disposal.</param>
+    /// <param name="fileName">The node's name; its extension and the content select the decoder, as for the player.</param>
+    /// <param name="flicPlayback">
+    ///     Whose drawing a FLIC's frames reproduce, the one the browser's player uses for the same occurrence
+    ///     (<see cref="FlicPlaybackRouting" />); every other format ignores it.
+    /// </param>
+    /// <param name="smackerPlayback">
+    ///     Whose player shows a Smacker movie's rows, the one the browser's player uses for the same occurrence
+    ///     (<see cref="Formats.Classic.SmackerPlaybackRouting" />); every other format ignores it.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the decoder's preparation.</param>
+    /// <param name="declineReason">
+    ///     The decoder's reason when it declines a movie outside its strict profile; null when it opens, and when the bytes
+    ///     are not a movie of the format the name selects.
+    /// </param>
+    /// <returns>The opened movie, or null when it is declined, not a movie of that format, or holds no frame.</returns>
+    internal static AssetVideoPosterSource? TryOpen(byte[] bytes, string fileName, FlicPlayback flicPlayback,
+        SmackerPlayback smackerPlayback, CancellationToken cancellationToken, out string? declineReason)
     {
         ArgumentNullException.ThrowIfNull(bytes);
         ArgumentNullException.ThrowIfNull(fileName);
+        ArgumentNullException.ThrowIfNull(smackerPlayback);
         cancellationToken.ThrowIfCancellationRequested();
         declineReason = null;
         if (bytes.Length == 0 || !ClassicDecodedMediaDecoders.IsMovieName(fileName))
@@ -130,8 +159,8 @@ internal sealed class AssetVideoPosterSource : IDisposable
         IClassicMovieDecoder decoder;
         try
         {
-            decoder = ClassicDecodedMediaDecoders.Open(bytes, fileName, OccurrenceId, flicPlayback, null,
-                cancellationToken);
+            decoder = ClassicDecodedMediaDecoders.Open(bytes, fileName, OccurrenceId, flicPlayback, smackerPlayback,
+                null, cancellationToken);
         }
         catch (NotSupportedException decline)
         {

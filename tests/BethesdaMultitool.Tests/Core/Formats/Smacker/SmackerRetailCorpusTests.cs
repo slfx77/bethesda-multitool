@@ -11,7 +11,9 @@
 
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Smacker;
+using BethesdaMultitool.Core.Formats.Xngine.Flic;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Media;
 using Xunit;
@@ -172,7 +174,10 @@ public sealed class SmackerRetailCorpusTests
         Assert.All(files, f => Assert.Equal(640, f.Width));
         Assert.All(files, f => Assert.Equal(240, f.Height));
         Assert.All(files, f => Assert.Equal(480, f.DisplayHeight));
-        Assert.All(files, f => Assert.True(f.IsYDoubled));
+        // Header flag 2 is Y-INTERLACED (RAD's SmackOpen: private flag 0x10, every other buffer row); it was read as
+        // Y-doubled until 2026-10-16.
+        Assert.All(files, f => Assert.True(f.IsYInterlaced));
+        Assert.All(files, f => Assert.False(f.IsYDoubled));
         Assert.All(files, f => Assert.Equal(-6666, f.FrameRateField));
         Assert.All(files, f => Assert.False(f.HasRingFrame));
         Assert.All(files, f => Assert.True(f.AudioTracks[0].IsPresent && f.AudioTracks[0].IsStereo
@@ -197,8 +202,9 @@ public sealed class SmackerRetailCorpusTests
         Assert.All(files, f => Assert.Equal("SMK2", f.Magic));
         Assert.All(files, f => Assert.Equal(640, f.Width));
         Assert.Equal(6_180, files.Sum(f => f.FrameCount));
-        Assert.Equal(3, files.Count(f => f.IsYInterlaced));
-        Assert.Equal(1, files.Count(f => f.IsYDoubled));
+        // chop2 is the one Y-interlaced movie (header 2); female, male and story are Y-doubled (header 4).
+        Assert.Equal(1, files.Count(f => f.IsYInterlaced));
+        Assert.Equal(3, files.Count(f => f.IsYDoubled));
         Assert.Equal(2, files.Count(f => f.Height == 480));
         Assert.Single(files, f => !f.AudioTracks[0].IsPresent);
         Assert.Equal(-3333, files.Single(f => f.Name.Equals("ANCHORS.SMK", StringComparison.OrdinalIgnoreCase)).FrameRateField);
@@ -324,7 +330,14 @@ public sealed class SmackerRetailCorpusTests
 
         var node = videos.Single(v => v.Name.Equals("A_ruins1.smk", StringComparison.OrdinalIgnoreCase));
         var bytes = Assert.IsType<byte[]>(session.FileSystem.TryReadAllBytes(node.VirtualPath));
-        await using var decoder = ClassicDecodedMediaDecoders.Open(bytes, node.Name, "retail:" + node.Name, null, token);
+        // The browser's route: the Disc 2 folder is the Play disc and leads to Disc 1's extracted install, whose
+        // SYSTEM.INI says 1.
+        var playback = SmackerPlaybackRouting.Select(session.Profile, session.SourcePath, node.VirtualPath,
+            session.FileSystem);
+        Assert.Equal(SmackerPlayer.Redguard, playback.Player);
+        Assert.Equal(1, playback.SmkInterlace);
+        await using var decoder = ClassicDecodedMediaDecoders.Open(bytes, node.Name, "retail:" + node.Name,
+            FlicPlayback.Format, playback, null, token);
         Assert.IsType<SmackerDecodedMediaDecoder>(decoder);
         Assert.Equal(41, decoder.FrameCount);
         var video = Assert.IsType<DecodedVideoFormat>(decoder.Description.Tracks[0].Video);
@@ -338,7 +351,31 @@ public sealed class SmackerRetailCorpusTests
         var frame = Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(token));
         var pixels = frame.Image.Pixels.ToArray();
         Assert.Equal(640 * 480 * 4, pixels.Length);
-        // The doubled display repeats every stored row.
-        Assert.Equal(pixels[..(640 * 4)], pixels[(640 * 4)..(640 * 8)]);
+        // Black lines: every odd display row is palette entry 0, black on every retail frame; the line-doubled near
+        // miss repeats the stored row there, which differs somewhere in the frame.
+        const int rowBytes = 640 * 4;
+        var doubledRows = 0;
+        for (var row = 1; row < 480; row += 2)
+        {
+            var odd = pixels.AsSpan(row * rowBytes, rowBytes);
+            Assert.True(IsOpaqueBlack(odd), $"display row {row} is not palette entry 0's black.");
+            doubledRows += odd.SequenceEqual(pixels.AsSpan((row - 1) * rowBytes, rowBytes)) ? 1 : 0;
+        }
+
+        Assert.True(doubledRows < 240, "Every odd row equals the row above: the frame is line-doubled, not interlaced.");
+    }
+
+    /// <summary>Whether every RGBA pixel of a row is opaque black.</summary>
+    private static bool IsOpaqueBlack(ReadOnlySpan<byte> rgba)
+    {
+        for (var at = 0; at < rgba.Length; at += 4)
+        {
+            if (rgba[at] != 0 || rgba[at + 1] != 0 || rgba[at + 2] != 0 || rgba[at + 3] != 255)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

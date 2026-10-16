@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Bink;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
+using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Interplay;
@@ -25,11 +26,26 @@ namespace BethesdaMultitool.CLI.Commands.Video;
 ///         <see cref="ResolveFlicPlayback" />): Arena's own FLICs take Arena's repeat-pair fill, as the browser's
 ///         player and the gallery's poster do. <c>--player format</c> or <c>arena</c> forces one.
 ///     </para>
+///     <para>
+///         A Smacker movie is shown as the player of the install its input leads to shows it (<c>--player auto</c>; see
+///         <see cref="ResolveSmackerPlayback" />): Redguard's RG.EXE by that install's SYSTEM.INI SMK_interlace,
+///         Battlespire's GAME.EXE by its own rule, RAD's header meaning otherwise, exactly as the browser's player and the
+///         gallery's poster show it. <c>--player format</c>, <c>redguard</c> or <c>battlespire</c> forces one. <c>video
+///         export</c> writes the frames the player shows (<c>--layout display</c>, the default) or the stored rows
+///         (<c>--layout stored</c>, what an ffmpeg comparison reads); <c>video info</c> states the stored and displayed
+///         sizes, the mode and what decided it.
+///     </para>
 /// </summary>
 public static class VideoCommand
 {
-    /// <summary>The <c>--player</c> values: <c>auto</c> follows the input's game, the others force a playback.</summary>
-    private static readonly string[] PlayerValues = ["auto", "format", "arena"];
+    /// <summary>
+    ///     The <c>--player</c> values: <c>auto</c> follows the input's game, the others force a playback. <c>arena</c> is a
+    ///     FLIC player, <c>redguard</c> and <c>battlespire</c> Smacker players, <c>format</c> either format's own reading.
+    /// </summary>
+    private static readonly string[] PlayerValues = ["auto", "format", "arena", "redguard", "battlespire"];
+
+    /// <summary>The <c>--layout</c> values of <c>video export</c>.</summary>
+    private static readonly string[] LayoutValues = ["display", "stored"];
 
     public static Command Create()
     {
@@ -58,17 +74,34 @@ public static class VideoCommand
         return command;
     }
 
-    /// <summary>The <c>--player</c> option both subcommands take; only a FLIC reads it.</summary>
+    /// <summary>The <c>--player</c> option both subcommands take; a FLIC and a Smacker movie read it.</summary>
     private static Option<string> CreatePlayerOption()
     {
         var option = new Option<string>("--player")
         {
-            Description = "Whose drawing a FLIC follows: auto (default: the player of the game the input belongs to, " +
-                          "so an Arena install's own FLICs take Arena's repeat-pair fill), format (the FLC format) or " +
-                          "arena (Arena's ACD.EXE)",
+            Description = "Whose player a FLIC or a Smacker movie follows: auto (default: the player of the game the " +
+                          "input belongs to, so an Arena install's own FLICs take Arena's repeat-pair fill and a Smacker " +
+                          "movie takes Redguard's RG.EXE by its install's SYSTEM.INI or Battlespire's GAME.EXE), format " +
+                          "(the format's own reading: the FLC format, or the Smacker header's Y flag), arena (Arena's " +
+                          "ACD.EXE, FLIC only), redguard (RG.EXE, Smacker only, with the SYSTEM.INI of a Redguard install " +
+                          "the input leads to, else RG.EXE's missing-key default 0) or battlespire (GAME.EXE, Smacker only)",
             DefaultValueFactory = _ => "auto"
         };
         option.AcceptOnlyFromAmong(PlayerValues);
+        return option;
+    }
+
+    /// <summary>The <c>--layout</c> option of <c>video export</c>; only a Smacker movie reads it.</summary>
+    private static Option<string> CreateLayoutOption()
+    {
+        var option = new Option<string>("--layout")
+        {
+            Description = "Which rows a Smacker movie's PNGs hold: display (default: the frames its player shows, " +
+                          "line-doubled or black-line interlaced at the doubled height) or stored (the stored rows, as " +
+                          "an ffmpeg comparison reads them). Every other format has one layout and ignores it",
+            DefaultValueFactory = _ => "display"
+        };
+        option.AcceptOnlyFromAmong(LayoutValues);
         return option;
     }
 
@@ -101,6 +134,7 @@ public static class VideoCommand
             DefaultValueFactory = _ => -1
         };
         var playerOption = CreatePlayerOption();
+        var layoutOption = CreateLayoutOption();
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
         command.Options.Add(outputOption);
@@ -108,14 +142,14 @@ public static class VideoCommand
         command.Options.Add(startOption);
         command.Options.Add(endOption);
         command.Options.Add(playerOption);
+        command.Options.Add(layoutOption);
         command.SetAction((parseResult, _) => Guarded(() => RunExport(
             parseResult.GetValue(inputArg)!,
             parseResult.GetValue(entryOption),
-            parseResult.GetValue(outputOption)!,
-            parseResult.GetValue(everyOption),
-            parseResult.GetValue(startOption),
-            parseResult.GetValue(endOption),
-            parseResult.GetValue(playerOption)!)));
+            new ExportRange(parseResult.GetValue(outputOption)!, parseResult.GetValue(everyOption),
+                parseResult.GetValue(startOption), parseResult.GetValue(endOption)),
+            parseResult.GetValue(playerOption)!,
+            parseResult.GetValue(layoutOption)!)));
         return command;
     }
 
@@ -181,6 +215,13 @@ public static class VideoCommand
             return FlicPlayback.ArenaAcd;
         }
 
+        if (player.Equals("redguard", StringComparison.OrdinalIgnoreCase) ||
+            player.Equals("battlespire", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new NotSupportedException(
+                $"--player {player} chooses a Smacker movie's player; a FLIC takes auto, format or arena.");
+        }
+
         if (!player.Equals("auto", StringComparison.OrdinalIgnoreCase))
         {
             throw new ArgumentOutOfRangeException(nameof(player), player, "Expected auto, format or arena.");
@@ -196,6 +237,54 @@ public static class VideoCommand
 
         var archiveProfile = ClassicGameLocator.DetectFromArchive(path) ?? ClassicSourceProbe.TryDetectDiscImage(path);
         return FlicPlaybackRouting.Select(archiveProfile?.Game ?? rootGame, entryName);
+    }
+
+    /// <summary>
+    ///     The player a Smacker input is shown with: forced by <c>--player format</c>, <c>redguard</c> or
+    ///     <c>battlespire</c>, or with <c>auto</c> chosen by <see cref="SmackerPlaybackRouting" /> from the install the
+    ///     input leads to: the loose movie's own place (the install that holds it, its folder as Redguard's Play disc,
+    ///     else the nearest install beside it), or, for an entry, the archive or image it comes from (the install that
+    ///     holds that file, what the image's own entries name, else the nearest install beside it). A forced Redguard
+    ///     player reads the SYSTEM.INI of a Redguard install found that way, else takes RG.EXE's missing-key default.
+    /// </summary>
+    /// <param name="input">The input file as given on the command line: the movie, or the archive holding it.</param>
+    /// <param name="entryName">The archive entry, or null for a loose movie.</param>
+    /// <param name="player">The <c>--player</c> value: <c>auto</c>, <c>format</c>, <c>redguard</c> or <c>battlespire</c>.</param>
+    /// <returns>The playback to show the movie with.</returns>
+    /// <exception cref="NotSupportedException"><paramref name="player" /> is <c>arena</c>, a FLIC player.</exception>
+    internal static SmackerPlayback ResolveSmackerPlayback(string input, string? entryName, string player)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(player);
+        if (player.Equals("arena", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new NotSupportedException(
+                "--player arena chooses Arena's FLIC fill; a Smacker movie takes auto, format, redguard or battlespire.");
+        }
+
+        if (player.Equals("format", StringComparison.OrdinalIgnoreCase))
+        {
+            return SmackerPlaybackRouting.Force(SmackerPlayer.Format, null);
+        }
+
+        if (player.Equals("battlespire", StringComparison.OrdinalIgnoreCase))
+        {
+            return SmackerPlaybackRouting.Force(SmackerPlayer.Battlespire, null);
+        }
+
+        var redguard = player.Equals("redguard", StringComparison.OrdinalIgnoreCase);
+        if (!redguard && !player.Equals("auto", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentOutOfRangeException(nameof(player), player,
+                "Expected auto, format, redguard or battlespire.");
+        }
+
+        var install = entryName is null
+            ? SmackerPlaybackRouting.FindInstallForFile(input)
+            : SmackerPlaybackRouting.FindInstallForContainer(input);
+        return redguard
+            ? SmackerPlaybackRouting.Force(SmackerPlayer.Redguard, install)
+            : SmackerPlaybackRouting.ForInstall(install);
     }
 
     /// <summary>What the info table and the export summary say about the playback a FLIC was drawn with.</summary>
@@ -219,7 +308,8 @@ public static class VideoCommand
 
         if (SmackerFile.IsSmacker(bytes))
         {
-            ShowSmacker(SmackerFile.Parse(bytes, name));
+            var smk = SmackerFile.Parse(bytes, name);
+            ShowSmacker(smk, SmackerPresentation.Resolve(ResolveSmackerPlayback(input, entryName, player), smk.Flags));
             return;
         }
 
@@ -366,7 +456,7 @@ public static class VideoCommand
             bink.DurationSeconds, Math.Max(last, 0));
     }
 
-    private static void ShowSmacker(SmackerFile smk)
+    private static void ShowSmacker(SmackerFile smk, SmackerPresentation presentation)
     {
         AnsiConsole.MarkupLine("[bold cyan]{0}[/]", Markup.Escape(smk.Name));
 
@@ -385,18 +475,21 @@ public static class VideoCommand
             }
         }
 
-        var layout = (smk.IsYDoubled, smk.IsYInterlaced) switch
-        {
-            (true, _) => "Y-doubled",
-            (_, true) => "Y-interlaced",
-            _ => "as stored"
-        };
         var table = new Table { Border = TableBorder.Rounded };
         table.AddColumn("Property");
         table.AddColumn("Value");
         table.AddRow("Container", $"{smk.Magic} (flags 0x{smk.Flags:X8}{(smk.HasRingFrame ? ", ring frame" : string.Empty)})");
         table.AddRow("Stored size", $"{smk.Width}x{smk.Height}");
-        table.AddRow("Displayed size", $"{smk.Width}x{smk.DisplayHeight} ({layout})");
+        table.AddRow("Header Y flag", Markup.Escape(SmackerPresentation.DescribeHeaderYFlags(smk.Flags)));
+        table.AddRow("Displayed size", $"{smk.Width}x{presentation.DisplayHeight(smk.Height)}");
+        table.AddRow("Display mode", Markup.Escape(presentation.ModeLabel));
+        table.AddRow("Player", Markup.Escape(presentation.Playback.Describe()));
+        if (presentation.Playback.Player == SmackerPlayer.Redguard)
+        {
+            table.AddRow("SYSTEM.INI", Markup.Escape(presentation.Playback.SystemIniLabel));
+        }
+
+        table.AddRow("Decided by", Markup.Escape(presentation.Reason));
         table.AddRow("Frames", $"{smk.FrameCount:N0} ({keyFrames:N0} keyframe flag(s), {paletteChunks:N0} palette chunk(s))");
         table.AddRow("Frame rate", $"{smk.FramesPerSecond:F3} fps (field {smk.FrameRateField})");
         table.AddRow("Duration", $"{smk.DurationSeconds:F2} s");
@@ -436,28 +529,32 @@ public static class VideoCommand
         AnsiConsole.Write(table);
     }
 
-    private static void ExportSmacker(
-        SmackerFile smk, string outputDir, int every, int start, int end)
+    private static void ExportSmacker(SmackerFile smk, ExportRange range, SmackerPresentation presentation, bool stored)
     {
+        var outputDir = range.OutputDirectory;
         Directory.CreateDirectory(outputDir);
         var decoder = new SmackerVideoDecoder(smk);
         var baseName = Path.GetFileNameWithoutExtension(smk.Name);
         var written = 0;
-        var last = end < 0 ? smk.FrameCount - 1 : Math.Min(end, smk.FrameCount - 1);
+        var last = range.End < 0 ? smk.FrameCount - 1 : Math.Min(range.End, smk.FrameCount - 1);
+        var mode = stored ? SmackerDisplayMode.AsStored : presentation.Mode;
+        var height = stored ? smk.Height : presentation.DisplayHeight(smk.Height);
 
         // Sequential like Bink, and for the same reason: every frame is coded against the canvas
         // the frames before it left behind (void runs keep pixels, a missing palette chunk keeps
-        // the palette), and no retail frame carries the keyframe flag. The PNGs are the STORED
-        // frames — 640x240 for a Y-doubled movie — which is what the ffmpeg oracle matched.
-        for (var i = start; i <= last; i++)
+        // the palette), and no retail frame carries the keyframe flag. The PNGs are the frames the
+        // movie's player shows, expanded exactly as the browser's player and the poster expand
+        // them; --layout stored keeps the stored rows, which is what the ffmpeg oracle matched.
+        for (var i = range.Start; i <= last; i++)
         {
             decoder.DecodeFrame(i);
-            if ((i - start) % every != 0)
+            if ((i - range.Start) % range.Every != 0)
             {
                 continue;
             }
 
-            var bitmap = new IndexedBitmap(smk.Width, smk.Height, decoder.GetFrameIndices());
+            var indices = SmackerPresentation.ExpandRows(decoder.GetFrameIndices(), smk.Width, smk.Height, mode);
+            var bitmap = new IndexedBitmap(smk.Width, height, indices);
             var texture = bitmap.ToDecodedTexture(Palette.FromRgb8(decoder.PaletteRgb));
             PngWriter.SaveRgba(texture.Pixels, texture.Width, texture.Height,
                 Path.Combine(outputDir, $"{baseName}_f{i:D5}.png"));
@@ -483,11 +580,16 @@ public static class VideoCommand
             wrote.Add(Markup.Escape($"{Path.GetFileName(audioPath)} ({pcm.Seconds:F2}s, {pcm.SampleRate} Hz {(pcm.Channels == 2 ? "stereo" : "mono")} {pcm.BitsPerSample}-bit)"));
         }
 
+        var layout = stored ? "stored rows" : presentation.ModeName;
         AnsiConsole.MarkupLine(
-            "[green]Wrote {0} of {1} frame(s)[/] to {2}  [grey]stored {3}x{4}, displayed {3}x{5}, {6:F2}s total, decoded 0-{7}[/]{8}",
-            written, smk.FrameCount, Markup.Escape(outputDir), smk.Width, smk.Height, smk.DisplayHeight,
-            smk.DurationSeconds, Math.Max(last, 0),
+            "[green]Wrote {0} of {1} frame(s)[/] to {2}  [grey]stored {3}x{4}, displayed {3}x{5}, written {3}x{6} ({7}), " +
+            "{8:F2}s total, decoded 0-{9}, player: {10}[/]{11}",
+            written, smk.FrameCount, Markup.Escape(outputDir), smk.Width, smk.Height,
+            presentation.DisplayHeight(smk.Height), height, Markup.Escape(layout), smk.DurationSeconds,
+            Math.Max(last, 0), Markup.Escape(presentation.Playback.Describe()),
             wrote.Count > 0 ? $" [grey]+ {string.Join(", ", wrote)}[/]" : string.Empty);
+        AnsiConsole.MarkupLine("  [grey]{0}: {1}[/]", Markup.Escape(presentation.ModeName),
+            Markup.Escape(presentation.Reason));
     }
 
     private static void ShowMve(InterplayMveDecoder mve)
@@ -622,11 +724,19 @@ public static class VideoCommand
             wrote.Count > 0 ? $" [grey]+ {string.Join(", ", wrote)}[/]" : string.Empty);
     }
 
-    private static void RunExport(
-        string input, string? entryName, string outputDir, int every, int start, int end, string player)
+    private static void RunExport(string input, string? entryName, ExportRange requested, string player, string layout)
     {
-        every = Math.Max(1, every);
-        start = Math.Max(0, start);
+        var range = requested with { Every = Math.Max(1, requested.Every), Start = Math.Max(0, requested.Start) };
+        var outputDir = range.OutputDirectory;
+        var every = range.Every;
+        var start = range.Start;
+        var end = range.End;
+        var stored = layout.Equals("stored", StringComparison.OrdinalIgnoreCase);
+        if (!stored && !layout.Equals("display", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentOutOfRangeException(nameof(layout), layout, "Expected display or stored.");
+        }
+
         var (bytes, name) = Load(input, entryName);
         if (BinkFile.IsBink(bytes))
         {
@@ -636,7 +746,9 @@ public static class VideoCommand
 
         if (SmackerFile.IsSmacker(bytes))
         {
-            ExportSmacker(SmackerFile.Parse(bytes, name), outputDir, every, start, end);
+            var smk = SmackerFile.Parse(bytes, name);
+            ExportSmacker(smk, range,
+                SmackerPresentation.Resolve(ResolveSmackerPlayback(input, entryName, player), smk.Flags), stored);
             return;
         }
 
@@ -689,4 +801,11 @@ public static class VideoCommand
                 Markup.Escape(DescribeSkippedChunks(flic)));
         }
     }
+
+    /// <summary>What <c>video export</c> writes and which frames: the output folder, every Nth frame, the first and last.</summary>
+    /// <param name="OutputDirectory">The folder the PNGs (and any audio) go to.</param>
+    /// <param name="Every">Write only every Nth frame of the range.</param>
+    /// <param name="Start">The first frame.</param>
+    /// <param name="End">The last frame, inclusive, or -1 for the end.</param>
+    private sealed record ExportRange(string OutputDirectory, int Every, int Start, int End);
 }

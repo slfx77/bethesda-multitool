@@ -13,7 +13,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Smacker;
 /// <summary>
 ///     Checks the Smacker adapter against hand-built one-block movies: the persistent palette, the header's exact clock,
 ///     the audio track from the origin through its chunks (raw, Huffman/DPCM, 16-bit stereo), replaying seeks with the
-///     audio aligned, unsupported layouts, declines and ownership.
+///     audio aligned, each player's presentation of the rows, unsupported layouts, declines and ownership.
 /// </summary>
 public sealed class SmackerDecodedMediaDecoderTests
 {
@@ -24,6 +24,12 @@ public sealed class SmackerDecodedMediaDecoderTests
     private static readonly byte[] Teal = [0, 32, 48];
     private static readonly byte[] OrangeRgba = [0xFF, 0x41, 0x00, 0xFF];
     private static readonly byte[] TealRgba = [0x00, 0x82, 0xC3, 0xFF];
+
+    /// <summary>Opaque black: what the odd lines would be if the expansion wrote literal black instead of index 0.</summary>
+    private static readonly byte[] BlackRgba = [0x00, 0x00, 0x00, 0xFF];
+
+    /// <summary>Four orange rows, each followed by a row of palette entry 0, which <see cref="EntryZeroMovie" /> sets to teal.</summary>
+    private static readonly byte[] InterlacedOrangeOverTeal = Interlaced(OrangeRgba, TealRgba);
 
     // (0x7C .. 0x83 - 128) / 128: base 0x7C, delta 1, eight samples.
     private static readonly float[] Ramp = [-4f / 128, -3f / 128, -2f / 128, -1f / 128, 0f, 1f / 128, 2f / 128, 3f / 128];
@@ -150,14 +156,76 @@ public sealed class SmackerDecodedMediaDecoderTests
         Assert.Equal(new DecodedAudioFormat(1000, 2), decoder.Description.Tracks[1].Audio);
     }
 
-    /// <summary>A Y-doubled movie repeats each stored row, as the game doubles its surface, so frames are 4x8.</summary>
+    /// <summary>
+    ///     Header flag 4 (Y-doubled) under RAD's header rule repeats each stored row, as Smacker's doubled writers do, so
+    ///     frames are 4x8 and every row is orange.
+    /// </summary>
     [Fact]
     public async Task YDoubledFramesRepeatEachStoredRow()
     {
-        await using var decoder = Open(Movie(flags: 2));
+        await using var decoder = Open(Movie(flags: SmackerFile.FlagYDoubled));
 
         Assert.Equal(new DecodedVideoFormat(4, 8, 4, 8, NominalFrameRate: (10, 1)), decoder.Description.Tracks[0].Video);
+        Assert.Equal(SmackerDisplayMode.LineDoubled, decoder.Presentation.Mode);
         Assert.Equal(Flat(OrangeRgba, 32), await PixelsAsync(decoder));
+    }
+
+    /// <summary>
+    ///     Header flag 2 (Y-interlaced) under RAD's header rule puts the stored rows on the even lines and palette index 0
+    ///     on the odd ones. The movie sets entry 0 to teal, so the odd lines are entry 0's color, not literal black; the
+    ///     near misses, the line-doubled frame (every row orange) and black odd lines, both differ.
+    /// </summary>
+    [Fact]
+    public async Task YInterlacedFramesShowPaletteIndexZeroOnTheOddLines()
+    {
+        await using var decoder = Open(EntryZeroMovie(SmackerFile.FlagYInterlaced));
+
+        var pixels = await PixelsAsync(decoder);
+
+        Assert.Equal(new DecodedVideoFormat(4, 8, 4, 8, NominalFrameRate: (10, 1)), decoder.Description.Tracks[0].Video);
+        Assert.Equal(SmackerDisplayMode.BlackLineInterlaced, decoder.Presentation.Mode);
+        Assert.Equal(InterlacedOrangeOverTeal, pixels);
+        Assert.NotEqual(Flat(OrangeRgba, 32), pixels);
+        Assert.NotEqual(Interlaced(OrangeRgba, BlackRgba), pixels);
+    }
+
+    /// <summary>
+    ///     Redguard's player ignores the header: SMK_interlace 1 shows a Y-doubled (header 4) movie black-line interlaced,
+    ///     0 shows a Y-interlaced (header 2) one line-doubled, and a movie with no Y flag still opens at the doubled height,
+    ///     as RG.EXE forces a Y mode on every movie. The header rule gives the opposite pictures for the first two.
+    /// </summary>
+    [Fact]
+    public async Task RedguardsSettingDecidesWhateverTheHeaderSays()
+    {
+        await using var interlaced = Open(EntryZeroMovie(SmackerFile.FlagYDoubled), Redguard(1));
+        Assert.Equal(InterlacedOrangeOverTeal, await PixelsAsync(interlaced));
+
+        await using var doubled = Open(EntryZeroMovie(SmackerFile.FlagYInterlaced), Redguard(0));
+        Assert.Equal(Flat(OrangeRgba, 32), await PixelsAsync(doubled));
+
+        await using var unflagged = Open(EntryZeroMovie(0), Redguard(0));
+        Assert.Equal(new DecodedVideoFormat(4, 8, 4, 8, NominalFrameRate: (10, 1)), unflagged.Description.Tracks[0].Video);
+        Assert.Equal(SmackerPlayer.Redguard, unflagged.Presentation.Playback.Player);
+    }
+
+    /// <summary>
+    ///     Battlespire's player line-doubles header 2 (chop2's row copy) as well as header 4, and shows a movie with no Y
+    ///     flag (JUMP, ANCHORS) as stored at its own height. The header rule would interlace the first.
+    /// </summary>
+    [Fact]
+    public async Task BattlespireDoublesBothFlagsAndShowsTheRestAsStored()
+    {
+        var battlespire = SmackerPlayback.ForBattlespire("synthetic");
+
+        await using var chop2 = Open(EntryZeroMovie(SmackerFile.FlagYInterlaced), battlespire);
+        Assert.Equal(Flat(OrangeRgba, 32), await PixelsAsync(chop2));
+
+        await using var female = Open(EntryZeroMovie(SmackerFile.FlagYDoubled), battlespire);
+        Assert.Equal(Flat(OrangeRgba, 32), await PixelsAsync(female));
+
+        await using var jump = Open(EntryZeroMovie(0), battlespire);
+        Assert.Equal(new DecodedVideoFormat(4, 4, 4, 4, NominalFrameRate: (10, 1)), jump.Description.Tracks[0].Video);
+        Assert.Equal(Flat(OrangeRgba, 16), await PixelsAsync(jump));
     }
 
     /// <summary>A negative rate field is -field x 100 ticks a frame: -6666 gives 666,600 and 50000/3333 fps.</summary>
@@ -277,9 +345,24 @@ public sealed class SmackerDecodedMediaDecoderTests
         return SmackerMediaFixture.Create(frames, SmackerMediaFixture.RawMono8, rateField, flags, magic);
     }
 
-    /// <summary>Opens the adapter with the test's cancellation token.</summary>
+    /// <summary>One frame of index 5 orange whose palette chunk sets entry 0 to teal, under <paramref name="flags" />.</summary>
+    private static byte[] EntryZeroMovie(uint flags)
+    {
+        SmackerFixtureFrame[] frames = [new(Orange, null, Teal)];
+        return SmackerMediaFixture.Create(frames, 0, flags: flags);
+    }
+
+    /// <summary>Redguard's player with an SMK_interlace value and no SYSTEM.INI behind it.</summary>
+    private static SmackerPlayback Redguard(int smkInterlace) =>
+        SmackerPlayback.ForRedguard(smkInterlace, null, null, "synthetic");
+
+    /// <summary>Opens the adapter with the test's cancellation token, under RAD's header rule.</summary>
     private static SmackerDecodedMediaDecoder Open(byte[] bytes) =>
         new(bytes, "movie.smk", Occurrence, cancellationToken: TestContext.Current.CancellationToken);
+
+    /// <summary>Opens the adapter with the test's cancellation token, under <paramref name="playback" />.</summary>
+    private static SmackerDecodedMediaDecoder Open(byte[] bytes, SmackerPlayback playback) =>
+        new(bytes, "movie.smk", Occurrence, playback, cancellationToken: TestContext.Current.CancellationToken);
 
     /// <summary>A seek to a tick position with the decoder's own selection.</summary>
     private static DecodedMediaSeekRequest Request(SmackerDecodedMediaDecoder decoder, long ticks) =>
@@ -304,6 +387,22 @@ public sealed class SmackerDecodedMediaDecoderTests
         for (var index = 0; index < pixels; index++)
         {
             pixel.AsSpan().CopyTo(rgba.AsSpan(index * 4));
+        }
+
+        return rgba;
+    }
+
+    /// <summary>A 4x8 frame whose even rows are <paramref name="even" /> and odd rows <paramref name="odd" />.</summary>
+    private static byte[] Interlaced(byte[] even, byte[] odd)
+    {
+        var rgba = new byte[4 * 8 * 4];
+        for (var row = 0; row < 8; row++)
+        {
+            var pixel = row % 2 == 0 ? even : odd;
+            for (var column = 0; column < 4; column++)
+            {
+                pixel.AsSpan().CopyTo(rgba.AsSpan((row * 4 + column) * 4));
+            }
         }
 
         return rgba;

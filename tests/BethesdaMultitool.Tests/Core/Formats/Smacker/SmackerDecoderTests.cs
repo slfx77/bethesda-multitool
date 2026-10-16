@@ -480,8 +480,8 @@ public sealed class SmackerDecoderTests
     public void ExpandRowsRepeatsEachStoredRowOnlyWhenTheDisplayIsDoubled()
     {
         byte[] stored = [1, 2, 3, 4];
-        Assert.Same(stored, SmackerDecodedMediaDecoder.ExpandRows(stored, 2, 2, 2));
-        Assert.Equal(DoubledRows, SmackerDecodedMediaDecoder.ExpandRows(stored, 2, 2, 4));
+        Assert.Same(stored, SmackerPresentation.ExpandRows(stored, 2, 2, SmackerDisplayMode.AsStored));
+        Assert.Equal(DoubledRows, SmackerPresentation.ExpandRows(stored, 2, 2, SmackerDisplayMode.LineDoubled));
     }
 
     [Fact]
