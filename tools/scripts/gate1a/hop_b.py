@@ -915,13 +915,17 @@ def source_program_factor_mismatch(gmat, plan, dump, label):
     color other than one, or, under MetallicRoughness lighting, a specular factor other than one; lines 357-367 write
     the factor and color; lines 369-377 write emissiveFactor and KHR_materials_emissive_strength, glTF defaults
     [0, 0, 0] and 1 when absent). A specular texture whose image is unresolved is omitted (ModelGltfMaterials.Clone
-    lines 784-785), so it does not open the extension. Returns a Mismatch or None."""
+    lines 784-785), and so is a packed companion whose normal image is unresolved (owner ruling D-2,
+    ``rules.orphaned_companion``), so neither opens the extension. Returns a Mismatch or None."""
     factors = plan['factors']
     source = plan['material'].get('source') or {}
     extensions = gmat.get('extensions') or {}
     specular = extensions.get('KHR_materials_specular')
     texture = plan['material'].get('specularTexture')
-    kept_texture = texture is not None and not rules.binding_unresolved(dump.images, texture)
+    orphaned = rules.orphaned_companion(plan.get('sourcePacked', plan['packed'])[0],
+                                        {'normal': plan['material'].get('normalTexture'), 'specular': texture},
+                                        dump.images)
+    kept_texture = texture is not None and not rules.binding_unresolved(dump.images, texture) and not orphaned
     lighting = 'MetallicRoughness' if source.get('lightingModel') in ('Phong', 'BlinnPhong') else source.get('lightingModel')
     has_specular = (kept_texture or factors['specularColorFactor'] != [1.0, 1.0, 1.0] or
                     (lighting == 'MetallicRoughness' and factors['specularFactor'] != 1))
@@ -1084,8 +1088,11 @@ def image_material_plan(material, images=None):
     A qualified lit source on an admitted blend route necessarily selects the brightness-alpha fallback regardless
     of primitive colors. Unlit transmission/nonseparable choices and source-free blend routes remain unproved here.
 
-    With ``images`` (the dump's image list) the plan also carries ``expectedRows`` and ``omitted`` (the unresolved
-    images whose bindings the writer omits)."""
+    With ``images`` (the dump's image list) the plan also carries ``expectedRows``, ``omitted`` (the unresolved
+    images whose bindings the writer omits) and ``omittedRoles`` (each omitted GLB role: an unresolved image, or under
+    owner ruling D-2 a packed companion whose normal image is unresolved), and ``packed`` becomes what the writer packs:
+    the source decision (kept as ``sourcePacked``) only while both images of the pair are kept. Without ``images``
+    ``packed`` is the source decision and the pair is assumed present."""
     source = material.get('source')
     blend = rules.blend_plan_applies(material)
     references = list(source_image_references(source, 'source'))
@@ -1222,22 +1229,38 @@ def image_material_plan(material, images=None):
     projected['unlit'] = source['unlit']
     projected['normalGreen'] = source.get('normalGreen')
     packed = layer_plan['packed']
-    if packed[0] is not None and not rules.same_sampling(projected['normalTexture'], projected['specularTexture']):
+    # The writer compares the pair's sampling only when it packs, which needs both images (owner ruling D-2: a missing
+    # image of the pair is omitted with a Dropped row and the other is not packed). Without ``images`` the pair is
+    # assumed present, the conservative reading.
+    pair_missing = images is not None and packed[0] is not None and (
+        rules.binding_unresolved(images, projected['normalTexture']) or
+        rules.binding_unresolved(images, projected['specularTexture']))
+    if (packed[0] is not None and not pair_missing and
+            not rules.same_sampling(projected['normalTexture'], projected['specularTexture'])):
         return None, ('the packed specular companion (layers/%d) and the normal map sample differently; the writer '
                       'refuses (ModelGltfNormalMaps.Plan lines 36-42, ModelGltfMaterials.PlanCore lines 164-165)' % packed[0])
     plan = {'material': projected, 'recipe': 'brightness-alpha' if blend else None, 'sourceProgram': True,
-            'packed': packed, 'baseLayer': base_index, 'factors': layer_plan['factors'],
+            'packed': packed, 'sourcePacked': packed, 'baseLayer': base_index, 'factors': layer_plan['factors'],
             'unrepresented': layer_plan['unrepresented'],
             'normalPrepared': projected['normalTexture'] is not None and rules.normal_requires_pixel_changes(source, packed)}
     if images is not None:
         binding_map = {role: projected.get(key) for role, _, key in GLB_BINDINGS}
-        rows, omitted, refusals = rules.expected_material_rows(source, layer_plan, binding_map, images)
+        rows, omitted, refusals, portable = rules.expected_material_rows(source, layer_plan, binding_map, images)
         if refusals:
             return None, ('the writer refuses this material (%s); no GLB may exist'
                           % '; '.join('%s: %s' % entry for entry in refusals[:3]))
         plan['expectedRows'] = rows
         plan['omitted'] = omitted
-        plan['normalPrepared'] = plan['normalPrepared'] and projected['normalTexture']['imageIndex'] not in omitted
+        # The bindings the writer omits, keyed by GLB role: an unresolved image (Shared 8ca8c5e2 fix 6), or a packed
+        # companion whose normal image is unresolved (owner ruling D-2, rules.orphaned_companion).
+        plan['omittedRoles'] = {role: ('omittedUnresolvedImage' if binding['imageIndex'] in omitted
+                                       else 'omittedOrphanedCompanion')
+                                for role, binding in binding_map.items()
+                                if binding is not None and portable.get(role) is None}
+        # What the writer packs: the source decision only while both images of the pair are kept.
+        plan['packed'] = rules.packing_applied(packed, portable)
+        plan['normalPrepared'] = (portable.get('normal') is not None and
+                                  rules.normal_requires_pixel_changes(source, plan['packed']))
     return plan, None
 
 
@@ -1257,14 +1280,16 @@ def portable_sampler_sources(dump, pairing):
              for index in sorted(set(pairing.material_map.values()))]
     if any(plan is None for plan in plans):
         return None
-    materials = [plan['material'] for plan in plans]
     samplers = getattr(dump, 'samplers', [])
     used = set()
-    for material in materials:
-        for _, _, key in GLB_BINDINGS:
+    for plan in plans:
+        material = plan['material']
+        omitted_roles = plan.get('omittedRoles') or {}
+        for role, _, key in GLB_BINDINGS:
             binding = material.get(key)
-            if binding is None or rules.binding_unresolved(dump.images, binding):
-                # An unresolved image is never planned (Shared 8ca8c5e2 fix 6), so its binding selects no sampler.
+            if binding is None or role in omitted_roles or rules.binding_unresolved(dump.images, binding):
+                # An unresolved image is never planned (Shared 8ca8c5e2 fix 6), and an orphaned packed companion is
+                # omitted (owner ruling D-2), so neither binding selects a sampler.
                 continue
             index = binding.get('samplerIndex')
             if type(index) is not int or not 0 <= index < len(samplers):
@@ -1467,6 +1492,10 @@ def check_images(result, glb, dump, pairing):
                 'binding': dmat['texture'], 'baseColor': dmat['baseColor'],
                 'roles': [layer.get('role') for layer in dmat['source'].get('layers') or []],
                 'packedCompanion': list(plan['packed']) if plan['packed'][0] is not None else None,
+                'packedCompanionNotPacked': (plan['sourcePacked'][0] if plan['sourcePacked'][0] is not None and
+                                             plan['packed'][0] is None else None),
+                'omittedOrphanedCompanion': sorted(role for role, omission in (plan.get('omittedRoles') or {}).items()
+                                                   if omission == 'omittedOrphanedCompanion'),
                 'normalPrepared': plan['normalPrepared'], 'omittedImages': sorted(plan.get('omitted') or ()),
                 'unrepresented': [list(entry) for entry in plan['unrepresented']]})
             actual_base = (gmat.get('pbrMetallicRoughness') or {}).get('baseColorFactor', [1, 1, 1, 1])
@@ -1481,28 +1510,34 @@ def check_images(result, glb, dump, pairing):
             return
         # The packed decision is re-derived from the source layers (writer_rules.writer_layer_plan restating
         # ModelGltfNormalCompanion.Derive); the GLB is never consulted to decide it.
+        # ``packed`` is what the writer packs: the source decision only while both images of the pair are kept
+        # (writer_rules.packing_applied).
         packed = plan['packed']
+        omitted_roles = plan.get('omittedRoles')
         for role, getter, dump_key in GLB_BINDINGS:
             binding = getter(gmat)
             dbinding = dmat.get(dump_key)
-            unresolved = rules.binding_unresolved(dump.images, dbinding)
+            # Shared 8ca8c5e2 fix 6 (ModelGltfMaterials.OmitUnresolved): a binding whose source image has no content
+            # (ModelGltfImages.IsUnresolved) is omitted, never filled, a packed companion's normal and specular included;
+            # and owner ruling D-2 (OrphanedCompanion): an existing packed companion whose normal image has no content
+            # loses its only carrier and is omitted too. A plan without a source program names neither, so only the
+            # unresolved rule applies there.
+            omission = (omitted_roles.get(role) if omitted_roles is not None else
+                        'omittedUnresolvedImage' if rules.binding_unresolved(dump.images, dbinding) else None)
             if binding is None:
                 if dbinding is not None and (role == 'base-color' or not unlit):
-                    if unresolved and not (role in ('normal', 'specular') and packed[0] is not None):
-                        # Shared 8ca8c5e2 fix 6 (ModelGltfMaterials.OmitUnresolved lines 387-414): a binding whose source
-                        # image has no content (ModelGltfImages.IsUnresolved) is omitted, never filled. A packed
-                        # normal/specular companion with a missing image still refuses, so it never reaches this branch.
-                        details.append({'material': gi, 'role': role, 'omittedUnresolvedImage': dbinding['imageIndex'],
+                    if omission is not None:
+                        details.append({'material': gi, 'role': role, omission: dbinding['imageIndex'],
                                         'name': dump.images[dbinding['imageIndex']].name})
                         continue
                     check.fail(Mismatch('materials/%d/%s' % (gi, role), 'binding',
                                         'selected source material requires this texture binding, but the GLB omits it'))
                     return
                 continue
-            if unresolved:
+            if omission is not None:
                 check.fail(Mismatch('materials/%d/%s' % (gi, role), 'binding',
-                                    'GLB binds a texture whose source image %d has no content; the writer omits such a binding'
-                                    % dbinding['imageIndex']))
+                                    'GLB binds a texture on source image %d, which the writer omits (%s)'
+                                    % (dbinding['imageIndex'], omission)))
                 check.data['images'] = details
                 return
             record = {'material': gi, 'role': role}
@@ -1728,7 +1763,9 @@ PLACEHOLDER_TANGENTS_TEXT = re.compile(r'Exactly (\d+) zero-tangent vertex slot\
 
 # The material features whose rows the source image program fully determines (writer_rules.expected_material_rows).
 PROGRAM_ROW_PREFIXES = ('material/source/layers/', 'material/bindings/', 'material/transfer/', 'normal-map/')
-NAMED_IMAGE_CODES = tuple(rules.UNREPRESENTED_CODES.values()) + ('material.unresolved-layer-omitted', 'material.unresolved-image-omitted')
+NAMED_IMAGE_CODES = tuple(rules.UNREPRESENTED_CODES.values()) + ('material.unresolved-layer-omitted', 'material.unresolved-image-omitted',
+                                                                 'material.companion-carrier-unresolved',
+                                                                 'material.companion-layer-omitted')
 NAMED_IMAGE_TEXT = re.compile(r'samples image (\d+) ')
 
 
@@ -1739,7 +1776,8 @@ def material_program_rows_mismatch(rows, dump, pairing, values):
     report's rows of that material under PROGRAM_ROW_PREFIXES must equal ``plan['expectedRows']`` as a multiset of
     (featureId, outcome, reasonCode): the Environment, EnvironmentMask and Parallax Degraded rows of Shared 8ca8c5e2
     fix 2 (ModelGltfMaterials.SourceIssues lines 272-274), the per-layer projected / packed / unresolved rows (lines
-    286-309), the omitted-binding rows (OmitUnresolved lines 394-405), the transfer rows (ValidateOrdinary lines
+    286-309; with owner ruling D-2 the packed layer's companion-layer-omitted row), the omitted-binding rows
+    (OmitUnresolved lines 394-405; with D-2 the companion-carrier-unresolved row), the transfer rows (ValidateOrdinary lines
     743-750) and the normal-map rows (ModelGltfNormalMaps GreenRow lines 160-175, Apply lines 106-110). Rows that name
     an image ("samples image N ") must name the image the source layer or binding samples. An unqualified material is
     not judged here: check_images already fails it. Appends one ``values`` entry per judged material and returns a
@@ -1935,6 +1973,21 @@ def check_fidelity(result, glb, fidelity_path, dump=None, pairing=None):
             values.append({'row': code, 'material': index, 'image': image, 'present': ok})
             if not ok:
                 check.fail(Mismatch('fidelity/material/%d/bindings' % index, 'value', 'row omits image %r, which is not an unresolved source dependency of the material' % image))
+                return
+        elif code == 'material.companion-carrier-unresolved' and dump is not None:
+            # Owner ruling D-2 (ModelGltfMaterials.OmitUnresolved and OrphanedCompanion, Shared patch staged in
+            # TestOutput/phasef-d2-dropped-row-20261014): the named image must be the material's packed companion, whose
+            # content exists while its normal image's does not (writer_rules.orphaned_companion over the source program).
+            index = row['target']['index']
+            match = re.search(r'samples image (\d+) ', row.get('description') or '')
+            image = int(match.group(1)) if match else None
+            plan, _ = image_material_plan(dump.materials[index], dump.images)
+            companion = ((plan or {}).get('material') or {}).get('specularTexture') or {}
+            ok = (image is not None and companion.get('imageIndex') == image and
+                  ((plan or {}).get('omittedRoles') or {}).get('specular') == 'omittedOrphanedCompanion')
+            values.append({'row': code, 'material': index, 'image': image, 'present': ok})
+            if not ok:
+                check.fail(Mismatch('fidelity/material/%d/bindings' % index, 'value', 'row drops image %r as a packed companion without its normal image, but the source program has no such companion' % image))
                 return
         elif code in ('geometry.normals-preserved', 'geometry.normal-direction-absent') and dump is not None:
             target = row['target']

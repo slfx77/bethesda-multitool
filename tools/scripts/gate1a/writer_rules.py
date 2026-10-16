@@ -996,12 +996,18 @@ def expected_material_rows(source, layer_plan, binding_map, images):
     """The image-program rows ModelGltfMaterials.PlanCore and the normal-map plan emit for one admitted material, and
     the content-dependent refusals, given the source bindings ``binding_map`` {binding key: binding dict or None}.
 
-    * OmitUnresolved (lines 387-411): every binding whose in-domain image is unresolved (``image_unresolved``) is
-      omitted with ``material/bindings/<key>`` Dropped ``material.unresolved-image-omitted``, except that a packed
-      companion with an unresolved normal or specular image refuses (``material.unresolved-companion-unavailable``).
+    * OmitUnresolved (lines 387-411; owner ruling D-2 of 2026-10-14, Shared patch
+      TestOutput/phasef-d2-dropped-row-20261014): every binding whose in-domain image is unresolved
+      (``image_unresolved``) is omitted with ``material/bindings/<key>`` Dropped ``material.unresolved-image-omitted``,
+      a packed companion's normal and specular included. A packed companion whose normal image is unresolved while its
+      own in-domain image exists (OrphanedCompanion) has no carrier: its binding is omitted too, ``material/bindings/
+      specular`` Dropped ``material.companion-carrier-unresolved`` naming the companion image. The former refusal
+      ``material.unresolved-companion-unavailable`` is gone.
     * SourceIssues: Degraded unrepresented rows (``material/source/layers/N``), then per layer outside the issue keys:
-      the packed layer ``material.scalar-channel-routed`` Converted (lines 291-294), a layer whose image is omitted
-      ``material.unresolved-layer-omitted`` Dropped (lines 299-305), otherwise ``material.layer-projected`` Converted.
+      the packed layer ``material.companion-layer-omitted`` Dropped when its companion is orphaned, else
+      ``material.scalar-channel-routed`` Converted while its own image exists (lines 291-294); a layer whose image is
+      omitted ``material.unresolved-layer-omitted`` Dropped (lines 299-305), the packed layer's included; otherwise
+      ``material.layer-projected`` Converted.
     * ValidateOrdinary (lines 726-755) on the portable material (omitted bindings absent): ``material/transfer/<key>``
       Degraded ``material.texture-transfer-unknown`` for an Unknown source transfer, a declared transfer other than the
       binding's (Srgb for base-color, specular-color, emissive; Linear otherwise; specular skipped) refuses; an unlit
@@ -1012,7 +1018,7 @@ def expected_material_rows(source, layer_plan, binding_map, images):
       to Converted ``normal-map.scalar-packed`` (ModelGltfNormalMaps.Apply lines 106-110), different sampling refusing.
 
     Returns (rows as sorted (featureId, outcome, reasonCode, image index or None) tuples, omitted image set,
-    refusals as (feature, reason) pairs)."""
+    refusals as (feature, reason) pairs, portable {binding key: the binding the output material keeps, or None})."""
     layers = source.get('layers') or []
     packed_layer = layer_plan['packed'][0]
     refusals = []
@@ -1023,16 +1029,16 @@ def expected_material_rows(source, layer_plan, binding_map, images):
 
     rows = []
     omitted = set()
-    companion_missing = packed_layer is not None and (unresolved(binding_map.get('normal')) or
-                                                      unresolved(binding_map.get('specular')))
+    orphaned = orphaned_companion(packed_layer, binding_map, images)
     for key, _ in BINDING_ROLES:
         binding = binding_map.get(key)
-        if binding is None or not unresolved(binding) or (companion_missing and key in ('normal', 'specular')):
+        if binding is None or not unresolved(binding):
             continue
         omitted.add(binding['imageIndex'])
         rows.append(('material/bindings/' + key, 'Dropped', 'material.unresolved-image-omitted', binding['imageIndex']))
-    if companion_missing:
-        refusals.append(('material/normal-companion', 'material.unresolved-companion-unavailable'))
+    if orphaned:
+        rows.append(('material/bindings/specular', 'Dropped', 'material.companion-carrier-unresolved',
+                     binding_map['specular']['imageIndex']))
     for layer_index, role, code in layer_plan['unrepresented']:
         rows.append(('material/source/layers/%d' % layer_index, 'Degraded', code,
                      (layers[layer_index].get('binding') or {}).get('imageIndex')))
@@ -1040,13 +1046,16 @@ def expected_material_rows(source, layer_plan, binding_map, images):
         if 'layers/%d' % layer_index in layer_plan['issueKeys']:
             continue
         image = (layer.get('binding') or {}).get('imageIndex')
-        if layer_index == packed_layer:
+        if layer_index == packed_layer and orphaned:
+            rows.append(('material/source/layers/%d' % layer_index, 'Dropped', 'material.companion-layer-omitted', image))
+        elif layer_index == packed_layer and image not in omitted:
             rows.append(('material/source/layers/%d' % layer_index, 'Converted', 'material.scalar-channel-routed', None))
         elif image in omitted:
             rows.append(('material/source/layers/%d' % layer_index, 'Dropped', 'material.unresolved-layer-omitted', image))
         else:
             rows.append(('material/source/layers/%d' % layer_index, 'Converted', 'material.layer-projected', None))
-    portable = {key: (None if binding is None or binding['imageIndex'] in omitted else binding)
+    portable = {key: (None if binding is None or binding['imageIndex'] in omitted or (orphaned and key == 'specular')
+                      else binding)
                 for key, binding in binding_map.items()}
     if source.get('unlit') and any(portable.get(key) is not None for key, _ in BINDING_ROLES if key != 'base-color'):
         refusals.append(('material/unlit-inputs', 'material.unlit-folding-unavailable'))
@@ -1078,7 +1087,30 @@ def expected_material_rows(source, layer_plan, binding_map, images):
                 rows.append(('normal-map/specular-alpha', 'Converted', 'normal-map.scalar-packed', None))
             else:
                 refusals.append(('normal-map/specular-alpha', 'normal-map.incompatible-sampling'))
-    return sorted(rows, key=lambda row: (row[0], row[1], row[2], -1 if row[3] is None else row[3])), omitted, refusals
+    return (sorted(rows, key=lambda row: (row[0], row[1], row[2], -1 if row[3] is None else row[3])), omitted, refusals,
+            portable)
+
+
+def orphaned_companion(packed_layer, binding_map, images):
+    """ModelGltfMaterials.OrphanedCompanion (Shared D-2 patch, TestOutput/phasef-d2-dropped-row-20261014): a packed
+    companion (``packed_layer`` not None) whose normal binding's in-domain image is unresolved while the companion's
+    own specular binding names an in-domain image that exists. glTF's specular texture reads alpha and only normal
+    preparation routes the companion's declared channel there, so the writer omits the binding (Dropped
+    ``material.companion-carrier-unresolved``) instead of binding the companion directly."""
+    normal, companion = binding_map.get('normal'), binding_map.get('specular')
+    index = (companion or {}).get('imageIndex')
+    return (packed_layer is not None and binding_unresolved(images, normal) and companion is not None and
+            type(index) is int and 0 <= index < len(images) and not image_unresolved(images[index]))
+
+
+def packing_applied(packed, portable):
+    """The packed companion the writer actually packs (ModelGltfMaterials.PlanCore: ModelGltfNormalMaps.Plan receives
+    the portable specular binding only for a packed layer, and only a kept normal binding is planned): ``packed``
+    unchanged when the portable material keeps both the normal and the specular binding, else (None, 'Alpha'), the
+    normal map written alone or not at all (owner ruling D-2: a missing image of the pair is Dropped, never refused)."""
+    if packed[0] is not None and portable.get('normal') is not None and portable.get('specular') is not None:
+        return packed
+    return None, 'Alpha'
 
 
 def normal_requires_pixel_changes(source, packed):
