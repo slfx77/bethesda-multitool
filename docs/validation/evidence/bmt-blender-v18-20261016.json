@@ -1,0 +1,3276 @@
+{
+  "schema": "bmt.curated-evidence-preservation/1",
+  "createdUtc": "2026-10-16T22:05:46.598996+00:00",
+  "archive": "docs/validation/evidence/bmt-blender-v18-20261016.zip",
+  "archiveSha256": "f00e02ec5a3d8f48fcc69be8f87730d2a6d090a2027ca5b5489857f062977a2d",
+  "archiveBytes": 1914710,
+  "files": 815,
+  "uncompressedBytes": 8283980,
+  "fullReadbackVerified": true,
+  "originalFilesUnchanged": true,
+  "applicationPayloadCopied": false,
+  "existingCorpusDerivedEvidenceIncluded": false,
+  "scope": "Preserves the qualified generic Blender v18 oracle/carrier package, corrections, controls and independent reviews. Original rejected caller results remain. No native/saved-blend or whole P01 acceptance.",
+  "entries": {
+    "docs/validation/codex-p01-generic-v18-20261016.json": {
+      "bytes": 5430,
+      "sha256": "8f69b9716104e89e5b2d0e4709cbe96ea4ffecbb168abb3e456e4ea7806b57be"
+    },
+    "docs/validation/codex-p01-generic-v18-20261016.md": {
+      "bytes": 2283,
+      "sha256": "04055f5546c7b04f70022886250820d9abefc537997425acb62018a4129e8d66"
+    },
+    "TestOutput/codex-blender-v18-caller-fix-20261016/candidate.patch": {
+      "bytes": 1721,
+      "sha256": "dc306dc57a935d663f92172958d35558fc7daa45cd621337f68e92129a8338c6"
+    },
+    "TestOutput/codex-blender-v18-caller-fix-20261016/check_callers.py": {
+      "bytes": 16322,
+      "sha256": "1c55d5df7acdfbe0ab99219bdc32839ca7847387e00696157c1c4fb3d8c0a2a8"
+    },
+    "TestOutput/codex-blender-v18-caller-fix-20261016/check_inputs.py": {
+      "bytes": 1413,
+      "sha256": "dd66d88595265f13fb0a9d18185de28ab12274ad5c6e94c80579e24dfab6ea75"
+    },
+    "TestOutput/codex-blender-v18-caller-fix-20261016/evidence.json": {
+      "bytes": 8340,
+      "sha256": "aeb25e39c52539ae279f1b786bc76c57c1b2cfd45add143b59e9670a6208eb2f"
+    },
+    "TestOutput/codex-blender-v18-caller-fix-20261016/INDEPENDENT-REVIEW.md": {
+      "bytes": 2034,
+      "sha256": "ebb90b767200b05419f5f46ec21563433aa76b09372c35bddc47e990b931d1d0"
+    },
+    "TestOutput/codex-blender-v18-caller-fix-20261016/manifest.json": {
+      "bytes": 52527,
+      "sha256": "a875cd06cdb845a7651ee4d8d5c7888b5feb12b15efacb598302202b306f9bdb"
+    },
+    "TestOutput/codex-blender-v18-caller-fix-20261016/REVIEW.md": {
+      "bytes": 3295,
+      "sha256": "dd1660103a9220a1926465234297954cf9f2491a2fbf4a2306e6ae75ed64d8c4"
+    },
+    "TestOutput/codex-blender-v18-caller-fix-20261016/stage_successor.py": {
+      "bytes": 5379,
+      "sha256": "ee8be79cf329f6af3434408c68143e9ea67429b58c4f84d5d809383e7774b14e"
+    },
+    "TestOutput/codex-blender-v18-caller-review-20261016/check_callers.py": {
+      "bytes": 15688,
+      "sha256": "64e7483f480721c831b38c075d41c8dd242753dee9a7e89e06dad94e7e5cdaa2"
+    },
+    "TestOutput/codex-blender-v18-caller-review-20261016/check_inputs.py": {
+      "bytes": 1079,
+      "sha256": "cde499a018086c64d60c3f0360c8b4393e527328de57bd1e55a709fcb214d718"
+    },
+    "TestOutput/codex-blender-v18-caller-review-20261016/manifest.json": {
+      "bytes": 22679,
+      "sha256": "4b5e948587ea051f34476908a95608a80b470839c9f7629772a70d268d8aeb45"
+    },
+    "TestOutput/codex-blender-v18-caller-review-20261016/prepare_review.py": {
+      "bytes": 2251,
+      "sha256": "3f3d29e3e4450905fda7a97cb4765dd5c98e75ef3f86f870bf9b39778779224b"
+    },
+    "TestOutput/codex-blender-v18-caller-review-20261016/REVIEW.md": {
+      "bytes": 8300,
+      "sha256": "96e72df9fa9b590ba9511a3584ea3cab242e303734e0de41770e7322fdfbc6b9"
+    },
+    "TestOutput/codex-blender-v18-gate-20261016/apply_package.py": {
+      "bytes": 2353,
+      "sha256": "c23889a1e7ed70ae3a3214d49fa45200217d450c5fc093a0fd0d185559292f0e"
+    },
+    "TestOutput/codex-blender-v18-gate-20261016/candidate.patch": {
+      "bytes": 53669,
+      "sha256": "b248ba43579d2a460c3c0b8ab5544e7dd7be8f855adf155db2756a8831fd5e44"
+    },
+    "TestOutput/codex-blender-v18-gate-20261016/files/tools/scripts/gate1a/clearcoat_synthetic.py": {
+      "bytes": 5971,
+      "sha256": "536eab4b92ac228a0f3aed8d13a3a7948516db4415346ec577e04103574e620b"
+    },
+    "TestOutput/codex-blender-v18-gate-20261016/files/tools/scripts/gate1a/hop_c.py": {
+      "bytes": 25510,
+      "sha256": "f530fae5f78b00301a791d91b8a589a95a82685d81d01ef96d1b08b5640e28ed"
+    },
+    "TestOutput/codex-blender-v18-gate-20261016/files/tools/scripts/gate1a/hop_c_anim.py": {
+      "bytes": 38516,
+      "sha256": "cd64723ebf48c6e72e125f725626fe91d0c24c909e7b15c889fc03a7a2499927"
+    },
+    "TestOutput/codex-blender-v18-gate-20261016/files/tools/scripts/gate1a/package_clearcoat.py": {
+      "bytes": 16280,
+      "sha256": "22570a585ef24b6a17a89b2c831264e30bd059f6edf06cdc775f4bf2830b476b"
+    },
+    "TestOutput/codex-blender-v18-gate-20261016/files/tools/scripts/gate1a/package_reader.py": {
+      "bytes": 9078,
+      "sha256": "b909df7c6c18cab52e6ed8b88617ecb82493b0dc111b52be3e3510c3beca8080"
+    },
+    "TestOutput/codex-blender-v18-gate-20261016/files/tools/scripts/gate1a/package_records.py": {
+      "bytes": 96433,
+      "sha256": "42bfd24d3bc0413cc4ad1b2d4bbeab92b109c0f0b41ba8a76d16fe7465cec5a7"
+    },
+    "TestOutput/codex-blender-v18-gate-20261016/files/tools/scripts/gate1a/package_versions.py": {
+      "bytes": 40507,
+      "sha256": "46d12dda6bedc0a6d91a8277f64e60bffab0f45ac7fc9e99ea6cc7ecb191270f"
+    },
+    "TestOutput/codex-blender-v18-gate-20261016/files/tools/scripts/gate1a/selfcheck_clearcoat.py": {
+      "bytes": 12853,
+      "sha256": "667f42fbd4eabc656d48566a1c2dbefca684dd9f79416b2fba92da35b07e21eb"
+    },
+    "TestOutput/codex-blender-v18-gate-20261016/files/tools/scripts/gate1a/selfcheck_package_versions.py": {
+      "bytes": 49575,
+      "sha256": "677c044dccfc98105b85fb1e7a3a2ae320790e3cbf1216c5079f11acdd395cf6"
+    },
+    "TestOutput/codex-blender-v18-gate-20261016/files/tools/scripts/gate1c/hop_x.py": {
+      "bytes": 28824,
+      "sha256": "d02911ecab4226349d13920fd045e1880850229d1ed172268fe9a21ff69b6499"
+    },
+    "TestOutput/codex-blender-v18-gate-20261016/manifest.json": {
+      "bytes": 8251,
+      "sha256": "da9d19535c3870971e6d0db24e88184f73d493b60cf6b4ca4e7d6e64cbb88b11"
+    },
+    "TestOutput/codex-blender-v18-gate-20261016/NOTES.md": {
+      "bytes": 6729,
+      "sha256": "c0f9ee9c89fc179a1ee210d70f3ed51e845c22bc25b067187d4cba9ceb8b382e"
+    },
+    "TestOutput/codex-blender-v18-outcome-review-20261016/REVIEW.md": {
+      "bytes": 2713,
+      "sha256": "95a62a2089d7e677cd5ea31a1016f2ab5d0a41a818d0426f7f490b4b0e3a64fb"
+    },
+    "TestOutput/codex-blender-v18-review-20261016/REVIEW.md": {
+      "bytes": 6908,
+      "sha256": "7143ed5a0f4337fb0177ced70737cbc06edf72eaac9e1e05c6cde6582225878d"
+    },
+    "TestOutput/codex-blender-v18-review-20261016/reviewed-files.json": {
+      "bytes": 8941,
+      "sha256": "4c2f4eacec54f13554b52d91540362c2baf0d2a6511c09b032d9c1cd1c0882a5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/animation12-base/dump-v12.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/animation12-base/dump.json": {
+      "bytes": 5500,
+      "sha256": "6f2dbcf1e9ef9027602e8daeed1628501d859137cbe54b8c6690661744e69a49"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/animation12-base/fidelity.json": {
+      "bytes": 3338,
+      "sha256": "ad5dedb005cac4eb78edab4bb8c1b59d89e2de4c007642522194318bdd9c6cd8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/animation12-base/model.glb": {
+      "bytes": 7460,
+      "sha256": "9be355b7bd90c0383256d2b72bded15426aebffdd3c6ca79fa71fecf10bde743"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/animation12-base/package-v12.zip": {
+      "bytes": 15420,
+      "sha256": "9ae88e265545caed442f8096d83a19c76bd73c027241e3424bfa0342a4d4c449"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/animation12-base/package.zip": {
+      "bytes": 10500,
+      "sha256": "ff1dc5f93d675c1a5866838cf6a47ee1df744b8908d24901b4a973708096adf6"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/animation18-construction2/dump.json": {
+      "bytes": 12873,
+      "sha256": "e2f4f69c7ca6f6a17a1f523c527fb03c2af29eb172228f9c1b07c04c2b57a256"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/animation18-construction2/package.zip": {
+      "bytes": 12498,
+      "sha256": "f0ad157884dc838a4261c8d79e286031e0a904aae339199ef71868effa99a115"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/animation18-construction2-result.json": {
+      "bytes": 446,
+      "sha256": "63f4a95689bf6897fc4a21f0f7360330326bd5bfe909cd841105697cbf53cf41"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/animation18-controls/control-rest-visibility.zip": {
+      "bytes": 14465,
+      "sha256": "9577e7788c3f63c37d9cce370b046c824e4ae40c5da8efea49fc2362ada552d3"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/animation18-controls/control-segment-flip.zip": {
+      "bytes": 14444,
+      "sha256": "6e908af7c014108ed21babf3b53f6520a941f2a41e28f2c009d0cbb3832859c8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/animation18-controls/control-sign-flip.zip": {
+      "bytes": 15559,
+      "sha256": "59555e6ad5fe494c9a668009ce14ee6a27b9f0414db67b9e99f4fed528d07b88"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/animation18-controls/control-source-channel.zip": {
+      "bytes": 14449,
+      "sha256": "e5842be46e1d36bbb7b0436a4716b0c46aeb75aecfbd639ccf81b685f60d4a79"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/animation18-controls/control-visibility.zip": {
+      "bytes": 15559,
+      "sha256": "fe7d1c7f7662a78e2bc249e1594860ae27c61b59f2490a99a2d564d12e7eb6b2"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/animation18-result.json": {
+      "bytes": 16611,
+      "sha256": "998e02a5b9c332d8bb57e198ad31db474d0849d697b3e69a6c3201dc01a0b7af"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/animation18.json": {
+      "bytes": 6776,
+      "sha256": "b109702ad96d830b36aca7bc452504e70f3affbef9b382a5c43cc50ebaf65da6"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/animation18.zip": {
+      "bytes": 15559,
+      "sha256": "d8dfa1838018efbe134bdffde1052d338cd39f16a7f6c8b3643e221d479e5f30"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate1c-dispatch-0/control-clearcoat-0.zip": {
+      "bytes": 10683,
+      "sha256": "1b995403da59407d4a3e11ede5a67febfb50a22e263cbb6f65851dea81f5dde5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate1c-dispatch-0/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate1c-dispatch-0/package.zip": {
+      "bytes": 11600,
+      "sha256": "251db05ece3f024b6f6d297080eff3792bc6e24e6c4fa2b21f548b5df9dced8f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate1c-dispatch-0.json": {
+      "bytes": 3384,
+      "sha256": "9915e10ee3c0f661f1c220bb944abc282d628c9dd9ba0fdb190d433c819b41fd"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate1c-dispatch-1/control-clearcoat-1.zip": {
+      "bytes": 10660,
+      "sha256": "1f622b4d6994f16d4e60b0114251b0d395e41caa2385a265fd4be1ef64ba3e85"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate1c-dispatch-1/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate1c-dispatch-1/package.zip": {
+      "bytes": 11600,
+      "sha256": "251db05ece3f024b6f6d297080eff3792bc6e24e6c4fa2b21f548b5df9dced8f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate1c-dispatch-1.json": {
+      "bytes": 3422,
+      "sha256": "71be08fb6bc4a42a41cf3c2e40faef631d451bae6761566d1e4aa4afa5182152"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate1c-dispatch-2/control-clearcoat-2.zip": {
+      "bytes": 10682,
+      "sha256": "7758f6a3e1bbc786208a59d66601c9e90a0b661b03ace50a9763403485fb6a25"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate1c-dispatch-2/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate1c-dispatch-2/package.zip": {
+      "bytes": 11600,
+      "sha256": "251db05ece3f024b6f6d297080eff3792bc6e24e6c4fa2b21f548b5df9dced8f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate1c-dispatch-2.json": {
+      "bytes": 3444,
+      "sha256": "1f2aabb27fa9cc213755999e4321969c6e9d34a6097339f98795df310ad7c31b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate1c-dispatch-3/control-clearcoat-3.zip": {
+      "bytes": 10687,
+      "sha256": "912cab11f6b22ae19fbed73ce4a009556fea2373761da38893c5654557db23f2"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate1c-dispatch-3/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate1c-dispatch-3/package.zip": {
+      "bytes": 11600,
+      "sha256": "251db05ece3f024b6f6d297080eff3792bc6e24e6c4fa2b21f548b5df9dced8f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate1c-dispatch-3.json": {
+      "bytes": 3450,
+      "sha256": "54adf372a2841200bd77c3587ed20d80310c2e74c617a1f2b3b78167dab6b65c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-c-pristine/controls/control-clearcoat-0.zip": {
+      "bytes": 12531,
+      "sha256": "441029f4ee1a2258922359687758b8bcdb769c5ebf94a8c92ebcd81a8e921b0a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-c-pristine/controls/control-clearcoat-1.zip": {
+      "bytes": 12508,
+      "sha256": "e637656ea88110d0bc3b37a7afd164f912548207fd124601fffce845f155fb07"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-c-pristine/controls/control-clearcoat-2.zip": {
+      "bytes": 12530,
+      "sha256": "87d1100a8ec0d26529aa154a529d2a6ca21f8fc6cd713685dd777ac9405eaa3f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-c-pristine/controls/control-clearcoat-3.zip": {
+      "bytes": 12535,
+      "sha256": "e79bf11db07f55cd33b60e9412f8fe4f5001f9ff9264341c825dc17cde6957dc"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-c-pristine/controls/control-face-flipped.zip": {
+      "bytes": 13448,
+      "sha256": "19206ca6624dfd2d63725cbc6007c0535046bf9e4b971d93fb9ac8843ea8efe5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-c-pristine/controls/control-palette-target.zip": {
+      "bytes": 12530,
+      "sha256": "c4ae3a8e00ccbf549fdfbf27b818966b8cd3bc3d9445936f6b763605aa46c95a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-c-pristine/controls/control-version-record.zip": {
+      "bytes": 11670,
+      "sha256": "c687ed146bded9455858c5fe940ce2cf9fe8f149ee9cbbb7b7087e94dada0d7e"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-c-pristine/dump.json": {
+      "bytes": 14257,
+      "sha256": "25fac454bca5d9eaddcd183a90781aafb88d4703f29852bf74c1a2ee319cc135"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-c-pristine/package.zip": {
+      "bytes": 13448,
+      "sha256": "0a4e75fef4308e62c0e85cac0806e0f1eaccd9b13bbfedd64be95ed30ecb37cd"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-c-pristine-result.json": {
+      "bytes": 15793,
+      "sha256": "d4256ae331d3bece2bacd6b289dc077e97cad4b23c7c2b5a3616c92f4bf5128e"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-dispatch/hop-c/one_clearcoat_portable_factor_rewritten_in_a_copy_of_the_package/control-clearcoat-0.zip": {
+      "bytes": 10683,
+      "sha256": "1b995403da59407d4a3e11ede5a67febfb50a22e263cbb6f65851dea81f5dde5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-dispatch/hop-c/one_clearcoat_portable_factor_rewritten_in_a_copy_of_the_package/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-dispatch/hop-c/one_clearcoat_portable_factor_rewritten_in_a_copy_of_the_package/package.zip": {
+      "bytes": 11600,
+      "sha256": "251db05ece3f024b6f6d297080eff3792bc6e24e6c4fa2b21f548b5df9dced8f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-dispatch/hop-c/one_clearcoat_source_layer_equation_changed_in_a_copy_of_the_package/control-clearcoat-3.zip": {
+      "bytes": 10687,
+      "sha256": "912cab11f6b22ae19fbed73ce4a009556fea2373761da38893c5654557db23f2"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-dispatch/hop-c/one_clearcoat_source_layer_equation_changed_in_a_copy_of_the_package/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-dispatch/hop-c/one_clearcoat_source_layer_equation_changed_in_a_copy_of_the_package/package.zip": {
+      "bytes": 11600,
+      "sha256": "251db05ece3f024b6f6d297080eff3792bc6e24e6c4fa2b21f548b5df9dced8f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-dispatch/hop-c/one_explicit_clearcoat_source_factor_removed_in_a_copy_of_the_package/control-clearcoat-1.zip": {
+      "bytes": 10660,
+      "sha256": "1f622b4d6994f16d4e60b0114251b0d395e41caa2385a265fd4be1ef64ba3e85"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-dispatch/hop-c/one_explicit_clearcoat_source_factor_removed_in_a_copy_of_the_package/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-dispatch/hop-c/one_explicit_clearcoat_source_factor_removed_in_a_copy_of_the_package/package.zip": {
+      "bytes": 11600,
+      "sha256": "251db05ece3f024b6f6d297080eff3792bc6e24e6c4fa2b21f548b5df9dced8f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-dispatch/hop-c/one_independent_clearcoat_normal_binding_changed_in_a_copy_of_the_package/control-clearcoat-2.zip": {
+      "bytes": 10682,
+      "sha256": "7758f6a3e1bbc786208a59d66601c9e90a0b661b03ace50a9763403485fb6a25"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-dispatch/hop-c/one_independent_clearcoat_normal_binding_changed_in_a_copy_of_the_package/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-dispatch/hop-c/one_independent_clearcoat_normal_binding_changed_in_a_copy_of_the_package/package.zip": {
+      "bytes": 11600,
+      "sha256": "251db05ece3f024b6f6d297080eff3792bc6e24e6c4fa2b21f548b5df9dced8f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-dispatch-0.json": {
+      "bytes": 3664,
+      "sha256": "781a9f78506961828d857f148c86bdd5b6e508b1b04664268959a011f7f6eb8f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-dispatch-1.json": {
+      "bytes": 3722,
+      "sha256": "cbd9faaa474917f8e8a907e37f55dff27a5a0c46f9abcd460b54220a638e51e3"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-dispatch-2.json": {
+      "bytes": 3760,
+      "sha256": "7302859140389eec878f7440cc2adbfd489327aab168155d2843b96b57e6e094"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-dispatch-3.json": {
+      "bytes": 3746,
+      "sha256": "d8413d582b5131131eef877cabce82ccecfaa41e5715e02d8ae3ab82b79234c2"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-s-coat-dropped/controls/control-scope-faces.zip": {
+      "bytes": 14058,
+      "sha256": "93dc10dfa6265836239fd531c16608c614884f08202d114900767f15b1d87c45"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-s-coat-dropped/dump.json": {
+      "bytes": 14257,
+      "sha256": "25fac454bca5d9eaddcd183a90781aafb88d4703f29852bf74c1a2ee319cc135"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-s-coat-dropped/package.zip": {
+      "bytes": 13722,
+      "sha256": "6b925bfd2a8efad8a065fd5d5fd0509d76843c860505c4853f0c06f5cb4a03dc"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-s-coat-dropped-result.json": {
+      "bytes": 2433,
+      "sha256": "b759e6d79a1c85f31039db115822c08430e02a2f9713e2bbfed61a150f2dbd17"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-s-pristine-controls/control-scope-faces.zip": {
+      "bytes": 13782,
+      "sha256": "d5c6c4564e2cac7f2a183d6142f6d0cd2079f3b7daee176838d519d927f2ce91"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-s-pristine.json": {
+      "bytes": 1959,
+      "sha256": "e54d054a935665d238be4f43f5bb89f8427c150e79165c87028159b770730630"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-s-unknown/dump.json": {
+      "bytes": 14257,
+      "sha256": "25fac454bca5d9eaddcd183a90781aafb88d4703f29852bf74c1a2ee319cc135"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-s-unknown/package.zip": {
+      "bytes": 13448,
+      "sha256": "b29310bd8be90fa87161eb62df03f042a94691387fdebb3194e0a1f6bf299055"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/gate2-s-unknown-result.json": {
+      "bytes": 1555,
+      "sha256": "33b4cfcba7301f298128b2373253578b435b6a4bb65557def51274d327205272"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-coat-changed/controls/control-clearcoat-0.zip": {
+      "bytes": 12531,
+      "sha256": "f0736d9f0f86e8150cca75285c2b33044304efd3036db6c158e4610b8e364252"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-coat-changed/controls/control-clearcoat-1.zip": {
+      "bytes": 12509,
+      "sha256": "90be9b5c57067fa1acd408520f5778f4e2d79b03baa7a7ce3b82dcc5dcd289fe"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-coat-changed/controls/control-clearcoat-2.zip": {
+      "bytes": 12531,
+      "sha256": "4d8424f6289aa84142486ae4c0cdf7823b91f589e9e0a6d228c6862b25d6f944"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-coat-changed/controls/control-clearcoat-3.zip": {
+      "bytes": 12536,
+      "sha256": "d66e74b479943468bb14fec7baa7097faf651c28acca84a600188496ef816c19"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-coat-changed/controls/control-face-flipped.zip": {
+      "bytes": 13449,
+      "sha256": "49806dba7db4d71ac4711fa75046c29f07c49548818754d0a775d2e09d44438e"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-coat-changed/controls/control-packed-idat.zip": {
+      "bytes": 13449,
+      "sha256": "7b9346fe367e733f4b49ae31f1dc5300d78c7ae016ed63f80ab7c987fcfcea4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-coat-changed/controls/control-palette-target.zip": {
+      "bytes": 12531,
+      "sha256": "d31b5fd9fd7c425e558be366f94239a03a8ca70143ef4ef4edc13fb72fce3606"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-coat-changed/controls/control-version-record.zip": {
+      "bytes": 11671,
+      "sha256": "288869f45a575b2506e9268ac95793608f1c5b26e6186748dd0d968aa81d416d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-coat-changed/dump.json": {
+      "bytes": 14257,
+      "sha256": "25fac454bca5d9eaddcd183a90781aafb88d4703f29852bf74c1a2ee319cc135"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-coat-changed/package.zip": {
+      "bytes": 13449,
+      "sha256": "e76e771294639ea3439a13624ea261ba4bb7a96a6e8ea6f34654779f0b381fb9"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-coat-changed.json": {
+      "bytes": 15510,
+      "sha256": "5614ca67447071bb1a3f73b9da63db135e1a1efa6d8e030118a33761eb9b160e"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-construction-record-omitted/controls/control-clearcoat-0.zip": {
+      "bytes": 11671,
+      "sha256": "bbc784246db5a30fc741b309ed2c7839e6d446ca300631253b53fa505b91be52"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-construction-record-omitted/controls/control-clearcoat-1.zip": {
+      "bytes": 11648,
+      "sha256": "204818d7582fb52da9cc3d781eadd65a422588729330dff1ca54dfacf768cf74"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-construction-record-omitted/controls/control-clearcoat-2.zip": {
+      "bytes": 11670,
+      "sha256": "047750cb002126f817a3a96e5b42d6fd331e420432a0100f2ec7737294434a84"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-construction-record-omitted/controls/control-clearcoat-3.zip": {
+      "bytes": 11675,
+      "sha256": "26516bd391a7894cdfc115e0ae798aa4bea3795ddd9756af4929af8fa3116587"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-construction-record-omitted/controls/control-face-flipped.zip": {
+      "bytes": 12522,
+      "sha256": "ff94b7b2f8b399eb6f25abfd29ba7c8ca8f82479cb7b26119073fda610f28157"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-construction-record-omitted/controls/control-packed-idat.zip": {
+      "bytes": 12522,
+      "sha256": "85281e24331eed5dff698ff17a1b30be5e18621d4e500edd60aeddf64e3f154f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-construction-record-omitted/controls/control-version-record.zip": {
+      "bytes": 11670,
+      "sha256": "7381df4eff12c3b8ac09786ced2c5d958df1add7b853c6c86436787a35bff189"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-construction-record-omitted/dump.json": {
+      "bytes": 14257,
+      "sha256": "25fac454bca5d9eaddcd183a90781aafb88d4703f29852bf74c1a2ee319cc135"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-construction-record-omitted/package.zip": {
+      "bytes": 12522,
+      "sha256": "1ad0a8d66ace8e1435a238d1bcdccb47c9ef1b5c7e810b1949f7d8c8afb81278"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-construction-record-omitted.json": {
+      "bytes": 14824,
+      "sha256": "c137e07ca8f902a705c8ecf39ac27e12ed45d26ee8caa4b4c511d4d560dbbe6d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-17/controls/control-bounds-joint.zip": {
+      "bytes": 17341,
+      "sha256": "68a4fb55169c7ff8338eed17f9630c4d331a61c73f649f9469d0afeae918df28"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-17/controls/control-camera-swap.zip": {
+      "bytes": 17341,
+      "sha256": "26d4735d485e80cba6f89837ffe42f713a9087a4b31246983c5169a1617c26ba"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-17/controls/control-clearcoat-0.zip": {
+      "bytes": 17342,
+      "sha256": "56bbdf013b7014efcadd3003af28c5b20e3532b02d9436b0ced2c487f98fe492"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-17/controls/control-clearcoat-1.zip": {
+      "bytes": 17319,
+      "sha256": "98312b32c1741d0a82d07b9f48fccfa75b317d17256d86a4b46d0e3c6ccb04a3"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-17/controls/control-clearcoat-2.zip": {
+      "bytes": 17341,
+      "sha256": "8fa98149a660e0c556cd04e564780c7e44823650f2f93c7f9451e927a4548dea"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-17/controls/control-clearcoat-3.zip": {
+      "bytes": 17346,
+      "sha256": "3a7abee3050bffd1f2900a120f16deae3bdc537e261b82aba13b30f7f1f1273b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-17/controls/control-face-flipped.zip": {
+      "bytes": 18618,
+      "sha256": "7dd90b0656c73c30e7ed61f6d552b714c2454a4d51d45241bb07c85639a433e1"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-17/controls/control-layout.zip": {
+      "bytes": 17321,
+      "sha256": "c5709c9c9cfdd02a075ad2a6bf71dc95e47fec2e5fd063d3e84275a20aa10474"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-17/controls/control-measured-root.zip": {
+      "bytes": 17359,
+      "sha256": "8bfd21605dde729c4257c4260df66df783f6e913e24ed89fac0f1def984ccd1b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-17/controls/control-normal-joint.zip": {
+      "bytes": 17341,
+      "sha256": "5644a8f4e27a96e39802167ded9468a3c342571ab936cac4b987c3f177538e15"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-17/controls/control-packed-idat.zip": {
+      "bytes": 18618,
+      "sha256": "26ab926d918941e2d971c64eeceb1d39fc8e2454ba4fa6cf8d0f9d0fd96c1189"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-17/controls/control-palette-target.zip": {
+      "bytes": 17341,
+      "sha256": "a994371ed0fc20c8ad3ac67a45b16b0b801969c21a9d94deae5922b72f2e3caf"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-17/controls/control-rest-channel.zip": {
+      "bytes": 17356,
+      "sha256": "400c5a2560a51bb09fad114707be1f7937a2931e26f1568850c7aa276a52a8ce"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-17/controls/control-transmission.zip": {
+      "bytes": 17341,
+      "sha256": "b603bf1933878a44fea5033a6891c0696b828a95026fe8a6265d8b760a1468a2"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-17/controls/control-version-record.zip": {
+      "bytes": 17190,
+      "sha256": "a4bcc94a5c53b3ac51fd301e6ede276c305e31f5d417dbf2aef6950b8405e7a2"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-17/dump.json": {
+      "bytes": 15171,
+      "sha256": "9053d926209cda85266ce8f7662dee7ab3146d8c33e8e8b9e26cbd1b6e5b807b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-17/package.zip": {
+      "bytes": 18618,
+      "sha256": "e21c7dc18c83f6f11771bb002bd791a3065b1e6f9361073ce88d431455f1f5ec"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-17.json": {
+      "bytes": 24202,
+      "sha256": "70026fbd7f0c7df992664e7b2f7560a0b8a8fa0d1fa0c9992d07cd60a02d880f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-2/controls/control-clearcoat-0.zip": {
+      "bytes": 11649,
+      "sha256": "b8e1aa7d8e5c42b095c4851469a25efb01bfd1af0d992af4bb04e51fa2e2723d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-2/controls/control-clearcoat-1.zip": {
+      "bytes": 11626,
+      "sha256": "e9bb7dbec31bbd9e583f34fdfd2b4fa25df0bbb61499f87af1b0e7dbf578f556"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-2/controls/control-clearcoat-2.zip": {
+      "bytes": 11648,
+      "sha256": "a976dd1f469bd42237a255be06ca957ae57bea4bd0f0baa4a3777b223e864cda"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-2/controls/control-clearcoat-3.zip": {
+      "bytes": 11653,
+      "sha256": "c5e3eed6ad3fea9b16cf4891650d8b3262fd5d30189830506ebbf20af3b3b8b5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-2/controls/control-face-flipped.zip": {
+      "bytes": 12498,
+      "sha256": "eb91feb678ca11fe9ece79577bf9bc0c764c43a9d918d6e391046f0a738d713a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-2/controls/control-packed-idat.zip": {
+      "bytes": 12498,
+      "sha256": "ab30c0d5569576ed71f0bbbb7a21d59c66f7e93eeab53cd74d8d612fc2a161fc"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-2/dump.json": {
+      "bytes": 12873,
+      "sha256": "e2f4f69c7ca6f6a17a1f523c527fb03c2af29eb172228f9c1b07c04c2b57a256"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-2/package.zip": {
+      "bytes": 12498,
+      "sha256": "3260f2f6594dea500d10c4782a2cf6e24440e111bb100dd286b9eb8406f3e408"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-2.json": {
+      "bytes": 8113,
+      "sha256": "06d6bb941a2ce14a78b2a16825c4e95edca7a6cc1d351fd6291c7c6e69f7222a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-8/controls/control-clearcoat-0.zip": {
+      "bytes": 12531,
+      "sha256": "de4227aa24e11c67e55ac15b8d5055818000253e2d46cd667fbe271ca6092ac7"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-8/controls/control-clearcoat-1.zip": {
+      "bytes": 12508,
+      "sha256": "ab3bfbc2e59531486bc2797ea058a2f2becbd5a6ef1f862fc5977a00f2038973"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-8/controls/control-clearcoat-2.zip": {
+      "bytes": 12530,
+      "sha256": "f09cc66435f3d49bae53b16ac9932411190a4152a6341456d004b343a2f7da14"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-8/controls/control-clearcoat-3.zip": {
+      "bytes": 12535,
+      "sha256": "04fca2e554b6bfac8024d8a4a7f4f0db0869ddfa2b4be773718dfb58bb44c067"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-8/controls/control-face-flipped.zip": {
+      "bytes": 13448,
+      "sha256": "030a519e7818c48a296298b984fd2cd60cf10c47f2592b907bf94c286ee6eed9"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-8/controls/control-packed-idat.zip": {
+      "bytes": 13448,
+      "sha256": "b1e607742c311184ce8cae1dc177ff9b23037b0af9a23394a13c07617e040ace"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-8/controls/control-palette-target.zip": {
+      "bytes": 12530,
+      "sha256": "375bbcae4f387efc77465380edcaa58abc71e7ad18ad76c487e837c1ff2bebe5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-8/controls/control-version-record.zip": {
+      "bytes": 11670,
+      "sha256": "4f8e38d823587b62abd193fcef114e3cc4604f74108d3340ba7b5a5bbaaa8391"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-8/dump.json": {
+      "bytes": 14257,
+      "sha256": "25fac454bca5d9eaddcd183a90781aafb88d4703f29852bf74c1a2ee319cc135"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-8/package.zip": {
+      "bytes": 13448,
+      "sha256": "7d7628ee2eacb2b3748ab74b4b2055efc800a5e77f5333ccd552e97d462ec660"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-pristine-8.json": {
+      "bytes": 15660,
+      "sha256": "9f925d024d25b8cf5cac8ca47dd5d5085e0fe8b25b3c9adeb98c860a0ad46ccc"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-unknown-construction/dump.json": {
+      "bytes": 14257,
+      "sha256": "25fac454bca5d9eaddcd183a90781aafb88d4703f29852bf74c1a2ee319cc135"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-unknown-construction/package.zip": {
+      "bytes": 13449,
+      "sha256": "5154cf591e156b774ffa071a60d39cf2ab511b71b8a876770b3f5cde6cea770f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-unknown-construction.json": {
+      "bytes": 251,
+      "sha256": "5e82c2ea021c2ef0996a797d93e7aada68c34ff5e87f61167816f964d455faeb"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-unknown-outer/dump.json": {
+      "bytes": 14257,
+      "sha256": "25fac454bca5d9eaddcd183a90781aafb88d4703f29852bf74c1a2ee319cc135"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-unknown-outer/package.zip": {
+      "bytes": 13448,
+      "sha256": "6f1b0afc93fe8e2fb53d71b30fc44f5e3bd0937d9378958c688434913b269fd5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-unknown-outer.json": {
+      "bytes": 217,
+      "sha256": "9a7720b881e6e8c9cbb367ef07d3072f31b8f969e587b5a1de625853fc37e8d0"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-wrapper-and-coat-omitted/controls/control-face-flipped.zip": {
+      "bytes": 9015,
+      "sha256": "e93da935a16f26b2fe7fd5f781acc48e948e01fb90fe79822ab185375236de69"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-wrapper-and-coat-omitted/controls/control-packed-idat.zip": {
+      "bytes": 9015,
+      "sha256": "ff84565afa9c328a42338ea214c094511386d0bd5e56d312717d8e21582bf8c2"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-wrapper-and-coat-omitted/controls/control-palette-target.zip": {
+      "bytes": 8540,
+      "sha256": "dcf10602c9df22a3c53192f0e78eaf29d3bc32d8da6fa735b13c2ee5e69c276d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-wrapper-and-coat-omitted/controls/control-version-record.zip": {
+      "bytes": 7680,
+      "sha256": "158b0f02a79aa1f0bc532638f294ae47fff08d316348c6251a373fff2db61d87"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-wrapper-and-coat-omitted/dump.json": {
+      "bytes": 14257,
+      "sha256": "25fac454bca5d9eaddcd183a90781aafb88d4703f29852bf74c1a2ee319cc135"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-wrapper-and-coat-omitted/package.zip": {
+      "bytes": 9015,
+      "sha256": "7005c5f83735c996e6fd49b13d1e6e36d764ac1216c3935af09111ceeb16e73a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/hopx-wrapper-and-coat-omitted.json": {
+      "bytes": 12533,
+      "sha256": "869c13cb0f18e39b94886bf67071cbe52bea435aa78d4b4284fef98d698ab73e"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers/receipt.json": {
+      "bytes": 11183,
+      "sha256": "ef12801743a65a5133d58884f0e1adc97c90fbc3bf5402a25f2189ed9884cfdd"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/animation12-base/dump-v12.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/animation12-base/dump.json": {
+      "bytes": 5500,
+      "sha256": "6f2dbcf1e9ef9027602e8daeed1628501d859137cbe54b8c6690661744e69a49"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/animation12-base/fidelity.json": {
+      "bytes": 3338,
+      "sha256": "ad5dedb005cac4eb78edab4bb8c1b59d89e2de4c007642522194318bdd9c6cd8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/animation12-base/model.glb": {
+      "bytes": 7460,
+      "sha256": "9be355b7bd90c0383256d2b72bded15426aebffdd3c6ca79fa71fecf10bde743"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/animation12-base/package-v12.zip": {
+      "bytes": 15420,
+      "sha256": "06c02e4374549c4f212ab52eb158cf461e0a7e18393d14eefa38ff3b8285ac77"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/animation12-base/package.zip": {
+      "bytes": 10500,
+      "sha256": "f425b36dfd1a3c780546a4ff841e20357a58e0683f54a14c03f69d61b38c88e5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/animation18-construction2/dump.json": {
+      "bytes": 12873,
+      "sha256": "e2f4f69c7ca6f6a17a1f523c527fb03c2af29eb172228f9c1b07c04c2b57a256"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/animation18-construction2/package.zip": {
+      "bytes": 12498,
+      "sha256": "7bcaebfa806bc0d4d2b8543e77971657746ea1fb59e25b453a0ce9ec015d1e05"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/animation18-construction2-result.json": {
+      "bytes": 446,
+      "sha256": "63f4a95689bf6897fc4a21f0f7360330326bd5bfe909cd841105697cbf53cf41"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/animation18-controls/control-rest-visibility.zip": {
+      "bytes": 14465,
+      "sha256": "ba72c43ff320c0b6aea8e990f9fbd0f83eb0fe06a75b5cb41e8c39cf6adf46cd"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/animation18-controls/control-segment-flip.zip": {
+      "bytes": 14444,
+      "sha256": "9f38f4829a33681c9ca05eb75a1d9f989048355cdf1ddb916792abeb3cec58e7"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/animation18-controls/control-sign-flip.zip": {
+      "bytes": 15559,
+      "sha256": "4c98c08fceaa604cb42791bcfae459a6276b9ac5e0e14f5e2b9dd5c1330c3733"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/animation18-controls/control-source-channel.zip": {
+      "bytes": 14449,
+      "sha256": "34c141561dda3b7a2f2b4a43cebf9a12661bc9365635b8387fc3686bbfd41552"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/animation18-controls/control-visibility.zip": {
+      "bytes": 15559,
+      "sha256": "a50ecfaabe4501ef59c21a3611fab76c4ab4f0053e98a7fbdbe58a8cefe1420e"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/animation18-result.json": {
+      "bytes": 16641,
+      "sha256": "e8b9b6e8bd3d91c6db896adeb923afbfcbcaaa2eb6362a70077d2eae829b1708"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/animation18.json": {
+      "bytes": 6776,
+      "sha256": "b109702ad96d830b36aca7bc452504e70f3affbef9b382a5c43cc50ebaf65da6"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/animation18.zip": {
+      "bytes": 15559,
+      "sha256": "6a7952a65ea34a09753d11c79f33addf920b224a718e496bb11712f61b83c685"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate1c-dispatch-0/control-clearcoat-0.zip": {
+      "bytes": 10683,
+      "sha256": "94a55ded245b22d58034a6013ba64975122855ff10a2fb888f21ef0608af34ca"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate1c-dispatch-0/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate1c-dispatch-0/package.zip": {
+      "bytes": 11600,
+      "sha256": "1f9a30a755072d201779f82483e4d7c92befca0e79e849cd5da1f700aa11f4f5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate1c-dispatch-0.json": {
+      "bytes": 3408,
+      "sha256": "ffb04851ec3e6fa5883a55b0b594573c581673e051e484ccbef339227703085a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate1c-dispatch-1/control-clearcoat-1.zip": {
+      "bytes": 10660,
+      "sha256": "678a10000fe0336d889f5afb26f932d088bf2e5edc4d4b971bd09ee5ff49d468"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate1c-dispatch-1/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate1c-dispatch-1/package.zip": {
+      "bytes": 11600,
+      "sha256": "1f9a30a755072d201779f82483e4d7c92befca0e79e849cd5da1f700aa11f4f5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate1c-dispatch-1.json": {
+      "bytes": 3446,
+      "sha256": "13057eb3fe3f043e199361fee4ec79d85e89bf4ec28a644df47e121ab9aa1f48"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate1c-dispatch-2/control-clearcoat-2.zip": {
+      "bytes": 10682,
+      "sha256": "8261ad83ccdf49641a1a63b101d76c08e3a224e9d76c8d9a3cf83e1ac3b05aab"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate1c-dispatch-2/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate1c-dispatch-2/package.zip": {
+      "bytes": 11600,
+      "sha256": "f174e077f72dad1db3333ef17e23ed5644c88607916d76fdf2183a9d96f2845c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate1c-dispatch-2.json": {
+      "bytes": 3468,
+      "sha256": "2f48df2316cdf685e0a0fa35696dc3e1c1bb13baa3a2e8622019c6aaa0dc23fb"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate1c-dispatch-3/control-clearcoat-3.zip": {
+      "bytes": 10687,
+      "sha256": "2caaf7303c576ce78da7657c952d3749c1aee4a02e11133c66524cca2f8a36b8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate1c-dispatch-3/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate1c-dispatch-3/package.zip": {
+      "bytes": 11600,
+      "sha256": "f174e077f72dad1db3333ef17e23ed5644c88607916d76fdf2183a9d96f2845c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate1c-dispatch-3.json": {
+      "bytes": 3474,
+      "sha256": "02655d09505b1bb99830769da08112eb5d629a746fd78c7efbe52841a7ec8afb"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-c-pristine/controls/control-clearcoat-0.zip": {
+      "bytes": 12531,
+      "sha256": "ae7559e936015f26d2ccee8f3b4eeadb45d2b967af46def6a4fa2a6952c5fe21"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-c-pristine/controls/control-clearcoat-1.zip": {
+      "bytes": 12508,
+      "sha256": "c42927cdb7c600cd8d5d4fecd676f2a5fb31d694b91f8dd36aa012b5869eaa63"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-c-pristine/controls/control-clearcoat-2.zip": {
+      "bytes": 12530,
+      "sha256": "e70861d0a0db9f15ae4ded1c065aef49bbdeca9adf4306dfdb1b3167d3eaf0b5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-c-pristine/controls/control-clearcoat-3.zip": {
+      "bytes": 12535,
+      "sha256": "1a7984752bb902673c4463ab6e30c346a320561aa45e06d50bec30b11f2a96cb"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-c-pristine/controls/control-face-flipped.zip": {
+      "bytes": 13448,
+      "sha256": "4f6123adece7abb09e59ce329d1044bcc19357097aa9d7f4eefbce969027e7fc"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-c-pristine/controls/control-palette-target.zip": {
+      "bytes": 12530,
+      "sha256": "1223762ee5bb5a7ff6eda34b91d57bd2e94387bafd04ca8cd946eaeae57a5f4d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-c-pristine/controls/control-version-record.zip": {
+      "bytes": 11670,
+      "sha256": "2d303021413290b96d8b4c37f8de1e2ed8ab8105364b5769a15e019c6a199215"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-c-pristine/dump.json": {
+      "bytes": 14257,
+      "sha256": "25fac454bca5d9eaddcd183a90781aafb88d4703f29852bf74c1a2ee319cc135"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-c-pristine/package.zip": {
+      "bytes": 13448,
+      "sha256": "6cb317fa57e71dc7988eb7735b6bf43223ccdd35725458e44a6942c507d1f966"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-c-pristine-result.json": {
+      "bytes": 15829,
+      "sha256": "41331e0dc0c95759b82c167731cabc40c5c2603e187bd129f64799e6f66db8df"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-dispatch/hop-c/one_clearcoat_portable_factor_rewritten_in_a_copy_of_the_package/control-clearcoat-0.zip": {
+      "bytes": 10683,
+      "sha256": "94a55ded245b22d58034a6013ba64975122855ff10a2fb888f21ef0608af34ca"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-dispatch/hop-c/one_clearcoat_portable_factor_rewritten_in_a_copy_of_the_package/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-dispatch/hop-c/one_clearcoat_portable_factor_rewritten_in_a_copy_of_the_package/package.zip": {
+      "bytes": 11600,
+      "sha256": "1f9a30a755072d201779f82483e4d7c92befca0e79e849cd5da1f700aa11f4f5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-dispatch/hop-c/one_clearcoat_source_layer_equation_changed_in_a_copy_of_the_package/control-clearcoat-3.zip": {
+      "bytes": 10687,
+      "sha256": "2caaf7303c576ce78da7657c952d3749c1aee4a02e11133c66524cca2f8a36b8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-dispatch/hop-c/one_clearcoat_source_layer_equation_changed_in_a_copy_of_the_package/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-dispatch/hop-c/one_clearcoat_source_layer_equation_changed_in_a_copy_of_the_package/package.zip": {
+      "bytes": 11600,
+      "sha256": "f174e077f72dad1db3333ef17e23ed5644c88607916d76fdf2183a9d96f2845c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-dispatch/hop-c/one_explicit_clearcoat_source_factor_removed_in_a_copy_of_the_package/control-clearcoat-1.zip": {
+      "bytes": 10660,
+      "sha256": "807839e67c29f4c1ee9dcd5de0f11222808437dbc777a9ef104d2f229799b7b6"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-dispatch/hop-c/one_explicit_clearcoat_source_factor_removed_in_a_copy_of_the_package/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-dispatch/hop-c/one_explicit_clearcoat_source_factor_removed_in_a_copy_of_the_package/package.zip": {
+      "bytes": 11600,
+      "sha256": "f174e077f72dad1db3333ef17e23ed5644c88607916d76fdf2183a9d96f2845c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-dispatch/hop-c/one_independent_clearcoat_normal_binding_changed_in_a_copy_of_the_package/control-clearcoat-2.zip": {
+      "bytes": 10682,
+      "sha256": "8261ad83ccdf49641a1a63b101d76c08e3a224e9d76c8d9a3cf83e1ac3b05aab"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-dispatch/hop-c/one_independent_clearcoat_normal_binding_changed_in_a_copy_of_the_package/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-dispatch/hop-c/one_independent_clearcoat_normal_binding_changed_in_a_copy_of_the_package/package.zip": {
+      "bytes": 11600,
+      "sha256": "f174e077f72dad1db3333ef17e23ed5644c88607916d76fdf2183a9d96f2845c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-dispatch-0.json": {
+      "bytes": 3688,
+      "sha256": "0f3e77a5d950114b5c287f479c7a7eb056b00041ea420abbaf09520b7453f5f5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-dispatch-1.json": {
+      "bytes": 3746,
+      "sha256": "78144b07f70aab277c27e54633ac7c3a9cefb73b49c9bfe3a8986ccd3254666c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-dispatch-2.json": {
+      "bytes": 3784,
+      "sha256": "24f772ebc9ba6c603abeb02e934440c6bccdfbd1ee0728c27c290df27ea1bb3d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-dispatch-3.json": {
+      "bytes": 3770,
+      "sha256": "5e0378d2cd13db9665afa0f8df06b3bacf4894f747640f9bbea37b33f8ddbb2f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-s-coat-dropped/controls/control-scope-faces.zip": {
+      "bytes": 14058,
+      "sha256": "65769c2fd239da528ea02196da28eaecf926bbc5eba1c3115a3e146a8af8ec94"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-s-coat-dropped/dump.json": {
+      "bytes": 14257,
+      "sha256": "25fac454bca5d9eaddcd183a90781aafb88d4703f29852bf74c1a2ee319cc135"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-s-coat-dropped/package.zip": {
+      "bytes": 13722,
+      "sha256": "e04ad507d2b2608a609a36860271dd1da80d189e5365c9fa339a082305c126ac"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-s-coat-dropped-result.json": {
+      "bytes": 2445,
+      "sha256": "883227ef2226011c42c7f99745a6458051a1bdd5cd36ff4666733d15a72da605"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-s-pristine-controls/control-scope-faces.zip": {
+      "bytes": 13782,
+      "sha256": "5a41fca3bcec59bb196d9c645c363ecd3bb4f96eb208c21279b1bcf7e9853ac5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-s-pristine.json": {
+      "bytes": 1971,
+      "sha256": "e7395691eed581f38b3f2b13922b8c7dae3c69968157ae7d13f78e8f26921100"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-s-unknown/dump.json": {
+      "bytes": 14257,
+      "sha256": "25fac454bca5d9eaddcd183a90781aafb88d4703f29852bf74c1a2ee319cc135"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-s-unknown/package.zip": {
+      "bytes": 13448,
+      "sha256": "f152bdfd6b8152e9a3731502d41572256accfd74cef11706b18a6decb8c1b405"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/gate2-s-unknown-result.json": {
+      "bytes": 1624,
+      "sha256": "dacf947bf00db17c8e8bbf42b58cd697ab07244148a8df880e3ba6c31ac7cf5c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-coat-changed/controls/control-clearcoat-0.zip": {
+      "bytes": 12531,
+      "sha256": "a6cda6486b4b674c159548dfc657b9aad8740b3f24ff4cbca52975e426787adc"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-coat-changed/controls/control-clearcoat-1.zip": {
+      "bytes": 12509,
+      "sha256": "7a90c2736e1e00339c864bcfcd901ddac34529a62b534f084ed87621ff942e86"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-coat-changed/controls/control-clearcoat-2.zip": {
+      "bytes": 12531,
+      "sha256": "48c8c287087fb2836ea59b4696417bcbb616ff6b4baadfc0fd16f193c80a0c8b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-coat-changed/controls/control-clearcoat-3.zip": {
+      "bytes": 12536,
+      "sha256": "b6d941ae0e14e4c5f7c1e566989baf250faeb8cb02cc5fabc0d3d6c00e8bae61"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-coat-changed/controls/control-face-flipped.zip": {
+      "bytes": 13449,
+      "sha256": "df463ae7ddabd5cdd8e1322ac628a2b141033cf4af92d40ec8a44d9c7132b793"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-coat-changed/controls/control-packed-idat.zip": {
+      "bytes": 13449,
+      "sha256": "b6490b327c775e657bb31fb75e08192a770792b28375f37470a797c2d1e840cf"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-coat-changed/controls/control-palette-target.zip": {
+      "bytes": 12531,
+      "sha256": "14e1f6a6d8974f90b3f00248655ae4a13a0da3a737c790e8f1f78d3aaa4e774d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-coat-changed/controls/control-version-record.zip": {
+      "bytes": 11671,
+      "sha256": "1a74470a459c1d3a59ae43f3883e5b6393f65a1ea2c5146bd9d537da4894df34"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-coat-changed/dump.json": {
+      "bytes": 14257,
+      "sha256": "25fac454bca5d9eaddcd183a90781aafb88d4703f29852bf74c1a2ee319cc135"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-coat-changed/package.zip": {
+      "bytes": 13449,
+      "sha256": "66a5ad456ecee3f6be346e3739b5f8d88a9de0efda989c52ef9e474b01d455aa"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-coat-changed.json": {
+      "bytes": 15546,
+      "sha256": "9e9eebb944388ac7f322dfe1f25248e1082f1fd2583ff8692b4d52c342d5aeb5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-construction-record-omitted/controls/control-clearcoat-0.zip": {
+      "bytes": 11671,
+      "sha256": "9092379e9905c64263610bb03a71ec23af83d5b9deaa06b145443619bbf9ce82"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-construction-record-omitted/controls/control-clearcoat-1.zip": {
+      "bytes": 11648,
+      "sha256": "a418415b639d89799db9eaed6d213c664daf7d9c2791858541eb67d292154fc5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-construction-record-omitted/controls/control-clearcoat-2.zip": {
+      "bytes": 11670,
+      "sha256": "56f9f8fb895f9c6e8110704be9f3c1294102204ea37b4df9bd6f195aae8752ac"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-construction-record-omitted/controls/control-clearcoat-3.zip": {
+      "bytes": 11675,
+      "sha256": "b51758aa99316819b0cdda2a58759ab1ae730d15ebc86d30fbe535ffd2c3465a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-construction-record-omitted/controls/control-face-flipped.zip": {
+      "bytes": 12522,
+      "sha256": "2d9f5278361066d1ed12aa87bca53ed1e637571fb1a347579cd99ee809509fc3"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-construction-record-omitted/controls/control-packed-idat.zip": {
+      "bytes": 12522,
+      "sha256": "626362998085aca2a504965990e8030e9205507f78a33e6a032dc754d7cf6b90"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-construction-record-omitted/controls/control-version-record.zip": {
+      "bytes": 11670,
+      "sha256": "8b4bf11e58e9e3aa94f177059b93776e990b1f1e37ecf65b93b7d3a307a70b1b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-construction-record-omitted/dump.json": {
+      "bytes": 14257,
+      "sha256": "25fac454bca5d9eaddcd183a90781aafb88d4703f29852bf74c1a2ee319cc135"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-construction-record-omitted/package.zip": {
+      "bytes": 12522,
+      "sha256": "e97ea2d7a273b198cdb7ae5a9cccb875f0bb16be5a04ec51675a78f2426fd1d4"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-construction-record-omitted.json": {
+      "bytes": 14854,
+      "sha256": "04fe377d2909fcf48a57e13c0f14eb78792d7e9fbf5d8ba322fdee4e0fb2fbb7"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-hierarchy-rows-omitted/controls/control-bounds-joint.zip": {
+      "bytes": 17341,
+      "sha256": "4a3f11f0a8ff3d447b24ad2cb4bd2f39c22251c813f13f392c5fdc40aa69c7ba"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-hierarchy-rows-omitted/controls/control-camera-swap.zip": {
+      "bytes": 17341,
+      "sha256": "e59d4a4d21b25bced9ff15d14096585c504517530fb1fd25f9b22724d5c04537"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-hierarchy-rows-omitted/controls/control-clearcoat-0.zip": {
+      "bytes": 17342,
+      "sha256": "7a60b72ca199286f17b5185ee91f1aad3527d9360077b7c194a8e03b4867102e"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-hierarchy-rows-omitted/controls/control-clearcoat-1.zip": {
+      "bytes": 17319,
+      "sha256": "5d9cd60996f5d12fd59e5c47c958a33bd8f4eb37cbb2eeda38df045eeebfad6d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-hierarchy-rows-omitted/controls/control-clearcoat-2.zip": {
+      "bytes": 17341,
+      "sha256": "d937705543418811ec53164b574c92c601fe1d9844eb5a0bbf8c7e266e82b87b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-hierarchy-rows-omitted/controls/control-clearcoat-3.zip": {
+      "bytes": 17346,
+      "sha256": "7794150c08437dd68a4ec0aa5f51de42cb9b2a04170c2dcdabe93f8e6df7d87a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-hierarchy-rows-omitted/controls/control-face-flipped.zip": {
+      "bytes": 18618,
+      "sha256": "cb5c5d3f0901da61108348bb6c7539e87fb60f181d64efc92c19af4e3780a4ba"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-hierarchy-rows-omitted/controls/control-layout.zip": {
+      "bytes": 17321,
+      "sha256": "72c3b5617eb9a2217b3bee3d26d23b4e0ea6e55b772ad4f24933c1bc55bff0a0"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-hierarchy-rows-omitted/controls/control-measured-root.zip": {
+      "bytes": 17359,
+      "sha256": "7f4a8b776df8125623359b41041f3c46a336023b867c54d7928e2a1c6165f3ca"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-hierarchy-rows-omitted/controls/control-normal-joint.zip": {
+      "bytes": 17341,
+      "sha256": "8cda259ddf27f34b807f56027b94231d89dc7f87aac5f3656a6cd92553b33f55"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-hierarchy-rows-omitted/controls/control-packed-idat.zip": {
+      "bytes": 18618,
+      "sha256": "87f53e6e4104445710858496963bb4646aef7caaa5e21828bd9c02ebe088272a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-hierarchy-rows-omitted/controls/control-palette-target.zip": {
+      "bytes": 17341,
+      "sha256": "3232959df9cb015832a768306d5796eef6b7eccdaa5a8d0ffbb55d7b6359e152"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-hierarchy-rows-omitted/controls/control-rest-channel.zip": {
+      "bytes": 17356,
+      "sha256": "1658ca2a994098d5dfd6d856e7627eb5e3569e702cce52c1f380ce5c2467f2cd"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-hierarchy-rows-omitted/controls/control-transmission.zip": {
+      "bytes": 17341,
+      "sha256": "d877def086ea2882fbba5ce511a22a1a535f654767630cbd1ad6474cccffe3f0"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-hierarchy-rows-omitted/controls/control-version-record.zip": {
+      "bytes": 17190,
+      "sha256": "7974d79d32a692794908b38b3930280cfe32f47b66e83519be9ede3a5ce563b9"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-hierarchy-rows-omitted/dump.json": {
+      "bytes": 15171,
+      "sha256": "9053d926209cda85266ce8f7662dee7ab3146d8c33e8e8b9e26cbd1b6e5b807b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-hierarchy-rows-omitted/package.zip": {
+      "bytes": 18618,
+      "sha256": "e9c298317dffe192d86fabe5f3706393576c059790658b6a6c7a7f5d74689e95"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-hierarchy-rows-omitted.json": {
+      "bytes": 24434,
+      "sha256": "7282b68826a6fe80d4fe765a4a1025bd117925752a291794368ede289b679364"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-17/controls/control-bounds-joint.zip": {
+      "bytes": 18644,
+      "sha256": "de21334125e0cc5c96f9de7274f575c9014f71a899b0985c6c626e815e182500"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-17/controls/control-camera-swap.zip": {
+      "bytes": 18644,
+      "sha256": "52c8dbb023e6bb6a9ffe6e742911160fb8f64df3454d0bb519df51e028697194"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-17/controls/control-clearcoat-0.zip": {
+      "bytes": 18645,
+      "sha256": "f7fb68e5981d87c0a55eebfa2a00ad598f514d7b4c79d759d2b33e30f1071dd7"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-17/controls/control-clearcoat-1.zip": {
+      "bytes": 18622,
+      "sha256": "e38059240f22b9472e42010130a7b24765cb79c9df4e29c4619f070a5c7fb2f7"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-17/controls/control-clearcoat-2.zip": {
+      "bytes": 18644,
+      "sha256": "b78c5a7413e887315b1e4ca452d532edeb3b0625266422340c294930667cff8a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-17/controls/control-clearcoat-3.zip": {
+      "bytes": 18649,
+      "sha256": "8f5ab9c82f7c43fe46abae0b18623077f0b7614bc9e4300cd148b8fa1caa1ff5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-17/controls/control-face-flipped.zip": {
+      "bytes": 20012,
+      "sha256": "e4802b52f3e6e053ddf2f78c5fdd6caccf71424840a395ba6e9a03e8aeb3733c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-17/controls/control-layout.zip": {
+      "bytes": 18624,
+      "sha256": "cde2a13279d1f8f97903e4cec9ed67390d7c344b51c6f3753e8a31c8815a14f8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-17/controls/control-measured-root.zip": {
+      "bytes": 18662,
+      "sha256": "96f0739dace8d0abd3fcab1fd6072f6156e59ce2c1501edf49876d433cd68035"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-17/controls/control-normal-joint.zip": {
+      "bytes": 18644,
+      "sha256": "e3defab155ad9e0a4ef78b302ebc3d9a6d6d8ed96bc0cc5ced4e3ea9cae88fa4"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-17/controls/control-packed-idat.zip": {
+      "bytes": 20012,
+      "sha256": "64878a6b57cb24c3e82c0073a214a7ddcfd1e466ebf0ce013a784f08bd2e2c99"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-17/controls/control-palette-target.zip": {
+      "bytes": 18644,
+      "sha256": "5fb6479e66e04fcaf4ee36a88e7f8ce3c9f06d68ef22e0185caa5b291e683e29"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-17/controls/control-rest-channel.zip": {
+      "bytes": 18659,
+      "sha256": "4238bb677900ea39440d37b5ed4c5d2ea54ba63c4845c8b0a108979c3bbdec41"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-17/controls/control-transmission.zip": {
+      "bytes": 18644,
+      "sha256": "a157e1349d3554ec452d9d89f1eb0bd794cec9ac7be221bf4d5aa81af70fc00a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-17/controls/control-version-record.zip": {
+      "bytes": 18493,
+      "sha256": "ce1df802fa8e236c38a042ef12ad606a593c82835f2b85803e4eb2726cebb2a5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-17/dump.json": {
+      "bytes": 15171,
+      "sha256": "9053d926209cda85266ce8f7662dee7ab3146d8c33e8e8b9e26cbd1b6e5b807b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-17/package.zip": {
+      "bytes": 20012,
+      "sha256": "107b18f2b6b28037674ef94d18351e3fd151024a62060a9f36d26a36a7d3f3c5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-17.json": {
+      "bytes": 24436,
+      "sha256": "7e3694c1df8cd3f3ed860c80e9280176a55367e0bc7b3377e9062254c17c2f27"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-2/controls/control-clearcoat-0.zip": {
+      "bytes": 11649,
+      "sha256": "4b9c7a9a2727709b10522de667ba1fc0739cd2fda6c53dbf5f9c085281efdc43"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-2/controls/control-clearcoat-1.zip": {
+      "bytes": 11626,
+      "sha256": "dbd93e3c05ec570bb8feabcd98e7f13ee501e071739491c4d22d2614791557f7"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-2/controls/control-clearcoat-2.zip": {
+      "bytes": 11648,
+      "sha256": "02966689e5caa35f8e56df118d8bb229342033720ef5619c9e27976715bc0b32"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-2/controls/control-clearcoat-3.zip": {
+      "bytes": 11653,
+      "sha256": "e8dbe3fa4fe0644d1b8e98b8d6eb33decd3c7c8047ef56877ad83217cdebbac9"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-2/controls/control-face-flipped.zip": {
+      "bytes": 12498,
+      "sha256": "d32eecc7cdbfb39ba3710591c923ce1b456e07652390e8aa3f0e3f724bf539c8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-2/controls/control-packed-idat.zip": {
+      "bytes": 12498,
+      "sha256": "957acab68c3a025b33440c1d317da21ccefa9d1e143d3530a291e7ccb549de1a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-2/dump.json": {
+      "bytes": 12873,
+      "sha256": "e2f4f69c7ca6f6a17a1f523c527fb03c2af29eb172228f9c1b07c04c2b57a256"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-2/package.zip": {
+      "bytes": 12498,
+      "sha256": "a2c3dacc872ff9a7d15f12fe7b67b31764403d301c8edd306557e9083979c62b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-2.json": {
+      "bytes": 8137,
+      "sha256": "22b64b626fad5e668dad2e61a6dd4eea09406d26bc15d287f9bab1ed05333e81"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-8/controls/control-clearcoat-0.zip": {
+      "bytes": 12531,
+      "sha256": "4187b2078b6839fc1a11e4120a935fac3305d4795f1fb0f6f52c08f146ccf904"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-8/controls/control-clearcoat-1.zip": {
+      "bytes": 12508,
+      "sha256": "d677564364ca62c1848161b7d43c964de32f3d092416b826d50fa11821050298"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-8/controls/control-clearcoat-2.zip": {
+      "bytes": 12530,
+      "sha256": "c3f1fa7c066e5dae725f7dc0d47d329b12c20483bc25e37666afa0bbd22fb1ae"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-8/controls/control-clearcoat-3.zip": {
+      "bytes": 12535,
+      "sha256": "c6cddc8c1b3ce4622803dfafffc9648d6438a748eb28edafdbb4c83b85270af0"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-8/controls/control-face-flipped.zip": {
+      "bytes": 13448,
+      "sha256": "f9b31a888b05a08dd327854e04785fed1ae8d47823f32012d4cec9894607a672"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-8/controls/control-packed-idat.zip": {
+      "bytes": 13448,
+      "sha256": "ad29f7eaba31466f15133f11d7ee4c8f65d7386c61fadb8ed0987d3545b77a36"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-8/controls/control-palette-target.zip": {
+      "bytes": 12530,
+      "sha256": "f90c77555ad385af38ddf064a340494a5a45a13a43f474cb721d2d4f2c9e011b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-8/controls/control-version-record.zip": {
+      "bytes": 11670,
+      "sha256": "ffc1d5fd62e4e8867b6023a3fb6872598a1b860de0bfbb4c6e95702a6ae7b8f1"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-8/dump.json": {
+      "bytes": 14257,
+      "sha256": "25fac454bca5d9eaddcd183a90781aafb88d4703f29852bf74c1a2ee319cc135"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-8/package.zip": {
+      "bytes": 13448,
+      "sha256": "f54e1e188187bad756f546c3314329160067ac9964093647702930a032dfe607"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-pristine-8.json": {
+      "bytes": 15696,
+      "sha256": "61c8c68fcd072325bfaf9c3e2ee6e8756a6e9644932f09017a6b04e08fa9b104"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-unknown-construction/dump.json": {
+      "bytes": 14257,
+      "sha256": "25fac454bca5d9eaddcd183a90781aafb88d4703f29852bf74c1a2ee319cc135"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-unknown-construction/package.zip": {
+      "bytes": 13449,
+      "sha256": "46656cd5c9761cef4aff447fc8225beaaf723557a0d9222043983e7d4ce02fea"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-unknown-construction.json": {
+      "bytes": 251,
+      "sha256": "5e82c2ea021c2ef0996a797d93e7aada68c34ff5e87f61167816f964d455faeb"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-unknown-outer/dump.json": {
+      "bytes": 14257,
+      "sha256": "25fac454bca5d9eaddcd183a90781aafb88d4703f29852bf74c1a2ee319cc135"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-unknown-outer/package.zip": {
+      "bytes": 13448,
+      "sha256": "5f2ca5b124aaa8eb0e177dce06614f1727b067c76d0e9c6318ea8a9a423fa1d5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-unknown-outer.json": {
+      "bytes": 217,
+      "sha256": "9a7720b881e6e8c9cbb367ef07d3072f31b8f969e587b5a1de625853fc37e8d0"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-wrapper-and-coat-omitted/controls/control-face-flipped.zip": {
+      "bytes": 9015,
+      "sha256": "92ecefe45efe09153ed5d3fb3c394591ebccf6ef7a1f90dc1dfe8a212a3c5272"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-wrapper-and-coat-omitted/controls/control-packed-idat.zip": {
+      "bytes": 9015,
+      "sha256": "9c0beac6abc740ee0b1698c9d6e9150a9307ca1b2de8594d2e9b6f09978a619e"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-wrapper-and-coat-omitted/controls/control-palette-target.zip": {
+      "bytes": 8540,
+      "sha256": "13da1cbb05e63739e2099e964b5fec195f35a0682c9da90f86bea5866f39fc0a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-wrapper-and-coat-omitted/controls/control-version-record.zip": {
+      "bytes": 7680,
+      "sha256": "85afc8c4ddf0b49844b407d629ff606ebbd07086ff7dc30704adba02aa143c97"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-wrapper-and-coat-omitted/dump.json": {
+      "bytes": 14257,
+      "sha256": "25fac454bca5d9eaddcd183a90781aafb88d4703f29852bf74c1a2ee319cc135"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-wrapper-and-coat-omitted/package.zip": {
+      "bytes": 9015,
+      "sha256": "24c87e421f7443ba92b084c55bb806f777bb323b90bb4964ff641668b111b708"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/hopx-wrapper-and-coat-omitted.json": {
+      "bytes": 12545,
+      "sha256": "1e3952144513de2adc1a7c9ba988e93f1d3de0424b15ff7581ff4b5beac0a811"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/receipt.json": {
+      "bytes": 11838,
+      "sha256": "030b3ea43fe93a7dade8c1de829243430291b18c1366ca2a0e8cf162b73a1e69"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed.process.json": {
+      "bytes": 588,
+      "sha256": "77525688e12d0ae270dfb052868c5a9d205b87f31d54da61cb39c7b92470b7ab"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed.stderr.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed.stdout.log": {
+      "bytes": 3056,
+      "sha256": "b0294cb8bfbc90c2d0f891dd25b8b8eece61720773d2fc2cf275aca097f4e4bf"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers.process.json": {
+      "bytes": 585,
+      "sha256": "77cd0369541d9efc8713053a76b1b22ad1d1f0a079b97e35c0d58b50d3eb7b4d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers.stderr.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/callers.stdout.log": {
+      "bytes": 2877,
+      "sha256": "1cdac96b616c923d0e5b9716f46530e3286f91e6da35cac60fbf0b89b53ff7b7"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/animation12/dump-v12.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/animation12/dump.json": {
+      "bytes": 5500,
+      "sha256": "6f2dbcf1e9ef9027602e8daeed1628501d859137cbe54b8c6690661744e69a49"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/animation12/fidelity.json": {
+      "bytes": 3338,
+      "sha256": "ad5dedb005cac4eb78edab4bb8c1b59d89e2de4c007642522194318bdd9c6cd8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/animation12/model.glb": {
+      "bytes": 7460,
+      "sha256": "9be355b7bd90c0383256d2b72bded15426aebffdd3c6ca79fa71fecf10bde743"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/animation12/package-v12.zip": {
+      "bytes": 15420,
+      "sha256": "8ddcb57502df0d241d76d7fc5ba586bf32a0d9d98c9b2c181c6d2caa20b3f69e"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/animation12/package.zip": {
+      "bytes": 10500,
+      "sha256": "1be21580eed1b9ba5abceee152d79b2639c0dc6290bf181981b86b5bd7fd8000"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/binding-index-not-float32/controls/control-clearcoat-0.zip": {
+      "bytes": 10690,
+      "sha256": "9455832aa232e19a632972a75e09290c9bf7cdf56729ad4979ecb40e18e77ed1"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/binding-index-not-float32/controls/control-clearcoat-1.zip": {
+      "bytes": 10667,
+      "sha256": "4b26f92ae48ac0672894ec57bba7e06f2e3baadeb792244679916064c3d43062"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/binding-index-not-float32/controls/control-clearcoat-2.zip": {
+      "bytes": 10689,
+      "sha256": "8a37f30d41d56d350a18cf52fa571dc29cbca1d2e7d65d00e8e3fced1f54b6ce"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/binding-index-not-float32/controls/control-clearcoat-3.zip": {
+      "bytes": 10694,
+      "sha256": "bfabf7a39ec92afd9e1c24bfeb54168da0f7c56060a47ed9bc2465359aca1943"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/binding-index-not-float32/controls/control-face-flipped.zip": {
+      "bytes": 11607,
+      "sha256": "83f5b4c6bfe7ce8bf554f6d4b61966775b3f5de38aabe425c6ed137b57677d4a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/binding-index-not-float32/controls/control-palette-target.zip": {
+      "bytes": 10689,
+      "sha256": "6e28be25f4a499c7911cc4ba720383ac8973007cab2c57f01ee0818902ac5c81"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/binding-index-not-float32/controls/control-version-record.zip": {
+      "bytes": 9829,
+      "sha256": "b07e6d492e458b6b81ad02793a5b45bb0c3cd3018fec6ef0856a52cd6d48ffc0"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/binding-index-not-float32/dump.json": {
+      "bytes": 10604,
+      "sha256": "0b42c683f971607a77ddc18084a567917c9b3100c2fa13c2dcd05205a076dd93"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/binding-index-not-float32/package.zip": {
+      "bytes": 11607,
+      "sha256": "e02460cf18a423fed699bdbea7585fcb787013157318cb9b77eae362a79b76c6"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/drifted/controls/control-clearcoat-0.zip": {
+      "bytes": 10683,
+      "sha256": "f83e0ee1573f0480655a72f4146cb7f7801be2207e41cea43c78883302ad0ef7"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/drifted/controls/control-clearcoat-1.zip": {
+      "bytes": 10661,
+      "sha256": "a346a080ffc974845994c567930e90e7496051ed511fce14948a7473c6d68314"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/drifted/controls/control-clearcoat-2.zip": {
+      "bytes": 10683,
+      "sha256": "1394456bce40c2ddca02a53931420d2fe68bb89c984eb40cd9ebf0cafa6fe422"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/drifted/controls/control-clearcoat-3.zip": {
+      "bytes": 10688,
+      "sha256": "3235d5139e851356447ddbcd97f1a7e1342f0bf585ab362dc7574b860066c48e"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/drifted/controls/control-face-flipped.zip": {
+      "bytes": 11601,
+      "sha256": "2a89dcb7aa064bfc8924aaf4b37a3b530591e70a37229020a21295f45760c2f1"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/drifted/controls/control-palette-target.zip": {
+      "bytes": 10683,
+      "sha256": "fb814a75b0f4196239b8c12e545dd41ef8ec826c69fcbf9837e411a2abc34167"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/drifted/controls/control-version-record.zip": {
+      "bytes": 9823,
+      "sha256": "bed4aeb434294113d261446f29ec527e086d496232698397fee46382ad78a4a1"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/drifted/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/drifted/package.zip": {
+      "bytes": 11601,
+      "sha256": "6ec1ca50b0c7ca43a91cccb1fb5764eac7a53b73bc9f710e7997c5d6b36660b5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/entire-coat-and-wrapper-omitted/controls/control-face-flipped.zip": {
+      "bytes": 7167,
+      "sha256": "f78057b39551f5e98577f890cf8abd63316b42e3c27e3dd77add0d48357908a7"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/entire-coat-and-wrapper-omitted/controls/control-palette-target.zip": {
+      "bytes": 6692,
+      "sha256": "6956407eb60a8254dc7042c33fd431754a92c8af082042cb232f20f9cc8da4a1"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/entire-coat-and-wrapper-omitted/controls/control-version-record.zip": {
+      "bytes": 5832,
+      "sha256": "97d81df6a8ce9c0c75de57cadef623225e62f2de21ba5b3edaf3dd57fe460257"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/entire-coat-and-wrapper-omitted/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/entire-coat-and-wrapper-omitted/package.zip": {
+      "bytes": 7167,
+      "sha256": "760585749b3782753324091443bbd067b9b7853fe0d800e299790239b016d62e"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/exercise0/control-clearcoat-0.zip": {
+      "bytes": 10683,
+      "sha256": "f83e0ee1573f0480655a72f4146cb7f7801be2207e41cea43c78883302ad0ef7"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/exercise0/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/exercise0/package.zip": {
+      "bytes": 11600,
+      "sha256": "73f83caea9c2509e4803ef6934237c990d2437092f31fc549d7c994b5499069b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/exercise1/control-clearcoat-1.zip": {
+      "bytes": 10660,
+      "sha256": "c0e40c11dfe04922d6469c64ed07eef90d4460e6b9ee52de1db5f0a2f8115834"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/exercise1/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/exercise1/package.zip": {
+      "bytes": 11600,
+      "sha256": "73f83caea9c2509e4803ef6934237c990d2437092f31fc549d7c994b5499069b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/exercise2/control-clearcoat-2.zip": {
+      "bytes": 10682,
+      "sha256": "dc38df47e03f737e31704778c03b793b7cda23febda3760b55a47f0110e585b4"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/exercise2/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/exercise2/package.zip": {
+      "bytes": 11600,
+      "sha256": "73f83caea9c2509e4803ef6934237c990d2437092f31fc549d7c994b5499069b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/exercise3/control-clearcoat-3.zip": {
+      "bytes": 10687,
+      "sha256": "c207d3f8cf773f662590a199133fe352a598dc3a0405a3856b68f78003eda69d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/exercise3/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/exercise3/package.zip": {
+      "bytes": 11600,
+      "sha256": "73f83caea9c2509e4803ef6934237c990d2437092f31fc549d7c994b5499069b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/future-source-layer-semantics/controls/control-clearcoat-0.zip": {
+      "bytes": 10683,
+      "sha256": "f83e0ee1573f0480655a72f4146cb7f7801be2207e41cea43c78883302ad0ef7"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/future-source-layer-semantics/controls/control-clearcoat-1.zip": {
+      "bytes": 10660,
+      "sha256": "c0e40c11dfe04922d6469c64ed07eef90d4460e6b9ee52de1db5f0a2f8115834"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/future-source-layer-semantics/controls/control-clearcoat-2.zip": {
+      "bytes": 10682,
+      "sha256": "dc38df47e03f737e31704778c03b793b7cda23febda3760b55a47f0110e585b4"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/future-source-layer-semantics/controls/control-clearcoat-3.zip": {
+      "bytes": 10687,
+      "sha256": "c207d3f8cf773f662590a199133fe352a598dc3a0405a3856b68f78003eda69d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/future-source-layer-semantics/controls/control-face-flipped.zip": {
+      "bytes": 11600,
+      "sha256": "041ccb6923ff27334f920d7ad77213f8ff73eff2badc650bf263f2b50bc14a66"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/future-source-layer-semantics/controls/control-palette-target.zip": {
+      "bytes": 10682,
+      "sha256": "eb0fffa49e91901ecd6e0b863119ed3f25d2845985cf42fcfbe1ac192d2b61b0"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/future-source-layer-semantics/controls/control-version-record.zip": {
+      "bytes": 9822,
+      "sha256": "44484f81bf30b0e6cfbea7e47ac4d3a8e126e6574c64c5d75c0e2d88f5f444ea"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/future-source-layer-semantics/dump.json": {
+      "bytes": 10640,
+      "sha256": "e8825573420de366d4806abe7a50406be010cd78cffd1be3ef1ed862c2a1c347"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/future-source-layer-semantics/package.zip": {
+      "bytes": 11600,
+      "sha256": "73f83caea9c2509e4803ef6934237c990d2437092f31fc549d7c994b5499069b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/future-zero-layer-semantics/controls/control-clearcoat-0.zip": {
+      "bytes": 10683,
+      "sha256": "f83e0ee1573f0480655a72f4146cb7f7801be2207e41cea43c78883302ad0ef7"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/future-zero-layer-semantics/controls/control-clearcoat-1.zip": {
+      "bytes": 10660,
+      "sha256": "c0e40c11dfe04922d6469c64ed07eef90d4460e6b9ee52de1db5f0a2f8115834"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/future-zero-layer-semantics/controls/control-clearcoat-2.zip": {
+      "bytes": 10682,
+      "sha256": "dc38df47e03f737e31704778c03b793b7cda23febda3760b55a47f0110e585b4"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/future-zero-layer-semantics/controls/control-clearcoat-3.zip": {
+      "bytes": 10687,
+      "sha256": "c207d3f8cf773f662590a199133fe352a598dc3a0405a3856b68f78003eda69d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/future-zero-layer-semantics/controls/control-face-flipped.zip": {
+      "bytes": 11600,
+      "sha256": "041ccb6923ff27334f920d7ad77213f8ff73eff2badc650bf263f2b50bc14a66"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/future-zero-layer-semantics/controls/control-palette-target.zip": {
+      "bytes": 10682,
+      "sha256": "eb0fffa49e91901ecd6e0b863119ed3f25d2845985cf42fcfbe1ac192d2b61b0"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/future-zero-layer-semantics/controls/control-version-record.zip": {
+      "bytes": 9822,
+      "sha256": "44484f81bf30b0e6cfbea7e47ac4d3a8e126e6574c64c5d75c0e2d88f5f444ea"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/future-zero-layer-semantics/dump.json": {
+      "bytes": 10618,
+      "sha256": "dd691f4cbc2a70e27e23f51b6cf920f19b9e7315d2af9242e17e7eaeed5677b0"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/future-zero-layer-semantics/package.zip": {
+      "bytes": 11600,
+      "sha256": "73f83caea9c2509e4803ef6934237c990d2437092f31fc549d7c994b5499069b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/independent-normal-missing/controls/control-clearcoat-0.zip": {
+      "bytes": 10474,
+      "sha256": "6104b58445a24e5d19bca21941480b2e3782faa461a4b707b8535ce7058ce7e0"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/independent-normal-missing/controls/control-clearcoat-1.zip": {
+      "bytes": 10451,
+      "sha256": "dad019e503fcfde2f16baf87d14fae8058730a93bbf2602e938b0d3a57c2f88f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/independent-normal-missing/controls/control-clearcoat-2.zip": {
+      "bytes": 10473,
+      "sha256": "19ecf7ee16b156fe96578049a4ee5b5bcbe55547b29f1e9692f0a1d615b21d8b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/independent-normal-missing/controls/control-clearcoat-3.zip": {
+      "bytes": 10478,
+      "sha256": "9466932821d4e74e92482c9d450311ac333a2b0395d9a8d7be173f574a066bb2"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/independent-normal-missing/controls/control-face-flipped.zip": {
+      "bytes": 11371,
+      "sha256": "4f18e4ad6b0c35085f544f47dd5d25bcb495bf787e41f8c39a7bddf6952ba40b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/independent-normal-missing/controls/control-palette-target.zip": {
+      "bytes": 10473,
+      "sha256": "bddb11129ea8c9d9245f376f0ef4dd85ddc6df6a9c11cdd34564b5e0f7d9237c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/independent-normal-missing/controls/control-version-record.zip": {
+      "bytes": 9613,
+      "sha256": "316d9cd4d51f0086d41df3b3d22648f8cb5b49e04407f13ef39a357fefb36fac"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/independent-normal-missing/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/independent-normal-missing/package.zip": {
+      "bytes": 11371,
+      "sha256": "d953e454e09f3809a7743f8b21c8ecf5a3b6c633808c158bd85e8d7083707077"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-equation/controls/control-clearcoat-0.zip": {
+      "bytes": 10688,
+      "sha256": "7280c615c31497e9adb014a2f8ed4890d5da4ce389e51a1a4ab54c9ebcd9b122"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-equation/controls/control-clearcoat-1.zip": {
+      "bytes": 10665,
+      "sha256": "5395b6d69c489d5a57d03877dcc6679e937277990e8162b20a9ed30f31f085ed"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-equation/controls/control-clearcoat-2.zip": {
+      "bytes": 10687,
+      "sha256": "584bc92ff0e412fff83b19bf4bbd18f390f618b20be0838c26eb8b76147be7e5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-equation/controls/control-clearcoat-3.zip": {
+      "bytes": 10682,
+      "sha256": "60e3cd277017a20259ad7c36161ed8083802372a07359b7d7a4b83f0010a688a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-equation/controls/control-face-flipped.zip": {
+      "bytes": 11605,
+      "sha256": "8c2791f43c57742d7b621149fc0adff9ed6d30aeea80d786a323798ebd6899d8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-equation/controls/control-palette-target.zip": {
+      "bytes": 10687,
+      "sha256": "d6b1501cc43f8cf9c95b7e13b91f145fff447b3c16095e0b27e7d0efbb873ead"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-equation/controls/control-version-record.zip": {
+      "bytes": 9827,
+      "sha256": "abb013d44e4f2415a879812f4a2bddbdf8c77d22528855e36b09883a7d7d88c6"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-equation/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-equation/package.zip": {
+      "bytes": 11605,
+      "sha256": "99e22f1e7d7d8cdd2097117ad08d9b317848f7b9b0a7ba27b249b1fb08d1482c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-role/controls/control-clearcoat-0.zip": {
+      "bytes": 10678,
+      "sha256": "c1c1f0578bc39b583ca95a0f203ee7a5751a7c0e426b5d1652fcd1ae54378f33"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-role/controls/control-clearcoat-1.zip": {
+      "bytes": 10655,
+      "sha256": "161c57766f1b4b7302746d25b3066618319538591d6988771007220a7f3903f0"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-role/controls/control-clearcoat-2.zip": {
+      "bytes": 10677,
+      "sha256": "0860be6cfa227d32f8ad27423a06dd4bbc1164c77c722a9f226bc5484a16fa6e"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-role/controls/control-clearcoat-3.zip": {
+      "bytes": 10682,
+      "sha256": "15c75101e8de46b6fac43390ffe2304f63d6d5d37034d7904bb353558ff9a736"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-role/controls/control-face-flipped.zip": {
+      "bytes": 11595,
+      "sha256": "0fb910458c54c8d41a3f64a93b24c44841d26a250ab2ee275fef03bdc5dd2c5a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-role/controls/control-palette-target.zip": {
+      "bytes": 10677,
+      "sha256": "2326642bde678244fee318d3123ca7c403d4cf40fb818a1fd7837f7b7e8623b2"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-role/controls/control-version-record.zip": {
+      "bytes": 9817,
+      "sha256": "91c5e11607aad887ce15e15ad5121184b2079fe7ea2a89adafd8a70f44968b05"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-role/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-role/package.zip": {
+      "bytes": 11595,
+      "sha256": "c9d0f7cfe625fde9e6ff5aeb36d7813ebab8e5dede0441609f3091ff4e1d60dd"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-swizzle/controls/control-clearcoat-0.zip": {
+      "bytes": 10683,
+      "sha256": "113e011122526a8aede065a0a08708cbea8984a596c2d0354dfd19a19297bd22"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-swizzle/controls/control-clearcoat-1.zip": {
+      "bytes": 10660,
+      "sha256": "df2d8a206da93d325bded965137352edbb9078880ecfe185f410aecc9930cc6a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-swizzle/controls/control-clearcoat-2.zip": {
+      "bytes": 10682,
+      "sha256": "78a19479a095494102934c42f337fcd57ab74806b17ffc9dbf50dd02c4d0cce0"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-swizzle/controls/control-clearcoat-3.zip": {
+      "bytes": 10687,
+      "sha256": "451c54d65bc3db810b8d60366b19ff77f0d2e6d7c4c72cfac4b0a1eef9a86a49"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-swizzle/controls/control-face-flipped.zip": {
+      "bytes": 11600,
+      "sha256": "4a762c38b405a04a57df06d4647f68bf85c77fd09bbf96879eb25e923d25d149"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-swizzle/controls/control-palette-target.zip": {
+      "bytes": 10682,
+      "sha256": "de5756835b210309b93e82fd51f8d51877b5ada29355e69085a047d186359bc8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-swizzle/controls/control-version-record.zip": {
+      "bytes": 9822,
+      "sha256": "c1dd9c3a9aceb6fc8498b5a78a64a2b4e74e49cfb5c25a89e24f8000d45ca366"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-swizzle/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/layer-swizzle/package.zip": {
+      "bytes": 11600,
+      "sha256": "cf760658d2af563fc53329006239806017ccc0ffd255c4e14147b2be6ba5f47b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/normal-image-swapped/controls/control-clearcoat-0.zip": {
+      "bytes": 10683,
+      "sha256": "31577b9e99c87323414487ccbb392ef1dd5e51071bf00810d72fb45ef080bb9c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/normal-image-swapped/controls/control-clearcoat-1.zip": {
+      "bytes": 10660,
+      "sha256": "f50e8f0a6931b733a3b91c1f79cb8084a5a6f3d72e593a3ea8a60ce0f7500c82"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/normal-image-swapped/controls/control-clearcoat-2.zip": {
+      "bytes": 10682,
+      "sha256": "90a43133eb0f5a3e205d901a3db8aebd59269d1ca2688b978dffbe81347cd842"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/normal-image-swapped/controls/control-clearcoat-3.zip": {
+      "bytes": 10687,
+      "sha256": "1ed573ffbe0e0cc3799c93e895f0c7d5310462fdf690cd260b980a1641c80400"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/normal-image-swapped/controls/control-face-flipped.zip": {
+      "bytes": 11600,
+      "sha256": "a26b2bb7f7da381547481e0aec028bc6b069e75d1f3f69957cbea2996290c52c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/normal-image-swapped/controls/control-palette-target.zip": {
+      "bytes": 10682,
+      "sha256": "048a3309d32e2f7dde69cd9ce384afc1b4cd60b702c8f82f244ffe0f34153214"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/normal-image-swapped/controls/control-version-record.zip": {
+      "bytes": 9822,
+      "sha256": "caa81b78ef94eeaaad38177a91b4e41108ea7195ef0c2f5b90a47490732a4d55"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/normal-image-swapped/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/normal-image-swapped/package.zip": {
+      "bytes": 11600,
+      "sha256": "973d2bfa3ec0f26f77b4369e7ead5537b65d2fe337e887f85e24402195ab3ad6"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/normal-uv-override/controls/control-clearcoat-0.zip": {
+      "bytes": 10683,
+      "sha256": "a43aa57180e08ed5e5aba7a3fdb237a15fd8b614debf1b9357bd3bf563e4cf63"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/normal-uv-override/controls/control-clearcoat-1.zip": {
+      "bytes": 10660,
+      "sha256": "b9b6b47019166ded5a5702e3fb94224256f85041a710a05878b688e4b4308ac8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/normal-uv-override/controls/control-clearcoat-2.zip": {
+      "bytes": 10682,
+      "sha256": "5a9b9c15f9116876be61283ce348c788e81133b200eff797cb622661bc73dbe9"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/normal-uv-override/controls/control-clearcoat-3.zip": {
+      "bytes": 10687,
+      "sha256": "730747dc76e67cd94e2d2a0d56ae3735e865609204e44addff833f80b18645d5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/normal-uv-override/controls/control-face-flipped.zip": {
+      "bytes": 11600,
+      "sha256": "2cd11a78b3d3912b1f3aa45e31ab68db6beb0541ba93ec373f398c0453a55706"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/normal-uv-override/controls/control-palette-target.zip": {
+      "bytes": 10682,
+      "sha256": "c8056e98c6df14368703c8d39f89c9af22a7fab2f93b92da5e01a86bf128675f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/normal-uv-override/controls/control-version-record.zip": {
+      "bytes": 9822,
+      "sha256": "52c8ddeafccdd934d29152b8e0c91a756b08569d2dbc74f4d7187985db3c44fc"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/normal-uv-override/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/normal-uv-override/package.zip": {
+      "bytes": 11600,
+      "sha256": "b4a28659b751fd948c3242ec2030f8133886eb07b23d0cfd281cd189e58bc5b5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine10/controls/control-camera-swap.zip": {
+      "bytes": 11207,
+      "sha256": "d1c951f6443b66353a0c086d611d23131b34f63865ec0f3c9d9b8eeeffca2be9"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine10/controls/control-clearcoat-0.zip": {
+      "bytes": 11208,
+      "sha256": "92301709942ea66c6e547dd7e85c91f4d4058d1a61d4c6c82d7df02fb42a1243"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine10/controls/control-clearcoat-1.zip": {
+      "bytes": 11185,
+      "sha256": "93b7d8860b22603d925c02d4dd0cd6596864abf1765e8c733e09deb90313b21f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine10/controls/control-clearcoat-2.zip": {
+      "bytes": 11207,
+      "sha256": "3918722968dab6e4aca57e21d8ac992882164d17d62eb343f2afc2dc2630314f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine10/controls/control-clearcoat-3.zip": {
+      "bytes": 11212,
+      "sha256": "289b627ea0a173a44901a432e009a36462ca5203b4a956d92406800173630f0b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine10/controls/control-face-flipped.zip": {
+      "bytes": 12182,
+      "sha256": "656d01e936a56a126ad3b9e2c27f6fc0a1c49c05e35903afcbc82f7672c24a76"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine10/controls/control-palette-target.zip": {
+      "bytes": 11207,
+      "sha256": "0d77a215faee442ead626b69c53a6d42942e0fb3692fd65ba346944f2513c907"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine10/controls/control-version-record.zip": {
+      "bytes": 10700,
+      "sha256": "012cf6169bdb917bb464572d08b9bb4ec80c2d51f4b933406a98cba270e3e1cd"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine10/dump.json": {
+      "bytes": 10976,
+      "sha256": "66c3b13be1c9084f441943d5e06813d14a159c448fa467a2fd01d9c6839691cf"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine10/package.zip": {
+      "bytes": 12182,
+      "sha256": "2a265cdf5d06d5e2ecc789ce9cdbfd31245ddbe9b3c58a5426f82f42e5a7fc3f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine17/controls/control-bounds-joint.zip": {
+      "bytes": 16796,
+      "sha256": "d035ebcd8b1f05f8b64aba99965991451ae96cb327566d482055130df13856ef"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine17/controls/control-camera-swap.zip": {
+      "bytes": 16796,
+      "sha256": "03ec1ac5699fa4ce50a270c9d6588d40c529a1b12e3b7fd0b63a7a4d00ae1aa8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine17/controls/control-clearcoat-0.zip": {
+      "bytes": 16797,
+      "sha256": "30f6f2cd42ef973bbc0d421aba0412cb31cdeb36018e7c85ab029f5d58f98225"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine17/controls/control-clearcoat-1.zip": {
+      "bytes": 16774,
+      "sha256": "33994024dcdfc0eb69fa14a5d35ad847e9e926b81d4afdaa1f941db7830b6216"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine17/controls/control-clearcoat-2.zip": {
+      "bytes": 16796,
+      "sha256": "a4ebd6acecc812ee8475d2d1ed5d9373180800258df95dd79b0c3474d836f996"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine17/controls/control-clearcoat-3.zip": {
+      "bytes": 16801,
+      "sha256": "4b9497bea776162e873a9d06350c6dd468552c3cbe119f9344d58de7d911618a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine17/controls/control-face-flipped.zip": {
+      "bytes": 18164,
+      "sha256": "af4b51cebec28734a19c5db980ac1f73a3c0448a4a8d94fba53124c66a1ba17c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine17/controls/control-layout.zip": {
+      "bytes": 16776,
+      "sha256": "8953e89ab7ef5a86d6c2138abf5d44775c7519aee4a60ab0ea53bc2586b3a39f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine17/controls/control-measured-root.zip": {
+      "bytes": 16814,
+      "sha256": "6cbc80997acf3f9c4e94e1d12b6dab343ea2d457d6abf13fd032471e644c4ec8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine17/controls/control-normal-joint.zip": {
+      "bytes": 16796,
+      "sha256": "12b0f9656a3a0b9ea2ffa28bff4618c0f360b8d7706809cd5d0e6ed3595bcbf2"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine17/controls/control-palette-target.zip": {
+      "bytes": 16796,
+      "sha256": "1b3d4cfd960059a58256de9a173aca185e0aba960633bff990f4f214bcd933f5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine17/controls/control-rest-channel.zip": {
+      "bytes": 16811,
+      "sha256": "7a0b147a6f3022389c46812558f01514c0718cb14af11fbb560b60cbbaf863a1"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine17/controls/control-transmission.zip": {
+      "bytes": 16796,
+      "sha256": "1be807f49b1e5df262fa263b83a00cb4dfff4bcf23defbad974cd448837dfee8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine17/controls/control-version-record.zip": {
+      "bytes": 16645,
+      "sha256": "e6fcaec7151ef15ec8e1c2ec3c29e9a545db32f785edfa56d695ebac4d45fa7d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine17/dump.json": {
+      "bytes": 11511,
+      "sha256": "f8ea547be6ccf6f1258a96e98eac660b387fd35ab6f51c66c8a781a1ae73fa63"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine17/package.zip": {
+      "bytes": 18164,
+      "sha256": "476b1c55046321f7dd7255329da24915340db9cd1c8e5f2ccfef5d4b5144e053"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine2/controls/control-clearcoat-0.zip": {
+      "bytes": 9801,
+      "sha256": "57fabb3a4379bc6752608ce9f7d43bba8b256b0c4fdf4fcc4f61cf853a596a4c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine2/controls/control-clearcoat-1.zip": {
+      "bytes": 9778,
+      "sha256": "bb13784123acad7896f4a3b05a2fa959b061e68a41959846e890d1f4aaacb687"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine2/controls/control-clearcoat-2.zip": {
+      "bytes": 9800,
+      "sha256": "b6ebb110a5cb4807ef3059d4daff016409ca8d77e2548442c167fec31b9c8299"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine2/controls/control-clearcoat-3.zip": {
+      "bytes": 9805,
+      "sha256": "d0add285d43a6157daa08473a6466c68e09cddb923d9de75ece2781c8be8e271"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine2/controls/control-face-flipped.zip": {
+      "bytes": 10650,
+      "sha256": "4ea80ed7ba99c61a5d40b34e407ce52a5e00606d1d4dea55f18fb1c8808905d7"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine2/dump.json": {
+      "bytes": 9213,
+      "sha256": "59d757cadca7853b3489c8427c10f58bc5591a769779036ed9f688b35a4de017"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine2/package.zip": {
+      "bytes": 10650,
+      "sha256": "38f0968b1de61f574e9d5eb20544a30b5509c6d9129adda4e16d374d85f47901"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine8/controls/control-clearcoat-0.zip": {
+      "bytes": 10683,
+      "sha256": "2a7f1dfc34abe8fef6f4edf623bee204f9c76d7a57cb3e463d45ad392efdf395"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine8/controls/control-clearcoat-1.zip": {
+      "bytes": 10660,
+      "sha256": "210f6c2f7c43c34db923296ab3073805a6bdb733cfd2cd8135f99dd8a222deeb"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine8/controls/control-clearcoat-2.zip": {
+      "bytes": 10682,
+      "sha256": "7b13b14661562709baecc7b254b5d692d30445e61a617252f9de3745f8f20ec9"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine8/controls/control-clearcoat-3.zip": {
+      "bytes": 10687,
+      "sha256": "7babd28f2800e0034045922b3b6fca5ec202a064c831606a891a570b06595d29"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine8/controls/control-face-flipped.zip": {
+      "bytes": 11600,
+      "sha256": "7fef3b85cf08729e7ba8d44a0176af99f63629b3976c8b4f532f1caaabdaad8d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine8/controls/control-palette-target.zip": {
+      "bytes": 10682,
+      "sha256": "85aff1662348e4a2c315bfb10d103569d751ef6684f86ab8e51478e4e9808604"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine8/controls/control-version-record.zip": {
+      "bytes": 9822,
+      "sha256": "f990db7d825de556157a32e1d6670c272b223d246ae365f7d6a0b667c3ad5b89"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine8/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/pristine8/package.zip": {
+      "bytes": 11600,
+      "sha256": "8d5b62441b0cbf7581c947ecc74a9193b4e1eebfea32d5cb12d1d5b5261441f5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/reader.zip": {
+      "bytes": 196,
+      "sha256": "64b1f906d93b0adcef410cf61cb6b032f4abc972f55b50656d5e593ad39fbd94"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/roughness-changed/controls/control-clearcoat-0.zip": {
+      "bytes": 10682,
+      "sha256": "25fee51c5402fa1eda6326c7385dc668ca2820eee7311c28ae20e14cec0d78a0"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/roughness-changed/controls/control-clearcoat-1.zip": {
+      "bytes": 10659,
+      "sha256": "e1cd36c6268f13e5031c3a00d1d5ac60ee2c3d35e3256e8516d1778a69a3ec4c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/roughness-changed/controls/control-clearcoat-2.zip": {
+      "bytes": 10681,
+      "sha256": "9bef700ee9866038f18c2ef43e47300d86f8a67339fe7be0aaf628e4949e91a6"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/roughness-changed/controls/control-clearcoat-3.zip": {
+      "bytes": 10686,
+      "sha256": "657e46a137f13c0385b426fa3f8dece14b868f2724da056ca4c68b2d066669ad"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/roughness-changed/controls/control-face-flipped.zip": {
+      "bytes": 11599,
+      "sha256": "a35c8d33f0ddcc8abba1338b86635825113ec6a22a94413db59f9403b65e1d37"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/roughness-changed/controls/control-palette-target.zip": {
+      "bytes": 10681,
+      "sha256": "849bbf59d35f3f817c7cd04c3c1d66d1a1f63c0b3ad678c8480eabb6ea3d94b1"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/roughness-changed/controls/control-version-record.zip": {
+      "bytes": 9821,
+      "sha256": "ce9180695f97623316c02188ee2b3c29184b90d8a48eb07716751fd2aecbf822"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/roughness-changed/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/roughness-changed/package.zip": {
+      "bytes": 11599,
+      "sha256": "0de1659a5c1358ddbb1eeb5fbb3b9265ee2a146c34acdf31824425d89b4667fa"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/source-zero-omitted/controls/control-clearcoat-0.zip": {
+      "bytes": 10661,
+      "sha256": "e9296f3ea96c1c10756153f44028cee7870592240f092755e04ee78c50012052"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/source-zero-omitted/controls/control-clearcoat-1.zip": {
+      "bytes": 10627,
+      "sha256": "d93925ff921ffffbdf631301aa522b5df3d282812d25c411dc1a636401bca2f0"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/source-zero-omitted/controls/control-clearcoat-2.zip": {
+      "bytes": 10660,
+      "sha256": "f78d65875046ba9f4fa430767bf908c5ef8245284db88172134d53d096a7fd9e"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/source-zero-omitted/controls/control-clearcoat-3.zip": {
+      "bytes": 10665,
+      "sha256": "00966d4697b8f3682a08baf0e6b876b67dd0538a723c7942b3a26292e2786985"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/source-zero-omitted/controls/control-face-flipped.zip": {
+      "bytes": 11576,
+      "sha256": "1557bfa28a6b5df5939226b89a7404afe7c14f1c100eaf5b1cafa2495832f20f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/source-zero-omitted/controls/control-palette-target.zip": {
+      "bytes": 10660,
+      "sha256": "d30b391ba41507c7746cb1f9a461dc6d9044c839bb2571e476f1edc98e5ee3e9"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/source-zero-omitted/controls/control-version-record.zip": {
+      "bytes": 9800,
+      "sha256": "749190f87f8f221c6fcc557d60e95321471bc67616eeae1a9e8f9341bc9fa3c3"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/source-zero-omitted/dump.json": {
+      "bytes": 10597,
+      "sha256": "7823a6786a53ea119e96f67627f4b3518caf91cb60a18fff964e212a308d1d4f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/source-zero-omitted/package.zip": {
+      "bytes": 11576,
+      "sha256": "52e2b2e7405255a07d425853f18454a819a867de7840e0782bdd15eebbc48e0d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat/wrapped12.zip": {
+      "bytes": 15573,
+      "sha256": "274c17d04a43fbe00ee1c9397901de6a82a50aad7e8bedff3d47c159bc955b58"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat.json": {
+      "bytes": 800,
+      "sha256": "6cc089a111137d7c8f65dcd389b47e34cf70cfc04f677fbaa33b1b5167700ed9"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat.stderr.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat.stdout.log": {
+      "bytes": 5293,
+      "sha256": "8423c7c405bd79fc7b1f9e9ca461b0e5c5434b7695ab4b1e4cfaab74f8cf78e6"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/guards-fixed.process.json": {
+      "bytes": 460,
+      "sha256": "8134844e1b92565340b4397375a86f2b3ebbd344c314d23a9f9c212782ecc66a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/guards-fixed.stderr.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/guards-fixed.stdout.log": {
+      "bytes": 152,
+      "sha256": "a6e981b7130a834444f1d13744da52887a1509c6c3dd75002e8823a4fffc4666"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/guards.process.json": {
+      "bytes": 463,
+      "sha256": "f389717987270ab570768aa555b8697f37ccf12fdd1cd501bdd1148c67b69dc8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/guards.stderr.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/guards.stdout.log": {
+      "bytes": 134,
+      "sha256": "6bf826f79061438f88c5cfb4bec5da843fea86b5a89ce7f0ef8be475f78cd181"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/directMatrix_removed_from_a_node_the_dump_forces_into_the_layout_in_a_copy_of_th/control-layout.zip": {
+      "bytes": 6756,
+      "sha256": "1918750f754e4f84917fd8044e1abf6fc781fab5782bcd0cbcb086b342c3f2d9"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/directMatrix_removed_from_a_node_the_dump_forces_into_the_layout_in_a_copy_of_th/dump.json": {
+      "bytes": 5609,
+      "sha256": "87d1f9e6559ff24f042ef471c17df19769f94087dc17b6caad1b0eb2eab8c425"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/directMatrix_removed_from_a_node_the_dump_forces_into_the_layout_in_a_copy_of_th/package-v13.zip": {
+      "bytes": 7350,
+      "sha256": "99c13af6768ff7be90c12ec9a1120b7cfcfe07f9fc3221be0f7b81f9a2e9939b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/one_material_source_transmission_factor_rewritten_in_a_copy_of_the_package/control-transmission.zip": {
+      "bytes": 5453,
+      "sha256": "bf6aa5d89ef8de1f2bf22f818013658b7f468f50d29b2dad9d13bce2f466ed50"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/one_material_source_transmission_factor_rewritten_in_a_copy_of_the_package/dump.json": {
+      "bytes": 5609,
+      "sha256": "a6e2732f0a61b8289b5f30ec8bd6a7b04bcca95b9ff9ed4da598c05a2a5455fe"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/one_material_source_transmission_factor_rewritten_in_a_copy_of_the_package/package-v11.zip": {
+      "bytes": 5934,
+      "sha256": "eb8addf1e4c0e0a0e77b46fb80d930e97015fa553739f422a6c8648328dbdd27"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/one_measured-root_lane_moved_past_its_allowance_in_a_copy_of_the_package/control-measured-root.zip": {
+      "bytes": 10788,
+      "sha256": "695bcda32fa1bb87c8c66360f3dd0412ad35d76599dbff7c0efa7055b43ca6e8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/one_measured-root_lane_moved_past_its_allowance_in_a_copy_of_the_package/dump.json": {
+      "bytes": 6017,
+      "sha256": "09b092c889dcaaf8830b17dcf9797c02c98624594a04e6a95acba1d2f3c10f9b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/one_measured-root_lane_moved_past_its_allowance_in_a_copy_of_the_package/package-v16.zip": {
+      "bytes": 11602,
+      "sha256": "31068c5893bffadb47137c5d982dcf5890b6120f8a963d315965209d86994864"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/one_normal-influence_joint_index_changed_in_a_copy_of_the_package/control-normal-joint.zip": {
+      "bytes": 10673,
+      "sha256": "4053cd59e6e2f2d77035b39c78b8370961ae40421a869c4565292045f1eec090"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/one_normal-influence_joint_index_changed_in_a_copy_of_the_package/dump.json": {
+      "bytes": 6017,
+      "sha256": "615841b8f70f3da5a2d6ade6bfa9a644123408c4c2adc0dca10eaf739e337320"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/one_normal-influence_joint_index_changed_in_a_copy_of_the_package/package-v15.zip": {
+      "bytes": 11488,
+      "sha256": "95c7e71662418b1511112ef5b27dc85d85631c5e51b58187294086bc82ceb808"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/one_palette_native-state_target_moved_to_the_next_palette_in_a_copy_of_the_packa/control-palette-target.zip": {
+      "bytes": 4807,
+      "sha256": "2efc02404ff8f65c23978724070ca76ececf56ae7198e5efc9372548c6db4280"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/one_palette_native-state_target_moved_to_the_next_palette_in_a_copy_of_the_packa/dump.json": {
+      "bytes": 5103,
+      "sha256": "58d278e92c3a6793b5f8cf195481c1827ddd0c2821d6f1e39922918d08909c2b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/one_palette_native-state_target_moved_to_the_next_palette_in_a_copy_of_the_packa/package-v8.zip": {
+      "bytes": 5222,
+      "sha256": "f5d46b22a7c6782c2f3e6583aff2a12549d708da7ca2c8a7e4e1a7db0ba3d76a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/one_rest-channel_lane_moved_off_Float32_in_a_copy_of_the_package/control-rest-channel.zip": {
+      "bytes": 10936,
+      "sha256": "08714678274e7e1ec632ae052534573f148eb41c80e43681d37d8ae7bbad135c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/one_rest-channel_lane_moved_off_Float32_in_a_copy_of_the_package/dump.json": {
+      "bytes": 6017,
+      "sha256": "ddc9a0ca13a2731e4a65851d3d893ec6166ee4df45b0de5524c73ecf390076e4"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/one_rest-channel_lane_moved_off_Float32_in_a_copy_of_the_package/package-v17.zip": {
+      "bytes": 11786,
+      "sha256": "2515df9bd11b518f97131a62163a3f734530c428720dbfc491cfa6e7984d9d5a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/one_static-bounds_joint_replaced__skin_joints_kept_consistent__in_a_copy_of_the_/control-bounds-joint.zip": {
+      "bytes": 9918,
+      "sha256": "b266a21e2e06bd28116feee4a8a21a64b7f449fbed5d324de5b48f1979e36087"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/one_static-bounds_joint_replaced__skin_joints_kept_consistent__in_a_copy_of_the_/dump.json": {
+      "bytes": 6015,
+      "sha256": "5777f643bb6f49919d857ee475da5489f0311bcf19a7682ec6f0ff61fb51b55b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/one_static-bounds_joint_replaced__skin_joints_kept_consistent__in_a_copy_of_the_/package-v14.zip": {
+      "bytes": 10704,
+      "sha256": "af90116cbd571abe62499227a0d75467d04cad25c9424ec0f653d9628b769a5b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/the_camera_attachments_of_two_nodes_swapped_in_a_copy_of_the_package/control-camera-swap.zip": {
+      "bytes": 5332,
+      "sha256": "115c92a12dd694dcf5db73a40cc0b2939cef0f5c77fe1c9f50316bf3ff1ed536"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/the_camera_attachments_of_two_nodes_swapped_in_a_copy_of_the_package/dump.json": {
+      "bytes": 5482,
+      "sha256": "a1c500e9a80c758c8d86e8d30d29828ac892bf2fd01c3cb53112b5e26d0bd208"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/the_camera_attachments_of_two_nodes_swapped_in_a_copy_of_the_package/package-v10.zip": {
+      "bytes": 5804,
+      "sha256": "c350d96df2c82e9b4d07e0d1e992b44defb8fbde397a6ca39c4f19814f7e8c3f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/the_package_version_s_own_record_removed_in_a_copy_of_the_package/control-version-record.zip": {
+      "bytes": 7709,
+      "sha256": "cad27524cb6be53f1555fcd326a8d1f6c655dba1d4c3fe634c4f2d1dc908427e"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/the_package_version_s_own_record_removed_in_a_copy_of_the_package/dump.json": {
+      "bytes": 6015,
+      "sha256": "5777f643bb6f49919d857ee475da5489f0311bcf19a7682ec6f0ff61fb51b55b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/driver/hop-c/the_package_version_s_own_record_removed_in_a_copy_of_the_package/package-v14.zip": {
+      "bytes": 10704,
+      "sha256": "af90116cbd571abe62499227a0d75467d04cad25c9424ec0f653d9628b769a5b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/0/control-version-record.zip": {
+      "bytes": 7709,
+      "sha256": "70c76cffdda6c20a6ada1c5a0eea73439edbf815bc13b269575c23d605f37efb"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/0/dump.json": {
+      "bytes": 6015,
+      "sha256": "5777f643bb6f49919d857ee475da5489f0311bcf19a7682ec6f0ff61fb51b55b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/0/package-v14.zip": {
+      "bytes": 10704,
+      "sha256": "9acedd9eca0b93401a732808a196cd23295451f5351d3e83606fe948c2c49f0b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/1/control-palette-target.zip": {
+      "bytes": 4807,
+      "sha256": "c528b60a153f940c9826eb3ec1f5ddc5b51eb90c15750edbf0754cb600bc4236"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/1/dump.json": {
+      "bytes": 5103,
+      "sha256": "58d278e92c3a6793b5f8cf195481c1827ddd0c2821d6f1e39922918d08909c2b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/1/package-v8.zip": {
+      "bytes": 5222,
+      "sha256": "a1babe746835f336cd767e5b76e2a5845fe838f6551ec1608f8f6a349167f73d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/2/control-camera-swap.zip": {
+      "bytes": 5332,
+      "sha256": "859db8cbf3531a5ce2b2930b36724b876e6e3561bf43bdd7cf460c1a12c8013b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/2/dump.json": {
+      "bytes": 5482,
+      "sha256": "a1c500e9a80c758c8d86e8d30d29828ac892bf2fd01c3cb53112b5e26d0bd208"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/2/package-v10.zip": {
+      "bytes": 5804,
+      "sha256": "60e291baffc71fe7df29bf7712db25692f18a618ebf7d8b723f4485831ac6ea2"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/3/control-transmission.zip": {
+      "bytes": 5453,
+      "sha256": "7ddd15ac41899eb7f9270b0abe049df0acc7e340cbaf365678cdb76e9fe3a862"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/3/dump.json": {
+      "bytes": 5609,
+      "sha256": "a6e2732f0a61b8289b5f30ec8bd6a7b04bcca95b9ff9ed4da598c05a2a5455fe"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/3/package-v11.zip": {
+      "bytes": 5934,
+      "sha256": "10faf2fc25e47be36ad32ae27e69d6316580cb805383f0bab4590992ffa75449"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/4/control-layout.zip": {
+      "bytes": 6756,
+      "sha256": "dca7b18732a39ad68eca5496a98a801f1514113ae49daaa2a196b477f1626c0f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/4/dump.json": {
+      "bytes": 5609,
+      "sha256": "87d1f9e6559ff24f042ef471c17df19769f94087dc17b6caad1b0eb2eab8c425"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/4/package-v13.zip": {
+      "bytes": 7350,
+      "sha256": "4ddac688fbddbbd347b37e0968c6c7f9f1ffae8de38bbc5de56e8eaa671bfcef"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/5/control-bounds-joint.zip": {
+      "bytes": 9918,
+      "sha256": "60e6316131f9d4d9f5178994e7f2c554c3f9eaff38f18497dc0d30f24e20f5e8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/5/dump.json": {
+      "bytes": 6015,
+      "sha256": "5777f643bb6f49919d857ee475da5489f0311bcf19a7682ec6f0ff61fb51b55b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/5/package-v14.zip": {
+      "bytes": 10704,
+      "sha256": "9acedd9eca0b93401a732808a196cd23295451f5351d3e83606fe948c2c49f0b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/6/control-normal-joint.zip": {
+      "bytes": 10673,
+      "sha256": "4012373378b866a33bd93e3c2aac1df7073dd4062b0aba6d30d1e86207f92323"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/6/dump.json": {
+      "bytes": 6017,
+      "sha256": "615841b8f70f3da5a2d6ade6bfa9a644123408c4c2adc0dca10eaf739e337320"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/6/package-v15.zip": {
+      "bytes": 11488,
+      "sha256": "c2b884e8cde1aba3992f21bb80d4b2a361a9498387fa3ffff601c5eb0a607ed6"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/7/control-measured-root.zip": {
+      "bytes": 10788,
+      "sha256": "e357bda2a0cc390a2db5ecb8e78f078d44446232c2469dd41fe2f60143cae459"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/7/dump.json": {
+      "bytes": 6017,
+      "sha256": "09b092c889dcaaf8830b17dcf9797c02c98624594a04e6a95acba1d2f3c10f9b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/7/package-v16.zip": {
+      "bytes": 11602,
+      "sha256": "a951515978ab9612615a9789d893fc96b8f78a8223d0400af4ce18f7fa6b8d29"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/8/control-rest-channel.zip": {
+      "bytes": 10936,
+      "sha256": "e1d637e880b65a9549f01a92d0e35a36891b37aff279c952543e9b77740ca41d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/8/dump.json": {
+      "bytes": 6017,
+      "sha256": "ddc9a0ca13a2731e4a65851d3d893ec6166ee4df45b0de5524c73ecf390076e4"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/c/8/package-v17.zip": {
+      "bytes": 11786,
+      "sha256": "29feb60ab61bb9f537f8f65715c9badf6a85262f76d1d6deb746a92aa5c38a2a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/canim/0/control-source-channel.zip": {
+      "bytes": 14320,
+      "sha256": "867a475dfd2c26f19600a4d2f619452e9377999e3a350f6d7665405347031053"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/canim/0/dump-v12.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/canim/0/dump.json": {
+      "bytes": 5500,
+      "sha256": "6f2dbcf1e9ef9027602e8daeed1628501d859137cbe54b8c6690661744e69a49"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/canim/0/fidelity.json": {
+      "bytes": 3338,
+      "sha256": "ad5dedb005cac4eb78edab4bb8c1b59d89e2de4c007642522194318bdd9c6cd8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/canim/0/model.glb": {
+      "bytes": 7460,
+      "sha256": "9be355b7bd90c0383256d2b72bded15426aebffdd3c6ca79fa71fecf10bde743"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/canim/0/package-v12.zip": {
+      "bytes": 15420,
+      "sha256": "7f6eef597e80193f7021af777d5165448612b2f3b35e0fb2952df05cc4696426"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/canim/0/package.zip": {
+      "bytes": 10500,
+      "sha256": "4bfdf1b9adf61d7592fe4466d8502f365af862f8daa8dbd2a0c9a1f389ecf557"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/canim/1/control-rest-visibility.zip": {
+      "bytes": 14336,
+      "sha256": "a7427f02eedace55377db78dfd9b0741530753b726cdb62b2999a2579abd21ea"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/canim/1/dump-v12.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/canim/1/dump.json": {
+      "bytes": 5500,
+      "sha256": "6f2dbcf1e9ef9027602e8daeed1628501d859137cbe54b8c6690661744e69a49"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/canim/1/fidelity.json": {
+      "bytes": 3338,
+      "sha256": "ad5dedb005cac4eb78edab4bb8c1b59d89e2de4c007642522194318bdd9c6cd8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/canim/1/model.glb": {
+      "bytes": 7460,
+      "sha256": "9be355b7bd90c0383256d2b72bded15426aebffdd3c6ca79fa71fecf10bde743"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/canim/1/package-v12.zip": {
+      "bytes": 15420,
+      "sha256": "702ae262f293ba6467c9ad019fe2d5e92ca30ff1c59d70f3539d7cc4f79b941b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/canim/1/package.zip": {
+      "bytes": 10500,
+      "sha256": "cc8616b5fea04b8dcf9c5cbe5264450e6ccce44630116f241c311ec4cc683d8b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/drift-c/control-camera-swap.zip": {
+      "bytes": 5332,
+      "sha256": "0b687d8e9441554bf38390d647a9e6019581d497908e5350850477974167c131"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/drift-c/dump.json": {
+      "bytes": 5485,
+      "sha256": "e46c2003b267b58c48dd69c7660ff65102cf6e1f468b1096174adb12460bdebf"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/drift-c/package-v10.zip": {
+      "bytes": 5804,
+      "sha256": "c9fd170f07da3ddeb1a2fdae8aecff93c4035709ab9778daa68a02e94e3121f3"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/drift-canim/control-rest-visibility.zip": {
+      "bytes": 14336,
+      "sha256": "64dc6961ef1d0674926262d4dcbf4111ca61261441637b7461a30685581cc293"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/drift-canim/dump-v12.json": {
+      "bytes": 6666,
+      "sha256": "d8f656991bd02f8b2e773768df8ffa0c342028989c8186f7c5515d90b1790d80"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/drift-canim/dump.json": {
+      "bytes": 5500,
+      "sha256": "6f2dbcf1e9ef9027602e8daeed1628501d859137cbe54b8c6690661744e69a49"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/drift-canim/fidelity.json": {
+      "bytes": 3338,
+      "sha256": "ad5dedb005cac4eb78edab4bb8c1b59d89e2de4c007642522194318bdd9c6cd8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/drift-canim/model.glb": {
+      "bytes": 7460,
+      "sha256": "9be355b7bd90c0383256d2b72bded15426aebffdd3c6ca79fa71fecf10bde743"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/drift-canim/package-v12.zip": {
+      "bytes": 15420,
+      "sha256": "9575f188af1b6e3fea274266dd013ce26a28ec87dc08490a037a9a0b62892d77"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/exercise/drift-canim/package.zip": {
+      "bytes": 10500,
+      "sha256": "2a69586e82329422f18dc28ced2cf06ba07309b4b478f0c218ad4aec182c0cde"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/hop-d/v7-dump.json": {
+      "bytes": 5103,
+      "sha256": "58d278e92c3a6793b5f8cf195481c1827ddd0c2821d6f1e39922918d08909c2b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/hop-d/v7.zip": {
+      "bytes": 4391,
+      "sha256": "16313fb24e109499a6c58fb9b62bb05a89ba6716d61fb01479ace43c6b2998c2"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/legacy-run/dump.json": {
+      "bytes": 5103,
+      "sha256": "58d278e92c3a6793b5f8cf195481c1827ddd0c2821d6f1e39922918d08909c2b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/legacy-run/hop-c/control-face-flipped.zip": {
+      "bytes": 4391,
+      "sha256": "434557f0adb7c90d0bff7a611d678a9be5d8acb64e3fc78e23c00fa532ba98c0"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/legacy-run/hop-c-sources/control-face-flipped.zip": {
+      "bytes": 4433,
+      "sha256": "910914ccf83a8c9e9917496f6d868d5644a455edda85008b9528fb60d9f0d42d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/legacy-run/package-with-sources.zip": {
+      "bytes": 4433,
+      "sha256": "d618ae2d32e0922577fdc48d77ac7a1cce67fa7d458503331e731d5cdabfaa5e"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/legacy-run/package.zip": {
+      "bytes": 4391,
+      "sha256": "16313fb24e109499a6c58fb9b62bb05a89ba6716d61fb01479ace43c6b2998c2"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/mask-camera/control-camera-swap.zip": {
+      "bytes": 5332,
+      "sha256": "9e3e9edb2e605786e45f40e59d4026b45ed74325c5d89aa18062d30a9292f391"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/bad.zip": {
+      "bytes": 148,
+      "sha256": "fd5f814ecb3420cb1aa9ed054f5e32bbb8ca032e56b5cbc5a9d8237f5fb479e7"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/legacy.zip": {
+      "bytes": 169,
+      "sha256": "13ccd8861bf417d38f16d46651cc685b2733be9461c340ddd48928dcebc8255d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/probe.zip": {
+      "bytes": 475,
+      "sha256": "c6a8b7976419c434ee00de8d822c65e3d418b13246da7f6d253e5d2e1fd0afb1"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/unknown.zip": {
+      "bytes": 196,
+      "sha256": "b025e3f986dcfc98a1dbac76c4403b99824b6f8e76894184ff91f5926e97c5c1"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/v10.zip": {
+      "bytes": 146,
+      "sha256": "11b71382289ae9e8e654b273482785bd6d0313db02979766988b344b9b0c713a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/v11.zip": {
+      "bytes": 146,
+      "sha256": "18cea21ed267bf83e6f844a29648a756d673122cc43bdea966297f95c9b87cb4"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/v12-no-evaluation.zip": {
+      "bytes": 146,
+      "sha256": "3bfda49a7a1f81540d4dd8332d9d5fd28d13d41a46d779c90ccedf5e30e56e94"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/v12.zip": {
+      "bytes": 146,
+      "sha256": "3bfda49a7a1f81540d4dd8332d9d5fd28d13d41a46d779c90ccedf5e30e56e94"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/v13.zip": {
+      "bytes": 146,
+      "sha256": "8220da96da2c790f089f446689c0b5f3cea89181e53a6d22ac4323f9e76efd96"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/v14.zip": {
+      "bytes": 146,
+      "sha256": "bdcb1950d9f76394d035809a431fa803d1a5b4a364f276fb3b1a083ce7bb504b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/v15.zip": {
+      "bytes": 146,
+      "sha256": "b9e9e00d2f24fad7ea89d2ee819e21c8725e3c224a2204f56367542a617ac13d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/v16.zip": {
+      "bytes": 146,
+      "sha256": "e8e49fe8786ee06d77671d3d29aadc15d8aef8604738e2769cbc82bb390fb20e"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/v17.zip": {
+      "bytes": 146,
+      "sha256": "144ca53ef84071d730ea3fbd09867ec8cf7db6645d986f77874a9ffbbe5e62c3"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/v2.zip": {
+      "bytes": 145,
+      "sha256": "e6782840eac4f5c3b7fb9a77636d99d3c5d0840f57eb52c69cf82f6ee4cff6b7"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/v3.zip": {
+      "bytes": 145,
+      "sha256": "ef887e01aafb08ce2535a377e5a3b226d7e5e79666628c730b6ccbdf4391332a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/v4.zip": {
+      "bytes": 145,
+      "sha256": "59eba485ab9abc0b91d48a63842705ebc56b3b8cad6dab97f0855e9d9a02cdea"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/v5.zip": {
+      "bytes": 169,
+      "sha256": "0bb01e41258f36946a881e480e67c8d2a272aab842738fadb26dbf0fcee6be02"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/v6.zip": {
+      "bytes": 169,
+      "sha256": "574ea010e33c10bf3216dc6abf1ae4748e28f249443c6db4958277cccbc7f190"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/v7.zip": {
+      "bytes": 239,
+      "sha256": "506ebd47668f92798dbd5df7235e2fb929b3d7172c06a7bb1e530b72db1e75e9"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/v8.zip": {
+      "bytes": 145,
+      "sha256": "1d84ac8e6944892607d125413c37ca1ebc56f7341a61ebd2895c0c9ec0118fb8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/reader/v9.zip": {
+      "bytes": 145,
+      "sha256": "221041091ca8ef4489c3925f79673ef4c90e0cb7131829ea137a319e99299139"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v10/dump.json": {
+      "bytes": 5482,
+      "sha256": "a1c500e9a80c758c8d86e8d30d29828ac892bf2fd01c3cb53112b5e26d0bd208"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v10/package-v10.zip": {
+      "bytes": 5804,
+      "sha256": "3fa93e4cc498aebd47982df0267d134790d45f87dab1d2855d7d4d3e9fa99af5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v11/dump.json": {
+      "bytes": 5609,
+      "sha256": "a6e2732f0a61b8289b5f30ec8bd6a7b04bcca95b9ff9ed4da598c05a2a5455fe"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v11/package-v11.zip": {
+      "bytes": 5934,
+      "sha256": "11e7c021e5dcea4fe8ffed368d0ad55efa381f7d1cc8bde20e6eb1d72d925cb5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v12/dump-v12.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v12/dump.json": {
+      "bytes": 5500,
+      "sha256": "6f2dbcf1e9ef9027602e8daeed1628501d859137cbe54b8c6690661744e69a49"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v12/fidelity.json": {
+      "bytes": 3338,
+      "sha256": "ad5dedb005cac4eb78edab4bb8c1b59d89e2de4c007642522194318bdd9c6cd8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v12/model.glb": {
+      "bytes": 7460,
+      "sha256": "9be355b7bd90c0383256d2b72bded15426aebffdd3c6ca79fa71fecf10bde743"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v12/package-v12.zip": {
+      "bytes": 15420,
+      "sha256": "0ef49251d8f9249d681a8ce26fd54a016559c05e33116ef0707fd1c4d2564b56"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v12/package.zip": {
+      "bytes": 10500,
+      "sha256": "7a3ae6a1ee305d703d1a1a71289b08d4b95f8b825e6974de8d8c613e34354a44"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v13/dump.json": {
+      "bytes": 5609,
+      "sha256": "87d1f9e6559ff24f042ef471c17df19769f94087dc17b6caad1b0eb2eab8c425"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v13/package-v13.zip": {
+      "bytes": 7350,
+      "sha256": "44a5cd2e8e38794692b4b6fef509fb12328b73349e8ead9e7ce93983498675d3"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v14/dump.json": {
+      "bytes": 6015,
+      "sha256": "5777f643bb6f49919d857ee475da5489f0311bcf19a7682ec6f0ff61fb51b55b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v14/package-v14.zip": {
+      "bytes": 10704,
+      "sha256": "5748b2749572c8012366b16197f9e5889c3aec413e0697146d0477323dffb43d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v15/dump.json": {
+      "bytes": 6017,
+      "sha256": "615841b8f70f3da5a2d6ade6bfa9a644123408c4c2adc0dca10eaf739e337320"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v15/package-v15.zip": {
+      "bytes": 11488,
+      "sha256": "8476aebcd0b3df103d435242ea5ce5ccae6b16e527a3e7085c7b18e7d49f2789"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v16/dump.json": {
+      "bytes": 6017,
+      "sha256": "09b092c889dcaaf8830b17dcf9797c02c98624594a04e6a95acba1d2f3c10f9b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v16/package-v16.zip": {
+      "bytes": 11602,
+      "sha256": "68d6204f417f11048936773ccf6f0d443cb39bf441f2b0e807f36265a96c1e94"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v17/dump.json": {
+      "bytes": 6017,
+      "sha256": "ddc9a0ca13a2731e4a65851d3d893ec6166ee4df45b0de5524c73ecf390076e4"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v17/package-v17.zip": {
+      "bytes": 11786,
+      "sha256": "49c4f630550624037df34adb5e872045af577559a0537bd29e70f9787ca43625"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v8/dump.json": {
+      "bytes": 5103,
+      "sha256": "58d278e92c3a6793b5f8cf195481c1827ddd0c2821d6f1e39922918d08909c2b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v8/package-v8.zip": {
+      "bytes": 5222,
+      "sha256": "5245138d3a8d9898d5e5f3d65ef3ca506517b7d52f4be7189d3176b66925b014"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v9/dump.json": {
+      "bytes": 5104,
+      "sha256": "b02181021cffb1c87084d0d236ab5ba58568fc58ad1edb8e6e550e7631e8d90b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/sets/v9/package-v9.zip": {
+      "bytes": 5240,
+      "sha256": "ef656677dfa5e7f84ba5dd18938dfdfbbce41c74ad8448a3370043092bb101f8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/v12-controls/control-version-record.zip": {
+      "bytes": 11571,
+      "sha256": "95b64b5614bc6654f3c574f9200c885e7a6786d28003ec0e707f71b5d245c5a2"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v11-dump-clips-below-version-12/dump.json": {
+      "bytes": 5645,
+      "sha256": "6ce2fc986529fc45560960b74f0b751eb5b1c6614241a0679d147217d5b96df3"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v11-dump-clips-below-version-12/package.zip": {
+      "bytes": 5934,
+      "sha256": "11e7c021e5dcea4fe8ffed368d0ad55efa381f7d1cc8bde20e6eb1d72d925cb5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-a-channel-entry-dropped/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-a-channel-entry-dropped/package.zip": {
+      "bytes": 15118,
+      "sha256": "d5b9c178f251f8124df6bcef9015fa42f3a91cbc4df325228077ec2fdb310f09"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-a-clock-bit-pattern/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-a-clock-bit-pattern/package.zip": {
+      "bytes": 15420,
+      "sha256": "678d9b7ed7b1eff970064f62b41544193d547f6caf1f377f652efaf1b2bf3e31"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-a-negative-zero-written-positive/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-a-negative-zero-written-positive/package.zip": {
+      "bytes": 15419,
+      "sha256": "d8a0812b8a461708110d83e8ce64b9e8fb5cf0f10d28a13ef65c40aba1ff9bef"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-a-property-target-in-the-metadata/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-a-property-target-in-the-metadata/package.zip": {
+      "bytes": 15420,
+      "sha256": "3627ba858259df8ea5dfe36b8c43dabe7ede29292464eb51e1f554ffc5156296"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-a-quaternion-sign-flip-in-a-static-value/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-a-quaternion-sign-flip-in-a-static-value/package.zip": {
+      "bytes": 15421,
+      "sha256": "dd86c307fd00c6ed06a8ebdbe9ec97c0ed9f4ad35203e75fc9d35eca8f2b27b3"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-a-source-name/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-a-source-name/package.zip": {
+      "bytes": 15416,
+      "sha256": "1c6528fcc015d4b1429158442334f0906c3bdfd6bd3537cd01d80536f019ac22"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-a-source-naming-no-executable-clip-while/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-a-source-naming-no-executable-clip-while/package.zip": {
+      "bytes": 15423,
+      "sha256": "3bdf90b5fef7e5c5b5e8668396d687e33c1ff827a87006e88725bdb91cd0c7da"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-a-track-policy-priority/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-a-track-policy-priority/package.zip": {
+      "bytes": 15420,
+      "sha256": "34583165312b8318a8f7cd63df9ccc5e5b54c588b53fc184a15e009124523748"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-a-wrong-clip-count/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-a-wrong-clip-count/package.zip": {
+      "bytes": 14181,
+      "sha256": "49e46f2e0357042451d00104b9145d74624d2631c085de0ff36b9ebc46745cea"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-an-authored-duration/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-an-authored-duration/package.zip": {
+      "bytes": 15420,
+      "sha256": "e5729f0998030e3a5f42571604c22d5da5c4aaee3a5a47f7313dfbcea27113b6"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-an-event-text/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-an-event-text/package.zip": {
+      "bytes": 15421,
+      "sha256": "a9da9e6ad14f6e591cf0a42b68daa6f238dfa056dfa026f3951b3f1603f39964"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-an-executable-twin-whose-metadata-differ/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-an-executable-twin-whose-metadata-differ/package.zip": {
+      "bytes": 15468,
+      "sha256": "131aa4317041a013c7e8e078bea7d40963c3827b76df87b855bafd09118f72f5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-an-output-index-out-of-range/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-an-output-index-out-of-range/package.zip": {
+      "bytes": 15417,
+      "sha256": "e414f8b8f43bc644aa495f67016fd40cb549041abcdaf5e5db702e9e8c25cc4b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-an-unknown-metadata-member/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-an-unknown-metadata-member/package.zip": {
+      "bytes": 15433,
+      "sha256": "0238093de113b080eb9b1387d633f29c789ce829b73b1b3726f6a1ac6aa8f492"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-animationCount-against-the-dump/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-animationCount-against-the-dump/package.zip": {
+      "bytes": 15420,
+      "sha256": "fd387643233b70defc84af38dcecc69ee202c9b78adff555b1a2f520547a6d5b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-nativeFramesPerSecond/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-nativeFramesPerSecond/package.zip": {
+      "bytes": 15420,
+      "sha256": "9a5ebf62ab5d3d5c408b7c9bd0f39db0d90adf23a7d78ab98137ade5d3510823"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-source-extras/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-source-extras/package.zip": {
+      "bytes": 15420,
+      "sha256": "1af9edc18289479cc92f18741d4ae8927962c6b45158128b5cc73305969c004a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-the-accumulation-root-node/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-the-accumulation-root-node/package.zip": {
+      "bytes": 15420,
+      "sha256": "50e3649bd1c6d38ee81364e65f2240bd2e98f7774a59fff330d5461f32ae850d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-the-clip-weight-bits/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-the-clip-weight-bits/package.zip": {
+      "bytes": 15411,
+      "sha256": "3d3dd630fcaecbb488c22c67e1428ca7787b2c5e3a824021598450bd5ed4afb7"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-the-timing-evidence/dump.json": {
+      "bytes": 6664,
+      "sha256": "728d2b49504943f8541ff78272cc39ce34467408285a3d9f26c58aa24b0a0914"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v12-the-timing-evidence/package.zip": {
+      "bytes": 15409,
+      "sha256": "c3724783a4388f62299012838d3683655d0602407808361fe3db022874b9b4b3"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v8-a-dump-node-hidden-below-version-9/dump.json": {
+      "bytes": 5104,
+      "sha256": "cd43e6209212cdf698bf5312fcfb42dda01db76fff67bba47736cf0043fdf666"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v8-a-dump-node-hidden-below-version-9/package.zip": {
+      "bytes": 5222,
+      "sha256": "5245138d3a8d9898d5e5f3d65ef3ca506517b7d52f4be7189d3176b66925b014"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v9-a-hidden-node-written-visible/dump.json": {
+      "bytes": 5104,
+      "sha256": "b02181021cffb1c87084d0d236ab5ba58568fc58ad1edb8e6e550e7631e8d90b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/anim-v9-a-hidden-node-written-visible/package.zip": {
+      "bytes": 5222,
+      "sha256": "0bc31627f9aa1d681a07b4e6e948fe52bd3ba004a57e4b49c20f9efe87c24ffb"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/empty/dump.json": {
+      "bytes": 51,
+      "sha256": "1e72b8ab0fc192b2056a94a619928534be87af661f95ceb97f260567f70ebe0f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/empty/package.zip": {
+      "bytes": 191,
+      "sha256": "cfcdec8dabb4f3b019d9b7466de7c71c2aa286a1f3c669d76d145059bf9b884f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/mask-camera/dump.json": {
+      "bytes": 5482,
+      "sha256": "1562646369fe016279aba52a874e45b598ad9b2cda1f32ae0d1816bd928e27f2"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/mask-camera/package.zip": {
+      "bytes": 5804,
+      "sha256": "3fa93e4cc498aebd47982df0267d134790d45f87dab1d2855d7d4d3e9fa99af5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-camera-attachment-lost/dump.json": {
+      "bytes": 5482,
+      "sha256": "a1c500e9a80c758c8d86e8d30d29828ac892bf2fd01c3cb53112b5e26d0bd208"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-camera-attachment-lost/package.zip": {
+      "bytes": 5791,
+      "sha256": "8a326af276f3d1fbf07aeda8aeb350c282b3cff1b5c84dc680938b234538c63e"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-camera-dropped/dump.json": {
+      "bytes": 5482,
+      "sha256": "a1c500e9a80c758c8d86e8d30d29828ac892bf2fd01c3cb53112b5e26d0bd208"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-camera-dropped/package.zip": {
+      "bytes": 5582,
+      "sha256": "310ab8b0a792618d3ba725012b1dadfc575a95f56f5cf9fd32e816078fe05003"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-camera-extras/dump.json": {
+      "bytes": 5482,
+      "sha256": "a1c500e9a80c758c8d86e8d30d29828ac892bf2fd01c3cb53112b5e26d0bd208"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-camera-extras/package.zip": {
+      "bytes": 5783,
+      "sha256": "7da8e8df11d6b878e204ebf67294ee4bf2dadc9faaabe49ee1274f2a55daf5ac"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-camera-lens-extras/dump.json": {
+      "bytes": 5482,
+      "sha256": "a1c500e9a80c758c8d86e8d30d29828ac892bf2fd01c3cb53112b5e26d0bd208"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-camera-lens-extras/package.zip": {
+      "bytes": 5806,
+      "sha256": "338190f9c23a77fb3c1ad482dd42543d3e7d48f35a3d440fe4d32a36ada3dfaa"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-camera-name/dump.json": {
+      "bytes": 5482,
+      "sha256": "a1c500e9a80c758c8d86e8d30d29828ac892bf2fd01c3cb53112b5e26d0bd208"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-camera-name/package.zip": {
+      "bytes": 5804,
+      "sha256": "7b99b81ab4f51221de847b441fd3b841ad6d0f066000469576232342eb4635ca"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-camera-yfov/dump.json": {
+      "bytes": 5482,
+      "sha256": "a1c500e9a80c758c8d86e8d30d29828ac892bf2fd01c3cb53112b5e26d0bd208"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-camera-yfov/package.zip": {
+      "bytes": 5805,
+      "sha256": "26aea7fdc0fdff62890030bfae3a47e10f2379fc37c94f24450ff92e89738ad1"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-dump-source-transmission-below-version-1/dump.json": {
+      "bytes": 5481,
+      "sha256": "1109e398244be153bce45745382f1ddced7dc5da955d0052422c700ffacd02a3"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-dump-source-transmission-below-version-1/package.zip": {
+      "bytes": 5804,
+      "sha256": "3fa93e4cc498aebd47982df0267d134790d45f87dab1d2855d7d4d3e9fa99af5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-native-carrier-dropped/dump.json": {
+      "bytes": 5482,
+      "sha256": "a1c500e9a80c758c8d86e8d30d29828ac892bf2fd01c3cb53112b5e26d0bd208"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-native-carrier-dropped/package.zip": {
+      "bytes": 5679,
+      "sha256": "63173825c400a89f6f4f999c77da17299ce816c66be2f2531ba2abe79329585b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-native-lens-one-part-in-1e9/dump.json": {
+      "bytes": 5482,
+      "sha256": "a1c500e9a80c758c8d86e8d30d29828ac892bf2fd01c3cb53112b5e26d0bd208"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-native-lens-one-part-in-1e9/package.zip": {
+      "bytes": 5801,
+      "sha256": "82e9a142929d39b5cd5ab5cd468e2132cf076c9777a18e28fd27630953fee4ea"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-native-near-unscaled/dump.json": {
+      "bytes": 5482,
+      "sha256": "a1c500e9a80c758c8d86e8d30d29828ac892bf2fd01c3cb53112b5e26d0bd208"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-native-near-unscaled/package.zip": {
+      "bytes": 5803,
+      "sha256": "de3f541ac471b86f00abd7f962fc9a982e46e244ad8e0333b3e4094c1902c67a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-orthographic-written-as-perspective/dump.json": {
+      "bytes": 5482,
+      "sha256": "a1c500e9a80c758c8d86e8d30d29828ac892bf2fd01c3cb53112b5e26d0bd208"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v10-orthographic-written-as-perspective/package.zip": {
+      "bytes": 5874,
+      "sha256": "f9ca5c9e68ce52f1da31dc51c15b15d885e7819bdddbfa223744277ba3cb142f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v11-a-dump-Granny-2-node-below-version-13/dump.json": {
+      "bytes": 5648,
+      "sha256": "d9b1ce8304fa8e835ce95428d099bec6177068ed5b6b2ef06966893f3c14e3af"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v11-a-dump-Granny-2-node-below-version-13/package.zip": {
+      "bytes": 5934,
+      "sha256": "11e7c021e5dcea4fe8ffed368d0ad55efa381f7d1cc8bde20e6eb1d72d925cb5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v11-transmission-declared-where-the-dump-has/dump.json": {
+      "bytes": 5609,
+      "sha256": "3c5470a8d7b7a16fd709a404c71292e6d17fb235f9769380688addfffbcefcc4"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v11-transmission-declared-where-the-dump-has/package.zip": {
+      "bytes": 5934,
+      "sha256": "11e7c021e5dcea4fe8ffed368d0ad55efa381f7d1cc8bde20e6eb1d72d925cb5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v11-transmission-factor-above-one/dump.json": {
+      "bytes": 5608,
+      "sha256": "d114687fed7a2b328f2132028585ecadfb9dbd049cce4396a96ed9d9bd4349b3"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v11-transmission-factor-above-one/package.zip": {
+      "bytes": 5933,
+      "sha256": "87298423dca9acf98188bdf5270eba1dfb622caae494fb2afed455385584332c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v11-transmission-layer-role/dump.json": {
+      "bytes": 5609,
+      "sha256": "a6e2732f0a61b8289b5f30ec8bd6a7b04bcca95b9ff9ed4da598c05a2a5455fe"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v11-transmission-layer-role/package.zip": {
+      "bytes": 5926,
+      "sha256": "16d133d924ffa47189b34e089722da79d794536de4e43d671c555370395a5264"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v13-a-billboard-in-the-layout/dump.json": {
+      "bytes": 5609,
+      "sha256": "87d1f9e6559ff24f042ef471c17df19769f94087dc17b6caad1b0eb2eab8c425"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v13-a-billboard-in-the-layout/package.zip": {
+      "bytes": 7382,
+      "sha256": "fb9f2e562dd00de7b9636965c7e87e9607005826702f886fbbdf986a3f2d9373"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v13-a-direct-matrix-node-driven-by-a-compone/dump.json": {
+      "bytes": 5746,
+      "sha256": "760586332fdb5bc01bb3e9f718e7236d77d0d758bf29bd94a016a69e766c7ae9"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v13-a-direct-matrix-node-driven-by-a-compone/package.zip": {
+      "bytes": 7350,
+      "sha256": "44a5cd2e8e38794692b4b6fef509fb12328b73349e8ead9e7ce93983498675d3"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v13-a-Granny-2-frame-the-dump-does-not-carry/dump.json": {
+      "bytes": 5609,
+      "sha256": "87d1f9e6559ff24f042ef471c17df19769f94087dc17b6caad1b0eb2eab8c425"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v13-a-Granny-2-frame-the-dump-does-not-carry/package.zip": {
+      "bytes": 7386,
+      "sha256": "8dd0a043a8d38de3656624ff49d3c5b873a09222d1d2b10a5cb2fc52bf761f32"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v13-a-hierarchy-bound-observed-above-its-max/dump.json": {
+      "bytes": 5609,
+      "sha256": "87d1f9e6559ff24f042ef471c17df19769f94087dc17b6caad1b0eb2eab8c425"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v13-a-hierarchy-bound-observed-above-its-max/package.zip": {
+      "bytes": 7350,
+      "sha256": "ccb4b658ee97e49b609cabd23203e7622c89efa884220373bec83433e300a568"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v13-a-hierarchy-row-Degraded/dump.json": {
+      "bytes": 5609,
+      "sha256": "87d1f9e6559ff24f042ef471c17df19769f94087dc17b6caad1b0eb2eab8c425"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v13-a-hierarchy-row-Degraded/package.zip": {
+      "bytes": 7346,
+      "sha256": "44c12b3d3865d753f003b8eaaf120ec484902251ae9b39645359ccdffc228749"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v13-a-hierarchy-row-missing/dump.json": {
+      "bytes": 5609,
+      "sha256": "87d1f9e6559ff24f042ef471c17df19769f94087dc17b6caad1b0eb2eab8c425"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v13-a-hierarchy-row-missing/package.zip": {
+      "bytes": 7001,
+      "sha256": "6c4d7e6b6bf7cc12477d872cc7b028ff2121010c40f0071a33fdce0699bcee60"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v13-a-matrix-track-on-a-node-left-out-of-the/dump.json": {
+      "bytes": 5746,
+      "sha256": "760586332fdb5bc01bb3e9f718e7236d77d0d758bf29bd94a016a69e766c7ae9"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v13-a-matrix-track-on-a-node-left-out-of-the/package.zip": {
+      "bytes": 7350,
+      "sha256": "44a5cd2e8e38794692b4b6fef509fb12328b73349e8ead9e7ce93983498675d3"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v13-trs-presence/dump.json": {
+      "bytes": 5609,
+      "sha256": "87d1f9e6559ff24f042ef471c17df19769f94087dc17b6caad1b0eb2eab8c425"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v13-trs-presence/package.zip": {
+      "bytes": 7249,
+      "sha256": "454f71c2f84bc105385aa8d9f503fa0ee41198c510a5e06b0b38491f7df41e59"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v13-worldComposition/dump.json": {
+      "bytes": 5609,
+      "sha256": "87d1f9e6559ff24f042ef471c17df19769f94087dc17b6caad1b0eb2eab8c425"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v13-worldComposition/package.zip": {
+      "bytes": 7385,
+      "sha256": "f53ab4920816eeb93c17016f0e9f917f0d95ae79f19990d1f0924f5dc8605c7b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v14-a-helper-row-dropped/dump.json": {
+      "bytes": 6015,
+      "sha256": "5777f643bb6f49919d857ee475da5489f0311bcf19a7682ec6f0ff61fb51b55b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v14-a-helper-row-dropped/package.zip": {
+      "bytes": 10424,
+      "sha256": "740b1e67d08380c0ed6d9456eff5877a5b40f61fdc6f600d662a5378aaf20959"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v14-a-lane-holding-no-Float32/dump.json": {
+      "bytes": 6015,
+      "sha256": "5777f643bb6f49919d857ee475da5489f0311bcf19a7682ec6f0ff61fb51b55b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v14-a-lane-holding-no-Float32/package.zip": {
+      "bytes": 10704,
+      "sha256": "c8323a2d764a48eee473f849e2b44f691a792c8b394e7a997f87083b53e497a4"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v14-a-rest-lane-with-low-above-high/dump.json": {
+      "bytes": 6015,
+      "sha256": "5777f643bb6f49919d857ee475da5489f0311bcf19a7682ec6f0ff61fb51b55b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v14-a-rest-lane-with-low-above-high/package.zip": {
+      "bytes": 10689,
+      "sha256": "3d9d1e20ffb0be34d028e2c7c886b9a07971780d48949809eb857d19195da59c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v14-a-version-14-package-whose-dump-primitiv/dump.json": {
+      "bytes": 6017,
+      "sha256": "9a24ad0a697dd01a115a65d31b36b1f83b272a2ff7c4ded67a9bf873b0043033"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v14-a-version-14-package-whose-dump-primitiv/package.zip": {
+      "bytes": 10706,
+      "sha256": "53d1b7ae401aeeab8bfe47b1313b828463cfbbbc70d337cb7ac3fc8602722acb"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v14-an-affine-border-lane-widened/dump.json": {
+      "bytes": 6015,
+      "sha256": "5777f643bb6f49919d857ee475da5489f0311bcf19a7682ec6f0ff61fb51b55b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v14-an-affine-border-lane-widened/package.zip": {
+      "bytes": 10704,
+      "sha256": "6e572baf002fa8d3e3e760be4bcf8d02cf5b0183e6372b7ef677e45a466c654a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v14-an-unknown-bounds-member/dump.json": {
+      "bytes": 6015,
+      "sha256": "5777f643bb6f49919d857ee475da5489f0311bcf19a7682ec6f0ff61fb51b55b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v14-an-unknown-bounds-member/package.zip": {
+      "bytes": 10716,
+      "sha256": "366810dd259806c36d68de79fd14650ad670ae5514c3b4bdf427eb04422c4496"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v14-bounds-joints-inconsistent-with-the-skin/dump.json": {
+      "bytes": 6015,
+      "sha256": "5777f643bb6f49919d857ee475da5489f0311bcf19a7682ec6f0ff61fb51b55b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v14-bounds-joints-inconsistent-with-the-skin/package.zip": {
+      "bytes": 10704,
+      "sha256": "96dd7d0b3c9e637bfd85eba3c7ed044a1171310b23f1ac2648b6b2a6f31da8e5"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v14-bounds-optionScale/dump.json": {
+      "bytes": 6015,
+      "sha256": "5777f643bb6f49919d857ee475da5489f0311bcf19a7682ec6f0ff61fb51b55b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v14-bounds-optionScale/package.zip": {
+      "bytes": 10704,
+      "sha256": "6d45fa945a59d6bc3719a1cf810074a7934d6a0279d7287fa329e8767d79eb3e"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v14-bounds-skinIndex/dump.json": {
+      "bytes": 6015,
+      "sha256": "5777f643bb6f49919d857ee475da5489f0311bcf19a7682ec6f0ff61fb51b55b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v14-bounds-skinIndex/package.zip": {
+      "bytes": 10704,
+      "sha256": "f8004bc9c5991468b0f7c09b61482152187c9871dd96469d7043025abe0121db"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v15-a-normal-joint-outside-the-palette-(the-/dump.json": {
+      "bytes": 6017,
+      "sha256": "889425c28ff0e09d7ca2cd2367f13239398d12ecc0aa6f4720de7676395a4ac8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v15-a-normal-joint-outside-the-palette-(the-/package.zip": {
+      "bytes": 11488,
+      "sha256": "0f7f77010b09237a0b60a842e15bee7227a743760d8a3d9ddc60a6dabcd058d1"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v15-a-normal-stream-stride/dump.json": {
+      "bytes": 6017,
+      "sha256": "615841b8f70f3da5a2d6ade6bfa9a644123408c4c2adc0dca10eaf739e337320"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v15-a-normal-stream-stride/package.zip": {
+      "bytes": 11488,
+      "sha256": "f10cda3908b1a9e14083a3a05733eb4ec64a6eb3ef6d3769377d3f6451dd4316"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v15-a-normal-weight-one-Float32-step-off/dump.json": {
+      "bytes": 6017,
+      "sha256": "615841b8f70f3da5a2d6ade6bfa9a644123408c4c2adc0dca10eaf739e337320"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v15-a-normal-weight-one-Float32-step-off/package.zip": {
+      "bytes": 11488,
+      "sha256": "be9abcf24c33d9b396df8d5b99868feee2ba0d7270047a302e25c71a788fbd53"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v15-normal-influences-dropped/dump.json": {
+      "bytes": 6017,
+      "sha256": "615841b8f70f3da5a2d6ade6bfa9a644123408c4c2adc0dca10eaf739e337320"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v15-normal-influences-dropped/package.zip": {
+      "bytes": 11108,
+      "sha256": "01b3910433ee8f3a222ba2319818cbb1229b21dd38c60b13924750bc12599c98"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v15-normal-influences-on-a-Flat-primitive/dump.json": {
+      "bytes": 6015,
+      "sha256": "c7925f8fb945c5eadae9ef3e2f69934600ebea4e61c7cac45f061f13d257f56c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v15-normal-influences-on-a-Flat-primitive/package.zip": {
+      "bytes": 11486,
+      "sha256": "cf16c973c60113037f898b191c989c87a25b2e527e60dc13ab1dbbea9db56f30"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v15-normal-slots/dump.json": {
+      "bytes": 6017,
+      "sha256": "615841b8f70f3da5a2d6ade6bfa9a644123408c4c2adc0dca10eaf739e337320"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v15-normal-slots/package.zip": {
+      "bytes": 11488,
+      "sha256": "f31cd059ccef5de76209144c9933de863cc7215e31aa2905ffc0b17da79367c6"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v16-a-root-border-lane/dump.json": {
+      "bytes": 6017,
+      "sha256": "09b092c889dcaaf8830b17dcf9797c02c98624594a04e6a95acba1d2f3c10f9b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v16-a-root-border-lane/package.zip": {
+      "bytes": 11602,
+      "sha256": "f4daf720810e363ec94b7dc44bc8ca7f59fa08054ed070c13035864a56691bf8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v16-a-root-lane-off-Float32/dump.json": {
+      "bytes": 6017,
+      "sha256": "09b092c889dcaaf8830b17dcf9797c02c98624594a04e6a95acba1d2f3c10f9b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v16-a-root-lane-off-Float32/package.zip": {
+      "bytes": 11617,
+      "sha256": "112681ea4b33fd9e4b8e69e82cc2d893fdb52822937a4096480fdf7e15649d77"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v17-a-rest-channel-lane-not-finite/dump.json": {
+      "bytes": 6017,
+      "sha256": "ddc9a0ca13a2731e4a65851d3d893ec6166ee4df45b0de5524c73ecf390076e4"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v17-a-rest-channel-lane-not-finite/package.zip": {
+      "bytes": 11788,
+      "sha256": "b872c65af39de659aaa24f540b9ae582c69776eb4b85ded5d2dcb0dd1af22c0a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v17-a-rest-channel-row-dropped/dump.json": {
+      "bytes": 6017,
+      "sha256": "ddc9a0ca13a2731e4a65851d3d893ec6166ee4df45b0de5524c73ecf390076e4"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v17-a-rest-channel-row-dropped/package.zip": {
+      "bytes": 11703,
+      "sha256": "4e0221a89f54b8779941c238b2573b23d8371ae3e88eff929c735baa71d21ac8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v8-palette-element-identity/dump.json": {
+      "bytes": 5103,
+      "sha256": "58d278e92c3a6793b5f8cf195481c1827ddd0c2821d6f1e39922918d08909c2b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v8-palette-element-identity/package.zip": {
+      "bytes": 5222,
+      "sha256": "cd4a76741081b15c0c6e5efca9da458dfecad0f52e60bc48e94eeddc3a3bd0a9"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v8-palette-index-outside-the-dump-palettes/dump.json": {
+      "bytes": 5103,
+      "sha256": "3cc1a164a2c0cde2ebc7d19bdddf30bda2b2b38b8874c74157a3ddfd8bb31d4a"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v8-palette-index-outside-the-dump-palettes/package.zip": {
+      "bytes": 5222,
+      "sha256": "db7bf6ca48f9182b18a6651affe5a1c7cf5b9562ea0b4b4b760ddd845c582f73"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v8-palette-payload-hash-token/dump.json": {
+      "bytes": 5103,
+      "sha256": "58d278e92c3a6793b5f8cf195481c1827ddd0c2821d6f1e39922918d08909c2b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v8-palette-payload-hash-token/package.zip": {
+      "bytes": 5222,
+      "sha256": "8d0e5eecdbd51770bf4dd367b8afd971c2b200600f8a39258d83fc0e221aef2f"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v8-palette-payload-member-order/dump.json": {
+      "bytes": 5103,
+      "sha256": "58d278e92c3a6793b5f8cf195481c1827ddd0c2821d6f1e39922918d08909c2b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v8-palette-payload-member-order/package.zip": {
+      "bytes": 5222,
+      "sha256": "ba138c29ab84d99969987253ba274304bcaf7f7badc1ad6714970f020a468221"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v8-palette-payload-value/dump.json": {
+      "bytes": 5103,
+      "sha256": "58d278e92c3a6793b5f8cf195481c1827ddd0c2821d6f1e39922918d08909c2b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v8-palette-payload-value/package.zip": {
+      "bytes": 5222,
+      "sha256": "b5b63328deeb4f34cdadfbfd1ed0434f8405c6b1efb6b2484ba6d6e04952b446"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v8-palette-raw-flags/dump.json": {
+      "bytes": 5103,
+      "sha256": "58d278e92c3a6793b5f8cf195481c1827ddd0c2821d6f1e39922918d08909c2b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v8-palette-raw-flags/package.zip": {
+      "bytes": 5221,
+      "sha256": "eeca9fe4eb471dad34cc63952f716bc2e82778f77e2fd882fe98d02d9fcdc01d"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v8-palette-row-dropped/dump.json": {
+      "bytes": 5103,
+      "sha256": "58d278e92c3a6793b5f8cf195481c1827ddd0c2821d6f1e39922918d08909c2b"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v8-palette-row-dropped/package.zip": {
+      "bytes": 4759,
+      "sha256": "0e7ed16239e9edf73328d641e5aa1ddbb12ec25ea12af4b9140f14ebbd3dd870"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v9-a-dump-camera-below-version-10/dump.json": {
+      "bytes": 5187,
+      "sha256": "0e72570eb62b3e2ea13b1bcf9a95ac64e349dcba42c278b457f885ed53b60f7e"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions/variants/v9-a-dump-camera-below-version-10/package.zip": {
+      "bytes": 5240,
+      "sha256": "ef656677dfa5e7f84ba5dd18938dfdfbbce41c74ad8448a3370043092bb101f8"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions.json": {
+      "bytes": 815,
+      "sha256": "f832e5997a53bc222da0812ce64c2a56cdb5ab49c6ad24d5c1fcc5a221fce7a7"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions.stderr.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions.stdout.log": {
+      "bytes": 33594,
+      "sha256": "696d4d9b6fe802e7ff2801f315241ccc2d2e487ecc83e20bbc7550bfb2c72d75"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/record_checkpoint.py": {
+      "bytes": 3936,
+      "sha256": "37805234ad3013e777ee1c12087a034e30cd95b0c0d912bb62672421fb74cb17"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/recount.py": {
+      "bytes": 1437,
+      "sha256": "ed90d97dc40817423d0b1f7562f198d57c9cecd2acf63a07ee52ca7f0a6ada03"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/run_callers.py": {
+      "bytes": 1742,
+      "sha256": "82392455a0384f5e765c15b7398dea395d2c9ddbcfa86b0ea2a1cb89ef01221c"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/run_callers_fixed.py": {
+      "bytes": 1797,
+      "sha256": "5bf4ecbc684025a6585b187e17438ce3cf9eeeec42d5dae1c5a50601ad8ea483"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/run_checks.py": {
+      "bytes": 2116,
+      "sha256": "0a6f8630691d79ba953376b84f2dd2d9e84fb9e05e1ff35aa575b382bcaad0dc"
+    },
+    "TestOutput/codex-blender-v18-validation-20261016/verified-counts.json": {
+      "bytes": 822,
+      "sha256": "579f491889131c78ec4e1a25a27eaf8a072a02d49c992a600fae9d7f8c34c6cd"
+    }
+  }
+}
