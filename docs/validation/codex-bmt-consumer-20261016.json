@@ -1,0 +1,236 @@
+{
+  "schema": "bmt.consumer-qualification/1",
+  "accepted": true,
+  "qualificationSource": "6ccc8ea4c8003c09f46fe0cc0a65e80d0d403edf",
+  "portableSnapshotSha256": "250140a99d98c3de17a8f5579c1d607dc5b4c6dcd4f5fc23df6329edd6789d22",
+  "windowsSnapshotSha256": "1b6ed64453d4519780cedbbac38ee8df6c9b2653302030e83b720afee7134936",
+  "exactShared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "sourceCommits": [
+    {
+      "topic": "d2",
+      "parent": "6ccc8ea4c8003c09f46fe0cc0a65e80d0d403edf",
+      "commit": "213882c0060bd81509796a8d45e9b3003f3a090e",
+      "paths": [
+        "shared/Multitool.Shared",
+        "tests/BethesdaMultitool.Tests/Core/Modeling/Nif/NifPackedCompanionDropTests.cs",
+        "tools/scripts/gate1a/README.md",
+        "tools/scripts/gate1a/hop_b.py",
+        "tools/scripts/gate1a/selfcheck_multilayer_images.py",
+        "tools/scripts/gate1a/writer_rules.py"
+      ]
+    },
+    {
+      "topic": "xmidi",
+      "parent": "213882c0060bd81509796a8d45e9b3003f3a090e",
+      "commit": "076f176b532ccf1348b61c9c52e23656280b1b83",
+      "paths": [
+        "CLAUDE.md",
+        "docs/formats/arena-xmidi-playback-20261016.md",
+        "src/BethesdaMultitool/CLI/Commands/Audio/AudioCommand.cs",
+        "src/BethesdaMultitool/Core/Formats/Audio/XmidiFile.cs",
+        "src/BethesdaMultitool/Core/Formats/Audio/XmidiLoopExport.cs",
+        "src/BethesdaMultitool/Core/Formats/Audio/XmidiPlayer.cs",
+        "src/BethesdaMultitool/Core/Formats/Audio/XmidiSequence.cs",
+        "tests/BethesdaMultitool.Tests/CLI/Commands/Audio/AudioInfoCommandTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Audio/StandardMidiWriterArenaRetailTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Audio/StandardMidiWriterTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Audio/XmidiFileArenaCdRetailTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Audio/XmidiFileTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Audio/XmidiPlayerTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Audio/XmidiTestFiles.cs"
+      ]
+    },
+    {
+      "topic": "palette",
+      "parent": "076f176b532ccf1348b61c9c52e23656280b1b83",
+      "commit": "83a8d9f39c7e844d92aa2cdc3afed072c11b562c",
+      "paths": [
+        "src/BethesdaMultitool/App/Tabs/AssetBrowser/AssetBrowserTab.Preview.cs",
+        "src/BethesdaMultitool/App/Tabs/AssetBrowser/AssetBrowserTab.xaml",
+        "src/BethesdaMultitool/CLI/Commands/Sprite/SpriteCommand.cs",
+        "src/BethesdaMultitool/Core/AssetBrowse/AssetImageDecoding.cs",
+        "src/BethesdaMultitool/Core/AssetBrowse/AssetImagePreview.cs",
+        "src/BethesdaMultitool/Core/AssetBrowse/AssetImagePreviewSource.cs",
+        "src/BethesdaMultitool/Core/Formats/Arena/ArenaImgDecoder.cs",
+        "src/BethesdaMultitool/Core/Formats/Arena/ArenaPaletteRouting.cs",
+        "src/BethesdaMultitool/Core/Media/Sprite/SpriteRenderPipeline.cs",
+        "src/BethesdaMultitool/Strings/en-US/Resources.resw",
+        "tests/BethesdaMultitool.Tests/CLI/Commands/Sprite/SpritePaletteCommandTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/AssetBrowse/ArenaPalettePreviewTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Arena/ArenaPaletteFixture.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Arena/ArenaPaletteSelectionRetailTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Arena/ArenaPaletteSelectionTests.cs"
+      ]
+    }
+  ],
+  "runtimeSourceBytesUnchangedAfterCommit": true,
+  "published": false,
+  "builds": {
+    "portable": {
+      "profile": "Full",
+      "warnings": 2400,
+      "errors": 0,
+      "accepted": true,
+      "compiledDocuments": 29
+    },
+    "windows": {
+      "profile": "Full",
+      "warnings": 783,
+      "errors": 0,
+      "accepted": true,
+      "compiledDocuments": 13
+    },
+    "noAddedLineDiagnostics": true,
+    "noAnalyzerCrashes": true,
+    "noLockedCopyWarnings": true,
+    "isolatedCompiler": true,
+    "maxNodes": 1,
+    "normalReferences": true
+  },
+  "tests": {
+    "counts": {
+      "total": 444,
+      "succeeded": 444,
+      "skipped": 0,
+      "failed": 0
+    },
+    "cohorts": 29,
+    "retailExecutions": 103,
+    "allProcessExitsZero": true,
+    "groups": {
+      "xmidi": 110,
+      "palette": 229,
+      "d2MaterialDomain": 59,
+      "otherAffected": 46
+    },
+    "separateP74": {
+      "total": 2,
+      "succeeded": 2,
+      "skipped": 0,
+      "failed": 0
+    },
+    "pythonOracleCounts": {
+      "unittest cases": 123,
+      "synthetic expectations": 169
+    },
+    "repeatedAfterGuiOnlyCorrection": 0
+  },
+  "portableContinuity": {
+    "checks": 216,
+    "portableSources": 29,
+    "payloadFiles": 62,
+    "unchanged": true
+  },
+  "rejectedAttempts": [
+    {
+      "path": "TestOutput/codex-bmt-consumer-20261016/portable/verification.json",
+      "introducedDiagnostics": 9,
+      "accepted": false
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-r2-20261016/windows/verification.json",
+      "introducedDiagnostics": 1,
+      "code": "CA1068",
+      "accepted": false
+    }
+  ],
+  "limits": [
+    "Scoped managed/retail/build qualification, not the full suite, settled final platform matrix or publication.",
+    "Palette keyboard, screen-reader, theme/DPI and rapid switching remain unrun; synth/listening policy and fidelity remain separate.",
+    "D2 missing-binding correction does not close existing-companion derived-image preservation, native NIF parity/admission or saved Blender gates.",
+    "S0b native GC failure remains open and its candidate is not part of the adopted8a72ce17 pin.",
+    "Windows warning count changed under normal incremental reference compilation; this is not208 warning fixes."
+  ],
+  "evidence": [
+    {
+      "path": "TestOutput/codex-bmt-consumer-r2-20261016/source-snapshot.json",
+      "bytes": 11958,
+      "sha256": "250140a99d98c3de17a8f5579c1d607dc5b4c6dcd4f5fc23df6329edd6789d22"
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-r2-20261016/portable/verification.json",
+      "bytes": 17983,
+      "sha256": "ddf6f76c09fd7300ea39a7fa04f72c5363880ca0275a4f540d4f5659df3498bf"
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-r2-20261016/portable/build-result.json",
+      "bytes": 420,
+      "sha256": "eb9f6ef230c5fbe3e41454e165b28ff9a8297a6f5f74f1d31819ff63f9ea4a5a"
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-r2-20261016/test-summary.json",
+      "bytes": 18646,
+      "sha256": "4a4806a71eb2a92e385d28e2b48454e67290033f25e5e2c9c9c06b668ea5c60d"
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-r2-20261016/windows/verification.json",
+      "bytes": 6051,
+      "sha256": "f310af7689cbf9d606a24334f6770ded4c0b434dcd9d06edfc6cbf8064ca5ea0"
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-windows-r3-20261016/source-snapshot.json",
+      "bytes": 12691,
+      "sha256": "1b6ed64453d4519780cedbbac38ee8df6c9b2653302030e83b720afee7134936"
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-windows-r3-20261016/windows/verification.json",
+      "bytes": 4788,
+      "sha256": "a15b345396f159deab8daf791630b66952a22941e1b26b649a984b5cd113b498"
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-windows-r3-20261016/windows/build-result.json",
+      "bytes": 405,
+      "sha256": "3f480211f0cbc45b67ad98039bcb8cc6575d86c1fb22edb600ec9a0b096ca598"
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-windows-r3-20261016/application.json",
+      "bytes": 960,
+      "sha256": "e2908e2775c94805ea1c93cbd0b480e00d16982329eb49175e552de5124db955"
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-windows-r3-20261016/portable-continuity-before.json",
+      "bytes": 33256,
+      "sha256": "e53b671f224ac939c5f128ca21625b61fa3ca94a077f6b09e1b196dc346efb43"
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-windows-r3-20261016/portable-continuity-after.json",
+      "bytes": 33255,
+      "sha256": "96d649f8df3c858511f3e9e434ddfea5d80c7b754ce6a0ce123af893ffde957a"
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-windows-r3-20261016/ui-review.json",
+      "bytes": 2799,
+      "sha256": "ad9b9a5d73f742013ddafd2d5e2fcc988f9ecac859fe762b219e253989a8992a"
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-windows-r3-20261016/integration-commits.json",
+      "bytes": 3327,
+      "sha256": "28b7144937491399e1ffa2fd952611dbb894d8d210b8f0f4e81e0a6b51cdccdd"
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-20261016/portable/verification.json",
+      "bytes": 24909,
+      "sha256": "f6ae6ab051cebfa2696ba8b5b9b3968c93ea60eab7d1c6d1a1a483072248bc34"
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-outcome-review-20261016/review-seal.json",
+      "bytes": 417,
+      "sha256": "eb5bf236e54b51f9d6b72a74b7d9fafe73b027e3084c75291e31fcb95cef95fa"
+    },
+    {
+      "path": "TestOutput/codex-bmt-windows-r3-outcome-review-20261016/REVIEW.md",
+      "bytes": 2702,
+      "sha256": "9ac44a0762527efa7c896edfb35b7a49e58000f9d7b8c71ad1a697dd23c876f1"
+    },
+    {
+      "path": "TestOutput/codex-bmt-windows-r3-outcome-review-20261016/outcome-audit.json",
+      "bytes": 47426,
+      "sha256": "0a4623cb61d8aabe5ab8874ac234e234f8bf6758ef98a882d901fb447315242f"
+    },
+    {
+      "path": "TestOutput/codex-d2-integration-20261016/python-consumer/results.json",
+      "bytes": 9677,
+      "sha256": "7498833203e9012dea2209650ad23193059bfc852a7d4501727e9397d538f98b"
+    }
+  ]
+}

@@ -1,0 +1,631 @@
+{
+  "schema": "bmt.curated-evidence-preservation/1",
+  "createdUtc": "2026-10-16T21:43:31.694164+00:00",
+  "archive": "docs/validation/evidence/bmt-redguard-mode-20261016.zip",
+  "archiveSha256": "502afc52421d330a309f3c36ec4c50ffa7b6a79eb9d0f6f8e9fa0d2e760a0fc4",
+  "archiveBytes": 312210,
+  "files": 154,
+  "uncompressedBytes": 1686920,
+  "fullReadbackVerified": true,
+  "originalFilesUnchanged": true,
+  "applicationPayloadCopied": false,
+  "scope": "Preserves independent verifier preparation, rejected checker attempt and accepted checker-only/raw review for52conditional mode cases. No adaptive sky/native acceptance.",
+  "entries": {
+    "docs/validation/codex-redguard-mode-20261016.json": {
+      "bytes": 6236,
+      "sha256": "26ff24a6e93a1777ad84e4bf573e14569b9fb73b6e8af146e73c83d2b26105d8"
+    },
+    "docs/validation/codex-redguard-mode-20261016.md": {
+      "bytes": 2777,
+      "sha256": "adc44284119df9d80ebb66556b70299b79cdfeac9b88fc87d7d9c9bce17106b6"
+    },
+    "TestOutput/codex-redguard-sky-mode-review-20261016/audit-correction.py": {
+      "bytes": 2372,
+      "sha256": "f24555da8111a3ebc9f126829c368bbb7abcfdb2f55940a858cfc517e9b8fca2"
+    },
+    "TestOutput/codex-redguard-sky-mode-review-20261016/audit.py": {
+      "bytes": 3859,
+      "sha256": "fccc5328c1e11a25571a5f9f358b5978518096dccd43d836823c577d2337b57b"
+    },
+    "TestOutput/codex-redguard-sky-mode-review-20261016/correction-audit.json": {
+      "bytes": 21049,
+      "sha256": "60ce1b1cda57fac0497fc8481467d4c7bf81732ca2c7f4f577e0f66512e241f7"
+    },
+    "TestOutput/codex-redguard-sky-mode-review-20261016/CORRECTION-REVIEW.md": {
+      "bytes": 2243,
+      "sha256": "06b2e7db2f5239a7ac159545483023ffd2c48fe31966e9ffbe59cd743a332f58"
+    },
+    "TestOutput/codex-redguard-sky-mode-review-20261016/expected-cases.json": {
+      "bytes": 10247,
+      "sha256": "9cec132eea6793c6d70c988b06eb3777bcf98617e65c4ae0710f8a00e3cec02c"
+    },
+    "TestOutput/codex-redguard-sky-mode-review-20261016/package-audit.json": {
+      "bytes": 17617,
+      "sha256": "08d2ff3679537a6547a8c38882ce9b84b4c5e42973f93800cb72d39d310a92e5"
+    },
+    "TestOutput/codex-redguard-sky-mode-review-20261016/REVIEW.md": {
+      "bytes": 8048,
+      "sha256": "a67b5fef81cb9785ab049d2e00d2c64c8ad4ce70739d35314bd0ce342e0ae3e2"
+    },
+    "TestOutput/codex-redguard-sky-mode-review-20261016/run-01-admission.json": {
+      "bytes": 592,
+      "sha256": "e6b8fe7887b75d1e68af1cdacb68d64f57c4ba1d58142f819341c845b664251b"
+    },
+    "TestOutput/codex-redguard-sky-mode-review-20261016/run-admitted.ps1": {
+      "bytes": 2759,
+      "sha256": "3217141c0f0e6d3db244e3bffe989e6e079776993b9691a570de09acc3bb730e"
+    },
+    "TestOutput/codex-redguard-sky-mode-run-review-20261016/audit-final-seal.py": {
+      "bytes": 1706,
+      "sha256": "db189eca196340a74c57575643cdc5f1430b198afb772b48fd58d33865f3fd56"
+    },
+    "TestOutput/codex-redguard-sky-mode-run-review-20261016/audit.py": {
+      "bytes": 8525,
+      "sha256": "1a1b6f9e04957c42ed14d6c7fba19e81d54412cb7248c83e071c09b2c830c722"
+    },
+    "TestOutput/codex-redguard-sky-mode-run-review-20261016/final-seal-audit.json": {
+      "bytes": 321,
+      "sha256": "875472fabc454832db9f2be61c9ae8832e3e1a6ca6bcf813c220b20212f90cdd"
+    },
+    "TestOutput/codex-redguard-sky-mode-run-review-20261016/raw-and-correction-audit.json": {
+      "bytes": 37791,
+      "sha256": "eb553ea7249835c84586280450b1763699d8edeabeee9deaad239104ed70510e"
+    },
+    "TestOutput/codex-redguard-sky-mode-run-review-20261016/REVIEW.md": {
+      "bytes": 4621,
+      "sha256": "d96e1589d91059e4552baced97e69435a7d9e90caea6e3e4d5255f260be01cb1"
+    },
+    "TestOutput/codex-redguard-sky-mode-run-review-20261016/update_ledgers.py": {
+      "bytes": 4015,
+      "sha256": "2f7cb7e408aa84700c9dd472dc704e6fc411d84347ff7f9bfa8625fe68884ac9"
+    },
+    "TestOutput/codex-redguard-sky-mode-run-review-20261016/write_receipt.py": {
+      "bytes": 3495,
+      "sha256": "85a013f351bbe19aedc8425de12c30e7932c0f7605ce0834baa492833ba0d8d5"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/__pycache__/le_image.cpython-314.pyc": {
+      "bytes": 15653,
+      "sha256": "a3431edea00370fd83db91f99945a431a2d23688a98acfa04717ee0d81322379"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/check_identity_controls.py": {
+      "bytes": 3278,
+      "sha256": "e650e654f7bed5d84f93707422479b5103024b0731273b05ca75dc309f0f7d30"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/check_results.py": {
+      "bytes": 7409,
+      "sha256": "cd09e92dcf8498af823c638c090598e89b45906b9bd9197a74c9fa6ae733b508"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/checker-r2/check_results.py": {
+      "bytes": 7481,
+      "sha256": "c98344ebddd184ba64a6a2fd55c1e8910627d635575118150769d58c2e4a0d63"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/checker-r2/checked.json": {
+      "bytes": 4475,
+      "sha256": "3e2f9edad846787e363b2c4218f5f7c7166f62e2f468115734224907534385de"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/checker-r2/controls.json": {
+      "bytes": 12438,
+      "sha256": "40f47f8c437b53587dde509449581049ca4d8c599e0092f84ba305c2d6aa18f7"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/checker-r2/controls.py": {
+      "bytes": 3134,
+      "sha256": "b765dc71b975c94927eba7679fd98bc6c4c703a348faa95280316acd2d23899d"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/checker-r2/expected_cases.py": {
+      "bytes": 2396,
+      "sha256": "d62926fab16c41b2b1e084d8fccafc8b5a0b9f1ecc05fb862f59cc676644849f"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/checker-r2/input-snapshot.json": {
+      "bytes": 12235,
+      "sha256": "bfbefdb6a62e40cdb1afbbf39c2d9898f037355c4931b901502fa2d084d08d95"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/checker-r2/manifest.json": {
+      "bytes": 981,
+      "sha256": "7b5c759d4c3d03d757b1e8c5cb1cf3755472b7bb97dc34dff818b4da422d693a"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/checker-r2/seal.py": {
+      "bytes": 971,
+      "sha256": "dfa8c0a049f030a7609217bfae0759e4d4b94a4363ab527fa37770596a2c829a"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/expected_cases.py": {
+      "bytes": 2396,
+      "sha256": "d62926fab16c41b2b1e084d8fccafc8b5a0b9f1ecc05fb862f59cc676644849f"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/finalize_identity_controls.py": {
+      "bytes": 1893,
+      "sha256": "b18e8333f91a98b54c9ec5a2b521df1dba67975e62a692c602035a1c3a8a223f"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/identity-controls.json": {
+      "bytes": 69172,
+      "sha256": "c7ebb5d951717d02c9e55725e9c40628ccb4002da0478d9bc16d697bc8ab548a"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/le_image.py": {
+      "bytes": 9883,
+      "sha256": "e3386f526e8e5bfdba42cd203badc192c4d7fdbf381ca0bf4ecc09d9028d265c"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/manifest.json": {
+      "bytes": 11673,
+      "sha256": "0166edafc1dec49f2d850e5d696f4360f855564ace78faecb7c313b7d4bbe8d2"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/mode_runner.py": {
+      "bytes": 22154,
+      "sha256": "41a27eed16ecea0dc7aa1c5a7e098885dbecf764693844aabb652257c452f36c"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/NOTES.txt": {
+      "bytes": 5785,
+      "sha256": "e47cd48a0d8234b5333b9d2336a097c07ba4650efcd5a0bf40caa1445056dd37"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/predecessor-guard-only/manifest.json": {
+      "bytes": 9860,
+      "sha256": "5dcb101026425aaf685ee6a6f3f41ef0d0710ca045b9321697253d334e034902"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/predecessor-guard-only/verify_stage.py": {
+      "bytes": 933,
+      "sha256": "3000375dcfac52aaf3962233a906c4ed1cb724c381e80aa636e6100bfe64a9b1"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/predecessor-identity-controls/check_identity_controls.py": {
+      "bytes": 2773,
+      "sha256": "9d5f1d3474d653528bd27493c8f50560d068f7f9cd00aa488c905dc8dad0ac21"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/predecessor-identity-controls/manifest.json": {
+      "bytes": 11203,
+      "sha256": "e01392d6c98b4544c065146d0bf39e30614734cd29de9caf51018361155735bc"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/predecessor-input-identity/check_results.py": {
+      "bytes": 7960,
+      "sha256": "41202557692c87b0b0217ba0380283823a9776deb278053c7e9da24d41475d62"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/predecessor-input-identity/manifest.json": {
+      "bytes": 10335,
+      "sha256": "01ae1d35745d14aa949f68a20032094911037c260dd934d3fe3ad2c2c921baad"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/predecessor-input-identity/NOTES.txt": {
+      "bytes": 5318,
+      "sha256": "dd450a6991b352d864b4dd1ae5331fa16afd5c3fe0220e9701976f8c90f4d434"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/predecessor-input-identity/VERDICT.txt": {
+      "bytes": 6810,
+      "sha256": "5f8e6ca57a33a12d2f483e3215ddd6bc0b4980bc3ee63d5eb61886ea4000f517"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/preparation-check.json": {
+      "bytes": 521,
+      "sha256": "d922b18d0f0638152c13922d21ac59368516158c8921e34d37ae781719e409fa"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/checker-stderr.log": {
+      "bytes": 716,
+      "sha256": "3ff0b94c30b2dd9af9c1282b30c9ae3c5d4b590c1db46a3e222beaa121c666df"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/checker-stdout.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A2-r-1.json": {
+      "bytes": 6407,
+      "sha256": "52b2cc3e016c9fd9acede4114a50f8fee51a3da11a59cc28a3b440e608603bd2"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A2-r0.json": {
+      "bytes": 10796,
+      "sha256": "e76ad08eaec0a69b616546214bfbd822cfa8e59be4d3e2dcb1439cdd9453c664"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A2-r1.json": {
+      "bytes": 10799,
+      "sha256": "c9146a1aac6d18f8aa540574e78b65a0fdbe2ae1d46f91e85d319bf377b3a9a4"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A2-r2.json": {
+      "bytes": 10805,
+      "sha256": "d7b9b94f6da374363f320f33dbfb3d65caa8e97c98743c8b7cd105de97430c13"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A2-r3.json": {
+      "bytes": 10901,
+      "sha256": "e63bb3cb4829aed8d909f889aac5d79302a2539268738f7148189db6285013af"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A2-r4.json": {
+      "bytes": 10795,
+      "sha256": "f6e1eb247d8dbb833c62bb345b98aad15d9ba4d7e52543aec0d1d559387126ce"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A2-r5.json": {
+      "bytes": 10891,
+      "sha256": "23e2a750499b55171313efee65599723afd875343bfef47afb254b2038189130"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A2-r6.json": {
+      "bytes": 10891,
+      "sha256": "92080fb1d6881df6eda33125f911fd3cb9d828bf6d3a74f93cfb293e2bb03578"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-chain-r3-positive.json": {
+      "bytes": 59883,
+      "sha256": "3985c09097ff08d13f32412573526c144563facbc38146c6ae3f27baec1a00a2"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-chain-r4-log0-poison5eed5eed.json": {
+      "bytes": 33962,
+      "sha256": "35638c67eb5ef13c0946053d5add4d7a1a009ea01dcfd481175863eefc21e79c"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-chain-r4-log0-poisona1b2c3d4.json": {
+      "bytes": 33961,
+      "sha256": "b7e71ac7f317a538d8903b8365a1ff91b5c03839d89bb9c030aca2d0fdf23e1f"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-chain-r4-log1-poison5eed5eed.json": {
+      "bytes": 59641,
+      "sha256": "18c57fd423dfe3a867efaef48d1692380a0acb9e91faf2a678b26f335e15fa58"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-chain-r4-log1-poisona1b2c3d4.json": {
+      "bytes": 59641,
+      "sha256": "c44daa29bc0eb1e89b40cf7b57b6b80b72ee153fbed681a894a156eb41db2c28"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-mode0-seed320-fallback0.json": {
+      "bytes": 21033,
+      "sha256": "8d7f869eb104ce96ab3bfa49e11915be5ffb0d0a7a56d551b19e84da814900fb"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-mode0-seed320-fallback1.json": {
+      "bytes": 22139,
+      "sha256": "9dceb0e2ce3bec3d74780eecc6ede2a8c4f4ab788809f0d50aa8fe755b87e8bd"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-mode0-seedaaaa0001-fallback0.json": {
+      "bytes": 21052,
+      "sha256": "234b16d344aeee1ae37c806f7e06150e215cce676fc6fd57a9b41c86d4a0c721"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-mode0-seedaaaa0001-fallback1.json": {
+      "bytes": 22155,
+      "sha256": "7d3d2d0691fff0620a76c1c6e38a01edb1d19fd933631e91046a2bfe1dd69df7"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-mode1001-seed320-fallback0.json": {
+      "bytes": 21051,
+      "sha256": "10ccf3e183618240430dc6649db18f1060d5996c3623fa69eac241a97a969d94"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-mode1001-seed320-fallback1.json": {
+      "bytes": 22156,
+      "sha256": "40b194351ddfd02ac8e78c8cdb5b031e3db0303361f432f2e18bdabbbffe7d2b"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-mode1001-seedaaaa0001-fallback0.json": {
+      "bytes": 21070,
+      "sha256": "6f56b1a83574df30b81a05d836da777b9893e5157aec72f28104a808a704a94f"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-mode1001-seedaaaa0001-fallback1.json": {
+      "bytes": 22175,
+      "sha256": "25bebee9bef3a6eae8440bb376a62b27b9526c223daa033a0e3723760728bdd3"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-mode2-seed320-fallback0.json": {
+      "bytes": 20820,
+      "sha256": "3c6607e7253f4ae03b734b158e6ef11739973f86c72171983ed871ad8d2b6ba9"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-mode2-seed320-fallback1.json": {
+      "bytes": 21926,
+      "sha256": "7c268a40979f8b1722389061194fc01799343aae1e47d2ec4cec4b6c45c9048c"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-mode2-seedaaaa0001-fallback0.json": {
+      "bytes": 20909,
+      "sha256": "7056a1efddd3d4ddd258784e821a6f63ccdbd6009d6343b9e2ac9e86753678b6"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-mode2-seedaaaa0001-fallback1.json": {
+      "bytes": 22050,
+      "sha256": "5601759e084a91c973f5c37417687922f0c3f856f8fdc2e775e91093f2f7662a"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-modec-seed320-fallback0.json": {
+      "bytes": 21038,
+      "sha256": "1a656292701456c185143573cff34d9b5c143979bf9a428c2489329cbdd98c54"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-modec-seed320-fallback1.json": {
+      "bytes": 22144,
+      "sha256": "23974e5fdf3199e240997a25d2916693bd80d51216eaf1e95872576b8ca6c1cd"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-modec-seedaaaa0001-fallback0.json": {
+      "bytes": 21057,
+      "sha256": "39b69e1c1e6a8ecfd5e82c18a4e434684a8f93f5feb8ddade54a183a43043da4"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-modec-seedaaaa0001-fallback1.json": {
+      "bytes": 22163,
+      "sha256": "277aa47635911a6ee2992444fcbec4c5e150ad929a501151707176d8022e5cb7"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-moded-seed320-fallback0.json": {
+      "bytes": 20831,
+      "sha256": "23e24ed69de92e291ec152ceea63db1baed14bec8fbeb53d8cc40a733b2d5a99"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-moded-seed320-fallback1.json": {
+      "bytes": 21937,
+      "sha256": "8e9d1212c122a3511aa06ff9d00ebb25c055eb8174ac35e9f5585cfcc2e7d167"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-moded-seedaaaa0001-fallback0.json": {
+      "bytes": 20919,
+      "sha256": "7f46aabf2ab44ae6f52bf44efde20b5e1ec32ff4f20423afd0ffa9bc869bc43c"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-moded-seedaaaa0001-fallback1.json": {
+      "bytes": 22061,
+      "sha256": "379e10cdce024a003d38deb47c39b58d538196620df3c2700399b523e6d65d4b"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A3-same-mode-control.json": {
+      "bytes": 5014,
+      "sha256": "041c04cbafd4d18d25b4201d99fb7148dcb05bca717322d4cc965bf461ba769b"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A4-0x3884288x8-linear0.json": {
+      "bytes": 3131,
+      "sha256": "448f11ef67665342aa0e39f77b9f34db7e0975106eb8994200354b0821c67ddc"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A4-0x3884288x8-linear1.json": {
+      "bytes": 3131,
+      "sha256": "d35c1d6db6e73f91599be6aa069a9c30d1d405650c9e4e8fafeb0ad23149a6b7"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A4-1024x768x8-linear0.json": {
+      "bytes": 10832,
+      "sha256": "ae2964ad11baea89acc975a485ebe0ee383f82bbaa5a01eaadb8b7ff1f618872"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A4-1024x768x8-linear1.json": {
+      "bytes": 12741,
+      "sha256": "49f5ace9fd7988550f2de85d34cf23939c8718f07e215106c58bc2ecdef26392"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A4-320x200x8-linear0.json": {
+      "bytes": 5144,
+      "sha256": "1355e47d2579346006389e882045372c05b193909ec0bcafa3f642969c8aad4b"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A4-320x200x8-linear1.json": {
+      "bytes": 5144,
+      "sha256": "f0d152c04ea557a5c723f64ccd1fd60f44daa09252568ba29cc9a4dfa50d8319"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A4-320x400x8-linear0.json": {
+      "bytes": 5247,
+      "sha256": "5ca8c6891df3924815723c23f9d78d39ad01f20eca9b51bc8e69e6a2f39caf3f"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A4-320x400x8-linear1.json": {
+      "bytes": 3119,
+      "sha256": "76f93a9f6b25e11c3d3f7c564bad095b65783649a2c069fd8bce54162269723a"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A4-640x480x8-linear0.json": {
+      "bytes": 10619,
+      "sha256": "e72ddcfe40ef15da7dcc7ce2983d77b3c0803132d82967d8959a4bfccb245a8a"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A4-640x480x8-linear1.json": {
+      "bytes": 12528,
+      "sha256": "788b323bcfd52bfc3a29e84fa37d7e15359e7c28c85b2860a78ebf2d57c9893b"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A4-800x600x8-linear0.json": {
+      "bytes": 10722,
+      "sha256": "d0893113206318e3c1990a24427da18c37890dfc2b711905148e42d9fa1b42c8"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A4-800x600x8-linear1.json": {
+      "bytes": 12631,
+      "sha256": "26389f033b4fa81ec8c58c8be75a149a48b1193f7833e7d9051bc916b2fa6e65"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A4-800x601x8-linear0.json": {
+      "bytes": 3119,
+      "sha256": "b84d1a7aceaf570ec3416027fd6c743c6048a578e350163b5fa868f05dca2b7a"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A4-800x601x8-linear1.json": {
+      "bytes": 3119,
+      "sha256": "1a4b32e0a681ab13bf28726758bbb963b674bfc15144145a5251ae5c2cce518b"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A4-801x600x8-linear0.json": {
+      "bytes": 3119,
+      "sha256": "3688ba4e4dccd0dcfad8837359cfb1ec007d7e8396c585dbb1980315ced4d61a"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A4-801x600x8-linear1.json": {
+      "bytes": 3119,
+      "sha256": "5b153fcf5f822b04edbddedcbbcd07816132233e2b75df73752459626575d5c3"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A4-bios-negative.json": {
+      "bytes": 9228,
+      "sha256": "c2d8f01d5ed9d465d6070e46bf46dba2e5421044a07dd39dd6d1533d5399d0c9"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/A4-bpp-negative.json": {
+      "bytes": 3118,
+      "sha256": "a6381e94043ef4dbf380b3da47bd1683defeff9936bb1c3d40d278590557010f"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/summary.json": {
+      "bytes": 5661,
+      "sha256": "0d93e34301d0d6072e54ebd1d31f08e7014dc341aab035c7028a57a778ba251e"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/stderr.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/stdout.log": {
+      "bytes": 3640,
+      "sha256": "e530d415bc801022179b624eda00917899ca5652e32019af4106d08cd9daba74"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/watchdog.json": {
+      "bytes": 1242,
+      "sha256": "6b30d0e39ec18dc7cb745ad7c98e30de6d3fa2104324dd59ba1969530f035fe1"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/source_audit.py": {
+      "bytes": 5244,
+      "sha256": "dda7186ac499e30cf18e00f3a734bc396a3de1088d7eacb713c18f29fc2148b6"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/stage_checker_r2.py": {
+      "bytes": 2583,
+      "sha256": "8ab4bf26cb4773f811adf4e2f483cab3ae0ee34b78e1dbbb455a19fbf124a0aa"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/stage_identity_correction.py": {
+      "bytes": 2490,
+      "sha256": "a9725ca7d9042e63332a4c1d74a6836ed028e90d3da097a566d4231126059686"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit/bios_register_clear.txt": {
+      "bytes": 1321,
+      "sha256": "18a5875073538af6373132d56b067cae3ba32a3a7b0985a3cea86f1b319367c0"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit/close_graphics_prefix.txt": {
+      "bytes": 1055,
+      "sha256": "4fcd4628aef54130bcc32dbc556ac3a9533f3a1244ed93a8b02654a15ae3d9a9"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit/evidence.json": {
+      "bytes": 58144,
+      "sha256": "ab4edf3d2d2bee88b66a6a686ea84c97e988fae0283e27e90bfd73648f69dee5"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit/logger.txt": {
+      "bytes": 9709,
+      "sha256": "6d59c84a5b484fe49ec00c4a2eb79f3112566e0fea5230205a5c4f2af93a3303"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit/mode_lookup.txt": {
+      "bytes": 10829,
+      "sha256": "8f50843ee5fc9a7ac9b4bfe5cf65fe47c67e30280bb4f8ccfaf00c4b8c886020"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit/mode_setter.txt": {
+      "bytes": 5951,
+      "sha256": "019969c929d86bea198cbe3c96abd4fe39bd0a2244247f342638833fcf0b05bc"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit/mode_wrapper.txt": {
+      "bytes": 981,
+      "sha256": "043bf2d5f33e6c42bbbb72594914992e00c6c42cb8f22f5fe8dcbb29abab1611"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit/open_xngine_call.txt": {
+      "bytes": 348,
+      "sha256": "9588e65e7d33a7001a90ef0068b70e47631a251ccb09f3f80e5caaf878a7b52b"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit/set_screen_res.txt": {
+      "bytes": 4416,
+      "sha256": "df844c3b224ccfd8290075245085e9ac6cca1b0a8c17eb57e496d047d1ef063c"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit/text_mode.txt": {
+      "bytes": 913,
+      "sha256": "9863dca8676b6193cec4325be70fd68cced65cc45500c5f3cfa1e0734ab666fa"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit/vbe_enumeration_prefix.txt": {
+      "bytes": 5142,
+      "sha256": "99977bcf8e27238d05aa23649fe464f41c76864fcad6085f2b61dc98f0a9f51b"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit/vbe_mode_records.txt": {
+      "bytes": 12661,
+      "sha256": "639aa9ced919781c0f8768c72f2fb232accfeba5be5fcfe31dfc46a0c9835215"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit/vga_exact_lookup.txt": {
+      "bytes": 2683,
+      "sha256": "5ceafaddb7032ad222f0224f02d8834f342cf5a53bb042a862e947ac4e05465d"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit/vga_fallback_records.txt": {
+      "bytes": 7533,
+      "sha256": "b4e83d2a174bb432c015a5a0176300e10ae63669cc4dc7bb9b0288dbef04670e"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit/vga_mode_prefix.txt": {
+      "bytes": 3188,
+      "sha256": "2ff6551e8bb9bebe2cf47f739e9f3de83c0e43cef0caae7a71061deff4639853"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-final/bios_register_clear.txt": {
+      "bytes": 1321,
+      "sha256": "18a5875073538af6373132d56b067cae3ba32a3a7b0985a3cea86f1b319367c0"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-final/close_graphics.txt": {
+      "bytes": 2304,
+      "sha256": "0b6e7ce157762eca8ffb0ad015ecd91ebcf14180ec32c18257d49f7b7c34fda8"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-final/evidence.json": {
+      "bytes": 58574,
+      "sha256": "a4b954dc9544c48d09923bb2a12a94d285395bf51d969df8261c6df532c8389a"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-final/logger.txt": {
+      "bytes": 9709,
+      "sha256": "6d59c84a5b484fe49ec00c4a2eb79f3112566e0fea5230205a5c4f2af93a3303"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-final/mode_lookup.txt": {
+      "bytes": 10829,
+      "sha256": "8f50843ee5fc9a7ac9b4bfe5cf65fe47c67e30280bb4f8ccfaf00c4b8c886020"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-final/mode_setter.txt": {
+      "bytes": 5951,
+      "sha256": "019969c929d86bea198cbe3c96abd4fe39bd0a2244247f342638833fcf0b05bc"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-final/mode_wrapper.txt": {
+      "bytes": 981,
+      "sha256": "043bf2d5f33e6c42bbbb72594914992e00c6c42cb8f22f5fe8dcbb29abab1611"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-final/open_xngine_call.txt": {
+      "bytes": 118,
+      "sha256": "64b85fabdd6cf54e3dd3629c01d42bf72bb92495099b25cf9528c886834388e1"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-final/set_screen_res.txt": {
+      "bytes": 4416,
+      "sha256": "df844c3b224ccfd8290075245085e9ac6cca1b0a8c17eb57e496d047d1ef063c"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-final/text_mode.txt": {
+      "bytes": 913,
+      "sha256": "9863dca8676b6193cec4325be70fd68cced65cc45500c5f3cfa1e0734ab666fa"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-final/vbe_enumeration_prefix.txt": {
+      "bytes": 5142,
+      "sha256": "99977bcf8e27238d05aa23649fe464f41c76864fcad6085f2b61dc98f0a9f51b"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-final/vbe_mode_records.txt": {
+      "bytes": 12661,
+      "sha256": "639aa9ced919781c0f8768c72f2fb232accfeba5be5fcfe31dfc46a0c9835215"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-final/vga_exact_lookup.txt": {
+      "bytes": 2683,
+      "sha256": "5ceafaddb7032ad222f0224f02d8834f342cf5a53bb042a862e947ac4e05465d"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-final/vga_fallback_records.txt": {
+      "bytes": 7533,
+      "sha256": "b4e83d2a174bb432c015a5a0176300e10ae63669cc4dc7bb9b0288dbef04670e"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-final/vga_mode_prefix.txt": {
+      "bytes": 3188,
+      "sha256": "2ff6551e8bb9bebe2cf47f739e9f3de83c0e43cef0caae7a71061deff4639853"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-v2/bios_register_clear.txt": {
+      "bytes": 1321,
+      "sha256": "18a5875073538af6373132d56b067cae3ba32a3a7b0985a3cea86f1b319367c0"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-v2/close_graphics.txt": {
+      "bytes": 2304,
+      "sha256": "0b6e7ce157762eca8ffb0ad015ecd91ebcf14180ec32c18257d49f7b7c34fda8"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-v2/evidence.json": {
+      "bytes": 58360,
+      "sha256": "f3177a9d09af40d43cf1a1f1ea7bb5933a691f0f6377d29e85af79ec11d7fa71"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-v2/logger.txt": {
+      "bytes": 9709,
+      "sha256": "6d59c84a5b484fe49ec00c4a2eb79f3112566e0fea5230205a5c4f2af93a3303"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-v2/mode_lookup.txt": {
+      "bytes": 10829,
+      "sha256": "8f50843ee5fc9a7ac9b4bfe5cf65fe47c67e30280bb4f8ccfaf00c4b8c886020"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-v2/mode_setter.txt": {
+      "bytes": 5951,
+      "sha256": "019969c929d86bea198cbe3c96abd4fe39bd0a2244247f342638833fcf0b05bc"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-v2/mode_wrapper.txt": {
+      "bytes": 981,
+      "sha256": "043bf2d5f33e6c42bbbb72594914992e00c6c42cb8f22f5fe8dcbb29abab1611"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-v2/open_xngine_call.txt": {
+      "bytes": 118,
+      "sha256": "64b85fabdd6cf54e3dd3629c01d42bf72bb92495099b25cf9528c886834388e1"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-v2/set_screen_res.txt": {
+      "bytes": 4416,
+      "sha256": "df844c3b224ccfd8290075245085e9ac6cca1b0a8c17eb57e496d047d1ef063c"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-v2/text_mode.txt": {
+      "bytes": 913,
+      "sha256": "9863dca8676b6193cec4325be70fd68cced65cc45500c5f3cfa1e0734ab666fa"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-v2/vbe_enumeration_prefix.txt": {
+      "bytes": 5142,
+      "sha256": "99977bcf8e27238d05aa23649fe464f41c76864fcad6085f2b61dc98f0a9f51b"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-v2/vbe_mode_records.txt": {
+      "bytes": 12661,
+      "sha256": "639aa9ced919781c0f8768c72f2fb232accfeba5be5fcfe31dfc46a0c9835215"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-v2/vga_exact_lookup.txt": {
+      "bytes": 2683,
+      "sha256": "5ceafaddb7032ad222f0224f02d8834f342cf5a53bb042a862e947ac4e05465d"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-v2/vga_fallback_records.txt": {
+      "bytes": 7533,
+      "sha256": "b4e83d2a174bb432c015a5a0176300e10ae63669cc4dc7bb9b0288dbef04670e"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/static-audit-v2/vga_mode_prefix.txt": {
+      "bytes": 3188,
+      "sha256": "2ff6551e8bb9bebe2cf47f739e9f3de83c0e43cef0caae7a71061deff4639853"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/VERDICT.txt": {
+      "bytes": 7277,
+      "sha256": "fdbc26841fa962052193bb87d75d8dbee6ececa1eb824f69f009684986748ae9"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/verify_stage.py": {
+      "bytes": 1218,
+      "sha256": "0cbc9e621ee67c5231c25d5ce1c4db086210988b30448184a7751dd6be997836"
+    },
+    "TestOutput/codex-redguard-sky-mode-verification-20261016/watchdog.py": {
+      "bytes": 7266,
+      "sha256": "5eee731035955d69c140f0d2ea8ee85645b4e642a4b3d47c8c6d9292ce642d06"
+    }
+  }
+}
