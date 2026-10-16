@@ -1,0 +1,130 @@
+{
+  "recordedUtc": "2026-10-16T19:35:05.777983+00:00",
+  "status": "accepted bounded R1 checkpoint",
+  "sourceCommit": "a1c9ab1313f75fc0035eaa55bbc8fad46c47606a",
+  "sourceBaseline": "643caa040def3205623b31e5cbe3d58f76aad69c",
+  "sharedPin": "1d2b9f184f100ad99758aadbb76e06cf1e478736",
+  "analyzerProfile": "Full",
+  "build": {
+    "accepted": true,
+    "exitCode": 0,
+    "warningCount": 1855,
+    "errorCount": 0,
+    "analyzerCrashes": 0,
+    "lockedCopyWarnings": 0,
+    "repairedLineDiagnostics": 0,
+    "affectedFileDiagnostics": [],
+    "uniqueDiagnosticLines": 1855,
+    "logSha256": "9777dd4a67f27ea1528d434ecec4dc261a54b385a2d4ec441686ed854a213271",
+    "logPath": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-r1-20261016\\build-test-full-2.log",
+    "scope": "Full test-project rebuild, BuildProjectReferences=false; dependencies built in first successful attempt."
+  },
+  "payload": {
+    "accepted": true,
+    "assemblyPdbIdentityMatched": true,
+    "deployedHashes": {
+      "BethesdaMultitool.Tests.dll": "14c822e084845e9f808445611a00c77e8e2c953f1c4adb1865bba9afcad482ec",
+      "BethesdaMultitool.Tests.pdb": "894f89676ee2903d68d76d8608697b8813ff64c41458d7d27b73616628691024",
+      "BethesdaMultitool.dll": "fa7389724fcdf6fb58800dd139f964a82b439e38cbf63b88d5518a92ee8b7bc6",
+      "BethesdaMultitool.pdb": "4a933592b51492922a3836150fcffbc6d5f458c24e5090dfccf0477ccef7e7c6"
+    },
+    "compiledChangedSources": [
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\tests\\BethesdaMultitool.Tests\\Core\\Formats\\Arena\\ArenaAutomapColorsRetailTests.cs",
+        "sourceSha256": "aac2dc3eaa9bfdbc711ba77ce31e756f91fdb8cb690788f6ea74e695e0456830"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\tests\\BethesdaMultitool.Tests\\Core\\Formats\\Arena\\ArenaLevelMarkersTests.cs",
+        "sourceSha256": "8c88b84f8f300388df25023a46c4d064a30957c8764c5c649809c182bc1b3c6c"
+      }
+    ],
+    "pdbGuid": "9f733ed0-b3cc-441f-a666-4e3c0e3d2e9e"
+  },
+  "tests": {
+    "markers": {
+      "filterClass": "BethesdaMultitool.Tests.Core.Formats.Arena.ArenaLevelMarkersTests",
+      "processExitCode": 0,
+      "counts": {
+        "succeeded": 2,
+        "failed": 0,
+        "total": 2,
+        "skipped": 0
+      },
+      "accepted": true,
+      "admission": {
+        "commitHeadroomGiB": 49.52265930175781,
+        "physicalGiB": 9.350605010986328
+      },
+      "watchdog": null,
+      "finishedUtc": "2026-10-16T19:33:21.4702989Z"
+    },
+    "automap-retail": {
+      "filterClass": "BethesdaMultitool.Tests.Core.Formats.Arena.ArenaAutomapColorsRetailTests",
+      "processExitCode": 0,
+      "counts": {
+        "succeeded": 5,
+        "skipped": 0,
+        "failed": 0,
+        "total": 5
+      },
+      "accepted": true,
+      "admission": {
+        "physicalGiB": 9.117443084716797,
+        "commitHeadroomGiB": 47.563541412353516
+      },
+      "watchdog": null,
+      "finishedUtc": "2026-10-16T19:33:42.7715833Z"
+    }
+  },
+  "totals": {
+    "executed": 7,
+    "succeeded": 7,
+    "skipped": 0,
+    "failed": 0
+  },
+  "documentation": {
+    "appliedFiles": 11,
+    "reviewedOverlays": 2,
+    "originalPackageUnchanged": true,
+    "ignoredBacklogHashes": {
+      "docs\\backlog\\game-arena.md": "10605539878e0c7c572523523c0c72507de56e5f910b865024ab289d554cee2e",
+      "docs\\backlog\\game-battlespire.md": "0e9b83f02674193837e543a4b8d6afd7dbc48b1b3890058f6f171a07e7f8afe9",
+      "docs\\backlog\\game-brotherhood-of-steel.md": "5cbcc1c02b67cd436a64bc3616b8e39f739b40754257a9fef5ee1402d96a5980",
+      "docs\\backlog\\game-daggerfall.md": "b51d24738385fa447425f088e99bd064e318576a1403dbb5421f35a7ec66464c",
+      "docs\\backlog\\game-redguard.md": "fa74e4d42d81a3b173ca6739346c7bb84203fe110bd8b7488067245eca2b0df0"
+    },
+    "preservedBeforeCopies": "TestOutput/codex-r1-20261016/docs-before",
+    "originalPackage": "TestOutput/docs-20261016",
+    "review": "TestOutput/codex-r1-doc-review-20261016"
+  },
+  "receiptHashes": {
+    "source-snapshot.json": "84e546929d36c308290272d011483a1994e88b2c7ee3c0279534c30d5595d6c8",
+    "build-result.json": "0893b912024e2e95c7a933cf10056db557b543db3346ece885bc79459b52bd33",
+    "build-test-result-2.json": "c14014a3450f05f434974e0f2cc3b5198c1f0da6e01016292968a9b1fe39c03b",
+    "build-diagnostics.json": "7bd245794aed89e7b117318d57cbf1bea42ea373f0f9181bc386c0d7b7a6722a",
+    "payload-verification.json": "74689dd999d76b9460b231fce30e3432d218d302faff7e020cddf3a6a682fea0",
+    "docs-application.json": "4ae79323af0a5b619044020a349803efb8035646378002e6d7cbf6f8f53a3008",
+    "markers/receipt.json": "7864fb463b55bc737dd50efa9f8d0e4115d4b1afaefc2a2bb5ee30c323e816c0",
+    "markers/results.junit.xml": "59933aa91aae1f9617dd411065a2df6e385bc18151e2388b7e020e38a2a89e52",
+    "markers/console.log": "13b728b4490a366a5cb206fabecd7c16defb3f9e710470c443afee33bff60c89",
+    "automap-retail/receipt.json": "acbcdd019103db78434fc2784c567b89566bb7bfbb59101b7ba2afbcfded3c91",
+    "automap-retail/results.junit.xml": "c00d2d10f8ad890c7f000ce0a6111153d8f5a47b19f6da67f027515ac2f105be",
+    "automap-retail/console.log": "0b158bccd33a27c64529a8f4cfefa5ccffcfb5320d2becfd22ae1a80b64eddad"
+  },
+  "historicalCycle19": {
+    "succeeded": 24360,
+    "skipped": 8732,
+    "failed": 0,
+    "warnings": 3189,
+    "addedLineWarnings": 3,
+    "junitSkipElements": 8727,
+    "explicitExclusionsWithoutSkipMarkers": 5
+  },
+  "limits": [
+    "No fresh full-suite, GUI, visual, platform or publish acceptance.",
+    "1855 other test-project warnings remain.",
+    "Initial successful build had incomplete captured output; final test-only rebuild has complete file log.",
+    "Shared pin unchanged; S0b/D1/D2 and wider adopted completion plan remain open.",
+    "Ignored package evidence and backlog files remain on disk and are not included automatically in source commits."
+  ]
+}

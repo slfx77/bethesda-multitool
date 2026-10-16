@@ -4,7 +4,8 @@ Status: **read, measured, independently verified; reader landed.** An investigat
 initializer, the dispatchers and the text scanner from FALL.EXE 1.07 and checked them against the 1.0 CD build; an
 independent verifier rebuilt the loader and the parsers on its own and confirmed the decode with 14 corrections. Where the
 two differ, the verifier's binding brief (its section 8) and corrections (its section 7) are what this document and the
-reader follow. Nothing here was emulated.
+reader follow. Nothing in that reading was emulated; section 4a (2026-10-14) was, through the real tick dispatcher of
+both builds.
 
 Receipts:
 
@@ -14,6 +15,10 @@ Receipts:
   `myqrc.py`, `mymaps.py`; outputs `v01`..`v44`, pins in `out/v41_pins.txt`).
 - Reader package: `TestOutput/daggerfall-qbn-reader-20261013/` (a standard-library mirror of the C# reader,
   `receipts/scripts/mirror.py`, and its census over both corpora, `receipts/mirror_census.txt`).
+- Opcodes 60, 63 and 84 (2026-10-14): investigator `TestOutput/qbn-60-63-re-20261014/` and verifier
+  `TestOutput/qbn-60-63-re-20261014-verify/` (scripts only: both reports were lost in the 2026-10-15 TestOutput wipe
+  and are restored in `TestOutput/daggerfall-quest-q1q2-20261015/receipts/`, the verifier's binding: confirmed with
+  corrections). Names package: `TestOutput/daggerfall-quest-q1q2-20261015/` (`b3936f3f`).
 
 Inputs: FALL.EXE 1.07 `0c89487d...1bea`, 1.0 `ee37d9e5...2b53`; Steam COUNT.DAT `b2f76fb9...32a6`, CD COUNT.DAT
 `7c082493...b52d`. Addresses are 1.07 unless marked 1.0.
@@ -106,7 +111,9 @@ Operand slot (15): +0 flags (bit 0 negates; only on state references, 298 retail
 The loader resolves in this order: the immediate marker first; then -1 (absent: a true condition, a no-op setter) or -2
 (absent list entry, always section 9) in the i32 at +7; else section = packed `sar` 8 and index = packed & 0xFF. It never
 reads +5 and never range-checks. Op 9 alone reads its spawn chance from slot 3's +5 word (0x2961A); op 87 reads it from
-the i32 at +0x3A (slot 3's +7). Retail op 9 immediates hold the same value in both words (207/207); op 87's +5 is 0.
+the i32 at +0x3A (slot 3's +7), and so does op 84, which plays only when rand(1, 100) is at most that value (0x2B126,
+1.0 0x2AB21). Retail op 9 immediates hold the same value in both words (207/207); op 87's +5 is 0; op 84's one retail
+action, S0000977 #7, stores 25 at +7 and 0 at +5, the value daggerfall-unity prints ("play sound vengence 5 0").
 
 **The loader overwrites +4 with `COUNT.DAT[opcode] - '0'`** (0x3359B..0x335B0; `count.dat` is read at 0x4EFC6), so the
 effective operand count is COUNT.DAT's. Eight op-7 records store 2 where COUNT.DAT says 5 (80C00Y00#19, A0C00Y06#16,
@@ -146,12 +153,51 @@ oracle only) and the handler reads:
 | 21 | injured foe | 43 | pc at place set | 64 | drop foe face | 85 / 86 | add / drop npc as questor |
 | | | | | | | 87 | send foe every (1.07 only) |
 
-Unnamed (shown as `op<N>`): 14, 15, 16, 17, 18, 20, 25, 32, 33, 40, 41, 42, 45, 47, 60, 62, 63, 66, 67, 74, 75, 80. Of
-these, 17, 60 and 63 occur in Steam retail and 42 twice on the CD (N0B21Y14#44, R0C11Y27#61).
+Named since 2026-10-14 (both builds' handlers read by an investigator and an independent verifier, confirmed with
+corrections; names landed in `b3936f3f`): **60 play sound** (BMT's name: no source names it, and daggerfall-unity
+prints `_0x3c_`; its handler, 0x2A976, 1.0 0x2A3ED, makes op 84's play call without op 84's gates and without a done
+check) and **63 add foe face** (op 55's add-face worker given a foe, 0x2AAA9, 1.0 0x2A520; daggerfall-unity's "add
+foe _x_ face"). Section 4a has both.
+
+Unnamed (shown as `op<N>`): 14, 15, 16, 17, 18, 20, 25, 32, 33, 40, 41, 42, 45, 47, 62, 66, 67, 74, 75, 80. Of these,
+17 occurs in retail in both builds (A0C10Y05#4, B0C00Y13#1) and 42 twice on the CD only (N0B21Y14#44, R0C11Y27#61).
 
 Cross-build: the 1.0 op-7 handler and condition evaluator lack 1.07's null checks; op 65's +/-100 clamp is 1.07-only;
 op 6's -2 reputation applies only when no reward was given; 1.07 refuses N0C00Y01.QBN by name at load. Op 87 replaced op 9
 in S0000009/10/12 and also appears in K0C30Y03 and S0000021 (6 actions in 5 files).
+
+## 4a. Quest sounds and HUD faces
+
+Read from both builds' handlers and independently verified on 2026-10-14 (the verifier's report, restored in
+`TestOutput/daggerfall-quest-q1q2-20261015/receipts/qbn-60-63-re-20261014-verify.REPORT.md`); [EMULATED] means the
+shipped bytes run through the real tick dispatcher in both builds.
+
+- **Sounds.** Ops 60 and 84 call the play routine `sub_69938` with slot 1's +7 (action +0x1C), the 'Move' object
+  [0x195AA4] as the source (the player, inferred) and priority 110. The id is looked up in DAGGER.SND BY ID: `bsa_find`
+  returns the first directory entry carrying it (0x13087..0x1308F), so retail id 220, stored at entries 300 and 376,
+  plays entry 300. A missing id prints "Code: %d not found in %s" and exits with code 10 when sound is present, so in
+  play it is fatal. Three channels: a new sound takes a free or finished one, else stops the first of LOWER priority,
+  else is dropped.
+- **Op 60** has no done check: it plays again on every quest tick (at least once per frame) while its owner is set
+  [EMULATED]. Retail's one op 60, B0B71Y03 #61 (sound 19), ends its quest in the same pass, so it plays once
+  [EMULATED on the real records #60..#63].
+- **Op 84** plays when the minute clock [0x195BF4] (SAVEVARS +0x3C9) differs from the action's +0x53 timestamp, the
+  clock modulo slot 2 is 0 and rand(1, 100) is at most slot 3's +7; it then stores the timestamp [EMULATED]. Retail's
+  one op 84, S0000977 #7: sound 386 every 5 minutes, 25%.
+- **Faces.** The HUD face table at 0x195A14 (SAVEVARS +0x7D) is 10 entries of 10 bytes (a code byte: bit 7 female, bit 6
+  race byte 1, bit 4 KIDS, low nibble the image; the quest id's low byte; a u32 key; a u32 runtime image pointer), ONE
+  table shared by every running quest and by op 55: an add made while all 10 are live is dropped. The drawer shows each
+  live entry at x = 8 + 32k, y = 36.
+- **Keys.** Op 55 keys an NPC's face by the object's u32 RecordId (+0x1F); op 63 keys a foe's by its u16 quest-foe
+  serial (+0x1D; the counter starts at 60,000, SAVEVARS +0x39F). Ops 56 and 64 drop by the RecordId, so op 64 NEVER
+  removes a face op 63 added; the face goes when its quest unloads (op 6) and, in 1.07 only, when a load finds its quest
+  gone [READ, EMULATED; in the user's saves 0 of 2 quest foes carry equal keys]. Retail never shows it: every end of
+  K0C00Y09 unloads the quest, which clears the face.
+- **Images.** FACE00I0, FACE01I0, FACE10I0 and FACE11I0 (set 2f + r: f the sex, r the race byte), a random image 0 to
+  9; KIDS00I0 record f + 2r for a non-Monster of faction 514 (op 55). The race byte comes from a 62-entry table (1.07
+  0x1841E3) indexed by the CURRENT region: 1 for 27 regions (the three named Hammerfell and Sentinel among them), 0
+  for 35 (the three named High Rock, Daggerfall, Wayrest and Orsinium Area among them). Op 63's sex is the Monster
+  data +0x40 bit 0, which nothing traced writes for quest class foes (section 7).
 
 ## 5. Names, text and pairing
 
@@ -186,13 +232,31 @@ and 1.0 tables, `FromCountDat`, `ForDataRoot`, names, dispatch), `DaggerfallQbnS
 the decoded `Program` beside the raw bytes, and DQST records carry its counts, opcode census, diagnostics and listing
 (`show` prints it; `classic text <file>.QBN` prints the listing; `classic text -s quests` summarizes each program).
 
+Since `b3936f3f`: `DaggerfallQbnNames` holds the naming order the listing and the census share (symbol table, QRC
+macro, game data, synthetic label; a permanent place and a kind -8 individual take their data name, shown after '='
+in quotes, never after ':'); `DaggerfallQuestReferenceIndex` (`ForDataRoot`, `Resolve`) names what a program points
+at from the install's own files: permanent places from MAPS.BSA by the exterior's or the dungeon's own id (an id
+two locations share is listed, never resolved), FACTION.TXT factions and individuals with every name an id declares,
+DAGGER.SND sounds by id (the first entry wins), and the anim%04d.vid movies and s%07d.qbn quests against the data
+root's files (the 1.0 CD keeps DAGGER.SND only inside PACKED.DAT, which is not read); `DaggerfallQuestReference`
+carries each value's kind, status, provenance and targets by key; `DaggerfallQbnOpcodes.UnitOf` gives the slots whose
+handlers fix a meaning their unit (op 60/84 slot 1 a sound id, op 84 slot 2 minutes, op 50 slot 1 a movie, op 8
+slots 1 and 2 a quest range). DQST records gain `References`, and `classic text <file>.QBN` names from the files
+beside it. Retail (`DaggerfallQuestReferenceRetailTests`): the Steam install names 10 of 10 op 50 movies and 30 of 30
+op 8 quests (the 1.0 CD 9 and 30), and of its 2,478 quest states 76 take a symbol-table name, 185 a QRC macro and
+2,217 a synthetic label (89%); Npc 50 and Place 29 records take a game-data name.
+
 Diagnostics on retail (Steam and CD alike): 8 `OperandCountDiffers`, 1 `OperandIndexAliases` (the C0B3XY09#7 residue),
 3 `ClockWithoutState`, 5 `TextMissing`, and `MacroUnresolved` 1 (Steam) / 2 (CD). Nothing else fires.
 
 ## 7. Open
 
-- Names of opcodes 17, 60, 63 (in retail) and 25, 42, 45, 47, 62, 66, 67, 74, 75, 80; the investigator's prototype called
-  60 "play sound" and 63 "add foe face" (their workers are op 84's and op 55's), unconfirmed.
+- Names of opcodes 17 (in retail, both builds) and 25, 42, 45, 47, 62, 66, 67, 74, 75, 80.
+- What writes the Monster data +0x40 sex bit op 63 reads for quest class foes (if nothing does, op 63's portraits
+  always come from the male sets); the nested quest tick reachable from op 4's message routine, not traced to a
+  condition.
+- The names of creature and class foes, item templates, people groups and faction types, which the reference index
+  leaves unnamed until FALL.EXE is read for them.
 - No consumer of op 38 (rumor mill) exists; op 78's event path sets slot 1, which retail fills with an immediate (looks
   like a defect; not emulated).
 - NPC kinds -3..-7, the people-group table beyond 21, item flag bit 0, header +4 and +0xE, global variable names, item
