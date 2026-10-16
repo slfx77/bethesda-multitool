@@ -234,10 +234,87 @@ class MultiLayerImageTests(unittest.TestCase):
         self.assertTrue(check.passed, check.mismatches and check.mismatches[0].to_dict())
         self.assertEqual([1], check.data['qualifiedSourcePrograms'][0]['omittedImages'])
 
-    def test_unresolved_packed_companion_refuses(self):
+    def test_unresolved_packed_companion_is_omitted_and_the_normal_map_unpacked(self):
+        # Owner ruling D-2: the writer omits the missing companion (Dropped) and writes the normal map alone, so the
+        # packed PNG (alpha = the companion's red) fails and the unpacked green-down normal passes.
         dump, glb, pairing = fixture('packed')
         dump.images[2] = source_image(2, resolved=False)
-        self.assert_failed(image_check(dump, glb, pairing), 'unsupported-verification')
+        self.assert_failed(image_check(dump, glb, pairing), 'pixels', 'materials/0/normal')
+        del glb.json['materials'][0]['extensions']['KHR_materials_specular']['specularTexture']
+        glb.pixels[2] = copy.deepcopy(NORMAL_GREEN_DOWN)
+        check = image_check(dump, glb, pairing)
+        self.assertTrue(check.passed, check.mismatches and check.mismatches[0].to_dict())
+        program = check.data['qualifiedSourcePrograms'][0]
+        self.assertIsNone(program['packedCompanion'])
+        self.assertEqual(2, program['packedCompanionNotPacked'])
+        self.assertEqual([2], program['omittedImages'])
+        self.assertEqual([], program['omittedOrphanedCompanion'])
+
+    def test_packed_companion_without_its_normal_image_is_omitted_with_its_carrier(self):
+        # Owner ruling D-2: the normal image is missing, so the existing companion has no carrier and the writer omits
+        # both bindings. The packed GLB fails on its normal binding, binding the raw companion directly fails on the
+        # specular binding, and the GLB with neither passes.
+        dump, glb, pairing = fixture('packed')
+        dump.images[1] = source_image(1, resolved=False)
+        self.assert_failed(image_check(dump, glb, pairing), 'binding', 'materials/0/normal')
+        material = glb.json['materials'][0]
+        del material['normalTexture']
+        glb.json['images'].append({'name': 'companion'})
+        glb.pixels.append(copy.deepcopy(COMPANION))
+        glb.json['textures'].append({'source': 3, 'sampler': 0})
+        material['extensions']['KHR_materials_specular']['specularTexture'] = {'index': 3}
+        self.assert_failed(image_check(dump, glb, pairing), 'binding', 'materials/0/specular')
+        del material['extensions']['KHR_materials_specular']['specularTexture']
+        del glb.json['images'][2:]
+        del glb.pixels[2:]
+        del glb.json['textures'][2:]
+        check = image_check(dump, glb, pairing)
+        self.assertTrue(check.passed, check.mismatches and check.mismatches[0].to_dict())
+        program = check.data['qualifiedSourcePrograms'][0]
+        self.assertIsNone(program['packedCompanion'])
+        self.assertEqual(2, program['packedCompanionNotPacked'])
+        self.assertEqual([1], program['omittedImages'])
+        self.assertEqual(['specular'], program['omittedOrphanedCompanion'])
+        self.assertFalse(program['normalPrepared'])
+
+    def test_orphaned_companion_rows_name_the_companion(self):
+        dump, glb, pairing = fixture('packed')
+        dump.images[1] = source_image(1, resolved=False)
+
+        def row(feature, outcome, code, description=''):
+            return {'target': {'kind': 'Material', 'index': 0}, 'featureId': feature, 'outcome': outcome,
+                    'reasonCode': code, 'description': description}
+        rows = [row('material/source/layers/0', 'Converted', 'material.layer-projected'),
+                row('material/source/layers/1', 'Dropped', 'material.unresolved-layer-omitted',
+                    "This single role samples image 1 'source-1' (unresolved content)."),
+                row('material/source/layers/2', 'Dropped', 'material.companion-layer-omitted',
+                    "This single role samples image 2 'source-2' (original SHA-256 x)."),
+                row('material/source/layers/3', 'Converted', 'material.layer-projected'),
+                row('material/source/layers/4', 'Degraded', 'material.environment-unrepresented',
+                    "Source layers/4 samples image 4 'source-4' (cube map). Core glTF has no per-material environment reflection."),
+                row('material/bindings/normal', 'Dropped', 'material.unresolved-image-omitted',
+                    "The normal binding samples image 1 'source-1' (unresolved content)."),
+                row('material/bindings/specular', 'Dropped', 'material.companion-carrier-unresolved',
+                    "The specular binding samples image 2 'source-2' (original SHA-256 x). Its declared scalar channel "
+                    "reaches the output only through the alpha of normal image 1 'source-1' (unresolved content)."),
+                row('material/transfer/base-color', 'Degraded', 'material.texture-transfer-unknown'),
+                row('material/transfer/emissive', 'Degraded', 'material.texture-transfer-unknown'),
+                row('render-state/depth', 'Degraded', 'material.depth-unrepresented')]
+        mismatch, values = program_rows(dump, pairing, rows)
+        self.assertIsNone(mismatch, mismatch and mismatch.to_dict())
+        self.assertTrue(values[0]['present'])
+        # The old refusal's world, and an unresolved-image code on the existing companion, are both rejected.
+        refused = [entry for entry in rows if not entry['featureId'].startswith('material/bindings/specular')]
+        self.assertEqual('set', program_rows(dump, pairing, refused)[0].kind)
+        recoded = copy.deepcopy(rows)
+        recoded[6]['reasonCode'] = 'material.unresolved-image-omitted'
+        self.assertEqual('set', program_rows(dump, pairing, recoded)[0].kind)
+        renamed = copy.deepcopy(rows)
+        renamed[6]['description'] = renamed[6]['description'].replace('samples image 2 ', 'samples image 1 ')
+        self.assertEqual('value', program_rows(dump, pairing, renamed)[0].kind)
+        packed_world = copy.deepcopy(rows)
+        packed_world[2]['outcome'], packed_world[2]['reasonCode'] = 'Converted', 'material.scalar-channel-routed'
+        self.assertEqual('set', program_rows(dump, pairing, packed_world)[0].kind)
 
     def test_programs_the_writer_refuses_or_the_oracle_cannot_qualify_stay_failed(self):
         for mutation in ('repeatedNormal', 'lightMap', 'normalTint', 'normalClamp', 'specularRgbSwizzle', 'glowSwizzle',
