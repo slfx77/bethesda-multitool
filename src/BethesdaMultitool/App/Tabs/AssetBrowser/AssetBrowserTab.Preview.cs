@@ -33,6 +33,8 @@ public sealed partial class AssetBrowserTab
     private SpriteSheetLayout? _imageSheetLayout;
     private int _imageFrameIndex;
     private bool _updatingImageFrame;
+    private bool _updatingImagePalette;
+    private string? _imagePaletteSource;
     private bool _mirroringTreeSelection;
     private AssetNode? _previewNode;
 
@@ -82,32 +84,65 @@ public sealed partial class AssetBrowserTab
         _imagePreview = null;
         _imageFramesBgra = null;
         _imageFrameIndex = 0;
+        _imagePaletteSource = null;
+        ImagePalettePanel.Visibility = Visibility.Collapsed;
         ImageFramePanel.Visibility = Visibility.Collapsed;
         ImagePreview.Clear();
         ImagePreview.SetLoading(true);
         ImagePreview.Visibility = Visibility.Visible;
         RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_Decoding", node.Name);
+        LoadImagePalette(session, node, null);
+    }
+
+    /// <summary>Publishes only the latest node/session/palette decode; a failed explicit choice keeps the previous picture.</summary>
+    private void LoadImagePalette(AssetBrowseSession session, AssetNode node, string? paletteSource)
+    {
+        ImagePreview.SetLoading(true);
         _ = RunPreviewAsync(_imageLoad,
-            token => DecodeImagePreview(session, node, token),
+            token => DecodeImagePreview(session, node, paletteSource, token),
             decoded =>
             {
-                if (_disposed || !ReferenceEquals(_previewNode, node)) return;
-                PresentImage(node, decoded.Preview, decoded.FramesBgra);
+                if (_disposed || !ReferenceEquals(_previewNode, node) || !ReferenceEquals(_session, session)) return;
+                ImagePreview.SetLoading(false);
+                if (decoded.Error is not null || decoded.FramesBgra is null && _imagePreview is not null)
+                {
+                    SetImagePaletteChoices(_imagePreview);
+                    object sourceLabel = paletteSource is null ? new ResourceArgument("AssetPreview_PaletteAutomatic") : paletteSource;
+                    if (string.IsNullOrEmpty(decoded.Error))
+                        RuntimeLocalization.SetText(ImagePaletteSourceText, "AssetPreview_PaletteUnavailable", sourceLabel);
+                    else
+                        RuntimeLocalization.SetText(ImagePaletteSourceText, "AssetPreview_PaletteFailed", sourceLabel, decoded.Error);
+                    return;
+                }
+
+                _imagePaletteSource = paletteSource;
+                PresentImage(node, decoded.Preview, decoded.FramesBgra, _imageFrameIndex);
             });
     }
 
     /// <summary>Decodes the node and premultiplies every frame on the worker.</summary>
     /// <param name="session">The opened source the node belongs to.</param>
     /// <param name="node">The selected picture node.</param>
+    /// <param name="paletteSource">The selected Arena screen source, or null for Automatic.</param>
     /// <param name="token">The job's cancellation, checked between frames.</param>
     /// <returns>The decoded preview (null when the node has no picture) and its premultiplied frames.</returns>
-    private static (AssetImagePreview? Preview, byte[][]? FramesBgra) DecodeImagePreview(
-        AssetBrowseSession session, AssetNode node, CancellationToken token)
+    private static (AssetImagePreview? Preview, byte[][]? FramesBgra, string? Error) DecodeImagePreview(
+        AssetBrowseSession session, AssetNode node, string? paletteSource, CancellationToken token)
     {
-        var preview = AssetImagePreviewSource.TryLoad(session, node, token);
+        AssetImagePreview? preview;
+        try
+        {
+            preview = AssetImagePreviewSource.TryLoad(session, node, token, paletteSource);
+        }
+        catch (Exception exception) when (paletteSource is not null &&
+                                          exception is IOException or InvalidDataException or NotSupportedException or ArgumentException)
+        {
+            return (null, null, exception.Message);
+        }
+
         if (preview is null || preview.Frames.Count == 0)
         {
-            return (preview, null);
+            return (preview, null, paletteSource is not null ? string.Empty : null);
         }
 
         var frames = new byte[preview.Frames.Count][];
@@ -117,14 +152,15 @@ public sealed partial class AssetBrowserTab
             frames[i] = PremultipliedBgra.FromRgba(preview.Frames[i].Rgba);
         }
 
-        return (preview, frames);
+        return (preview, frames, null);
     }
 
     /// <summary>Adopts a decoded result on the dispatcher: frames, a decline, or nothing to show.</summary>
     /// <param name="node">The node the result belongs to.</param>
     /// <param name="preview">The decoded preview, or null when the bytes were not a picture.</param>
     /// <param name="frames">The premultiplied frames, or null when nothing was decoded.</param>
-    private void PresentImage(AssetNode node, AssetImagePreview? preview, byte[][]? frames)
+    /// <param name="preferredFrame">The latest chosen frame, retained while a palette request was pending.</param>
+    private void PresentImage(AssetNode node, AssetImagePreview? preview, byte[][]? frames, int preferredFrame = 0)
     {
         if (preview is null || frames is null || frames.Length == 0)
         {
@@ -144,17 +180,69 @@ public sealed partial class AssetBrowserTab
         _imagePreview = preview;
         _imageFramesBgra = frames;
         _imageSheetLayout = null;
+        _imageFrameIndex = Math.Clamp(preferredFrame, 0, frames.Length - 1);
+        SetImagePaletteChoices(preview);
         _updatingImageFrame = true;
         try
         {
             ImageFrame.Maximum = frames.Length - 1;
-            ImageFrame.Value = 0;
+            ImageFrame.Value = _imageFrameIndex;
         }
         finally { _updatingImageFrame = false; }
         ImageFramePanel.Visibility = frames.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
         // The sheet choice persists across selections: the next multi-frame picture opens the way the last one was left.
         if (frames.Length > 1 && ImageSheetToggle.IsChecked == true) ShowImageSheet();
-        else ShowImageFrame(0);
+        else ShowImageFrame(_imageFrameIndex);
+    }
+
+    /// <summary>Updates the bounded source list without treating programmatic selection as another request.</summary>
+    private void SetImagePaletteChoices(AssetImagePreview? preview)
+    {
+        _updatingImagePalette = true;
+        try
+        {
+            ImagePalette.Items.Clear();
+            ImagePalettePanel.Visibility = preview?.PaletteChoices is not null ? Visibility.Visible : Visibility.Collapsed;
+            var automatic = new ComboBoxItem();
+            RuntimeLocalization.Set(automatic, ContentControl.ContentProperty, "AssetPreview_PaletteAutomatic");
+            ImagePalette.Items.Add(automatic);
+            var selected = 0;
+            if (preview?.PaletteChoices is { } choices)
+            {
+                foreach (var source in choices)
+                {
+                    ImagePalette.Items.Add(new ComboBoxItem { Content = source, Tag = source });
+                    if (string.Equals(source, _imagePaletteSource, StringComparison.OrdinalIgnoreCase))
+                        selected = ImagePalette.Items.Count - 1;
+                }
+            }
+
+            ImagePalette.SelectedIndex = selected;
+            ImagePalette.Visibility = preview?.PaletteChoices is { Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+        }
+        finally { _updatingImagePalette = false; }
+    }
+
+    /// <summary>Changes the palette for this node only; the existing job guard rejects obsolete selections.</summary>
+    private void ImagePalette_SelectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (_updatingImagePalette || _disposed || _session is not { } session || _previewNode is not { } node ||
+            _imagePreview is null || ImagePalette.SelectedItem is not ComboBoxItem item) return;
+        var selected = item.Tag as string;
+        LoadImagePalette(session, node, selected);
+    }
+
+    /// <summary>Names the actual source per frame (including fallback), or all distinct frame sources on a sheet.</summary>
+    private void ShowImagePaletteSource(bool sheet = false)
+    {
+        if (_imagePreview?.PaletteSources is not { Count: > 0 } sources) return;
+        var text = sheet && sources.Distinct(StringComparer.Ordinal).Skip(1).Any()
+            ? string.Join("; ", sources.Select((source, index) => $"f{index:D2}: {source}"))
+            : sources[Math.Min(_imageFrameIndex, sources.Count - 1)];
+        if (string.Equals(text, "embedded", StringComparison.Ordinal))
+            RuntimeLocalization.SetText(ImagePaletteSourceText, "AssetPreview_PaletteEmbedded");
+        else
+            RuntimeLocalization.SetText(ImagePaletteSourceText, "AssetPreview_PaletteSource", text);
     }
 
     /// <summary>Builds the bitmap for one retained frame and describes it in the status line.</summary>
@@ -169,6 +257,7 @@ public sealed partial class AssetBrowserTab
         _imageSheetLayout = null;
         ImageFrame.IsEnabled = true;
         _imageFrameIndex = index;
+        ShowImagePaletteSource();
         var frame = preview.Frames[index];
         ImagePreview.SetSource(AssetBitmapFactory.FromPremultipliedBgra(frame.Width, frame.Height, frames[index]));
         ImagePreview.Visibility = Visibility.Visible;
@@ -230,6 +319,7 @@ public sealed partial class AssetBrowserTab
         var sheet = SpriteSheetComposer.Compose(layout,
             preview.Frames.Select((frame, index) => (frame.Width, frame.Height, frames[index])).ToArray());
         _imageSheetLayout = layout;
+        ShowImagePaletteSource(sheet: true);
         ImageFrame.IsEnabled = false;
         ImagePreview.SetSource(AssetBitmapFactory.FromPremultipliedBgra(layout.Width, layout.Height, sheet));
         ImagePreview.Visibility = Visibility.Visible;
@@ -291,6 +381,11 @@ public sealed partial class AssetBrowserTab
         _imageSheetLayout = null;
         ImageFrame.IsEnabled = true;
         _imageFrameIndex = 0;
+        _imagePaletteSource = null;
+        ImagePalettePanel.Visibility = Visibility.Collapsed;
+        _updatingImagePalette = true;
+        try { ImagePalette.Items.Clear(); }
+        finally { _updatingImagePalette = false; }
         ImagePreview.Clear();
         ImagePreview.Visibility = Visibility.Collapsed;
         ImageFramePanel.Visibility = Visibility.Collapsed;

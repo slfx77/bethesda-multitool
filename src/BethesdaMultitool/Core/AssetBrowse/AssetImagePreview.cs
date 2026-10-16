@@ -7,7 +7,10 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <param name="Frames">Every frame in decoder order; empty when declined.</param>
 /// <param name="Info">The first frame's stored size and the frame count; null when nothing was decoded.</param>
 /// <param name="DeclineReasonKey">A localization key naming why the frames are withheld, or null when they are shown.</param>
-internal sealed record AssetImagePreview(IReadOnlyList<AssetImageFrame> Frames, AssetImageInfo? Info, string? DeclineReasonKey)
+/// <param name="PaletteSources">The actual palette source of each decoded frame, when applicable.</param>
+/// <param name="PaletteChoices">Reachable Arena screen sources; null for other formats, empty for embedded/non-colour art.</param>
+internal sealed record AssetImagePreview(IReadOnlyList<AssetImageFrame> Frames, AssetImageInfo? Info, string? DeclineReasonKey,
+    IReadOnlyList<string>? PaletteSources = null, IReadOnlyList<string>? PaletteChoices = null)
 {
     /// <summary>Whether the frames are withheld; <see cref="DeclineReasonKey" /> then says why.</summary>
     internal bool IsDeclined => DeclineReasonKey is not null;
