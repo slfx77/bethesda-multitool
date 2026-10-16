@@ -77,6 +77,41 @@ internal static class ArenaPaletteRouting
     public const string ParchmentPaletteImage = "PARCH.IMG";
 
     /// <summary>
+    ///     Province order used by STAFDUNG.CIF frames 0..7. IMPERIAL is a ninth map, not a ninth
+    ///     staff frame. The four small map icons use equal colours in all nine palettes.
+    ///     Evidence: ACD 26F7:0176..0330 and the independent 2026-10-16 palette census.
+    /// </summary>
+    public static IReadOnlyList<string> ProvincePaletteImages { get; } = Array.AsReadOnly(new[]
+    {
+        "HIGHROCK.IMG", "HAMERFEL.IMG", "SKYRIM.IMG", "MOROWIND.IMG", "SUMERSET.IMG",
+        "VALNWOOD.IMG", "ELSWEYR.IMG", "BLAKMRSH.IMG", "IMPERIAL.IMG"
+    });
+
+    /// <summary>
+    ///     Bounded screen-palette choices for a selected preview. DAYTIME/DREARY are deliberately
+    ///     absent: their windows update particular DAC entries, not the whole screen palette.
+    ///     Choosing a source does not assert that the game drew this sprite on that screen.
+    /// </summary>
+    public static IReadOnlyList<string> ScreenPaletteSources { get; } = Array.AsReadOnly(new[]
+    {
+        DefaultPaletteFileName, CharacterSheetPaletteFileName,
+        "HIGHROCK.IMG", "HAMERFEL.IMG", "SKYRIM.IMG", "MOROWIND.IMG", "SUMERSET.IMG",
+        "VALNWOOD.IMG", "ELSWEYR.IMG", "BLAKMRSH.IMG", "IMPERIAL.IMG",
+        "TAMRIEL.MNU", "AUTOMAP.IMG", "LOGBOOK.IMG", SpellmakerPaletteImage,
+        "BUYSPELL.IMG", "CHARSPEL.IMG", "HOUSE.IMG", "MENU.IMG", "STARTGAM.MNU",
+        ScrollPaletteImage, ScrollPaletteFallbackImage, ParchmentPaletteImage
+    });
+
+    /// <summary>One preferred palette per staff-map frame; unknown extra frames use the ordinary fallback.</summary>
+    public static string? GetFramePaletteSource(string fileName, int frameIndex)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+        ArgumentOutOfRangeException.ThrowIfNegative(frameIndex);
+        return Path.GetFileName(fileName.Replace('\\', '/')).Equals("STAFDUNG.CIF", StringComparison.OrdinalIgnoreCase)
+               && frameIndex < 8 ? ProvincePaletteImages[frameIndex] : null;
+    }
+
+    /// <summary>
     ///     Paper-doll and sheet art drawn while <c>CHARSHT.COL</c> is loaded: the clothing
     ///     overlays, the Argonian helmet and head overlays, the equipment CIFs and the sheet's own
     ///     panels and buttons, each rendered through both palettes and judged by eye. All but one
@@ -120,6 +155,26 @@ internal static class ArenaPaletteRouting
     {
         ArgumentNullException.ThrowIfNull(fileName);
         var name = Path.GetFileName(fileName.Replace('\\', '/'));
+
+        if (name.Equals("CITY.IMG", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("TOWN.IMG", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("VILLAGE.IMG", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("DUNGEON.IMG", StringComparison.OrdinalIgnoreCase))
+        {
+            return ProvincePaletteImages;
+        }
+
+        if (name.Equals("MAPBLINK.CIF", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("MAPOUT.CIF", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("OUTPROV.CIF", StringComparison.OrdinalIgnoreCase))
+        {
+            return ["TAMRIEL.MNU"];
+        }
+
+        if (name.Equals("POINTER.IMG", StringComparison.OrdinalIgnoreCase))
+        {
+            return ["AUTOMAP.IMG"];
+        }
 
         if (CharacterSheetImages.Contains(name) || IsCharacterSheetFaceSet(name))
         {

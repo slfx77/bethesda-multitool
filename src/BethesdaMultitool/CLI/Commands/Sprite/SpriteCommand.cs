@@ -73,8 +73,9 @@ public static class SpriteCommand
         };
         var paletteOption = new Option<string?>("--palette")
         {
-            Description = "Palette file (776-byte Arena COL or raw 768-byte 6-bit RGB); " +
-                          "default: embedded palette, else PAL.COL beside the source"
+            Description = "Palette source file (COL, raw RGB, or an Arena IMG/MNU with an embedded palette). " +
+                          "Embedded image palettes still win; otherwise this overrides screen/per-frame routing. " +
+                          "Default: automatic screen palette, then PAL.COL beside or inside the source"
         };
         var animationOption = new Option<string?>("--animation", "-a")
         {

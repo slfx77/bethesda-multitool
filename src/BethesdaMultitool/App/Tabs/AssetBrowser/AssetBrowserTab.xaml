@@ -409,7 +409,17 @@
 
                   <!--  Frame selector for multi-frame pictures (six-direction FRM, TEXTURE sets). The toggle lays
                         every frame out at once in equal cells (SpriteSheetLayout) and flows again with the pane.  -->
-                  <StackPanel x:Name="ImageFramePanel" Grid.Row="1" Margin="0,8,0,0"
+                  <StackPanel Grid.Row="1" Spacing="8">
+                    <StackPanel x:Name="ImagePalettePanel" Margin="0,8,0,0" Spacing="4" Visibility="Collapsed">
+                      <ComboBox x:Name="ImagePalette" HorizontalAlignment="Stretch"
+                                live:RuntimeLocalization.Uid="AssetPreview_Palette"
+                                SelectionChanged="ImagePalette_SelectionChanged"
+                                AutomationProperties.AutomationId="Assets.Image.Palette" />
+                      <TextBlock x:Name="ImagePaletteSourceText" TextWrapping="Wrap"
+                                 Style="{StaticResource TabSubtitleStyle}"
+                                 AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                  <StackPanel x:Name="ImageFramePanel" Margin="0,8,0,0"
                               Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
                     <NumberBox x:Name="ImageFrame" Minimum="0" Maximum="0" Value="0" SmallChange="1"
                                SpinButtonPlacementMode="Inline" Width="150"
@@ -420,6 +430,8 @@
                                   live:RuntimeLocalization.Uid="AssetPreview_SpriteSheet"
                                   Checked="ImageSheetToggle_Changed" Unchecked="ImageSheetToggle_Changed"
                                   AutomationProperties.AutomationId="Assets.Image.SpriteSheet" />
+                  </StackPanel>
+
                   </StackPanel>
 
                   <TextBlock

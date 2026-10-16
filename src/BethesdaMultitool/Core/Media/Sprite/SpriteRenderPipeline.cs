@@ -92,8 +92,9 @@ internal static class SpriteRenderPipeline
         var resolvedGame = ResolveGame(game, sourceDir, logicalName);
         return DecodeCore(
             bytes, logicalName, resolvedGame,
-            candidates => ResolvePalette(palettePath, candidates, sourceDir, archivePath),
-            animation);
+            candidates => ResolvePalette(palettePath, candidates, sourceDir, archivePath,
+                resolvedGame == ClassicSpriteGame.Arena),
+            animation, hasExplicitPalette: palettePath is not null);
     }
 
     /// <summary>
@@ -120,14 +121,38 @@ internal static class SpriteRenderPipeline
         string logicalName,
         PaletteLookup lookup,
         ClassicSpriteGame game = ClassicSpriteGame.Auto,
-        ClassicSpriteGame sourceGame = ClassicSpriteGame.Auto)
+        ClassicSpriteGame sourceGame = ClassicSpriteGame.Auto,
+        string? arenaPaletteSource = null,
+        bool includePaletteChoices = false)
     {
         ArgumentNullException.ThrowIfNull(bytes);
         ArgumentNullException.ThrowIfNull(logicalName);
         ArgumentNullException.ThrowIfNull(lookup);
 
         var resolvedGame = ResolveGame(game, logicalName, () => sourceGame == ClassicSpriteGame.Daggerfall);
-        return DecodeCore(bytes, logicalName, resolvedGame, candidates => ResolveViaLookup(lookup, candidates));
+        if (arenaPaletteSource is not null && (resolvedGame != ClassicSpriteGame.Arena ||
+            !ArenaPaletteRouting.ScreenPaletteSources.Contains(arenaPaletteSource, StringComparer.OrdinalIgnoreCase)))
+        {
+            throw new InvalidDataException("The selected source is not an Arena screen palette.");
+        }
+
+        // The selected decode and bounded source discovery share reads; no variant frames are retained.
+        var sources = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
+        byte[]? Read(string name)
+        {
+            if (!sources.TryGetValue(name, out var value))
+            {
+                value = lookup(name);
+                sources.Add(name, value);
+            }
+
+            return value;
+        }
+
+        return DecodeCore(bytes, logicalName, resolvedGame,
+            candidates => ResolveViaLookup(Read, arenaPaletteSource is null ? candidates : [arenaPaletteSource]),
+            hasExplicitPalette: arenaPaletteSource is not null,
+            paletteChoices: includePaletteChoices ? () => AvailableArenaPalettes(Read) : null);
     }
 
     private static DecodedFrames DecodeCore(
@@ -135,7 +160,9 @@ internal static class SpriteRenderPipeline
         string logicalName,
         ClassicSpriteGame resolvedGame,
         Func<IReadOnlyList<string>, (Palette Palette, string Source)> resolveFromCandidates,
-        string? animation = null)
+        string? animation = null,
+        bool hasExplicitPalette = false,
+        Func<IReadOnlyList<string>>? paletteChoices = null)
     {
         // A PNG is already true colour and carries its own palette inside the file, so it skips
         // the whole companion-palette resolution below. The three J2ME TES Travels titles ship
@@ -183,6 +210,7 @@ internal static class SpriteRenderPipeline
         var decoded = DecodeFrames(bytes, logicalName, resolvedGame);
 
         Palette? palette = null;
+        List<(Palette Palette, string Source)>? routedPerFrame = null;
         string paletteSource;
         if (decoded.PalettePerFrame is not null)
         {
@@ -191,6 +219,22 @@ internal static class SpriteRenderPipeline
         else if (decoded.EmbeddedPalette is not null)
         {
             (palette, paletteSource) = (decoded.EmbeddedPalette, "embedded");
+        }
+        else if (!hasExplicitPalette && resolvedGame == ClassicSpriteGame.Arena &&
+                 ArenaPaletteRouting.GetFramePaletteSource(logicalName, 0) is not null)
+        {
+            routedPerFrame = new List<(Palette Palette, string Source)>(decoded.Frames.Count);
+            for (var index = 0; index < decoded.Frames.Count; index++)
+            {
+                var preferred = ArenaPaletteRouting.GetFramePaletteSource(logicalName, index);
+                IReadOnlyList<string> candidates = preferred is null ? ["PAL.COL", "ART_PAL.COL"] :
+                    [preferred, "PAL.COL", "ART_PAL.COL"];
+                var resolved = resolveFromCandidates(candidates);
+                routedPerFrame.Add((decoded.TransparentZero ? resolved.Palette.WithTransparentIndex(0) : resolved.Palette,
+                    resolved.Source));
+            }
+
+            paletteSource = string.Join("; ", routedPerFrame.Select((value, index) => $"f{index:D2}: {value.Source}"));
         }
         else
         {
@@ -238,11 +282,18 @@ internal static class SpriteRenderPipeline
             var unlabelled = frames.Count == 1 ? string.Empty : $"f{i:D2}";
             var label = decoded.Labels is not null ? decoded.Labels[i] : unlabelled;
 
-            var texture = frame.ToDecodedTexture(decoded.PalettePerFrame?[i] ?? palette!);
-            result.Add(new DecodedFrame(label, texture, frame.XOffset, frame.YOffset));
+            var texture = frame.ToDecodedTexture(decoded.PalettePerFrame?[i] ?? routedPerFrame?[i].Palette ?? palette!);
+            result.Add(new DecodedFrame(label, texture, frame.XOffset, frame.YOffset,
+                routedPerFrame?[i].Source ?? paletteSource));
         }
 
-        return new DecodedFrames(result, paletteSource, resolvedGame, baseName);
+        // Embedded images and light-level sprites have no ordinary screen-palette selector.
+        IReadOnlyList<string>? choices = null;
+        if (resolvedGame == ClassicSpriteGame.Arena && paletteChoices is not null)
+        {
+            choices = decoded.EmbeddedPalette is null && decoded.Adjustment is null ? paletteChoices() : [];
+        }
+        return new DecodedFrames(result, paletteSource, resolvedGame, baseName, choices);
     }
 
     /// <summary>
@@ -1207,15 +1258,66 @@ internal static class SpriteRenderPipeline
             "is reachable in this source.");
     }
 
+    /// <summary>Inspects only the bounded screen-source catalog; invalid optional entries are not offered.</summary>
+    private static System.Collections.ObjectModel.ReadOnlyCollection<string> AvailableArenaPalettes(PaletteLookup lookup)
+    {
+        var available = new List<string>();
+        foreach (var name in ArenaPaletteRouting.ScreenPaletteSources)
+        {
+            try
+            {
+                if (lookup(name) is { } bytes && TryLoadPaletteBytes(name, bytes) is not null)
+                {
+                    available.Add(name);
+                }
+            }
+            catch (Exception exception) when (exception is InvalidDataException or NotSupportedException or IOException)
+            {
+                // Optional discovery cannot make an otherwise decodable selected image fail.
+                // An explicit selection goes through ResolveViaLookup and does report its failure.
+            }
+        }
+
+        return available.AsReadOnly();
+    }
+
     private static (Palette Palette, string Source) ResolvePalette(
         string? palettePath,
         IReadOnlyList<string> candidates,
         string sourceDir,
-        string? archivePath = null)
+        string? archivePath = null,
+        bool arenaLooseFirst = false)
     {
         if (palettePath is not null)
         {
             return (LoadPaletteFile(palettePath), palettePath);
+        }
+
+        if (arenaLooseFirst)
+        {
+            foreach (var candidate in candidates)
+            {
+                var loose = Path.Combine(sourceDir, candidate);
+                if (File.Exists(loose))
+                {
+                    // A loose replacement shadows the same archive name even if it has no palette.
+                    if (TryLoadPaletteBytes(loose, File.ReadAllBytes(loose)) is { } local)
+                    {
+                        return (local, loose);
+                    }
+                }
+                else if (archivePath is not null && TryLoadPaletteFromArchive(archivePath, [candidate]) is { } archived)
+                {
+                    return archived;
+                }
+            }
+
+            if (archivePath is not null && TryLoadPaletteFromSiblings(archivePath, candidates) is { } sibling)
+            {
+                return sibling;
+            }
+
+            throw new FileNotFoundException($"No Arena palette is reachable: {string.Join(", ", candidates)}.");
         }
 
         // A sprite pulled out of an archive is usually shipped with its palette in the SAME
@@ -1314,7 +1416,7 @@ internal static class SpriteRenderPipeline
     {
         return TryLoadPaletteBytes(path, File.ReadAllBytes(path)) ??
                throw new InvalidDataException(
-                   $"Palette source '{Path.GetFileName(path)}' is an Arena .IMG without an embedded palette.");
+                    $"Palette source '{Path.GetFileName(path)}' is an Arena IMG/MNU without an embedded palette.");
     }
 
     /// <summary>
@@ -1326,9 +1428,12 @@ internal static class SpriteRenderPipeline
     /// </summary>
     private static Palette? TryLoadPaletteBytes(string name, byte[] bytes)
     {
-        if (Path.GetExtension(name).Equals(".img", StringComparison.OrdinalIgnoreCase))
+        if (Path.GetExtension(name).Equals(".img", StringComparison.OrdinalIgnoreCase) ||
+            Path.GetExtension(name).Equals(".mnu", StringComparison.OrdinalIgnoreCase))
         {
-            return ArenaImgDecoder.Decode(bytes, Path.GetFileName(name)).EmbeddedPalette;
+            // Source inspection needs the palette, not decoded image pixels. ReadLayout validates
+            // the header and palette range with the same rules as the image decoder.
+            return ArenaImgDecoder.ReadEmbeddedPalette(bytes, Path.GetFileName(name));
         }
 
         return LoadPaletteBytes(name, bytes);
@@ -1408,14 +1513,16 @@ internal static class SpriteRenderPipeline
     internal delegate byte[]? PaletteLookup(string fileName);
 
     /// <summary>One decoded frame as RGBA, with the label the file-writing route would give it.</summary>
-    internal sealed record DecodedFrame(string Label, DecodedTexture Texture, int XOffset, int YOffset);
+    internal sealed record DecodedFrame(string Label, DecodedTexture Texture, int XOffset, int YOffset,
+        string? PaletteSource = null);
 
     /// <summary>Every frame of a source, decoded to RGBA, plus where its palette came from.</summary>
     internal sealed record DecodedFrames(
         IReadOnlyList<DecodedFrame> Frames,
         string PaletteSource,
         ClassicSpriteGame Game,
-        string BaseName);
+        string BaseName,
+        IReadOnlyList<string>? PaletteChoices = null);
 
     /// <summary>One row of <c>sprite info</c>: what a format calls a frame, and its geometry.</summary>
     internal sealed record FrameInfo(string Label, int Width, int Height, int XOffset, int YOffset, string Detail);

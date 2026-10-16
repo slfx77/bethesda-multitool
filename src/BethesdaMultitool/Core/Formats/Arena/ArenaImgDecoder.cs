@@ -332,6 +332,16 @@ internal static class ArenaImgDecoder
         return Palette.FromVga6Bit(clamped).WithTransparentIndex(0);
     }
 
+    /// <summary>Reads only an embedded palette with the decoder's clamping/transparency rules, without decoding pixels.</summary>
+    /// <param name="file">The complete IMG/MNU source.</param>
+    /// <param name="fileName">The logical name used for the headerless exceptions.</param>
+    /// <returns>The embedded palette, or null for a source carrying none.</returns>
+    public static Palette? ReadEmbeddedPalette(ReadOnlySpan<byte> file, string fileName)
+    {
+        var layout = ReadLayout(file, fileName);
+        return layout.PaletteOffset is { } offset ? ReadEmbeddedPalette(file, offset, fileName) : null;
+    }
+
     /// <summary>Decode a headerless .IMG from the raw-dimension table.</summary>
     private static ArenaImgDecodeResult DecodeHeaderless(ReadOnlySpan<byte> file, string name, int width, int height)
     {

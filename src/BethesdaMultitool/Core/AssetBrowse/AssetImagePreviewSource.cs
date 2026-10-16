@@ -1,9 +1,9 @@
 namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>
-///     Loads a picture node at full size for the preview pane, through the same decode path as the
-///     gallery thumbnail (<see cref="AssetImageDecoding" />), so the tile and the preview cannot
-///     disagree on palettes or frames.
+///     Loads a picture node at full size through the shared <see cref="AssetImageDecoding" />
+///     decoder. The gallery uses automatic palette routing; the preview can select an explicit
+///     Arena screen palette without changing the gallery.
 /// </summary>
 internal static class AssetImagePreviewSource
 {
@@ -27,8 +27,10 @@ internal static class AssetImagePreviewSource
     /// <param name="session">The opened source the node belongs to.</param>
     /// <param name="node">The selected leaf.</param>
     /// <param name="cancellationToken">Checked before and after the decode; the decode itself is not interruptible.</param>
+    /// <param name="arenaPaletteSource">An explicit Arena screen source, or null for automatic routing.</param>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was signaled.</exception>
-    internal static AssetImagePreview? TryLoad(AssetBrowseSession session, AssetNode node, CancellationToken cancellationToken)
+    internal static AssetImagePreview? TryLoad(AssetBrowseSession session, AssetNode node, CancellationToken cancellationToken,
+        string? arenaPaletteSource = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
@@ -38,7 +40,9 @@ internal static class AssetImagePreviewSource
             return null;
         }
 
-        var frames = AssetImageDecoding.TryDecodeFrames(session, node);
+        var decoded = AssetImageDecoding.TryDecode(session, node, arenaPaletteSource,
+            includePaletteChoices: true, cancellationToken: cancellationToken);
+        var frames = decoded?.Frames;
         cancellationToken.ThrowIfCancellationRequested();
         if (frames is null || frames.Count == 0)
         {
@@ -55,6 +59,6 @@ internal static class AssetImagePreviewSource
             }
         }
 
-        return new AssetImagePreview(frames, info, null);
+        return new AssetImagePreview(frames, info, null, decoded!.PaletteSources, decoded.PaletteChoices);
     }
 }

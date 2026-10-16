@@ -1133,6 +1133,14 @@ Type: {2}
   <data name="AssetGallery_ClearThumbnailCache.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Clear thumbnail cache</value></data>
   <data name="LoadOrder_ClearAll" xml:space="preserve"><value>Clear All</value></data>
   <data name="AssetPreview_Frame.Header" xml:space="preserve"><value>Frame (zero-based)</value></data>
+  <data name="AssetPreview_Palette.Header" xml:space="preserve"><value>Preview palette</value></data>
+  <data name="AssetPreview_Palette.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Preview screen palette</value></data>
+  <data name="AssetPreview_Palette.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Automatic uses the sprite's screen palette. Selecting another source changes this preview only; it does not imply the game uses that palette for this sprite. Gallery thumbnails stay automatic.</value></data>
+  <data name="AssetPreview_PaletteAutomatic" xml:space="preserve"><value>Automatic</value></data>
+  <data name="AssetPreview_PaletteEmbedded" xml:space="preserve"><value>Palette: embedded</value></data>
+  <data name="AssetPreview_PaletteSource" xml:space="preserve"><value>Palette: {0}</value></data>
+  <data name="AssetPreview_PaletteFailed" xml:space="preserve"><value>Could not apply {0}; the previous preview is retained. {1}</value></data>
+  <data name="AssetPreview_PaletteUnavailable" xml:space="preserve"><value>Could not apply {0}: the image is unavailable or exceeds the preview limits. The previous preview is retained.</value></data>
   <data name="AssetGallery_NoPreview" xml:space="preserve"><value>No preview is available for this asset.</value></data>
   <data name="Shadowkey_NativeUnavailable" xml:space="preserve"><value>The native preview could not present this slot. See the diagnostic log.</value></data>
   <data name="LoadOrder_AddFiles" xml:space="preserve"><value>Add Files...</value></data>
