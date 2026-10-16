@@ -455,8 +455,18 @@ classic text <TEMPLATE.DAT|file.INF>       # ...or from one file (also TEXT.RSC 
 #   printed as "#id N variant(s)") + BOOKS (91 books, page by page; DOS code page 437 text —
 #   BOK10000 is German with ü/ä/ö/ß) + quests (.QRC message text, each header summarizing the decoded program).
 #   A single .QBN prints its decoded program (docs/formats/daggerfall-qbn-20261013.md): records named from the
-#   symbol table, else QRC macros by hash, else I/P/L/C/F/S labels. ⚠⚠ The operand count is COUNT.DAT's (the
-#   loader overwrites the file's), and the QRC pairs by the quest's OWN name only (P0B1XL08 has no text in game).
+#   symbol table, else QRC macros by hash, else what the install's data names them (L1="Daggerfall" for a permanent
+#   place, P0="Lord Kilbar" for a FACTION.TXT individual: '=' and quotes, never ':'), else I/P/L/C/F/S labels. The
+#   values are named from the files beside it (`b3936f3f`, DaggerfallQuestReferenceIndex): MAPS.BSA places by the
+#   exterior's or the dungeon's own id (an id two locations share is listed, never resolved), FACTION.TXT factions
+#   and individuals with EVERY name an id declares, DAGGER.SND sounds BY ID (the first entry wins: id 220 is entries
+#   300 and 376), anim%04d.vid movies and s%07d.qbn quests. Ops 60 "play sound" (BMT's name) and 63 "add foe face"
+#   read 2026-10-14; op 84's chance is slot 3's +7 (op 9 alone keeps the +5 word). Steam names 10 of 10 op 50 movies
+#   and 30 of 30 op 8 quests (the 1.0 CD 9 and 30); of its 2,478 states 76 take a symbol-table name, 185 a QRC macro
+#   and 2,217 a synthetic label (89%); Npc 50 and Place 29 records take a game-data name. Not named yet: classes,
+#   creatures, items, people groups, faction types (FALL.EXE reads), nor the 1.0 CD's sounds (DAGGER.SND only inside
+#   PACKED.DAT). ⚠⚠ The operand count is COUNT.DAT's (the loader overwrites the file's), and the QRC pairs by the
+#   quest's OWN name only (P0B1XL08 has no text in game).
 #   Redguard (pass the install root or ENGLISH.RTX): every line of dialogue/examine/menu text keyed
 #   by the 4-char tag the scripts use (4,866 records, 3,933 voiced); -f matches tag or text.
 video info <file> [-e <entry>]             # Geometry, frame count, fps, palette switches/blocks
@@ -494,11 +504,24 @@ video export <file> -o <dir> [--every N]   # Render frames to PNG (VID also writ
 #   frames (P58, MEASURED; FALL.EXE's player not read). ⛔ NOT milliseconds: the retired legacy clip read
 #   them so and ran 16.8 to 35.5 times too fast. `video info` still reports a VID's frame rate as frames
 #   over the audio's length.
+#   Smacker .SMK (`643caa04`; docs/formats/smacker-presentation-20261016.md): header flag 0x2 is Y-INTERLACED and 0x4
+#   Y-DOUBLED (⛔ the names were swapped until 2026-10-16); SmackOpen doubles the height only for Y bits exactly 2
+#   or 4. A movie shows as its game's player shows it (SmackerPresentation; SmackerPlaybackRouting finds the game
+#   from where the movie is, never from its name; `--player auto|format|redguard|battlespire`). RG.EXE ignores the
+#   header and reads SYSTEM.INI [screen] SMK_interlace as its 0x5D9FB does (low 16 bits): non-zero = black lines
+#   (stored row r on line 2r, line 2r+1 palette index 0), zero = every row twice. Retail Disc 1 and the demo ship 1,
+#   the Steam depot 0; a missing key or section reads 0, and BMT takes that 0 when no SYSTEM.INI is found (RG.EXE
+#   has no path for a missing file; owner call: the launcher's default is 1). Battlespire's GAME.EXE line-doubles
+#   header 2 (chop2: its row copy 0x117AD) and 4 and shows header 0 (JUMP, ANCHORS, 640x480) as stored; any other
+#   source follows the header. `video export` writes the presented frames (a 640x240 movie as 640x480; `--layout
+#   stored` the stored rows) and `video info` prints both sizes, the mode and what decided it.
 #   GUI (P58, P58b, P58c): Explore > Assets plays FLC/CEL, VID, SMK, BIK (and Van Buren's Bink .mve) and
 #   Interplay MVE on Shared's native video surface through ONE strict decoder per format (Core/Media/Video/);
 #   a decline is stated in the preview status, never played another way. Gallery posters come from the same
-#   decoder (recipe bmt-video-poster/v3, which carries the FLIC playback), and each tile's description is cached
-#   beside its poster, so a cache hit opens no movie. Bink plays video only (no Bink audio decoder).
+#   decoder (recipe bmt-video-poster/v4, which carries the FLIC playback and a Smacker movie's resolved mode,
+#   player and SYSTEM.INI, as the preview's status line states them), and each tile's description is cached beside
+#   its poster, so a cache hit opens no movie. Bink plays video only (no Bink audio decoder). ⚠ A movie over 64 MiB
+#   gets no poster: Redguard's Intro, Scene10 and Scene7 keep their glyph (raising the ceiling is an owner call).
 audio decode <file> -o <dir>               # Decode classic audio to WAV
 audio decode <archive> --all -o <dir>      #   ...or every supported file in an archive (-e for one)
 audio info <file> [-e <entry>]             # Sample rate, depth, duration, loop/text metadata
@@ -630,8 +653,9 @@ classic block info <BLOCKS.BSA|dir> [-e NAME]   # Daggerfall block archive censu
 #   RMB = sub-blocks (building type/quality/position/rotation, exterior+interior object sets),
 #   RDB = object lists (models/flats/lights/actions) + model references.
 classic block export <BLOCKS.BSA|dir> -e NAME -o <dir> [--scale N]  # A TEXTURED GLB of the whole
-#   block (both RMB and RDB) plus the diagnostic PNGs: RMB automap (64x64 building codes) + ground
-#   grid (16x16 tile records; scenery dots); RDB top-down plan. The GLB needs ARCH3D.BSA beside
+#   block (both RMB and RDB) plus PNGs: the RMB automap (64x64 building codes) in FALL.EXE's town automap colors
+#   through the PAL.RAW beside BLOCKS.BSA by default (`3ad7b93d`; `--colors diagnostic` the hues), the diagnostic
+#   ground grid (16x16 tile records; scenery dots); RDB top-down plan. The GLB needs ARCH3D.BSA beside
 #   BLOCKS.BSA, i.e. a real ARENA2. ⚑ Unlike Battlespire's level export these are TEXTURED, because
 #   TEXTURE.nnn is decoded and BSI.BSA is not (B0000002.RDB: 46/46 placements, 86 materials).
 #   Retail: 920 RMB / 187 RDB / 187 RDI + "FOO" (a stray DOS dir listing). RDB width x height is
@@ -688,6 +712,12 @@ classic block export <BLOCKS.BSA|dir> -e NAME -o <dir> [--scale N]  # A TEXTURED
 #   (not 11,780); the climate near miss reads column (X >> 15) + 1, raising the ext +46 agreement to 15,157; the debug
 #   blockStr copy is an unbounded strcpy; the 47 h = 8 grids end one unit past their pixel. Explore > Maps opens every
 #   exterior (location > Exterior; its detail opens with the location's name, so the Worlds search finds it): 2D composed automap + blocks + buildings, 3D one RMB block document per slot.
+#   ⚑ That 2D map opens on "Automap (game colors)" (`3ad7b93d`;
+#   docs/formats/arena-daggerfall-automap-colors-20261014.md): FALL.EXE's 26-byte town automap table (1.07 0x17A103,
+#   1.0 0x169FD7) through PAL.RAW, not ART_PAL.COL; codes 0, 250 and 251 undrawn, 117 the sky entry 3; only where the
+#   game opens a town automap (record header byte 105 in {0,1,2,3,5,6,8}: 9,373 locations). It supersedes the
+#   diagnostic hues (then a hidden checkbox), which stay the only, visible automap elsewhere; a block's Inspection keys
+#   the colors.
 # ⚑⚑ RMB CONTENT IS READ FROM FALL.EXE (RE-31 + an independent verifier, 2026-10-08; docs/formats/daggerfall-fall-exe-rmb-content-20261008.md):
 #   every RMB model turns by Rz(C) Rx(A) Ry(-B) of its record's +0x30/+0x34/+0x38 (& 0x7FF), a sub-block's yaw added to B; heights over
 #   one flat ground H = 0 (FALL.EXE flattens a city's terrain): block-level content at y, a sub-block's at y - 6 (FALL.EXE 1.0: y - 4).
@@ -953,6 +983,13 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   walls). Unresolved textures, MAP1 flats and the
 #   undocumented nibbles keep the old DIAGNOSTIC hue (stable per voxel id), counted in each layer's label; 0 = black.
 #   No install found around the file = every voxel in diagnostic hues, as before.
+#   ⚑ Above them, a hidden "Automap (game colors)" layer (`arena.automap`, no exclusive group; `3ad7b93d`;
+#   docs/formats/arena-daggerfall-automap-colors-20261014.md) draws ACD.EXE's own automap: readers 0000:303C
+#   (interiors, cities) and 0000:3161 (wilderness, no fog) over MAP1, FLOR and the .INF's 1-based ids (slot + 1;
+#   wall id map1 & 0x3F: LEVELDOWN 0x97, LEVELUP 0x95, MENU 0x4A, else gray), through AUTOMAP.IMG's own palette
+#   (never PAL.COL), every cell seen at full intensity (0x15), empty cells transparent; `classic map export --colors
+#   automap` writes it at the game's 3 px a voxel. ArenaLevelMarkers matches walls by the same ids (18 more
+#   BLANK.MIF menu walls than the old high-byte rule).
 #   CLI (A1, `d211e1f7`): `classic map export` paints the TOP VIEW of the scene document the
 #   3D view draws (Core/Rendering/TopDown: the up-facing front of every surface, highest wins, MAP1/MAP2 tops over FLOR
 #   on a tie), <stem>[_Lnn]_top.png at any --scale (a power of two from 1 to 128 px a voxel; automatic: up to 64 within
@@ -1175,7 +1212,8 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #     the weight walk exact at n + 2 on 10,209 batches, shell normals iff flag 0x20) and bmt.bos.mesh.xbox (BosXboxMesh
 #     corrected to spec 15.3: N segments, the T table at +0xAC, two batches; ⛔ no LOD rows). Positions / 16 on BOTH
 #     consoles (the Xbox stores the PS2 twin's integers, 305,257/305,257). ⚠ On retail the old one-strip reading drew the
-#     same triangles: only the synthetic tests separate them.
+#     same triangles: only the synthetic tests separate them. The legacy BosXboxMeshGlbExporter is retired
+#     (`6eec3677`): one decode path, `mesh convert --entry` through bmt.bos.mesh.xbox and Shared's writers.
 #     S9 (`2250650b`): placed objects (classes 1, 2, 3, 13; 7,799 PS2 / 7,701 Xbox) at world = p + s Rz(2 pi
 #     (a + 0x4000) / 65536) (v / 16) (V-OBJ), one document per (mesh, texture) pair, default-visible submeshes only, +0x30 = 0
 #     skipped; containment 7,755 (rival unit / 4: 3,298, and only z discriminates it); the yaw sign by vertex coincidence
@@ -1290,7 +1328,8 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   strings with their variants), DBOK (91 books with page text), DMSH (10,251 ARCH3D meshes:
 #   version, points, planes, triangles, textures, size), DBLK (1,295 BLOCKS.BSA entries: RMB
 #   building/object census, RDB object-list census), DQST (234 quests: .QRC messages plus the
-#   decoded .QBN: record counts, opcode census, diagnostics and the listing), DSND (459 sounds), DMUS (131 HMI
+#   decoded .QBN: record counts, opcode census, diagnostics, References (each value the install's data names, e.g.
+#   B0B71Y03's "#61 sound 19 = DAGGER.SND entry 17, 6.89 s") and the listing), DSND (459 sounds), DMUS (131 HMI
 #   songs: tracks, note-ons, length, loop seconds, source name) and DVID (17 movies)
 #   — 29,199 records.
 #   Redguard (pass the install root) synthesizes RWLD (29 WORLD.INI worlds), RMAP (27 maps\*.RGM
