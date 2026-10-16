@@ -1,0 +1,1496 @@
+{
+  "schema": "bmt.curated-evidence-preservation/1",
+  "createdUtc": "2026-10-16T21:47:40.076480+00:00",
+  "archive": "docs/validation/evidence/bmt-arena-re-20261016.zip",
+  "archiveSha256": "709adeece227279b238650e97f1f138183117f65ef92ee029135575853365dc7",
+  "archiveBytes": 2995316,
+  "files": 370,
+  "uncompressedBytes": 16976886,
+  "fullReadbackVerified": true,
+  "originalFilesUnchanged": true,
+  "applicationPayloadCopied": false,
+  "existingCorpusDerivedEvidenceIncluded": true,
+  "scope": "Preserves the original partial XMIDI candidate and complete investigator/verifier packages for XMIDI and palettes, including their small existing derived/extracted fixture inputs and visual evidence. This is targeted local evidence preservation, not a new corpus extraction, acceptance of every finding, or publication.",
+  "entries": {
+    "TestOutput/arena-sprite-palettes-re-20261016/out/ACD107.img": {
+      "bytes": 305520,
+      "sha256": "8999c88aef7a55c7d45b0da7383457b2d81e1824509036a8f9032be80ae981ca"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/census.json": {
+      "bytes": 24062,
+      "sha256": "13ca4600840a934e8c2c1af20c23d9d50dc539bc8a295ad449b6ccb231024155"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/census.txt": {
+      "bytes": 21178,
+      "sha256": "e387322ca4647a84d2576921cc14ab6cce5fd20e036de4e385f66983684f0637"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/check/0EQUIP_CIF.png": {
+      "bytes": 1264,
+      "sha256": "a9b8442fcd6add13d4d37ef24e9122ae65f33946a710ca02fd6954d19a61223d"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/check/FACES10_CIF.png": {
+      "bytes": 710,
+      "sha256": "2fa098578013ca61292a417fef7c266fe11aaa698d8599fcb5fbda316b32f9d0"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/check/FMGEN01_CFA.png": {
+      "bytes": 2359,
+      "sha256": "94f235b076c9e4214f28ccf62e090f0a7600ca8ff0a8ba024cf65b731088784c"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/check/GHOST1_CFA.png": {
+      "bytes": 945,
+      "sha256": "b01723b20c6af1fb93d423d16d5fd1d13998655740713e6851ee5c3fef25d966"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/check/GOBLIN1_CFA.png": {
+      "bytes": 2770,
+      "sha256": "9dd2b23499b9ae2de29bc5b1dbd0f61604b4a933e180daa80ed4132a9c000fad"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/check/MLGEN01T_CFA.png": {
+      "bytes": 1695,
+      "sha256": "89cf03b4d595ab0b93c9f027126845ed0eb2b9e020a98218f459e023a8a1c06c"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/check/MOUNT001_IMG.png": {
+      "bytes": 2617,
+      "sha256": "631eb67fbf2076335c2f06db1382e17f0b588ba0a18efb8df1eca6d612a95f1a"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/check/SWORD_CIF.png": {
+      "bytes": 1543,
+      "sha256": "4397307100d9fbe7fc5eb2ab9bdc5166cc17ed703bfaeb2694baa386c712b00f"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/citizens_emulation.txt": {
+      "bytes": 802,
+      "sha256": "544e564116850d6f4e794289097297f8ec8a7cb7b0e95f4a0e7002b612d06470"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/citizens_model_tables.json": {
+      "bytes": 407,
+      "sha256": "129f97559e7d52e7c02981b1aa86514ed86c5061a07610cad89b8b63f74954b4"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/decode_all.txt": {
+      "bytes": 124,
+      "sha256": "e18336665d856b4d44c45a4e805de248e4ad0d955cf33a5f1e5363b2df2a0bb6"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/evidence/0EQUIP_f20_materials.png": {
+      "bytes": 11784,
+      "sha256": "17d9d483a5ea3fbdc996539b1f370b22e11b050da33034f5e7ede2126f50a75b"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/evidence/ARENARW_cursor_screens.png": {
+      "bytes": 704,
+      "sha256": "1414c3f9d68ea50c38bac14097cc2f9d5fe523633f5bc3c364ce99db3ee6a73b"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/evidence/EXP_MD_window_entry_0x71.png": {
+      "bytes": 1515,
+      "sha256": "7bdc378fc1bb631904e821b2448e40ea56671d975dec9a37a52b7ca222be3332"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/evidence/FMGEN01_citizen_variants.png": {
+      "bytes": 7200,
+      "sha256": "c47784c3879e2bd6c426c098293d383cdb4ea86a812c24feb87d3502ba030e68"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/evidence/GHOST1_CFA_translucent.png": {
+      "bytes": 15236,
+      "sha256": "d9b56d9a3ba034b913ae5f18d155bd8b4d762834c633bc0e1d87ee8d4971c609"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/evidence/INDEX.txt": {
+      "bytes": 926,
+      "sha256": "0daf08f58fc9d20f2dd16d53bfb7293a8fe72fd4117e34fc6be5c2de75088642"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/evidence/MLGEN01T_citizen_variants.png": {
+      "bytes": 8705,
+      "sha256": "e4c324b9cf4683e3f1d9c0225608bf645d344d020bf022e77b0c68f464349e46"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/evidence/MOUNT001_day_night.png": {
+      "bytes": 7224,
+      "sha256": "018fb39b52c42a515dad6704fe9c6ed406ed0c3a1788e1ea44f2c28d396e81ca"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/evidence/WRAITH1_CFA_translucent.png": {
+      "bytes": 17142,
+      "sha256": "9e29c1e60b0dcf345f2fcedbe1d7d2638be71b1053a230d4ab92a1afd496dda4"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/flc_palette.txt": {
+      "bytes": 323,
+      "sha256": "f30bdc03db585dbbad959065d27aa13740ffb6edbfa71d88df41c33c88241610"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/inventory.txt": {
+      "bytes": 8989,
+      "sha256": "f529d31e847ff0d6977f756d05d34bc4b85decc1f1cbf4aa08a92c95adead3d7"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/showimg_calls.txt": {
+      "bytes": 5670,
+      "sha256": "038600177532be9f295675870257e50c912d08522dd8fe073f1a3395ac236d54"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/strings_dgroup.txt": {
+      "bytes": 23848,
+      "sha256": "3166c6a685d7b7844c13c874d6288eed813ccddeff22a3cde03400ae49b7fcc4"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/translucency_emulation.txt": {
+      "bytes": 647,
+      "sha256": "fd4bd8037288358c16150740d7cd8d5e20087a775c2a97fbcb73f7860eb7ed55"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/xrefs.txt": {
+      "bytes": 12112,
+      "sha256": "74f99d5a0b05d99b8a598418348498ad1096283bea1f4c04a1357ea7a052e1fe"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/out/xversion.txt": {
+      "bytes": 3676,
+      "sha256": "86696085e82c093244fd62bccd8629ed8bbfaabff986fb677c37a84a8968ac52"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/REPORT.txt": {
+      "bytes": 36441,
+      "sha256": "58fe0377b3e4489497519650341e7f0b1bb13c96425ffc18b33a92d1978725e7"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/scripts/run_all.py": {
+      "bytes": 916,
+      "sha256": "4b1b41e59daf719631b6dc81702f47be67bb4b8bd4eaf5b885a4b379d83fe0f0"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/scripts/sp_00_inventory.py": {
+      "bytes": 3680,
+      "sha256": "1531f5f7eaa1c163c41eed0496c02ccf8c574de722bf85ed9986609676b2792b"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/scripts/sp_01_xrefs.py": {
+      "bytes": 1468,
+      "sha256": "fc23d68bf57ce0ca5f765e9bb2d5dce52f95dde7d07b4719c0c737ac6e782c7d"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/scripts/sp_02_showimg.py": {
+      "bytes": 2799,
+      "sha256": "0e86e93e0d68c915a6bc912663e2a33d6f263bab33910c1c96dc5af47f9d3cac"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/scripts/sp_03_decode_all.py": {
+      "bytes": 2211,
+      "sha256": "6b26f93570dc9c3ad48b72f1c196700b72c38bb1c54b84d6a2974f3f59eb3c39"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/scripts/sp_04_sanity_png.py": {
+      "bytes": 1041,
+      "sha256": "7d323d5bb92a9534bdb83e23627e002b635f17bdcfde991f7ed7ab86a3893774"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/scripts/sp_20_citizens.py": {
+      "bytes": 5709,
+      "sha256": "4e9a8f0806eeccfb44af65b47f1a6f3c14bfac66b9eef41c4a0e5fc49a474bd9"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/scripts/sp_21_translucency.py": {
+      "bytes": 5304,
+      "sha256": "e1ce27f29dcabaf1853700ec813f4d266769fbb074de83a998714f44969ff9a7"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/scripts/sp_30_census.py": {
+      "bytes": 19469,
+      "sha256": "2bfd9408d4c1f2f9ce752cef5502a3eae9274549e6522cfcb4df1e82b7f90f2b"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/scripts/sp_31_flc_palette.py": {
+      "bytes": 2907,
+      "sha256": "749ee053f9a15b5e473d5cf12dc21146634a7306a9a97c0fb341e7aa03227db9"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/scripts/sp_40_xversion.py": {
+      "bytes": 4978,
+      "sha256": "ba4b5a45b1a8f11fe545b9449bf239d5d64ed299c653f2cd1ac7cc7bc590dac3"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/scripts/sp_50_evidence.py": {
+      "bytes": 6824,
+      "sha256": "e744605df1fd49f488e49d8326b3a39af51315e820594da746897d2bd7e83b70"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/scripts/sp_common.py": {
+      "bytes": 11100,
+      "sha256": "5b93a03bed37d1867b09735603b5425852edcfdebf0f24760e881048ffb45e50"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/scripts/sp_data.py": {
+      "bytes": 3543,
+      "sha256": "845b0a3d7f57875034a280a0f7bd711c183ff12583db739160a11c1d16cd5a83"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/scripts/sp_dis.py": {
+      "bytes": 8016,
+      "sha256": "843a55f4100a44d7e84926685946d2ab5cc169a9afb699b89d6b2cd424261d78"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/scripts/sp_emu.py": {
+      "bytes": 2972,
+      "sha256": "f195943819137836d20b9f334fe9cf4840ed820517342788bae76323931a82b2"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/scripts/sp_formats.py": {
+      "bytes": 9747,
+      "sha256": "bbc74f7e0acd2aab37f88878fe71f316bcb31dafd33ff73583432435f019339c"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/scripts/sp_models.py": {
+      "bytes": 1553,
+      "sha256": "1c21db2e0c6ec161c1438e7c2da247b91eadb72a718383f66e850e8fefeeef33"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/scripts/sp_q.py": {
+      "bytes": 1964,
+      "sha256": "1f11b170286a199232ea6d03eafc250baa51d2ca897e46be9a38f13a9a324f28"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016/VERIFIER_BRIEF.txt": {
+      "bytes": 7885,
+      "sha256": "7c3c29103bb836b012da4e7cbd343c4d77e1d41795ebc11aeed814be26b2ebf9"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/out/A104_verify.img": {
+      "bytes": 299840,
+      "sha256": "f52c6bd162ffaedfd53d9475b77f0aa6825df19586d6e8327c280aafa56f9b5c"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/out/A106_verify.img": {
+      "bytes": 304624,
+      "sha256": "2dee842213c920ce1870537c21e18a63f9bdd88bb0b5c0e99b907519f8652d7b"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/out/ACD107_verify.img": {
+      "bytes": 305520,
+      "sha256": "8999c88aef7a55c7d45b0da7383457b2d81e1824509036a8f9032be80ae981ca"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/out/v00_unpack.txt": {
+      "bytes": 1572,
+      "sha256": "1a238755b34854843c94558a1061f66eceb443a9c0c048852c1e7fb1a476d854"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/out/v02_decode_all.txt": {
+      "bytes": 1702,
+      "sha256": "7d28e86b2cea066a616923f8a139e65e121e8e825b4575774c896cbdb6ea8805"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/out/v10_citizens_emulation.txt": {
+      "bytes": 983,
+      "sha256": "94f820f0c3238880e768ae10dc78533999d993c4ad5ecc6002fef116550d93f0"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/out/v11_citizen_census.txt": {
+      "bytes": 1213,
+      "sha256": "62daf3f5dc32c2a066621061e55ee12a6b2aa249112293fca14a8324839b3211"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/out/v12_citizens_reloc.txt": {
+      "bytes": 357,
+      "sha256": "7b24a7d30180c9fafce19771832316c46ad197f9fb478c0f0d6fff880af971c5"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/out/v20_translucency_emulation.txt": {
+      "bytes": 9548,
+      "sha256": "a8a65058df3ba7b445e9223bda8cfdc140873835da5bb7cbf8509358af5833d8"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/out/v21_ghost_census.txt": {
+      "bytes": 1906,
+      "sha256": "8a804a1eabeba93a6c97a0fcbd602bae2b69687a94fe95d7546c2e71fac8b392"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/out/v22_translucency_reloc.txt": {
+      "bytes": 9548,
+      "sha256": "a8a65058df3ba7b445e9223bda8cfdc140873835da5bb7cbf8509358af5833d8"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/out/v30_lightrows_emulation.txt": {
+      "bytes": 17312,
+      "sha256": "7d17f6e6c925abdfbf371953561f78987fbce61da91c5ba93eebbd0e3f249109"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/out/v40_dac_writers.txt": {
+      "bytes": 4113,
+      "sha256": "9156e954e841e2ec5abf6a9d188a495cddce1e03ebfffd433dde9cad600dc12f"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/out/v41_dac_callers.txt": {
+      "bytes": 4179,
+      "sha256": "de91b9f989d3f1a6ea01f8c84a76095912a39cc10fc6909703de667429258c6d"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/out/v42_name_strings.txt": {
+      "bytes": 5364,
+      "sha256": "b40153dd7b9e18210c2a117072978fcaf1583ebb28bbe19d9e9fd0878d283ec2"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/out/v50_palettes_census.txt": {
+      "bytes": 8327,
+      "sha256": "935004a9efb12237c0f9311f8ccf3df696e3d484df222a2c50aecbf679bbf4dd"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/__pycache__/v10_citizens.cpython-314.pyc": {
+      "bytes": 9428,
+      "sha256": "91844c48c3eb6a608c95d281d7bc8c4a952b281722d124e3d8aa40c7445a641d"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/__pycache__/v20_translucency.cpython-314.pyc": {
+      "bytes": 14459,
+      "sha256": "4674a20c3beb946724af9cb8e3d93f34ea6646653b6e9ff20f0a3ec158802967"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/__pycache__/vcommon.cpython-314.pyc": {
+      "bytes": 36275,
+      "sha256": "b666ac3d9a0c72e95a3ffbbd3f6f361d0c373ed20228c734feb6d80ecf4274b5"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/__pycache__/vdis.cpython-314.pyc": {
+      "bytes": 8903,
+      "sha256": "f0f3d0a8e0f7c61ef61abd54552a82a1a2d1a1986ffd25f6313dae40c6afe7d6"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/__pycache__/vemu.cpython-314.pyc": {
+      "bytes": 9941,
+      "sha256": "cdb28d95c2c359435d6d4b8980c7cd4d7db5b6bf451f0e995478f5837c3d69d4"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/v00_unpack.py": {
+      "bytes": 1204,
+      "sha256": "32ffdf523a9e4789353a44b3d3b1817e3c6d4816239627b9d2c9a3733a27e147"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/v01_xref.py": {
+      "bytes": 1140,
+      "sha256": "a5e35b588964ac198f24c91ced2e28b25410affa69a1c5e114ade3e56183952e"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/v02_decode_all.py": {
+      "bytes": 1942,
+      "sha256": "e219d3084c1bf43b88126935b7278af07bd9e099b10cae91b9d8cd2f22d41546"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/v10_citizens.py": {
+      "bytes": 6019,
+      "sha256": "f59f0fa2d3ac36f01f86473b0d53de0016a30caac7c59202e95f4e3d5d131d34"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/v11_citizen_census.py": {
+      "bytes": 3530,
+      "sha256": "7b76be0862558acb02cecd34c88177bf8d89ea982d4f7a4a84822c8f3ed5765b"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/v12_citizens_reloc.py": {
+      "bytes": 2046,
+      "sha256": "4c575837cbf5a61c95627067e0b7d4a8f545c148513683f6b84623bfd43c3012"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/v20_translucency.py": {
+      "bytes": 9498,
+      "sha256": "fff19334b18d6cc8df724cf67caa744cf7cea832c2ae94aeedcdd4884350c97d"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/v21_ghost_census.py": {
+      "bytes": 2325,
+      "sha256": "346fec7d61339422750dee4c1d5a33b9c1e9d661d098e4fb3a4ec730c3244d85"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/v22_translucency_reloc.py": {
+      "bytes": 9668,
+      "sha256": "88d23799f84c54bac83bd37a4db6103a554fc360ad5af443075dc7a864434ee5"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/v30_lightrows.py": {
+      "bytes": 5941,
+      "sha256": "70a60075210f78ddc9968d70af735f7286f9516d0cc6ed2d09cff5b60b8b9d50"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/v40_dac.py": {
+      "bytes": 2274,
+      "sha256": "c459a018a32bba2c974cfef82e56e647ef934dff72cbf9ed4aa0b64b11507148"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/v41_dac_callers.py": {
+      "bytes": 1247,
+      "sha256": "27c5f7d8d5cde903be50165e2f22a606ec336c2a3a6d5643a74edda596a042ac"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/v50_palettes_census.py": {
+      "bytes": 7606,
+      "sha256": "967267273537d7a029800276a16907adadf93999d654961388d5820a4b3e63cd"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/vcommon.py": {
+      "bytes": 17915,
+      "sha256": "50168091d59fe246a78fc2ceb19d2aaaa2b72b17682f1f8eba8453ac430664d0"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/vdis.py": {
+      "bytes": 4755,
+      "sha256": "06733a1582ebeaa1fce5a0cd8c71ef916291055bbed18a7916ee412d2596c9bc"
+    },
+    "TestOutput/arena-sprite-palettes-re-20261016-verify/scripts/vemu.py": {
+      "bytes": 5890,
+      "sha256": "66e09c37f98f3f66efc3de3726b29da5356ce23ade055b85ef3a9bae07e6c18e"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/A106.img": {
+      "bytes": 304624,
+      "sha256": "2dee842213c920ce1870537c21e18a63f9bdd88bb0b5c0e99b907519f8652d7b"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/ACD107.img": {
+      "bytes": 305520,
+      "sha256": "8999c88aef7a55c7d45b0da7383457b2d81e1824509036a8f9032be80ae981ca"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/ACD107.relocs": {
+      "bytes": 16176,
+      "sha256": "1a1f33ba5fb16d86963be2e4613f749af9f4b2a8d8754746affa39c4ebc9d697"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/ail_api_scan.txt": {
+      "bytes": 2419,
+      "sha256": "92bfe118da633feaee2d0bf6f5b9f647e92c1c3600b37d77b8d1fa4d5e030eb0"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/ail_callers.txt": {
+      "bytes": 3301,
+      "sha256": "7322f8f25ca3ac6e3f0d77bf3b98ac140ff159905825b82a80f244ccd5f3be59"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/census.json": {
+      "bytes": 77163,
+      "sha256": "61ebbb65b323eadcbbaf486eaf432ecfeb3859ca07ecdd4e17789f2b936bf798"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/census.txt": {
+      "bytes": 12977,
+      "sha256": "cd516b0776a341ed3de4da5e2e67f4209e50bde971970b705ca29e2ba927a6aa"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/compare.txt": {
+      "bytes": 13779,
+      "sha256": "c28be26bb69f968e11aa2576db0558953fa2b2eaab7b165d3d7bd9356a90ad48"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/cross_driver.txt": {
+      "bytes": 6830,
+      "sha256": "95a9ba35078d48e707a83c6d3191e240fe046333516f6bb03eabb169ff79ae9b"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/daggerfall_hmi.txt": {
+      "bytes": 7370,
+      "sha256": "136d7a6d5c88d1f68bd0c11f2699c9578bdb91716c8bdd5c7b16ed7bec1cdd6d"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/dis_ACD_0FFD.txt": {
+      "bytes": 80918,
+      "sha256": "f16b2e6625db3b9a202616ac54ccd19bd30b2d05d123f01d75c82670b3be3f3a"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/dis_ACD_2F9F.txt": {
+      "bytes": 55619,
+      "sha256": "b676f48630606df808f0d4642dfb6251cc7b9740dcbecc360c1e8a6526f3e5b8"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/dis_ADLIBG_ADV.txt": {
+      "bytes": 194023,
+      "sha256": "3986b0858bad00ff42054ee2fa010244dd151e0c49008d3eb8be0a820abb9f3c"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/dis_GENMIDI_ADV.txt": {
+      "bytes": 120485,
+      "sha256": "637373377b1a6272ee4e0c5a3b6921ab2a409dacda43a7244cf0c2044c360ab4"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/dis_MT32MPU_ADV.txt": {
+      "bytes": 173432,
+      "sha256": "32ed4a70581e9635e4ed06def1830ab604517248bda86eb026a5a74aa7a6de87"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/dis_SBFM_ADV.txt": {
+      "bytes": 181320,
+      "sha256": "545ca28f4f0321846df962de351664366f198d0e78d491bd7cbe27a90ad2b9bc"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/drivers.txt": {
+      "bytes": 2966,
+      "sha256": "4fc30347872f99b990cecc9d9d51a1be1757d1f67dd5ddfebe85b8d8fb9561d9"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/export_table.json": {
+      "bytes": 28076,
+      "sha256": "8526f94eb0144071d6361e4404854d6848e4267a96decbdb02ec566281ea7c18"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/export_table.txt": {
+      "bytes": 8941,
+      "sha256": "d3bf661fa61c63734ef2e56189d001ff9efd429e1559111a119b0ee56a33fac2"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/inventory.txt": {
+      "bytes": 11759,
+      "sha256": "f8862215937f1450835930c3fedb8f12c7532f88eed59ac59cf8bae66b665457"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/run_all.log": {
+      "bytes": 1956,
+      "sha256": "b2c095ea9d95074590431e69be3ab8c507ee4d8ce26bdf1bf3a99142a74b9775"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/run_GENMIDI_CITY_XMI.json": {
+      "bytes": 43766,
+      "sha256": "df2a1326cfd83139c72754b013e39330b80a6605a0d3acda023a57281c05a94e"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/run_GENMIDI_COMBAT_XMI.json": {
+      "bytes": 616582,
+      "sha256": "946564aa54b19a6e0484195361f08c203869933ecfc93cec3620dd4c0a3db30c"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/run_GENMIDI_DUNGEON2_XMI.json": {
+      "bytes": 1114130,
+      "sha256": "cfc8aec408dcdb0b4452af775f59062ef2bc4bc4fec2160806d03dc41dd3c8f9"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/run_GENMIDI_DUNGEON3_XMI.json": {
+      "bytes": 1132720,
+      "sha256": "048545c35b3adfe60b3cf67315bb7f812e1c5b577b556fbf67bafa686f2776a9"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/run_GENMIDI_DUNGEON4_XMI.json": {
+      "bytes": 1319919,
+      "sha256": "b89227959831acea7bf7c18055a4f273edc730a64c96d529a17365b7297a20b2"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/run_GENMIDI_NIGHT_XMI.json": {
+      "bytes": 1252389,
+      "sha256": "ff4d6c92eab7bc96c153e53449fdeadc447b1724b5275d7aeeda5884c8f1d029"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/run_GENMIDI_OVERSNOW_XMI.json": {
+      "bytes": 1326954,
+      "sha256": "127c99dba09c4410074fe26b281fffec487e368402c45f57a831077849f5305c"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/run_GENMIDI_PALACE_XMI.json": {
+      "bytes": 371476,
+      "sha256": "ec772c39ddaf7a29a63a6a1e825df58448b55b41ea7b333eeebcf5fa54ef4d1e"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/run_GENMIDI_PERCNTRO_XMI.json": {
+      "bytes": 537118,
+      "sha256": "66c9b38be33761cd197e373ed28ca17a774325bae598803ad2102152c8fbca85"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/run_GENMIDI_SNEAKING_XMI.json": {
+      "bytes": 747831,
+      "sha256": "c1cf7c3c679a2c593bfcc11314a11448e295eca231e512bde6f19760d1e5d014"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/run_GENMIDI_SQUARE_XMI.json": {
+      "bytes": 352268,
+      "sha256": "b3da7b3ab921fc97de21f09b8b0b182644257f569ca821b72c4c2acc11281bfd"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/run_GENMIDI_SUNNYDAY_XMI.json": {
+      "bytes": 792638,
+      "sha256": "b89486a50ab084ecafdc643bd916837d95bf6a9b251f7a616e4c0c255e2d837d"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/run_GENMIDI_TAVERN_XMI.json": {
+      "bytes": 315742,
+      "sha256": "22d927094ae52b8cf5421ebb81f1b369462a55237b6b12b94d96d48c6ed0f160"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/run_GENMIDI_TOWN_XMI.json": {
+      "bytes": 34704,
+      "sha256": "c23b241f26fbf5742ae2bfe534725879ce81ada93a527ee6c4e967f4a6bcb2c4"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/run_GENMIDI_VILLAGE_XMI.json": {
+      "bytes": 23893,
+      "sha256": "1636ecf5bbd04b0af2deab4744940dc211b770b8015d434d49afb109c7a363cd"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/synthetic.txt": {
+      "bytes": 3889,
+      "sha256": "a65fe8207dd82a2e3f8d1bc939376d119c65e941a7b11a00516d802e6f358c00"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/tempo_oracle.txt": {
+      "bytes": 7645,
+      "sha256": "735544861cc11115d726fa1831b296cc969f54db5aaac9d792fde96c49855781"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/timer.txt": {
+      "bytes": 487,
+      "sha256": "856f2e5afd3a5f5021ac7b564955b9c7840670e768f36638f0ddff829284e63c"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/v106_signatures.txt": {
+      "bytes": 959,
+      "sha256": "68c8b25192dfd14b85dcf900caaafe1b75fc85cb44c0d404c5385dc2e5f94434"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/ARAB_VLG.XFM": {
+      "bytes": 280,
+      "sha256": "318c6d79dd74e0d41503ec9056f6dc85d197aac2da3cd884f717951e94f47c25"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/ARAB_VLG.XMI": {
+      "bytes": 292,
+      "sha256": "b1493229eae0f74974a8b382ac7845c25ce593924f0f264d158e50eee174ce72"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/ARABCITY.XFM": {
+      "bytes": 486,
+      "sha256": "720a409ccc4e921f946149d67b9bb2aee6fe3bea91b2f4f856862a7ddaed26f3"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/ARABCITY.XMI": {
+      "bytes": 516,
+      "sha256": "cf4dc8e7f61cceb76bdcfa95b31e9a9ba2ab9a4e2cd51598a4e67a295e7598c6"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/ARABTOWN.XFM": {
+      "bytes": 548,
+      "sha256": "00457eaac78ee8d26d77a8d09fd2690b865d3408d33ae1a37a4dd9fac6e896bd"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/ARABTOWN.XMI": {
+      "bytes": 572,
+      "sha256": "1b9be34937047f6169cf115289c661e16d11ab8ca2e83bddbb40611208a09717"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/CITY.XFM": {
+      "bytes": 1102,
+      "sha256": "becddd3316c29a00d20da6fd1e8aee41fdb104b2146584ea197b0e9e9c8b7c04"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/CITY.XMI": {
+      "bytes": 1102,
+      "sha256": "795be789b6c9a683bef8b26a1c522708b7910b095046d4014286e55379848396"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/COMBAT.XFM": {
+      "bytes": 3822,
+      "sha256": "09d4ed5798f2052e150520e5e28c2dd1c65f24cc51e5c26b264f65a8147af464"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/COMBAT.XMI": {
+      "bytes": 4062,
+      "sha256": "4ec2e89fbbc3f0e29a4e68a205e03638c3997c7bd9998a9e8ef0d3e14855c6d5"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/CREDITS.XFM": {
+      "bytes": 8164,
+      "sha256": "9e3a82728015115c7ac6d7324db646af51ea30a893b4ae33f268f105554f36b1"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/CREDITS.XMI": {
+      "bytes": 8402,
+      "sha256": "593dc39c592e02934fdb35031e3671d862c925cb8fb17e440d01bcaae2c51c7d"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/DUNGEON1.XFM": {
+      "bytes": 1742,
+      "sha256": "f4a46dc88119b5a8a9820a3d1519bed8bac667dfcf5d7610cdb93631b039b4bd"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/DUNGEON1.XMI": {
+      "bytes": 4158,
+      "sha256": "edfe8e2edd701fb334068bf6fc9ddc49e878997804366e2442648ad824285ae0"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/DUNGEON2.XFM": {
+      "bytes": 2140,
+      "sha256": "4f4576b16f89bab4c75cc19d47d2d7e7ab53f77c897f1d3b298503affcfc972f"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/DUNGEON2.XMI": {
+      "bytes": 2178,
+      "sha256": "5e3a6aeec4bfad6c75f3e4dae055f3a80bc3c3884630694108f69c8a605570e8"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/DUNGEON3.XFM": {
+      "bytes": 1776,
+      "sha256": "f893115788b1e832b603366ed49def31bbdf1013a29adcaa6cda2a7aa848f482"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/DUNGEON3.XMI": {
+      "bytes": 1868,
+      "sha256": "b59c3e3e0c3c776aa6eba4d7778a3dfd815a2e6b8b9515bbe11885793b77c368"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/DUNGEON4.XFM": {
+      "bytes": 1696,
+      "sha256": "1b3ab23e01417dd34c97c823345d9cb504375243bfec632e3234d1599d6ebd38"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/DUNGEON4.XMI": {
+      "bytes": 2970,
+      "sha256": "68e2445a5d7b9b851046cc05a329359639deac634a9668a772043eb1408764dc"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/DUNGEON5.XFM": {
+      "bytes": 2164,
+      "sha256": "69f00da0ccb477c485ff29081cb57613c336192b131cd54ca660427d0c6e5763"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/DUNGEON5.XMI": {
+      "bytes": 4158,
+      "sha256": "edfe8e2edd701fb334068bf6fc9ddc49e878997804366e2442648ad824285ae0"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/EQUIPMNT.XFM": {
+      "bytes": 1880,
+      "sha256": "91397382f7c7a5598ccd7725c38fbb7b74713a84c6f4bc1cc860ec69bb61705e"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/EQUIPMNT.XMI": {
+      "bytes": 2124,
+      "sha256": "f39db74d0deaf13b20d365fdad2bf53120b1662321fcd4b16ea350dd32f29dc0"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/EVIL.XFM": {
+      "bytes": 5932,
+      "sha256": "48636a28d5537b697b3a8aba998172593bbac49ff296dcbae47f6474c7fab153"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/EVIL.XMI": {
+      "bytes": 10000,
+      "sha256": "b9a19fa7fedccbe3b83cf2590d5d46fd5ed141ca7e1d61dc61e9dd2f62bffcff"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/EVLINTRO.XFM": {
+      "bytes": 2600,
+      "sha256": "2aaeedd5467e8f37b42cfd7422402736630fba86d019104fdb1d208cf7d71d6f"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/EVLINTRO.XMI": {
+      "bytes": 2644,
+      "sha256": "1edac3f73e98493a27672bae98cc3930ef876101ac57cb213877aa3e22e75154"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/LOOSE_WINGAME.XFM": {
+      "bytes": 4482,
+      "sha256": "0f6eeff0c9f6808984b5a22e6dd739be5fe3d37bcc155cf0adf659e0fa176f35"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/MAGIC_2.XFM": {
+      "bytes": 8984,
+      "sha256": "5c6062f7f77fc8d2a8203f95ad99cd3b520af786e3c507eff2711583cfcdbf70"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/MAGIC_2.XMI": {
+      "bytes": 9046,
+      "sha256": "39f3de819ce1bed6e763568b463a3ff3017a43c84596f7198c0aec5842afad2b"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/NIGHT.XFM": {
+      "bytes": 9984,
+      "sha256": "dfeb4182eaf60a3c44b84fb35fea9fa39b660cf91911ae0a1131798f5dd512b5"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/NIGHT.XMI": {
+      "bytes": 10018,
+      "sha256": "513734405c271ac6288ba6d4a0fbd03c8d68120fa9ddeffb26aebff5621f0ed5"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/OVERCAST.XFM": {
+      "bytes": 6134,
+      "sha256": "9c8ff122e1e20bb66647179f4382d6d4fa89cba37be2b1cd62b399fdb3a09aa2"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/OVERCAST.XMI": {
+      "bytes": 6096,
+      "sha256": "226a7b0d707e88bea2b376b22ca52d0a6fa5943c579a3c1b9b1055ce57432419"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/OVERSNOW.XFM": {
+      "bytes": 5464,
+      "sha256": "cad47cf68b6ef18b2c171bf673965d13dee74e345537556342324a5433d0ed45"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/OVERSNOW.XMI": {
+      "bytes": 10426,
+      "sha256": "ab529a33dd04f7e3ef374251dce3b9423a7261c8a32c327e1ba455c75e1c067c"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/PALACE.XFM": {
+      "bytes": 3780,
+      "sha256": "0221bf10de407c719c69ba76baad508ec0f0b680efce286c6320c1541db88ca4"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/PALACE.XMI": {
+      "bytes": 5568,
+      "sha256": "2b83cb8c283dcf951aacee9c8f566a4e64aa66a54fc6fa3037ffea808a6a5ce1"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/PERCNTRO.XFM": {
+      "bytes": 1510,
+      "sha256": "d24e97dfed7e12ea11da5c86eac74084709e37ef47f6350e43135f3261b17824"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/PERCNTRO.XMI": {
+      "bytes": 1522,
+      "sha256": "f7b8091ed9b84ec5c1608571fd575034e6efc0e7fd7966583659fde1fe070ad7"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/RAINING.XFM": {
+      "bytes": 9450,
+      "sha256": "e5cc9d9365c456c496e096e23cee014349cdf6b855484e39b24d09e9e56fc7fb"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/RAINING.XMI": {
+      "bytes": 9496,
+      "sha256": "ad3f086c2b3351a73106c0e2f6f6a23e06448560576fbde0949418f6631b2176"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/SHEET.XFM": {
+      "bytes": 18932,
+      "sha256": "8bec9b1c19c22bbcb20d9851c4c7846dc25a45d2f7532cca24d66453a722e5cd"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/SHEET.XMI": {
+      "bytes": 24196,
+      "sha256": "8930b6cacacb66c3be43a0c0b70298e969d36153261f0f80443627c460a9baf7"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/SNEAKING.XFM": {
+      "bytes": 5690,
+      "sha256": "88179a5a6bb548d3d05494df64b1a8051f5587e1da8915bb0366f029c843a696"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/SNEAKING.XMI": {
+      "bytes": 5690,
+      "sha256": "ccf548c28bd5b16239238cc63bc3d97e1f7e535bebdaa5c8aa6130f0b0bc1a2b"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/SNOWING.XFM": {
+      "bytes": 9658,
+      "sha256": "d60ca0e9be54551fe22910efbaa75e58e616dd81b3b030628e801c85a0f732c7"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/SNOWING.XMI": {
+      "bytes": 9656,
+      "sha256": "a6c89ba457bf3c31d4932e4bf56997f7daab2c4ce864fd0a232bc704db40c639"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/SQUARE.XFM": {
+      "bytes": 2374,
+      "sha256": "76e9883dfe0fdb54429e075179c9cd4417e35d9a23e5a884fcd6c0b974aa2001"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/SQUARE.XMI": {
+      "bytes": 2374,
+      "sha256": "35914d913008efd856b3f091730a5fe54ec18d5b6115b0595ce737eb8b040209"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/SUNNYDAY.XFM": {
+      "bytes": 6564,
+      "sha256": "f954e7f165dac53217e83645f81e7b8037f2d52b7816bb5c32acd08250a776f4"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/SUNNYDAY.XMI": {
+      "bytes": 16276,
+      "sha256": "259d12d3cb2bf5a159d118fcb0d2b6042bbfe5da7b9a5874cf12e5a14320f25c"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/SWIMMING.XFM": {
+      "bytes": 7078,
+      "sha256": "c2634b7ca97c0d3770083fc1b0a2d26a0bfa0dcaedfe760ec335644f5cd7c387"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/SWIMMING.XMI": {
+      "bytes": 7050,
+      "sha256": "4c6a5b1ef8d60884c6d7a419f2f63f94abbdbc0b64231c602615a484278412cd"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/TAVERN.XFM": {
+      "bytes": 2590,
+      "sha256": "23a972f7153786c1e3f742df63f3ac5b81f8522d9dfbc4668d51f6ebd2cc59fb"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/TAVERN.XMI": {
+      "bytes": 2628,
+      "sha256": "ac76ae8b28fe9e731a3924cd06aa4251fdf11fe41682ced715469c697cbd61ee"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/TEMPLE.XFM": {
+      "bytes": 1588,
+      "sha256": "9bde539a9021626cb2d4f6cb5fc9c10170281823c55c105d88c758645554aa16"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/TEMPLE.XMI": {
+      "bytes": 1508,
+      "sha256": "9d7ea4374906218c6e56837b6855acedfe4efd79ce0c7bfa4fc757775304fcbd"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/TOWN.XFM": {
+      "bytes": 270,
+      "sha256": "70eb2102f47b088108bb5079467ec18437c83fe2fc985e40424026af5a213c48"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/TOWN.XMI": {
+      "bytes": 270,
+      "sha256": "6a0de1d588a9f521b2478751da45abeb784a0f7c54ef1bdc878dbda513ff22a6"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/VILLAGE.XFM": {
+      "bytes": 270,
+      "sha256": "70eb2102f47b088108bb5079467ec18437c83fe2fc985e40424026af5a213c48"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/VILLAGE.XMI": {
+      "bytes": 284,
+      "sha256": "bc77d3ce38bf704bde4b1b9770f7ed50ffe7247d1b6765d3f20b6ee9ab005989"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/VISION.XFM": {
+      "bytes": 3496,
+      "sha256": "cc0b110dc70a4e00515e32172c2a9c17203dc2da3d98d1319bb79dabc76f2f3e"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/VISION.XMI": {
+      "bytes": 3874,
+      "sha256": "d7baec907bd5b435fabc03d1ec658a4ed60eac87ea3f95ce26c1f6e0bac81928"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/WINGAME.XFM": {
+      "bytes": 5932,
+      "sha256": "48636a28d5537b697b3a8aba998172593bbac49ff296dcbae47f6474c7fab153"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/out/xmi/WINGAME.XMI": {
+      "bytes": 5310,
+      "sha256": "c0cce7b8319dcf76621db67c6b47afe192bb9029f582feaf9ad1923dd0f8219c"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/REPORT.txt": {
+      "bytes": 37394,
+      "sha256": "ecacddd69bc059cfa935533cd161c2e8acab2b83840d0097eb6b26518a8cf543"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/__pycache__/xl_common.cpython-314.pyc": {
+      "bytes": 11517,
+      "sha256": "4072bff7ba90206ee89c7dec40e49f4f1f860f49943eff278db3e1f7ee4ccd77"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/__pycache__/xl_emu.cpython-314.pyc": {
+      "bytes": 13658,
+      "sha256": "1b4a10f6346ae99ce5b26d84bc9b351d2c6c096c246888efe4673f7ae45adb17"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/__pycache__/xl_model.cpython-314.pyc": {
+      "bytes": 7143,
+      "sha256": "5fd8895654ed7b42ea2e6ea152febf6cbe7d246ecac50a040347fdb334808ee4"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/__pycache__/xl_xmidi.cpython-314.pyc": {
+      "bytes": 6722,
+      "sha256": "49a5e605e6f5ddf95de0ae2e76965a010873ca684c9687fccde640413becc7a9"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_00_inventory.py": {
+      "bytes": 2402,
+      "sha256": "37450b9e0665c98ce222889c06d17ab2cd9d412823eb0c79b5ce637df36acaf9"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_01_driver_dis.py": {
+      "bytes": 3251,
+      "sha256": "2485b001093e28d478a0f0d586a9663092146f6b006dc0480375424a0e2681d2"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_02_find_ail_api.py": {
+      "bytes": 1531,
+      "sha256": "bb802504f15651a89068ee38d68f3bdbe1bb99b214e7a149eca7061410c41cad"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_03_ail_callers.py": {
+      "bytes": 2052,
+      "sha256": "b0f31038fd27ff1022619260b7e11914d7b3a783ec4e356ed30eabef07cbdf1c"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_04_census.py": {
+      "bytes": 6775,
+      "sha256": "6eaf393a5a45e472b247742fc15b17ff39c9eac0b59d610f8a162376781efe82"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_10_run.py": {
+      "bytes": 2459,
+      "sha256": "d7b32e7143dc59f6570e1ae2225ae0788cf48783a02601dadbb986368f5cf79a"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_11_drivers.py": {
+      "bytes": 4713,
+      "sha256": "d6e1e16c73d8dfea37f6863273abbf15e9f51ba39f0777cea1d88c05987db39b"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_12_compare.py": {
+      "bytes": 5101,
+      "sha256": "121896dff7e7d2f2a8a68a8e89b1b59f9866fc05816ad44bf5f00b9e50a0e11b"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_13_tempo_oracle.py": {
+      "bytes": 7053,
+      "sha256": "05a2720d1757a2ae72695c8d570cdad4ffd548a3b567ee8912bc8179ba30b223"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_14_cross_driver.py": {
+      "bytes": 4240,
+      "sha256": "e26ee8793a25033be932999787fb8ca4fe00d44cb7514013b28d89e29866bbd4"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_15_synthetic.py": {
+      "bytes": 5324,
+      "sha256": "84727ef966942c521ced33c7f5631bab08d5d1a2c6c266410123dcc744e90b19"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_16_export_table.py": {
+      "bytes": 5842,
+      "sha256": "1077935ab77d824c0d56204f95020f3898c0ebf1e017ad9f5ede5bc23c2707a7"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_17_v106_signatures.py": {
+      "bytes": 2247,
+      "sha256": "4cc0619bbd942fdc04b5dd78b239be7b7f0c64692ee433f1aee3ec88c0db7660"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_18_timer.py": {
+      "bytes": 2386,
+      "sha256": "09380f56c662c0e3b9f2a2b6d3ea0cbee01b99c4f8d8833909de9f550a7668ef"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_19_daggerfall_hmi.py": {
+      "bytes": 8922,
+      "sha256": "1858328453aa9a670b4bb685d797252458a1db91be09df6c993cf07985dd9b4b"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_common.py": {
+      "bytes": 6528,
+      "sha256": "8ac9beeafc5ef242648d9a2d22188c454229514f6023f829be40b866814c993c"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_dis_range.py": {
+      "bytes": 720,
+      "sha256": "6feb568184c1168340ca0cb13f126c9e1ac5ba9b647eebffa337d415eab9f85b"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_emu.py": {
+      "bytes": 8701,
+      "sha256": "179200f9b3b84fc0d46c3a8910499ecfb9d851262a3ba1e6179fd822e224a93d"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_model.py": {
+      "bytes": 5090,
+      "sha256": "f2ef0c62770f2f7e256f5b5447d956fa087d8fa304efa4cde08d0df343773fb9"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_run_all.py": {
+      "bytes": 1711,
+      "sha256": "f2214ee4cf0d4a3e38af6e87830f274777212f1f30b53ed5815620a757c7f24c"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/scripts/xl_xmidi.py": {
+      "bytes": 4358,
+      "sha256": "3526cd3f55c782151e5ced828c9593b115cf9893554ce90736f2622e1232871a"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016/VERIFIER_BRIEF.txt": {
+      "bytes": 8407,
+      "sha256": "1363539b14d2c3f6fcfc5b799d4966817b6827cbe12b65fc8883e16cab1ce51a"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/A106.img": {
+      "bytes": 304624,
+      "sha256": "2dee842213c920ce1870537c21e18a63f9bdd88bb0b5c0e99b907519f8652d7b"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/ACD107.img": {
+      "bytes": 305520,
+      "sha256": "8999c88aef7a55c7d45b0da7383457b2d81e1824509036a8f9032be80ae981ca"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/ACD107.relocs": {
+      "bytes": 44484,
+      "sha256": "16e92d0c353e189fac9ba2a912736a68be806bcc4137eee5f48434e78f9013e7"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/ail_callers.txt": {
+      "bytes": 3616,
+      "sha256": "62aaaee0f6a82d4d4e57fdfb060f23ec75b8aeefff01bd1c11e15183b0eda49e"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/census.json": {
+      "bytes": 57370,
+      "sha256": "187edfff41e4f54f4e2d2631b9efa36673dfa339f9cf51a3306454d9afad004b"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/census.txt": {
+      "bytes": 59359,
+      "sha256": "0dc3f571a5d3717cbe608c33878bb2f8a4dfc7389ea50e5eaec35c1d33648188"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/compare_GENMIDI.json": {
+      "bytes": 62086,
+      "sha256": "5ae4809cb7c686ea386fc154fe6b64a6c7f7468b2c3083b5e3a7f982770420b0"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/compare_GENMIDI.txt": {
+      "bytes": 53606,
+      "sha256": "772755b3b2c53dc79a85848d16598e2a4667e09ea374853ca75c6d692de0009d"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/cross_driver.txt": {
+      "bytes": 25063,
+      "sha256": "c6702772ee11bc9e515eb45c1e7602d669e4ecce4af50114f71dc6e40c90e5be"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/cross_driver_run.log": {
+      "bytes": 24121,
+      "sha256": "fc44b3b65270cdb24dde816fb535a68b8d4362ec016d0d2dfaaa2e554cf5462e"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/daggerfall_hmi.txt": {
+      "bytes": 6663,
+      "sha256": "6fddef9011fc54c0b67a91ffec6e66fad3c06267a47512d5d6799ab08f208e82"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/dis_ACD_0FFD_timers.txt": {
+      "bytes": 22104,
+      "sha256": "1ac4d404c5497056651b77dfe579de063c68c2056900b5432c781dbe8252176d"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/dis_ACD_music_game.txt": {
+      "bytes": 4631,
+      "sha256": "6b53227051f35776d4235d7855cf9d2f3157f89e0ad681c70a578e25f04d373c"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/dis_ACD_receipts.txt": {
+      "bytes": 83842,
+      "sha256": "09b55d9eb7046f47d2323c032f96ff36c164b10c9c7aefa192d98773d968e07e"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/dis_ARIAXMID.txt": {
+      "bytes": 255171,
+      "sha256": "5253fb2897cb4e161a800b234bfac1799c3c8b6774600e6bd64be532c917f847"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/dis_GENMIDI.txt": {
+      "bytes": 113000,
+      "sha256": "68cb891974a6793e4b85783cd45a6a05ffd5a4a182b32d31bee72484fb2752e2"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/dis_GF1MIDI.txt": {
+      "bytes": 166560,
+      "sha256": "4ff514e367b2394b974b9951939e6e170b1f46e8ecbf2631fa73f0bd656087e7"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/dis_MT32MPU.txt": {
+      "bytes": 164478,
+      "sha256": "98c7f01623dce618ce7914863fae65a80c2907849d91af10f5c5d5c55651ecfc"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/dis_SBFM.txt": {
+      "bytes": 171685,
+      "sha256": "fd7045150a22fa48c1624e20eb993ad9b84797696ef6677adea8d1faf4d76c8f"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/drivers.txt": {
+      "bytes": 5287,
+      "sha256": "b6f8e3da6c427f1897b91ebdae73aa587ea1f876900f0bd59930764fe58593b1"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/export_table.json": {
+      "bytes": 7343,
+      "sha256": "14a2ebe5937ea56f97dcb9a98577180ca6824f681576ac3e7758c89267a3da75"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/game_scan.txt": {
+      "bytes": 6210,
+      "sha256": "7622deea85bf426e26d751174af8a2e5838f0b9016c00867237733fd3ef4eb24"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/inventory.txt": {
+      "bytes": 8690,
+      "sha256": "847f445c07baea506ab5c4df8d8c2ecd134ea126f2d8bdf6510486b3f46c2089"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/synthetic.txt": {
+      "bytes": 4715,
+      "sha256": "e4456707350b4dc8f80bfcfb0905129ce3f7d5ae9aff9cc93525ca645912ee64"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/tempo_oracle.txt": {
+      "bytes": 24078,
+      "sha256": "a0efb6477576d6dcdd5d697bc7230ba5e6289de2e8581938b9daf06acde624c6"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/timer_and_speed.txt": {
+      "bytes": 2089,
+      "sha256": "aea6472a1457c3f6c8e0d3b650699a8fcc7ad0a152e71502ef833202932203b3"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/v106_signatures.txt": {
+      "bytes": 953,
+      "sha256": "d38434f1756e8a4a42e3d2fb798d7db9c34d888ec58c3c3863e8c2463694c2e0"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/ARAB_VLG.XFM": {
+      "bytes": 280,
+      "sha256": "318c6d79dd74e0d41503ec9056f6dc85d197aac2da3cd884f717951e94f47c25"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/ARAB_VLG.XMI": {
+      "bytes": 292,
+      "sha256": "b1493229eae0f74974a8b382ac7845c25ce593924f0f264d158e50eee174ce72"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/ARABCITY.XFM": {
+      "bytes": 486,
+      "sha256": "720a409ccc4e921f946149d67b9bb2aee6fe3bea91b2f4f856862a7ddaed26f3"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/ARABCITY.XMI": {
+      "bytes": 516,
+      "sha256": "cf4dc8e7f61cceb76bdcfa95b31e9a9ba2ab9a4e2cd51598a4e67a295e7598c6"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/ARABTOWN.XFM": {
+      "bytes": 548,
+      "sha256": "00457eaac78ee8d26d77a8d09fd2690b865d3408d33ae1a37a4dd9fac6e896bd"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/ARABTOWN.XMI": {
+      "bytes": 572,
+      "sha256": "1b9be34937047f6169cf115289c661e16d11ab8ca2e83bddbb40611208a09717"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/CITY.XFM": {
+      "bytes": 1102,
+      "sha256": "becddd3316c29a00d20da6fd1e8aee41fdb104b2146584ea197b0e9e9c8b7c04"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/CITY.XMI": {
+      "bytes": 1102,
+      "sha256": "795be789b6c9a683bef8b26a1c522708b7910b095046d4014286e55379848396"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/COMBAT.XFM": {
+      "bytes": 3822,
+      "sha256": "09d4ed5798f2052e150520e5e28c2dd1c65f24cc51e5c26b264f65a8147af464"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/COMBAT.XMI": {
+      "bytes": 4062,
+      "sha256": "4ec2e89fbbc3f0e29a4e68a205e03638c3997c7bd9998a9e8ef0d3e14855c6d5"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/CREDITS.XFM": {
+      "bytes": 8164,
+      "sha256": "9e3a82728015115c7ac6d7324db646af51ea30a893b4ae33f268f105554f36b1"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/CREDITS.XMI": {
+      "bytes": 8402,
+      "sha256": "593dc39c592e02934fdb35031e3671d862c925cb8fb17e440d01bcaae2c51c7d"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/DUNGEON1.XFM": {
+      "bytes": 1742,
+      "sha256": "f4a46dc88119b5a8a9820a3d1519bed8bac667dfcf5d7610cdb93631b039b4bd"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/DUNGEON1.XMI": {
+      "bytes": 4158,
+      "sha256": "edfe8e2edd701fb334068bf6fc9ddc49e878997804366e2442648ad824285ae0"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/DUNGEON2.XFM": {
+      "bytes": 2140,
+      "sha256": "4f4576b16f89bab4c75cc19d47d2d7e7ab53f77c897f1d3b298503affcfc972f"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/DUNGEON2.XMI": {
+      "bytes": 2178,
+      "sha256": "5e3a6aeec4bfad6c75f3e4dae055f3a80bc3c3884630694108f69c8a605570e8"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/DUNGEON3.XFM": {
+      "bytes": 1776,
+      "sha256": "f893115788b1e832b603366ed49def31bbdf1013a29adcaa6cda2a7aa848f482"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/DUNGEON3.XMI": {
+      "bytes": 1868,
+      "sha256": "b59c3e3e0c3c776aa6eba4d7778a3dfd815a2e6b8b9515bbe11885793b77c368"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/DUNGEON4.XFM": {
+      "bytes": 1696,
+      "sha256": "1b3ab23e01417dd34c97c823345d9cb504375243bfec632e3234d1599d6ebd38"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/DUNGEON4.XMI": {
+      "bytes": 2970,
+      "sha256": "68e2445a5d7b9b851046cc05a329359639deac634a9668a772043eb1408764dc"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/DUNGEON5.XFM": {
+      "bytes": 2164,
+      "sha256": "69f00da0ccb477c485ff29081cb57613c336192b131cd54ca660427d0c6e5763"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/DUNGEON5.XMI": {
+      "bytes": 4158,
+      "sha256": "edfe8e2edd701fb334068bf6fc9ddc49e878997804366e2442648ad824285ae0"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/EQUIPMNT.XFM": {
+      "bytes": 1880,
+      "sha256": "91397382f7c7a5598ccd7725c38fbb7b74713a84c6f4bc1cc860ec69bb61705e"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/EQUIPMNT.XMI": {
+      "bytes": 2124,
+      "sha256": "f39db74d0deaf13b20d365fdad2bf53120b1662321fcd4b16ea350dd32f29dc0"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/EVIL.XFM": {
+      "bytes": 5932,
+      "sha256": "48636a28d5537b697b3a8aba998172593bbac49ff296dcbae47f6474c7fab153"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/EVIL.XMI": {
+      "bytes": 10000,
+      "sha256": "b9a19fa7fedccbe3b83cf2590d5d46fd5ed141ca7e1d61dc61e9dd2f62bffcff"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/EVLINTRO.XFM": {
+      "bytes": 2600,
+      "sha256": "2aaeedd5467e8f37b42cfd7422402736630fba86d019104fdb1d208cf7d71d6f"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/EVLINTRO.XMI": {
+      "bytes": 2644,
+      "sha256": "1edac3f73e98493a27672bae98cc3930ef876101ac57cb213877aa3e22e75154"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/MAGIC_2.XFM": {
+      "bytes": 8984,
+      "sha256": "5c6062f7f77fc8d2a8203f95ad99cd3b520af786e3c507eff2711583cfcdbf70"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/MAGIC_2.XMI": {
+      "bytes": 9046,
+      "sha256": "39f3de819ce1bed6e763568b463a3ff3017a43c84596f7198c0aec5842afad2b"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/NIGHT.XFM": {
+      "bytes": 9984,
+      "sha256": "dfeb4182eaf60a3c44b84fb35fea9fa39b660cf91911ae0a1131798f5dd512b5"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/NIGHT.XMI": {
+      "bytes": 10018,
+      "sha256": "513734405c271ac6288ba6d4a0fbd03c8d68120fa9ddeffb26aebff5621f0ed5"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/OVERCAST.XFM": {
+      "bytes": 6134,
+      "sha256": "9c8ff122e1e20bb66647179f4382d6d4fa89cba37be2b1cd62b399fdb3a09aa2"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/OVERCAST.XMI": {
+      "bytes": 6096,
+      "sha256": "226a7b0d707e88bea2b376b22ca52d0a6fa5943c579a3c1b9b1055ce57432419"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/OVERSNOW.XFM": {
+      "bytes": 5464,
+      "sha256": "cad47cf68b6ef18b2c171bf673965d13dee74e345537556342324a5433d0ed45"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/OVERSNOW.XMI": {
+      "bytes": 10426,
+      "sha256": "ab529a33dd04f7e3ef374251dce3b9423a7261c8a32c327e1ba455c75e1c067c"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/PALACE.XFM": {
+      "bytes": 3780,
+      "sha256": "0221bf10de407c719c69ba76baad508ec0f0b680efce286c6320c1541db88ca4"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/PALACE.XMI": {
+      "bytes": 5568,
+      "sha256": "2b83cb8c283dcf951aacee9c8f566a4e64aa66a54fc6fa3037ffea808a6a5ce1"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/PERCNTRO.XFM": {
+      "bytes": 1510,
+      "sha256": "d24e97dfed7e12ea11da5c86eac74084709e37ef47f6350e43135f3261b17824"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/PERCNTRO.XMI": {
+      "bytes": 1522,
+      "sha256": "f7b8091ed9b84ec5c1608571fd575034e6efc0e7fd7966583659fde1fe070ad7"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/RAINING.XFM": {
+      "bytes": 9450,
+      "sha256": "e5cc9d9365c456c496e096e23cee014349cdf6b855484e39b24d09e9e56fc7fb"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/RAINING.XMI": {
+      "bytes": 9496,
+      "sha256": "ad3f086c2b3351a73106c0e2f6f6a23e06448560576fbde0949418f6631b2176"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/SHEET.XFM": {
+      "bytes": 18932,
+      "sha256": "8bec9b1c19c22bbcb20d9851c4c7846dc25a45d2f7532cca24d66453a722e5cd"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/SHEET.XMI": {
+      "bytes": 24196,
+      "sha256": "8930b6cacacb66c3be43a0c0b70298e969d36153261f0f80443627c460a9baf7"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/SNEAKING.XFM": {
+      "bytes": 5690,
+      "sha256": "88179a5a6bb548d3d05494df64b1a8051f5587e1da8915bb0366f029c843a696"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/SNEAKING.XMI": {
+      "bytes": 5690,
+      "sha256": "ccf548c28bd5b16239238cc63bc3d97e1f7e535bebdaa5c8aa6130f0b0bc1a2b"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/SNOWING.XFM": {
+      "bytes": 9658,
+      "sha256": "d60ca0e9be54551fe22910efbaa75e58e616dd81b3b030628e801c85a0f732c7"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/SNOWING.XMI": {
+      "bytes": 9656,
+      "sha256": "a6c89ba457bf3c31d4932e4bf56997f7daab2c4ce864fd0a232bc704db40c639"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/SQUARE.XFM": {
+      "bytes": 2374,
+      "sha256": "76e9883dfe0fdb54429e075179c9cd4417e35d9a23e5a884fcd6c0b974aa2001"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/SQUARE.XMI": {
+      "bytes": 2374,
+      "sha256": "35914d913008efd856b3f091730a5fe54ec18d5b6115b0595ce737eb8b040209"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/SUNNYDAY.XFM": {
+      "bytes": 6564,
+      "sha256": "f954e7f165dac53217e83645f81e7b8037f2d52b7816bb5c32acd08250a776f4"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/SUNNYDAY.XMI": {
+      "bytes": 16276,
+      "sha256": "259d12d3cb2bf5a159d118fcb0d2b6042bbfe5da7b9a5874cf12e5a14320f25c"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/SWIMMING.XFM": {
+      "bytes": 7078,
+      "sha256": "c2634b7ca97c0d3770083fc1b0a2d26a0bfa0dcaedfe760ec335644f5cd7c387"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/SWIMMING.XMI": {
+      "bytes": 7050,
+      "sha256": "4c6a5b1ef8d60884c6d7a419f2f63f94abbdbc0b64231c602615a484278412cd"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/TAVERN.XFM": {
+      "bytes": 2590,
+      "sha256": "23a972f7153786c1e3f742df63f3ac5b81f8522d9dfbc4668d51f6ebd2cc59fb"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/TAVERN.XMI": {
+      "bytes": 2628,
+      "sha256": "ac76ae8b28fe9e731a3924cd06aa4251fdf11fe41682ced715469c697cbd61ee"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/TEMPLE.XFM": {
+      "bytes": 1588,
+      "sha256": "9bde539a9021626cb2d4f6cb5fc9c10170281823c55c105d88c758645554aa16"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/TEMPLE.XMI": {
+      "bytes": 1508,
+      "sha256": "9d7ea4374906218c6e56837b6855acedfe4efd79ce0c7bfa4fc757775304fcbd"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/TOWN.XFM": {
+      "bytes": 270,
+      "sha256": "70eb2102f47b088108bb5079467ec18437c83fe2fc985e40424026af5a213c48"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/TOWN.XMI": {
+      "bytes": 270,
+      "sha256": "6a0de1d588a9f521b2478751da45abeb784a0f7c54ef1bdc878dbda513ff22a6"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/VILLAGE.XFM": {
+      "bytes": 270,
+      "sha256": "70eb2102f47b088108bb5079467ec18437c83fe2fc985e40424026af5a213c48"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/VILLAGE.XMI": {
+      "bytes": 284,
+      "sha256": "bc77d3ce38bf704bde4b1b9770f7ed50ffe7247d1b6765d3f20b6ee9ab005989"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/VISION.XFM": {
+      "bytes": 3496,
+      "sha256": "cc0b110dc70a4e00515e32172c2a9c17203dc2da3d98d1319bb79dabc76f2f3e"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/VISION.XMI": {
+      "bytes": 3874,
+      "sha256": "d7baec907bd5b435fabc03d1ec658a4ed60eac87ea3f95ce26c1f6e0bac81928"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/WINGAME.XFM": {
+      "bytes": 5932,
+      "sha256": "48636a28d5537b697b3a8aba998172593bbac49ff296dcbae47f6474c7fab153"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/WINGAME.XFM.loose": {
+      "bytes": 4482,
+      "sha256": "0f6eeff0c9f6808984b5a22e6dd739be5fe3d37bcc155cf0adf659e0fa176f35"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/out/xmi/WINGAME.XMI": {
+      "bytes": 5310,
+      "sha256": "c0cce7b8319dcf76621db67c6b47afe192bb9029f582feaf9ad1923dd0f8219c"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/__pycache__/v20_census.cpython-314.pyc": {
+      "bytes": 16481,
+      "sha256": "20ea042ed6c98d35c6dd69ac58f19e88bb3e61017860f161cf610e1adcffaf5b"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/__pycache__/v60_tempo.cpython-314.pyc": {
+      "bytes": 21124,
+      "sha256": "b4284f349547effabe4d2464d2a5407efbc2617dbb849fed10e2585978c681ae"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/__pycache__/v61_daggerfall.cpython-314.pyc": {
+      "bytes": 10972,
+      "sha256": "4809c1102a2a69b51f1ca5276894afd5e6d4aa0781bbf31b7bde6c02be2f09e4"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/__pycache__/v70_game.cpython-314.pyc": {
+      "bytes": 9914,
+      "sha256": "b5aa1248eff8f5f333104bea806dcd1d032002183ad8df2b4d47473080511f92"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/__pycache__/vacd.cpython-314.pyc": {
+      "bytes": 3773,
+      "sha256": "ec5f82c60c530a9475f5c7f9052e987c84099d310d49a5ef98eb64f14bdca98a"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/__pycache__/vcommon.cpython-314.pyc": {
+      "bytes": 13927,
+      "sha256": "b25839ce6cfe0c34effd71767db6ca29894109ecedcee385455f2fcfeb7fb96f"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/__pycache__/vdis.cpython-314.pyc": {
+      "bytes": 5601,
+      "sha256": "ac058a70ff190d42e7a034a75b816d4324422ca89c9db25c1173372aeff9fe45"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/__pycache__/vemu.cpython-314.pyc": {
+      "bytes": 22178,
+      "sha256": "0c1a094bafa714273290894c40f99f3663042e0ca96796676f2b73ed6c8a1f9c"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/__pycache__/vmodel.cpython-314.pyc": {
+      "bytes": 9551,
+      "sha256": "f1545ba5f0ce078aca426f5d136ee7b2fb0a3328ac379391f5ad2497b09d5de3"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/v00_inventory.py": {
+      "bytes": 1893,
+      "sha256": "b2143adcdfe0c75c497bc63492fbf20577a8889bede0afb81663fc22b3562756"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/v10_ail_callers.py": {
+      "bytes": 3121,
+      "sha256": "41d8bdbbc82278f8172283bc9acd296ba2d56ad654dabd6401a6279161cb0d62"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/v20_census.py": {
+      "bytes": 7354,
+      "sha256": "b2cd8af463b7288bdec9beb9712d728bdbc9f70918e1d1e69ff1059e41d715be"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/v30_compare.py": {
+      "bytes": 5998,
+      "sha256": "f9f5e7c09eb4f439dac0b2bff0385193ab44cf38cc2c6d10111960991999af30"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/v40_synthetic.py": {
+      "bytes": 5225,
+      "sha256": "4ec8c64e55220f4c72dae7ec1ce6ee0b86907a9ef09fe90618e10f3449554fcb"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/v50_drivers.py": {
+      "bytes": 4607,
+      "sha256": "6be4183089098f60be36f4d825648a6b6f174ca16676190577a759d851657dcc"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/v51_cross_driver.py": {
+      "bytes": 6308,
+      "sha256": "2badc5514b6c4617af9d7e83c2e2bafb78a3dc2bb466a3387a4c3c4e61c1a126"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/v60_tempo.py": {
+      "bytes": 12612,
+      "sha256": "6dd783cfdc83a4df4cdb32fa1a3bbb42f76132f3e722918b0612c8443187ca22"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/v61_daggerfall.py": {
+      "bytes": 5949,
+      "sha256": "ba500e8412364cf965e5a157f1e31109b4f1c1d4bcbd5e5d7f18cd40fe1f9faa"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/v70_game.py": {
+      "bytes": 5554,
+      "sha256": "10162ed6ded38c9fcb9fc013081abc12a43f607920d468d4b5ef9456c29d0a50"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/v71_v106.py": {
+      "bytes": 3100,
+      "sha256": "03180bb47db3cd3e5b1eb43411cddc7a32ddb82e23f7a8d5b5d1dba82264331b"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/v72_timer_and_speed.py": {
+      "bytes": 3069,
+      "sha256": "6c2d70e56ad739b31045ee0b415326d90e074a9179a3d38b3bb8a9cb1bfd5a3f"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/vacd.py": {
+      "bytes": 2053,
+      "sha256": "e7203e8d3120e6064b6988f9b3880cf10285d50d540841e2245cb444e082d11d"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/vcommon.py": {
+      "bytes": 8581,
+      "sha256": "dd07e2bd174edfd19cf31b0dde619f3b97151f3014495fdad8f7e7632b7f7783"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/vdis.py": {
+      "bytes": 2764,
+      "sha256": "563909632e25385c0ed9c0f06bf05000100deb8e9ad72e119fefb95c18b51bd4"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/vemu.py": {
+      "bytes": 14021,
+      "sha256": "8a6220a7e405362fe2039e3b052b46b7beef6c13ea282c63af1dc92643c59654"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/vmodel.py": {
+      "bytes": 7108,
+      "sha256": "72d196d6c9e550c7d52c3c2f816b5fa32c26d6f48c892678e0da447c79ebd8f4"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/scripts/vrange.py": {
+      "bytes": 400,
+      "sha256": "71efbff01094fb6d81e8db7b8b452a60370bef40a8ca35e73201fa7bd63d5882"
+    },
+    "TestOutput/arena-xmidi-loop-re-20261016-verify/VERDICT.txt": {
+      "bytes": 38646,
+      "sha256": "5ccf63475ecd863d8e950cb9ea851f12f76146a4efa8f3102dd7f92c26284b57"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/files/CLAUDE.md": {
+      "bytes": 218549,
+      "sha256": "b43a0b2c8780256a0cc6386025e47299fd03e70604d9f5507ea21ee392eaa063"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/files/docs/backlog/game-arena.md": {
+      "bytes": 47252,
+      "sha256": "0ef12380d4fdb4808bc416fa9e75c1a66d1285871a61f6952537b5f20581eb20"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/files/src/BethesdaMultitool/CLI/Commands/Audio/AudioCommand.cs": {
+      "bytes": 57513,
+      "sha256": "c582cc01ddab88e9fb4604eec1736f04b08dac4b9f72dc950a25b801dc506728"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/files/src/BethesdaMultitool/Core/Formats/Audio/XmidiFile.cs": {
+      "bytes": 11108,
+      "sha256": "3b987bebc1a8d55995d25303a42d65cf7f310a17893ea0accab333512fbb4fe5"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/files/src/BethesdaMultitool/Core/Formats/Audio/XmidiLoopExport.cs": {
+      "bytes": 5429,
+      "sha256": "f89ad6a803e362e08f4aef08f3f4c3a9d9f13bd3af2a05305f9db75c1f62eaee"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/files/src/BethesdaMultitool/Core/Formats/Audio/XmidiPlayer.cs": {
+      "bytes": 17692,
+      "sha256": "90accf588cfd5b1270b6ae7f2a7ac77a881df779f285345e0e7d453db054dbfc"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/files/src/BethesdaMultitool/Core/Formats/Audio/XmidiSequence.cs": {
+      "bytes": 18277,
+      "sha256": "bc688706d9980009b0ee120e044a349a40c1af04b7cacfa355b3d3225b04d329"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/files/tests/BethesdaMultitool.Tests/CLI/Commands/Audio/AudioInfoCommandTests.cs": {
+      "bytes": 13595,
+      "sha256": "ad7e1ccaf44be85b6c145f4dc74cd3029aecac4e653e1f532741d88a153e1971"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/files/tests/BethesdaMultitool.Tests/Core/Formats/Audio/StandardMidiWriterArenaRetailTests.cs": {
+      "bytes": 5653,
+      "sha256": "171609e2878e5c334743133ce9a64dc8fb025622ac105f2db541b578ab7d141c"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/files/tests/BethesdaMultitool.Tests/Core/Formats/Audio/StandardMidiWriterTests.cs": {
+      "bytes": 4699,
+      "sha256": "63312bb87f66de6b67d693d76b48fb8788d23cfc9817b18d7eba3490c6b46046"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/files/tests/BethesdaMultitool.Tests/Core/Formats/Audio/XmidiFileArenaCdRetailTests.cs": {
+      "bytes": 7118,
+      "sha256": "0ce6882ae922ce7923fb48608d82afafaaba48963fc5a9330ed34874c133eec7"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/files/tests/BethesdaMultitool.Tests/Core/Formats/Audio/XmidiFileTests.cs": {
+      "bytes": 14809,
+      "sha256": "f0c0d7357bf527bf07c1b7f839304f8aede909e3b579709723d60ba7ad974ae4"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/files/tests/BethesdaMultitool.Tests/Core/Formats/Audio/XmidiPlayerTests.cs": {
+      "bytes": 18892,
+      "sha256": "ce08e2a4a06c6bec2c64c89b3d9254387e9864ac169cb2d6a69a76b8ce6eb29e"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/files/tests/BethesdaMultitool.Tests/Core/Formats/Audio/XmidiTestFiles.cs": {
+      "bytes": 6908,
+      "sha256": "e1f1cbd427713879f8773771024732675a539af32919c28b247d52282fdba9f5"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/scratch/adv_table.py": {
+      "bytes": 560,
+      "sha256": "1ef22633cf7a6c4f5c71c13863e30c919eeca699997ffc56176844940fa97d12"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/scratch/hmi_loop_end_scan.py": {
+      "bytes": 2027,
+      "sha256": "d660910251500becc01d48c64945b436f5895250c77d3ce89c6674c90d27617e"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/scratch/out/arena67_summary.json": {
+      "bytes": 19355,
+      "sha256": "37bc2134acc89743beedd7ec88ff0f1bf08c1483cd6dc05356b8e59031959c3d"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/scratch/out/cd107_demo_rows.json": {
+      "bytes": 4468,
+      "sha256": "7e4d5ec1b6818a6e73d55d247180d7f0f6d9761054f6844c2fbed4cfb206bca7"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/scratch/out/channel_digests.json": {
+      "bytes": 19209,
+      "sha256": "cea2f42a2ffcfd3253b5b08e8b1ae4f44c6e9140879e031c86cd2c23c8804829"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/scratch/out/hmi_loop_end_scan.txt": {
+      "bytes": 3775,
+      "sha256": "ed466f2658775a0961b2942f59905b00c236146bc9459e8004d7776dfc5b9537"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/scratch/out/rivals.txt": {
+      "bytes": 1198,
+      "sha256": "a989b76a67457e8ef4cbac652145e11a132c93fc614dd553bbb9fb8fe1d3b7ff"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/scratch/out/survey.txt": {
+      "bytes": 2060,
+      "sha256": "5bfeb19732a6fd397891dc9d845ed1981a5cee4f66f99a96950633237a26d971"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/scratch/out/xmi_digests.json": {
+      "bytes": 7440,
+      "sha256": "f82bef25fcc9c2bc30c206c00468a1de37c0236058a67d6af3ac612eac57ff73"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/scratch/rivals.py": {
+      "bytes": 1975,
+      "sha256": "2dc6af575ca9f6aa49920288bf6b209fb3dc9664efb5ca8bffac82028b0bd0ee"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/scratch/survey.py": {
+      "bytes": 12826,
+      "sha256": "31729dc5a5793fa46f63ac9c21758ac487a2e411e9d18e029f6a45a736e9b0ad"
+    },
+    "TestOutput/arena-xmidi-playback-20261016/scratch/xmidi_mirror.py": {
+      "bytes": 14126,
+      "sha256": "736f541c2e9c7f5fda584d17b85bceff31d996ee4ad3695b893ec9b85472f304"
+    }
+  }
+}

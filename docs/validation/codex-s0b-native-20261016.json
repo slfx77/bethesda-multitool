@@ -1,0 +1,154 @@
+{
+  "schema": "bmt.s0b-native-qualification/1",
+  "source": "11568bd5ae3d864e929f12b9d45ae5c8a8b59717",
+  "base": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "sourceSnapshotSha256": "ddd8b889eb4633cc33489dc92d2b6ff09ab6743be8d3ae734f1f88de388d301f",
+  "launcherManifestSha256": "a4d5d1a25a36231288ea1cd38d0e4ba391edc0d52d9b4031daf278701a12b868",
+  "implementation": "Isolated S0b plus three frozen aggregate-probe modifications",
+  "ownerApproval": "request_user_input_async/call_8e5acd363e9b44a88f80af5cad42808c/0",
+  "processStartedUtc": "2026-10-16T21:10:27.7319935Z",
+  "finishedUtc": "2026-10-16T21:11:21.2124161Z",
+  "executed": 139,
+  "succeeded": 138,
+  "skipped": 3,
+  "failed": 1,
+  "traceRows": 143,
+  "applicationExitCode": 1,
+  "outerRunnerExitCode": 1,
+  "tileChecks": {
+    "executed": 32,
+    "succeeded": 31,
+    "failed": 1
+  },
+  "failedChecks": [
+    {
+      "name": "tiles-gen2-collections-during-pan",
+      "passed": false,
+      "detail": "gen2=23 in 10.0 s (2.30 a second; above 1 a second, pooled tile buffers move up from S3.7b); frames=1178; native-frame=1302->1899; loads=204; cancels=0; uploads in the last tick=5",
+      "sequence": 116,
+      "timestamp": 768180606388
+    }
+  ],
+  "explicitSkips": [
+    {
+      "name": "search-native-value-pattern",
+      "skipped": true,
+      "detail": "TextBox implements its value pattern natively, without the managed IValueProvider surface; external UI automation is checked separately.",
+      "sequence": 4,
+      "timestamp": 767723524525
+    },
+    {
+      "name": "click-cycling-and-inspection-tab",
+      "skipped": true,
+      "detail": "Repeated clicks and the pick-to-Inspection switch need pointer input; marker automation peers arrive in S3.14.",
+      "sequence": 12,
+      "timestamp": 767733670623
+    },
+    {
+      "name": "view-mode-native-selection-pattern",
+      "skipped": true,
+      "detail": "Mode changes use SelectedItem and its production handler; the ComboBoxItem framework peer does not expose SelectionItem. External selection is checked separately.",
+      "sequence": 31,
+      "timestamp": 767740527482
+    }
+  ],
+  "admission": {
+    "physicalGiB": 6.400459289550781,
+    "slot": 2,
+    "commitHeadroomGiB": 46.868080139160156
+  },
+  "bothSlotsHeld": true,
+  "sourcePayloadBeforePassed": true,
+  "sourcePayloadAfterPassed": true,
+  "processAbsent": true,
+  "ownedProcessExited": true,
+  "watchdogTriggered": false,
+  "cleanupRequired": false,
+  "bothLeasesReleased": true,
+  "sampledPeakPrivateGiB": 0.8537483215332031,
+  "nativeAccepted": false,
+  "canonicalIntegrated": false,
+  "consumerAdopted": false,
+  "independentOutcomeReview": {
+    "verdict": "NO-GO confirmed",
+    "evidenceChecks": 1218,
+    "distinctObservedFiles": 861,
+    "files": [
+      {
+        "path": "TestOutput/codex-s0b-native-outcome-review-20261016/REVIEW.md",
+        "sha256": "020b1b933698db3898752de049c001d59e89f87e5496a681ea304494239eec73"
+      },
+      {
+        "path": "TestOutput/codex-s0b-native-outcome-review-20261016/outcome-audit.json",
+        "sha256": "070a2b77a2331ed913b1fcd7e0bdad53cc076da0213739bff70de8a4ea99c077"
+      }
+    ]
+  },
+  "limits": [
+    "GC.CollectionCount(2) is process-wide; this trace alone does not identify the allocator.",
+    "The sixteen sampling-candidate rows are measurements, not universal parity acceptance.",
+    "The three native interaction skips remain open.",
+    "Fixed 96/144 offscreen checks do not establish physical DPI transitions.",
+    "Actual selected GPU adapter, window DPI and driver VRAM were not observed.",
+    "Device loss, A3 retail first-draw and G1/G2 time/memory gates remain separate.",
+    "The approved desktop attempt is consumed; no automatic rerun is authorized."
+  ],
+  "nextAction": "Independently review failure, correct bounded allocation ownership, rebuild and request a new concrete desktop slot.",
+  "evidence": [
+    {
+      "path": "TestOutput/codex-s0b-native-run-20261016-01/receipt.json",
+      "bytes": 8911,
+      "sha256": "27e8affd2d3213e705b67aa61ea603d24bdf1bedac208abfde4547d5d627d987"
+    },
+    {
+      "path": "TestOutput/codex-s0b-native-run-20261016-01/probe.jsonl",
+      "bytes": 28591,
+      "sha256": "d955c3f27ea7cacdd86e45598b5a90d6f2c036c76eb36bb9c5957c2e2e181511"
+    },
+    {
+      "path": "TestOutput/codex-s0b-native-run-20261016-01/watchdog.json",
+      "bytes": 268,
+      "sha256": "e94daadc9c32af41cfa66102983dd1a6db6050ee8e9bdfcd32dff0b821355ab8"
+    },
+    {
+      "path": "TestOutput/codex-s0b-native-run-20261016-01/launch.json",
+      "bytes": 1984,
+      "sha256": "edf3d3736e5905b03c7c6c94afaebe89a173115a1dfcebe6cc9c7c9e92ca81e2"
+    },
+    {
+      "path": "TestOutput/codex-s0b-native-run-20261016-01/guard-before.json",
+      "bytes": 360,
+      "sha256": "e06093cc3cd69af478244a6a6aa46611761aa04cbf0cb396eb99d98979c00adc"
+    },
+    {
+      "path": "TestOutput/codex-s0b-native-run-20261016-01/guard-launch.json",
+      "bytes": 360,
+      "sha256": "e06093cc3cd69af478244a6a6aa46611761aa04cbf0cb396eb99d98979c00adc"
+    },
+    {
+      "path": "TestOutput/codex-s0b-native-run-20261016-01/guard-after-failure.json",
+      "bytes": 360,
+      "sha256": "e06093cc3cd69af478244a6a6aa46611761aa04cbf0cb396eb99d98979c00adc"
+    },
+    {
+      "path": "TestOutput/codex-s0b-native-run-20261016-01/stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-s0b-native-run-20261016-01/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-s0b-native-run-20261016-01/watchdog.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-s0b-native-run-20261016-01/watchdog.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ]
+}

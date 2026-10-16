@@ -22,7 +22,7 @@ Verification below means an audit of existing receipts, source, commits and pack
 ### Codex execution checkpoint — October 16
 
 Implementation has resumed under Codex. The reconstruction facts above remain historical. BMT starts at
-`643caa04` with exact Shared `1d2b9f18`; canonical Shared has advanced to `35a03e4b`. R1 is accepted at source
+`643caa04` with exact Shared `1d2b9f18`; canonical Shared is now `8f2b9a96` (peer receipts beyond the deliberately tested `8a72ce17` consumer checkout). R1 is accepted at source
 `a1c9ab13`: all seven focused tests succeeded, zero skipped/failed, with retail fixtures enabled and clean
 process exits. The logged Full test-project rebuild has zero errors, analyzer crashes, locked-copy warnings or
 repaired-file diagnostics; 1,855 other warnings remain. Deployed PE/PDB and exact repaired-source identities
@@ -30,15 +30,60 @@ match. The independently reviewed eleven-file documentation package is applied. 
 [R1 receipt and limits](../validation/codex-r1-20261016.md), separately from historical cycle 19.
 
 The root is registered in canonical coordination. Foundation acknowledged the exact 29 S0b and five D-2 paths
-for isolated successor qualification, preserving its dirty checkout and the original S0b/D1 worktrees. D-2 is
-applied in `C:/dev/Multitool-worktrees/shared-codex-d2-20261016` from frozen base `35a03e4b`; its Full build is
-running and it remains unmerged and unadopted. No Shared pin has moved. Desktop acceptance remains closed pending
-a fresh owner slot.
+for isolated successor qualification, preserving its dirty checkout and the original S0b/D1 worktrees. D-2 runtime
+`b59338b3` and receipt tip `8a72ce17` are integrated into canonical Shared from frozen `35a03e4b`. Its Full build
+has 710 warnings, zero errors or added-line/analyzer-crash/locked-copy findings; 44/44 focused tests pass and all
+five changed compiled sources/deployed assemblies match. The five D-2 claims are released. BMT's clean Shared
+working checkout and recorded parent pin are deliberately at `8a72ce17` after consumer qualification. Local
+commits `213882c0`, `076f176b` and `83a8d9f3` record D-2/adoption, XMIDI and palette P1 respectively. The first combined Full portable/test build
+finished with 2,947 warnings and zero errors, but was rejected for nine added-line diagnostics before test execution.
+All nine findings were corrected through an independently reviewed successor; the original build is preserved.
+The retry is frozen at BMT `6ccc8ea4` plus exact dirty-source hashes in
+`TestOutput/codex-bmt-consumer-r2-20261016/source-snapshot.json`. The retry passed in 18:11 with 2,400 warnings,
+zero errors and no added-line/analyzer-crash/locked-copy findings; 29 source/PDB bindings and deployed payload
+match. All 444 selected cases (103 retail) pass, zero skipped/failed, across 29 cohorts with clean process exits.
+The separate [two-case P74 Morrowind retail gate](../validation/codex-p74-retail-20261016.md) also passes, zero
+skipped/failed. Windows Full compilation completed in 12:49 with 991 warnings and zero errors, but its
+acceptance check rejected one added-line CA1068 diagnostic: the private palette preview decoder's cancellation
+token must be its last parameter. The rejected receipt is preserved. The reviewed private signature/caller correction
+passed Windows-only Full requalification in 9:48 with 783 warnings, zero errors and no introduced diagnostics.
+Snapshot `1b6ed644` binds 13 PDB documents, six deployed payloads and embedded resources; 216 before/after hashes
+preserve the accepted portable snapshot `250140a9` and its test evidence. All qualified runtime bytes remained
+identical through the three commits. Independent receipt audits and scoped post-build UI review pass. See the
+[consumer receipt and limits](../validation/codex-bmt-consumer-20261016.md). No GUI acceptance follows from these managed results.
+
+S0b successor `11568bd5` in `C:/dev/Multitool-worktrees/shared-codex-s0b-20261016` retains the 29-path claim and is
+not merged or adopted. Full baseline/candidate Core builds both have 773 warnings, zero errors, identical 768
+unique diagnostics and matching source/PE/PDB/deployment bindings. The four-class comparison executes 37 cases
+on each revision: 23 succeeded, 14 failed, zero skipped. Complete identities, assertions and non-reflection stacks
+match; the fourteen historical candidate failure assertions also match. These are now demonstrated pre-existing
+failures at canonical baseline `8a72ce17`, and remain failures. This is not a full Core suite rerun. Evidence and
+independent review: `TestOutput/codex-s0b-integration-20261016/` and `codex-s0b-outcome-review-20261016/`.
+The reviewed three-file aggregate-cache probe extension is applied only in that successor. Core maps pass 142/142;
+the entire managed WinUI test assembly passes 314/314 across 17 classes, including 58 map cases. Both have zero
+skipped/failed and process exit 0. Full WinUI-test and Gallery builds have 34/563 warnings, zero errors or added-line
+diagnostics, with exact source/PE/PDB/deployment checks. The [bounded managed receipt](../validation/codex-s0b-managed-20261016.md)
+retains the separate fourteen-failure comparison. The owner approved one quiet ten-minute slot; its native probe
+finished at 21:11:21 UTC with 138 passed, one failed and three explicit skips, application/runner exits 1. The
+failure is 23 generation-2 collections in ten seconds, above the limit of ten. All 32 tile checks ran, 31 passed;
+the eighteen aggregate checks passed. No watchdog/cleanup intervention occurred and both leases were released.
+See the [failed native receipt](../validation/codex-s0b-native-20261016.md). Independent review confirms the failure
+and concrete large-buffer allocation paths. The revision-2 pooled-buffer design passed independent static review;
+Foundation assigned its exact nineteen Shared paths, in addition to the original twenty-nine-path claim. Root
+approved the proposed 48 MiB/64-array per-streamer idle retention limit for implementation. This is not a total
+live-memory, process or GPU limit. The private implementation is pending; original worker/completion admission,
+explicit ownership and the unchanged native GC gate remain required.
+S0b cannot be merged/adopted on this result. Actual DPI/device-loss and A3 G1/G2 remain open. The single desktop
+authorization is consumed; another concrete slot is needed after correcting and qualifying the source.
 
 `TestOutput/codex-requirement-reconciliation-20261016/requirements.json` maps all 76 recovered package rows to
 current source and evidence without converting historical ledger mentions into acceptance. Its frozen ledger
-reference is the pre-R1 committed document. The generic Blender gate's v18 gap and the independent saved-file,
-native-rendering, visual, NIF admission and platform gates remain open.
+reference is the pre-R1 committed document. The generic Blender v18 carrier/oracle gap is qualified by 338/338
+synthetic expectations, with the rejected 35/2 caller-fixture attempt preserved separately; see the
+[P01 slice receipt](../validation/codex-p01-generic-v18-20261016.md), committed locally as `6ccc8ea4`. A separate
+private scalar-coat oracle passes 68/68 synthetic controls, and a private readback-field proposal passes 12/12 stub
+observation checks. Neither is applied or native acceptance. P01's native 13–18 rules and the independent
+saved-file, native-rendering, visual, NIF admission and platform gates remain open.
 
 ## Where Claude kept the plan and progress
 
@@ -58,6 +103,29 @@ Local audit bundle: `TestOutput/claude-plan-reconstruction-20261016/`. It preser
 source hashes and eight recovered historical planning documents. `findings.json` holds the verified checkpoint;
 `phasef-requirement-index.json` indexes 76 historical package rows against current ledger mentions without treating
 those mentions as acceptance. The bundle is private and Git-ignored.
+
+The accepted R1 evidence, original documentation package/review, reconstructed plans and saved decisions now also
+have a [curated preservation archive](../validation/evidence/bmt-continuation-r1-20261016.zip) outside TestOutput.
+Its [manifest and readback receipt](../validation/evidence/bmt-continuation-r1-20261016.json) pins all 184 files;
+9,903,225 input bytes round-trip exactly to a 2,818,018-byte archive. All five R1 backlog versions and current
+ignored boards are retained separately: the archived Arena snapshot additionally describes the then-unqualified
+XMIDI successor. No application payload was copied. Later candidates and receipts require their own settled
+preservation; this archive is not completion or publication evidence.
+
+The [S0b attempt-01 archive](../validation/evidence/bmt-s0b-attempt01-20261016.zip) now preserves 163 managed/native
+evidence files, including the rejected GC result; its verified SHA256 is `6ac6d7414ed5dac121894f0d1d69c56b4f583b89c454daa077e5c54883870fa4`.
+The [Redguard mode archive](../validation/evidence/bmt-redguard-mode-20261016.zip) preserves 154 verifier/review
+files, including the rejected checker and corrected raw-result acceptance; SHA256
+`502afc52421d330a309f3c36ec4c50ffa7b6a79eb9d0f6f8e9fa0d2e760a0fc4`. Both archives were fully read back against
+their manifests. They contain no application or corpus payload, and grant no broader runtime acceptance.
+
+The [Arena original-evidence archive](../validation/evidence/bmt-arena-re-20261016.zip) retains 370 investigator,
+verifier and original partial-candidate files, including existing small derived fixture and visual evidence;
+SHA256 `709adeece227279b238650e97f1f138183117f65ef92ee029135575853365dc7`.
+The [qualified consumer archive](../validation/evidence/bmt-consumer-20261016.zip) retains 549 package, correction,
+build, test, independent-review and receipt files plus the updated ignored Arena board; SHA256
+`bc2026fc621af3909df2fdbabacc05f84c8f4a82448225dededece3adae1a859`. Both passed full manifest and byte-for-byte
+readback. These are local evidence records; no publication or broader acceptance follows from preservation.
 
 The recovered [Phase F packages](../../TestOutput/claude-plan-reconstruction-20261016/recovered-plans/phasef-status-20261003/WORK-PACKAGES.md),
 [Phase F survey](../../TestOutput/claude-plan-reconstruction-20261016/recovered-plans/phasef-status-20261003/STATUS.md)
@@ -100,12 +168,13 @@ Do not ask again about the 22 saved October 16 answers. They include:
   Daggerfall exterior search/quest programs, PSP zones, Travels layout and classic walks. These are not blanket acceptance
   of every related feature or every later binary.
 
-Five newer version-18 cards have no recovered answer in the saved decision snapshot. Before implementing their
-dependent policy, check for a newer saved response or ask the owner at that point:
+Five newer version-18 cards had no recovered answer in the saved decision snapshot. Codex has since received
+and consumed the one desktop-slot approval below. For the four remaining policy choices, check for a newer
+saved response or ask the owner when the dependent work is ready:
 
 | Card | Unresolved choice at last recorded page |
 | --- | --- |
-| `r-desktop-s0b` | A ten-minute ControlGallery tile-streaming probe slot. Earlier desktop offers are not standing permission. |
+| `r-desktop-s0b` | Answered: "Yes, use the next quiet ten-minute slot". One probe ran October 16 at 21:10 UTC and failed its GC gate; the approval is consumed. Earlier offers are not standing permission for a rerun. |
 | `r-music-synth` | MeltySynth/GeneralUser GS now and FM next, FM first, or GM only. |
 | `r-music-master128` | GM 127 default with a loaded-save 128 option, 128 default, or 127 only. |
 | `r-movie-posters` | 256 MiB with flat-frame skipping, 256 MiB with the existing rule, or 512 MiB. |
@@ -117,14 +186,16 @@ dependent policy, check for a newer saved response or ask the owner at that poin
 | --- | --- |
 | S0b tile streaming | Commit `74ad49ba` on `bethesda/map-tile-streaming-v1`, worktree `C:/dev/Multitool-worktrees/shared-map-tile-streaming-20261015`. Not an ancestor of canonical Shared. Notes saying draft-only predate the commit; build/test logs and commit exist. Recover the final probe verdict, obtain any owed desktop evidence, recheck canonical integration and coordinate the merge before deliberate pin adoption. |
 | D1 display mipmaps | `C:/dev/Multitool-worktrees/shared-display-mipmaps-3d-20261016`, branch `bethesda/display-mipmaps-3d-v1`, based on S0b `74ad49ba`. Four modified and six untracked production files; all three workflow agents failed at the usage limit. Preserve as incomplete WIP, review before completing; do not merge it as a finished change. |
+| Codex D1 successor | Private package `codex-d1-mipmaps-20261016` is sealed at `192b4310`: 32 paths, 162 authored but unexecuted cases. Final independent review (`codex-d1-clear-review-20261016`) verifies 2,497 comparisons and closes its source/native Clear ownership findings. The 90 helper cases are a subset, not extra executions. No live application, build, runtime acceptance or renewed Shared claim; rebase overlapping dependencies after S0b pooling. D1 covers trilinear N=1 only; later anisotropy and native acceptance remain separate. |
+| Arena lazy maps A3 | Reviewed 22-file/five-deletion successor in `codex-arena-a3-20261016`, independent review in `codex-arena-a3-review-20261016`. Not applied: it requires qualified S0b adoption. Fourteen authored synthetic facts and G1/G2 harness are unexecuted. The CD generated-city path still assumes CITYDATA.00 while the CD ships CITYDATA.65; this adapter limitation does not establish that retail maps are absent. |
 | October 16 documentation | Original `TestOutput/docs-20261016` is unchanged. Independent review completed in `codex-r1-doc-review-20261016`; all nine bases and two new destinations were rechecked before applying eleven files plus two reviewed correction overlays. `codex-r1-20261016/docs-application.json` records hashes and before-copies, including the five ignored backlog boards. Fresh R1 quality acceptance is separate. |
-| Arena XMIDI playback | Original partial `TestOutput/arena-xmidi-playback-20261016` is preserved. The completed successor `codex-arena-xmidi-20261016` has 15 guarded files, base/dependency hashes and independent review in `codex-arena-xmidi-review-20261016`. Source review passed; application, compilation and 110 focused cases remain pending, including the serialized-output gate for 177 independent schedules. |
-| Arena sprite palettes | Investigator evidence exists; independent verifier failed and no verdict is present. Reconcile the actual palette/remap evidence, complete verification, then stage the switcher. |
-| Daggerfall Q3 and RE-Q1 | `daggerfall-quest-q3-20261016` has thirteen staged files without package receipts. All five workflow steps failed. `daggerfall-qbn-roles-re-20261016/REPORT.txt` exists but is unverified. Keep naming and the full quest view as distinct gates. |
+| Arena XMIDI playback | Original partial `TestOutput/arena-xmidi-playback-20261016` is preserved. The completed successor `codex-arena-xmidi-20261016` has 15 guarded files, base/dependency hashes and independent review in `codex-arena-xmidi-review-20261016`. Applied; portable Full compilation and all 110 selected cases pass, including serialized output against 177 independent schedules. These are part of the 444-case total, not additional executions. Windows Full requalification also passes; source is committed as `076f176b`. Music synth remains a separate unanswered choice. |
+| Arena sprite palettes | Independent evidence review is in `TestOutput/codex-arena-palettes-review-20261016`; reviewed P1 successor and application receipt are in `codex-arena-palettes-p1-20261016`, with independent source review in `codex-arena-palettes-p1-review-20261016`. Fifteen guarded files add source routing and a bounded preview selector. Portable Full compilation and all 229 selected cases pass (47 new plus 182 existing), within the 444 total. A private GUI signature warning was corrected; Windows Full requalification passes and source is committed as `83a8d9f3`. Actual palette keyboard/theme/rapid-switch acceptance remains open, as do ghost/wraith, lighting and citizen-role findings. |
+| Daggerfall Q3 and RE-Q1 | The original failed package is preserved. Thirteen-file Codex successor `codex-daggerfall-quest-q3-20261016` is independently reviewed in `codex-daggerfall-quest-q3-review-20261016` but not applied. It preserves all eight palette resource keys, adds the bounded full quest view and neutral role labels, and selects 109 tests (18 retail), all unexecuted. Role-name RE semantics, Q4 GUI and Q5 Shared inline references remain separate open gates. |
 | PSP placed objects | `oblivion-psp-placed-objects-re-20261016` has scripts/output but no report; investigator and verifier failed. Zones already accepted do not prove object placement or sky. |
-| Adaptive Redguard sky | Investigator completed `redguard-sky-adaptive-re-20261016/REPORT.txt`; independent verification is still owed. The executable supports fixed modes; an adaptive look-preserving rule needs its own stated fidelity/exception boundary. |
+| Adaptive Redguard sky | Investigator report remains preserved. The independent [bounded mode verification](../validation/codex-redguard-mode-20261016.md) supports all 52 A2/A3/A4 cases under explicit synthetic-callee conventions; its original checker failure and corrected postprocessing are separate receipts. A1/A6/A7, broader B/C/D and actual sky/display behavior remain unverified. An adaptive look-preserving rule still needs its own stated fidelity/exception boundary. |
 | Assets preview rework | `assets-preview-rework-20261016/DESIGN.txt` has 22 review findings; revision and second review failed. Measure BoS surface/terrace differences before asserting coplanarity; include real corpus/build coverage, reachable child navigation, legacy previews and warnings. |
-| Texture streaming/budgets | `scene-texture-streaming-20261016/DESIGN.txt` has ten review findings; second revision/review failed. Resolve D1 file overlap, probe target budgets, live surface/cancellation behavior and actual LAB_2B admission before adoption. |
+| Texture streaming/budgets | The preserved revision-1 design addresses its first ten findings, but second independent review did not complete. Root dependency review in `codex-scene-streaming-reconciliation-20261016` requires rebasing after D1, one immutable capture result, an explicit BMT 320 MiB option with unchanged Shared default, and matched-policy baseline measurements. Live surface/cancellation and actual LAB_2B admission remain open; over-budget refusal is not acceptance. |
 
 At reconstruction the canonical mailbox recorded Bethesda as paused without active ownership. Codex has now
 registered the root and obtained the bounded S0b/D-2 ownership described above. Shared has changed substantially

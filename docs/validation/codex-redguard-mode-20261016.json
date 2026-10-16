@@ -1,0 +1,161 @@
+{
+  "schema": "bmt.redguard-mode-qualification/1",
+  "consumerContext": {
+    "source": "6ccc8ea4c8003c09f46fe0cc0a65e80d0d403edf",
+    "shared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+    "productionCodeChanged": false
+  },
+  "fixture": {
+    "path": "E:/SteamLibrary/SteamApps/common/The Elder Scrolls Adventures Redguard/Redguard/RG.EXE",
+    "bytes": 4241144,
+    "sha256": "43450fb0fa82091fe4e4e9ad73e16fc35586c1091a25f11cec07d18078255097",
+    "unchanged": true
+  },
+  "originalAttempt": {
+    "accepted": false,
+    "workerExit": 0,
+    "checkerExit": 1,
+    "outerExit": 1,
+    "reason": "Checker case-map variable overwritten by an A3 request list."
+  },
+  "conditionalModeScope": {
+    "executed": 52,
+    "succeeded": 52,
+    "skipped": 0,
+    "failed": 0,
+    "groups": {
+      "A2": 8,
+      "A3-direct": 21,
+      "A3-chain": 5,
+      "A4": 18
+    },
+    "checkerControls": 67,
+    "independentLoggedStubChecks": 577,
+    "accepted": true
+  },
+  "correctedCheckerOnly": true,
+  "emulationReplayed": false,
+  "fullAdaptiveAccepted": false,
+  "admission": {
+    "startedUtc": "2026-10-16T21:31:47.4448285Z",
+    "manifestSha256": "0166edafc1dec49f2d850e5d696f4360f855564ace78faecb7c313b7d4bbe8d2",
+    "scope": "Bounded Redguard synthetic-callee emulation, not native game or GUI execution",
+    "accepted": false,
+    "admission": {
+      "commitHeadroomGiB": 55.68479537963867,
+      "physicalGiB": 9.64181137084961,
+      "slot": 1
+    },
+    "watchdogWrapperExitCode": 2,
+    "error": "Redguard verifier execution or independent result checks failed.",
+    "leaseReleased": true,
+    "finishedUtc": "2026-10-16T21:31:53.8111482Z",
+    "outerExitCode": 1
+  },
+  "watchdog": {
+    "preGuard": {
+      "manifestSha256": "0166edafc1dec49f2d850e5d696f4360f855564ace78faecb7c313b7d4bbe8d2",
+      "guardedFiles": 66,
+      "externalInputs": 6,
+      "inputSha256": "43450fb0fa82091fe4e4e9ad73e16fc35586c1091a25f11cec07d18078255097"
+    },
+    "admission": {
+      "availablePhysical": 10271215616,
+      "availablePageFile": 59731116032
+    },
+    "command": [
+      "c:\\python314\\python.exe",
+      "-B",
+      "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-redguard-sky-mode-verification-20261016\\mode_runner.py",
+      "--execute",
+      "--output",
+      "run-01/raw"
+    ],
+    "limits": {
+      "seconds": 150,
+      "privateBytes": 536870912,
+      "pollSeconds": 0.2,
+      "perCaseInstructions": 50000,
+      "perCaseSeconds": 3,
+      "aggregateWorkerSeconds": 120
+    },
+    "modeCohortAccepted": false,
+    "fullAdaptiveAccepted": false,
+    "workerExit": 0,
+    "postGuard": {
+      "manifestSha256": "0166edafc1dec49f2d850e5d696f4360f855564ace78faecb7c313b7d4bbe8d2",
+      "guardedFiles": 66,
+      "externalInputs": 6,
+      "inputSha256": "43450fb0fa82091fe4e4e9ad73e16fc35586c1091a25f11cec07d18078255097"
+    },
+    "checkerExit": 1,
+    "rejection": null,
+    "peakPrivateBytes": 78884864,
+    "seconds": 3.417766299986397
+  },
+  "limits": [
+    "Synthetic callee conventions and independently constructed mode table; no real BIOS, display, game or sky execution.",
+    "Two fixed 307200-byte framebuffer allocations do not establish arbitrary-resolution safety.",
+    "A1/A6/A7 and broader B/C/D adaptive, viewport, angular/filtering and visual claims remain open.",
+    "Missing-INI default remains an owner decision; no policy inferred from this result.",
+    "Original failed attempt and prior static-review miss remain preserved; subsequent acceptance applies only to independently audited raw mode cases."
+  ],
+  "nextAction": "Independently qualify remaining executable input/caller/sky paths and adaptive math before implementation or a policy question.",
+  "evidence": [
+    {
+      "path": "TestOutput/codex-redguard-sky-mode-verification-20261016/manifest.json",
+      "bytes": 11673,
+      "sha256": "0166edafc1dec49f2d850e5d696f4360f855564ace78faecb7c313b7d4bbe8d2"
+    },
+    {
+      "path": "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/watchdog.json",
+      "bytes": 1242,
+      "sha256": "6b30d0e39ec18dc7cb745ad7c98e30de6d3fa2104324dd59ba1969530f035fe1"
+    },
+    {
+      "path": "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/raw/summary.json",
+      "bytes": 5661,
+      "sha256": "0d93e34301d0d6072e54ebd1d31f08e7014dc341aab035c7028a57a778ba251e"
+    },
+    {
+      "path": "TestOutput/codex-redguard-sky-mode-verification-20261016/run-01/checker-stderr.log",
+      "bytes": 716,
+      "sha256": "3ff0b94c30b2dd9af9c1282b30c9ae3c5d4b590c1db46a3e222beaa121c666df"
+    },
+    {
+      "path": "TestOutput/codex-redguard-sky-mode-verification-20261016/checker-r2/manifest.json",
+      "bytes": 981,
+      "sha256": "7b5c759d4c3d03d757b1e8c5cb1cf3755472b7bb97dc34dff818b4da422d693a"
+    },
+    {
+      "path": "TestOutput/codex-redguard-sky-mode-verification-20261016/checker-r2/checked.json",
+      "bytes": 4475,
+      "sha256": "3e2f9edad846787e363b2c4218f5f7c7166f62e2f468115734224907534385de"
+    },
+    {
+      "path": "TestOutput/codex-redguard-sky-mode-verification-20261016/checker-r2/controls.json",
+      "bytes": 12438,
+      "sha256": "40f47f8c437b53587dde509449581049ca4d8c599e0092f84ba305c2d6aa18f7"
+    },
+    {
+      "path": "TestOutput/codex-redguard-sky-mode-verification-20261016/checker-r2/input-snapshot.json",
+      "bytes": 12235,
+      "sha256": "bfbefdb6a62e40cdb1afbbf39c2d9898f037355c4931b901502fa2d084d08d95"
+    },
+    {
+      "path": "TestOutput/codex-redguard-sky-mode-run-review-20261016/raw-and-correction-audit.json",
+      "bytes": 37791,
+      "sha256": "eb553ea7249835c84586280450b1763699d8edeabeee9deaad239104ed70510e"
+    },
+    {
+      "path": "TestOutput/codex-redguard-sky-mode-run-review-20261016/REVIEW.md",
+      "bytes": 4621,
+      "sha256": "d96e1589d91059e4552baced97e69435a7d9e90caea6e3e4d5255f260be01cb1"
+    },
+    {
+      "path": "TestOutput/codex-redguard-sky-mode-review-20261016/run-01-admission.json",
+      "bytes": 592,
+      "sha256": "e6b8fe7887b75d1e68af1cdacb68d64f57c4ba1d58142f819341c845b664251b"
+    }
+  ]
+}

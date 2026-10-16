@@ -1,0 +1,74 @@
+{
+  "schema": "bmt.s0b-bounded-managed-qualification/1",
+  "recordedUtc": "2026-10-16T20:49:55.641368+00:00",
+  "source": "11568bd5ae3d864e929f12b9d45ae5c8a8b59717",
+  "sharedBaseline": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "sourceSnapshotSha256": "ddd8b889eb4633cc33489dc92d2b6ff09ab6743be8d3ae734f1f88de388d301f",
+  "controlsSha256": "3bdcfd39dc3077a4ff4e9729d21bd2b9258ec68c136075b36ee2a4bb31346b31",
+  "sourceIncludesUncommittedAggregateProbe": true,
+  "coreMaps": {
+    "executed": 142,
+    "succeeded": 142,
+    "skipped": 0,
+    "failed": 0,
+    "processExitCode": 0
+  },
+  "winuiTests": {
+    "executed": 314,
+    "succeeded": 314,
+    "skipped": 0,
+    "failed": 0,
+    "processExitCode": 0,
+    "classes": 17,
+    "includesMapsCases": 58
+  },
+  "coreFailureComparison": {
+    "executedPerRevision": 37,
+    "succeededPerRevision": 23,
+    "failedPerRevision": 14,
+    "skippedPerRevision": 0,
+    "processExitCodePerRevision": 2,
+    "note": "Same focused identities and assertions on baseline and candidate; failures remain failures."
+  },
+  "builds": {
+    "winui-tests": {
+      "warnings": 34,
+      "errors": 0,
+      "addedLineDiagnostics": 0,
+      "blockingDiagnostics": 0,
+      "boundDocuments": 41
+    },
+    "gallery": {
+      "warnings": 563,
+      "errors": 0,
+      "addedLineDiagnostics": 0,
+      "blockingDiagnostics": 0,
+      "boundDocuments": 16
+    }
+  },
+  "nativeProbeExecuted": false,
+  "merged": false,
+  "adoptedByBmt": false,
+  "limitations": [
+    "Not a full Core suite or historical-parent rerun. No aggregate grand total across overlapping validations.",
+    "Fourteen original tile checks and eighteen aggregate checks remain unexecuted.",
+    "Actual adapter/DPI, device loss, native rendering, interaction and A3 G1/G2 are separate open gates.",
+    "WinUI test assembly links implementation into a managed test host; Gallery build is not native runtime acceptance.",
+    "Gallery payload verification covers deployment-root files, not full native/subdirectory runtime closure.",
+    "Cache accounting is decoded RGBA, not driver VRAM; the production cap remains per distinct source."
+  ],
+  "artifacts": {
+    "TestOutput/codex-s0b-integration-20261016/core-outcome-comparison.json": "ea4e590d4e5eb092ad64d24a10e7eef91c4d28c9af4e3d0009fdbee620c9f562",
+    "TestOutput/codex-s0b-integration-20261016/core-diagnostic-comparison.json": "176cbcd25a8ce2c59e577a637a491b4c71e551b827afb0e69e77c147b172a9f3",
+    "TestOutput/codex-s0b-integration-20261016/candidate/maps/receipt.json": "6296af81695d40cd7626276a164caafffc1f4e0deda60e5155c0358d32148728",
+    "TestOutput/codex-s0b-integration-20261016/winui-tests/build-result.json": "23d5fe21dcff9378241ad4f68836b10ccd1a7567d3b2f1cd108e73a7e946ef6d",
+    "TestOutput/codex-s0b-integration-20261016/winui-tests/build-full.log": "e00a2a8d90bb39041fc48435b587d1c8ea20edb7573ea931b775a476f38c74b7",
+    "TestOutput/codex-s0b-integration-20261016/gallery/build-result.json": "3bbc55b60388543319211cc158a17e619af2bf45e91bd04f633bbf79a8d2ae32",
+    "TestOutput/codex-s0b-integration-20261016/gallery/build-full.log": "365c0f38872f0ef510cd5baf3b7ba03b6e603d6bebe2e682380c7ae26a38ac30",
+    "TestOutput/codex-s0b-windows-validation-20261016/source-snapshot.json": "ddd8b889eb4633cc33489dc92d2b6ff09ab6743be8d3ae734f1f88de388d301f",
+    "TestOutput/codex-s0b-windows-validation-20261016/controls.json": "3bdcfd39dc3077a4ff4e9729d21bd2b9258ec68c136075b36ee2a4bb31346b31",
+    "TestOutput/codex-s0b-windows-validation-20261016/winui-tests/verification.json": "85d59674f6939531313be762b969795f0973b3f5825f25dba84989c29214b5b5",
+    "TestOutput/codex-s0b-windows-validation-20261016/gallery/verification.json": "ed6c974cb7647d77431d7b4771f52f225b9938d34b42f8d5658d376613159191",
+    "TestOutput/codex-s0b-windows-validation-20261016/results/all/receipt.json": "54b2369c086cc6448d38d6978b7f425638972f70860f4d5bf2d6e3437a5c257b"
+  }
+}
