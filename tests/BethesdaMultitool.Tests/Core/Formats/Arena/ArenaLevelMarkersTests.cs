@@ -31,7 +31,7 @@ public sealed class ArenaLevelMarkersTests
         ushort[] map1 = [0x0303, 0x0404, 0x0505, 0x0202, 0x4343, 0x4545];
         var planes = new ArenaLevelPlanes(6, 1, new ushort[6], map1, []);
 
-        var markers = ArenaLevelMarkers.Transitions(planes, textures);
+        var markers = ArenaLevelMarkers.Transitions(planes, textures, TestContext.Current.CancellationToken);
 
         Assert.Equal(5, markers.Count);
         Assert.Equal((ArenaVoxelMarkerKind.LevelUp, 0, 2), Key(markers[0]));
@@ -55,7 +55,7 @@ public sealed class ArenaLevelMarkersTests
         ushort[] map1 = [0x0202];
         var planes = new ArenaLevelPlanes(1, 1, new ushort[1], map1, []);
 
-        var marker = Assert.Single(ArenaLevelMarkers.Transitions(planes, textures));
+        var marker = Assert.Single(ArenaLevelMarkers.Transitions(planes, textures, TestContext.Current.CancellationToken));
 
         Assert.Equal(textures.LevelUpIndex, textures.LevelDownIndex);
         Assert.Equal(ArenaVoxelMarkerKind.LevelDown, marker.Kind);

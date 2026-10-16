@@ -263,7 +263,7 @@ public sealed class ArenaAutomapColorsRetailTests
             }
 
             var planes = ArenaLevelPlanes.FromMifLevel(level);
-            var markers = ArenaLevelMarkers.Transitions(planes, index);
+            var markers = ArenaLevelMarkers.Transitions(planes, index, TestContext.Current.CancellationToken);
             foreach (var marker in markers)
             {
                 counts[marker.Kind] = counts.GetValueOrDefault(marker.Kind) + 1;
