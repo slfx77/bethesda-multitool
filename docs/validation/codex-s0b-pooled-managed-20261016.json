@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "createdUtc": "2026-10-16T23:24:41.209485+00:00",
+  "scope": "S0b pooled managed qualification only; native and canonical adoption remain open",
+  "managedAccepted": true,
+  "nativeAccepted": false,
+  "canonicalAdoptionAccepted": false,
+  "sourceHead": "11568bd5ae3d864e929f12b9d45ae5c8a8b59717",
+  "sourceSnapshotSha256": "81f30654cd29644ff7394fc36f7081cd6f7c9355c53dfba79eacddcf458e5fd1",
+  "validationControlsSha256": "ddbc14b1f03a56249930f54f35dbeb480157558ad0ccaf08927a67fe4e108a1a",
+  "actualCases": {
+    "core-lease": {
+      "total": 19,
+      "succeeded": 19,
+      "failed": 0,
+      "skipped": 0
+    },
+    "media-pixels": {
+      "total": 28,
+      "succeeded": 28,
+      "failed": 0,
+      "skipped": 0
+    },
+    "winui-all": {
+      "total": 361,
+      "succeeded": 361,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "actualUniqueCases": 408,
+  "builds": {
+    "core-tests": {
+      "reusedBuild": true,
+      "warnings": 732,
+      "errors": 0,
+      "positiveDocuments": 11,
+      "introducedDiagnostics": 0,
+      "verificationSha256": "6c3f293c794aed518a0b1e50d80a7a371eebec8759b6045cc70190e0584a29ba",
+      "actualBuildReceiptSha256": "bf5bc973d7920dfb5532fa3b0947a32ce05491b97b3534e2153c740a838727a6"
+    },
+    "media-tests": {
+      "reusedBuild": true,
+      "warnings": 278,
+      "errors": 0,
+      "positiveDocuments": 9,
+      "introducedDiagnostics": 0,
+      "verificationSha256": "b2031c34cc17e6c12660f8dc56556aef85230dc064fd943f8d104537408fd457",
+      "actualBuildReceiptSha256": "db2f19d253a827c8b4a3d5c708fc26796363b35bd9a5908340fb1cfbf24ce289"
+    },
+    "winui-tests": {
+      "reusedBuild": false,
+      "warnings": 35,
+      "errors": 0,
+      "positiveDocuments": 64,
+      "introducedDiagnostics": 0,
+      "verificationSha256": "794fef3f665cb172bb63150b86412589098ad7447ca23db1311887c6ee600357",
+      "actualBuildReceiptSha256": "997e037c18df66579a6cd7fe3fc771fa627df84c2cb3a2721f9b298d1b56e77a"
+    },
+    "gallery": {
+      "reusedBuild": false,
+      "warnings": 563,
+      "errors": 0,
+      "positiveDocuments": 24,
+      "introducedDiagnostics": 0,
+      "verificationSha256": "5c7a45d9a4b49da02c4e6c90b61ed7472788d559420406abd1e832d98e2089e4",
+      "actualBuildReceiptSha256": "92f80182dfb161493d51ff2688d1d2c7f3a84a61a9e70331c9395a533743d89d"
+    }
+  },
+  "reuseCompileClosureSourceCounts": {
+    "core-tests": 2285,
+    "media-tests": 2016
+  },
+  "originalWinuiAnalyzerRejectionPreserved": true,
+  "priorNativePan": {
+    "accepted": false,
+    "gen2Collections": 23,
+    "seconds": 10,
+    "observedPerSecond": 2.3,
+    "requiredMaximumPerSecond": 1
+  },
+  "nativeSuccessorPrepared": {
+    "stageManifestSha256": "e69487f9882f4d89b891a8cacd860fba7637cc63fec2a5997b2b403d9538c1de",
+    "payloadFreezeSha256": "9db51ccda76928b38f27e1f7ef02f2a1bf8750f6c6e08a67ba09dc73ff6986ba",
+    "additionalPositivePdbDocuments": 9,
+    "recursiveDeploymentFiles": 651,
+    "nativeLaunchReady": false,
+    "approvalAssumed": false
+  },
+  "evidence": {
+    "TestOutput/codex-s0b-pooled-validation-r2-20261016/managed-qualification.json": "3a4392562d73d4ff9fa4ab5ef95d1ab7cecde737454148418fae809e0c877fce",
+    "TestOutput/codex-s0b-pooled-validation-r2-20261016/root-execution-completion.json": "452de666722cf0d1ca809108cc2449cd68df1a0efb49d2e60495d79e9390e5c1",
+    "TestOutput/codex-s0b-pooled-outcome-r2-review-20261016/audit.py": "e38bd0e21d3bb548fe9f7dfa28ec066e04ffbef57840b3c36f6835db0fc6d85d",
+    "TestOutput/codex-s0b-pooled-outcome-r2-review-20261016/audit-01.json": "6961a025de19f57adc68b23f0bd18d1d17fe8e53738baa48cbf183035d8cbdd8",
+    "TestOutput/codex-s0b-pooled-outcome-r2-review-20261016/REVIEW.md": "97850acbafb9f82e679f457d149d310b9edc3c1fb5aa7b6bbd0f37db8ef77c61",
+    "TestOutput/codex-s0b-pooled-native-launch-r2-20261016/manifest.json": "e69487f9882f4d89b891a8cacd860fba7637cc63fec2a5997b2b403d9538c1de",
+    "TestOutput/codex-s0b-pooled-native-launch-r2-20261016/payload-freeze.json": "9db51ccda76928b38f27e1f7ef02f2a1bf8750f6c6e08a67ba09dc73ff6986ba"
+  },
+  "limits": [
+    "Existing PE/PDB receipts checked against current source/payload hashes; audit did not author a second PE parser.",
+    "Process absence covers original root handles; test memory is root-only, build tree memory is sampled.",
+    "Managed root deployment qualification is distinct from complete native recursive deployment freeze.",
+    "Native performance, physical transitions, device loss, adapter/DPI, A3 cumulative lifecycle/memory, native residency, and canonical adoption remain open."
+  ]
+}
