@@ -1,13 +1,16 @@
 using BethesdaMultitool.Core.Formats.Daggerfall;
+using BethesdaMultitool.Core.Imaging;
+using BethesdaMultitool.Core.Worlds.Daggerfall;
 
 namespace BethesdaMultitool.CLI.Rendering.Map;
 
 /// <summary>
-///     Diagnostic images of Daggerfall blocks. Colours are stable hues per value (a golden-ratio
-///     walk), NOT the game's textures: the automap shows the authored building-type codes, the
-///     ground image the tile texture records (darker when flipped, lighter when rotated, a centre
-///     dot where scenery stands), and the dungeon plan plots each object by kind over the cell
-///     grid.
+///     Images of Daggerfall blocks. The automap is drawn in FALL.EXE's own town automap colors
+///     (<see cref="RenderGameAutoMap" />, <c>classic block export</c>'s default) or in diagnostic hues
+///     per code (<see cref="RenderAutoMap" />, <c>--colors diagnostic</c>); the rest is diagnostic:
+///     stable hues per value (a golden-ratio walk), NOT the game's textures. The ground image shows
+///     the tile texture records (darker when flipped, lighter when rotated, a center dot where
+///     scenery stands), and the dungeon plan plots each object by kind over the cell grid.
 /// </summary>
 internal static class DaggerfallBlockRenderer
 {
@@ -16,7 +19,7 @@ internal static class DaggerfallBlockRenderer
     /// <summary>Block units of margin drawn around the 2,048-unit dungeon block in a plan.</summary>
     public const int DungeonPlanMargin = 128;
 
-    /// <summary>The 64x64 automap scaled up, RGBA row-major.</summary>
+    /// <summary>The 64x64 automap in diagnostic hues per code (code 0 dark gray), scaled up, RGBA row-major.</summary>
     public static (byte[] Pixels, int Width, int Height) RenderAutoMap(DaggerfallRmbBlock block, int scale)
     {
         ArgumentNullException.ThrowIfNull(block);
@@ -31,6 +34,39 @@ internal static class DaggerfallBlockRenderer
             {
                 var value = map[y * size + x];
                 var (r, g, b) = value == 0 ? ((byte)16, (byte)16, (byte)16) : DiagnosticColor(value);
+                FillCell(pixels, size * scale, x, y, scale, r, g, b);
+            }
+        }
+
+        return (pixels, size * scale, size * scale);
+    }
+
+    /// <summary>
+    ///     The 64x64 automap in FALL.EXE's town automap colors, scaled up, RGBA row-major: each code in the
+    ///     <paramref name="palette" /> entry <see cref="DaggerfallExteriorAutomap.GamePaletteIndex" /> gives it (the
+    ///     game's 26-byte table, code 117 the sky entry 3), transparent where the game draws nothing (codes
+    ///     0, 250 and 251). No location-type gate applies: a lone block has no location.
+    /// </summary>
+    public static (byte[] Pixels, int Width, int Height) RenderGameAutoMap(DaggerfallRmbBlock block, Palette palette,
+        int scale)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        ArgumentNullException.ThrowIfNull(palette);
+        ArgumentOutOfRangeException.ThrowIfLessThan(scale, 1);
+
+        var size = DaggerfallRmbBlock.AutoMapSize;
+        var pixels = new byte[size * scale * size * scale * BytesPerPixel];
+        var map = block.AutoMap.Span;
+        for (var y = 0; y < size; y++)
+        {
+            for (var x = 0; x < size; x++)
+            {
+                if (DaggerfallExteriorAutomap.GamePaletteIndex(map[y * size + x]) is not { } index)
+                {
+                    continue;
+                }
+
+                var (r, g, b, _) = palette.GetEntry(index);
                 FillCell(pixels, size * scale, x, y, scale, r, g, b);
             }
         }

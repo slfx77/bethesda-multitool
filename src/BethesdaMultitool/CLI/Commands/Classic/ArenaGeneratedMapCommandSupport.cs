@@ -13,7 +13,8 @@ namespace BethesdaMultitool.CLI.Commands.Classic;
 ///     game does (<see cref="ArenaWorldGenerator" />, every table read from the install's executable)
 ///     and writes its textured top view through the .INF the generator chose, read over the generated
 ///     planes as the world viewer's 3D view reads them (<see cref="ArenaMapRenderer.RenderGeneratedTopView" />;
-///     <c>--colors diagnostic</c> writes its three planes in hues instead), its wilderness grid as one image
+///     <c>--colors diagnostic</c> writes its three planes in hues instead, <c>--colors automap</c> the game's own automap,
+///     <see cref="ArenaMapRenderer.RenderGeneratedAutomap" />), its wilderness grid as one image
 ///     in hues, and the four city quarters as the WILD001..WILD004.RMD files the game writes when the
 ///     player leaves.
 /// </summary>
@@ -60,6 +61,10 @@ internal static class ArenaGeneratedMapCommandSupport
         if (arena.Diagnostic)
         {
             layers.AddRange(ArenaMapRenderer.RenderPlanes(level.Planes, stem, outputDir, hueScale));
+        }
+        else if (arena.Automap)
+        {
+            layers.Add(ArenaMapRenderer.RenderGeneratedAutomap(level, stem, world.Library, outputDir, scale));
         }
         else
         {

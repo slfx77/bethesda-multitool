@@ -15,8 +15,14 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 ///         west axis and the second word the south axis, z; the loader puts them into the player's position on the map's
 ///         starting level, 0000:E8C9), <c>lock</c> (LOCK: voxel and lock level), <c>trigger</c> (TRIG: voxel, the @TEXT and
 ///         @SOUND ids, and what the level's .INF holds under them), <c>target</c> (TARG: voxel), <c>door</c> (MAP1 high
-///         nibble 0xB), and the transitions <c>levelUp</c>, <c>levelDown</c> and <c>menu</c> (a MAP1 wall whose texture id
-///         is the .INF's *LEVELUP or *LEVELDOWN slot, or a *MENU slot, the reference's reading).
+///         nibble 0xB), and the transitions <c>levelUp</c>, <c>levelDown</c> and <c>menu</c>: a MAP1 wall whose wall id,
+///         its low six bits (<c>map1 &amp; 0x3F</c>), equals the .INF's 1-based *LEVELDOWN id (the slot plus 1), else its
+///         *LEVELUP id, else one of its *MENU ids (<see cref="TransitionRule" />), the order and the id ACD.EXE's automap
+///         colors a wall by (0000:3825, read and emulated 2026-10-14; the scan is <see cref="ArenaLevelMarkers" />'s). A
+///         transition's <c>textureId</c> is the 0-based slot, the wall id minus 1. ⚠ Open (O3): how the game acts on a menu
+///         wall whose low byte is 0x40 or more was not read; the row lists such a wall as the automap draws it. The former
+///         reading, the high byte minus 1 (OpenTESArena's MapGeneration), misses the 18 menu walls of BLANK.MIF level 0
+///         whose low byte is 0x40 or more.
 ///     </para>
 ///     <para>
 ///         Coordinates: LOCK, TRIG and TARG store (x, y) bytes read as (column, row), the MIF plane order. Measured
@@ -35,11 +41,11 @@ internal static class ArenaSceneMarkers
         "retail locks on a door voxel so read, 17 transposed); documentPosition is native units in the document frame " +
         "(+X east, +Y up, +Z south): a voxel marker at its floor center, a start point at its stored position on the floor";
 
-    /// <summary>The transition rule the markers row carries.</summary>
+    /// <summary>The transition rule the markers row carries (see the type remarks).</summary>
     public const string TransitionRule =
-        "a MAP1 wall (high byte equal to low byte) whose texture id, the high byte minus 1 before any wrap, is the " +
-        ".INF's *LEVELUP or *LEVELDOWN slot, or a slot a *MENU directive names (OpenTESArena's MapGeneration reading, " +
-        "Assumed)";
+        "a MAP1 wall (high byte equal to low byte) whose wall id, map1 & 0x3F, equals the .INF's 1-based *LEVELDOWN id " +
+        "(slot + 1), else its *LEVELUP id, else one of its *MENU ids; read from ACD.EXE's automap at 0000:3825; how the " +
+        "game acts on a menu wall whose low byte is 0x40 or more (open item O3) was not read";
 
     /// <summary>The marker kinds, in listing order.</summary>
     public static IReadOnlyList<string> Kinds { get; } =

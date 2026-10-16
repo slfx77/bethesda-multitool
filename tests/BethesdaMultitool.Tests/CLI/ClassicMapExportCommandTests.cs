@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Formats.Png;
 using BethesdaMultitool.Core.Rendering.Level2D;
 using BethesdaMultitool.Tests.CLI.Commands.Esm;
+using BethesdaMultitool.Tests.Core.Formats.Arena;
 using BethesdaMultitool.Tests.Core.Formats.Esm.Tes3;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Arena;
 using BethesdaMultitool.Tests.Core.Worlds.Arena;
@@ -17,7 +18,8 @@ namespace BethesdaMultitool.Tests.CLI;
 ///     hue planes, and the scale fallback every format shares. The defaults paint the textured top view at the automatic
 ///     scale with the thin walls stroked in; <c>--thin-walls off</c> leaves the floor where the stroke was;
 ///     <c>--colors diagnostic</c> writes the FLOR and MAP1 hue planes at the 4 pixels a voxel every other map keeps; a map
-///     with no install around it writes the same hue planes and says why. The map is DOOR.MIF, a synthetic 3 x 1 interior
+///     with no install around it writes the same hue planes and says why; <c>--colors automap</c> writes the game's own
+///     automap at its 3 pixels a voxel, and refuses without AUTOMAP.IMG. The map is DOOR.MIF, a synthetic 3 x 1 interior
 ///     whose middle voxel (column 1) is a door over the floor.
 /// </summary>
 [Collection(GlobalAnsiConsoleGroup.Name)]
@@ -140,6 +142,64 @@ public sealed class ClassicMapExportCommandTests : IDisposable
         Assert.Equal(0, exitCode);
         await AssertHuePlanesAsync(output);
         Assert.Contains("No Arena install found around the file", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     <c>--colors automap</c> writes DOOR_automap.png at the game's 3 pixels a voxel, 9 x 3: the door (column 1, the
+    ///     middle block, pixels 3 to 5) in AUTOMAP.IMG's entry 0x4A, the floors of columns 0 and 2 transparent (near misses:
+    ///     the hue planes at 4 pixels a voxel, 12 x 4, and the top view's 192 x 64), and the report names the scale and
+    ///     the cells of each color.
+    /// </summary>
+    [Fact]
+    public async Task AutomapColors_WriteTheGamesAutomap_AtThreePixelsAVoxel()
+    {
+        using var install = DoorInstall();
+        install.Write(ArenaAutomapPalette.FileName, ArenaAutomapTestData.Image());
+        var output = Path.Combine(_work, "automap");
+
+        var (exitCode, text) = await ExportAsync(Path.Combine(install.Root, MapFileName), output, "--colors", "automap");
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(["DOOR_automap.png"], PngNames(output));
+        var image = PngImageDecoder.Decode(await File.ReadAllBytesAsync(Path.Combine(output, "DOOR_automap.png"),
+            TestContext.Current.CancellationToken));
+        Assert.Equal((9, 3), (image.Width, image.Height));
+        var (red, green, blue) = ArenaAutomapTestData.Rgb(ArenaAutomapColors.DoorColor);
+        for (var y = 0; y < 3; y++)
+        {
+            for (var x = 0; x < 9; x++)
+            {
+                var pixel = Pixel(image.Pixels, image.Width, x, y);
+                if (x is >= 3 and <= 5)
+                {
+                    Assert.Equal((red, green, blue, (byte)255), pixel);
+                }
+                else
+                {
+                    Assert.Equal(0, pixel.A);
+                }
+            }
+        }
+
+        Assert.Contains("3 px a voxel (the game's automap cell)", text, StringComparison.Ordinal);
+        Assert.Contains("0x4A 1; 2 not drawn (transparent)", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Without AUTOMAP.IMG in the install (loose or in GLOBAL.BSA) the game's colors cannot be drawn: the export fails
+    ///     with the reason and writes no image.
+    /// </summary>
+    [Fact]
+    public async Task AutomapColors_WithoutAutomapImg_FailAndSayWhy()
+    {
+        using var install = DoorInstall();
+        var output = Path.Combine(_work, "no-automap");
+
+        var (exitCode, text) = await ExportAsync(Path.Combine(install.Root, MapFileName), output, "--colors", "automap");
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains(ArenaAutomapPalette.FileName, text, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(output) && Directory.EnumerateFiles(output, "*.png").Any());
     }
 
     /// <summary>Runs <c>classic map export &lt;input&gt; -o &lt;output&gt;</c> with the given further arguments.</summary>

@@ -226,19 +226,21 @@ public sealed class DaggerfallExteriorRetailTests
         Assert.NotNull(map);
         Assert.NotNull(scene);
         var layers = map.Document.Layers;
-        Assert.Equal(64, layers[1].Markers.Count);
-        Assert.Equal(647, layers[2].Markers.Count);
-        var automap = Assert.Single(layers[0].Rasters);
+        var blocks = Layer(layers, DaggerfallExteriorMapBuilder.BlocksLayerId);
+        var buildings = Layer(layers, DaggerfallExteriorMapBuilder.BuildingsLayerId);
+        Assert.Equal(64, blocks.Markers.Count);
+        Assert.Equal(647, buildings.Markers.Count);
+        var automap = Assert.Single(Layer(layers, DaggerfallExteriorMapBuilder.AutomapLayerId).Rasters);
         Assert.Equal((512, 512), (automap.Image.Width, automap.Image.Height));
         Assert.Equal((156, 84, 242), Pixel(automap, 200, 100));
         Assert.Equal((242, 204, 84), Pixel(automap, 260, 300));
         Assert.Equal((242, 84, 190), Pixel(automap, 256, 256));
         Assert.Equal((16, 16, 16), Pixel(automap, 0, 0));
-        var bookseller = Assert.Single(layers[2].Markers, static marker =>
+        var bookseller = Assert.Single(buildings.Markers, static marker =>
             marker.Id == DaggerfallExteriorLegend.Element(DaggerfallExteriorLegend.Shop, 9, 0));
         Assert.Equal(new MapPoint(7552, -512), bookseller.Position);
         Assert.Equal("Bookseller, quality 10", bookseller.Label);
-        var market = Assert.Single(layers[2].Markers, static marker =>
+        var market = Assert.Single(buildings.Markers, static marker =>
             DaggerfallExteriorLegend.TryDecode(marker.Id, out _, out var slot, out var ordinal) && slot == 36 &&
             ordinal == 0);
         Assert.Equal(new MapPoint(19712, -13824), market.Position);
@@ -438,6 +440,15 @@ public sealed class DaggerfallExteriorRetailTests
         var location = maps.Regions[region].Locations[index];
         Assert.Equal(name, location.Name);
         return DaggerfallExteriorLayout.Create(location, directory);
+    }
+
+    /// <summary>
+    ///     A map layer by identity: the game automap layer (<see cref="DaggerfallExteriorAutomapRetailTests" />) sits between
+    ///     the diagnostic automap and the blocks when PAL.RAW is read, so positions are not fixed.
+    /// </summary>
+    private static MapLayer Layer(IReadOnlyList<MapLayer> layers, string id)
+    {
+        return Assert.Single(layers, candidate => candidate.Id == id);
     }
 
     private static (int R, int G, int B) Pixel(MapRaster raster, int x, int y)

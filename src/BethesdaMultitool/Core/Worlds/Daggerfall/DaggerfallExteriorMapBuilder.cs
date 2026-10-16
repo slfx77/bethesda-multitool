@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Daggerfall;
+using BethesdaMultitool.Core.Imaging;
 using Slfx77.Multitool.Core.Inspection;
 using Slfx77.Multitool.Core.Maps;
 
@@ -22,8 +23,24 @@ internal sealed record DaggerfallExteriorMapResult(MapDocument Document, Daggerf
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <b>Layers.</b> The automap raster, then the blocks (outlines and markers), then the buildings, which draw last and
-///         win a click.
+///         <b>Layers.</b> The automap raster in diagnostic hues per code (<see cref="AutomapLayerId" />), then the game's
+///         automap (<see cref="GameColorsLayerId" />: FALL.EXE's own town automap colors through PAL.RAW,
+///         <see cref="DaggerfallExteriorAutomap.GameColorRaster" />, transparent where the game draws nothing; owner decision
+///         2026-10-14, an engine-drawn layer), then the blocks (outlines and markers), then the buildings, which draw last
+///         and win a click. The game's automap layer exists only when PAL.RAW was read and the game opens a town automap at
+///         the location (<see cref="DaggerfallExteriorAutomap.IsShownInGame(DaggerfallLocation)" />: record header byte 105
+///         of 0, 1, 2, 3, 5, 6 or 8). Where it exists it is the visible default and the diagnostic hues are hidden: the
+///         owner's standing rule of 2026-10-13 takes the engine's behavior as the default where it is known, and the automap
+///         verifier's item 8 has the game colors replace the hues, the hues behind an option. Elsewhere (location types 4,
+///         7 and 9 to 14, or no readable PAL.RAW) the diagnostic automap is the only automap and stays visible.
+///     </para>
+///     <para>
+///         Both automap layers are plain checkboxes, so the automap can be hidden altogether (an exclusive group would offer
+///         radio buttons with no "none"). The game's layer supersedes the diagnostic one while it is visible
+///         (<see cref="MapLayer.SupersedesLayerIds" />: neither drawn nor hit-tested), so the opaque diagnostic raster never
+///         shows under it, where its dark gray and hues would fill every cell the game leaves empty (codes 0, 250 and 251)
+///         and read as game colors; with the game's layer off, the diagnostic one draws when checked. A block's Inspection
+///         lists what the game draws of the block by color (<see cref="DaggerfallExteriorAutomap.GameColorKey" />).
 ///     </para>
 ///     <para>
 ///         <b>Bounds.</b> The grid and every building position, padded by <see cref="FramePadding" />.
@@ -47,11 +64,23 @@ internal static class DaggerfallExteriorMapBuilder
     /// <summary>The automap layer's label.</summary>
     public const string AutomapLabel = "Automap (diagnostic hues per code)";
 
+    /// <summary>
+    ///     The game's automap layer: FALL.EXE's own colors, visible where it exists and superseding the diagnostic automap
+    ///     (see the type remarks).
+    /// </summary>
+    public const string GameColorsLayerId = "daggerfall.exterior.automap-game";
+
+    /// <summary>The game's automap layer's label.</summary>
+    public const string GameColorsLabel = "Automap (game colors)";
+
     /// <summary>The inspection granularity: one target per marker.</summary>
     public const string MarkerGranularity = "daggerfall.exterior-marker";
 
     /// <summary>Block units the map's bounds and an exterior entry's default frame extend beyond the grid.</summary>
     public const double FramePadding = 256;
+
+    /// <summary>The layers the game's automap supersedes while it is visible: the diagnostic automap.</summary>
+    private static readonly string[] GameColorsSupersedes = [AutomapLayerId];
 
     /// <summary>Block markers: 10-DIP dots at block centers, labeled above 0.01 DIP per block unit, hit last.</summary>
     public static MapMarkerStyle BlockStyle { get; } = new()
@@ -86,29 +115,43 @@ internal static class DaggerfallExteriorMapBuilder
     /// <param name="level">The level, whose layout has at least one slot.</param>
     /// <param name="sourceIdentity">The world source, the inspection domain's source identity.</param>
     /// <param name="generation">The source generation.</param>
+    /// <param name="gamePalette">PAL.RAW (<see cref="DaggerfallPalRaw.Parse" />), or null for no game automap layer.</param>
     /// <param name="cancellationToken">Cancels between slots.</param>
     /// <returns>The map.</returns>
     public static DaggerfallExteriorMapResult Build(DaggerfallExteriorLevel level, object sourceIdentity,
-        long generation, CancellationToken cancellationToken = default)
+        long generation, Palette? gamePalette = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(sourceIdentity);
         var markers = DaggerfallExteriorMarkers.Build(level, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        var layers = new List<MapLayer>(3)
+        var gameRaster = gamePalette is not null && DaggerfallExteriorAutomap.IsShownInGame(level.Location)
+            ? DaggerfallExteriorAutomap.GameColorRaster(level, gamePalette)
+            : null;
+        // The diagnostic hues hide behind the game's automap where it exists, else they are the only automap (see the type
+        // remarks).
+        var layers = new List<MapLayer>(4)
         {
-            new(AutomapLayerId, AutomapLabel, [DaggerfallExteriorAutomap.Raster(level)], []),
-            new(BlocksLayerId, "Blocks", [], markers.Outlines)
-            {
-                Markers = markers.Blocks,
-                MarkerStyle = BlockStyle
-            },
-            new(BuildingsLayerId, "Buildings", [], [])
-            {
-                Markers = markers.Buildings,
-                MarkerStyle = BuildingStyle
-            }
+            new(AutomapLayerId, AutomapLabel, [DaggerfallExteriorAutomap.Raster(level)], [], visible: gameRaster is null)
         };
+        if (gameRaster is not null)
+        {
+            layers.Add(new MapLayer(GameColorsLayerId, GameColorsLabel, [gameRaster], [])
+            {
+                SupersedesLayerIds = GameColorsSupersedes
+            });
+        }
+
+        layers.Add(new MapLayer(BlocksLayerId, "Blocks", [], markers.Outlines)
+        {
+            Markers = markers.Blocks,
+            MarkerStyle = BlockStyle
+        });
+        layers.Add(new MapLayer(BuildingsLayerId, "Buildings", [], [])
+        {
+            Markers = markers.Buildings,
+            MarkerStyle = BuildingStyle
+        });
         var domain = new InspectionDomain(sourceIdentity, generation, level.Document.Id,
             typeof(DaggerfallExteriorMapBuilder), MarkerGranularity, MaterializedMarkerTargets.Count(layers));
         var document = new MapDocument(domain, DaggerfallExteriorFrame.Coordinates(level.Document.Id),

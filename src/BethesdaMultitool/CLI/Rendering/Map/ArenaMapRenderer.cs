@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Arena;
+using BethesdaMultitool.Core.Formats.Arena.Generation;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Modeling;
@@ -40,6 +41,15 @@ namespace BethesdaMultitool.CLI.Rendering.Map;
 ///         (<see cref="ArenaMapLevel2DSource.RasterizeAutomap(ushort[], int, int, int)" />), north up and east right. The
 ///         wilderness block grid (<see cref="RenderGrid" />) holds block numbers and always draws in hues.
 ///     </para>
+///     <para>
+///         <b>The game's automap</b> (<c>--colors automap</c>; owner decision 2026-10-14): every level as ACD.EXE's automap
+///         draws it, <c>&lt;stem&gt;[_Lnn]_automap.png</c>, each voxel a 3 x 3 cell (<see cref="ArenaAutomapRaster.GameScale" />,
+///         the game's; <c>--scale</c> overrides it) in the game's colors (<see cref="ArenaAutomapColors" /> through AUTOMAP.IMG's
+///         palette, <see cref="ArenaAutomapPalette" />), every cell seen at full intensity, the cells the game leaves empty
+///         transparent: the game's first pass without its parchment background, the player's arrow and the notes, which at
+///         that seen value is the whole picture (its smoothing pass changes no pixel, emulated). It needs the install around
+///         the map, for AUTOMAP.IMG and the level's .INF, whose ids name the transitions and menu walls.
+///     </para>
 /// </summary>
 internal static class ArenaMapRenderer
 {
@@ -48,6 +58,9 @@ internal static class ArenaMapRenderer
 
     /// <summary>The scale every diagnostic plane takes when none is given, as every other map export does.</summary>
     public const int DiagnosticScale = 4;
+
+    /// <summary>The scale the game's automap takes when none is given: the game's own 3 x 3 cell.</summary>
+    public const int AutomapScale = ArenaAutomapRaster.GameScale;
 
     /// <summary>
     ///     The scale a top view renders at: the given one when it is a power of two from 1 to the finest density, else
@@ -150,6 +163,84 @@ internal static class ArenaMapRenderer
             level.DocumentId, scale, thinWalls,
             () => ArenaSceneDocuments.ReadGeneratedAsync(companions, Occurrence("generated/" + stem, bytes), bytes, level,
                 cancellationToken), cancellationToken));
+    }
+
+    /// <summary>Every level of a .MIF in the game's automap colors (see the type remarks), through the install at a data root.</summary>
+    /// <param name="bytes">The map's bytes.</param>
+    /// <param name="fileName">The map's file name; its stem names the PNGs.</param>
+    /// <param name="dataRoot">The ARENA data directory AUTOMAP.IMG and the .INF files resolve through.</param>
+    /// <param name="outputDir">The directory the PNGs are written to.</param>
+    /// <param name="scale">Pixels a voxel, or null for the game's 3.</param>
+    /// <returns>The images written, and a note per level whose .INF does not resolve.</returns>
+    /// <exception cref="InvalidOperationException">The install holds no readable AUTOMAP.IMG, or the scale is below 1.</exception>
+    public static IReadOnlyList<RenderedLayer> RenderMifAutomap(byte[] bytes, string fileName, string dataRoot,
+        string outputDir, int? scale)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        ArgumentNullException.ThrowIfNull(fileName);
+        var map = ArenaMifFile.Parse(bytes, fileName);
+        var stem = Path.GetFileNameWithoutExtension(fileName);
+        using var library = ArenaLevelLibrary.Open(dataRoot);
+        var palette = RequireAutomapPalette(library);
+        var layers = new List<RenderedLayer>(map.Levels.Count);
+        for (var index = 0; index < map.Levels.Count; index++)
+        {
+            var level = map.Levels[index];
+            var name = map.Levels.Count == 1
+                ? stem + "_automap.png"
+                : string.Create(CultureInfo.InvariantCulture, $"{stem}_L{index:D2}_automap.png");
+            var kind = ArenaLevelLibrary.KindOf(level);
+            var label = map.Levels.Count == 1
+                ? fileName
+                : string.Create(CultureInfo.InvariantCulture, $"{fileName} level {index}");
+            layers.Add(Automap(Path.Combine(outputDir, name), label, ArenaLevelPlanes.FromMifLevel(level), kind,
+                ArenaLevelLibrary.InfFileName(level.InfoFile, kind, null), library, palette, scale));
+        }
+
+        return layers;
+    }
+
+    /// <summary>A .RMD chunk in the game's automap colors, through the wilderness default .INF.</summary>
+    /// <param name="bytes">The chunk's bytes.</param>
+    /// <param name="fileName">The chunk's file name; its stem names the PNG.</param>
+    /// <param name="dataRoot">The ARENA data directory.</param>
+    /// <param name="outputDir">The output directory.</param>
+    /// <param name="scale">Pixels a voxel, or null for the game's 3.</param>
+    /// <returns>The image written.</returns>
+    /// <exception cref="InvalidOperationException">The install holds no readable AUTOMAP.IMG, or the scale is below 1.</exception>
+    public static IReadOnlyList<RenderedLayer> RenderRmdAutomap(byte[] bytes, string fileName, string dataRoot,
+        string outputDir, int? scale)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        ArgumentNullException.ThrowIfNull(fileName);
+        var chunk = ArenaRmdFile.Parse(bytes, fileName);
+        using var library = ArenaLevelLibrary.Open(dataRoot);
+        var palette = RequireAutomapPalette(library);
+        var path = Path.Combine(outputDir, Path.GetFileNameWithoutExtension(fileName) + "_automap.png");
+        return
+        [
+            Automap(path, fileName, ArenaLevelPlanes.FromRmd(chunk), ArenaMapKind.Wilderness,
+                ArenaLevelLibrary.InfFileName(null, ArenaMapKind.Wilderness, null), library, palette, scale)
+        ];
+    }
+
+    /// <summary>A generated level (a city from <c>--location</c>) in the game's automap colors, through its chosen .INF.</summary>
+    /// <param name="level">The generated level.</param>
+    /// <param name="stem">The stem the PNG is named by.</param>
+    /// <param name="library">The install's library (the generator's).</param>
+    /// <param name="outputDir">The output directory.</param>
+    /// <param name="scale">Pixels a voxel, or null for the game's 3.</param>
+    /// <returns>The image written.</returns>
+    /// <exception cref="InvalidOperationException">The install holds no readable AUTOMAP.IMG, or the scale is below 1.</exception>
+    public static RenderedLayer RenderGeneratedAutomap(ArenaGeneratedLevel level, string stem, ArenaLevelLibrary library,
+        string outputDir, int? scale)
+    {
+        ArgumentNullException.ThrowIfNull(level);
+        ArgumentNullException.ThrowIfNull(stem);
+        ArgumentNullException.ThrowIfNull(library);
+        return Automap(Path.Combine(outputDir, stem + "_automap.png"), level.Name, level.Planes, level.Kind,
+            ArenaLevelLibrary.InfFileName(null, level.Kind, level.InfName), library, RequireAutomapPalette(library),
+            scale);
     }
 
     /// <summary>Renders the three planes of every level in a .MIF in diagnostic hues.</summary>
@@ -375,6 +466,86 @@ internal static class ArenaMapRenderer
         }
 
         return text.ToString();
+    }
+
+    /// <summary>
+    ///     Draws one level in the game's automap colors and writes its PNG (see the type remarks), or reports why not: its
+    ///     .INF is missing or does not parse.
+    /// </summary>
+    private static RenderedLayer Automap(string path, string label, ArenaLevelPlanes planes, ArenaMapKind kind,
+        string infName, ArenaLevelLibrary library, ArenaAutomapPalette palette, int? scale)
+    {
+        var pixelsPerVoxel = scale ?? AutomapScale;
+        if (pixelsPerVoxel < 1)
+        {
+            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                $"--scale for the game's automap is at least 1 pixel a voxel; got {pixelsPerVoxel}."));
+        }
+
+        var layerLabel = "automap of " + label;
+        ArenaInfFile? inf;
+        try
+        {
+            inf = library.ResolveInf(infName);
+        }
+        catch (InvalidDataException error)
+        {
+            return new RenderedLayer(path, layerLabel, 0, 0, 0,
+                "not written: " + infName + " does not parse: " + error.Message);
+        }
+
+        if (inf is null)
+        {
+            return new RenderedLayer(path, layerLabel, 0, 0, 0,
+                "not written: the install holds no " + infName + ", whose ids name the level's transitions and menu walls");
+        }
+
+        var ids = ArenaAutomapIds.FromInf(ArenaInfVoxelTextures.FromInf(inf), ArenaFlatItems.FromInf(inf));
+        var plane = ArenaAutomapColors.IndexPlane(planes, kind, ids);
+        var pixels = ArenaAutomapRaster.Pixels(plane, planes.Width, planes.Depth, palette, pixelsPerVoxel);
+        var width = planes.Width * pixelsPerVoxel;
+        var height = planes.Depth * pixelsPerVoxel;
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".");
+        PngWriter.SaveRgba(pixels, width, height, path);
+        var census = ArenaAutomapColors.Census(plane);
+        var drawn = census.Keys.Count(static value => value != ArenaAutomapColors.Undrawn);
+        return new RenderedLayer(path, layerLabel, width, height, drawn,
+            DescribeAutomap(census, kind, infName, palette, pixelsPerVoxel, scale is null));
+    }
+
+    /// <summary>
+    ///     The report line of a game automap: the scale, the reader, the .INF, where the palette was read and the cells of
+    ///     each color, then those left empty.
+    /// </summary>
+    private static string DescribeAutomap(SortedDictionary<byte, int> census, ArenaMapKind kind, string infName,
+        ArenaAutomapPalette palette, int pixelsPerVoxel, bool automatic)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var text = new StringBuilder();
+        text.Append(culture, $"{pixelsPerVoxel} px a voxel");
+        if (automatic)
+        {
+            text.Append(" (the game's automap cell)");
+        }
+
+        text.Append(kind == ArenaMapKind.Wilderness
+            ? "; ACD.EXE's wilderness reader 0000:3161 (no fog)"
+            : "; ACD.EXE's interior and city reader 0000:303C, every cell seen at 0x15 (fully explored)");
+        text.Append(culture, $"; ids from {infName}; {ArenaAutomapPalette.FileName}'s palette (");
+        text.Append(palette.FromArchive ? ArenaLevelLibrary.GlobalArchiveName : "loose").Append(')');
+        var colors = census.Where(static pair => pair.Key != ArenaAutomapColors.Undrawn)
+            .Select(pair => string.Create(culture, $"0x{pair.Key:X2} {pair.Value:N0}")).ToList();
+        text.Append("; ").Append(colors.Count == 0 ? "no cell drawn" : string.Join(", ", colors));
+        text.Append(culture, $"; {census.GetValueOrDefault(ArenaAutomapColors.Undrawn):N0} not drawn (transparent)");
+        return text.ToString();
+    }
+
+    /// <summary>AUTOMAP.IMG's palette from the install, or the reason the game's automap cannot be drawn.</summary>
+    private static ArenaAutomapPalette RequireAutomapPalette(ArenaLevelLibrary library)
+    {
+        return ArenaAutomapPalette.TryRead(library, out var reason) ??
+               throw new InvalidOperationException("--colors automap draws the game's own colors, which need " +
+                                                   ArenaAutomapPalette.FileName + ": " + reason + ".");
     }
 
     /// <summary>Runs work with the classic companions over a data root, disposed afterwards.</summary>
