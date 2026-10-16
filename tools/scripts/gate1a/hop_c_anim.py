@@ -524,10 +524,10 @@ def run(sample, work_dir):
             return result
         package = Package(sample['package'])
         dump = Dump(sample['dump'])
-        records = package.version >= package_versions.FIRST_RECORD_VERSION
+        records = package.construction_version >= package_versions.FIRST_RECORD_VERSION
         if records:
             package_records.check_animation_records(result, package, dump)
-        if package.version < 4 or not package.manifest.get('animations'):
+        if package.construction_version < 4 or not package.manifest.get('animations'):
             if not dump.animations:
                 result.check('package animation versus dump').skip('neither the package (version %d) nor the dump carries animation' % package.version)
                 package.close()

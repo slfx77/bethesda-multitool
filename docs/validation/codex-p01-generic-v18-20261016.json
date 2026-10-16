@@ -1,0 +1,85 @@
+{
+  "schema": "bmt.p01-generic-v18/1",
+  "createdUtc": "2026-10-16T20:09:58.751437+00:00",
+  "sourceBase": "155dc400db7f8526d050608f422a3b3eb1010427",
+  "sharedWorkingPin": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "sourceIdentity": "Qualified working-file SHA256 values below; source base alone does not identify these changes.",
+  "implementation": "Ten generic Python carrier/oracle files applied and independently reviewed.",
+  "sourceHashes": {
+    "tools/scripts/gate1a/clearcoat_synthetic.py": "536eab4b92ac228a0f3aed8d13a3a7948516db4415346ec577e04103574e620b",
+    "tools/scripts/gate1a/hop_c.py": "f530fae5f78b00301a791d91b8a589a95a82685d81d01ef96d1b08b5640e28ed",
+    "tools/scripts/gate1a/hop_c_anim.py": "cd64723ebf48c6e72e125f725626fe91d0c24c909e7b15c889fc03a7a2499927",
+    "tools/scripts/gate1a/package_clearcoat.py": "22570a585ef24b6a17a89b2c831264e30bd059f6edf06cdc775f4bf2830b476b",
+    "tools/scripts/gate1a/package_reader.py": "b909df7c6c18cab52e6ed8b88617ecb82493b0dc111b52be3e3510c3beca8080",
+    "tools/scripts/gate1a/package_records.py": "42bfd24d3bc0413cc4ad1b2d4bbeab92b109c0f0b41ba8a76d16fe7465cec5a7",
+    "tools/scripts/gate1a/package_versions.py": "46d12dda6bedc0a6d91a8277f64e60bffab0f45ac7fc9e99ea6cc7ecb191270f",
+    "tools/scripts/gate1a/selfcheck_clearcoat.py": "667f42fbd4eabc656d48566a1c2dbefca684dd9f79416b2fba92da35b07e21eb",
+    "tools/scripts/gate1a/selfcheck_package_versions.py": "677c044dccfc98105b85fb1e7a3a2ae320790e3cbf1216c5079f11acdd395cf6",
+    "tools/scripts/gate1c/hop_x.py": "d02911ecab4226349d13920fd045e1880850229d1ed172268fe9a21ff69b6499"
+  },
+  "acceptedScope": "Generic package v18/construction2-17 and discriminating caller/omission controls only.",
+  "acceptedExecutions": {
+    "executed": 338,
+    "succeeded": 338,
+    "failed": 0,
+    "skipped": 0,
+    "unit": "synthetic expectations"
+  },
+  "suites": [
+    {
+      "name": "clearcoat",
+      "executedExpectations": 92,
+      "succeeded": 92,
+      "failed": 0,
+      "exitCode": 0,
+      "stdoutSha256": "8423c7c405bd79fc7b1f9e9ca461b0e5c5434b7695ab4b1e4cfaab74f8cf78e6"
+    },
+    {
+      "name": "package-versions",
+      "executedExpectations": 208,
+      "succeeded": 208,
+      "failed": 0,
+      "exitCode": 0,
+      "stdoutSha256": "696d4d9b6fe802e7ff2801f315241ccc2d2e487ecc83e20bbc7550bfb2c72d75"
+    },
+    {
+      "name": "callers-fixed",
+      "executedExpectations": 38,
+      "succeeded": 38,
+      "failed": 0,
+      "exitCode": 0
+    }
+  ],
+  "preservedRejectedRun": {
+    "name": "callers",
+    "executed": 37,
+    "succeeded": 35,
+    "failed": 2,
+    "exitCode": 1,
+    "cause": "Caller fixture erased required construction17 hierarchy fidelity rows; production correctly rejected it."
+  },
+  "countingCorrection": "Initial capture counted PASS prefixes, but these suites print ok. Original run receipts/logs are preserved; this recount corrects counts without repeating passed checks.",
+  "receiptHashes": {
+    "TestOutput/codex-blender-v18-gate-20261016/manifest.json": "da9d19535c3870971e6d0db24e88184f73d493b60cf6b4ca4e7d6e64cbb88b11",
+    "TestOutput/codex-blender-v18-review-20261016/REVIEW.md": "7143ed5a0f4337fb0177ced70737cbc06edf72eaac9e1e05c6cde6582225878d",
+    "TestOutput/codex-blender-v18-caller-review-20261016/manifest.json": "4b5e948587ea051f34476908a95608a80b470839c9f7629772a70d268d8aeb45",
+    "TestOutput/codex-blender-v18-caller-fix-20261016/manifest.json": "a875cd06cdb845a7651ee4d8d5c7888b5feb12b15efacb598302202b306f9bdb",
+    "TestOutput/codex-blender-v18-caller-fix-20261016/INDEPENDENT-REVIEW.md": "ebb90b767200b05419f5f46ec21563433aa76b09372c35bddc47e990b931d1d0",
+    "TestOutput/codex-blender-v18-outcome-review-20261016/REVIEW.md": "95a62a2089d7e677cd5ea31a1016f2ab5d0a41a818d0426f7f490b4b0e3a64fb",
+    "TestOutput/codex-blender-v18-validation-20261016/clearcoat.json": "6cc089a111137d7c8f65dcd389b47e34cf70cfc04f677fbaa33b1b5167700ed9",
+    "TestOutput/codex-blender-v18-validation-20261016/package-versions.json": "f832e5997a53bc222da0812ce64c2a56cdb5ab49c6ad24d5c1fcc5a221fce7a7",
+    "TestOutput/codex-blender-v18-validation-20261016/verified-counts.json": "579f491889131c78ec4e1a25a27eaf8a072a02d49c992a600fae9d7f8c34c6cd",
+    "TestOutput/codex-blender-v18-validation-20261016/callers.process.json": "77cd0369541d9efc8713053a76b1b22ad1d1f0a079b97e35c0d58b50d3eb7b4d",
+    "TestOutput/codex-blender-v18-validation-20261016/callers/receipt.json": "ef12801743a65a5133d58884f0e1adc97c90fbc3bf5402a25f2189ed9884cfdd",
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed.process.json": "77525688e12d0ae270dfb052868c5a9d205b87f31d54da61cb39c7b92470b7ab",
+    "TestOutput/codex-blender-v18-validation-20261016/callers-fixed/receipt.json": "030b3ea43fe93a7dade8c1de829243430291b18c1366ca2a0e8cf162b73a1e69"
+  },
+  "limitations": [
+    "No actual writer/corpus export or complete Gate1c/Gate2 run.",
+    "Native Hop D still refuses outer package versions above12, including v18.",
+    "Saved blend readback, renderer, visual approval and NIF production admission remain separate open gates.",
+    "P01 as a whole remains open."
+  ],
+  "nextAction": "Implement and independently review applicable native version13-18 rules and controls, then qualify actual saved-file readback under admitted workload/desktop authority.",
+  "completeProgramAcceptance": false
+}

@@ -194,12 +194,14 @@ def check_package_version(result, package):
     counts = pv.summary(package.manifest)
     carried = dict((family, count) for family, count in counts.items() if count)
     check.data['packageVersion'] = package.version
+    check.data['constructionVersion'] = package.construction_version
+    check.data['effectiveEvaluationVersion'] = package.evaluation_version
     check.data['evaluationVersion'] = package.manifest.get('evaluationVersion')
     check.data['recordPlaces'] = carried
     if not problems:
-        check.ok('packageVersion %s, evaluationVersion %r, %d entries, all stored; version 8-17 record places: %s; the '
+        check.ok('packageVersion %s, constructionVersion %d, evaluationVersion %r, %d entries, all stored; version 8-17 record places: %s; the '
                  'records the version requires are present and none above it%s'
-                 % (pv.version_label(package.version), package.manifest.get('evaluationVersion'), len(package.entry_names),
+                 % (pv.version_label(package.version), package.construction_version, package.evaluation_version, len(package.entry_names),
                     ', '.join('%s %d' % kv for kv in carried.items()) or 'none', clips))
     return check
 
@@ -209,7 +211,7 @@ class RecordContext:
     def __init__(self, package, dump, check):
         self.package = package
         self.manifest = package.manifest
-        self.version = package.version
+        self.version = package.construction_version
         self.dump = dump
         self.document = dump.document
         self.check = check
@@ -1458,7 +1460,7 @@ def run_record_control(name, spec, hop, sample_id, package_path, dump, pristine,
     control = {'name': name, 'detected': None, 'detail': None}
     package = Package(package_path)
     try:
-        manifest, version = copy.deepcopy(package.manifest), package.version
+        manifest, version = copy.deepcopy(package.manifest), package.construction_version
     finally:
         package.close()
     if version < spec['minimum']:

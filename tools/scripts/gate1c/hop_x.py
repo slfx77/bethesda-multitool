@@ -405,6 +405,7 @@ def run_c(sample, oracle, work_dir):
     import package_records
     import package_reader
     import package_versions
+    import package_clearcoat
     from dump_reader import Dump
     result = HopResult('C', sample['id'])
     try:
@@ -427,9 +428,12 @@ def run_c(sample, oracle, work_dir):
             check.skip('no packed image')
         else:
             check.ok('%d packed PNGs decode to the oracle indices and palettes' % compared)
-        records = package.version >= package_versions.FIRST_RECORD_VERSION
+        records = package.construction_version >= package_versions.FIRST_RECORD_VERSION
         if records:
             package_records.check_static_records(result, package, dump)
+        clearcoat = package_clearcoat.applicable(package, dump)
+        if clearcoat:
+            package_clearcoat.check(result, package, dump)
         package.close()
         os.makedirs(work_dir, exist_ok=True)
         control = {'name': 'one face index flipped in a copy of the package', 'detected': None, 'detail': None, 'firstMismatch': None}
@@ -450,6 +454,9 @@ def run_c(sample, oracle, work_dir):
         if records:
             for name in package_records.STATIC_CONTROL_ORDER:
                 result.controls.append(package_records.run_static_control(name, sample['id'], sample['package'], dump, result, work_dir))
+        if clearcoat:
+            for name in package_clearcoat.CONTROL_ORDER:
+                result.controls.append(package_clearcoat.run_control(name, sample['id'], sample['package'], dump, result, work_dir))
         result.controls.append(packed_idat_control(sample, xdump, rows, findings, compared, work_dir))
     except OracleError as failure:
         result.error = str(failure)

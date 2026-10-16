@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: 0BSD
-"""The Blender package (versions 2 to 17) reader: manifest.json, packed streams and image entries.
+"""The Blender package (versions 2 to 18) reader: manifest.json, packed streams and image entries.
 
 Layout from Media.Blender's writer documentation (BlenderPackageWriter.cs remarks, BlenderPackageStreams.cs
 remarks, BlenderPackageGeometryMapper.cs remarks, BlenderPackageImageMapper.cs) and the manifest
@@ -7,7 +7,10 @@ vocabulary the Blender importer and ``tools/blender/readback.py`` use: ``manifes
 ``streams/mesh_NNNN_prim_NNNN.<name>.bin`` (tightly packed little-endian float32 or int32 tuples), then
 ``images/<sha256>.<ext>`` stored uncompressed. This module only parses bytes; it never calls the writer.
 
-The reader refuses (OracleError, the hop cannot run) a version outside 2 to 17 and a top-level member it does not know
+Version 18 retains its outer version (so native Hop D can still refuse it), while
+construction_version selects every legacy evaluation/reflection admission rule below.
+
+The reader refuses (OracleError, the hop cannot run) a version outside 2 to 18 and a top-level member it does not know
 (``package_versions.admit``). Versions 2 to 7 keep their admission exactly; from version 8 on, a missing or wrong
 ``evaluationVersion`` or ``reflectedFaces`` is the artifact's problem, which hop C reports as a FAIL
 (``package_versions.version_problems``), never a reason the streams cannot be read.
@@ -38,9 +41,10 @@ class Package:
             raise OracleError('the first package entry is %r, not manifest.json' % (names[0] if names else None))
         self.entry_names = names
         self.manifest = json_loads(self.zip.read('manifest.json').decode('utf-8'))
-        # A version outside 2 to 17, or a top-level member this reader does not know, is refused here: a later revision
+        # A version outside 2 to 18, or a top-level member this reader does not know, is refused here: a later revision
         # must fail loudly rather than pass with a member ignored (package_versions.admit).
-        version = package_versions.admit(self.manifest)
+        outer_version = package_versions.admit(self.manifest)
+        version = package_versions.construction_version(self.manifest)
         evaluation = self.manifest.get('evaluationVersion')
         reflected = self.manifest.get('reflectedFaces')
         if version < package_versions.FIRST_RECORD_VERSION:
@@ -69,7 +73,8 @@ class Package:
             # wrong one is the artifact's problem: hop C's 'package version' check fails the sample on it
             # (package_versions.evaluation_problems), and the layout reads None here.
             evaluation = None
-        self.version = version
+        self.version = outer_version
+        self.construction_version = version
         # The static (2), projected-bind (3) or numeric-animation (4) layout the streams follow (None for a version-8-to-17
         # package that does not name one, which hop C fails).
         self.evaluation_version = evaluation

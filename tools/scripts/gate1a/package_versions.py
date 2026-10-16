@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: 0BSD
-"""The Blender package manifest across versions 2 to 17 as this harness reads it: which versions the reader admits,
+"""The Blender package manifest across versions 2 to 18 as this harness reads it: which versions the reader admits,
 which top-level members it knows, which record each version from 8 on adds, what a package of a version must and must
 not carry, and the shape rules of the records that have no counterpart in the exact dump.
 
@@ -15,9 +15,14 @@ the importer's admission (``Python/import_model.py``: ``_check_manifest``, ``_ev
 ``TestOutput/gate-harness-manifest-20261003/SHARED-MANIFEST.md``. Every rule is restated here in this harness's own
 terms, so the oracle can disagree with the writer.
 
+Version 18 is an orthogonal clearcoat wrapper: constructionVersion names its unchanged
+2-to-17 protocol. Both the outer version and that protocol are retained; v18 does not
+imply v17 hierarchy records. The additions are restated from pinned Shared 1d2b9f18
+(BlenderPackageManifest, its builder and material mapper, BlendClearcoat).
+
 Two kinds of trouble stay apart, as the gate policy wants:
 
-* ``admit`` raises ``OracleError`` for what the READER cannot read: a version outside 2 to 17, or a top-level member it
+* ``admit`` raises ``OracleError`` for what the READER cannot read: a version outside 2 to 18, or a top-level member it
   does not know (a later revision must fail loudly, never pass with a member silently ignored).
 * ``version_problems`` returns the ARTIFACT's problems as mismatches, which hop C reports as a FAIL of the sample: a
   record the version requires and the package lacks, a record above the version, an evaluation layout or a spelling
@@ -27,6 +32,8 @@ Two kinds of trouble stay apart, as the gate policy wants:
 """
 
 import math
+
+import package_clearcoat
 import struct
 
 import numpy as np
@@ -34,7 +41,7 @@ import numpy as np
 from gate1a_common import Mismatch, OracleError
 
 FIRST_VERSION = 2
-LAST_VERSION = 17
+LAST_VERSION = 18
 # The first version whose record this harness compares with the dump (package_records); versions 2 to 7 are read as
 # before.
 FIRST_RECORD_VERSION = 8
@@ -56,6 +63,7 @@ VERSION_NAMES = {
     15: 'normal transport',
     16: 'measured root',
     17: 'measured rest channels',
+    18: 'independent clearcoat with explicit prior construction protocol',
 }
 
 # Every member of manifest.json: the manifest record's positional members and its four init-only members
@@ -64,7 +72,7 @@ TOP_LEVEL_MEMBERS = frozenset((
     'packageVersion', 'name', 'sourceFormat', 'sourceIdentity', 'units', 'basis', 'root', 'layerSelection',
     'defaultScene', 'scenes', 'nodes', 'meshes', 'materials', 'images', 'samplers', 'skins', 'layerSets',
     'nativeStates', 'animationCount', 'fidelity', 'extras', 'animations', 'animationSources', 'reflectedFaces',
-    'cameras', 'evaluationVersion', 'sourceSnapshotSchemaVersion', 'sourceSnapshotPath',
+    'cameras', 'evaluationVersion', 'constructionVersion', 'sourceSnapshotSchemaVersion', 'sourceSnapshotPath',
 ))
 
 # The record each version from 8 on adds: (family, version, where a required-record mismatch is reported, what it is).
@@ -120,13 +128,13 @@ def version_label(version):
 
 # ------------------------------------------------------------------------------------------------------- admission
 def admit(manifest):
-    """The package version, or OracleError when the reader cannot read the manifest at all: a version outside 2 to 17
+    """The package version, or OracleError when the reader cannot read the manifest at all: a version outside 2 to 18
     (an integer JSON number, never a bool), or a top-level member this reader does not know."""
     if not isinstance(manifest, dict):
         raise OracleError('manifest.json is not a JSON object')
     version = manifest.get('packageVersion')
     if isinstance(version, bool) or not isinstance(version, int) or not FIRST_VERSION <= version <= LAST_VERSION:
-        raise OracleError('package version %r; the reader knows 2 to 17' % (version,))
+        raise OracleError('package version %r; the reader knows 2 to 18' % (version,))
     unknown = sorted(str(key) for key in manifest if key not in TOP_LEVEL_MEMBERS)
     if unknown:
         raise OracleError('manifest member(s) %s unknown to the reader (package version %d): a later package revision '
@@ -134,6 +142,20 @@ def admit(manifest):
     # This orthogonal retention declaration does not change the native package version.
     # Historical packages omit BOTH fields. A partial/null/unknown declaration is never legacy.
     snapshot_declaration(manifest)
+    construction_version(manifest)
+    return version
+
+
+def construction_version(manifest):
+    """V18 wraps exactly one existing protocol; an unknown wrapper is never a hierarchy version."""
+    version = manifest.get('packageVersion')
+    construction = manifest.get('constructionVersion')
+    if version == 18 and type(version) is int:
+        if type(construction) is not int or not FIRST_VERSION <= construction <= 17:
+            raise OracleError('package version 18 requires constructionVersion integer 2 to 17, not %r' % (construction,))
+        return construction
+    if 'constructionVersion' in manifest:
+        raise OracleError('constructionVersion is only written on package version 18')
     return version
 
 
@@ -276,7 +298,8 @@ def summary(manifest):
 def version_problems(manifest, version):
     """The manifest-only problems of a package of ``version`` (a list of Mismatch, empty when the manifest holds what
     its version requires and nothing above it). Versions 2 to 7: only records of versions 8 to 17 are refused."""
-    problems = []
+    problems = package_clearcoat.version_problems(manifest, version)
+    version = construction_version(manifest)
     found = footprints(manifest)
     for family, minimum, _, text in FAMILIES:
         if version < minimum and found[family]:
@@ -284,7 +307,7 @@ def version_problems(manifest, version):
             problems.append(Mismatch(places[0], 'forbidden', '%s requires package version %d or later; the package is version %d '
                                      '(%d place(s): %s)' % (text, minimum, version, len(places), ', '.join(places[:4]))))
     if version < FIRST_RECORD_VERSION:
-        return problems
+        return problems + (nonfinite_problems(manifest) if manifest.get('packageVersion') == 18 else [])
     problems += required_problems(manifest, version, found)
     problems += evaluation_problems(manifest, version)
     problems += spelling_problems(manifest)

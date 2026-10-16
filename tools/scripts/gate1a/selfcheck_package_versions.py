@@ -160,14 +160,14 @@ def check_reader(work):
             admitted = False
             print('     (refused: %s)' % failure)
         expect(admitted, 'the reader admits package version %d' % version)
-    for value in (1, 18, 0, -3, True, '12', 12.0, None):
+    for value in (1, 19, 0, -3, True, '12', 12.0, None):
         path = write_manifest_package(os.path.join(directory, 'bad.zip'), {'packageVersion': value})
         try:
             Package(path).close()
             text = None
         except OracleError as failure:
             text = str(failure)
-        expect(text is not None and repr(value) in text and '2 to 17' in text,
+        expect(text is not None and repr(value) in text and '2 to 18' in text,
                'package version %r is refused with an OracleError naming it: %s' % (value, text))
     for version in (7, 12):
         manifest = {'packageVersion': version, 'evaluationVersion': 2, 'futureRecord': {'a': 1}}

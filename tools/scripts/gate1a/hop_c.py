@@ -26,6 +26,7 @@ import traceback
 import numpy as np
 
 import package_records
+import package_clearcoat
 import package_versions
 import writer_rules as rules
 from dump_reader import Dump
@@ -320,8 +321,10 @@ def check_package(result, package, dump):
     compare_declarations(result, package, dump)
     compare_streams(result, package, dump)
     compare_images(result, package, dump)
-    if package.version >= package_versions.FIRST_RECORD_VERSION:
+    if package.construction_version >= package_versions.FIRST_RECORD_VERSION:
         package_records.check_static_records(result, package, dump)
+    if package_clearcoat.applicable(package, dump):
+        package_clearcoat.check(result, package, dump)
 
 
 def run(sample, work_dir):
@@ -333,7 +336,8 @@ def run(sample, work_dir):
         package = Package(sample['package'])
         dump = Dump(sample['dump'])
         check_package(result, package, dump)
-        records = package.version >= package_versions.FIRST_RECORD_VERSION
+        records = package.construction_version >= package_versions.FIRST_RECORD_VERSION
+        clearcoat = package_clearcoat.applicable(package, dump)
         package.close()
         os.makedirs(work_dir, exist_ok=True)
         mutated_path = os.path.join(work_dir, 'control-face-flipped.zip')
@@ -356,6 +360,9 @@ def run(sample, work_dir):
             # no record of that kind), each judged at its own mutation's place against this sample's pristine check.
             for name in package_records.STATIC_CONTROL_ORDER:
                 result.controls.append(package_records.run_static_control(name, sample['id'], sample['package'], dump, result, work_dir))
+        if clearcoat:
+            for name in package_clearcoat.CONTROL_ORDER:
+                result.controls.append(package_clearcoat.run_control(name, sample['id'], sample['package'], dump, result, work_dir))
     except OracleError as failure:
         result.error = str(failure)
     except Exception as failure:  # noqa: BLE001 - an oracle defect must reach the receipt, not abort the run
@@ -371,6 +378,8 @@ def synthetic_control_exercise(control_name, work_dir=None, builder=None):
     (a self-check passes a drifted one). Returns None for a control without a synthetic exercise (the face flip, which
     every corpus package with a triangle reaches). ``detected`` holds only when the verdict is a detection AND every
     pristine check on the untouched set passed."""
+    if control_name in package_clearcoat.CONTROL_ORDER:
+        return package_clearcoat.synthetic_control_exercise(control_name, work_dir, builder)
     spec = package_records.STATIC_CONTROLS.get(control_name)
     if spec is None:
         return None
