@@ -55,13 +55,15 @@ public sealed class XmidiFileArenaCdRetailTests
         Assert.Equal(250_000, summary.Tempos.Min(static t => t.MicrosecondsPerQuarter));
         Assert.Equal(1_000_000, summary.Tempos.Max(static t => t.MicrosecondsPerQuarter));
         Assert.Equal(9_100, summary.LengthTicks);
-        Assert.Equal(130.395880133, summary.DurationSeconds, 9);
+        Assert.Equal(75.833333333, summary.DurationSeconds, 9);
 
-        // SUNNYDAY.XMI ends on a 1,193,520-tick rest under its one tempo, 120 BPM: about two hours and 46 minutes
-        // of the converted file are silence.
+        // SUNNYDAY.XMI stores an unreachable 1,193,520-tick rest at the fixed 120 Hz: about two hours and 46 minutes
+        // in storage; the default once-through export never reaches it.
         var sunnyday = sequences["GLOBAL.BSA::SUNNYDAY.XMI"].Summarize("SUNNYDAY.XMI");
         Assert.Equal(1_199_309, sunnyday.LengthTicks);
         Assert.Equal(9_994.241666667, sunnyday.DurationSeconds, 9);
+        Assert.Equal(5_789, sunnyday.OnceThroughTicks);
+        Assert.Equal(XmidiStop.Loop, sunnyday.OnceThroughStop);
 
         // But its last note ends on tick 5,787, and its FOR (count 0) at tick 29 and NEXT at tick 5,789 loop that span
         // forever: the rest begins at the NEXT. Daggerfall's SUNNYDAY.HMI loops over the same ticks (FALL.EXE).
@@ -79,17 +81,18 @@ public sealed class XmidiFileArenaCdRetailTests
         // FOR/NEXT over the disc, measured 2026-10-14 by an independent Python walk: 93 of the 107 sequences hold
         // exactly one loop, every FOR of count 0; VILLAGE.XMI alone has controllers that pair with nothing (a NEXT
         // before its FOR on tick 37). OVERSNOW.XMI loops 14 to 9,779 ticks while its notes run to 30,507, so most of
-        // its converted file lies past the loop.
+        // its stored stream lies past the loop, unlike the default export.
         var summaries = sequences.ToDictionary(static s => s.Key, static s => s.Value.Summarize(s.Key),
             StringComparer.OrdinalIgnoreCase);
         Assert.Equal(93, summaries.Values.Count(static s => s.Loops.Count == 1));
         Assert.All(summaries.Values, static s => Assert.InRange(s.Loops.Count, 0, 1));
         Assert.All(summaries.Values.SelectMany(static s => s.Loops), static loop => Assert.Equal(0, loop.Count));
-        var unmatched = Assert.Single(summaries, static s => s.Value.UnmatchedLoopControllers > 0);
+        var unmatched = Assert.Single(summaries, static s => s.Value.UnpairedLoopControllers.Count > 0);
         Assert.Equal("GLOBAL.BSA::VILLAGE.XMI", unmatched.Key, ignoreCase: true);
-        Assert.Equal(2, unmatched.Value.UnmatchedLoopControllers);
+        Assert.Equal(2, unmatched.Value.UnpairedLoopControllers.Count);
         var oversnow = summaries["GLOBAL.BSA::OVERSNOW.XMI"];
         Assert.Equal((14L, 9_779L), (oversnow.Loops[0].StartTick, oversnow.Loops[0].EndTick));
+        Assert.Equal(9_792, oversnow.OnceThroughTicks);
         Assert.Equal(30_507, oversnow.NotesEndTick);
     }
 

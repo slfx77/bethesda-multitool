@@ -36,21 +36,41 @@ namespace BethesdaMultitool.Core.Formats.Audio;
 ///         </list>
 ///     </para>
 ///     <para>
-///         ⚠ <b>Tempo must be preserved, not replaced.</b> The common advice is that XMIDI runs at a
-///         fixed 120 Hz so a converter may impose its own tempo and drop the source's. That is only
-///         the default-tempo case: this corpus carries 209 tempo events ranging from 30 to 240 BPM
-///         (re-measured 2026-10-13: NIGHT.XMI carries three at 30 and four at 40, below the 57 once
-///         recorded here), and one file has 86 of them. Imposing a fixed tempo would flatten a
-///         deliberately tempo-mapped piece. The correct reading is that XMIDI's implicit division is
-///         <see cref="TicksPerQuarterNote" /> (60), under which the default 500,000 µs/quarter gives
-///         exactly the 120 ticks/second the folklore describes — so delays map 1:1 and the source's
-///         own tempo events carry through untouched.
+///         ⚠ <b>A tick is one 1/120 s interval, always; tempo metas never set the speed.</b> Read from Arena's AIL 2
+///         XMIDI driver (GENMIDI.ADV) and emulated by an investigator and an independent verifier, 2026-10-16
+///         (docs/formats/arena-xmidi-playback-20261016.md): the driver serves the sequence once per timer call at its
+///         descriptor's 120 Hz (every XMIDI driver on the CD declares it) and schedules events only from delay bytes;
+///         FF 51 only rescales a beat and bar counter the game never reads. On all 67 Arena files the emulated output
+///         lands on call tick + 1, while reading the tempo metas lands 60 of NIGHT.XMI's 2,887 first-pass messages.
+///         The conversion therefore writes division <see cref="TicksPerQuarterNote" /> with ONE tempo of
+///         <see cref="MicrosecondsPerQuarter" /> at tick 0, so one XMIDI tick is one SMF tick at 120 a second, and
+///         each source FF 51 becomes a text event naming its value (BMT's HMI path keeps consumed events the same
+///         way). ⛔ The earlier reading here, that the source's 209 tempo events (30 to 240 BPM) must pass through at
+///         division 60, mistimed 61 of the 67 files: 53 played their notes 0.604 to 2.365 times as long as the game
+///         does, and 8 (ARABCITY, ARABTOWN, ARAB_VLG and VISION, both arrangements, whose only other tempo covers the
+///         14 set-up ticks) started 58 ms early.
+///     </para>
+///     <para>
+///         The loop (FOR = CC 116, NEXT = CC 117) is played as the driver plays it (<see cref="XmidiPlayer" />):
+///         <see cref="XmidiLoopExport.Once" /> by default, which writes the intro and one pass of the loop.
 ///     </para>
 /// </summary>
 internal sealed class XmidiFile
 {
-    /// <summary>Division written into the SMF header — XMIDI's implicit ticks per quarter note.</summary>
+    /// <summary>
+    ///     Division written into the SMF header: 60 ticks a quarter, which the one tempo of
+    ///     <see cref="MicrosecondsPerQuarter" /> makes <see cref="TicksPerSecond" /> ticks a second.
+    /// </summary>
     public const int TicksPerQuarterNote = 60;
+
+    /// <summary>
+    ///     The driver's rate: one XMIDI tick is one serve call, and every XMIDI driver on the Arena CD declares 120 Hz
+    ///     (ACD.EXE runs it from the real-time clock at 119.997 Hz on average, an interval of 2 or 3 RTC ticks).
+    /// </summary>
+    public const int TicksPerSecond = 120;
+
+    /// <summary>The one tempo every conversion writes, at tick 0: 500,000 microseconds per quarter (120 BPM).</summary>
+    public const int MicrosecondsPerQuarter = 500_000;
 
     private XmidiFile(string name, IReadOnlyList<XmidiSequence> sequences)
     {
@@ -82,7 +102,13 @@ internal sealed class XmidiFile
                || extension.Equals(".xmid", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Parses the container, throwing <see cref="InvalidDataException" /> when it does not tile.</summary>
+    /// <summary>Seconds at <paramref name="ticks" /> driver ticks: ticks / <see cref="TicksPerSecond" />.</summary>
+    public static double TicksToSeconds(long ticks)
+    {
+        return ticks / (double)TicksPerSecond;
+    }
+
+    /// <summary>Parses supported container chunks, refusing declared lengths outside their enclosing bounds.</summary>
     public static XmidiFile Parse(ReadOnlySpan<byte> bytes, string name)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -92,19 +118,25 @@ internal sealed class XmidiFile
         }
 
         var directoryLength = BinaryPrimitives.ReadUInt32BigEndian(bytes[4..]);
+        if (directoryLength < 4 || directoryLength > (uint)(bytes.Length - 8))
+        {
+            throw new InvalidDataException($"'{name}' has an invalid directory length.");
+        }
+
         var catalogue = 8 + (int)directoryLength + ((int)directoryLength & 1);
-        if (catalogue + 12 > bytes.Length || !bytes.Slice(catalogue, 4).SequenceEqual("CAT "u8))
+        if (catalogue > bytes.Length - 12 || !bytes.Slice(catalogue, 4).SequenceEqual("CAT "u8))
         {
             throw new InvalidDataException($"'{name}' has no CAT chunk after its {directoryLength}-byte directory.");
         }
 
         var catalogueLength = BinaryPrimitives.ReadUInt32BigEndian(bytes[(catalogue + 4)..]);
-        var catalogueEnd = catalogue + 8 + (int)catalogueLength;
-        if (catalogueEnd > bytes.Length)
+        if (catalogueLength < 4 || catalogueLength > (uint)(bytes.Length - catalogue - 8))
         {
             throw new InvalidDataException(
                 $"'{name}' declares a {catalogueLength}-byte CAT that runs past its {bytes.Length} bytes.");
         }
+
+        var catalogueEnd = catalogue + 8 + (int)catalogueLength;
 
         var sequences = new List<XmidiSequence>();
         var position = catalogue + 12;
@@ -115,18 +147,26 @@ internal sealed class XmidiFile
                 break;
             }
 
-            var formLength = (int)BinaryPrimitives.ReadUInt32BigEndian(bytes[(position + 4)..]);
-            var formEnd = Math.Min(position + 8 + formLength, catalogueEnd);
+            var rawFormLength = BinaryPrimitives.ReadUInt32BigEndian(bytes[(position + 4)..]);
+            if (rawFormLength < 4 || rawFormLength > (uint)(catalogueEnd - position - 8))
+            {
+                throw new InvalidDataException($"'{name}' has a FORM running past its CAT.");
+            }
+
+            var formLength = (int)rawFormLength;
+            var formEnd = position + 8 + formLength;
             var inner = position + 12;
             int? timbreCount = null;
             while (inner + 8 <= formEnd)
             {
                 var tag = bytes.Slice(inner, 4);
-                var length = (int)BinaryPrimitives.ReadUInt32BigEndian(bytes[(inner + 4)..]);
-                if (inner + 8 + length > formEnd)
+                var rawLength = BinaryPrimitives.ReadUInt32BigEndian(bytes[(inner + 4)..]);
+                if (rawLength > (uint)(formEnd - inner - 8))
                 {
                     throw new InvalidDataException($"'{name}' has a chunk running past its enclosing FORM.");
                 }
+
+                var length = (int)rawLength;
 
                 if (tag.SequenceEqual("TIMB"u8))
                 {
@@ -135,6 +175,11 @@ internal sealed class XmidiFile
 
                 if (tag.SequenceEqual("EVNT"u8))
                 {
+                    if (length > XmidiSequence.MaximumEventBytes)
+                    {
+                        throw new NotSupportedException($"'{name}' exceeds the XMIDI event-data limit.");
+                    }
+
                     sequences.Add(new XmidiSequence(bytes.Slice(inner + 8, length).ToArray(), timbreCount));
                 }
 
@@ -166,16 +211,33 @@ internal sealed class XmidiFile
     }
 
     /// <summary>
-    ///     Converts one sequence to a standard MIDI file (format 0) through <see cref="StandardMidiWriter" />,
-    ///     the writer the HMI converter shares. The output is byte-identical to this method's own writer before
-    ///     the two were merged: the SHA-256 of all 33 Arena <c>.XMI</c> conversions was recorded first and is
-    ///     pinned by a Bucket-B test.
+    ///     Converts one sequence to a standard MIDI file (format 0) through <see cref="StandardMidiWriter" />, the writer
+    ///     the HMI converter shares, playing its loop as <paramref name="export" /> asks
+    ///     (<see cref="XmidiLoopExport.Once" /> when null).
     /// </summary>
-    public byte[] ToStandardMidi(int sequenceIndex = 0)
+    public byte[] ToStandardMidi(int sequenceIndex = 0, XmidiLoopExport? export = null)
+    {
+        return Convert(sequenceIndex, export).Bytes;
+    }
+
+    /// <summary>
+    ///     <see cref="ToStandardMidi" />, with the playback the file was written from (where it ends and why).
+    /// </summary>
+    /// <exception cref="NotSupportedException">The counted loops unroll past <see cref="XmidiPlayer.MaximumPlayedEvents" /> events.</exception>
+    public XmidiMidiConversion Convert(int sequenceIndex = 0, XmidiLoopExport? export = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(sequenceIndex);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(sequenceIndex, Sequences.Count);
 
-        return StandardMidiWriter.WriteFormat0(TicksPerQuarterNote, Sequences[sequenceIndex].ToMidiTrack(Name));
+        var choice = export ?? XmidiLoopExport.Once;
+        var sequence = Sequences[sequenceIndex];
+        var playback = XmidiPlayer.Play(sequence.ReadEvents(Name), choice, Name);
+        var body = XmidiSequence.ToMidiTrack(Name, choice, playback);
+        return new XmidiMidiConversion(StandardMidiWriter.WriteFormat0(TicksPerQuarterNote, body), playback);
     }
 }
+
+/// <summary>One XMIDI sequence converted to a standard MIDI file (see <see cref="XmidiFile.Convert" />).</summary>
+/// <param name="Bytes">The format 0 file.</param>
+/// <param name="Playback">What the driver played: the messages, where the export ends and why.</param>
+internal sealed record XmidiMidiConversion(byte[] Bytes, XmidiPlayback Playback);

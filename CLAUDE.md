@@ -542,18 +542,23 @@ audio info <file> [-e <entry>]             # Sample rate, depth, duration, loop/
 #     `AsInferred()` is what a player uses. ⚠ The two WIND loops read as mono on the probe alone —
 #     nothing outside the file settles them. ⚠ A test that pinned the header's own count would pass
 #     a decoder that plays speech at double speed.
-#   Arena .XMI/.XFM (XMIDI) -> standard MIDI: 33 of each in GLOBAL.BSA, the SAME tracks in
-#     General-MIDI and FM-synth arrangements, so output stems keep the source extension.
-#     FORM/XDIR + CAT/XMID + FORM/XMID with TIMB + EVNT. 3 traps: a delay is an ADDITIVE RUN of
-#     bytes <0x80 (NOT a VLQ - two 0x7F means 254, not 16,383); NOTE ON carries a duration and
-#     there are ZERO NOTE OFFs, so releases are scheduled by the converter; and DO NOT impose a
-#     fixed tempo - 209 source tempo events span 30-240 BPM, so use division 60 and pass them
-#     through. SUNNYDAY ends with a 9,398-byte delay run (~2h46m silence) that is VALID.
-#   `audio info` on XMIDI (loose or -e) prints the reader's facts per sequence: TIMB entries (u16 count + 2 bytes each;
-#     175/175 Arena-corpus files tile), EVNT bytes, NOTE ONs, tempo events and the converted file's tempo-mapped length,
-#     and where the notes end and where it loops (FOR = CC 116, NEXT = CC 117, through the tempo map): SUNNYDAY.XMI
-#     converts to 9,994 s, but its notes end at 48.225 s and it loops 29 to 5,789 ticks forever (the span SUNNYDAY.HMI
-#     loops in FALL.EXE). The converted .mid keeps CC 116/117 as plain controllers (loop markers: owner call).
+#   Arena .XMI/.XFM (XMIDI) -> standard MIDI: 33 of each in GLOBAL.BSA, plus loose WINGAME.XFM;
+#     General-MIDI and FM-synth arrangements retain separate _xmi/_xfm output stems. FORM/XDIR + CAT/XMID +
+#     FORM/XMID with TIMB + EVNT. The AIL 2 driver was read and independently emulated (2026-10-16;
+#     docs/formats/arena-xmidi-playback-20261016.md). One tick is FIXED 1/120 s: emit division 60 and ONE tempo
+#     500,000 us/quarter, demote source FF 51 to text. The former instruction to pass source tempos through was
+#     WRONG: they rescale only the driver's beat counter. Delay bytes each cost max(value, 1) ticks; 8n/9n notes
+#     release after max(duration, 1), as 8n note 00. The 32-slot queue and four FOR slots follow the driver.
+#     FOR CC116 count 0 loops forever; counted FOR c plays c passes; NEXT CC117 below 64 does NOTHING, not BREAK.
+#     A jump resumes after the FOR, so earlier events on its tick play once. Default audio decode is --loop once:
+#     intro + one pass, pending notes released even after NEXT. --loop passes:K (1..1000), markers (once +
+#     loopStart/loopEnd), or stream (stored events, raw FOR/NEXT controllers) explicitly select another export.
+#     A marker player must honor EVENT order: looping to the tick replays events ahead of FOR. FM synthesis and
+#     game arrangement selection are not implemented. Bounded input/output expansion is refused cleanly.
+#   audio info distinguishes stored length/duration, notes end, structural loops and the once-through export end.
+#     SUNNYDAY.XMI stores 1,199,309 ticks but default export ends at 5,789 (48.242 s); the 1,193,520-tick tail is
+#     unreachable in the game. OVERSNOW.XMI's first NEXT is 9,779, its last pending release 9,792. The CD's 107
+#     sequences include demos (not driver-verified games); the binding driver corpus is 67 Arena files.
 #   Daggerfall DAGGER.SND: -e takes a SOUND ID, --all writes every record (459 records, one
 #   empty, id 220 used twice so those two files carry an index suffix). Headerless 11,025 Hz
 #   8-bit unsigned mono; `audio info` with no -e prints the archive census.

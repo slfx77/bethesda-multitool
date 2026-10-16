@@ -8,7 +8,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Audio;
 ///     Synthetic vectors for XMIDI → SMF conversion, shaped after Arena's retail corpus measured
 ///     2026-09-06. The three facts easiest to get wrong are pinned outright: a delay is an ADDITIVE
 ///     RUN rather than a variable-length quantity, a NOTE ON carries its own duration and no
-///     NOTE OFF exists to copy, and the source's tempo events must survive.
+///     NOTE OFF exists to copy, and source tempo metas must not change the driver's fixed 120 Hz clock.
 /// </summary>
 public sealed class XmidiFileTests
 {
@@ -49,49 +49,20 @@ public sealed class XmidiFileTests
         [
             .. Encoding.ASCII.GetBytes(tag),
             (byte)(body.Length >> 24), (byte)(body.Length >> 16), (byte)(body.Length >> 8), (byte)body.Length,
-            .. body
+            .. body, .. new byte[body.Length & 1]
         ];
     }
 
     /// <summary>Splits an SMF into (delta, eventBytes) pairs, so assertions read in musical terms.</summary>
     private static List<(int Delta, byte[] Event)> ReadTrack(byte[] midi)
     {
-        var events = new List<(int, byte[])>();
-        var i = 22;
-        while (i < midi.Length)
+        long previous = 0;
+        return XmidiTestFiles.ReadTrack(midi).Select(item =>
         {
-            var delta = 0;
-            while (true)
-            {
-                var b = midi[i++];
-                delta = (delta << 7) | (b & 0x7F);
-                if ((b & 0x80) == 0)
-                {
-                    break;
-                }
-            }
-
-            var status = midi[i];
-            if (status == 0xFF)
-            {
-                var type = midi[i + 1];
-                var length = midi[i + 2];
-                events.Add((delta, midi[i..(i + 3 + length)]));
-                i += 3 + length;
-                if (type == 0x2F)
-                {
-                    break;
-                }
-            }
-            else
-            {
-                var size = (status & 0xF0) is 0xC0 or 0xD0 ? 2 : 3;
-                events.Add((delta, midi[i..(i + size)]));
-                i += size;
-            }
-        }
-
-        return events;
+            var delta = checked((int)(item.Tick - previous));
+            previous = item.Tick;
+            return (delta, item.Event);
+        }).ToList();
     }
 
     [Fact]
@@ -101,6 +72,24 @@ public sealed class XmidiFileTests
 
         Assert.Equal("TEST.XMI", file.Name);
         Assert.Single(file.Sequences);
+    }
+
+    [Fact]
+    public void Parse_OddEventPayloadPaddingDoesNotConsumeTheNextSequence()
+    {
+        // The odd ancillary chunk discriminates the inner stride; the odd EVNT checks its padding stays external.
+        var first = Chunk("FORM", [.. "XMID"u8, .. Chunk("JUNK", [0x42]), .. Chunk("EVNT", [0xFF, 0x2F, 0])]);
+        var second = Chunk("FORM", [.. "XMID"u8, .. Chunk("EVNT", [0x90, 60, 100, 8, 0xFF, 0x2F, 0])]);
+        byte[] bytes = [.. Chunk("FORM", [.. "XDIR"u8, .. Chunk("INFO", [2, 0])]),
+            .. Chunk("CAT ", [.. "XMID"u8, .. first, .. second])];
+
+        var file = XmidiFile.Parse(bytes, "TWO.XMI");
+
+        Assert.Equal(2, file.Sequences.Count);
+        Assert.Equal(3, file.Sequences[0].Events.Length);
+        Assert.Equal(7, file.Sequences[1].Events.Length);
+        Assert.Equal(0, XmidiTestFiles.ReadTrack(file.ToStandardMidi(0))[^1].Tick);
+        Assert.Equal(8, XmidiTestFiles.ReadTrack(file.ToStandardMidi(1))[^1].Tick);
     }
 
     [Fact]
@@ -130,7 +119,7 @@ public sealed class XmidiFileTests
     {
         // NOTE ON ch0, note 60, velocity 100, duration 48 — XMIDI carries NO note-off at all.
         var midi = XmidiFile.Parse(Container(0x90, 60, 100, 48, 0xFF, 0x2F, 0x00), "N.XMI").ToStandardMidi();
-        var events = ReadTrack(midi);
+        var events = ReadTrack(midi).Where(static e => e.Event[0] < 0xF0).ToList();
 
         Assert.Equal([0x90, 60, 100], events[0].Event);
         Assert.Equal(0, events[0].Delta);
@@ -148,18 +137,19 @@ public sealed class XmidiFileTests
         var midi = XmidiFile.Parse(
             Container(0x7F, 0x7F, 0x90, 60, 100, 1, 0xFF, 0x2F, 0x00), "D.XMI").ToStandardMidi();
 
-        Assert.Equal(254, ReadTrack(midi)[0].Delta);
+        Assert.Equal(254, ReadTrack(midi).First(static e => e.Event[0] < 0xF0).Delta);
     }
 
     [Fact]
-    public void ToStandardMidi_PreservesSourceTempoEvents()
+    public void ToStandardMidi_UsesOneFixedTempoAndRetainsTheSourceValueAsText()
     {
-        // ⚠ The common advice — XMIDI is fixed 120 Hz, so drop tempo — would flatten a
-        // tempo-mapped piece. Arena's corpus carries 209 tempo events from 30 to 240 BPM.
+        // The source asks for 60 BPM; the driver only changes its beat counter, never event timing.
         var midi = XmidiFile.Parse(
-            Container(0xFF, 0x51, 0x03, 0x07, 0xA1, 0x20, 0xFF, 0x2F, 0x00), "T.XMI").ToStandardMidi();
+            Container(0xFF, 0x51, 0x03, 0x0F, 0x42, 0x40, 0xFF, 0x2F, 0x00), "T.XMI").ToStandardMidi();
 
-        var tempo = ReadTrack(midi).First(e => e.Event[0] == 0xFF && e.Event[1] == 0x51);
+        var tempo = Assert.Single(ReadTrack(midi), static e => e.Event is [0xFF, 0x51, ..]);
+        Assert.Contains(XmidiTestFiles.ReadTrack(midi), static e =>
+            XmidiTestFiles.Describe(e.Tick, e.Event) == "0:text:XMIDI tempo 1000000 microseconds per quarter, not applied");
         Assert.Equal([0xFF, 0x51, 0x03, 0x07, 0xA1, 0x20], tempo.Event);
     }
 
@@ -207,7 +197,7 @@ public sealed class XmidiFileTests
     }
 
     [Fact]
-    public void Summarize_ReadsNotesTemposAndTheTempoMappedDuration()
+    public void Summarize_ReadsNotesAndTemposButKeepsTheFixedClock()
     {
         // Tempo 500,000 us per quarter (120 BPM) at tick 0; a note held 60 ticks; a 60-tick rest; tempo
         // 1,000,000 (60 BPM); a note held 120 ticks, so the last release lands on tick 180.
@@ -225,9 +215,8 @@ public sealed class XmidiFileTests
         Assert.Equal(new (long, int)[] { (0, 500_000), (60, 1_000_000) }, summary.Tempos);
         Assert.Equal(180, summary.LengthTicks);
 
-        // 60 ticks at 120 BPM (0.5 s), then 120 ticks at 60 BPM (2 s). A fixed 120 BPM would give 1.5 s, a
-        // fixed 60 BPM 3 s, and a length that stopped at the last NOTE ON (tick 60) 0.5 s.
-        Assert.Equal(2.5, summary.DurationSeconds, 9);
+        // 180 driver ticks are 1.5 seconds, independent of the source tempo map.
+        Assert.Equal(1.5, summary.DurationSeconds, 9);
     }
 
     [Fact]
@@ -291,7 +280,7 @@ public sealed class XmidiFileTests
         Assert.Equal(60, summary.NotesEndTick);
         Assert.Equal(0.5, summary.NotesEndSeconds ?? double.NaN, 9);
         Assert.Empty(summary.Loops);
-        Assert.Equal(0, summary.UnmatchedLoopControllers);
+        Assert.Empty(summary.UnpairedLoopControllers);
     }
 
     [Fact]
@@ -306,11 +295,9 @@ public sealed class XmidiFileTests
     }
 
     [Fact]
-    public void Summarize_ReadsTheForNextLoop_ThroughTheTempoMap()
+    public void Summarize_ReadsTheForNextLoop_AtTheDriverClock()
     {
-        // SUNNYDAY.XMI's shape: FOR (CC 116, count 0) at tick 30, a note to tick 80, a tempo change to 60 BPM at tick
-        // 60, NEXT (CC 117 = 127) at tick 90, then a 254-tick rest and a CC 91. The loop runs 0.25 s to 1.0 s: 60 ticks
-        // at 120 BPM, then 30 at 60 BPM (120 BPM throughout would end it at 0.75 s).
+        // FOR 30, NEXT 90; a source tempo at 60 does not alter the 0.25..0.75 s loop.
         var file = XmidiFile.Parse(Container(
             0x1E, 0xBF, 0x74, 0x00,
             0x90, 60, 100, 50,
@@ -324,12 +311,12 @@ public sealed class XmidiFileTests
         var loop = Assert.Single(summary.Loops);
         Assert.Equal((30L, 90L, 0), (loop.StartTick, loop.EndTick, loop.Count));
         Assert.Equal(0.25, loop.StartSeconds, 9);
-        Assert.Equal(1.0, loop.EndSeconds, 9);
+        Assert.Equal(0.75, loop.EndSeconds, 9);
         Assert.Equal(80, summary.NotesEndTick);
-        Assert.Equal(0.5 + 20 / 60.0, summary.NotesEndSeconds ?? double.NaN, 9);
+        Assert.Equal(80 / 120.0, summary.NotesEndSeconds ?? double.NaN, 9);
         Assert.Equal(344, summary.LengthTicks);
-        Assert.Equal(0.5 + 284 / 60.0, summary.DurationSeconds, 9);
-        Assert.Equal(0, summary.UnmatchedLoopControllers);
+        Assert.Equal(344 / 120.0, summary.DurationSeconds, 9);
+        Assert.Empty(summary.UnpairedLoopControllers);
     }
 
     [Fact]
@@ -341,14 +328,14 @@ public sealed class XmidiFileTests
                 Container(0x25, 0xBF, 0x75, 0x7F, 0xBF, 0x74, 0x00, 0x90, 60, 100, 10, 0xFF, 0x2F, 0x00), "V.XMI")
             .Sequences).Summarize("V.XMI");
         Assert.Empty(village.Loops);
-        Assert.Equal(2, village.UnmatchedLoopControllers);
+        Assert.Equal(2, village.UnpairedLoopControllers.Count);
 
-        // A BREAK (CC 117 below 64) closes its FOR without a loop.
+        // NEXT below 64 does nothing: it remains unpaired and its FOR is still open.
         var broken = Assert.Single(XmidiFile.Parse(
                 Container(0xBF, 0x74, 0x00, 0x90, 60, 100, 10, 0x0A, 0xBF, 0x75, 0x00, 0xFF, 0x2F, 0x00), "B.XMI")
             .Sequences).Summarize("B.XMI");
         Assert.Empty(broken.Loops);
-        Assert.Equal(0, broken.UnmatchedLoopControllers);
+        Assert.Equal(2, broken.UnpairedLoopControllers.Count);
 
         // Nested loops close inner first: FOR count 2 at 0, FOR at 5, NEXT at 10 (the inner), NEXT at 20 (the outer).
         var nested = Assert.Single(XmidiFile.Parse(
