@@ -278,7 +278,8 @@ internal readonly record struct BosXboxMeshTriangle(int Batch, int Segment, int 
 ///         between the segment table and the index buffer other than the variant table, the hardpoint table and
 ///         the shadow block (20, 28, 44, 52 or 84 bytes before the hardpoint table on sections without variants, and
 ///         the block shared with the PS2 after it), and
-///         the winding convention — the exporter marks its material double-sided rather than pick one.
+///         the winding convention: the object mesh readers draw double-sided and orient each kept triangle by its
+///         stored normals (rule <c>bmt.bos.mesh.orientation/1</c>) rather than pick one.
 ///     </para>
 /// </summary>
 internal sealed class BosXboxMesh

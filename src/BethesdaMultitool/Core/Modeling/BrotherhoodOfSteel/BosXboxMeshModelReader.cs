@@ -19,9 +19,13 @@ namespace BethesdaMultitool.Core.Modeling.BrotherhoodOfSteel;
 ///         (<see cref="BosMeshModelDiagnostics.Xbox" />) and the census (<see cref="BosMeshModelCoverage.Xbox" />).
 ///     </para>
 ///     <para>
-///         This reader supersedes <see cref="BosXboxMeshGlbExporter" /> for the model workflow (<c>mesh convert</c>
-///         writes the document through Shared's writers); the exporter is kept for its two existing tests and is proposed
-///         for retirement (slice S8 notes).
+///         This reader is the one decode path of an Xbox object mesh: <c>mesh info|convert --entry</c> writes its
+///         document through Shared's writers. It replaced <c>BosXboxMeshGlbExporter</c>, retired as the slice S8 notes
+///         proposed: every default-draw triangle the exporter wrote (and the zero-area ones its builder dropped), the
+///         same vertices and UVs and the same Z-up to Y-up quarter turn (the writer's coordinate parent), with the
+///         positions in the world unit instead of the stored integers, every triangle oriented by its stored normals,
+///         zero normals repaired, the default-hidden segments in their default-off layer and the skin lanes, bone
+///         tables and halo vector kept as native rows.
 ///     </para>
 /// </remarks>
 public sealed class BosXboxMeshModelReader : IModelSourceReader, IModelSourceFormatMetadataProvider
