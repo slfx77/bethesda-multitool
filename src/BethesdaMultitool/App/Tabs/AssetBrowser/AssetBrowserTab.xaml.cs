@@ -273,7 +273,10 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
 
             if (_flic.CurrentVideoFormat is { } format)
             {
-                SetPreviewStatus($"{format.StoredWidth}×{format.StoredHeight} · {DescribeDuration(_flic.CurrentDuration)}");
+                // A Smacker movie adds how its player shows it and what decided that (the SYSTEM.INI read, or that
+                // none was found and RG.EXE's missing-key default stands in), so no assumed setting plays unstated.
+                SetPreviewStatus($"{format.StoredWidth}×{format.StoredHeight} · {DescribeDuration(_flic.CurrentDuration)}" +
+                    prepared.PresentationStatus);
                 return;
             }
 

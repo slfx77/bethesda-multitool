@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Formats.Smacker;
 using BethesdaMultitool.Core.Formats.Xngine.Flic;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
@@ -149,8 +151,9 @@ public sealed class VideoPosterRetailTests
 
     /// <summary>
     ///     Redguard's second disc holds eleven Smacker cutscenes. The eight within 64 MiB poster the Smacker player's frame
-    ///     at its doubled display height; Intro, Scene7 and Scene10 are larger, refused with the ceiling message and never
-    ///     read.
+    ///     at its doubled display height, shown as RG.EXE shows them with the SYSTEM.INI of Disc 1's extracted install
+    ///     beside the disc (smk_interlace=1: black lines), the gallery's own poster equal to it; Intro, Scene7 and Scene10
+    ///     are larger, refused with the ceiling message and never read.
     /// </summary>
     [Fact]
     public async Task RedguardSmackerPostersAreThePlayersFrameAndTheLargestAreRefused()
@@ -175,10 +178,15 @@ public sealed class VideoPosterRetailTests
             Assert.Equal(before, fileSystem.Reads);
         }
 
-        await AssertSmackerPostersAsync(session, root, movies.Where(node => !refused.Contains(node.Name)).ToList(), 8, 480);
+        await AssertSmackerPostersAsync(session, root, movies.Where(node => !refused.Contains(node.Name)).ToList(), 8, 480,
+            SmackerDisplayMode.BlackLineInterlaced);
     }
 
-    /// <summary>Battlespire's six CD Smacker movies, all within 64 MiB, poster the Smacker player's frame.</summary>
+    /// <summary>
+    ///     Battlespire's six CD Smacker movies, all within 64 MiB, poster the Smacker player's frame as GAME.EXE shows them
+    ///     (the batspire install beside the videos folder): chop2 and the three Y-doubled movies line-doubled, JUMP and
+    ///     ANCHORS as stored at 640x480.
+    /// </summary>
     [Fact]
     public async Task BattlespireSmackerPostersAreThePlayersFrame()
     {
@@ -187,7 +195,7 @@ public sealed class VideoPosterRetailTests
         Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("Battlespire CD movies"));
         using var session = AssetBrowseSession.OpenFolder(root);
 
-        await AssertSmackerPostersAsync(session, root, TopLevelMovies(session), 6, 480);
+        await AssertSmackerPostersAsync(session, root, TopLevelMovies(session), 6, 480, null);
     }
 
     /// <summary>Fallout Tactics' death.bik posters the Bink player's frame, through the clean-room decoder.</summary>
@@ -258,24 +266,39 @@ public sealed class VideoPosterRetailTests
         Assert.Equal(0, fileSystem.Reads);
     }
 
-    /// <summary>Checks a set of Smacker movies' posters against the player each plays through, at the display height.</summary>
+    /// <summary>
+    ///     Checks a set of Smacker movies' posters against the player each plays through, at the display height: the
+    ///     player the session routes the movie to (<see cref="SmackerPlaybackRouting" />), the mode it resolves (every movie
+    ///     <paramref name="mode" /> when one is given, else Battlespire's rule by header), and the gallery's own poster at
+    ///     the movie's size equal to the player's frame.
+    /// </summary>
     private static async Task AssertSmackerPostersAsync(AssetBrowseSession session, string root, List<AssetNode> movies,
-        int expected, int displayHeight)
+        int expected, int displayHeight, SmackerDisplayMode? mode)
     {
         Assert.Equal(expected, movies.Count);
         var colorful = 0;
         foreach (var node in movies)
         {
             var bytes = await File.ReadAllBytesAsync(Path.Combine(root, node.Name), TestContext.Current.CancellationToken);
-            using var movie = OpenPoster(bytes, node.Name, out var poster);
+            var playback = SmackerPlaybackRouting.Select(session.Profile, session.SourcePath, node.VirtualPath,
+                session.FileSystem);
+            var flags = SmackerFile.ReadFlags(bytes);
+            Assert.Equal(mode ?? BattlespireMode(flags), SmackerPresentation.Resolve(playback, flags).Mode);
+            using var movie = OpenPoster(bytes, node.Name, playback, out var poster);
             Assert.Equal((640, displayHeight), (movie.Width, movie.Height));
-            await AssertPosterIsThePlayersFrameAsync(bytes, node.Name, movie, poster);
-            Assert.True(GalleryPoster(session, node).Thumbnail.HasValue, $"{node.Name} has no gallery poster.");
+            await AssertPosterIsThePlayersFrameAsync(bytes, node.Name, movie, poster, FlicPlayback.Format, playback);
+            var gallery = GalleryPoster(session, node, Math.Max(movie.Width, movie.Height)).Thumbnail;
+            Assert.True(gallery is { } shown && shown.Rgba.AsSpan().SequenceEqual(poster.Rgba),
+                $"{node.Name}: the gallery's poster is missing or is not the routed player's frame.");
             colorful += DistinctColors(poster) > 1 ? 1 : 0;
         }
 
         Assert.True(colorful > 0, "Every Smacker poster is a single color; the comparison proved nothing.");
     }
+
+    /// <summary>GAME.EXE's rule, stated here from the census rather than through the resolver: Y bits 2 or 4 doubled.</summary>
+    private static SmackerDisplayMode BattlespireMode(uint flags) =>
+        (flags & 6) is 2 or 4 ? SmackerDisplayMode.LineDoubled : SmackerDisplayMode.AsStored;
 
     /// <summary>
     ///     The poster is the frame a separately opened player shows at the poster position: the same duration and frame
@@ -284,11 +307,12 @@ public sealed class VideoPosterRetailTests
     /// </summary>
     /// <returns>The shown frame's timestamp.</returns>
     private static async Task<TimeSpan> AssertPosterIsThePlayersFrameAsync(byte[] bytes, string name,
-        AssetVideoPosterSource movie, RgbaThumbnail poster, FlicPlayback flicPlayback = FlicPlayback.Format)
+        AssetVideoPosterSource movie, RgbaThumbnail poster, FlicPlayback flicPlayback = FlicPlayback.Format,
+        SmackerPlayback? smackerPlayback = null)
     {
         var token = TestContext.Current.CancellationToken;
-        await using var player = ClassicDecodedMediaDecoders.Open(bytes, name, "retail:" + name, flicPlayback, null,
-            token);
+        await using var player = ClassicDecodedMediaDecoders.Open(bytes, name, "retail:" + name, flicPlayback,
+            smackerPlayback ?? SmackerPlayback.Format, null, token);
         var duration = Assert.NotNull(player.Description.Duration);
         Assert.Equal(duration, movie.Duration);
         Assert.Equal(player.FrameCount, movie.FrameCount);
@@ -308,12 +332,22 @@ public sealed class VideoPosterRetailTests
     private static AssetVideoPosterSource OpenPoster(byte[] bytes, string name, out RgbaThumbnail poster) =>
         OpenPoster(bytes, name, FlicPlayback.Format, out poster);
 
+    /// <summary>Opens a Smacker movie for its poster under a routed player and decodes the poster frame, requiring both.</summary>
+    private static AssetVideoPosterSource OpenPoster(byte[] bytes, string name, SmackerPlayback smackerPlayback,
+        out RgbaThumbnail poster) =>
+        OpenPoster(bytes, name, FlicPlayback.Format, smackerPlayback, out poster);
+
     /// <summary>Opens a movie for its poster under a FLIC playback and decodes the poster frame, requiring both.</summary>
     private static AssetVideoPosterSource OpenPoster(byte[] bytes, string name, FlicPlayback flicPlayback,
-        out RgbaThumbnail poster)
+        out RgbaThumbnail poster) =>
+        OpenPoster(bytes, name, flicPlayback, SmackerPlayback.Format, out poster);
+
+    /// <summary>Opens a movie for its poster under both players and decodes the poster frame, requiring both.</summary>
+    private static AssetVideoPosterSource OpenPoster(byte[] bytes, string name, FlicPlayback flicPlayback,
+        SmackerPlayback smackerPlayback, out RgbaThumbnail poster)
     {
-        var movie = AssetVideoPosterSource.TryOpen(bytes, name, flicPlayback, TestContext.Current.CancellationToken,
-            out var declined);
+        var movie = AssetVideoPosterSource.TryOpen(bytes, name, flicPlayback, smackerPlayback,
+            TestContext.Current.CancellationToken, out var declined);
         Assert.True(movie is not null, $"{name} did not open for a poster: {declined}");
         var decoded = movie.TryDecodePoster(TestContext.Current.CancellationToken);
         if (!decoded.HasValue)

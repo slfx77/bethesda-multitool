@@ -14,6 +14,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Smacker;
 ///     The TYPE tree is a single leaf 0x0503 (solid, run 1, color 5) and the other three trees are absent, so the video
 ///     chunk is empty. A palette chunk keeps entries 0 to 4, sets entry 5 from three 6-bit components and keeps the other
 ///     250, so its color is the executable's ramp at those components (0x41 at 16, 0x82 at 32, 0xC3 at 48, 0xFF at 63).
+///     A frame with an entry 0 color sets entry 0 too and keeps entries 1 to 4, so the lines a black-line interlaced
+///     movie never writes show that color rather than black.
 /// </remarks>
 internal static class SmackerMediaFixture
 {
@@ -30,10 +32,13 @@ internal static class SmackerMediaFixture
     internal const uint RawStereo16 = 0x7000_03E8;
 
     /// <summary>Builds the movie.</summary>
-    /// <param name="frames">Each frame's optional palette color (6-bit components for entry 5) and optional audio chunk.</param>
+    /// <param name="frames">
+    ///     Each frame's optional palette color (6-bit components for entry 5, and optionally entry 0) and optional audio
+    ///     chunk.
+    /// </param>
     /// <param name="audioDescriptor">Track 0's header descriptor, or 0 for no audio.</param>
     /// <param name="rateField">The signed frame-rate field.</param>
-    /// <param name="flags">The header flags (2 = Y-doubled).</param>
+    /// <param name="flags">The header flags (2 = Y-interlaced, 4 = Y-doubled).</param>
     /// <param name="magic">The four-character magic.</param>
     /// <returns>The whole file.</returns>
     internal static byte[] Create(SmackerFixtureFrame[] frames, uint audioDescriptor, int rateField = 100, uint flags = 0,
@@ -46,7 +51,7 @@ internal static class SmackerMediaFixture
             var bytes = new List<byte>();
             if (frame.PaletteColor is { } color)
             {
-                bytes.AddRange(Palette(color));
+                bytes.AddRange(Palette(color, frame.EntryZeroColor));
             }
 
             if (frame.AudioChunk is { } chunk)
@@ -159,8 +164,13 @@ internal static class SmackerMediaFixture
         writer.Write(0, 1);
     }
 
-    /// <summary>Keep 5 (0x84), entry 5 explicit, keep 128 (0xFF) and 122 (0xF9): seven bytes padded to two units.</summary>
-    private static byte[] Palette(byte[] color) => [2, 0x84, color[0], color[1], color[2], 0xFF, 0xF9, 0];
+    /// <summary>
+    ///     Keep 5 (0x84), entry 5 explicit, keep 128 (0xFF) and 122 (0xF9): seven bytes padded to two units. With an entry 0
+    ///     color: entry 0 explicit, keep 4 (0x83), entry 5, keep 128 and 122: ten bytes padded to three units.
+    /// </summary>
+    private static byte[] Palette(byte[] color, byte[]? entryZero) => entryZero is null
+        ? [2, 0x84, color[0], color[1], color[2], 0xFF, 0xF9, 0]
+        : [3, entryZero[0], entryZero[1], entryZero[2], 0x83, color[0], color[1], color[2], 0xFF, 0xF9, 0, 0];
 
     /// <summary>An LSB-first bit writer, the inverse of the format's reader.</summary>
     private sealed class BitWriter

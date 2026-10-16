@@ -14,9 +14,13 @@ namespace BethesdaMultitool.Core.Formats.Smacker;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Frames are the persistent indexed canvas, each stored row repeated to the display height when the header
-///         doubles or interlaces it (<see cref="ExpandRows" />, so Redguard's 640x240 movies play at 640x480, as the game
-///         doubles the surface it draws them on), through the persistent palette with opaque alpha.
+///         Frames are the persistent indexed canvas shown as the movie's player shows it (<see cref="Presentation" />,
+///         resolved once from the <see cref="SmackerPlayback" /> the caller passes and the header): as stored,
+///         line-doubled, or black-line interlaced with palette index 0 on the odd lines, through
+///         <see cref="SmackerPresentation.ExpandRows" />, the expansion <c>video export</c> and the gallery's poster use
+///         too, and then through the persistent palette with opaque alpha. Redguard's retail install shows its 640x240
+///         movies at 640x480 with black lines, the Steam install line-doubled; a caller that names no source gets RAD's
+///         header rule (<see cref="SmackerPlayback.Format" />).
 ///     </para>
 ///     <para>
 ///         Timing is the header's rate field exactly: a negative field is -field x 100 ticks per frame (100,000 / -field
@@ -40,7 +44,10 @@ internal sealed class SmackerDecodedMediaDecoder : ClassicDecodedMediaDecoder
     private SmackerVideoDecoder? _decoder;
     private byte[] _rgba;
 
-    /// <summary>Validates and prepares a Smacker movie before taking ownership of the optional retained input.</summary>
+    /// <summary>
+    ///     Validates and prepares a Smacker movie under RAD's header rule (<see cref="SmackerPlayback.Format" />), for a
+    ///     caller that names no source, before taking ownership of the optional retained input.
+    /// </summary>
     /// <param name="encoded">The whole file; retained until retirement and never changed by the caller.</param>
     /// <param name="name">The source label used in diagnostics and the track label.</param>
     /// <param name="occurrenceId">The caller's stable identity of this movie occurrence.</param>
@@ -52,8 +59,28 @@ internal sealed class SmackerDecodedMediaDecoder : ClassicDecodedMediaDecoder
     internal SmackerDecodedMediaDecoder(byte[] encoded, string name, string occurrenceId,
         ClassicVideoDecodeLimits? limits = null, IAsyncDisposable? retainedInput = null,
         CancellationToken cancellationToken = default)
-        : this(Prepare(encoded, name, occurrenceId, limits ?? new ClassicVideoDecodeLimits(), cancellationToken),
-            retainedInput)
+        : this(encoded, name, occurrenceId, SmackerPlayback.Format, limits, retainedInput, cancellationToken)
+    {
+    }
+
+    /// <summary>
+    ///     Validates and prepares a Smacker movie shown as <paramref name="playback" />'s player shows it, before taking
+    ///     ownership of the optional retained input.
+    /// </summary>
+    /// <param name="encoded">The whole file; retained until retirement and never changed by the caller.</param>
+    /// <param name="name">The source label used in diagnostics and the track label.</param>
+    /// <param name="occurrenceId">The caller's stable identity of this movie occurrence.</param>
+    /// <param name="playback">The player the movie's source chose (<c>SmackerPlaybackRouting</c>, Core/Formats/Classic).</param>
+    /// <param name="limits">Admission limits, or the defaults.</param>
+    /// <param name="retainedInput">A source lease transferred only when construction succeeds.</param>
+    /// <param name="cancellationToken">Cancels preparation before ownership is transferred.</param>
+    /// <exception cref="InvalidDataException">The bytes are not a Smacker movie or a frame's chunks overrun it.</exception>
+    /// <exception cref="NotSupportedException">The revision, the rate or a limit is outside the strict profile.</exception>
+    internal SmackerDecodedMediaDecoder(byte[] encoded, string name, string occurrenceId, SmackerPlayback playback,
+        ClassicVideoDecodeLimits? limits = null, IAsyncDisposable? retainedInput = null,
+        CancellationToken cancellationToken = default)
+        : this(Prepare(encoded, name, occurrenceId, playback, limits ?? new ClassicVideoDecodeLimits(),
+            cancellationToken), retainedInput)
     {
     }
 
@@ -62,8 +89,12 @@ internal sealed class SmackerDecodedMediaDecoder : ClassicDecodedMediaDecoder
     {
         _file = prepared.File;
         _decoder = prepared.Decoder;
-        _rgba = new byte[checked(prepared.File.Width * prepared.File.DisplayHeight * 4)];
+        Presentation = prepared.Presentation;
+        _rgba = new byte[checked(prepared.File.Width * prepared.Presentation.DisplayHeight(prepared.File.Height) * 4)];
     }
+
+    /// <summary>How the frames are shown, and why: kept after retirement, since it holds no movie data.</summary>
+    internal SmackerPresentation Presentation { get; }
 
     /// <summary>The live decoder; retirement has not happened while the base calls in.</summary>
     private SmackerVideoDecoder Decoder => _decoder ?? throw new ObjectDisposedException(nameof(SmackerDecodedMediaDecoder));
@@ -79,7 +110,8 @@ internal sealed class SmackerDecodedMediaDecoder : ClassicDecodedMediaDecoder
         var decoder = Decoder;
         var file = File;
         decoder.DecodeNext();
-        var indices = ExpandRows(decoder.GetFrameIndices(), file.Width, file.Height, file.DisplayHeight);
+        var indices = SmackerPresentation.ExpandRows(decoder.GetFrameIndices(), file.Width, file.Height,
+            Presentation.Mode);
         var palette = decoder.PaletteRgb;
         for (var pixel = 0; pixel < indices.Length; pixel++)
         {
@@ -114,32 +146,6 @@ internal sealed class SmackerDecodedMediaDecoder : ClassicDecodedMediaDecoder
     }
 
     /// <summary>
-    ///     Repeats each stored row when the display height is double the stored height, as the game doubles the surface a
-    ///     Y-doubled or Y-interlaced movie is drawn on; the stored rows are returned unchanged otherwise.
-    /// </summary>
-    /// <param name="stored">The stored frame's indices, <paramref name="width" /> by <paramref name="storedHeight" />.</param>
-    /// <param name="width">The frame width in pixels.</param>
-    /// <param name="storedHeight">The stored height.</param>
-    /// <param name="displayHeight">The display height, equal to or double the stored height.</param>
-    /// <returns>The display frame's indices.</returns>
-    internal static byte[] ExpandRows(byte[] stored, int width, int storedHeight, int displayHeight)
-    {
-        ArgumentNullException.ThrowIfNull(stored);
-        if (displayHeight == storedHeight)
-        {
-            return stored;
-        }
-
-        var expanded = new byte[width * displayHeight];
-        for (var y = 0; y < displayHeight; y++)
-        {
-            Buffer.BlockCopy(stored, y * storedHeight / displayHeight * width, expanded, y * width, width);
-        }
-
-        return expanded;
-    }
-
-    /// <summary>
     ///     Leaves the decoder about to decode <paramref name="target" />: forward from its position, or from frame 0 after
     ///     a reset when the target lies behind it, as <see cref="SmackerVideoDecoder.DecodeFrame" /> does.
     /// </summary>
@@ -159,12 +165,13 @@ internal sealed class SmackerDecodedMediaDecoder : ClassicDecodedMediaDecoder
     }
 
     /// <summary>Applies the strict profile and builds the tracks, the timeline, the audio index and the decoder.</summary>
-    private static Prepared Prepare(byte[] encoded, string name, string occurrenceId, ClassicVideoDecodeLimits limits,
-        CancellationToken cancellationToken)
+    private static Prepared Prepare(byte[] encoded, string name, string occurrenceId, SmackerPlayback playback,
+        ClassicVideoDecodeLimits limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(encoded);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(occurrenceId);
+        ArgumentNullException.ThrowIfNull(playback);
         ArgumentNullException.ThrowIfNull(limits);
         limits.Validate();
         cancellationToken.ThrowIfCancellationRequested();
@@ -189,7 +196,9 @@ internal sealed class SmackerDecodedMediaDecoder : ClassicDecodedMediaDecoder
             throw new NotSupportedException($"'{name}' states no frame rate (its rate field is zero).");
         }
 
-        if (file.FrameCount > limits.MaximumFrames || (long)file.Width * file.DisplayHeight > limits.MaximumCanvasPixels)
+        var presentation = SmackerPresentation.Resolve(playback, file.Flags);
+        var displayHeight = presentation.DisplayHeight(file.Height);
+        if (file.FrameCount > limits.MaximumFrames || (long)file.Width * displayHeight > limits.MaximumCanvasPixels)
         {
             throw new NotSupportedException($"'{name}' exceeds the Smacker frame or canvas limit.");
         }
@@ -210,7 +219,7 @@ internal sealed class SmackerDecodedMediaDecoder : ClassicDecodedMediaDecoder
             : ClassicFrameTimeline.Uniform(file.FrameCount, (long)file.FrameRateField * TimeSpan.TicksPerMillisecond, 1);
         var video = new DecodedMediaTrack(ClassicVideoTrackIds.Video(occurrenceId), DecodedMediaKind.Video, "RAD.Smacker",
             true, NativeIndex: 0, Label: name, Revision: file.Magic,
-            Video: new DecodedVideoFormat(file.Width, file.DisplayHeight, file.Width, file.DisplayHeight,
+            Video: new DecodedVideoFormat(file.Width, displayHeight, file.Width, displayHeight,
                 NominalFrameRate: timeline.NominalFrameRate));
         var audio = new List<DecodedMediaTrack>();
         string? selectedId = null;
@@ -246,9 +255,10 @@ internal sealed class SmackerDecodedMediaDecoder : ClassicDecodedMediaDecoder
         var decoder = new SmackerVideoDecoder(file);
         return new Prepared(
             new ClassicVideoLayout(video, [.. audio], selectedId, selected, timeline, DecodedMediaSeekKind.Replay),
-            file, decoder);
+            file, decoder, presentation);
     }
 
-    /// <summary>The prepared layout, the container and the decoder that renders it.</summary>
-    private sealed record Prepared(ClassicVideoLayout Layout, SmackerFile File, SmackerVideoDecoder Decoder);
+    /// <summary>The prepared layout, the container, the decoder that renders it and how its frames are shown.</summary>
+    private sealed record Prepared(ClassicVideoLayout Layout, SmackerFile File, SmackerVideoDecoder Decoder,
+        SmackerPresentation Presentation);
 }

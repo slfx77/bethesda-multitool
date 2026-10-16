@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Formats.Smacker;
 using BethesdaMultitool.Core.Formats.Xngine.Flic;
 using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Caching;
@@ -52,24 +54,41 @@ internal sealed class VideoPosterProducer
     ///         the playback is part of each poster's identity (<see cref="RecipeFor" />), so one movie read under two
     ///         playbacks never shares an entry.
     ///     </para>
+    ///     <para>
+    ///         v4 (2026-10-16): a Smacker poster is drawn as its game shows the movie (<see cref="SmackerPresentation" />,
+    ///         the player <see cref="SmackerPlaybackRouting" /> finds from the source, the source's own entries included
+    ///         when it is a disc image): Redguard's RG.EXE by its install's SYSTEM.INI SMK_interlace (black lines between
+    ///         the rows on the retail install, every row twice on Steam, RG.EXE's missing-key default for the Play disc
+    ///         with no install in reach), Battlespire's GAME.EXE line-doubled for both Y flags and as stored without one,
+    ///         and RAD's header rule elsewhere, under which header flag 0x2 now means Y-interlaced (its name and 0x4's
+    ///         were swapped, and every movie was line-doubled). The resolved mode, the player and, for Redguard, the
+    ///         setting and the SYSTEM.INI path (or that none was found) are part of each poster's identity.
+    ///     </para>
     /// </remarks>
     internal const string Recipe =
-        "bmt-video-poster/v3;VideoPosterPosition(tenth,cap-1s,frame-at-position);" +
+        "bmt-video-poster/v4;VideoPosterPosition(tenth,cap-1s,frame-at-position);" +
         "ClassicDecodedMediaDecoders(FlicDecodedMediaDecoder,DaggerfallVidDecodedMediaDecoder,SmackerDecodedMediaDecoder," +
         "BinkDecodedMediaDecoder,InterplayMveDecodedMediaDecoder);FlicPlaybackRouting(source-game,root-entry);" +
+        "SmackerPlaybackRouting(source-game,holding-install,disc-contents,same-game-search);" +
+        "SmackerPresentation(as-stored,line-doubled,black-line-interlaced);" +
         "seek-then-read;rgba8;whole-nearest-up;alpha-weighted-box-down";
 
     /// <summary>The localization key of the reason a movie above the ceiling is declined; its argument is the ceiling in MiB.</summary>
     internal const string TooLargeKey = "AssetGallery_VideoPosterTooLarge";
 
     /// <summary>
-    ///     The recipe one poster's identity carries: <see cref="Recipe" /> and the FLIC playback its source chose, so the
-    ///     same bytes at the same path posted under two playbacks are two entries.
+    ///     The recipe one poster's identity carries: <see cref="Recipe" />, the FLIC playback its source chose and, for a
+    ///     Smacker movie, its resolved presentation, so the same bytes at the same path posted under two playbacks or shown
+    ///     two ways are two entries.
     /// </summary>
     /// <param name="flicPlayback">The playback the poster's movie decodes with.</param>
+    /// <param name="smacker">A Smacker movie's presentation, or null for every other movie.</param>
     /// <returns>The recipe text for <see cref="PersistentThumbnailKey" />.</returns>
-    internal static string RecipeFor(FlicPlayback flicPlayback) =>
-        Recipe + (flicPlayback == FlicPlayback.ArenaAcd ? ";flic-playback=arena-acd" : ";flic-playback=format");
+    internal static string RecipeFor(FlicPlayback flicPlayback, SmackerPresentation? smacker)
+    {
+        var recipe = Recipe + (flicPlayback == FlicPlayback.ArenaAcd ? ";flic-playback=arena-acd" : ";flic-playback=format");
+        return smacker is null ? recipe : recipe + ";" + smacker.Identity;
+    }
 
     private readonly ApplicationThumbnailCache? _cache;
     private readonly VideoPosterDescriptionStore? _descriptions;
@@ -108,8 +127,8 @@ internal sealed class VideoPosterProducer
     /// <param name="maximumSourceBytes">The largest movie this producer decodes, in bytes.</param>
     /// <param name="open">
     ///     Opens a movie for its poster;
-    ///     <see cref="AssetVideoPosterSource.TryOpen(byte[], string, FlicPlayback, CancellationToken, out string)" /> in
-    ///     production.
+    ///     <see cref="AssetVideoPosterSource.TryOpen(byte[], string, FlicPlayback, SmackerPlayback, CancellationToken, out string)" />
+    ///     in production.
     /// </param>
     internal VideoPosterProducer(ApplicationThumbnailCache? cache, VideoPosterDescriptionStore? descriptions,
         long maximumSourceBytes, VideoPosterOpener open)
@@ -179,12 +198,19 @@ internal sealed class VideoPosterProducer
             return TooLarge();
         }
 
-        // The player the browser uses for this occurrence decides a FLIC's pixels, so the poster takes the same one.
+        // The player the browser uses for this occurrence decides a FLIC's pixels and a Smacker movie's rows, so the
+        // poster takes the same ones; a Smacker movie's resolved presentation is part of the identity.
         var playback = FlicPlaybackRouting.Select(session.Profile?.Game, node.VirtualPath);
+        var smackerPlayback = ClassicDecodedMediaDecoders.IsSmackerName(node.Name)
+            ? SmackerPlaybackRouting.Select(session.Profile, session.SourcePath, node.VirtualPath, session.FileSystem)
+            : SmackerPlayback.Format;
+        var smacker = ClassicDecodedMediaDecoders.IsSmackerName(node.Name) && SmackerFile.IsSmacker(read.Data)
+            ? SmackerPresentation.Resolve(smackerPlayback, SmackerFile.ReadFlags(read.Data))
+            : null;
         var key = _cache is null
             ? null
-            : PersistentThumbnailKey.TryCreate(RecipeFor(playback), session.SourcePath, node.VirtualPath, read,
-                cellPixels, deviceScale);
+            : PersistentThumbnailKey.TryCreate(RecipeFor(playback, smacker), session.SourcePath, node.VirtualPath,
+                read, cellPixels, deviceScale);
         cancellationToken.ThrowIfCancellationRequested();
 
         // The description is looked up first: a miss there touches no directory, so a movie that never had a poster
@@ -202,7 +228,7 @@ internal sealed class VideoPosterProducer
             }
         }
 
-        using var movie = _open(read.Data, node.Name, playback, cancellationToken, out var declined);
+        using var movie = _open(read.Data, node.Name, playback, smackerPlayback, cancellationToken, out var declined);
         cancellationToken.ThrowIfCancellationRequested();
         if (movie is null)
         {

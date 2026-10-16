@@ -23,11 +23,14 @@ namespace BethesdaMultitool.Core.Formats.Smacker;
 ///     frame. Parsing is separate from decoding so <c>video info</c> and the asset census can
 ///     describe a file without paying for a frame.
 ///     <para>
-///         ⚠ <see cref="Height" /> is the STORED height. When <see cref="IsYDoubled" /> or
-///         <see cref="IsYInterlaced" /> is set the game doubles it before it allocates a surface
-///         (SmackOpen: <c>param_3[2] = param_3[2] * 2</c> once bit 4 or 5 of its private flag byte
-///         is set) — see <see cref="DisplayHeight" />. Every Redguard movie and three of the six
-///         Battlespire ones are stored at 640x240 and shown at 640x480.
+///         ⚠ <see cref="Height" /> is the STORED height. When the header's Y bits are exactly
+///         <see cref="FlagYInterlaced" /> or <see cref="FlagYDoubled" />, RAD's SmackOpen doubles it
+///         before the player allocates a surface (RG.EXE 0xCDF27..0xCDF57: private flag 0x10 or 0x20,
+///         then <c>Height *= 2</c>); see <see cref="DisplayHeight" />. A player can force a Y mode
+///         through its open flags (Redguard's RG.EXE always does), so the height and the rows a game
+///         SHOWS are <see cref="SmackerPresentation" />'s decision, never this header's alone. Every
+///         Redguard movie and three of the six Battlespire ones are stored at 640x240 and shown at
+///         640x480.
 ///     </para>
 /// </summary>
 internal sealed class SmackerFile
@@ -41,11 +44,24 @@ internal sealed class SmackerFile
     /// <summary>Header flag bit 0: the file carries one extra "ring" frame after the last frame.</summary>
     internal const uint FlagRingFrame = 1;
 
-    /// <summary>Header flag bit 1: every stored row is shown twice.</summary>
-    internal const uint FlagYDoubled = 2;
+    /// <summary>
+    ///     Header flag bit 1, Y-INTERLACED: SmackOpen gives header value 2 its private flag 0x10, and
+    ///     SmackToBuffer then writes each stored row to every other buffer row through a doubled pitch
+    ///     (RG.EXE 0xCC0A2..0xCC0E5), so the rows between keep whatever the buffer held. ⛔ This
+    ///     constant was named Y-doubled until 2026-10-16: the two names were swapped (the Smacker
+    ///     interlace verifier's V-15, against RG.EXE and both GAME.EXE builds).
+    /// </summary>
+    internal const uint FlagYInterlaced = 2;
 
-    /// <summary>Header flag bit 2: stored rows are shown on alternate lines.</summary>
-    internal const uint FlagYInterlaced = 4;
+    /// <summary>
+    ///     Header flag bit 2, Y-DOUBLED: header value 4 gets private flag 0x20, and the decompressor's
+    ///     doubled block writers store every block row twice, on consecutive buffer rows (RG.EXE
+    ///     0x112C60..0x112CC4).
+    /// </summary>
+    internal const uint FlagYDoubled = 4;
+
+    /// <summary>The two Y bits SmackOpen switches on (<c>header &amp; 6</c>).</summary>
+    internal const uint YFlagsMask = FlagYInterlaced | FlagYDoubled;
 
     private SmackerFile(byte[] bytes, string name)
     {
@@ -68,8 +84,13 @@ internal sealed class SmackerFile
     /// <summary>Stored frame height in pixels (see <see cref="DisplayHeight" />).</summary>
     internal int Height { get; private init; }
 
-    /// <summary>The height the game shows the movie at: stored height, doubled when Y-doubled or Y-interlaced.</summary>
-    internal int DisplayHeight => IsYDoubled || IsYInterlaced ? Height * 2 : Height;
+    /// <summary>
+    ///     The height RAD's library opens the movie at when the player's open flags force no Y mode:
+    ///     doubled when the header's Y bits are exactly 2 or 4, the stored height when they are 0 or 6
+    ///     (SmackOpen 0xCDF27: value 6 selects neither mode). The height a game shows is
+    ///     <see cref="SmackerPresentation.DisplayHeight" />.
+    /// </summary>
+    internal int DisplayHeight => IsYInterlaced || IsYDoubled ? Height * 2 : Height;
 
     /// <summary>Playable frames (the ring frame, when present, is NOT counted).</summary>
     internal int FrameCount { get; private init; }
@@ -87,11 +108,14 @@ internal sealed class SmackerFile
     /// <summary>True when the file carries a ring frame after the last frame.</summary>
     internal bool HasRingFrame => (Flags & FlagRingFrame) != 0;
 
-    /// <summary>True when rows are shown twice.</summary>
-    internal bool IsYDoubled => (Flags & FlagYDoubled) != 0;
+    /// <summary>The header's two Y bits, as SmackOpen tests them.</summary>
+    internal uint YFlags => Flags & YFlagsMask;
 
-    /// <summary>True when rows are shown on alternate lines.</summary>
-    internal bool IsYInterlaced => (Flags & FlagYInterlaced) != 0;
+    /// <summary>True when the Y bits are exactly <see cref="FlagYInterlaced" /> (value 6 selects no Y mode).</summary>
+    internal bool IsYInterlaced => YFlags == FlagYInterlaced;
+
+    /// <summary>True when the Y bits are exactly <see cref="FlagYDoubled" /> (value 6 selects no Y mode).</summary>
+    internal bool IsYDoubled => YFlags == FlagYDoubled;
 
     /// <summary>Header <c>+0x18</c>: the largest unpacked audio chunk per track, in bytes.</summary>
     internal IReadOnlyList<uint> AudioSizes { get; private init; } = [];
@@ -215,6 +239,22 @@ internal sealed class SmackerFile
         }
 
         return total == bytes.Length;
+    }
+
+    /// <summary>
+    ///     Header <c>+0x14</c>, the flags, read without parsing the trees: the gallery keys a poster on
+    ///     the movie's presentation before it opens the movie.
+    /// </summary>
+    /// <param name="bytes">At least the 104-byte header of a movie <see cref="IsSmacker" /> accepts.</param>
+    /// <returns>The header flags.</returns>
+    internal static uint ReadFlags(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length < HeaderSize)
+        {
+            throw new ArgumentException("A Smacker header is 104 bytes.", nameof(bytes));
+        }
+
+        return BinaryPrimitives.ReadUInt32LittleEndian(bytes[20..]);
     }
 
     /// <summary>Parses the container, including its four Huffman trees.</summary>

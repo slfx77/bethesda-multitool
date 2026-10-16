@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Smacker;
 using BethesdaMultitool.Core.Formats.Xngine.Flic;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
@@ -264,10 +265,11 @@ public sealed class VideoPosterCacheHitTests : IDisposable
 
         /// <summary>The production opener, counted.</summary>
         internal AssetVideoPosterSource? Open(byte[] bytes, string fileName, FlicPlayback flicPlayback,
-            CancellationToken cancellationToken, out string? declineReason)
+            SmackerPlayback smackerPlayback, CancellationToken cancellationToken, out string? declineReason)
         {
             Opens++;
-            return AssetVideoPosterSource.TryOpen(bytes, fileName, flicPlayback, cancellationToken, out declineReason);
+            return AssetVideoPosterSource.TryOpen(bytes, fileName, flicPlayback, smackerPlayback, cancellationToken,
+                out declineReason);
         }
     }
 }

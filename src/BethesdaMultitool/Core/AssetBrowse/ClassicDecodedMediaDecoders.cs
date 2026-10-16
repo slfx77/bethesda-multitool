@@ -17,7 +17,10 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///             <c>.flc</c>, <c>.cel</c> and <c>.vid</c>: a FLIC when the magic says so, else a Daggerfall VID. A FLIC
 ///             draws as the <see cref="FlicPlayback" /> the caller passes, the player of the game its source declares.
 ///         </item>
-///         <item><c>.smk</c>: Smacker.</item>
+///         <item>
+///             <c>.smk</c>: Smacker, shown as the <see cref="SmackerPlayback" /> the caller passes shows it, the player of
+///             the install its source leads to (<see cref="Formats.Classic.SmackerPlaybackRouting" />).
+///         </item>
 ///         <item><c>.bik</c>: Bink.</item>
 ///         <item>
 ///             <c>.mve</c>: Bink when the Bink probe accepts the bytes (Van Buren's two movies are Bink under that name),
@@ -45,9 +48,21 @@ internal static class ClassicDecodedMediaDecoders
     }
 
     /// <summary>
+    ///     True for a name this route opens as Smacker, compared without case: the movies whose player a caller routes with
+    ///     <see cref="Formats.Classic.SmackerPlaybackRouting" /> before opening them.
+    /// </summary>
+    /// <param name="name">A leaf name; only its extension is read.</param>
+    /// <returns>True for <c>.smk</c>.</returns>
+    internal static bool IsSmackerName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return Is(Path.GetExtension(name), ".smk");
+    }
+
+    /// <summary>
     ///     Opens the strict adapter for a movie, transferring the retained input only on success. A FLIC decodes as the
-    ///     format reads it; a caller that knows the movie's source chooses the player with the overload that takes a
-    ///     <see cref="FlicPlayback" />.
+    ///     format reads it and a Smacker movie under RAD's header rule; a caller that knows the movie's source chooses the
+    ///     players with the overloads that take them.
     /// </summary>
     /// <param name="encoded">The movie's whole file, read once by the caller.</param>
     /// <param name="name">The leaf name, whose extension selects the candidate formats.</param>
@@ -59,9 +74,12 @@ internal static class ClassicDecodedMediaDecoders
     /// <exception cref="NotSupportedException">The movie is outside the adapter's strict profile or not a movie name.</exception>
     internal static IClassicMovieDecoder Open(byte[] encoded, string name, string occurrenceId,
         IAsyncDisposable? retainedInput, CancellationToken cancellationToken) =>
-        Open(encoded, name, occurrenceId, FlicPlayback.Format, retainedInput, cancellationToken);
+        Open(encoded, name, occurrenceId, FlicPlayback.Format, SmackerPlayback.Format, retainedInput, cancellationToken);
 
-    /// <summary>Opens the strict adapter for a movie, transferring the retained input only on success.</summary>
+    /// <summary>
+    ///     Opens the strict adapter for a movie, transferring the retained input only on success; a Smacker movie decodes
+    ///     under RAD's header rule (<see cref="SmackerPlayback.Format" />).
+    /// </summary>
     /// <param name="encoded">The movie's whole file, read once by the caller.</param>
     /// <param name="name">The leaf name, whose extension selects the candidate formats.</param>
     /// <param name="occurrenceId">The caller's stable identity of this movie occurrence.</param>
@@ -75,10 +93,33 @@ internal static class ClassicDecodedMediaDecoders
     /// <exception cref="InvalidDataException">The bytes are not the format the name and content select.</exception>
     /// <exception cref="NotSupportedException">The movie is outside the adapter's strict profile or not a movie name.</exception>
     internal static IClassicMovieDecoder Open(byte[] encoded, string name, string occurrenceId,
-        FlicPlayback flicPlayback, IAsyncDisposable? retainedInput, CancellationToken cancellationToken)
+        FlicPlayback flicPlayback, IAsyncDisposable? retainedInput, CancellationToken cancellationToken) =>
+        Open(encoded, name, occurrenceId, flicPlayback, SmackerPlayback.Format, retainedInput, cancellationToken);
+
+    /// <summary>Opens the strict adapter for a movie, transferring the retained input only on success.</summary>
+    /// <param name="encoded">The movie's whole file, read once by the caller.</param>
+    /// <param name="name">The leaf name, whose extension selects the candidate formats.</param>
+    /// <param name="occurrenceId">The caller's stable identity of this movie occurrence.</param>
+    /// <param name="flicPlayback">
+    ///     Whose drawing a FLIC's frames reproduce, chosen from the movie's source by
+    ///     <see cref="FlicPlaybackRouting" />; every other format ignores it.
+    /// </param>
+    /// <param name="smackerPlayback">
+    ///     Whose player shows a Smacker movie's rows, chosen from the movie's source by
+    ///     <see cref="Formats.Classic.SmackerPlaybackRouting" />; every other format ignores it.
+    /// </param>
+    /// <param name="retainedInput">A source lease the adapter owns once it is constructed.</param>
+    /// <param name="cancellationToken">Cancels preparation before ownership is transferred.</param>
+    /// <returns>The adapter, aligned at its origin with nothing consumed.</returns>
+    /// <exception cref="InvalidDataException">The bytes are not the format the name and content select.</exception>
+    /// <exception cref="NotSupportedException">The movie is outside the adapter's strict profile or not a movie name.</exception>
+    internal static IClassicMovieDecoder Open(byte[] encoded, string name, string occurrenceId,
+        FlicPlayback flicPlayback, SmackerPlayback smackerPlayback, IAsyncDisposable? retainedInput,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(encoded);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(smackerPlayback);
         var extension = Path.GetExtension(name);
         if (Is(extension, ".flc") || Is(extension, ".cel") || Is(extension, ".vid"))
         {
@@ -91,8 +132,8 @@ internal static class ClassicDecodedMediaDecoders
 
         if (Is(extension, ".smk"))
         {
-            return new SmackerDecodedMediaDecoder(encoded, name, occurrenceId, retainedInput: retainedInput,
-                cancellationToken: cancellationToken);
+            return new SmackerDecodedMediaDecoder(encoded, name, occurrenceId, smackerPlayback,
+                retainedInput: retainedInput, cancellationToken: cancellationToken);
         }
 
         if (Is(extension, ".bik") || (Is(extension, ".mve") && BinkFile.IsBink(encoded)))
