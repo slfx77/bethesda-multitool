@@ -1,0 +1,499 @@
+using System.Buffers.Binary;
+using System.Globalization;
+using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Formats.Daggerfall;
+using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Localization;
+using BethesdaMultitool.Tests.Core.Formats.Daggerfall;
+using Slfx77.Multitool.Core.Documents;
+using Slfx77.Multitool.Core.Inspection;
+using Slfx77.Multitool.Core.Localization;
+using Xunit;
+using static BethesdaMultitool.Tests.Core.Formats.Daggerfall.DaggerfallQbnFixture;
+
+namespace BethesdaMultitool.Tests.Core.Formats.Classic;
+
+/// <summary>
+///     The quest page's document: every navigable reference inside the document's own domain and opening what its label
+///     names, the rows inside Shared's budget, and every label a key of the English resources that formats with the
+///     arguments the lowering passes.
+/// </summary>
+public class DaggerfallQuestDocumentTests
+{
+    private static readonly string[] Movies = ["ANIM0007.VID"];
+
+    private static readonly string[] InstalledQuests = ["S0000977"];
+
+    private static readonly string[] Starters = ["S0000002"];
+
+    private static readonly (uint Id, int Bytes)[] Sounds = [(19, 11025)];
+
+    // Artificial presentation substitutions, not verified opcode roles.
+    private static readonly (int Opcode, DaggerfallQuestOwnerRole Role)[] SyntheticRoles =
+        [(51, DaggerfallQuestOwnerRole.Condition), (30, DaggerfallQuestOwnerRole.Sets)];
+
+    private static DaggerfallQuestReferenceIndex Index()
+    {
+        return DaggerfallQuestReferenceIndex.Create(
+            DaggerfallQuestReferenceIndexTests.Maps(new Dictionary<int, DaggerfallMapsFixture.Location[]>
+            {
+                [17] = [DaggerfallQuestReferenceIndexTests.DaggerfallCity()]
+            }),
+            DaggerfallQuestReferenceIndexTests.Factions(), Sounds, Movies, InstalledQuests);
+    }
+
+    /// <summary>
+    ///     A quest with one of nearly everything the page shows: every place scope, NPC kind and sex rule, item kind, foe
+    ///     kind and timer kind, media, op 8 with and without a target, residue, a prompt, a log step, a rumor, a repeated,
+    ///     an unused and a missing message, two variants and a macro that resolves and one that does not.
+    /// </summary>
+    private static DaggerfallQuestFile KitchenSink()
+    {
+        var placeMessages = Place(4, 2, 0, 2, 1, Hash("tavern"), 1017);
+        BinaryPrimitives.WriteUInt16LittleEndian(placeMessages.AsSpan(0x14), 1016);
+        var sections = new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+        {
+            [DaggerfallQbnSection.Item] =
+            [
+                Item(0, 0x02, -1, -1, Hash("gold1")), Item(1, 0x02, 500, 100, Hash("gold2")),
+                Item(2, 0, 9, 5, Hash("letter"), 0, 1011), Item(3, 0, 4, -1, Hash("thing"), 1014, 1015)
+            ],
+            [DaggerfallQbnSection.Npc] =
+            [
+                Npc(0, 0x0000, 21, 0, Hash("qgiver")), Npc(1, 0x0201, 3, 0, Hash("guard")),
+                Npc(2, 0x04FF, -1, 77, Hash("member")), Npc(3, 0x0601, -1, 5, Hash("stranger")),
+                Npc(4, 0x0001, -2, 3, Hash("kind")), Npc(5, 0x0001, -8, 393, Hash("lord")),
+                Npc(6, 0x0001, -8, 6, Hash("ghost")), Npc(7, 0x008C, -5, 2, Hash("odd"), 1012, 1013)
+            ],
+            [DaggerfallQbnSection.Place] =
+            [
+                Place(0, 0, 50026, 1, 0, Hash("castle")), Place(1, 0, 999, 1, 0, Hash("nowhere")),
+                Place(2, 1, 0, -1, -1, Hash("shop")), Place(3, 2, 1, 3, 0, Hash("crypt")), placeMessages,
+                Place(5, 7, 0, 0, 0, Hash("limbo"))
+            ],
+            [DaggerfallQbnSection.Clock] =
+            [
+                Clock(0, 0, 0, Hash("c0"), minutes: (60, 1500)), Clock(1, 0, 1, Hash("s5"), minutes: (2880, 0)),
+                Clock(2, 0, 2, Hash("c2")), Clock(3, 0x200, 3, Hash("c3")), Clock(4, 0x100, 4, Hash("c4")),
+                Clock(5, 0x10, 5, Hash("c5"), (0, 1)), Clock(6, 0, 9, Hash("lonely"))
+            ],
+            [DaggerfallQbnSection.Foe] = [Foe(0, 5, 2, Hash("rat")), Foe(1, 0x82, 1, Hash("mage"))],
+            [DaggerfallQbnSection.State] =
+            [
+                State(0, false, 0, Hash("c0")), State(1, true, 7, Hash("s1")), State(2, false, 0, Hash("s2")),
+                State(3, false, 0, Hash("s3")), State(4, false, 0, Hash("s4")), State(5, false, 0, Hash("s5"))
+            ],
+            [DaggerfallQbnSection.Action] =
+            [
+                ActionRecord(30, 3, -1, Absent(9), Reference(3, 0), Reference(4, 0)),
+                ActionRecord(60, 2, -1, Reference(9, 0), Immediate(19)),
+                ActionRecord(84, 4, -1, Reference(9, 0), Immediate(386), Immediate(5), Immediate(25)),
+                ActionRecord(50, 2, -1, Reference(9, 0), Immediate(7)),
+                ActionRecord(8, 3, -1, Reference(9, 1), Immediate(977), Immediate(977)),
+                ActionRecord(8, 3, -1, Reference(9, 1), Immediate(30), Immediate(31)),
+                ActionRecord(55, 2, -1, Reference(9, 1), Reference(3, 0)),
+                ActionRecord(63, 2, -1, Reference(9, 2), Reference(7, 0)),
+                ActionRecord(7, 2, -1, Reference(9, 2), Reference(9, 0), Reference(9, 1), Absent(9, -2), Immediate(5)),
+                ActionRecord(29, 4, -1, Absent(9), Reference(9, 3), Reference(9, 4), Immediate(1021)),
+                ActionRecord(23, 3, -1, Reference(9, 3), Immediate(1020), Absent(9)),
+                ActionRecord(38, 2, -1, Reference(9, 3), Immediate(1022)),
+                ActionRecord(51, 1, 1000, Reference(9, 0)),
+                ActionRecord(51, 1, -1, Reference(9, 4)),
+                ActionRecord(6, 1, -1, Absent(9, -2)),
+                ActionRecord(65, 2, -1, Reference(9, 4), Immediate(-10)),
+                ActionRecord(87, 5, -1, Reference(9, 4), Reference(7, 1), Immediate(50), Immediate(5), Immediate(10)),
+                ActionRecord(12, 2, -1, Reference(9, 5), Reference(6, 0)),
+                ActionRecord(51, 1, 1040, Reference(9, 5))
+            ]
+        };
+        var qrc = DaggerfallTextFixture.TextRsc(
+            (1000, DaggerfallTextFixture.Bytes("Will you help, _qgiver_?")),
+            (1001, DaggerfallTextFixture.Bytes("Then go.")),
+            (1002, DaggerfallTextFixture.Bytes("Good.")),
+            (1006, DaggerfallTextFixture.Bytes("Farewell, _nobody_.")),
+            (1011, DaggerfallTextFixture.Bytes("Dear friend.")),
+            (1012, DaggerfallTextFixture.Bytes("Ask me anything.")),
+            (1013, DaggerfallTextFixture.Bytes("Rumors.")),
+            (1014, DaggerfallTextFixture.Bytes("Item one.")),
+            (1015, DaggerfallTextFixture.Bytes("Item two.")),
+            (1016, DaggerfallTextFixture.Bytes("Place one.")),
+            (1017, DaggerfallTextFixture.Bytes("Place two.")),
+            (1020, DaggerfallTextFixture.Bytes("Log entry.")),
+            (1021, [.. "Yes or no?"u8, 0xFF, .. "Well?"u8]),
+            (1022, DaggerfallTextFixture.Bytes("A rumor.")),
+            (1023, DaggerfallTextFixture.Bytes("Nobody uses this.")),
+            (1030, DaggerfallTextFixture.Bytes("First.")),
+            (1030, DaggerfallTextFixture.Bytes("Second.")));
+        return DaggerfallQuestFile.Create("K0C00Y21", qrc, Build(sections));
+    }
+
+    /// <summary>Every row the document charges against Shared's budget, counted as StructuredDocument counts them.</summary>
+    private static int Rows(StructuredDocument document)
+    {
+        return document.Facts.Count + document.Links.Count + document.Incoming.Count + document.Properties.Count +
+               document.Sections.Sum(section => 1 + section.Properties.Count + section.Lines.Count);
+    }
+
+    private static string Describe(DaggerfallQuestLinkTarget target)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        return target.Kind switch
+        {
+            DaggerfallQuestLinkKind.Record => string.Create(culture, $"{target.RecordType} 0x{target.FormId:X8}"),
+            DaggerfallQuestLinkKind.MapLocation => string.Create(culture,
+                $"map {target.RegionIndex}/{target.LocationIndex}{(target.IsDungeon ? " dungeon" : " exterior")}"),
+            DaggerfallQuestLinkKind.Asset => "asset " + target.FileName,
+            _ => string.Create(culture, $"sound {target.SoundIndex}")
+        };
+    }
+
+    private static List<DocumentText> Texts(StructuredDocument document)
+    {
+        var texts = new List<DocumentText> { document.Title };
+        if (document.Caption is { } caption)
+        {
+            texts.Add(caption);
+        }
+
+        var properties = document.Facts.Concat(document.Properties)
+            .Concat(document.Sections.SelectMany(section => section.Properties));
+        texts.AddRange(properties.SelectMany(property => new[] { property.Name, property.Value }));
+        texts.AddRange(document.Links.Concat(document.Incoming).Select(reference => reference.Label));
+        texts.AddRange(document.Sections.Select(section => section.Title));
+        texts.AddRange(document.Sections.SelectMany(section => section.Lines));
+        texts.AddRange(new[] { document.Text, document.Note }.OfType<DocumentText>());
+        return texts;
+    }
+
+    [Fact]
+    public void Build_EveryNavigableReferenceIsAnOccurrenceOfTheDocumentsDomain_InTheOrderShown()
+    {
+        var view = DaggerfallQuestView.Build(KitchenSink(), Index());
+        var source = new object();
+
+        var page = DaggerfallQuestDocument.Build(view, source, 3, startedBy: Starters);
+        var document = page.Document;
+
+        Assert.Same(source, document.Domain.SourceIdentity);
+        Assert.Equal(3, document.Domain.SourceGeneration);
+        Assert.Equal("K0C00Y21", document.Domain.CatalogIdentity);
+        Assert.Equal(DaggerfallQuestDocument.Provider, document.Domain.ProviderIdentity);
+        Assert.Equal(page.Targets.Count, document.Domain.TargetCount);
+
+        var navigable = document.Links.Concat(document.Incoming).Select(reference => reference.Target)
+            .OfType<InspectionTarget>().ToList();
+        Assert.All(navigable, target => Assert.Same(document.Domain, target.Domain));
+        Assert.Equal(Enumerable.Range(0, page.Targets.Count), navigable.Select(target => target.OccurrenceIndex));
+
+        // What each occurrence opens, in order: the exterior and the dungeon a permanent place names (its DLOC and its
+        // Maps entry; L1's id is in no location, so it is shown only), the started quest's DQST, the sound for the media
+        // strip, the movie in Assets, then the DSND and DVID records, then the quest
+        // that starts this one.
+        var location = ClassicFormIdScheme.Compose(DaggerfallRecordSource.LocationDomain,
+            DaggerfallRecordSource.LocationIndex(17, 0));
+        var expected = string.Join(", ",
+            string.Create(CultureInfo.InvariantCulture, $"DLOC 0x{location:X8}"), "map 17/0 exterior",
+            string.Create(CultureInfo.InvariantCulture, $"DQST 0x{DaggerfallRecordSource.QuestFormId("S0000977"):X8}"),
+            "sound 0", "asset ANIM0007.VID",
+            string.Create(CultureInfo.InvariantCulture,
+                $"DSND 0x{ClassicFormIdScheme.Compose(DaggerfallRecordSource.SoundDomain, 0):X8}"),
+            string.Create(CultureInfo.InvariantCulture,
+                $"DVID 0x{ClassicFormIdScheme.Compose(DaggerfallRecordSource.VideoDomain, 0):X8}"),
+            string.Create(CultureInfo.InvariantCulture, $"DQST 0x{DaggerfallRecordSource.QuestFormId("S0000002"):X8}"));
+        Assert.Equal(expected, string.Join(", ", page.Targets.Select(Describe)));
+
+        // Shown, not linked: L1 (not in MAPS.BSA), the four faction and individual NPCs (FACTION.TXT entries have no
+        // record yet), the range no installed quest falls in, the sound DAGGER.SND does not hold, and the five
+        // candidate face sheets whose presence has not been resolved against a live source.
+        Assert.Equal(12, document.Links.Count(reference => reference.Target is null));
+
+        // TargetOf answers for this document's occurrences and refuses another's.
+        Assert.Equal(page.Targets[1], page.TargetOf(navigable[1]));
+        var foreign = DaggerfallQuestDocument.Build(view, source, 3, startedBy: Starters);
+        Assert.Throws<ArgumentException>(() => page.TargetOf(foreign.Document.Links.Select(r => r.Target)
+            .OfType<InspectionTarget>().First()));
+    }
+
+    [Fact]
+    public void Build_EveryRecordTargetIsARecordOfTheSameInstall()
+    {
+        var dataRoot = Path.Combine(Path.GetTempPath(), "bmt-df-quest-document-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dataRoot);
+        try
+        {
+            var regions = new Dictionary<int, IReadOnlyList<DaggerfallMapsFixture.Location>>
+            {
+                [17] = [DaggerfallQuestReferenceIndexTests.DaggerfallCity()]
+            };
+            File.WriteAllBytes(Path.Combine(dataRoot, "MAPS.BSA"), DaggerfallMapsFixture.Archive(regions));
+            File.WriteAllText(Path.Combine(dataRoot, "FACTION.TXT"), "#393\nname: Lord Kilbar\n");
+            File.WriteAllBytes(Path.Combine(dataRoot, "DAGGER.SND"),
+                DaggerfallSoundFileTests.Archive((19, new byte[11025])));
+            File.WriteAllBytes(Path.Combine(dataRoot, "S0000020.QBN"), Build(
+                new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+                {
+                    [DaggerfallQbnSection.Npc] = [Npc(0, 0x0001, -8, 393, Hash("lord"))],
+                    [DaggerfallQbnSection.Place] =
+                    [
+                        Place(0, 0, 50026, 1, 0, Hash("castle")), Place(1, 0, 50026 ^ 0x8000, 2, 0, Hash("crypt"))
+                    ],
+                    [DaggerfallQbnSection.State] = [State(0, false, 0, Hash("s0"))],
+                    [DaggerfallQbnSection.Action] =
+                    [
+                        ActionRecord(60, 2, -1, Reference(9, 0), Immediate(19)),
+                        ActionRecord(8, 3, -1, Reference(9, 0), Immediate(977), Immediate(977))
+                    ]
+                }));
+            File.WriteAllBytes(Path.Combine(dataRoot, "S0000020.QRC"),
+                DaggerfallTextFixture.TextRsc((1000, DaggerfallTextFixture.Bytes("Go."))));
+            File.WriteAllBytes(Path.Combine(dataRoot, "S0000977.QRC"),
+                DaggerfallTextFixture.TextRsc((1000, DaggerfallTextFixture.Bytes("Started."))));
+            File.WriteAllBytes(Path.Combine(dataRoot, "S0000002.QBN"), Build(
+                new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+                {
+                    [DaggerfallQbnSection.State] = [State(0, false, 0, Hash("s0"))],
+                    [DaggerfallQbnSection.Action] =
+                        [ActionRecord(8, 3, -1, Reference(9, 0), Immediate(20), Immediate(20))]
+                }));
+
+            var records = new RecordCollection { Game = BethesdaGame.Daggerfall };
+            DaggerfallRecordSource.Populate(dataRoot, records, TestContext.Current.CancellationToken);
+            var index = DaggerfallQuestReferenceIndex.ForDataRoot(dataRoot);
+            var views = DaggerfallQuestFile.EnumerateNames(dataRoot)
+                .Select(name => DaggerfallQuestView.Build(DaggerfallQuestFile.Load(dataRoot, name), index)).ToList();
+            var startedBy = DaggerfallQuestView.StartedBy(views);
+            var view = Assert.Single(views, v => v.Quest.Name == "S0000020");
+
+            var page = DaggerfallQuestDocument.Build(view, records, 1, startedBy: startedBy["S0000020"]);
+
+            // Every record target is a record the install's analysis built, of the signature the target names: the
+            // location (twice, exterior and dungeon), the started quest, the sound, the starting quest.
+            var byFormId = records.GenericRecords.ToDictionary(record => record.FormId);
+            var recordTargets = page.Targets.Where(target => target.Kind == DaggerfallQuestLinkKind.Record).ToList();
+            Assert.Equal("DLOC DLOC DQST DSND DQST", string.Join(" ", recordTargets.Select(target => target.RecordType)));
+            Assert.All(recordTargets, target => Assert.Equal(target.RecordType, byFormId[target.FormId].RecordType));
+            Assert.Equal("S0000977", byFormId[recordTargets[2].FormId].EditorId);
+            Assert.Equal("S0000002", byFormId[recordTargets[4].FormId].EditorId);
+            Assert.Equal("SOUND19", byFormId[recordTargets[3].FormId].EditorId);
+
+            // The map entries are the location's exterior and dungeon, by its MAPS.BSA keys.
+            Assert.Equal("map 17/0 exterior, map 17/0 dungeon", string.Join(", ", page.Targets
+                .Where(target => target.Kind == DaggerfallQuestLinkKind.MapLocation).Select(Describe)));
+            Assert.Equal(0, Assert.Single(page.Targets, target => target.Kind == DaggerfallQuestLinkKind.Sound).SoundIndex);
+        }
+        finally
+        {
+            Directory.Delete(dataRoot, true);
+        }
+    }
+
+    [Fact]
+    public void Build_TheLargestShapes_StayFarInsideTheRowBudget()
+    {
+        // 135 actions over 50 tasks and 135 messages with two macros each: retail's largest program (K0C00Y06) has 135
+        // actions in 50 tasks.
+        var states = Enumerable.Range(0, 50)
+            .Select(i => State(i, false, 0, Hash(string.Create(CultureInfo.InvariantCulture, $"s{i}")))).ToList();
+        var actions = Enumerable.Range(0, 135)
+            .Select(i => ActionRecord(51, 1, (short)(1000 + i), Reference(9, i % 50))).ToList();
+        var qrc = DaggerfallTextFixture.TextRsc([
+            .. Enumerable.Range(0, 135).Select(i => ((ushort)(1000 + i),
+                (byte[]?)DaggerfallTextFixture.Bytes("Tell _qgiver_ about _castle_.")))
+        ]);
+        var sections = new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+        {
+            [DaggerfallQbnSection.Npc] = [Npc(0, 0x0001, 21, 0, Hash("qgiver"))],
+            [DaggerfallQbnSection.Place] = [Place(0, 0, 50026, 1, 0, Hash("castle"))],
+            [DaggerfallQbnSection.State] = states,
+            [DaggerfallQbnSection.Action] = actions
+        };
+        var view = DaggerfallQuestView.Build(DaggerfallQuestFile.Create("S0000099", qrc, Build(sections)), Index());
+
+        var document = DaggerfallQuestDocument.Build(view, new object(), 0).Document;
+
+        Assert.Equal(50, view.Tasks.Count);
+        Assert.All(view.Tasks, task => Assert.True(task.IsScattered));
+        var rows = Rows(document);
+        Assert.InRange(rows, 900, 2_000);
+        Assert.True(rows < StructuredDocument.MaximumRows / 30);
+    }
+
+    [Fact]
+    public void Build_EveryLabelIsAnEnglishResource_ThatFormatsWithTheArgumentsTheLoweringPasses()
+    {
+        var kitchen = KitchenSink();
+        var undecodable = DaggerfallQuestFile.Create("bad", DaggerfallTextFixture.TextRsc(
+            (1000, DaggerfallTextFixture.Bytes("Some text."))), new byte[64]);
+        var textOnly = DaggerfallQuestFile.Create("P0B10L08", DaggerfallTextFixture.TextRsc(
+            (1000, DaggerfallTextFixture.Bytes("Text alone."))), null);
+        var refused = DaggerfallQuestFile.Create("N0C00Y01", null, Build(
+            new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+            {
+                [DaggerfallQbnSection.State] = [State(0, false, 0, Hash("s0"))],
+                [DaggerfallQbnSection.Action] = [ActionRecord(51, 1, -1, Reference(9, 0))]
+            }));
+        var documents = new[]
+        {
+            DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(kitchen, Index()), new object(), 0,
+                startedBy: Starters),
+            DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(kitchen), new object(), 0),
+            DaggerfallQuestDocument.Build(
+                DaggerfallQuestView.Build(DaggerfallQuestViewTests.GroupedQuest(), null,
+                    new DaggerfallQuestRoles(SyntheticRoles)), new object(), 0),
+            DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(undecodable), new object(), 0),
+            DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(textOnly), new object(), 0),
+            DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(refused), new object(), 0,
+                new DaggerfallQuestPairingNote("N0C00Y01", "P0B10L08", 2, 2))
+        };
+
+        var catalog = new EnglishCatalog();
+        var resolved = documents.SelectMany(page => Texts(page.Document)).Select(text => text.Resolve(catalog)).ToList();
+
+        Assert.NotEmpty(resolved);
+        Assert.Empty(catalog.Missing);
+
+        // The documents use every key the lowering lists, and only those: so each listed key is held to the format
+        // arguments it is really given, here.
+        Assert.Equal(string.Join("\n", DaggerfallQuestDocument.ResourceKeys.Order(StringComparer.Ordinal)),
+            string.Join("\n", catalog.Keys));
+        Assert.All(DaggerfallQuestDocument.ResourceKeys, key =>
+        {
+            Assert.True(EnglishResources.All.TryGetValue(key, out var text), key);
+            Assert.False(string.IsNullOrWhiteSpace(text), key);
+            Assert.DoesNotContain((char)0x2014, text);
+            Assert.DoesNotContain((char)0x2013, text);
+        });
+    }
+
+    [Fact]
+    public void Build_ATaskLineWordsSlot0ThroughTheRoleTable_AndTheListingIsTheText()
+    {
+        var quest = DaggerfallQuestViewTests.GroupedQuest();
+        var catalog = new EnglishCatalog();
+
+        var neutral = DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(quest), new object(), 0).Document;
+        var read = DaggerfallQuestDocument.Build(
+            DaggerfallQuestView.Build(quest, null, new DaggerfallQuestRoles(SyntheticRoles)), new object(), 0).Document;
+
+        string Line(StructuredDocument document, string title, int line)
+        {
+            var section = Assert.Single(document.Sections, s => s.Title.Resolve(catalog) == title);
+            return section.Lines[line].Resolve(catalog);
+        }
+
+        Assert.Equal("#2 op 51 say; owner S1", Line(neutral, "Task S1", 0));
+        Assert.Equal("#2 op 51 say; while S1 is set", Line(read, "Task S1", 0));
+
+        // The always group's note line comes first, then its step.
+        Assert.Equal("#0 op 30 place npc at; owner -; P0 -", Line(neutral, "Always: slot 0 absent", 1));
+
+        // The program listing is the document's text, and it carries the tasks section; the diagnostics are the note.
+        Assert.Contains("tasks (3)", neutral.Text!.Resolve(catalog), StringComparison.Ordinal);
+        Assert.StartsWith("TextMissing: no TEST0010.QRC", neutral.Note!.Resolve(catalog), StringComparison.Ordinal);
+    }
+
+    /// <summary>Resolves keys from the English resources, recording each key asked for and each one missing.</summary>
+    private sealed class EnglishCatalog : IStringCatalog
+    {
+        public SortedSet<string> Keys { get; } = new(StringComparer.Ordinal);
+
+        public SortedSet<string> Missing { get; } = new(StringComparer.Ordinal);
+
+        public CultureInfo Culture => CultureInfo.InvariantCulture;
+
+        public string GetString(string key)
+        {
+            Keys.Add(key);
+            if (EnglishResources.All.TryGetValue(key, out var text))
+            {
+                return text;
+            }
+
+            Missing.Add(key);
+            return key;
+        }
+
+        public string Format(string key, params object?[] arguments)
+        {
+            return string.Format(CultureInfo.InvariantCulture, GetString(key), arguments);
+        }
+    }
+
+    [Fact]
+    public void Build_RepeatedMessagesCannotExceedTheAggregateDocumentBudget()
+    {
+        var qrc = DaggerfallTextFixture.TextRsc(Enumerable.Range(0, 80)
+            .Select(_ => ((ushort)1011, (byte[]?)DaggerfallTextFixture.Bytes("Repeated wording."))).ToArray());
+        var sections = new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+        {
+            [DaggerfallQbnSection.State] = [State(0, false, 0, Hash("s0"))],
+            [DaggerfallQbnSection.Action] = Enumerable.Range(0, 1000)
+                .Select(_ => ActionRecord(51, 1, 1011, Reference(9, 0))).ToArray()
+        };
+        var quest = DaggerfallQuestFile.Create("test0019", qrc, Build(sections));
+        Assert.NotNull(quest.Program);
+        var view = DaggerfallQuestView.Build(quest);
+        Assert.Equal(80, view.Messages.Count);
+        Assert.Equal(1000, view.Messages[0].Uses.Count);
+
+        // Each message section is below the limit; their repeated uses exceed the aggregate budget.
+        Assert.Throws<ArgumentOutOfRangeException>(() => DaggerfallQuestDocument.Build(view, new object(), 0));
+    }
+
+    [Fact]
+    public void Build_IncomingLinksStopAtTheBudgetBeforeEnumeratingUnboundedInput()
+    {
+        var view = DaggerfallQuestView.Build(DaggerfallQuestFile.Create("test0020", null, []));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            DaggerfallQuestDocument.Build(view, new object(), 0, startedBy: new ExcessiveStartedBy()));
+    }
+
+    private sealed class ExcessiveStartedBy : IReadOnlyList<string>
+    {
+        public int Count => int.MaxValue;
+
+        public string this[int index] => "S0000001";
+
+        public IEnumerator<string> GetEnumerator()
+        {
+            for (var index = 0; index <= StructuredDocument.MaximumRows; index++)
+            {
+                yield return "S0000001";
+            }
+
+            throw new InvalidOperationException("The document did not stop enumerating at its row limit.");
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [Fact]
+    public void Build_FaceSheetsStayDisplayOnlyUntilTheirSourceAvailabilityIsResolved()
+    {
+        DaggerfallQuestReferenceIndex?[] indexes = [null, Index()];
+        var catalog = new EnglishCatalog();
+        foreach (var index in indexes)
+        {
+            var view = DaggerfallQuestView.Build(KitchenSink(), index);
+            var page = DaggerfallQuestDocument.Build(view, new object(), 0);
+            var faceRows = page.Document.Links
+                .Where(link => link.Label.Resolve(catalog).Contains(".CIF", StringComparison.Ordinal)).ToArray();
+
+            Assert.Equal(5, faceRows.Length);
+            Assert.All(faceRows, link => Assert.Null(link.Target));
+            Assert.DoesNotContain(page.Targets, target =>
+                target.Kind == DaggerfallQuestLinkKind.Asset && target.FileName!.EndsWith(".CIF", StringComparison.Ordinal));
+            Assert.Contains(view.Media, use => use.Kind == DaggerfallQuestMediaKind.Face && use.Sheets.Count == 5);
+            if (index is null)
+            {
+                Assert.Empty(page.Targets);
+            }
+            else
+            {
+                Assert.Equal("ANIM0007.VID", Assert.Single(page.Targets,
+                    target => target.Kind == DaggerfallQuestLinkKind.Asset).FileName);
+            }
+        }
+    }
+}

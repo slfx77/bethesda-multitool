@@ -632,4 +632,31 @@ public class DaggerfallRecordSourceTests
             Directory.Delete(directory, true);
         }
     }
+
+    [Fact]
+    public void BuildQuestRecord_CountsTheTasks_AndTheScatteredOnes()
+    {
+        var record = DaggerfallRecordSource.BuildQuestRecord(DaggerfallQuestViewTests.GroupedQuest());
+
+        // S2 (#1, #6) and S1 (#2-#3, #5) are scattered; S3 (#7-#8) is one run. The always and other groups are no task.
+        Assert.Equal(3, record.Fields["Tasks"]);
+        Assert.Equal(2, record.Fields["ScatteredTasks"]);
+        Assert.Contains("tasks (3)", Assert.IsType<string>(record.Fields["Program"]), StringComparison.Ordinal);
+
+        // The near miss: a quest with no program has no task counts at all, rather than zero.
+        var textOnly = DaggerfallRecordSource.BuildQuestRecord(DaggerfallQuestFile.Create("P0B10L08",
+            DaggerfallTextFixture.TextRsc((1000, DaggerfallTextFixture.Bytes("text"))), null));
+        Assert.False(textOnly.Fields.ContainsKey("Tasks"));
+        Assert.False(textOnly.Fields.ContainsKey("ScatteredTasks"));
+    }
+
+    [Fact]
+    public void QuestFormId_IgnoresCase_AndTellsQuestsApart()
+    {
+        var formId = DaggerfallRecordSource.QuestFormId("S0000977");
+
+        Assert.Equal(DaggerfallRecordSource.QuestDomain, ClassicFormIdScheme.DomainOf(formId));
+        Assert.Equal(formId, DaggerfallRecordSource.QuestFormId("s0000977"));
+        Assert.NotEqual(formId, DaggerfallRecordSource.QuestFormId("S0000978"));
+    }
 }

@@ -1264,4 +1264,144 @@ Creature type: {3}</value></data>
   <data name="BosLevel_Unavailable" xml:space="preserve"><value>The native preview could not present {0}. See the diagnostic log.</value></data>
   <data name="BosLevel_Failed" xml:space="preserve"><value>Level preview failed: {0}</value></data>
   <data name="BosLevel_HiddenLayers" xml:space="preserve"><value>Not drawn, as in a default export: the default-off layer sets {0} ({1:N0} nodes).</value></data>
+  <!-- ===== Daggerfall quest page (DaggerfallQuestDocument; quest view slice Q3) ===== -->
+  <data name="DaggerfallQuest_CaptionProgram" xml:space="preserve"><value>Quest program: {0:N0} action(s) in {1:N0} task(s); {2}</value></data>
+  <data name="DaggerfallQuest_CaptionUndecoded" xml:space="preserve"><value>Quest program not decoded ({0}); {1}</value></data>
+  <data name="DaggerfallQuest_CaptionTextOnly" xml:space="preserve"><value>Quest text only, no program; {0}</value></data>
+  <data name="DaggerfallQuest_CaptionText" xml:space="preserve"><value>text {0}.QRC, {1:N0} message(s)</value></data>
+  <data name="DaggerfallQuest_CaptionNoText" xml:space="preserve"><value>no text: the game looks for {0}.QRC and finds none</value></data>
+  <data name="DaggerfallQuest_FactSummary" xml:space="preserve"><value>First message (summary)</value></data>
+  <data name="DaggerfallQuest_FactRecords" xml:space="preserve"><value>Records</value></data>
+  <data name="DaggerfallQuest_FactRecordsValue" xml:space="preserve"><value>{0:N0} item(s), {1:N0} NPC(s), {2:N0} place(s), {3:N0} timer(s), {4:N0} foe(s), {5:N0} state(s), {6:N0} action(s)</value></data>
+  <data name="DaggerfallQuest_FactTasks" xml:space="preserve"><value>Tasks</value></data>
+  <data name="DaggerfallQuest_FactTasksValue" xml:space="preserve"><value>{0:N0} task(s), {1:N0} scattered in file order; {2:N0} action(s) with slot 0 absent</value></data>
+  <data name="DaggerfallQuest_FactOperandCounts" xml:space="preserve"><value>Operand counts</value></data>
+  <data name="DaggerfallQuest_FactOperandCountsValue" xml:space="preserve"><value>{0} ({1}, {2:N0} opcodes)</value></data>
+  <data name="DaggerfallQuest_FactText" xml:space="preserve"><value>Text</value></data>
+  <data name="DaggerfallQuest_FactTextOwn" xml:space="preserve"><value>{0}.QRC, {1:N0} message(s), paired by the quest's own name</value></data>
+  <data name="DaggerfallQuest_FactTextNone" xml:space="preserve"><value>none: the game looks for {0}.QRC and finds none</value></data>
+  <data name="DaggerfallQuest_FactProbableText" xml:space="preserve"><value>Probable text</value></data>
+  <data name="DaggerfallQuest_FactProbableTextValue" xml:space="preserve"><value>{0}.QRC ({1:N0} of {2:N0} macros name records here); the game never attaches it</value></data>
+  <data name="DaggerfallQuest_FactQuestor" xml:space="preserve"><value>Questor faction</value></data>
+  <data name="DaggerfallQuest_FactQuestorYes" xml:space="preserve"><value>set at load: the name's sixth letter is Y</value></data>
+  <data name="DaggerfallQuest_FactQuestorNo" xml:space="preserve"><value>not set: the name's sixth letter is not Y</value></data>
+  <data name="DaggerfallQuest_FactBuildNote" xml:space="preserve"><value>Build note</value></data>
+  <data name="DaggerfallQuest_BuildNoteRefused" xml:space="preserve"><value>FALL.EXE 1.07 refuses this quest by name at load</value></data>
+  <data name="DaggerfallQuest_BuildNoteOp87" xml:space="preserve"><value>uses op 87 (send foe every), which only the 1.07 dispatcher has</value></data>
+  <data name="DaggerfallQuest_BuildNoteOp65" xml:space="preserve"><value>uses op 65 (legal repute), whose clamp to plus or minus 100 is 1.07 only</value></data>
+  <data name="DaggerfallQuest_FactNames" xml:space="preserve"><value>Names</value></data>
+  <data name="DaggerfallQuest_FactNamesValue" xml:space="preserve"><value>{0:N0} from the symbol table, {1:N0} from QRC macros, {2:N0} from game data, {3:N0} synthetic</value></data>
+  <data name="DaggerfallQuest_FactGameData" xml:space="preserve"><value>Game data</value></data>
+  <data name="DaggerfallQuest_FactDiagnostics" xml:space="preserve"><value>Diagnostics</value></data>
+  <data name="DaggerfallQuest_Number" xml:space="preserve"><value>{0:N0}</value></data>
+  <data name="DaggerfallQuest_LinkPlace" xml:space="preserve"><value>Place {0}: {1}</value></data>
+  <data name="DaggerfallQuest_LinkPlaceMap" xml:space="preserve"><value>Place {0}: show {1} on the map</value></data>
+  <data name="DaggerfallQuest_LinkFaction" xml:space="preserve"><value>Person {0}: a member of FACTION.TXT faction {1} ({2})</value></data>
+  <data name="DaggerfallQuest_LinkIndividual" xml:space="preserve"><value>Person {0}: FACTION.TXT individual {1} ({2})</value></data>
+  <data name="DaggerfallQuest_LinkQuestStarted" xml:space="preserve"><value>Action #{0} starts quest {1}</value></data>
+  <data name="DaggerfallQuest_LinkQuestRange" xml:space="preserve"><value>Action #{0} starts a quest: {1}</value></data>
+  <data name="DaggerfallQuest_LinkSound" xml:space="preserve"><value>Sound {1} (action #{0}): {2}</value></data>
+  <data name="DaggerfallQuest_LinkMovie" xml:space="preserve"><value>Movie (action #{0}): {1}</value></data>
+  <data name="DaggerfallQuest_LinkFaceSheet" xml:space="preserve"><value>Face sheet {0}, a candidate for {1}; the game picks the face at run time by the current region's race and the sex</value></data>
+  <data name="DaggerfallQuest_LinkSoundRecord" xml:space="preserve"><value>Sound record {1} (action #{0})</value></data>
+  <data name="DaggerfallQuest_LinkMovieRecord" xml:space="preserve"><value>Movie record {1} (action #{0})</value></data>
+  <data name="DaggerfallQuest_LinkStartedBy" xml:space="preserve"><value>Started by {0}</value></data>
+  <data name="DaggerfallQuest_SectionOffer" xml:space="preserve"><value>Offer and outcome</value></data>
+  <data name="DaggerfallQuest_EngineMessageName" xml:space="preserve"><value>Message {0}, {1}</value></data>
+  <data name="DaggerfallQuest_EngineOffer" xml:space="preserve"><value>the offer</value></data>
+  <data name="DaggerfallQuest_EngineGivePc" xml:space="preserve"><value>shown by op 4 (give pc)</value></data>
+  <data name="DaggerfallQuest_EngineAfterLoad" xml:space="preserve"><value>shown after a load</value></data>
+  <data name="DaggerfallQuest_EngineEndQuest" xml:space="preserve"><value>shown by op 6 (end quest): 1006 or 1007, by the reward-given bit op 4 sets</value></data>
+  <data name="DaggerfallQuest_NotInQrc" xml:space="preserve"><value>not in {0}.QRC</value></data>
+  <data name="DaggerfallQuest_SectionPlaces" xml:space="preserve"><value>Places</value></data>
+  <data name="DaggerfallQuest_PlacePermanent" xml:space="preserve"><value>permanent: location {0}; sub id 0x{1:X4}</value></data>
+  <data name="DaggerfallQuest_PlacePermanentNamed" xml:space="preserve"><value>permanent: location {0} = {1}; sub id 0x{2:X4}</value></data>
+  <data name="DaggerfallQuest_PlacePermanentNote" xml:space="preserve"><value>permanent: location {0} ({1}); sub id 0x{2:X4}</value></data>
+  <data name="DaggerfallQuest_PlaceRandom" xml:space="preserve"><value>{0} {1}, type {2}, filter {3}</value></data>
+  <data name="DaggerfallQuest_PlaceScopeByte" xml:space="preserve"><value>scope byte {0}, not 0, 1 or 2</value></data>
+  <data name="DaggerfallQuest_ScopeLocal" xml:space="preserve"><value>local</value></data>
+  <data name="DaggerfallQuest_ScopeRemote" xml:space="preserve"><value>remote</value></data>
+  <data name="DaggerfallQuest_ScopeRemoteByte" xml:space="preserve"><value>remote (scope byte 0x{0:X2})</value></data>
+  <data name="DaggerfallQuest_ScopeRandom" xml:space="preserve"><value>local or remote, chosen at random</value></data>
+  <data name="DaggerfallQuest_PlaceBuilding" xml:space="preserve"><value>building</value></data>
+  <data name="DaggerfallQuest_PlaceDungeon" xml:space="preserve"><value>dungeon</value></data>
+  <data name="DaggerfallQuest_Random" xml:space="preserve"><value>random</value></data>
+  <data name="DaggerfallQuest_FilterAny" xml:space="preserve"><value>any</value></data>
+  <data name="DaggerfallQuest_FilterFlag" xml:space="preserve"><value>location flag 0x{0:X4}</value></data>
+  <data name="DaggerfallQuest_RecordMessages" xml:space="preserve"><value>{0} messages</value></data>
+  <data name="DaggerfallQuest_SectionPeople" xml:space="preserve"><value>People</value></data>
+  <data name="DaggerfallQuest_Npc" xml:space="preserve"><value>{0}; {1}; {2}; flags 0x{3:X4}</value></data>
+  <data name="DaggerfallQuest_NpcQuestor" xml:space="preserve"><value>the questor (people group 21)</value></data>
+  <data name="DaggerfallQuest_NpcGroup" xml:space="preserve"><value>people group {0}</value></data>
+  <data name="DaggerfallQuest_NpcFaction" xml:space="preserve"><value>a member of FACTION.TXT faction {0}</value></data>
+  <data name="DaggerfallQuest_NpcFactionNamed" xml:space="preserve"><value>a member of FACTION.TXT faction {0} = {1}</value></data>
+  <data name="DaggerfallQuest_NpcFactionType" xml:space="preserve"><value>faction type {0}</value></data>
+  <data name="DaggerfallQuest_NpcIndividual" xml:space="preserve"><value>FACTION.TXT individual {0}</value></data>
+  <data name="DaggerfallQuest_NpcIndividualNamed" xml:space="preserve"><value>FACTION.TXT individual {0} = {1}</value></data>
+  <data name="DaggerfallQuest_NpcOther" xml:space="preserve"><value>kind {0}, value {1} (not decoded)</value></data>
+  <data name="DaggerfallQuest_SexFemale" xml:space="preserve"><value>female</value></data>
+  <data name="DaggerfallQuest_SexFemaleBoth" xml:space="preserve"><value>female (both sex bits set; 0x200 is tested first)</value></data>
+  <data name="DaggerfallQuest_SexMale" xml:space="preserve"><value>male</value></data>
+  <data name="DaggerfallQuest_SexRandom" xml:space="preserve"><value>either sex, chosen at random</value></data>
+  <data name="DaggerfallQuest_NpcMessages" xml:space="preserve"><value>dialog messages {0} and {1} (daggerfall-unity's anyInfo and rumors; 0 is none)</value></data>
+  <data name="DaggerfallQuest_SectionItems" xml:space="preserve"><value>Items</value></data>
+  <data name="DaggerfallQuest_ItemGoldLevel" xml:space="preserve"><value>gold, an amount by the player's level</value></data>
+  <data name="DaggerfallQuest_ItemGoldRange" xml:space="preserve"><value>gold, {0:N0} to {1:N0}</value></data>
+  <data name="DaggerfallQuest_ItemLetter" xml:space="preserve"><value>a letter (template group 9, subgroup 5); its text is message {0}</value></data>
+  <data name="DaggerfallQuest_ItemTemplate" xml:space="preserve"><value>item template group {0}, subgroup {1}</value></data>
+  <data name="DaggerfallQuest_SectionFoes" xml:space="preserve"><value>Foes</value></data>
+  <data name="DaggerfallQuest_FoeCreature" xml:space="preserve"><value>creature {0}, {1:N0} per spawn</value></data>
+  <data name="DaggerfallQuest_FoeClass" xml:space="preserve"><value>class {0}, {1:N0} per spawn</value></data>
+  <data name="DaggerfallQuest_SectionTimers" xml:space="preserve"><value>Timers</value></data>
+  <data name="DaggerfallQuest_TimerRow" xml:space="preserve"><value>{0}{1}; {2}</value></data>
+  <data name="DaggerfallQuest_TimerRandom" xml:space="preserve"><value>random, {0:N0} to {1:N0} minutes ({2} to {3})</value></data>
+  <data name="DaggerfallQuest_TimerFixed" xml:space="preserve"><value>fixed, {0:N0} minutes ({1})</value></data>
+  <data name="DaggerfallQuest_TimerTravelTo" xml:space="preserve"><value>the travel time to {0}, x1.5, plus 10,080 minutes for each listed endpoint type</value></data>
+  <data name="DaggerfallQuest_TimerTravelBetween" xml:space="preserve"><value>the travel time from {0} to {1}, x1.5, plus 10,080 minutes for each listed endpoint type</value></data>
+  <data name="DaggerfallQuest_TimerTravelToKind4" xml:space="preserve"><value>the travel time to {0} (kind 4), x1.5, plus 10,080 minutes for each listed endpoint type</value></data>
+  <data name="DaggerfallQuest_TimerTravelToThenBetween" xml:space="preserve"><value>the travel time to {0}, then from {0} to {1}, x1.5, plus 10,080 minutes for each listed endpoint type</value></data>
+  <data name="DaggerfallQuest_TimerKind" xml:space="preserve"><value>kind {0}, past the six-entry tables</value></data>
+  <data name="DaggerfallQuest_TimerDoubled" xml:space="preserve"><value>, doubled (flag 0x10)</value></data>
+  <data name="DaggerfallQuest_TimerSets" xml:space="preserve"><value>its expiry sets {0}</value></data>
+  <data name="DaggerfallQuest_TimerSetsNothing" xml:space="preserve"><value>its expiry sets nothing: no state carries its hash</value></data>
+  <data name="DaggerfallQuest_Duration" xml:space="preserve"><value>{0}{1}d {2}h {3}m</value></data>
+  <data name="DaggerfallQuest_SectionTasks" xml:space="preserve"><value>Tasks</value></data>
+  <data name="DaggerfallQuest_TasksNote" xml:space="preserve"><value>The game walks every action in file order on each quest tick; grouping them by the state in slot 0 is BMT's.</value></data>
+  <data name="DaggerfallQuest_TaskAlways" xml:space="preserve"><value>Always: slot 0 absent</value></data>
+  <data name="DaggerfallQuest_AlwaysNote" xml:space="preserve"><value>A condition reads an absent slot 0 as true; a setter sets nothing.</value></data>
+  <data name="DaggerfallQuest_TaskTitle" xml:space="preserve"><value>Task {0}</value></data>
+  <data name="DaggerfallQuest_TaskOther" xml:space="preserve"><value>Slot 0 neither a state nor absent</value></data>
+  <data name="DaggerfallQuest_OtherNote" xml:space="preserve"><value>Slot 0 holds no state and not -1: an immediate, an absent list entry (-2) or another section's record.</value></data>
+  <data name="DaggerfallQuest_TaskSteps" xml:space="preserve"><value>Actions</value></data>
+  <data name="DaggerfallQuest_TaskStepsValue" xml:space="preserve"><value>{0:N0} action(s) in {1:N0} run(s): {2}</value></data>
+  <data name="DaggerfallQuest_TaskGlobal" xml:space="preserve"><value>Global variable</value></data>
+  <data name="DaggerfallQuest_TaskTimers" xml:space="preserve"><value>Set by a timer</value></data>
+  <data name="DaggerfallQuest_TaskSetBy" xml:space="preserve"><value>Set by (BMT's label, from the actions that write it)</value></data>
+  <data name="DaggerfallQuest_StepLine" xml:space="preserve"><value>{0}; {1}; {2}</value></data>
+  <data name="DaggerfallQuest_StepLineBare" xml:space="preserve"><value>{0}; {1}</value></data>
+  <data name="DaggerfallQuest_RoleUnread" xml:space="preserve"><value>owner {0}</value></data>
+  <data name="DaggerfallQuest_RoleCondition" xml:space="preserve"><value>while {0} is set</value></data>
+  <data name="DaggerfallQuest_RoleSets" xml:space="preserve"><value>sets {0}</value></data>
+  <data name="DaggerfallQuest_MessageTitle" xml:space="preserve"><value>Message {0}</value></data>
+  <data name="DaggerfallQuest_MessageEngine" xml:space="preserve"><value>Engine role</value></data>
+  <data name="DaggerfallQuest_MessageUse" xml:space="preserve"><value>Used by</value></data>
+  <data name="DaggerfallQuest_UseAction" xml:space="preserve"><value>action {0} ({1}), when it fires</value></data>
+  <data name="DaggerfallQuest_UseLogStep" xml:space="preserve"><value>action {0} ({1}): the log step</value></data>
+  <data name="DaggerfallQuest_UsePrompt" xml:space="preserve"><value>action {0} ({1}): the prompt</value></data>
+  <data name="DaggerfallQuest_UseRumor" xml:space="preserve"><value>action {0} ({1}): the rumor, which nothing in FALL.EXE reads</value></data>
+  <data name="DaggerfallQuest_UseItemMessage1" xml:space="preserve"><value>{0}, item message 1</value></data>
+  <data name="DaggerfallQuest_UseItemMessage2" xml:space="preserve"><value>{0}, item message 2</value></data>
+  <data name="DaggerfallQuest_UseLetter" xml:space="preserve"><value>{0}, the letter's text</value></data>
+  <data name="DaggerfallQuest_UseNpcMessage1" xml:space="preserve"><value>{0}, dialog message 1 (daggerfall-unity's anyInfo)</value></data>
+  <data name="DaggerfallQuest_UseNpcMessage2" xml:space="preserve"><value>{0}, dialog message 2 (daggerfall-unity's rumors)</value></data>
+  <data name="DaggerfallQuest_UsePlaceMessage1" xml:space="preserve"><value>{0}, place message 1</value></data>
+  <data name="DaggerfallQuest_UsePlaceMessage2" xml:space="preserve"><value>{0}, place message 2</value></data>
+  <data name="DaggerfallQuest_MessageNotUsed" xml:space="preserve"><value>not used by the program, and the engine gives the id no role</value></data>
+  <data name="DaggerfallQuest_MessageRepeated" xml:space="preserve"><value>Repeated id</value></data>
+  <data name="DaggerfallQuest_MessageRepeatedValue" xml:space="preserve"><value>the QRC holds this id more than once; which entry the game shows is not read</value></data>
+  <data name="DaggerfallQuest_MessageQrc" xml:space="preserve"><value>QRC entry</value></data>
+  <data name="DaggerfallQuest_MessageMissing" xml:space="preserve"><value>none: {0}.QRC does not hold this id</value></data>
+  <data name="DaggerfallQuest_MacroTarget" xml:space="preserve"><value>{0} (mode 0x{1:X2})</value></data>
+  <data name="DaggerfallQuest_MacroUnresolved" xml:space="preserve"><value>names no item, place, NPC, foe or clock (mode 0x{0:X2})</value></data>
+  <data name="DaggerfallQuest_Variant" xml:space="preserve"><value>Variant {0}: {1}</value></data>
 </root>

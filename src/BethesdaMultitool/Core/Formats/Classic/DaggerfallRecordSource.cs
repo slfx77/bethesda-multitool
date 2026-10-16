@@ -296,11 +296,12 @@ internal static class DaggerfallRecordSource
 
     /// <summary>
     ///     Builds the record form of one quest: its text messages, the QBN's size and header words, and from the decoded
-    ///     program its record counts, opcode census, diagnostics and the full listing (<c>Program</c>, the
-    ///     <see cref="DaggerfallQbnDumpWriter" /> text). With the install's <paramref name="references" />, the values
-    ///     the program points at are named from its data, in the listing and in <c>References</c> (one
-    ///     <see cref="DaggerfallQuestReference.Summary" /> per value, separated by "; "). A QBN that does not decode
-    ///     keeps its raw facts and says why.
+    ///     program its record counts, its tasks (<c>Tasks</c>: the states actions name in slot 0;
+    ///     <c>ScatteredTasks</c>: those whose actions are not one run in file order, <see cref="DaggerfallQuestView" />),
+    ///     opcode census, diagnostics and the full listing (<c>Program</c>, the <see cref="DaggerfallQbnDumpWriter" />
+    ///     text). With the install's <paramref name="references" />, the values the program points at are named from its
+    ///     data, in the listing and in <c>References</c> (one <see cref="DaggerfallQuestReference.Summary" /> per value,
+    ///     separated by "; "). A QBN that does not decode keeps its raw facts and says why.
     /// </summary>
     public static GenericEsmRecord BuildQuestRecord(DaggerfallQuestFile quest,
         DaggerfallQuestPairingNote? pairing = null, DaggerfallQuestReferenceIndex? references = null)
@@ -308,6 +309,7 @@ internal static class DaggerfallRecordSource
         ArgumentNullException.ThrowIfNull(quest);
 
         var culture = CultureInfo.InvariantCulture;
+        var view = DaggerfallQuestView.Build(quest, references);
         var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["Messages"] = quest.Text?.Records.Count ?? 0,
@@ -329,6 +331,8 @@ internal static class DaggerfallRecordSource
             fields["Foes"] = program.Foes.Count;
             fields["States"] = program.States.Count;
             fields["Actions"] = program.Actions.Count;
+            fields["Tasks"] = view.Tasks.Count;
+            fields["ScatteredTasks"] = view.Tasks.Count(task => task.IsScattered);
             if (program.Symbols.Count > 0)
             {
                 fields["Symbols"] = program.Symbols.Count;
@@ -360,13 +364,9 @@ internal static class DaggerfallRecordSource
                 $"{sibling}.QRC ({pairing.SiblingMacroHits} of {pairing.SiblingMacroCount} macros name records here; the game never attaches it)");
         }
 
-        if (references is not null && quest.Program is { } decoded)
+        if (references is not null && view.References.Count > 0)
         {
-            var resolved = references.Resolve(decoded);
-            if (resolved.Count > 0)
-            {
-                fields["References"] = string.Join("; ", resolved.Select(r => r.Summary));
-            }
+            fields["References"] = string.Join("; ", view.References.Select(r => r.Summary));
         }
 
         string? first = null;
@@ -384,17 +384,28 @@ internal static class DaggerfallRecordSource
 
         if (quest.Program is not null)
         {
-            fields["Program"] = DaggerfallQbnDumpWriter.Write(quest, pairing, references);
+            fields["Program"] = DaggerfallQbnDumpWriter.Write(view, pairing);
         }
 
         return new GenericEsmRecord
         {
-            FormId = ClassicFormIdScheme.Compose(QuestDomain, StableNameIndex(quest.Name)),
+            FormId = QuestFormId(quest.Name),
             RecordType = QuestRecordType,
             EditorId = ClassicRecordNaming.ToEditorId(quest.Name),
             FullName = first is null ? null : ClassicRecordNaming.Summarize(first),
             Fields = fields
         };
+    }
+
+    /// <summary>
+    ///     The FormID of the <c>DQST</c> record of a quest name (any case): <see cref="QuestDomain" /> and the name's
+    ///     stable index. A quest page links a started quest by it.
+    /// </summary>
+    public static uint QuestFormId(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        return ClassicFormIdScheme.Compose(QuestDomain, StableNameIndex(name));
     }
 
     /// <summary>

@@ -7,10 +7,13 @@ namespace BethesdaMultitool.Tests.Core.Formats.Daggerfall;
 
 /// <summary>
 ///     The readable listing: names from the symbol table first, then from QRC macros by hash, then synthetic labels;
-///     residue slots in braces; messages quoted from the QRC.
+///     residue slots in braces; messages quoted from the QRC; the actions again, grouped by the state in slot 0.
 /// </summary>
 public class DaggerfallQbnDumpWriterTests
 {
+    private static readonly (int Opcode, DaggerfallQuestOwnerRole Role)[] SayIsACondition =
+        [(51, DaggerfallQuestOwnerRole.Condition)];
+
     private static byte[] Qrc()
     {
         return DaggerfallTextFixture.TextRsc(
@@ -223,5 +226,72 @@ public class DaggerfallQbnDumpWriterTests
                                     l.EndsWith(" P0=\"Lord Kilbar\"", StringComparison.Ordinal));
         Assert.Contains(lines, l => l.Contains("op 19 reveal place", StringComparison.Ordinal) &&
                                     l.EndsWith(" L1=\"Daggerfall\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Write_Tasks_ListTheActionsAgainGroupedBySlot0_AfterTheActions()
+    {
+        var lines = Lines(DaggerfallQbnDumpWriter.Write(DaggerfallQuestViewTests.GroupedQuest()));
+
+        var actions = Array.IndexOf(lines, "actions (9)");
+        var tasks = Array.IndexOf(lines, "tasks (3)");
+        Assert.InRange(actions, 0, tasks - 1);
+        Assert.Equal("  " + DaggerfallQbnDumpWriter.TasksNote, lines[tasks + 1]);
+
+        // The always group, the tasks in the order of their first step, the other group; a scattered task names its
+        // runs, a global its variable, a task a timer sets the timer.
+        var section = lines.Skip(tasks + 2).ToList();
+        const string expected =
+            "  " + DaggerfallQbnDumpWriter.AlwaysHeading + ": 1 action, #0\n" +
+            "  S2 (timer C0): 2 actions in 2 runs, #1 and #6\n" +
+            "  S1 (global 22): 3 actions in 2 runs, #2-#3 and #5\n" +
+            "  S3: 2 actions, #7-#8\n" +
+            "  " + DaggerfallQbnDumpWriter.OtherHeading + ": 1 action, #4";
+        Assert.Equal(expected,
+            string.Join("\n", section.Where(l => !l.StartsWith("    ", StringComparison.Ordinal))));
+
+        // Each step is its actions line, two spaces further in: the slot 0 column reads "owner" for every opcode until
+        // the handlers are read (DaggerfallQuestRoles).
+        var steps = section.Where(l => l.StartsWith("    #", StringComparison.Ordinal)).ToList();
+        Assert.Equal("0 1 6 2 3 5 7 8 4", string.Join(" ", steps.Select(l => l[5..].Split(' ')[0])));
+        Assert.All(steps, step => Assert.Contains(step[2..], lines));
+        Assert.EndsWith(" owner not S2", steps[2].TrimEnd(), StringComparison.Ordinal);
+        Assert.EndsWith(" owner ~", steps[8].TrimEnd(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Write_Tasks_WordSlot0ThroughTheRoleTable_AndLeaveTheActionsListingAsStored()
+    {
+        var quest = DaggerfallQuestViewTests.GroupedQuest();
+        var roles = new DaggerfallQuestRoles(SayIsACondition);
+
+        var lines = Lines(DaggerfallQbnDumpWriter.Write(DaggerfallQuestView.Build(quest, null, roles)));
+
+        var tasks = Array.IndexOf(lines, "tasks (3)");
+        var say = Assert.Single(lines.Skip(tasks), l => l.StartsWith("    #2 ", StringComparison.Ordinal));
+        Assert.EndsWith(" while S1", say.TrimEnd(), StringComparison.Ordinal);
+        Assert.EndsWith(" owner S1",
+            Assert.Single(lines, l => l.StartsWith("  #2 ", StringComparison.Ordinal)).TrimEnd(),
+            StringComparison.Ordinal);
+
+        // The near miss: today's table words it "owner", as the actions listing does.
+        var neutral = Lines(DaggerfallQbnDumpWriter.Write(quest));
+        Assert.EndsWith(" owner S1",
+            Assert.Single(neutral, l => l.StartsWith("    #2 ", StringComparison.Ordinal)).TrimEnd(),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Write_Tasks_AreLeftOutOfAProgramWithoutActions()
+    {
+        var sections = new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+        {
+            [DaggerfallQbnSection.State] = [State(0, false, 0, Hash("s0"))]
+        };
+
+        var listing = DaggerfallQbnDumpWriter.Write(DaggerfallQuestFile.Create("test0018", null, Build(sections)));
+
+        Assert.DoesNotContain("tasks (", listing, StringComparison.Ordinal);
+        Assert.Contains("states (1)", listing, StringComparison.Ordinal);
     }
 }
