@@ -1,0 +1,42 @@
+{
+  "feedbackCount": 5,
+  "policyAnswers": 4,
+  "feedbackSha256": "121eff9073e416fc9b8c4610fcdadfa0b34cfdf2bec6746b4160be3188668d8e",
+  "catalogSha256": "846571bb70ca2d1f657ba9cdfd6ab2d6ed0bb326673064c49582f087fd112e26",
+  "items": [
+    {
+      "id": "arena-palette-gui-20261017",
+      "itemSha256": "462e799c8570296b2cad4ed8c1ddea862da6ef649ff177dbf11a856d552f8e72",
+      "savedAt": "2026-10-17T04:20:12.991021Z"
+    },
+    {
+      "id": "r-music-synth",
+      "itemSha256": "71180f2f097d8491a18499b6016a2911e0daba11b6e4a485a2c4df350e90871b",
+      "savedAt": "2026-10-17T04:36:02.037554Z"
+    },
+    {
+      "id": "r-music-master128",
+      "itemSha256": "e8c8a83d576d7b7d050a1a16527a6d0963ba87abf669dc0531e605c6091ae2d7",
+      "savedAt": "2026-10-17T04:41:45.458835Z"
+    },
+    {
+      "id": "r-movie-posters",
+      "itemSha256": "e743c4230f6631be2585280618a6071b42bd932e63de329f7be3540c3819df51",
+      "savedAt": "2026-10-17T04:42:36.705074Z"
+    },
+    {
+      "id": "r-redguard-no-ini",
+      "itemSha256": "07aa3928f53c80a672a07728336c9e6f543d4ca4d96abc7a2316784e51111d40",
+      "savedAt": "2026-10-17T04:43:00.769854Z"
+    }
+  ],
+  "apiMatchesOriginal": true,
+  "originalUnchanged": true,
+  "sourceHead": "157f0131575638f64e4ef1af90d64287d6930ee2",
+  "sharedPin": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "ignoredBacklog": {
+    "path": "docs/backlog/game-redguard.md",
+    "beforeSha256": "fa74e4d42d81a3b173ca6739346c7bb84203fe110bd8b7488067245eca2b0df0",
+    "afterSha256": "7b85ff8637c2df49701ba271877f6bd804dec233ac3248f51fb412e2a1d4994d"
+  }
+}

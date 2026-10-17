@@ -1,0 +1,5 @@
+# Preserve original evidence bytes; review parsed content and exact hashes.
+feedback.jsonl -text -diff
+catalog.json -text -diff
+game-redguard.before.md -text -diff
+game-redguard.after.md -text -diff
