@@ -21,6 +21,23 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17, 1:00 PM Chicago — final producer source review `90355054` found no
+blocking issue; all 21 inputs match. Metadata audit `9b220b/0` proposes 134
+historical synthetic successes for carry-forward: unchanged test/helper inputs,
+17 current source/PDB matches, exactly equal main/test compiler commands, and a
+passing current source/106-payload guard. Independent carry-forward review is
+pending; six historical retail successes are excluded. Their six-case current
+runner `4b8f339d` is staged with nine passing controls and no executions. Final
+qualifier R2 `54450870` has eleven passing population controls; no acceptance.
+Three bounded reviews are requested in the canonical mailbox. Next: consume
+those reviews, execute the six accepted retail selections, then the reviewed
+final qualifier. Original **143/140/0/3 remains rejected**; the earlier three
+repaired facts remain **3/3 passed**. No application source/pin/build/test/GUI
+change this batch. Full cut 1c/cut 2/Phase F and native/Scene7/A3 gates remain open.
+[Preparation receipt](../validation/codex-poster-carry-preparation-20261017.md),
+[archive `26abf4d9`](../validation/evidence/bmt-poster-carry-preparation-20261017.zip)
+preserve 44 evidence files plus inventory, full source/ZIP readback `20503c/0`.
+
 October 17, 12:36 PM Chicago — the independently reviewed two-test poster repair
 is applied at docs checkpoint `6af24294f`, runtime base `1de0c3c07`, exact clean
 Shared `8a72ce17`. Snapshot `ad16dba3` differs at exactly two of 11,620 recorded
