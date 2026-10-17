@@ -1,0 +1,23 @@
+{
+  "recordedUtc": "2026-10-17T07:11:26.412269+00:00",
+  "scope": "Private preparation and original failed-build evidence; no newer runtime acceptance",
+  "authorTerminalChunk": "54a2b0",
+  "authorActualExitCode": 0,
+  "independentRootTerminalChunk": "a11acf",
+  "independentRootActualExitCode": 0,
+  "archiveEntries": 344,
+  "evidenceFiles": 342,
+  "files": [
+    {
+      "path": "docs\\validation\\evidence\\bmt-settled-preparation-20261017.zip",
+      "bytes": 1677298,
+      "sha256": "ddb1e128ada96c57b34ae9030ce2881fe09687b776a1eef63966a82b2c4969f4"
+    },
+    {
+      "path": "docs\\validation\\evidence\\bmt-settled-preparation-20261017.inventory.json",
+      "bytes": 113023,
+      "sha256": "46b4817d35604c9a19c4ae482d89b58431cb2a0aa948d18afa04de5d302602cf"
+    }
+  ],
+  "readbackReceiptSha256": "8d08383072155a40509bc0cb6950c3ad3c5a1973aed27104aff06682883b9fa0"
+}

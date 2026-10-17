@@ -1,0 +1,14 @@
+{
+  "scope": "Settled poster R2 rejection/correction and P91 first-refusal evidence",
+  "files": {
+    "preserve.py": "de7df1f4d01a15113571d57a91dcee270c4ede056638e8eb3e1b6f2607a5bae4",
+    "README.md": "facfa88460f8e6e7a70eb5f16e825b6e863be065f90eedc734e9bba383f0ef2e",
+    "inventory.json": "e2494d7fe91969fbf672410b23f271f7dfbe4d095fcee728d30b2bb6a0a9438a",
+    "poster-root-through-ca1861-fix.jsonl": "4276b29415a0506e5c6226eb31104e58a05e13c4541a1ecebe6ca56e327fcfbf",
+    "donor-root-through-first-refusal.jsonl": "bad2fce54a048894f2051afd965c81239eb1c76638457f220fb2f3edfba0d9a7",
+    "readback.json": "993ec27e693fe7b568e023f02a0db8a471a8f9dd193362c33df6429d42526519",
+    "bmt-poster-r2-p91-evidence-20261017.zip": "7e5364a0e7587aa536f85e071ce7415939a862d45c36e462df8cf715102f59ae"
+  },
+  "predecessorManifestSha256": "288aec0c03efb4509663f803950ba697ec3b7de6262c340e7703651f488c6ce0",
+  "newRuntimeAcceptance": false
+}

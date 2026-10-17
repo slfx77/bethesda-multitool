@@ -1,0 +1,2204 @@
+{
+  "status": "Preparation and original failed-build evidence only; no newer runtime acceptance",
+  "packageCount": 21,
+  "packages": [
+    {
+      "directory": "TestOutput/codex-video-posters-v5-20261016",
+      "manifestSha256": "3d0da126ef21a3c983b1b05958c6cc74b8212cf2b2f7bb9d8ba463e6819d3a80",
+      "declaredFiles": 33
+    },
+    {
+      "directory": "TestOutput/codex-video-posters-v5-review-20261016",
+      "manifestSha256": "13f211f81ec327ade7413a9e16a00b5e6acfc75d5c5507f87f50afa2d81f5f93",
+      "declaredFiles": 4
+    },
+    {
+      "directory": "TestOutput/codex-video-posters-test-compile-fix-20261017",
+      "manifestSha256": "5b16171719cbc5c3b8a61f206f2dad212e90bf7bcacbaf9c2f54f48632ae2669",
+      "declaredFiles": 5
+    },
+    {
+      "directory": "TestOutput/codex-video-posters-test-compile-fix-review-20261017",
+      "manifestSha256": "b7048c18ed69a6eba2338936709c1e6f7a1150c8c4dde9bc18977318bd90eba0",
+      "declaredFiles": 4
+    },
+    {
+      "directory": "TestOutput/codex-video-posters-v5-validation-20261017",
+      "manifestSha256": "6d48ce6cba89c0f4a2e9a07fa3261b79233ef93dd90f528c0d258f8ecc90e6db",
+      "declaredFiles": 31
+    },
+    {
+      "directory": "TestOutput/codex-video-posters-v5-validation-review-20261017",
+      "manifestSha256": "a11a8568c5b75a0617c653cf1fc9a31fe4ebc62929a52240b32dade815d96b14",
+      "declaredFiles": 7
+    },
+    {
+      "directory": "TestOutput/codex-video-posters-v5-validation-r2-20261017",
+      "manifestSha256": "80a51cd900711bcfef29a9719081341e6465429679b38e753d050bac06ff14bf",
+      "declaredFiles": 38
+    },
+    {
+      "directory": "TestOutput/codex-video-posters-v5-validation-r2-review-20261017",
+      "manifestSha256": "5090a43a64621af340328108603d9a9b19a707ddce6c1510622b602487d8be27",
+      "declaredFiles": 4
+    },
+    {
+      "directory": "TestOutput/codex-scene7-observation-extension-r3-20261017",
+      "manifestSha256": "76f6360ba0476f6722196c4312cc46e92c27bcaeccf39a9269253c9c63be5ac8",
+      "declaredFiles": 15
+    },
+    {
+      "directory": "TestOutput/codex-scene7-observation-r3-root-review-20261017",
+      "manifestSha256": "b4826b90814e7db9960d189905100e45035a8631c8ec8de876e6dcc0d08d42f5",
+      "declaredFiles": 3
+    },
+    {
+      "directory": "TestOutput/codex-scene7-observation-validation-r2-20261017",
+      "manifestSha256": "8d369d34802182bf918e3ed08287d028161ff5ac07a8a297612fffed9645b2dc",
+      "declaredFiles": 30
+    },
+    {
+      "directory": "TestOutput/codex-scene7-observation-validation-r2-review-20261017",
+      "manifestSha256": "c0ebc6caf8998904bf5ce0902b28d480a7493b42f85a8fef8168f50e823e48c6",
+      "declaredFiles": 6
+    },
+    {
+      "directory": "TestOutput/codex-arena-a3-validation-r3-20261017",
+      "manifestSha256": "8f15d196a0a3078755dfb0f6fd47da63a8ee54233bc16208230da9c2e5c5b90e",
+      "declaredFiles": 32
+    },
+    {
+      "directory": "TestOutput/codex-arena-a3-validation-r2-review-20261017",
+      "manifestSha256": "9d823783477fb94e14e7972e91a65264b77e93aec64ba89e25b61942ed6dcfc4",
+      "declaredFiles": 4
+    },
+    {
+      "directory": "TestOutput/codex-arena-a3-validation-r4-20261017",
+      "manifestSha256": "c90388bd636499e9805bcb6150150bf3a367f10e6e865202c5d73a75e33084cd",
+      "declaredFiles": 35
+    },
+    {
+      "directory": "TestOutput/codex-arena-a3-validation-r4-independent-review-20261017",
+      "manifestSha256": "f802035e80fd0f06d2eacf8a50052f59db28bb42fab7dda7640c79b0fcdf9bc8",
+      "declaredFiles": 4
+    },
+    {
+      "directory": "TestOutput/codex-p71-coefficient-provenance-20261017",
+      "manifestSha256": "c930653cfa498af186450de2d4e93dda1da95dc80f45f881701030e7b79ea4fd",
+      "declaredFiles": 4
+    },
+    {
+      "directory": "TestOutput/codex-p71-coefficient-provenance-review-20261017",
+      "manifestSha256": "abd1a20c0afd85eb98bcb2d92abb6f006b10450410486a2252d5a0f5c2deaedc",
+      "declaredFiles": 4
+    },
+    {
+      "directory": "TestOutput/codex-p74-reconciliation-prep-20261017",
+      "manifestSha256": "e10905e40ea4bb0b6d5259ede395e4e985cb51ff7084617267e6e75bf8ac0966",
+      "declaredFiles": 8
+    },
+    {
+      "directory": "TestOutput/codex-p91-first-refusal-proposal-20261017",
+      "manifestSha256": "62ca2123c816c2934b6efa4025e93fefdee5273e147a655b15e29450f644753b",
+      "declaredFiles": 36
+    },
+    {
+      "directory": "TestOutput/codex-poster-applied-api-scan-20261017",
+      "manifestSha256": "fe34dfc29fb8e4e66d975228095da09f41a3357c2614af42be9b22fa614c8ba8",
+      "declaredFiles": 3
+    }
+  ],
+  "files": [
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/manifest.json",
+      "bytes": 19651,
+      "sha256": "3d0da126ef21a3c983b1b05958c6cc74b8212cf2b2f7bb9d8ba463e6819d3a80",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/audit.json",
+      "bytes": 562,
+      "sha256": "c3e1acde1fdb66c30969e6822c735fdb15935db0fd414febec7fea79cdf22cff",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/authored-cases.json",
+      "bytes": 24076,
+      "sha256": "13130868a021fbc84d3cb23bfa83cb94c21ba380574a041198564ac9d7a90f0b",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/base/src/BethesdaMultitool/Core/AssetBrowse/AssetVideoPosterSource.cs",
+      "bytes": 14204,
+      "sha256": "6a361a37c76d55ea95ea0dc21d350f6032a1473491d04b307f8f568af8584f50",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/base/src/BethesdaMultitool/Core/AssetBrowse/PersistentThumbnailKey.cs",
+      "bytes": 4427,
+      "sha256": "5fa1ea7a897cb0281e0a5769598de22b60ab135d36de026f82d0d8bff02433bd",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/base/src/BethesdaMultitool/Core/AssetBrowse/VideoPosterProducer.cs",
+      "bytes": 19678,
+      "sha256": "ed6c179d7eb40490d88a67ef961cd8415dd26b80ec3f12118187a603a304f6b2",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/base/tests/BethesdaMultitool.Tests/Core/AssetBrowse/AssetVideoPosterSourceTests.cs",
+      "bytes": 15917,
+      "sha256": "be6c5814c460f2bb7b718656e4db282d2f6a6fd251ea894f2ba4c7dc90d70ca1",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/base/tests/BethesdaMultitool.Tests/Core/AssetBrowse/PersistentThumbnailKeyTests.cs",
+      "bytes": 3184,
+      "sha256": "400db86e2e3f32a557bb7934b63a627c80d47e057d6204df96c071fb2050b4a1",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/base/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterCacheHitTests.cs",
+      "bytes": 13516,
+      "sha256": "1f509e08f66c840a6d51aa9d8b08c64c5cee9d63874fa89843d6174821059d16",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/base/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterDeclineTests.cs",
+      "bytes": 7343,
+      "sha256": "e6df0ce169ad0574ac91ef08f29e8378b35e5249f1a35f16ae61ce40e23e1203",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/base/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterProducerTests.cs",
+      "bytes": 20061,
+      "sha256": "97afcacf3928e23dc37766a94d8fbc2e16e6c11692af345b3097689867f3cc6c",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/base/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterResourceTests.cs",
+      "bytes": 2689,
+      "sha256": "4feae6cf2d4b43f3759c8a63fe0a9a1a491f3f6f7d3b98ec12d27ea1927e1f83",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/base/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterRetailTests.cs",
+      "bytes": 24818,
+      "sha256": "4647cb7df346342c074e9b7c2018fdcaf945f9492ad8a4cb6450ab26efeff24c",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/base-record.json",
+      "bytes": 2275,
+      "sha256": "d418960ab8d895bb346742b8ce7011d5f44b94502e8003bf7d534f84f6926df1",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/candidate.patch",
+      "bytes": 53977,
+      "sha256": "df5951fc459bbc3f7f985f22b93c3c4943722a716e7a63f09c8e04e917e3e5c1",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/DESIGN.md",
+      "bytes": 6568,
+      "sha256": "b9b10443717cd664f89b5cf8c044059f86bbe78e9367661c6befcd71662c860e",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/edit_caps.py",
+      "bytes": 1305,
+      "sha256": "3f9ff8446c7edecf0737d320ed1571650a2477e4cf3183cfa56df58f2c822ae0",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/inventory.py",
+      "bytes": 3541,
+      "sha256": "2c7ddcb67a719df271bdfc8805cf2fb4be3d2247702a798c9be05b95909898e9",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/README.md",
+      "bytes": 5995,
+      "sha256": "74950c1ab677f9fc242227e11b0af6552e4e0df2fa5e240f9f8c43d1280ebe1c",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/REVIEW-NOTES.md",
+      "bytes": 3454,
+      "sha256": "487adf73adc6d1f51c72e7766ce278ccbe61cdebbd18572393696da70c68871a",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/seal.py",
+      "bytes": 8013,
+      "sha256": "7d4c79a11e90e699685efbd90c6c67f076151eda7eead00dad51f3b4f5493ad8",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/source/src/BethesdaMultitool/Core/AssetBrowse/AssetVideoPosterSource.cs",
+      "bytes": 14177,
+      "sha256": "456f171d4c7b56f6ce86d8f37d178e5b17465f34b8a02e7a3ab17f247cab794e",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/source/src/BethesdaMultitool/Core/AssetBrowse/PersistentThumbnailKey.cs",
+      "bytes": 4687,
+      "sha256": "226e4132a728a830e8a16a4d06400d6f5ccd78d3b28953de995e911a7dceeb9e",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/source/src/BethesdaMultitool/Core/AssetBrowse/VideoPosterFrameReader.cs",
+      "bytes": 6105,
+      "sha256": "05b22cd534855c1e82e03ed4a4193db106e4bc86ca8a681cced888df389596f6",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/source/src/BethesdaMultitool/Core/AssetBrowse/VideoPosterProducer.cs",
+      "bytes": 20308,
+      "sha256": "f7d84b55bae325c96e8540fcdbefc576fe26727753e6b7bec608be52358f2933",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/source/tests/BethesdaMultitool.Tests/Core/AssetBrowse/AssetVideoPosterSourceTests.cs",
+      "bytes": 18974,
+      "sha256": "4a4c01f23ea154c20c20f24df8547112d60e025c4766c318f6590fbefb67dd1b",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/source/tests/BethesdaMultitool.Tests/Core/AssetBrowse/PersistentThumbnailKeyTests.cs",
+      "bytes": 4587,
+      "sha256": "76b49c222ddf7b6a89fdef33b2f8f0d2bbf2b65fdbe1fb4d059ec263f624e0d4",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/source/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterCacheHitTests.cs",
+      "bytes": 16939,
+      "sha256": "0dc1a8c783ee6a968780102281992a9f387f856754280103065ef8357dc6f07e",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/source/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterDeclineTests.cs",
+      "bytes": 7346,
+      "sha256": "22def09026a8ff6697d45d260c31abef9fd09a61976105c421058d449fea5fd1",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/source/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterFrameReaderTests.cs",
+      "bytes": 15001,
+      "sha256": "c99c346d89f3acf63fb9f05bd07630e5a4cddf442614d3a9f2cc1fe8b39c17a2",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/source/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterProducerTests.cs",
+      "bytes": 20084,
+      "sha256": "0b1e3f39ca19b75ee1eba531e0866e8778e9a3da0b2e5652d380da94ccac5df4",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/source/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterResourceTests.cs",
+      "bytes": 2690,
+      "sha256": "038eaf14e34f5fb7d7e2267e35f78eae81dbb7466d0f1850b62ba3a0cdfe7455",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/source/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterRetailTests.cs",
+      "bytes": 27647,
+      "sha256": "847665d148c8e01f3bdf4e007166bd3e8f4638a329b7b2d49f1e1edb730efb78",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-20261016/stage.py",
+      "bytes": 2555,
+      "sha256": "212efbafd0ecc2c0a49c0303c24245ea73aac7663904ce234b3344da4b35d824",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-review-20261016/manifest.json",
+      "bytes": 573,
+      "sha256": "13f211f81ec327ade7413a9e16a00b5e6acfc75d5c5507f87f50afa2d81f5f93",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-review-20261016/audit.json",
+      "bytes": 19739,
+      "sha256": "7acf0304630bc86346f75084ac718c6b95afa7a8efe6388504001e807626e1a0",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-review-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-review-20261016/audit.py",
+      "bytes": 6884,
+      "sha256": "f6c4337bb406cd65a7c96f571a472052dc3c2240a0cbdd2a129ccc9df080be66",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-review-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-review-20261016/REVIEW.md",
+      "bytes": 5744,
+      "sha256": "ff261e610e3f7aec0a5f3f1610fc8b8e9fd34a26e6ed5b10db3b0d6be2547976",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-review-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-review-20261016/seal.py",
+      "bytes": 751,
+      "sha256": "90064a9ffdbae463e9ca7fe4169188cb1a57867ae372ba3946a786c3e6320a5c",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-review-20261016"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-test-compile-fix-20261017/manifest.json",
+      "bytes": 628,
+      "sha256": "5b16171719cbc5c3b8a61f206f2dad212e90bf7bcacbaf9c2f54f48632ae2669",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-test-compile-fix-20261017/bindings.json",
+      "bytes": 759,
+      "sha256": "1b9de5d0cbe47bb159c6894bfa9cdd051d48909c4c7c7b28ba83080938ed69b1",
+      "authority": "Manifest-declared immutable file: codex-video-posters-test-compile-fix-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-test-compile-fix-20261017/candidate.patch",
+      "bytes": 1905,
+      "sha256": "4355f05c279dc42029b7e17f380d6c7b742993fcea50c3f9edee73524617d521",
+      "authority": "Manifest-declared immutable file: codex-video-posters-test-compile-fix-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-test-compile-fix-20261017/stage.py",
+      "bytes": 3255,
+      "sha256": "c7214106dc6ef5364f2dd16b56571ef34966e180b27462fa344ab4f3116ecba7",
+      "authority": "Manifest-declared immutable file: codex-video-posters-test-compile-fix-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-test-compile-fix-20261017/source/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterCacheHitTests.cs",
+      "bytes": 17007,
+      "sha256": "169a3000b070fa78042c2c3347d51cc0089a487e04a57a1df3a1bb962e46eeda",
+      "authority": "Manifest-declared immutable file: codex-video-posters-test-compile-fix-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-test-compile-fix-20261017/before/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterCacheHitTests.cs",
+      "bytes": 16939,
+      "sha256": "0dc1a8c783ee6a968780102281992a9f387f856754280103065ef8357dc6f07e",
+      "authority": "Manifest-declared immutable file: codex-video-posters-test-compile-fix-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-test-compile-fix-review-20261017/manifest.json",
+      "bytes": 653,
+      "sha256": "b7048c18ed69a6eba2338936709c1e6f7a1150c8c4dde9bc18977318bd90eba0",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-test-compile-fix-review-20261017/audit.py",
+      "bytes": 5924,
+      "sha256": "b54b3e22dec1f77ec32835950c91dd2b0d3be6dddc5788dfa2109e7f2c596016",
+      "authority": "Manifest-declared immutable file: codex-video-posters-test-compile-fix-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-test-compile-fix-review-20261017/audit.json",
+      "bytes": 6065,
+      "sha256": "00ea99c4ffc7aa8a18c5623c89e8e46689edab4ea3a3fed87a95563616c1b4c1",
+      "authority": "Manifest-declared immutable file: codex-video-posters-test-compile-fix-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-test-compile-fix-review-20261017/REVIEW.md",
+      "bytes": 2101,
+      "sha256": "c7fbaf2123872198cc53158e48b04fd467984d7e5db59b77d23d054c0cad7894",
+      "authority": "Manifest-declared immutable file: codex-video-posters-test-compile-fix-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-test-compile-fix-review-20261017/seal.py",
+      "bytes": 864,
+      "sha256": "9ef34a05fddf8e2d9fccf37168ca3d6d7d6ef69ba89a78385ec5915acefd8b0d",
+      "authority": "Manifest-declared immutable file: codex-video-posters-test-compile-fix-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/manifest.json",
+      "bytes": 4359,
+      "sha256": "6d48ce6cba89c0f4a2e9a07fa3261b79233ef93dd90f528c0d258f8ecc90e6db",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/before/src/BethesdaMultitool/Core/AssetBrowse/AssetVideoPosterSource.cs",
+      "bytes": 14204,
+      "sha256": "6a361a37c76d55ea95ea0dc21d350f6032a1473491d04b307f8f568af8584f50",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/before/src/BethesdaMultitool/Core/AssetBrowse/PersistentThumbnailKey.cs",
+      "bytes": 4427,
+      "sha256": "5fa1ea7a897cb0281e0a5769598de22b60ab135d36de026f82d0d8bff02433bd",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/before/src/BethesdaMultitool/Core/AssetBrowse/VideoPosterProducer.cs",
+      "bytes": 19678,
+      "sha256": "ed6c179d7eb40490d88a67ef961cd8415dd26b80ec3f12118187a603a304f6b2",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/before/tests/BethesdaMultitool.Tests/Core/AssetBrowse/AssetVideoPosterSourceTests.cs",
+      "bytes": 15917,
+      "sha256": "be6c5814c460f2bb7b718656e4db282d2f6a6fd251ea894f2ba4c7dc90d70ca1",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/before/tests/BethesdaMultitool.Tests/Core/AssetBrowse/PersistentThumbnailKeyTests.cs",
+      "bytes": 3184,
+      "sha256": "400db86e2e3f32a557bb7934b63a627c80d47e057d6204df96c071fb2050b4a1",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/before/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterCacheHitTests.cs",
+      "bytes": 13516,
+      "sha256": "1f509e08f66c840a6d51aa9d8b08c64c5cee9d63874fa89843d6174821059d16",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/before/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterDeclineTests.cs",
+      "bytes": 7343,
+      "sha256": "e6df0ce169ad0574ac91ef08f29e8378b35e5249f1a35f16ae61ce40e23e1203",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/before/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterProducerTests.cs",
+      "bytes": 20061,
+      "sha256": "97afcacf3928e23dc37766a94d8fbc2e16e6c11692af345b3097689867f3cc6c",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/before/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterResourceTests.cs",
+      "bytes": 2689,
+      "sha256": "4feae6cf2d4b43f3759c8a63fe0a9a1a491f3f6f7d3b98ec12d27ea1927e1f83",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/before/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterRetailTests.cs",
+      "bytes": 24818,
+      "sha256": "4647cb7df346342c074e9b7c2018fdcaf945f9492ad8a4cb6450ab26efeff24c",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/build.ps1",
+      "bytes": 6857,
+      "sha256": "aad767bf255de8a32fcb6f56161b362919ba088cb983c31c27abd11d70882cf9",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/check_discovery.py",
+      "bytes": 3724,
+      "sha256": "2422fb84e6fc5fe806e9d7596c1116afd01932e49ada6cf4fb4eb8e4cd3e0aff",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/check_results.py",
+      "bytes": 3206,
+      "sha256": "b7a3a14c54d488557df600ef761c76a2e62dcc7a53bb8b01834464991058ad1f",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/expected-tests.json",
+      "bytes": 39205,
+      "sha256": "8bd89785657dad4e6b0e9717ada87615edf4413f780693cfbfa9cb0b8b6974c4",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/MEDIA-OUTPUT-PLAN.md",
+      "bytes": 4094,
+      "sha256": "ad9923aa23f1397304a392760ec608c04af3195e6e36f95e4a1427f320231b2a",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/parser-fixture.json",
+      "bytes": 1634,
+      "sha256": "f2cfac1890c8f3d42f56942ee8d22543b9593c18985f1a2b76a90e37e8d83425",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/parser_controls.py",
+      "bytes": 7725,
+      "sha256": "651e11a7c7b94f1a60f00eb65de853baf30f371926d41afbd58d50d1220537b8",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/plan.json",
+      "bytes": 38794,
+      "sha256": "293985d39316c18c08d126907965aa0e2dc46ac9f4d9afe9985cf2cb53117923",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/powershell-ast.json",
+      "bytes": 265,
+      "sha256": "a7dd903502d029e5a81b6cb9d10e028ecb4c20d29ad2ecf04d0c6e3f043d2325",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/prepare.py",
+      "bytes": 1698,
+      "sha256": "f61ac4a404e9b7d69530770f292d1a7a239ef13e5e842ee6bff4dda21e7908b1",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/process-cleanup.ps1",
+      "bytes": 1672,
+      "sha256": "6e2e385922ff3c8d8a2a43ccf23a7d2dfc4db0549135f894c239463b2b91c69c",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/qualify_managed.py",
+      "bytes": 6445,
+      "sha256": "e56f9ac6c6410f5958c793d3164ab5c24ccb807610ce039e07b4695fbaf38815",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/README.md",
+      "bytes": 6657,
+      "sha256": "21b0043b6fd720f89295fbd0970530778b24d1bd157e78baf9235195c7b21a25",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/run-tests.ps1",
+      "bytes": 6430,
+      "sha256": "b11f1689b3e7b1d7dee1696d4435be1c4f628dcab79ebed2754226a5a9f3d9ca",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/seal.py",
+      "bytes": 2700,
+      "sha256": "2cf5487b3a15c8a4cee103a70a5485fd9a7710535419620a3c849e18f0590209",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/source_guard.py",
+      "bytes": 9366,
+      "sha256": "7b78c456fa88c4730792d3f4f93bf83d0f881a1fba29dd51f0b13b8d99254536",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/stage-result.json",
+      "bytes": 311,
+      "sha256": "024971762201db98222ba62e7f28ccad2b30875227ad6098220a223d042271d8",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/stage.py",
+      "bytes": 14873,
+      "sha256": "779574581b8aaa70022ad48793f8ad69c3f1c6c0adf65dd67efe21ac5b8515e0",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/targets.json",
+      "bytes": 12813,
+      "sha256": "8d5651555c40eada32839472176ac60f0d3afb054c16680e25a42bcc6ae04d6c",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/verify.py",
+      "bytes": 18908,
+      "sha256": "1ce048ff7fa8983838d565482890c6b6a54e0dc3d627e7327b5189734756dcb6",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/controls.json",
+      "bytes": 3287,
+      "sha256": "0f9cf24c3a9ecd3cbcc32dc0cb732ad3ff5d238c71fb552976f4b0a3e69fe056",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-review-20261017/manifest.json",
+      "bytes": 1261,
+      "sha256": "a11a8568c5b75a0617c653cf1fc9a31fe4ebc62929a52240b32dade815d96b14",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-review-20261017/audit.py",
+      "bytes": 6108,
+      "sha256": "58b73bef55693cdd6c7d9d2d22e0bbfdaa9571fb083944ed677b3ec856777f0d",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-review-20261017/audit.json",
+      "bytes": 46731,
+      "sha256": "219da54524aa5ec8eed10dcc1380c6eaa411ee2e505446864b5b968a9be6ab74",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-review-20261017/audit-attempt01.py",
+      "bytes": 6064,
+      "sha256": "88628d6ef72d00fc05d68d663fed35ba39e3efef539a2f984dc0ba8a9968d9da",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-review-20261017/audit-attempt01.json",
+      "bytes": 202,
+      "sha256": "ca0b8422c8418be23ced9be75b9c62d0d8d52bb13f29fa592a26f1cec6317860",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-review-20261017/audit-attempt02.py",
+      "bytes": 6095,
+      "sha256": "d1c2ac39baa420e4a2b3f643260686a5ba3b2c3973de411db191f3a1309b801a",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-review-20261017/audit-attempt02.json",
+      "bytes": 285,
+      "sha256": "9d23a8ed153ca73752ffe2c55d0823ff47ee356c68041dbcf9e0c0c75f08e32c",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-review-20261017/REVIEW.md",
+      "bytes": 5568,
+      "sha256": "f0c57a7063e8dabf38b64b1af307841ba801c1d0ed212b66427ffd3ffa047996",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/manifest.json",
+      "bytes": 5092,
+      "sha256": "80a51cd900711bcfef29a9719081341e6465429679b38e753d050bac06ff14bf",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/author-audit.json",
+      "bytes": 8144,
+      "sha256": "99b2a021317b27b04dcbccfa41d0c0fc5e40f60ae0fdab9633dc6ff5672f8d9b",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/author-audit.py",
+      "bytes": 5534,
+      "sha256": "1bfd3de927f92e4a51abf39907b2ef74250ba5c3c753e214be45b710d81ae6a0",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/before/src/BethesdaMultitool/Core/AssetBrowse/AssetVideoPosterSource.cs",
+      "bytes": 14204,
+      "sha256": "6a361a37c76d55ea95ea0dc21d350f6032a1473491d04b307f8f568af8584f50",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/before/src/BethesdaMultitool/Core/AssetBrowse/PersistentThumbnailKey.cs",
+      "bytes": 4427,
+      "sha256": "5fa1ea7a897cb0281e0a5769598de22b60ab135d36de026f82d0d8bff02433bd",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/before/src/BethesdaMultitool/Core/AssetBrowse/VideoPosterProducer.cs",
+      "bytes": 19678,
+      "sha256": "ed6c179d7eb40490d88a67ef961cd8415dd26b80ec3f12118187a603a304f6b2",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/before/tests/BethesdaMultitool.Tests/Core/AssetBrowse/AssetVideoPosterSourceTests.cs",
+      "bytes": 15917,
+      "sha256": "be6c5814c460f2bb7b718656e4db282d2f6a6fd251ea894f2ba4c7dc90d70ca1",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/before/tests/BethesdaMultitool.Tests/Core/AssetBrowse/PersistentThumbnailKeyTests.cs",
+      "bytes": 3184,
+      "sha256": "400db86e2e3f32a557bb7934b63a627c80d47e057d6204df96c071fb2050b4a1",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/before/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterCacheHitTests.cs",
+      "bytes": 13516,
+      "sha256": "1f509e08f66c840a6d51aa9d8b08c64c5cee9d63874fa89843d6174821059d16",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/before/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterDeclineTests.cs",
+      "bytes": 7343,
+      "sha256": "e6df0ce169ad0574ac91ef08f29e8378b35e5249f1a35f16ae61ce40e23e1203",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/before/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterProducerTests.cs",
+      "bytes": 20061,
+      "sha256": "97afcacf3928e23dc37766a94d8fbc2e16e6c11692af345b3097689867f3cc6c",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/before/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterResourceTests.cs",
+      "bytes": 2689,
+      "sha256": "4feae6cf2d4b43f3759c8a63fe0a9a1a491f3f6f7d3b98ec12d27ea1927e1f83",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/before/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterRetailTests.cs",
+      "bytes": 24818,
+      "sha256": "4647cb7df346342c074e9b7c2018fdcaf945f9492ad8a4cb6450ab26efeff24c",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/build.ps1",
+      "bytes": 6857,
+      "sha256": "aad767bf255de8a32fcb6f56161b362919ba088cb983c31c27abd11d70882cf9",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/check_discovery.py",
+      "bytes": 3724,
+      "sha256": "2422fb84e6fc5fe806e9d7596c1116afd01932e49ada6cf4fb4eb8e4cd3e0aff",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/check_results.py",
+      "bytes": 3206,
+      "sha256": "b7a3a14c54d488557df600ef761c76a2e62dcc7a53bb8b01834464991058ad1f",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/expected-tests.json",
+      "bytes": 39205,
+      "sha256": "9a1888f7d22e1225d4f33ef4e79f4da03106a002d21178c6f1eb26efe07b7609",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/MEDIA-OUTPUT-PLAN.md",
+      "bytes": 4094,
+      "sha256": "ad9923aa23f1397304a392760ec608c04af3195e6e36f95e4a1427f320231b2a",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/parser-fixture.json",
+      "bytes": 1634,
+      "sha256": "f2cfac1890c8f3d42f56942ee8d22543b9593c18985f1a2b76a90e37e8d83425",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/parser_controls.py",
+      "bytes": 9533,
+      "sha256": "fce8a09f1ea7832944775946355d2d23a58f2e4e1b6e4100c4b2d172694d93d7",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/plan.json",
+      "bytes": 44082,
+      "sha256": "d180968a69d541e152de546b412b92c5afacd7160f90917c7d0bf9926af9879f",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/powershell-ast.json",
+      "bytes": 265,
+      "sha256": "a7dd903502d029e5a81b6cb9d10e028ecb4c20d29ad2ecf04d0c6e3f043d2325",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/prepare.py",
+      "bytes": 1717,
+      "sha256": "c1b4097723768a115643eb43d93201eaafc1d1372c7570eaf76f866231012ff2",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/process-cleanup.ps1",
+      "bytes": 1672,
+      "sha256": "6e2e385922ff3c8d8a2a43ccf23a7d2dfc4db0549135f894c239463b2b91c69c",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/producer-inputs.json",
+      "bytes": 5848,
+      "sha256": "d45fd54f25dc456c8c0ce8f0b11580c6a0744bf525fa5f9e570d275a6c48b635",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/producer_evidence.py",
+      "bytes": 7342,
+      "sha256": "bbebb262538fd0d26e49583b3a294296cb453bd400f1f2030effd2bf4ea2184f",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/qualify_managed.py",
+      "bytes": 6451,
+      "sha256": "390ae0698fa0b736a4bf234cfeec19ff6e59e864c957fac8e0e8455d3460fcc6",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/r1-r2.patch",
+      "bytes": 34676,
+      "sha256": "160f11df424f62f0bc85f584c57717840c45ec5f1a8c101505920664017e6866",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/README.md",
+      "bytes": 6579,
+      "sha256": "ea257f333d8e3debcaec8378c74c53959dbe536038b45af30128d137e531d2c4",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/run-tests.ps1",
+      "bytes": 6430,
+      "sha256": "b11f1689b3e7b1d7dee1696d4435be1c4f628dcab79ebed2754226a5a9f3d9ca",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/seal.py",
+      "bytes": 2715,
+      "sha256": "cf4a3251c153071fbeac4bbbbb40271def78db595f13fc818b62f7c2ce4cdf4c",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/source_guard.py",
+      "bytes": 11679,
+      "sha256": "d140f4a733a5dbe46e6f2425e16a51b43e728e5f130db1ba7eb990928a1c15ff",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/stage-attempt01.json",
+      "bytes": 287,
+      "sha256": "718df6eab0fd1ab9b707fc79ca006fd1dd5483d4b8792a974ab2b21db609f19e",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/stage-attempt01.py",
+      "bytes": 15576,
+      "sha256": "65f8d5e8496d8d08d1ba7a2278753c58d2e6f9871017d157f54c16a72ca1355e",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/stage.py",
+      "bytes": 15588,
+      "sha256": "f3a6aa7eb541e216acb33a6afe28c010073fe720a9045e3966dedf80f37c286b",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/successor-delta.json",
+      "bytes": 1745,
+      "sha256": "c1074fa17c292bf3c07cf2e8c3c7c5dd9289a9da698f64675a4a1274adf85c79",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/targets.json",
+      "bytes": 12784,
+      "sha256": "05a44bdde02598b566ab179aea8632a53d77c4dcd0171bcae10c92eaeb9d3820",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/verify.py",
+      "bytes": 19583,
+      "sha256": "75de5af89844b53b890fc83da5fa534425c43116a13af3572172ca9f88073e04",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-20261017/controls.json",
+      "bytes": 3929,
+      "sha256": "58c418416c675a7f997b47e43c02886f1aa6a4f522bfeb91adc6fa06a36a7fd0",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-review-20261017/manifest.json",
+      "bytes": 649,
+      "sha256": "5090a43a64621af340328108603d9a9b19a707ddce6c1510622b602487d8be27",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-review-20261017/audit.py",
+      "bytes": 11548,
+      "sha256": "ddd0356722693f448c270244cf63489f0648d422332b866c1b67191708c79ea5",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-review-20261017/audit.json",
+      "bytes": 67766,
+      "sha256": "d40176c03634e9757cb3c64dba5522eb547fbd520fb076824034bb65209b9ead",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-review-20261017/REVIEW.md",
+      "bytes": 4624,
+      "sha256": "b0122b96254575e4de9f25f2f4bb8d6c1f4a0d3534665113f559d2bdcabe4a73",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r2-review-20261017/seal.py",
+      "bytes": 860,
+      "sha256": "1ab4427d2b05f27003ef4cc1fd00d916c3f723da37f3b01b1899e7fe705955b1",
+      "authority": "Manifest-declared immutable file: codex-video-posters-v5-validation-r2-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-extension-r3-20261017/manifest.json",
+      "bytes": 2034,
+      "sha256": "76f6360ba0476f6722196c4312cc46e92c27bcaeccf39a9269253c9c63be5ac8",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-extension-r3-20261017/authored-cases.json",
+      "bytes": 332,
+      "sha256": "5257329568511645c23e2f20ebceadf9feb10da98aff6469e988a77911eb9dff",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-extension-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-extension-r3-20261017/candidate.patch",
+      "bytes": 19206,
+      "sha256": "a6c339ead2ad4a12994f0a110d89463cf744cd567e8ed51799068c3c77530508",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-extension-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-extension-r3-20261017/check_observation.py",
+      "bytes": 9324,
+      "sha256": "d38ace37a679b7c2830db5b77d404c14acc88a3d69f194bdcb850e99e56e98c2",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-extension-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-extension-r3-20261017/powershell-ast.json",
+      "bytes": 93,
+      "sha256": "bd4e22930bd13bddfbb064ccd81f228d9abd9fbc12f0e1ea5ac997311b063625",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-extension-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-extension-r3-20261017/predecessor-r2.json",
+      "bytes": 1604,
+      "sha256": "edc86cd40c78883aa153bb18cf1875c2972f5ce4ce7c67ba8a879f97b2cd90b3",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-extension-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-extension-r3-20261017/predecessor.json",
+      "bytes": 1255,
+      "sha256": "112787c1db50416cea3f9e628694baee41677e52db7c3041a91d8862a4215801",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-extension-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-extension-r3-20261017/prior_digest_controls.py",
+      "bytes": 1657,
+      "sha256": "eabf7d698e612a53f22504e8ffa794b484c629431b32b5b89a65357c754f0fbd",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-extension-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-extension-r3-20261017/r2-r3.patch",
+      "bytes": 4725,
+      "sha256": "6f09629476d751473785eae6121f3bd96d2deea874a6270a881fa84169ffa84c",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-extension-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-extension-r3-20261017/README.md",
+      "bytes": 8182,
+      "sha256": "5eb3d1a248a7a0ee93832f93a83d8de65ae735f7e53aa8837640e27e56dd77d2",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-extension-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-extension-r3-20261017/run-observation.ps1",
+      "bytes": 2659,
+      "sha256": "a6ece5ea329b6f2f825206ad79fc6980ebe41aaafabfd1d6545152789a213672",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-extension-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-extension-r3-20261017/seal_successor.py",
+      "bytes": 1802,
+      "sha256": "b8c3ef3d784dbccba79b3bcc71f7e1b0fcfdf28b1f0016642798c99c621a1bf2",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-extension-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-extension-r3-20261017/source/tests/BethesdaMultitool.Tests/Core/AssetBrowse/Scene7PosterObservationTests.cs",
+      "bytes": 18743,
+      "sha256": "d21fa4234fcdf9b26acdd9aa0c6e888392fcefe4e00ee207e51ca83bf7472aa2",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-extension-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-extension-r3-20261017/source-bindings.json",
+      "bytes": 4677,
+      "sha256": "430bbc0afff07da3d55e8f4278d06fc0f074d84cbd761e3c97f41d044009cb59",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-extension-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-extension-r3-20261017/stage_and_seal.py",
+      "bytes": 4795,
+      "sha256": "ae96443fb193e4a84ad78fc809c67619847faff3528990aadf860b6ae40df511",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-extension-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-extension-r3-20261017/stage_successor.py",
+      "bytes": 7900,
+      "sha256": "d0ab52f49dc84379e2c188f620ed8482c2b5679eb0cd59f525017a3b75d0ba97",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-extension-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-r3-root-review-20261017/manifest.json",
+      "bytes": 412,
+      "sha256": "b4826b90814e7db9960d189905100e45035a8631c8ec8de876e6dcc0d08d42f5",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-r3-root-review-20261017/audit.py",
+      "bytes": 2768,
+      "sha256": "8449b9a31ed332664f0bc596368b66af9db79a71a197ec83fb9e9ecbd15ff163",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-r3-root-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-r3-root-review-20261017/audit.json",
+      "bytes": 5753,
+      "sha256": "dfaea39a4e84c01d68db53124df3f3db0e0b9b49b8413b4536d23c829db5a9b0",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-r3-root-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-r3-root-review-20261017/REVIEW.md",
+      "bytes": 2097,
+      "sha256": "2fb1d033d76344a1d6e04558d44f16d6f69c95463d257724634a743ce20c0d6c",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-r3-root-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/manifest.json",
+      "bytes": 3995,
+      "sha256": "8d369d34802182bf918e3ed08287d028161ff5ac07a8a297612fffed9645b2dc",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/apply.py",
+      "bytes": 1658,
+      "sha256": "a011c1d1b89f8331a0eb3e64949112e1c73db1cfe6e97b006534e801b2e2e2a6",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/baseline_journal.py",
+      "bytes": 2426,
+      "sha256": "200c9fbbc96f6ef233d73ad467c32da5c630c9d9804321712838f25c23f02731",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/build.ps1",
+      "bytes": 6857,
+      "sha256": "aad767bf255de8a32fcb6f56161b362919ba088cb983c31c27abd11d70882cf9",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/check_discovery.py",
+      "bytes": 3724,
+      "sha256": "2422fb84e6fc5fe806e9d7596c1116afd01932e49ada6cf4fb4eb8e4cd3e0aff",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/check_results.py",
+      "bytes": 2866,
+      "sha256": "9364e0d275de42e1316d7b9de8392796a99b5f4976140e56626ad62e5878a857",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/expected-tests.json",
+      "bytes": 896,
+      "sha256": "9e59c182bba56d0f477db1d97a9b83c51314434d95df34663e2c90a34594693b",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/finish_stage.py",
+      "bytes": 7287,
+      "sha256": "5098088412c7881d6663d0bdf5fa411a3b82818b1785d83a1a8bd8fd65875215",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/historical-failure.json",
+      "bytes": 849,
+      "sha256": "18b8e91d2fd561c193fbfd274da63c684401b2b16ef1b1f8baa9f063b218b38f",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/parser-fixture.json",
+      "bytes": 1634,
+      "sha256": "f2cfac1890c8f3d42f56942ee8d22543b9593c18985f1a2b76a90e37e8d83425",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/parser_controls.py",
+      "bytes": 7725,
+      "sha256": "651e11a7c7b94f1a60f00eb65de853baf30f371926d41afbd58d50d1220537b8",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/plan.json",
+      "bytes": 33115,
+      "sha256": "74ecaf10ced80814004f84da0b03372c19d88d9897ad9df67af600baf83acaac",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/poster-successor.example.json",
+      "bytes": 1135,
+      "sha256": "645447ad0a6e73b04af97050479236d30534beb02e1b242aaa40408aa62fd586",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/powershell-ast.json",
+      "bytes": 274,
+      "sha256": "8b26fe2509c3b61aea7675a1af9f8cd7904474dbbcd042612ef4f44cb6d702a2",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/predecessor.json",
+      "bytes": 2466,
+      "sha256": "ef214b9263b48ac6e32fcfc8ede5d4fc54cc9c3c420ccfc88f10a78368568f4a",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/prepare.py",
+      "bytes": 4896,
+      "sha256": "cac07bb96c5cb855a46641b9807c7a5a67106671cda719c97e37df29dd2b5637",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/process-cleanup.ps1",
+      "bytes": 1672,
+      "sha256": "6e2e385922ff3c8d8a2a43ccf23a7d2dfc4db0549135f894c239463b2b91c69c",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/process_validator.py",
+      "bytes": 904,
+      "sha256": "3d827846a60940c0926ae17c227de92d0d037f2949f35101b755ae17e25183f3",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/qualification-delta.patch",
+      "bytes": 51258,
+      "sha256": "32202f4bff10d8b00657559ef04ece790d4391c03212aedfe233520b3c6bd4de",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/qualify_managed.py",
+      "bytes": 7589,
+      "sha256": "c4e5774a1ca7d2505c3cd435acbdcbb06071355cd22e4b49eae22c0b039b08bf",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/r1-r2.patch",
+      "bytes": 37810,
+      "sha256": "e097298823d84ce898ec770883af4ac5350de580264e698b43ae45628af6492f",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/README.md",
+      "bytes": 9778,
+      "sha256": "9e6f2f4dc5c35beef1db676f8a67fd4be429f2e063ff546096872f9a81cb9154",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/run-tests.ps1",
+      "bytes": 6107,
+      "sha256": "265afe566e4cef3af4c95eeba7117d0af370decc2c1353745fc64ef3bc2f243d",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/seal.py",
+      "bytes": 4500,
+      "sha256": "d7493d8c5e0cd53b96bc555ec410df19a93c24105e73941d357aaa4f3a6137c4",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/source/tests/BethesdaMultitool.Tests/Core/AssetBrowse/Scene7PosterObservationTests.cs",
+      "bytes": 18743,
+      "sha256": "d21fa4234fcdf9b26acdd9aa0c6e888392fcefe4e00ee207e51ca83bf7472aa2",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/source_guard.py",
+      "bytes": 14402,
+      "sha256": "29a8dbf4c235b0e85cee56872c80250ddf484a97d5e105f6d5ae7cb67cd26b03",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/stage.py",
+      "bytes": 8533,
+      "sha256": "fe4461bc26267a86797258cdc63dee334c50574780099d8407cd5398ecba8f51",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/stage_r2.py",
+      "bytes": 4389,
+      "sha256": "04e533bacf602dae4923af52f0799651896e588c51d53be2347adf89b793e647",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/targets.json",
+      "bytes": 7243,
+      "sha256": "9117063d45ac8e0580d5efed21facc685f277fa8a61098077a62db14234bbb93",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/verify.py",
+      "bytes": 21237,
+      "sha256": "dde47b8baf21fdc99e99a3c61991710e4afcc3ff37457ab6920e8bdbdf05a91a",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-20261017/controls.json",
+      "bytes": 2658,
+      "sha256": "d67cd3f4b7fd8f2c43bb05fd15850d1b52630069bf1f34894d84d4d32a8fa103",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-review-20261017/manifest.json",
+      "bytes": 847,
+      "sha256": "c0ebc6caf8998904bf5ce0902b28d480a7493b42f85a8fef8168f50e823e48c6",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-review-20261017/audit.py",
+      "bytes": 9785,
+      "sha256": "45be3699ccb7f2349fe7f9d1c989b2a03dee3e2c0c901998cde48ec2fa8c8811",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-review-20261017/audit.json",
+      "bytes": 66637,
+      "sha256": "247f9bade9c7363111b47c3eaeaa38298a83f3a5a98f1413f820fd4afdcb12e1",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-review-20261017/audit-attempt01.py",
+      "bytes": 9787,
+      "sha256": "2c40679bf3fdd3c535a4c64d27810a865b2c3a143e2b9d98156fa4e09b27ea04",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-review-20261017/audit-attempt01.json",
+      "bytes": 405,
+      "sha256": "d5d01f05ac79a5dff634bbc00517eee123daeea5bbd82252335a54f9fd98ceae",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-review-20261017/REVIEW.md",
+      "bytes": 4021,
+      "sha256": "9a54f647f7787a39a183494138f9fd5f314bff4f87015fb21b55525c7f35441e",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-scene7-observation-validation-r2-review-20261017/seal.py",
+      "bytes": 914,
+      "sha256": "589991402340c23670082c44d57d6d6fc599fadd58ad4db3703b786e6a1d3ca9",
+      "authority": "Manifest-declared immutable file: codex-scene7-observation-validation-r2-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/manifest.json",
+      "bytes": 3736,
+      "sha256": "8f15d196a0a3078755dfb0f6fd47da63a8ee54233bc16208230da9c2e5c5b90e",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/application.example.json",
+      "bytes": 613,
+      "sha256": "05187044d2da1610bd2144a23dee82cd8018d7a600262e9eef1db87218befea9",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/author-audit.json",
+      "bytes": 4534,
+      "sha256": "8e7c6a00620ae2b0fc05907ffc3cf89a9415357573bf178cd6be0d0fc738ce9f",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/author-audit.py",
+      "bytes": 4284,
+      "sha256": "5b05ab6a0a6e7923b733bb2f0bb5941373c93534a771d4193dff8c89a82ee6d2",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/baseline-contract.example.json",
+      "bytes": 1070,
+      "sha256": "9c49ab6c93c1466c665a731b3ec1c014530abc7a289541731c5f5163c9bc2b69",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/baseline_journal.py",
+      "bytes": 2426,
+      "sha256": "200c9fbbc96f6ef233d73ad467c32da5c630c9d9804321712838f25c23f02731",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/build.ps1",
+      "bytes": 6857,
+      "sha256": "aad767bf255de8a32fcb6f56161b362919ba088cb983c31c27abd11d70882cf9",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/check_discovery.py",
+      "bytes": 1754,
+      "sha256": "aa3f60247624bfc5dab6bb46e6fea1475bf916cb78cc399d7947a1a63e825d9a",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/check_results.py",
+      "bytes": 3249,
+      "sha256": "236ba84378ed33f2fd70e6ba3ddaffad0be44602c9e6ec1e8184bc96ec6967ab",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/controls.json",
+      "bytes": 2586,
+      "sha256": "d59d77f5c1aecdaca0d6d2452f41f2fe852a45e89175cac7e9958e45725db9d6",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/expected-tests.json",
+      "bytes": 73992,
+      "sha256": "c731405b50e6dd8b3785352fae927829c61f88cf293d6a3533de4d5e42ad21f0",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/identity-derivation.json",
+      "bytes": 89921,
+      "sha256": "7450a73e91f702418ecadd528d8e00868684fd9966a6a4a66288aee0e6fdf33d",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/identity-format-basis.json",
+      "bytes": 820,
+      "sha256": "c214cd08178aca49716fb453e1357a1c7340ed13aa261f341d8599eadb353d63",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/metadata-audit.json",
+      "bytes": 687,
+      "sha256": "8ae0f622e0806769452d64d520afa2ab0918f1d811bd74d2c0cc390d81e3263d",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/parser_controls.py",
+      "bytes": 9822,
+      "sha256": "5662c1640c5d9b21aeaaef98acb5c558e0bcd3984cdb072996027ac41b20978f",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/plan.json",
+      "bytes": 32929,
+      "sha256": "904e56a06270c050b7c1a2ffa85cbdfd58367ad7a86f0153e6c02e0d644d5bac",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/powershell-ast.json",
+      "bytes": 503,
+      "sha256": "4e64a1b77e063a22331ade6edf3518c3c794029334ede48e4739dc28038a72fa",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/prepare.py",
+      "bytes": 1843,
+      "sha256": "fa05a4bdb4a02cb0e1dbc5f59359ec3eb8e59015b1492fd878dd417a922ae522",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/process-cleanup.ps1",
+      "bytes": 1672,
+      "sha256": "6e2e385922ff3c8d8a2a43ccf23a7d2dfc4db0549135f894c239463b2b91c69c",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/qualify_managed.py",
+      "bytes": 7535,
+      "sha256": "f637a01e84001c748ab760313eac3e21434b4cd0315a84c5a74bafdbeb05cf4e",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/r2-r3.patch",
+      "bytes": 13843,
+      "sha256": "16cfad6ab4c2c15e1648d20cf763b15bf8eb8707121a6b2e9204b49d6ff4a980",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/README.md",
+      "bytes": 12747,
+      "sha256": "110031984e7f387e5d77bea657877a8eeeeaf0df6ad8e5f2cfd5da682ba410a9",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/require-discovery.py",
+      "bytes": 994,
+      "sha256": "428242d1fcc1a8c86506fee72ef683da294a8707b222b96d56862a7a292391b8",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/root-transition.example.json",
+      "bytes": 555,
+      "sha256": "fddf6598fe203005a58e0686087dfec4ab4f3677df2b59733a99f2fa49bd6740",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/run-tests.ps1",
+      "bytes": 6570,
+      "sha256": "a72311040f34448a66e895954676dc0c13924910f848ca3f58ca2df48076498e",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/seal.py",
+      "bytes": 4029,
+      "sha256": "7c333a68d766d69f9c14987584f9ee1244a3e47a26afb983ec034a88ecd7f7d5",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/source_guard.py",
+      "bytes": 16298,
+      "sha256": "598cc9ce45ad8f592ab3ed9b741c8afdaf7691aea648bbfc9b26708f833d5bb6",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/stage.py",
+      "bytes": 9836,
+      "sha256": "364abd6d07ef72c163e9ddedcff15cbe0ff42a6e5bd478d74159ce94dede5a77",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/staging-observations.json",
+      "bytes": 1237,
+      "sha256": "bca3e8b9659e8935f3a88039cb7b0a43bc91d20b0cda7119f8af245581eb20fb",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/successor-delta.json",
+      "bytes": 1522,
+      "sha256": "e21bc322e6823e8de4ebb5d3354f536c68a7d8f528f0ad267cae0fd77d441b0c",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/targets-template.json",
+      "bytes": 15862,
+      "sha256": "40d9aa6720335f6d501fbfe67eca57cff9a6a48b6d3761bef9b3b34617fcd62b",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/terminal.py",
+      "bytes": 1619,
+      "sha256": "e1bffbb6dcd87041a5822fe7036e11df9a2afa6bd970a32e0ee3d72855b61088",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/verify.py",
+      "bytes": 21128,
+      "sha256": "7c43400d2992854e533cb8d11c72df511c498d835811144bd55eb8727ed952a9",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r3-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r2-review-20261017/manifest.json",
+      "bytes": 674,
+      "sha256": "9d823783477fb94e14e7972e91a65264b77e93aec64ba89e25b61942ed6dcfc4",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r2-review-20261017/audit.json",
+      "bytes": 49212,
+      "sha256": "b327bcf8ed703f0f8f2d5959c730e062360cb8e6890cad9f8dca6603b4bdf648",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r2-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r2-review-20261017/audit.py",
+      "bytes": 4954,
+      "sha256": "f1e2b743784047c1f2117407ef984c8fd7333300d3c573ecf11b7b779b67188c",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r2-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r2-review-20261017/REVIEW.md",
+      "bytes": 3066,
+      "sha256": "964b4789c0cfbef2ccf62b2705ec50e216b91f73b0bc640deaacc9bf4c8c2d98",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r2-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r2-review-20261017/seal.py",
+      "bytes": 1163,
+      "sha256": "91de79a2d870a1e57ec77db63f35764cb174ec95efeea92fa48526421551f3bc",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r2-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/manifest.json",
+      "bytes": 4024,
+      "sha256": "c90388bd636499e9805bcb6150150bf3a367f10e6e865202c5d73a75e33084cd",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/application.example.json",
+      "bytes": 613,
+      "sha256": "05187044d2da1610bd2144a23dee82cd8018d7a600262e9eef1db87218befea9",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/author-audit.json",
+      "bytes": 4908,
+      "sha256": "306ad12f8c66737b144a85fde759fa755f991c29a8bbee115b9f7e9c4df28cee",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/author-audit.py",
+      "bytes": 4052,
+      "sha256": "6c4c5f22d0694c2c2494403f8499fb2cc1b30b838b5f63691f5064e76dd988cc",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/baseline-contract.example.json",
+      "bytes": 1070,
+      "sha256": "e77e8da92d22056522165f9c395a0ed5704b666473e845cf96f0f861741aab49",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/baseline_journal.py",
+      "bytes": 2426,
+      "sha256": "200c9fbbc96f6ef233d73ad467c32da5c630c9d9804321712838f25c23f02731",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/build.ps1",
+      "bytes": 6857,
+      "sha256": "aad767bf255de8a32fcb6f56161b362919ba088cb983c31c27abd11d70882cf9",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/check_discovery.py",
+      "bytes": 1754,
+      "sha256": "aa3f60247624bfc5dab6bb46e6fea1475bf916cb78cc399d7947a1a63e825d9a",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/check_results.py",
+      "bytes": 3249,
+      "sha256": "236ba84378ed33f2fd70e6ba3ddaffad0be44602c9e6ec1e8184bc96ec6967ab",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/controls.json",
+      "bytes": 2868,
+      "sha256": "f8425a985d079d6641033f589727a41f7223a4086dc14029ea15841aa08d77a0",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/expected-tests.json",
+      "bytes": 73992,
+      "sha256": "c731405b50e6dd8b3785352fae927829c61f88cf293d6a3533de4d5e42ad21f0",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/identity-derivation.json",
+      "bytes": 89921,
+      "sha256": "7450a73e91f702418ecadd528d8e00868684fd9966a6a4a66288aee0e6fdf33d",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/identity-format-basis.json",
+      "bytes": 820,
+      "sha256": "c214cd08178aca49716fb453e1357a1c7340ed13aa261f341d8599eadb353d63",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/metadata-audit.json",
+      "bytes": 714,
+      "sha256": "6ff30ddb928f385f3889c26e6157e761269a9419f68c8e8ead62108d3b1a9e56",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/parser_controls.py",
+      "bytes": 14995,
+      "sha256": "62aec398da4b70d1c40b15ce6926eebe34444cd0c61eee2f022f665962066e69",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/plan.json",
+      "bytes": 32929,
+      "sha256": "904e56a06270c050b7c1a2ffa85cbdfd58367ad7a86f0153e6c02e0d644d5bac",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/powershell-ast.json",
+      "bytes": 503,
+      "sha256": "4e64a1b77e063a22331ade6edf3518c3c794029334ede48e4739dc28038a72fa",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/prepare.py",
+      "bytes": 1843,
+      "sha256": "fa05a4bdb4a02cb0e1dbc5f59359ec3eb8e59015b1492fd878dd417a922ae522",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/process-cleanup.ps1",
+      "bytes": 1672,
+      "sha256": "6e2e385922ff3c8d8a2a43ccf23a7d2dfc4db0549135f894c239463b2b91c69c",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/qualify_managed.py",
+      "bytes": 7535,
+      "sha256": "f637a01e84001c748ab760313eac3e21434b4cd0315a84c5a74bafdbeb05cf4e",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/r2-r3.patch",
+      "bytes": 13843,
+      "sha256": "16cfad6ab4c2c15e1648d20cf763b15bf8eb8707121a6b2e9204b49d6ff4a980",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/r3-r4.patch",
+      "bytes": 25134,
+      "sha256": "7a062e95d8555ee692d78f3537ba769f4c753540a4cc7f49c05e6fc3d92a1a84",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/README.md",
+      "bytes": 15614,
+      "sha256": "3ed88677f2d96b66939a60dce2fb7302640ca95099afa410688ff482bba92783",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/require-discovery.py",
+      "bytes": 994,
+      "sha256": "428242d1fcc1a8c86506fee72ef683da294a8707b222b96d56862a7a292391b8",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/root-transition.example.json",
+      "bytes": 555,
+      "sha256": "fddf6598fe203005a58e0686087dfec4ab4f3677df2b59733a99f2fa49bd6740",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/run-tests.ps1",
+      "bytes": 6570,
+      "sha256": "a72311040f34448a66e895954676dc0c13924910f848ca3f58ca2df48076498e",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/scene7-contract.example.json",
+      "bytes": 1035,
+      "sha256": "3000978cd170cfc4d55a0031fec46d5bc5f1651576ca1188d5d8a3c856218989",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/scene7_baseline.py",
+      "bytes": 9781,
+      "sha256": "7aff752222cd3100b6d494a5f6f7e6bcd0bf6ad9f1cfa3da82853f0ee0054045",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/seal.py",
+      "bytes": 4029,
+      "sha256": "f0f602b5e1516137013d07ed5caf5b77688de362f1f9cdd5d8da72e384e4186b",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/source_guard.py",
+      "bytes": 16635,
+      "sha256": "d9319adbfe5818d9fc24e6bc6b187651de5d3911080f7ebd8716393e70210b11",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/stage.py",
+      "bytes": 13296,
+      "sha256": "9e8da07dc23f2d52b66dd8535e48cefd675c868bdfade7da3612b486cfda0d04",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/staging-observations.json",
+      "bytes": 1237,
+      "sha256": "bca3e8b9659e8935f3a88039cb7b0a43bc91d20b0cda7119f8af245581eb20fb",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/successor-delta.json",
+      "bytes": 1372,
+      "sha256": "f64e89fa3b2c544cc05c0f30d4155bde0e5c49b0dba7685d32628c4f5e521da8",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/targets-template.json",
+      "bytes": 15862,
+      "sha256": "40d9aa6720335f6d501fbfe67eca57cff9a6a48b6d3761bef9b3b34617fcd62b",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/terminal.py",
+      "bytes": 1619,
+      "sha256": "e1bffbb6dcd87041a5822fe7036e11df9a2afa6bd970a32e0ee3d72855b61088",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/verify.py",
+      "bytes": 21128,
+      "sha256": "602b81143780a03995fec3a2c578578d5c4e92074a0b05eadc03642a05e9aa05",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-independent-review-20261017/manifest.json",
+      "bytes": 536,
+      "sha256": "f802035e80fd0f06d2eacf8a50052f59db28bb42fab7dda7640c79b0fcdf9bc8",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-independent-review-20261017/audit.json",
+      "bytes": 18016,
+      "sha256": "484fab8adff6f92b9bef2bfb95f315bef5070056ecbace71b723f404984b0cd3",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-independent-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-independent-review-20261017/audit.py",
+      "bytes": 4596,
+      "sha256": "73d5b4e166bd1a37d5207856a4b8558e70af19809ec98cdfb067c784225ca6de",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-independent-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-independent-review-20261017/REVIEW.md",
+      "bytes": 4219,
+      "sha256": "a31eabf961a35e4b7c185834903a3a8c2f8129ebabffa78573dc98adc81a82cc",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-independent-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-independent-review-20261017/seal.py",
+      "bytes": 792,
+      "sha256": "f891f691b1a0be98a62d0fcf8c10ce8f44ad193bfd4c2dab94d4924f05b9a86f",
+      "authority": "Manifest-declared immutable file: codex-arena-a3-validation-r4-independent-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p71-coefficient-provenance-20261017/manifest.json",
+      "bytes": 512,
+      "sha256": "c930653cfa498af186450de2d4e93dda1da95dc80f45f881701030e7b79ea4fd",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-p71-coefficient-provenance-20261017/P71.json",
+      "bytes": 9171,
+      "sha256": "23c852c2903356fe338c56bda5fa2277f8b6f2e728cbff217480260924748066",
+      "authority": "Manifest-declared immutable file: codex-p71-coefficient-provenance-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p71-coefficient-provenance-20261017/REPORT.md",
+      "bytes": 8869,
+      "sha256": "d7e2ebb41dbacd509c0a913d31d5ad81bf95f74378b0a24bd9c1510d0d037b0e",
+      "authority": "Manifest-declared immutable file: codex-p71-coefficient-provenance-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p71-coefficient-provenance-20261017/seal.py",
+      "bytes": 7751,
+      "sha256": "3e202bfe37dbadd79f9fcd38814bedd43863c32d29ee019469678c143ba17c88",
+      "authority": "Manifest-declared immutable file: codex-p71-coefficient-provenance-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p71-coefficient-provenance-20261017/sources.json",
+      "bytes": 17611,
+      "sha256": "e9c9ad7137418fc1644e76930ae161d01e7577f59c431372bb54bbf041f604cd",
+      "authority": "Manifest-declared immutable file: codex-p71-coefficient-provenance-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p71-coefficient-provenance-review-20261017/manifest.json",
+      "bytes": 526,
+      "sha256": "abd1a20c0afd85eb98bcb2d92abb6f006b10450410486a2252d5a0f5c2deaedc",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-p71-coefficient-provenance-review-20261017/audit-result.json",
+      "bytes": 11021,
+      "sha256": "f65d78e36946150e42d17161f46a4524d9145e6bcd250a60181db0404dbd580c",
+      "authority": "Manifest-declared immutable file: codex-p71-coefficient-provenance-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p71-coefficient-provenance-review-20261017/audit.py",
+      "bytes": 9133,
+      "sha256": "c7eb715b4489e0f8b9af40986583c820b2a45d3ccfbc0b932ff2001f83788493",
+      "authority": "Manifest-declared immutable file: codex-p71-coefficient-provenance-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p71-coefficient-provenance-review-20261017/review.json",
+      "bytes": 2679,
+      "sha256": "e2f87ef0254f032e8fd51dcab4e60342721d5594e00b1b2d1a91b911f5bfe60e",
+      "authority": "Manifest-declared immutable file: codex-p71-coefficient-provenance-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p71-coefficient-provenance-review-20261017/REVIEW.md",
+      "bytes": 2997,
+      "sha256": "a3c1bc080ad8c9bcdc4baf9826961e4e355c7b3c9524b80cf3ab43e4fd942d7c",
+      "authority": "Manifest-declared immutable file: codex-p71-coefficient-provenance-review-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p74-reconciliation-prep-20261017/manifest.json",
+      "bytes": 6554,
+      "sha256": "e10905e40ea4bb0b6d5259ede395e4e985cb51ff7084617267e6e75bf8ac0966",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-p74-reconciliation-prep-20261017/check_metadata.py",
+      "bytes": 1156,
+      "sha256": "8032feb209a402a6ba40599c59740d54320e3bb9cddb4dd4f83aace4e422bab2",
+      "authority": "Manifest-declared immutable file: codex-p74-reconciliation-prep-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p74-reconciliation-prep-20261017/fixture-metadata.json",
+      "bytes": 610,
+      "sha256": "acbf251fc3ee65f0870352f397690c575fcfbf9fdbc484505d499e7f760e251a",
+      "authority": "Manifest-declared immutable file: codex-p74-reconciliation-prep-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p74-reconciliation-prep-20261017/README.md",
+      "bytes": 2168,
+      "sha256": "018550e68b77285bb5f2c776cd785e773d6caaa5618b4a995e83cf92385c0d1a",
+      "authority": "Manifest-declared immutable file: codex-p74-reconciliation-prep-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p74-reconciliation-prep-20261017/reconciliation.json",
+      "bytes": 7563,
+      "sha256": "e913e5a565eeabea27968d9b872826ac85be58d68f71e3c532ae147edda177fa",
+      "authority": "Manifest-declared immutable file: codex-p74-reconciliation-prep-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p74-reconciliation-prep-20261017/runtime-plan.json",
+      "bytes": 5944,
+      "sha256": "89b9af874237b5d91e4060f212df61f96d710abb01ec3ccdcac327ee3220d0f9",
+      "authority": "Manifest-declared immutable file: codex-p74-reconciliation-prep-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p74-reconciliation-prep-20261017/source-inputs.json",
+      "bytes": 2501,
+      "sha256": "90a857609ee2ede550465ecd20f03c2b8e67be750bde833405fa1ae6f9bea870",
+      "authority": "Manifest-declared immutable file: codex-p74-reconciliation-prep-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p74-reconciliation-prep-20261017/stage.py",
+      "bytes": 14113,
+      "sha256": "b6e1f553e599d9cae28697ca9e3d0364081f92b669c6838efdda0f26a0a56130",
+      "authority": "Manifest-declared immutable file: codex-p74-reconciliation-prep-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p74-reconciliation-prep-20261017/staging-attempt-01.json",
+      "bytes": 369,
+      "sha256": "b9b01f3234ef349be9c817f6af5bd3006764ac09b94277d68ad2993f9fc86abc",
+      "authority": "Manifest-declared immutable file: codex-p74-reconciliation-prep-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/manifest.json",
+      "bytes": 5703,
+      "sha256": "62ca2123c816c2934b6efa4025e93fefdee5273e147a655b15e29450f644753b",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/evidence.json",
+      "bytes": 12878,
+      "sha256": "30ee6f9e8381d3470e0d6e6425af2ca7e5ab298daeca14467da91750fbc2d1a7",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-donor-root-execution-20261017/steps.jsonl",
+      "bytes": 2263,
+      "sha256": "bdb707165d2d404f68cf4222256787f5ae6eac1472ec91a6df8e7f4dc5e7dd52",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-directory-diagnostic-20261017/runs/diagnostic-01/capture/directory-observation.json",
+      "bytes": 2676,
+      "sha256": "38348a452650672d4a9172e0c117127202fbceaaeab98f9d2aaf22303b981ca4",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/gated_worker.py",
+      "bytes": 1444,
+      "sha256": "f2dfcc1e558fdf65d7e7d6e5c81767464c10117719200de4bc4d7ffc18470669",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/launch.py",
+      "bytes": 7493,
+      "sha256": "081e388a96646eef9e264acc87d31eb25688096c451055fc905c17e396170e4a",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/manifest.json",
+      "bytes": 43937,
+      "sha256": "636a335cf65fa280964e332438e841b47175e46dda873ed37619a57522c01651",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/package.py",
+      "bytes": 7849,
+      "sha256": "feab5a5869777337d01604894d51c4ea0761528b56a7dc7d335e92e5e3459685",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/README.md",
+      "bytes": 3396,
+      "sha256": "664320dfc9784fc69fe5de53ad61f25cc01cb4d44f0b35e16669796a1792d0ab",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/reuse.json",
+      "bytes": 2273,
+      "sha256": "1d1d8a02ea48a1f9a17e16c447c384c6a19184be5c96a871ef08bfcd93a46eb1",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/run-admitted.ps1",
+      "bytes": 7455,
+      "sha256": "f1719a14bb7b593f6417230c0c0969df8e39d956b364a3af6fbc0180b782b010",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/runs/controls-01/admission.json",
+      "bytes": 680,
+      "sha256": "4a895766a62bd21181e3179f6ca646a901bfecdca2b5d2727e5766cacf71b16e",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/runs/controls-01/capture/controls.log",
+      "bytes": 9016,
+      "sha256": "81048313feda35139d99b3645258f59c09a2cd56142fe274adddce1b3ad057a7",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/runs/controls-01/capture/result.json",
+      "bytes": 9802,
+      "sha256": "48087041582fcd8a9310f1666fa321605ee8aafcd0e228f2edf65b2bb00656ba",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/runs/controls-01/outcome.json",
+      "bytes": 6083,
+      "sha256": "3048770a462dacdfad59c60cf58a90f2b93dc4a2c30c1b269dc07179fa943fa6",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/runs/controls-01/worker/receipt.json",
+      "bytes": 7204,
+      "sha256": "06d79cfde0b7cfdc0fba8ac7ebefcf6976394856122a803cec233ecb3031bd25",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/runs/controls-01/worker/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/runs/controls-01/worker/stdout.log",
+      "bytes": 9956,
+      "sha256": "2ad8b6eb5877b231427738bdcc4ccdd90d623c57b30324c3ea018aa6d2c153dd",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/runs/preflight-01/admission.json",
+      "bytes": 683,
+      "sha256": "35d52e91d003cf1bccd8d91024c698d1c9f5d722f8c1f6dc5e2015d1384276ca",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/runs/preflight-01/capture/result.json",
+      "bytes": 3576,
+      "sha256": "10bf4cbdf53dc85c800546bf50e26ca564aabb5a942137426ce1f8f8f8e8c49d",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/runs/preflight-01/outcome.json",
+      "bytes": 2119,
+      "sha256": "75f96512b9757230b32b282e61a1f8edc636951ddc9129b08242342439536af9",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/runs/preflight-01/worker/receipt.json",
+      "bytes": 1704,
+      "sha256": "b4ce756b8da0f623506546835d609cd6555256a9a9bf363729fece9b60ba9014",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/runs/preflight-01/worker/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/runs/preflight-01/worker/stdout.log",
+      "bytes": 3653,
+      "sha256": "d806a928fe899732cf14356aba0522b4872b5bbb32e5f8799d61d8be2a58d9b0",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/runtime-pins.json",
+      "bytes": 13437,
+      "sha256": "2fdf9283c52e636f12e5868a7d5b8c1e48f1e46b5345a2de5e84e2e9659460ed",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/supervision.py",
+      "bytes": 18604,
+      "sha256": "3c1131904122272cecdf5c9cd7d899e6a97764868d05af57bc39e882be92e431",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-execution-r4-20261017/target.py",
+      "bytes": 9354,
+      "sha256": "26c33bd0639250907d880306f0b11595de3d24de61b0b9b4c62fb8ee524b7033",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-oracle-r4-20261017/AUTHORITY.md",
+      "bytes": 3533,
+      "sha256": "00e06f4238ea4da955a085969fbc5a7628aa09d9c4a8e5defdca3c1caaffab4c",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-oracle-r4-20261017/bounded_bsa104.py",
+      "bytes": 14946,
+      "sha256": "7cab02b9d7bcb33b0289d50613692b9578ee2265cc9c582c485f360690e90cff",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-oracle-r4-20261017/donor_preflight.py",
+      "bytes": 10703,
+      "sha256": "7cec75128fe76b94d7a9a9870ca55d4ea98ff3539cd0586d5f927271d52dd118",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-oracle-r4-20261017/expected-controls.json",
+      "bytes": 9423,
+      "sha256": "45b6201c32e129792e31bdfd4433eba2519325d1e6d4282db4e190b56088c697",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-oracle-r4-20261017/LICENSE",
+      "bytes": 35145,
+      "sha256": "a187395428b34e87a0279ba67f1dba3c929eec303bea0d2200a2effd55787829",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-donor-oracle-r4-20261017/manifest.json",
+      "bytes": 13395,
+      "sha256": "098c02031ff0ba03950cbf9f8ab964d602f708c890943bde79b2177f592b5cbb",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-execution-r4-root-review-20261017/review.json",
+      "bytes": 45398,
+      "sha256": "ddde36091fd57e8a663b30f12a3f7ac733ac5344a2b0d5241c5132f7c2123ec4",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/preserved/TestOutput/codex-p91-oracle-r4-independent-review-20261017/manifest.json",
+      "bytes": 953,
+      "sha256": "120fe23a1993c921692efc87c58ca2967e2a910f1e68b10234ff1719e192f5c4",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/PROPOSAL.md",
+      "bytes": 7811,
+      "sha256": "fb1353e24831d709b799864a2c16f4491454dd73740826e4935d5830e5530afb",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-p91-first-refusal-proposal-20261017/stage.py",
+      "bytes": 6555,
+      "sha256": "7695ee187c452bf6e4b01fc2a5f2986eea367240d4eda3cab1ad6f2cec01e347",
+      "authority": "Manifest-declared immutable file: codex-p91-first-refusal-proposal-20261017"
+    },
+    {
+      "path": "TestOutput/codex-poster-applied-api-scan-20261017/manifest.json",
+      "bytes": 372,
+      "sha256": "fe34dfc29fb8e4e66d975228095da09f41a3357c2614af42be9b22fa614c8ba8",
+      "authority": "Named package manifest"
+    },
+    {
+      "path": "TestOutput/codex-poster-applied-api-scan-20261017/NOTE.md",
+      "bytes": 2592,
+      "sha256": "10018fd7402cc201723927174a3390ea473617d17bd0b3dc3a66cce2526a9d70",
+      "authority": "Manifest-declared immutable file: codex-poster-applied-api-scan-20261017"
+    },
+    {
+      "path": "TestOutput/codex-poster-applied-api-scan-20261017/record.py",
+      "bytes": 3496,
+      "sha256": "75e6c889784a40a4ddcadef56839fd66ee0412ac0ec826a9a0d359eab08b1d8f",
+      "authority": "Manifest-declared immutable file: codex-poster-applied-api-scan-20261017"
+    },
+    {
+      "path": "TestOutput/codex-poster-applied-api-scan-20261017/inspection.json",
+      "bytes": 13104,
+      "sha256": "923de0745c3226b8e5d2171316ee446f43714754e335aeee5795663352871372",
+      "authority": "Manifest-declared immutable file: codex-poster-applied-api-scan-20261017"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r3-20261017/parser-controls/receipt.json",
+      "bytes": 13614,
+      "sha256": "772e8774e2a3b55b4025c5f2a6b4b0d1c3aa6efbe2a32e61203648a242c8bdac",
+      "authority": "Explicitly requested settled receipt or original failed-build evidence"
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r4-20261017/parser-controls/receipt.json",
+      "bytes": 15998,
+      "sha256": "3b84dcf4633e40bea4a7423852962b545d9af0ec7028ac81ce2220b0b73c9352",
+      "authority": "Explicitly requested settled receipt or original failed-build evidence"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/source-snapshot.json",
+      "bytes": 1811742,
+      "sha256": "9957b9a8e0917f74f5a3a605d0357fa5b14241441e2f64aebadf6915679e4c9d",
+      "authority": "Explicitly requested settled receipt or original failed-build evidence"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/preparation.json",
+      "bytes": 1394,
+      "sha256": "01a37f0f4fb5560c9a5729907d7920216da2d75764046346de6a3a3548df3d97",
+      "authority": "Explicitly requested settled receipt or original failed-build evidence"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/builds/portable/build-result.json",
+      "bytes": 296593,
+      "sha256": "dd4726e27784b8c6b10ca0bf280e5ab9f3cc56a405d80007d9115205134eeb74",
+      "authority": "Explicitly requested settled receipt or original failed-build evidence"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/builds/portable/build-full.log",
+      "bytes": 2437308,
+      "sha256": "35c2222bc0960ccd071525bae9b8294cbf1dd071b5ee0690fdf10d5190f3be73",
+      "authority": "Explicitly requested settled receipt or original failed-build evidence"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/builds/portable/console.log",
+      "bytes": 1355,
+      "sha256": "1505287c63b2b84baa0ca907519c496b75c4698bcf070fcf927e6dba61d0d7df",
+      "authority": "Explicitly requested settled receipt or original failed-build evidence"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-20261017/builds/portable/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "authority": "Explicitly requested settled receipt or original failed-build evidence"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/application.json",
+      "bytes": 13832,
+      "sha256": "00fe4e1b0f0d174a333e1725db55433ad8dbf514350e745348009caed255d484",
+      "authority": "Explicitly requested settled receipt or original failed-build evidence"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/compile-fix-application.json",
+      "bytes": 1231,
+      "sha256": "b64ba8af71b7a65612df8098aeb4af8781024b3f623459ef5ba610a3837d42c5",
+      "authority": "Explicitly requested settled receipt or original failed-build evidence"
+    },
+    {
+      "path": "selected-prefixes/poster-root-journal-through-compile-fix.jsonl",
+      "bytes": 1165,
+      "sha256": "3e4cd72a1caf11587eb4d4e1e8153eaebdbac8b2492e7eaf7d4355d3b7fda484",
+      "authority": "Exact first six original journal rows; excludes all later parent r2 rows"
+    }
+  ],
+  "fileCount": 342,
+  "rawBytes": 7783508,
+  "originalFailedBuild": {
+    "terminalChunk": "9abeaf",
+    "actualExitCode": 1,
+    "accepted": false
+  },
+  "historicalControls": [
+    {
+      "package": "A3 r3",
+      "controls": 65,
+      "terminal": "067b70/0"
+    },
+    {
+      "package": "A3 r4",
+      "controls": 77,
+      "terminal": "4d4dc2/0",
+      "timing": "Early preparation, before A3 source application/freeze"
+    }
+  ],
+  "journalPrefix": {
+    "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-root-20261017\\steps.jsonl",
+    "bytes": 1165,
+    "sha256": "3e4cd72a1caf11587eb4d4e1e8153eaebdbac8b2492e7eaf7d4355d3b7fda484",
+    "rows": 6
+  },
+  "exclusions": [
+    "All parent r2 runtime outputs and later journal rows",
+    "Payload DLL/PDB/EXE, crash dumps and preserved crash PE",
+    "Corpus/media bodies",
+    "Mutable mailbox/server logs",
+    "Unsealed or future packages",
+    "A3 r5 and later work, outside this archive scope"
+  ],
+  "limitations": [
+    "Manifest dependency references are preserved as references, not recursively included.",
+    "No original package or input was deleted or modified.",
+    "No application, build, discovery, tests, corpus, GUI or control execution by this archive task."
+  ]
+}

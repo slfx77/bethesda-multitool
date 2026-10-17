@@ -21,6 +21,124 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17, 2:32 AM Chicago — R3 portable build `ffa2e2/0` and verification
+`8733a3/0` passed: 1,854 warnings, zero errors, zero introduced-line findings,
+38 positively bound source documents, matching deployed assemblies, normal
+process/wrapper exits and lease closure. The 143 selected application cases
+and Windows build remain next; no test success is inferred from compilation.
+
+October 17, 2:24 AM Chicago — poster R3 harness `bad637be` passed independent
+review `8930c6b4`; all 70 parser controls passed (`c826f5/0`). Read-only preflight
+`407643/0` and freeze `e81503/0` bind all 11,620 inputs to source snapshot
+`f054da97`, BMT `1de0c3c07` / exact clean Shared `8a72ce17`. Portable compilation
+is running; no R3 application tests or Windows build have completed yet.
+Scene7 R3 authority `178eea98` has independent review `4978579c`; A3 R6 authority
+`2b27de1d` awaits its review. Their application and acceptance remain dependent
+on actual parent qualification.
+
+P91's exact stored-window capture completed `de9bf2/0`, observation `c1fd433c`:
+`menus/s.txt` stores `04000000789c735056510500` at [131260,131272). The whole-file
+identity, stored hash and payload hash match the prior refusal. Target, worker
+and outer exits were zero, the owned Job drained and the lease released. No
+decoder or directory parser ran during this capture. Independent interpretation
+`19e5d004` proves a complete final fixed-Huffman block with four literals and six
+padding bits, leaving zero bytes for the required four-byte Adler-32 trailer.
+The derived checksum is `01da00ad`; no bytes were appended or decoded. Root
+checked the framing against [RFC 1950](https://www.rfc-editor.org/info/rfc1950/)
+and [RFC 1951](https://www.rfc-editor.org/info/rfc1951/). Cause and historical
+donor identity remain unknown; donor admission stays closed.
+
+The [R2/P91 evidence supplement](../validation/evidence/bmt-poster-r2-p91-evidence-20261017.zip)
+(`7e5364a0`, 899,371 bytes) preserves 139 additional text files, with 44 exact
+files referenced in the earlier settled archive. Root readback `5a1c68/0`
+matched all originals and historical journal prefixes. It covers the R2
+rejection/correction and first-refusal observation; R3 and the later 12-byte
+capture remain outside that archive.
+
+October 17, 2:10 AM Chicago — poster r2 portable build completed `f1b513/0`:
+1,855 warnings, zero errors, normal process/wrapper exits and lease release.
+Verification `e67b9c/1` bound 38 source documents and deployed producers but
+rejected one introduced CA1861 at `VideoPosterRetailTests.cs:173`. No poster
+discovery, tests or Windows build ran. The expected three-name array was moved
+to a private static readonly field (`c3e28963`, independent review `e1f3d142`),
+applied as `369019/0`, receipt `1948633f`. All 11,620 inputs were rechecked;
+only that test file changed (`847665d1` to `9deb1893`). Assertions and eight
+retail fact identities are unchanged. R3 qualification is being prepared; keep
+both earlier attempts and require fresh tests compilation before execution.
+
+Independent R5 progress: P91 observer `ebbe3044` passed root review `91a0fccf`
+and 23 synthetic controls (`6b0941/0`, zero skipped/failed). The admitted
+diagnostic completed `b5218e/0`, observation `e0dbbcb5`: entry 20 `menus/s.txt`
+produced its declared four bytes from an eight-byte compressed payload, with
+`eof=false` and both tails empty. Twenty prior entries completed. Whole source
+`61a2fdcf` stayed identical; target/worker/outer exits were zero, Job drained,
+lease released. This identifies the original refusal; donor/content acceptance
+remains closed. Next establish the exact stored framing before any decoder change.
+
+The separate [settled preparation archive](../validation/evidence/bmt-settled-preparation-20261017.zip)
+(`ddb1e128`, 1,677,298 bytes) preserves 21 sealed packages, 342 evidence files and
+the original failed poster build. Author readback `54a2b0/0` and independent root
+`a11acf/0` checked all 344 ZIP entries against their original bytes, including
+the exact first six root journal rows. Publication `18470a/0` copied the ZIP,
+inventory and receipt into `docs/validation/evidence`. This packet excludes the
+later r2 runtime, analyzer correction and P91 observation; those remain local
+and need the next settled runtime archive. No newer acceptance is inferred.
+
+October 17, 1:59 AM Chicago — poster r2 harness `80a51cd9` passed independent
+static review `5090a43a`. Actual preflight `b2e121/0`, 63 synthetic controls
+`e10f68/0` and freeze `223c8e/0` passed; snapshot `54cdd185` binds all 11,620
+corrected runtime inputs. The portable Full build is running in root session
+`55377` (initial `91b959`, dotnet PID55380). No terminal build result or selected
+test execution is available yet. Preserve this attempt and inspect its actual
+exit before source/PDB/deployment verification. Corrected Scene7 qualification
+`8d369d34` also passed static review `c0ebc6ca`; it still requires the actual
+accepted 143-case poster baseline before its source application and PNG capture.
+
+October 17, 1:46 AM Chicago — the first poster portable build finished with
+actual `9abeaf/1`: 2,393 warnings and four CS0815 errors in
+`VideoPosterCacheHitTests.cs` (97–99, 102). Its process and wrapper both exited 1;
+the lease was released, with no watchdog termination. No poster tests, discovery
+or Windows build ran. Failed receipt `dd4726e2` and the complete attempt remain
+under `TestOutput/codex-video-posters-v5-validation-20261017`.
+
+The independently reviewed one-file correction (`5b161717`, review `b7048c18`)
+was applied as actual `edbbb8/0`, receipt `b64ba8af`. Four reference-type
+`Assert.NotNull` calls now follow their assignments; all nine test identities and
+assertions remain. Complete before/after inventories contain 11,620 inputs and
+differ only in that test file. BMT HEAD `1de0c3c07` and exact Shared `8a72ce17`
+are unchanged. A separate r2 qualification harness is being prepared; it must
+prove any reuse of the successful main-project producer and compile fresh tests.
+The failed overall build is not accepted. Next: review r2, freeze the corrected
+source, build, then verify source/PDB/deployment before discovery and execution.
+
+Corrected Scene7 observation source `d21fa423` is privately staged and statically
+reviewed (`b4826b90`); its actual poster PNG and cold/five-warm measurements remain
+pending. A3 source and Shared `63bdb56a` are still unapplied. Its r4 harness has 77
+passing synthetic controls (`4d4dc2/0`), run during preparation; these are not
+application tests or post-freeze qualification. Earlier checkpoints below remain
+historical. The full adopted program and owner visual acceptance remain open.
+
+October 17 poster checkpoint — the settled palette packet is committed as
+`1de0c3c07`; exact Shared remains `8a72ce17`. Root applied the twelve-file poster
+v5 candidate (`3d0da126`, source review `13f211f8`): actual `952287/0`, application
+receipt `00fe4e1b`. Fresh freeze `021da9/0` records snapshot `9957b9a8`; the 55
+Python parser controls passed (`19edd0/0`), separately from application tests.
+
+Qualification harness `6d48ce6c` has independent static review `a11a8568`
+(181 named hashes, nine Python ASTs, 143 authored cases in 18 cohorts). Its Full
+portable build is running under root session `39530`, initial chunk `c39ae5`.
+No terminal build exit, fresh test/discovery result, Windows qualification or
+poster runtime/visual acceptance is recorded at this checkpoint. Preserve the
+running attempt; next inspect its actual exit and source/PDB/deployment receipt
+before discovery/tests. Evidence is under `TestOutput/codex-video-posters-root-20261017`
+and `TestOutput/codex-video-posters-v5-validation-20261017`.
+
+A3 qualification successor `b23ed92d` is staged, with harness review pending;
+neither its source nor Shared `63bdb56a` is adopted. It requires the actual settled,
+qualified poster baseline first. Historical palette 38-case/native ten-change
+and gallery evidence below remains accepted within its stated limits. Complete
+cut 1c, cut 2 and Phase F remain the governing program.
+
 October 17, 1:10 AM Chicago — latest palette checkpoint; earlier entries below
 retain the work history. At BMT `62afba090` plus qualified dirty source snapshot
 `af72e02f`, exact clean Shared `8a72ce17`, both Full builds passed: portable
@@ -523,10 +641,10 @@ ask them again. Exact choices, full notes and action boundaries are retained in
 
 | Card | Current owner decision |
 | --- | --- |
-| `r-desktop-s0b` | Prior approved attempts consumed. The owner has returned and prohibited Computer Use. |
+| `r-desktop-s0b` | Prior approved attempts are historical. The owner authorizes automation, including Computer Use, while away through the night of October 17 (Chicago); the earlier prohibition is superseded. |
 | `r-music-synth` | Selected MeltySynth now / FM next; preferred BMT MIDI through the game's synth and asked why the clips differ and MeltySynth was proposed. Keep that preferred sound as the target; none of the reviewed clips demonstrates MeltySynth. |
 | `r-music-master128` | 127 default, 128 as an option; owner notes that 128 sounds like a bug. |
-| `r-movie-posters` | 256 MiB with flat-frame skipping. Implementation and output review pending. |
+| `r-movie-posters` | 256 MiB with flat-frame skipping. Implementation applied; qualification and output review pending. |
 | `r-redguard-no-ini` | Line-doubled. Current source already uses this missing-file fallback. |
 
 ## Preserved work that is not ready to apply
