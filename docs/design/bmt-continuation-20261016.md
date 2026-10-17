@@ -56,6 +56,14 @@ exact clean Shared `8a72ce17` are unchanged at docs-only checkpoint `6b21a3201`.
 Full cut 1c, cut 2 and Phase F remain active. Latest Foundation ownership is five
 NMT lighting-attribution paths, with no Bethesda overlap or pin adoption.
 
+October 17, 11:20 AM Chicago — the measured retail test repair is staged in
+[archive `ba37944a`](../validation/evidence/bmt-poster-retail-measured-repair-20261017.zip),
+manifest `03d11b50` (`34a784/0`, full 14-entry readback). It changes only the two
+failed retail bodies plus a dedicated helper/using, retaining the 17-entry VID
+table and old timing controls. Eight measured frame hashes/timestamps are pinned.
+No live source was changed, and no build or test ran. Independent review is still
+required before applying it with the existing one-byte Smacker correction.
+
 October 17, 3:13 AM Chicago — the original poster R3 batch is settled and
 **rejected: 143 executed, 140 succeeded, zero skipped, three failed**. Root
 census `b3ce5c/0` independently matched all 18 console/XML totals, actual child

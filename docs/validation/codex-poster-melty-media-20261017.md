@@ -124,6 +124,16 @@ hashes and the static-delivery/doc-update scripts. Its eight entries passed full
 readback. It changed no live catalog or feedback and still needs independent
 review and activation through the existing server workflow.
 
+The [retail test repair candidate](evidence/bmt-poster-retail-measured-repair-20261017.zip)
+is now staged: manifest `03d11b50`, archive `ba37944a`, 37,294 bytes, 14 entries
+with full root readback (`34a784/0`). It pins the two DAG2 and six death frame
+timestamps/RGBA hashes from the observation, retaining the 17-video timing table,
+retired-clock checks, death dimensions/count/duration/default position and all
+existing common helpers. Only the two failed retail bodies, one dedicated helper
+and one using change. The initial draft's six CRCRLF separators were normalized;
+that draft is preserved. The candidate has **zero builds and zero executions**,
+is unapplied and awaits independent review alongside the existing Smacker fix.
+
 Next: activate the prepared feedback cards when the existing server restart is
 available; settle poster appearance, independently review the minimal test
 repairs, run the three repaired facts and required Windows qualification, then
