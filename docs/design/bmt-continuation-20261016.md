@@ -21,6 +21,16 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17 — [P82 generated-output follow-up](../validation/codex-p82-generated-assets-20261017.md)
+traces the 31 outstanding resource-audit files: 30 paths appear in saved build
+file lists and 21 have exact owning-project/cache copies. Eight audio-companion
+copies differ from current x64 producers: two PRI resource indexes and six XML
+documentation files. All remain preserved; require settled-source companion
+build/deployment validation before acceptance. Audit `e62ae8/0`, 89 hashed
+inputs, no application/build/test/publish/desktop workload. Source/pin and the
+pending Scene7 R7/extension R5/gallery R3 reviews remain unchanged. P82 and the
+full adopted program remain open.
+
 October 17, 2:18 PM Chicago — the independent Scene7 repair/gallery/P82
 reviews remain pending; source and pin are unchanged. The parallel
 [P82 resource audit](../validation/codex-p82-resource-assets-20261017.md)
