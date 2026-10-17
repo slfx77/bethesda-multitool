@@ -21,6 +21,22 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17, 1:45 PM Chicago — Scene7 successor R6 `73a4b023` and extension
+R4 `b7830dca` are staged for independent review. They bind the accepted mixed
+poster parent `02bc29fe` and retain the exact observation source, PNG checks
+and cold/five-warm measurement plan. Fifteen authority controls passed;
+twelve build-property controls passed after preserving an R5 contradictory-
+argument finding. The proposed Full test build retains 100 production payloads
+and rebuilds only six named test outputs. Source application, build, test,
+media and the 55 execution-parser controls remain unrun. Review is requested
+in the canonical mailbox; Foundation's latest NMT thumbnail work does not
+overlap. [Preparation receipt](../validation/codex-scene7-mixed-parent-preparation-20261017.md),
+[archive `2d7fd911`](../validation/evidence/bmt-scene7-mixed-parent-preparation-20261017.zip)
+preserve 78 evidence files plus inventory; full readback `e75300/0`.
+Next: consume the exact independent review, then run the nine root steps to
+produce the actual Scene7 PNG. No application source/pin or desktop change;
+full cut 1c/cut 2/Phase F remains active.
+
 October 17, 1:30 PM Chicago — poster managed qualification is accepted:
 134 independently reviewed historical synthetic passes plus nine fresh passes
 (three earlier repairs and six current retail facts), zero fresh skips/failures.

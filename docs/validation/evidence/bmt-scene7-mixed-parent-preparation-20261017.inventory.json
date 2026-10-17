@@ -1,0 +1,318 @@
+{
+  "recordedUtc": "2026-10-17T18:45:40.926748+00:00",
+  "files": {
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/archive.py": {
+      "bytes": 4711,
+      "sha256": "dd6dde5a8f48dbbced57c27628f607c0d2c4817e54063300de0eb192f990a27a"
+    },
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/audit.json": {
+      "bytes": 10478,
+      "sha256": "b88fdb40131b8dd0376da859e5a66eb5c0560c2988904120e170b944c0bf6524"
+    },
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/audit.py": {
+      "bytes": 6529,
+      "sha256": "bcae8e3b5d56f26eb7a39c971cb40b330111d1761a2bb2eaaaece46407dd5ca8"
+    },
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/build-property-controls.json": {
+      "bytes": 686,
+      "sha256": "b196300e211977fad469129ef12b8af7ec496e0102d92781ee4cc50f6ff0e904"
+    },
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/first-stage-failure.json": {
+      "bytes": 181,
+      "sha256": "495bd56deef396aaf5ff07d28d77038fdb44a2084e9b1417b98db4bb743c4a49"
+    },
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/mixed_parent.py": {
+      "bytes": 6385,
+      "sha256": "7c0654974d4cedf335a193fd824cceffa676e341e14d2ac9a6973867f115c5e0"
+    },
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/powershell-ast.json": {
+      "bytes": 728,
+      "sha256": "e45607dcaf60f28d2237d4820044cedbfe0f587b9ce4c79d2ea2815d4cb92a4f"
+    },
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/preparation-terminals.json": {
+      "bytes": 1298,
+      "sha256": "15e4a1b084557a681822b00368caaf6fb7cf90c18debc75a0a12e0a2916ea606"
+    },
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/publication.json": {
+      "bytes": 4375,
+      "sha256": "25494437eef7a71581c0e3b380b9e1d28414adc8b27bf1516d035b34ed5a154d"
+    },
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/publish.py": {
+      "bytes": 4853,
+      "sha256": "af4919977baf730d315588dfbb5ba59b335f052f80c326661a36f4a303f7fb79"
+    },
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/r6-build-property-controls.json": {
+      "bytes": 1568,
+      "sha256": "bfc7c69cac851b75a55dc48b220c7a294d5c2881e7a54b98cba9145d75ce8637"
+    },
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/r6-publication.json": {
+      "bytes": 3062,
+      "sha256": "018566aa062a72f2e3b2922527177a220dc23b5c91ca7e8ffb7ac7a49481d6d1"
+    },
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/r6-stage-result.json": {
+      "bytes": 164,
+      "sha256": "a1c28fdd589bb2e17ad402664fc4fae7d1c9c94d4ccf6e4ea06db68586a461af"
+    },
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/seal-result.json": {
+      "bytes": 262,
+      "sha256": "283f26e4e1069ed32ee4e195d666c94e55276f72bfa08ad1373e5c00248e745d"
+    },
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/second-stage-failure.json": {
+      "bytes": 205,
+      "sha256": "d93cc7434d2aa54470e4a6e7c2052c7364657a71f84bdd78a396b489342670a0"
+    },
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/stage-r2.py": {
+      "bytes": 15869,
+      "sha256": "7ce08a1b5daddb785140ab6eaec2becb793e26091010d7195460af638452dd34"
+    },
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/stage-r3.py": {
+      "bytes": 15899,
+      "sha256": "e94d444edd936b894c9099a5b4f27af30d5bb07a4ec05d176088ef3477dc2474"
+    },
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/stage-result.json": {
+      "bytes": 421,
+      "sha256": "143f3dfcdfa86570861521027d5a8b23673194fc3eb05f2e218ea95d48cc8f6c"
+    },
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/stage.py": {
+      "bytes": 15430,
+      "sha256": "b6b7a75634ff7250ecc4c4101dcbfbe40acbdcdc9e2d7d382d8349711302a276"
+    },
+    "TestOutput/codex-scene7-mixed-parent-root-20261017/stage_r6.py": {
+      "bytes": 4126,
+      "sha256": "f7d082fd23187be387a8917f68651bf0fdab503bae21c4a0af2a0dcf8ab74be5"
+    },
+    "TestOutput/codex-scene7-observation-extension-r4-20261017/authored-cases.json": {
+      "bytes": 332,
+      "sha256": "5257329568511645c23e2f20ebceadf9feb10da98aff6469e988a77911eb9dff"
+    },
+    "TestOutput/codex-scene7-observation-extension-r4-20261017/check_observation.py": {
+      "bytes": 8046,
+      "sha256": "cfd18200f43bcff2bb92cc9eef05be65aab1f0b50846987b719dfb1c5e79e597"
+    },
+    "TestOutput/codex-scene7-observation-extension-r4-20261017/manifest.json": {
+      "bytes": 935,
+      "sha256": "b7830dcabd2b5bb1067580115ab291d1bd005c3c9d6a86add9b8045821fb6dad"
+    },
+    "TestOutput/codex-scene7-observation-extension-r4-20261017/predecessor.json": {
+      "bytes": 207,
+      "sha256": "b8f88d819d8a6b25a010f12be07f4e9cb76a3ea4fb4f5e25d63781f4cd37ba9c"
+    },
+    "TestOutput/codex-scene7-observation-extension-r4-20261017/prior_digest_controls.py": {
+      "bytes": 1657,
+      "sha256": "eabf7d698e612a53f22504e8ffa794b484c629431b32b5b89a65357c754f0fbd"
+    },
+    "TestOutput/codex-scene7-observation-extension-r4-20261017/README.md": {
+      "bytes": 373,
+      "sha256": "8d8e11a8e1815f328bedc17803030c5ac0b20e9833735e2ea4f9414fac6cc482"
+    },
+    "TestOutput/codex-scene7-observation-extension-r4-20261017/run-observation.ps1": {
+      "bytes": 2659,
+      "sha256": "a6ece5ea329b6f2f825206ad79fc6980ebe41aaafabfd1d6545152789a213672"
+    },
+    "TestOutput/codex-scene7-observation-extension-r4-20261017/source/tests/BethesdaMultitool.Tests/Core/AssetBrowse/Scene7PosterObservationTests.cs": {
+      "bytes": 18743,
+      "sha256": "d21fa4234fcdf9b26acdd9aa0c6e888392fcefe4e00ee207e51ca83bf7472aa2"
+    },
+    "TestOutput/codex-scene7-observation-extension-r4-20261017/source-bindings.json": {
+      "bytes": 4677,
+      "sha256": "430bbc0afff07da3d55e8f4278d06fc0f074d84cbd761e3c97f41d044009cb59"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/apply.py": {
+      "bytes": 1658,
+      "sha256": "a011c1d1b89f8331a0eb3e64949112e1c73db1cfe6e97b006534e801b2e2e2a6"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/authority-delta.patch": {
+      "bytes": 23779,
+      "sha256": "2a8088a5933e5a4c3bd2dc78f1186f374e69772652799d03c052205097a3034e"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/build.ps1": {
+      "bytes": 6927,
+      "sha256": "25702b28ba20b059a12ef82ce7d727a00a7ef8512ce54c4dfd45e1a4ae43f164"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/check_discovery.py": {
+      "bytes": 3724,
+      "sha256": "2422fb84e6fc5fe806e9d7596c1116afd01932e49ada6cf4fb4eb8e4cd3e0aff"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/check_results.py": {
+      "bytes": 2866,
+      "sha256": "9364e0d275de42e1316d7b9de8392796a99b5f4976140e56626ad62e5878a857"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/controls.json": {
+      "bytes": 2062,
+      "sha256": "2ad846defcf4a44293162a03fc898d052af6b222c7e92d760e337a82b9c59811"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/expected-tests.json": {
+      "bytes": 896,
+      "sha256": "9e59c182bba56d0f477db1d97a9b83c51314434d95df34663e2c90a34594693b"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/manifest.json": {
+      "bytes": 2375,
+      "sha256": "ef2cbfdd343e300f69c4b4426b84a88157a7f0115b71ec08be3262d6b6d7bf35"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/mixed_parent.py": {
+      "bytes": 6385,
+      "sha256": "7c0654974d4cedf335a193fd824cceffa676e341e14d2ac9a6973867f115c5e0"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/parser-fixture.json": {
+      "bytes": 1634,
+      "sha256": "f2cfac1890c8f3d42f56942ee8d22543b9593c18985f1a2b76a90e37e8d83425"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/parser_controls.py": {
+      "bytes": 7725,
+      "sha256": "651e11a7c7b94f1a60f00eb65de853baf30f371926d41afbd58d50d1220537b8"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/plan.json": {
+      "bytes": 5744,
+      "sha256": "287086b774e21034cb7d78f1a5aae796fd7ce02407b4058d1c155c11650cb128"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/poster-successor.example.json": {
+      "bytes": 802,
+      "sha256": "f553c6d3be53ffe8c1cc89701b30d358ac1174405837e8eca3e2c0790c2a5c71"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/predecessor.json": {
+      "bytes": 208,
+      "sha256": "f2df619b3979c77ef66a962987b96af89d6f6ec91d4476bb52556076ac23d3b3"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/prepare.py": {
+      "bytes": 3665,
+      "sha256": "fdc8baade079af3a790ea1e64518fed546ec47f47fe2cd4d57259e40479bb108"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/process-cleanup.ps1": {
+      "bytes": 1672,
+      "sha256": "6e2e385922ff3c8d8a2a43ccf23a7d2dfc4db0549135f894c239463b2b91c69c"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/process_validator.py": {
+      "bytes": 904,
+      "sha256": "3d827846a60940c0926ae17c227de92d0d037f2949f35101b755ae17e25183f3"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/qualify_managed.py": {
+      "bytes": 7635,
+      "sha256": "4cd63aac89f6afae40cab321659d57d8a6c3ebabef11d945d3e3a48f4ae5dc11"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/README.md": {
+      "bytes": 2011,
+      "sha256": "fd0538e09bf216ba6e1ef08d13abbeba3185e1f422adec7137f1f28acd4b1366"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/run-tests.ps1": {
+      "bytes": 6107,
+      "sha256": "265afe566e4cef3af4c95eeba7117d0af370decc2c1353745fc64ef3bc2f243d"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/source/tests/BethesdaMultitool.Tests/Core/AssetBrowse/Scene7PosterObservationTests.cs": {
+      "bytes": 18743,
+      "sha256": "d21fa4234fcdf9b26acdd9aa0c6e888392fcefe4e00ee207e51ca83bf7472aa2"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/source_guard.py": {
+      "bytes": 9818,
+      "sha256": "80d7c1c20c847f4046fb54579025226760c30d02d5619dd26cce33352a8b9e70"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/targets.json": {
+      "bytes": 7282,
+      "sha256": "d387b7fe668f54ae87e602dc239ce4e509378f1a8ef2e863c91bd30c7b615b5b"
+    },
+    "TestOutput/codex-scene7-observation-validation-r5-20261017/verify.py": {
+      "bytes": 22420,
+      "sha256": "1dd549a914dcaad609bec4ffadb1d35d0b1f36506ec53577a8edbbc0cf42e77e"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/apply.py": {
+      "bytes": 1658,
+      "sha256": "a011c1d1b89f8331a0eb3e64949112e1c73db1cfe6e97b006534e801b2e2e2a6"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/authority-delta.patch": {
+      "bytes": 23779,
+      "sha256": "2a8088a5933e5a4c3bd2dc78f1186f374e69772652799d03c052205097a3034e"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/build.ps1": {
+      "bytes": 6927,
+      "sha256": "25702b28ba20b059a12ef82ce7d727a00a7ef8512ce54c4dfd45e1a4ae43f164"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/check_discovery.py": {
+      "bytes": 3724,
+      "sha256": "2422fb84e6fc5fe806e9d7596c1116afd01932e49ada6cf4fb4eb8e4cd3e0aff"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/check_results.py": {
+      "bytes": 2866,
+      "sha256": "9364e0d275de42e1316d7b9de8392796a99b5f4976140e56626ad62e5878a857"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/controls.json": {
+      "bytes": 2148,
+      "sha256": "516831f5668bb69ebebcaddc1f8dc2ea4a26637ead240f4f22f49ccf41fc9aaf"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/expected-tests.json": {
+      "bytes": 896,
+      "sha256": "9e59c182bba56d0f477db1d97a9b83c51314434d95df34663e2c90a34594693b"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/manifest.json": {
+      "bytes": 2449,
+      "sha256": "73a4b023fee19470ffe167224b41a98bbc9bcfae67624100b920824a7cdf277e"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/mixed_parent.py": {
+      "bytes": 6385,
+      "sha256": "7c0654974d4cedf335a193fd824cceffa676e341e14d2ac9a6973867f115c5e0"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/parser-fixture.json": {
+      "bytes": 1634,
+      "sha256": "f2cfac1890c8f3d42f56942ee8d22543b9593c18985f1a2b76a90e37e8d83425"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/parser_controls.py": {
+      "bytes": 7725,
+      "sha256": "651e11a7c7b94f1a60f00eb65de853baf30f371926d41afbd58d50d1220537b8"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/plan.json": {
+      "bytes": 5933,
+      "sha256": "8b34b0794abba36588d9b27a9a5c1213ace3336b3a56557bfd9de5b8d1bbe69b"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/poster-successor.example.json": {
+      "bytes": 802,
+      "sha256": "f553c6d3be53ffe8c1cc89701b30d358ac1174405837e8eca3e2c0790c2a5c71"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/predecessor.json": {
+      "bytes": 208,
+      "sha256": "eb0ed16c454e687fdccdad722d22f82d767635af64c4e1e662587908b2ff247e"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/prepare.py": {
+      "bytes": 3665,
+      "sha256": "fdc8baade079af3a790ea1e64518fed546ec47f47fe2cd4d57259e40479bb108"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/process-cleanup.ps1": {
+      "bytes": 1672,
+      "sha256": "6e2e385922ff3c8d8a2a43ccf23a7d2dfc4db0549135f894c239463b2b91c69c"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/process_validator.py": {
+      "bytes": 904,
+      "sha256": "3d827846a60940c0926ae17c227de92d0d037f2949f35101b755ae17e25183f3"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/qualify_managed.py": {
+      "bytes": 7635,
+      "sha256": "4cd63aac89f6afae40cab321659d57d8a6c3ebabef11d945d3e3a48f4ae5dc11"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/r5-r6.patch": {
+      "bytes": 6863,
+      "sha256": "1f8468947b576aa395735b1433267d01992f2385efde1cd85fcb2c2231010b03"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/README.md": {
+      "bytes": 2469,
+      "sha256": "332864877f2fe64379ff1ea2ab82f22bd38b6182d654fcfdd422e84dd48f8e75"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/run-tests.ps1": {
+      "bytes": 6107,
+      "sha256": "265afe566e4cef3af4c95eeba7117d0af370decc2c1353745fc64ef3bc2f243d"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/source/tests/BethesdaMultitool.Tests/Core/AssetBrowse/Scene7PosterObservationTests.cs": {
+      "bytes": 18743,
+      "sha256": "d21fa4234fcdf9b26acdd9aa0c6e888392fcefe4e00ee207e51ca83bf7472aa2"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/source_guard.py": {
+      "bytes": 9818,
+      "sha256": "80d7c1c20c847f4046fb54579025226760c30d02d5619dd26cce33352a8b9e70"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/targets.json": {
+      "bytes": 7282,
+      "sha256": "d387b7fe668f54ae87e602dc239ce4e509378f1a8ef2e863c91bd30c7b615b5b"
+    },
+    "TestOutput/codex-scene7-observation-validation-r6-20261017/verify.py": {
+      "bytes": 22846,
+      "sha256": "d3e55b8bc80429970acada4c0a2d1842995da65ba243cac58c905b17947bc4a8"
+    }
+  },
+  "scope": "Unapplied Scene7 candidates, author controls and failures. No application binaries or corpus/media."
+}
