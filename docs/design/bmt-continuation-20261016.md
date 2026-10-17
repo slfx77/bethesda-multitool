@@ -21,6 +21,41 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17, 11:08 AM Chicago — two actual poster observations and the first
+MeltySynth listening comparison are complete. The [new media page](../review/media-20261017.html)
+contains four PNGs and three matched 80-second clips; the existing board links to
+it. Static delivery matches all nine page/media files and three audio range
+responses (`3e5e97/0`). Browser verification did not complete. New feedback cards
+remain prepared: automatic approval review blocked the owned server restart
+(“blocked by policy”), and the original catalog was restored. Eight existing
+cards, five feedback records and 66 recovered answers are preserved.
+
+Private poster build/binding `7966b2/0` and `99cb71/0` passed. Two measured fixtures
+(`30d051/0`) match the existing first-eligible-frame policy and exact pixels:
+DAG2.VID at 1.0068027 s, death.bik at 1.0666666 s. DAG2 still looks nearly black;
+poster usefulness remains open. Original R3 stays **143 executed / 140 succeeded /
+zero skipped / three failed**. No test expectation or application source changed;
+Windows, final poster acceptance, Scene7 and A3 remain pending.
+
+The private MeltySynth writer successor passed Full builds with zero warnings or
+errors and **27/27 executed controls, zero skipped/failed** (`1c7ada/0`). Full render
+`970039/0` produced 85.06664399 seconds of stereo float audio; independent WAV
+readback/alignment `47d3e4/0` passed. Three 80-second clips (`3b1225/0`) each decode
+to exactly 3,528,000 frames and retain the original relative levels. Saved game
+and DOSMid captures are aligned with the MeltySynth render; this does not record
+owner listening approval, application integration, master-128 or FM completion.
+The original CA2000 compile failure is preserved. The narrow ownership annotation
+has root review; no finished independent successor seal is claimed after delegate
+usage exhaustion.
+
+[Receipt and next actions](../validation/codex-poster-melty-media-20261017.md).
+[Archive](../validation/evidence/bmt-poster-melty-media-20261017.zip) `5b5bf105`
+retains 670 evidence files including the full float WAV and all new review media;
+root readback `4eb174/0` matches every archived file. Runtime freeze `f054da97` and
+exact clean Shared `8a72ce17` are unchanged at docs-only checkpoint `6b21a3201`.
+Full cut 1c, cut 2 and Phase F remain active. Latest Foundation ownership is five
+NMT lighting-attribution paths, with no Bethesda overlap or pin adoption.
+
 October 17, 3:13 AM Chicago — the original poster R3 batch is settled and
 **rejected: 143 executed, 140 succeeded, zero skipped, three failed**. Root
 census `b3ce5c/0` independently matched all 18 console/XML totals, actual child
@@ -641,7 +676,7 @@ contracts and dependency definitions can now be consulted without loading the ch
 | A2 textured Arena maps | Deliberately backed out. G2 added 363/199/168 ms against the 150 ms budget. Owner selected lazy generation. | Rebase the preserved candidate or use the selected lazy/tile route; pass G1 and G2 before landing. |
 | BoS large levels | Texture packing improved native renders from 46 to 52 of 54 on each console. | LAB_1 still exceeds texture/upload budget; PS2 LAB_2B exceeds scene-buffer budget. Xbox LAB_2B lacks a world section, a separate source limitation. Streamed uploads and 320 MiB admission remain unproved. |
 | NIF GLB production | The production admission table is empty. Current corpus tests use forced admission. | Current parity replay is incomplete: ten receipts report validator unavailable, zero validated outputs and zero production admissions; S5 and S7-Starfield receipts/final JUnit are missing. Historical validator acceptance cannot be transferred to overwritten receipt paths. |
-| Music investigation | Final DOSBox matrix completed. Four same-synth comparisons support the current HMI-to-GM conversion and master-128 model. Eleven FLAC captures retain PCM-hash verification. | Owner choices are recorded in [the October 16 feedback](bmt-owner-feedback-20261016.md): 127 default/128 option and General MIDI first/FM next, with the game-synth sound preferred. MeltySynth audio comparison, optional-128 implementation and FM implementation remain open. The reference's FM arrangement is a mix-based inference, not exact waveform identity. |
+| Music investigation | Final DOSBox matrix completed. Four same-synth comparisons support the current HMI-to-GM conversion and master-128 model. Eleven FLAC captures retain PCM-hash verification. | Owner choices are recorded in [the October 16 feedback](bmt-owner-feedback-20261016.md): 127 default/128 option and General MIDI first/FM next, with the game-synth sound preferred. Three matched MeltySynth/game/game-synth MIDI clips are now available; owner listening acceptance, application synth integration, optional-128 implementation and FM implementation remain open. The reference's FM arrangement is a mix-based inference, not exact waveform identity. |
 | GUI evidence | Independent recount confirms BoS and Travels scripted runs completed: zero failed steps, clean exits and all 16/six images present. Their aggregate partial status is a repaired harness bug. | BoS still records scene-buffer rejections and an owed keyboard-walk check. These runs used the October 15 DLL, not the cycle-19 binary. Schedule refusals are not application failures. Fresh desktop permission is required. |
 
 Principal receipts: `TestOutput/bmt-cycle17-20261015/`, `bmt-cycle18-20261015/`,
@@ -673,7 +708,7 @@ ask them again. Exact choices, full notes and action boundaries are retained in
 | Card | Current owner decision |
 | --- | --- |
 | `r-desktop-s0b` | Prior approved attempts are historical. The owner authorizes automation, including Computer Use, while away through the night of October 17 (Chicago); the earlier prohibition is superseded. |
-| `r-music-synth` | Selected MeltySynth now / FM next; preferred BMT MIDI through the game's synth and asked why the clips differ and MeltySynth was proposed. Keep that preferred sound as the target; none of the reviewed clips demonstrates MeltySynth. |
+| `r-music-synth` | Selected MeltySynth now / FM next; preferred BMT MIDI through the game's synth and asked why the clips differ and MeltySynth was proposed. Keep that preferred sound as the target; the October 17 comparison now includes actual MeltySynth audio; owner listening acceptance is pending. |
 | `r-music-master128` | 127 default, 128 as an option; owner notes that 128 sounds like a bug. |
 | `r-movie-posters` | 256 MiB with flat-frame skipping. Implementation applied; qualification and output review pending. |
 | `r-redguard-no-ini` | Line-doubled. Current source already uses this missing-file fallback. |
