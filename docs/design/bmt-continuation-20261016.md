@@ -21,6 +21,24 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17, 3:18 PM Chicago — [Scene7 observation and review media](../validation/codex-scene7-accepted-20261017.md)
+are now qualified at main `2bd8c49dd`, exact Shared `8a72ce17`, snapshot `5ec80d07`.
+Full test build `e0d552/0`: 1,854 warnings, zero errors; verifier `f2df76/0`
+accepts the repaired source/PDB/deployment with no new-line diagnostics.
+One retail fact executed/succeeded, zero skipped/failed (`08edab/0`); final
+qualification `123474/0` is `0b2e8c0e`. The actual 640x480 PNG is frame 18 at
+1.19988 seconds; one cold and five warm observations show one miss, five hits
+and one decoder open. Appearance and general performance remain open.
+The interactive review is http://127.0.0.1:8767/ with nine cards, five inherited
+feedback records and 66 recovered answers. Existing port 8765 is untouched.
+New feedback lives at `TestOutput/owner-review-scene7-20261017/TestOutput/owner-review-feedback/feedback.jsonl`;
+read it alongside the original log and deduplicate inherited event IDs.
+Local isolated branch `codex/posters-qualified-20261017` now ends at `4a38c084d`
+after poster `33e8c3895`; main source/index were preserved. Q4a repair review
+`902e359a` is clear for its two-file source delta. Next bind its current-source
+integration successor, then fresh Full builds and 61 application cases.
+No desktop automation or Shared adoption occurred; full adopted scope remains active.
+
 October 17 — [P82 notice placement follow-up](../validation/codex-p82-notice-placement-20261017.md)
 maps the 47 previously recorded output occurrences to 23 upstream files with
 15 distinct byte contents and collision-free proposed destinations. Audit
