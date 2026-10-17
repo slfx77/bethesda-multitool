@@ -1,0 +1,88 @@
+{
+  "recordedUtc": "2026-10-17T19:11:34.867589+00:00",
+  "head": "dd879762c707240c464f6620fccf506a1057bf3f",
+  "shared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "actualBuild": "349635/0",
+  "actualVerification": "69ae7c/1",
+  "buildWarnings": 1856,
+  "buildErrors": 0,
+  "addedTestDiagnostics": [
+    "S6618",
+    "CA1861"
+  ],
+  "boundDocuments": 39,
+  "scene7TestsExecuted": 0,
+  "scene7MediaProduced": false,
+  "qualificationManifestSha256": "45484ea28f7c1ba889c6dcad147c26379db148910f3a33e64c6319f657a1a3c6",
+  "extensionManifestSha256": "dd825dac4c4aa8faa167003d309fe3b744d361d1dc4810f12ee34eebc4169594",
+  "galleryManifestSha256": "a1b6512a6fec702d6771a57c325fc423a191c623a2ce439c0ed657a596e5b2f1",
+  "independentReviewPending": true,
+  "repairApplied": false,
+  "rootAudit": {
+    "controls": [
+      {
+        "name": "actual-rejected-parent-and-current-production",
+        "accepted": true
+      },
+      {
+        "name": "wrong-rejected-source",
+        "accepted": false
+      },
+      {
+        "name": "changed-failure-artifact",
+        "accepted": false
+      },
+      {
+        "name": "absent-failure-journal",
+        "accepted": false
+      },
+      {
+        "name": "accepted-instead-of-rejected-verification",
+        "accepted": false
+      },
+      {
+        "name": "exact-before-inventory",
+        "accepted": true
+      },
+      {
+        "name": "exact-after-inventory",
+        "accepted": true
+      }
+    ],
+    "passed": 7,
+    "wholeSourceInputsMatched": 11621,
+    "observationSourceSha256": "ac76091a8e3783384f7eb1f6f2a0fd30ed890e7f692791d00e369500eb7f5283",
+    "exactlyTwoSemanticNeutralSourceEdits": true,
+    "immutableParentArtifacts": 452,
+    "currentChecks": {
+      "retainedProductionPayloads": 100,
+      "testPayloadsExcluded": [
+        "tests/BethesdaMultitool.Tests/bin/x64/Release/net10.0/BethesdaMultitool.Tests.dll",
+        "tests/BethesdaMultitool.Tests/bin/x64/Release/net10.0/BethesdaMultitool.Tests.exe",
+        "tests/BethesdaMultitool.Tests/bin/x64/Release/net10.0/BethesdaMultitool.Tests.pdb",
+        "tests/BethesdaMultitool.Tests/obj/x64/Release/net10.0/BethesdaMultitool.Tests.dll",
+        "tests/BethesdaMultitool.Tests/obj/x64/Release/net10.0/BethesdaMultitool.Tests.pdb",
+        "tests/BethesdaMultitool.Tests/obj/x64/Release/net10.0/apphost.exe"
+      ],
+      "rejectedR6VerificationSha256": "e3e5ae8ef38fda06b55aca14e3bdcf455dbef29a2c6b8be5c5b0cb8bf491d149",
+      "rejectedR6Accepted": false,
+      "windows": {
+        "acceptedProductionReuse": true,
+        "freshBuildExecuted": false,
+        "reuseReceiptSha256": "7e2c493d2f70ccbf14159f97955f20eb32be284c03f1ee4e35565be12066fe8b",
+        "payloadFiles": 387
+      }
+    },
+    "sourceApplied": false,
+    "workloadsExecuted": 0
+  },
+  "archive": {
+    "path": "docs/validation/evidence/bmt-scene7-analyzer-repair-preparation-20261017.zip",
+    "sha256": "5dfe36bdb5daa1929aece155304952a73104a8bd71e12cf675419af195de445d",
+    "bytes": 1032322,
+    "files": 172,
+    "entries": 173,
+    "fullSourceAndZipReadbackMatched": true
+  },
+  "inventorySha256": "af6010f9a356abf08239478cdfd297c9fcc4f968a041a3a4a500c159e1eb552e"
+}
