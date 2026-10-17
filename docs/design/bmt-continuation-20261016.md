@@ -21,6 +21,18 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17 — [returned reviews and corrected Scene7 packages](../validation/codex-scene7-metadata-review-20261017.md)
+are preserved in archive `dd2129b0` (62 evidence files plus inventory, readback
+`b82eac/0`). R8 `be08337a` / extension R6 `f7bf4da8` correct current source
+identity and replacement metadata; gallery R4 `f1993b4b` restores six text
+constants. Executable helpers and test assertions are unchanged. Bounded
+successor reviews were requested through canonical publication `b14753/0`.
+P82's returned count/seal review is accepted within scope; final notice,
+producer/companion freshness and publish gates remain open. Twenty dirty
+runtime/test hashes and exact Shared `8a72ce17` remain unchanged. Next consume
+the successor review and run the nine ordered Scene7 steps to produce its PNG.
+No new application/build/test/corpus/desktop workload ran; full scope remains active.
+
 October 17 — the [Q4a/music guard correction](../validation/codex-q4a-music-guard-repair-20261017.md)
 is staged while Scene7 review remains pending. It requires the actual three P1
 helper labels in order, preserving every integer-zero/absent check; the original
