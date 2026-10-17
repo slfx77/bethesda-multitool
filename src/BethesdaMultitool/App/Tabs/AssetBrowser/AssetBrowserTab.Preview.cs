@@ -195,32 +195,60 @@ public sealed partial class AssetBrowserTab
         else ShowImageFrame(_imageFrameIndex);
     }
 
-    /// <summary>Updates the bounded source list without treating programmatic selection as another request.</summary>
+    /// <summary>Preserves unchanged palette items and restores selection without starting another request.</summary>
     private void SetImagePaletteChoices(AssetImagePreview? preview)
     {
         _updatingImagePalette = true;
         try
         {
-            ImagePalette.Items.Clear();
-            ImagePalettePanel.Visibility = preview?.PaletteChoices is not null ? Visibility.Visible : Visibility.Collapsed;
-            var automatic = new ComboBoxItem();
-            RuntimeLocalization.Set(automatic, ContentControl.ContentProperty, "AssetPreview_PaletteAutomatic");
-            ImagePalette.Items.Add(automatic);
-            var selected = 0;
-            if (preview?.PaletteChoices is { } choices)
+            var choices = preview?.PaletteChoices;
+            if (!ImagePaletteChoicesMatch(choices))
             {
-                foreach (var source in choices)
+                // Retain native item containers when a palette decode leaves the catalog unchanged.
+                ImagePalette.Items.Clear();
+                var automatic = new ComboBoxItem();
+                RuntimeLocalization.Set(automatic, ContentControl.ContentProperty, "AssetPreview_PaletteAutomatic");
+                ImagePalette.Items.Add(automatic);
+                if (choices is not null)
                 {
-                    ImagePalette.Items.Add(new ComboBoxItem { Content = source, Tag = source });
-                    if (string.Equals(source, _imagePaletteSource, StringComparison.OrdinalIgnoreCase))
-                        selected = ImagePalette.Items.Count - 1;
+                    foreach (var source in choices)
+                        ImagePalette.Items.Add(new ComboBoxItem { Content = source, Tag = source });
                 }
             }
 
-            ImagePalette.SelectedIndex = selected;
-            ImagePalette.Visibility = preview?.PaletteChoices is { Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+            var selected = 0;
+            if (choices is not null)
+            {
+                for (var index = 0; index < choices.Count; index++)
+                {
+                    if (string.Equals(choices[index], _imagePaletteSource, StringComparison.OrdinalIgnoreCase))
+                        selected = index + 1;
+                }
+            }
+
+            if (ImagePalette.SelectedIndex != selected) ImagePalette.SelectedIndex = selected;
+            ImagePalettePanel.Visibility = choices is not null ? Visibility.Visible : Visibility.Collapsed;
+            ImagePalette.Visibility = choices is { Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
         }
         finally { _updatingImagePalette = false; }
+    }
+
+    /// <summary>Checks the ordered source tags so repeated palette results reuse the same ComboBox items.</summary>
+    /// <param name="choices">The current preview's palette sources, excluding Automatic.</param>
+    /// <returns>Whether the existing items already represent this exact catalog.</returns>
+    private bool ImagePaletteChoicesMatch(IReadOnlyList<string>? choices)
+    {
+        var count = choices?.Count ?? 0;
+        if (ImagePalette.Items.Count != count + 1 || ImagePalette.Items[0] is not ComboBoxItem { Tag: null })
+            return false;
+        for (var index = 0; index < count; index++)
+        {
+            if (ImagePalette.Items[index + 1] is not ComboBoxItem item ||
+                !string.Equals(item.Tag as string, choices![index], StringComparison.Ordinal))
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>Changes the palette for this node only; the existing job guard rejects obsolete selections.</summary>

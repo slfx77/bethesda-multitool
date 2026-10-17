@@ -48,7 +48,7 @@
           <ComboBox x:Name="ImagespaceComboBox" x:FieldModifier="internal"
                     Header="Imagespace" HorizontalAlignment="Stretch"
                     AutomationProperties.Name="Imagespace"
-                    ToolTipService.ToolTip="Imagespace color grade: (Automatic) follows the cell/worldspace (e.g. the FNV golden desert filter), (None) renders a neutral grade, or force a specific imagespace" />
+                    ToolTipService.ToolTip="Automatic: cell/world color grade. None: neutral. Or select a specific imagespace." />
         </StackPanel>
       </StackPanel>
     </Expander>
@@ -80,24 +80,24 @@
           <RadioButton x:Name="TonemapNoneRadio" x:FieldModifier="internal" Content="None"
                        GroupName="ScreenEffects"
                        AutomationProperties.Name="Screen effects: none"
-                       ToolTipService.ToolTip="No HDR and no bloom (the launcher's 'None'): plain SDR clamp" />
+                       ToolTipService.ToolTip="SDR without bloom." />
           <RadioButton x:Name="TonemapBloomRadio" x:FieldModifier="internal" Content="Bloom"
                        GroupName="ScreenEffects"
                        AutomationProperties.Name="Screen effects: bloom"
-                       ToolTipService.ToolTip="SDR + bloom (bUseBlurShader): the retail LDR BlurShader path is unrecovered, so this is an SDR clamp plus the engine bright-pass bloom at neutral exposure — a documented stand-in" />
+                       ToolTipService.ToolTip="SDR with bright-pass bloom at neutral exposure." />
           <RadioButton x:Name="TonemapHdrRadio" x:FieldModifier="internal" Content="HDR"
                        GroupName="ScreenEffects" IsChecked="True"
                        AutomationProperties.Name="Screen effects: HDR"
-                       ToolTipService.ToolTip="Engine HDR rendering (bDoHighDynamicRange): eye adaptation, weather-authored exposure and bloom" />
+                       ToolTipService.ToolTip="HDR with eye adaptation, weather exposure and bloom." />
         </StackPanel>
         <ToggleSwitch x:Name="WaterReflectionsToggle" x:FieldModifier="internal" IsOn="True"
                       Header="Water reflections" OnContent="On" OffContent="Off"
                       AutomationProperties.Name="Water reflections"
-                      ToolTipService.ToolTip="Mirror the scene (terrain, objects, sky) in water (bUseWaterReflections). Off = the engine's reflection-free water shading. Retail defaults reflect land + sky only; this includes objects and trees like the maxed ini set" />
+                      ToolTipService.ToolTip="Reflect terrain, objects, trees and sky in water." />
         <ToggleSwitch x:Name="WaterRipplesToggle" x:FieldModifier="internal" IsOn="True"
                       Header="Water ripples" OnContent="On" OffContent="Off"
                       AutomationProperties.Name="Water ripples"
-                      ToolTipService.ToolTip="Animated water surface ripple field (bUseWaterDisplacements). Off = a calm flat sheet; scrolling detail and reflections continue" />
+                      ToolTipService.ToolTip="Animate surface ripples. Turning off keeps scrolling detail and reflections." />
         <ToggleSwitch x:Name="WindowReflectionsToggle" x:FieldModifier="internal" IsOn="True"
                       Header="Window reflections" OnContent="On" OffContent="Off"
                       AutomationProperties.Name="Window reflections"
@@ -105,11 +105,11 @@
         <ToggleSwitch x:Name="GrassShadowsToggle" x:FieldModifier="internal" IsOn="True"
                       Header="Shadows on grass" OnContent="On" OffContent="Off"
                       AutomationProperties.Name="Shadows on grass"
-                      ToolTipService.ToolTip="Grass receives the sun shadow map (bShadowsOnGrass). Grass never casts shadows, matching the engine" />
+                      ToolTipService.ToolTip="Grass receives sun shadows; it does not cast them." />
         <ToggleSwitch x:Name="CanopyShadowsToggle" x:FieldModifier="internal" IsOn="True"
                       Header="Tree canopy shadows" OnContent="On" OffContent="Off"
                       AutomationProperties.Name="Tree canopy shadows"
-                      ToolTipService.ToolTip="Trees cast shadows (bDoCanopyShadowPass). The viewer's real shadow map stands in for the engine's projected canopy textures" />
+                      ToolTipService.ToolTip="Trees cast shadows." />
       </StackPanel>
     </Expander>
 
@@ -132,10 +132,10 @@
                   ToolTipService.ToolTip="Show the navmesh overlay (press 6)" />
         <CheckBox x:Name="CollisionCheckBox" x:FieldModifier="internal" IsChecked="False" Content="Collision mesh"
                   AutomationProperties.Name="Collision mesh"
-                  ToolTipService.ToolTip="Overlay each object's walk-mode collision mesh as a green wireframe (compare against the rendered meshes)" />
+                  ToolTipService.ToolTip="Show collision meshes as green wireframes." />
         <CheckBox x:Name="FormIdHeatmapCheckBox" x:FieldModifier="internal" IsChecked="False" Content="FormID heatmap"
                   AutomationProperties.Name="FormID heatmap"
-                  ToolTipService.ToolTip="Tint placed objects blue→red by FormID (FormIDs are sequential at authoring time, so cold = added early, hot = added late — cut-content archaeology)" />
+                  ToolTipService.ToolTip="Color objects by FormID, from low to high." />
         <!-- Range slider bounds/default must match FormIdHeatmapRangeScale (log₂ cells; the top
              ~0.32 band = Unlimited). SetFormIdHeatmap gates IsEnabled on the checkbox above. -->
         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -144,7 +144,7 @@
                   Minimum="1" Maximum="7.32" Value="7.32" StepFrequency="0.01" IsEnabled="False"
                   ThumbToolTipValueConverter="{StaticResource HeatmapRangeTooltip}"
                   AutomationProperties.Name="FormID heatmap range"
-                  ToolTipService.ToolTip="Heatmap range: whole cells from the camera's cell (a full square block of cells, log scale); the top stop is unlimited" />
+                  ToolTipService.ToolTip="Cell range around the camera. Maximum: unlimited." />
           <TextBlock x:Name="HeatmapRangeValueLabel" x:FieldModifier="internal" Text="∞" VerticalAlignment="Center" />
         </StackPanel>
         <!-- Heatmap key: the gradient bar is filled in code-behind by sampling FormIdHeatmapPalette
@@ -156,12 +156,12 @@
           <Rectangle x:Name="HeatmapKeyGradientBar" x:FieldModifier="internal" Height="10"
                      RadiusX="2" RadiusY="2" HorizontalAlignment="Stretch" />
           <Grid>
-            <TextBlock x:Name="HeatmapKeyMinLabel" x:FieldModifier="internal" Text="oldest –"
+            <TextBlock x:Name="HeatmapKeyMinLabel" x:FieldModifier="internal" Text="lowest –"
                        FontSize="11" HorizontalAlignment="Left"
-                       ToolTipService.ToolTip="Lowest FormID in range — authored earliest (blue end)" />
-            <TextBlock x:Name="HeatmapKeyMaxLabel" x:FieldModifier="internal" Text="– newest"
+                       ToolTipService.ToolTip="Lowest FormID in range." />
+            <TextBlock x:Name="HeatmapKeyMaxLabel" x:FieldModifier="internal" Text="– highest"
                        FontSize="11" HorizontalAlignment="Right"
-                       ToolTipService.ToolTip="Highest FormID in range — authored latest (red end)" />
+                       ToolTipService.ToolTip="Highest FormID in range." />
           </Grid>
         </StackPanel>
       </StackPanel>

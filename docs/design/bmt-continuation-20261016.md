@@ -21,6 +21,311 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17, 1:10 AM Chicago — latest palette checkpoint; earlier entries below
+retain the work history. At BMT `62afba090` plus qualified dirty source snapshot
+`af72e02f`, exact clean Shared `8a72ce17`, both Full builds passed: portable
+2,400 warnings and Windows 783 warnings, zero errors, introduced-line diagnostics,
+analyzer crashes or locked-copy warnings. Source/PDB bindings matched 21 portable
+and 20 Windows documents. All 38 selected cases passed, zero skipped/failed,
+including three explicitly enabled retail cases. Windows actual `df4d26/0`,
+verification `9ca04d/0`, managed qualifier `b489cd/0`; qualification `42b26ae6`.
+
+The new native attempt passed its process and payload gates (`7a5d4d/0`,
+acceptance `245a6a29`). PID12480 completed ten palette changes, two
+HIGHROCK/LOGBOOK/Automatic cycles, frame-index preservation, eight-frame sheet
+switching, node-change reset and the concise tooltip. Normal close retired window
+owners; app, supervisor, watchdog and helpers exited zero, both admission slots
+were released, and no PID12480 dump appeared. Two first-chance cancellation
+warnings occurred during normal worker shutdown. Sixteen original JPEG captures
+are in `docs/validation/arena-palette-20261016/native-01/`; the old PID49200 dump,
+failed attempt and exact crashed producer remain preserved separately.
+Pending-decode overlap, managed item identity, missing-palette rollback and a
+standalone source-close control were not exercised. Owner visual approval and
+broader native/performance/platform gates remain open.
+
+The [local review gallery](http://127.0.0.1:8765/) now has two new cards with seven
+exact screenshot copies. Six original cards, all five saved feedback records and
+66 recovered answers are unchanged. Proposal/review `26bcb89a`/`63a921e3`,
+application `52c6e4/0`, restart `ca8157/0` (server PID11500), HTTP check
+`1812a5/0` and browser receipt `a81f49c6` bind this publication. The browser showed
+eight cards/five answers; image enlargement and the three-item awaiting-feedback
+filter worked. No owner feedback was submitted by automation. The initial HTTP
+checker encoding failure and extension-origin navigation refusals are retained;
+explicit UTF-8 and normal address-bar navigation succeeded without changing the
+server's request guards. Actual gallery screenshots are beside the native folder.
+
+The settled source/managed/native/gallery packet is
+[`bmt-arena-palette-runtime-20261017-r2.zip`](../validation/evidence/bmt-arena-palette-runtime-20261017-r2.zip),
+SHA-256 `206f27fc0c1a03892f18407c76d48eff7ee0d538a211dcaf4b392efc1b393346`:
+566 entries, 12,495,522 raw bytes, 2,040,008 archive bytes. Its adjacent inventory
+and publication receipt record agent `e56fe5/0` and independent root `2815b6/0`
+byte readback. Eighteen original screenshots are tracked separately and indexed;
+payloads, original dump, mutable server logs and whole mailbox drafts are excluded.
+The first verified packet remains local; r2 additionally preserves both untracked
+cleanup test sources from the qualified snapshot. An initial root checker refusal
+treated an explicitly prefix-bound old journal as a whole file; that interpretation
+was corrected before publication. The original preparation packet remains separate.
+
+Canonical mailbox `a6347fc2` reports Foundation's qualified regional overload:
+source `b2d44340`, receipt/state `63bdb56a`, 17 passing cases and both map claims
+released. BMT has not adopted it. Private Arena A3 integration `d6699106` and final
+review `b9a2774c` compose 31 additions/replacements and five deletions; its eleven
+new plus preserved 14+25 rows remain unexecuted. Ordinary-load shutdown and real
+WinUI retry controls, exact pin adoption, five-entry directory/disc qualification,
+cold/five-warm G1/G2 and aggregate residency remain open. UI layout `d41a0acf`
+and diagnostic prose `d569d826` are independently reviewed private candidates.
+Poster v5 remains next independent implementation while A3 qualification stages.
+
+October 17, 12:32 AM Chicago: canonical mailbox `532639d4` accepts the A3
+regional producer request. Foundation owns only `RegionalMapRasterTileSource.cs`
+and its matching tests, implementing the reviewed overload and retained cleanup;
+its exact qualified tip is pending. Bethesda owns the private Arena integration
+preparation, including lazy builds, per-level producers and actual input leases.
+No Shared edit, pin adoption or native result follows from this agreement.
+
+October 17, 12:29 AM Chicago: portable Full build `10db9f/0` and verification
+`2f88c4/0` passed at snapshot `af72e02f` (2,400 warnings, zero errors, zero
+introduced-line/analyzer-crash/locked-copy diagnostics; 21 bound source documents).
+The four exact cohorts passed 4 + 7 + 24 + 3 = 38 cases, zero skipped/failed:
+`05b987/0`, `373806/0`, `49f2ce/0`, `6a710c/0`. Every process and wrapper exited
+zero with its lease released; the final three explicitly enabled retail fixtures.
+Windows Full build is running under root session `63344`; managed qualification
+and new native replay remain pending. Root terminal journal retains all nine
+completed ordered steps; do not rerun them merely to continue this batch.
+
+October 17, 12:19 AM Chicago: current palette qualification package `127028a0`
+is independently source-reviewed (`c160773f`). Root preflight `92655f/0`,
+45 parser controls `a09c02/0`, and preparation `2f4277/0` passed. The current
+11,618-file snapshot is `af72e02f`; portable Full build is running, with the
+38 actual test executions, Windows build and native replay still pending.
+Desktop observer code `501b4594` has independent review `ad7050b1`, retains
+the five exact r4 process primitives and awaits actual new qualification pins.
+No new application has been launched.
+
+Arena A3 regional reuse review `b8eee42c`, API/ownership proposal `8e66c2dd`,
+Shared clarifications `2cb070d2` and BMT lifetime addendum `32402037` are under
+`TestOutput/codex-arena-a3-regional-reuse-review-20261017/`. They identify the
+existing Shared producer reuse boundary, zero-based tile-domain overload,
+premultiplied alpha and empty-result cleanup, actual Arena input leases and
+whole-operation drainage/failed-retirement retention. Root publication
+`4005a8/0` (mailbox `9572f48e`) requests Foundation ownership or explicit
+assignment of only RegionalMapRasterTileSource.cs and its tests. This is a
+coordination request, not an agreed claim or an implemented extension.
+Latest peer checkpoint read before publication: NMT THPS2 GBA source `9a7380a8`,
+handoff `71ec02de`, exact Shared `7bd758a7`, 14 passing cases, canonical receipt
+`e8acfbae`; four GBA claims released. BMT's pin remains unchanged.
+
+Poster v5 candidate `3d0da126` and independent review `13f211f8` are staged
+under `TestOutput/codex-video-posters-v5-20261016` and its review sibling:
+four production/eight test files, 256 MiB caller admission, bounded 32-read/
+two-second near-black search and original-frame fallback. Its 104 synthetic
+and eight retail rows are authored, not executed. Application, Full qualification,
+large-source measurements and newly selected images remain pending after palette
+qualification. These ignored packages must be included in the next durable
+checkpoint, alongside exact root application and build/test/native receipts.
+The immutable preparation packages are now preserved in
+[`bmt-palette-media-preparation-20261017.zip`](../validation/evidence/bmt-palette-media-preparation-20261017.zip)
+(SHA-256 `4d3287de938e71c9032f3cf73856f04603dab34083ef47f5585fe6a2fa084a36`)
+with its adjacent manifest: 131 files, 1,052,197 raw bytes, 338,814 archive bytes.
+Agent full readback `786431/0` and independent root readback `d911f1/0` match every
+original byte. Active build/results, final observer contract, full mailbox drafts,
+dump and crash binaries are excluded. The retained 43,120,376-byte crashed producer
+remains at the preservation receipt's original TestOutput paths; no binary copy or
+runtime acceptance is implied by this preparation archive. It is not yet committed.
+
+Current palette batch: independently reviewed candidate `50ef27ee` (review
+`cf2b699e`) is applied to Preview.cs, root exit `e96e75/0`, application receipt
+`b43bf983`. Five existing copy files remain unchanged. The crashed PID49200
+application EXE/DLL/PDB were retained against original freeze `f3c5c2c` before
+new compilation (three files, 43,120,376 bytes, readback receipt `eadb0d32`).
+Fresh Full builds, 38 focused existing test cases and bounded visible replay
+are pending. Build/observer successors are staging; no new native pass is claimed.
+
+Latest owner instruction, October 16 Chicago: "Contrary to the goal just set, I will
+be away for now and until tomorrow night, so you can do automation." This supersedes
+the earlier Computer Use prohibition and the headless-only operating constraint.
+Desktop automation is authorized during this absence through October 17 evening;
+stop earlier if the owner returns or asks. Root is preparing qualified palette
+repair/native replay and media-first evidence, with normal coordination/watchdogs.
+Prior stopped-GUI statements below are historical. No other scope or acceptance
+gate changes, and no public publication is authorized by this permission.
+
+
+October 16, 11:43 PM Chicago owner-feedback checkpoint: all four remaining media
+policy questions are answered. Adopt 127 default with an optional loaded-save 128
+mode, 256 MiB posters with flat-frame skipping, and line doubling without Redguard
+SYSTEM.INI. General MIDI first / FM next is selected; the owner prefers BMT MIDI
+through the game synth and questions the unmatched clips and unexplained MeltySynth
+proposal. Preserve that note as the sound target, not an audible MeltySynth approval.
+Arena preview is Needs work: repair the crash and keep the shortened tooltip.
+See [the complete decisions and actions](bmt-owner-feedback-20261016.md). Five exact
+feedback events and their catalog are preserved outside TestOutput; original log
+and 66 earlier answers remain untouched. Computer Use remains stopped.
+Decision record, exact feedback and follow-up archive are committed locally as
+`62afba090`; the runtime source and Shared pin are unchanged by that commit.
+Palette repair candidate `codex-arena-palette-crash-source-20261016` is staged only
+(seal `50ef27ee`): one file retains unchanged ComboBox items and avoids redundant
+selection changes. Independent implementation review, build and native acceptance
+remain open; eight native scenarios are documented but unexecuted.
+
+Latest Shared update (canonical mailbox `9d12fe70`, peer dated October 17):
+Foundation reports NMT GBC integration committed at `e4d11748`, handoff `2f22b712`,
+with exact Shared `7bd758a7` adopted and 28 focused cases passed (zero failed/skipped).
+Its twelve NMT claims are released. The new four-file THPS2 GBA regional-art claim
+belongs to Foundation; its patches and fourteen cases are unapplied/unrun. Native
+interaction remains open. Canonical receipt/state is `27965177`; these are peer
+results, not new BMT validation. The regional producer's earlier seven-case Shared
+qualification remains recorded. Before applying BMT's older A3 package, review
+reuse of `RegionalMapRasterTileSource` and `MapRasterBufferRetirement` against
+Arena's requirements. BMT remains on `8a72ce17`; deliberate adoption and G1/G2 remain
+open. Both GUIs remain stopped.
+
+October 17 owner-review update: the owner defines review evidence as screenshots,
+audio/video, converted files and renders in an interactive HTML page with per-item
+feedback. Use [the local review gallery](../review/README.md), not raw JSON receipts
+as the user-facing deliverable. It preserves all 66 recovered answers and the
+original media. New choices are append-only in
+`TestOutput/owner-review-feedback/feedback.jsonl`; preserve that ignored log at
+the next checkpoint. Computer Use remains stopped by the owner.
+The gallery/server/media/history are preserved in local commit `157f0131`.
+The [136-file technical evidence archive](../validation/evidence/bmt-owner-review-crash-20261017.zip)
+passed full readback (`7d05ba72`); it preserves the copy changes, gallery reviews,
+offline dump observations and rejected checks. The original dump stays in place.
+The local feedback server was left running at `http://127.0.0.1:8765/` (PID 36496);
+verify that process identity before stopping or restarting it.
+
+The palette tooltip and 32 further visible strings are shortened; FormID labels
+now say lowest/highest. Five files changed, with exact replacement/format-argument
+and XML checks plus source review `f551a0e6`. The edits are not yet built and move
+current source beyond the accepted cleanup snapshot `d36581ba`; the old deployed
+payload and crash evidence remain bound to that snapshot. HUD/notes layout work
+remains open. Q4a/music must explicitly include this source transition before
+applying; review `8414cdda` also requires all three P1 helper guard records.
+
+The original crash dump was read offline once, actual `1332f4/0`, with matching
+before/after SHA256 `39b6470a`, all debugger/worker/outer exits zero, owned Job
+drained and lease released. The saved stowed stack is preserved; loading Microsoft
+XAML symbols is the next diagnostic step. The debugger's `WRONG_SYMBOLS` bucket is
+not a diagnosis. Source: `TestOutput/codex-p1-offline-cdb-20261017/runs/analysis-01`.
+The local-symbol successor then completed (`87bf14/0`), loading the matching XAML
+PDB and identifying ComboBox item generation/layout in the stowed stack. The same
+dump hash, zero process exits, drained Job and released lease were verified.
+Review palette item rebuilding on preview completion next; the source trigger
+and repair remain open. Successor: `codex-p1-offline-cdb-symbols-20261017`.
+
+October 17 03:55 UTC update supersedes the running states below. R6 cleanup is
+managed-qualified (`60d70b94`): Full portable/Windows builds, 15/9 source/PDB
+bindings, 1,855/783 graph warnings, zero introduced-line findings, and **56 executed /
+56 succeeded / zero skipped or failed**. Windows actual exits were `727b44/0`
+(build), `59a332/0` (verification); final managed qualification was `79bd4c/0`.
+Observer r4's **33 expected control outcomes passed**, actual `51156d/0`, with
+all six child exits zero and tracked build processes retired.
+
+The approved P1 desktop attempt then **failed** on palette switching: PID 49200,
+XAML `0x8000FFFF` and exit `0xC000027B`, actual supervisor `c7a63e/1`.
+All three source/deployment guards passed; both leases were released and no
+observer termination was used. Initial Automatic/PAL.COL preview is observed;
+successful switching, frame/sheet retention and other GUI checklist items remain
+open. The original 976,279,817-byte dump is retained in LocalAppData/CrashDumps.
+See [the review evidence](../validation/codex-arena-p1-20261017/README.md).
+The owner has returned and explicitly prohibited Computer Use; do not launch or
+interact with a desktop app. Continue source work and bounded offline diagnostics.
+
+Donor r4's **64 controls passed**, actual `3675a4/0`; its single corrected
+preflight still refused `Truncated zlib stream or expanded size mismatch`, actual
+`a8ed81/1`. Candidate before/after identity/hash match, owned Job drained and lease
+released. The zero-prefix empty-entry correction does not settle the remaining
+failure; no donor or adapter prerequisite is issued. Preserve both attempts.
+Q4a/music's nine-file/61-case integration package `3bbc3cce` remains unapplied
+under independent review; its P1 guard requires a narrow three-helper-label
+correction. A3, deliberate Shared adoption and the full adopted scope remain open.
+
+October 17 r6 progress supersedes the early checkpoint below: the reviewed
+one-file test annotation is applied at source snapshot `d36581ba`, with unchanged
+BMT `6744d9d0` / exact clean Shared `8a72ce17`. Portable build and verification
+both exited zero (`359f56`, `b521d2`): 15 source/PDB bindings, 1,855 graph warnings,
+zero introduced-line findings. All six cleanup selections executed **56/56 passed,
+zero skipped or failed**; actual exits and parsed identities are in
+`TestOutput/codex-cleanup-root-execution-20261017/steps.jsonl`. The Windows build
+is running (root session 98734); it is not yet accepted. No P1 GUI has launched.
+Observer r3 review `932b3679` requires a single bounded bound-record acquisition
+and fixture-build child retirement; a separate correction is being staged.
+
+The one bounded donor directory diagnostic exited zero (`10e27f`), with stable
+before/after identity and whole-file hash, owned Job drained and lease released.
+It observed `menus/do_not_delete.txt` at offset 37,120: four zero size-prefix bytes,
+declared length zero, body length zero. This does not identify the earlier first
+failing entry or accept the donor. The narrow oracle successor `098c0203` has
+64 authored, unexecuted controls. The A3 pooled-output overlay `172cd552` has root
+static delta review `6f4bba87`; its 25 new cases, Shared adoption, G1/G2 and native
+acceptance remain open. These later packages are still in TestOutput and are not
+included in the earlier 356-file evidence supplement; preserve them separately.
+
+October 17 early-UTC checkpoint: the r5 portable build exited zero, but its
+verifier rejected two introduced test-double S3877 warnings (2,402 warnings
+total). No cleanup tests or Windows build ran. A one-file/four-directive
+correction is independently reviewed; r6 qualification is being prepared.
+Fresh donor controls pass 56/56, but the single real-candidate preflight exits
+one at a compressed-entry boundary with stable before/after source hashes;
+donor and adapter acceptance remain closed. Canonical S0b source `d14adee7` /
+receipt `fe760af4` is independently reviewed after Foundation's 12/12 managed
+smoke; old 40-path claims are released, BMT adoption is pending. The P1 desktop
+observer needs two cleanup corrections and actual process controls. The new
+owner desktop permission remains unused. Exact outcomes, limits and a full-readback
+356-file evidence supplement are in the
+[early October 17 checkpoint](../validation/codex-continuation-checkpoint-20261017-early.md).
+This supersedes the running/pending-review statuses below without changing their
+historical receipts. BMT remains `6744d9d0` / exact clean Shared `8a72ce17`.
+
+October 17 02:37 UTC successor: the three browser-cleanup S3877 pragma pairs are
+applied after independent source review `9545ec07`, harness reviews `41f44e24`
+and `3936c3b4`, a complete 11,618-input preflight and 45 passing parser controls.
+The current six-file cleanup state is frozen by `7db23d9b` at unchanged BMT
+`6744d9d0` / exact clean Shared `8a72ce17`. The Full portable/test build is running
+through r5 (`8fb8cd3e`, root session 16236), with a reviewed 60-minute deadline
+and unchanged memory/admission limits. No build or test acceptance follows yet;
+the 56 cases, Windows qualification and authorized P1 desktop validation remain
+pending. Actual root exits are recorded in
+`TestOutput/codex-cleanup-root-execution-20261017/steps.jsonl`. The old r3 memory
+rejection and the unused r4 package remain preserved.
+
+October 17 02:24 UTC successor: the [independent S0b native outcome review](../validation/codex-s0b-native-acceptance-20261017.md)
+is accepted, manifest `5ee05e58`. It confirms 147 passed checks, zero failures, three explicit
+interaction skips, forty tile/four frame-cost gates, and exact source/deployment correspondence
+to local `1efd37ae`. Canonical integration and BMT adoption remain open. The pending-review
+wording in the earlier checkpoints below remains historical, not the current review state.
+
+Owner availability update, recorded October 17 at 02:19 UTC (October 16 Chicago):
+"I'm about to leave my computer so you should be good once the application is built."
+This supplies fresh permission for the next planned desktop validation after a qualified
+application build, with coordinator admission and bounded watchdog/cleanup retained.
+The earlier consumed S0b approvals remain historical; this authorization has not yet been used.
+The three delegated reviewers resumed successfully after the earlier usage-limit failures;
+their new reviews remain pending until sealed results arrive.
+
+The pooling source is now local commit `1efd37ae` on the isolated S0b branch; all 5,025 source and 651 deployed-file hashes still match the qualified snapshot. Canonical integration and BMT pin adoption remain open. See the [commit binding and evidence supplement](../validation/codex-s0b-local-commit-20261016.md).
+
+Latest evening execution supersedes the pending-native wording below: the corrected S0b probe passes
+147/147 checks, zero failures, three explicit interaction skips; all 40 tile and four frame-cost checks pass.
+The ten-second pan records two Gen2 collections, versus the preserved earlier 23. Actual exits are zero,
+process/leases retired, and source/payload guards match. Independent outcome review, canonical integration
+and BMT adoption remain open; the fresh desktop approval has now been consumed. The preceding cold-preflight
+attempt never launched a GUI and remains a refusal. PSP post-copy controls pass 34/34 and two fixed windows
+extract 107 slots with zero unknown words; semantics remain open. Browser-cleanup build36882 is rejected
+by its memory watchdog and three introduced S3877 findings; 56 tests and Windows remain unrun. Donor oracle
+controls execute45:43 pass, one failure, one error, zero skips; no donor preflight. Corrections are private and
+unapplied. Three delegated review turns stopped at a usage limit; the unfinished reviews/joint harness remain
+drafts. Full receipts, limits, preserved attempts and next actions:
+[evening checkpoint](../validation/codex-continuation-checkpoint-20261016-late.md).
+
+The [saved PSP post-copy observations](../validation/codex-psp-postcopy-observations-20261016.md)
+now identify a subsequent three-bit rewrite of the copied word at offset `0x0C` and separate
+pointer/flag bookkeeping. The [October 17 independent review](../validation/codex-psp-postcopy-review-20261017.md)
+accepts the retained 34-control/two-window outcome and saved-word observations, with explicit
+branch-likely and saved-byte/alias qualifications. Three further callees and placement acceptance
+remain unresolved. No new extraction, build, adapter change or GUI run accompanied the review.
+
+
 Implementation has resumed under Codex. The reconstruction facts above remain historical. BMT starts at
 `643caa04` with exact Shared `1d2b9f18`; canonical Shared was observed at `1407fcda` after peer work; the deliberately adopted consumer pin remains `8a72ce17`. R1 is accepted at source
 `a1c9ab13`: all seven focused tests succeeded, zero skipped/failed, with retail fixtures enabled and clean
@@ -187,7 +492,7 @@ contracts and dependency definitions can now be consulted without loading the ch
 | A2 textured Arena maps | Deliberately backed out. G2 added 363/199/168 ms against the 150 ms budget. Owner selected lazy generation. | Rebase the preserved candidate or use the selected lazy/tile route; pass G1 and G2 before landing. |
 | BoS large levels | Texture packing improved native renders from 46 to 52 of 54 on each console. | LAB_1 still exceeds texture/upload budget; PS2 LAB_2B exceeds scene-buffer budget. Xbox LAB_2B lacks a world section, a separate source limitation. Streamed uploads and 320 MiB admission remain unproved. |
 | NIF GLB production | The production admission table is empty. Current corpus tests use forced admission. | Current parity replay is incomplete: ten receipts report validator unavailable, zero validated outputs and zero production admissions; S5 and S7-Starfield receipts/final JUnit are missing. Historical validator acceptance cannot be transferred to overwritten receipt paths. |
-| Music investigation | Final DOSBox matrix completed. Four same-synth comparisons support the current HMI-to-GM conversion and master-128 model. Eleven FLAC captures retain PCM-hash verification. | Synth/default choices and an FM implementation remain open. The reference's FM arrangement is a mix-based inference, not exact waveform identity. |
+| Music investigation | Final DOSBox matrix completed. Four same-synth comparisons support the current HMI-to-GM conversion and master-128 model. Eleven FLAC captures retain PCM-hash verification. | Owner choices are recorded in [the October 16 feedback](bmt-owner-feedback-20261016.md): 127 default/128 option and General MIDI first/FM next, with the game-synth sound preferred. MeltySynth audio comparison, optional-128 implementation and FM implementation remain open. The reference's FM arrangement is a mix-based inference, not exact waveform identity. |
 | GUI evidence | Independent recount confirms BoS and Travels scripted runs completed: zero failed steps, clean exits and all 16/six images present. Their aggregate partial status is a repaired harness bug. | BoS still records scene-buffer rejections and an owed keyboard-walk check. These runs used the October 15 DLL, not the cycle-19 binary. Schedule refusals are not application failures. Fresh desktop permission is required. |
 
 Principal receipts: `TestOutput/bmt-cycle17-20261015/`, `bmt-cycle18-20261015/`,
@@ -210,17 +515,19 @@ Do not ask again about the 22 saved October 16 answers. They include:
   Daggerfall exterior search/quest programs, PSP zones, Travels layout and classic walks. These are not blanket acceptance
   of every related feature or every later binary.
 
-Five newer version-18 cards had no recovered answer in the saved decision snapshot. Codex has since received
-and consumed the one desktop-slot approval below. For the four remaining policy choices, check for a newer
-saved response or ask the owner when the dependent work is ready:
+The five version-18 cards originally had no recovered answer. The desktop approvals
+were later consumed, and Computer Use is now stopped. The four policy questions
+were answered in the local gallery on October 16 at 11:36–11:43 PM Chicago; do not
+ask them again. Exact choices, full notes and action boundaries are retained in
+[the owner-feedback record](bmt-owner-feedback-20261016.md).
 
-| Card | Unresolved choice at last recorded page |
+| Card | Current owner decision |
 | --- | --- |
-| `r-desktop-s0b` | Answered: "Yes, use the next quiet ten-minute slot". One probe ran October 16 at 21:10 UTC and failed its GC gate; the approval is consumed. Earlier offers are not standing permission for a rerun. |
-| `r-music-synth` | MeltySynth/GeneralUser GS now and FM next, FM first, or GM only. |
-| `r-music-master128` | GM 127 default with a loaded-save 128 option, 128 default, or 127 only. |
-| `r-movie-posters` | 256 MiB with flat-frame skipping, 256 MiB with the existing rule, or 512 MiB. |
-| `r-redguard-no-ini` | Line-doubled engine default or retail-CD scanlines when configuration is absent. |
+| `r-desktop-s0b` | Prior approved attempts consumed. The owner has returned and prohibited Computer Use. |
+| `r-music-synth` | Selected MeltySynth now / FM next; preferred BMT MIDI through the game's synth and asked why the clips differ and MeltySynth was proposed. Keep that preferred sound as the target; none of the reviewed clips demonstrates MeltySynth. |
+| `r-music-master128` | 127 default, 128 as an option; owner notes that 128 sounds like a bug. |
+| `r-movie-posters` | 256 MiB with flat-frame skipping. Implementation and output review pending. |
+| `r-redguard-no-ini` | Line-doubled. Current source already uses this missing-file fallback. |
 
 ## Preserved work that is not ready to apply
 
@@ -231,7 +538,7 @@ saved response or ask the owner when the dependent work is ready:
 | Codex D1 successor | Private package `codex-d1-mipmaps-20261016` is sealed at `192b4310`: 32 paths, 162 authored but unexecuted cases. Final independent review (`codex-d1-clear-review-20261016`) verifies 2,497 comparisons and closes its source/native Clear ownership findings. The 90 helper cases are a subset, not extra executions. No live application, build, runtime acceptance or renewed Shared claim; rebase overlapping dependencies after S0b pooling. D1 covers trilinear N=1 only; later anisotropy and native acceptance remain separate. |
 | Arena lazy maps A3 | Reviewed 22-file/five-deletion successor in `codex-arena-a3-20261016`, independent review in `codex-arena-a3-review-20261016`. Not applied: it requires qualified S0b adoption. Fourteen authored synthetic facts and G1/G2 harness are unexecuted. The CD generated-city path still assumes CITYDATA.00 while the CD ships CITYDATA.65; this adapter limitation does not establish that retail maps are absent. |
 | October 16 documentation | Original `TestOutput/docs-20261016` is unchanged. Independent review completed in `codex-r1-doc-review-20261016`; all nine bases and two new destinations were rechecked before applying eleven files plus two reviewed correction overlays. `codex-r1-20261016/docs-application.json` records hashes and before-copies, including the five ignored backlog boards. Fresh R1 quality acceptance is separate. |
-| Arena XMIDI playback | Original partial `TestOutput/arena-xmidi-playback-20261016` is preserved. The completed successor `codex-arena-xmidi-20261016` has 15 guarded files, base/dependency hashes and independent review in `codex-arena-xmidi-review-20261016`. Applied; portable Full compilation and all 110 selected cases pass, including serialized output against 177 independent schedules. These are part of the 444-case total, not additional executions. Windows Full requalification also passes; source is committed as `076f176b`. Music synth remains a separate unanswered choice. |
+| Arena XMIDI playback | Original partial `TestOutput/arena-xmidi-playback-20261016` is preserved. The completed successor `codex-arena-xmidi-20261016` has 15 guarded files, base/dependency hashes and independent review in `codex-arena-xmidi-review-20261016`. Applied; portable Full compilation and all 110 selected cases pass, including serialized output against 177 independent schedules. These are part of the 444-case total, not additional executions. Windows Full requalification also passes; source is committed as `076f176b`. Music playback order and sound preference are now recorded in [the owner feedback](bmt-owner-feedback-20261016.md); implementation and sound acceptance remain separate. |
 | Arena sprite palettes | Independent evidence review is in `TestOutput/codex-arena-palettes-review-20261016`; reviewed P1 successor and application receipt are in `codex-arena-palettes-p1-20261016`, with independent source review in `codex-arena-palettes-p1-review-20261016`. Fifteen guarded files add source routing and a bounded preview selector. Portable Full compilation and all 229 selected cases pass (47 new plus 182 existing), within the 444 total. A private GUI signature warning was corrected; Windows Full requalification passes and source is committed as `83a8d9f3`. Actual palette keyboard/theme/rapid-switch acceptance remains open, as do ghost/wraith, lighting and citizen-role findings. |
 | Daggerfall Q3 and RE-Q1 | Thirteen-file neutral successor committed `048f39c8` and qualified: 109/109 selected tests, 18 retail, zero skips/failures; Full portable/test and Windows source/payload gates pass. The original package and rejected CA1859 build remain preserved; the one-line test-helper correction is independently reviewed. See the [Q3 receipt](../validation/codex-daggerfall-q3-20261016.md). All eight palette keys and 599 prior resources remain. Role-name semantics and Q4/Q5 remain open; `codex-daggerfall-quest-q4-q5-readiness-20261016` reconciles the accepted design and current host/lifetime gaps without implementation or Shared claims. |
 | PSP placed objects | Original `oblivion-psp-placed-objects-re-20261016` scripts/output remain unchanged. Recovery `codex-psp-placement-recovery-20261016` binds 25 originals and 24 current contracts; its saved census observations are not verified placement. Attachment/matrix counts include sky/fog/triggers, and the draft parser omits a finite-normal check required by the current reader. Material/transform investigation, independent verification and native placement/sky acceptance remain open. |
@@ -262,8 +569,8 @@ An implementation commit and its independent acceptance are separate facts.
    using the old lazy package as reference, and complete its G1/G2
    measurements; separately finish D1 and later anisotropy/application wiring. Resolve streaming and preview review
    findings, then prove LAB_1/PS2 LAB_2B admission and the BoS collision/text fixes through the actual consumer.
-4. **R4 - Complete bounded gameplay/media follow-ups.** Use the completed music evidence; obtain the new synth/default
-   choices only when needed. Finish verified XMIDI loops, palette switching, quest view/role names, adaptive sky and
+4. **R4 - Complete bounded gameplay/media follow-ups.** Use the completed music evidence and the [saved media policy answers](bmt-owner-feedback-20261016.md).
+   Implement the selected defaults and prepare the matched synth comparison. Finish verified XMIDI loops, palette switching, quest view/role names, adaptive sky and
    PSP placement investigations through investigator/verifier/package/review/validation stages. Do not apply partial files.
 5. **R5 - Close the inherited export and adoption gates.** Continue Gate 1c, target-aware Gate 2, exact-rest/Blender,
    HALF/T2-T6, NIF parity and production admission, remaining shell/media/speech/EGM/thumbnail/repacker/lifecycle work.

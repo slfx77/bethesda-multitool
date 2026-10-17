@@ -1,0 +1,19 @@
+{
+  "publishedUtc": "2026-10-17T06:10:37.558389+00:00",
+  "archive": "docs/validation/evidence/bmt-arena-palette-runtime-20261017-r2.zip",
+  "archiveSha256": "206f27fc0c1a03892f18407c76d48eff7ee0d538a211dcaf4b392efc1b393346",
+  "inventory": "docs/validation/evidence/bmt-arena-palette-runtime-20261017-r2.inventory.json",
+  "inventorySha256": "63f1f6bc0a8679ab7c7dc302d9a50601821b038ab7fb239d31004bfaabdb4791",
+  "entries": 566,
+  "bytes": 2040008,
+  "allEntriesReadBack": true,
+  "sourceBytesRechecked": true,
+  "agentTerminalChunk": "e56fe5",
+  "agentActualExitCode": 0,
+  "ownerVisualApprovalPending": true,
+  "priorRootRefusal": {
+    "terminalChunk": "064945",
+    "exitCode": 1,
+    "cause": "Root checker initially hashed an explicitly prefix-bound historical journal as a whole file; corrected to honor prefixBytes. No publication occurred."
+  }
+}

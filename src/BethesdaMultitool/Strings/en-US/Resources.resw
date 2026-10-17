@@ -882,7 +882,7 @@
   <data name="Settings_Light.Content" xml:space="preserve"><value>Light</value></data>
   <data name="Settings_Dark.Content" xml:space="preserve"><value>Dark</value></data>
   <data name="Settings_English.Content" xml:space="preserve"><value>English (United States)</value></data>
-  <data name="Settings_LanguageHelp.Text" xml:space="preserve"><value>English (United States) is currently available. System languages without a translation use English. Changes update this window immediately. Pseudo-localization expands English text for layout testing; it is not a translation.</value></data>
+  <data name="Settings_LanguageHelp.Text" xml:space="preserve"><value>English (US); untranslated languages use English. Changes apply immediately. Pseudo-localization tests layout.</value></data>
   <data name="Settings_LoadFailed" xml:space="preserve"><value>Could not load preferences: {0}. The saved file has been preserved.</value></data>
   <data name="Settings_SaveFailed" xml:space="preserve"><value>Could not save preferences: {0}</value></data>
   <data name="DialogueViews_Title" xml:space="preserve"><value>Creation Kit dialogue views</value></data>
@@ -1049,7 +1049,7 @@
   <data name="DialogueLip_Unreadable" xml:space="preserve"><value>The companion could not be read within the inspection limit.</value></data>
   <data name="DialogueLip_ProvenanceChanged" xml:space="preserve"><value>The bytes do not match the cataloged path, source and size. Refresh the source before inspection.</value></data>
   <data name="DialogueLip_Metadata" xml:space="preserve"><value>Revision 1, compressed little endian&#10;{0} frames; {1} tracks; {2} Hz; starting frame {3}&#10;Encoded bytes: {4}; declared size: {5}</value></data>
-  <data name="DialogueLip_RawWeights" xml:space="preserve"><value>These are raw stored weights. Times are relative to the first sample. Audio alignment and actor morph settings are not applied.</value></data>
+  <data name="DialogueLip_RawWeights" xml:space="preserve"><value>Stored weights; time starts at the first sample. No audio alignment or actor morph adjustments.</value></data>
   <data name="DialogueLip_Empty" xml:space="preserve"><value>This file contains no sample frames.</value></data>
   <data name="DialogueLip_Frame" xml:space="preserve"><value>Frame index</value></data>
   <data name="DialogueLip_Time" xml:space="preserve"><value>{0:F6} seconds from the first sample</value></data>
@@ -1059,8 +1059,8 @@
   <data name="ActorInventory_Seed.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Inventory preview seed</value></data>
   <data name="ActorInventory_Generate.Content" xml:space="preserve"><value>Generate preview</value></data>
   <data name="ActorInventory_AuthoredButton.Content" xml:space="preserve"><value>Show authored inventory</value></data>
-  <data name="ActorInventory_Assumptions.Header" xml:space="preserve"><value>Preview assumptions</value></data>
-  <data name="ActorInventory_AssumptionsText.Text" xml:space="preserve"><value>The supplied level applies to every item list. Use All ignores level. Other lists use the highest eligible tier or all lower tiers as authored. Chance uses parsed global values. Entry order and the seed make results repeatable. Ownership comes from the parent declaration. Actor scaling, scripts, live game randomness, entry ownership overrides, and game-setting level cutoffs are not applied. Equipment uses the generated items that have supported models. Batch export requires authored mode.</value></data>
+  <data name="ActorInventory_Assumptions.Header" xml:space="preserve"><value>Inventory rules</value></data>
+  <data name="ActorInventory_AssumptionsText.Text" xml:space="preserve"><value>Lists use the entered level and authored tiers; Use All ignores level. Chance uses parsed globals. Seed and entry order make results repeatable. Ownership: parent record. No actor scaling, scripts, live randomness, entry ownership overrides or game-setting cutoffs. Equipment: modeled items. Batch export: Authored only.</value></data>
   <data name="ActorInventory_ModeAuthored" xml:space="preserve"><value>Inventory declarations and eligible leveled candidates. Select Generate preview to apply an explicit seed.</value></data>
   <data name="ActorInventory_ModeGenerated" xml:space="preserve"><value>Generated seed {0}, preview level {1}: {2} concrete item stacks.</value></data>
   <data name="ActorInventory_SeedRequired" xml:space="preserve"><value>Enter a whole-number seed from 0 through 4294967295.</value></data>
@@ -1078,7 +1078,7 @@
   <data name="ActorInventory_ChanceNone" xml:space="preserve"><value>The preview rolled no item</value></data>
   <data name="ActorInventory_ResolvedChance" xml:space="preserve"><value>Resolved chance none: {0}%</value></data>
   <data name="ActorInventory_PreviewLevel.Text" xml:space="preserve"><value>Preview level:</value></data>
-  <data name="ActorInventory_PreviewLevelInput.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Optional for authored inspection. Generated inventory requires a whole-number level and applies it directly to every item list without actor scaling.</value></data>
+  <data name="ActorInventory_PreviewLevelInput.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Whole-number level for every generated item list; no actor scaling. Optional in Authored mode.</value></data>
   <data name="Settings_Pseudo.Content" xml:space="preserve"><value>Pseudo-localization (layout test)</value></data>
   <data name="Settings_ApplyFailed" xml:space="preserve"><value>Could not apply display language: {0}</value></data>
   <data name="Viewer_SelectNpc" xml:space="preserve"><value>Select an NPC to view</value></data>
@@ -1114,7 +1114,7 @@ Type: {2}
   <data name="AssetGallery_View.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Assets in the selected folder</value></data>
   <data name="LoadOrder_ChoosePrimaryPlugin" xml:space="preserve"><value>Select a primary plugin</value></data>
   <data name="Assets_ResizePreview.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize the preview panel</value></data>
-  <data name="WindowResources_CloseBlocked.Text" xml:space="preserve"><value>A preview could not finish closing. The window remains open to protect its resources. See the diagnostic log.</value></data>
+  <data name="WindowResources_CloseBlocked.Text" xml:space="preserve"><value>Preview cleanup failed. Window kept open. See log.</value></data>
   <data name="Shadowkey_Preparing" xml:space="preserve"><value>Preparing slot {0}...</value></data>
   <data name="AssetGallery_Bytes" xml:space="preserve"><value>{0:N0} bytes</value></data>
   <data name="AssetPreview_Decoding" xml:space="preserve"><value>Decoding {0}...</value></data>
@@ -1135,12 +1135,12 @@ Type: {2}
   <data name="AssetPreview_Frame.Header" xml:space="preserve"><value>Frame (zero-based)</value></data>
   <data name="AssetPreview_Palette.Header" xml:space="preserve"><value>Preview palette</value></data>
   <data name="AssetPreview_Palette.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Preview screen palette</value></data>
-  <data name="AssetPreview_Palette.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Automatic uses the sprite's screen palette. Selecting another source changes this preview only; it does not imply the game uses that palette for this sprite. Gallery thumbnails stay automatic.</value></data>
+  <data name="AssetPreview_Palette.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sets the preview palette. Thumbnails use Automatic.</value></data>
   <data name="AssetPreview_PaletteAutomatic" xml:space="preserve"><value>Automatic</value></data>
   <data name="AssetPreview_PaletteEmbedded" xml:space="preserve"><value>Palette: embedded</value></data>
   <data name="AssetPreview_PaletteSource" xml:space="preserve"><value>Palette: {0}</value></data>
-  <data name="AssetPreview_PaletteFailed" xml:space="preserve"><value>Could not apply {0}; the previous preview is retained. {1}</value></data>
-  <data name="AssetPreview_PaletteUnavailable" xml:space="preserve"><value>Could not apply {0}: the image is unavailable or exceeds the preview limits. The previous preview is retained.</value></data>
+  <data name="AssetPreview_PaletteFailed" xml:space="preserve"><value>Could not apply {0}. Previous preview retained. {1}</value></data>
+  <data name="AssetPreview_PaletteUnavailable" xml:space="preserve"><value>{0} unavailable or over the preview limit. Previous preview retained.</value></data>
   <data name="AssetGallery_NoPreview" xml:space="preserve"><value>No preview is available for this asset.</value></data>
   <data name="Shadowkey_NativeUnavailable" xml:space="preserve"><value>The native preview could not present this slot. See the diagnostic log.</value></data>
   <data name="LoadOrder_AddFiles" xml:space="preserve"><value>Add Files...</value></data>
@@ -1171,13 +1171,13 @@ Type: {2}
   <data name="HelpShortcuts.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve"><value>Show keyboard shortcuts (F1)</value></data>
   <data name="AssetKind_Save" xml:space="preserve"><value>Save</value></data>
   <data name="AssetKind_Folder" xml:space="preserve"><value>Folder</value></data>
-  <data name="AssetGallery_ClearThumbnailCache.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Clear stored DDS/DDX thumbnails, movie posters and actor thumbnails. Current previews stay open. Browsing may store new thumbnails.</value></data>
+  <data name="AssetGallery_ClearThumbnailCache.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Clear cached thumbnails and movie posters. Open previews stay visible; browsing rebuilds the cache.</value></data>
   <data name="AssetPreview_Empty.Text" xml:space="preserve"><value>Select an asset to preview it.</value></data>
   <data name="Shadowkey_WholeNumbers" xml:space="preserve"><value>Choose whole-number frame and skin indices.</value></data>
   <data name="Assets_PreviewPanel" xml:space="preserve"><value>Preview</value></data>
   <data name="AssetTypeFilter_TreeStatus" xml:space="preserve"><value>{0}: {1:N0} of {2:N0} file(s) match the type filter</value></data>
   <data name="Shadowkey_Opening" xml:space="preserve"><value>Opening model pack: {0}</value></data>
-  <data name="ShadowkeyNative_CloseBlocked.Text" xml:space="preserve"><value>The native preview could not finish closing. The window remains open to protect its resources. See the diagnostic log.</value></data>
+  <data name="ShadowkeyNative_CloseBlocked.Text" xml:space="preserve"><value>Preview cleanup failed. Window kept open. See log.</value></data>
   <data name="AssetKind_Plugin" xml:space="preserve"><value>Plugin</value></data>
   <data name="Shadowkey_Unsupported" xml:space="preserve"><value>Slot {0} cannot be previewed: {1}</value></data>
   <data name="AssetKind_Raw" xml:space="preserve"><value>Other</value></data>
@@ -1228,7 +1228,7 @@ Type: {2}
   <data name="AssetDetails_SizeGigabytes" xml:space="preserve"><value>{0:N1} GB</value></data>
   <data name="AssetDetails_DimensionsValue" xml:space="preserve"><value>{0:N0} × {1:N0}</value></data>
   <data name="ActorGallery_Toggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Show actor thumbnails</value></data>
-  <data name="ActorGallery_Toggle.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Show the actors as thumbnails drawn on the CPU, in place of the list: NPCs as heads, creatures whole. The selected actor's 3D view always loads first.</value></data>
+  <data name="ActorGallery_Toggle.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Show NPC head and creature thumbnails.</value></data>
   <data name="ActorGallery_View.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Actor thumbnails</value></data>
   <data name="ActorGallery_ViewName" xml:space="preserve"><value>Actor thumbnails</value></data>
   <data name="ActorGallery_Caption" xml:space="preserve"><value>{0} · {1} · {2}</value></data>
@@ -1252,18 +1252,18 @@ Creature type: {3}</value></data>
   <data name="AssetActors_Listing" xml:space="preserve"><value>{0}: listing its actors as the Actors tab does...</value></data>
   <data name="AssetGallery_ActorCounts" xml:space="preserve"><value>{0:N0} of {1:N0} actor(s) shown; {2:N0} excluded by the type filter</value></data>
   <data name="AssetPreview_ActorComposing" xml:space="preserve"><value>Composing {0}...</value></data>
-  <data name="AssetPreview_ActorParts" xml:space="preserve"><value>{0}: {1:N0} mesh part(s), composed with the Actors tab's display options</value></data>
+  <data name="AssetPreview_ActorParts" xml:space="preserve"><value>{0}: {1:N0} mesh parts · Actors display settings</value></data>
   <data name="AssetPreview_ActorNoGeometry" xml:space="preserve"><value>{0}: no geometry was composed for this actor</value></data>
   <data name="AssetPreview_ViewerUnavailable" xml:space="preserve"><value>3D viewer unavailable.</value></data>
   <data name="NativeDocument_Status.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>3D document preview status</value></data>
   <data name="NativeDocument_Notes.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>3D document preview notes</value></data>
   <data name="NativeDocument_MoreNotes" xml:space="preserve"><value>... and {0:N0} more reader notes.</value></data>
   <data name="BosLevel_Reading" xml:space="preserve"><value>Reading level {0}...</value></data>
-  <data name="BosLevel_Ready" xml:space="preserve"><value>{0} ({1}): {2:N0} drawn nodes, {3:N0} triangles, {4:N0} textures; {5:N0} reader notes below</value></data>
+  <data name="BosLevel_Ready" xml:space="preserve"><value>{0} · {1} · {2:N0} nodes · {3:N0} triangles · {4:N0} textures · {5:N0} notes</value></data>
   <data name="BosLevel_Unsupported" xml:space="preserve"><value>{0} cannot be previewed: {1}</value></data>
   <data name="BosLevel_Unavailable" xml:space="preserve"><value>The native preview could not present {0}. See the diagnostic log.</value></data>
   <data name="BosLevel_Failed" xml:space="preserve"><value>Level preview failed: {0}</value></data>
-  <data name="BosLevel_HiddenLayers" xml:space="preserve"><value>Not drawn, as in a default export: the default-off layer sets {0} ({1:N0} nodes).</value></data>
+  <data name="BosLevel_HiddenLayers" xml:space="preserve"><value>Hidden layers: {0} ({1:N0} nodes).</value></data>
   <!-- ===== Daggerfall quest page (DaggerfallQuestDocument; quest view slice Q3) ===== -->
   <data name="DaggerfallQuest_CaptionProgram" xml:space="preserve"><value>Quest program: {0:N0} action(s) in {1:N0} task(s); {2}</value></data>
   <data name="DaggerfallQuest_CaptionUndecoded" xml:space="preserve"><value>Quest program not decoded ({0}); {1}</value></data>
