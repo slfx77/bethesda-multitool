@@ -21,6 +21,16 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17 — the [Q4a/music guard correction](../validation/codex-q4a-music-guard-repair-20261017.md)
+is staged while Scene7 review remains pending. It requires the actual three P1
+helper labels in order, preserving every integer-zero/absent check; the original
+two-label check rejected the settled receipt. All 35 targeted controls pass
+(`fb4895/0`), and all nine candidate source bases plus 120 named dependency entries
+match (`7b0381/0`). P1's wrapper exit 1 and failed process/visual gates remain
+unchanged. This two-file patch awaits independent review and a current-source
+integration transition after Scene7; no application/build/test-runner/corpus/GUI
+workload ran. The 61 Q4a/music application cases and full adopted scope remain open.
+
 October 17 — [P82 generated-output follow-up](../validation/codex-p82-generated-assets-20261017.md)
 traces the 31 outstanding resource-audit files: 30 paths appear in saved build
 file lists and 21 have exact owning-project/cache copies. Eight audio-companion
