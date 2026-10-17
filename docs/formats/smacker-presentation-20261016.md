@@ -167,6 +167,14 @@ include JUMP.SMK's palette-history exception or establish BMT's final displayed-
 
 ## 7. Assumed and open
 
+October 16, 11:43 PM Chicago owner decisions settle O-a and the poster ceiling/frame-selection questions
+below: retain line doubling when SYSTEM.INI is absent; use a 256 MiB poster ceiling
+with bounded flat-frame skipping. O-a's policy is settled and already matches BMT;
+the higher poster/cache-key limits and later-frame selection remain to implement.
+Explicit install settings retain their selected mode; retail scanline brightness and visual acceptance remain separate. The historical engine
+missing-key and missing-file findings remain distinct. See
+[the full owner feedback](../design/bmt-owner-feedback-20261016.md).
+
 - D1: a source that names no game takes RAD's meaning (2 black-line interlaced, 4 line-doubled, 0 or 6 as stored): with
   no Y override SmackOpen gives header 2 the interlaced write pattern, and index 0 is the one well-defined value for the
   rows it skips, the one RG.EXE's cleared buffer leaves there.
