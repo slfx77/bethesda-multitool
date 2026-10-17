@@ -51,6 +51,12 @@ zero skipped, three failed**. Its two retail expectations and stale Smacker
 v4 expectation have not been changed or rerun. Windows, final poster acceptance,
 Scene7 capture and Arena A3 qualification remain open.
 
+The subsequent [Windows build checkpoint](codex-poster-windows-build-20261017.md)
+passed Full build/deployment verification (`f59d9a/0`, `418eb8/0`): 783 warnings,
+zero errors or introduced findings, 30 source documents and four generated XAML
+paths. It changed no application/test source and ran no tests or GUI; the original
+143/140/0/3 result and remaining acceptance gates above are unchanged.
+
 ## MeltySynth and matched music
 
 The original controls compile `ccf746/1` failed with one CA2000 error. The
