@@ -1,0 +1,28 @@
+{
+  "recordedUtc": "2026-10-17T19:34:48.644965+00:00",
+  "head": "c7a7b550854be152a062177a9eb62906476f79c9",
+  "shared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "candidateManifestSha256": "c0416b57bc2a262252c7de53054898fa85e17d749817d6fc03f202d32abceb32",
+  "stageTerminal": "7b0381/0",
+  "controlsTerminal": "fb4895/0",
+  "controlsExecuted": 35,
+  "expectedOutcomesMatched": 35,
+  "namedComponentDependenciesMatched": 120,
+  "candidateSourceFilesUnchanged": 9,
+  "sourceApplied": false,
+  "applicationCasesExecuted": 0,
+  "independentReviewAccepted": false,
+  "currentSourceTransitionQualified": false,
+  "originalP1WrapperExitCode": 1,
+  "originalP1ProcessGateAccepted": false,
+  "originalP1VisualAcceptance": false,
+  "archive": {
+    "path": "docs/validation/evidence/bmt-q4a-music-guard-repair-20261017.zip",
+    "sha256": "b13879109138209c2c3137b28c835a250822fccafcd336c6d8b5fff9cb975416",
+    "bytes": 57694,
+    "evidenceFiles": 16,
+    "entries": 17,
+    "fullSourceAndZipReadbackMatched": true
+  },
+  "inventorySha256": "e3e127e5ec765f881b8336bab31cc68bac86b37227b92cfbf1dee1d04ff267e8"
+}
