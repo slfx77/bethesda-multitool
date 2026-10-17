@@ -1,0 +1,247 @@
+{
+  "recordedUtc": "2026-10-17T17:36:19.595740+00:00",
+  "source": "6af24294f22ea8a8158c5bbb6f37813a99222855",
+  "runtimeBase": "1de0c3c07dd2e41947c3d863be1f70ff0f49ac77",
+  "shared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "sourceSnapshotSha256": "ad16dba3270a9ef94d7a0b340d2196611be7870f7eb4c4961fe4a7a5b01d6ed6",
+  "applicationReceiptSha256": "913a315c6bccd8530dbf6297c84dc1927d87f55786b402beb3a3c9680c747a2e",
+  "changes": [
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterRetailTests.cs",
+      "beforeSha256": "9deb1893e95a0b2dd3ce987fb055e363c4c00b77d487d65d4c561fe3bb4125b6",
+      "afterSha256": "a6cb1a3afb25cd5d760392baa5eb19d876b542944012c35ea9e82a7260d97dcf",
+      "candidate": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-poster-retail-measured-repair-20261017\\candidate\\tests\\BethesdaMultitool.Tests\\Core\\AssetBrowse\\VideoPosterRetailTests.cs",
+      "packageManifest": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-poster-retail-measured-repair-20261017\\manifest.json",
+      "packageManifestSha256": "03d11b503c770859282092f08c9c461310e09bdc08666eecf4f62160e840fc5c"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/AssetBrowse/SmackerPresentationSourceRoutingTests.cs",
+      "beforeSha256": "6e08979321486499c582a242eb2157b281cf32c4d23ee876c2b0c7f882cce34b",
+      "afterSha256": "98cc07cf2097d322d5f694a7118980ec1fb2442a81ac9ea7f1d48918668d62d4",
+      "candidate": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-smacker-recipe-fix-20261017\\candidate\\tests\\BethesdaMultitool.Tests\\Core\\AssetBrowse\\SmackerPresentationSourceRoutingTests.cs",
+      "packageManifest": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-smacker-recipe-fix-20261017\\manifest.json",
+      "packageManifestSha256": "1f7002e8c989373d3c00ec7d248d162c529a0a4a762639add9c2916fd30627bf"
+    }
+  ],
+  "sourceInputs": 11620,
+  "freshCounts": {
+    "executed": 3,
+    "succeeded": 3,
+    "skipped": 0,
+    "failed": 0
+  },
+  "tests": [
+    {
+      "selection": "repair-01",
+      "identity": {
+        "classname": "BethesdaMultitool.Tests.Core.AssetBrowse.VideoPosterRetailTests",
+        "name": "BethesdaMultitool.Tests.Core.AssetBrowse.VideoPosterRetailTests.DaggerfallVidPostersAreThePlayersFrame"
+      },
+      "counts": {
+        "total": 1,
+        "succeeded": 1,
+        "failed": 0,
+        "skipped": 0
+      },
+      "retailEnabled": true,
+      "processExitCode": 0,
+      "wrapperExitCode": 0,
+      "watchdog": null,
+      "leaseReleased": true,
+      "receiptSha256": "db6c19eec7acf8f77f69402b0e01a576b41b886b0eb9caae6bdbc43230d9aef3",
+      "junitSha256": "b4f379e2139678d35456140333723f65ef6a34b3dbc9b5d953f322c369bbb5a1"
+    },
+    {
+      "selection": "repair-02",
+      "identity": {
+        "classname": "BethesdaMultitool.Tests.Core.AssetBrowse.VideoPosterRetailTests",
+        "name": "BethesdaMultitool.Tests.Core.AssetBrowse.VideoPosterRetailTests.FalloutTacticsBinkPosterIsThePlayersFrame"
+      },
+      "counts": {
+        "total": 1,
+        "succeeded": 1,
+        "failed": 0,
+        "skipped": 0
+      },
+      "retailEnabled": true,
+      "processExitCode": 0,
+      "wrapperExitCode": 0,
+      "watchdog": null,
+      "leaseReleased": true,
+      "receiptSha256": "dc8553e51773bbc133009d59fd21a242924b1034c0555197cd0c34225fcc1aa2",
+      "junitSha256": "c30b1cf3b2a20780332f37ce157a7e689d1d1c0ef9cc0f641a076d9486cfce0f"
+    },
+    {
+      "selection": "repair-03",
+      "identity": {
+        "classname": "BethesdaMultitool.Tests.Core.AssetBrowse.SmackerPresentationSourceRoutingTests",
+        "name": "BethesdaMultitool.Tests.Core.AssetBrowse.SmackerPresentationSourceRoutingTests.OnlyASmackerPostersRecipeCarriesAPresentation"
+      },
+      "counts": {
+        "total": 1,
+        "succeeded": 1,
+        "failed": 0,
+        "skipped": 0
+      },
+      "retailEnabled": false,
+      "processExitCode": 0,
+      "wrapperExitCode": 0,
+      "watchdog": null,
+      "leaseReleased": true,
+      "receiptSha256": "7f2b16215be103284a9fee4c5995f81f95850004448cf7f5a6ff410b11154d48",
+      "junitSha256": "82a568420f7db9eda63094d368bca1dc25aff31ca3833244e0104f2ad0a6ca73"
+    }
+  ],
+  "originalCounts": {
+    "executed": 143,
+    "succeeded": 140,
+    "skipped": 0,
+    "failed": 3
+  },
+  "originalWholeQualificationAccepted": false,
+  "priorSuccessCarryForwardAccepted": false,
+  "managedPosterAcceptance": false,
+  "portable": {
+    "warnings": 2399,
+    "errors": 0,
+    "introducedDiagnostics": [],
+    "otherOwnedDiagnostics": [],
+    "boundDocuments": 147,
+    "freshCscAssemblies": [
+      "BethesdaMultitool",
+      "BethesdaMultitool.Tests",
+      "Shared",
+      "EsmAnalyzer"
+    ],
+    "payloadFiles": 106,
+    "verificationSha256": "dd9bed1db876076bbed80bca674304aab44a850935b091b50905d3b2b0b089e9",
+    "buildReceiptSha256": "b4c183387fbeae6f88471020913f80470b3c70a87fe1cce6e49d5ca280073e3e",
+    "processExitCode": 0,
+    "wrapperExitCode": 0,
+    "watchdog": null,
+    "leaseReleased": true,
+    "admission": {
+      "normalMinCommitGiB": 4.0,
+      "commitHeadroomGiB": 50.121517181396484,
+      "physicalGiB": 8.469501495361328,
+      "normalMinPhysicalGiB": 1.0
+    },
+    "samples": 317,
+    "peakSampledTreePrivateGiB": 4.221153259277344,
+    "minimumSampledPhysicalGiB": 3.517986297607422,
+    "minimumSampledCommitGiB": 45.68717575073242
+  },
+  "windows": {
+    "reused": true,
+    "freshBuildExecuted": false,
+    "payloadFiles": 387,
+    "originalVerificationSha256": "214fd92a3f3df71a5e3ba7464ec3e6f0b7a291055ad29f2b83769912009dd5bf",
+    "reuseReceiptSha256": "7e2c493d2f70ccbf14159f97955f20eb32be284c03f1ee4e35565be12066fe8b"
+  },
+  "implementationReviewManifest": "33ca863001df1a504c30d2004df09fa086ff2f225ca57f03d033e391bba11f29",
+  "harnessReviewManifest": "01284395dbf1ff4bb8a91bef2b18b7b3bdb59c346bdf3bbbfa79d8fe4d187a3f",
+  "exactMetadataConditionBound": true,
+  "finalSupplementPeerReview": {
+    "present": false,
+    "manifestSha256": null,
+    "acceptanceInThisCollector": false
+  },
+  "freshSupplementManifest": "4a1025b6795f50077fa34f87db74d42b76a27cb647bf536d47ecddba862fbad2",
+  "historicalReconciliationSha256": "e1fd206b01538e8daa4491f56d8cd57110a2c752c3d8c008f3a5170ac1d83586",
+  "actualRootSteps": {
+    "poster-r4-apply": {
+      "step": "poster-r4-apply",
+      "terminalChunk": "2ddc1b",
+      "actualExitCode": 0,
+      "recordedUtc": "2026-10-17T17:07:44.083444+00:00",
+      "sourceSnapshotSha256": "ad16dba3270a9ef94d7a0b340d2196611be7870f7eb4c4961fe4a7a5b01d6ed6",
+      "applicationReceiptSha256": "913a315c6bccd8530dbf6297c84dc1927d87f55786b402beb3a3c9680c747a2e"
+    },
+    "poster-r4-build-portable": {
+      "step": "poster-r4-build-portable",
+      "terminalChunk": "2d5494",
+      "actualExitCode": 0,
+      "recordedUtc": "2026-10-17T17:24:29.739777+00:00",
+      "warnings": "2399",
+      "errors": "0"
+    },
+    "poster-r4-verify-portable": {
+      "step": "poster-r4-verify-portable",
+      "terminalChunk": "1cb6cd",
+      "actualExitCode": 0,
+      "recordedUtc": "2026-10-17T17:28:49.664224+00:00",
+      "boundDocuments": "147",
+      "warnings": "2399",
+      "supplementManifestSha256": "4a1025b6795f50077fa34f87db74d42b76a27cb647bf536d47ecddba862fbad2"
+    },
+    "poster-r4-windows-reuse": {
+      "step": "poster-r4-windows-reuse",
+      "terminalChunk": "e34609",
+      "actualExitCode": 0,
+      "recordedUtc": "2026-10-17T17:19:17.533487+00:00",
+      "payloadFiles": "387"
+    },
+    "poster-r4-historical-reconciliation": {
+      "step": "poster-r4-historical-reconciliation",
+      "terminalChunk": "6b9500",
+      "actualExitCode": 0,
+      "recordedUtc": "2026-10-17T17:11:16.432115+00:00",
+      "originalCounts": "143/140/0/3"
+    },
+    "poster-r4-discover-repair-01": {
+      "step": "poster-r4-discover-repair-01",
+      "terminalChunk": "30f1e2",
+      "actualExitCode": 0,
+      "recordedUtc": "2026-10-17T17:29:32.693612+00:00",
+      "discovered": "1"
+    },
+    "poster-r4-test-repair-01": {
+      "step": "poster-r4-test-repair-01",
+      "terminalChunk": "308116",
+      "actualExitCode": 0,
+      "recordedUtc": "2026-10-17T17:30:30.946858+00:00",
+      "succeeded": "1"
+    },
+    "poster-r4-discover-repair-02": {
+      "step": "poster-r4-discover-repair-02",
+      "terminalChunk": "70df73",
+      "actualExitCode": 0,
+      "recordedUtc": "2026-10-17T17:31:58.259516+00:00",
+      "discovered": "1"
+    },
+    "poster-r4-test-repair-02": {
+      "step": "poster-r4-test-repair-02",
+      "terminalChunk": "50db79",
+      "actualExitCode": 0,
+      "recordedUtc": "2026-10-17T17:32:40.318371+00:00",
+      "succeeded": "1"
+    },
+    "poster-r4-discover-repair-03": {
+      "step": "poster-r4-discover-repair-03",
+      "terminalChunk": "963ab0",
+      "actualExitCode": 0,
+      "recordedUtc": "2026-10-17T17:33:53.544095+00:00",
+      "discovered": "1"
+    },
+    "poster-r4-test-repair-03": {
+      "step": "poster-r4-test-repair-03",
+      "terminalChunk": "1572a8",
+      "actualExitCode": 0,
+      "recordedUtc": "2026-10-17T17:36:11.609503+00:00",
+      "succeeded": "1"
+    }
+  },
+  "rootJournalPrefixBytes": 18946,
+  "rootJournalPrefixSha256": "fe5fb1969426b4d8d4144d5c863f1f1eb38ad10f62f13c6ddf7f6b6206dfe2b4",
+  "guiExecuted": false,
+  "newMediaProduced": false,
+  "limitations": [
+    "140 earlier successes are historical; explicit callable/fixture/current-producer carry-forward is pending.",
+    "External retail fixture identity is not established by the source-only inventory.",
+    "Original143/140/0/3 and the failed fresh-producer verifier remain rejected and preserved.",
+    "tools/Shared/CliStrings.resx is now explicitly bound; generated resource byte identity is not decoded semantic parity.",
+    "Process absence covers original handles; memory samples are periodic, with inherited descendant limits.",
+    "No new screenshot/audio/video conversion, native rendering, useful-poster approval, Scene7/A3 or full-platform acceptance."
+  ],
+  "nextAction": "Finish independent final supplement and explicit historical carry-forward review; resolve retail fixture evidence before final poster qualification."
+}
