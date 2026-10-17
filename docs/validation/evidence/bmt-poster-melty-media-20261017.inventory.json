@@ -1,0 +1,4035 @@
+{
+  "recordedUtc": "2026-10-17T16:07:58.847287+00:00",
+  "files": [
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/analyze_audio.py",
+      "bytes": 5815,
+      "sha256": "40f9ccba57bc84389ce40ad057686a5b4db1fe6caaf3d0597203cec4ebe1d292"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/manifest.json",
+      "bytes": 14293,
+      "sha256": "42858e8e47949f7603c141a538c09f324b9b0a0a1e3dc3628519cb1154fb0f3f"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/run-admitted.ps1",
+      "bytes": 6673,
+      "sha256": "960ae835b1b9e7e77481d9fdc193a384c966ae90fad4fe086c1f4b285d56e087"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/run_analysis.py",
+      "bytes": 2692,
+      "sha256": "bf63119cb1ec62c38f8c3ee49d1f1486971815dbc138c38dbe44425e30bc221e"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/admission.json",
+      "bytes": 585,
+      "sha256": "a08d2807f09cc0ba19444529c2293c2f066238fb98360bae8c7f88270e63990d"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/analysis/analysis.json",
+      "bytes": 10860,
+      "sha256": "fc16cfee457b6a4a325b198f35ef8575845503df3c64692e499880b4e2932b49"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/analysis/dosmid-decode.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/analysis/dosmid-decode.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/analysis/dosmid-melty.txt",
+      "bytes": 825,
+      "sha256": "41852c9d4a4ffb305a1ab1e18160e1cb0b3d1ed6274a69a10dc39c7608d26297"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/analysis/game-decode.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/analysis/game-decode.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/analysis/game-dosmid.txt",
+      "bytes": 823,
+      "sha256": "f05c47bb4c41bab4f9bbeef80a3e6eb631b140a672c18c5f2d692e29d1c5dbd3"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/analysis/melty-decode.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/analysis/melty-decode.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/outcome.json",
+      "bytes": 643,
+      "sha256": "698df8c0b04446379affe39371cdebb70291e3bfaf4f3036d25ddc96f4371796"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/worker/receipt.json",
+      "bytes": 3482,
+      "sha256": "e94eebfcede5b82be715b7773f5896d272589f297b2f6470154bd4dba86a82eb"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/worker/request.json",
+      "bytes": 560,
+      "sha256": "1af1e868e1e9b0eaf9c3301a6a9426d717ed9a73100d7ba07374126a910bf65b"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/worker/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/worker/stdout.log",
+      "bytes": 10860,
+      "sha256": "fc16cfee457b6a4a325b198f35ef8575845503df3c64692e499880b4e2932b49"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/worker/target.json",
+      "bytes": 50,
+      "sha256": "89b476616b1b7d65c8efc07a4b9652a3964fcd01655dbfbdf64ad5529cef0fd7"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/wrapper.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/wrapper.stdout.log",
+      "bytes": 643,
+      "sha256": "698df8c0b04446379affe39371cdebb70291e3bfaf4f3036d25ddc96f4371796"
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/seal.py",
+      "bytes": 1592,
+      "sha256": "27b362b72d7fec798c25028cfab8d67d89acc34847f974a103f540a9bb16beeb"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-20261017/make_clips.py",
+      "bytes": 6647,
+      "sha256": "bcfaac590c47ec264babf49027071e028e682e1440922f66d91c52a3409b57e6"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-20261017/manifest.json",
+      "bytes": 14797,
+      "sha256": "cbc4483147c44f282b2eb0ac24b0da68669506498e5cf124d15f8f1afa3d4146"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-20261017/run-admitted.ps1",
+      "bytes": 6673,
+      "sha256": "960ae835b1b9e7e77481d9fdc193a384c966ae90fad4fe086c1f4b285d56e087"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-20261017/run_analysis.py",
+      "bytes": 2724,
+      "sha256": "9d30fe8b1bb79617a45377b48e610899f63c605c81f30ebb74e6a7817c05ba82"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-20261017/seal.py",
+      "bytes": 1827,
+      "sha256": "bd25fdb3eea5fbe80b74609e795a446a92498234038074843807724c949c8837"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/make_clips.py",
+      "bytes": 6758,
+      "sha256": "4dd0389deec4aa410038520fdf91af7351452c513f3acd45a9a72532f7335a3c"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/manifest.json",
+      "bytes": 15115,
+      "sha256": "a8c6c14c5e48d62c94353713a0280b51fe9899014a7f1d337a11471b83adbf97"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/run-admitted.ps1",
+      "bytes": 6673,
+      "sha256": "960ae835b1b9e7e77481d9fdc193a384c966ae90fad4fe086c1f4b285d56e087"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/run_analysis.py",
+      "bytes": 2724,
+      "sha256": "9d30fe8b1bb79617a45377b48e610899f63c605c81f30ebb74e6a7817c05ba82"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/admission.json",
+      "bytes": 584,
+      "sha256": "5730ee3be04f54b766604024cf66cacd6774763b6b026fcc8deb3d19c046c848"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/analysis.json",
+      "bytes": 11536,
+      "sha256": "d969dd04e69f69e516505f826a99126f5a98b6513ab47f7d673f86360ba16f8d"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/dosmid-encode.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/dosmid-encode.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/dosmid-readback.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/dosmid-readback.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/game-encode.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/game-encode.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/game-readback.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/game-readback.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/melty-encode.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/melty-encode.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/melty-readback.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/melty-readback.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/oversnow-dosmid-80s.mp3",
+      "bytes": 1921610,
+      "sha256": "8d03fd8621771f20ba835fc4f1d090d023c5bb6c7072dc2d33d77f662b98cd31"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/oversnow-game-80s.mp3",
+      "bytes": 1921610,
+      "sha256": "5f9297566a44a500ac92b5e915e36358e343193167453508c33a0dcfbfdcf2f9"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/oversnow-melty-80s.mp3",
+      "bytes": 1921610,
+      "sha256": "ea54a770b5e26b48562fbec29a39ce907d6377e3b85d447996bd22a06c339ce0"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/outcome.json",
+      "bytes": 426,
+      "sha256": "e907b6df376cbb54feb3ca71ce912d7937b0df738739a61b92f1346dca429bba"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/worker/receipt.json",
+      "bytes": 5843,
+      "sha256": "0a924c6de770ba470081fc019b1718cf9a38d20bbe04c2c733356bfe57567c01"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/worker/request.json",
+      "bytes": 559,
+      "sha256": "7c8ecdea26fe60b0abc2c893b5c1f6cd61a18df3962389d0e3ad40ebc1098bde"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/worker/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/worker/stdout.log",
+      "bytes": 11536,
+      "sha256": "d969dd04e69f69e516505f826a99126f5a98b6513ab47f7d673f86360ba16f8d"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/worker/target.json",
+      "bytes": 50,
+      "sha256": "35b4666d5c4b40bfd761ede3274823e727845259b28cba617afbcaa7be4bfda8"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/wrapper.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/wrapper.stdout.log",
+      "bytes": 426,
+      "sha256": "e907b6df376cbb54feb3ca71ce912d7937b0df738739a61b92f1346dca429bba"
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/seal.py",
+      "bytes": 1849,
+      "sha256": "294cac3dfb0bc4c9846bea631c6c6bd35ff1f50243a7d0457863ffc84865d0c7"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-controls-review-20261017/audit.json",
+      "bytes": 23557,
+      "sha256": "e327e10198ee31f0e51cf2342d31cd9f8d47a0c52f9627837c8d84baa041e347"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-controls-review-20261017/audit.py",
+      "bytes": 4612,
+      "sha256": "4397b4e2b2aafde597a08efe836e3b16719bed5aaf4a2779afe2b18854d809c3"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-controls-review-20261017/REVIEW.md",
+      "bytes": 4808,
+      "sha256": "7de41f7afea51b73ff7b51fc5181b0aa9cbf82c28d65535356a22a4131818c3d"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authored-controls.json",
+      "bytes": 1095,
+      "sha256": "f4a3548e4bf2299e54cdce79dc5205d6cbdf9019bf61878b1a09a5e5604b6033"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/compare.py",
+      "bytes": 49684,
+      "sha256": "fa9edfb7ba10e6c32caf5b57730d72025cac3f065589ec88e636e39f1304c55d"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/D-game127_vs_H-bmt127.txt",
+      "bytes": 855,
+      "sha256": "9dbf4dff11e33d76f65e4bacfd6c9893944c6274bdb83580f4cba573c1961a91"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/H-oversnow-127-run.json",
+      "bytes": 1573,
+      "sha256": "e5c54d71ef6b02a3ffeae0bed84f6ac521c552e96b341e1a12c0677f7370cead"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/H-oversnow-127-run.log",
+      "bytes": 4719,
+      "sha256": "a7078b4926a0a6ea8ca7c24646aca5a55f4ba745ebdcf5e2286ad4cd368284c0"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/installed-meltysynth.nuspec",
+      "bytes": 816,
+      "sha256": "1a7cd67ba508efbfcdb8f4e859521a731f84a6b054c25c2b8331617545bef4e1"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/installed-MeltySynth.xml",
+      "bytes": 32365,
+      "sha256": "7aef8812da41c8d285237acb4e8c1ba70eec5eed9c5373cd8d0aecb11797c5ca"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/installed-package.sha512",
+      "bytes": 88,
+      "sha256": "c89ebdecaeb018bed68fd446bba2926ad9d6c86a142d6a775b316ed919b88cd0"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/meltysynth/LICENSE.txt",
+      "bytes": 1363,
+      "sha256": "39ef382469457205ee0eaa6a166091147fe87249a5ac8f7e16feb3c915175c15"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/meltysynth/MeltySynth.csproj",
+      "bytes": 1124,
+      "sha256": "794d44fafb5ebe8b15ad5e47a864e72b418302efef80c0cce254579dae062624"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/meltysynth/README.md",
+      "bytes": 11830,
+      "sha256": "6cb5f037f9aa4b274f42765282453e7c6c68ff5bad20d63fa83a4c5e03a5197f"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/meltysynth/src/MidiFile.cs",
+      "bytes": 19115,
+      "sha256": "3ee13d6b5d898c5622c29e6781be4cb1a9574880894e60d75489934fa3a58f67"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/meltysynth/src/MidiFileSequencer.cs",
+      "bytes": 7630,
+      "sha256": "fe4b94261cfb51d3d4bf37ddf7335fb0ccf5a2641d6bfa31db168ac6c4b16105"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/meltysynth/src/Synthesizer.cs",
+      "bytes": 21446,
+      "sha256": "8e20fac7074ed01c5a7451164a2a76135cd84c7b757b56561253bf5c2b05bf85"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/meltysynth/src/SynthesizerSettings.cs",
+      "bytes": 3028,
+      "sha256": "383c867b007534939d9ae7a0707291d19393b4f8452eebff48ada712a2eb6fd7"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/OTWINRe-Directory.Packages.props",
+      "bytes": 603,
+      "sha256": "65feb009e9cd40c5cdfed5d914463e101b92609e9a43c2d84844f209dc166de4"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/OTWINRe-MidiToWavConverter.cs",
+      "bytes": 10517,
+      "sha256": "2861bafda3c7263ea1c514476db7137b214fb65cc7848ab3310235c002825d1e"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/preparation/COMMAND-PLAN.md",
+      "bytes": 4115,
+      "sha256": "ae642a092e3a01619171fb671dd96b981c7f258876c6cd9205a285826199bb9b"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/preparation/inspection.json",
+      "bytes": 53194,
+      "sha256": "0be174a526d20deca07bbf1a53d4a88e53fb10bb431c443e08daa1ba7d669ddf"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/preparation/manifest.json",
+      "bytes": 1629,
+      "sha256": "83fd8c9177ac9f9dcac192c945d03b64965401b1c322ef3d984ce2874a61e1a6"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/preparation/owner-decisions.json",
+      "bytes": 1030,
+      "sha256": "5c71ed65f616bf6aee326bb912eefc77bc867ebae5affeb81a297ae5f1d34929"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/preparation/PLAN.md",
+      "bytes": 9601,
+      "sha256": "7d46977b4a7fdce36ff2e74c583f032abcac4b699b86506febb7ea82064e4727"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/preparation/TEST-PLAN.md",
+      "bytes": 3222,
+      "sha256": "081584378b765cda6c2dfa15211767ae11ced29bd1001a22e3710b24475023aa"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/RESULTS.txt",
+      "bytes": 5908,
+      "sha256": "a12a0daf0e86e14eb47b4bb7df77b035f5eed4870ddb534e044aaaf052672f7e"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/authorities/WORKING-NOTE.md",
+      "bytes": 6203,
+      "sha256": "fdda6688f53925fa396f361f33cc973c57a896cc8ce5193858714187543c3e69"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/control_results.py",
+      "bytes": 1225,
+      "sha256": "f72e923b44b60b78af5974e56c07438ef1400b5b9e358e108e58049e05a9ac77"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/controls/packages.lock.json",
+      "bytes": 66,
+      "sha256": "2241481b7e74dcdcd600303146b730ecc12cbd8e49aa55755ef95ee499fe229a"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/controls/PrivateMidiEvidence.Controls.csproj",
+      "bytes": 938,
+      "sha256": "c146c824512a376d51a8ec63490faadf1b21dd3eb5f47f72d0a9c9437da7a8e3"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/controls/WriterControls.cs",
+      "bytes": 14700,
+      "sha256": "e72fd39d60b9c5250a5565dba269860cfb9e00dd5f9892c117aee4ced60a72a6"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/controls-contract.template.json",
+      "bytes": 992,
+      "sha256": "fac1def7728796a6511dee916ca41aa67a9262d44275e4843b9d4708b41c1026"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/finish_metadata.py",
+      "bytes": 3785,
+      "sha256": "28b62f19147a2526b4bcc824402598c64d724e71b43f0050508f1a760ed65909"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/licenses/GeneralUser-GS.txt",
+      "bytes": 2317,
+      "sha256": "7b32efefdf95ce38a043799f0659853ddc00fbaa14d8c50f0aca16b9b8b405be"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/licenses/MeltySynth-MIT.txt",
+      "bytes": 1363,
+      "sha256": "39ef382469457205ee0eaa6a166091147fe87249a5ac8f7e16feb3c915175c15"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/manifest.json",
+      "bytes": 26494,
+      "sha256": "0eda9b0d53d58a5045a18937a7550432dec95ce7bada98f464b30c74ecaf9a89"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/powershell-ast.json",
+      "bytes": 62,
+      "sha256": "ef408b863ec44539d926e782b63e78d7cdf58652444f1ee4511ba3a1119b25ab"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/predecessor.json",
+      "bytes": 4938,
+      "sha256": "704c3065b303c11389029ae97f08930c1e5b355682bc32550c8895e0528c7d83"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/README.md",
+      "bytes": 4515,
+      "sha256": "15dfe0286673c2ef8fb6dd6d0ca66415577a4a73f49dd7567dd1c8d7b37e47de"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/render-contract.template.json",
+      "bytes": 1281,
+      "sha256": "36b214420ca1fca8649c3969fa5d0ef929ef04e7172b2702c4aa29a4176d87d6"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/render-gate.patch",
+      "bytes": 3723,
+      "sha256": "3f0e6eea2089a188d44a5128d09a60b10f6e993929b6f53d29de0ac6dd8f696b"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/renderer/PrivateMidiEvidence.csproj",
+      "bytes": 950,
+      "sha256": "0e0da3971b62031c6207688864b8bd268f53aad77edbb30b7ac4e532a41122f3"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/renderer/Program.cs",
+      "bytes": 16634,
+      "sha256": "3499eb7292089c584a321ec885114de74b90a21ae98712cad59af3c59a9640d5"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/renderer.patch",
+      "bytes": 8170,
+      "sha256": "2103f331d310e7ebf12e9b43b7a1d3ca31988a2f7bc6152ae893cd021f7e6011"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/run-admitted.ps1",
+      "bytes": 7030,
+      "sha256": "b69c5c8c2c7ff8ee00c5f1b416769a70fb9cdf3ab27a70cddf3b9e7b3fda78ff"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/run-controls-admitted.ps1",
+      "bytes": 7052,
+      "sha256": "452d8b9c81728c47e6a541de83ddbd6e519ce2bc4a821b7e7bf0132868d2d379"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/run_controls.py",
+      "bytes": 6414,
+      "sha256": "81c900832b939ace635be75b3a7f057a47fd05ac35e47603893559b94c2640f8"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/run_render.py",
+      "bytes": 14170,
+      "sha256": "f7b81fc6cd4d66245607067fb70df1643babe3af23e05271e7a63120a9fed462"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/seal_controls.py",
+      "bytes": 4021,
+      "sha256": "850ec07b559284fc95bc954b5fa13797dabaf568e48a37382e17e9a29cbd77e0"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/source-audit.json",
+      "bytes": 482,
+      "sha256": "3e5bc5093ee72e852cc2f1a6cd42b273153a577f8a310bbf2be07fbd5026d7c7"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/stage_controls.py",
+      "bytes": 3234,
+      "sha256": "de7775068526ac5c195981f4f97bfb52dbd516b58edbbe7456c7c025f494fd93"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authored-controls.json",
+      "bytes": 1095,
+      "sha256": "f4a3548e4bf2299e54cdce79dc5205d6cbdf9019bf61878b1a09a5e5604b6033"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/compare.py",
+      "bytes": 49684,
+      "sha256": "fa9edfb7ba10e6c32caf5b57730d72025cac3f065589ec88e636e39f1304c55d"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/D-game127_vs_H-bmt127.txt",
+      "bytes": 855,
+      "sha256": "9dbf4dff11e33d76f65e4bacfd6c9893944c6274bdb83580f4cba573c1961a91"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/H-oversnow-127-run.json",
+      "bytes": 1573,
+      "sha256": "e5c54d71ef6b02a3ffeae0bed84f6ac521c552e96b341e1a12c0677f7370cead"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/H-oversnow-127-run.log",
+      "bytes": 4719,
+      "sha256": "a7078b4926a0a6ea8ca7c24646aca5a55f4ba745ebdcf5e2286ad4cd368284c0"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/installed-meltysynth.nuspec",
+      "bytes": 816,
+      "sha256": "1a7cd67ba508efbfcdb8f4e859521a731f84a6b054c25c2b8331617545bef4e1"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/installed-MeltySynth.xml",
+      "bytes": 32365,
+      "sha256": "7aef8812da41c8d285237acb4e8c1ba70eec5eed9c5373cd8d0aecb11797c5ca"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/installed-package.sha512",
+      "bytes": 88,
+      "sha256": "c89ebdecaeb018bed68fd446bba2926ad9d6c86a142d6a775b316ed919b88cd0"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/meltysynth/LICENSE.txt",
+      "bytes": 1363,
+      "sha256": "39ef382469457205ee0eaa6a166091147fe87249a5ac8f7e16feb3c915175c15"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/meltysynth/MeltySynth.csproj",
+      "bytes": 1124,
+      "sha256": "794d44fafb5ebe8b15ad5e47a864e72b418302efef80c0cce254579dae062624"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/meltysynth/README.md",
+      "bytes": 11830,
+      "sha256": "6cb5f037f9aa4b274f42765282453e7c6c68ff5bad20d63fa83a4c5e03a5197f"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/meltysynth/src/MidiFile.cs",
+      "bytes": 19115,
+      "sha256": "3ee13d6b5d898c5622c29e6781be4cb1a9574880894e60d75489934fa3a58f67"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/meltysynth/src/MidiFileSequencer.cs",
+      "bytes": 7630,
+      "sha256": "fe4b94261cfb51d3d4bf37ddf7335fb0ccf5a2641d6bfa31db168ac6c4b16105"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/meltysynth/src/Synthesizer.cs",
+      "bytes": 21446,
+      "sha256": "8e20fac7074ed01c5a7451164a2a76135cd84c7b757b56561253bf5c2b05bf85"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/meltysynth/src/SynthesizerSettings.cs",
+      "bytes": 3028,
+      "sha256": "383c867b007534939d9ae7a0707291d19393b4f8452eebff48ada712a2eb6fd7"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/OTWINRe-Directory.Packages.props",
+      "bytes": 603,
+      "sha256": "65feb009e9cd40c5cdfed5d914463e101b92609e9a43c2d84844f209dc166de4"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/OTWINRe-MidiToWavConverter.cs",
+      "bytes": 10517,
+      "sha256": "2861bafda3c7263ea1c514476db7137b214fb65cc7848ab3310235c002825d1e"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/preparation/COMMAND-PLAN.md",
+      "bytes": 4115,
+      "sha256": "ae642a092e3a01619171fb671dd96b981c7f258876c6cd9205a285826199bb9b"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/preparation/inspection.json",
+      "bytes": 53194,
+      "sha256": "0be174a526d20deca07bbf1a53d4a88e53fb10bb431c443e08daa1ba7d669ddf"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/preparation/manifest.json",
+      "bytes": 1629,
+      "sha256": "83fd8c9177ac9f9dcac192c945d03b64965401b1c322ef3d984ce2874a61e1a6"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/preparation/owner-decisions.json",
+      "bytes": 1030,
+      "sha256": "5c71ed65f616bf6aee326bb912eefc77bc867ebae5affeb81a297ae5f1d34929"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/preparation/PLAN.md",
+      "bytes": 9601,
+      "sha256": "7d46977b4a7fdce36ff2e74c583f032abcac4b699b86506febb7ea82064e4727"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/preparation/TEST-PLAN.md",
+      "bytes": 3222,
+      "sha256": "081584378b765cda6c2dfa15211767ae11ced29bd1001a22e3710b24475023aa"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/RESULTS.txt",
+      "bytes": 5908,
+      "sha256": "a12a0daf0e86e14eb47b4bb7df77b035f5eed4870ddb534e044aaaf052672f7e"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/authorities/WORKING-NOTE.md",
+      "bytes": 6203,
+      "sha256": "fdda6688f53925fa396f361f33cc973c57a896cc8ce5193858714187543c3e69"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/build/MeltySynth.dll",
+      "bytes": 68096,
+      "sha256": "66d6bdc28c35e26f1c894d0b47d0280ca700afcccfc28467643177eeeb342999"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/build/MeltySynth.xml",
+      "bytes": 32365,
+      "sha256": "7aef8812da41c8d285237acb4e8c1ba70eec5eed9c5373cd8d0aecb11797c5ca"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/build/PrivateMidiEvidence.deps.json",
+      "bytes": 838,
+      "sha256": "81f6516e729109d002fe85835c4e4e184e7824db92c0710f515f71ca5f4bf4be"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/build/PrivateMidiEvidence.dll",
+      "bytes": 22528,
+      "sha256": "cc3cdece5b9c6c0d9f25be9596a2d2d32c56e5d6a360bd9864f8a31e12b5784c"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/build/PrivateMidiEvidence.pdb",
+      "bytes": 19792,
+      "sha256": "e2fd65ab2ded6551dbda12544758099a60ebbb0ec1a17cdfeb7799da4c72b29d"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/build/PrivateMidiEvidence.runtimeconfig.json",
+      "bytes": 342,
+      "sha256": "c230a317a54dd960bcbeb5f347f52e18dc665a26f7efda2159fced9a5ac7e097"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/build/PrivateMidiEvidence.xml",
+      "bytes": 144,
+      "sha256": "ef8ce8bc1b059ee0665a387606aea85853014b16fde53e97f9e7fb02fafba690"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/control_results.py",
+      "bytes": 1225,
+      "sha256": "f72e923b44b60b78af5974e56c07438ef1400b5b9e358e108e58049e05a9ac77"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/controls/packages.lock.json",
+      "bytes": 66,
+      "sha256": "2241481b7e74dcdcd600303146b730ecc12cbd8e49aa55755ef95ee499fe229a"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/controls/PrivateMidiEvidence.Controls.csproj",
+      "bytes": 938,
+      "sha256": "c146c824512a376d51a8ec63490faadf1b21dd3eb5f47f72d0a9c9437da7a8e3"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/controls/WriterControls.cs",
+      "bytes": 14930,
+      "sha256": "23c2f5b6247933d2d99ffc633bbe88496337f0fd30c7e274a9f75441dda9764e"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/controls-build/MeltySynth.dll",
+      "bytes": 68096,
+      "sha256": "66d6bdc28c35e26f1c894d0b47d0280ca700afcccfc28467643177eeeb342999"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/controls-build/MeltySynth.xml",
+      "bytes": 32365,
+      "sha256": "7aef8812da41c8d285237acb4e8c1ba70eec5eed9c5373cd8d0aecb11797c5ca"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/controls-build/PrivateMidiEvidence.Controls.deps.json",
+      "bytes": 865,
+      "sha256": "92ad30d0bf7843eb1c017fbcd0b3e450672e1c2a2110245ab314b4bce9ccd40c"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/controls-build/PrivateMidiEvidence.Controls.dll",
+      "bytes": 44032,
+      "sha256": "d10775636e12d1b04220d13d78bbdf3c01a05b21f9b999d37a2046c23a9d5605"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/controls-build/PrivateMidiEvidence.Controls.pdb",
+      "bytes": 27368,
+      "sha256": "828490be5a9db2ef7a3e5c5a5cdd1cc451121840dddb817c078f6fd3556fca55"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/controls-build/PrivateMidiEvidence.Controls.runtimeconfig.json",
+      "bytes": 342,
+      "sha256": "c230a317a54dd960bcbeb5f347f52e18dc665a26f7efda2159fced9a5ac7e097"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/controls-build/PrivateMidiEvidence.Controls.xml",
+      "bytes": 153,
+      "sha256": "38144e15d24aec648b0bb416bfb6f7afec795b323c4a84ed2680d56047f94f80"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/controls-contract.template.json",
+      "bytes": 992,
+      "sha256": "fac1def7728796a6511dee916ca41aa67a9262d44275e4843b9d4708b41c1026"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/finish_metadata.py",
+      "bytes": 3785,
+      "sha256": "28b62f19147a2526b4bcc824402598c64d724e71b43f0050508f1a760ed65909"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/licenses/GeneralUser-GS.txt",
+      "bytes": 2317,
+      "sha256": "7b32efefdf95ce38a043799f0659853ddc00fbaa14d8c50f0aca16b9b8b405be"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/licenses/MeltySynth-MIT.txt",
+      "bytes": 1363,
+      "sha256": "39ef382469457205ee0eaa6a166091147fe87249a5ac8f7e16feb3c915175c15"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/manifest.json",
+      "bytes": 27402,
+      "sha256": "ccc21e1f0e0f2ec703453b1ff01695039a6aedb2554612004274f5bdd56e8e87"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/ownership-predecessor.json",
+      "bytes": 425,
+      "sha256": "dc18f7d3e3924d36d26bdfce93a76e736d7d5ea34a57e4ac0a73fedd6b7b39f7"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/OWNERSHIP-REVIEW.md",
+      "bytes": 886,
+      "sha256": "d9a0746f7c2060f7b74674a6cd50cf7046a04ed87a9ca2fcca2a26a2221947cf"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/ownership.patch",
+      "bytes": 2055,
+      "sha256": "5670eae1ab1f32dec6566e0c1714b3e640c11be2d1ce1bfc5c7374c6b5964db2"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/powershell-ast.json",
+      "bytes": 62,
+      "sha256": "ef408b863ec44539d926e782b63e78d7cdf58652444f1ee4511ba3a1119b25ab"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/predecessor.json",
+      "bytes": 4938,
+      "sha256": "704c3065b303c11389029ae97f08930c1e5b355682bc32550c8895e0528c7d83"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/qualification/controls-contract.json",
+      "bytes": 2388,
+      "sha256": "75cb5b02eba6591b271a7c085aea8cdde43c2f0dff93c4b9b0f38d79ad2c9188"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/qualification/render-contract.json",
+      "bytes": 5093,
+      "sha256": "1267b84fb5e23ca2fc77d96002bc1e1c2d60a4513d0441331f79ecae7d2a558e"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/README.md",
+      "bytes": 4515,
+      "sha256": "15dfe0286673c2ef8fb6dd6d0ca66415577a4a73f49dd7567dd1c8d7b37e47de"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/render-contract.template.json",
+      "bytes": 1281,
+      "sha256": "36b214420ca1fca8649c3969fa5d0ef929ef04e7172b2702c4aa29a4176d87d6"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/render-gate.patch",
+      "bytes": 3723,
+      "sha256": "3f0e6eea2089a188d44a5128d09a60b10f6e993929b6f53d29de0ac6dd8f696b"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/renderer/packages.lock.json",
+      "bytes": 66,
+      "sha256": "2241481b7e74dcdcd600303146b730ecc12cbd8e49aa55755ef95ee499fe229a"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/renderer/PrivateMidiEvidence.csproj",
+      "bytes": 950,
+      "sha256": "0e0da3971b62031c6207688864b8bd268f53aad77edbb30b7ac4e532a41122f3"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/renderer/Program.cs",
+      "bytes": 17108,
+      "sha256": "b08572ba2a67c3d119a4112ce88f2345a4441595d0d2d6a64bf65d1ce3195785"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/renderer.patch",
+      "bytes": 8170,
+      "sha256": "2103f331d310e7ebf12e9b43b7a1d3ca31988a2f7bc6152ae893cd021f7e6011"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/run-admitted.ps1",
+      "bytes": 7030,
+      "sha256": "b69c5c8c2c7ff8ee00c5f1b416769a70fb9cdf3ab27a70cddf3b9e7b3fda78ff"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/run-controls-admitted.ps1",
+      "bytes": 7052,
+      "sha256": "452d8b9c81728c47e6a541de83ddbd6e519ce2bc4a821b7e7bf0132868d2d379"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/run_controls.py",
+      "bytes": 6414,
+      "sha256": "81c900832b939ace635be75b3a7f057a47fd05ac35e47603893559b94c2640f8"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/run_render.py",
+      "bytes": 14170,
+      "sha256": "f7b81fc6cd4d66245607067fb70df1643babe3af23e05271e7a63120a9fed462"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/controls-01/admission.json",
+      "bytes": 641,
+      "sha256": "0ec6bbff6b33d37eb7cd51eb208c05d2c938399bede8b90219747a68c6a9d5a0"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/controls-01/controls/complete-writer/synthetic.partial.wav",
+      "bytes": 32866,
+      "sha256": "cfec8bea40ec20528a29774ea80a6693a7328d6b5559919f5c41dd99fa76bb3d"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/controls-01/controls/controls.json",
+      "bytes": 3125,
+      "sha256": "912236b20e2ca777a7ea106445995430e4ed5c3e71e53e5d2d6b5fdc48ed957a"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/controls-01/controls/entry-collision/media/original.txt",
+      "bytes": 11,
+      "sha256": "b48ed1895bff942135dda568a78b320ec96206710a83c3f2b9ce654d4ca45f4d"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/controls-01/controls/entry-prestop/stop",
+      "bytes": 4,
+      "sha256": "6c45cb72a36e63d522aa54ed8adbd7a29a989474f2f77e0458af8800564ef3cb"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/controls-01/controls/stop-precheck/stop",
+      "bytes": 4,
+      "sha256": "6c45cb72a36e63d522aa54ed8adbd7a29a989474f2f77e0458af8800564ef3cb"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/controls-01/controls/writer-collision/synthetic.partial.wav",
+      "bytes": 3,
+      "sha256": "bf7cbe09d71a1bcc373ab9a764917f730a6ed951ffa1a7399b7abd8f8fd73cb4"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/controls-01/controls/writer-render-fault-retains-partial/synthetic.partial.wav",
+      "bytes": 32826,
+      "sha256": "5abc370a4e97a029d542157f685e29e492f093dffa1789d75bd7d161175acaee"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/controls-01/controls/writer-stop-cancel-retains-partial/stop",
+      "bytes": 4,
+      "sha256": "6c45cb72a36e63d522aa54ed8adbd7a29a989474f2f77e0458af8800564ef3cb"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/controls-01/controls/writer-stop-cancel-retains-partial/synthetic.partial.wav",
+      "bytes": 32826,
+      "sha256": "5abc370a4e97a029d542157f685e29e492f093dffa1789d75bd7d161175acaee"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/controls-01/controls/writer-token-cancel-retains-partial/synthetic.partial.wav",
+      "bytes": 32826,
+      "sha256": "5abc370a4e97a029d542157f685e29e492f093dffa1789d75bd7d161175acaee"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/controls-01/outcome.json",
+      "bytes": 806,
+      "sha256": "afe533b3478a5c12899fe2562045d9493936baa89c63c6301c13f98c275cf7b6"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/controls-01/worker/receipt.json",
+      "bytes": 11052,
+      "sha256": "62b52f36851cef6bde39a166fdaf87b9a9d4e7c7ea79ba0519c4b823603a9b6f"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/controls-01/worker/request.json",
+      "bytes": 606,
+      "sha256": "c24d9fd8f3efe8b88ba633b1f0623bae56ee830945424e76b47460e3ff253dd9"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/controls-01/worker/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/controls-01/worker/stdout.log",
+      "bytes": 3127,
+      "sha256": "a38f5ae390bc5987ffcc3d6631e0caf5a4e03844f34c4beaa2014fbd48798522"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/controls-01/worker/target.json",
+      "bytes": 50,
+      "sha256": "284bc356ab62526b9fc8d35fa5f2c849e5fa80625c8507fd138ea7d096436c3d"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/controls-01/wrapper.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/controls-01/wrapper.stdout.log",
+      "bytes": 826,
+      "sha256": "672553465a6982e5f2c36beac2817e850268c4c1854ab5fde46bf2578513a2e9"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/render-01/admission.json",
+      "bytes": 634,
+      "sha256": "175bea809a76ec7ca8a277f941e0bd36f887089457894c10874c5adb83157dee"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/render-01/media/oversnow-meltysynth-f32.wav",
+      "bytes": 30011570,
+      "sha256": "6bdbddd55277629cf762681d504b8cfc5ffbbb2b1c08529bb95d8bcc61d5fe13"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/render-01/media/render.json",
+      "bytes": 1776,
+      "sha256": "c147a42f155c9d82e581d65d89559746e97e528c93d8c6f7e7c2aae8923e8509"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/render-01/outcome.json",
+      "bytes": 3122,
+      "sha256": "44e40f49f9bae5c8e556147543f2a880dc87a1e8cdae1f8b164d1d3c494a7385"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/render-01/worker/receipt.json",
+      "bytes": 4384,
+      "sha256": "05ec3fa2b427e92c2d2925477a5be9013dd73d69083b00c52520b015f7aed55a"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/render-01/worker/request.json",
+      "bytes": 830,
+      "sha256": "0024d7322fd1ebdc7959e9de594ad671f15956976bcfb497545b6cadab377e19"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/render-01/worker/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/render-01/worker/stdout.log",
+      "bytes": 1778,
+      "sha256": "60d52c9b8e799c6ee8eb87db6dfae7b03b27f1ea73defb8ce7ae1f3fbbd2a9cd"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/render-01/worker/target.json",
+      "bytes": 50,
+      "sha256": "f5045a6c88406bba10d2e30de30de80aab10a8f047289b815b3afe40c352eb87"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/render-01/wrapper.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/runs/render-01/wrapper.stdout.log",
+      "bytes": 3209,
+      "sha256": "37daeef9efcb14d6d503350e2bcd5d815b22f622b3c04deabf2c6624f7e776a2"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/seal_controls.py",
+      "bytes": 4021,
+      "sha256": "850ec07b559284fc95bc954b5fa13797dabaf568e48a37382e17e9a29cbd77e0"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/source-audit.json",
+      "bytes": 482,
+      "sha256": "3e5bc5093ee72e852cc2f1a6cd42b273153a577f8a310bbf2be07fbd5026d7c7"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/stage_controls.py",
+      "bytes": 3234,
+      "sha256": "de7775068526ac5c195981f4f97bfb52dbd516b58edbbe7456c7c025f494fd93"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/compare.py",
+      "bytes": 49684,
+      "sha256": "fa9edfb7ba10e6c32caf5b57730d72025cac3f065589ec88e636e39f1304c55d"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/D-game127_vs_H-bmt127.txt",
+      "bytes": 855,
+      "sha256": "9dbf4dff11e33d76f65e4bacfd6c9893944c6274bdb83580f4cba573c1961a91"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/H-oversnow-127-run.json",
+      "bytes": 1573,
+      "sha256": "e5c54d71ef6b02a3ffeae0bed84f6ac521c552e96b341e1a12c0677f7370cead"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/H-oversnow-127-run.log",
+      "bytes": 4719,
+      "sha256": "a7078b4926a0a6ea8ca7c24646aca5a55f4ba745ebdcf5e2286ad4cd368284c0"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/installed-meltysynth.nuspec",
+      "bytes": 816,
+      "sha256": "1a7cd67ba508efbfcdb8f4e859521a731f84a6b054c25c2b8331617545bef4e1"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/installed-MeltySynth.xml",
+      "bytes": 32365,
+      "sha256": "7aef8812da41c8d285237acb4e8c1ba70eec5eed9c5373cd8d0aecb11797c5ca"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/installed-package.sha512",
+      "bytes": 88,
+      "sha256": "c89ebdecaeb018bed68fd446bba2926ad9d6c86a142d6a775b316ed919b88cd0"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/meltysynth/LICENSE.txt",
+      "bytes": 1363,
+      "sha256": "39ef382469457205ee0eaa6a166091147fe87249a5ac8f7e16feb3c915175c15"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/meltysynth/MeltySynth.csproj",
+      "bytes": 1124,
+      "sha256": "794d44fafb5ebe8b15ad5e47a864e72b418302efef80c0cce254579dae062624"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/meltysynth/README.md",
+      "bytes": 11830,
+      "sha256": "6cb5f037f9aa4b274f42765282453e7c6c68ff5bad20d63fa83a4c5e03a5197f"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/meltysynth/src/MidiFile.cs",
+      "bytes": 19115,
+      "sha256": "3ee13d6b5d898c5622c29e6781be4cb1a9574880894e60d75489934fa3a58f67"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/meltysynth/src/MidiFileSequencer.cs",
+      "bytes": 7630,
+      "sha256": "fe4b94261cfb51d3d4bf37ddf7335fb0ccf5a2641d6bfa31db168ac6c4b16105"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/meltysynth/src/Synthesizer.cs",
+      "bytes": 21446,
+      "sha256": "8e20fac7074ed01c5a7451164a2a76135cd84c7b757b56561253bf5c2b05bf85"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/meltysynth/src/SynthesizerSettings.cs",
+      "bytes": 3028,
+      "sha256": "383c867b007534939d9ae7a0707291d19393b4f8452eebff48ada712a2eb6fd7"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/OTWINRe-Directory.Packages.props",
+      "bytes": 603,
+      "sha256": "65feb009e9cd40c5cdfed5d914463e101b92609e9a43c2d84844f209dc166de4"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/OTWINRe-MidiToWavConverter.cs",
+      "bytes": 10517,
+      "sha256": "2861bafda3c7263ea1c514476db7137b214fb65cc7848ab3310235c002825d1e"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/preparation/COMMAND-PLAN.md",
+      "bytes": 4115,
+      "sha256": "ae642a092e3a01619171fb671dd96b981c7f258876c6cd9205a285826199bb9b"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/preparation/inspection.json",
+      "bytes": 53194,
+      "sha256": "0be174a526d20deca07bbf1a53d4a88e53fb10bb431c443e08daa1ba7d669ddf"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/preparation/manifest.json",
+      "bytes": 1629,
+      "sha256": "83fd8c9177ac9f9dcac192c945d03b64965401b1c322ef3d984ce2874a61e1a6"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/preparation/owner-decisions.json",
+      "bytes": 1030,
+      "sha256": "5c71ed65f616bf6aee326bb912eefc77bc867ebae5affeb81a297ae5f1d34929"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/preparation/PLAN.md",
+      "bytes": 9601,
+      "sha256": "7d46977b4a7fdce36ff2e74c583f032abcac4b699b86506febb7ea82064e4727"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/preparation/TEST-PLAN.md",
+      "bytes": 3222,
+      "sha256": "081584378b765cda6c2dfa15211767ae11ced29bd1001a22e3710b24475023aa"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/RESULTS.txt",
+      "bytes": 5908,
+      "sha256": "a12a0daf0e86e14eb47b4bb7df77b035f5eed4870ddb534e044aaaf052672f7e"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/authorities/WORKING-NOTE.md",
+      "bytes": 6203,
+      "sha256": "fdda6688f53925fa396f361f33cc973c57a896cc8ce5193858714187543c3e69"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/COMMAND-PLAN.md",
+      "bytes": 5908,
+      "sha256": "264a72e5ac99cb03ffdb4ed4e9684bf9996d231a56db515cb06ff670b2d17328"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/licenses/GeneralUser-GS.txt",
+      "bytes": 2317,
+      "sha256": "7b32efefdf95ce38a043799f0659853ddc00fbaa14d8c50f0aca16b9b8b405be"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/licenses/MeltySynth-MIT.txt",
+      "bytes": 1363,
+      "sha256": "39ef382469457205ee0eaa6a166091147fe87249a5ac8f7e16feb3c915175c15"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/manifest-draft.json",
+      "bytes": 20046,
+      "sha256": "64b3d2ed11d31be570122c57994ce59d5e384d10a3501b3d4119e36c7541cb94"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/manifest.json",
+      "bytes": 25405,
+      "sha256": "52da2af7ef33e636f2aa97714e936bbf22ab3cb27ef97fdfe6ae2d3a651f5af9"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/powershell-ast.json",
+      "bytes": 192,
+      "sha256": "3cebc203c8fc9f819048ce380f949070661fb74125e8d83072f4b1aade7d0b25"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/README.md",
+      "bytes": 4980,
+      "sha256": "833a0de674cca71efee43c8399f964149f8d8ec92e1cf4b586c7bd92d9352653"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/render-contract.template.json",
+      "bytes": 916,
+      "sha256": "eb1d3065937aac37898aa534f3c531eb8feafbcadc97c6d42694f5913f32aebb"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/renderer/PrivateMidiEvidence.csproj",
+      "bytes": 950,
+      "sha256": "0e0da3971b62031c6207688864b8bd268f53aad77edbb30b7ac4e532a41122f3"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/renderer/Program.cs",
+      "bytes": 15907,
+      "sha256": "8f16183c125aec43eedb279c7c4602b45bbe5fe4bec88b7421c638612ff7d1b1"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/run-admitted.ps1",
+      "bytes": 7030,
+      "sha256": "b69c5c8c2c7ff8ee00c5f1b416769a70fb9cdf3ab27a70cddf3b9e7b3fda78ff"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/run_render.py",
+      "bytes": 11234,
+      "sha256": "5ca291e6fe63c79a81e8a182865bb19c7403285b662d603ecd32613b5a0ef08f"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/seal.py",
+      "bytes": 3947,
+      "sha256": "f4fc5ab168bef43081a7a5a79d19982ff7177637ea4cf13c53103e439ae9fdaa"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/source-audit.json",
+      "bytes": 1055,
+      "sha256": "11202fcbcd190f23e886adf481ddda9ae560b6dc285c57e114fc9e9cf26dc945"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/stage.py",
+      "bytes": 9355,
+      "sha256": "270a442b3f1fcc3df337dbdcde6b2e85d28e35ab6fb1ddcca12818be775e41da"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/static-stage.json",
+      "bytes": 257,
+      "sha256": "3c9d9953207e19850b8a4b7e461b36cb79b497fd08860ecfbfa0946f0cec61aa"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-prep-20261017/wrapper.patch",
+      "bytes": 6253,
+      "sha256": "794f1fc5ca916f2c5782fb6097755ba674c202ca1ccfa87d65bdca0296511115"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-review-20261017/audit.json",
+      "bytes": 18956,
+      "sha256": "249806897ebddaf9d274a3260f9cf69c8289efc2c143c542a8c00e8000f6cc9f"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-review-20261017/audit.py",
+      "bytes": 4659,
+      "sha256": "322bc8996757d9a74e4603cdc08109e04eb825d335410414618a535d98c055b4"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-review-20261017/manifest.json",
+      "bytes": 1369,
+      "sha256": "079e913730c587e4bbb0e31d56dd7851cac768551584bc6f1c3ac1333b22b8d4"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-review-20261017/REVIEW.md",
+      "bytes": 6058,
+      "sha256": "5b1fff50230d95501c32291c4b531d240b9477c6960ad7a0d389c5b5c467b933"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-review-20261017/seal.py",
+      "bytes": 1842,
+      "sha256": "82e1e8b782914c0e618f90a02610b960724be7a2ead9091d4722349cea02656f"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-input-pins-20261017/common.py",
+      "bytes": 2940,
+      "sha256": "87042e32b060a2f77a8c5c988525fd4811888de2a16fa75e3bf502250e835682"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-input-pins-20261017/manifest.json",
+      "bytes": 13873,
+      "sha256": "1df555c428c6eac08d6f2ee0727f78a56ea148885dc7082547f0cc266afee81e"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-input-pins-20261017/pin_target.py",
+      "bytes": 2533,
+      "sha256": "6efc1424d99cc8c9e16cf2ab80f985b9a91e3c82b9bfb042f8774e82d95fe75e"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-input-pins-20261017/retarget.patch",
+      "bytes": 2906,
+      "sha256": "1b40e620abda18230eb54a03061d073bad9e2b1e3ca7004aa16a78d76fe91bb2"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-input-pins-20261017/run-pin-admitted.ps1",
+      "bytes": 6665,
+      "sha256": "1eea633c99f9c7c3ec57b951767570ffd4a2a385e256fb36a6f683b239e70a58"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-input-pins-20261017/run_pin.py",
+      "bytes": 4124,
+      "sha256": "7a0a739234a7a097b0348bb381a5fc499ab6cf63b44241e023c36f9e0ee61865"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-input-pins-20261017/runs/inputs-01/admission.json",
+      "bytes": 582,
+      "sha256": "0d5829c061258cb7df8e8aa98596e87fd83cfc2655e1598da4758ef3bbfa990c"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-input-pins-20261017/runs/inputs-01/inputs.json",
+      "bytes": 5963,
+      "sha256": "7e949666a548308773e7f5150341956a461564e1de7d37930c0d6807c6775efd"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-input-pins-20261017/runs/inputs-01/outcome.json",
+      "bytes": 379,
+      "sha256": "7c4e030c1d61d2f1e1f1e16f283e13b7ac3f1aeb514e10d018fdce2fcb682de8"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-input-pins-20261017/runs/inputs-01/worker/receipt.json",
+      "bytes": 2015,
+      "sha256": "adc004a19c0ef174782bc77cbf8c962f673160908c79113d8628e4183604a3b4"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-input-pins-20261017/runs/inputs-01/worker/request.json",
+      "bytes": 644,
+      "sha256": "2d18d973b17dfb78404605b6d674651cda0daadc9acdec488ea01da51ff2e372"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-input-pins-20261017/runs/inputs-01/worker/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-input-pins-20261017/runs/inputs-01/worker/stdout.log",
+      "bytes": 6190,
+      "sha256": "ec021bc73d2827c582abe00fd33a61c7964b4e3964ada7ed282b8853287ad1e4"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-input-pins-20261017/runs/inputs-01/worker/target.json",
+      "bytes": 50,
+      "sha256": "60fa51f3b31ed42b325975993e540da74e1c25dc750fdc52dd7bd62d89400197"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-input-pins-20261017/runs/inputs-01/wrapper.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-input-pins-20261017/runs/inputs-01/wrapper.stdout.log",
+      "bytes": 388,
+      "sha256": "903ab836636491ca4a68318cbff16fa9796e653523b8c1e482548a5135adfdd2"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-20261017/build-cleanup.ps1",
+      "bytes": 6058,
+      "sha256": "4a22178866321b325b6de03878b30561dacee08b6039de7dc9ec94c815c9ddeb"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-20261017/build.ps1",
+      "bytes": 6669,
+      "sha256": "5254e3e5ba490ce08189addde2afbab2840b2b823441e65f8018e9a3199bbf2f"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-20261017/builds/controls/build-full.log",
+      "bytes": 30970,
+      "sha256": "60558bf78d656377dee9faf22f979036acf2686635dfc90ed0820505530969c5"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-20261017/builds/controls/build-result.json",
+      "bytes": 6927,
+      "sha256": "380defc4f2031f800d0f9c5eeb438ae915acc0ac2fed937ec1831847f6ba4a53"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-20261017/builds/controls/console.log",
+      "bytes": 777,
+      "sha256": "239cb8433cef16cebf7430b31c6ef624519ac63b810aa031511ad26065050192"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-20261017/builds/controls/source-before.json",
+      "bytes": 593,
+      "sha256": "421b3e7035af4f5a16525b97ca2b0a97726c38da9345047625346e026ce8cc51"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-20261017/builds/controls/source-before.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-20261017/builds/controls/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-20261017/check_source.py",
+      "bytes": 1603,
+      "sha256": "042af2e8b894854f15067aec96e51e0eb14b1474e81cab0e27f3eef808066113"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-20261017/manifest.json",
+      "bytes": 3826,
+      "sha256": "26adf29637fe51b82a012ba08601c9131f64f234a9bd2dbb73c2d8eddf961469"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-20261017/stage_build.py",
+      "bytes": 5279,
+      "sha256": "82a68791f3741f887f6dc2b966644258405e530bab6a836593cea9713ff22e2d"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-20261017/stage_ca2000_successor.py",
+      "bytes": 4358,
+      "sha256": "5ddbbe0cdabdc74e06fc2595abf0186b5dd27193f4cb443b32eda4989460cb93"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/build-cleanup.ps1",
+      "bytes": 6058,
+      "sha256": "4a22178866321b325b6de03878b30561dacee08b6039de7dc9ec94c815c9ddeb"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/build.ps1",
+      "bytes": 6672,
+      "sha256": "9e126678b7f83027fc1ea841e201e4827c9782c5c6cccb94276c5115f90951e2"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/builds/controls/binding.json",
+      "bytes": 2266,
+      "sha256": "e26b5b994beb8c723d482d769e8680f5e9013c95ee96e1cf1c63e57a62ddc344"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/builds/controls/build-full.log",
+      "bytes": 32192,
+      "sha256": "135923f612334ad47f5625e851ce1a090c4b5a989aa161bd30864c49863a5fff"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/builds/controls/build-result.json",
+      "bytes": 8807,
+      "sha256": "a8eca9043ee41d0d91fb530194cc7dccb4023b8365c704019dcdeb257d5a9b90"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/builds/controls/console.log",
+      "bytes": 217,
+      "sha256": "7fb27020dfa40d73f68d71e796bdc4093fd4c3075d62cf129790dc0839743543"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/builds/controls/source-after.json",
+      "bytes": 593,
+      "sha256": "d7cc88972d3b0218b7e3aa97d10db299f51fdbfecb5118adfb54dfd8e6e0d881"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/builds/controls/source-after.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/builds/controls/source-before.json",
+      "bytes": 593,
+      "sha256": "d7cc88972d3b0218b7e3aa97d10db299f51fdbfecb5118adfb54dfd8e6e0d881"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/builds/controls/source-before.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/builds/controls/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/builds/renderer/binding.json",
+      "bytes": 1874,
+      "sha256": "f745cae23044fc4fb0eb7ca7ee638cc5cb1ed70e2a9c787bac272512fb204a58"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/builds/renderer/build-full.log",
+      "bytes": 31724,
+      "sha256": "ff3a0ac8cfac91760bfdf0c2731daacc2fd050ab6327fb712912831bf79aea87"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/builds/renderer/build-result.json",
+      "bytes": 8589,
+      "sha256": "cf898e2493ed6559e2ab28994e55fea84be4d5411b4a02717e12e8deb40100f8"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/builds/renderer/console.log",
+      "bytes": 217,
+      "sha256": "4673882c954ab2b5f40108473e4fc1984e878e4819575ad2ab88a04326568815"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/builds/renderer/source-after.json",
+      "bytes": 593,
+      "sha256": "d7cc88972d3b0218b7e3aa97d10db299f51fdbfecb5118adfb54dfd8e6e0d881"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/builds/renderer/source-after.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/builds/renderer/source-before.json",
+      "bytes": 593,
+      "sha256": "d7cc88972d3b0218b7e3aa97d10db299f51fdbfecb5118adfb54dfd8e6e0d881"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/builds/renderer/source-before.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/builds/renderer/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/check_source.py",
+      "bytes": 1606,
+      "sha256": "49df906b9e298cd0838e7f372bf7687330caca350458d6bd747f8038e972fed8"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/controls_contract.py",
+      "bytes": 1580,
+      "sha256": "0fb05d9582e79ab2aa4dd47898c72b90f762b080ef6cd05121e5284c9b38976d"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/correct_clip_open.py",
+      "bytes": 1335,
+      "sha256": "f59a392436c74b87661d1968a0f88b138b54ce9b43df9761a199ce5bff83779c"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/manifest.json",
+      "bytes": 4188,
+      "sha256": "cf174e3b3112b136cf8527a1b4fbea68126993b1a209f95b94f75860b0a77d69"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/render_contract.py",
+      "bytes": 3728,
+      "sha256": "ef8393c39de684a16786b08f1b3c5eef8b83fd5fd0e0afe90b215751fa1592f2"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/stage_input_pins.py",
+      "bytes": 2796,
+      "sha256": "15f82c7ec7871b7ead0525932978132e382e1ad76640bb8a2a37113e3a0035e1"
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-root-r2-20261017/verify_payload.py",
+      "bytes": 5778,
+      "sha256": "be625c538605bc88c0d494333ffe5ea0fb21f4a3d5bbff52779cb40628e6c9d8"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-20261017/audit.json",
+      "bytes": 1223,
+      "sha256": "169cea0be5ed99f85520fa3db8db6cec8df2522ef1e4db7c50888b226afbe031"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-20261017/evidence-contract.example.json",
+      "bytes": 1238,
+      "sha256": "606e257a22f47f4f8bc7debe440b0ff25ed03c6f1e0d9c44c93ccdffbf95bed8"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-20261017/generate_proposal.py",
+      "bytes": 19675,
+      "sha256": "ba8ac3bf237c113fa9359a8fe0d1f46dda4c1b7014b8b0fae0b042efc3e44ea9"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-20261017/manifest.json",
+      "bytes": 674,
+      "sha256": "89000d5aedfba17ade3b5c23786172c20cd08843970e130a4914504e85f469b0"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-20261017/preservation.json",
+      "bytes": 4277,
+      "sha256": "4b2f18d019cac3f6f9b45b6acd72ecf577543c64f08fc984214978d8fd21b9ef"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-20261017/README.md",
+      "bytes": 3420,
+      "sha256": "4b9d8ee7a5e3bb3512e76a4160bb699b291a7e1aa5d63174c2e98a107fdff7bd"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-20261017/seal.py",
+      "bytes": 3852,
+      "sha256": "f06e129a58322836f0c1fea3c81c5e242f70ab54ed5ba6c684dca2e40070c87a"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-r2-20261017/audit.json",
+      "bytes": 212,
+      "sha256": "ed350036f6cfa14963c8611098559fa18141f53dc1e352360abbdb3237fca030"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-r2-20261017/evidence-contract.example.json",
+      "bytes": 1238,
+      "sha256": "13a7c7f15ddf1537818a0666fd6bc109620ed4e363d71fbf84050a41799cd2f4"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-r2-20261017/evidence-contract.json",
+      "bytes": 2713,
+      "sha256": "f124bc5b0ea69906228c9192c757101c91c2a52c17fd13ff3d1ade8e047cd132"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-r2-20261017/generate_proposal.py",
+      "bytes": 19675,
+      "sha256": "efce46e394007dea7c1838e590986041d53723c7b493e9e0e8bfbc3169edeaa1"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-r2-20261017/manifest.json",
+      "bytes": 842,
+      "sha256": "077670a125dbdb767b92cf6fb0bd8eedb303ccb23b03cb9e97b4ed3b040c3198"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-r2-20261017/predecessor.json",
+      "bytes": 461,
+      "sha256": "05e3804ae58cfdc4ab95a3c0093d3c3c9018ff4aff7983dcdc973fab294d6b45"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-r2-20261017/preservation.json",
+      "bytes": 4277,
+      "sha256": "4b2f18d019cac3f6f9b45b6acd72ecf577543c64f08fc984214978d8fd21b9ef"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-r2-20261017/proposal/application-plan.json",
+      "bytes": 4304,
+      "sha256": "a541a7c4606a4ec7e0844f88ee31a829f6bab3c2de2232872f525909b4b7e64c"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-r2-20261017/proposal/files/docs/review/catalog.json",
+      "bytes": 15171,
+      "sha256": "b0a742a7339c02ae65823800d6d2253550e574c2875ffff8443ae4df445937c6"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-r2-20261017/proposal/files/docs/review/media/poster-dag2-default-20261017.png",
+      "bytes": 223,
+      "sha256": "bb7b6dcff367ec70445e75ac7f1faf779df45ae2dce433c847dce9bac12d148d"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-r2-20261017/proposal/files/docs/review/media/poster-dag2-selected-20261017.png",
+      "bytes": 229,
+      "sha256": "5e666f71743388605ab502358cb28897fb10e175ab26eaf2e0d9fa45e7ee51d6"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-r2-20261017/proposal/files/docs/review/media/poster-death-default-20261017.png",
+      "bytes": 402,
+      "sha256": "6622e0673b9f7ddae15e6d1cb62401246c438fd6a45af0a8605d8985b0e6e2fd"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-r2-20261017/proposal/files/docs/review/media/poster-death-selected-20261017.png",
+      "bytes": 48036,
+      "sha256": "2fc4aa69db8cf2b7556e3b4e559291adbb2193feedc64621755580126a3d1482"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-r2-20261017/proposal/manifest.json",
+      "bytes": 942,
+      "sha256": "e6d4f54c77082d596e7fa1db43cc200dab97730b2cf6b7105689d273ba248a70"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-r2-20261017/r1-r2.patch",
+      "bytes": 1334,
+      "sha256": "d87732d1de012f37fedacf96e113437f6b2553a77d49d708f440488d032abfd4"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-r2-20261017/README.md",
+      "bytes": 4103,
+      "sha256": "f1b66209da7bff2d182eed56aae4fc8364c9aa20e503e2049100489190be1b2c"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-prep-r2-20261017/stage_successor.py",
+      "bytes": 3913,
+      "sha256": "56681cc36a72ad8c8ed7802f47000c4d7721fb65ca8ce946bb4fbb13a09c3578"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-review-20261017/actual-root-prefix.jsonl",
+      "bytes": 12577,
+      "sha256": "fe45f280784b2b74b949c99e80c3d2387e9f2cf7a852ccb57a75852bd4b46fee"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-review-20261017/audit.json",
+      "bytes": 5813,
+      "sha256": "291632a3f752de076f0b6633fe260645a9718f63fbe2cbbefba355b2ac001d7e"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-review-20261017/prepare_evidence.py",
+      "bytes": 9177,
+      "sha256": "1a63e8a278d551c3809fa38e2121a9fdaabaa4440279fcd16f76bc432bf62ae7"
+    },
+    {
+      "path": "TestOutput/codex-two-poster-gallery-review-20261017/REVIEW.md",
+      "bytes": 2298,
+      "sha256": "b2d06335cc8c3ca7f1ea8f8eb5590eeb6a04ccca96ae7a0d9914e7c9fcfa2d7d"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-authority-review-20261017/audit.json",
+      "bytes": 12340,
+      "sha256": "be048f06936c9f49051a1219220e6643c8ad5ff324951c5ecdc7fb19ecbca0bc"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-authority-review-20261017/audit.py",
+      "bytes": 5135,
+      "sha256": "f6a36b2bf359eaccc94bb232497de5d05a745d1641bec738f43a16c29c707535"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-authority-review-20261017/manifest.json",
+      "bytes": 722,
+      "sha256": "60348287ff9f2925f6530dd74b81c33332f793a8195e935672dc58be6169554c"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-authority-review-20261017/powershell-ast.json",
+      "bytes": 96,
+      "sha256": "fd342f3e1d95a8d34fa25a05ffa491db8c5c2cee053eabdf05b9e23bf7fb4fee"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-authority-review-20261017/REVIEW.md",
+      "bytes": 3439,
+      "sha256": "7dfa61c3640b9c401a3c7e983ea3637505f2906ee50a970b92aa91275b8b71cc"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-20261017/bind_probe.py",
+      "bytes": 9138,
+      "sha256": "74cfe747999ba303788f1901b050a5a7db5f095cc3e7ae21842a244b8d425fdb"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-20261017/common.py",
+      "bytes": 2918,
+      "sha256": "b1566096b6567db9cf26252d5e7d41357998422e4031b7b0f4e5625322615477"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-20261017/manifest.json",
+      "bytes": 13444,
+      "sha256": "65970ff778d1f30ffe93d6270aea8be7930c7eec1293a0154cbc7a27786145f7"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-20261017/pin_target.py",
+      "bytes": 2455,
+      "sha256": "7c938fab15ed47023ee0b7edb3e247b45cfce9d7cb2a9842a2cf6be8671f4f21"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-20261017/README.md",
+      "bytes": 4160,
+      "sha256": "672a32d2f3b33a74cf9e40f76f73ed8b5d7131c1f83a96c7d4ac7feb9fcb64cb"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-20261017/run-pin-admitted.ps1",
+      "bytes": 6551,
+      "sha256": "4c92343c7b6560b5ae0748654f2a22076a39b0df4d90044aed3bad23cd2f6672"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-20261017/run_pin.py",
+      "bytes": 4054,
+      "sha256": "731e7d18ea23d27d20080c3b8518efc32352dbcf02242be21613232932d4f251"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-20261017/runs/inputs-01/admission.json",
+      "bytes": 580,
+      "sha256": "721e62f2a2a0ce78c9226a83f641f8b9cdb0dd74fc41d16ab5cb97fbd8930f80"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-20261017/runs/inputs-01/inputs.json",
+      "bytes": 6093,
+      "sha256": "4d358b697175c406a1c2312db63c2b7028f8739ce6d3edd0a29a6d1dd4e315e8"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-20261017/runs/inputs-01/outcome.json",
+      "bytes": 379,
+      "sha256": "de9555f13cb1b28100042a131e12481ff89a082108158ae949fafeb9269470e6"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-20261017/runs/inputs-01/worker/receipt.json",
+      "bytes": 1301,
+      "sha256": "0481009cae3e0436ca67234801d67611ee7939778133f36823c083ba593c046c"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-20261017/runs/inputs-01/worker/request.json",
+      "bytes": 671,
+      "sha256": "a96f9afc6c96622daa3a418f2ea274dddc49f784a33880748ee0f3bf8ddf79ab"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-20261017/runs/inputs-01/worker/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-20261017/runs/inputs-01/worker/stdout.log",
+      "bytes": 6320,
+      "sha256": "420e4b411fc0f7d9bf321a59aacbd870b3ccfde319c7d97fdbeabad876b68604"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-20261017/runs/inputs-01/worker/target.json",
+      "bytes": 50,
+      "sha256": "c52ac6de962e013f0fc7ce7d4746622835db86132c0e75cb78c2f449654ce3e5"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-20261017/runs/inputs-01/wrapper.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-20261017/runs/inputs-01/wrapper.stdout.log",
+      "bytes": 388,
+      "sha256": "e5bebfcecb0ea62d948e320f54149533fe8561b9a7259a9381bde9f5726d2590"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-20261017/stage.py",
+      "bytes": 3505,
+      "sha256": "c0015540cdfc90dad75fa8bada91da4343bc00e67d40664526dd2c1e070c4214"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r2-20261017/bind_probe.py",
+      "bytes": 9138,
+      "sha256": "74cfe747999ba303788f1901b050a5a7db5f095cc3e7ae21842a244b8d425fdb"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r2-20261017/common.py",
+      "bytes": 2921,
+      "sha256": "2336927b9bd340e8ea11454dc2c49f726bf5b16dc728f0f378e166250ae7d9f9"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r2-20261017/input-reuse.json",
+      "bytes": 2151,
+      "sha256": "4c656ea49d6b8f0a10a07706a8d9bfd93a47aef30d31d09cbf2900298aa7baa2"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r2-20261017/manifest.json",
+      "bytes": 17774,
+      "sha256": "149ac4202258d5f63b25ae5c0561053d4a379b7ff84c385157672bb153f8cb8b"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r2-20261017/pin_target.py",
+      "bytes": 2455,
+      "sha256": "7c938fab15ed47023ee0b7edb3e247b45cfce9d7cb2a9842a2cf6be8671f4f21"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r2-20261017/README.md",
+      "bytes": 4893,
+      "sha256": "959ffc720668b93a50c4fbc0b21a7c86d701dbef0c68bfe6a396d94149ab9437"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r2-20261017/run-pin-admitted.ps1",
+      "bytes": 6551,
+      "sha256": "4c92343c7b6560b5ae0748654f2a22076a39b0df4d90044aed3bad23cd2f6672"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r2-20261017/run_pin.py",
+      "bytes": 4054,
+      "sha256": "731e7d18ea23d27d20080c3b8518efc32352dbcf02242be21613232932d4f251"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r2-20261017/stage.py",
+      "bytes": 3505,
+      "sha256": "c0015540cdfc90dad75fa8bada91da4343bc00e67d40664526dd2c1e070c4214"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-20261017/bind_probe.py",
+      "bytes": 9603,
+      "sha256": "cc36567add430cbd05874826bc8725392696138e057427259d7acef13f06cd32"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-20261017/binding.json",
+      "bytes": 3137,
+      "sha256": "3b612065abc9eb4e2bd35587d6324ac1f25e8f5792480a1b1677cff2dcacb511"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-20261017/common.py",
+      "bytes": 2921,
+      "sha256": "2336927b9bd340e8ea11454dc2c49f726bf5b16dc728f0f378e166250ae7d9f9"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-20261017/controls.py",
+      "bytes": 3250,
+      "sha256": "c4cdde708ec214872080885dc90ed01642cba2f1969299d27472c60a4caf36f7"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-20261017/evidence/binder-refusal-root-prefix.jsonl",
+      "bytes": 12210,
+      "sha256": "96138dcfcc21ca2204799a51c383db83f68a823820e54e56d9e20a0aeb6c700e"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-20261017/evidence/binder-refusal.json",
+      "bytes": 683,
+      "sha256": "119a3c81cb6f17439b09fb7cfc71adc870fc298865bc90c9cbce930af4bc5d1b"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-20261017/input-reuse.json",
+      "bytes": 2151,
+      "sha256": "4c656ea49d6b8f0a10a07706a8d9bfd93a47aef30d31d09cbf2900298aa7baa2"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-20261017/log-classifier-controls.json",
+      "bytes": 4387,
+      "sha256": "71faeeb4b5cca2b03280ea3b8fb1b011afaa6c190be779b499ccd27c0f22239a"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-20261017/manifest.json",
+      "bytes": 20777,
+      "sha256": "f81bb2348b4a95ce1700a3ca48632936f3f751dfe92bd61f1b0ed4773d0cf15d"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-20261017/pin_target.py",
+      "bytes": 2455,
+      "sha256": "7c938fab15ed47023ee0b7edb3e247b45cfce9d7cb2a9842a2cf6be8671f4f21"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-20261017/r2-r3.patch",
+      "bytes": 1661,
+      "sha256": "7811f8c747f32b14d8aabb815caaae2cfa568839907c119d3f15b002f455da20"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-20261017/README.md",
+      "bytes": 6049,
+      "sha256": "97807f2b0527b6a4553669bc565cb3201a980dd09537a69bc54b4a9497d7ebf9"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-20261017/run-pin-admitted.ps1",
+      "bytes": 6551,
+      "sha256": "4c92343c7b6560b5ae0748654f2a22076a39b0df4d90044aed3bad23cd2f6672"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-20261017/run_pin.py",
+      "bytes": 4054,
+      "sha256": "731e7d18ea23d27d20080c3b8518efc32352dbcf02242be21613232932d4f251"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-20261017/seal.py",
+      "bytes": 3284,
+      "sha256": "9366bb52ea3a694e67e4bcf4c0de5478fbdda608b1f9630fd2be1d81cc0493a3"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-20261017/stage.py",
+      "bytes": 3505,
+      "sha256": "c0015540cdfc90dad75fa8bada91da4343bc00e67d40664526dd2c1e070c4214"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-20261017/stage_correction.py",
+      "bytes": 3614,
+      "sha256": "4eb3b30526d450f652597edc82fc5e1e96c3c57641251a1d4216c24868977be3"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-review-20261017/audit.json",
+      "bytes": 7672,
+      "sha256": "93440d0bc9560d5749b427f71c0a339305a67d359a7a97ffe94af6d3cfcdb922"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-review-20261017/audit.py",
+      "bytes": 5916,
+      "sha256": "6be47ced120292f37be7e8c195a8cf55b7993b1cf617f5e5fa312ff9035fe7c4"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-review-20261017/manifest.json",
+      "bytes": 378,
+      "sha256": "bfaf6f325f5135e4c98b6f5a4f898ae4fab0db32e25bd232782d6034a2464ce6"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-r3-review-20261017/REVIEW.md",
+      "bytes": 1878,
+      "sha256": "67eb7f819909e69085618ac167d184a2a33b6e32d8de032e1684ee9fe405d771"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-review-20261017/audit.json",
+      "bytes": 8373,
+      "sha256": "db6b1f245302242f99c2b0b68b91657c73ef9bc766ac0bccb93654fc7af796e7"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-review-20261017/audit.py",
+      "bytes": 5701,
+      "sha256": "184f75278c4d18f1ea4ff9a825bd47a9c5c94ddeb310319c37e56ffee763a2a7"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-review-20261017/manifest.json",
+      "bytes": 547,
+      "sha256": "0017d1150db4090df6dfcfad6118cec6dd6fda642c3faf0066904d39a2ffb006"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-binding-review-20261017/REVIEW.md",
+      "bytes": 2756,
+      "sha256": "5bf84e80488ac0d0d5ae45bf4eb39bfcbfe9a512ee4440c7bc123df3730560f3"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-build-review-20261017/manifest.json",
+      "bytes": 466,
+      "sha256": "3086f846b67bbf02389d8cdc16a11169982fe5aa76a35938a383f9bbda4269f3"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-build-review-20261017/review.json",
+      "bytes": 744,
+      "sha256": "0ff510637bd26d57036c94765245d69d43781831d7c9611a7423b5e13a4b8d9d"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-build-review-20261017/REVIEW.md",
+      "bytes": 2638,
+      "sha256": "f37ae8d73bf87cc20b2f7e2375e36b6a7462e0a940c603d61d762cb729274bd1"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/failures/retail-02/console.log",
+      "bytes": 1132,
+      "sha256": "4020013f28359f7eaf82a7e8269857032ee8733b4a06f11243e4f532215136c7"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/failures/retail-02/receipt.json",
+      "bytes": 4945,
+      "sha256": "4cd30886acd5975a6b441602c33547b62143df148ae44fdb6e1961cab4c0ead3"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/failures/retail-02/results.junit.xml",
+      "bytes": 820,
+      "sha256": "7a0aaa7f13dcf43fb0a82b670fd5fc4ea5bf07d8bec877c228efefea68b3b864"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/failures/retail-02/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/failures/retail-06/console.log",
+      "bytes": 1843,
+      "sha256": "a3982313ef8737d6c9e466403ca81c7ad63163894e565ab16994464378dac788"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/failures/retail-06/receipt.json",
+      "bytes": 4778,
+      "sha256": "ee1e38e865d21ff986277b1d4fa0a4928cd5a173c7ed783a73c880b52b956665"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/failures/retail-06/results.junit.xml",
+      "bytes": 1661,
+      "sha256": "da88ece1772f434bf5ec602c502b41dffb736835990ef0235a6a996f0bcc4c80"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/failures/retail-06/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/root-prefix.json",
+      "bytes": 327,
+      "sha256": "b70c5514778a8a0fb68097267ebf35f908e354227d6708bc0429d4f21d31e292"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/root-prefix.jsonl",
+      "bytes": 10135,
+      "sha256": "7fc174e5cd115b7f4ec30135c2dab1826afd02834e6ecc7dd3cf80da5cb5887e"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/source/src/BethesdaMultitool/BethesdaMultitool.csproj",
+      "bytes": 20965,
+      "sha256": "c76d47a22f682f8cb7b3c4ade4dcb01b70ce186d00837d862c02dcb1c16383b2"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/source/src/BethesdaMultitool/Core/AssetBrowse/AssetVideoPosterSource.cs",
+      "bytes": 14177,
+      "sha256": "456f171d4c7b56f6ce86d8f37d178e5b17465f34b8a02e7a3ab17f247cab794e"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/source/src/BethesdaMultitool/Core/AssetBrowse/ClassicDecodedMediaDecoders.cs",
+      "bytes": 9936,
+      "sha256": "6c8e6eb59eb53cac6442499945bdb0af9721185e759b99059475c0509af56f85"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/source/src/BethesdaMultitool/Core/AssetBrowse/VideoPosterFrameReader.cs",
+      "bytes": 6105,
+      "sha256": "05b22cd534855c1e82e03ed4a4193db106e4bc86ca8a681cced888df389596f6"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/source/src/BethesdaMultitool/Core/Formats/Daggerfall/DaggerfallVidDecodedMediaDecoder.cs",
+      "bytes": 12741,
+      "sha256": "b6b98276ffb5332751d5a7bc85214bb455fbe4a4e674ba19079d408cbcd9041b"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/source/src/BethesdaMultitool/Core/Formats/Esm/Analysis/Geometry/PngWriter.cs",
+      "bytes": 4161,
+      "sha256": "a1dee16ad378650b6605fca4a2490d3673ef7dda3cce642329e48a0fb9b9fcf8"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/source/src/BethesdaMultitool/Core/Media/Video/ClassicDecodedMediaDecoder.cs",
+      "bytes": 15533,
+      "sha256": "c6ce373013e5a5489dffe2e1bdb8e40a69bf060940f1496ec430bbf9d0a448ae"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/source/src/BethesdaMultitool/Core/Media/Video/ClassicFrameTimeline.cs",
+      "bytes": 8313,
+      "sha256": "d8892a39ae8c5b70c321420cbbf58e85acd33c38da377e6c5390033a8c51d803"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/source/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterRetailTests.cs",
+      "bytes": 27731,
+      "sha256": "9deb1893e95a0b2dd3ce987fb055e363c4c00b77d487d65d4c561fe3bb4125b6"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/source/tests/BethesdaMultitool.Tests/Helpers/RealAssetPaths.cs",
+      "bytes": 40853,
+      "sha256": "866859f565f22e6f9139eff3f2553480b0ae5440c08a32587caa73fbd0b82593"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/evidence/source-bindings.json",
+      "bytes": 4412,
+      "sha256": "1fc4fad7cc1eb2262e2a1ae55a2ea89118482725b6fc88301bddbd76c5636bd7"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/FINDINGS.md",
+      "bytes": 3799,
+      "sha256": "b01b6cd36b9f718c0860ec64114f7a1a36b1d5d61e082e49dd2708860957ac7d"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/manifest-draft.json",
+      "bytes": 13996,
+      "sha256": "88a186f276a710c2aeba20bdf33ef38fa273cd342e5a1f076c1293367d2027db"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/manifest.json",
+      "bytes": 18026,
+      "sha256": "f5f21c9fc408916828a99a6127fe8454e1e9ec50b9bdb8c8d13c20e5c3154e51"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/observation-contract.template.json",
+      "bytes": 1082,
+      "sha256": "af36c60d28c8f47016dad8eff0e73f842d6feede6bc299e3a7f420284a9d5300"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/probe/PosterObservation.csproj",
+      "bytes": 1271,
+      "sha256": "55a02069cc69dfd5be67aeb292d74c2d13a7bf15e5f44c0fa33dd8c961ab0623"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/probe/Program.cs",
+      "bytes": 13642,
+      "sha256": "d3eb9ad755404d0b709ffd489e2aa6ac5a1d31cd3e0e289515f6e6b0a7c779a9"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/README.md",
+      "bytes": 3518,
+      "sha256": "33e5eba7db24a580669d33fc13fd80e679cdc4155e9044425e1ce0ae3efdbb73"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/run-admitted.ps1",
+      "bytes": 6986,
+      "sha256": "8ebfa4a4ecda5f2efe97af1f7222fb691c5d6b5e952520ade634e2d48bd3f039"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/run_observation.py",
+      "bytes": 11084,
+      "sha256": "904818e51854c73fd615329c45349f723559ddd9a9acb0014add5e60c2e1c54d"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/seal.py",
+      "bytes": 3204,
+      "sha256": "dfd29926b3d53368a794dda4cf20379570e2242317e3715ed320b59ae5684c49"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/stage-result.json",
+      "bytes": 300,
+      "sha256": "062be72ee1644b61e26685661f45e0859c07f96b2a2a4c0abb788716dc1777ce"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/stage.py",
+      "bytes": 8281,
+      "sha256": "b4a3726c43e880056b68d97a1b78b57fd47cb1966d9ae8077f758ede49f4cab8"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/static-audit.json",
+      "bytes": 500,
+      "sha256": "6e6832c9f8fc1eb635b274c5bc0f82b9fe7a0a081d059a1aa9c6247053b56457"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-20261017/wrapper.patch",
+      "bytes": 3536,
+      "sha256": "507686f9bfed2c9720f3466a6dbc74b6accd8b53c257e40c4e8ac07de511ad43"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/failures/retail-02/console.log",
+      "bytes": 1132,
+      "sha256": "4020013f28359f7eaf82a7e8269857032ee8733b4a06f11243e4f532215136c7"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/failures/retail-02/receipt.json",
+      "bytes": 4945,
+      "sha256": "4cd30886acd5975a6b441602c33547b62143df148ae44fdb6e1961cab4c0ead3"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/failures/retail-02/results.junit.xml",
+      "bytes": 820,
+      "sha256": "7a0aaa7f13dcf43fb0a82b670fd5fc4ea5bf07d8bec877c228efefea68b3b864"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/failures/retail-02/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/failures/retail-06/console.log",
+      "bytes": 1843,
+      "sha256": "a3982313ef8737d6c9e466403ca81c7ad63163894e565ab16994464378dac788"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/failures/retail-06/receipt.json",
+      "bytes": 4778,
+      "sha256": "ee1e38e865d21ff986277b1d4fa0a4928cd5a173c7ed783a73c880b52b956665"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/failures/retail-06/results.junit.xml",
+      "bytes": 1661,
+      "sha256": "da88ece1772f434bf5ec602c502b41dffb736835990ef0235a6a996f0bcc4c80"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/failures/retail-06/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/root-prefix.json",
+      "bytes": 327,
+      "sha256": "b70c5514778a8a0fb68097267ebf35f908e354227d6708bc0429d4f21d31e292"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/root-prefix.jsonl",
+      "bytes": 10135,
+      "sha256": "7fc174e5cd115b7f4ec30135c2dab1826afd02834e6ecc7dd3cf80da5cb5887e"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/source/src/BethesdaMultitool/BethesdaMultitool.csproj",
+      "bytes": 20965,
+      "sha256": "c76d47a22f682f8cb7b3c4ade4dcb01b70ce186d00837d862c02dcb1c16383b2"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/source/src/BethesdaMultitool/Core/AssetBrowse/AssetVideoPosterSource.cs",
+      "bytes": 14177,
+      "sha256": "456f171d4c7b56f6ce86d8f37d178e5b17465f34b8a02e7a3ab17f247cab794e"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/source/src/BethesdaMultitool/Core/AssetBrowse/ClassicDecodedMediaDecoders.cs",
+      "bytes": 9936,
+      "sha256": "6c8e6eb59eb53cac6442499945bdb0af9721185e759b99059475c0509af56f85"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/source/src/BethesdaMultitool/Core/AssetBrowse/VideoPosterFrameReader.cs",
+      "bytes": 6105,
+      "sha256": "05b22cd534855c1e82e03ed4a4193db106e4bc86ca8a681cced888df389596f6"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/source/src/BethesdaMultitool/Core/Formats/Daggerfall/DaggerfallVidDecodedMediaDecoder.cs",
+      "bytes": 12741,
+      "sha256": "b6b98276ffb5332751d5a7bc85214bb455fbe4a4e674ba19079d408cbcd9041b"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/source/src/BethesdaMultitool/Core/Formats/Esm/Analysis/Geometry/PngWriter.cs",
+      "bytes": 4161,
+      "sha256": "a1dee16ad378650b6605fca4a2490d3673ef7dda3cce642329e48a0fb9b9fcf8"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/source/src/BethesdaMultitool/Core/Media/Video/ClassicDecodedMediaDecoder.cs",
+      "bytes": 15533,
+      "sha256": "c6ce373013e5a5489dffe2e1bdb8e40a69bf060940f1496ec430bbf9d0a448ae"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/source/src/BethesdaMultitool/Core/Media/Video/ClassicFrameTimeline.cs",
+      "bytes": 8313,
+      "sha256": "d8892a39ae8c5b70c321420cbbf58e85acd33c38da377e6c5390033a8c51d803"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/source/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterRetailTests.cs",
+      "bytes": 27731,
+      "sha256": "9deb1893e95a0b2dd3ce987fb055e363c4c00b77d487d65d4c561fe3bb4125b6"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/source/tests/BethesdaMultitool.Tests/Helpers/RealAssetPaths.cs",
+      "bytes": 40853,
+      "sha256": "866859f565f22e6f9139eff3f2553480b0ae5440c08a32587caa73fbd0b82593"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/evidence/source-bindings.json",
+      "bytes": 4412,
+      "sha256": "1fc4fad7cc1eb2262e2a1ae55a2ea89118482725b6fc88301bddbd76c5636bd7"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/FINDINGS.md",
+      "bytes": 3799,
+      "sha256": "b01b6cd36b9f718c0860ec64114f7a1a36b1d5d61e082e49dd2708860957ac7d"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/manifest-draft.json",
+      "bytes": 13996,
+      "sha256": "88a186f276a710c2aeba20bdf33ef38fa273cd342e5a1f076c1293367d2027db"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/manifest.json",
+      "bytes": 18575,
+      "sha256": "fffb58d9aa29d20eb905ed4026f4511e4aeae3c8f332243e6e20caed15e1907c"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/observation-contract.template.json",
+      "bytes": 1082,
+      "sha256": "af36c60d28c8f47016dad8eff0e73f842d6feede6bc299e3a7f420284a9d5300"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/predecessor-manifest.json",
+      "bytes": 18026,
+      "sha256": "f5f21c9fc408916828a99a6127fe8454e1e9ec50b9bdb8c8d13c20e5c3154e51"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/probe/packages.lock.json",
+      "bytes": 66,
+      "sha256": "2241481b7e74dcdcd600303146b730ecc12cbd8e49aa55755ef95ee499fe229a"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/probe/PosterObservation.csproj",
+      "bytes": 1271,
+      "sha256": "55a02069cc69dfd5be67aeb292d74c2d13a7bf15e5f44c0fa33dd8c961ab0623"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/probe/Program.cs",
+      "bytes": 13762,
+      "sha256": "34c0ac3fad04649a1285e110b0936f4ea0b1ac5fb0bf498257ba6cfdae2f27a2"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/r1-r2.patch",
+      "bytes": 1120,
+      "sha256": "ac699a0b6ec3721eb38195a778d0106af05236389df1374bf8733712f9e3a639"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/README.md",
+      "bytes": 4042,
+      "sha256": "37274d44b0cb7be1b93c837001062ac075e00f99232bb3a42d2e6caa2ac5380f"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/run-admitted.ps1",
+      "bytes": 6986,
+      "sha256": "8ebfa4a4ecda5f2efe97af1f7222fb691c5d6b5e952520ade634e2d48bd3f039"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/run_observation.py",
+      "bytes": 11084,
+      "sha256": "904818e51854c73fd615329c45349f723559ddd9a9acb0014add5e60c2e1c54d"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/seal.py",
+      "bytes": 3204,
+      "sha256": "dfd29926b3d53368a794dda4cf20379570e2242317e3715ed320b59ae5684c49"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/stage-result.json",
+      "bytes": 300,
+      "sha256": "062be72ee1644b61e26685661f45e0859c07f96b2a2a4c0abb788716dc1777ce"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/stage.py",
+      "bytes": 8281,
+      "sha256": "b4a3726c43e880056b68d97a1b78b57fd47cb1966d9ae8077f758ede49f4cab8"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/static-audit.json",
+      "bytes": 500,
+      "sha256": "6e6832c9f8fc1eb635b274c5bc0f82b9fe7a0a081d059a1aa9c6247053b56457"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/wrapper.patch",
+      "bytes": 3536,
+      "sha256": "507686f9bfed2c9720f3466a6dbc74b6accd8b53c257e40c4e8ac07de511ad43"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-review-20261017/audit.json",
+      "bytes": 12450,
+      "sha256": "3ca128c95198bf60f403044b55463757378738b441188e2aeb78c8c13eeb167f"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-review-20261017/audit.py",
+      "bytes": 2558,
+      "sha256": "211268ed8ed8a7960cee2bbb25708941994d1c4b7ccadf16d3a1b52a18d503df"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-review-20261017/manifest.json",
+      "bytes": 512,
+      "sha256": "bb28e01683ef2eb18b58dea01ec4969ab19e8312c588af3fc4a9d950ee90aed0"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-review-20261017/review.json",
+      "bytes": 394,
+      "sha256": "324a032aaff8a7dd427dbb34ac9234fe393f94d1c20862244ad46ed9fcf6bd90"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-review-20261017/REVIEW.md",
+      "bytes": 1619,
+      "sha256": "353b7d8a41545e7d7c175e5d2b74b855a3397bcc726ca4417a5aa0a8483c60bc"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/build/BethesdaRendererProfiler.deps.json",
+      "bytes": 466,
+      "sha256": "b7559d1146dcd7c20be0ef8fc85070999293123977ecaffcf99e852b1820013e"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/build/BethesdaRendererProfiler.dll",
+      "bytes": 37888,
+      "sha256": "ac8ed7575dd414e00da540d5319299e9cc1a28498bfb7b5877f0729f431ec8d7"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/build/BethesdaRendererProfiler.pdb",
+      "bytes": 19876,
+      "sha256": "56efee1798304bc7bd56c9d2180ff2173605ef0feba08cad07c5f7037535cbc5"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/build/BethesdaRendererProfiler.runtimeconfig.json",
+      "bytes": 342,
+      "sha256": "c230a317a54dd960bcbeb5f347f52e18dc665a26f7efda2159fced9a5ac7e097"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/build/BethesdaRendererProfiler.xml",
+      "bytes": 149,
+      "sha256": "9f00cc9d4941c02a3ba828a9ffc3a4eb81c7bbf30d473b289e3d55c807951b23"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/failures/retail-02/console.log",
+      "bytes": 1132,
+      "sha256": "4020013f28359f7eaf82a7e8269857032ee8733b4a06f11243e4f532215136c7"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/failures/retail-02/receipt.json",
+      "bytes": 4945,
+      "sha256": "4cd30886acd5975a6b441602c33547b62143df148ae44fdb6e1961cab4c0ead3"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/failures/retail-02/results.junit.xml",
+      "bytes": 820,
+      "sha256": "7a0aaa7f13dcf43fb0a82b670fd5fc4ea5bf07d8bec877c228efefea68b3b864"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/failures/retail-02/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/failures/retail-06/console.log",
+      "bytes": 1843,
+      "sha256": "a3982313ef8737d6c9e466403ca81c7ad63163894e565ab16994464378dac788"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/failures/retail-06/receipt.json",
+      "bytes": 4778,
+      "sha256": "ee1e38e865d21ff986277b1d4fa0a4928cd5a173c7ed783a73c880b52b956665"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/failures/retail-06/results.junit.xml",
+      "bytes": 1661,
+      "sha256": "da88ece1772f434bf5ec602c502b41dffb736835990ef0235a6a996f0bcc4c80"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/failures/retail-06/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/root-prefix.json",
+      "bytes": 327,
+      "sha256": "b70c5514778a8a0fb68097267ebf35f908e354227d6708bc0429d4f21d31e292"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/root-prefix.jsonl",
+      "bytes": 10135,
+      "sha256": "7fc174e5cd115b7f4ec30135c2dab1826afd02834e6ecc7dd3cf80da5cb5887e"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/source/src/BethesdaMultitool/BethesdaMultitool.csproj",
+      "bytes": 20965,
+      "sha256": "c76d47a22f682f8cb7b3c4ade4dcb01b70ce186d00837d862c02dcb1c16383b2"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/source/src/BethesdaMultitool/Core/AssetBrowse/AssetVideoPosterSource.cs",
+      "bytes": 14177,
+      "sha256": "456f171d4c7b56f6ce86d8f37d178e5b17465f34b8a02e7a3ab17f247cab794e"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/source/src/BethesdaMultitool/Core/AssetBrowse/ClassicDecodedMediaDecoders.cs",
+      "bytes": 9936,
+      "sha256": "6c8e6eb59eb53cac6442499945bdb0af9721185e759b99059475c0509af56f85"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/source/src/BethesdaMultitool/Core/AssetBrowse/VideoPosterFrameReader.cs",
+      "bytes": 6105,
+      "sha256": "05b22cd534855c1e82e03ed4a4193db106e4bc86ca8a681cced888df389596f6"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/source/src/BethesdaMultitool/Core/Formats/Daggerfall/DaggerfallVidDecodedMediaDecoder.cs",
+      "bytes": 12741,
+      "sha256": "b6b98276ffb5332751d5a7bc85214bb455fbe4a4e674ba19079d408cbcd9041b"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/source/src/BethesdaMultitool/Core/Formats/Esm/Analysis/Geometry/PngWriter.cs",
+      "bytes": 4161,
+      "sha256": "a1dee16ad378650b6605fca4a2490d3673ef7dda3cce642329e48a0fb9b9fcf8"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/source/src/BethesdaMultitool/Core/Media/Video/ClassicDecodedMediaDecoder.cs",
+      "bytes": 15533,
+      "sha256": "c6ce373013e5a5489dffe2e1bdb8e40a69bf060940f1496ec430bbf9d0a448ae"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/source/src/BethesdaMultitool/Core/Media/Video/ClassicFrameTimeline.cs",
+      "bytes": 8313,
+      "sha256": "d8892a39ae8c5b70c321420cbbf58e85acd33c38da377e6c5390033a8c51d803"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/source/tests/BethesdaMultitool.Tests/Core/AssetBrowse/VideoPosterRetailTests.cs",
+      "bytes": 27731,
+      "sha256": "9deb1893e95a0b2dd3ce987fb055e363c4c00b77d487d65d4c561fe3bb4125b6"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/source/tests/BethesdaMultitool.Tests/Helpers/RealAssetPaths.cs",
+      "bytes": 40853,
+      "sha256": "866859f565f22e6f9139eff3f2553480b0ae5440c08a32587caa73fbd0b82593"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/evidence/source-bindings.json",
+      "bytes": 4412,
+      "sha256": "1fc4fad7cc1eb2262e2a1ae55a2ea89118482725b6fc88301bddbd76c5636bd7"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/FINDINGS.md",
+      "bytes": 3799,
+      "sha256": "b01b6cd36b9f718c0860ec64114f7a1a36b1d5d61e082e49dd2708860957ac7d"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/manifest-draft.json",
+      "bytes": 13996,
+      "sha256": "88a186f276a710c2aeba20bdf33ef38fa273cd342e5a1f076c1293367d2027db"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/manifest.json",
+      "bytes": 21283,
+      "sha256": "ab4a6f5aba64724a6b43bbe5ee948bd8888c9b34d74694efdb6e4c340d44c049"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/observation-contract.template.json",
+      "bytes": 1082,
+      "sha256": "af36c60d28c8f47016dad8eff0e73f842d6feede6bc299e3a7f420284a9d5300"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/predecessor-manifest.json",
+      "bytes": 18026,
+      "sha256": "f5f21c9fc408916828a99a6127fe8454e1e9ec50b9bdb8c8d13c20e5c3154e51"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/probe/packages.lock.json",
+      "bytes": 66,
+      "sha256": "2241481b7e74dcdcd600303146b730ecc12cbd8e49aa55755ef95ee499fe229a"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/probe/PosterObservation.csproj",
+      "bytes": 1271,
+      "sha256": "55a02069cc69dfd5be67aeb292d74c2d13a7bf15e5f44c0fa33dd8c961ab0623"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/probe/Program.cs",
+      "bytes": 14102,
+      "sha256": "0af88ae168c4099d5af5529374e62d57fbcdadc53d969b72ca7085c48c3f1b32"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/qualification/observation-contract.json",
+      "bytes": 5034,
+      "sha256": "615541ce79a3684b6c019235c144614cdf045e2feb88e5f96e096fad25c1ccf2"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/r1-r2.patch",
+      "bytes": 1120,
+      "sha256": "ac699a0b6ec3721eb38195a778d0106af05236389df1374bf8733712f9e3a639"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/r2-analyzer-refusal.json",
+      "bytes": 2906,
+      "sha256": "6e095bb1cddf0557c61da60fb2c26cfb8051cfc223618317717e3a26a0d29b2b"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/r2-r3.patch",
+      "bytes": 3840,
+      "sha256": "698c45dee27011557f5fcb1a25b505affce6695e023bc299793c30a3f5b119ff"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/README.md",
+      "bytes": 4552,
+      "sha256": "639c2e59a02d09ab71132909f028fba88c455af1d81d20bd791257a929370f30"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/run-admitted.ps1",
+      "bytes": 6986,
+      "sha256": "8ebfa4a4ecda5f2efe97af1f7222fb691c5d6b5e952520ade634e2d48bd3f039"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/run_observation.py",
+      "bytes": 11084,
+      "sha256": "904818e51854c73fd615329c45349f723559ddd9a9acb0014add5e60c2e1c54d"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/admission.json",
+      "bytes": 580,
+      "sha256": "e451065620afe46a608ea46da305a2dfa70e07fe50eca4cabb329b3e0236d045"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/dag2/media/default.png",
+      "bytes": 223,
+      "sha256": "bb7b6dcff367ec70445e75ac7f1faf779df45ae2dce433c847dce9bac12d148d"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/dag2/media/observation.json",
+      "bytes": 3982,
+      "sha256": "26c355bc6fde3e8b70953f0dedeb129358b5b99c5bbbeafc337a88e6ef22d73e"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/dag2/media/selected.png",
+      "bytes": 229,
+      "sha256": "5e666f71743388605ab502358cb28897fb10e175ab26eaf2e0d9fa45e7ee51d6"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/dag2/worker/receipt.json",
+      "bytes": 2091,
+      "sha256": "57fcbea3ff98dec21896a6490f60b4b3018ab8037f11ff05559c5bad22452f6d"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/dag2/worker/request.json",
+      "bytes": 737,
+      "sha256": "adc43bffec1b97342c9d6d77f5f1a874de1174b2621a678c1d96ee0112a730c3"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/dag2/worker/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/dag2/worker/stdout.log",
+      "bytes": 3984,
+      "sha256": "ea6e6a9ee0c2d72c9705a3c2d5a0a851350687cd3b6f939275ea4f0037059e77"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/dag2/worker/target.json",
+      "bytes": 50,
+      "sha256": "f2070ba15dc2d6e23a2735e2760a551ccf3e25eacc730f4c7a92a3e9911eae3f"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/death/media/default.png",
+      "bytes": 402,
+      "sha256": "6622e0673b9f7ddae15e6d1cb62401246c438fd6a45af0a8605d8985b0e6e2fd"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/death/media/observation.json",
+      "bytes": 6370,
+      "sha256": "30244419800df4edcaab127f0c0291e4f39c4e49af201a9411a6dade2b801abd"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/death/media/selected.png",
+      "bytes": 48036,
+      "sha256": "2fc4aa69db8cf2b7556e3b4e559291adbb2193feedc64621755580126a3d1482"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/death/worker/receipt.json",
+      "bytes": 1356,
+      "sha256": "b64681479e29481327d9366dd41e90a04a16148bfb7d6f12c0745a61652766e8"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/death/worker/request.json",
+      "bytes": 740,
+      "sha256": "97b0aa6635d28b15037ed96110439813e202fee024e72957f4007c7f12a576de"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/death/worker/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/death/worker/stdout.log",
+      "bytes": 6372,
+      "sha256": "13b4e395e451861d2de4b6328b750397eec67f49e1256e59479095edc081b4b9"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/death/worker/target.json",
+      "bytes": 50,
+      "sha256": "907396349bc64c7875c9a09174b3e9d1cc0f6c05e0a2b8f8a8cee5e5a75e5ca3"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/outcome.json",
+      "bytes": 4309,
+      "sha256": "e7c9ca24173dbbfa15f0a5d7e4d36c34188dba9035afdc9d2068d6fa5dc445e7"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/wrapper.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/runs/observe-01/wrapper.stdout.log",
+      "bytes": 4421,
+      "sha256": "3040304baf7438547c14986356274416158139fb054ffc23f012d70945efdaa3"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/seal.py",
+      "bytes": 3204,
+      "sha256": "dfd29926b3d53368a794dda4cf20379570e2242317e3715ed320b59ae5684c49"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/stage-result.json",
+      "bytes": 300,
+      "sha256": "062be72ee1644b61e26685661f45e0859c07f96b2a2a4c0abb788716dc1777ce"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/stage.py",
+      "bytes": 8281,
+      "sha256": "b4a3726c43e880056b68d97a1b78b57fd47cb1966d9ae8077f758ede49f4cab8"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/stage_successor.py",
+      "bytes": 11113,
+      "sha256": "4dd0a62200a515078cd79776ff7419f9084fe3dc33897c6806226d5be83e6f89"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/static-audit.json",
+      "bytes": 500,
+      "sha256": "6e6832c9f8fc1eb635b274c5bc0f82b9fe7a0a081d059a1aa9c6247053b56457"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/wrapper.patch",
+      "bytes": 3536,
+      "sha256": "507686f9bfed2c9720f3466a6dbc74b6accd8b53c257e40c4e8ac07de511ad43"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-review-20261017/audit.json",
+      "bytes": 12940,
+      "sha256": "8173400ae30754c1e99e6c98911043f717c75cbe40f2178d8a82853ee2442045"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-review-20261017/audit.py",
+      "bytes": 3552,
+      "sha256": "0852c07c22eb8ff74e0e3cfc3056422caa11ebd7a3dceac41ef84612cf1cbb91"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-review-20261017/manifest.json",
+      "bytes": 525,
+      "sha256": "9a06f946473b9ef61510a62ba3b611dcf6a143e67196c5af69b3efa29d6d39ae"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-review-20261017/review.json",
+      "bytes": 847,
+      "sha256": "9cc757c364960744e9521d7d310f04cca90ca61936b96589fc05725420216881"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-review-20261017/REVIEW.md",
+      "bytes": 4381,
+      "sha256": "f0f8c3902055f852b28e3f792362389341cdb909a1217b9b88d3a18639d67152"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-20261017/build-cleanup.ps1",
+      "bytes": 5978,
+      "sha256": "9ab7b8653f064d95db000422ddd5632fd2570336be60966a98b243ce5250d871"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-20261017/build.ps1",
+      "bytes": 6365,
+      "sha256": "3b3fd7709d340ba94c9256c7fca323123fb44c33b490c8a342dcd17acd7a045f"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-20261017/builds/probe/build-result.json",
+      "bytes": 760,
+      "sha256": "9c60947fcea775a8fc65baa9fdbf8a3a6eb39fbd099e3b7248ba0d98e3566fa2"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-20261017/builds/probe/source-before.json",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-20261017/builds/probe/source-before.stderr.log",
+      "bytes": 1431,
+      "sha256": "7c1e33ade742d705dfe80f2f90ef4edfb896afe0c8559effdb1a2248ed8b8be6"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-20261017/check_source.py",
+      "bytes": 2996,
+      "sha256": "5efe2e994d6ea7bef94cb6a72edeb14671d33252510bab9b9075c13d3d6de3c9"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-20261017/manifest.json",
+      "bytes": 1955,
+      "sha256": "c16b7f9f8601832ab4df49707f8e625ffab2157114ab712c34a1a2935396ae51"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-20261017/README.md",
+      "bytes": 2345,
+      "sha256": "dc42617e9d1821989b39ba57051cdcfa0c81ed0d5e19ebe10f16c6ac8ce96aa2"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r2-20261017/build-cleanup.ps1",
+      "bytes": 5978,
+      "sha256": "9ab7b8653f064d95db000422ddd5632fd2570336be60966a98b243ce5250d871"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r2-20261017/build.ps1",
+      "bytes": 6365,
+      "sha256": "3b3fd7709d340ba94c9256c7fca323123fb44c33b490c8a342dcd17acd7a045f"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r2-20261017/builds/probe/build-full.log",
+      "bytes": 36936,
+      "sha256": "b7daf897aee2f5ee8ce560c8f06cb90d9315fc92288e739fa4189c0a2e8a3ca1"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r2-20261017/builds/probe/build-result.json",
+      "bytes": 6061,
+      "sha256": "53e1a07c7d31e4930f74f4eb1c7c4249452efc683a36b7d461b6e0aaa11ec0fc"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r2-20261017/builds/probe/console.log",
+      "bytes": 3812,
+      "sha256": "c74e0b931530287281664001664273681d7b21499d677cac4851f9a3df48d754"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r2-20261017/builds/probe/source-before.json",
+      "bytes": 1292,
+      "sha256": "114bf571b5bbf954570daaa46615984b5bdb286f4797ec486a6f0a1ba0fb3791"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r2-20261017/builds/probe/source-before.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r2-20261017/builds/probe/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r2-20261017/check_source.py",
+      "bytes": 2996,
+      "sha256": "5efe2e994d6ea7bef94cb6a72edeb14671d33252510bab9b9075c13d3d6de3c9"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r2-20261017/manifest.json",
+      "bytes": 4281,
+      "sha256": "057e7e98c4700d9490555d0c6a76fa956d40564215978035a2982fe80b298f29"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r2-20261017/predecessor.json",
+      "bytes": 2423,
+      "sha256": "8192126dbd402af29d611a698699832cb733dca21664ce43a806fbe53844a21f"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r2-20261017/README.md",
+      "bytes": 3306,
+      "sha256": "f076002b4848c40d075226ecb7bfb0ba0dac66b5406523916867db3d8627476b"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r2-20261017/stage.py",
+      "bytes": 4084,
+      "sha256": "147837ae2982667de6ef25d56765c9bb04eabd9a9fa29f92fb15b2711667565f"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r3-20261017/build-cleanup.ps1",
+      "bytes": 5978,
+      "sha256": "9ab7b8653f064d95db000422ddd5632fd2570336be60966a98b243ce5250d871"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r3-20261017/build.ps1",
+      "bytes": 6365,
+      "sha256": "07f7e86b4aabedac82da3b856d6c1dd2a6f3b2a8c2bf96812e4655e88e36769d"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r3-20261017/builds/probe/build-full.log",
+      "bytes": 31056,
+      "sha256": "f2ba808763a7ca4e45245643badbc57fd5fa08bf2d86bcb612a15b3600192945"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r3-20261017/builds/probe/build-result.json",
+      "bytes": 7549,
+      "sha256": "dad3e0ef00cee112ebf22b22923bb262bc0d4516b2d437ae1112fa9235964f7a"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r3-20261017/builds/probe/console.log",
+      "bytes": 235,
+      "sha256": "837592b88a8a9e33ac696af0b0e0070a2f48a0de03de9dcc029c202b3a2a5a0e"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r3-20261017/builds/probe/source-after.json",
+      "bytes": 1292,
+      "sha256": "a22193d64daf65608341e6322cc641b56ad20068acaaada39dbbfbbc00acdf82"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r3-20261017/builds/probe/source-after.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r3-20261017/builds/probe/source-before.json",
+      "bytes": 1292,
+      "sha256": "a22193d64daf65608341e6322cc641b56ad20068acaaada39dbbfbbc00acdf82"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r3-20261017/builds/probe/source-before.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r3-20261017/builds/probe/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r3-20261017/check_source.py",
+      "bytes": 2996,
+      "sha256": "8739fd5ddc7b16a523c0199000f156b6b86b6f0254c2aca74c30b7332441ca90"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r3-20261017/manifest.json",
+      "bytes": 6804,
+      "sha256": "409526ea6b7a37757a39c1726e8685a2a67c9657566e46383bf0752eee2ec4cf"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r3-20261017/predecessor.json",
+      "bytes": 2423,
+      "sha256": "8192126dbd402af29d611a698699832cb733dca21664ce43a806fbe53844a21f"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r3-20261017/README.md",
+      "bytes": 3712,
+      "sha256": "d0d2720422e6fa0c32c22c40731fb3bcd9209a585300c4cd89471e2306fe5697"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-qualification-r3-20261017/stage.py",
+      "bytes": 4084,
+      "sha256": "147837ae2982667de6ef25d56765c9bb04eabd9a9fa29f92fb15b2711667565f"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-r3-delta-review-20261017/audit.json",
+      "bytes": 21390,
+      "sha256": "3482b113aab2457ee552440bf6f89577b14c7256d42f954173294af48833dc20"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-r3-delta-review-20261017/audit.py",
+      "bytes": 5298,
+      "sha256": "3a97f4351341b3130e3bf12765011ddb2b8bf163c17560c17bd5f5e72ea9ee26"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-r3-delta-review-20261017/manifest.json",
+      "bytes": 357,
+      "sha256": "b7458d064746ef6ffc6332ebd222b1b51196efdf91bebf3b2add5dee3e658f75"
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-r3-delta-review-20261017/REVIEW.md",
+      "bytes": 2310,
+      "sha256": "bdeb607708c7e36542fe800c5c4bda41ed7532a6a2efb50e33cf94409162120c"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-smacker-recipe-fix-20261017/before/tests/BethesdaMultitool.Tests/Core/AssetBrowse/SmackerPresentationSourceRoutingTests.cs",
+      "bytes": 14636,
+      "sha256": "6e08979321486499c582a242eb2157b281cf32c4d23ee876c2b0c7f882cce34b"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-smacker-recipe-fix-20261017/candidate/tests/BethesdaMultitool.Tests/Core/AssetBrowse/SmackerPresentationSourceRoutingTests.cs",
+      "bytes": 14636,
+      "sha256": "98cc07cf2097d322d5f694a7118980ec1fb2442a81ac9ea7f1d48918668d62d4"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-smacker-recipe-fix-20261017/candidate.patch",
+      "bytes": 777,
+      "sha256": "b518d1b9626b879333fd688292c006c24d5d5a3f696513603f429fc3f5ade886"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-smacker-recipe-fix-20261017/changes.json",
+      "bytes": 312,
+      "sha256": "a7a06b3f703de47c23c9ed451426c6f11ae055acfff83559123289940edbdc46"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-smacker-recipe-fix-20261017/dependencies.json",
+      "bytes": 2008,
+      "sha256": "2b777312156a3d61fe1a0e6e1228884f00514a05c9770fc38a952a0fa4ba19c0"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-smacker-recipe-fix-20261017/evidence/console.log",
+      "bytes": 1514,
+      "sha256": "5d510a402c2d8f4627ae692b21985251f795c213f2869a1364437a928858df5a"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-smacker-recipe-fix-20261017/evidence/receipt.json",
+      "bytes": 7696,
+      "sha256": "ce49ea2010461ccd6d09cae0fb824672372994dbe690308e78e8491a697e21b4"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-smacker-recipe-fix-20261017/evidence/results.junit.xml",
+      "bytes": 3361,
+      "sha256": "1cea92c0d0b915cf383fbb05036a104448f5ae58a149005c40053d9cb403bbd3"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-smacker-recipe-fix-20261017/evidence/root-prefix.jsonl",
+      "bytes": 11093,
+      "sha256": "89d1443f9e76fb5195593c8b199e0848f68a36517425059e54ef1e56383a15d7"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-smacker-recipe-fix-20261017/evidence/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-smacker-recipe-fix-20261017/inspection.json",
+      "bytes": 1300,
+      "sha256": "cf33fa5f47d5ad41620f00c7edb8a85588cc86f725b0b4c30033335b666b982f"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-smacker-recipe-fix-20261017/manifest.json",
+      "bytes": 2103,
+      "sha256": "1f7002e8c989373d3c00ec7d248d162c529a0a4a762639add9c2916fd30627bf"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-smacker-recipe-fix-20261017/README.md",
+      "bytes": 2419,
+      "sha256": "e471226e52d4afbb742d4b6ad3e22ed094f0875ad2e1cb71f866972335b3aeb5"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-smacker-recipe-fix-20261017/stage.py",
+      "bytes": 5119,
+      "sha256": "30833013d08dde4a3bc5177991b16849c90814f46d5d89f3fcf697adfbc3586a"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-three-failure-transition-plan-20261017/capture_plan.py",
+      "bytes": 3978,
+      "sha256": "6373b95530d2acfb4e8337a5ab96d0060016d76054e02912f59a0fa27ae93abc"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-three-failure-transition-plan-20261017/manifest.json",
+      "bytes": 769,
+      "sha256": "7dc18f0a915454e37e9b6dd995f59ba4bc6ff73363f3037e22c2b5980ea14167"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-three-failure-transition-plan-20261017/plan.json",
+      "bytes": 62323,
+      "sha256": "927f5fbe7a8b0b5669d95b5b04a442d926332151edb9037f2c5ccbb654a0768b"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-three-failure-transition-plan-20261017/PLAN.md",
+      "bytes": 6471,
+      "sha256": "114fe95ce8bd3f5cdb5e58e8f86ac12863e25cd33d1c5bf95069895d5a6bc793"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/analyzer-fix-application.json",
+      "bytes": 1332,
+      "sha256": "1948633fc2b4aa106b87b8b459e633e05380b69936c05bb78b1c109587a62c89"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/application.json",
+      "bytes": 13832,
+      "sha256": "00fe4e1b0f0d174a333e1725db55433ad8dbf514350e745348009caed255d484"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/apply.py",
+      "bytes": 3707,
+      "sha256": "65ce57b597258626ba7f56b997c725b9becf677541fa73e977851dc9249e2844"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/apply_analyzer_fix.py",
+      "bytes": 4133,
+      "sha256": "31072e10ab556a1b74787edf55c5fed5bd1d1b16a83299774ec8ea1298b33445"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/apply_checkpoint_docs.py",
+      "bytes": 1841,
+      "sha256": "52acc3dbab84ad3b192cebd01a5d662bbd0c4a806cdf50f7dfa50f51294031b7"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/apply_compile_fix.py",
+      "bytes": 3249,
+      "sha256": "70a110ae54bcb300a625d8e637bf31780fbc2e875cef9fd808841ece5150f137"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/assemble_observation_r3.py",
+      "bytes": 4358,
+      "sha256": "7c1ca725fdede1f5fe77cb8a38142a35a9e9aa5d6650f3461fd30687bb667aae"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/census_rejected_r3.py",
+      "bytes": 3711,
+      "sha256": "6f30bb160b859e94fba8c653b44010bc780481cab6d928542c7da1d8ccfae4da"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/checkpoint-docs-application.json",
+      "bytes": 847,
+      "sha256": "44e7d1be8bde3dcfb708a9070beec7ce1f667f8159447bb092006c662f80ed8d"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/compile-fix-application.json",
+      "bytes": 1231,
+      "sha256": "b64ba8af71b7a65612df8098aeb4af8781024b3f623459ef5ba610a3837d42c5"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/guard-profile-01/receipt.json",
+      "bytes": 13329,
+      "sha256": "a4ee5777dc8393d40c08a253b0114af38b11b756ab02f94b76f3c315083ab24f"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/guard-profile-01/stacks.log",
+      "bytes": 2015,
+      "sha256": "07cbd9a0095fd67a7c9934a25c910281a91552d79ecda814ef7df2cc86131272"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/guard-profile-01/stdout.log",
+      "bytes": 950,
+      "sha256": "ab5a8b32decd7ec3b4592cf1c33ff02cc2b761b71c83810a5e335bda7cbe75c7"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/mailbox-after-poster-r2.md",
+      "bytes": 1810674,
+      "sha256": "85ad2fea69d46d715e756b1d7cd7d0588426cb829f0c9bf9f8be922756d8c603"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/mailbox-after-poster-r3.md",
+      "bytes": 1816257,
+      "sha256": "99731b1af22655482a747a8b831fe11d096310c044bad7e469bbbaeac71a7496"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/mailbox-after-r3-amendment.md",
+      "bytes": 1821883,
+      "sha256": "2fc01915b8bbc1b66fff5120600f3cfc64281736f19d54ab50b484add43d8f0d"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/mailbox-after-r3-rejected.md",
+      "bytes": 1825837,
+      "sha256": "c67a7d2e8021f1b6174a6ea066968f8ce1855aaccc2d0d22d187a691b12850aa"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/mailbox-before-poster-r2.md",
+      "bytes": 1809578,
+      "sha256": "2c220ea45bffcdbd92e032acf7336b4bbc858d768c7868da9a4954d6a5f42357"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/mailbox-before-poster-r3.md",
+      "bytes": 1814978,
+      "sha256": "ee1ae4853bef9d6b92515fc0d22e7bfa051de9ea0dd4c8f830d98f18cf9d0e73"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/mailbox-before-r3-amendment.md",
+      "bytes": 1820415,
+      "sha256": "40779a137a7663c30686f97710a2eff49c45704a44926dd1e8904533f261d852"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/mailbox-before-r3-rejected.md",
+      "bytes": 1824562,
+      "sha256": "5b4ef481450e8b9c914ca320c05a3874b2b1b75540fabecfc6344188e9ccc2f1"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/mailbox-poster-r2-publication.json",
+      "bytes": 326,
+      "sha256": "003d160e27b597fe89456e27aa527052ee94c22599825f4a6d5a8091c2eddc16"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/mailbox-poster-r3-publication.json",
+      "bytes": 318,
+      "sha256": "5997ce0942f27a97737dc752f855c2363aef3a1f163c70056f02fe6bb6f75069"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/mailbox-r3-amendment-publication.json",
+      "bytes": 318,
+      "sha256": "25b77aa0dd324c886256a42182ac2891a9f580d3768014838f10b81f8f1d537a"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/mailbox-r3-rejected-publication.json",
+      "bytes": 318,
+      "sha256": "933a01cf3e808b9cf8647c2cfabd048992713a33fd4e9d190e7fd67fbfb8f62a"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/media-supplement-publication.json",
+      "bytes": 1574,
+      "sha256": "0c292ff0ead370783b84d268c2d175452f414e13f4019393df6e1000762fd065"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/poster-gallery-before.json",
+      "bytes": 12627,
+      "sha256": "c876b7a0d7d493d678103af662fc0e944105099c3ac72d5172906e65937a696f"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/poster-gallery-publication.json",
+      "bytes": 1328,
+      "sha256": "9682fc3fa2acc39132fc8eed7f31c263a6d3cf645c735f450c1b67fcabc8f3cc"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/poster-gallery-restart-refusal.json",
+      "bytes": 420,
+      "sha256": "e761a8ad16f9f1ee559eeae3d9d4163439db58bfc706fb852ec89d49ec1e1972"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/preparation-archive-readback.json",
+      "bytes": 507,
+      "sha256": "8d08383072155a40509bc0cb6950c3ad3c5a1973aed27104aff06682883b9fa0"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/profile-current-guard.ps1",
+      "bytes": 2178,
+      "sha256": "b8d2021e356376be5bb2eeda1325e7978c2edb304f6aa7882d3443455497df26"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/profile_current_guard.py",
+      "bytes": 627,
+      "sha256": "80db14d7cba876c90b42e95ade47b75dfee8c981756a909cc5f561bca0ed2e6a"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/publish_media_supplement.py",
+      "bytes": 7036,
+      "sha256": "1308c2fccb66d885261dcafcdbae6d504c76912ca4c6a2fd8fdaddfc8ce176ae"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/publish_poster_comparisons.py",
+      "bytes": 3499,
+      "sha256": "0f4c044e41ea75f2a5bbdf36e0b2d11553983a0f33db0c4f9820bd1940d2540a"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/publish_r3_amendment_checkpoint.py",
+      "bytes": 3656,
+      "sha256": "6fe3a3256e12ee32da4065ec4db0d771fe5a2a977a99597bfc5fc0e4315be6fb"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/publish_r3_checkpoint.py",
+      "bytes": 3390,
+      "sha256": "baeb2ad4a3bdfc91ea9df526b40d5f0755188fbf7f7f15dfa49810cd432a5234"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/publish_r3_rejected_checkpoint.py",
+      "bytes": 3518,
+      "sha256": "0ab44f472f460d69ef071038c341cb22198dc18e714eb7cba5c2d03036d2c060"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/r2-p91-archive-readback.json",
+      "bytes": 402,
+      "sha256": "edbf3bea3608cd56684aef36cc8e0347c97c311f9caba1e37189008820d110c2"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/r3-p91-archive-readback.json",
+      "bytes": 14612,
+      "sha256": "a6c5880733cad3f08f6e8f373093bfc1b67b71d6f35b54539e109b57629d180e"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/r3-rejected-census.json",
+      "bytes": 12274,
+      "sha256": "f33e2f836595c1808f79b03a55286660ae8ab56fadd0a27e07030c54a387ced0"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/record_step.py",
+      "bytes": 814,
+      "sha256": "3f1b731c328a618b772ae150f1e111e4ed4f706d7465d0c1e2fd1d07f62816a5"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/restore_gallery_after_restart_refusal.py",
+      "bytes": 1507,
+      "sha256": "c996a93c7eb377244a2b401d1996272c3293de043eb61c10baf69b233751e10a"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/smacker-recipe-source-review.json",
+      "bytes": 557,
+      "sha256": "a7ebd3ae2da678d56d8949c255ea8bd11ad5c3cb5f0ca580e4a8625ce1ac450e"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/steps.jsonl",
+      "bytes": 14099,
+      "sha256": "17b625caa818595deb90e1b635c3a2442160e4219aa65d85c1dc887747c06915"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/verify_preparation_archive.py",
+      "bytes": 2712,
+      "sha256": "0623a55c54cf85ca85ca0c3b1f325bffc7c59595c33b02243c650e6dab77cac8"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/verify_publish_r3_archive.py",
+      "bytes": 3835,
+      "sha256": "d88461637a85822287cc5a263540d71acf01901fdd794fcb37f1c4d4a9cea9ec"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-root-20261017/verify_r2_p91_archive.py",
+      "bytes": 2572,
+      "sha256": "01fc9c48a4a85c446011e6a6210123973e0875570a4e654339bc50152a301a48"
+    },
+    {
+      "path": "TestOutput/codex-media-evidence-root-20261017/archive_evidence.py",
+      "bytes": 7454,
+      "sha256": "e601f15ef5760f6c21b6b4568a313e943d8689ce7c13414686a33922b6b0c205"
+    },
+    {
+      "path": "docs/review/media-20261017.html",
+      "bytes": 4025,
+      "sha256": "e5efbe9d940a195ca6387b510c2da77468be9b69faa6ce8be0293779ef02e32f"
+    },
+    {
+      "path": "docs/review/index.html",
+      "bytes": 2527,
+      "sha256": "d4fc47927e785281be3350c432a2e526b42ebc05c325477955c5ffe605d70091"
+    },
+    {
+      "path": "docs/review/review.css",
+      "bytes": 6355,
+      "sha256": "731afbc2b647ac5a79ff4a6599691721f36eb38f65860b7035ea5ff7a424262b"
+    },
+    {
+      "path": "docs/review/review.js",
+      "bytes": 10323,
+      "sha256": "006870aab4e90bcaa402b21dfa0906c60cdfc507ccbdfebdef6f38b0fed428af"
+    },
+    {
+      "path": "docs/review/catalog.json",
+      "bytes": 12627,
+      "sha256": "c876b7a0d7d493d678103af662fc0e944105099c3ac72d5172906e65937a696f"
+    },
+    {
+      "path": "docs/review/decisions-history.json",
+      "bytes": 13453,
+      "sha256": "8134919572ef3497ce86d04d67dd6c7c42c7b2d407043c7022ac073e9460374d"
+    },
+    {
+      "path": "TestOutput/owner-review-feedback/feedback.jsonl",
+      "bytes": 1977,
+      "sha256": "121eff9073e416fc9b8c4610fcdadfa0b34cfdf2bec6746b4160be3188668d8e"
+    },
+    {
+      "path": "tools/owner_review/server.py",
+      "bytes": 20072,
+      "sha256": "b4a7b7d68ee150bd322c7676fa26ba341c1fd08f7529f7f1171bae718adba15e"
+    },
+    {
+      "path": "TestOutput/daggerfall-music-dosbox-capture-20261016/compare/dosmid/OVSN_127.MID",
+      "bytes": 12657,
+      "sha256": "24adbecf4a6c6e79c9f0746bc4050d973bace83f19bab215bb611cf70ea9fe4a"
+    },
+    {
+      "path": "docs/review/media/poster-dag2-default-20261017.png",
+      "bytes": 223,
+      "sha256": "bb7b6dcff367ec70445e75ac7f1faf779df45ae2dce433c847dce9bac12d148d"
+    },
+    {
+      "path": "docs/review/media/poster-dag2-selected-20261017.png",
+      "bytes": 229,
+      "sha256": "5e666f71743388605ab502358cb28897fb10e175ab26eaf2e0d9fa45e7ee51d6"
+    },
+    {
+      "path": "docs/review/media/poster-death-default-20261017.png",
+      "bytes": 402,
+      "sha256": "6622e0673b9f7ddae15e6d1cb62401246c438fd6a45af0a8605d8985b0e6e2fd"
+    },
+    {
+      "path": "docs/review/media/poster-death-selected-20261017.png",
+      "bytes": 48036,
+      "sha256": "2fc4aa69db8cf2b7556e3b4e559291adbb2193feedc64621755580126a3d1482"
+    },
+    {
+      "path": "docs/review/media/oversnow-dosmid-80s-20261017.mp3",
+      "bytes": 1921610,
+      "sha256": "8d03fd8621771f20ba835fc4f1d090d023c5bb6c7072dc2d33d77f662b98cd31"
+    },
+    {
+      "path": "docs/review/media/oversnow-game-80s-20261017.mp3",
+      "bytes": 1921610,
+      "sha256": "5f9297566a44a500ac92b5e915e36358e343193167453508c33a0dcfbfdcf2f9"
+    },
+    {
+      "path": "docs/review/media/oversnow-melty-80s-20261017.mp3",
+      "bytes": 1921610,
+      "sha256": "ea54a770b5e26b48562fbec29a39ce907d6377e3b85d447996bd22a06c339ce0"
+    }
+  ],
+  "excluded": [
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/analysis/dosmid.wav",
+      "bytes": 15550090,
+      "sha256": "3b6b6c8a615872960d6b3dd6c16f01223e5dfba70a37347c20bca00b9a44c075",
+      "reason": "Reproducible PCM decode, matched cut or MP3 readback. Exact hash and producing commands retained; original file preserved in place."
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/analysis/game.wav",
+      "bytes": 74087722,
+      "sha256": "dabe95de462b9b3c3a13eceaa9514e55ece8fbcd8ff62462f1c4baa85cd42868",
+      "reason": "Reproducible PCM decode, matched cut or MP3 readback. Exact hash and producing commands retained; original file preserved in place."
+    },
+    {
+      "path": "TestOutput/codex-melty-audio-comparison-20261017/runs/analyze-01/analysis/melty.wav",
+      "bytes": 15005834,
+      "sha256": "ea99e27c6d6c46a31e7309865cdc392b2f835d0967212a7abdc6c0d560e9075d",
+      "reason": "Reproducible PCM decode, matched cut or MP3 readback. Exact hash and producing commands retained; original file preserved in place."
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/dosmid-mp3-readback.wav",
+      "bytes": 14112078,
+      "sha256": "5cbee39beb77381ff4b573c88aff5f783e96fc238d39dc8fb2e0a970ecd77f1e",
+      "reason": "Reproducible PCM decode, matched cut or MP3 readback. Exact hash and producing commands retained; original file preserved in place."
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/game-mp3-readback.wav",
+      "bytes": 14112078,
+      "sha256": "bca9c1678215870d0dd25783ab7b225e218ca626712c970be10d9d65bef2d4a2",
+      "reason": "Reproducible PCM decode, matched cut or MP3 readback. Exact hash and producing commands retained; original file preserved in place."
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/melty-mp3-readback.wav",
+      "bytes": 14112078,
+      "sha256": "b2f17bbb143487cfef82b4ed9de2f56de593becbef7cc9ee8634f6ced5c596be",
+      "reason": "Reproducible PCM decode, matched cut or MP3 readback. Exact hash and producing commands retained; original file preserved in place."
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/oversnow-dosmid-80s.wav",
+      "bytes": 14112044,
+      "sha256": "28864f2b9e5bb659a59bdcbf6d7746bd1cbdfcd024de8cb534bbcdf241713491",
+      "reason": "Reproducible PCM decode, matched cut or MP3 readback. Exact hash and producing commands retained; original file preserved in place."
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/oversnow-game-80s.wav",
+      "bytes": 14112044,
+      "sha256": "7baa9b5c877562c2013b4a754c7e97e7179223220d22cd291b90d037a4465f95",
+      "reason": "Reproducible PCM decode, matched cut or MP3 readback. Exact hash and producing commands retained; original file preserved in place."
+    },
+    {
+      "path": "TestOutput/codex-melty-listening-clips-r2-20261017/runs/clips-01/analysis/oversnow-melty-80s.wav",
+      "bytes": 14112044,
+      "sha256": "393c0697d81fd6c1a72c3050a3eac380db0f6633c554f9566df1bcc2eb645048",
+      "reason": "Reproducible PCM decode, matched cut or MP3 readback. Exact hash and producing commands retained; original file preserved in place."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/obj-controls/PrivateMidiEvidence.Controls.csproj.nuget.dgspec.json",
+      "bytes": 23402,
+      "sha256": "fe6c73b0c047de80d242361c5b32b869b4b12d5087a076cc1c41e26278efaae8",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/obj-controls/PrivateMidiEvidence.Controls.csproj.nuget.g.props",
+      "bytes": 1135,
+      "sha256": "96eb57ec677cf0d7c3f818d3363b6dada464432e2b66d89fd935628dd2ec97eb",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/obj-controls/PrivateMidiEvidence.Controls.csproj.nuget.g.targets",
+      "bytes": 150,
+      "sha256": "971cc9b535384849b5c661d776cd7a80833a416265e32e8968e06c367368b8b5",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/obj-controls/project.assets.json",
+      "bytes": 22529,
+      "sha256": "b6bdee1ff6500c789bdcfb0202ccdc2a0df2c3ad82d33274e25f5c476adee59a",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/obj-controls/project.nuget.cache",
+      "bytes": 289,
+      "sha256": "5b6c59d0c268f2378948cc0b86662df1dfffcbf55b9dc598d0afe7632a7846fc",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/obj-controls/x64/Release/net10.0/.NETCoreApp,Version=v10.0.AssemblyAttributes.cs",
+      "bytes": 200,
+      "sha256": "93d67476196ebfc80d1d7d8844b91146cfd678d105f5ce635eb900ca40610c9b",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.AssemblyInfo.cs",
+      "bytes": 1060,
+      "sha256": "2185da6eb785fe91bcd5477019dba3ce4f5d48da474fe1004e7e1ebf5b367128",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.AssemblyInfoInputs.cache",
+      "bytes": 66,
+      "sha256": "45f5967606ffdebfd304b4b9954934e8075983e516e4e6cce3a7aa6b7cae5180",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.assets.cache",
+      "bytes": 152,
+      "sha256": "0d6f935825c4cb721b3f042aa02f32953b97a242e869652d0904e0d5ddceae5a",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.csproj.AssemblyReference.cache",
+      "bytes": 365,
+      "sha256": "8da7325d5ff72123c8e5344f8906f766dbe30577725a9b6c77dc6e83ccc5eef6",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.csproj.CoreCompileInputs.cache",
+      "bytes": 66,
+      "sha256": "1c93de4762e6cafd5ab5d1c8f2b31a8f88dd33b7442314184b9be7db100e97db",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.csproj.FileListAbsolute.txt",
+      "bytes": 1257,
+      "sha256": "cc38cb65fc48ba465f821a7ffb7ea4d7306fd5a7e7f65bd977e4717fd44281d7",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.GeneratedMSBuildEditorConfig.editorconfig",
+      "bytes": 904,
+      "sha256": "9a80b374956443421d52824aa98acbbe2548cf600bfead83617c7fb9356e4eae",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.GlobalUsings.g.cs",
+      "bytes": 239,
+      "sha256": "a3c6048bb4d922b1799a9977f84362a3787b68810cac67aa86ac3aa23295f227",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.sourcelink.json",
+      "bytes": 335,
+      "sha256": "3ddee4c61c28f036bcc048faade99f482cc8dbaf8b1ad87c9843c3be20face97",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.xml",
+      "bytes": 153,
+      "sha256": "38144e15d24aec648b0bb416bfb6f7afec795b323c4a84ed2680d56047f94f80",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/PrivateMidiEvidence.Controls.csproj.nuget.dgspec.json",
+      "bytes": 23417,
+      "sha256": "d0f6e161707a6a0e9fab81e727cfee0bfebe8a094e65b25492dddd7b55a3dacf",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/PrivateMidiEvidence.Controls.csproj.nuget.g.props",
+      "bytes": 1135,
+      "sha256": "96eb57ec677cf0d7c3f818d3363b6dada464432e2b66d89fd935628dd2ec97eb",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/PrivateMidiEvidence.Controls.csproj.nuget.g.targets",
+      "bytes": 150,
+      "sha256": "971cc9b535384849b5c661d776cd7a80833a416265e32e8968e06c367368b8b5",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/project.assets.json",
+      "bytes": 22538,
+      "sha256": "b9aca63020a3c3b1bc1364bc45acd41ac7d48cb8f60de311c2e075ca9c02dd11",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/project.nuget.cache",
+      "bytes": 292,
+      "sha256": "3aedbf533de947dd6ee2918a2e73af0b26da213d08683542a65162ff3497ed8d",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/x64/Release/net10.0/.NETCoreApp,Version=v10.0.AssemblyAttributes.cs",
+      "bytes": 200,
+      "sha256": "93d67476196ebfc80d1d7d8844b91146cfd678d105f5ce635eb900ca40610c9b",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/x64/Release/net10.0/PrivateM.C22560B4.Up2Date",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.AssemblyInfo.cs",
+      "bytes": 1060,
+      "sha256": "2185da6eb785fe91bcd5477019dba3ce4f5d48da474fe1004e7e1ebf5b367128",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.AssemblyInfoInputs.cache",
+      "bytes": 66,
+      "sha256": "45f5967606ffdebfd304b4b9954934e8075983e516e4e6cce3a7aa6b7cae5180",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.assets.cache",
+      "bytes": 152,
+      "sha256": "a23f2f5aa567efbd405352ac644b656e050ce6f4ea83aee8219615665593ad8f",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.csproj.AssemblyReference.cache",
+      "bytes": 365,
+      "sha256": "8da7325d5ff72123c8e5344f8906f766dbe30577725a9b6c77dc6e83ccc5eef6",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.csproj.CoreCompileInputs.cache",
+      "bytes": 66,
+      "sha256": "971769e3bffbba40accdb04a6fb54a3d2189eb5ae2397c72c5118d071128fe26",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.csproj.FileListAbsolute.txt",
+      "bytes": 3025,
+      "sha256": "436649e4317a87eb4c4306d87202e7439d5c5e53ea95b899379fb35d7caac4af",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.dll",
+      "bytes": 44032,
+      "sha256": "d10775636e12d1b04220d13d78bbdf3c01a05b21f9b999d37a2046c23a9d5605",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.GeneratedMSBuildEditorConfig.editorconfig",
+      "bytes": 907,
+      "sha256": "6afee2f2eaf864d236cb0cf42e3b60c3a762d42421ba236091e722bfc58e5668",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.genruntimeconfig.cache",
+      "bytes": 66,
+      "sha256": "f5138554f16b6bc021ff6682649ca9880a4249cfda77bf20c0489c22155f791f",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.GlobalUsings.g.cs",
+      "bytes": 239,
+      "sha256": "a3c6048bb4d922b1799a9977f84362a3787b68810cac67aa86ac3aa23295f227",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.pdb",
+      "bytes": 27368,
+      "sha256": "828490be5a9db2ef7a3e5c5a5cdd1cc451121840dddb817c078f6fd3556fca55",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.sourcelink.json",
+      "bytes": 335,
+      "sha256": "3ddee4c61c28f036bcc048faade99f482cc8dbaf8b1ad87c9843c3be20face97",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/x64/Release/net10.0/PrivateMidiEvidence.Controls.xml",
+      "bytes": 153,
+      "sha256": "38144e15d24aec648b0bb416bfb6f7afec795b323c4a84ed2680d56047f94f80",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/x64/Release/net10.0/ref/PrivateMidiEvidence.Controls.dll",
+      "bytes": 9728,
+      "sha256": "cd56ae5c45c1270d901be596ea8a8a871dc554d11746bb13806211773c0b78eb",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-controls/x64/Release/net10.0/refint/PrivateMidiEvidence.Controls.dll",
+      "bytes": 9728,
+      "sha256": "cd56ae5c45c1270d901be596ea8a8a871dc554d11746bb13806211773c0b78eb",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/PrivateMidiEvidence.csproj.nuget.dgspec.json",
+      "bytes": 23372,
+      "sha256": "470602a04f58a3d828c029b5751c151c157600c362a48aea6c2f1418302af933",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/PrivateMidiEvidence.csproj.nuget.g.props",
+      "bytes": 1135,
+      "sha256": "96eb57ec677cf0d7c3f818d3363b6dada464432e2b66d89fd935628dd2ec97eb",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/PrivateMidiEvidence.csproj.nuget.g.targets",
+      "bytes": 150,
+      "sha256": "971cc9b535384849b5c661d776cd7a80833a416265e32e8968e06c367368b8b5",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/project.assets.json",
+      "bytes": 22511,
+      "sha256": "8c5aefdce9926d042e0679eb96ac064cf734435c339c3706eca7d456ccf68a11",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/project.nuget.cache",
+      "bytes": 283,
+      "sha256": "a4d06b5ed3965d05d1d6548fd11858f3fd91cfd764befc1afbe13f9905b63189",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/x64/Release/net10.0/.NETCoreApp,Version=v10.0.AssemblyAttributes.cs",
+      "bytes": 200,
+      "sha256": "93d67476196ebfc80d1d7d8844b91146cfd678d105f5ce635eb900ca40610c9b",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/x64/Release/net10.0/PrivateM.537D06FB.Up2Date",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/x64/Release/net10.0/PrivateMidiEvidence.AssemblyInfo.cs",
+      "bytes": 1033,
+      "sha256": "8118d191df278ef003c21145e0e310b5fd0be7eb8223c1658f6d9f5d91ec8201",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/x64/Release/net10.0/PrivateMidiEvidence.AssemblyInfoInputs.cache",
+      "bytes": 66,
+      "sha256": "f5465f85547afd2d2c92556032afb5c229342fc0849ab187d9925e1ccf692a68",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/x64/Release/net10.0/PrivateMidiEvidence.assets.cache",
+      "bytes": 152,
+      "sha256": "f60975a457077b327e7adaba3ab370107eeb1450f43c59fc96d0da7c71defb0e",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/x64/Release/net10.0/PrivateMidiEvidence.csproj.AssemblyReference.cache",
+      "bytes": 365,
+      "sha256": "8da7325d5ff72123c8e5344f8906f766dbe30577725a9b6c77dc6e83ccc5eef6",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/x64/Release/net10.0/PrivateMidiEvidence.csproj.CoreCompileInputs.cache",
+      "bytes": 66,
+      "sha256": "d74bb98845fbc1b331db25c6a9df2e612ca115d070a4ec26fc60284a6bc1042a",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/x64/Release/net10.0/PrivateMidiEvidence.csproj.FileListAbsolute.txt",
+      "bytes": 2827,
+      "sha256": "492869bc538ae585861349804dd07ee1d8dd86689faa5656f0323799532e0db3",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/x64/Release/net10.0/PrivateMidiEvidence.dll",
+      "bytes": 22528,
+      "sha256": "cc3cdece5b9c6c0d9f25be9596a2d2d32c56e5d6a360bd9864f8a31e12b5784c",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/x64/Release/net10.0/PrivateMidiEvidence.GeneratedMSBuildEditorConfig.editorconfig",
+      "bytes": 898,
+      "sha256": "796ba6a014e4a51adf59e468b1d12872fe20c15f27656a0e507b64b90b7d407a",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/x64/Release/net10.0/PrivateMidiEvidence.genruntimeconfig.cache",
+      "bytes": 66,
+      "sha256": "ecf4e7e88c4d74a98822cc85cbbc4f4a64f60f155bb15323478fa63f7f1083f9",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/x64/Release/net10.0/PrivateMidiEvidence.GlobalUsings.g.cs",
+      "bytes": 239,
+      "sha256": "a3c6048bb4d922b1799a9977f84362a3787b68810cac67aa86ac3aa23295f227",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/x64/Release/net10.0/PrivateMidiEvidence.pdb",
+      "bytes": 19792,
+      "sha256": "e2fd65ab2ded6551dbda12544758099a60ebbb0ec1a17cdfeb7799da4c72b29d",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/x64/Release/net10.0/PrivateMidiEvidence.sourcelink.json",
+      "bytes": 335,
+      "sha256": "3ddee4c61c28f036bcc048faade99f482cc8dbaf8b1ad87c9843c3be20face97",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/x64/Release/net10.0/PrivateMidiEvidence.xml",
+      "bytes": 144,
+      "sha256": "ef8ce8bc1b059ee0665a387606aea85853014b16fde53e97f9e7fb02fafba690",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/x64/Release/net10.0/ref/PrivateMidiEvidence.dll",
+      "bytes": 6144,
+      "sha256": "979f3e2e730439d300e2e7f27066ed674e313c0bb8decdf7655d622fd30c339a",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-meltysynth-gm-renderer-controls-r2-20261017/obj-renderer/x64/Release/net10.0/refint/PrivateMidiEvidence.dll",
+      "bytes": 6144,
+      "sha256": "979f3e2e730439d300e2e7f27066ed674e313c0bb8decdf7655d622fd30c339a",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/obj/PosterObservation.csproj.nuget.dgspec.json",
+      "bytes": 23363,
+      "sha256": "b00fe0f9095db36565494c6d99ed3e9595ce1ccdc1a14fc69d53254db9740d89",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/obj/PosterObservation.csproj.nuget.g.props",
+      "bytes": 1135,
+      "sha256": "96eb57ec677cf0d7c3f818d3363b6dada464432e2b66d89fd935628dd2ec97eb",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/obj/PosterObservation.csproj.nuget.g.targets",
+      "bytes": 150,
+      "sha256": "971cc9b535384849b5c661d776cd7a80833a416265e32e8968e06c367368b8b5",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/obj/project.assets.json",
+      "bytes": 22506,
+      "sha256": "e3a39c741452b7be98c700bbd6f6065456a22fdc4c2df74b03606e081420001c",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/obj/project.nuget.cache",
+      "bytes": 281,
+      "sha256": "bf9f3e45afb3f7dbfe0b15ddb8c5ce6a5ea2a754af8b140afc0c8a5002d63da1",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/obj/x64/Release/net10.0/.NETCoreApp,Version=v10.0.AssemblyAttributes.cs",
+      "bytes": 200,
+      "sha256": "93d67476196ebfc80d1d7d8844b91146cfd678d105f5ce635eb900ca40610c9b",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/obj/x64/Release/net10.0/BethesdaRendererProfiler.xml",
+      "bytes": 149,
+      "sha256": "9f00cc9d4941c02a3ba828a9ffc3a4eb81c7bbf30d473b289e3d55c807951b23",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/obj/x64/Release/net10.0/PosterObservation.AssemblyInfo.cs",
+      "bytes": 1048,
+      "sha256": "74e04f6fedd68afeb5c345d54589b5c414af0baf7308b7b23f3e099f9551a4c8",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/obj/x64/Release/net10.0/PosterObservation.AssemblyInfoInputs.cache",
+      "bytes": 66,
+      "sha256": "40173e648544a4e9265769eebb574a75927369f5c0a1f0b2af215fdb9d4e44e2",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/obj/x64/Release/net10.0/PosterObservation.assets.cache",
+      "bytes": 152,
+      "sha256": "dd97ec41ce692530b0776a0eadd913826b92c63d05d4220404ef5b8a96ebae75",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/obj/x64/Release/net10.0/PosterObservation.csproj.AssemblyReference.cache",
+      "bytes": 35507,
+      "sha256": "0d08ce83c4431b9be5e5c6d66c411c2f799122f20b1bebf68d7a9e181c4d7772",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/obj/x64/Release/net10.0/PosterObservation.csproj.CoreCompileInputs.cache",
+      "bytes": 66,
+      "sha256": "95562e2f0ee2e68edc0209a8adf506add02ab30cb13e3841d14c0f816122de56",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/obj/x64/Release/net10.0/PosterObservation.csproj.FileListAbsolute.txt",
+      "bytes": 1166,
+      "sha256": "cc5dc63951e4c0474f01816cbe145ce70fffe787d51e04d138753dc2415560a2",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/obj/x64/Release/net10.0/PosterObservation.GeneratedMSBuildEditorConfig.editorconfig",
+      "bytes": 896,
+      "sha256": "63891abe0d0736e3c7a8ce1c9a394f8901099ba19e86be1dda37e8c41ec72580",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/obj/x64/Release/net10.0/PosterObservation.GlobalUsings.g.cs",
+      "bytes": 239,
+      "sha256": "a3c6048bb4d922b1799a9977f84362a3787b68810cac67aa86ac3aa23295f227",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r2-20261017/obj/x64/Release/net10.0/PosterObservation.sourcelink.json",
+      "bytes": 335,
+      "sha256": "3ddee4c61c28f036bcc048faade99f482cc8dbaf8b1ad87c9843c3be20face97",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/PosterObservation.csproj.nuget.dgspec.json",
+      "bytes": 23363,
+      "sha256": "009511e686be93e07115063466479b3399b19743209eb5884951a59ac2cf903c",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/PosterObservation.csproj.nuget.g.props",
+      "bytes": 1135,
+      "sha256": "96eb57ec677cf0d7c3f818d3363b6dada464432e2b66d89fd935628dd2ec97eb",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/PosterObservation.csproj.nuget.g.targets",
+      "bytes": 150,
+      "sha256": "971cc9b535384849b5c661d776cd7a80833a416265e32e8968e06c367368b8b5",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/project.assets.json",
+      "bytes": 22506,
+      "sha256": "1904649de938e3aa22eb1244a2542d2b3e288c0420e463d8742ddb42e3e247df",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/project.nuget.cache",
+      "bytes": 281,
+      "sha256": "6e33893199a3d6fd5f781b20873325e45b8bf0d99348133538791d78cffddc2b",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/x64/Release/net10.0/.NETCoreApp,Version=v10.0.AssemblyAttributes.cs",
+      "bytes": 200,
+      "sha256": "93d67476196ebfc80d1d7d8844b91146cfd678d105f5ce635eb900ca40610c9b",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/x64/Release/net10.0/BethesdaRendererProfiler.dll",
+      "bytes": 37888,
+      "sha256": "ac8ed7575dd414e00da540d5319299e9cc1a28498bfb7b5877f0729f431ec8d7",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/x64/Release/net10.0/BethesdaRendererProfiler.pdb",
+      "bytes": 19876,
+      "sha256": "56efee1798304bc7bd56c9d2180ff2173605ef0feba08cad07c5f7037535cbc5",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/x64/Release/net10.0/BethesdaRendererProfiler.xml",
+      "bytes": 149,
+      "sha256": "9f00cc9d4941c02a3ba828a9ffc3a4eb81c7bbf30d473b289e3d55c807951b23",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/x64/Release/net10.0/PosterObservation.AssemblyInfo.cs",
+      "bytes": 1048,
+      "sha256": "74e04f6fedd68afeb5c345d54589b5c414af0baf7308b7b23f3e099f9551a4c8",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/x64/Release/net10.0/PosterObservation.AssemblyInfoInputs.cache",
+      "bytes": 66,
+      "sha256": "40173e648544a4e9265769eebb574a75927369f5c0a1f0b2af215fdb9d4e44e2",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/x64/Release/net10.0/PosterObservation.assets.cache",
+      "bytes": 152,
+      "sha256": "963fe3619d8bb4e517852b343aebac38239493a161898dbf3096ee33b1a98a4b",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/x64/Release/net10.0/PosterObservation.csproj.AssemblyReference.cache",
+      "bytes": 35507,
+      "sha256": "0d08ce83c4431b9be5e5c6d66c411c2f799122f20b1bebf68d7a9e181c4d7772",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/x64/Release/net10.0/PosterObservation.csproj.CoreCompileInputs.cache",
+      "bytes": 66,
+      "sha256": "48f95a3198aa6cad7e319140a777c02810106890f13091fe3b4d2fb0f77303a3",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/x64/Release/net10.0/PosterObservation.csproj.FileListAbsolute.txt",
+      "bytes": 2650,
+      "sha256": "e0e64a91a5c8fc781794bce8185e1dfe8fa16c53051a5fca7c0cb46d9a259c2b",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/x64/Release/net10.0/PosterObservation.GeneratedMSBuildEditorConfig.editorconfig",
+      "bytes": 896,
+      "sha256": "0d5d34a10061e45ef68b925bf9a037a576f63e67878f8700912246b23a49ae06",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/x64/Release/net10.0/PosterObservation.genruntimeconfig.cache",
+      "bytes": 66,
+      "sha256": "37d9e58b897948c7b3b0deda2f83bec43fe330436c25d4398a6272c841b55a24",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/x64/Release/net10.0/PosterObservation.GlobalUsings.g.cs",
+      "bytes": 239,
+      "sha256": "a3c6048bb4d922b1799a9977f84362a3787b68810cac67aa86ac3aa23295f227",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/x64/Release/net10.0/PosterObservation.sourcelink.json",
+      "bytes": 335,
+      "sha256": "3ddee4c61c28f036bcc048faade99f482cc8dbaf8b1ad87c9843c3be20face97",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/x64/Release/net10.0/ref/BethesdaRendererProfiler.dll",
+      "bytes": 8704,
+      "sha256": "6cb45302ef322e1d9b58caec8d0090af6e783a006406d3961f2a976a6d672829",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    },
+    {
+      "path": "TestOutput/codex-video-poster-selection-observation-r3-20261017/obj/x64/Release/net10.0/refint/BethesdaRendererProfiler.dll",
+      "bytes": 8704,
+      "sha256": "6cb45302ef322e1d9b58caec8d0090af6e783a006406d3961f2a976a6d672829",
+      "reason": "Generated compiler/cache intermediates; deployed private payload and build/source/PDB receipts retained."
+    }
+  ],
+  "includedBytes": 60346208,
+  "directories": [
+    "codex-melty-audio-comparison-20261017",
+    "codex-melty-listening-clips-20261017",
+    "codex-melty-listening-clips-r2-20261017",
+    "codex-meltysynth-gm-controls-review-20261017",
+    "codex-meltysynth-gm-renderer-controls-20261017",
+    "codex-meltysynth-gm-renderer-controls-r2-20261017",
+    "codex-meltysynth-gm-renderer-prep-20261017",
+    "codex-meltysynth-gm-renderer-review-20261017",
+    "codex-meltysynth-input-pins-20261017",
+    "codex-meltysynth-root-20261017",
+    "codex-meltysynth-root-r2-20261017",
+    "codex-two-poster-gallery-prep-20261017",
+    "codex-two-poster-gallery-prep-r2-20261017",
+    "codex-two-poster-gallery-review-20261017",
+    "codex-video-poster-selection-authority-review-20261017",
+    "codex-video-poster-selection-binding-20261017",
+    "codex-video-poster-selection-binding-r2-20261017",
+    "codex-video-poster-selection-binding-r3-20261017",
+    "codex-video-poster-selection-binding-r3-review-20261017",
+    "codex-video-poster-selection-binding-review-20261017",
+    "codex-video-poster-selection-build-review-20261017",
+    "codex-video-poster-selection-observation-20261017",
+    "codex-video-poster-selection-observation-r2-20261017",
+    "codex-video-poster-selection-observation-r2-review-20261017",
+    "codex-video-poster-selection-observation-r3-20261017",
+    "codex-video-poster-selection-observation-review-20261017",
+    "codex-video-poster-selection-qualification-20261017",
+    "codex-video-poster-selection-qualification-r2-20261017",
+    "codex-video-poster-selection-qualification-r3-20261017",
+    "codex-video-poster-selection-r3-delta-review-20261017",
+    "codex-video-posters-smacker-recipe-fix-20261017",
+    "codex-video-posters-three-failure-transition-plan-20261017",
+    "codex-video-posters-root-20261017"
+  ],
+  "excludedOriginalsRetained": true,
+  "externalCorpusAndInstalledToolsCopied": false,
+  "priorArchive": "docs/validation/evidence/bmt-poster-r3-p91-evidence-20261017.zip",
+  "priorArchiveSha256": "e906a9aacadec7b4dfc1cb03dfba779f21496b75e04b3808779367da8b595059",
+  "noNewIndependentDelegateSeal": true,
+  "limits": "Historical failures remain failures. Poster policy observation and private audio rendering do not grant product, visual or audible acceptance. New-item feedback is pending the existing blocked server restart."
+}

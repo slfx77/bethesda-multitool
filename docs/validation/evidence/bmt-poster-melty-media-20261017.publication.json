@@ -1,0 +1,20 @@
+{
+  "accepted": true,
+  "recordedUtc": "2026-10-17T16:08:07.622277+00:00",
+  "archive": {
+    "path": "docs/validation/evidence/bmt-poster-melty-media-20261017.zip",
+    "bytes": 44942726,
+    "sha256": "5b5bf10542d76b6c1168bde21841714a88486feecb339233826e4a1a2d591566"
+  },
+  "entries": 671,
+  "evidenceFiles": 670,
+  "uncompressedBytes": 60346208,
+  "excludedFiles": 106,
+  "allSourceAndArchivedHashesMatch": true,
+  "inventory": {
+    "path": "docs/validation/evidence/bmt-poster-melty-media-20261017.inventory.json",
+    "bytes": 194740,
+    "sha256": "59a137a3afa18ec92ee99aba8c84de0557da12a71c9de21b210a99fe08198041"
+  },
+  "verification": "Root full ZIP readback; no independent delegate review claimed."
+}
