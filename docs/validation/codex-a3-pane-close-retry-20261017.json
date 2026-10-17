@@ -12,7 +12,7 @@
   "candidateSha256": "a4f7ef21a3fb965f696a809f141f823eccc296b65d38eff76d72abc414b5eabb",
   "addedLines": 4,
   "applied": false,
-  "independentReviewAccepted": false,
+  "independentReviewAccepted": true,
   "nativeAcceptance": false,
   "outcomes": {
     "baseline": {
@@ -52,5 +52,20 @@
   "archiveSha256": "ae4733e5019e4edcc2294d0e2cb2b5c1d45da4edbae6990ebada411bf6deff6f",
   "archiveBytes": 256926,
   "evidenceFiles": 60,
-  "archiveReadback": true
+  "archiveReadback": true,
+  "returnedSourceReview": {
+    "manifestSha256": "fe8e3fa3e97c68e72ff7e686434b7ec2f661e89a9b821090fbe0df2700d0da30",
+    "reviewSha256": "50fb3ec66519426081eca0ab294d008d308c4b4b590bb4eab0a71c052e892135",
+    "runtimeAccepted": false,
+    "archive": "docs/validation/evidence/bmt-a3-pane-close-review-20261017.zip",
+    "archiveSha256": "cf85d4ae52854119a7dfb90280832569e04efa26ac514c7bb0c8b6c1d966ca73",
+    "rootInputCheck": {
+      "terminalChunk": "459bdf",
+      "actualExitCode": 0
+    },
+    "rootArchiveReadback": {
+      "terminalChunk": "5516a8",
+      "actualExitCode": 0
+    }
+  }
 }
