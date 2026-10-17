@@ -21,6 +21,18 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17 — [P71 coefficient-basis reconciliation](../validation/codex-p71-root-reconciliation-20261017.md)
+consumes the retained independent source review while Q4a repair review is pending.
+Root `3d66f2/0` matches 54 named inputs (39 original and five supplemental source
+inputs among them) and reads back all ten retained P71 archive members. The EGM
+production switch remains integrated; actor/race coefficient-basis identity is
+still absent at the common consumption boundary. Existing CTL reporting code is
+not a strict bounded source oracle. Next resolve the selected build's CTL through
+its production source, preserve original actor/race/EGM identities, and establish
+engine basis/mode ordering before provenance enforcement. No corpus contents,
+build or application test ran; no runtime/GUI/trimmed/P71 acceptance is added.
+All 29 dirty runtime/test hashes and exact Shared `8a72ce17` remain unchanged.
+
 October 17 — [Q4a/music first-build repair](../validation/codex-q4a-music-first-build-repair-20261017.md): `75037cce` was applied in nine files (`481bb0/0`) after
 actual binding and current preflight. Source snapshot `28c672fa` binds 11,629 inputs
 at main `ac3b8d0ea` / exact Shared `8a72ce17`. The first Full portable build failed
