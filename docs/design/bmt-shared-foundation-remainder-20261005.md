@@ -15,7 +15,10 @@ Archive `dba5e811`, full readbacks `a41673/0` and `74e4a1/0`. Independent review
 full notice/nonbinary coverage and actual P84/P85/P86 publish readback remain
 open. Canonical owned-renderer metadata reconciliation is recorded by Foundation
 at `cf0f43cc`; adoption is deliberate and still pending. No license terms, source
-or pin changed for this audit. The historical 76-row package remains unchanged.
+or pin changed for this audit. A [resource supplement](../validation/codex-p82-resource-assets-20261017.md)
+traces 1,255 of 1,286 additional files to exact package/repository/intermediate
+copies; 31 recorded files remain unresolved. Archive `e13a5743`, readback
+`2370a4/0`. No publish acceptance. The historical 76-row package remains unchanged.
 
 Adopted by the owner on 2026-10-05. This document governs the remaining cut 1c, cut 2, and Phase F program.
 Completing a milestone does not complete the program. The September architecture survey remains complete.

@@ -21,6 +21,19 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17, 2:18 PM Chicago — the independent Scene7 repair/gallery/P82
+reviews remain pending; source and pin are unchanged. The parallel
+[P82 resource audit](../validation/codex-p82-resource-assets-20261017.md)
+inspected 1,286 files outside the earlier binary set: 474 package copies,
+698 repository copies, three explicitly renamed license copies and 80 exact
+intermediate copies. All 31 unresolved manifests/resource bundles/documentation
+files remain present and hash-bound. Audit `a0af63/0`, supplement `372650/0`;
+archive `e13a5743` preserves five evidence files plus inventory, full readback
+`2370a4/0`. No application/build/test/publish ran. P82 independent review,
+notice completeness and actual final publish readback remain open. Next
+consume the Scene7 R7 `45484ea2` / extension R5 `dd825dac` review and execute
+the one-test repair/observation sequence. Full adopted scope remains active.
+
 October 17, 2:11 PM Chicago — independently reviewed Scene7 R6 built with
 Full analyzers (`349635/0`, 1,856 warnings/zero errors), but verification
 `69ae7c/1` rejected two new-test findings: S6618 and CA1861. The one applied
