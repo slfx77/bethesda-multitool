@@ -1,0 +1,13 @@
+{
+  "recordedUtc": "2026-10-17T17:36:39.758640+00:00",
+  "archive": "C:\\dev\\Multitool\\BethesdaMultitool\\docs\\validation\\evidence\\bmt-poster-three-test-repair-20261017.zip",
+  "bytes": 1079435,
+  "sha256": "16dacd60a6c48e408398127f0617f8f8af05cb99b4f6915a69573f51d142d1e0",
+  "entries": 122,
+  "evidenceFiles": 121,
+  "uncompressedEvidenceBytes": 6411247,
+  "sourceAndZipReadback": true,
+  "inventorySha256": "348f6ed1e126a457f2c2a6ec3baacad95d9491781e8d7d522cc37eb98132b16b",
+  "compiledPayloadCopies": 0,
+  "corpusCopies": 0
+}

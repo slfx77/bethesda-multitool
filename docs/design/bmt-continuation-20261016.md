@@ -21,6 +21,25 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17, 12:36 PM Chicago — the independently reviewed two-test poster repair
+is applied at docs checkpoint `6af24294f`, runtime base `1de0c3c07`, exact clean
+Shared `8a72ce17`. Snapshot `ad16dba3` differs at exactly two of 11,620 recorded
+inputs. All **three fresh facts passed, zero skipped/failed**: the complete
+17-VID Daggerfall loop, death.bik and the Smacker recipe. Full normal graph build
+`2d5494/0` has 2,399 warnings/zero errors; current verification `1cb6cd/0` binds
+147 source/PDB documents and 106 payloads with no introduced/owned/AD/copy
+findings. Windows reuse `e34609/0` matches all 387 saved payloads. The normal
+graph freshly compiled main, both tool dependencies and tests; the initial
+too-narrow verifier rejection `f37d3e/1` is retained. No rebuild was forced.
+Harness review `01284395` requires exact independently derived diagnostic metadata;
+the final supplement `4a1025b6` enforces it, and its separate peer review is pending.
+Original **143/140/0/3** stays rejected. Historical reconciliation reproduces it;
+140-case carry-forward, external retail fixture closure, final poster/Scene7/A3
+and native appearance remain open. No GUI/new media in this batch.
+[Repair receipt](../validation/codex-poster-three-test-repair-20261017.md),
+[archive `16dacd60`](../validation/evidence/bmt-poster-three-test-repair-20261017.zip):
+121 evidence files plus inventory, full source/ZIP readback `5fe0fe/0`.
+
 October 17 — independent R5 bookkeeping reconciled P74's old index row with its
 accepted October 16 TES3 follow-up. Root `e0e5cf/0` matched eight evidence files,
 18 current named inputs and four historical source/PDB bindings. Retain the
