@@ -21,6 +21,17 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17 — P82 current inventory is recorded in the
+[notice audit](../validation/codex-p82-notice-inventory-20261017.md): 39 lockfiles,
+79 package versions, 18 present declared license files and two legacy-URL
+declarations. The tool's omitted portable lockfile is separately bound; DDXConv's
+full notice is already retained. Canonical Direct3D12's pre-existing donor-notice
+deletion still needs its ownership disposition. Final runtime/native notice
+reconciliation and P84/P85/P86 publish readback remain open. No license terms,
+application source or pin changed. Audit `96c5f9/0`, archive
+[`c97b8be3`](../validation/evidence/bmt-p82-notice-inventory-20261017.zip), 12 evidence
+files plus inventory, full source/ZIP readback `5d9002/0`; failed drafts preserved.
+
 October 17, 1:00 PM Chicago — final producer source review `90355054` found no
 blocking issue; all 21 inputs match. Metadata audit `9b220b/0` proposes 134
 historical synthetic successes for carry-forward: unchanged test/helper inputs,
