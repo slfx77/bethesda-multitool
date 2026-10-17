@@ -1,0 +1,44 @@
+{
+  "recordedUtc": "2026-10-17T18:21:51.206041+00:00",
+  "applicationHead": "f68a477de51becb6ca4b568c01ad04463fa8a012",
+  "sharedPin": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "auditSha256": "9aa6de2490ffba3b0e86b39a39a5131d3217f604dfad7bde32fe8ca8bd5ec1de",
+  "archive": {
+    "path": "docs/validation/evidence/bmt-p82-notice-inventory-20261017.zip",
+    "sha256": "c97b8be3e9a3a2b87318045e34c6124c5f6ec246da7c30a58e973654e61346a6",
+    "bytes": 70331,
+    "evidenceFiles": 12,
+    "entries": 13,
+    "fullReadbackMatched": true
+  },
+  "inventorySha256": "207cec07685a6254c66b0849f39b387b851e3ad17c9e0111602e92036b8d99cc",
+  "standardInventoryTerminal": {
+    "chunk": "8d6091",
+    "exitCode": 0
+  },
+  "auditTerminal": {
+    "chunk": "96c5f9",
+    "exitCode": 0
+  },
+  "retainedDraftFailures": [
+    {
+      "chunk": "d85bec",
+      "exitCode": 1
+    },
+    {
+      "chunk": "a746ce",
+      "exitCode": 1
+    }
+  ],
+  "lockfiles": 39,
+  "packageVersions": 79,
+  "declaredExpressions": 59,
+  "declaredLicenseFiles": 18,
+  "legacyUrlDeclarations": 2,
+  "sourceWrites": 0,
+  "buildsExecuted": 0,
+  "applicationTestsExecuted": 0,
+  "licenseTermsChanged": false,
+  "finalP82Accepted": false,
+  "nextAction": "Reconcile runtime/native notices and canonical donor disposition; audit P84/P85/P86 publishes."
+}

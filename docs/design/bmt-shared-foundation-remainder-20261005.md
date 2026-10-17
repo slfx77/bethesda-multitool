@@ -7,6 +7,12 @@ exact Shared `1d2b9f18`; 7 executed/succeeded, 0 skipped/failed. This repairs th
 does not replace the cycle-19 suite, owner visual decisions or the final platform/quality gates. The 76-row
 reconciliation is `TestOutput/codex-requirement-reconciliation-20261016/requirements.json`; unresolved rows stay open.
 
+P82 current inventory: [October 17 notice audit](../validation/codex-p82-notice-inventory-20261017.md),
+39 lockfiles/79 package versions at exact Shared `8a72ce17`. DDXConv notice retained; current package
+declarations and build-directory notices recorded. Runtime/native coverage, canonical donor-license disposition
+and actual P84/P85/P86 publish readback remain open. Zero builds/tests or license-term changes for this audit;
+archive `c97b8be3` preserves 12 evidence files plus inventory. The historical 76-row package remains unchanged.
+
 Adopted by the owner on 2026-10-05. This document governs the remaining cut 1c, cut 2, and Phase F program.
 Completing a milestone does not complete the program. The September architecture survey remains complete.
 
