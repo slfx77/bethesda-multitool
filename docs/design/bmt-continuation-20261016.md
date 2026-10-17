@@ -21,6 +21,18 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17 — [A3 map-pane close correction](../validation/codex-a3-pane-close-retry-20261017.md)
+is staged separately at `90385131`. The actual original pane linked with API doubles
+reproduces two attachment failures (10/8/0/2); its four-line correction passes
+10/10/0/0, child/wrapper zero, exact source/PDB binding. SDK Full-profile diagnostic
+builds each have eight double-only warnings and zero pane diagnostics. This is not
+native WinUI, actual Shared retirement or the paused ordinary Arena load control.
+Main source and Shared pin remain unchanged; independent overlay review is next.
+The source reviews for Q4a `75037cce` and P82 `3e89724f` have now returned clear
+within scope (`6dad1292` and `c278b6cd`). Proceed first with Q4a actual binding,
+immediate guard, nine-file application, fresh Full builds and 61 cases. P82 later
+application still requires current-base checks and actual publish readback.
+
 October 17 — [Q4a/music current-source successor](../validation/codex-q4a-music-current-source-20261017.md)
 is sealed at `75037cce` in the root-owned package. All nine implementation files
 and 61 expected identities are unchanged. Fifty predicate controls pass
