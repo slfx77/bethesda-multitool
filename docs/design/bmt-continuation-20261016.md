@@ -21,6 +21,17 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17 — [UI follow-up integration map](../validation/codex-ui-followup-integration-map-20261017.md)
+reconciles the independently reviewed layout and wording candidates against the
+accepted Scene7 source: all 27 bases and 49 dependency occurrences match
+(`184882/0`, 159 distinct inputs). Exact affected population is 26 existing facts:
+23 synthetic and three retail. The larger 97-row prose inventory is not a run.
+Four layout dependencies are also prose replacements; check both original sets
+before applying the combined overlay, then bind their after hashes. There is no
+path overlap with the nine Q4a/music candidates. Keep source unchanged while its
+current-transition successor is prepared; refresh UI bases afterward. No UI
+application/build/test/native acceptance is claimed. Full scope remains active.
+
 October 17, 3:18 PM Chicago — [Scene7 observation and review media](../validation/codex-scene7-accepted-20261017.md)
 are now qualified at main `2bd8c49dd`, exact Shared `8a72ce17`, snapshot `5ec80d07`.
 Full test build `e0d552/0`: 1,854 warnings, zero errors; verifier `f2df76/0`
