@@ -1,0 +1,30 @@
+{
+  "recordedUtc": "2026-10-17T19:18:45.448232+00:00",
+  "head": "f6714c4ae7ac5d1f91251aec0c6a5f6c09b23a7d",
+  "sharedPin": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "inspectedFiles": 1286,
+  "exactPackageCopies": 474,
+  "exactRepositoryCopies": 698,
+  "explicitRenamedLicenseCopies": 3,
+  "exactIntermediateCopies": 80,
+  "unresolvedFiles": 31,
+  "packageVersions": 82,
+  "finalP82Accepted": false,
+  "sourceWrites": 0,
+  "buildsExecuted": 0,
+  "testsExecuted": 0,
+  "publishesExecuted": 0,
+  "terminals": {
+    "resourceAudit": "a0af63/0",
+    "intermediateSupplement": "372650/0"
+  },
+  "archive": {
+    "path": "docs/validation/evidence/bmt-p82-resource-assets-20261017.zip",
+    "sha256": "e13a57436b9c149daa25220160417948f162afe0acde8957a5bf7af8f83b448b",
+    "bytes": 226121,
+    "evidenceFiles": 5,
+    "entries": 6,
+    "fullSourceAndZipReadbackMatched": true
+  },
+  "inventorySha256": "20ceadc7e54652007ce5b4741f49a4faa1b3814a8f7f988fc8c09166941fdecb"
+}
