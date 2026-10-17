@@ -21,6 +21,37 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17, 3:13 AM Chicago — the original poster R3 batch is settled and
+**rejected: 143 executed, 140 succeeded, zero skipped, three failed**. Root
+census `b3ce5c/0` independently matched all 18 console/XML totals, actual child
+and wrapper exits, process absence and lease closure. The final ten FLIC cases
+passed (`bd0fb7/0`). The failures remain: DAG2.VID's selected pixels differ from
+the old frame-zero expectation (`9d1b24/1`); death.bik selected 1.0666666 seconds
+against the old 0.9-second expectation (`380083/1`); one Smacker routing assertion
+still requires recipe v4 rather than v5 (`6fa76b/1`, seven other cases passed).
+No failure is accepted as a policy change without its evidence. A private
+two-fixture measurement and one-byte Smacker test correction are staged for
+independent review; neither has been built, run or applied. Windows, final poster
+qualification, Scene7 capture and A3 remain pending.
+
+The separate checker supplement `f56e6790`, independently reviewed at `161777d1`,
+passed 126 controls (`6a1517/0`). Its three reconciliations `6a304f/0`, `b63eed/0`
+and `ea7c36/0` handle only the original quote/ellipsis parsing failures; they do
+not waive the three real application failures or invent missing historical
+postguards. All original rejected wrappers remain preserved.
+
+The [settled R3/P91 archive](../validation/evidence/bmt-poster-r3-p91-evidence-20261017.zip)
+(`e906a9aa`, 1,237,002 bytes) now preserves the actual R3/checker outcomes and
+P91 fixed 12-byte capture/interpretation. Its 272 ZIP entries contain 271 new
+evidence files, with 175 exact predecessor references. Archive `06f9e3/0` and
+independent root readback/publication `ac72dd/0` matched all original bytes and
+terminal journal prefixes. The [publication receipt](../validation/evidence/bmt-poster-r3-p91-evidence-20261017.publication.json)
+contains the independent 18-cohort census. Source remains runtime `1de0c3c07`
+plus the frozen candidate bytes (`f054da97`), exact clean Shared `8a72ce17`;
+the current committed checkpoint is its docs-only descendant `579071fc7`.
+Full cut 1c, cut 2 and Phase F remain active. Automation is authorized through
+October 17 night while the owner is away; stop desktop work if they return.
+
 October 17, 2:32 AM Chicago — R3 portable build `ffa2e2/0` and verification
 `8733a3/0` passed: 1,854 warnings, zero errors, zero introduced-line findings,
 38 positively bound source documents, matching deployed assemblies, normal

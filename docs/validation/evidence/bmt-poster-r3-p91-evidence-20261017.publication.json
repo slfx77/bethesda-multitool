@@ -1,0 +1,373 @@
+{
+  "accepted": true,
+  "checkedUtc": "2026-10-17T08:12:01.504434+00:00",
+  "archiveSha256": "e906a9aacadec7b4dfc1cb03dfba779f21496b75e04b3808779367da8b595059",
+  "archiveBytes": 1237002,
+  "entries": 272,
+  "newEvidenceFiles": 271,
+  "rawBytes": 6240419,
+  "deduplicatedFiles": 175,
+  "allOriginalBytesMatch": true,
+  "historicalJournalPrefixesMatch": true,
+  "managedAccepted": false,
+  "windowsExecuted": false,
+  "donorAccepted": false,
+  "originalR3Census": {
+    "checkedUtc": "2026-10-17T08:10:33.132098+00:00",
+    "sourceSnapshotSha256": "f054da97ce1acf00183d135d9afb9144a953ffe305447618ef61add2b4ed9266",
+    "counts": {
+      "executed": 143,
+      "succeeded": 140,
+      "skipped": 0,
+      "failed": 3
+    },
+    "originalCohorts": [
+      {
+        "selection": "AssetVideoPosterSource",
+        "counts": {
+          "executed": 32,
+          "succeeded": 32,
+          "skipped": 0,
+          "failed": 0
+        },
+        "terminalChunk": "7a17a7",
+        "wrapperExitCode": 1,
+        "processExitCode": 0,
+        "accepted": false,
+        "receiptSha256": "e2aa7e6083d597a152b7aa0879c741845090ecac55f96b578cfe41ed257603a2",
+        "junitSha256": "7078a0f560058c532cc843f54a7466bd95691061eca7fbf5a1f02ca93a8c2931",
+        "consoleSha256": "f0ba03afbb011e607e7993d3d23026404cdd76ca21b72d6c182eebb415f09601",
+        "failures": []
+      },
+      {
+        "selection": "PersistentThumbnailKey",
+        "counts": {
+          "executed": 6,
+          "succeeded": 6,
+          "skipped": 0,
+          "failed": 0
+        },
+        "terminalChunk": "85548d",
+        "wrapperExitCode": 0,
+        "processExitCode": 0,
+        "accepted": true,
+        "receiptSha256": "5e065c898ee801a1b8b623c8b46ff8af0dd8a4519a435f03156804f160be056f",
+        "junitSha256": "ab20f5ff07b4ccb9dfb85135c9733ca610111889ef4d52e1590ac95df1e613bd",
+        "consoleSha256": "4725b7898888c8c788bc57149428c93e1a5fa1aa17a779b8fb927ba2d3eb1c5a",
+        "failures": []
+      },
+      {
+        "selection": "VideoPosterCacheHit",
+        "counts": {
+          "executed": 9,
+          "succeeded": 9,
+          "skipped": 0,
+          "failed": 0
+        },
+        "terminalChunk": "a98005",
+        "wrapperExitCode": 0,
+        "processExitCode": 0,
+        "accepted": true,
+        "receiptSha256": "805dc50ddad968c409b868cd277db6a9f66048bbc1b938288c25ebdcd967c45d",
+        "junitSha256": "40c0766c4fadb31e7acd3695e24f4e166a55c18d21169650bd8afab0aec1cd3c",
+        "consoleSha256": "6cb3d168845291a54bf90e08e5ad0a37261932e2514784af3aedf206f3643705",
+        "failures": []
+      },
+      {
+        "selection": "VideoPosterDecline",
+        "counts": {
+          "executed": 3,
+          "succeeded": 3,
+          "skipped": 0,
+          "failed": 0
+        },
+        "terminalChunk": "967489",
+        "wrapperExitCode": 0,
+        "processExitCode": 0,
+        "accepted": true,
+        "receiptSha256": "83aec0d035760b28d563e082fe4207208f1dd5a78f15f97e198768e0bb8d5b9e",
+        "junitSha256": "c990f04847ccd08a412bfcdfec098da33a4a89e7c3e3518e16697c494b2a4cfb",
+        "consoleSha256": "fb7859efd0c27ea4c6f0a59d4980d755f2d47cf4c95bee9b756d832a8c1d3034",
+        "failures": []
+      },
+      {
+        "selection": "VideoPosterFrameReader",
+        "counts": {
+          "executed": 34,
+          "succeeded": 34,
+          "skipped": 0,
+          "failed": 0
+        },
+        "terminalChunk": "55e30b",
+        "wrapperExitCode": 0,
+        "processExitCode": 0,
+        "accepted": true,
+        "receiptSha256": "767451992c92bc3331a1681a160c3483a26de5cf9ccf48d475ea2ea3e7971769",
+        "junitSha256": "b33d83d2582e9c1b3c24e36ab4a2f44699226c49b3d0267ee3f6cf5abe132147",
+        "consoleSha256": "eff7349c7774f022cd9f27dd140c7cac8796660fa5bd99beab42c4fb6eb0c8e9",
+        "failures": []
+      },
+      {
+        "selection": "VideoPosterProducer",
+        "counts": {
+          "executed": 13,
+          "succeeded": 13,
+          "skipped": 0,
+          "failed": 0
+        },
+        "terminalChunk": "625cf7",
+        "wrapperExitCode": 0,
+        "processExitCode": 0,
+        "accepted": true,
+        "receiptSha256": "b7073850a59937ab803ea98e881a773179995e830bfc37cf2a0b906087ff2fa8",
+        "junitSha256": "5c5912ee4e0863234fa5119eb081ab722aa0684d989792939d64144ad2bc9dca",
+        "consoleSha256": "ba7c445b1c15d759609cabd2573927c563c5ef3444be0b7cd45bd1f22acaf5bf",
+        "failures": []
+      },
+      {
+        "selection": "VideoPosterResource",
+        "counts": {
+          "executed": 7,
+          "succeeded": 7,
+          "skipped": 0,
+          "failed": 0
+        },
+        "terminalChunk": "aebb1c",
+        "wrapperExitCode": 0,
+        "processExitCode": 0,
+        "accepted": true,
+        "receiptSha256": "312d8c2d2a4e0c2193893b27cbc274a8aa65bcd572a0c3999504e34ce6bcb2ef",
+        "junitSha256": "d2ce54e0b1830a6e3e826775f1a223e899579fd02fedf6e849c8fb1944f5c8d7",
+        "consoleSha256": "d2ef4cd04b85c360930eae3b8898e06666298c1c7297f43a6025e1b10bb1af92",
+        "failures": []
+      },
+      {
+        "selection": "retail-01",
+        "counts": {
+          "executed": 1,
+          "succeeded": 1,
+          "skipped": 0,
+          "failed": 0
+        },
+        "terminalChunk": "5e706e",
+        "wrapperExitCode": 0,
+        "processExitCode": 0,
+        "accepted": true,
+        "receiptSha256": "72974840f3c2c86aab2681d1adf54cc36a4c2b54cc040212985b0f6c7f1e8362",
+        "junitSha256": "972a97005b02991d0a4c691fdcf4f1971da9ad12de5a7fa75b77fa2aa2dd753d",
+        "consoleSha256": "b8d2700616fb300c3487013aeb9632d0fbf54d6307ea90d66c91ab9657c1cd3a",
+        "failures": []
+      },
+      {
+        "selection": "retail-02",
+        "counts": {
+          "executed": 1,
+          "succeeded": 0,
+          "skipped": 0,
+          "failed": 1
+        },
+        "terminalChunk": "9d1b24",
+        "wrapperExitCode": 1,
+        "processExitCode": 2,
+        "accepted": false,
+        "receiptSha256": "4cd30886acd5975a6b441602c33547b62143df148ae44fdb6e1961cab4c0ead3",
+        "junitSha256": "7a0aaa7f13dcf43fb0a82b670fd5fc4ea5bf07d8bec877c228efefea68b3b864",
+        "consoleSha256": "4020013f28359f7eaf82a7e8269857032ee8733b4a06f11243e4f532215136c7",
+        "failures": [
+          {
+            "classname": "BethesdaMultitool.Tests.Core.AssetBrowse.VideoPosterRetailTests",
+            "name": "BethesdaMultitool.Tests.Core.AssetBrowse.VideoPosterRetailTests.DaggerfallVidPostersAreThePlayersFrame",
+            "message": "DAG2.VID: the poster is not the player's frame 0."
+          }
+        ]
+      },
+      {
+        "selection": "retail-03",
+        "counts": {
+          "executed": 1,
+          "succeeded": 1,
+          "skipped": 0,
+          "failed": 0
+        },
+        "terminalChunk": "628652",
+        "wrapperExitCode": 0,
+        "processExitCode": 0,
+        "accepted": true,
+        "receiptSha256": "5d33d10022a2f47b3c88f998e67dfed3d4b68259634a5792249e2826a099878d",
+        "junitSha256": "4fb798831fda29463fc75d20a8b3cabb822d8e8851063e0a428159a3b2ff7805",
+        "consoleSha256": "170c003da3f3cd320f412dbd5c91b35a16404fd1ed6688827ae5d8ff483e88ee",
+        "failures": []
+      },
+      {
+        "selection": "retail-04",
+        "counts": {
+          "executed": 1,
+          "succeeded": 1,
+          "skipped": 0,
+          "failed": 0
+        },
+        "terminalChunk": "878556",
+        "wrapperExitCode": 0,
+        "processExitCode": 0,
+        "accepted": true,
+        "receiptSha256": "3372077827efe85499bbb2ff81bdb4dc86a4fd6227f1da23a9eec1c01cab92d0",
+        "junitSha256": "cd31c3c30301d3db97d393202d9f0b28ed4579f61ace05c118d31c124db9bb49",
+        "consoleSha256": "e3d184865bd3adacc47bcfb493d028f12362e0134c043319821466efda238c62",
+        "failures": []
+      },
+      {
+        "selection": "retail-05",
+        "counts": {
+          "executed": 1,
+          "succeeded": 1,
+          "skipped": 0,
+          "failed": 0
+        },
+        "terminalChunk": "f64329",
+        "wrapperExitCode": 0,
+        "processExitCode": 0,
+        "accepted": true,
+        "receiptSha256": "972bd6e7db86a98bf3c7a6e7d022b7056e9a8c488421d73aa3384210012f5672",
+        "junitSha256": "b40854c5be4cf364ff533757dd74916c5bbbb0dc0cab4f9e4abc0948362a6da8",
+        "consoleSha256": "b0b0407fe714699a139c16148eafc0c4f7a2eca2ad9d4cfe5e9ba1e35c138512",
+        "failures": []
+      },
+      {
+        "selection": "retail-06",
+        "counts": {
+          "executed": 1,
+          "succeeded": 0,
+          "skipped": 0,
+          "failed": 1
+        },
+        "terminalChunk": "380083",
+        "wrapperExitCode": 1,
+        "processExitCode": 2,
+        "accepted": false,
+        "receiptSha256": "ee1e38e865d21ff986277b1d4fa0a4928cd5a173c7ed783a73c880b52b956665",
+        "junitSha256": "da88ece1772f434bf5ec602c502b41dffb736835990ef0235a6a996f0bcc4c80",
+        "consoleSha256": "a3982313ef8737d6c9e466403ca81c7ad63163894e565ab16994464378dac788",
+        "failures": [
+          {
+            "classname": "BethesdaMultitool.Tests.Core.AssetBrowse.VideoPosterRetailTests",
+            "name": "BethesdaMultitool.Tests.Core.AssetBrowse.VideoPosterRetailTests.FalloutTacticsBinkPosterIsThePlayersFrame",
+            "message": "Assert.Equal() Failure: Values differ\r\nExpected: 00:00:01.0666666\r\nActual:   00:00:00.9000000"
+          }
+        ]
+      },
+      {
+        "selection": "retail-07",
+        "counts": {
+          "executed": 1,
+          "succeeded": 1,
+          "skipped": 0,
+          "failed": 0
+        },
+        "terminalChunk": "65dbc9",
+        "wrapperExitCode": 0,
+        "processExitCode": 0,
+        "accepted": true,
+        "receiptSha256": "b6ff4ad4605c34b70c95d8a3e5a86d9a5133aaf53936f0c34a590e0cd25f102b",
+        "junitSha256": "3460d30663dfab16ab47369e082e607bd328836655eda48b7d7ecbafaa26d22e",
+        "consoleSha256": "e02dcbddf204d19f77f4af549302889c35fce9062c331d49702835b09df3f0fc",
+        "failures": []
+      },
+      {
+        "selection": "retail-08",
+        "counts": {
+          "executed": 1,
+          "succeeded": 1,
+          "skipped": 0,
+          "failed": 0
+        },
+        "terminalChunk": "4d7874",
+        "wrapperExitCode": 0,
+        "processExitCode": 0,
+        "accepted": true,
+        "receiptSha256": "2cb7572e07c02e917511c26b2505077207bfd704d7510e1d9ee5a26e56222fa6",
+        "junitSha256": "d42a88c3978f9bc7aa46bffcc7a0d7326f9f1a11bdd304549bb70847e8b6d714",
+        "consoleSha256": "c3ef2c7de9cd5e6f0fc5b4e8ff768ce20fdcb1780bc0df38c5b2c86a93021c7e",
+        "failures": []
+      },
+      {
+        "selection": "DdsThumbnailProducer",
+        "counts": {
+          "executed": 13,
+          "succeeded": 13,
+          "skipped": 0,
+          "failed": 0
+        },
+        "terminalChunk": "f0684e",
+        "wrapperExitCode": 0,
+        "processExitCode": 0,
+        "accepted": true,
+        "receiptSha256": "d2e616978bc69a4d9f322d00728288acf162040008075d869f38b9750837f817",
+        "junitSha256": "fab2c9e0a78e5f738c981ac01dbef1d42338ceb9eb7090feb143ded083e476fc",
+        "consoleSha256": "4e93860c9aebf3b1be13631ba2a24e46682575dcb89168c876139325f3340175",
+        "failures": []
+      },
+      {
+        "selection": "SmackerPresentationSourceRouting",
+        "counts": {
+          "executed": 8,
+          "succeeded": 7,
+          "skipped": 0,
+          "failed": 1
+        },
+        "terminalChunk": "6fa76b",
+        "wrapperExitCode": 1,
+        "processExitCode": 2,
+        "accepted": false,
+        "receiptSha256": "ce49ea2010461ccd6d09cae0fb824672372994dbe690308e78e8491a697e21b4",
+        "junitSha256": "1cea92c0d0b915cf383fbb05036a104448f5ae58a149005c40053d9cb403bbd3",
+        "consoleSha256": "5d510a402c2d8f4627ae692b21985251f795c213f2869a1364437a928858df5a",
+        "failures": [
+          {
+            "classname": "BethesdaMultitool.Tests.Core.AssetBrowse.SmackerPresentationSourceRoutingTests",
+            "name": "BethesdaMultitool.Tests.Core.AssetBrowse.SmackerPresentationSourceRoutingTests.OnlyASmackerPostersRecipeCarriesAPresentation",
+            "message": "Assert.StartsWith() Failure: String start does not match\r\nString:         \\\"bmt-video-poster/v5;VideoPosterPosition(tenth,cap-\\\"···\r\nExpected start: \\\"bmt-video-poster/v4;\\\""
+          }
+        ]
+      },
+      {
+        "selection": "FlicPlaybackSourceRouting",
+        "counts": {
+          "executed": 10,
+          "succeeded": 10,
+          "skipped": 0,
+          "failed": 0
+        },
+        "terminalChunk": "bd0fb7",
+        "wrapperExitCode": 0,
+        "processExitCode": 0,
+        "accepted": true,
+        "receiptSha256": "3a7a034df4b155643d9b29539e67ec3eade9f172bb09ffd45d708dbe12942fec",
+        "junitSha256": "b80ec93e284fc4d1f98ed58dada38ddb426d8ea47aa2b5c643bf015cc2ffd844",
+        "consoleSha256": "5ad4cc95cb1a092a57425e16a7f0f78c1e28ba41a19a737a3e41eff2656aaabf",
+        "failures": []
+      }
+    ],
+    "allConsoleAndXmlCountsMatch": true,
+    "allOriginalProcessesAbsent": true,
+    "allLeasesReleased": true,
+    "managedAccepted": false,
+    "windowsExecuted": false
+  },
+  "archiveManifest": {
+    "scope": "Settled rejected poster R3/checker amendment and P91 twelve-byte capture",
+    "files": {
+      "preserve.py": "fb7406e73eb30aba651c277823198e7d46161219ddcc667eae0dfd66b6c9e576",
+      "README.md": "dbe81aa58cdbcc315dfd9774e24a68e88f7639cf80222171d5a38af2f3cf9026",
+      "inventory.json": "e72913ed32acbedfbd27c04fd3c72adbb28b2db516cb86e0c4d40ec94880c1d6",
+      "poster-root-settled-rejection.jsonl": "967fac22d0ad035004adb93eafbe45d2d6491432e357edcfb9b6f44455a8778f",
+      "donor-root-through-stored-window.jsonl": "aaf4a87e5814b9e04943d3f53821cbfd9c57f0e5b645b8ea6bfc3fa368c0d227",
+      "readback.json": "218311a01bfe1c94b954b7559070e4d0f9e839a8cb17ec1be934cf17b5f5df0f",
+      "bmt-poster-r3-p91-evidence-20261017.zip": "e906a9aacadec7b4dfc1cb03dfba779f21496b75e04b3808779367da8b595059"
+    },
+    "predecessorManifestSha256": {
+      "codex-settled-preparation-archive-20261017": "288aec0c03efb4509663f803950ba697ec3b7de6262c340e7703651f488c6ce0",
+      "codex-poster-r2-p91-evidence-archive-20261017": "35d9901e13307f5ee164233399f751347e72f42df516ad02a65fd4d423d3eacf"
+    },
+    "newRuntimeAcceptance": false
+  }
+}
