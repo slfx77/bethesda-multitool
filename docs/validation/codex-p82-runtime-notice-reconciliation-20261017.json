@@ -1,0 +1,33 @@
+{
+  "recordedUtc": "2026-10-17T19:00:07.313774+00:00",
+  "head": "dd879762c707240c464f6620fccf506a1057bf3f",
+  "sharedPin": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "auditSha256": "18ecdd409aee76c61c26b07b9d902c2ba7e717f10067ee1b5fd0b5611747dbf1",
+  "thirdPartyDeclaredAssetMatches": 611,
+  "explicitAdditionalBuildContentMatches": 14,
+  "nestedPortableRidBinaryFiles": 229,
+  "additionalRuntimePackVersions": [
+    "microsoft.netcore.app.runtime.win-x64/10.0.12",
+    "microsoft.windows.sdk.net.ref/10.0.19041.57",
+    "microsoft.windowsdesktop.app.runtime.win-x64/10.0.12"
+  ],
+  "sourceWrites": 0,
+  "buildsExecuted": 0,
+  "testsExecuted": 0,
+  "publishesExecuted": 0,
+  "finalP82Accepted": false,
+  "terminals": {
+    "audit": "7d724d/0",
+    "buildContentSupplement": "4a4f5b/0",
+    "nestedOutputSupplement": "13ce1c/0"
+  },
+  "archive": {
+    "path": "docs/validation/evidence/bmt-p82-runtime-notice-reconciliation-20261017.zip",
+    "sha256": "dba5e811214f2a69ae61fff7cdba2903ea5e741d1a2a4721bcff45def4400009",
+    "bytes": 188563,
+    "evidenceFiles": 5,
+    "entries": 6,
+    "fullSourceAndZipReadbackMatched": true
+  },
+  "inventorySha256": "d1268ece5cbd28206e0c3ef7a3dc1a6f7f7e3e8b8446c32f87adafbfcf58d6f0"
+}

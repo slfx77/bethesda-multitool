@@ -21,6 +21,29 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17, 2:11 PM Chicago — independently reviewed Scene7 R6 built with
+Full analyzers (`349635/0`, 1,856 warnings/zero errors), but verification
+`69ae7c/1` rejected two new-test findings: S6618 and CA1861. The one applied
+test, source snapshot `7587b315`, 55 passing parser controls and failed receipt
+are preserved. No Scene7 test or PNG ran. R7 `45484ea2` / extension R5 `dd825dac`
+stage only invariant formatting and a constant-array hoist; root audit
+`c0b05d/0` matches all 11,621 inputs and seven controls. Independent review is
+requested before application/rebuild. Gallery R3 `a1b6512a` binds the corrected
+test and actual mixed 134 historical + nine fresh parent; existing cards and
+feedback remain untouched. [Repair checkpoint](../validation/codex-scene7-analyzer-repair-preparation-20261017.md),
+[archive `5dfe36bd`](../validation/evidence/bmt-scene7-analyzer-repair-preparation-20261017.zip),
+172 files plus inventory, readback `364cf7/0`. Next consume exact reviews,
+rebuild/verify the repaired test and produce the actual Scene7 PNG. Exact
+Shared `8a72ce17` retained; full program remains active.
+
+P82's [output/cache reconciliation](../validation/codex-p82-runtime-notice-reconciliation-20261017.md)
+matches 611 declared third-party assets, 14 additional Whisper/DWrite copies
+and separately classifies 229 files in the nested portable RID build. It ran
+no build or publish. Archive `dba5e811`, full readbacks `a41673/0` and `74e4a1/0`;
+independent review and final notice/nonbinary/publication gates remain open.
+Canonical Shared `cf0f43cc` records the peer's owned-renderer 0BSD metadata
+reconciliation; this is not a BMT pin adoption or final distribution audit.
+
 October 17, 1:45 PM Chicago — Scene7 successor R6 `73a4b023` and extension
 R4 `b7830dca` are staged for independent review. They bind the accepted mixed
 poster parent `02bc29fe` and retain the exact observation source, PNG checks
