@@ -1,0 +1,55 @@
+{
+  "recordedUtc": "2026-10-17T18:30:40.837366+00:00",
+  "runtimeBase": "1de0c3c07dd2e41947c3d863be1f70ff0f49ac77",
+  "sharedPin": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "sourceSnapshotSha256": "ad16dba3270a9ef94d7a0b340d2196611be7870f7eb4c4961fe4a7a5b01d6ed6",
+  "managedPosterAccepted": true,
+  "qualifiedCaseCoverage": 143,
+  "carriedHistoricalSyntheticPasses": 134,
+  "freshFacts": {
+    "earlierRepairedFacts": 3,
+    "thisBatchRetailFacts": 6,
+    "total": 9,
+    "succeeded": 9,
+    "skipped": 0,
+    "failed": 0
+  },
+  "originalCounts": {
+    "executed": 143,
+    "succeeded": 140,
+    "skipped": 0,
+    "failed": 3
+  },
+  "originalWholeQualificationAccepted": false,
+  "qualificationSha256": "02bc29fe2b335f4c51a1b2b2be4c996967d70e500b8371181cc4823da9b3d4e3",
+  "actualTerminal": {
+    "step": "poster-managed-closure-r3",
+    "terminalChunk": "612f93",
+    "actualExitCode": 0,
+    "recordedUtc": "2026-10-17T18:30:40.473989+00:00",
+    "managedQualificationSha256": "02bc29fe2b335f4c51a1b2b2be4c996967d70e500b8371181cc4823da9b3d4e3"
+  },
+  "archive": {
+    "path": "docs/validation/evidence/bmt-poster-managed-closure-20261017.zip",
+    "sha256": "0c07cc9775c8de704bf1f2db61a0b307027bb8f4e0fcb59b6c7115dd403b3448",
+    "bytes": 819762,
+    "evidenceFiles": 84,
+    "entries": 85,
+    "fullSourceAndZipReadbackMatched": true
+  },
+  "inventorySha256": "953eede14f341dfd7f09b9c93a45f87690de290068ad87bf0732abe25a97b97a",
+  "authorizationsBound": 3,
+  "independentSourceReviewInputsMatched": 360,
+  "newBuildsExecuted": 0,
+  "applicationSourceWrites": 0,
+  "pinWrites": 0,
+  "guiExecuted": false,
+  "newReviewMediaProduced": false,
+  "nextAction": "Create an independently reviewed Scene7 successor binding this mixed qualification and the actual R4 producer; existing Scene7 R4 requires the rejected older parent.",
+  "limitations": [
+    "134 source-qualified historical synthetic passes are not fresh executions.",
+    "Current retail facts do not reconstruct unrecorded historical external fixture bytes.",
+    "Native rendering, appearance, performance, Scene7 and A3 remain separate gates.",
+    "Process absence and memory observation retain each launcher receipt's stated scope."
+  ]
+}

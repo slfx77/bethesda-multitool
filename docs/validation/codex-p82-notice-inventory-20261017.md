@@ -62,3 +62,11 @@ Next actions:
    readable notice placement outside single-file bundles.
 
 No P82 final acceptance is recorded.
+
+After this inventory was archived, Foundation located the October 9 disposition
+and committed its clarification as Shared `c92b81f4`. The Direct3D12 deletion is
+an intentional pending transition of eligible owned adaptations to 0BSD. The
+existing owner authorization is sufficient for that scope; the remaining work
+is the per-file imported-code review and consistent notice, package metadata
+and distribution updates. The deletion is neither restored nor treated as a
+completed relicense. [Follow-up receipt](codex-p82-notice-followup-20261017.json).
