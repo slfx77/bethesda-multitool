@@ -3,6 +3,108 @@
   "updated": "2026-10-17",
   "items": [
     {
+      "id": "arena-palette-switching-20261017",
+      "title": "Arena palette switching",
+      "date": "October 17 · 12:48–12:53 AM CDT",
+      "type": "New GUI capture",
+      "tags": [
+        "new",
+        "images"
+      ],
+      "summary": "ARENARW.IMG completed two palette cycles: HIGHROCK → LOGBOOK → Automatic.",
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/arena-native-20261017-arenarw-highrock.jpg",
+          "style": "hero",
+          "caption": "ARENARW.IMG · HIGHROCK.IMG palette"
+        },
+        {
+          "kind": "image",
+          "src": "media/arena-native-20261017-arenarw-logbook.jpg",
+          "style": "hero",
+          "caption": "ARENARW.IMG · LOGBOOK.IMG palette"
+        },
+        {
+          "kind": "image",
+          "src": "media/arena-native-20261017-arenarw-automatic.jpg",
+          "style": "hero",
+          "caption": "ARENARW.IMG · Automatic restored to PAL.COL"
+        }
+      ],
+      "details": [
+        "Switching to ARENARW.IMG from another image also reset the palette to Automatic."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks good"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "arena-frames-sheet-20261017",
+      "title": "Arena frames and sprite sheets",
+      "date": "October 17 · 12:50–12:51 AM CDT",
+      "type": "New GUI capture",
+      "tags": [
+        "new",
+        "images"
+      ],
+      "summary": "STAFDUNG.CIF retained frame 1 during palette switching and all eight frames in sheet mode.",
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/arena-native-20261017-stafdung-frame1-automatic.jpg",
+          "style": "hero",
+          "caption": "Frame 1 (zero-based) · Automatic / HAMERFEL.IMG"
+        },
+        {
+          "kind": "image",
+          "src": "media/arena-native-20261017-stafdung-frame1-highrock.jpg",
+          "style": "hero",
+          "caption": "Frame 1 (zero-based) · HIGHROCK.IMG"
+        },
+        {
+          "kind": "image",
+          "src": "media/arena-native-20261017-stafdung-sheet-highrock.jpg",
+          "style": "hero",
+          "caption": "Eight-frame sheet · HIGHROCK.IMG"
+        },
+        {
+          "kind": "image",
+          "src": "media/arena-native-20261017-stafdung-sheet-automatic.jpg",
+          "style": "hero",
+          "caption": "Eight-frame sheet · Automatic uses each frame’s source palette"
+        }
+      ],
+      "details": [
+        "The sheet retained all eight frames through HIGHROCK → LOGBOOK → Automatic. Automatic lists the source palette for each frame."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks good"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
       "id": "arena-palette-gui-20261017",
       "title": "Arena image preview",
       "date": "October 16 · 10:47 PM CDT",

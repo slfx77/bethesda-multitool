@@ -1,0 +1,4924 @@
+{
+  "schema": 1,
+  "purpose": "Settled Arena palette managed/native evidence, private publication candidate.",
+  "createdUtc": "2026-10-17T06:08:34.906406+00:00",
+  "sourceHead": "62afba0907f3526bcebe719e5c7cb15d8ea28052",
+  "sharedPin": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "sourceSnapshotSha256": "af72e02f091ed14a438af02884bffc99b1192f8b880cb5d05d7075c6f061dd16",
+  "acceptanceSha256": "245a6a296c1397b959e84f96bc90030d8ab3feac9db94caa21fc6d8aebfd7ad8",
+  "preservedResults": {
+    "managedExecuted": 38,
+    "managedSucceeded": 38,
+    "managedSkipped": 0,
+    "managedFailed": 0,
+    "parserControls": 45,
+    "historicalObserverControls": 33,
+    "historicalObserverControlsRerun": false,
+    "nativeAttempts": 1,
+    "nativeSucceeded": 1,
+    "completedPaletteChanges": 10,
+    "ownerVisualApprovalPending": true,
+    "performanceAccepted": false
+  },
+  "packages": [
+    {
+      "path": "TestOutput/codex-arena-palette-crash-source-20261016/manifest.json",
+      "sha256": "50ef27eeaf6e923fe564aba694d22ee802d2ea90a8a058552033134d3168dc22",
+      "declaredFiles": 9,
+      "mediaExcluded": false
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-crash-review-20261016/manifest.json",
+      "sha256": "cf2b699e800f38970ca15e1f9a8672ce63849822b5b9e3b5ccc640c05571cae7",
+      "declaredFiles": 3,
+      "mediaExcluded": false
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/manifest.json",
+      "sha256": "127028a0a1d45304694e0da7b1454aec46cbff79a7d4e5177f6b729beb2b2e1b",
+      "declaredFiles": 25,
+      "mediaExcluded": false
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-independent-review-20261016/manifest.json",
+      "sha256": "c160773f99c05f340de73b0cde61ea9add94e474b17379e28d2c1cc95592ba44",
+      "declaredFiles": 9,
+      "mediaExcluded": false
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-20261016/manifest.json",
+      "sha256": "76b60cc4a8bfcbe7050a793d5ceea36199b4b8ea64496ff2aee299e203933e21",
+      "declaredFiles": 16,
+      "mediaExcluded": false
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-review-20261016/manifest.json",
+      "sha256": "ad7050b113971cfce6d55052bdd8faa2cc66d9afdca7b5aef0f852329a73733d",
+      "declaredFiles": 4,
+      "mediaExcluded": false
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-final-pin-review-20261016/manifest.json",
+      "sha256": "8c7ebe59e63fc896611106180addcd3e9d6cd0dd6c559befcc6e88094d7f5399",
+      "declaredFiles": 3,
+      "mediaExcluded": false
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-prep-20261016/manifest.json",
+      "sha256": "ad6887f3bab4d25d98aa23cfce4266fd2857d671a4a2d757bb1339162148cecf",
+      "declaredFiles": 5,
+      "mediaExcluded": false
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-prep-20261016/revisions/r2/manifest.json",
+      "sha256": "915ca56c827aea9f89096e5a5db4942215498e6bb4f96842a42f83018bf13ea7",
+      "declaredFiles": 5,
+      "mediaExcluded": false
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/manifest.json",
+      "sha256": "0d00dbce7fbb7abd937f560a58ff36084ec1583600633ea532b23e138148ac44",
+      "declaredFiles": 20,
+      "mediaExcluded": false
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-review-20261017/manifest.json",
+      "sha256": "eaa37c5d83b342b7271019cf372a83a23016bcef6ddd32b957f9d4534ed5763d",
+      "declaredFiles": 7,
+      "mediaExcluded": false
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-20261017/manifest.json",
+      "sha256": "26bcb89a56beca5e39b7984d7cd9b038e2a61fc6e3bacc468eeb5118c0b38d04",
+      "declaredFiles": 18,
+      "mediaExcluded": true
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-review-20261017/manifest.json",
+      "sha256": "63a921e3a8e92e32a646a308f4a558a6021b3cde5930a2ab1bd07c4667fa4131",
+      "declaredFiles": 3,
+      "mediaExcluded": false
+    }
+  ],
+  "files": [
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r2-20261017/CONTROL-PLAN.md",
+      "bytes": 2485,
+      "sha256": "24b3f270f1fc0b9375ee83639c36dcca79526a2aaeb84a4f1228632b4282d8a3",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r2-20261017/README.md",
+      "bytes": 9468,
+      "sha256": "0da909c740e5434b928f305c959340fb9c17d9b7dbd4dc46e02895ba8f06f641",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r2-20261017/common.ps1",
+      "bytes": 3881,
+      "sha256": "a9a6e1fa87184303670adad3e74ff2f64752bdbcdec1cefa39b2164e660a1b4c",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r2-20261017/guard.py",
+      "bytes": 13572,
+      "sha256": "061c000abfc054750c52bd08097e8a0a81275cbd1dad47ab29d78b9331eacecf",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r2-20261017/manifest.json",
+      "bytes": 3359,
+      "sha256": "511876925245ba7df7b8027bf0c95f093040264ff7a628d369e654270b8e1c45",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r2-20261017/powershell-ast.json",
+      "bytes": 333,
+      "sha256": "8b29b2c974b392c20b33aa1067f9dd59f5f3a79f63514adc11ee53f0d4ef91d4",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r2-20261017/prepare.ps1",
+      "bytes": 1471,
+      "sha256": "49326033792647153d860c60e42142341807f8c6f20d06ebb576592b199b810b",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r2-20261017/stage-result.json",
+      "bytes": 352,
+      "sha256": "fa198b2cb5320ae1a6008df3e6ce66a17d2ccb5e98dfd2bef138b7940e619bd9",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r2-20261017/stage.py",
+      "bytes": 3330,
+      "sha256": "e392bef997590618097753bef5ef945f615b5087eb893075a8a888aee10e7484",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r2-20261017/supervise.ps1",
+      "bytes": 12567,
+      "sha256": "bf33c5e7aa24ce7f5fe55b5f1b1bacd02bd14b79bb85e51ab3ab8ba6229e2972",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r2-20261017/watchdog.ps1",
+      "bytes": 6394,
+      "sha256": "8f4ebf1597f202b7606faa1a468bad63b7a4fb17a1764adbaaee65e79ca38aed",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r2-review-20261017/REVIEW.md",
+      "bytes": 8966,
+      "sha256": "ebde2371d21364d291f3f34eaae1b2a7ad4521137cf77cfee2d76e63a4e5fcbe",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r2-review-20261017/audit.json",
+      "bytes": 7482,
+      "sha256": "37b5ee580a07923a6b46ebd938198b20adfb678501ebc1c683909b84949f0031",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r2-review-20261017/audit.py",
+      "bytes": 2569,
+      "sha256": "c40b8112ca888fac1049090ab8965a10e8379e5d32fddabf7146dd42bf09237a",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r2-review-20261017/manifest.json",
+      "bytes": 770,
+      "sha256": "a94f29b4e6f9b3d0f887eae0b33e5fd8cfc5040502315ab7b52bf3ff34ac3d70",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r2-review-20261017/seal.py",
+      "bytes": 1430,
+      "sha256": "f9fe9965752352915c15cc314225905881bd416c93505d84ca2806cbe613389f",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/README.md",
+      "bytes": 9384,
+      "sha256": "0f9633340ff5a45c5eea345f052b1f27e9a16393b8a389d991ec0b56fecb275a",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/audit_package.py",
+      "bytes": 2355,
+      "sha256": "ccb17c1bd389a11e2d4c6bf72772d7d2a8d16cc9ded78d8b876b439f1f55318b",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/common.ps1",
+      "bytes": 8911,
+      "sha256": "c0077b266c2afde61a9a1f3be5d83b3e80055b4ee7fca230801eca76db0c4d0b",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/controls/ControlTarget/ControlTarget.csproj",
+      "bytes": 807,
+      "sha256": "ca2cbb5f4ba3b6eb5e74683c12f1f765433d5d0002149ff10fc02a4d9224bdf3",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/controls/ControlTarget/Program.cs",
+      "bytes": 481,
+      "sha256": "a76e12a60fa00a0642ccc443e3f509b91fac72eee0f1cd46a225063b1f0011ed",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/controls/bind_target.py",
+      "bytes": 2176,
+      "sha256": "007beb8eaee778e7b612835f0825cc3a7afc3890361c8674787646b24e2c32fe",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/controls/control-watchdog.ps1",
+      "bytes": 874,
+      "sha256": "fc1d186f6534b9c915038ab947bf7c9f7e41f3af7725929b1392d98d05632014",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/controls/parent-wait.ps1",
+      "bytes": 224,
+      "sha256": "9de154d64f7df2e0ad8041ffc705b946dcbf9012c68b396dfbfb60e1a5f66455",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/controls/process-controls.ps1",
+      "bytes": 11568,
+      "sha256": "4dfc82f6a5b0ff182e2204a1d404f99930fb04ab5741fcd1a03db5d56227c12c",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/guard.py",
+      "bytes": 16996,
+      "sha256": "a4d4751996d9b3770a1e9909717dc64902c10aa5d2820722f7e893fea37263ff",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/manifest.json",
+      "bytes": 7120,
+      "sha256": "617445c570055c0203c33e4b24b16702d2f9491295f9263c9694c93643ba4ac7",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/observer.ps1",
+      "bytes": 8205,
+      "sha256": "f8945d23a852cdd0aec11974475a98a3bf9f02bd51b45222bb179549e6ca265e",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/powershell-ast.json",
+      "bytes": 796,
+      "sha256": "90280f74d71f1b836f2bd3f4d1453c0ea4e3a19a47fb2d9d5f8b6d0d87177bb6",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/prepare.ps1",
+      "bytes": 1471,
+      "sha256": "43f75fe10f1bbfc67ca805280e9035d30c4254d8ee9061f5290e550e3af986cf",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/r2-r3.patch",
+      "bytes": 29860,
+      "sha256": "1ceadb1ea51a0d0f6144c93d2da6ba38e73bc2d0875ac733a35e3bb826c7e13f",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/run-controls.ps1",
+      "bytes": 4386,
+      "sha256": "99cb6ef6205b7777be36f5f492359630d3d22ce412747681475588ad304f3d5a",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/stage-result.json",
+      "bytes": 449,
+      "sha256": "40e7918eb4f35761805f60aa82f67e39d82384557a50ba6e8b9cfa61e80f41ad",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/stage.py",
+      "bytes": 4031,
+      "sha256": "526c32131bf3d894a3a505da368251f0989d1888cf6ba3440e6248a41b0b529a",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/supervise.ps1",
+      "bytes": 13399,
+      "sha256": "cb543d2fc184a95f87b342acb2f2bae6c1ffb088b9c25f100750f0bd6d69a44b",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-20261017/watchdog.ps1",
+      "bytes": 291,
+      "sha256": "6cab5ed03fb6753e144351eb5f6ddb8931fe8cd87f4ae74e09948badb3d9f0f5",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-review-20261017/REVIEW.md",
+      "bytes": 8108,
+      "sha256": "cd9a709d9b5becb6d70c061d305b5dd0d0384dadd62feaedb83ee61889e03d44",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-review-20261017/audit-ps.ps1",
+      "bytes": 1151,
+      "sha256": "b8ec7c604ff1c15e563360cd782e394f7df2d4532909eabb8d62d1094d53bed3",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-review-20261017/audit.json",
+      "bytes": 9456,
+      "sha256": "f78c6aeb0e0c70bceafc6b54f02877e3f7ef9842a666bb60a9ee5e6cd97d0d86",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-review-20261017/audit.py",
+      "bytes": 3527,
+      "sha256": "481390912e6d6ebe12ab8151fd74aed4142ac80dab3a584d7af82b1189d741d2",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-review-20261017/manifest.json",
+      "bytes": 998,
+      "sha256": "932b36793e4dd3ee1ab9d18bec014121f81ea6a9e077f27c9f6fa21fadf03262",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-review-20261017/powershell-audit.json",
+      "bytes": 792,
+      "sha256": "56ab535b8814b7095d98e0684b57554dd398c70c63ce3778ee5020c7bfc1b596",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-review-20261017/review-execution.json",
+      "bytes": 1296,
+      "sha256": "a914ee9fa89a662dba7c9e3c991f6d0e714b44700602c1639ee9d8548522d674",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r3-review-20261017/seal.py",
+      "bytes": 1297,
+      "sha256": "e3d3685ab024284e8d849e3c8d124afbd2a9a8cfbce602e458b59c7dda18f941",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/README.md",
+      "bytes": 11514,
+      "sha256": "c8dd3459176a36eb9204e88757530f92d445e671fde7016813a1a9b7144e9a0c",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/audit_package.py",
+      "bytes": 2355,
+      "sha256": "ccb17c1bd389a11e2d4c6bf72772d7d2a8d16cc9ded78d8b876b439f1f55318b",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/build-cleanup.ps1",
+      "bytes": 5978,
+      "sha256": "9ab7b8653f064d95db000422ddd5632fd2570336be60966a98b243ce5250d871",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/common.ps1",
+      "bytes": 9577,
+      "sha256": "7f77e7fcf3ee8c853d3a486ba4b0cb346f58b4f278667263fd102820583e2667",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/controls/ControlTarget/ControlTarget.csproj",
+      "bytes": 807,
+      "sha256": "ca2cbb5f4ba3b6eb5e74683c12f1f765433d5d0002149ff10fc02a4d9224bdf3",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/controls/ControlTarget/Program.cs",
+      "bytes": 481,
+      "sha256": "a76e12a60fa00a0642ccc443e3f509b91fac72eee0f1cd46a225063b1f0011ed",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/controls/bind_target.py",
+      "bytes": 2176,
+      "sha256": "007beb8eaee778e7b612835f0825cc3a7afc3890361c8674787646b24e2c32fe",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/controls/control-watchdog.ps1",
+      "bytes": 874,
+      "sha256": "fc1d186f6534b9c915038ab947bf7c9f7e41f3af7725929b1392d98d05632014",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/controls/parent-wait.ps1",
+      "bytes": 224,
+      "sha256": "9de154d64f7df2e0ad8041ffc705b946dcbf9012c68b396dfbfb60e1a5f66455",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/controls/process-controls.ps1",
+      "bytes": 15014,
+      "sha256": "cea4434f7fff0b7bfd2b96fe7b50ad0d9a6331d97be71a4e57425b1fd1837508",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/guard.py",
+      "bytes": 17736,
+      "sha256": "dfbe61e40ceee281521d87650d4233fa68c0031541aa46e593ad550e8d733a01",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/manifest.json",
+      "bytes": 12672,
+      "sha256": "0d00dbce7fbb7abd937f560a58ff36084ec1583600633ea532b23e138148ac44",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/observer.ps1",
+      "bytes": 8205,
+      "sha256": "f8945d23a852cdd0aec11974475a98a3bf9f02bd51b45222bb179549e6ca265e",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/powershell-ast.json",
+      "bytes": 641,
+      "sha256": "1c8c5f6c8222df0ab575c0805b6af7b9f016e05c805e12bc1fdc0829e27cac9c",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/prepare.ps1",
+      "bytes": 1471,
+      "sha256": "43f75fe10f1bbfc67ca805280e9035d30c4254d8ee9061f5290e550e3af986cf",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/r3-r4.patch",
+      "bytes": 23142,
+      "sha256": "b9a7581291be5eef65992f5b60687a1aeb1a723dba72178faa3baf695acc1500",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/run-controls.ps1",
+      "bytes": 4590,
+      "sha256": "031b18ebc5d82c3e2b15313ffd660d10c44117fc2157fc9a105c20cb7784d957",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/stage-result.json",
+      "bytes": 1030,
+      "sha256": "0ac856607d347fb63891bc096ae18411012c72d3ab7e9c39a936e5e1e5798aa8",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/stage_successor.py",
+      "bytes": 4053,
+      "sha256": "419e0ae6ed141a002d739a8a07cd00280d29d7fcbecfd9aded3d3abc2d0db5b3",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/supervise.ps1",
+      "bytes": 13293,
+      "sha256": "c47ad82800fff3308ddd16cf5254198e0e0efdf4f8d5188a6b3889f906c9b2a1",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-20261017/watchdog.ps1",
+      "bytes": 291,
+      "sha256": "6cab5ed03fb6753e144351eb5f6ddb8931fe8cd87f4ae74e09948badb3d9f0f5",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-review-20261017/REVIEW.md",
+      "bytes": 6559,
+      "sha256": "a82559edc25b1b573fba9af5eafbdd02be0d28ec89727ad977b00aaacf6a2a0e",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-review-20261017/audit-ps.ps1",
+      "bytes": 1093,
+      "sha256": "952bea63d2d0d7bafe69d2605bad1c68fb76a63f3c5724ec94a6bc79ddbd3705",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-review-20261017/audit.json",
+      "bytes": 15914,
+      "sha256": "a28bc0857454dd3f1b6e34e16e57d89f1a640d62a48cb9899aca4f3bb820772c",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-review-20261017/audit.py",
+      "bytes": 6508,
+      "sha256": "21184e2fe66c9ec1d4c443ee84c7b89dff5ab61eb5f80090f362728d4f7d507c",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-review-20261017/manifest.json",
+      "bytes": 1022,
+      "sha256": "eaa37c5d83b342b7271019cf372a83a23016bcef6ddd32b957f9d4534ed5763d",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-review-20261017/powershell-audit.json",
+      "bytes": 880,
+      "sha256": "f877279aa4864aa1fd6860ffb636d8f109852850577700be324886ed0535142f",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-review-20261017/review-execution.json",
+      "bytes": 1074,
+      "sha256": "693e57c63486a524f10b388114e260f2f7df53a6e66ee0a89f9c858ae1be1d00",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-desktop-r4-review-20261017/seal.py",
+      "bytes": 1328,
+      "sha256": "af95345c11384675dc954fc6c145bbf59dec1390ec75df70874be7a408cc3bb5",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/bind-target.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/bind-target.stdout.log",
+      "bytes": 41,
+      "sha256": "0535ad36a13c0986c70a30ae5bbe35af06cd6c4c3d21a3df66a8b5880bcc6e8d",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/build-target.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/build-target.stdout.log",
+      "bytes": 28719,
+      "sha256": "156c4ae07de89b54094f865e0e23d5971ef65b5672bb69845c24043cf6090f52",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/abandon-before/bound.json",
+      "bytes": 369,
+      "sha256": "eabe71b20be5ad4f01f9ea9f7a32bab2d3de51a1802fa4f38efaefcd09656736",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/abandon-before/configuration.json",
+      "bytes": 341,
+      "sha256": "c05a41e056b5d90587921439bc6f1401ec261a617cccf7c9baf462af00539bdb",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/abandon-before/control-result.json",
+      "bytes": 1229,
+      "sha256": "f4fc565bdf466575b98379ef5fd0437f01c9f744d71d6c98ede81b25ec47b2bd",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/abandon-before/control.json",
+      "bytes": 78,
+      "sha256": "09f8a09ce091347147e5efa208a8e66f3d7169f284f40b34ff0d6f6875fe2df6",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/abandon-before/target.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/abandon-before/target.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/abandon-before/watchdog-ready.json",
+      "bytes": 143,
+      "sha256": "010aabaf56ac40ec8e344ef078cc32543e7361d44c70693d36f10760c9688617",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/abandon-before/watchdog.json",
+      "bytes": 822,
+      "sha256": "c1a5f3634e5ea3e7fecb2ebf05162724672725c3ae20ec4e837d56391831a363",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/abandon-before/watchdog.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/abandon-before/watchdog.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/ambiguous/configuration.json",
+      "bytes": 341,
+      "sha256": "8759eba5820409757ae357fac979fdc75b0f84deea91dcc43586ebad8e52ad46",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/ambiguous/control-result.json",
+      "bytes": 1039,
+      "sha256": "1a71af6ed32e9d63d557ae4e9b1caf50e3440be12d1e92d493588a81900dbf40",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/ambiguous/discovery-gate",
+      "bytes": 23,
+      "sha256": "e7e9b9cc69ce4eb499f27bb66b1a2d44933fc0c228f9ca75e4c39d2ff2adf782",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/ambiguous/other.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/ambiguous/other.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/ambiguous/target.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/ambiguous/target.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/ambiguous/watchdog-ready.json",
+      "bytes": 143,
+      "sha256": "765af13f01a49f6fda225471ca800fa688ce5f945bc704e3f0228da67a3869f9",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/ambiguous/watchdog.json",
+      "bytes": 517,
+      "sha256": "816a167e3a710e330c40f76e4c5ce8d3337ffc3368ab075f9a77b843eb001908",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/ambiguous/watchdog.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/ambiguous/watchdog.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/bound-duplicate.json",
+      "bytes": 325,
+      "sha256": "dbb728312a6b582a431ecf76467ad4791ad6e7b297bbee32833a74cc3cb2f0c1",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/bound-nonceArray.json",
+      "bytes": 316,
+      "sha256": "276374f48bbd9d926e00c75c5a995c5b9b0e7536d0bd53121619b706e1d8db92",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/bound-oversized.json",
+      "bytes": 4411,
+      "sha256": "0ec54faefce403b314c0a95b6e2fcffdb5bd407238b7f20213c0636f8f340238",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/bound-owner-cleanup.json",
+      "bytes": 65,
+      "sha256": "b39f48df16a8b13983f9ce649258cd1ed6f268aa1ed6df0ae81760faf67db1d3",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/bound-pidString.json",
+      "bytes": 316,
+      "sha256": "d22872c667990f07b620ac9ccbaa8f15bdd3e0fa420cb1529b891a1529ffe350",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/bound-rootArray.json",
+      "bytes": 316,
+      "sha256": "9e8b80b916ec96c79d663708abb6f102c9de84f213699ceaa0be4def69f06542",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/bound-target.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/bound-target.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/bound-valid.json",
+      "bytes": 43,
+      "sha256": "466c08334d00ad0941143e9b35c6f72fdbf8651574bb41aa806079c16c08e7ca",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/bound-wrongNonce.json",
+      "bytes": 314,
+      "sha256": "06655273cc63a6a12c9d8360b84b2cb5e37db13b2111417994c0236d10c45afc",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/bound-wrongPath.json",
+      "bytes": 308,
+      "sha256": "53d106f92f10b89805f9156b067c1312acc0c505317f2eb413666d18fccd40d6",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/bound-wrongStart.json",
+      "bytes": 314,
+      "sha256": "d26746afcb6954b447dab70d8f0c0c78dec9df479106bfebb6f844f83e26367c",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/crash-after-parent-bind/bound.json",
+      "bytes": 369,
+      "sha256": "91cb022ba673827fac770d1ebaf2a505ceddd47face20cac2b2524a4f0644945",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/crash-after-parent-bind/configuration.json",
+      "bytes": 341,
+      "sha256": "03dd111b78ebf6db63c5115c97cdfc39880dc476ac13f203541f694da3dce5d9",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/crash-after-parent-bind/control-result.json",
+      "bytes": 587,
+      "sha256": "0d43341053235e6a4ce5669c1ee332dc98d999dac9e1c76127fc8201c42d7036",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/crash-after-parent-bind/target.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/crash-after-parent-bind/target.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/crash-after-parent-bind/watchdog-ready.json",
+      "bytes": 143,
+      "sha256": "d4f7515877af92065ff1a999c0f46eb507770ff7cc0f09ebd722bb667861d5e2",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/crash-after-parent-bind/watchdog.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/crash-after-parent-bind/watchdog.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/crash-before-parent-bind/bound.json",
+      "bytes": 369,
+      "sha256": "3c245591348f4742308bad0d41efba6bdc71c56319d7937e886c649c2118b687",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/crash-before-parent-bind/configuration.json",
+      "bytes": 341,
+      "sha256": "ccea4d321a065bf35f0791f64aaea222582b2d4b668f53f5d5e91ecfeb33e17c",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/crash-before-parent-bind/control-result.json",
+      "bytes": 587,
+      "sha256": "88239e1af39218b71dff6c33f83d707e25338e85ccf66a5b6238fea608209c68",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/crash-before-parent-bind/target.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/crash-before-parent-bind/target.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/crash-before-parent-bind/watchdog-ready.json",
+      "bytes": 143,
+      "sha256": "c42c5e36b0447411174da2568cfc54d3c4daeefd9934f32e0628d0f5178e8f77",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/crash-before-parent-bind/watchdog.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/crash-before-parent-bind/watchdog.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/deadline/bound.json",
+      "bytes": 369,
+      "sha256": "09b8f9525f84dbe9598c1bb834afb8bb1ee5ae527eef5132733bbd971d59bfc3",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/deadline/configuration.json",
+      "bytes": 341,
+      "sha256": "86a4d214dfea98567d59f6c138031809f9e7866fa45648d1ba26b01e89024625",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/deadline/control-result.json",
+      "bytes": 1176,
+      "sha256": "d292da1268920b4e866506747d0f425ed7140052c68c9969914ab280f7ecee22",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/deadline/target.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/deadline/target.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/deadline/watchdog-ready.json",
+      "bytes": 142,
+      "sha256": "4e22e6cb9360f1e6cd999890ad4c2da022f47ed709e396e7ffc8a1d49056c7d8",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/deadline/watchdog.json",
+      "bytes": 780,
+      "sha256": "328475e48cc664b0dff2986a78a0c8b811fcb0e799ced2cf123e012edd25285a",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/deadline/watchdog.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/deadline/watchdog.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/late-deadline/bound.json",
+      "bytes": 369,
+      "sha256": "0f97d2861dedadfdae830eb4b62882c856fdd85a10167c177e61127d14d160f7",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/late-deadline/configuration.json",
+      "bytes": 341,
+      "sha256": "34b202939b46c86699ddbad72a8ea32348cb190d515796fb3d92586268e81392",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/late-deadline/control-result.json",
+      "bytes": 1181,
+      "sha256": "aa18d08e2778f4124393aa0c6a630ba9de25391d69104ceb81e99b7f0a4f93aa",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/late-deadline/target.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/late-deadline/target.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/late-deadline/watchdog-ready.json",
+      "bytes": 143,
+      "sha256": "2e14ef6fbbd0e516e060a2cf9c667aa4cecf65b7408b20eb8084b713ae54c871",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/late-deadline/watchdog.json",
+      "bytes": 780,
+      "sha256": "11999cbb3ad2cbf87578f999fb9b93b298457f27de768c201f7fc0cecf57dbf1",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/late-deadline/watchdog.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/late-deadline/watchdog.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/memory-before/bound.json",
+      "bytes": 369,
+      "sha256": "33af857d4125feb9abf42a839fa8bb90d0e891e075259d61a24c5bd6a913837a",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/memory-before/configuration.json",
+      "bytes": 341,
+      "sha256": "698c3710424a5a2dabe34374c035a1699b37787269dde6a6bdda2796e19d8681",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/memory-before/control-result.json",
+      "bytes": 1227,
+      "sha256": "e9d60add26edfa7bd6e348d55036972071cb6d21002b857b737c6dce65a5cfc0",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/memory-before/supervisor-fault.json",
+      "bytes": 77,
+      "sha256": "a9ab42b7e91bf4c25cae6d07a7d00bed6c145aa3735d9853aa2cecb553a9f22f",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/memory-before/target.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/memory-before/target.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/memory-before/watchdog-ready.json",
+      "bytes": 143,
+      "sha256": "738f000282fdec0797a07c32fa5d29083caea5a873e35525ecc22e8a1d210584",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/memory-before/watchdog.json",
+      "bytes": 821,
+      "sha256": "eb19597a0f12e28538bd1d7314f7df1f0450248285b6f8696d7013c2f186622d",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/memory-before/watchdog.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/memory-before/watchdog.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/no-match/configuration.json",
+      "bytes": 341,
+      "sha256": "9ac9c8a108cce8eca77e267165fa5ac4aa8c67fb0dd08c672248ceaa61f36fde",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/no-match/control-result.json",
+      "bytes": 830,
+      "sha256": "65d032ce7abf8a36b2bd3d549b5bc299b7844bdf88c2f688aa8596ed0a34e5a0",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/no-match/watchdog-ready.json",
+      "bytes": 143,
+      "sha256": "87286b6a9bb2a35a749297080c19fea6836a57db53b3efbb297e3d7a8afe7471",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/no-match/watchdog.json",
+      "bytes": 527,
+      "sha256": "f13b40191918c23a925c65c0f382fa6fea5bf0c49203ff2b18aa656bea98ccbd",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/no-match/watchdog.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/no-match/watchdog.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/no-stop/bound.json",
+      "bytes": 369,
+      "sha256": "1dbe9f4dd9a538389e59e8a7821d4d93088c61acc740f0f8e32534a450fa866d",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/no-stop/configuration.json",
+      "bytes": 341,
+      "sha256": "0c22a6eaaa330ea296ec4e1f5734ff1ba39b5c3a0deacbebb55eedbe2860f851",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/no-stop/control-result.json",
+      "bytes": 1175,
+      "sha256": "d97e1e0f2ea48d381859d90d2a675edc5d5ba401f185307d3150a8b7c328c5b9",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/no-stop/target-release",
+      "bytes": 25,
+      "sha256": "b470a8560251db8ab77dd99eca9724d086c0cd742168b8d3d10dedba4fe30646",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/no-stop/target.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/no-stop/target.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/no-stop/watchdog-ready.json",
+      "bytes": 143,
+      "sha256": "85d0603bbd6cedabc45ea1c515df28e6031b512e2547e3cd5ba06363a017dc3e",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/no-stop/watchdog.json",
+      "bytes": 781,
+      "sha256": "b1cf6f3c34176ec3638d381c26f32e0249c496972b12742eb6e567631128b702",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/no-stop/watchdog.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/no-stop/watchdog.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/nonzero/bound.json",
+      "bytes": 369,
+      "sha256": "fdcd9ccc66a9ae8e8860b21e3e0b1b59751e046968b6b94191db79cb94b15d36",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/nonzero/configuration.json",
+      "bytes": 341,
+      "sha256": "fe3225d78bf5d67f825084b050ad329bf30685353976f37bec9faaa4fd0ad8c9",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/nonzero/control-result.json",
+      "bytes": 1174,
+      "sha256": "fde7d4fd5f50c4a713c478368438667b17a438da01b90885db75643e294fc678",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/nonzero/control.json",
+      "bytes": 75,
+      "sha256": "6111704686e57e355386117808d340c1d90a64c160b9fa2e09a3f31839281c02",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/nonzero/target-release",
+      "bytes": 25,
+      "sha256": "b470a8560251db8ab77dd99eca9724d086c0cd742168b8d3d10dedba4fe30646",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/nonzero/target.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/nonzero/target.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/nonzero/watchdog-ready.json",
+      "bytes": 143,
+      "sha256": "1d19b69d5121ca8f16a7aadbbdfddaee7442c8aec5831637bf790e8033946d3d",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/nonzero/watchdog.json",
+      "bytes": 780,
+      "sha256": "c89c685a1c86c3e7a2696ae4eae74386d39266238023263849fe68a777f03fa3",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/nonzero/watchdog.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/nonzero/watchdog.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/normal/bound.json",
+      "bytes": 369,
+      "sha256": "305fe17e4bbbef35e7a254195957c7c232acce42fdea84292c7b2dfbd8991d6b",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/normal/configuration.json",
+      "bytes": 341,
+      "sha256": "e067fd3c6acc35a6197d90a228110a25b588d5e48a98fe94fe527330b2f75925",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/normal/control-result.json",
+      "bytes": 1097,
+      "sha256": "ba463498fdbe964ad7a821e62a117c2758ff52f19b45fdd8ea39eba2aff84787",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/normal/control.json",
+      "bytes": 75,
+      "sha256": "d5f5bae1f50e2b834bb0a594e0f7bc2e29a6082054e857b1de32d3f8c2dc6325",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/normal/target-release",
+      "bytes": 25,
+      "sha256": "b470a8560251db8ab77dd99eca9724d086c0cd742168b8d3d10dedba4fe30646",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/normal/target.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/normal/target.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/normal/watchdog-ready.json",
+      "bytes": 143,
+      "sha256": "40269b3ef33dfa5d3f03eed8ce2f8fcd97db47325e9f3a1ca12cc61a7dbddcaa",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/normal/watchdog.json",
+      "bytes": 706,
+      "sha256": "05c4ef9b58056dab74dee726f9545d647998dadaa0b5d5d4c1ed3e60e608b1e8",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/normal/watchdog.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/normal/watchdog.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-after-create/bound.json",
+      "bytes": 369,
+      "sha256": "242065eca2a0ed98b1e639572990c2efb1617b4c42273c583c64db6b83f62ffd",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-after-create/configuration.json",
+      "bytes": 341,
+      "sha256": "322c9d1cbfa5dfe3394a6e62d754c6e8d7068488e2182e2a68e120aa9b67c793",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-after-create/control-result.json",
+      "bytes": 1273,
+      "sha256": "f1f3a825ba655d9538f4699e85936d6789fb77073db0fb9b57eac41fbc23dbda",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-after-create/discovery-gate",
+      "bytes": 23,
+      "sha256": "e7e9b9cc69ce4eb499f27bb66b1a2d44933fc0c228f9ca75e4c39d2ff2adf782",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-after-create/parent.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-after-create/parent.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-after-create/target.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-after-create/target.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-after-create/watchdog-ready.json",
+      "bytes": 143,
+      "sha256": "8268c911774953f020721c0748a6d90ea2476b313fa8cff0badcfd537e38d85b",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-after-create/watchdog.json",
+      "bytes": 828,
+      "sha256": "b1309aeb85f3754d4eaac021fb0fc377f9188556f4c0103af8ecc3302e665d55",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-after-create/watchdog.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-after-create/watchdog.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-before/bound.json",
+      "bytes": 369,
+      "sha256": "f2008c8518e5b7bdeb7a385572ae04f66e834c486a2b0fca906644310dda7599",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-before/configuration.json",
+      "bytes": 341,
+      "sha256": "5aab76538e2dc34b4b9be87998c8227bcedfd7bc17fd8f857d34d5201061a66a",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-before/control-result.json",
+      "bytes": 1267,
+      "sha256": "e2b49a32181679af133431ac54aabee0e56eaa52c0abbf77b77b194db6b6fd8c",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-before/parent.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-before/parent.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-before/target.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-before/target.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-before/watchdog-ready.json",
+      "bytes": 143,
+      "sha256": "a00cf98b3a128ab3f3186b5c704bb7a0f3572dbe269ac23529994f546537bdf4",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-before/watchdog.json",
+      "bytes": 828,
+      "sha256": "cfd5ec7684be0c9b2474a0d7a2678ec29a80e089b3050e95b7e977799af6601f",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-before/watchdog.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parent-death-before/watchdog.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parser-commandArray.json",
+      "bytes": 49,
+      "sha256": "054177789c6e0648cca0bf29cae38bc1395543a29573d7ee30a1483a5998b27d",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parser-duplicate.json",
+      "bytes": 76,
+      "sha256": "af3b9fee503db430c6240e22e5460a53c8f409a04e99540fddfc4a96413f9abc",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parser-extra.json",
+      "bytes": 57,
+      "sha256": "afa293d46ca46f07cf9921a55ebb53c93c218fd3221ef552bb033d7b07331fdd",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parser-nonceArray.json",
+      "bytes": 49,
+      "sha256": "17773de8122446bbd1c3e0f7fa986aa81b67f358b7108403d5080523680714d4",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parser-oversized.json",
+      "bytes": 4126,
+      "sha256": "589346c36abe1b8502fab1802c9038efc38b03dea0cabec203823f5805eb7968",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parser-rootArray.json",
+      "bytes": 49,
+      "sha256": "67b1e4bc31c72d3f653c01fe44aaf5742a68099ffe63f86de9bf420d67832469",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parser-valid.json",
+      "bytes": 47,
+      "sha256": "e1575e888f6fb9964372d334b609cbe7a655524024e587b1bd27095b3f2298fd",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parser-wrongCase.json",
+      "bytes": 47,
+      "sha256": "b776f10a7b874b862ef55b8b29f1fb38757e5ffe617a47db82265d19ab4f9a85",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/parser-wrongNonce.json",
+      "bytes": 34,
+      "sha256": "1d113c5c872b3fac864e6bf844fc5227df987423dbff8717bd5645828e4a5189",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/receipt.json",
+      "bytes": 21291,
+      "sha256": "0727d42fb68bbd5d634a4f5ac12a39721a1a26c64734f1af018dca5e7775a3af",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/stale/configuration.json",
+      "bytes": 341,
+      "sha256": "9cf89e34c402ba27fa7c76058961be0c486c09c01ef30494bbf4077bb8a35c11",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/stale/control-result.json",
+      "bytes": 956,
+      "sha256": "59cf37b94dd10ddc8862c1c4607264e96468a58e1d19b473208a0691a7b4571c",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/stale/target.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/stale/target.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/stale/watchdog.json",
+      "bytes": 525,
+      "sha256": "11808deb611a0f72468594275e67859c300d50ae271b27ed7f62473c56ca4eb6",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/stale/watchdog.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/stale/watchdog.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/stop-live/bound.json",
+      "bytes": 369,
+      "sha256": "ec9dbeeec23fe6796bdbe13767f01f2d5e655df08113dcc1cfc60064ea0942cf",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/stop-live/configuration.json",
+      "bytes": 341,
+      "sha256": "bede212c371f11a91c44ef78a547fe274bcb2f1e82703a511d1f6c112d3f933d",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/stop-live/control-result.json",
+      "bytes": 1170,
+      "sha256": "50a18eb58eff536c290b0401a565199cd5797b64214c237b0465c8ec2c8273f8",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/stop-live/control.json",
+      "bytes": 75,
+      "sha256": "40175254512d631ae40af2bb55ea2acc01b6af8d4ed5a02e1191d812ef54e9c8",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/stop-live/target.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/stop-live/target.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/stop-live/watchdog-ready.json",
+      "bytes": 143,
+      "sha256": "bc89d1e100e46a99a2bda9a5ce47b35d79330bc51e404a43a8be8fa4be7da678",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/stop-live/watchdog.json",
+      "bytes": 772,
+      "sha256": "b8ce9ab52ad0159e4b1cd43f05ee2762f205d7bc333f1d038d6d3da25975182c",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/stop-live/watchdog.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/cases/stop-live/watchdog.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/control-evidence.json",
+      "bytes": 22914,
+      "sha256": "bdc3008da11d4de9becab289f8c5e23a76c82041c2b2e376642829214b85cf5a",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/controls-result.json",
+      "bytes": 24862,
+      "sha256": "b8693c066163460e648e0858aa24fa94baeb1770d218e976cd2df4f888db726a",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/evidence-seal.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/evidence-seal.stdout.log",
+      "bytes": 212,
+      "sha256": "a44c09c039923f7cfbd2df7d93c9ca841a5194b38627c1a4c84c0aeffb688b7c",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/package-after.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/package-after.stdout.log",
+      "bytes": 126,
+      "sha256": "420c2e1535fd9df312c258b800a64bd27a1b8702cb63508a5b9a9ab0dba61c01",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/package-before.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/package-before.stdout.log",
+      "bytes": 126,
+      "sha256": "420c2e1535fd9df312c258b800a64bd27a1b8702cb63508a5b9a9ab0dba61c01",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/process-controls.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/process-controls.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-p1-r4-controls-01/target-binding.json",
+      "bytes": 1438,
+      "sha256": "a3b649e33b6dd25b6891f225af2ab77046e0abf15185de93b9f92cb648027a8d",
+      "categories": [
+        "historical 33 observer controls; reused, not rerun",
+        "historical controls exact evidence binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-crash-review-20261016/REVIEW.md",
+      "bytes": 7983,
+      "sha256": "975ab43eff4ef8e58d5829cddac0788e12f4f46a5934a8e99d0257a2e91fa8ac",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-crash-review-20261016/audit.json",
+      "bytes": 7068,
+      "sha256": "754037d0bb7c1171358a0cf1efc596f238103107d3f51d3899b42bc6308b0ccd",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-crash-review-20261016/audit.py",
+      "bytes": 4338,
+      "sha256": "265420eaf4f833a96acc487c895d3706eb5e75d5bf9cf64d2e90c7ea970e6921",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-crash-review-20261016/manifest.json",
+      "bytes": 528,
+      "sha256": "cf2b699e800f38970ca15e1f9a8672ce63849822b5b9e3b5ccc640c05571cae7",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-crash-source-20261016/README.md",
+      "bytes": 3930,
+      "sha256": "d8a0a0aaa20a471e1cd50877b94d33c8f54f613e24f36e4e30b18b2475158086",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-crash-source-20261016/REGRESSION-PLAN.md",
+      "bytes": 5336,
+      "sha256": "39a71d3d686def827ea0a1889fa4d1e6206b4a4f3075ec8d8837fb24e8a2890f",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-crash-source-20261016/after/src/BethesdaMultitool/App/Tabs/AssetBrowser/AssetBrowserTab.Preview.cs",
+      "bytes": 22207,
+      "sha256": "a1156d64a2653dafbde0ec49ae059961aad5b628995a36bc0efb04135f2b7532",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-crash-source-20261016/before/src/BethesdaMultitool/App/Tabs/AssetBrowser/AssetBrowserTab.Preview.cs",
+      "bytes": 20932,
+      "sha256": "5d7f86b4d09041e0bf905287b35feaed771285f76dece92c415ebb393c61ebde",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-crash-source-20261016/manifest.json",
+      "bytes": 3219,
+      "sha256": "50ef27eeaf6e923fe564aba694d22ee802d2ea90a8a058552033134d3168dc22",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-crash-source-20261016/seal.py",
+      "bytes": 1376,
+      "sha256": "fe0a2bbf2d3c3c86819582d7d33f85cf446da315579e6b10fddf57ad360afb3b",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-crash-source-20261016/source.json",
+      "bytes": 2903,
+      "sha256": "55246f839b9c70997f72af90defa0e38e2c51f2c333a2ca4f1c9ced7496bc429",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-crash-source-20261016/source.patch",
+      "bytes": 4071,
+      "sha256": "4492094815284471b996e5f26858933942c5269915da854261232c1f615d7c6a",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-crash-source-20261016/stage.py",
+      "bytes": 6462,
+      "sha256": "f2210aa132a6fcfed8e72395522e378fd9dcbd68545db1dc6fdd44b9dd7d05dc",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-crash-source-20261016/validation.json",
+      "bytes": 475,
+      "sha256": "b7053e1414a36b56292941ea50bd6858ffb700f7f06785063f8fa6399e9d90a8",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-20261016/README.md",
+      "bytes": 4130,
+      "sha256": "585a848024685aa86858a0c6b0fc12e21e1e062d4e32f579d51bef6ead3e11ff",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-20261016/code-manifest.json",
+      "bytes": 2167,
+      "sha256": "501b4594fec66205696e67b4ce0fb338b380c5303a5aca094cec1aba22708db4",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-20261016/common.ps1",
+      "bytes": 9577,
+      "sha256": "7f77e7fcf3ee8c853d3a486ba4b0cb346f58b4f278667263fd102820583e2667",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-20261016/guard-delta.patch",
+      "bytes": 17585,
+      "sha256": "d08eab1ae120fcab6a0cd2d3173d7ec741596d978de0cd7073d27c304b619bc8",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-20261016/guard.py",
+      "bytes": 20863,
+      "sha256": "660e39bfb370dc3b88b25a86fabd35f3897e8394afcc4f43957b5db9725852e2",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-20261016/manifest-draft.json",
+      "bytes": 14926,
+      "sha256": "ceb387971abf304941337a3273834a3ab82f79de90d0941d3b281ef4087dc5e2",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-20261016/manifest.json",
+      "bytes": 17333,
+      "sha256": "76b60cc4a8bfcbe7050a793d5ceea36199b4b8ea64496ff2aee299e203933e21",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-20261016/observer.ps1",
+      "bytes": 8205,
+      "sha256": "f8945d23a852cdd0aec11974475a98a3bf9f02bd51b45222bb179549e6ca265e",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-20261016/pin_and_seal.py",
+      "bytes": 5350,
+      "sha256": "a40d9dc1b8895ef115a691345b5627543e98607ec23de13d12669541a7c7adf6",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-20261016/prepare.ps1",
+      "bytes": 1471,
+      "sha256": "43f75fe10f1bbfc67ca805280e9035d30c4254d8ee9061f5290e550e3af986cf",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-20261016/qualification-contract-pending.json",
+      "bytes": 1020,
+      "sha256": "dd4d5aa0fc7bbd01d66657738c06510e54fcccd333a6dc697b33995507ea40ed",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-20261016/qualification-contract.json",
+      "bytes": 1329,
+      "sha256": "e6417f8090e77af9e6f0d87702c7a341a2e8a6e4737870a41511484df2603966",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-20261016/review_code.py",
+      "bytes": 2696,
+      "sha256": "a6a753563ecb05e7f9de01d38cb2054da8294b91a1e1ea1d0b0ec278dc87c195",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-20261016/stage-result.json",
+      "bytes": 729,
+      "sha256": "92d15db0b4512d3ec917d93e84329e5073d53c6b88505bbbc615ed5ca6e36e6b",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-20261016/stage.py",
+      "bytes": 11894,
+      "sha256": "76f6931e6c1aa6d81c020fe5fd6ac6681043a6e78095eac3ca8d33cda64a9821",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-20261016/supervise.ps1",
+      "bytes": 13293,
+      "sha256": "c47ad82800fff3308ddd16cf5254198e0e0efdf4f8d5188a6b3889f906c9b2a1",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-20261016/watchdog.ps1",
+      "bytes": 291,
+      "sha256": "6cab5ed03fb6753e144351eb5f6ddb8931fe8cd87f4ae74e09948badb3d9f0f5",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-review-20261016/REVIEW.md",
+      "bytes": 4308,
+      "sha256": "98949ce400a0625a6e262bb832e1485eb16c3eb6ff86449f3dcf3b6d90e0d42c",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-review-20261016/audit.json",
+      "bytes": 19695,
+      "sha256": "80d54604bd1edc33396864d6141672a2ad48010544864c7935028c92ba23f48d",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-review-20261016/audit.py",
+      "bytes": 5079,
+      "sha256": "29f32ae6602b975600e6b40aae5ae46b1ebeebd465edf7b3909182078941c5e9",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-review-20261016/manifest.json",
+      "bytes": 678,
+      "sha256": "ad7050b113971cfce6d55052bdd8faa2cc66d9afdca7b5aef0f852329a73733d",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-desktop-review-20261016/seal.py",
+      "bytes": 859,
+      "sha256": "fbe47baeb18e8b9cb159058afc090c45d122ae1b41d9e05e78e55f2d4c2d9f3a",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-final-pin-review-20261016/REVIEW.md",
+      "bytes": 2274,
+      "sha256": "c22644910324939b1745c9784fd9c657301b26ed6971f4c0916993a4abf59857",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-final-pin-review-20261016/audit.json",
+      "bytes": 19673,
+      "sha256": "5b2a65e11e08f326700376bc39ca6844cabda8ba770e83bb1a63ee940184ecf9",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-final-pin-review-20261016/audit.py",
+      "bytes": 7530,
+      "sha256": "5a46b11baff5fd30152600e01ddfb9d76093d4e6a712624a0c35743c9b8f757d",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-final-pin-review-20261016/manifest.json",
+      "bytes": 475,
+      "sha256": "8c7ebe59e63fc896611106180addcd3e9d6cd0dd6c559befcc6e88094d7f5399",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-20261017/README.md",
+      "bytes": 2119,
+      "sha256": "d1da161f64a02fcea5a48cb79d7335a96ff933dd64b49edbe389fbb301f81b13",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-20261017/before/docs/review/catalog.json",
+      "bytes": 9403,
+      "sha256": "846571bb70ca2d1f657ba9cdfd6ab2d6ed0bb326673064c49582f087fd112e26",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-20261017/files/docs/review/catalog.json",
+      "bytes": 12627,
+      "sha256": "c876b7a0d7d493d678103af662fc0e944105099c3ac72d5172906e65937a696f",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-20261017/manifest.json",
+      "bytes": 3522,
+      "sha256": "26bcb89a56beca5e39b7984d7cd9b038e2a61fc6e3bacc468eeb5118c0b38d04",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-20261017/media-provenance.json",
+      "bytes": 2995,
+      "sha256": "356f3db8dc0c44fa3cba16ca99f11452a73463d88ea3e0af9183435ee9886544",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-20261017/new-cards.json",
+      "bytes": 2921,
+      "sha256": "0cf2977792b654ebfbe987566b5f1bae57c0aad42d6b494a82790c53e52c8d2f",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-20261017/old-item-bindings.json",
+      "bytes": 1037,
+      "sha256": "a4dc64027936bfea9c54ef240f253dc1ed7671aa06beafde85dd4b7eeecda7e5",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-20261017/proposal.json",
+      "bytes": 1141,
+      "sha256": "9f418eeb2381fdd28a20861d8d5280f100e88ce3dc88ba15bab482b73fb6fd46",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-20261017/protected-inputs.json",
+      "bytes": 2438,
+      "sha256": "1957aed3409358bae19514bea216e2ae06dbe76b895c5279fde4a4c2c93d34fc",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-20261017/seal.py",
+      "bytes": 2823,
+      "sha256": "d1ff44f2d78a0843fc51c9a24783915dadcf442986cdede2a41844d78cf04174",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-20261017/stage-receipts.json",
+      "bytes": 792,
+      "sha256": "03285c932469100ca9fb85074018162f5293904e78a64dc3e314a2cd2dd0c598",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-20261017/stage.py",
+      "bytes": 8702,
+      "sha256": "b6345c44798ff77c66d4ccddb1fd77267ec2e8834c9d5112e65a0b3e53f2a2ff",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-review-20261017/REVIEW.md",
+      "bytes": 3332,
+      "sha256": "ba70d1a5126189decfb7a3034aeaf4bc313e3b3f269608be7b1bfc20f33178f9",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-review-20261017/audit.json",
+      "bytes": 12484,
+      "sha256": "3ec4ae069dd5092bf50258e8942ba869a85f2ab488633e05ab36b435e71a1942",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-review-20261017/audit.py",
+      "bytes": 5663,
+      "sha256": "20db755355834ef114c123a0bdf72eaa66d97ffe264069b3a26a752069586d76",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-review-20261017/manifest.json",
+      "bytes": 646,
+      "sha256": "63a921e3a8e92e32a646a308f4a558a6021b3cde5930a2ab1bd07c4667fa4131",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-runtime-20261017/browser-check.json",
+      "bytes": 1267,
+      "sha256": "a81f49c62a628992cdf75211ddab942c497b31c82e1d2d3195c23b36ca657af2",
+      "categories": [
+        "actual gallery restart/HTTP/browser evidence"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-runtime-20261017/check_http.py",
+      "bytes": 2865,
+      "sha256": "b52784e036f41de41de23d1985034085fa920cc81fbf731ce6ca95229cf4cf07",
+      "categories": [
+        "actual gallery restart/HTTP/browser evidence"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-runtime-20261017/http-check.json",
+      "bytes": 5818,
+      "sha256": "ded474525ba8d58e4a4a2d13c7b18935aaef5e86defdc89e8937b2bd7f6f472c",
+      "categories": [
+        "actual gallery restart/HTTP/browser evidence"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-gallery-runtime-20261017/restart.json",
+      "bytes": 225,
+      "sha256": "c854dade0dc5c83944b58f4504ebddb86dd5f7944b48d45cb0e4fe4a5c5fbe92",
+      "categories": [
+        "actual gallery restart/HTTP/browser evidence"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-acceptance-20261017/BethesdaMultitool-gui-12480.log",
+      "bytes": 4742,
+      "sha256": "9f8c685fac2e6f29285fb6ab3094078eedfc3cde740b47836524277927e9b90c",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-acceptance-20261017/acceptance.json",
+      "bytes": 5820,
+      "sha256": "245a6a296c1397b959e84f96bc90030d8ab3feac9db94caa21fc6d8aebfd7ad8",
+      "categories": [
+        "actual native acceptance",
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-prep-20261016/PLAN.md",
+      "bytes": 7864,
+      "sha256": "09f1fd77ef5669f688b696b3670aef4abb628e3546d5d37001aa671a34c3df76",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-prep-20261016/SCREENSHOT-CHECKLIST.md",
+      "bytes": 3190,
+      "sha256": "30f0caf94f128cca722a3f7bab54d951616b0fce284ad96f3ba75b85935d3bf3",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-prep-20261016/bindings.json",
+      "bytes": 5632,
+      "sha256": "b9c6c5e61b4f22fb713651fef5383d162679faf17155eae73e6c5a9d1da0166b",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-prep-20261016/manifest.json",
+      "bytes": 658,
+      "sha256": "ad6887f3bab4d25d98aa23cfce4266fd2857d671a4a2d757bb1339162148cecf",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-prep-20261016/qualification-contract.json",
+      "bytes": 1342,
+      "sha256": "e8621b133a32edef098ede6c1faa787db98d26a2db41567196a19fa27b2fe1f6",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-prep-20261016/revisions/r2/PLAN.md",
+      "bytes": 8981,
+      "sha256": "07f05b9de9ad807d272342ef9ed88cc8c89373f0ec2069a9f65fe48bda8746c5",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-prep-20261016/revisions/r2/SCREENSHOT-CHECKLIST.md",
+      "bytes": 4184,
+      "sha256": "bcfb6a3f3eabf590d992bbb09e63e186b7bdfdd5d7b6ddd5e258e5a4646f1fd7",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-prep-20261016/revisions/r2/manifest.json",
+      "bytes": 771,
+      "sha256": "915ca56c827aea9f89096e5a5db4942215498e6bb4f96842a42f83018bf13ea7",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-prep-20261016/revisions/r2/predecessor.json",
+      "bytes": 905,
+      "sha256": "5e44d6a95c31a04fcf389af4e32f1afaaf800d113a4daee274125f464fa36cff",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-prep-20261016/revisions/r2/qualification-contract.json",
+      "bytes": 1814,
+      "sha256": "0144bb65e11345f984b30850ffc448e2322645ffabaf40c2dc2c571ae089b041",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-prep-20261016/revisions/r2/stage.py",
+      "bytes": 4772,
+      "sha256": "908c11edad9752474bb607b6c44ffb4c800cb4c45dc473027280dffdb5d14541",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-prep-20261016/seal.py",
+      "bytes": 3945,
+      "sha256": "78cc5e1d0e7447ace5c0b640516545f7a76807b959bde27c9d397854bf15f11b",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-prepared-01/guard.json",
+      "bytes": 579,
+      "sha256": "a8d11acd30069b3add604efab93075b3e1727cc966c08c3e194f77b5815ead14",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-prepared-01/guard.stderr.log",
+      "bytes": 143,
+      "sha256": "e9658c46f6a46f4808076b014b47bdb66a94900e60538b27ba13ac035f5244af",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-prepared-01/guard.stdout.log",
+      "bytes": 558,
+      "sha256": "e5cf31f7ec58c425bb0379d87cf8c4fecc234fb25f79771caae509ee1c6e031b",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-prepared-01/payload-freeze.json",
+      "bytes": 163537,
+      "sha256": "992bbcbe1d6da985a622b561d95186c4cd30bb3129f4845b8e4c9df2ba2f4cf2",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-prepared-01/prepare-result.json",
+      "bytes": 333,
+      "sha256": "60ed1c78c038735078addf9feeac7e4d0a35b60d8b4eadc48b9421b08afbab64",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-visible-01/bound.json",
+      "bytes": 392,
+      "sha256": "146d4b0ee3d203a39755cb82939f676066a54a2e3b97268b490aaefc6de3fe12",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-visible-01/configuration.json",
+      "bytes": 380,
+      "sha256": "93c9cdc2a325ae42c2e9715145dc83704dad6c5362e5e3c7de4eac4eff58793b",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-visible-01/control.json",
+      "bytes": 63,
+      "sha256": "914d60f7055e98c572bb45137943652f22c134c9fd98cd4cfec7ed28b83ace7f",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-visible-01/guard-after.json",
+      "bytes": 579,
+      "sha256": "a8d11acd30069b3add604efab93075b3e1727cc966c08c3e194f77b5815ead14",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-visible-01/guard-after.stderr.log",
+      "bytes": 143,
+      "sha256": "e9658c46f6a46f4808076b014b47bdb66a94900e60538b27ba13ac035f5244af",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-visible-01/guard-after.stdout.log",
+      "bytes": 558,
+      "sha256": "e5cf31f7ec58c425bb0379d87cf8c4fecc234fb25f79771caae509ee1c6e031b",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-visible-01/guard-before.json",
+      "bytes": 579,
+      "sha256": "a8d11acd30069b3add604efab93075b3e1727cc966c08c3e194f77b5815ead14",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-visible-01/guard-before.stderr.log",
+      "bytes": 143,
+      "sha256": "e9658c46f6a46f4808076b014b47bdb66a94900e60538b27ba13ac035f5244af",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-visible-01/guard-before.stdout.log",
+      "bytes": 558,
+      "sha256": "e5cf31f7ec58c425bb0379d87cf8c4fecc234fb25f79771caae509ee1c6e031b",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-visible-01/guard-under-leases.json",
+      "bytes": 579,
+      "sha256": "a8d11acd30069b3add604efab93075b3e1727cc966c08c3e194f77b5815ead14",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-visible-01/guard-under-leases.stderr.log",
+      "bytes": 143,
+      "sha256": "e9658c46f6a46f4808076b014b47bdb66a94900e60538b27ba13ac035f5244af",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-visible-01/guard-under-leases.stdout.log",
+      "bytes": 558,
+      "sha256": "e5cf31f7ec58c425bb0379d87cf8c4fecc234fb25f79771caae509ee1c6e031b",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-visible-01/ready.json",
+      "bytes": 962,
+      "sha256": "2f07b60691d04bf2efa0ffa96da5c5080644da133eac54e2c49a14b8ac12312f",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-visible-01/receipt.json",
+      "bytes": 169772,
+      "sha256": "6dd18ebeb8051bc213daef00c6caa48c30743be6d7f2e0a7bd22cdddb46627e8",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-visible-01/watchdog-ready.json",
+      "bytes": 143,
+      "sha256": "80a94515c84c7a617103a480af3c4a186fefc38caebebe6a3f9ce09d3ae38fa5",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-visible-01/watchdog.json",
+      "bytes": 729,
+      "sha256": "1b357c2f89540741e319ed29590f8106ab589ead51059f345332b9d6055d9d01",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-visible-01/watchdog.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-native-visible-01/watchdog.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual native preparation/attempt/acceptance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-root-20261016/application.json",
+      "bytes": 1481,
+      "sha256": "b43bf98303a3088fc85c735109e950346b2b5aca9d72fef2471efea142e26b6d",
+      "categories": [
+        "declared source/runtime dependency",
+        "actual root journal/application/native scripts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-root-20261016/crash-payload-preservation.json",
+      "bytes": 2001,
+      "sha256": "eadb0d32c991e409739896126b1cee3123f7e7cc25fa3ecfaa25a28688dc1bbd",
+      "categories": [
+        "declared source/runtime dependency",
+        "actual root journal/application/native scripts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-root-20261016/gallery-application.json",
+      "bytes": 5732,
+      "sha256": "8f7013bc2f269ca195f7f1f72d794ff5ca8a21d4b3dcacf806d9a3160875992d",
+      "categories": [
+        "actual gallery application"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-root-20261016/make_fixture.py",
+      "bytes": 2441,
+      "sha256": "8970cca746c891061f34e4e9650b1c71cb5a58bbf0d135f70d74f8da608df800",
+      "categories": [
+        "actual root journal/application/native scripts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-root-20261016/native-fixture.json",
+      "bytes": 1514,
+      "sha256": "d1e5f912f974da7da50a2beac40bf1e3f019ef58225c92e74240a2a2a1593bb2",
+      "categories": [
+        "actual root journal/application/native scripts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-root-20261016/record_native.py",
+      "bytes": 6741,
+      "sha256": "69dab95480360ed20de5d9c54401803b1ff4a7652bd85e9aaa7220efcda0489f",
+      "categories": [
+        "actual root journal/application/native scripts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-root-20261016/record_step.py",
+      "bytes": 814,
+      "sha256": "3f1b731c328a618b772ae150f1e111e4ed4f706d7465d0c1e2fd1d07f62816a5",
+      "categories": [
+        "actual root journal/application/native scripts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-root-20261016/steps.jsonl",
+      "bytes": 2746,
+      "sha256": "3056c350d382c093350b6dad379ce4db1d0e6ef781f55b71db6f54a29a639782",
+      "categories": [
+        "actual root journal/application/native scripts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-runtime-archive-20261017/README.md",
+      "bytes": 3740,
+      "sha256": "0cbcea61bec364a7f510781fce5b8c83eed7bbc39dd2712557e6a11190c481ba",
+      "categories": [
+        "this preservation scope"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-runtime-archive-20261017/external-index.json",
+      "bytes": 27457,
+      "sha256": "dba787e5fac4bd134d70eaa83c5b41c5e1ea3fee8d279a2c1ef862d8a28fdade",
+      "categories": [
+        "explicit exclusions and external screenshot references"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-runtime-archive-20261017/finalize_r2.py",
+      "bytes": 4438,
+      "sha256": "2e0841ff995d81835dac181fb5bb36828a85b2c7887c04c6307f891960fdc045",
+      "categories": [
+        "this narrow archival successor source"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-runtime-archive-20261017/gallery-terminal-observations.json",
+      "bytes": 774,
+      "sha256": "0d2b05f14d41c08fc4b9a58b78e0d6194c6b8997667bf82821183fc6c25e2e63",
+      "categories": [
+        "root-supplied gallery terminal observations"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-runtime-archive-20261017/historical-control-root-prefix.jsonl",
+      "bytes": 7083,
+      "sha256": "cc521db5659d5fceb53ff52cdcff3dec9210f44a660b84c7446035df524e98bd",
+      "categories": [
+        "exact historical root journal prefix"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-runtime-archive-20261017/preserve.py",
+      "bytes": 24142,
+      "sha256": "47094fe44b6aa9df395f8d953c7c8e128425dbd5b9fedd5d870edd16a2ac2b20",
+      "categories": [
+        "this preservation source"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/README.md",
+      "bytes": 4789,
+      "sha256": "57adf7b670b06e042d53dc29b6fbe325fd3e4a86c98b2aa567131a97e928b132",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/before/src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DSettingsPanel.xaml",
+      "bytes": 21728,
+      "sha256": "ad4bf46709a10b25db213bc52d4e8a729afc790a1a87525a41491d964d0122d8",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/before/src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DSettingsPanel.xaml.cs",
+      "bytes": 6667,
+      "sha256": "617a315390f174dd96136caa029574b365941b014a987684c58260aac304a63c",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/before/src/BethesdaMultitool/App/Tabs/AssetBrowser/AssetBrowserTab.Preview.cs",
+      "bytes": 20932,
+      "sha256": "5d7f86b4d09041e0bf905287b35feaed771285f76dece92c415ebb393c61ebde",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/before/src/BethesdaMultitool/App/Tabs/DmpToEsmConverterTab.xaml",
+      "bytes": 26294,
+      "sha256": "2d006a7fede48f8be4f1e760589e6ea7463496707f80f6930a82dae549d88e2f",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/before/src/BethesdaMultitool/App/Tabs/RepackerTab.xaml",
+      "bytes": 18749,
+      "sha256": "384963f2b8c61d771a2e8327c22d7064a21c08f953d58e55d4373f0a62ddb231",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/before/src/BethesdaMultitool/Strings/en-US/Resources.resw",
+      "bytes": 92861,
+      "sha256": "d1cbbe8b380688fa18a776f5a455f0176b05ac7fd00da7843c6d6f0706310d83",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/build.ps1",
+      "bytes": 6857,
+      "sha256": "aad767bf255de8a32fcb6f56161b362919ba088cb983c31c27abd11d70882cf9",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/builds/portable/build-full.log",
+      "bytes": 2448143,
+      "sha256": "ce92d926d17c9e0743ce09929a53f0c6f58a188a8dd1a684caa7ce03dde8e10f",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/builds/portable/build-result.json",
+      "bytes": 240772,
+      "sha256": "d7b01faf906e8f58f99f6d5f1b4a01896bf243ecd412c3293d66547d8c99750e",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/builds/portable/console.log",
+      "bytes": 226,
+      "sha256": "e10a48599a674a072db8a32e8d2fe842277c3cf7775a57ef4133f86f073422a1",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/builds/portable/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/builds/portable/verification.json",
+      "bytes": 1028260,
+      "sha256": "759d6a7519be331f435cf00b64159d072a21062fa894009050e53f9d301be345",
+      "categories": [
+        "actual managed build/test/parser receipts",
+        "managed artifact binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/builds/windows/build-full.log",
+      "bytes": 1942585,
+      "sha256": "b1cd800e6387fdd07680e91c8661ce343959eb199d3cad57e3f49aeebbfe4f07",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/builds/windows/build-result.json",
+      "bytes": 203720,
+      "sha256": "4992dfcd544f102cb99a59b3076ae941006b3e68648345190f8e6e4526d51025",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/builds/windows/console.log",
+      "bytes": 5773,
+      "sha256": "e117bae580624bf8f9891cdb30e2f203dcee023ea963222b02b8045d02c99842",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/builds/windows/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/builds/windows/verification.json",
+      "bytes": 378990,
+      "sha256": "07b5ec712d8bd20d7dc5d3d80540b0c0cfbc21f3b03688257a5e281e13aedec2",
+      "categories": [
+        "actual managed build/test/parser receipts",
+        "managed artifact binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/check_results.py",
+      "bytes": 2755,
+      "sha256": "8565fa2587c6abe85e4d8c7c0bfb935443653da388b84b12b901b13d61051994",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/controls.json",
+      "bytes": 2441,
+      "sha256": "202447ea45cd7caf21e26ac954617f62a62eb99e4703ee7d64b9039ab049095a",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/expected-tests.json",
+      "bytes": 13212,
+      "sha256": "0685c2db83518a33dbb8eadfdee36782eb1b1185c38c8cd26e52f0d45bb8dae7",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/managed-qualification.json",
+      "bytes": 10920,
+      "sha256": "42b26ae6f0cb5e9b836e7e69085da0d5531ec114e10eddaf0330ebdcfb6bf4b7",
+      "categories": [
+        "actual managed acceptance",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/manifest.json",
+      "bytes": 2981,
+      "sha256": "127028a0a1d45304694e0da7b1454aec46cbff79a7d4e5177f6b729beb2b2e1b",
+      "categories": [
+        "sealed package",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/boolean-selection/console.log",
+      "bytes": 47,
+      "sha256": "3341d4e541a9cf4b8178e97c08566a10370b17cb438f23f1493e6b67340927dd",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/boolean-selection/results.junit.xml",
+      "bytes": 1063,
+      "sha256": "68a426e6e14259bc17f09a95fa1ddf0817fe53b4f3f090026f5f201bb81386dc",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/boolean-selection/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/case-error/console.log",
+      "bytes": 47,
+      "sha256": "3341d4e541a9cf4b8178e97c08566a10370b17cb438f23f1493e6b67340927dd",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/case-error/results.junit.xml",
+      "bytes": 1081,
+      "sha256": "1b6e7e602afff08ccf2f749d64bc9d62efe5b4e575f127838bfe9695c1b1fb83",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/case-error/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/case-failure/console.log",
+      "bytes": 47,
+      "sha256": "3341d4e541a9cf4b8178e97c08566a10370b17cb438f23f1493e6b67340927dd",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/case-failure/results.junit.xml",
+      "bytes": 1083,
+      "sha256": "4aa9aae902755c97e85e328a998e744c7e1a03ff95e5d84d174bb763005455e5",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/case-failure/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/case-skip/console.log",
+      "bytes": 47,
+      "sha256": "3341d4e541a9cf4b8178e97c08566a10370b17cb438f23f1493e6b67340927dd",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/case-skip/results.junit.xml",
+      "bytes": 1083,
+      "sha256": "2fe56904410fe32504e5dc225dbfc1419b942af5ef8e2b5e24967bcb30086fc9",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/case-skip/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/duplicate-extra-case/console.log",
+      "bytes": 47,
+      "sha256": "3341d4e541a9cf4b8178e97c08566a10370b17cb438f23f1493e6b67340927dd",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/duplicate-extra-case/results.junit.xml",
+      "bytes": 1282,
+      "sha256": "5b13d366341199603ddf447098ed80d2d14696c003b086c9af37fa46018716d8",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/duplicate-extra-case/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/duplicate-identity-same-count/console.log",
+      "bytes": 47,
+      "sha256": "3341d4e541a9cf4b8178e97c08566a10370b17cb438f23f1493e6b67340927dd",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/duplicate-identity-same-count/results.junit.xml",
+      "bytes": 1038,
+      "sha256": "e6e5d038c9a203153c7129859411415654f92f355471c2965753126bd72ec685",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/duplicate-identity-same-count/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/duplicate-summary/console.log",
+      "bytes": 57,
+      "sha256": "a72e30c2366341b53d75399bb1923796efbf94e4a884f32ee7ce207289517778",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/duplicate-summary/results.junit.xml",
+      "bytes": 1063,
+      "sha256": "68a426e6e14259bc17f09a95fa1ddf0817fe53b4f3f090026f5f201bb81386dc",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/duplicate-summary/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/missing-case/console.log",
+      "bytes": 47,
+      "sha256": "3341d4e541a9cf4b8178e97c08566a10370b17cb438f23f1493e6b67340927dd",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/missing-case/results.junit.xml",
+      "bytes": 819,
+      "sha256": "e78083f166706ca29a8bb6d26ae778fe8ea6f8354b502e314cf1a921f145217e",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/missing-case/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/missing-summary/console.log",
+      "bytes": 37,
+      "sha256": "fce5f4aab71e92ad2e169e4180502f1f186d18603a2a63be09720596de52d2a8",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/missing-summary/results.junit.xml",
+      "bytes": 1063,
+      "sha256": "68a426e6e14259bc17f09a95fa1ddf0817fe53b4f3f090026f5f201bb81386dc",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/missing-summary/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/positive-exact-identities/console.log",
+      "bytes": 47,
+      "sha256": "3341d4e541a9cf4b8178e97c08566a10370b17cb438f23f1493e6b67340927dd",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/positive-exact-identities/results.junit.xml",
+      "bytes": 1063,
+      "sha256": "68a426e6e14259bc17f09a95fa1ddf0817fe53b4f3f090026f5f201bb81386dc",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/positive-exact-identities/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/receipt.json",
+      "bytes": 9268,
+      "sha256": "4b280f308991c3bc398f136d9c457832d8debbf406c7a3a06b0ed106d74ff239",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/root-wrong-total/console.log",
+      "bytes": 47,
+      "sha256": "3341d4e541a9cf4b8178e97c08566a10370b17cb438f23f1493e6b67340927dd",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/root-wrong-total/results.junit.xml",
+      "bytes": 1064,
+      "sha256": "3f5861360fd2351b4c7faabdfcf09f9ca3bfc33065648476f380885567a4d4b7",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/root-wrong-total/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/suite-disabled/console.log",
+      "bytes": 47,
+      "sha256": "3341d4e541a9cf4b8178e97c08566a10370b17cb438f23f1493e6b67340927dd",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/suite-disabled/results.junit.xml",
+      "bytes": 1076,
+      "sha256": "f7a5419c402e3e6a84741418799bf3311778909b2e1cf190ea468b1c9c4ff571",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/suite-disabled/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/suite-wrong-total/console.log",
+      "bytes": 47,
+      "sha256": "3341d4e541a9cf4b8178e97c08566a10370b17cb438f23f1493e6b67340927dd",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/suite-wrong-total/results.junit.xml",
+      "bytes": 1064,
+      "sha256": "56e11f42e025a770af940abfce69ca726c1c6d7a538e674d5199521565893acc",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/suite-wrong-total/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/unexpected-class/console.log",
+      "bytes": 47,
+      "sha256": "3341d4e541a9cf4b8178e97c08566a10370b17cb438f23f1493e6b67340927dd",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/unexpected-class/results.junit.xml",
+      "bytes": 1014,
+      "sha256": "c7d17cba9716d0a8f5835ad0530752e5e57846d4c74403be51e15d2fd8d6e5d9",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/unexpected-class/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/wrong-case-matching-counts/console.log",
+      "bytes": 47,
+      "sha256": "3341d4e541a9cf4b8178e97c08566a10370b17cb438f23f1493e6b67340927dd",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/wrong-case-matching-counts/results.junit.xml",
+      "bytes": 1073,
+      "sha256": "7b379c77ca3b410a7b18e38d5997a89d7a0eb42e5da9b5e909fcbaf26ad78d0e",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/wrong-case-matching-counts/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/zero-selection/console.log",
+      "bytes": 47,
+      "sha256": "3341d4e541a9cf4b8178e97c08566a10370b17cb438f23f1493e6b67340927dd",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/zero-selection/results.junit.xml",
+      "bytes": 1063,
+      "sha256": "68a426e6e14259bc17f09a95fa1ddf0817fe53b4f3f090026f5f201bb81386dc",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser-controls/zero-selection/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/parser_controls.py",
+      "bytes": 6231,
+      "sha256": "5a1c0cdac4b3d7d851044dc71c7a03907c018c943fb06b499bc665cfcde4aeee",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/plan.json",
+      "bytes": 19821,
+      "sha256": "8d0bd5e19cf998f10ef4cd6dd9e53904e12c6a9feed31924737d3c5d0db9ed70",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/powershell-ast.json",
+      "bytes": 181,
+      "sha256": "a0f1f2dfd71e957211068c406fca16e8425dc011d4997f0c2a46c0ae6024dc0c",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/preparation.json",
+      "bytes": 1618,
+      "sha256": "7f2fec2ada818bd2a6cc6639360e7df28acf5cd091bd3fcb3fb58046525ec7cf",
+      "categories": [
+        "actual qualification preparation"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/prepare.py",
+      "bytes": 1731,
+      "sha256": "eb3cdd41e5bdd88c98862bd3620aa16bab5f64ef282076898dc7132a546618de",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/process-cleanup.ps1",
+      "bytes": 1672,
+      "sha256": "6e2e385922ff3c8d8a2a43ccf23a7d2dfc4db0549135f894c239463b2b91c69c",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/qualify_managed.py",
+      "bytes": 4442,
+      "sha256": "9f2b2dd07526c583df54b07fa3918fa35552544eb88491d5b7ef82326012f2b9",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/results/latest-job/console.log",
+      "bytes": 503,
+      "sha256": "2b9bb6b3fe5da84594f2d47e426e2c2444198072e8613bd3d2f419a51f6c36f4",
+      "categories": [
+        "actual managed build/test/parser receipts",
+        "managed artifact binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/results/latest-job/receipt.json",
+      "bytes": 4827,
+      "sha256": "e04cf595f84f646ffc6c8abfecd73ff9f29831db1f87757a2f53d197ca6d145b",
+      "categories": [
+        "actual managed build/test/parser receipts",
+        "managed artifact binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/results/latest-job/results.junit.xml",
+      "bytes": 1859,
+      "sha256": "c252dd9902d43275a50e5449e4e268ec9286993ace4a58ee3c65d57252fa19db",
+      "categories": [
+        "actual managed build/test/parser receipts",
+        "managed artifact binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/results/latest-job/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts",
+        "managed artifact binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/results/palette-core/console.log",
+      "bytes": 507,
+      "sha256": "d4f8fc6c456144b43f7d7d3184a3496d34969d3f2aec37682d134fe1948f6cf4",
+      "categories": [
+        "actual managed build/test/parser receipts",
+        "managed artifact binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/results/palette-core/receipt.json",
+      "bytes": 4853,
+      "sha256": "c401a93d5098ff5593b977459e68d51e047fc77fce42f922be974e31c1228336",
+      "categories": [
+        "actual managed build/test/parser receipts",
+        "managed artifact binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/results/palette-core/results.junit.xml",
+      "bytes": 6398,
+      "sha256": "d3a34890ce17c44f0946dbc889675a5fdba025673ffeedd7c245ee85fc789d99",
+      "categories": [
+        "actual managed build/test/parser receipts",
+        "managed artifact binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/results/palette-core/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts",
+        "managed artifact binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/results/palette-preview/console.log",
+      "bytes": 508,
+      "sha256": "2aa8cd386699ef751f8682d76b67fa7d6d49a5f76481d81894ac5fca0b5a1d2f",
+      "categories": [
+        "actual managed build/test/parser receipts",
+        "managed artifact binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/results/palette-preview/receipt.json",
+      "bytes": 4677,
+      "sha256": "6ea80c184c514527423b64361b0a61aa94cad7ca5459e275833e548876a7e626",
+      "categories": [
+        "actual managed build/test/parser receipts",
+        "managed artifact binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/results/palette-preview/results.junit.xml",
+      "bytes": 1330,
+      "sha256": "98d9ecae1109ab84450b4f59f953a0ccf9b1838864a866650ffe6abe32a8ae8c",
+      "categories": [
+        "actual managed build/test/parser receipts",
+        "managed artifact binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/results/palette-preview/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts",
+        "managed artifact binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/results/palette-retail/console.log",
+      "bytes": 507,
+      "sha256": "b89aba525c952142a3b6a21bf18fabb64095ba3030e317a2ef843905fabf0518",
+      "categories": [
+        "actual managed build/test/parser receipts",
+        "managed artifact binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/results/palette-retail/receipt.json",
+      "bytes": 5015,
+      "sha256": "9b3eec769221d5075e6c60683a93a5dc14e6b5891dfff29ea49db27370d3e165",
+      "categories": [
+        "actual managed build/test/parser receipts",
+        "managed artifact binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/results/palette-retail/results.junit.xml",
+      "bytes": 1126,
+      "sha256": "1af2a9527a60be2fa48b6a3006a31a45f386173f1a6af77bec6ef58b65f13ad3",
+      "categories": [
+        "actual managed build/test/parser receipts",
+        "managed artifact binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/results/palette-retail/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "categories": [
+        "actual managed build/test/parser receipts",
+        "managed artifact binding"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/run-tests.ps1",
+      "bytes": 5578,
+      "sha256": "1ec8e02596a0e2523f2c6efe3c4a91720882b2a120d92a74403a67f2f3d1b6e6",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/seal.py",
+      "bytes": 1331,
+      "sha256": "c85f761dfb5da32002a1890a1a855afdf7052b4b5e7ce70cc7720dea032ec80c",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/source-snapshot.json",
+      "bytes": 1804640,
+      "sha256": "af72e02f091ed14a438af02884bffc99b1192f8b880cb5d05d7075c6f061dd16",
+      "categories": [
+        "qualified full source hash inventory",
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/source_guard.py",
+      "bytes": 8121,
+      "sha256": "a18bae1094fe7d5d1e846fe403bea336f032313060675d1e9ca8fddc4ef1e126",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/stage-result.json",
+      "bytes": 305,
+      "sha256": "c8d678e2537029c120d8299db72734daee958423d4df9f89e12b0e356d127934",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/stage.py",
+      "bytes": 16667,
+      "sha256": "af3d7a81d545725908df3780ef4a195352472ad46178318a83bbc9df29abc74f",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/targets.json",
+      "bytes": 8690,
+      "sha256": "fdd612a00c8c1f31789db3028c167ffa0f60c881c7206de6822cfb4ae3cb20c5",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/verify.py",
+      "bytes": 18928,
+      "sha256": "8383c9ea661998435474a5a209903114c24c66d7c9a28acbf49637011a997c17",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-20261016/xaml-helper.txt",
+      "bytes": 2633,
+      "sha256": "1518198b2bda9c61d24185d33675c900d7dc69631f2867c7f93f176a64a191d7",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-independent-review-20261016/REVIEW.md",
+      "bytes": 3497,
+      "sha256": "c35286e312b2c5a03d4e8d8df8647cdfbcd63071d28c2f7c90878547eb5865ea",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-independent-review-20261016/audit.json",
+      "bytes": 2147,
+      "sha256": "455201f3799b176220815e8d8fcdaac5ea2e23c4206d78609733e947198dd7d0",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-independent-review-20261016/audit.py",
+      "bytes": 5156,
+      "sha256": "e20055f5be74c600234e8514802d443c9362d9aabe689c32c718425bf9086628",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-independent-review-20261016/check_results.py.patch",
+      "bytes": 718,
+      "sha256": "2b58e32544bb9abb6b6b6a81d5a1317b177f88621b34ed7eb56185b12d1794e2",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-independent-review-20261016/manifest.json",
+      "bytes": 1096,
+      "sha256": "c160773f99c05f340de73b0cde61ea9add94e474b17379e28d2c1cc95592ba44",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-independent-review-20261016/parser_controls.py.patch",
+      "bytes": 1201,
+      "sha256": "285ff60cbbbbd6d19aace509c854d6ecbff0720d8d96c0665ed6e41c6d3795d4",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-independent-review-20261016/qualify_managed.py.patch",
+      "bytes": 4299,
+      "sha256": "d758997ec0376a912cd2bfb6913e76f9f7ec5f58861b6c2c8681b165d2c0e2bb",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-independent-review-20261016/run-tests.ps1.patch",
+      "bytes": 3238,
+      "sha256": "a0106d56a7d197579879045d862f67ee52bb103c9866af77b5816206c99a33fe",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-independent-review-20261016/targets.json.patch",
+      "bytes": 6665,
+      "sha256": "e343771060ae21265d16cd0874b2464b000ff75c3ef608b7aa8eb55ea5cf3907",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-palette-validation-independent-review-20261016/verify.py.patch",
+      "bytes": 13270,
+      "sha256": "cab9f2dacc87447f51b371ca7e8d68d5402e86b840fa3bf304436d339c6d557d",
+      "categories": [
+        "sealed package"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-r2-20261016/tests/latest-job/receipt.json",
+      "bytes": 1889,
+      "sha256": "1f6ee5d4de8b59dc77e8e54be1ecb08d8181ac10fd81f2197a5657fe2f3b0899",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-r2-20261016/tests/latest-job/results.junit.xml",
+      "bytes": 1859,
+      "sha256": "d8c818e0294f8511256140e5817e3f0148f24cf5896f1aeafd8c71c9f74c8fe9",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-r2-20261016/tests/palette-core/receipt.json",
+      "bytes": 1412,
+      "sha256": "1ecd87a01fb9437b4984205d2070d2ccc3fada513798bd82b91ad1a9fdd7847d",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-r2-20261016/tests/palette-core/results.junit.xml",
+      "bytes": 6404,
+      "sha256": "d14039746204bda1f9c9bae3886ebf2b84c30ad03938023fab9b2d0387169573",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-r2-20261016/tests/palette-preview/receipt.json",
+      "bytes": 1561,
+      "sha256": "c23aebb0864ae7ceeb5874321fe48261826a7390851ec3b56102be68a2b17784",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-r2-20261016/tests/palette-preview/results.junit.xml",
+      "bytes": 1330,
+      "sha256": "5def43539a1ada3b73d4c80b66317bde1087bb2d5b5690eb9a719734b930a1e5",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-r2-20261016/tests/palette-retail/receipt.json",
+      "bytes": 1588,
+      "sha256": "1d8ccd3b68e13c7485810cb8cb109d00647d4750ae0d78c7d918ca9d9ac38c9a",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-bmt-consumer-r2-20261016/tests/palette-retail/results.junit.xml",
+      "bytes": 3905,
+      "sha256": "6c6dad071afeccb34d3c5ad9421325fe79015cd45c347d31100c7e2a75135e49",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-r6-harness-review-20261017/manifest.json",
+      "bytes": 969,
+      "sha256": "0cec18da80983fa9ca69d1d6d976941568d8820c10d9250f6cb707ee7c5fb0dd",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/README.md",
+      "bytes": 5382,
+      "sha256": "600b7766d38d19e7c7e466298cbffc698dcc71c8c249f12ff264e07f1139286f",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/apply.py",
+      "bytes": 4517,
+      "sha256": "fbe293666ebb898c64d2f0bf617dd406b9521fcd9d23cab3c26494c8f04f5a48",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/build.ps1",
+      "bytes": 6857,
+      "sha256": "aad767bf255de8a32fcb6f56161b362919ba088cb983c31c27abd11d70882cf9",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/builds/portable/build-result.json",
+      "bytes": 86363,
+      "sha256": "0ddbf324680fe2a45627d41accd869550d0cb4a9d3620d7db2420f6ed6906092",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/builds/portable/verification.json",
+      "bytes": 830458,
+      "sha256": "9a97b6bda28a39cf50b6a7b8c0f85c6ede67ac3dc36996dffcde16b1bbed9fd7",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/builds/windows/build-result.json",
+      "bytes": 218932,
+      "sha256": "f509c04c0399875e9a40c7a74e0fba860e505d5c91f8fe64ec54d9a316525818",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/builds/windows/verification.json",
+      "bytes": 373732,
+      "sha256": "349dd1164fec5c06ff354212a40daa4acb93b97e24aab886f9557316610d8931",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/check_results.py",
+      "bytes": 2799,
+      "sha256": "2fda6271b5b6c5df83494295cedacb21256b68b1492501a9d9a279257a98df06",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/controls.json",
+      "bytes": 1858,
+      "sha256": "6c9cb81df7e80c8750530aeee5289d76dc3df1d8bce6ef4b17069c44dfc09986",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/expected-tests.json",
+      "bytes": 16503,
+      "sha256": "74cef3ff86f5324760b39c7071c5f45ee1f46fa4e065d516179391e7adaf4bd7",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/historical-inputs.json",
+      "bytes": 13809,
+      "sha256": "6539c20e1961c21dcc76bffca54957330a375efc27115f61bd414ebf36ef869b",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/managed-qualification.json",
+      "bytes": 17140,
+      "sha256": "60d70b94d1138cd65809e7ca1b90a034e8e873582ed32fd9d54f2da8e68bfc5a",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/manifest.json",
+      "bytes": 2051,
+      "sha256": "22f4309a260800c2c15f057f0812e0c9622dc505b561a434d8ba4d0f54f34a6d",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/parser_controls.py",
+      "bytes": 6237,
+      "sha256": "9af9d7cad12146aa4a5b85464b70ebdd552dcaed5f4e58aeb2d78599fea7f48a",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/preflight.json",
+      "bytes": 470,
+      "sha256": "227fa4a5b362849b463dbd15d1d08321fb602e3feeda73d0a7ff4458109fc53e",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/process-cleanup.ps1",
+      "bytes": 1672,
+      "sha256": "6e2e385922ff3c8d8a2a43ccf23a7d2dfc4db0549135f894c239463b2b91c69c",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/producer-inputs.json",
+      "bytes": 4677,
+      "sha256": "bdbe6622a2dc9053aecfcd8f88c25e086049d73b2de384e0b637961f44213306",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/qualify_managed.py",
+      "bytes": 3714,
+      "sha256": "064b994d95dd2c8014bc00ef20efdb28b505166f175dfe412eff4db5f25bba30",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/r5-r6.patch",
+      "bytes": 25593,
+      "sha256": "6151aaa8efccca7bb577bc40be411202715e509214ff2255b06e70c40419833b",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/root-prefix.jsonl",
+      "bytes": 1634,
+      "sha256": "bb0044a19fa58b19fc3b8399edd05fb434bccadd8fe690c2010519e8678e2f7e",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/run-tests.ps1",
+      "bytes": 5492,
+      "sha256": "34ff615a79e1f212d29a42dfd4897a5d03dd9939dd7782099cbed5f58486ea21",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/seal.py",
+      "bytes": 3981,
+      "sha256": "c14891e97cd8bf2e1a8077be53881619ba45db16c4ba68dc467f9fd04301b69e",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/source_guard.py",
+      "bytes": 15226,
+      "sha256": "136789f7df0f635cfb5653ecdc0dd0e748a67788445cc58ebe3be3600bccd33c",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/stage-execution.json",
+      "bytes": 364,
+      "sha256": "3c3aaa8280bb0c183ea08274f808ca85886ba27cad2cb545e877027827d97fd1",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/stage-result.json",
+      "bytes": 1382,
+      "sha256": "a8550f0cab5b53045aa801291411bbb07562d9a65265d64bee3b17a6489979a6",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/stage.py",
+      "bytes": 23478,
+      "sha256": "8066e137fc7cb93da00850ec51debebdede392433ec6023efd7bc4bb2abd6698",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/targets.json",
+      "bytes": 5983,
+      "sha256": "822ba7442d53808fb4c13e0b83143f000776054f7c9b7f5e0a7673e3dbf889e3",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-browser-cleanup-validation-r6-20261017/verify.py",
+      "bytes": 20935,
+      "sha256": "d30ddc0579a3d63107967ab0cf778d93b52858a3806680e51341b60a64dd23b9",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-p1-offline-cdb-symbols-outcome-review-20261017/REVIEW.md",
+      "bytes": 4311,
+      "sha256": "2466b1b336d3217b33be6a46f93633a782a7a0eca200069df6a02eaf1a6b86d8",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-p1-offline-cdb-symbols-outcome-review-20261017/manifest.json",
+      "bytes": 972,
+      "sha256": "f30ed10b6a9e631bad61bae2b848f0690fac8d531b36d77b266536648adb5220",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-palette-media-preparation-archive-20261017/build_archive.py",
+      "bytes": 9603,
+      "sha256": "30935e3509630be090bc229e310ac4b605dcdfc4be04ffb6b8eefa416d5c8a97",
+      "categories": [
+        "prior preparation preservation provenance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-palette-media-preparation-archive-20261017/receipt.json",
+      "bytes": 581,
+      "sha256": "03451912bc10cd49d83733be6a06fad11cdf8a8431558ec8bd90fda13e50b8e5",
+      "categories": [
+        "prior preparation preservation provenance"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-r1-20261016/verify_payload.py",
+      "bytes": 5569,
+      "sha256": "bf01f3a7a876cb46496f13ea5fbb8f04ff01e60b213f17749d82683de168813d",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-ui-copy-application-20261017/result.json",
+      "bytes": 3210,
+      "sha256": "42a48deeef157aee39e9158c511fbcde462648a0d515b2f6e489d54bee1ac8a6",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-ui-copy-application-review-20261017/REVIEW.md",
+      "bytes": 2755,
+      "sha256": "63e5b89f9c09484f39dea2368c94c657577ab4e5b8be04c849cf488c85482215",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-ui-copy-application-review-20261017/audit.json",
+      "bytes": 5298,
+      "sha256": "02348089bfa19da4fe5fb6205960d9ca6abb2d6f9311225be155e9ed5b298134",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-ui-copy-application-review-20261017/manifest.json",
+      "bytes": 701,
+      "sha256": "f551a0e6f1a0409ac6ce9e37dbadd0b3736f2cb869bd45d654ee526e82506ef1",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "docs/review/catalog.json",
+      "bytes": 12627,
+      "sha256": "c876b7a0d7d493d678103af662fc0e944105099c3ac72d5172906e65937a696f",
+      "categories": [
+        "actual HTTP-bound gallery text"
+      ]
+    },
+    {
+      "path": "docs/review/decisions-history.json",
+      "bytes": 13453,
+      "sha256": "8134919572ef3497ce86d04d67dd6c7c42c7b2d407043c7022ac073e9460374d",
+      "categories": [
+        "actual HTTP-bound gallery text"
+      ]
+    },
+    {
+      "path": "docs/review/index.html",
+      "bytes": 2402,
+      "sha256": "634984c25ac99b49a217dde0534448429a3bb72e331f0e974c5e34166b6f3d38",
+      "categories": [
+        "actual HTTP-bound gallery text"
+      ]
+    },
+    {
+      "path": "docs/review/review.css",
+      "bytes": 6355,
+      "sha256": "731afbc2b647ac5a79ff4a6599691721f36eb38f65860b7035ea5ff7a424262b",
+      "categories": [
+        "actual HTTP-bound gallery text"
+      ]
+    },
+    {
+      "path": "docs/review/review.js",
+      "bytes": 10323,
+      "sha256": "006870aab4e90bcaa402b21dfa0906c60cdfc507ccbdfebdef6f38b0fed428af",
+      "categories": [
+        "actual HTTP-bound gallery text"
+      ]
+    },
+    {
+      "path": "docs/validation/arena-palette-20261016/native-01/captures.json",
+      "bytes": 6715,
+      "sha256": "e140ebdfc93b1843a01fb42193a9bd029d08f66f82ca061bb32aa814b12971fe",
+      "categories": [
+        "actual screenshot capture metadata"
+      ]
+    },
+    {
+      "path": "docs/validation/evidence/bmt-palette-media-preparation-20261017.json",
+      "bytes": 35929,
+      "sha256": "5a9ff3878a30991339b1575c6dd095f244d474ff9a19d48f94a262ad5f75dfd3",
+      "categories": [
+        "prior preparation inventory; historical exclusions preserved"
+      ]
+    },
+    {
+      "path": "shared/Multitool.Shared/src/Slfx77.Multitool.Core/Browsing/BrowserLease.cs",
+      "bytes": 1263,
+      "sha256": "54721d2038cf44433404908084787bbed7cbece2241f1a160d745eb9fa9100bc",
+      "categories": [
+        "qualified PDB document source"
+      ]
+    },
+    {
+      "path": "shared/Multitool.Shared/src/Slfx77.Multitool.Core/Browsing/BrowserSession.cs",
+      "bytes": 6046,
+      "sha256": "bf1182d2e8748034c9c05e933a27e03899e418044bd41f0bca28efb50e2386aa",
+      "categories": [
+        "qualified PDB document source"
+      ]
+    },
+    {
+      "path": "shared/Multitool.Shared/src/Slfx77.Multitool.Core/Browsing/BrowserSnapshot.cs",
+      "bytes": 7379,
+      "sha256": "d3dde1bf8d09ce588c049f1b496e1b978a4529473dfde98b9db7b44f0fb3e7ef",
+      "categories": [
+        "qualified PDB document source"
+      ]
+    },
+    {
+      "path": "shared/Multitool.Shared/src/Slfx77.Multitool.Core/Browsing/BrowserSourceLoad.cs",
+      "bytes": 12545,
+      "sha256": "b2a852eb03f66c1550de7beb5d3a28a8ecceda02e9388fe4e09acec002e941ab",
+      "categories": [
+        "qualified PDB document source"
+      ]
+    },
+    {
+      "path": "shared/Multitool.Shared/src/Slfx77.Multitool.Core/Lifetime/RetiredResourceDisposal.cs",
+      "bytes": 7312,
+      "sha256": "b33a12d7fa51d54d32ad5214519cc84f2964db5c1a474b5e3371eaa36d9cf8f7",
+      "categories": [
+        "qualified PDB document source"
+      ]
+    },
+    {
+      "path": "shared/Multitool.Shared/tools/scripts/Multitool.Build.psm1",
+      "bytes": 27598,
+      "sha256": "7413d5911477da739cce764b1a456d967f204f72a395275be83c628e5e08fb73",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DSettingsPanel.xaml",
+      "bytes": 20752,
+      "sha256": "4d77f48f9745f4c8802811f29b14c1840bf676c4d495a551e6757e4b30496686",
+      "categories": [
+        "qualified dirty source",
+        "qualified UI copy source"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DSettingsPanel.xaml.cs",
+      "bytes": 6670,
+      "sha256": "8ef8e33e1c434873a6372695cab3decc2a38cf9352a7178292f71c7c1292d168",
+      "categories": [
+        "qualified PDB document source",
+        "qualified dirty source",
+        "qualified UI copy source"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/AssetBrowser/AssetBrowserTab.Explore.cs",
+      "bytes": 5364,
+      "sha256": "305c241335de8e519c6489fe5627fac097b18a28b1734ad68b91e091cf41fe7d",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/AssetBrowser/AssetBrowserTab.Preview.cs",
+      "bytes": 22207,
+      "sha256": "a1156d64a2653dafbde0ec49ae059961aad5b628995a36bc0efb04135f2b7532",
+      "categories": [
+        "qualified PDB document source",
+        "qualified dirty source"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/AssetBrowser/AssetBrowserTab.xaml",
+      "bytes": 33727,
+      "sha256": "48e4d036d1f154da0fdef577a26499f0d55a7c76b5a67ed72a771dddf9ac84aa",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/AssetBrowser/AssetBrowserTab.xaml.cs",
+      "bytes": 35365,
+      "sha256": "30b4f14f066c0114363bc854f9c4a98fee8633634870aea5a6d8977676f44fce",
+      "categories": [
+        "declared source/runtime dependency",
+        "qualified PDB document source"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/DmpToEsmConverterTab.xaml",
+      "bytes": 25604,
+      "sha256": "ee24055363ab3e3b567fb080bc1b053a296b742dafde1279e38c7f93841ab60a",
+      "categories": [
+        "qualified dirty source",
+        "qualified UI copy source"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/RepackerTab.xaml",
+      "bytes": 18506,
+      "sha256": "a137edfc36a2bf712c9fefec379c2f5669eb74504ac91b60e1c0a8da341d195f",
+      "categories": [
+        "qualified dirty source",
+        "qualified UI copy source"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Sprite/SpriteCommand.cs",
+      "bytes": 8500,
+      "sha256": "cbd63abc0ad370c1e20523c4150950eb4c627aecc8638541e6b58f6b1a2e608a",
+      "categories": [
+        "qualified PDB document source"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/AssetBrowse/AssetBrowseSession.cs",
+      "bytes": 11080,
+      "sha256": "729acf42cf5ced527a4e8becaab5cab7071cabe841e9e091de5cda2b703d283b",
+      "categories": [
+        "qualified PDB document source",
+        "qualified dirty source"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/AssetBrowse/AssetImageDecoding.cs",
+      "bytes": 9748,
+      "sha256": "35fe7f7238a17ab6df0eb242fd6b8abf1bf7d2d29ceaadae89acc0659b392383",
+      "categories": [
+        "declared source/runtime dependency",
+        "qualified PDB document source"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/AssetBrowse/AssetImagePreview.cs",
+      "bytes": 1809,
+      "sha256": "7b4fec046625fc44e1af4b1b0d984065b644e904ff4951d7180a5468ec4a9a42",
+      "categories": [
+        "declared source/runtime dependency",
+        "qualified PDB document source"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/AssetBrowse/AssetImagePreviewSource.cs",
+      "bytes": 3201,
+      "sha256": "53e6273378220a35e64604167a501b17964f0210368e9c81e3fa707b1ad87236",
+      "categories": [
+        "declared source/runtime dependency",
+        "qualified PDB document source"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Concurrency/LatestOnlyJob.cs",
+      "bytes": 4697,
+      "sha256": "03aad334cce677b326ef1324c5280990ece1ecdcbb57917e4a40b5e4f0df1288",
+      "categories": [
+        "declared source/runtime dependency",
+        "qualified PDB document source"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Arena/ArenaImgDecoder.cs",
+      "bytes": 19453,
+      "sha256": "904caee043a531f54089e20536a6af4ba56461040c526490ebf77aca6f19a193",
+      "categories": [
+        "qualified PDB document source"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Arena/ArenaPaletteRouting.cs",
+      "bytes": 12750,
+      "sha256": "8fe7a22f02fbf5cb3241943c79cd9c492f51be25e7a6e15a21b6c526ce20af27",
+      "categories": [
+        "declared source/runtime dependency",
+        "qualified PDB document source"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Media/Sprite/SpriteRenderPipeline.cs",
+      "bytes": 70958,
+      "sha256": "5fa8dd59c51f406306d2556fde91f2afd7ee4f1e5fb3d53db912ae472a7bcb0f",
+      "categories": [
+        "qualified PDB document source"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Vfs/ArchiveFileSystem.cs",
+      "bytes": 11757,
+      "sha256": "3ea3674f3a6be4cf2143c5585b278bc03ace14e8b62bc522b632813c9d57024d",
+      "categories": [
+        "qualified PDB document source",
+        "qualified dirty source"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Vfs/IGameFileSystem.cs",
+      "bytes": 7107,
+      "sha256": "496ad2a0892e9580c057082d44aa9c469169bd67c6eb97cc994f61441fe50ccd",
+      "categories": [
+        "qualified PDB document source",
+        "qualified dirty source"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Vfs/LayeredGameFileSystem.cs",
+      "bytes": 8472,
+      "sha256": "647567106fb2ef2d1cc30889e8106c8598ca466e8bcba86484473c45b77fd8cd",
+      "categories": [
+        "qualified PDB document source",
+        "qualified dirty source"
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/Strings/en-US/Resources.resw",
+      "bytes": 91942,
+      "sha256": "bc6ca9ab487d862e20620eeb768626b2b3bdfab478b76bb49cb577c7408de73e",
+      "categories": [
+        "declared source/runtime dependency",
+        "qualified dirty source",
+        "qualified UI copy source"
+      ]
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/AssetBrowse/ArenaPalettePreviewTests.cs",
+      "bytes": 5816,
+      "sha256": "d10d962ed95ba5a90b3f3dd95bcd11ba9855ffebb24f1f9a148b3e3a5a81f5cf",
+      "categories": [
+        "declared source/runtime dependency",
+        "qualified PDB document source"
+      ]
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/AssetBrowse/BethesdaBrowseSourceRetirementTests.cs",
+      "bytes": 6695,
+      "sha256": "b73c7af31feba865aa0d8408d9b61fc2debf5ad385bde3c7240d0ab093679659",
+      "categories": [
+        "qualified untracked cleanup source, bound by current source snapshot"
+      ]
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Concurrency/LatestOnlyJobTests.cs",
+      "bytes": 6954,
+      "sha256": "ba43ad68b269efddab9178e8aff2ace1c53ede6505f784efbd9b408b24cbe9ba",
+      "categories": [
+        "declared source/runtime dependency",
+        "qualified PDB document source"
+      ]
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Arena/ArenaPaletteSelectionRetailTests.cs",
+      "bytes": 8576,
+      "sha256": "245626ddbd2a2e4c77e9f2df397ae4fae702a343769808bc578f3baf4181aef0",
+      "categories": [
+        "declared source/runtime dependency",
+        "qualified PDB document source"
+      ]
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Arena/ArenaPaletteSelectionTests.cs",
+      "bytes": 11620,
+      "sha256": "fb3b51653d86b5a19ca2bf3343aec76d5c9551c232517a37312da822c5414a8f",
+      "categories": [
+        "declared source/runtime dependency",
+        "qualified PDB document source"
+      ]
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Vfs/GameFileSystemRetirementTests.cs",
+      "bytes": 14342,
+      "sha256": "79e7f5ea70d3b0c34b9f55398a924bb08ee1416560332316c8a5ffd79b0b8271",
+      "categories": [
+        "qualified untracked cleanup source, bound by current source snapshot"
+      ]
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Helpers/RealAssetPaths.cs",
+      "bytes": 40853,
+      "sha256": "866859f565f22e6f9139eff3f2553480b0ae5440c08a32587caa73fbd0b82593",
+      "categories": [
+        "declared source/runtime dependency"
+      ]
+    }
+  ],
+  "payloadFileCount": 565,
+  "payloadUncompressedBytes": 12314325,
+  "exclusions": [
+    "Sixteen existing durable JPEGs and seven gallery proposal copies are externally indexed, not duplicated.",
+    "Generated application/control obj/bin/target, PE/PDB/PRI/XBF/tool binaries, corpus and dump bytes.",
+    "Full mailbox drafts, unrelated root journal rows, caches, unrelated packages and prior ZIP bytes.",
+    "Mutable gallery server stdout/stderr and later feedback/events after the captured receipts.",
+    "Historical r6 source inventory remains a hash reference; the current qualified full source inventory is included."
+  ],
+  "priorPreparationExclusions": [
+    "Active palette source-snapshot, preparation, parser-controls runtime outputs, builds, results and future managed qualification.",
+    "Entire executable desktop observer package, including its mutable pending/future final contract.",
+    "Full mailbox drafts and active root steps journal. The sealed 8178-byte A3 mailbox excerpt remains included.",
+    "Crashed PE/PDB producer payloads and original dump; retained in their original preserved locations by reference only.",
+    "Installed tools, corpus/game bytes, generated cache files and unrelated packages."
+  ],
+  "priorExclusionReconciliation": "This supplement now includes actual source-snapshot/preparation/parser/build/test/managed outputs, final executable observer source/contracts and the settled palette root journal. Prior preparation exclusions stay historical and unchanged.",
+  "remainingChecks": [
+    "No pending-decode interval was observed; overlapping selection during decode remains untested.",
+    "Managed ComboBox item identity was not inspected by desktop automation.",
+    "Missing-palette rollback fixture remains unexecuted.",
+    "No separate source-close command was found in the visible controls or shortcut help; source retirement was observed only through normal app shutdown.",
+    "Broader game/native/platform/performance gates and owner visual approval remain separate."
+  ],
+  "limits": {
+    "maximumFileBytes": 16777216,
+    "maximumPayloadBytes": 67108864,
+    "maximumPayloadFiles": 2000
+  },
+  "noRuntimeExecution": true,
+  "liveSourceOrDocsWrites": 0,
+  "inventorySelfEntry": "inventory.json is the one extra ZIP entry; its hash is bound by the external receipt.",
+  "successor": {
+    "reason": "The palette plan lists tracked dirty sources; these two untracked cleanup tests also require exact byte preservation.",
+    "predecessorArchiveSha256": "019c1276d9f63a5c9b49c6c2f48ee96961a1552cec2ade2f125769985340f065",
+    "predecessorPreserved": true,
+    "newSourceFiles": [
+      "tests/BethesdaMultitool.Tests/Core/AssetBrowse/BethesdaBrowseSourceRetirementTests.cs",
+      "tests/BethesdaMultitool.Tests/Core/Vfs/GameFileSystemRetirementTests.cs"
+    ],
+    "runtimeReexecuted": false
+  }
+}

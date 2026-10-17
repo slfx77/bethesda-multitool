@@ -131,12 +131,12 @@
               Content="Validate output by re-parsing (recommended)"
               IsChecked="True"
               MinWidth="0"
-              ToolTipService.ToolTip="After writing the ESM, re-parses it to catch malformed records before the game ever loads them. Adds a few seconds on large conversions but surfaces encoder bugs as a build-time failure instead of an in-game crash." />
+              ToolTipService.ToolTip="Re-read the output ESM and report malformed records." />
             <CheckBox
               x:Name="VerboseDecisionsCheckBox"
               Content="Verbose per-record decisions"
               MinWidth="0"
-              ToolTipService.ToolTip="Emits a progress event for every choice the converter makes per record — picked source vs. master, fields preserved or dropped, sanitization steps. Useful for debugging a specific record but produces tens of thousands of log entries on full conversions." />
+              ToolTipService.ToolTip="Log per-record source choices, field changes and sanitization. Produces large logs." />
           </StackPanel>
 
           <StackPanel Spacing="4">
@@ -157,7 +157,7 @@
               x:Name="OverrideVanillaCheckBox"
               Content="Let secondary folders override vanilla assets"
               MinWidth="0"
-              ToolTipService.ToolTip="When an asset exists both in your PC Data folder and in a secondary folder, prefer the secondary copy. Off by default — vanilla wins and secondary folders only fill gaps. Turn on when your secondary folders contain prototype versions you want to ship." />
+              ToolTipService.ToolTip="Prefer secondary-folder assets over PC Data copies. Off: secondary folders fill missing assets." />
             <CheckBox
               x:Name="RefrEditorIdRemapCheckBox"
               Content="Remap dangling REFRs by EditorID stem (recommended)"
@@ -168,7 +168,7 @@
               x:Name="ReplaceCellTemporariesCheckBox"
               Content="Replace cell temporaries on shared cells (advanced)"
               MinWidth="0"
-              ToolTipService.ToolTip="When a cell appears in both vanilla and the dump, drop every master temporary ref that isn't in the dump. Persistent refs (quest-bound objects, scripted NPCs) are always preserved. Off by default — turn on for clean cell-by-cell diffs at the cost of losing harmless vanilla clutter." />
+              ToolTipService.ToolTip="Remove master temporary references absent from the dump. Persistent references remain." />
           </StackPanel>
         </StackPanel>
       </ScrollViewer>

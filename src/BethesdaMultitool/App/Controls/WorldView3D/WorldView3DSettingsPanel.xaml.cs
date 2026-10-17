@@ -54,15 +54,15 @@ public sealed partial class WorldView3DSettingsPanel : UserControl
     ///     Writes the live ranking endpoints into the key labels: the lowest FormID in the selected
     ///     cell block anchors the blue end, the highest the white end. Null (heatmap off or nothing in
     ///     range) shows placeholder dashes. <paramref name="rankedCount" /> is the number of distinct
-    ///     FormIDs — i.e. the ramp steps actually in use — appended to the newest label so a genuinely
+    ///     FormIDs — i.e. the ramp steps actually in use — appended to the highest label so a genuinely
     ///     uniform scene is distinguishable from a collapsed gradient.
     /// </summary>
     internal void UpdateHeatmapKeyWindow((uint Min, uint Max)? window, int rankedCount = 0)
     {
-        HeatmapKeyMinLabel.Text = window is { } w ? $"oldest {w.Min:X8}" : "oldest –";
+        HeatmapKeyMinLabel.Text = window is { } w ? $"lowest {w.Min:X8}" : "lowest –";
         HeatmapKeyMaxLabel.Text = window is { } w2
-            ? $"{w2.Max:X8} newest ({rankedCount} steps)"
-            : "– newest";
+            ? $"{w2.Max:X8} highest ({rankedCount} steps)"
+            : "– highest";
     }
 
     /// <summary>
