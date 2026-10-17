@@ -21,6 +21,20 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17 — [Q4a/music first-build repair](../validation/codex-q4a-music-first-build-repair-20261017.md): `75037cce` was applied in nine files (`481bb0/0`) after
+actual binding and current preflight. Source snapshot `28c672fa` binds 11,629 inputs
+at main `ac3b8d0ea` / exact Shared `8a72ce17`. The first Full portable build failed
+(`63f479/1`): 2 CS1503 errors in the xUnit ValueTask calls, 2,409 warnings and
+18 distinct introduced diagnostics including those errors. No application tests
+or Windows build ran. Process exit 1, original process absent, lease released,
+no watchdog or cleanup intervention; the complete failed attempt is retained.
+The eight-source repair and fresh qualification successor are staged separately
+under `TestOutput/codex-q4a-music-validation-r2-20261017`, seal `e38e2338`. Read-only audit `4049e7/0` matches all source inputs, 107 prerequisites, 36 bindings and 20 predicate controls. Archive `006c3bde` preserves 184 files plus inventory (`abbbd3/0`). Peer review requested (`f55685/0`); application, independent
+repair review and fresh Full portable/Windows plus all 61 cases remain open.
+Keep the original authored-line diagnostic scope and the failed-parent receipts.
+A3's four-line overlay review has returned clear within scope (`fe8e3fa3` /
+`50fb3ec6`), with runtime acceptance false; its native/Shared/Arena gates remain open.
+
 October 17 — [A3 map-pane close correction](../validation/codex-a3-pane-close-retry-20261017.md)
 is staged separately at `90385131`. The actual original pane linked with API doubles
 reproduces two attachment failures (10/8/0/2); its four-line correction passes

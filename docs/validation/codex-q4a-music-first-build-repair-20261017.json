@@ -1,0 +1,53 @@
+{
+  "recordedUtc": "2026-10-17T21:40:13.891479+00:00",
+  "sourceHead": "ac3b8d0eaa4784c812984f3c14521d0bf6d4b3ae",
+  "sharedPin": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "originalApplicationSnapshot": {
+    "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-q4a-music-current-root-20261017\\source-snapshot.json",
+    "sha256": "28c672fa72ca07e18f39f9e2157e065164a636bf1e0cb3e520368f67f7f5b48c"
+  },
+  "failedBuild": {
+    "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-q4a-music-current-root-20261017\\builds\\portable\\build-result.json",
+    "sha256": "817e43bfe913c2244eb6c30b51fe18a1ceab96dbede8f90f46f78ec055605e16"
+  },
+  "failedBuildTerminal": {
+    "terminalChunk": "63f479",
+    "actualExitCode": 1
+  },
+  "failedBuildCounts": {
+    "warnings": 2409,
+    "errors": 2,
+    "distinctIntroducedDiagnostics": 18
+  },
+  "executed": 0,
+  "succeeded": 0,
+  "skipped": 0,
+  "failedTests": 0,
+  "windowsBuildExecuted": false,
+  "candidateManifest": {
+    "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-q4a-music-validation-r2-20261017\\manifest.json",
+    "sha256": "e38e2338a1297608fb357731281558df4361320c3cd8eb827b93d121d9577dcd"
+  },
+  "repairApplied": false,
+  "repairIndependentReviewAccepted": false,
+  "freshBuildsAccepted": false,
+  "sourcePathsChecked": 9,
+  "changedCandidatePaths": 8,
+  "expectedCases": 61,
+  "authorAudit": {
+    "terminalChunk": "4049e7",
+    "actualExitCode": 0,
+    "sourceInputsMatched": 11629,
+    "prerequisitesMatched": 107,
+    "bindingsMatched": 36,
+    "purePredicateControls": 20
+  },
+  "archive": "docs/validation/evidence/bmt-q4a-music-first-build-repair-20261017.zip",
+  "archiveSha256": "006c3bde32f9db0bd9d7b19d7fec189a53b629ac9059ebb6e5e0e62703a4ed99",
+  "archiveBytes": 1160081,
+  "evidenceFiles": 184,
+  "fullReadback": true,
+  "next": "Consume independent repair review, bind actual current HEAD, recheck/apply, Full portable and Windows plus exact61cases.",
+  "nativeExecuted": false,
+  "fullProgramComplete": false
+}

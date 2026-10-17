@@ -35,4 +35,12 @@ The [evidence archive](evidence/bmt-a3-pane-close-retry-20261017.zip) preserves 
 files plus inventory, including source, diagnostic projects/locks, original failures,
 logs, both peer reviews and affected ledger versions; binaries are excluded.
 SHA-256 `ae4733e5019e4edcc2294d0e2cb2b5c1d45da4edbae6990ebada411bf6deff6f`. Full byte readback matched every member.
-Independent A3 overlay review and the complete adopted program remain open.
+Independent A3 overlay review has now returned: manifest `fe8e3fa3`, review
+`50fb3ec6`, static review accepted and runtime acceptance false. The peer matched
+all 45 sealed inputs and the four-line delta; it inspected the recorded diagnostic
+outcomes without replaying them. Root verified the returned review inputs (`459bdf/0`).
+The [returned-review archive](evidence/bmt-a3-pane-close-review-20261017.zip), SHA-256
+`cf85d4ae52854119a7dfb90280832569e04efa26ac514c7bb0c8b6c1d966ca73`, preserves
+four files plus inventory with full byte readback (`5516a8/0`). The overlay still
+depends on the unapplied A3 parent. Native acceptance and the complete adopted
+program remain open.
