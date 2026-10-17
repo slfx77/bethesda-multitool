@@ -21,6 +21,15 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17 — [P82 notice placement follow-up](../validation/codex-p82-notice-placement-20261017.md)
+maps the 47 previously recorded output occurrences to 23 upstream files with
+15 distinct byte contents and collision-free proposed destinations. Audit
+`5da208/0` rechecks 29 inputs; archive `ddc95802` preserves five evidence files
+plus inventory, readback `a39080/0`. Magick's existing main publish rule remains;
+the companion/SDK bundle behavior requires actual publish readback. No license
+terms, source, pin, outputs or workloads changed. This proposal awaits review;
+P82 and the Scene7 R8/extension R6/gallery R4 runtime gates remain open.
+
 October 17 — [returned reviews and corrected Scene7 packages](../validation/codex-scene7-metadata-review-20261017.md)
 are preserved in archive `dd2129b0` (62 evidence files plus inventory, readback
 `b82eac/0`). R8 `be08337a` / extension R6 `f7bf4da8` correct current source

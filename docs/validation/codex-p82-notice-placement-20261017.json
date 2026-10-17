@@ -1,0 +1,40 @@
+{
+  "sourceHead": "884cde9c4baeeff3f9ba542040d45ead97c09093",
+  "shared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "priorAuditSha256": "18ecdd409aee76c61c26b07b9d902c2ba7e717f10067ee1b5fd0b5611747dbf1",
+  "perTargetLiteralGaps": {
+    "portable": 3,
+    "windows": 21,
+    "companion": 23
+  },
+  "totalOutputOccurrences": 47,
+  "uniqueSourceFiles": 23,
+  "uniqueByteBodies": 15,
+  "proposedDestinationsCollisionFree": true,
+  "observedSourceRules": {
+    "mainMagickNoticePublish": true,
+    "mainExplicitNoticeBundleExclusion": true,
+    "companionExplicitNoticeBundleExclusion": false,
+    "sdkVersion": "10.0.401",
+    "sdkReturnsExcludedBundleFilesToPublish": true
+  },
+  "applicationWrites": 0,
+  "noticeCopies": 0,
+  "buildsExecuted": 0,
+  "testsExecuted": 0,
+  "publishesExecuted": 0,
+  "finalP82Accepted": false,
+  "nextAction": "Implement or reuse exact source-text copy rules after the current Scene7 source freeze; evaluate final selected publication items and read back all shipped notices for CLI, GUI and companion.",
+  "auditTerminal": "5da208/0",
+  "initialFailedTerminal": "fa5117/1",
+  "inputFilesRechecked": 29,
+  "independentReviewAccepted": false,
+  "archive": {
+    "path": "docs/validation/evidence/bmt-p82-notice-placement-20261017.zip",
+    "sha256": "ddc958023c8a3d3b040bb0ff302d33dde7c68b42d14d8e3e81acb846f291d97b",
+    "bytes": 13416,
+    "evidenceFiles": 5,
+    "entries": 6,
+    "fullReadbackMatched": true
+  }
+}
