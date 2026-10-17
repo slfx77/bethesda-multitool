@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Xngine.Flic;
 using BethesdaMultitool.Tests.Core.Formats.Bink;
@@ -169,6 +170,66 @@ public sealed class AssetVideoPosterSourceTests
         var retiredTick = (long)Math.Round(TimeSpan.TicksPerSecond / 15.0, MidpointRounding.AwayFromZero);
         Assert.Equal(14, (int)(TimeSpan.TicksPerSecond / retiredTick));
         Assert.Equal(130, (await FrameAsync(bytes, "LOGO.BIK", 14))[0]);
+    }
+
+    /// <summary>The real strict Bink adapter advances a black default to the first useful frame on its exact clock.</summary>
+    [Fact]
+    public async Task BinkBlackDefaultAdvancesAndRecordsTheActualSelectedTimestamp()
+    {
+        var lumas = Enumerable.Range(0, 160).Select(index => index < 18 ? (byte)16 : (byte)128).ToArray();
+        var bytes = BinkMediaFixture.Create(lumas, dividend: 15, divisor: 1);
+        using var movie = Open(bytes, "FADE.BIK");
+
+        Assert.Null(movie.SelectedFrameTimestamp);
+        var poster = Poster(movie);
+
+        Assert.Equal(TimeSpan.FromSeconds(1), movie.PosterPosition);
+        Assert.Equal(TimeSpan.FromMilliseconds(1200), movie.SelectedFrameTimestamp);
+        Assert.Equal(await FrameAsync(bytes, "FADE.BIK", 18), poster);
+        Assert.Equal(130, poster[0]);
+    }
+
+    /// <summary>Budget exhaustion of a real all-black movie returns the original frame and timestamp.</summary>
+    [Fact]
+    public void BinkAllBlackSearchKeepsTheOriginalFrame()
+    {
+        var bytes = BinkMediaFixture.Create(Enumerable.Repeat((byte)16, 160).ToArray(), dividend: 15, divisor: 1);
+        using var movie = Open(bytes, "BLACK.BIK");
+
+        var poster = Poster(movie);
+
+        Assert.Equal(TimeSpan.FromSeconds(1), movie.SelectedFrameTimestamp);
+        Assert.Equal(8 * 8 * 4, poster.Length);
+        Assert.Equal(new byte[] { 0, 0, 0, 255 }, poster[..4]);
+    }
+
+    /// <summary>A corrupt successor is no poster even after the real decoder yielded a valid black fallback.</summary>
+    [Fact]
+    public void BinkDecodeFailureAfterDefaultDoesNotReturnFallback()
+    {
+        var bytes = BinkMediaFixture.Create(Enumerable.Repeat((byte)16, 160).ToArray(), dividend: 15, divisor: 1);
+        // The existing Bink decoder regression uses this in-frame Y length: admission passes, then plane decoding fails.
+        var offset = checked((int)(BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(0x2C + 16 * 4)) & ~1u));
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(offset), 8);
+        using var movie = Open(bytes, "CORRUPT.BIK");
+
+        Assert.Null(movie.TryDecodePoster(TestContext.Current.CancellationToken));
+        Assert.Null(movie.SelectedFrameTimestamp);
+        Assert.Equal(160, movie.FrameCount);
+    }
+
+    /// <summary>A later canceled attempt cannot leave a successful timestamp from an earlier call.</summary>
+    [Fact]
+    public async Task CanceledDecodeClearsTheEarlierSelectedTimestamp()
+    {
+        using var movie = Open(VideoPosterFixtures.Flic(40, 10), "MOVIE.FLC");
+        Assert.NotEmpty(Poster(movie));
+        Assert.NotNull(movie.SelectedFrameTimestamp);
+        using var canceled = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        await canceled.CancelAsync();
+
+        Assert.Throws<OperationCanceledException>(() => movie.TryDecodePoster(canceled.Token));
+        Assert.Null(movie.SelectedFrameTimestamp);
     }
 
     /// <summary>A Smacker poster is the Smacker player's frame at the poster position, described as the player describes it.</summary>

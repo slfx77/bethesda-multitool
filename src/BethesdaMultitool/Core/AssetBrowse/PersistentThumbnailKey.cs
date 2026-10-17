@@ -17,7 +17,7 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// </summary>
 internal static class PersistentThumbnailKey
 {
-    /// <summary>The largest source whose bytes are hashed into an identity; larger sources stay uncached.</summary>
+    /// <summary>The default source hashing ceiling; DDS retains this limit, while movies supply their own.</summary>
     internal const int MaximumSourceBytes = 64 * 1024 * 1024;
 
     private const string ResolutionRule = "merged-vfs-first-readable-path/v1";
@@ -30,15 +30,17 @@ internal static class PersistentThumbnailKey
     /// <param name="read">Actual primary metadata and exact bytes returned together by one VFS read.</param>
     /// <param name="cellPixels">The actual scaling bound.</param>
     /// <param name="deviceScale">The captured presentation scale; it does not change the existing pixel scaler.</param>
+    /// <param name="maximumSourceBytes">The caller's positive source hashing ceiling, inclusive; DDS uses the default.</param>
     /// <returns>A bounded key, or null when safe persistence is unavailable; decoding remains usable.</returns>
     internal static ThumbnailCacheKey? TryCreate(string recipe, string sourcePath, string requestedPath,
-        GameFileReadResult read, int cellPixels, double deviceScale)
+        GameFileReadResult read, int cellPixels, double deviceScale, long maximumSourceBytes = MaximumSourceBytes)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(recipe);
         ArgumentNullException.ThrowIfNull(sourcePath);
         ArgumentNullException.ThrowIfNull(requestedPath);
         ArgumentNullException.ThrowIfNull(read);
-        if (read.Data.Length > MaximumSourceBytes || !Path.IsPathFullyQualified(sourcePath) ||
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumSourceBytes);
+        if (read.Data.LongLength > maximumSourceBytes || !Path.IsPathFullyQualified(sourcePath) ||
             !Path.IsPathFullyQualified(read.Entry.Source) || string.IsNullOrWhiteSpace(read.Entry.Path))
         {
             return null;

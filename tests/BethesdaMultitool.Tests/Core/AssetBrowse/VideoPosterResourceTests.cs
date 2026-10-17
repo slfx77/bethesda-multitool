@@ -45,7 +45,7 @@ public sealed class VideoPosterResourceTests
         var text = string.Format(CultureInfo.GetCultureInfo("en-US"), EnglishResources.All[VideoPosterProducer.TooLargeKey],
             VideoPosterProducer.MaximumSourceBytes / (1024.0 * 1024.0));
 
-        Assert.Contains("64 MiB", text, StringComparison.Ordinal);
+        Assert.Contains("256 MiB", text, StringComparison.Ordinal);
     }
 
     /// <summary>The clear-cache tooltip tells the user that movie posters are stored too.</summary>

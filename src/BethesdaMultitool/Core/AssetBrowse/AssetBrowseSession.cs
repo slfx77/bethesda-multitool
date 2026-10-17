@@ -7,20 +7,25 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <summary>
 ///     One open asset-browse source: the <see cref="IGameFileSystem" /> plus the eagerly built
 ///     tree. The session owns the filesystem its factory created (both factories open privately —
-///     no shared registry handles) and disposes it exactly once; double-dispose is a no-op.
+///     no shared registry handles). Retirement closes access immediately; failed cleanup retains
+///     that same filesystem for retry. Disposal after successful cleanup is a no-op.
 ///     Open off the UI thread: <see cref="OpenArchive" /> parses the archive table and both
 ///     factories enumerate every entry to build the tree.
 /// </summary>
 public sealed class AssetBrowseSession : IDisposable
 {
-    private bool _disposed;
+    private readonly object _disposeGate = new();
+    private readonly IGameFileSystem _fileSystem;
+    private volatile bool _retired;
+    private bool _releasing;
+    private bool _released;
 
     /// <summary>Takes ownership of <paramref name="fileSystem" /> (internal for tests).</summary>
     internal AssetBrowseSession(
         IGameFileSystem fileSystem, string sourceLabel, string sourcePath, AssetNode root,
         GameProfile? profile = null)
     {
-        FileSystem = fileSystem;
+        _fileSystem = fileSystem;
         SourceLabel = sourceLabel;
         SourcePath = sourcePath;
         Root = root;
@@ -36,8 +41,16 @@ public sealed class AssetBrowseSession : IDisposable
     /// <summary>The built tree; its root is a folder node named <see cref="SourceLabel" />.</summary>
     public AssetNode Root { get; }
 
-    /// <summary>The owned filesystem (previews/extraction). Invalid after <see cref="Dispose" />.</summary>
-    public IGameFileSystem FileSystem { get; }
+    /// <summary>The owned filesystem for previews/extraction; inaccessible once retirement begins.</summary>
+    /// <exception cref="ObjectDisposedException">Retirement has begun, even if cleanup needs retry.</exception>
+    public IGameFileSystem FileSystem
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_retired, this);
+            return _fileSystem;
+        }
+    }
 
     /// <summary>
     ///     The classic game this source was recognised as, or null when it was opened as a plain
@@ -51,15 +64,44 @@ public sealed class AssetBrowseSession : IDisposable
     /// </summary>
     public GameProfile? Profile { get; }
 
+    /// <summary>Closes access and attempts the retained filesystem release once; failures remain retryable.</summary>
+    /// <remarks>Drain borrowed users first. No external release runs under the ownership lock.</remarks>
+    /// <exception cref="InvalidOperationException">Another or reentrant release is still in progress.</exception>
     public void Dispose()
     {
-        if (_disposed)
+        lock (_disposeGate)
         {
-            return;
+            _retired = true;
+            if (_released)
+            {
+                return;
+            }
+
+            if (_releasing)
+            {
+#pragma warning disable S3877 // Overlapping or reentrant disposal cannot report success while this owner is still releasing resources.
+                throw new InvalidOperationException("Asset session cleanup is already in progress.");
+#pragma warning restore S3877
+            }
+
+            _releasing = true;
         }
 
-        _disposed = true;
-        FileSystem.Dispose();
+        try
+        {
+            _fileSystem.Dispose();
+            lock (_disposeGate)
+            {
+                _released = true;
+            }
+        }
+        finally
+        {
+            lock (_disposeGate)
+            {
+                _releasing = false;
+            }
+        }
     }
 
     /// <summary>Opens a loose directory (files only — archives inside it stay unexpanded leaves).</summary>
