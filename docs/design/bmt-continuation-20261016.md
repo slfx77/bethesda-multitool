@@ -21,6 +21,23 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17, 1:30 PM Chicago — poster managed qualification is accepted:
+134 independently reviewed historical synthetic passes plus nine fresh passes
+(three earlier repairs and six current retail facts), zero fresh skips/failures.
+Original **143/140/0/3 remains rejected**. The isolated-import repair R2
+`89f1e996` and final join R3 `ea48d781` passed independent source review; root
+matched 360 review inputs. All six current discoveries/tests passed with child
+and wrapper exit zero, normal admission and no watchdog intervention. Final
+join `612f93/0` binds qualification `02bc29fe`. Runtime base `1de0c3c07`, exact
+Shared `8a72ce17`, freeze `ad16dba3` and application source are unchanged; no new
+build/Windows/GUI/media. [Managed receipt](../validation/codex-poster-managed-closure-20261017.md),
+[archive `0c07cc97`](../validation/evidence/bmt-poster-managed-closure-20261017.zip),
+84 evidence files plus inventory, full readback `ade94b/0`. Next: review a Scene7
+successor binding this mixed qualification and actual R4 producer; the old
+Scene7 R4 requires the rejected older parent. Visual/Scene7/A3 and full program
+acceptance remain open. P82 inventory is committed as `8c9ace2fa`; Foundation
+located the intentional pending donor-license disposition in `c92b81f4`.
+
 October 17 — P82 current inventory is recorded in the
 [notice audit](../validation/codex-p82-notice-inventory-20261017.md): 39 lockfiles,
 79 package versions, 18 present declared license files and two legacy-URL
