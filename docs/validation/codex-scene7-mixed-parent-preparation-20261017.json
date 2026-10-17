@@ -1,0 +1,33 @@
+{
+  "recordedUtc": "2026-10-17T18:45:40.981592+00:00",
+  "head": "8242a869aa5b16a52b3a7ad5df783c5f88780c44",
+  "shared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "runtimeBase": "1de0c3c07dd2e41947c3d863be1f70ff0f49ac77",
+  "priorSourceSnapshotSha256": "ad16dba3270a9ef94d7a0b340d2196611be7870f7eb4c4961fe4a7a5b01d6ed6",
+  "qualificationManifestSha256": "73a4b023fee19470ffe167224b41a98bbc9bcfae67624100b920824a7cdf277e",
+  "extensionManifestSha256": "b7830dcabd2b5bb1067580115ab291d1bd005c3c9d6a86add9b8045821fb6dad",
+  "acceptedParentSha256": "02bc29fe2b335f4c51a1b2b2be4c996967d70e500b8371181cc4823da9b3d4e3",
+  "parentHistoricalSyntheticPasses": 134,
+  "parentFreshPasses": 9,
+  "originalWhole143CaseQualificationAccepted": false,
+  "authorityControls": 15,
+  "buildPropertyControls": 12,
+  "syntheticOnly": true,
+  "sourceApplied": false,
+  "applicationWrites": 0,
+  "buildsExecuted": 0,
+  "testsExecuted": 0,
+  "desktopExecuted": false,
+  "newReviewMediaProduced": false,
+  "independentReviewPending": true,
+  "nextAction": "Consume independent exact R6/extension R4 review, then run nine authorized root steps.",
+  "archive": {
+    "path": "docs/validation/evidence/bmt-scene7-mixed-parent-preparation-20261017.zip",
+    "sha256": "2d7fd911abb046027d2159a9ce2344543984ca212a5aa6f5ce917f4641365412",
+    "bytes": 170847,
+    "files": 78,
+    "entries": 79,
+    "fullSourceAndZipReadbackMatched": true
+  },
+  "inventorySha256": "14776e9817ae9dd87ccbff676c24551e6b9ddd2027ffe41bc80b7035029d5635"
+}
