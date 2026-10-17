@@ -21,6 +21,16 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17 — [P82 publication candidate](../validation/codex-p82-notice-publication-candidate-20261017.md)
+stages 22 exact upstream texts and publication metadata in 25 unapplied paths.
+Magick's existing rule remains. Four metadata evaluations pass (`18cfd7/0`):
+portable 2, Windows 20, companion-own 2 and unrelated 0. The first candidate's
+empty destination metadata was rejected (`875e82/1`) and remains preserved.
+Current candidate `3e89724f` awaits independent review, source recheck after
+Q4a and actual settled-source/pin publication/readback. No application build,
+test or publish ran; the 20 dirty source hashes and Shared pin are unchanged.
+Full cut 1c/cut 2/Phase F scope remains active.
+
 October 17 — [UI follow-up integration map](../validation/codex-ui-followup-integration-map-20261017.md)
 reconciles the independently reviewed layout and wording candidates against the
 accepted Scene7 source: all 27 bases and 49 dependency occurrences match
