@@ -1,0 +1,40 @@
+{
+  "files": {
+    "TestOutput/codex-p82-notice-placement-20261017/attempt-01.json": "a61c1314e294104dca6aa560416cb003f4b5a870445a15437d9c146612c0eb09",
+    "TestOutput/codex-p82-notice-placement-20261017/audit-r2.py": "573b215d4051a5ce642f753615f27d1b30f390f7741d4287df1351b166ce14ac",
+    "TestOutput/codex-p82-notice-placement-20261017/audit.py": "a1597ccb61db7104cce5b9479aabef5478af6a29ef155ae605021f8910cfbd9e",
+    "TestOutput/codex-p82-notice-placement-20261017/placement.json": "1904ee894d63dbdf8508abd16a6d3c7ad6ed562b39065f8b4d070e448becc380",
+    "TestOutput/codex-p82-notice-placement-20261017/preserve.py": "d9a63a648277a80c2048aa74d38866eef5b3e56ef001c743590c5d3295b5b598"
+  },
+  "inputFiles": {
+    "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-p82-notice-placement-20261017\\audit-r2.py": "573b215d4051a5ce642f753615f27d1b30f390f7741d4287df1351b166ce14ac",
+    "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-p82-runtime-notice-reconciliation-20261017\\audit.json": "18ecdd409aee76c61c26b07b9d902c2ba7e717f10067ee1b5fd0b5611747dbf1",
+    "C:\\Users\\mmc99\\.nuget\\packages\\magick.net-q16-anycpu\\14.14.0\\Notice.txt": "843d46db02c6b717038b32816ff4639563c8bfd20c7595e75148056c589f6be0",
+    "C:\\Users\\mmc99\\.nuget\\packages\\magick.net.core\\14.14.0\\Copyright.txt": "0b68e9a3c1456e76d84d57dd42da6fc1c71195a5ad2a466ed480b42e22aaa054",
+    "C:\\Users\\mmc99\\.nuget\\packages\\sixlabors.imagesharp\\3.1.12\\LICENSE": "fdb7f24db8a6838eba1477242d2457bf6db2f3682b7cb3a16824e9f2f07936c2",
+    "C:\\Users\\mmc99\\.nuget\\packages\\communitytoolkit.winui.controls.primitives\\8.2.251219\\License.md": "c12410935503a2c9c4d3d4d14fdfdff49d0a37ad0046dc761b07867e8d499e97",
+    "C:\\Users\\mmc99\\.nuget\\packages\\communitytoolkit.winui.controls.sizers\\8.2.251219\\License.md": "c12410935503a2c9c4d3d4d14fdfdff49d0a37ad0046dc761b07867e8d499e97",
+    "C:\\Users\\mmc99\\.nuget\\packages\\communitytoolkit.winui.extensions\\8.2.251219\\License.md": "c12410935503a2c9c4d3d4d14fdfdff49d0a37ad0046dc761b07867e8d499e97",
+    "C:\\Users\\mmc99\\.nuget\\packages\\microsoft.netcore.app.runtime.win-x64\\10.0.12\\LICENSE.TXT": "d7a68596ab69b06f51ca278a6545148e4269a9381c26d597c13df5d88e08cf5b",
+    "C:\\Users\\mmc99\\.nuget\\packages\\microsoft.netcore.app.runtime.win-x64\\10.0.12\\THIRD-PARTY-NOTICES.TXT": "6d15e10a101c6bfff2ab4429ed061bf76c456fc4b23ad6b03e0d0f8377148a21",
+    "C:\\Users\\mmc99\\.nuget\\packages\\microsoft.web.webview2\\1.0.3967.48\\LICENSE.txt": "0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55",
+    "C:\\Users\\mmc99\\.nuget\\packages\\microsoft.web.webview2\\1.0.3967.48\\NOTICE.txt": "106423785c5b7eba0a8e61d1837f2132e9c828e20ad530f565d981c1df60dd90",
+    "C:\\Users\\mmc99\\.nuget\\packages\\microsoft.windows.ai.machinelearning\\2.1.74\\license.txt": "66395f8cb219087fae2bd025010bd9076b736c14f03b48f20295471c0c376814",
+    "C:\\Users\\mmc99\\.nuget\\packages\\microsoft.windowsappsdk.ai\\2.4.4\\license.txt": "5b11e6347756e40fe0274bc08c97f89201b94f0d50181a09a00f1f4740840501",
+    "C:\\Users\\mmc99\\.nuget\\packages\\microsoft.windowsappsdk.foundation\\2.3.9\\license.txt": "5b11e6347756e40fe0274bc08c97f89201b94f0d50181a09a00f1f4740840501",
+    "C:\\Users\\mmc99\\.nuget\\packages\\microsoft.windowsappsdk.interactiveexperiences\\2.1.6\\license.txt": "5b11e6347756e40fe0274bc08c97f89201b94f0d50181a09a00f1f4740840501",
+    "C:\\Users\\mmc99\\.nuget\\packages\\microsoft.windowsappsdk.search\\2.4.4\\license.txt": "5b11e6347756e40fe0274bc08c97f89201b94f0d50181a09a00f1f4740840501",
+    "C:\\Users\\mmc99\\.nuget\\packages\\microsoft.windowsappsdk.widgets\\2.0.5\\license.txt": "5b11e6347756e40fe0274bc08c97f89201b94f0d50181a09a00f1f4740840501",
+    "C:\\Users\\mmc99\\.nuget\\packages\\microsoft.windowsappsdk.winui\\2.3.6\\license.txt": "5b11e6347756e40fe0274bc08c97f89201b94f0d50181a09a00f1f4740840501",
+    "C:\\Users\\mmc99\\.nuget\\packages\\microsoft.windowsappsdk.winui\\2.3.6\\NOTICE.txt": "e25393c0d340a1821827b093fa4dbbfcccd8feb7bf769e7fa773e3955cd5314b",
+    "C:\\Users\\mmc99\\.nuget\\packages\\microsoft.windowsappsdk.winui\\2.3.6\\tools\\NOTICE.txt": "4a9321fd173ebf4e8bbc79130794d4c3fe233acccbf7db8765e0addb8fbfb8ca",
+    "C:\\Users\\mmc99\\.nuget\\packages\\system.numerics.tensors\\9.0.0\\LICENSE.TXT": "d7a68596ab69b06f51ca278a6545148e4269a9381c26d597c13df5d88e08cf5b",
+    "C:\\Users\\mmc99\\.nuget\\packages\\system.numerics.tensors\\9.0.0\\THIRD-PARTY-NOTICES.TXT": "40686c6447a7d5b5d3693068e4571b5f483d7ed335aeee773ef662440de4c5d5",
+    "C:\\Users\\mmc99\\.nuget\\packages\\microsoft.windowsdesktop.app.runtime.win-x64\\10.0.12\\LICENSE": "a89886665765362eb77e0f8e26602c924520041d1711b2eedc136434fe4d01ab",
+    "C:\\Users\\mmc99\\.nuget\\packages\\whisper.net\\1.9.0\\LICENSE": "d9ca846bbb028d80a87027b886dc7db63ba22dfc6a5e17c4aace03f62ab644ec",
+    "C:\\dev\\Multitool\\BethesdaMultitool\\src\\BethesdaMultitool\\BethesdaMultitool.csproj": "c76d47a22f682f8cb7b3c4ade4dcb01b70ce186d00837d862c02dcb1c16383b2",
+    "C:\\dev\\Multitool\\BethesdaMultitool\\src\\BethesdaAudioTranscriber\\BethesdaAudioTranscriber.csproj": "d2847baf1c7115f90e6fb5349a5b65b28045a5f0ba78a4e75d6a922dd6ef59c9",
+    "C:\\dev\\Multitool\\BethesdaMultitool\\global.json": "7e4c820f5d664523cbd36a384cbf90787d7911679098fde25bc5d7117c153db1",
+    "C:\\Program Files\\dotnet\\sdk\\10.0.401\\Sdks\\Microsoft.NET.Sdk\\targets\\Microsoft.NET.Publish.targets": "711745b61b7e6785ca5eb7fe27a1a86b56fd47a1d9e69dcad178f470f547a065"
+  }
+}
