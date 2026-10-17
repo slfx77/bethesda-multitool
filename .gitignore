@@ -68,6 +68,8 @@ artifacts/
 
 # Tools folder - ignore most but allow specific tools
 tools/*
+!tools/owner_review/
+tools/owner_review/__pycache__/
 !tools/disasm_shader.py
 !tools/run_decompile_speedtree_pc.py
 !tools/extract_script_functions.py

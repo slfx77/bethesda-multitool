@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Bethesda Multitool · Owner review</title>
+  <link rel="stylesheet" href="review.css">
+  <script defer src="review.js"></script>
+</head>
+<body>
+  <main class="wrap">
+    <header class="page-header">
+      <p class="eyebrow">Bethesda Multitool</p>
+      <h1>Evidence &amp; feedback</h1>
+      <p class="intro">Open an image, play a sample, or download a converted file. Save your feedback on the item it belongs to.</p>
+      <div class="header-row"><span id="connection" role="status">Connecting…</span><span id="tally"></span></div>
+    </header>
+    <nav class="filters" aria-label="Evidence filters">
+      <button type="button" data-filter="all" aria-pressed="true">All items</button>
+      <button type="button" data-filter="new" aria-pressed="false">New capture</button>
+      <button type="button" data-filter="images" aria-pressed="false">Images</button>
+      <button type="button" data-filter="audio" aria-pressed="false">Audio</button>
+      <button type="button" data-filter="decisions" aria-pressed="false">Open decisions</button>
+      <label class="open-filter"><input id="unreviewed" type="checkbox"> Awaiting feedback</label>
+    </nav>
+    <div id="items" class="items" aria-live="off"></div>
+    <p id="empty" hidden>No items match this filter.</p>
+    <details class="history">
+      <summary>Saved answers from Claude’s review <span id="history-count"></span></summary>
+      <p class="muted">Recovered October 16. Original answers are preserved below.</p>
+      <label class="history-search">Find an answer <input id="history-search" type="search" placeholder="Item, choice or note"></label>
+      <div id="history-items"></div>
+    </details>
+    <footer>Feedback is saved locally in this project. <a href="https://claude.ai/artifact/TuwMtY7WGfjWwRLsiuMQAU" target="_blank" rel="noopener">Original Claude artifact</a></footer>
+  </main>
+  <dialog id="lightbox" aria-label="Full size image">
+    <div class="lightbox-toolbar"><a id="full-file" target="_blank" rel="noopener">Open original image</a><button id="close-image" type="button">Close</button></div>
+    <img id="full-image" alt="">
+    <p id="full-caption"></p>
+  </dialog>
+  <noscript>This gallery needs JavaScript for media cards and feedback.</noscript>
+</body>
+</html>

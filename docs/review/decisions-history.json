@@ -1,0 +1,464 @@
+[
+  {
+    "at": "2026-10-16T05:35:52.872Z",
+    "choice": "Accept",
+    "choiceIndex": 0,
+    "key": "arena-sprite-previews",
+    "note": "Provided there's no evidence that sprites can use multiple palettes (we'd want to add support for swapping them if so), then this looks fine."
+  },
+  {
+    "at": "2026-10-16T05:35:13.408Z",
+    "choice": "Accept",
+    "choiceIndex": 0,
+    "key": "classic-walks-a6",
+    "note": ""
+  },
+  {
+    "at": "2026-10-16T05:34:40.656Z",
+    "choice": "Accept",
+    "choiceIndex": 0,
+    "key": "travels-dungeon-layout",
+    "note": ""
+  },
+  {
+    "at": "2026-10-16T05:34:16.432Z",
+    "choice": "Needs work",
+    "choiceIndex": 1,
+    "key": "classic-music",
+    "note": "These sound very far off from other exports from the game and the game itself. \"https://www.youtube.com/watch?v=vititmYVi0s\" is a YouTube version of Daggerfall's OVERSNOW, which you can download with yt-dlp. My suggestion is to emulate the games once more, hook in to determine the track that's being played, and record it in order to compare to our own export of the same track. The notes and timing sound fine, but the volume mixing is the most different part. Perhaps there's a free MIDI library that replicates the original that we could bundle / include with attribution?"
+  },
+  {
+    "at": "2026-10-16T05:29:49.080Z",
+    "choice": "Accept",
+    "choiceIndex": 0,
+    "key": "oblivion-psp-zones",
+    "note": "Is sky rendering a separate task?"
+  },
+  {
+    "at": "2026-10-16T05:29:18.800Z",
+    "choice": "Accept",
+    "choiceIndex": 0,
+    "key": "daggerfall-quest-programs",
+    "note": ""
+  },
+  {
+    "at": "2026-10-16T05:29:14.607Z",
+    "choice": "Needs work",
+    "choiceIndex": 1,
+    "key": "bos-maps-walk",
+    "note": "The collision? has weird Z-fighting with the floor. There's also way too much verbose information at the top of the renderer."
+  },
+  {
+    "at": "2026-10-16T05:28:12.184Z",
+    "choice": "Accept",
+    "choiceIndex": 0,
+    "key": "daggerfall-exterior-search",
+    "note": ""
+  },
+  {
+    "at": "2026-10-16T05:28:10.760Z",
+    "choice": "Accept",
+    "choiceIndex": 0,
+    "key": "archive-extractor-checks",
+    "note": ""
+  },
+  {
+    "at": "2026-10-16T05:28:06.087Z",
+    "choice": "Accept",
+    "choiceIndex": 0,
+    "key": "shadowkey-color-key",
+    "note": ""
+  },
+  {
+    "at": "2026-10-16T05:28:02.104Z",
+    "choice": "Accept",
+    "choiceIndex": 0,
+    "key": "bos-alpha-lighting",
+    "note": "\"C:\\Users\\mmc99\\Desktop\\Games\\Clips\\PCSX2 v2.3.87 2025-01-03 02-23-18.mp4\" I have this clip of the game. It seems fine to me?"
+  },
+  {
+    "at": "2026-10-16T05:27:45.073Z",
+    "choice": "Needs work",
+    "choiceIndex": 1,
+    "key": "tool-tabs-progress-close",
+    "note": "Fix the bug, and test it via automation."
+  },
+  {
+    "at": "2026-10-16T05:27:05.184Z",
+    "choice": "Accept",
+    "choiceIndex": 0,
+    "key": "classic-movies-native",
+    "note": "Looking at it again, Battlespire also seems to have the same vertical squish as Redgaurd. I noticed that not all of Redgaurd's video files produced a thumbnail while viewing its assets."
+  },
+  {
+    "at": "2026-10-16T05:25:55.544Z",
+    "choice": "Accept",
+    "choiceIndex": 0,
+    "key": "bos-assets-preview",
+    "note": ""
+  },
+  {
+    "at": "2026-10-16T05:25:27.576Z",
+    "choice": "Take all five",
+    "choiceIndex": 0,
+    "key": "r-quest-view",
+    "note": ""
+  },
+  {
+    "at": "2026-10-16T05:24:13.176Z",
+    "choice": "Build the picture lazily",
+    "choiceIndex": 0,
+    "key": "r-a2-gates",
+    "note": ""
+  },
+  {
+    "at": "2026-10-16T05:23:57.448Z",
+    "choice": "Other (note)",
+    "choiceIndex": 2,
+    "key": "r-redguard-sky",
+    "note": "Can we test if the ini is adjustable and that the sky can adapt to larger resolutions? If so, we can implement the game's algorithm adaptively to the resolution a map is being rendered at?"
+  },
+  {
+    "at": "2026-10-16T05:21:44.055Z",
+    "choice": "Take all three",
+    "choiceIndex": 0,
+    "key": "r-display-mipmaps",
+    "note": ""
+  },
+  {
+    "at": "2026-10-16T05:20:50.688Z",
+    "choice": "Stream the uploads",
+    "choiceIndex": 0,
+    "key": "r-bos-largest-levels",
+    "note": ""
+  },
+  {
+    "at": "2026-10-16T05:19:46.287Z",
+    "choice": "Accept HighQualityCubic",
+    "choiceIndex": 0,
+    "key": "r-map-near-shrink",
+    "note": ""
+  },
+  {
+    "at": "2026-10-16T05:18:29.634Z",
+    "choice": "Read Arena's driver first",
+    "choiceIndex": 2,
+    "key": "r-xmidi-loop-markers",
+    "note": "If the track has a loop, we should allow the loop to play once through in the export (or at least have a checkbox for it)."
+  },
+  {
+    "at": "2026-10-16T05:14:33.899Z",
+    "choice": "Retire it",
+    "choiceIndex": 0,
+    "key": "r-retire-xbox-exporter",
+    "note": ""
+  },
+  {
+    "at": "2026-10-15T03:25:49.895Z",
+    "choice": "Go ahead (boost by default, units Assumed as inch)",
+    "choiceIndex": 0,
+    "key": "r-xbox-boost",
+    "note": ""
+  },
+  {
+    "at": "2026-10-15T03:14:31.164Z",
+    "choice": "Accept",
+    "choiceIndex": 0,
+    "key": "bos-posed-actors",
+    "note": ""
+  },
+  {
+    "at": "2026-10-15T03:11:17.231Z",
+    "choice": "Approve both as fallbacks",
+    "choiceIndex": 0,
+    "key": "starfield-runtime-capture",
+    "note": ""
+  },
+  {
+    "at": "2026-10-15T03:11:16.399Z",
+    "choice": "Decide after seeing it in the viewer",
+    "choiceIndex": 2,
+    "key": "bos-reflection-glb",
+    "note": ""
+  },
+  {
+    "at": "2026-10-15T03:11:13.760Z",
+    "choice": "Run a weapon RE slice",
+    "choiceIndex": 1,
+    "key": "bos-actor-animation",
+    "note": ""
+  },
+  {
+    "at": "2026-10-15T03:11:11.471Z",
+    "choice": "Also an Arena DOSBox-X capture",
+    "choiceIndex": 2,
+    "key": "runtime-oracles",
+    "note": "All three."
+  },
+  {
+    "at": "2026-10-15T03:11:08.439Z",
+    "choice": "Also read the games' own automap colors as an extra, engine-drawn layer",
+    "choiceIndex": 2,
+    "key": "textured-2d-maps",
+    "note": "Every recommendation as well as the auto map."
+  },
+  {
+    "at": "2026-10-15T03:11:04.072Z",
+    "choice": "Run A (diagnostics only) then B (with the fix) in today's window; you pause Adobe Bridge and the codex runs first",
+    "choiceIndex": 0,
+    "key": "busy-close-crash",
+    "note": ""
+  },
+  {
+    "at": "2026-10-15T03:10:59.846Z",
+    "choice": "Keep the walk as staged",
+    "choiceIndex": 0,
+    "key": "bos-walk-fidelity",
+    "note": "Walk controls don't need to be modeled after the game. It's just an alternate view mode for the camera that allows levels to be explored from a player's / first person perspective."
+  },
+  {
+    "at": "2026-10-15T03:10:58.295Z",
+    "choice": "Approve the design and the taken defaults",
+    "choiceIndex": 0,
+    "key": "shared-layered-material",
+    "note": ""
+  },
+  {
+    "at": "2026-10-15T03:10:54.670Z",
+    "choice": "Noted",
+    "choiceIndex": 0,
+    "key": "r-hmi",
+    "note": ""
+  },
+  {
+    "at": "2026-10-15T03:10:53.150Z",
+    "choice": "Names plus a full quest view (media and links)",
+    "choiceIndex": 2,
+    "key": "r-qbn",
+    "note": ""
+  },
+  {
+    "at": "2026-10-15T03:09:55.486Z",
+    "choice": "Noted",
+    "choiceIndex": 0,
+    "key": "r3-tonight",
+    "note": ""
+  },
+  {
+    "at": "2026-10-15T03:09:39.277Z",
+    "choice": "Noted",
+    "choiceIndex": 0,
+    "key": "r3-busy-close",
+    "note": ""
+  },
+  {
+    "at": "2026-10-15T03:08:28.437Z",
+    "choice": "Go ahead with the package",
+    "choiceIndex": 0,
+    "key": "r-bos-weapons",
+    "note": ""
+  },
+  {
+    "at": "2026-10-15T03:08:03.069Z",
+    "choice": "Noted",
+    "choiceIndex": 0,
+    "key": "r3-stretch",
+    "note": ""
+  },
+  {
+    "at": "2026-10-15T02:58:12.109Z",
+    "choice": "Noted",
+    "choiceIndex": 0,
+    "key": "r3-moved",
+    "note": ""
+  },
+  {
+    "at": "2026-10-14T15:05:33.192Z",
+    "choice": "Queue an RG.EXE sky RE pass",
+    "choiceIndex": 2,
+    "key": "redguard-maps-sky",
+    "note": "While not entirely engine-faithful, the 2D and 3D views need mipmapping / anisotropic filtering, as they creating moire patterns when viewed like this."
+  },
+  {
+    "at": "2026-10-14T15:03:07.444Z",
+    "choice": "Accept",
+    "choiceIndex": 0,
+    "key": "starfield-layer-math",
+    "note": ""
+  },
+  {
+    "at": "2026-10-14T15:02:33.891Z",
+    "choice": "Accept",
+    "choiceIndex": 0,
+    "key": "bos-reflection-pass",
+    "note": ""
+  },
+  {
+    "at": "2026-10-14T15:01:57.762Z",
+    "choice": "Noted",
+    "choiceIndex": 0,
+    "key": "staged-cli-only",
+    "note": ""
+  },
+  {
+    "at": "2026-10-14T14:59:55.223Z",
+    "choice": "Noted",
+    "choiceIndex": 0,
+    "key": "nif-model-reader-cli",
+    "note": ""
+  },
+  {
+    "at": "2026-10-14T14:58:23.333Z",
+    "choice": "Stage them now",
+    "choiceIndex": 0,
+    "key": "prototype-builds-intake",
+    "note": "I misremembered that Arena had a public proto, it does not. Daggerfall has at least three, however. I've staged the new builds with a receipt here: \"C:\\dev\\Multitool\\CorpusTool\\local\\reports\\BETHESDA_INTAKE_2026-10-14.txt\""
+  },
+  {
+    "at": "2026-10-14T14:46:11.274Z",
+    "choice": "Noted",
+    "choiceIndex": 0,
+    "key": "r-landed",
+    "note": ""
+  },
+  {
+    "at": "2026-10-14T14:45:19.247Z",
+    "choice": "M2D-7: open towns on the textured top view, the game automap one click away",
+    "choiceIndex": 0,
+    "key": "r-automap",
+    "note": ""
+  },
+  {
+    "at": "2026-10-14T07:54:56.598Z",
+    "choice": "Accept",
+    "choiceIndex": 0,
+    "key": "mif-preview",
+    "note": ""
+  },
+  {
+    "at": "2026-10-14T07:52:13.826Z",
+    "choice": "Needs work",
+    "choiceIndex": 1,
+    "key": "bos-automap-2d",
+    "note": "This should be one of the 2D map layers (like how other 3D games have textures, vertex colors, height, etc.). It should not be the only view available in 2D."
+  },
+  {
+    "at": "2026-10-14T07:50:46.631Z",
+    "choice": "Next step: lift the climbing eye smoothly (the design's proposal)",
+    "choiceIndex": 2,
+    "key": "arena-walk-masks",
+    "note": ""
+  },
+  {
+    "at": "2026-10-14T07:47:38.237Z",
+    "choice": "Ask Shared for a marker link so a dungeon door opens its dungeon",
+    "choiceIndex": 2,
+    "key": "arena-world-additions",
+    "note": ""
+  },
+  {
+    "at": "2026-10-14T07:44:53.289Z",
+    "choice": "Needs work",
+    "choiceIndex": 1,
+    "key": "assets-pane-fixes",
+    "note": "i05-details.jpg has the text overlapping the checkbox."
+  },
+  {
+    "at": "2026-10-14T07:43:38.368Z",
+    "choice": "Add the unloaded-models layer",
+    "choiceIndex": 3,
+    "key": "small-calls",
+    "note": "All four as listed."
+  },
+  {
+    "at": "2026-10-14T07:43:01.391Z",
+    "choice": "Settle D-2 now: write with a Dropped row",
+    "choiceIndex": 1,
+    "key": "phase-f-parked",
+    "note": ""
+  },
+  {
+    "at": "2026-10-14T07:42:49.870Z",
+    "choice": "Accept the taken defaults",
+    "choiceIndex": 0,
+    "key": "od-defaults",
+    "note": "Accept; OD-4 at BelowNormal; OD-12 yes."
+  },
+  {
+    "at": "2026-10-14T07:42:08.949Z",
+    "choice": "Boost by default",
+    "choiceIndex": 0,
+    "key": "bos-xbox-color-scale",
+    "note": "Keep engine faithful and RE this information if possible."
+  },
+  {
+    "at": "2026-10-14T07:41:09.717Z",
+    "choice": "Fix all four",
+    "choiceIndex": 0,
+    "key": "classic-media-leftovers",
+    "note": ""
+  },
+  {
+    "at": "2026-10-14T07:41:02.788Z",
+    "choice": "Read HMIMDRV.386 first",
+    "choiceIndex": 2,
+    "key": "hmi-start-state",
+    "note": ""
+  },
+  {
+    "at": "2026-10-14T07:40:44.108Z",
+    "choice": "Point the tests at the builds",
+    "choiceIndex": 2,
+    "key": "sample-fixture-trees",
+    "note": "These should never have pointed at extracted files. The tests can either be updated to point at the BSAs or discarded."
+  },
+  {
+    "at": "2026-10-14T07:00:16.135Z",
+    "choice": "Do hop F now",
+    "choiceIndex": 0,
+    "key": "model-gates",
+    "note": ""
+  },
+  {
+    "at": "2026-10-14T06:59:25.533Z",
+    "choice": "Oblivion.exe RE slice",
+    "choiceIndex": 0,
+    "key": "nif-k9-k10-gaps",
+    "note": ""
+  },
+  {
+    "at": "2026-10-14T06:58:54.156Z",
+    "choice": "Queue a small RE check",
+    "choiceIndex": 3,
+    "key": "daggerfall-qbn-followups",
+    "note": ""
+  },
+  {
+    "at": "2026-10-14T06:58:38.892Z",
+    "choice": "Arena: keep ACD.EXE's fill (cycle 15)",
+    "choiceIndex": 0,
+    "key": "movie-player-quirks",
+    "note": "Delta-V and NCAA aren't intended to be supported by this tool -- only Elder Scrolls and Fallout titles."
+  },
+  {
+    "at": "2026-10-14T06:57:27.210Z",
+    "choice": "Materials and lights first (once verified), then placed objects",
+    "choiceIndex": 0,
+    "key": "psp-worlds-next",
+    "note": ""
+  },
+  {
+    "at": "2026-10-14T06:57:19.395Z",
+    "choice": "Constants and interiors via spec plus black-box oracle (Zulu 21)",
+    "choiceIndex": 1,
+    "key": "travels-clean-room",
+    "note": ""
+  },
+  {
+    "at": "2026-10-14T06:57:03.370Z",
+    "choice": "Allow the THUG-ported code",
+    "choiceIndex": 1,
+    "key": "ps2-gs-provenance",
+    "note": ""
+  }
+]
