@@ -1,0 +1,17 @@
+{
+  "recordedUtc": "2026-10-17T19:27:05.629839+00:00",
+  "files": {
+    "TestOutput/codex-p82-generated-assets-20261017/audit.py": {
+      "bytes": 9225,
+      "sha256": "792886c59d76a414416fc0d5355e081655d50d891ab512a4283378639def5e51"
+    },
+    "TestOutput/codex-p82-generated-assets-20261017/audit.json": {
+      "bytes": 91595,
+      "sha256": "ecc11d5976082d1d2eaa4ffd6999de2489de003ba2b1651ee817459ec7e66859"
+    },
+    "TestOutput/codex-p82-generated-assets-20261017/archive.py": {
+      "bytes": 2514,
+      "sha256": "38e4f94a2a80f1ef898ed77ad41e95eed1b2a85b1edf0bda2a641e94cae61505"
+    }
+  }
+}

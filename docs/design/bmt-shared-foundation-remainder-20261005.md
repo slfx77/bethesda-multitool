@@ -20,6 +20,15 @@ traces 1,255 of 1,286 additional files to exact package/repository/intermediate
 copies; 31 recorded files remain unresolved. Archive `e13a5743`, readback
 `2370a4/0`. No publish acceptance. The historical 76-row package remains unchanged.
 
+The [generated-output follow-up](../validation/codex-p82-generated-assets-20261017.md)
+classifies those 31 files using 89 hashed inputs (`e62ae8/0`): 30 saved output-path
+declarations and 21 exact owning-project/cache copies. Eight companion copies
+differ from current x64 producer files (two PRI indexes and six XML documents).
+Preserve them and require settled-source companion build/deployment validation;
+neither path declarations nor old matching copies establish current freshness.
+Archive `aa8edad1` retains three evidence files plus inventory, readback `515943/0`.
+Independent review, notice reconciliation and final publication gates stay open.
+
 Adopted by the owner on 2026-10-05. This document governs the remaining cut 1c, cut 2, and Phase F program.
 Completing a milestone does not complete the program. The September architecture survey remains complete.
 
