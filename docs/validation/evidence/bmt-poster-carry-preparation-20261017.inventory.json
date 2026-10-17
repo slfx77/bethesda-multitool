@@ -1,0 +1,274 @@
+{
+  "recordedUtc": "2026-10-17T18:00:36.994261+00:00",
+  "files": [
+    {
+      "path": "TestOutput/codex-video-posters-managed-closure-20261017/README.md",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-managed-closure-20261017\\README.md",
+      "bytes": 2078,
+      "sha256": "5fdfe9e0571771d687cfc02b023666f528b60d7ba5e9fe5d79024fcd123e28af"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-managed-closure-20261017/check_partition.py",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-managed-closure-20261017\\check_partition.py",
+      "bytes": 2225,
+      "sha256": "cd645bb5de0400235a751449a0636e973d68b3b23b3b10d445c29847be1d69d0"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-managed-closure-20261017/manifest.json",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-managed-closure-20261017\\manifest.json",
+      "bytes": 3898,
+      "sha256": "cc03bdaa545619ac68f0f64bb796e09d5789fbe1a6e510d843682842c5a22926"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-managed-closure-20261017/partition-controls.json",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-managed-closure-20261017\\partition-controls.json",
+      "bytes": 1397,
+      "sha256": "9915d10535b7c1476a944f2c2f19f1f17ca8b16b19044e65a1697f5974a332f3"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-managed-closure-20261017/qualify.py",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-managed-closure-20261017\\qualify.py",
+      "bytes": 8816,
+      "sha256": "068ac13e41e3006c7b5a5e647c0779a9b38937f3f9a00669a2f42493d568c0d8"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-managed-closure-r2-20261017/README.md",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-managed-closure-r2-20261017\\README.md",
+      "bytes": 2311,
+      "sha256": "798f9cce9a00a54851fe15cb92a461d423f4649d041b760f045a95ca7d35744f"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-managed-closure-r2-20261017/check_partition.py",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-managed-closure-r2-20261017\\check_partition.py",
+      "bytes": 2225,
+      "sha256": "cd645bb5de0400235a751449a0636e973d68b3b23b3b10d445c29847be1d69d0"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-managed-closure-r2-20261017/manifest.json",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-managed-closure-r2-20261017\\manifest.json",
+      "bytes": 4368,
+      "sha256": "544508704256c66e1c37db666e26b986d51eb4448ee6f7baf3a1d2bca612b1ba"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-managed-closure-r2-20261017/partition-controls.json",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-managed-closure-r2-20261017\\partition-controls.json",
+      "bytes": 1397,
+      "sha256": "9915d10535b7c1476a944f2c2f19f1f17ca8b16b19044e65a1697f5974a332f3"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-managed-closure-r2-20261017/qualify.py",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-managed-closure-r2-20261017\\qualify.py",
+      "bytes": 9144,
+      "sha256": "f9e93f27d01a163e2a57c6564edae2f6b70c7b09b13dad3037113a32f2b60f6b"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-r4-fresh-producer-peer-review-20261017/FINDINGS.md",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-r4-fresh-producer-peer-review-20261017\\FINDINGS.md",
+      "bytes": 2888,
+      "sha256": "2ec571d62025394552b82317111e33b96c6de00cdc4c81029b0117b52bb99321"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-r4-fresh-producer-peer-review-20261017/manifest.json",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-r4-fresh-producer-peer-review-20261017\\manifest.json",
+      "bytes": 6819,
+      "sha256": "903550543cefe5f561309d26d4dad7c021ad96d42d036cf5215eafdfead6deae"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-20261017/README.md",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-20261017\\README.md",
+      "bytes": 1787,
+      "sha256": "9c7e4e5846abf75c2264d52fdee2856b6044c0ba5156745a9bc19619d8e24186"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-20261017/builds/portable/verification.json",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-20261017\\builds\\portable\\verification.json",
+      "bytes": 1103575,
+      "sha256": "dd9bed1db876076bbed80bca674304aab44a850935b091b50905d3b2b0b089e9"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-20261017/check_discovery.py",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-20261017\\check_discovery.py",
+      "bytes": 3724,
+      "sha256": "2422fb84e6fc5fe806e9d7596c1116afd01932e49ada6cf4fb4eb8e4cd3e0aff"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-20261017/check_results.py",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-20261017\\check_results.py",
+      "bytes": 2917,
+      "sha256": "ba4825f9c10beada64abc16edb4c2b307ee5705003ff5ca615fec2dcf198b47e"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-20261017/expected-tests.json",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-20261017\\expected-tests.json",
+      "bytes": 5625,
+      "sha256": "1008187c7b9fc197dd1554c06bd07467bb4fea7fdc7d3815eb6c1d347b951c8f"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-20261017/manifest.json",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-20261017\\manifest.json",
+      "bytes": 8655,
+      "sha256": "4b8f339dfdfffb719383be59dde71c9e29ae6e5c8d478e09432f0277616df01d"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-20261017/process-cleanup.ps1",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-20261017\\process-cleanup.ps1",
+      "bytes": 1672,
+      "sha256": "6e2e385922ff3c8d8a2a43ccf23a7d2dfc4db0549135f894c239463b2b91c69c"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-20261017/qualify_managed.py",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-20261017\\qualify_managed.py",
+      "bytes": 904,
+      "sha256": "3d827846a60940c0926ae17c227de92d0d037f2949f35101b755ae17e25183f3"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-20261017/run-tests.ps1",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-20261017\\run-tests.ps1",
+      "bytes": 6158,
+      "sha256": "b7078b2e104341199c11a3e98f077d95b30e1461ad70badaf80c917af66c4d9a"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-20261017/source-snapshot.json",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-20261017\\source-snapshot.json",
+      "bytes": 1813182,
+      "sha256": "ad16dba3270a9ef94d7a0b340d2196611be7870f7eb4c4961fe4a7a5b01d6ed6"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-20261017/source_guard.py",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-20261017\\source_guard.py",
+      "bytes": 469,
+      "sha256": "64a0a63ec31b9311c07bec8fb83afb332317f8084730e17671c2960db3205998"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-20261017/targets.json",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-20261017\\targets.json",
+      "bytes": 12784,
+      "sha256": "a12dc9460a1857b8e4a996df1bbc86715599c9d5fe4c84a647d9d7c2920bc558"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-20261017/verify.py",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-20261017\\verify.py",
+      "bytes": 1711,
+      "sha256": "34cd1099c92b947d27101ddb5ec7c40477b7733996694c6d4e1dd5fb874e8f61"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-root-20261017/archive_checkpoint.py",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-root-20261017\\archive_checkpoint.py",
+      "bytes": 6830,
+      "sha256": "23517cd31211f873f74a26e9b8b0ecc2c2b02c0dc702330bbd0d57a00f4a6516"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-root-20261017/carry-review-request-publication.json",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-root-20261017\\carry-review-request-publication.json",
+      "bytes": 2760,
+      "sha256": "c6f31194fe8a5266f083e63f4e5279b6ab84661285fa681c6fbbc0c47f63019c"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-root-20261017/check_controls.py",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-root-20261017\\check_controls.py",
+      "bytes": 3850,
+      "sha256": "2deb61b2004c08c99865e649eeefcfa993f08e16823d55235462e7085326f291"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-root-20261017/controls.json",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-root-20261017\\controls.json",
+      "bytes": 1584,
+      "sha256": "0bbcba6eea1edf27ce65580ec86fccaa65de42480c75c7af018c1aaca0527030"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-root-20261017/publish_carry_request.py",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-root-20261017\\publish_carry_request.py",
+      "bytes": 3742,
+      "sha256": "44e81b01761c2a384491414177e3210496915d43bdfc7d5f599da3f2b37f1d41"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-root-20261017/publish_r2.py",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-root-20261017\\publish_r2.py",
+      "bytes": 2045,
+      "sha256": "514943b1e11a99ffc8f0ffc09db31b8ab9b5368344b525007ef824e638d8e9a8"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-root-20261017/publish_request.py",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-root-20261017\\publish_request.py",
+      "bytes": 3601,
+      "sha256": "33303f0b226d839f064b29ac7f8f8333a6c77dbf90a1dfb0572cc34d54f26d83"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-root-20261017/r2-review-request-publication.json",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-root-20261017\\r2-review-request-publication.json",
+      "bytes": 1141,
+      "sha256": "7f0fadffb62054f7c764aac546dccebf557c4efcaa0378d082e9f48d1b6361e8"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-root-20261017/review-request-publication.json",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-root-20261017\\review-request-publication.json",
+      "bytes": 3419,
+      "sha256": "1ba8f8914132ef0d270d30973f98a2ae16df9e1da51549275792333b36f816d6"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-root-20261017/root-journal-prefix.jsonl",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-root-20261017\\root-journal-prefix.jsonl",
+      "bytes": 20168,
+      "sha256": "79aaf9fa6a50e9a2918565835be834e98577d2629f6cab5fa63ef1d39386e69a"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-retail-refresh-root-20261017/stage.py",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-retail-refresh-root-20261017\\stage.py",
+      "bytes": 7949,
+      "sha256": "be739c6ac96dfff284ef579e805719c40c7a6c9728edc0d46078320504be4dc2"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-synthetic-carry-review-20261017/audit.first-draft.py",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-synthetic-carry-review-20261017\\audit.first-draft.py",
+      "bytes": 11046,
+      "sha256": "235f017dcfba425ef4ee08830d6a4af1abd0968079c054828ceb2577370bb0eb"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-synthetic-carry-review-20261017/audit.py",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-synthetic-carry-review-20261017\\audit.py",
+      "bytes": 11479,
+      "sha256": "641abc1e719eebb6abb6599eb623bf54cc4bd21d2390a1109eea46f700587c0e"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-synthetic-carry-review-20261017/current-guard-process.json",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-synthetic-carry-review-20261017\\current-guard-process.json",
+      "bytes": 298,
+      "sha256": "7634a2f377c519178caad1a4a737c40c5b5c16f713ebac42250daf3e349998df"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-synthetic-carry-review-20261017/current-guard.stderr",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-synthetic-carry-review-20261017\\current-guard.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-synthetic-carry-review-20261017/current-guard.stdout",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-synthetic-carry-review-20261017\\current-guard.stdout",
+      "bytes": 656,
+      "sha256": "1ba751a2685f38540c30204d24508de463da89d100d4a9e51734f876cb043f7d"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-synthetic-carry-review-20261017/manifest.json",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-synthetic-carry-review-20261017\\manifest.json",
+      "bytes": 59188,
+      "sha256": "6ab0494bc7f3ca6df8ea6e089ff13abfb9329f3b5a216fc896055365dfd4ac33"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-synthetic-carry-review-20261017/source-evidence.json",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-video-posters-synthetic-carry-review-20261017\\source-evidence.json",
+      "bytes": 116284,
+      "sha256": "982b5814259630b53c3c16b8565fd3fd75b5539a3e0c06dd0dcf75d06ebd46e5"
+    },
+    {
+      "path": "docs/validation/codex-poster-carry-preparation-20261017.json",
+      "source": "C:\\dev\\Multitool\\BethesdaMultitool\\docs\\validation\\codex-poster-carry-preparation-20261017.json",
+      "bytes": 3064,
+      "sha256": "0bbd8f1d08efda65ba0e9d353192f3fca22fea28e0e32842fa33ed12af6f57cc"
+    }
+  ],
+  "sourceFiles": 44,
+  "totalUncompressedBytes": 3269833,
+  "compiledPayloadCopies": 0,
+  "corpusCopies": 0,
+  "scope": "Source review and pending candidates at capture. No retail runs or aggregate acceptance. Parent archives remain separate."
+}

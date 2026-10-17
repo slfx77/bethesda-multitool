@@ -1,0 +1,80 @@
+{
+  "recordedUtc": "2026-10-17T18:00:36.921634+00:00",
+  "docsBase": "84f81448763cdb4c4db9d1b3df8de8757fb698eb",
+  "runtimeBase": "1de0c3c07dd2e41947c3d863be1f70ff0f49ac77",
+  "shared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "sourceSnapshotSha256": "ad16dba3270a9ef94d7a0b340d2196611be7870f7eb4c4961fe4a7a5b01d6ed6",
+  "producerSupplementSourceReview": {
+    "manifestSha256": "903550543cefe5f561309d26d4dad7c021ad96d42d036cf5215eafdfead6deae",
+    "reviewedInputs": 21,
+    "noBlockingSourceFinding": true,
+    "executionReviewedByPeer": false
+  },
+  "sourceAudit": {
+    "terminalChunk": "9b220b",
+    "actualExitCode": 0,
+    "proposedSyntheticCases": 134,
+    "sourcePdbDocuments": 17,
+    "exactCompilerCommands": 2,
+    "currentPayloadFiles": 106,
+    "accepted": false,
+    "manifestSha256": "6ab0494bc7f3ca6df8ea6e089ff13abfb9329f3b5a216fc896055365dfd4ac33"
+  },
+  "retailRefresh": {
+    "staged": true,
+    "expectedFreshCases": 6,
+    "executed": 0,
+    "succeeded": 0,
+    "skipped": 0,
+    "failed": 0,
+    "controls": 9,
+    "controlsTerminalChunk": "49a6ad",
+    "controlsActualExitCode": 0,
+    "manifestSha256": "4b8f339dfdfffb719383be59dde71c9e29ae6e5c8d478e09432f0277616df01d"
+  },
+  "finalJoin": {
+    "executed": false,
+    "populationControls": 11,
+    "controlsTerminalChunk": "845d54",
+    "controlsActualExitCode": 0,
+    "manifestSha256": "544508704256c66e1c37db666e26b986d51eb4448ee6f7baf3a1d2bca612b1ba",
+    "supersededManifestSha256": "cc03bdaa545619ac68f0f64bb796e09d5789fbe1a6e510d843682842c5a22926"
+  },
+  "earlierFreshFacts": {
+    "executed": 3,
+    "succeeded": 3,
+    "skipped": 0,
+    "failed": 0
+  },
+  "originalCounts": {
+    "executed": 143,
+    "succeeded": 140,
+    "skipped": 0,
+    "failed": 3
+  },
+  "originalWholeQualificationAccepted": false,
+  "currentManagedAcceptance": false,
+  "newApplicationBuilds": 0,
+  "newApplicationTests": 0,
+  "newGuiRuns": 0,
+  "newMediaArtifacts": 0,
+  "pending": [
+    "Independent six-retail launcher review",
+    "Independent 134-synthetic carry-forward classification",
+    "Independent final R2 qualifier review",
+    "Six fresh retail discoveries and executions",
+    "Final reviewed qualification, then Scene7/A3 and native appearance"
+  ],
+  "preservedFailure": {
+    "terminalChunk": "7d6fc8",
+    "actualExitCode": 1,
+    "reason": "First metadata-only audit retained the pinned parser original two-document specialization"
+  },
+  "limitations": [
+    "This proposes source-based carry-forward of historical passes; it is not 134 fresh executions.",
+    "The historical verification did not separately record fixture-helper PDB documents; current helper binding is explicit.",
+    "Exact compiler commands and authored inputs are compared; all generated assembly metadata bytes are not proved equal.",
+    "Six earlier retail successes are excluded and require their own fresh executions.",
+    "Final aggregate, native rendering, poster appearance and performance remain separate."
+  ]
+}
