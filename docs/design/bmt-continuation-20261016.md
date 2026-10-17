@@ -21,6 +21,21 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17 — [Q4a/music current-source successor](../validation/codex-q4a-music-current-source-20261017.md)
+is sealed at `75037cce` in the root-owned package. All nine implementation files
+and 61 expected identities are unchanged. Fifty predicate controls pass
+(`4f78e7/0`); actual retained-parent receipt checks pass (`19c1c7/0`). Current
+source/payload observation `c3df48/0` matches 11,621 inputs and 473 distinct
+payload paths. It binds accepted Scene7 source and retained Windows production
+instead of stale R6 live bytes, preserving R6/P1 history. The original P1
+failure is now separately finalized (`1eabd8/0`) after five original process
+identities were observed absent (`42b4b6/0`); wrapper1/processfalse/visualfalse
+remain. Independent successor review, actual prerequisite binding, immediate
+recheck, nine-file application, fresh Full portable/Windows and all 61 cases
+remain open. No product source/build/test/desktop work ran. The peer's older
+reserved staging directory remains untouched; use this concrete successor for
+review. Full cut 1c/cut 2/Phase F remains active.
+
 October 17 — [P82 publication candidate](../validation/codex-p82-notice-publication-candidate-20261017.md)
 stages 22 exact upstream texts and publication metadata in 25 unapplied paths.
 Magick's existing rule remains. Four metadata evaluations pass (`18cfd7/0`):
