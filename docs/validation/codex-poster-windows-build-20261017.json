@@ -1,0 +1,160 @@
+{
+  "recordedUtc": "2026-10-17T16:44:54.944373+00:00",
+  "acceptedWindowsBuild": true,
+  "documentationHead": "8056e6543ddb1c3383f09bc0e3185db1a27f509d",
+  "runtimeSource": "1de0c3c07dd2e41947c3d863be1f70ff0f49ac77",
+  "shared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "sharedClean": true,
+  "sourceFreeze": {
+    "source": "1de0c3c07dd2e41947c3d863be1f70ff0f49ac77",
+    "shared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+    "root": "C:\\dev\\Multitool\\BethesdaMultitool",
+    "files": 11620,
+    "sourceSnapshotSha256": "f054da97ce1acf00183d135d9afb9144a953ffe305447618ef61add2b4ed9266",
+    "applicationReceiptSha256": "1948633fc2b4aa106b87b8b459e633e05380b69936c05bb78b1c109587a62c89",
+    "previousQualificationSha256": "42b26ae6f0cb5e9b836e7e69085da0d5531ec114e10eddaf0330ebdcfb6bf4b7",
+    "planSha256": "af524d9812fa20268429545848404ce7b4a632797a9c889568d9473be6e1cbad",
+    "controlsSha256": "0f8674ddbd9dc61c95030e7bec90bd805e22bb9c2accc5a05a2588b6a739126b",
+    "applied": true,
+    "parserControlsReceiptSha256": "1de7a462e4f00c213c149162c5375700960cddce7bfead25a87fdbc660fbee37",
+    "preparationReceiptSha256": "ab24572d9dbf50d91f438774ae64455bb56d0be84501a602747857b7eaa55d9c"
+  },
+  "implementation": "Existing applied poster v5 candidate; no production or test changes in this batch.",
+  "terminals": [
+    {
+      "step": "poster-r3-build-windows",
+      "terminalChunk": "f59d9a",
+      "actualExitCode": 0,
+      "recordedUtc": "2026-10-17T16:43:02.709618+00:00",
+      "target": "windows",
+      "warnings": "783",
+      "errors": "0"
+    },
+    {
+      "step": "poster-r3-verify-windows",
+      "terminalChunk": "418eb8",
+      "actualExitCode": 0,
+      "recordedUtc": "2026-10-17T16:43:56.452276+00:00",
+      "boundDocuments": "30",
+      "warnings": "783",
+      "addedLineDiagnostics": "0"
+    }
+  ],
+  "inputs": [
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r3-20261017/builds/windows/build-result.json",
+      "bytes": 221953,
+      "sha256": "8350a997f2ab21d9633386dbb9efb97a21856697581915747e79c2153118b14d"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r3-20261017/builds/windows/verification.json",
+      "bytes": 381263,
+      "sha256": "214fd92a3f3df71a5e3ba7464ec3e6f0b7a291055ad29f2b83769912009dd5bf"
+    },
+    {
+      "path": "TestOutput/codex-video-posters-v5-validation-r3-20261017/manifest.json",
+      "bytes": 4585,
+      "sha256": "bad637bedb0b2bc1a9a17bbbf8a13b1e9bef91139d3c2976529a9c582e5cc389"
+    }
+  ],
+  "warnings": 783,
+  "errors": 0,
+  "blockingDiagnostics": 0,
+  "addedLineDiagnostics": 0,
+  "boundSourceDocuments": 30,
+  "generatedXamlBindings": 4,
+  "copiedManagedDependencies": [
+    {
+      "assembly": "Slfx77.Multitool.Media.Blender",
+      "output": "shared/Multitool.Shared/src/Slfx77.Multitool.Media.Blender/bin/x64/Release/net10.0",
+      "sourcePdbDocumentsBound": false
+    },
+    {
+      "assembly": "Slfx77.Multitool.Media",
+      "output": "shared/Multitool.Shared/src/Slfx77.Multitool.Media/bin/x64/Release/net10.0",
+      "sourcePdbDocumentsBound": false
+    },
+    {
+      "assembly": "Slfx77.Multitool.Media.Processing",
+      "output": "shared/Multitool.Shared/src/Slfx77.Multitool.Media.Processing/bin/x64/Release/net10.0",
+      "sourcePdbDocumentsBound": false
+    },
+    {
+      "assembly": "Slfx77.Multitool.WinUI.Direct3D12",
+      "output": "shared/Multitool.Shared/src/Slfx77.Multitool.WinUI.Direct3D12/bin/x64/Release/net10.0-windows10.0.19041.0",
+      "sourcePdbDocumentsBound": false
+    },
+    {
+      "assembly": "Slfx77.Multitool.WinUI.Direct3D12.Shaders",
+      "output": "shared/Multitool.Shared/src/Slfx77.Multitool.WinUI.Direct3D12.Shaders/bin/x64/Release/net10.0",
+      "sourcePdbDocumentsBound": false
+    },
+    {
+      "assembly": "Slfx77.Multitool.WinUI",
+      "output": "shared/Multitool.Shared/src/Slfx77.Multitool.WinUI/bin/x64/Release/net10.0-windows10.0.19041.0",
+      "sourcePdbDocumentsBound": false
+    }
+  ],
+  "payloadHashCount": 387,
+  "resources": {
+    "embeddedFallbackSource": "src/BethesdaMultitool/Strings/en-US/Resources.resw",
+    "embeddedFallbackSourceSha256": "bc6ca9ab487d862e20620eeb768626b2b3bdfab478b76bb49cb577c7408de73e",
+    "embeddedLogicalName": "BethesdaMultitool.Localization.en-US.resw",
+    "exactEmbeddedOccurrencesPerAssembly": 1,
+    "sourceBoundApplicationOutput": "src/BethesdaMultitool/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+    "sourceBoundApplicationDeployment": "src/BethesdaMultitool/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+    "windowsPri": {
+      "path": "src/BethesdaMultitool/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pri",
+      "sha256": "ea88f3f4fdeb02609855ef81c2ba82f9945bbbb2d180038db7fcc4548957e0c9",
+      "bytes": 2501616,
+      "resourceInputList": "src/BethesdaMultitool/obj/x64/Release/net10.0-windows10.0.19041.0/win-x64/resources.resfiles",
+      "resourceInputListSha256": "8b66016037cfa962da228851c2562a5daa51492b4e2c233739ea1f0cb089b8fa",
+      "authoredFallbackListed": true,
+      "sourceSemanticsValidated": false,
+      "intermediateCopyIdentityValidated": false,
+      "scope": "Required nonempty deployment PRI and exact hash retention, plus authored fallback inclusion in the generated input list. The build generates this PRI directly in deployment; no intermediate PRI copy or decoded PRI content parity is claimed."
+    }
+  },
+  "startedUtc": "2026-10-17T16:25:48.1595206Z",
+  "finishedUtc": "2026-10-17T16:42:32.9420176Z",
+  "admission": {
+    "physicalGiB": 7.778675079345703,
+    "commitHeadroomGiB": 49.64432907104492,
+    "normalMinCommitGiB": 4.0,
+    "normalMinPhysicalGiB": 1.0
+  },
+  "analyzerProfile": "Full",
+  "isolated": true,
+  "maxNodes": 1,
+  "compilerParallel": false,
+  "processExitCode": 0,
+  "wrapperExitCode": 0,
+  "watchdog": null,
+  "leaseReleased": true,
+  "processAbsent": true,
+  "processAbsenceScope": "Original launched dotnet process handle only; surviving descendant closure is not established.",
+  "sampleCount": 264,
+  "peakSampledTreePrivateGiB": 4.294597625732422,
+  "minimumSampledPhysicalGiB": 3.602294921875,
+  "minimumSampledCommitHeadroomGiB": 45.36149597167969,
+  "memoryScope": "Periodic matched PID/creation-time process-tree samples; not continuous tree residency.",
+  "payloadScope": "Selected source-bound PE/PDB obj/bin plus Shared-owned copied dependencies and deployment-root DLL/PDB/EXE/JSON/PRI. No native/subdirectory runtime closure, GUI or native acceptance.",
+  "testsThisBatch": {
+    "executed": 0,
+    "succeeded": 0,
+    "skipped": 0,
+    "failed": 0
+  },
+  "originalApplicationResult": {
+    "executed": 143,
+    "succeeded": 140,
+    "skipped": 0,
+    "failed": 3,
+    "accepted": false
+  },
+  "guiExecuted": false,
+  "nativeVisualAccepted": false,
+  "wholePosterQualificationAccepted": false,
+  "nextAction": "Independent review of the staged retail repair and Smacker correction, then three fresh facts and explicit current-scope reconciliation. Scene7/A3 remain dependent.",
+  "archive": "docs/validation/evidence/bmt-poster-windows-build-20261017.zip"
+}

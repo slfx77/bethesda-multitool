@@ -1,0 +1,13 @@
+{
+  "accepted": true,
+  "archive": {
+    "path": "docs/validation/evidence/bmt-poster-windows-build-20261017.zip",
+    "bytes": 2032960,
+    "sha256": "4378e1aec75ada1da6da6b3b0dfef00d5dcc2e66aa0b743432eb8415ee49d37c"
+  },
+  "evidenceFiles": 50,
+  "entries": 51,
+  "evidenceBytes": 8456036,
+  "allSourcesAndArchiveEntriesMatched": true,
+  "verification": "Root full source and ZIP readback; no new independent delegate review."
+}

@@ -21,6 +21,20 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17, 11:45 AM Chicago — the pending poster v5 Windows build and
+verification passed: Full, isolated, one node; **783 warnings, zero errors**
+(`f59d9a/0`), zero introduced/owned/AD/copy findings, 30 source/PDB bindings,
+four generated XAML/XBF paths and 387 payload hashes (`418eb8/0`). Child/wrapper
+exits were zero, no watchdog intervened, source remained frozen and the lease
+released. Runtime `1de0c3c07`, freeze `f054da97`, exact clean Shared `8a72ce17`
+remain at docs checkpoint `8056e6543`. No application/test source or pin changed.
+No tests or GUI ran; original R3 remains **143/140/0/3**, rejected. Independent
+review of the staged retail repair was requested from Foundation through the
+canonical mailbox; no source or workload ownership was transferred. Scene7/A3
+and appearance acceptance remain open. [Windows receipt](../validation/codex-poster-windows-build-20261017.md),
+[archive `4378e1ae`](../validation/evidence/bmt-poster-windows-build-20261017.zip):
+50 evidence files plus inventory, full root source/ZIP readback `a8adbf/0`.
+
 October 17, 11:08 AM Chicago — two actual poster observations and the first
 MeltySynth listening comparison are complete. The [new media page](../review/media-20261017.html)
 contains four PNGs and three matched 80-second clips; the existing board links to
