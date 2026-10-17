@@ -21,6 +21,9 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17 — [Q4a repair application and stopped builds](../validation/codex-q4a-repair-application-20261017.md): reviewed eight-file repair applied527726/0, source snapshot05058c33 at3f6b79867/exactShared8a72. Both Full portable attempts9786bb/1 and30440b/1 stopped at the physical-memory watchdog; zero application tests, no Windows/native acceptance. Post-stop full-source guard06e99a/0 passed. The partial log exposes one remaining S3218; constant-only repairb4e7470a is staged, and exclusiveR3 staging is delegated to Foundation for root review. Preserve both stopped attempts and original63f479/1. Archivesd0092037 and0079b3de retain application/reviews/failures. Current P82 and27-fileUI bases match; separate7-file condition/actor wording c01d5425 has accepted source review0cf4eb48/87e829bc but remains unapplied. No new media evidence. All61cases and complete cut1c/cut2/PhaseF remain open.
+
+
 October 17 — [P71 coefficient-basis reconciliation](../validation/codex-p71-root-reconciliation-20261017.md)
 consumes the retained independent source review while Q4a repair review is pending.
 Root `3d66f2/0` matches 54 named inputs (39 original and five supplemental source

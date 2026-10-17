@@ -1,0 +1,44 @@
+{
+  "source": "3f6b7986796060a62115667b6e32ac9369971890",
+  "shared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "sourceSnapshotSha256": "05058c3374806605a48303b2aa48fcbcb7ee7e1eb4ebe56d337a5c30f38f1707",
+  "sourceApplied": true,
+  "changedFiles": 8,
+  "retainedFiles": 1,
+  "applicationTerminal": "527726/0",
+  "buildAttemptTerminals": [
+    "9786bb/1",
+    "30440b/1"
+  ],
+  "completeBuilds": 0,
+  "tests": {
+    "executed": 0,
+    "succeeded": 0,
+    "skipped": 0,
+    "failed": 0
+  },
+  "windowsExecuted": false,
+  "nativeExecuted": false,
+  "managedAccepted": false,
+  "postStopGuard": "06e99a/0",
+  "remainingRepairManifest": "b4e7470aea3b620c433d7a9d7b939cdcb51917b6f4eeaa83592fbb07dce98503",
+  "r3StagingPublication": "f8dfe6/0",
+  "wordingReviewConsumption": "dbe296/0",
+  "archives": [
+    {
+      "path": "docs\\validation\\evidence\\bmt-q4a-repair-application-20261017.zip",
+      "sha256": "d0092037c041a4904553c4e0a639e126533ce5df74cd139501547d58f4edf66a",
+      "bytes": 910885,
+      "evidenceFiles": 106,
+      "fullReadbackMatched": true,
+      "activeBuildExcluded": true
+    },
+    {
+      "path": "docs\\validation\\evidence\\bmt-q4a-repair-stopped-builds-20261017.zip",
+      "sha256": "0079b3def856f7ed615280a3eed8520fe2804ec25f04598eb99b349f177f5303",
+      "bytes": 130600,
+      "evidenceFiles": 21,
+      "fullReadbackMatched": true
+    }
+  ]
+}
