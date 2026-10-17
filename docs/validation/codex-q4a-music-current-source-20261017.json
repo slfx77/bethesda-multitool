@@ -1,0 +1,60 @@
+{
+  "sourceHead": "75a7930de506e24212769f507be7edff87285e26",
+  "shared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "candidateManifestSha256": "75037cce2361984a96fce564e58b3f65b1be76c205e91ff1e7044763c6283d27",
+  "integrationPlanSha256": "c72299aba22322c9abee8d112468b1fa317cec4668a5ef5dc0219fa78738c9b1",
+  "unchangedImplementationFiles": 9,
+  "authoredCases": 61,
+  "newApplicationExecutions": 0,
+  "authorPredicateControls": 50,
+  "authorPredicateControlsMatched": 50,
+  "currentSourceInputsMatched": 11621,
+  "distinctCurrentPayloadPathsMatched": 473,
+  "p1FinalizationSha256": "ebe44c565e8da248f8dfa30d99f9761446dd9eae3a6a9e1b95a56d1eb8cd821c",
+  "originalP1WrapperExit": 1,
+  "originalP1ProcessAccepted": false,
+  "originalP1VisualAccepted": false,
+  "independentReviewAccepted": false,
+  "sourceApplied": false,
+  "desktopExecuted": false,
+  "actualRootSteps": [
+    {
+      "step": "stage-successor",
+      "terminalChunk": "da9d25",
+      "actualExitCode": 0
+    },
+    {
+      "step": "author-audit",
+      "terminalChunk": "4f78e7",
+      "actualExitCode": 0
+    },
+    {
+      "step": "parent-receipt-check",
+      "terminalChunk": "19c1c7",
+      "actualExitCode": 0
+    },
+    {
+      "step": "current-baseline-check",
+      "terminalChunk": "c3df48",
+      "actualExitCode": 0
+    },
+    {
+      "step": "p1-process-observation",
+      "terminalChunk": "42b4b6",
+      "actualExitCode": 0
+    },
+    {
+      "step": "p1-finalization",
+      "terminalChunk": "1eabd8",
+      "actualExitCode": 0
+    }
+  ],
+  "archive": {
+    "path": "docs/validation/evidence/bmt-q4a-music-current-source-20261017.zip",
+    "sha256": "7203a2028d8cf7e7092321a39844a20e5a425dd4580ac5d1d5e2757d29cdeddc",
+    "bytes": 1103001,
+    "evidenceFiles": 60,
+    "entries": 61,
+    "fullReadbackMatched": true
+  }
+}
