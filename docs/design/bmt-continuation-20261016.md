@@ -21,6 +21,15 @@ Verification below means an audit of existing receipts, source, commits and pack
 
 ### Codex execution checkpoint — October 16
 
+October 17 — independent R5 bookkeeping reconciled P74's old index row with its
+accepted October 16 TES3 follow-up. Root `e0e5cf/0` matched eight evidence files,
+18 current named inputs and four historical source/PDB bindings. Retain the
+original **2/2 passes, zero skipped/failed**; zero tests were replayed. The separate
+three-case FNV census remains open, as does whole P74. All 76 historical rows are
+preserved. [Reconciliation](../validation/codex-p74-reconciliation-20261017.md),
+[archive `02ef0173`](../validation/evidence/bmt-p74-reconciliation-20261017.zip):
+26 evidence files plus inventory, full source/ZIP readback `105514/0`.
+
 October 17, 11:45 AM Chicago — the pending poster v5 Windows build and
 verification passed: Full, isolated, one node; **783 warnings, zero errors**
 (`f59d9a/0`), zero introduced/owned/AD/copy findings, 30 source/PDB bindings,

@@ -1,0 +1,13 @@
+{
+  "accepted": true,
+  "archive": {
+    "path": "docs/validation/evidence/bmt-p74-reconciliation-20261017.zip",
+    "bytes": 236745,
+    "sha256": "02ef0173d45c1795708d5293800c0e29ae1d6bbd0d7471d2a4a37c64eb07e2c4"
+  },
+  "evidenceFiles": 26,
+  "entries": 27,
+  "evidenceBytes": 935974,
+  "fullSourceAndZipReadback": true,
+  "reviewer": "Root; no new delegate review claimed"
+}
