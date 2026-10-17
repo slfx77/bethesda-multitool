@@ -1,0 +1,33 @@
+{
+  "sourceHead": "3fcb0aa4e0b826ba47b0feaea0bd89dac476389d",
+  "sharedPin": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "candidateManifestSha256": "3e89724fa1cdacc836638697fe151faa3a9e2c62b1867423607d25a548b4f7d3",
+  "candidateFiles": 25,
+  "upstreamTextFiles": 22,
+  "upstreamTextBytes": 261897,
+  "namedInputs": 37,
+  "currentRuntimeHashesMatched": 20,
+  "evidence": {
+    "staging": "63f5fd/0",
+    "rejectedEvaluation": "875e82/1",
+    "repair": "e580e6/0",
+    "acceptedMetadataEvaluation": "18cfd7/0",
+    "metadataEvaluationsExecuted": 4,
+    "metadataEvaluationsSucceeded": 4,
+    "applicationTestsExecuted": 0,
+    "applicationBuildsExecuted": 0,
+    "publishesExecuted": 0,
+    "runtimeFilesMatched": 20
+  },
+  "independentReviewAccepted": false,
+  "applicationWrites": 0,
+  "finalP82Accepted": false,
+  "archive": {
+    "path": "docs/validation/evidence/bmt-p82-notice-publication-candidate-20261017.zip",
+    "sha256": "02e8ddbc542e7abad3df744f24033a370f7cb2490e179d5897fe693bda946663",
+    "bytes": 312782,
+    "evidenceFiles": 69,
+    "entries": 70,
+    "fullReadbackMatched": true
+  }
+}
