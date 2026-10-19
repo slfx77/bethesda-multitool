@@ -22,6 +22,13 @@ namespace BethesdaMultitool.Core.Formats.Redguard;
 ///         <c>shade.000</c> and <c>HAZE.000</c> beside a <c>%03d</c> format (0x383234, 0x3EE380..0x3EE389), so the number
 ///         replaces the extension; the formatting code itself was not traced (inferred from the strings).
 ///     </para>
+///     <para>
+///         One reader serves both 64 x 256 tables: <c>3dart\HAZE.nnn</c> (<see cref="HazeFileName" />, WORLD.INI's
+///         <c>world_haze</c>) has the same layout, and RG.EXE's sky reads it directly, row 63 at the band's top and row 0,
+///         the fog color, at its foot (0xADE6F formats <c>HAZE.%03d</c> at 0xADEA4 and reads the whole file below the row
+///         pointer it keeps at the table + 0x3F00, read 2026-10-15). The sky takes <see cref="Row" /> for every row 0 to 63
+///         and never <see cref="Remap" />, whose row-63 rule is the scape rasterizer's alone.
+///     </para>
 /// </remarks>
 internal sealed class RedguardShadeTable
 {
@@ -56,6 +63,17 @@ internal sealed class RedguardShadeTable
         return "SHADE." + number.ToString("D3", CultureInfo.InvariantCulture);
     }
 
+    /// <summary>The file name of HAZE table <paramref name="number" />: <c>HAZE.</c> and three decimal digits.</summary>
+    /// <param name="number">The table's number, 0 to 999 (WORLD.INI writes both <c>28</c> and <c>001</c>).</param>
+    /// <returns>The file name, for example <c>HAZE.001</c> or <c>HAZE.028</c>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The number is outside 0 to 999.</exception>
+    public static string HazeFileName(int number)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(number);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(number, RedguardSkySettings.MaximumHazeNumber);
+        return "HAZE." + number.ToString("D3", CultureInfo.InvariantCulture);
+    }
+
     /// <summary>Parses a table, which must be exactly <see cref="FileLength" /> bytes.</summary>
     /// <param name="bytes">The file.</param>
     /// <param name="name">Its name, for messages.</param>
@@ -67,7 +85,7 @@ internal sealed class RedguardShadeTable
         if (bytes.Length != FileLength)
         {
             throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
-                $"{name} holds {bytes.Length} bytes; a SHADE table is {RowCount} rows of {RowLength} palette indices ({FileLength} bytes)."));
+                $"{name} holds {bytes.Length} bytes; a SHADE or HAZE table is {RowCount} rows of {RowLength} palette indices ({FileLength} bytes)."));
         }
 
         return new RedguardShadeTable(name, bytes.ToArray());

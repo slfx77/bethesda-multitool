@@ -49,6 +49,9 @@ internal sealed class RedguardWorldInstall
     /// <summary>The map database extension.</summary>
     public const string MapExtension = ".RGM";
 
+    /// <summary>A registry path may use backslashes or slashes.</summary>
+    private static readonly char[] PathSeparators = ['\\', '/'];
+
     private RedguardWorldInstall(string root, string? maps, string? art)
     {
         Root = root;
@@ -118,6 +121,39 @@ internal sealed class RedguardWorldInstall
     public string? FindArtFile(string fileName)
     {
         return FindFile(ArtDirectory, fileName) ?? FindFile(Root, fileName);
+    }
+
+    /// <summary>
+    ///     A file a registry value names relative to the data root, such as <c>system\sky61.GXA</c> or
+    ///     <c>3dart\HAZE.001</c> (or a bare name in the root, such as <c>SYSTEM.INI</c>), each directory and the file
+    ///     matched without regard to case as the DOS game opens them (retail ships <c>haze.005</c> beside <c>HAZE.001</c>).
+    /// </summary>
+    /// <param name="path">The path, with <c>\</c> or <c>/</c> separators.</param>
+    /// <returns>The file's full path, or null when a segment is missing, empty, a drive or a parent reference.</returns>
+    public string? FindRegistryFile(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var segments = path.Split(PathSeparators);
+        foreach (var segment in segments)
+        {
+            if (segment.Length == 0 || segment is "." or ".." || segment.Contains(':', StringComparison.Ordinal))
+            {
+                return null;
+            }
+        }
+
+        var directory = Root;
+        foreach (var segment in segments.AsSpan(0, segments.Length - 1))
+        {
+            if (FindDirectory(directory, segment) is not { } next)
+            {
+                return null;
+            }
+
+            directory = next;
+        }
+
+        return FindFile(directory, segments[^1]);
     }
 
     /// <summary>

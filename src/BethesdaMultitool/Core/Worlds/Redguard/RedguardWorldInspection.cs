@@ -25,9 +25,10 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 ///         <b>Scene.</b> A Redguard scene places one element, the map's composed geometry
 ///         (<see cref="RedguardWorldLegend.GeometryElement" />), described by its map file, terrain, the palette the scene
 ///         reader draws it through, the terrain's light (<see cref="RedguardWorldTerrainLight.Describe" />: the WORLD.INI
-///         world, its ambient, sun and SHADE table, and why that world), the walk (<see cref="RedguardWalkMotion.Summary" />)
-///         and where the scene opened; any other identity (a map marker carried over from 2D) has no scene element and no
-///         description.
+///         world, its ambient, sun and SHADE table, and why that world), the sky (<see cref="RedguardWorldSky.Describe" />:
+///         what RG.EXE draws behind the scene and from which inputs, or why the viewer's clear color shows), the walk
+///         (<see cref="RedguardWalkMotion.Summary" />) and where the scene opened; any other identity (a map marker carried
+///         over from 2D) has no scene element and no description.
 ///     </para>
 /// </remarks>
 internal static class RedguardWorldInspection
@@ -127,7 +128,7 @@ internal static class RedguardWorldInspection
 
         var level = scene.Level;
         var plan = level.Map.Plan;
-        var properties = new List<KeyValuePair<string, string>>(9)
+        var properties = new List<KeyValuePair<string, string>>(10)
         {
             Property("Category", GeometryCategory),
             Property("Map file", RedguardWorldInstall.MapsDirectoryName + "\\" + level.Map.File.FileName),
@@ -139,6 +140,7 @@ internal static class RedguardWorldInspection
             properties.Add(Property(RedguardWorldTerrainLight.PropertyName, light));
         }
 
+        properties.Add(Property(RedguardWorldSky.PropertyName, RedguardWorldSky.Describe(level)));
         properties.Add(Property("Walk", RedguardWalkMotion.Summary));
         properties.Add(Property("Opens at", scene.Start.Describe()));
         properties.Add(Property("Element ID", ElementId(elementId)));

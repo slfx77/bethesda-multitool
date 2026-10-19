@@ -60,9 +60,13 @@ internal sealed class RedguardGxaFile
     /// <summary>The banner every retail file carries.</summary>
     public const string Banner = "GXlib image conversion";
 
-    private RedguardGxaFile(string name, Palette palette, IReadOnlyList<IndexedBitmap> frames, int compressedFrames)
+    private readonly byte[] _rawPalette;
+
+    private RedguardGxaFile(string name, byte[] rawPalette, Palette palette, IReadOnlyList<IndexedBitmap> frames,
+        int compressedFrames)
     {
         Name = name;
+        _rawPalette = rawPalette;
         Palette = palette;
         Frames = frames;
         CompressedFrames = compressedFrames;
@@ -73,6 +77,13 @@ internal sealed class RedguardGxaFile
 
     /// <summary>The file's own palette, promoted from 6-bit VGA.</summary>
     public Palette Palette { get; }
+
+    /// <summary>
+    ///     The <c>BPAL</c> chunk's 768 bytes as stored (6-bit VGA on every retail file). RG.EXE's loader copies them raw
+    ///     (0xCFF10), and its sky load compares exactly these bytes with the world palette before it remaps the image
+    ///     (0xA71B9..0xA71D1), so the comparison must see them unpromoted.
+    /// </summary>
+    public ReadOnlySpan<byte> RawPalette => _rawPalette;
 
     /// <summary>The decoded frames, in file order.</summary>
     public IReadOnlyList<IndexedBitmap> Frames { get; }
@@ -110,7 +121,8 @@ internal sealed class RedguardGxaFile
             throw new InvalidDataException($"{name}: BPAL is {paletteLength} bytes, expected {Palette.RgbByteCount}.");
         }
 
-        var palette = Palette.FromVga6Bit(bytes.Slice(paletteOffset, paletteLength));
+        var rawPalette = bytes.Slice(paletteOffset, paletteLength).ToArray();
+        var palette = Palette.FromVga6Bit(rawPalette);
 
         var (pixelOffset, pixelLength) = RequireChunk(bytes, paletteOffset + paletteLength, "BBMP", name);
         var end = pixelOffset + pixelLength;
@@ -144,7 +156,7 @@ internal sealed class RedguardGxaFile
             position += FrameHeaderLength + (int)pixels;
         }
 
-        return new RedguardGxaFile(name, palette, frames, compressed);
+        return new RedguardGxaFile(name, rawPalette, palette, frames, compressed);
     }
 
     private static (int Offset, int Length) RequireChunk(ReadOnlySpan<byte> bytes, int position, string expected,
