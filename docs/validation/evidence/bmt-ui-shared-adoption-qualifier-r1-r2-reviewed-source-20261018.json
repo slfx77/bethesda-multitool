@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "createdUtc": "2026-10-18T18:53:00.554519+00:00",
+  "archive": "docs/validation/evidence/bmt-ui-shared-adoption-qualifier-r1-r2-reviewed-source-20261018.zip",
+  "archiveSha256": "303e775f1dc9809a5ca1dc04a1b74312c67af12523b2487b5615c0b8123f3fd0",
+  "archiveBytes": 1570240,
+  "sourceFilesAndPrefixes": 83,
+  "sourceBytes": 6289814,
+  "archiveEntries": 85,
+  "verifiedByteHashReadbacks": 85,
+  "crcFailures": 0,
+  "byteOrHashMismatches": 0,
+  "archiveManifestSha256": "1a280edd12feff7f999716f4b7d8aa8ac7b0c6cc9e29b352de366cf68a781c19",
+  "inputSeals": {
+    "r1": "d0efc6b8e7bc570f04753181eba2f3cb5420abc61e4d193afde35e6c6d736833",
+    "r2": "c407840fd9fd6b06edbbe93c47cdb473fc8c94de81ad9152312b2ef6a8baa7bd",
+    "review1": "a59b1ec9dc6ab9d65e080f4edb283981bf0be540be025548535b95953857c527",
+    "review2": "54560f35e83091a16eb4f7d1af83d6514ad7cd5b1bd18ca0208aa5f78d136b88",
+    "snapshot": "d650db5901a87bac3b5ac0ef66ee7b71be912f9fd55eebab61631f72457fe145",
+    "binding": "555d8ca28b5b3d2dd575d414f668f55f98eee3cd94271444feeecce1f3db5f88"
+  },
+  "packetManifestMembers": {
+    "r1": 27,
+    "r2": 37
+  },
+  "snapshotInputs": 11690,
+  "actualBindingPrefixes": [
+    {
+      "bindingLocation": "applicationRootJournalPrefix",
+      "sourcePath": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-ui-native-notes-execution-20261018\\root-journal.jsonl",
+      "archivePath": "binding-prefixes/applicationRootJournalPrefix-273-bytes.jsonl",
+      "bytes": 273,
+      "sha256": "7bc9627ceb4b9a720d4b4ac96d142f39dbbdbd87c681fa9cff7227ef43cbe455"
+    },
+    {
+      "bindingLocation": "correctionApplication-rootJournalPrefix",
+      "sourcePath": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-ui-native-notes-r4-root-20261018\\root-journal.jsonl",
+      "archivePath": "binding-prefixes/correctionApplication-rootJournalPrefix-154-bytes.jsonl",
+      "bytes": 154,
+      "sha256": "39b35ee7e39526af8cb306868eb987bc4721586b37853241b5216ad815d9fa22"
+    },
+    {
+      "bindingLocation": "sharedAdoption-rootJournalPrefix",
+      "sourcePath": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-ui-shared-adoption-root-20261018\\root-journal.jsonl",
+      "archivePath": "binding-prefixes/sharedAdoption-rootJournalPrefix-210-bytes.jsonl",
+      "bytes": 210,
+      "sha256": "f37a57533f1823137402a60a606ce4f16057c9d048a741157cbfe4398e04654d"
+    },
+    {
+      "bindingLocation": "producerApplication-rootJournalPrefix",
+      "sourcePath": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-ui-shared-adoption-root-20261018\\root-journal.jsonl",
+      "archivePath": "binding-prefixes/producerApplication-rootJournalPrefix-421-bytes.jsonl",
+      "bytes": 421,
+      "sha256": "f14365b538b0da6e27e8d60c4d22bcc9c5b691f0311f53376e78d0722a92cbf9"
+    }
+  ],
+  "sourceExpectedMethods": 53,
+  "sourceExpectedCases": 67,
+  "r1StaticAccepted": false,
+  "r2StaticAccepted": true,
+  "runtimeAccepted": false,
+  "concurrentBuildResultOrRuntimeArtifactsIncluded": false,
+  "originalsChanged": false,
+  "sdkOrHelperExecutions": 0,
+  "buildsExecuted": 0,
+  "testsExecuted": 0,
+  "nativeExecuted": 0
+}

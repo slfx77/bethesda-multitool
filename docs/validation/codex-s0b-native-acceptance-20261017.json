@@ -1,0 +1,57 @@
+{
+  "createdUtc": "2026-10-17T02:24:04.065223+00:00",
+  "status": "Independent saved native outcome and local commit/source/payload correspondence accepted within bounded probe scope",
+  "files": {
+    "audit.py": "5ae2792fb0caceeb8f7ddb47466e0e3f2873561701c71ba3828b7692cea4008d",
+    "outcome-audit.json": "b205dc5d5467fcece9faf44ecba0c1faaa1425a5d43634b305986e8332aa7bce",
+    "review-execution.json": "82ca58e4a67bb8a0c0673cda6053e25b293947245f7347bb1cce593fc7c51dc0",
+    "REVIEW.md": "d8d5d431bbc1a015ff4f207ed51fe94c4eac8ed6e0f2ab9013992f2fbcfbf744"
+  },
+  "launcherManifestSha256": "e69487f9882f4d89b891a8cacd860fba7637cc63fec2a5997b2b403d9538c1de",
+  "payloadFreezeSha256": "9db51ccda76928b38f27e1f7ef02f2a1bf8750f6c6e08a67ba09dc73ff6986ba",
+  "localSourceCommit": "1efd37ae152ea2fd318ff780fe243230e0116acf",
+  "nativeCounts": {
+    "executed": 147,
+    "succeeded": 147,
+    "skipped": 3,
+    "failed": 0
+  },
+  "independentOutcomeReviewComplete": true,
+  "canonicalIntegrationAccepted": false,
+  "bmtPinAdoptionAccepted": false,
+  "newWorkloadExecutions": 0,
+  "reviewManifestSha256": "5ee05e58aa56961cd792a2ad32cbd20730d3f26669221e023d6fae7439a51ec0",
+  "preservedFiles": [
+    {
+      "path": "TestOutput/codex-s0b-pooled-native-outcome-review-20261017/manifest.json",
+      "sha256": "5ee05e58aa56961cd792a2ad32cbd20730d3f26669221e023d6fae7439a51ec0",
+      "bytes": 1094
+    },
+    {
+      "path": "TestOutput/codex-s0b-pooled-native-outcome-review-20261017/audit.py",
+      "sha256": "5ae2792fb0caceeb8f7ddb47466e0e3f2873561701c71ba3828b7692cea4008d",
+      "bytes": 21798
+    },
+    {
+      "path": "TestOutput/codex-s0b-pooled-native-outcome-review-20261017/outcome-audit.json",
+      "sha256": "b205dc5d5467fcece9faf44ecba0c1faaa1425a5d43634b305986e8332aa7bce",
+      "bytes": 3135493
+    },
+    {
+      "path": "TestOutput/codex-s0b-pooled-native-outcome-review-20261017/review-execution.json",
+      "sha256": "82ca58e4a67bb8a0c0673cda6053e25b293947245f7347bb1cce593fc7c51dc0",
+      "bytes": 407
+    },
+    {
+      "path": "TestOutput/codex-s0b-pooled-native-outcome-review-20261017/REVIEW.md",
+      "sha256": "d8d5d431bbc1a015ff4f207ed51fe94c4eac8ed6e0f2ab9013992f2fbcfbf744",
+      "bytes": 6868
+    }
+  ],
+  "archive": "docs/validation/evidence/bmt-s0b-native-acceptance-20261017.zip",
+  "archiveSha256": "1057b00ebd598ffcbedfbcc3485bc19df6b15a4a08b817baeb2ba0e13a592a4b",
+  "fullReadbackVerified": true,
+  "docSha256": "d36e4ab3530d20c4551a57720fafc4cbdbd7394051118f878bdb0c3dcb08027e",
+  "bmtSource": "6744d9d0b0c474b21a29cd817993c2cbb42b0e87",
+  "bmtSharedPin": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf"
+}
