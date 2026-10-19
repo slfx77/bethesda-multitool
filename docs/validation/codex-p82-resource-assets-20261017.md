@@ -37,6 +37,11 @@ checks do not prove concurrent immutability. Both original classifications and
 the supplement are preserved in the archive; no binary payloads were copied.
 
 This extends the [runtime/notice reconciliation](codex-p82-runtime-notice-reconciliation-20261017.md)
-at BMT `f6714c4ae` and exact Shared `8a72ce17`. P82 remains open for independent
-review, full notice reconciliation and actual P84/P85/P86 publish readback at
-settled source and pin. Existing build directories are not publication evidence.
+at BMT `f6714c4ae` and exact Shared `8a72ce17`. The completed
+[bounded independent review](../../TestOutput/codex-p82-runtime-notice-peer-review-20261017/findings.md)
+accepts the historical reports as internally consistent byte-inventory evidence.
+Its [exact-input manifest](../../TestOutput/codex-p82-runtime-notice-peer-review-20261017/exact-input-manifest.json)
+has SHA256 `e41f748deb28830d569f9629b0b4e765b40a4059361dd9906e78527b72c8cae2`.
+P82 remains open for full notice reconciliation and actual P84/P85/P86 publish
+readback at settled source and pin. Existing build directories are not publication
+evidence.

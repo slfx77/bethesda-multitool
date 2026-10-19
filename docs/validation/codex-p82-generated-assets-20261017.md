@@ -7,8 +7,13 @@ validation must rebuild and verify these at settled source and Shared pin.
 
 At BMT `c40d15efa` / exact Shared `8a72ce17`, audit `e62ae8/0` hashed 89 inputs,
 rechecked all hashes and preserved the source, index and outputs. No application,
-build, test, publish or desktop workload ran. This is author audit evidence;
-independent P82 review remains pending.
+build, test, publish or desktop workload ran. The later
+[bounded independent review](../../TestOutput/codex-p82-runtime-notice-peer-review-20261017/findings.md)
+accepts this historical follow-up and its resource/runtime parents as internally
+consistent byte-inventory evidence. Its
+[exact-input manifest](../../TestOutput/codex-p82-runtime-notice-peer-review-20261017/exact-input-manifest.json)
+has SHA256 `e41f748deb28830d569f9629b0b4e765b40a4059361dd9906e78527b72c8cae2`.
+Current producer and publication acceptance remain open.
 
 | Existing output | Files examined | Paths in saved build file lists | Exact copies in owning project's build trees or shader cache | Differences from current x64 producer |
 | --- | ---: | ---: | ---: | ---: |
@@ -43,5 +48,4 @@ does not promote all 1,286 files to a freshness or publication pass.
 The [receipt](codex-p82-generated-assets-20261017.json) binds the audit terminal
 and [archive](evidence/bmt-p82-generated-assets-20261017.zip), which preserves
 three evidence files plus inventory with complete readback. P82 notice and
-license reconciliation, independent review, and final publish readback remain
-open. The full cut 1c/cut 2/Phase F program is unchanged.
+license reconciliation and final publish readback remain open. The full cut 1c/cut 2/Phase F program is unchanged.
