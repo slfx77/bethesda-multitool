@@ -1,0 +1,57 @@
+{
+  "schema": "p89-d07-preservation-receipt-v1",
+  "recordedUtc": "2026-10-18T19:04:39.168180+00:00",
+  "archive": "docs/validation/evidence/bmt-p89-d07-reconciliation-preserved-20261018.zip",
+  "archiveSha256": "a51d5d858c8e4643c4d24f6fbd834223eaf392469f11752d5beecffb32a308df",
+  "archiveBytes": 215314,
+  "sourceFiles": 56,
+  "sourceBytes": 780397,
+  "archiveEntries": 58,
+  "verifiedByteHashCrcReadbacks": 58,
+  "failures": 0,
+  "archiveManifestSha256": "9baacc3ff4d7d601098dd86867079ee5ec9010f3832e8ee5ad72bbc3231059fa",
+  "reconciliationManifestSha256": "8bee9c8f93857b45b6833561955d3ff0965a46ba34c3ccec32ed96d14985e9db",
+  "priorArchiveRechecks": [
+    {
+      "path": "docs/validation/evidence/bmt-shared-d07-adoption-inventories-checkpoints-20261018.zip",
+      "expectedSha256": "b429250522a4dd5bbfec7c37aba2932e62148f5ec4e29cc927be677ebd77da41",
+      "actualSha256": "b429250522a4dd5bbfec7c37aba2932e62148f5ec4e29cc927be677ebd77da41",
+      "bytes": 2167942,
+      "fullyDecompressedEntries": 27,
+      "declaredPayloadHashesMatched": 25,
+      "secondReadByteHashComparisons": 27,
+      "crcFailures": 0,
+      "hashOrByteFailures": 0,
+      "manifestHashMatchesOriginalReceipt": true
+    },
+    {
+      "path": "docs/validation/evidence/bmt-ui-shared-adoption-qualifier-r1-r2-reviewed-source-20261018.zip",
+      "expectedSha256": "303e775f1dc9809a5ca1dc04a1b74312c67af12523b2487b5615c0b8123f3fd0",
+      "actualSha256": "303e775f1dc9809a5ca1dc04a1b74312c67af12523b2487b5615c0b8123f3fd0",
+      "bytes": 1570240,
+      "fullyDecompressedEntries": 85,
+      "declaredPayloadHashesMatched": 83,
+      "secondReadByteHashComparisons": 85,
+      "crcFailures": 0,
+      "hashOrByteFailures": 0,
+      "manifestHashMatchesOriginalReceipt": true
+    }
+  ],
+  "externalDurableArchives": [
+    {
+      "path": "docs/validation/evidence/bmt-p89-reviewed-composition-20261018.zip",
+      "bytes": 987510,
+      "sha256": "9c356c515e41479e7413fe1e01f882aee0b32f6d0033714df4e7279923d17002",
+      "reason": "Existing durable full source archive; referenced by exact hash rather than nested again."
+    },
+    {
+      "path": "docs/validation/evidence/bmt-p89-palette-adapter-source-20261017.zip",
+      "bytes": 81953,
+      "sha256": "d94ed60b600bc0086f1d2ad90fb260b8e57578e294dc3b88803fe940a32bdbb2",
+      "reason": "Existing durable full source archive; referenced by exact hash rather than nested again."
+    }
+  ],
+  "originalsChanged": false,
+  "runtimeAccepted": false,
+  "sdkTestsHelpersCorpusGuiExecutions": 0
+}

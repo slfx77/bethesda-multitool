@@ -1,0 +1,16 @@
+{
+  "schema": "bounded-preservation-receipt-v1",
+  "recordedUtc": "2026-10-18T19:18:41.321714+00:00",
+  "archive": "docs/validation/evidence/bmt-p89-policy-scope-portable-checkpoint-20261018.zip",
+  "archiveSha256": "81f8090a15e7e469b949e2b84b3260a43b27ac6c4a038b690b339af424162205",
+  "archiveBytes": 299857,
+  "sourceFilesAndPrefixes": 20,
+  "sourceBytes": 1060463,
+  "archiveEntries": 22,
+  "byteHashCrcReadbacks": 22,
+  "failures": 0,
+  "archiveManifestSha256": "36b8707652d2d4c46942fb489df476074819031542752cefeb09185d17ecc15f",
+  "scope": "Source-only Shared policy range assessment and P89/palette/quest qualification proposal, plus exact saved portable-terminal documentation checkpoints.",
+  "originalsChanged": false,
+  "preservationSdkHelperTestCorpusGuiExecutions": 0
+}
