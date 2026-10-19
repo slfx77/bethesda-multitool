@@ -21,6 +21,8 @@ import uuid
 MAX_BODY = 64 * 1024
 MAX_CATALOG = 2 * 1024 * 1024
 MAX_NOTE = 4000
+TOP_LEVEL_DOCUMENT_PATHS = frozenset(("/", "/index.html",
+                                      "/progress-20261017.html", "/media-20261017.html"))
 ITEM_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}\Z")
 
 
@@ -291,8 +293,6 @@ class ReviewHandler(BaseHTTPRequestHandler):
         origin = self.single_header("Origin")
         if origin is not None and origin != self.server.origin:
             raise RequestError(403, "Foreign Origin")
-        if self.single_header("Sec-Fetch-Site") not in (None, "none", "same-origin"):
-            raise RequestError(403, "Foreign request")
         if self.single_header("Transfer-Encoding") is not None:
             raise RequestError(400, "Transfer encoding is unsupported")
         if (not self.path.startswith("/") or self.path.startswith("//") or
@@ -311,6 +311,17 @@ class ReviewHandler(BaseHTTPRequestHandler):
         if path != "/" and any(not segment or segment.startswith(".") or
                                segment.endswith((".", " ")) for segment in segments):
             raise RequestError(403, "Invalid request path")
+        fetch_site = self.single_header("Sec-Fetch-Site")
+        if fetch_site not in (None, "none", "same-origin"):
+            # A top-level HTML navigation may come from another site. It never
+            # admits API reads, subresources, embedded documents, or writes.
+            document_navigation = (
+                fetch_site in ("cross-site", "same-site") and self.command == "GET" and
+                path in TOP_LEVEL_DOCUMENT_PATHS and
+                self.single_header("Sec-Fetch-Mode") == "navigate" and
+                self.single_header("Sec-Fetch-Dest") == "document")
+            if not document_navigation:
+                raise RequestError(403, "Foreign request")
         self.server.current_catalog()
         return path
 
