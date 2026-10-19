@@ -10,16 +10,15 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Arena;
 ///     The game's automap layer of the Arena map document (<see cref="ArenaWorldMapBuilder.AutomapLayerId" />, owner
 ///     decision 2026-10-14): drawn through AUTOMAP.IMG's palette in ACD.EXE's colors, one pixel per voxel with column 0
 ///     (east) on the right, transparent where the game draws nothing, checkable and hidden at first, outside the plane
-///     group, between the planes and the markers; only with a palette and the level's .INF; and the world source reads the
+///     group, between the strokes and the markers; only with a palette and the level's .INF; and the world source reads the
 ///     palette from the install.
 /// </summary>
 public sealed class ArenaWorldAutomapLayerTests
 {
-    /// <summary>The layers of a level with all three planes, its .INF and the palette, in drawing order.</summary>
+    /// <summary>The layers of a level with a thin wall, its .INF and the palette, in drawing order.</summary>
     private static readonly string[] LayersWithAutomap =
     [
-        ArenaWorldMapBuilder.FloorLayerId, ArenaWorldMapBuilder.WallsLayerId, ArenaWorldMapBuilder.UpperLayerId,
-        ArenaWorldMapBuilder.AutomapLayerId, ArenaWorldMapBuilder.MarkersLayerId
+        ArenaTopView.ThinWallsLayerId, ArenaWorldMapBuilder.AutomapLayerId, ArenaWorldMapBuilder.MarkersLayerId
     ];
 
     /// <summary>
@@ -29,7 +28,7 @@ public sealed class ArenaWorldAutomapLayerTests
     ///     is transparent (near miss: column 0 on the left would put 0x95 at x 0).
     /// </summary>
     [Fact]
-    public void Build_AddsTheGamesAutomapLayer_HiddenBetweenThePlanesAndTheMarkers()
+    public void Build_AddsTheGamesAutomapLayer_HiddenBetweenTheStrokesAndTheMarkers()
     {
         var planes = ArenaWorldTestData.Planes(4, 2);
         ArenaWorldTestData.Set(planes.Map1, 4, 0, 0, 0x0303);
@@ -42,7 +41,7 @@ public sealed class ArenaWorldAutomapLayerTests
             .Document;
 
         Assert.Equal(LayersWithAutomap, document.Layers.Select(static layer => layer.Id));
-        var layer = document.Layers[3];
+        var layer = document.Layers.Single(static item => item.Id == ArenaWorldMapBuilder.AutomapLayerId);
         Assert.Equal(ArenaWorldMapBuilder.AutomapLabel, layer.Label);
         Assert.False(layer.Visible);
         Assert.Null(layer.ExclusiveGroupId);

@@ -268,19 +268,6 @@ internal static class ArenaTopView
     }
 
     /// <summary>
-    ///     The interim raster's scale (design section 4.4): the largest power of two up to 64 pixels a voxel that keeps the
-    ///     longer side at most 2,048 pixels (64 up to 32 voxels, 32 up to 64, 16 up to 128).
-    /// </summary>
-    /// <param name="width">The level's width in voxels.</param>
-    /// <param name="depth">The level's depth in voxels.</param>
-    /// <returns>The scale in pixels a voxel.</returns>
-    public static int InterimScale(int width, int depth)
-    {
-        return TopDownLevelLadder.LargestCellPixels(Math.Max(width, depth), MaximumAutomaticPixelsPerVoxel,
-            TopDownLevelLadder.InterimMaximumSidePixels);
-    }
-
-    /// <summary>
     ///     The scene of one level as the top view reads it: the level's frame (<see cref="ArenaWorldFrame" />) and one instance
     ///     of its geometry at identity, as <c>ArenaWorldSceneBuilder</c> places it.
     /// </summary>

@@ -108,8 +108,9 @@ public sealed class ArenaWorldRandomDungeonTests
     }
 
     /// <summary>
-    ///     The map and the scene share the level's frame: FLOR and MAP1 layers and no MAP2 layer, the start marker at the
-    ///     native start (map x = 128 x 64 - 5440), the two TARG markers; the scene's one instance is keyed by the document.
+    ///     The map and the scene share the level's frame: a deferred tiled top view of 64 x 32 voxels (slice A3) with no MAP2 story (a random dungeon is an interior, whose MAP2 the 3D view never draws), the
+    ///     start marker at the native start (map x = 128 x 64 - 5440), the two TARG markers; the scene's one instance is keyed
+    ///     by the document.
     /// </summary>
     [Fact]
     public async Task MapAndScene_OpenLevelZero()
@@ -126,8 +127,14 @@ public sealed class ArenaWorldRandomDungeonTests
         Assert.NotNull(map);
         Assert.NotNull(scene);
         Assert.Equal(new MapRectangle(0, 0, 128 * 64, 128 * 32), map.Document.Bounds);
-        Assert.DoesNotContain(map.Document.Layers, static layer => layer.Id == ArenaWorldMapBuilder.UpperLayerId);
-        Assert.Contains(map.Document.Layers, static layer => layer.Id == ArenaWorldMapBuilder.WallsLayerId);
+        Assert.Contains(map.Document.Layers, static layer => layer.Id == ArenaTopView.TopLayerId);
+        Assert.NotNull(map.TopView);
+        Assert.Equal(0, source.ModelReadCount);
+        Assert.Empty(map.Document.Layers.Single(static layer => layer.Id == ArenaTopView.TopLayerId).Rasters);
+        var tile = await map.TopView.LoadTileAsync(new MapTileKey(0, 0, 0), token);
+        Assert.NotNull(tile);
+        Assert.Equal((512, 512), (tile.Image.Width, tile.Image.Height));
+        Assert.Equal(1, source.SurfaceBuildCount);
         var markers = map.Document.Layers.SelectMany(static layer => layer.Markers).ToList();
         var start = Assert.Single(markers, static marker => marker.CategoryIndex == ArenaWorldLegend.Start);
         Assert.Equal(new MapPoint(128 * 64 - 5440, 1472), start.Position);

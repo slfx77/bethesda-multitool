@@ -17,8 +17,8 @@ public sealed class ArenaLevelLibraryChasmTests
 {
     /// <summary>
     ///     Texel (x, y) of the tiled water is row 36 + y' of frame 0 at column x', where x' = x below 320 and 639 - x above
-    ///     (mirrored), likewise y' for 37; the rows alone are the 320 x 37 crop the 2D map averages. A tile that merely
-    ///     repeated the crop would put column 0 at x 320, not column 319.
+    ///     (mirrored), likewise y' for 37. A tile that merely repeated the 320 x 37 crop would put column 0 at x 320, not
+    ///     column 319.
     /// </summary>
     [Fact]
     public void ResolveChasmSurface_TilesTheKeptRowsWithTheirMirrorImages()
@@ -39,11 +39,6 @@ public sealed class ArenaLevelLibraryChasmTests
             Assert.Equal(new[] { index, (byte)(255 - index), (byte)(index / 2), (byte)255 },
                 tiled.Pixels.AsSpan((y * 640 + x) * 4, 4).ToArray());
         }
-
-        var rows = Assert.IsType<DecodedTexture>(
-            library.ResolveChasmSurfaceRows(ArenaChasmSurfaces.WaterFileName));
-        Assert.Equal((320, 37), (rows.Width, rows.Height));
-        Assert.Equal(rci[36 * 320 + 7], rows.Pixels[7 * 4]);
 
         var dry = Assert.IsType<DecodedTexture>(
             library.ResolveChasmSurface(ArenaChasmSurfaces.DryBottomRecord));

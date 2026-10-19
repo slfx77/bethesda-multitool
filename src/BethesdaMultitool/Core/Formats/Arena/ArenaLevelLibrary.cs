@@ -451,35 +451,12 @@ internal sealed class ArenaLevelLibrary : IDisposable
     }
 
     /// <summary>
-    ///     The kept rows of a chasm surface (<see cref="ArenaChasmSurfaces" />: rows 36 to 72 of frame 0 of WATERANI.RCI or
-    ///     LAVAANI.RCI, five raw 8-bit 320 x 100 frames each, loose on the retail Steam install) decoded to RGBA through
-    ///     PAL.COL, opaque, 320 x 37: the image the scene readers bind, so the 2D map's color is the average of what the 3D
-    ///     view draws. Null when the file or the palette is missing or the file is shorter than one frame.
-    /// </summary>
-    /// <param name="fileName">The surface file, read loose first and then from GLOBAL.BSA (<see cref="ReadFile" />).</param>
-    /// <returns>The kept rows, or null.</returns>
-    public DecodedTexture? ResolveChasmSurfaceRows(string fileName)
-    {
-        ArgumentNullException.ThrowIfNull(fileName);
-        var palette = ResolvePalette();
-        var bytes = ReadFile(fileName, out _);
-        if (palette is null || bytes is null ||
-            bytes.Length < ArenaChasmSurfaces.FrameWidth * ArenaChasmSurfaces.FrameHeight)
-        {
-            return null;
-        }
-
-        var indices = bytes.AsSpan(ArenaChasmSurfaces.CropOffset, ArenaChasmSurfaces.CropLength).ToArray();
-        return new IndexedBitmap(ArenaChasmSurfaces.FrameWidth, ArenaChasmSurfaces.CropRowCount, indices)
-            .ToDecodedTexture(palette);
-    }
-
-    /// <summary>
     ///     The texture a chasm surface record draws with in the 3D pane and <c>classic level export</c>, whose samplers only
-    ///     repeat: a wet or lava surface's kept rows (<see cref="ResolveChasmSurfaceRows" />) tiled two by two with their
-    ///     mirror images, 640 x 74, so that plain repeat over it shows texel for texel what the scene readers' mirrored
-    ///     repeat over the 320 x 37 rows shows; the dry bottom one texel of PAL.COL entry 0x70. Null for any other record,
-    ///     or when the file or the palette is missing.
+    ///     repeat: a wet or lava surface's kept rows (<see cref="ArenaChasmSurfaces" />: rows 36 to 72 of frame 0 of
+    ///     WATERANI.RCI or LAVAANI.RCI, five raw 8-bit 320 x 100 frames each, loose on the retail Steam install, read through
+    ///     PAL.COL) tiled two by two with their mirror images, 640 x 74, so that plain repeat over it shows texel for texel
+    ///     what the scene readers' mirrored repeat over the 320 x 37 rows shows; the dry bottom one texel of PAL.COL entry
+    ///     0x70. Null for any other record, or when the file or the palette is missing.
     /// </summary>
     /// <param name="record">The assembly record (<see cref="ArenaChasmSurfaces.IsSurfaceRecord" />).</param>
     /// <returns>The texture, or null.</returns>

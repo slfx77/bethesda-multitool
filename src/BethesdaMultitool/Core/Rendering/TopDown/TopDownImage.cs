@@ -165,9 +165,34 @@ internal sealed class TopDownImage
                 nameof(pixels));
         }
 
+        var output = new byte[checked(width / 2 * (height / 2) * 4)];
+        ReduceInto(pixels, width, height, output);
+        return output;
+    }
+
+    /// <summary>Writes the same rounded 2 x 2 reduction into an exact, non-overlapping destination.</summary>
+    /// <param name="pixels">The source's premultiplied RGBA8 pixels.</param>
+    /// <param name="width">The positive even source width.</param>
+    /// <param name="height">The positive even source height.</param>
+    /// <param name="output">Exactly width / 2 x height / 2 x 4 bytes, separate from the source.</param>
+    /// <exception cref="ArgumentException">Dimensions, lengths or buffer separation are invalid.</exception>
+    public static void ReduceInto(ReadOnlySpan<byte> pixels, int width, int height, Span<byte> output)
+    {
+        if (width <= 0 || height <= 0 || (width & 1) != 0 || (height & 1) != 0 ||
+            (long)width * height * 4 != pixels.Length)
+        {
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                $"A 2 x 2 reduction needs even sides and width x height x 4 bytes ({width} x {height}, {pixels.Length})."),
+                nameof(pixels));
+        }
+
         var halfWidth = width / 2;
         var halfHeight = height / 2;
-        var output = new byte[halfWidth * halfHeight * 4];
+        if ((long)halfWidth * halfHeight * 4 != output.Length || pixels.Overlaps(output))
+        {
+            throw new ArgumentException("Reduction output must have the exact size and not overlap its input.", nameof(output));
+        }
+
         var row = width * 4;
         for (var y = 0; y < halfHeight; y++)
         {
@@ -186,7 +211,6 @@ internal sealed class TopDownImage
             }
         }
 
-        return output;
     }
 
     /// <summary>
