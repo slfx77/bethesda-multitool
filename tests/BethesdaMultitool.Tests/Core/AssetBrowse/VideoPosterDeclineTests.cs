@@ -20,7 +20,7 @@ public sealed class VideoPosterDeclineTests : IDisposable
     /// <summary>Deletes only this test's temporary source directory.</summary>
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    /// <summary>A movie listed one byte above the 64 MiB ceiling is declined unread, and its English reason names 64 MiB.</summary>
+    /// <summary>A movie listed one byte above the 256 MiB ceiling is declined unread, and its English reason names 256 MiB.</summary>
     [Fact]
     public void AMovieAboveTheCeilingIsDeclinedWithAReasonNamingIt()
     {
@@ -36,7 +36,7 @@ public sealed class VideoPosterDeclineTests : IDisposable
         Assert.Null(result.Media);
         Assert.Equal(0, listed.Reads);
         Assert.NotNull(result.Diagnostic);
-        Assert.Equal("No poster frame: thumbnails decode movies of up to 64 MiB, and this one is larger.",
+        Assert.Equal("No poster frame: thumbnails decode movies of up to 256 MiB, and this one is larger.",
             result.Diagnostic.Resolve(new EnglishCatalog()));
     }
 

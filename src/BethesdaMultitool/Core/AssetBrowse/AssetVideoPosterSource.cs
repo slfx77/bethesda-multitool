@@ -16,8 +16,8 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         (header delay + frame delay) x 185-sample clock at 11,025 Hz, an Interplay MVE's duration includes the audio
 ///         that outlasts its last tick, and a Bink movie's rational rate is exact. The position is Shared's rule,
 ///         <see cref="VideoPosterPosition.GetDefaultPosition" /> over the decoder's duration: one tenth of it, never more
-///         than one second. The poster is the frame the decoder returns after seeking there, the frame on screen at
-///         that position, exactly as Shared's decoded-media poster reader takes it.
+///         than one second. A near-black, low-contrast frame can advance within the finite BMT gallery policy in
+///         <see cref="VideoPosterFrameReader" />; ordinary useful frames keep that position.
 ///     </para>
 ///     <para>
 ///         A movie the strict decoder declines has no poster: a decline outside the strict profile reports the
@@ -73,6 +73,9 @@ internal sealed class AssetVideoPosterSource : IDisposable
 
     /// <summary>Where the poster sits on the timeline: Shared's default poster position for <see cref="Duration" />.</summary>
     internal TimeSpan PosterPosition { get; }
+
+    /// <summary>The actual selected frame's start after a successful decode; null before decoding or on failure.</summary>
+    internal TimeSpan? SelectedFrameTimestamp { get; private set; }
 
     /// <summary>The caption's description: the stored frame size and the frame count.</summary>
     internal AssetImageInfo ImageInfo => Description.ImageInfo;
@@ -189,13 +192,14 @@ internal sealed class AssetVideoPosterSource : IDisposable
     }
 
     /// <summary>
-    ///     Decodes the frame on screen at <see cref="PosterPosition" />, or returns null when the decoder rejects the
-    ///     stream on the way there or the position lies past the last frame.
+    ///     Decodes a bounded poster beginning at <see cref="PosterPosition" />, or returns null when the decoder rejects
+    ///     the stream or no frame reaches that position. A failed search never conceals a decoder error with a fallback.
     /// </summary>
     /// <param name="cancellationToken">Cancels the seek and the frame reads.</param>
     /// <returns>The frame at its stored size, copied out of the decoder.</returns>
     internal RgbaThumbnail? TryDecodePoster(CancellationToken cancellationToken)
     {
+        SelectedFrameTimestamp = null;
         cancellationToken.ThrowIfCancellationRequested();
         var decoder = _decoder ?? throw new ObjectDisposedException(nameof(AssetVideoPosterSource));
         try
@@ -208,14 +212,10 @@ internal sealed class AssetVideoPosterSource : IDisposable
                 seek.AsTask().GetAwaiter().GetResult();
             }
 
-            while (decoder.ReadVideoAsync(cancellationToken).AsTask().GetAwaiter().GetResult() is { } frame)
+            if (VideoPosterFrameReader.Read(decoder, PosterPosition, cancellationToken) is { } selected)
             {
-                // The seek lands on the frame whose display slot holds the position; reading on mirrors Shared's poster
-                // reader for a frame that ends at or before it.
-                if (frame.Timestamp + frame.Duration > PosterPosition)
-                {
-                    return new RgbaThumbnail(frame.Image.Width, frame.Image.Height, frame.Image.Pixels.ToArray());
-                }
+                SelectedFrameTimestamp = selected.Timestamp;
+                return selected.Image;
             }
 
             return null;
