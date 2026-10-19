@@ -32,12 +32,13 @@ namespace BethesdaMultitool.Core.Formats.Arena;
 ///         is why that depth copies bytes straight through.
 ///     </para>
 ///     <para>
-///         Note that a few 8-bit sprites are not meant to be shown against the base palette.
-///         GHOST1.CFA, for instance, stores only indices 0-13, the standard EGA colour block, and
-///         renders as rainbow stripes when mapped directly; the engine draws ghosts through a
-///         translucency effect that reinterprets those low indices. That is a runtime behaviour,
-///         not a decode step, so this decoder reproduces the stored indices faithfully and leaves
-///         the effect to whatever displays them.
+///         Note that a few 8-bit sprites are not meant to be shown against the base palette. The
+///         ghosts and wraiths store only low indices (GHOST1-6.CFA 0-12 and 14, WRAITH1-6.CFA 0-15)
+///         and render as rainbow stripes when mapped directly; the engine draws them through a
+///         translucency effect that reads each texel as a light-table row applied to the pixel
+///         behind (<see cref="ArenaLightLevelTexels" />). That is a runtime behavior, not a decode
+///         step, so this decoder reproduces the stored indices faithfully and leaves the effect to
+///         whatever displays them.
 ///     </para>
 /// </summary>
 internal static class ArenaCfaDecoder

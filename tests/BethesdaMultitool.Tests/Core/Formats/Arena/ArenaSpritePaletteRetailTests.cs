@@ -8,11 +8,12 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Arena;
 
 /// <summary>
-///     Opt-in checks against the retail TES Arena install (<c>RUN_BUCKET_B=1</c>) for the three Arena
+///     Opt-in checks against the retail TES Arena install (<c>RUN_BUCKET_B=1</c>) for the four Arena
 ///     sprite rules in the shared decode route (<c>SpriteRenderPipeline</c>, which both the Explore
 ///     gallery/preview and <c>sprite render</c> run): screen palette routing
-///     (<see cref="ArenaPaletteRouting" />), index-0 transparency of headered art, and ghost shading
-///     (<see cref="ArenaLightLevelTexels" />).
+///     (<see cref="ArenaPaletteRouting" />), index-0 transparency of headered art, ghost and wraith
+///     shading (<see cref="ArenaLightLevelTexels" />) and the moons' sky entry
+///     (<see cref="ArenaSkySprites" />).
 ///     <para>
 ///         Each rule has a DIRECT test over the files the owner reported (0ARGHELM, FORM*, INTRO*,
 ///         GHOST1, FPANTS, FACES10, NOAK1, NGRAVE1, NBOULDR1), which fails on the old rule, and a
@@ -22,9 +23,16 @@ namespace BethesdaMultitool.Tests.Core.Formats.Arena;
 ///         INTRO1-7 placeholders; the transparency split shows index 0 is the background of
 ///         headered art and not of surface textures. Loose files shadow GLOBAL.BSA, as in the game.
 ///     </para>
+///     <para>
+///         The ghost and wraith rule (texel t applies light-table row t to the pixel behind) and the
+///         moons' sky entry are read from ACD.EXE and emulated by the binding verifier
+///         (<c>TestOutput/arena-sprite-palettes-re-20261016-verify/VERDICT.txt</c>); the counts pinned
+///         here reproduce its receipts. The composite's control is the former row t - 1 rule, which
+///         matches only where neighboring rows agree: most of a dark wall, almost none of a bright one.
+///     </para>
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
-[Trait("Category", BucketBTestGuard.Category)]
+[Trait("Category", TestCategories.BucketB)]
 public sealed class ArenaSpritePaletteRetailTests
 {
     private static readonly string[] GhostAndWraithAnimations =
@@ -102,7 +110,7 @@ public sealed class ArenaSpritePaletteRetailTests
         Assert.Equal(expectedSource, decoded.PaletteSource);
     }
 
-    /// <summary>The reported files plus the transparency and ghost cases and an unrouted control.</summary>
+    /// <summary>The reported files plus the transparency, ghost, wraith and moon cases and an unrouted control.</summary>
     public static TheoryData<string> ParityFiles
     {
         get
@@ -114,6 +122,8 @@ public sealed class ArenaSpritePaletteRetailTests
             }
 
             data.Add("GHOST1.CFA");
+            data.Add("WRAITH1.CFA");
+            data.Add("MOON01.DFA");
             data.Add("NOAK1.IMG");
             data.Add("NGRAVE1.IMG");
             data.Add("NBOULDR1.IMG");
@@ -295,17 +305,27 @@ public sealed class ArenaSpritePaletteRetailTests
         Assert.Equal(GhostAndWraithAnimations.Order(StringComparer.OrdinalIgnoreCase), claimed);
     }
 
-    [Fact]
-    public void Ghost1_IsDrawnAsShade_NotAsTheInterfaceColours()
+    /// <summary>
+    ///     The preview's no-backdrop fallback over every pixel of GHOST1 and WRAITH1: texel t at row t's
+    ///     darkening (row t - 1's under the former rule, PAL.COL entry t under the oldest), 13 as the
+    ///     fog color 0x70, 14 and 15 as entries 158 and 159. The texel counts are the verifier's census
+    ///     (TestOutput/arena-sprite-palettes-re-20261016-verify/out/v21_ghost_census.txt): only the
+    ///     wraiths draw 13 and 15.
+    /// </summary>
+    [Theory]
+    [InlineData("GHOST1.CFA", 21_643, 0, 120, 0)]
+    [InlineData("WRAITH1.CFA", 28_499, 1_775, 22, 24)]
+    public void GhostAndWraith_PreviewTexelTAtRowT_AndTheSilhouetteAsTheFogColor(
+        string fileName, int expectedOpaque, int expectedSilhouette, int expectedFirstFill, int expectedSecondFill)
     {
         using var install = Install.Open();
         var pal = install.Col("PAL.COL");
-        var frames = ArenaCfaDecoder.Decode(install.Require("GHOST1.CFA"), "GHOST1.CFA");
+        var frames = ArenaCfaDecoder.Decode(install.Require(fileName), fileName);
 
-        var decoded = SpriteRenderPipeline.DecodeBytes(install.Require("GHOST1.CFA"), "GHOST1.CFA", install.Read);
+        var decoded = SpriteRenderPipeline.DecodeBytes(install.Require(fileName), fileName, install.Read);
 
         Assert.Equal(frames.Count, decoded.Frames.Count);
-        long substituted = 0;
+        var counts = new int[ArenaLightLevelTexels.DrawTableRowCount];
         for (var f = 0; f < frames.Count; f++)
         {
             var pixels = decoded.Frames[f].Texture.Pixels;
@@ -313,29 +333,241 @@ public sealed class ArenaSpritePaletteRetailTests
             for (var i = 0; i < indices.Length; i++)
             {
                 var texel = indices[i];
+                counts[texel]++;
                 var rgba = (pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2], pixels[i * 4 + 3]);
                 if (texel == 0)
                 {
                     Assert.Equal(0, rgba.Item4);
                 }
-                else if (texel <= ArenaLightLevelTexels.HighestLightLevelTexel)
+                else if (texel <= ArenaLightLevelTexels.HighestShadingTexel)
                 {
-                    // Under the old rule this pixel was PAL.COL entry `texel`, opaque.
-                    Assert.Equal(((byte)0, (byte)0, (byte)0, ArenaLightLevelTexels.ShadeAlpha[texel - 1]), rgba);
+                    Assert.Equal(((byte)0, (byte)0, (byte)0, ArenaLightLevelTexels.ShadeAlpha[texel]), rgba);
                 }
                 else
                 {
-                    var expected = pal.GetEntry(texel == ArenaLightLevelTexels.FirstSubstitutedTexel
-                        ? ArenaLightLevelTexels.FirstSubstitute
-                        : ArenaLightLevelTexels.SecondSubstitute);
+                    var expected = pal.GetEntry(PreviewEntry(texel));
                     Assert.Equal((expected.R, expected.G, expected.B, (byte)255), rgba);
-                    substituted++;
                 }
             }
         }
 
-        // GHOST1's eyes: 120 texel-14 pixels over its 12 frames.
-        Assert.Equal(120, substituted);
+        Assert.Equal(expectedOpaque, counts.Sum() - counts[0]);
+        Assert.Equal(expectedSilhouette, counts[ArenaLightLevelTexels.SilhouetteTexel]);
+        Assert.Equal(expectedFirstFill, counts[ArenaLightLevelTexels.FirstSubstitutedTexel]);
+        Assert.Equal(expectedSecondFill, counts[ArenaLightLevelTexels.SecondSubstitutedTexel]);
+    }
+
+    /// <summary>
+    ///     <see cref="ArenaLightLevelTexels.Composite" /> over every frame of the six ghost or six wraith
+    ///     files, a retail wall tiled behind them, against the game's draw as the verifier emulated it
+    ///     (out = LT[t * 256 + background], 66,592 of 66,592 pixels), modeled here independently of the
+    ///     code under test. The NORMAL.LGT rows draw through the level-load table, as an interior
+    ///     without fog does; the FOG.LGT rows through the rebuilt one, since the game rebuilds the
+    ///     table on the first fog frame (2294:0C56..0C9D). The verifier modeled fog with the
+    ///     level-load layout too; W03MUD.IMG holds no index below 16, where the two differ, so the
+    ///     counts agree. The near miss is the former row t - 1 rule; its pinned agreement reproduces
+    ///     TestOutput/arena-sprite-palettes-re-20261016-verify/out/v70_ghost_rgb.txt (and
+    ///     TestOutput/arena-ghost-palette-fix-20261019/receipts/pin_values.txt).
+    /// </summary>
+    [Theory]
+    [InlineData("NORMAL.LGT", 0x70, "GHOST", "W03MUD.IMG", 79_207, 38_210)]
+    [InlineData("NORMAL.LGT", 0x70, "WRAITH", "W03MUD.IMG", 97_918, 42_051)]
+    [InlineData("NORMAL.LGT", 0x70, "GHOST", "SROAD.IMG", 79_207, 352)]
+    [InlineData("NORMAL.LGT", 0x70, "WRAITH", "SROAD.IMG", 97_918, 102)]
+    [InlineData("NORMAL.LGT", 0x70, "WRAITH", "BK01PAL.IMG", 97_918, 89_600)]
+    [InlineData("FOG.LGT", 0x64, "GHOST", "W03MUD.IMG", 79_207, 18_283)]
+    [InlineData("FOG.LGT", 0x64, "WRAITH", "W03MUD.IMG", 97_918, 19_755)]
+    public void TranslucentCreatures_ComposeAsRowTOverTheBackground_WhereTheFormerRowTMinus1RuleFails(
+        string lightTableName, int fogColor, string creature, string wallName, int expectedOpaque,
+        int expectedFormerMatches)
+    {
+        using var install = Install.Open();
+        var lgt = install.Require(lightTableName);
+        var wraith = creature == "WRAITH";
+        var rebuilt = lightTableName == "FOG.LGT";
+        var game = GameDrawTable(lgt, fogColor, wraith ? 0x9F : 0x9E, rebuilt);
+        var drawTable = ArenaLightLevelTexels.BuildDrawTable(ArenaLightTable.Parse(lgt), (byte)fogColor,
+            wraith ? ArenaTranslucentCreature.Wraith : ArenaTranslucentCreature.Ghost,
+            rebuilt ? ArenaDrawTableState.Rebuilt : ArenaDrawTableState.LevelLoad);
+        var wall = ArenaImgDecoder.Decode(install.Require(wallName), wallName).Image;
+        Assert.Equal((64, 64), (wall.Width, wall.Height));
+
+        long pixels = 0;
+        long exact = 0;
+        long opaque = 0;
+        long formerMatches = 0;
+        for (var file = 1; file <= 6; file++)
+        {
+            var name = $"{creature}{file}.CFA";
+            var frames = ArenaCfaDecoder.Decode(install.Require(name), name);
+            for (var f = 0; f < frames.Count; f++)
+            {
+                var frame = frames[f];
+                var drawn = ArenaLightLevelTexels.Composite(frame, wall, drawTable);
+                for (var y = 0; y < frame.Height; y++)
+                {
+                    for (var x = 0; x < frame.Width; x++)
+                    {
+                        int texel = frame.Indices[y * frame.Width + x];
+                        int background = wall.Indices[(y % 64) * 64 + x % 64];
+                        var expected = texel == 0 ? background : game[texel * 256 + background];
+                        pixels++;
+                        exact += drawn.Indices[y * frame.Width + x] == expected ? 1 : 0;
+                        if (texel != 0)
+                        {
+                            opaque++;
+                            formerMatches += FormerRule(game, texel, background) == expected ? 1 : 0;
+                        }
+                    }
+                }
+            }
+        }
+
+        Assert.Equal(pixels, exact);
+        Assert.Equal(expectedOpaque, opaque);
+        Assert.Equal(expectedFormerMatches, formerMatches);
+        Assert.True(formerMatches < opaque, "The former rule must fail somewhere, or this control discriminates nothing.");
+    }
+
+    [Fact]
+    public void NormalLgtRowOne_IsNotTheIdentity_SoTexelOneDarkensWhereRowZeroLeftItUnchanged()
+    {
+        using var install = Install.Open();
+        var table = ArenaLightTable.Parse(install.Require("NORMAL.LGT"));
+
+        // The former rule gave texel 1 row 0, the identity; the game's row 1 changes 159 of the 240
+        // indices from 16 up.
+        Assert.True(table.IsIdentity(0));
+        var row = table.Level(1);
+        var changed = 0;
+        for (var i = ArenaLightTable.ReservedIndexCount; i < Palette.EntryCount; i++)
+        {
+            changed += row[i] == i ? 0 : 1;
+        }
+
+        Assert.Equal(159, changed);
+    }
+
+    /// <summary>
+    ///     The moons' index 4 is a sky entry (ACD.EXE blits them over the sky with no remap), drawn as
+    ///     the night sky; every other index stays PAL.COL's. The counts are the verifier's census
+    ///     (TestOutput/arena-sprite-palettes-re-20261016-verify/out/v73_dac_users.txt): 62% and 70% of
+    ///     the moons' pixels.
+    /// </summary>
+    [Theory]
+    [InlineData("MOON01.DFA", 36, 27_873, 17_305)]
+    [InlineData("MOON02.DFA", 36, 26_663, 18_594)]
+    public void Moon_DrawsIndex4AsTheNightSky_NotAsPalColRed(
+        string fileName, int expectedFrames, int expectedOpaque, int expectedSky)
+    {
+        using var install = Install.Open();
+        var pal = install.Col("PAL.COL");
+        var frames = ArenaDfaDecoder.Decode(install.Require(fileName));
+
+        var decoded = SpriteRenderPipeline.DecodeBytes(install.Require(fileName), fileName, install.Read);
+
+        Assert.Equal(expectedFrames, frames.Count);
+        Assert.Equal(frames.Count, decoded.Frames.Count);
+        long opaque = 0;
+        long sky = 0;
+        for (var f = 0; f < frames.Count; f++)
+        {
+            var pixels = decoded.Frames[f].Texture.Pixels;
+            var indices = frames[f].Indices;
+            for (var i = 0; i < indices.Length; i++)
+            {
+                var index = indices[i];
+                var rgba = (pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2], pixels[i * 4 + 3]);
+                if (index == 0)
+                {
+                    Assert.Equal(0, rgba.Item4);
+                }
+                else if (index == ArenaSkySprites.MoonSkyEntry)
+                {
+                    opaque++;
+                    sky++;
+                    Assert.Equal(((byte)0, (byte)0, (byte)34, (byte)255), rgba);
+                }
+                else
+                {
+                    opaque++;
+                    var expected = pal.GetEntry(index);
+                    Assert.Equal((expected.R, expected.G, expected.B, (byte)255), rgba);
+                }
+            }
+        }
+
+        Assert.Equal(expectedOpaque, opaque);
+        Assert.Equal(expectedSky, sky);
+        Assert.Contains("DAYTIME.COL", decoded.PaletteSource, StringComparison.Ordinal);
+
+        // The control: through PAL.COL every one of those pixels was red.
+        Assert.Equal(((byte)170, (byte)0, (byte)0, (byte)255), pal.GetEntry(ArenaSkySprites.MoonSkyEntry));
+    }
+
+    [Fact]
+    public void NightSky_IsDaytimeColsNightWindow_AsStored()
+    {
+        using var install = Install.Open();
+        var daytime = install.Col("DAYTIME.COL");
+
+        // At night palette entries 1..8 take DAYTIME.COL's file entries 0..7 (2294:0341, window 0), so
+        // entry 4 takes file entry 3; entries 0..8 are one blue, so the window's alignment cannot matter.
+        for (var entry = 0; entry <= 8; entry++)
+        {
+            Assert.Equal(
+                (ArenaSkySprites.NightSkyRed, ArenaSkySprites.NightSkyGreen, ArenaSkySprites.NightSkyBlue, (byte)255),
+                daytime.GetEntry(entry));
+        }
+
+        // The DAC holds the stored value shifted right 2: the verdict's 6-bit (0, 0, 8).
+        Assert.Equal(8, daytime.GetEntry(3).B >> 2);
+    }
+
+    /// <summary>The PAL.COL entry the preview draws a translucent creature's texel 13, 14 or 15 as.</summary>
+    private static int PreviewEntry(byte texel)
+    {
+        return texel switch
+        {
+            ArenaLightLevelTexels.SilhouetteTexel => ArenaLightLevelTexels.SilhouetteColor,
+            ArenaLightLevelTexels.FirstSubstitutedTexel => ArenaLightLevelTexels.FirstSubstitute,
+            _ => ArenaLightLevelTexels.SecondSubstitute
+        };
+    }
+
+    /// <summary>
+    ///     LT as the game builds it, modeled here rather than by the code under test: the 13 .LGT
+    ///     rows; row 13 16 zeros then 240 times the fog color at level load (the verifier's model,
+    ///     0000:AAA2) or 256 times the fog color after a rebuild (2294:0BCB..0BDB, 0C8D..0C9D); row 14
+    ///     0x9E; row 15 the given fill.
+    /// </summary>
+    private static byte[] GameDrawTable(byte[] lgt, int fogColor, int row15Fill, bool rebuilt)
+    {
+        var table = new byte[16 * 256];
+        lgt.CopyTo(table, 0);
+        for (var i = rebuilt ? 0 : 16; i < 256; i++)
+        {
+            table[13 * 256 + i] = (byte)fogColor;
+        }
+
+        for (var i = 0; i < 256; i++)
+        {
+            table[14 * 256 + i] = 0x9E;
+            table[15 * 256 + i] = (byte)row15Fill;
+        }
+
+        return table;
+    }
+
+    /// <summary>BMT's former index rule: row t - 1 for texels 1..13, entries 158 and 159 for 14 and 15.</summary>
+    private static int FormerRule(byte[] table, int texel, int background)
+    {
+        if (texel <= 13)
+        {
+            return table[(texel - 1) * 256 + background];
+        }
+
+        return texel == 14 ? 158 : 159;
     }
 
     [Fact]

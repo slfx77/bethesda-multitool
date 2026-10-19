@@ -9,12 +9,14 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 /// <summary>
 ///     The Arena half of the shared sprite route (<c>SpriteRenderPipeline.DecodeBytes</c>, which the
 ///     asset browser's thumbnail and preview take and <c>sprite render</c> shares through
-///     <c>DecodeCore</c>): palette ROUTING by screen, index-0 transparency, and ghost shading.
+///     <c>DecodeCore</c>): palette ROUTING by screen, index-0 transparency, ghost shading and the
+///     moons' sky entry.
 ///     <para>
 ///         Every vector uses two palettes that disagree on the probed index, so a test passes only
 ///         when the right one is chosen; under the old rule (PAL.COL for everything, index 0 opaque
-///         in every .IMG, ghost texels drawn as colours) each of the routed/transparent/ghost
-///         vectors fails.
+///         in every .IMG, ghost texels drawn as colors) each of the routed/transparent/ghost
+///         vectors fails. The ghost vector also fails under the former row t - 1 shade, and the
+///         moon vector wherever entry 4 draws PAL.COL's color.
 ///     </para>
 /// </summary>
 public sealed class ArenaSpriteDecodeBytesTests
@@ -75,6 +77,19 @@ public sealed class ArenaSpriteDecodeBytesTests
 
         // One RLE literal packet: control n - 1, then the n bytes.
         return [.. file, (byte)(indices.Length - 1), .. indices];
+    }
+
+    /// <summary>A one-frame, one-row .DFA holding exactly <paramref name="indices" />.</summary>
+    private static byte[] Dfa(params byte[] indices)
+    {
+        var header = new byte[12];
+        BinaryPrimitives.WriteUInt16LittleEndian(header, 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(6), (ushort)indices.Length);
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(8), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(10), (ushort)(indices.Length + 1));
+
+        // The first frame is one RLE literal packet: control n - 1, then the n bytes.
+        return [.. header, (byte)(indices.Length - 1), .. indices];
     }
 
     private static SpriteRenderPipeline.PaletteLookup Lookup(Dictionary<string, byte[]> files, List<string>? asked = null)
@@ -234,21 +249,31 @@ public sealed class ArenaSpriteDecodeBytesTests
     // ---- ghosts -------------------------------------------------------------------------------
 
     [Fact]
-    public void GhostCfa_LightLevelTexelsShade_AndTexel14DrawsAsEntry158()
+    public void GhostCfa_TexelTShadesAtRowT_13DrawsTheFogColor_And14DrawsEntry158()
     {
         var pal = Col(255, 0, 0, 1);
+        pal[8 + 0x70 * 3] = 15;
+        pal[8 + 0x70 * 3 + 1] = 15;
+        pal[8 + 0x70 * 3 + 2] = 27;
         pal[8 + 158 * 3] = 225;
         pal[8 + 158 * 3 + 1] = 2;
         pal[8 + 158 * 3 + 2] = 2;
 
-        var decoded = SpriteRenderPipeline.DecodeBytes(Cfa(0, 1, 13, 14), "GHOST1.CFA", Lookup(new() { ["PAL.COL"] = pal }));
+        var decoded = SpriteRenderPipeline.DecodeBytes(
+            Cfa(0, 1, 12, 13, 14), "GHOST1.CFA", Lookup(new() { ["PAL.COL"] = pal }));
 
         Assert.Equal(0, Pixel(decoded, 0)[3]);
-        Assert.Equal(new byte[] { 0, 0, 0, ArenaLightLevelTexels.ShadeAlpha[0] }, Pixel(decoded, 1));
-        Assert.Equal(new byte[] { 0, 0, 0, ArenaLightLevelTexels.ShadeAlpha[12] }, Pixel(decoded, 2));
-        Assert.Equal(new byte[] { 225, 2, 2, 255 }, Pixel(decoded, 3));
+
+        // Texel t is light row t (ACD.EXE 0000:9546): texel 1 darkens, where the former row t - 1
+        // rule drew it at row 0's opacity, 0.
+        Assert.Equal(new byte[] { 0, 0, 0, 14 }, Pixel(decoded, 1));
+        Assert.Equal(new byte[] { 0, 0, 0, 156 }, Pixel(decoded, 2));
+
+        // Texel 13 is the silhouette: PAL.COL's fog color 0x70, opaque.
+        Assert.Equal(new byte[] { 15, 15, 27, 255 }, Pixel(decoded, 3));
+        Assert.Equal(new byte[] { 225, 2, 2, 255 }, Pixel(decoded, 4));
         Assert.StartsWith("PAL.COL", decoded.PaletteSource, StringComparison.Ordinal);
-        Assert.Contains("NORMAL.LGT", decoded.PaletteSource, StringComparison.Ordinal);
+        Assert.Contains("NORMAL.LGT rows 1-12", decoded.PaletteSource, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -260,5 +285,53 @@ public sealed class ArenaSpriteDecodeBytesTests
 
         Assert.Equal(Red, Pixel(decoded, 1));
         Assert.Equal("PAL.COL", decoded.PaletteSource);
+    }
+
+    // ---- moons --------------------------------------------------------------------------------
+
+    /// <summary>A PAL.COL whose entry 4 is the retail red (170, 0, 0) and entry <see cref="Probe" /> green.</summary>
+    private static byte[] MoonPalette()
+    {
+        var pal = Col(0, 255, 0);
+        pal[8 + ArenaSkySprites.MoonSkyEntry * 3] = 170;
+        return pal;
+    }
+
+    [Fact]
+    public void Moon_DrawsItsSkyEntryAsTheNightSky_AndEveryOtherIndexFromPalCol()
+    {
+        var decoded = SpriteRenderPipeline.DecodeBytes(
+            Dfa(0, ArenaSkySprites.MoonSkyEntry, Probe), "MOON01.DFA", Lookup(new() { ["PAL.COL"] = MoonPalette() }));
+
+        Assert.Equal(0, Pixel(decoded, 0)[3]);
+        Assert.Equal(new byte[] { 0, 0, 34, 255 }, Pixel(decoded, 1));
+        Assert.Equal(Green, Pixel(decoded, 2));
+        Assert.StartsWith("PAL.COL", decoded.PaletteSource, StringComparison.Ordinal);
+        Assert.Contains("DAYTIME.COL", decoded.PaletteSource, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OtherDfa_KeepsPalColsEntry4()
+    {
+        // The control for the vector above: the same bytes under a name that is not a moon.
+        var decoded = SpriteRenderPipeline.DecodeBytes(
+            Dfa(0, ArenaSkySprites.MoonSkyEntry, Probe), "LAMP1.DFA", Lookup(new() { ["PAL.COL"] = MoonPalette() }));
+
+        Assert.Equal(new byte[] { 170, 0, 0, 255 }, Pixel(decoded, 1));
+        Assert.Equal("PAL.COL", decoded.PaletteSource);
+    }
+
+    [Fact]
+    public void Moon_KeepsTheScreenPaletteSelector_WhereAGhostHasNone()
+    {
+        var files = new Dictionary<string, byte[]> { ["PAL.COL"] = MoonPalette() };
+
+        var moon = SpriteRenderPipeline.DecodeBytes(Dfa(0, 4), "MOON02.DFA", Lookup(files), includePaletteChoices: true);
+        var ghost = SpriteRenderPipeline.DecodeBytes(Cfa(0, 1), "GHOST1.CFA", Lookup(files), includePaletteChoices: true);
+
+        Assert.NotNull(moon.PaletteChoices);
+        Assert.Equal("PAL.COL", Assert.Single(moon.PaletteChoices));
+        Assert.NotNull(ghost.PaletteChoices);
+        Assert.Empty(ghost.PaletteChoices);
     }
 }
