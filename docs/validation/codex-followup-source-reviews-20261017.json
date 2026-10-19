@@ -1,0 +1,40 @@
+{
+  "recordedUtc": "2026-10-18T00:50:39.892906+00:00",
+  "source": "a2ecd0701cf6d197e664161d6b35e0cc1321d9af",
+  "shared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "reviews": {
+    "cleanup": {
+      "candidateManifestSha256": "364c06cec614df72758af1bfc67008ef717c0bdd9697396c4a64affffaa38ddf",
+      "reviewManifestSha256": "1414946806445f0254af8569606a6b348d12e0e32c89a6268fb0dd85d4d91341",
+      "reviewSha256": "d1b9d10e26cb85abe7f6fd95572590c498e9f99c70061f9d16d5bac92636e388",
+      "sealedCandidateFiles": 8,
+      "currentInputsChecked": 6,
+      "combinedAfterOverlays": 0,
+      "staticReviewAccepted": true,
+      "runtimeAccepted": false,
+      "sourceApplied": false
+    },
+    "scriptAbsence": {
+      "candidateManifestSha256": "3f9aafeeae7661fc8f38eb39233a72ad158ca5f0c69a17ca60ff561f05e76c38",
+      "reviewManifestSha256": "3e6022709661d55232357aa356c6f9b69c427c97753846c10207ad44d164e7da",
+      "reviewSha256": "6ca2e5d01a17463541c580eca95c173d6ba98ca627540d0a3d4e644339ac69de",
+      "sealedCandidateFiles": 22,
+      "currentInputsChecked": 19,
+      "combinedAfterOverlays": 2,
+      "staticReviewAccepted": true,
+      "runtimeAccepted": false,
+      "sourceApplied": false
+    }
+  },
+  "sourceChanged": false,
+  "newTestsExecuted": 0,
+  "applicationPending": true,
+  "composition": "Foundation owns only codex-ui-prose-cleanup-source-20261017 authoring. Expected 42 paths require actual union verification and root independent review. No future R4 outcome or runtime identity is assumed.",
+  "archive": {
+    "path": "docs/validation/evidence/bmt-followup-source-reviews-20261017.zip",
+    "sha256": "ac9b52f8ffb58b0bf860573e862d412d97b573e381191dbd71e3f76a6d9a8dd6",
+    "bytes": 21870,
+    "evidenceFiles": 10,
+    "fullReadbackPassed": true
+  }
+}

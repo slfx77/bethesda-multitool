@@ -1,0 +1,44 @@
+{
+  "terminal": {
+    "chunk": "c2595c",
+    "actualExitCode": 1
+  },
+  "accepted": false,
+  "executedCases": 0,
+  "succeeded": 0,
+  "failed": 0,
+  "skipped": 0,
+  "discoveryExecuted": false,
+  "failedStage": "R5 verify.py portable --check-current",
+  "childTimeoutSeconds": 120,
+  "childElapsedSeconds": 120.06770829999004,
+  "childProcessExitCode": 1,
+  "workerProcessExitCode": 1,
+  "wrapperExitCode": 1,
+  "outerWatchdog": null,
+  "processAbsent": true,
+  "leaseReleased": true,
+  "cleanupIntervention": false,
+  "cleanupFailures": [],
+  "livePidAbsenceObservation": {
+    "terminal": "110036",
+    "exitCode": 0,
+    "ownedPids": [
+      14708,
+      15124
+    ],
+    "matches": 0
+  },
+  "applicationSourcePinEdited": false,
+  "fullPostAttemptSourcePayloadGuardCompleted": false,
+  "rootCause": "Undetermined. The initial guard produced no stdout/stderr before its bounded child deadline. A timeout does not identify a mismatched source, hung runner, memory refusal or application failure.",
+  "wrapperSha256": "a459e28395d6908eb4ded4251403533355b0ee28af254d2b331b8d55cffa78c2",
+  "childReceiptSha256": "bbd4334ec5e2f217c49f7e908a34be3a9be990404c2f45dc905aa257b85c2ac6",
+  "archive": {
+    "path": "docs/validation/evidence/bmt-ui-runner-probe-attempt1-20261017.zip",
+    "sha256": "c7c6412c1e6b78e43e1b1cecd40f1f5d6c6992b0b76252942a8841696d53828a",
+    "bytes": 8727,
+    "files": 8,
+    "fullReadback": true
+  }
+}
