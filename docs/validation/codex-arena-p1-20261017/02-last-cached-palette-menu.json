@@ -1,0 +1,10 @@
+{
+  "capturedStateOnly": true,
+  "accessibility": null,
+  "window": {
+    "app": "process:C:\\dev\\Multitool\\BethesdaMultitool\\src\\BethesdaMultitool\\bin\\x64\\Release\\net10.0-windows10.0.19041.0\\win-x64\\BethesdaMultitool.exe",
+    "id": 39127228,
+    "title": "Bethesda Multitool"
+  },
+  "meaning": "Last cached screenshot before process absence was detected; does not establish selected palette or a responsive application."
+}
