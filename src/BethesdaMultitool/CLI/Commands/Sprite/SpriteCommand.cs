@@ -89,17 +89,17 @@ public static class SpriteCommand
         command.Options.Add(paletteOption);
         command.Options.Add(gameOption);
         command.Options.Add(animationOption);
-        command.SetAction((parseResult, _) =>
+        command.SetAction(async (parseResult, cancellationToken) =>
         {
             try
             {
-                var result = SpriteRenderPipeline.Render(
+                var result = await SpriteRenderPipeline.RenderAsync(
                     parseResult.GetValue(inputArg)!,
                     parseResult.GetValue(entryOption),
                     parseResult.GetValue(outputOption)!,
                     parseResult.GetValue(paletteOption),
                     ParseGame(parseResult.GetValue(gameOption)!),
-                    parseResult.GetValue(animationOption));
+                    parseResult.GetValue(animationOption), cancellationToken).ConfigureAwait(false);
 
                 AnsiConsole.MarkupLine(
                     "[green]Wrote {0} frame(s)[/] ({1}; palette: {2})",
@@ -120,10 +120,10 @@ public static class SpriteCommand
             catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException)
             {
                 AnsiConsole.MarkupLine("[red]Error:[/] {0}", Markup.Escape(ex.Message));
-                return Task.FromResult(1);
+                return 1;
             }
 
-            return Task.FromResult(0);
+            return 0;
         });
         return command;
     }

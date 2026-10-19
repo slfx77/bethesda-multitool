@@ -162,8 +162,7 @@ public sealed class TerminalRecordDetailTests
         var model = Assert.IsType<RecordDetailModel>(built);
 
         Assert.Equal(
-            "no compiled code recovered: not present in this capture; absence from a partial memory dump is not " +
-            "evidence of absence from the build",
+            "no compiled code recovered: not present in this partial capture",
             Value(model, "Menu Item [1] Yes", "Result Script"));
 
         const string no = "Menu Item [2] No";

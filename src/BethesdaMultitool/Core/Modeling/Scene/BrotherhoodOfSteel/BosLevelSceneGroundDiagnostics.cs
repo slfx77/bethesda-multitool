@@ -5,8 +5,8 @@ using Slfx77.Multitool.Core.Models;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The collision layer's diagnostics (BoS level plan, slice S7: "each Assumed rule appears in format metadata and in a
-///     diagnostic"), each code at most once per document, raised after the object diagnostics:
+///     The collision layer's counts and concrete rendering/query facts, each code at most once per document.
+///     Detailed rules remain in format metadata. Raised after the object diagnostics:
 ///     <see cref="BosLevelSceneDiagnostics.Collision" /> on every read, <see cref="Query" /> when the level has a ground
 ///     record and a placement list, <see cref="Extent" /> when a drawn record's patch reaches past its rectangle.
 /// </summary>
@@ -64,8 +64,7 @@ internal static class BosLevelSceneGroundDiagnostics
                 $"{past.Count} drawn ground record(s) draw a patch reaching past their rectangle (at most " +
                 $"{past.Max(static record => record.ExtentPastRectangle):0.###} units; " +
                 $"{past.Sum(static record => (long)record.SamplesOutsideRectangle)} sample cell(s) with their centre " +
-                $"outside it), where the point query never answers through them; Assumed rule " +
-                $"{BosLevelSceneFormat.GroundExtentRuleId}: {BosLevelSceneFormat.GroundExtentRule}")));
+                $"outside it); those outside samples do not answer the point query.")));
         }
 
         return diagnostics;
@@ -77,7 +76,7 @@ internal static class BosLevelSceneGroundDiagnostics
         if (ground.IsEmpty)
         {
             return BosLevelSceneDiagnostics.Create(BosLevelSceneDiagnostics.Collision,
-                "the level has no ground record (spec 12): scene.collision is empty");
+                "No ground record: the collision layer is empty.");
         }
 
         var drawn = ground.Drawn.ToList();
@@ -119,8 +118,7 @@ internal static class BosLevelSceneGroundDiagnostics
             message += string.Create(culture, $"; {refused.Count} not drawn: {Join(refused)}");
         }
 
-        return BosLevelSceneDiagnostics.Create(BosLevelSceneDiagnostics.Collision,
-            message + " (rule " + BosLevelSceneFormat.GroundRuleId + ")");
+        return BosLevelSceneDiagnostics.Create(BosLevelSceneDiagnostics.Collision, message);
     }
 
     private static SceneDiagnostic QueryDiagnostic(BosWorldFile world, BosPlacementList list,
@@ -139,8 +137,8 @@ internal static class BosLevelSceneGroundDiagnostics
             $"{tally.None}; " +
             $"{tally.Several} stand where two or more heights match and the query takes the highest (the stored z sits " +
             $"at the highest on {tally.AtHighest}, at a lower match only on {tally.AtLowerOnly}); rounding toward zero " +
-            $"and IEEE rounding to nearest answer differently at {tally.Split}; rule " +
-            $"{BosLevelSceneFormat.GroundQueryRuleId}, partly Assumed: {BosLevelSceneFormat.GroundQueryRule}"));
+            $"and IEEE rounding to nearest answer differently at {tally.Split}. The query uses toward-zero " +
+            $"arithmetic on both platforms."));
     }
 
     /// <summary>The first <see cref="Listed" /> texts joined, with how many more.</summary>

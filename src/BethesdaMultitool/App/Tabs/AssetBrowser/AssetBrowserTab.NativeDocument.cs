@@ -97,19 +97,20 @@ public sealed partial class AssetBrowserTab
         SetNativeDocumentNotes(null);
     }
 
-    /// <summary>Shows a level's notes under the status line (live in the window's language), or hides the notes.</summary>
+    /// <summary>Offers a level's notes in collapsed details (live in the window's language), or hides the notes.</summary>
     /// <param name="notes">The notes, or null to hide them.</param>
     private void SetNativeDocumentNotes(BosLevelPreviewNotes? notes)
     {
+        NativeDocumentNotesExpander.IsExpanded = false;
         if (notes is null || notes.IsEmpty)
         {
             RuntimeLocalization.SetRaw(NativeDocumentNotes, TextBlock.TextProperty, string.Empty);
-            NativeDocumentNotesScroller.Visibility = Visibility.Collapsed;
+            NativeDocumentNotesExpander.Visibility = Visibility.Collapsed;
             return;
         }
 
         RuntimeLocalization.Bind(NativeDocumentNotes, TextBlock.TextProperty, notes.Format);
-        NativeDocumentNotesScroller.Visibility = Visibility.Visible;
+        NativeDocumentNotesExpander.Visibility = Visibility.Visible;
     }
 
     /// <summary>Rejects replaced sources and stale asynchronous completions before any UI publication.</summary>

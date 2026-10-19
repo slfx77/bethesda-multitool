@@ -186,7 +186,7 @@ public sealed class BosLevelSceneGroundTests
     /// <summary>
     ///     ⚑ The diagnostics: the collision code counts the drawn records, rectangles, vertices and the mirrored record and
     ///     names the two not drawn; the query code states how the placements stand on the query (two within 0.5, one
-    ///     within 8, four without ground; one where two heights match, at the highest) and its Assumed part; the extent
+    ///     within 8, four without ground; one where two heights match, at the highest) and its query arithmetic; the extent
     ///     code names record 1, whose patch reaches one unit past its rectangle.
     /// </summary>
     [Fact]
@@ -209,7 +209,7 @@ public sealed class BosLevelSceneGroundTests
             "at 0, no ground at 4; 1 stand where two or more heights match and the query takes the highest (the stored z " +
             "sits at the highest on 1, at a lower match only on 0); rounding toward zero and IEEE rounding to nearest " +
             "answer differently at 0", query, StringComparison.Ordinal);
-        Assert.Contains("Assumed: the Xbox", query, StringComparison.Ordinal);
+        Assert.Contains("The query uses toward-zero arithmetic on both platforms.", query, StringComparison.Ordinal);
         Assert.StartsWith("1 drawn ground record(s) draw a patch reaching past their rectangle (at most 1 units; 0 sample",
             Diagnostic(document, BosLevelSceneGroundDiagnostics.Extent), StringComparison.Ordinal);
     }
@@ -252,7 +252,7 @@ public sealed class BosLevelSceneGroundTests
         Assert.DoesNotContain(document.Nodes, static node => node.Name == BosLevelSceneGround.RootNodeName);
         Assert.DoesNotContain(document.NativeStates,
             static row => row.Kind.StartsWith(BosLevelSceneGroundNativeState.GroundKind, StringComparison.Ordinal));
-        Assert.Equal("the level has no ground record (spec 12): scene.collision is empty",
+        Assert.Equal("No ground record: the collision layer is empty.",
             Diagnostic(document, BosLevelSceneDiagnostics.Collision));
         Assert.Equal(20, result.Coverage.TotalCount);
     }

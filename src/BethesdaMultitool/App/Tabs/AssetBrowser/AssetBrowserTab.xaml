@@ -304,6 +304,7 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                   </Grid.RowDefinitions>
 
                   <TextBlock x:Name="AssetPreviewPlaceholder" Grid.Row="0" TextWrapping="Wrap"
@@ -360,14 +361,19 @@
                                live:RuntimeLocalization.Uid="NativeDocument_Status"
                                AutomationProperties.LiveSetting="Polite"
                                AutomationProperties.AutomationId="Assets.NativeDocument.Status" />
-                    <ScrollViewer x:Name="NativeDocumentNotesScroller" Grid.Row="4" MaxHeight="180" Visibility="Collapsed"
-                                  HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
-                                  VerticalScrollBarVisibility="Auto">
-                      <TextBlock x:Name="NativeDocumentNotes" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                 Style="{StaticResource TabSubtitleStyle}"
-                                 live:RuntimeLocalization.Uid="NativeDocument_Notes"
-                                 AutomationProperties.AutomationId="Assets.NativeDocument.Notes" />
-                    </ScrollViewer>
+                    <Expander x:Name="NativeDocumentNotesExpander" Grid.Row="4" Visibility="Collapsed"
+                              IsExpanded="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                              live:RuntimeLocalization.Uid="AssetPreview_Notes"
+                              AutomationProperties.AutomationId="Assets.NativeDocument.NotesDetails">
+                      <ScrollViewer x:Name="NativeDocumentNotesScroller" MaxHeight="180"
+                                    HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
+                                    VerticalScrollBarVisibility="Auto">
+                        <TextBlock x:Name="NativeDocumentNotes" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                   Style="{StaticResource TabSubtitleStyle}"
+                                   live:RuntimeLocalization.Uid="NativeDocument_Notes"
+                                   AutomationProperties.AutomationId="Assets.NativeDocument.Notes" />
+                      </ScrollViewer>
+                    </Expander>
                   </Grid>
 
                   <!--  Sky backdrop. A classic sky is a flat scrolling image, not geometry, so it sits
@@ -442,6 +448,19 @@
                     Style="{StaticResource TabSubtitleStyle}"
                     AutomationProperties.LiveSetting="Polite"
                     live:RuntimeLocalization.Uid="AssetPreview_Status" />
+                  <Expander x:Name="MeshPreviewNotesExpander" Grid.Row="3" Margin="0,8,0,0"
+                            Visibility="Collapsed" IsExpanded="False"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            live:RuntimeLocalization.Uid="AssetPreview_Notes"
+                            AutomationProperties.AutomationId="Assets.Mesh.NotesDetails">
+                    <ScrollViewer MaxHeight="180" HorizontalScrollMode="Disabled"
+                                  HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                      <TextBlock x:Name="MeshPreviewNotes" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                 Style="{StaticResource TabSubtitleStyle}"
+                                 live:RuntimeLocalization.Uid="AssetPreview_MeshNotes"
+                                 AutomationProperties.AutomationId="Assets.Mesh.Notes" />
+                    </ScrollViewer>
+                  </Expander>
                 </Grid>
               </layout:CollapsiblePanel.PanelContent>
             </layout:CollapsiblePanel>

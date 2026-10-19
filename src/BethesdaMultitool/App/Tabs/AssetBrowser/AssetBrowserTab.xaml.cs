@@ -481,6 +481,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             return;
         }
 
+        SetMeshPreviewNotes(null);
         SetPreviewStatus(isLevel ? $"Assembling {node.Name}..." : $"Loading {node.Name}...");
         _ = RunPreviewAsync(_meshLoad,
             token => isLevel
@@ -514,11 +515,10 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 viewer.Visibility = Visibility.Visible;
                 viewer.SetScene(scene);
 
-                // A source note states an approximation the assembler made (a Redguard placeholder drawn in
-                // its keyframe pose, for one); it is shown, never dropped.
-                SetPreviewStatus(scene.SourceNotes.Count == 0
-                    ? $"{node.Name} - {scene.Nodes.Count:N0} node(s)"
-                    : $"{node.Name} - {scene.Nodes.Count:N0} node(s) - {string.Join("; ", scene.SourceNotes)}");
+                SetMeshPreviewNotes(scene.SourceNotes);
+                RuntimeLocalization.SetText(AssetPreviewStatusText,
+                    scene.SourceNotes.Count == 0 ? "AssetPreview_MeshFormat" : "AssetPreview_MeshFormatNotes",
+                    node.Name, scene.Nodes.Count, scene.SourceNotes.Count);
             });
     }
 

@@ -42,7 +42,7 @@ internal sealed class ActorTemplateResolver
         var chain = new List<ActorTemplateHop>();
         if (_game is not (BethesdaGame.Unknown or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas))
             return new(group, "UnsupportedGame", null, null, null, chain, [],
-                $"FO3/FNV template group semantics have not been validated for {_game}.");
+                $"Template inheritance is unavailable for {_game}.");
         var seen = new HashSet<uint>();
         var current = actorId;
         while (true)
@@ -61,7 +61,7 @@ internal sealed class ActorTemplateResolver
                     ? LeveledItemEligibility.Select(list.Entries, list.Flags, level)
                     : list.Entries.ToArray();
                 return new(group, "LeveledTemplate", null, _identity.Owner(current), current, chain,
-                    candidates, "Spawn-time template selection is not performed; entries are candidates only.");
+                    candidates, "Leveled template candidates.");
             }
             else
             {
@@ -81,6 +81,6 @@ internal sealed class ActorTemplateResolver
 
         ActorTemplateGroupResolution Failed(string status, uint? next) => new(group, status, null,
             next is { } id ? _identity.Owner(id) : null, next, chain, [], status == "NotInCapture"
-                ? "Absent from this partial capture; this does not establish absence from the build." : null);
+                ? "Not present in this partial capture." : null);
     }
 }

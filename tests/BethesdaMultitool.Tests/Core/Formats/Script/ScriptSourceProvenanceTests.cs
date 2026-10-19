@@ -245,8 +245,7 @@ public sealed class ScriptSourceProvenanceTests
             "Reconstruction (SCDA)",
             ScriptSourceProvenance.DecompiledTextLabel);
         Assert.Equal(
-            "not present in this capture; absence from a partial memory dump is not evidence of absence from " +
-            "the build",
+            "not present in this partial capture",
             ScriptSourceProvenance.PartialDumpAbsenceWording);
     }
 }

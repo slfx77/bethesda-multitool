@@ -206,7 +206,7 @@ public sealed class RedguardMeshLibraryTests : IDisposable
         var note = RedguardMeshLibrary.DescribeLooseKeyframes(library.Origins);
         Assert.NotNull(note);
         Assert.StartsWith("1 empty ROB placeholder(s)", note, StringComparison.Ordinal);
-        Assert.Contains("keyframe pose (frame 0, where the placeholder bounds name frame 1)", note,
+        Assert.Contains("keyframe pose (frame 0; placeholder bounds: frame 1)", note,
             StringComparison.Ordinal);
         Assert.Contains("reference UVs", note, StringComparison.Ordinal);
         Assert.EndsWith(": wagon.3dc", note, StringComparison.Ordinal);

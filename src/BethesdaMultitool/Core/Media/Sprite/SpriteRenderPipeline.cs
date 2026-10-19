@@ -12,6 +12,7 @@ using BethesdaMultitool.Core.Formats.Tactics;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Formats.Travels.Stormhold;
 using BethesdaMultitool.Core.Imaging;
+using Slfx77.Multitool.Core.Operations;
 
 namespace BethesdaMultitool.Core.Media.Sprite;
 
@@ -77,7 +78,7 @@ internal static class SpriteRenderPipeline
     ///     input is an archive) to RGBA <b>in memory</b>, writing nothing.
     ///     <para>
     ///         This is the route the GUI takes for thumbnails and previews, and the route
-    ///         <see cref="Render" /> takes before it writes PNGs — so the CLI and the browser can
+    ///         <see cref="RenderAsync" /> takes before it writes PNGs — so the CLI and the browser can
     ///         never disagree about how a sprite decodes or which palette it resolved.
     ///     </para>
     /// </summary>
@@ -296,32 +297,64 @@ internal static class SpriteRenderPipeline
         return new DecodedFrames(result, paletteSource, resolvedGame, baseName, choices);
     }
 
-    /// <summary>
-    ///     Decodes <paramref name="input" /> (or <paramref name="entryName" /> inside it when the
-    ///     input is an archive) and writes PNG frames into <paramref name="outputDir" />.
-    /// </summary>
-    public static RenderResult Render(
+    /// <summary>Decodes a loose image or archive entry and publishes each complete PNG frame.</summary>
+    /// <param name="input">The source file, which cannot also be a planned output path.</param>
+    /// <param name="entryName">Optional virtual entry inside the source archive.</param>
+    /// <param name="outputDir">Directory receiving frame PNGs.</param>
+    /// <param name="palettePath">Optional explicit companion palette.</param>
+    /// <param name="game">Explicit game or automatic source recognition.</param>
+    /// <param name="animation">Optional Tactics animation selection.</param>
+    /// <param name="cancellationToken">Cancels between decoding, frame generation and publication.</param>
+    /// <returns>Published frame paths, dimensions, offsets and resolved palette information.</returns>
+    public static async Task<RenderResult> RenderAsync(
         string input,
         string? entryName,
         string outputDir,
         string? palettePath,
         ClassicSpriteGame game = ClassicSpriteGame.Auto,
-        string? animation = null)
+        string? animation = null,
+        CancellationToken cancellationToken = default)
     {
-        var decoded = Decode(input, entryName, palettePath, game, animation);
-        Directory.CreateDirectory(outputDir);
+        cancellationToken.ThrowIfCancellationRequested();
+        var sourcePath = Path.GetFullPath(input);
+        var outputRoot = Path.GetFullPath(outputDir);
+        var decoded = Decode(sourcePath, entryName, palettePath, game, animation);
+        cancellationToken.ThrowIfCancellationRequested();
+        Directory.CreateDirectory(outputRoot);
 
         var written = new List<RenderedFrame>(decoded.Frames.Count);
         foreach (var frame in decoded.Frames)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var suffix = frame.Label.Length == 0 ? string.Empty : $"_{frame.Label}";
-            var path = Path.Combine(outputDir, $"{decoded.BaseName}{suffix}.png");
+            var filename = $"{decoded.BaseName}{suffix}.png";
+            var path = Path.Combine(outputRoot, filename);
+            var reportedPath = Path.Combine(outputDir, filename);
+            ThrowIfInputReplacement(sourcePath, path);
             var texture = frame.Texture;
-            PngWriter.SaveRgba(texture.Pixels, texture.Width, texture.Height, path);
-            written.Add(new RenderedFrame(path, texture.Width, texture.Height, frame.XOffset, frame.YOffset));
+            await StagedStreamExport.WriteGeneratedAsync(path, (output, token) =>
+            {
+                token.ThrowIfCancellationRequested();
+                PngWriter.WriteRgba(texture.Pixels, texture.Width, texture.Height, output);
+                return Task.CompletedTask;
+            }, overwrite: true, validateBeforePublish: () => ThrowIfInputReplacement(sourcePath, path),
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+            written.Add(new RenderedFrame(reportedPath, texture.Width, texture.Height, frame.XOffset, frame.YOffset));
         }
 
         return new RenderResult(written, decoded.PaletteSource, decoded.Game);
+    }
+
+    /// <summary>Rejects a planned output that has the source's normalized host path.</summary>
+    /// <param name="sourcePath">The absolute input path.</param>
+    /// <param name="destination">The output path checked before generation and publication.</param>
+    private static void ThrowIfInputReplacement(string sourcePath, string destination)
+    {
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (sourcePath.Equals(Path.GetFullPath(destination), comparison))
+        {
+            throw new IOException("An export cannot replace its original input.");
+        }
     }
 
     /// <summary>
@@ -555,7 +588,7 @@ internal static class SpriteRenderPipeline
         var bytes = reader.ReadFile(entryName) ??
                     throw new FileNotFoundException(
                         $"Entry '{entryName}' not found in {Path.GetFileName(input)} ({reader.FormatName}, {reader.TotalFiles} files).");
-        return (bytes, Path.GetFileName(entryName.Replace('/', '\\')), sourceDir, input);
+        return (bytes, Path.GetFileName(entryName.Replace('\\', '/')), sourceDir, input);
     }
 
     /// <summary>

@@ -58,7 +58,7 @@ public sealed class TerminalMenuReportTests
         "Reconstruction (SCDA)";
 
     private const string AbsenceWording =
-        "not present in this capture; absence from a partial memory dump is not evidence of absence from the build";
+        "not present in this partial capture";
 
     private static readonly string[] LegacyCsvHeader =
     [
@@ -277,8 +277,7 @@ public sealed class TerminalMenuReportTests
             "  Conditions (2):",
             "    1: GetScriptVariable(VaultMainTerminalREF [0x0100AAEB], var 4) != 1 [Run On: Subject] OR",
             "    2: GetScriptVariable(VaultMainTerminalREF [0x0100AAEB], var 2) != 1 [Run On: Subject]",
-            "  Grouping:       1 OR 2 (GECK convention: conditions joined by the OR flag form a group, and " +
-            "groups are joined by AND; not verified against the engine)");
+            "  Grouping:       1 OR 2 (GECK convention: OR groups joined by AND)");
     }
 
     [Theory]

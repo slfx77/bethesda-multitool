@@ -423,8 +423,19 @@ public sealed partial class AssetBrowserTab
     private void HideMesh()
     {
         _meshLoad.Cancel();
+        SetMeshPreviewNotes(null);
         _meshViewer?.ClearScene();
         if (_meshViewer is not null) _meshViewer.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>Shows the selected mesh's notes on demand, clearing the previous selection's text and expansion.</summary>
+    /// <param name="notes">The current scene's notes, or null when its surface retires.</param>
+    private void SetMeshPreviewNotes(IReadOnlyList<string>? notes)
+    {
+        MeshPreviewNotesExpander.IsExpanded = false;
+        RuntimeLocalization.SetRaw(MeshPreviewNotes, TextBlock.TextProperty,
+            notes is { Count: > 0 } ? string.Join(Environment.NewLine, notes) : string.Empty);
+        MeshPreviewNotesExpander.Visibility = notes is { Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Shows the placeholder naming the node and its kind, or pointing at the Maps view for a 2D level.</summary>

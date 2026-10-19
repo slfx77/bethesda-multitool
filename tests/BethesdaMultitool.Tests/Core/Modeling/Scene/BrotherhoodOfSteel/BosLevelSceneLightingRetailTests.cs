@@ -384,9 +384,9 @@ public sealed class BosLevelSceneLightingRetailTests
         Assert.Equal(texels, bake["inside"]!.GetValue<long>() + bake["extended"]!.GetValue<long>() +
                              bake["unreached"]!.GetValue<long>());
         Assert.InRange(bake["conflicting"]!.GetValue<long>(), 0, bake["inside"]!.GetValue<long>());
-        Assert.StartsWith("Vertex lighting (" + BosLevelSceneFormat.VertexLightRuleId + ")",
+        Assert.StartsWith("Vertex lighting:",
             Message(document, BosLevelSceneDiagnostics.Lighting), StringComparison.Ordinal);
-        Assert.StartsWith("384 textured element(s) of one vertex color bake it into their palettes, exact; 41 lit",
+        Assert.StartsWith("384 textured element(s) of one vertex color bake it into their palettes; 41 lit",
             Message(document, BosLevelSceneDiagnostics.LightBake), StringComparison.Ordinal);
 
         // ⛔ Control: the inspection read.

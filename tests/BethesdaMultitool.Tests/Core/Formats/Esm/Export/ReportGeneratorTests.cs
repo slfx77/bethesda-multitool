@@ -360,7 +360,7 @@ public class ReportGeneratorTests
     // reconstructions "Source (SCTX):"; only an in-text banner revealed them.
 
     private const string AbsenceWordingLiteral =
-        "not present in this capture; absence from a partial memory dump is not evidence of absence from the build";
+        "not present in this partial capture";
 
     private const string ReconstructionLabelLiteral =
         "Reconstruction (SCDA)";

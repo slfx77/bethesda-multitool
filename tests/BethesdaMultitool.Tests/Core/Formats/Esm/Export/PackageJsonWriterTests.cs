@@ -28,7 +28,7 @@ public sealed class PackageJsonWriterTests
     private const uint GhoulDealtWithIndex = 11;
 
     private const string AbsenceWording =
-        "not present in this capture; absence from a partial memory dump is not evidence of absence from the build";
+        "not present in this partial capture";
 
     /// <summary>A NaN whose exact bits are known (float.NaN itself is 0xFFC00000 on .NET).</summary>
     private static readonly float PositiveQuietNaN = BitConverter.UInt32BitsToSingle(0x7FC00000);
@@ -361,7 +361,7 @@ public sealed class PackageJsonWriterTests
 
         var logic = written.GetProperty("conditionLogic").GetString();
         Assert.StartsWith("1 OR 2 (GECK convention", logic, StringComparison.Ordinal);
-        Assert.Contains("not verified against the engine", logic, StringComparison.Ordinal);
+        Assert.Contains("OR groups joined by AND", logic, StringComparison.Ordinal);
     }
 
     [Fact]

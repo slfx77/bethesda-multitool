@@ -169,8 +169,9 @@ public sealed class BosLevelScenePosedActorTests
                           "frame 0 of their rest animation (1 resting on slot 0, 1 on slot 55 for idle=3; 2 animation(s)), " +
                           "1 in the bind pose with no animation channel", actors, StringComparison.Ordinal);
         Assert.Contains("2 in the bind pose as a fallback", actors, StringComparison.Ordinal);
-        Assert.Contains(BosLevelSceneFormat.ActorPoseRuleId, actors, StringComparison.Ordinal);
-        Assert.Contains(BosLevelSceneFormat.ActorPoseAssumedRuleId, actors, StringComparison.Ordinal);
+        Assert.Contains("Static frame 0", actors, StringComparison.Ordinal);
+        Assert.Contains("animation blending and later AI/script pose changes are not applied.", actors,
+            StringComparison.Ordinal);
         var weapons = Diagnostic(document, BosLevelSceneObjectDiagnostics.ActorWeapons);
         Assert.StartsWith("4 placed actor(s) spawn 4 weapon(s) that name a record (4 stance weapon(s), the first each " +
                           "spawns, and 0 later", weapons, StringComparison.Ordinal);

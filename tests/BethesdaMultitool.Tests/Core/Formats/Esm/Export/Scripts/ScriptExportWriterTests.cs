@@ -30,7 +30,7 @@ public sealed class ScriptExportWriterTests : IDisposable
     private static readonly DateTimeOffset CreatedUtc = new(2026, 9, 28, 12, 34, 56, TimeSpan.Zero);
 
     private const string AbsenceWording =
-        "absence from a partial memory dump is not evidence of absence from the build";
+        "not present in this partial capture";
 
     private const string ExportBannerFirstLine =
         "; Reconstruction from SCDA — BethesdaMultitool";

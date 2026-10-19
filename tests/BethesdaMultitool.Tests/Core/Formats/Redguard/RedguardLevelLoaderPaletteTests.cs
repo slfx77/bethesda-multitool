@@ -58,8 +58,7 @@ public sealed class RedguardLevelLoaderPaletteTests : IDisposable
         var choice = RedguardLevelLoader.ResolvePalette(_root, "ISLAND", world);
         Assert.Equal(Path.Combine(Art, "island.col"), choice.FilePath);
         Assert.Equal("island.col", choice.FileName);
-        Assert.StartsWith("island.col, the palette WORLD.INI world 1 declares (the world registering ISLAND)",
-            choice.Origin, StringComparison.Ordinal);
+        Assert.Equal("island.col · WORLD.INI world 1 (ISLAND)", choice.Origin);
     }
 
     [Fact]
@@ -70,7 +69,7 @@ public sealed class RedguardLevelLoaderPaletteTests : IDisposable
 
         var choice = RedguardLevelLoader.ResolveArchivePalette(_root, Path.Combine(Art, "island.ROB"));
         Assert.Equal(Path.Combine(Art, "island.col"), choice.FilePath);
-        Assert.Contains("the world registering ISLAND", choice.Origin, StringComparison.Ordinal);
+        Assert.Equal("island.col · WORLD.INI world 1 (ISLAND)", choice.Origin);
     }
 
     [Fact]
@@ -83,11 +82,11 @@ public sealed class RedguardLevelLoaderPaletteTests : IDisposable
         Assert.Null(RedguardLevelLoader.RegisteringWorld(_root, "HIDEOUT"));
         var sameStem = RedguardLevelLoader.ResolvePalette(_root, "HIDEOUT", null);
         Assert.Equal(Path.Combine(Art, "HIDEOUT.COL"), sameStem.FilePath);
-        Assert.Contains("the same-stem .COL beside the art", sameStem.Origin, StringComparison.Ordinal);
+        Assert.Equal("HIDEOUT.COL · same-stem palette for HIDEOUT", sameStem.Origin);
 
         var lastResort = RedguardLevelLoader.ResolvePalette(_root, "NOWHERE", null);
         Assert.Equal(Path.Combine(Art, "art_pal.col"), lastResort.FilePath);
-        Assert.Contains("the loader's last resort", lastResort.Origin, StringComparison.Ordinal);
+        Assert.Equal("art_pal.col · fallback palette for NOWHERE", lastResort.Origin);
     }
 
     [Fact]
@@ -100,9 +99,7 @@ public sealed class RedguardLevelLoaderPaletteTests : IDisposable
         // World 0 names missing.COL, which is not there, so the first world NAMING ONE that exists is world 1.
         var choice = RedguardLevelLoader.ResolveStandalonePalette(_root);
         Assert.Equal(Path.Combine(Art, "island.col"), choice.FilePath);
-        Assert.Contains("the palette of WORLD.INI world 1, the first world naming one", choice.Origin, StringComparison.Ordinal);
-        Assert.Contains("not established", choice.Origin, StringComparison.Ordinal);
-        Assert.DoesNotContain("the world registering", choice.Origin, StringComparison.Ordinal);
+        Assert.Equal("island.col · standalone default: first available WORLD.INI palette (world 1)", choice.Origin);
     }
 
     [Fact]
@@ -112,7 +109,7 @@ public sealed class RedguardLevelLoaderPaletteTests : IDisposable
 
         var choice = RedguardLevelLoader.ResolveStandalonePalette(_root);
         Assert.Equal(Path.Combine(Art, "art_pal.col"), choice.FilePath);
-        Assert.Contains("the loader's last resort", choice.Origin, StringComparison.Ordinal);
+        Assert.Equal("art_pal.col · standalone fallback palette", choice.Origin);
 
         File.Delete(Path.Combine(Art, "art_pal.col"));
         Assert.Throws<FileNotFoundException>(() => RedguardLevelLoader.ResolveStandalonePalette(_root));

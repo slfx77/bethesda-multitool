@@ -47,7 +47,7 @@ public sealed class ShowFullTextTests
         "Reconstruction (SCDA)";
 
     private const string AbsenceWording =
-        "not present in this capture; absence from a partial memory dump is not evidence of absence from the build";
+        "not present in this partial capture";
 
     /// <summary>The width a redirected console reports: every panel line folds here.</summary>
     private const int RedirectedWidth = 80;

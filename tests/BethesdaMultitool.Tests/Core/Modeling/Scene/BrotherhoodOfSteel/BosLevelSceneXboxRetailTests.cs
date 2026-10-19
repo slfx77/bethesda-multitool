@@ -75,7 +75,7 @@ public sealed class BosLevelSceneXboxRetailTests
             "246 of 255 placements are marker nodes (130 special names, 116 record placements); 3 light-name entries, " +
             "6 names that key no record and 0 unnamed entries stay native rows",
             Message(document, BosLevelSceneDiagnostics.Markers), StringComparison.Ordinal);
-        Assert.StartsWith("524 of 524 image(s) draw their palettes through the Xbox loader's saturation boost",
+        Assert.StartsWith("524 of 524 image(s): Xbox saturation boost 1.3",
             Message(document, BosLevelSceneDiagnostics.Saturation), StringComparison.Ordinal);
 
         // ⛔ Control: the records' drawn strip triangles summed over the element references, before the stitch rule.

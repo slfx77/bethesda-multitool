@@ -216,8 +216,8 @@ public sealed class BosLevelSceneObjectAlphaTests
     }
 
     /// <summary>
-    ///     The diagnostics and the metadata: the object-alpha diagnostic names the rule, the class and mode counts and the
-    ///     Assumed state rule; the textures diagnostic no longer says the alpha waits for V-ALPHA; the admission rules list
+    ///     The diagnostics and the metadata: the object-alpha diagnostic states the class and mode counts and the
+    ///     current object state; the textures diagnostic states the alpha mode; the admission rules still list
     ///     the three object alpha rules. The fixture's default crate mesh carries ALPHA_1 0 (no retail mesh does): it is
     ///     unclassified and drawn opaque.
     /// </summary>
@@ -227,13 +227,14 @@ public sealed class BosLevelSceneObjectAlphaTests
         var document = Read(Objects.Files()).Document;
 
         var alpha = Diagnostic(document, BosLevelSceneObjectDiagnostics.Alpha);
-        Assert.Contains(BosLevelSceneFormat.ObjectAlphaRuleId, alpha, StringComparison.Ordinal);
+        Assert.Contains("by the mesh's ALPHA_1 class, from uploaded texels", alpha, StringComparison.Ordinal);
         Assert.Contains("unclassified OPAQUE 1", alpha, StringComparison.Ordinal);
-        Assert.Contains(BosLevelSceneFormat.ObjectAlphaStateRuleId, alpha, StringComparison.Ordinal);
+        Assert.Contains("Object fade and vertex alpha are zero; the shell pass is not drawn.", alpha,
+            StringComparison.Ordinal);
         Assert.DoesNotContain("Xbox:", alpha, StringComparison.Ordinal);
         var textures = Diagnostic(document, BosLevelSceneObjectDiagnostics.Textures);
         Assert.DoesNotContain("V-ALPHA", textures, StringComparison.Ordinal);
-        Assert.Contains(BosLevelSceneFormat.ObjectAlphaRuleId, textures, StringComparison.Ordinal);
+        Assert.Contains("uses the object's alpha mode", textures, StringComparison.Ordinal);
         Assert.Equal("Unclassified", CrateRow(document)("alphaClass")!.GetValue<string>());
         Assert.Equal(SceneAlphaMode.Opaque, Crate(document).Material.AlphaMode);
         var rules = BosLevelSceneFormat.Metadata.AdmissionRules.Select(static rule => rule.Id).ToList();
