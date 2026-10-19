@@ -81,6 +81,7 @@ internal sealed partial class DaggerfallQuestPreviewSource
         var entries = new List<GameFileEntry>();
         var sources = new List<string>();
         var complete = layers.Complete;
+        var looseBudget = new LooseFileSystem.TraversalBudget(DaggerfallQuestPreviewLimits.CatalogEntries);
         var reasons = new List<string>();
         if (!layers.Complete)
             reasons.Add(layers.Reason);
@@ -102,17 +103,30 @@ internal sealed partial class DaggerfallQuestPreviewSource
                     }
                 }
                 token.ThrowIfCancellationRequested();
-                var page = layer.EnumerateFilesBounded(null, remaining); // Whole-root bound, never a filtered traversal.
+                IReadOnlyList<GameFileEntry> observedEntries;
+                bool pageComplete;
+                if (layer is LooseFileSystem loose)
+                {
+                    var observation = loose.ObserveFilesBounded(null, remaining, looseBudget, token);
+                    observedEntries = observation.Entries;
+                    pageComplete = observation.IsComplete;
+                }
+                else
+                {
+                    var page = layer.EnumerateFilesBounded(null, remaining);
+                    observedEntries = page.Entries;
+                    pageComplete = !page.IsTruncated;
+                }
                 token.ThrowIfCancellationRequested();
-                entries.AddRange(page.Entries);
-                if (page.IsTruncated)
+                entries.AddRange(observedEntries);
+                if (!pageComplete)
                 {
                     complete = false;
-                    reasons.Add("Whole-root observation is truncated: " + layer.Label);
+                    reasons.Add("Whole-root observation is incomplete: " + layer.Label);
                 }
                 if (layer is LooseFileSystem)
                 {
-                    var anchorListed = page.Entries.Any(entry => SamePath(entry.Path, anchor));
+                    var anchorListed = observedEntries.Any(entry => SamePath(entry.Path, anchor));
                     var health = anchorListed
                         ? layer.TryReadAllBytesBounded(anchor, DaggerfallQuestPreviewLimits.HalfBytes)
                         : null;

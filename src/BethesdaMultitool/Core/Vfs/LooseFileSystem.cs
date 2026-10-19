@@ -138,6 +138,130 @@ public sealed class LooseFileSystem : IGameFileSystem
         return new GameFileEnumerationPage(entries, false);
     }
 
+    /// <summary>A complete catalog requires every physical traversal step to finish within this allowance.</summary>
+    internal sealed class TraversalBudget
+    {
+        internal TraversalBudget(int maximumSteps)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(maximumSteps);
+            Remaining = maximumSteps;
+        }
+
+        internal int Remaining { get; private set; }
+
+        internal bool TryTake()
+        {
+            if (Remaining == 0)
+            {
+                return false;
+            }
+
+            Remaining--;
+            return true;
+        }
+    }
+
+    /// <summary>Incomplete observation includes exhausted work or an untraversed reparse directory.</summary>
+    internal sealed record FileObservation(IReadOnlyList<GameFileEntry> Entries, bool IsComplete);
+
+    /// <summary>
+    /// Observes physical directories with a budget shared by the caller's loose layers. Each directory
+    /// open and iterator advance (including an end probe) consumes one step. The existing VFS page API
+    /// keeps its narrower known-omission contract. Cancellation is cooperative between filesystem calls.
+    /// </summary>
+    internal FileObservation ObserveFilesBounded(string? prefix, int maximumEntries,
+        TraversalBudget budget, CancellationToken cancellationToken) =>
+        ObserveFilesBounded(prefix, maximumEntries, budget,
+            static directory => directory.EnumerateFileSystemInfos("*", new EnumerationOptions
+            {
+                RecurseSubdirectories = false,
+                IgnoreInaccessible = false,
+                AttributesToSkip = 0,
+                ReturnSpecialDirectories = false
+            }), cancellationToken);
+
+    /// <summary>The directory operation is supplied separately so its cancellation and disposal can be controlled.</summary>
+    internal FileObservation ObserveFilesBounded(string? prefix, int maximumEntries,
+        TraversalBudget budget, Func<DirectoryInfo, IEnumerable<FileSystemInfo>> enumerateDirectory,
+        CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumEntries);
+        ArgumentNullException.ThrowIfNull(budget);
+        ArgumentNullException.ThrowIfNull(enumerateDirectory);
+        cancellationToken.ThrowIfCancellationRequested();
+        var entries = new List<GameFileEntry>(Math.Min(maximumEntries, 4096));
+        var normalizedPrefix = prefix is null ? null : VfsPath.Normalize(prefix);
+        var pending = new Stack<DirectoryInfo>();
+        pending.Push(new DirectoryInfo(_root));
+        while (pending.Count != 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!budget.TryTake())
+            {
+                return new FileObservation(entries, false);
+            }
+
+            var directory = pending.Pop();
+            // Refresh at descent as well as observing enumeration metadata. An unvisited link never
+            // becomes complete negative evidence, including when the selected root itself is a link.
+            var attributes = File.GetAttributes(directory.FullName);
+            cancellationToken.ThrowIfCancellationRequested();
+            if ((attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                return new FileObservation(entries, false);
+            }
+
+            using var children = enumerateDirectory(directory).GetEnumerator();
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!budget.TryTake())
+                {
+                    return new FileObservation(entries, false);
+                }
+
+                var hasNext = children.MoveNext();
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!hasNext)
+                {
+                    break;
+                }
+
+                var child = children.Current;
+                var childAttributes = child.Attributes;
+                cancellationToken.ThrowIfCancellationRequested();
+                if ((childAttributes & FileAttributes.Directory) != 0)
+                {
+                    if ((childAttributes & FileAttributes.ReparsePoint) != 0)
+                    {
+                        return new FileObservation(entries, false);
+                    }
+
+                    pending.Push(new DirectoryInfo(child.FullName));
+                    continue;
+                }
+
+                var relative = VfsPath.Normalize(Path.GetRelativePath(_root, child.FullName));
+                if (!VfsPath.MatchesPrefix(relative, normalizedPrefix))
+                {
+                    continue;
+                }
+
+                if (entries.Count == maximumEntries)
+                {
+                    return new FileObservation(entries, false);
+                }
+
+                var file = child as FileInfo ?? new FileInfo(child.FullName);
+                entries.Add(new GameFileEntry(relative, file.Length, Label) { LastWriteTimeUtc = file.LastWriteTimeUtc });
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return new FileObservation(entries, true);
+    }
+
     public void Dispose()
     {
         // Nothing owned: purely a view over the OS filesystem.
