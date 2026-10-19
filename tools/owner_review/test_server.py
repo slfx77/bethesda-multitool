@@ -130,6 +130,111 @@ class ReviewServerTests(unittest.TestCase):
         self.assertEqual(self.request("GET", "/api/feedback", headers={"Host": "foreign"})[0], 403)
         self.assertEqual(self.history.read_bytes(), b"")
 
+    def test_foreign_site_top_level_document_navigation(self):
+        documents = ("/", "/index.html", "/progress-20261017.html", "/media-20261017.html")
+        for name in ("progress-20261017.html", "media-20261017.html"):
+            (self.root / name).write_text("<!doctype html><title>Evidence</title>", encoding="utf-8")
+        for site in ("cross-site", "same-site"):
+            for path in documents:
+                with self.subTest(site=site, path=path):
+                    headers = {"Sec-Fetch-Site": site, "Sec-Fetch-Mode": "navigate",
+                               "Sec-Fetch-Dest": "document"}
+                    status, response_headers, body = self.request("GET", path, headers=headers, raw=True)
+                    self.assertEqual(status, 200)
+                    self.assertIn(b"<!doctype html>", body)
+                    self.assertIn("frame-ancestors 'none'", response_headers["Content-Security-Policy"])
+                    self.assertEqual(response_headers["Cross-Origin-Resource-Policy"], "same-origin")
+                    self.assertNotIn("Access-Control-Allow-Origin", response_headers)
+        self.assertEqual(self.history.read_bytes(), b"")
+
+    def test_document_exception_refuses_fetches_and_embedded_destinations(self):
+        for site in ("cross-site", "same-site"):
+            for mode, destination in ((None, "document"), ("navigate", None),
+                                      ("cors", "document"), ("no-cors", "document"),
+                                      ("same-origin", "document"), ("navigate", "iframe"),
+                                      ("navigate", "frame"), ("navigate", "image"),
+                                      ("navigate", "empty"), ("navigate", "script")):
+                with self.subTest(site=site, mode=mode, destination=destination):
+                    headers = {"Sec-Fetch-Site": site}
+                    if mode is not None:
+                        headers["Sec-Fetch-Mode"] = mode
+                    if destination is not None:
+                        headers["Sec-Fetch-Dest"] = destination
+                    self.assertEqual(self.request("GET", "/", headers=headers)[0], 403)
+        for site in ("", "invalid", "cross-site, same-origin"):
+            headers = {"Sec-Fetch-Site": site, "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
+            self.assertEqual(self.request("GET", "/", headers=headers)[0], 403)
+        self.assertEqual(self.history.read_bytes(), b"")
+
+    def test_document_exception_never_exposes_api_or_other_static_files(self):
+        (self.root / "unlisted.html").write_text("<!doctype html><title>Not an entry point</title>", encoding="utf-8")
+        for site in ("cross-site", "same-site"):
+            for path in ("/api/session", "/api/feedback", "/api/missing", "/%61pi/session",
+                         "/catalog.json", "/clip.mp4", "/unlisted.html"):
+                with self.subTest(site=site, path=path):
+                    headers = {"Sec-Fetch-Site": site, "Sec-Fetch-Mode": "navigate",
+                               "Sec-Fetch-Dest": "document"}
+                    self.assertEqual(self.request("GET", path, headers=headers)[0], 403)
+        self.assertEqual(self.history.read_bytes(), b"")
+
+    def test_document_exception_is_get_only_even_with_valid_write_credentials(self):
+        body = server.json_bytes({"itemId": "notes", "note": "must not be saved"})
+        for site in ("cross-site", "same-site"):
+            for method in ("HEAD", "POST", "PUT", "DELETE", "OPTIONS"):
+                for path in ("/", "/api/feedback"):
+                    with self.subTest(site=site, method=method, path=path):
+                        headers = {"Sec-Fetch-Site": site, "Sec-Fetch-Mode": "navigate",
+                                   "Sec-Fetch-Dest": "document", "Origin": self.app.origin,
+                                   "Content-Type": "application/json", "X-CSRF-Token": self.token}
+                        self.assertEqual(self.request(method, path, body if method == "POST" else None,
+                                                      headers, raw=True)[0], 403)
+        self.assertEqual(self.history.read_bytes(), b"")
+
+    def test_document_navigation_keeps_host_and_origin_requirements(self):
+        for site in ("cross-site", "same-site"):
+            for override in ({"Host": "foreign"}, {"Host": "localhost:" + str(self.app.server_port)},
+                             {"Origin": "https://foreign"}, {"Origin": "null"}, {"Origin": ""}):
+                with self.subTest(site=site, override=override):
+                    headers = {"Sec-Fetch-Site": site, "Sec-Fetch-Mode": "navigate",
+                               "Sec-Fetch-Dest": "document", **override}
+                    self.assertEqual(self.request("GET", "/", headers=headers)[0], 403)
+        self.assertEqual(self.history.read_bytes(), b"")
+
+    def test_document_navigation_refuses_duplicate_fetch_headers(self):
+        fetch_headers = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate",
+                         "Sec-Fetch-Dest": "document"}
+        for duplicated in fetch_headers:
+            with self.subTest(duplicated=duplicated):
+                fields = [f"Host: 127.0.0.1:{self.app.server_port}"]
+                fields.extend(f"{key}: {value}" for key, value in fetch_headers.items())
+                fields.append(f"{duplicated}: {fetch_headers[duplicated]}")
+                request = "GET / HTTP/1.0\r\n" + "\r\n".join(fields) + "\r\n\r\n"
+                with socket.create_connection(("127.0.0.1", self.app.server_port), timeout=3) as connection:
+                    connection.sendall(request.encode("ascii"))
+                    self.assertIn(b" 400 ", connection.recv(4096).split(b"\r\n")[0])
+        self.assertEqual(self.history.read_bytes(), b"")
+
+    def test_document_navigation_keeps_path_validation(self):
+        for site in ("cross-site", "same-site"):
+            for path in ("/../index.html", "/%2e%2e/index.html", "/%5cindex.html",
+                         "/index.html:stream", "/index.html.", "/%FF", "/bad%"):
+                with self.subTest(site=site, path=path):
+                    headers = {"Sec-Fetch-Site": site, "Sec-Fetch-Mode": "navigate",
+                               "Sec-Fetch-Dest": "document"}
+                    self.assertIn(self.request("GET", path, headers=headers)[0], (400, 403))
+        self.assertEqual(self.history.read_bytes(), b"")
+
+    def test_document_navigation_still_requires_current_catalog(self):
+        self.catalog["items"][0]["choices"].append("new")
+        (self.root / "catalog.json").write_bytes(server.json_bytes(self.catalog))
+        for site in ("cross-site", "same-site"):
+            with self.subTest(site=site):
+                headers = {"Sec-Fetch-Site": site, "Sec-Fetch-Mode": "navigate",
+                           "Sec-Fetch-Dest": "document"}
+                self.assertEqual(self.request("GET", "/", headers=headers)[0], 409)
+        self.assertEqual(self.history.read_bytes(), b"")
+
+
     def test_missing_origin_non_json_oversize_and_malformed(self):
         headers = {"Content-Type": "application/json", "X-CSRF-Token": self.token}
         self.assertEqual(self.request("POST", "/api/feedback", b"{}", headers)[0], 403)
