@@ -1,0 +1,229 @@
+{
+  "schema": "codex-psp-bounded-listing-validation-v1",
+  "status": "Accepted bounded extraction and reviewed narrow instruction observations; game and adapter acceptance open",
+  "source": {
+    "reviewAndStagingBmtHead": "6744d9d0b0c474b21a29cd817993c2cbb42b0e87",
+    "exactRecordedAndWorkingShared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+    "packageObservedHead": "84c555159d5ef80553617254eb7ca2a838822edb",
+    "packageHeadIsObservationOnly": true,
+    "bmtApplicationExecuted": false,
+    "sourceInput": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\Sample\\Builds\\The Elder Scrolls Travels - Oblivion (2007-1-31, PSP - Prototype)\\PSP_GAME\\SYSDIR\\EBOOT.BIN",
+      "sha256": "ca5c94a9289ff310d7a8f9bcfdd05b9cb01f715ad50bc6d6b86822a24e67b843",
+      "identity": {
+        "st_dev": 17032329091811693940,
+        "st_ino": 1407374887786285,
+        "st_size": 4048900,
+        "st_mtime_ns": 1170247834000000000
+      }
+    }
+  },
+  "counts": {
+    "pspSyntheticControls": {
+      "executed": 32,
+      "succeeded": 32,
+      "skipped": 0,
+      "failed": 0
+    },
+    "extraction": {
+      "workerInvocations": 1,
+      "accepted": 1,
+      "windows": 9,
+      "selectedBytes": 4544,
+      "slots": 1136,
+      "unknownWords": 0,
+      "rawRelocationAnnotations": 145,
+      "captureBytes": 406591
+    },
+    "separatePrerequisiteSupervisorControls": 28,
+    "bmtCliGuiOrUnitTestCasesExecutedByExtraction": 0
+  },
+  "execution": {
+    "actualToolExitCode": 0,
+    "toolSession": 55026,
+    "terminalToolChunk": "feceae",
+    "rootExecutionReceiptSha256": "90735a3d124205bcc283017ca15736463063ff4dbb8ec88abb85f4015e417455",
+    "wrapperExitCode": 0,
+    "launcherExitCode": 0,
+    "gatedWorkerExitCode": 0,
+    "targetExitCode": 0,
+    "admission": {
+      "physicalGiB": 4.099391937255859,
+      "commitHeadroomGiB": 34.95677947998047,
+      "slot": 2
+    },
+    "leaseReleased": true,
+    "ownedJobDrained": true,
+    "watchdog": null,
+    "supervisedSeconds": 12.077811800001655,
+    "sampledPeakPrivateBytes": 56893440,
+    "peakJobCommittedBytes": 62148608,
+    "admissionStartedUtc": "2026-10-16T23:43:25.1573234Z",
+    "admissionFinishedUtc": "2026-10-17T00:01:29.7313460Z",
+    "timingQualification": "Admission timestamps include waiting; target duration is the separate supervised measurement."
+  },
+  "limits": {
+    "admissionPhysicalGiB": 4,
+    "admissionCommitHeadroomGiB": 4,
+    "admissionTimeoutSeconds": 1800,
+    "targetSeconds": 60,
+    "supervisorBackstopSeconds": 120,
+    "sampledPrivateBytes": 536870912,
+    "hardJobCommittedBytes": 536870912,
+    "hostAbortPhysicalBytes": 536870912,
+    "hostAbortCommitBytes": 2147483648,
+    "scratchBytes": 1073741824,
+    "freeDiskFloorBytes": 4294967296,
+    "supervisorStepBytes": 33554432,
+    "combinedCaptureBytes": 2097152,
+    "preflight": {
+      "inputBytes": 16777216,
+      "imageBytes": 16777216,
+      "programHeaders": 64,
+      "sectionHeaders": 256,
+      "relocations": 262144,
+      "rangeBytes": 2048,
+      "totalRangeBytes": 8192,
+      "slots": 2048,
+      "outputBytes": 2097152
+    },
+    "noBudgetIncrease": true
+  },
+  "tools": {
+    "python": {
+      "path": "C:\\Python314\\python.exe",
+      "sha256": "434b361fe0c5960d404974feed493db47f2603a1ace2574312104fbed0182c6f",
+      "identity": {
+        "st_dev": 17032329091811693940,
+        "st_ino": 11540474047217834,
+        "st_size": 106208,
+        "st_mtime_ns": 1790813796000000000
+      }
+    },
+    "toolkit": [
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\oblivion-psp-materials-verify-20261014\\tools\\vt_env.py",
+        "sha256": "1465666828368a2a5cff6ab8ff09a1f40e548ee41ee739240fac86e61e572047",
+        "identity": {
+          "st_dev": 17032329091811693940,
+          "st_ino": 7599824372226608,
+          "st_size": 1823,
+          "st_mtime_ns": 1792051116606033500
+        }
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\oblivion-psp-materials-verify-20261014\\tools\\vt_elf.py",
+        "sha256": "1ebd55428b3ecce4571e0c05d0e9537b14bc23db663ee0d7d6bc2892167e3ddc",
+        "identity": {
+          "st_dev": 17032329091811693940,
+          "st_ino": 8444249302358566,
+          "st_size": 10369,
+          "st_mtime_ns": 1792051116483027800
+        }
+      }
+    ],
+    "capstone": {
+      "version": "5.0.6",
+      "api": [
+        5,
+        0
+      ],
+      "pinnedFileCount": 38,
+      "completeFileIdentitiesAndHashes": "TestOutput/codex-psp-bounded-listing-20261016/input-pins.json"
+    },
+    "loaderBinding": "Extraction-local vt_elf.open adapter: exact pinned path/rb over prevalidated immutable bytes; restored in finally",
+    "packageFiles": {
+      "bounded_elf.py": "fc48e9043ce96f0c05218f1a6c8a79654212cdb5894db9bd7b87e826979c5647",
+      "extract.py": "be7f3047199a75659c52f912c9eaa66465698064bb547d0ae4f1625a5ce99ffc",
+      "input-pins.json": "f04bdd1a89584abd4eddec1c342dddb04b8f17cff6a25c8fec94ae71d7bee558",
+      "launch.py": "8361a06db4a17c85e3c8e6a48171cc2b050e0d1259338443fb3e4397480d3450",
+      "loader_binding.py": "a8c0c8181b111cb29a10169c5c34481d0bd861526a3f3b8f7d6ec1efff47fc62",
+      "NOTES.md": "e27c95353f305859b461bb702987b8b2872db84364668ae98d3166fa0766dc91",
+      "package.py": "b79728106356f8fb9d65ff8ffae836645f71746f6c78754857c6de50be67e246",
+      "ranges.json": "8d92a9b16d064df8bcf789fdfe058575a1bf796e32cac910f128361b9c8197b5",
+      "run-admitted.ps1": "6f20c7d2d6a2e801dfa1b305657cc94df3fa3255f2969bc4a0836b3a448d4bae",
+      "selfcheck.py": "8febe7d0b7cb83d8454cc2461811f0356238688321195af190909517a8ae91f8"
+    },
+    "dependencyIdentities": "TestOutput/codex-psp-bounded-listing-20261016/manifest.json"
+  },
+  "independentReview": {
+    "outcomeManifestSha256": "a8fde999c087adaaa80565740938f8d9336dc22441f84af3ca225fde5494b17d",
+    "outcomeChecks": 3779,
+    "outcomeBoundFiles": 143,
+    "narrowObservationManifestSha256": "bc5eefa66d8d72d9f5123688eaa3e57568a4647e946e7bc281215d7517096316",
+    "narrowChecks": 168,
+    "narrowBoundFiles": 56,
+    "reviewWorkloadExecutions": 0
+  },
+  "observations": {
+    "acceptedScope": "Literal saved instruction sequences only; not game or adapter semantic acceptance",
+    "matrixWordsCopied": 16,
+    "earlierVisibleWords": 13,
+    "oldNewPrefixWordsMatched": 32,
+    "returnAddress": "0x18361C",
+    "returnDelaySlot": "0x183620",
+    "unresolvedPostCopyCalls": [
+      "0x209198",
+      "0x213FF4"
+    ],
+    "lookup": "Sum four input words, mask 0x3F for a bucket; all four candidate key words must match; rejection follows candidate+8.",
+    "unknownLabels": [
+      "GUID/resource field meanings",
+      "GE meaning of nested bit 0x20",
+      "final transform and parenting"
+    ]
+  },
+  "materials": {
+    "alreadyImplemented": true,
+    "sourceCommit": "c4c75c042a74954f3154a743d2c6bd57a9164d91",
+    "candidateCurrentNormalizedMatches": 22,
+    "candidateCurrentFiles": 22,
+    "normalization": "UTF-8 BOM removal and CRLF to LF only",
+    "qualification": "Source correspondence; current native/mip fidelity and missing CLUMP-specific rules are separate."
+  },
+  "preservedPriorAttempt": {
+    "name": "extract-01",
+    "accepted": false,
+    "observedOuterExitCode": null,
+    "scope": "Interrupted unqualified attempt retained; never replaced with Extract-02 success."
+  },
+  "openGates": [
+    "Post-copy callee effects",
+    "Concrete attachment/clone/parent/frame path",
+    "Repeated-command and final matrix behavior",
+    "Applicable CLUMP material/light admission",
+    "Native/mip fidelity",
+    "Placement/game/rendering acceptance"
+  ],
+  "nextAction": "Inspect existing saved evidence for the two exact post-copy callee bodies; propose bounded successor windows if absent. No automatic expansion or new extraction is authorized by this receipt.",
+  "acceptance": {
+    "boundedExtraction": true,
+    "narrowInstructionObservations": true,
+    "gameSemantics": false,
+    "adapter": false,
+    "cliGuiOperation": false,
+    "nativeRendering": false,
+    "fullProgram": false
+  },
+  "exactInputs": {
+    "TestOutput/codex-psp-bounded-listing-20261016/manifest.json": "723012448f8176fce162bc05b2190e6701bed0482d683b911ff9c4c7cdbdb6ae",
+    "TestOutput/codex-psp-bounded-listing-20261016/input-pins.json": "f04bdd1a89584abd4eddec1c342dddb04b8f17cff6a25c8fec94ae71d7bee558",
+    "TestOutput/codex-psp-bounded-listing-20261016/ranges.json": "8d92a9b16d064df8bcf789fdfe058575a1bf796e32cac910f128361b9c8197b5",
+    "TestOutput/codex-psp-bounded-listing-20261016/runs/extract-02/outcome.json": "aeb24c24f10e76931d3521e26c8b1eaabb240929382c6556a4d1158d9ff87f7d",
+    "TestOutput/codex-psp-bounded-listing-20261016/runs/extract-02/admission.json": "6e8bb7ad4c2889f726dcdab15ce1555797870f65af8c5d69e9f3ee3aa4716e13",
+    "TestOutput/codex-psp-bounded-listing-20261016/runs/extract-02/worker/receipt.json": "0b62dfe5fdfc612746fd6536ff50125e3668c412df64939369d46a705c9bc168",
+    "TestOutput/codex-psp-bounded-listing-20261016/runs/extract-02/root-execution.json": "90735a3d124205bcc283017ca15736463063ff4dbb8ec88abb85f4015e417455",
+    "TestOutput/codex-psp-bounded-listing-20261016/runs/extract-02/capture/extraction.json": "d17c959c76797d9df8a188d4e45515d1141c0aa2e45cf563c1610e8814b50868",
+    "TestOutput/codex-psp-bounded-listing-20261016/runs/extract-02/capture/listings.json": "2cab474b9589cdc10ed397a2f15031b50a6606ac2c203760b5b74249fb110b9b",
+    "TestOutput/codex-psp-bounded-listing-20261016/runs/extract-02/capture/listings.txt": "69f132fba1e997425398f589239005a39f9f0c573e83cb6eda7a994e00f349fc",
+    "TestOutput/codex-psp-bounded-listing-20261016/runs/controls-01/outcome.json": "23d1a262bb6f6dcd346dd45a8a755e29b2d07c7663f2dc4b62464d2bbc6de9ae",
+    "TestOutput/codex-psp-bounded-listing-20261016/runs/controls-01/capture/synthetic.json": "56ffcbbd8448a48064fc38244a96567151a80914b77ceef4542b30327eee9458",
+    "TestOutput/codex-psp-bounded-listing-20261016/runs/extract-01/root-interruption.json": "b6bc8d7b53d722053fa978bb0e61a3d5eb57f15a1cfbc46a72135d35d2784385",
+    "TestOutput/codex-psp-extract02-outcome-review-20261016/manifest.json": "a8fde999c087adaaa80565740938f8d9336dc22441f84af3ca225fde5494b17d",
+    "TestOutput/codex-psp-extract02-outcome-review-20261016/audit-result.json": "80ddcce0d11dc5f4597db17b53e121260ba55cf34f9016f8de264f86e48e83c2",
+    "TestOutput/codex-psp-bounded-observations-review-20261016/manifest.json": "bc5eefa66d8d72d9f5123688eaa3e57568a4647e946e7bc281215d7517096316",
+    "TestOutput/codex-psp-bounded-observations-review-20261016/audit-result.json": "6c0df1f9029a163b5097b6b1d15f5368c9c4441066f9e6605743fd41b90669f7",
+    "TestOutput/codex-psp-bounded-observations-20261016/manifest.json": "fe4727f2f138def05c1b5bed5cd33b489591a3016af1b92bc42d711f39de458a",
+    "TestOutput/codex-psp-materials-readiness-20261016/implementation-reconciliation.json": "9677e1221e760f7c49d0153e01a51d5f9d06320dc3213e07a09bf45c600e264e"
+  }
+}
