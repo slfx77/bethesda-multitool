@@ -12,22 +12,22 @@ internal static class LoadOrderReportWriter
 {
     private static readonly string[] Limitations =
     [
-        "Static authored records only; no gameplay reachability, runtime state, or engine-calculated statistics are inferred.",
-        "Each top-level record comes from its unique last physical winner. Deleted winners, conflicting signatures, and multiple physical winners are excluded; see record_provenance.csv.",
-        "A winner absent from the typed parser never falls back to an older typed record. Included in the typed view does not mean every field has a dedicated report column.",
-        "Typed FormID fields and supported references use the explicit load-order namespace. Stored/decompiled source text, raw bytes, opaque fields, and record offsets remain source-local evidence.",
-        "Parser-derived annotations are not proof of authored fields or gameplay. Quest variable names are rebound to the winning linked SCPT; related NPC lists are rebuilt from selected INFO speaker attribution. AMMO projectile links use direct serialized data, without per-source weapon inference. Cached weapon projectile physics are omitted; inspect the winning PROJ reports instead.",
-        "CELL/WRLD, LAND and placed children are selected independently. LAND attaches by physical parent only; multiple live LAND identities for one cell remain unresolved. Components and source offsets are in world_components.csv and selected_placements.csv. world_inheritance.csv records PNAM routes and lighting field selection. Water rendering and asset availability need separate validation.",
-        "Dialogue trees are rebuilt from selected INFO/DIAL records. dialogue_links.csv distinguishes serialized, typed, inferred and observed edges. PNAM constraints guide display order; dangling links, forks, cycles and unconstrained ties are in dialogue_ordering.csv. Display order is not engine order or reachability.",
-        "Missing masters have reserved slots and remain unresolved; absence from a supplied or parsed source is not proof of content absence."
+        "Static plugin records.",
+        "Unique live physical winners. Deleted, conflicting and repeated winners: record_provenance.csv.",
+        "Typed views use the selected winner; unmodeled fields have no report column.",
+        "Typed FormIDs use load-order IDs; text, bytes, opaque fields and offsets remain source-local.",
+        "Quest variables use the winning SCPT; NPC lists use selected INFO speakers; AMMO links use serialized projectiles. Projectile physics: PROJ reports.",
+        "CELL/WRLD, LAND and placements are selected independently. LAND uses its physical parent; multiple live LAND identities remain unresolved. See world_components.csv, selected_placements.csv and world_inheritance.csv.",
+        "Dialogue uses selected INFO/DIAL records and PNAM display constraints. Edge origins: dialogue_links.csv. Ordering conflicts: dialogue_ordering.csv.",
+        "Missing masters retain reserved load-order slots."
     ];
 
     internal static Dictionary<string, string> Generate(LoadOrderReportView view, string toolVersion)
     {
         var reports = GeckReportGenerator.GenerateAllReports(new ReportDataSources(view.Records));
         var context = new StringBuilder();
-        context.AppendLine("Reconstruction — explicit load-order FormIDs.");
-        context.AppendLine("Sources and limitations: report_sources.json; physical records: record_provenance.csv.");
+        context.AppendLine("Load order: explicit FormIDs.");
+        context.AppendLine("Sources: report_sources.json. Records: record_provenance.csv.");
         context.AppendLine();
         // CSVs keep their machine-readable header as the first row. Every text report carries the
         // namespace notice, so an individually copied terminal/quest report remains interpretable.

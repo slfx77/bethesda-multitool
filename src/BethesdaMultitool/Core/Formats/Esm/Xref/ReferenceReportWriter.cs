@@ -27,7 +27,7 @@ internal static class ReferenceReportWriter
         if (report.Traversal is { } traversal)
         {
             writer.WriteStartObject("staticReferencePaths");
-            writer.WriteString("meaning", "Shortest paths over indexed typed data references only; not proof that scripts, dialogue or conditions execute. Kind filtering affects the direct query, not this graph. Uncertain unions, untyped byte matches, type conflicts, ambiguous winning records and null/sentinel/runtime IDs are excluded. All-versions paths may combine overridden versions.");
+            writer.WriteString("meaning", "Shortest paths over indexed typed references. Traversal excludes uncertain, untyped, conflicting, ambiguous and null/sentinel/runtime references. --kind filters direct queries. All-versions paths can include overridden records.");
             writer.WriteNumber("maxDepth", traversal.MaxDepth); writer.WriteNumber("maxNodes", traversal.MaxNodes);
             writer.WriteNumber("depthBoundaries", traversal.DepthBoundaries); writer.WriteBoolean("nodeLimitReached", traversal.NodeLimitReached);
             WriteStrings(writer, "roots", traversal.Roots.Select(Hex));
@@ -53,7 +53,7 @@ internal static class ReferenceReportWriter
         WriteStrings(writer, "rawFieldsInDecodedRecords", coverage.RawSubrecords.Order(StringComparer.Ordinal));
         WriteStrings(writer, "notIndexed", ReferenceCoverage.NotIndexed);
         writer.WriteString("caveat", ReferenceCoverage.Caveat);
-        writer.WriteString("offsetBasis", "RecordOffset is file-relative. PayloadOffset is relative to the inflated record body. FileOffset is null for compressed subrecord fields; no false physical offset is invented.");
+        writer.WriteString("offsetBasis", "RecordOffset is file-relative; PayloadOffset is relative to the inflated body. FileOffset is null for compressed fields.");
         writer.WriteEndObject(); writer.WriteEndObject(); writer.Flush();
     }
 
@@ -97,7 +97,7 @@ internal static class ReferenceReportWriter
         {
             output.WriteLine($"Static typed-reference paths: {traversal.Nodes.Count} IDs; max depth {traversal.MaxDepth}; " +
                 $"depth boundaries {traversal.DepthBoundaries}; node limit reached {traversal.NodeLimitReached}.");
-            output.WriteLine("Paths are data dependencies, not evidence of execution. Conditions are not evaluated; uncertain unions, raw matches, type conflicts, ambiguous winning records and null/sentinel/runtime IDs are excluded. --kind filters the direct query only. All-versions paths may combine overridden versions.");
+            output.WriteLine("Typed-reference paths; conditions unevaluated. Traversal excludes uncertain, untyped, conflicting, ambiguous and null/sentinel/runtime references. --kind filters direct queries. All-versions paths can include overridden records.");
             foreach (var node in traversal.Nodes)
             {
                 output.WriteLine($"  depth {node.Depth}: {Hex(node.FormId)} (root {Hex(node.Root)})" +

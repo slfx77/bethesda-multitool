@@ -32,7 +32,7 @@ public sealed class RefsCommandExeSmokeTests
         Assert.True(result.ExitCode == 0, result.Describe());
         using var json = JsonDocument.Parse(result.StandardOutput);
         Assert.Empty(json.RootElement.GetProperty("inbound").EnumerateArray());
-        Assert.Contains("not proof", json.RootElement.GetProperty("coverage").GetProperty("caveat").GetString());
+        Assert.Equal("Static typed-reference index.", json.RootElement.GetProperty("coverage").GetProperty("caveat").GetString());
     }
 
     [Fact]
