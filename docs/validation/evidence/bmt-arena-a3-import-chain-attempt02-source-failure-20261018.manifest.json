@@ -1,0 +1,445 @@
+{
+  "schema": 1,
+  "createdUtc": "2026-10-19T04:03:12.419063+00:00",
+  "scope": "Historical failed import-control attempt02, preserved separately from accepted attempt03.",
+  "ownerManifestSha256": "075e6883ce4f6c0e6fd98b9b41cea8f319e4d95eeda10d4e0b0908c3262ac9bc",
+  "actualTerminal": "10f665/1",
+  "importChainAccepted": false,
+  "counts": {
+    "sdkPlanned": 7,
+    "sdkExecuted": 4,
+    "sdkExitZero": 4,
+    "assessorSucceeded": 3,
+    "assessorFailed": 1,
+    "unrun": 3,
+    "sourceChecksCompleted": 1,
+    "sourceChecksRequired": 2,
+    "applicationBuilds": 0,
+    "applicationTests": 0,
+    "reviewerExecuted": 0
+  },
+  "finding": "A3-IMPORT-MESSAGE-001",
+  "originals": [
+    {
+      "path": "TestOutput/codex-a3-import-chain-20261018-02/before.json",
+      "bytes": 105849,
+      "sha256": "8f151477021aeb746977c368118f83feec4507ab5a1f3da39353a21924022f50",
+      "reasons": [
+        "Complete closed failed output"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-20261018-02/children/after-BethesdaMultitool/process.json",
+      "bytes": 1654,
+      "sha256": "0df922e5aee3a677e01706ef286ad3365ef06c86132084198f7ae964b3fff495",
+      "reasons": [
+        "Complete closed failed output"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-20261018-02/children/after-BethesdaMultitool/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reasons": [
+        "Complete closed failed output"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-20261018-02/children/after-BethesdaMultitool/stdout.log",
+      "bytes": 1630,
+      "sha256": "0f9074806e4323a2a88a981e6019d316fed95e55ab58ed3f5162f00034f7ba08",
+      "reasons": [
+        "Complete closed failed output"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-20261018-02/children/baseline-BethesdaMultitool/process.json",
+      "bytes": 1416,
+      "sha256": "4ee5824c20bd8ef3f0baeb7fd9629ff93b852355ba545c06b1c1bcf37a540310",
+      "reasons": [
+        "Complete closed failed output"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-20261018-02/children/baseline-BethesdaMultitool/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reasons": [
+        "Complete closed failed output"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-20261018-02/children/baseline-BethesdaMultitool/stdout.log",
+      "bytes": 1227,
+      "sha256": "28d790e88afbf08c3e625dffcb9902a133cebcb2faa153d16868e3a512824803",
+      "reasons": [
+        "Complete closed failed output"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-20261018-02/children/baseline-Slfx77.Multitool.WinUI.Direct3D12/process.json",
+      "bytes": 1474,
+      "sha256": "ed81092e69b4a46c1b85b3647e14b27a4e742087c13f076b09afdb549716203d",
+      "reasons": [
+        "Complete closed failed output"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-20261018-02/children/baseline-Slfx77.Multitool.WinUI.Direct3D12/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reasons": [
+        "Complete closed failed output"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-20261018-02/children/baseline-Slfx77.Multitool.WinUI.Direct3D12/stdout.log",
+      "bytes": 1285,
+      "sha256": "7f91d98abaf6cc524736312fbcf4b7659512c25c894280f05de21219078aa590",
+      "reasons": [
+        "Complete closed failed output"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-20261018-02/children/baseline-Slfx77.Multitool.WinUI/process.json",
+      "bytes": 1452,
+      "sha256": "b7e98d43c9b0b889582c169de44068120969e2837a334d3bbbf5143bae002777",
+      "reasons": [
+        "Complete closed failed output"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-20261018-02/children/baseline-Slfx77.Multitool.WinUI/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reasons": [
+        "Complete closed failed output"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-20261018-02/children/baseline-Slfx77.Multitool.WinUI/stdout.log",
+      "bytes": 1263,
+      "sha256": "c16992d4c9ec75b4c262bb9df72ef4bb5bc65a441e30aa69bdaa1b41778cfc14",
+      "reasons": [
+        "Complete closed failed output"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-20261018-02/console.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reasons": [
+        "Complete closed failed output"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-20261018-02/receipt.json",
+      "bytes": 61578,
+      "sha256": "f6af5b918c9c26d99b7a22ff9bfafef7916a610bc13207a0a2f68fb9a086b90e",
+      "reasons": [
+        "Complete closed failed output"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-20261018-02/source-before.json",
+      "bytes": 4647,
+      "sha256": "f6bf837eb5bbb49acba5c3869697459068b5ebb48d45e59fef9b38002ed9c46d",
+      "reasons": [
+        "Complete closed failed output"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-20261018-02/stderr.log",
+      "bytes": 1166,
+      "sha256": "3356947c0a9fbf17c13ed76e33f88eb4e5838abf753b62502fc709a99da7e9b3",
+      "reasons": [
+        "Complete closed failed output"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-attempt02-archive-20261018/archive.py",
+      "bytes": 6353,
+      "sha256": "d2096fec2c4b12defebe15b1a6035f32362121ad940de6a6f6b9890f429b466f",
+      "reasons": [
+        "Archival procedure"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-attempt02-runtime-peer-review-20261018/REVIEW.md",
+      "bytes": 2175,
+      "sha256": "f9cf874b6b7f564ebb69e7fdb86222613c08359dcbbdae625428c5f773ee3e96",
+      "reasons": [
+        "Complete historical source or saved-failure review"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-attempt02-runtime-peer-review-20261018/force-fresh-compile.targets",
+      "bytes": 5107,
+      "sha256": "3afe009f2c6153e4bd2ac2fd46e87430a9ae86e08ff0e47f379c4457911dbe83",
+      "reasons": [
+        "Complete historical source or saved-failure review"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-attempt02-runtime-peer-review-20261018/manifest.json",
+      "bytes": 4362,
+      "sha256": "caf83f9fada5fc8e138488f697e7bc37d3a1fc04f6ba2aed81f1bbcc55f19559",
+      "reasons": [
+        "Complete historical source or saved-failure review"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-attempt02-runtime-peer-review-20261018/review.json",
+      "bytes": 5753,
+      "sha256": "65d9e6c1993793758e8c7b60de34c78a6b4e54b4a7584979501b243643289535",
+      "reasons": [
+        "Complete historical source or saved-failure review"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-a3-import-chain-attempt02-runtime-peer-review-20261018/source-audit.json",
+      "bytes": 7446,
+      "sha256": "b6355a3003acf517a3c91c0ddea19096b5de9cb11be7801c5728511ceb0b170e",
+      "reasons": [
+        "Complete historical source or saved-failure review"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-peer-review-20261018/REVIEW.md",
+      "bytes": 2602,
+      "sha256": "25bc22d3e370702ab97d1f98192193a1d6d9d1cccc20f1d545de8aad228be241",
+      "reasons": [
+        "Complete historical source or saved-failure review"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-peer-review-20261018/review.json",
+      "bytes": 1467,
+      "sha256": "d5ce3ce30e34afea85cbd01eabc4ba5576f022ac75f8ddae4ec9e507efd7abe9",
+      "reasons": [
+        "Complete historical source or saved-failure review"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-peer-review-20261018/source-audit.json",
+      "bytes": 1015,
+      "sha256": "85d76b8f41006a68b75281ab48941903c36d4f9ab2cb1e779c8fb2cf375cbc0b",
+      "reasons": [
+        "Complete historical source or saved-failure review"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/README.md",
+      "bytes": 1653,
+      "sha256": "7c1f8f3702afac0d244c5bba770ec5d147684bfd8ff8f4029d7bf16e2d7c9e75",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/before/r2/intake.py",
+      "bytes": 14179,
+      "sha256": "085519e73c21047354ca28903be8e5ad5a1dfed5364bdd93b72906c278091404",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/before/r2/manifest.json",
+      "bytes": 98670,
+      "sha256": "3391b00fb906874ebe3efabd8130b09cef663b8e54a83b75c2bf1a65ad5d9999",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/before/r2/plan.json",
+      "bytes": 23032,
+      "sha256": "235faa326ecd51524906138e599240aaea35229e10f7ba87fbd57abcbd313e32",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/before/r2/process-cleanup.ps1",
+      "bytes": 1672,
+      "sha256": "6e2e385922ff3c8d8a2a43ccf23a7d2dfc4db0549135f894c239463b2b91c69c",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/before/r2/run-intake.ps1",
+      "bytes": 8929,
+      "sha256": "3455cb87b7c6841dc2be26fa0940dbff8e64e120a37ca8a6303bbdd785624e54",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/generated-import-evidence/BethesdaMultitool.nuget.g.props",
+      "bytes": 10953,
+      "sha256": "b94a4205c97bc985965cb6f2e7858034b803c57fb0496519a972bc5ef0a417e2",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/generated-import-evidence/Slfx77.Multitool.WinUI.Direct3D12.nuget.g.props",
+      "bytes": 7368,
+      "sha256": "09ef2a921ba4a556e34423afbe11ce41b122d1115603c578bf38deff2efbd92f",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/generated-import-evidence/Slfx77.Multitool.WinUI.nuget.g.props",
+      "bytes": 6616,
+      "sha256": "6c8f30196f26afd76377a72d97bf9096b0ae3ad258b55d4e959d16837bf1f015",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/intake.py",
+      "bytes": 14564,
+      "sha256": "39499085d23af9d04b6a391bb68f3761e392818251edb3f5f5b89301afdf80ba",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/intake.py.patch",
+      "bytes": 1502,
+      "sha256": "40f0795981562f6d8d396a7312ce5f5ce8ba0e67de39ff0dbf8b0e54de4de467",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/manifest.json",
+      "bytes": 106511,
+      "sha256": "075e6883ce4f6c0e6fd98b9b41cea8f319e4d95eeda10d4e0b0908c3262ac9bc",
+      "reasons": [
+        "Exact failed owner source manifest"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/plan.json",
+      "bytes": 31172,
+      "sha256": "efa1e8f612d164c9a50fc2f6fc7781049e4ddb47ee401c270e43baed6e50cd85",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/plan.json.patch",
+      "bytes": 20582,
+      "sha256": "df989820fe31ed221cbb3b509c520b47b238c8861d7024f66582d21838f33d06",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/process-cleanup.ps1",
+      "bytes": 1672,
+      "sha256": "6e2e385922ff3c8d8a2a43ccf23a7d2dfc4db0549135f894c239463b2b91c69c",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/run-intake.ps1",
+      "bytes": 8929,
+      "sha256": "3455cb87b7c6841dc2be26fa0940dbff8e64e120a37ca8a6303bbdd785624e54",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/sdk-evidence/MSIX-buildTransitive-Microsoft.Windows.SDK.BuildTools.MSIX.props",
+      "bytes": 795,
+      "sha256": "5720d1b6b8370735c51b12fff02b5922593905e9631ea73423800c5262153bc8",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/sdk-evidence/Microsoft.UI.Xaml.Markup.Compiler.BeforeCommon.targets",
+      "bytes": 2570,
+      "sha256": "dfa39886dafda68f059b5ef4c4305570e29c1bf31ff18225751c7a244bae890f",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/sdk-evidence/Microsoft.UI.Xaml.Markup.Compiler.props",
+      "bytes": 1589,
+      "sha256": "4bb0355bcf50cea896453e6df60b7e5fd716f3c1887ce064cd312887d78dd657",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/sdk-evidence/Microsoft.WinUI.props",
+      "bytes": 2396,
+      "sha256": "6d397fa61301c9107b917fd88308c94e5cdadc8c74143cfc067d3942bdd566cc",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/sdk-evidence/Microsoft.WindowsAppSDK.WinUI.props",
+      "bytes": 236,
+      "sha256": "ba060242789ee823f4a8697505f1365c4719e3743352d682f6bf4b1ad79c44c1",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/seal-source.py",
+      "bytes": 3654,
+      "sha256": "8fc7f0a441a70c679a9b0d85327fa7352e092e4f9d950670c136c91e0df0aebd",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/source-checks.json",
+      "bytes": 463,
+      "sha256": "e4b9fc37a1f6294067cce44cbaea8f757dbc16d929e3a02273be4a913184c5d3",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-import-chain-owner-r3-source-20261018/stage-source.py",
+      "bytes": 6806,
+      "sha256": "7cbf8ae71dc25e2b8b33d7bde89ad10c53d5ed6f783dbfee43656a8bc2c75d1e",
+      "reasons": [
+        "Complete sealed owner source member"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-r6-root-20261018/import-chain-attempt-02-failure.json",
+      "bytes": 5296,
+      "sha256": "48e65fa75c6509f6c5fe13310524ee962313520d35b54df7d25240d6f40c6599",
+      "reasons": [
+        "Exact closed root failure only; no root traversal"
+      ]
+    },
+    {
+      "path": "TestOutput/codex-arena-a3-validation-r6-r2-source-20261018/force-fresh-compile.targets",
+      "bytes": 5107,
+      "sha256": "3afe009f2c6153e4bd2ac2fd46e87430a9ae86e08ff0e47f379c4457911dbe83",
+      "reasons": [
+        "Exact immutable private import used"
+      ]
+    }
+  ],
+  "exclusions": [
+    "No active R6 qualifier or root directory traversal; only exact closed failure and immutable import are included.",
+    "Owner historical dependency references remain hash metadata; no recursive history expansion.",
+    "Installed binaries, game corpus and later successful controls are excluded."
+  ]
+}
