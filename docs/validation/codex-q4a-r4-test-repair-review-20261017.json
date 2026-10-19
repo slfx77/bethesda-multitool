@@ -1,0 +1,22 @@
+{
+  "recordedUtc": "2026-10-18T00:20:49.459015+00:00",
+  "candidateManifestSha256": "1e846fb34f75e788c624427ccecc1e29de4b145f7b8853bdda399d365aaf7238",
+  "peerManifestSha256": "47d1964a352aa53ce6942fc6c5a4eabdb6fd50bde34a3d8cf915ce77a659aa6b",
+  "peerReviewSha256": "e8a1dde8b1308a21afb9f050aeacbc0f92253c012d90c0443ed4738603e6d4bf",
+  "checkedCandidateFiles": 6,
+  "currentPreimagesMatched": 2,
+  "staticReviewAccepted": true,
+  "runtimeAccepted": false,
+  "sourceApplied": false,
+  "successorHarnessReviewPending": true,
+  "rootConsumptionTerminal": "f54e05",
+  "actualExitCode": 0,
+  "archive": {
+    "path": "docs/validation/evidence/bmt-q4a-r4-test-repair-review-20261017.zip",
+    "sha256": "38dd7ba164f6c2c4c08c2529bda73049c83ec62f481bd68eb3b2d36125628433",
+    "bytes": 23546,
+    "evidenceFiles": 10,
+    "fullReadbackPassed": true
+  },
+  "nextAction": "Independent review of coherent R4 successor, root binding/application, fresh Full portable/Windows and all 61 cases. No R4 application or executed tests yet."
+}

@@ -1,0 +1,77 @@
+{
+  "recordedUtc": "2026-10-18T02:49:54.895708+00:00",
+  "source": "a2ecd0701cf6d197e664161d6b35e0cc1321d9af",
+  "shared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "implementationApplied": true,
+  "changedFiles": 2,
+  "retainedFiles": 7,
+  "sourceInputs": 11629,
+  "sourceSnapshotSha256": "97bdb637fd92a942037d57efc56779510315f45b8ac4f717a45c49551a984835",
+  "applicationReceiptSha256": "a52fd2df66d80d27ec35e466108292fe26374ff13b945a364192a02e67e4217a",
+  "appliedTerminal": "5576c8/0",
+  "checkedTerminal": "ce4ab7/0",
+  "preflightTerminal": "04df85/0",
+  "parserControls": 82,
+  "parserControlsTerminal": "fdcd20/0",
+  "requiredApplicationCases": 63,
+  "syntheticCases": 57,
+  "retailCases": 6,
+  "applicationTests": {
+    "executed": 0,
+    "succeeded": 0,
+    "skipped": 0,
+    "failed": 0
+  },
+  "portableBuildStatus": "Started; result pending at this checkpoint",
+  "windowsBuildStatus": "Not started",
+  "sourceBehavior": "Optional malformed MAPS/SND input is handled by the existing fallback filters; unrelated faults, cancellation and budgets are unchanged.",
+  "testsAdded": "Two literal malformed-map Theory rows; original 61 case identities retained.",
+  "rootSteps": [
+    {
+      "step": "guard-diagnostic",
+      "terminalChunk": "589114",
+      "actualExitCode": 1,
+      "receiptSha256": "e42e514cba7335c1153a174d6524d613daf3e2f6bfc966d6c3ec409a9c0d4a65"
+    },
+    {
+      "step": "standalone-preflight-failure",
+      "terminalChunk": "7cb9d4",
+      "actualExitCode": 1,
+      "receiptSha256": "0627aebc5dba55c458b2c28dc99c6ff693f30eb59a5271c88c3a91120720edf0"
+    },
+    {
+      "step": "read-only-preflight",
+      "terminalChunk": "04df85",
+      "actualExitCode": 0,
+      "receiptSha256": "e507549433952046489985fafc8efc15d08b12c91c61eb05661a817dccd7fa53"
+    },
+    {
+      "step": "apply-reviewed-source",
+      "terminalChunk": "5576c8",
+      "actualExitCode": 0,
+      "receiptSha256": "a52fd2df66d80d27ec35e466108292fe26374ff13b945a364192a02e67e4217a",
+      "sourceSnapshotSha256": "97bdb637fd92a942037d57efc56779510315f45b8ac4f717a45c49551a984835"
+    },
+    {
+      "step": "check-applied",
+      "terminalChunk": "ce4ab7",
+      "actualExitCode": 0,
+      "receiptSha256": "043ee19734407a45056a5770dee35a9b12180995f0e4b21cad08bc57099eb5c3"
+    }
+  ],
+  "nativeExecuted": false,
+  "newOwnerMedia": false,
+  "retainedFailures": [
+    "R5 application 61/60/1/0 and failed wrappers",
+    "UID attempt 1 and diagnostic timeout",
+    "R6 standalone isolated preflight import failure"
+  ],
+  "nextAction": "Complete current Full portable build and source/PDB/deployment validation; run source20/index30/retail6/music7, Full Windows and settled current checks, then managed qualification.",
+  "archive": {
+    "path": "docs/validation/evidence/bmt-q4a-r6-application-20261017.zip",
+    "sha256": "c873d0b624730d584953f574eac6d03301283502310f7710b6c13a9726a74328",
+    "bytes": 620577,
+    "files": 29,
+    "fullReadback": true
+  }
+}

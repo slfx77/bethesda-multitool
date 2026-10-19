@@ -1,0 +1,54 @@
+{
+  "source": "a2ecd0701cf6d197e664161d6b35e0cc1321d9af",
+  "shared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "sourceSnapshotSha256": "97bdb637fd92a942037d57efc56779510315f45b8ac4f717a45c49551a984835",
+  "actualBuildTerminal": "5ec4e5/1",
+  "processExitCode": -1,
+  "wrapperExitCode": 1,
+  "buildReceiptSha256": "2b9eec4acfc309a17acc0a4c94acca546ae4a84ce4ac85c5e725f8546aab7289",
+  "startedUtc": "2026-10-18T02:48:34.5583116Z",
+  "finishedUtc": "2026-10-18T02:58:21.4346040Z",
+  "acceptedBuild": false,
+  "watchdog": "memory watchdog",
+  "admission": {
+    "physicalGiB": 3.540752410888672,
+    "normalMinPhysicalGiB": 1.0,
+    "commitHeadroomGiB": 44.46047592163086,
+    "normalMinCommitGiB": 4.0
+  },
+  "samples": 195,
+  "minPhysicalGiB": 0.4020233154296875,
+  "minCommitHeadroomGiB": 38.698486328125,
+  "maxTreePrivateGiB": 2.909637451171875,
+  "postStopGuardTerminal": "f7af7e/0",
+  "postStopGuardSha256": "043ee19734407a45056a5770dee35a9b12180995f0e4b21cad08bc57099eb5c3",
+  "exactPriorGuardMatch": true,
+  "processCheckTerminal": "b6e8db/0",
+  "observedProcessIds": [
+    61824,
+    45752,
+    24288,
+    60528
+  ],
+  "recordedProcessIdsAbsent": true,
+  "leaseReleased": true,
+  "cleanupIntervention": false,
+  "processObservationScope": "Original launched handle and the four recorded process IDs only; no arbitrary descendant closure.",
+  "counts": {
+    "executed": 0,
+    "succeeded": 0,
+    "skipped": 0,
+    "failed": 0
+  },
+  "expectedCases": 63,
+  "windowsExecuted": false,
+  "managedAccepted": false,
+  "nextAction": "Review a separate same-source retry with fresh output directories and stricter 6 GiB physical admission; retain all Full/source/producer/result/watchdog gates. No retry is queued.",
+  "archive": {
+    "path": "docs/validation/evidence/bmt-q4a-r6-stopped-build-20261017.zip",
+    "sha256": "1707954cd2cbee1aa1269059ccfdf77f19b3133a874385824686d191adb19632",
+    "bytes": 63476,
+    "files": 9,
+    "fullReadback": true
+  }
+}

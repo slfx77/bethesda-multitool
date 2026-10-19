@@ -1,0 +1,23 @@
+{
+  "peerManifestSha256": "915cce18c2b8118bbded266beb585092aabee993048e257bc442cc58ba634465",
+  "peerReviewSha256": "75f2f6561669fc81b0b030f52ed215ef5d0a4c836fab61d63a7bc90b945918b3",
+  "candidateSealSha256": "5de834641ddd7f69fe9eb9774b7bba5a3519d88e3b399bb7a8d81c6df3a7ba52",
+  "controlledFilesMatched": 43,
+  "liveBeforeMatched": true,
+  "staticReviewAccepted": true,
+  "runtimeAccepted": false,
+  "sourceApplied": false,
+  "successorPresent": false,
+  "actualConsumption": {
+    "terminalChunk": "8ea85b",
+    "actualExitCode": 0
+  },
+  "archive": {
+    "path": "docs/validation/evidence/bmt-q4a-r5-repair-review-20261017.zip",
+    "sha256": "c9f7fa558a15de7badee81ff923e7f93584e71f39b97ed76e1cae13e03a24278",
+    "bytes": 8419,
+    "files": 4,
+    "fullReadbackPassed": true
+  },
+  "nextAction": "Receive and independently review the coherent R5 successor, bind current source, apply the exact correction, then qualify under the next released quiet build window."
+}
