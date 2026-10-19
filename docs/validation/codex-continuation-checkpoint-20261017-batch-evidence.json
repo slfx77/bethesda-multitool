@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "finishedUtc": "2026-10-17T03:57:05.027753+00:00",
+  "archive": "docs/validation/evidence/bmt-continuation-checkpoint-20261017-batch.zip",
+  "archiveSha256": "393f8d94652bd2de7f5652ea48af05e993aa99fd4f6b3edeafd8061b7487818d",
+  "archiveBytes": 1868436,
+  "archiveManifestSha256": "c552561aaf2549630868958453559ab2cbb3dab5768e6b26377da7bb22ceb685",
+  "fullReadbackVerified": true,
+  "sourceRecheckVerified": true,
+  "fullReadbackFiles": 528,
+  "sourceBytes": 9628480,
+  "excluded": [
+    {
+      "path": "bethesda/TestOutput/codex-arena-p1-r4-controls-01/obj",
+      "kind": "directory",
+      "reason": "generated/cache/scratch tree; contents not read or enumerated"
+    },
+    {
+      "path": "bethesda/TestOutput/codex-arena-p1-r4-controls-01/target",
+      "kind": "directory",
+      "reason": "generated/cache/scratch tree; contents not read or enumerated"
+    },
+    {
+      "path": "bethesda/TestOutput/codex-browser-cleanup-validation-r6-20261017/__pycache__",
+      "kind": "directory",
+      "reason": "generated/cache/scratch tree; contents not read or enumerated"
+    },
+    {
+      "path": "bethesda/TestOutput/codex-p91-directory-diagnostic-20261017/runs/diagnostic-01/scratch",
+      "kind": "directory",
+      "reason": "generated/cache/scratch tree; contents not read or enumerated"
+    },
+    {
+      "path": "bethesda/TestOutput/codex-p91-donor-execution-r4-20261017/runs/controls-01/scratch",
+      "kind": "directory",
+      "reason": "generated/cache/scratch tree; contents not read or enumerated"
+    },
+    {
+      "path": "bethesda/TestOutput/codex-p91-donor-execution-r4-20261017/runs/preflight-01/scratch",
+      "kind": "directory",
+      "reason": "generated/cache/scratch tree; contents not read or enumerated"
+    }
+  ],
+  "observedHeads": {
+    "bmt": "6744d9d0b0c474b21a29cd817993c2cbb42b0e87",
+    "sharedPin": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf"
+  },
+  "packageRoots": [
+    "TestOutput/codex-browser-cleanup-validation-r6-20261017",
+    "TestOutput/codex-browser-cleanup-r6-harness-review-20261017",
+    "TestOutput/codex-p91-directory-diagnostic-20261017",
+    "TestOutput/codex-p91-directory-diagnostic-review-20261017",
+    "TestOutput/codex-p91-donor-oracle-r4-20261017",
+    "TestOutput/codex-p91-oracle-r4-independent-review-20261017",
+    "TestOutput/codex-p91-donor-execution-r4-20261017",
+    "TestOutput/codex-p91-execution-r4-root-review-20261017",
+    "TestOutput/codex-arena-p1-desktop-r3-20261017",
+    "TestOutput/codex-arena-p1-desktop-r3-review-20261017",
+    "TestOutput/codex-arena-p1-desktop-r4-20261017",
+    "TestOutput/codex-arena-p1-desktop-r4-review-20261017",
+    "TestOutput/codex-arena-a3-pooled-20261017",
+    "TestOutput/codex-arena-a3-pooled-root-review-20261017",
+    "TestOutput/codex-q4a-music-integration-assessment-20261017",
+    "TestOutput/codex-cleanup-progress-20261017",
+    "TestOutput/codex-cleanup-root-execution-20261017",
+    "TestOutput/codex-donor-root-execution-20261017",
+    "TestOutput/codex-checkpoint-preservation-20261017-early"
+  ],
+  "additionalRoots": [
+    "TestOutput\\codex-arena-p1-r4-controls-01",
+    "TestOutput\\codex-arena-p1-r4-prepared-01",
+    "TestOutput\\codex-arena-p1-r4-visible-01"
+  ],
+  "scope": "October17 current-batch source and receipt supplement. Exact named packages, actual journals and diagnostic evidence; no recursive dependency chase or complete-project claim. Pending outcomes remain unasserted until root supplies settled checkpoint inputs.",
+  "checkpointInputs": {
+    "bethesda/TestOutput/codex-continuation-checkpoint-20261017-batch/final.json": {
+      "sha256": "8dcf0220547c8fa7cc18bd5f44d36573a96d6eaf0fbaf9c3bda595dabe00ff2b",
+      "bytes": 3152
+    },
+    "bethesda/TestOutput/codex-continuation-checkpoint-20261017-batch/final.md": {
+      "sha256": "7b0bb0e37ee585451b536ffb4c676b51ab710b33a77cd38fffee478b39d4b13c",
+      "bytes": 2095
+    }
+  },
+  "predecessorArchive": {
+    "path": "docs/validation/evidence/bmt-continuation-checkpoint-20261017-early.zip",
+    "sha256FromSavedReceipt": "2a66b7f5bac73af6c8a1426739a0bcade16e11a77e8dc1415eb6cc56d2b64737",
+    "openedOrModifiedDuringStaging": false,
+    "includedInNewZip": false
+  },
+  "predecessorArchiveReadOrWritten": false,
+  "acceptanceInferred": false,
+  "programComplete": false
+}
