@@ -68,10 +68,28 @@ internal enum ClassicSpriteGame
 /// </summary>
 internal static class SpriteRenderPipeline
 {
-    /// <summary>Arena ghosts and wraiths: light-level texels drawn as a translucent shade.</summary>
+    /// <summary>
+    ///     Arena ghosts and wraiths: texel t is light-table row t applied to the pixel behind, which a
+    ///     preview without a backdrop draws as a translucent shade (<see cref="ArenaLightLevelTexels" />).
+    /// </summary>
     private static readonly PaletteAdjustment ArenaLightLevelShading = new(
         ArenaLightLevelTexels.Shade,
-        " (texels 1-13 drawn as a translucent shade approximating NORMAL.LGT rows 0-12; 14/15 as entries 158/159)");
+        " (texels 1-12 drawn as a translucent shade approximating NORMAL.LGT rows 1-12; 13 as the fog color 0x70; " +
+        "14/15 as entries 158/159)");
+
+    /// <summary>
+    ///     Arena's moons: index 4 is a sky entry the exterior schedule rewrites (2294:0341), drawn as
+    ///     the night sky (<see cref="ArenaSkySprites" />). ACD.EXE's sky pass blits the moons
+    ///     (0000:E46D) and the sun (0000:E4D2) through the plain copy 0000:5A6A, with no remap. The
+    ///     color is DAYTIME.COL's night entry as stored, a constant the Bucket-B suite pins against
+    ///     the retail file: nothing reads DAYTIME.COL at decode time. Every other index is a color,
+    ///     so the screen-palette selector stays, and a palette chosen there still draws entry 4 as
+    ///     the night sky (the game draws the moons over the exterior palette only).
+    /// </summary>
+    private static readonly PaletteAdjustment ArenaMoonNightSky = new(
+        ArenaSkySprites.WithNightSky,
+        " (entry 4 drawn as the night sky, DAYTIME.COL's night color)",
+        KeepsPaletteChoices: true);
 
     /// <summary>
     ///     Decodes <paramref name="input" /> (or <paramref name="entryName" /> inside it when the
@@ -257,8 +275,9 @@ internal static class SpriteRenderPipeline
             palette = palette.WithTransparentIndex(0);
         }
 
-        // A format whose texels are not all colours (Arena's ghosts shade what is behind them)
-        // rewrites the affected entries last, and says so in the reported source.
+        // A format whose texels are not all colors (Arena's ghosts shade what is behind them, the
+        // moons' index 4 is the sky) rewrites the affected entries last, and says so in the
+        // reported source.
         if (palette is not null && decoded.Adjustment is { } adjustment)
         {
             palette = adjustment.Apply(palette);
@@ -288,11 +307,14 @@ internal static class SpriteRenderPipeline
                 routedPerFrame?[i].Source ?? paletteSource));
         }
 
-        // Embedded images and light-level sprites have no ordinary screen-palette selector.
+        // Embedded images and light-level sprites have no ordinary screen-palette selector; an
+        // adjustment that leaves every other index a color (the moons' sky entry) keeps it.
         IReadOnlyList<string>? choices = null;
         if (resolvedGame == ClassicSpriteGame.Arena && paletteChoices is not null)
         {
-            choices = decoded.EmbeddedPalette is null && decoded.Adjustment is null ? paletteChoices() : [];
+            var selectable = decoded.EmbeddedPalette is null &&
+                             (decoded.Adjustment is null || decoded.Adjustment.KeepsPaletteChoices);
+            choices = selectable ? paletteChoices() : [];
         }
         return new DecodedFrames(result, paletteSource, resolvedGame, baseName, choices);
     }
@@ -1153,8 +1175,10 @@ internal static class SpriteRenderPipeline
     }
 
     /// <summary>
-    ///     Arena IMG/MNU/SET/CIF/DFA/CFA. Beyond the raw decode, three rules measured on the retail
-    ///     install (2026-10-07):
+    ///     Arena IMG/MNU/SET/CIF/DFA/CFA. Beyond the raw decode, four rules: two measured on the
+    ///     retail install (2026-10-07), the ghost and wraith rule (which files: measured 2026-10-07;
+    ///     how they draw: read from ACD.EXE 2026-10-19), and the moons' sky entry (read from ACD.EXE
+    ///     2026-10-19):
     ///     <list type="bullet">
     ///         <item>
     ///             An image without an embedded palette is lit by the palette its SCREEN loads,
@@ -1169,8 +1193,12 @@ internal static class SpriteRenderPipeline
     ///             background (<see cref="ArenaImgDecodeResult.HasHeader" />).
     ///         </item>
     ///         <item>
-    ///             A ghost or wraith CFA's texels 1..15 are light levels, not colours
-    ///             (<see cref="ArenaLightLevelTexels" />).
+    ///             A ghost or wraith CFA's texels 1..15 are light-table rows, not colors: texel t
+    ///             applies row t to the pixel behind (<see cref="ArenaLightLevelTexels" />).
+    ///         </item>
+    ///         <item>
+    ///             The moons' (MOON01.DFA, MOON02.DFA) index 4 is a sky entry, not PAL.COL's red: it
+    ///             draws as the night sky (<see cref="ArenaSkySprites" />).
     ///         </item>
     ///     </list>
     /// </summary>
@@ -1189,7 +1217,8 @@ internal static class SpriteRenderPipeline
             case ".cif":
                 return new Decoded(ArenaCifDecoder.Decode(bytes, logicalName), null, null, preferred, true);
             case ".dfa":
-                return new Decoded(ArenaDfaDecoder.Decode(bytes), null, null, preferred, true);
+                var sky = ArenaSkySprites.IsMoon(logicalName) ? ArenaMoonNightSky : null;
+                return new Decoded(ArenaDfaDecoder.Decode(bytes), null, null, preferred, true, null, sky);
             case ".cfa":
                 var frames = ArenaCfaDecoder.Decode(bytes, logicalName);
                 var shading = ArenaLightLevelTexels.UsesOnlyLightLevelTexels(frames) ? ArenaLightLevelShading : null;
@@ -1534,10 +1563,12 @@ internal static class SpriteRenderPipeline
         PaletteAdjustment? Adjustment = null);
 
     /// <summary>
-    ///     A last rewrite of the resolved palette for texels that are not plain colours, and the
+    ///     A last rewrite of the resolved palette for texels that are not plain colors, and the
     ///     note appended to the reported palette source so the approximation is never silent.
+    ///     <see cref="KeepsPaletteChoices" /> keeps the preview's screen-palette selector for an
+    ///     adjustment that leaves every other index a color (the moons' sky entry).
     /// </summary>
-    private sealed record PaletteAdjustment(Func<Palette, Palette> Apply, string Note);
+    private sealed record PaletteAdjustment(Func<Palette, Palette> Apply, string Note, bool KeepsPaletteChoices = false);
 
     /// <summary>
     ///     Resolves a palette FILE NAME to its bytes, wherever the caller's world keeps it — a
