@@ -65,11 +65,11 @@ public sealed class TerminalGraphTests
         using var output = new MemoryStream();
         TerminalGraphWriter.WriteJson(output, capture, "partial.dmp");
         using var doc = JsonDocument.Parse(output.ToArray());
-        Assert.Contains("not evidence of absence", doc.RootElement.GetProperty("absenceNote").GetString());
+        Assert.Contains("not present in this partial capture", doc.RootElement.GetProperty("absenceNote").GetString());
         using var dot = new StringWriter();
         TerminalGraphWriter.WriteDot(dot, capture, "partial.dmp");
         Assert.Contains("Source: partial.dmp", dot.ToString());
-        Assert.Contains("not evidence of absence", dot.ToString());
+        Assert.Contains("not present in this partial capture", dot.ToString());
         Assert.Contains("maxDepth: 32; maxNodes: 1000", dot.ToString());
     }
 
