@@ -9,36 +9,49 @@ using Windows.ApplicationModel.DataTransfer;
 namespace BethesdaMultitool;
 
 /// <summary>
-///     Supplies the gallery's per-asset menu commands (copy the file name, copy the source-relative path) in both the
-///     Details (List) and Thumbnail views, for a right-click, press and hold, Shift+F10 or the Menu key.
+///     Supplies the gallery's per-asset menu commands (open the file's map in the Map Viewer, copy the file name, copy the
+///     source-relative path) in both the Details (List) and Thumbnail views, for a right-click, press and hold, Shift+F10
+///     or the Menu key.
 ///     <para>
 ///         The commands are added to the Shared gallery's <see cref="ThumbnailGallery.ItemContextRequested" />, which
 ///         validates the gesture's tile, shows the one menu and never selects, previews or checks the tile. In the
 ///         Details view the Shared table mounted by <see cref="AssetGalleryTable" /> appends its own Copy for the cell
 ///         under the pointer after a separator. What the menu offers is decided in Core by
-///         <see cref="AssetCopyCommands" />; this class only adds the items and writes the clipboard.
+///         <see cref="AssetCopyCommands" /> and <see cref="AssetMapTarget" />; this class only adds the items, writes the
+///         clipboard and hands Open in Map Viewer to the pane's command.
 ///     </para>
 /// </summary>
 internal sealed class AssetGalleryContextMenu : IDisposable
 {
+    /// <summary>The resource key of the Open in Map Viewer item.</summary>
+    private const string OpenInMapsKey = "AssetGallery_OpenInMaps";
+
     private readonly Func<IStringCatalog?> _catalog;
     private readonly ThumbnailGallery _gallery;
     private readonly Func<AssetGalleryItem, bool> _isCurrent;
+    private readonly Func<AssetNode, AssetMapTarget?> _mapTarget;
+    private readonly Action<AssetNode> _openInMaps;
     private bool _disposed;
 
     /// <summary>Starts supplying commands for the gallery's item menu.</summary>
     /// <param name="gallery">The Shared gallery whose tiles the menu describes.</param>
     /// <param name="isCurrent">The browser's current-source gate for a tile.</param>
     /// <param name="catalog">Reads the window's current display catalog when a menu opens, so captions follow the language.</param>
+    /// <param name="mapTarget">A tile's Open in Map Viewer target, or null when its file has no map.</param>
+    /// <param name="openInMaps">Opens a tile's map in the Map Viewer without selecting or previewing the tile.</param>
     internal AssetGalleryContextMenu(ThumbnailGallery gallery, Func<AssetGalleryItem, bool> isCurrent,
-        Func<IStringCatalog?> catalog)
+        Func<IStringCatalog?> catalog, Func<AssetNode, AssetMapTarget?> mapTarget, Action<AssetNode> openInMaps)
     {
         ArgumentNullException.ThrowIfNull(gallery);
         ArgumentNullException.ThrowIfNull(isCurrent);
         ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(mapTarget);
+        ArgumentNullException.ThrowIfNull(openInMaps);
         _gallery = gallery;
         _isCurrent = isCurrent;
         _catalog = catalog;
+        _mapTarget = mapTarget;
+        _openInMaps = openInMaps;
         _gallery.ItemContextRequested += Gallery_ItemContextRequested;
     }
 
@@ -54,7 +67,10 @@ internal sealed class AssetGalleryContextMenu : IDisposable
         _gallery.ItemContextRequested -= Gallery_ItemContextRequested;
     }
 
-    /// <summary>Adds the copy commands for the gesture's tile when it belongs to the current source.</summary>
+    /// <summary>
+    ///     Adds the gesture's tile's commands when it belongs to the current source: Open in Map Viewer first, for a file
+    ///     with a map (disabled for an entry that offers no view), then the copy commands.
+    /// </summary>
     /// <param name="sender">The gallery.</param>
     /// <param name="args">The validated gesture; its items are shown once this handler returns.</param>
     private void Gallery_ItemContextRequested(object? sender, ThumbnailContextRequestedEventArgs args)
@@ -62,6 +78,20 @@ internal sealed class AssetGalleryContextMenu : IDisposable
         if (_disposed || args.Tile is not AssetGalleryItem item || !_isCurrent(item) || _catalog() is not { } catalog)
         {
             return;
+        }
+
+        if (_mapTarget(item.Node) is { } target)
+        {
+            var node = item.Node;
+            var open = new MenuFlyoutItem
+            {
+                Text = catalog.GetString(OpenInMapsKey),
+                Icon = new SymbolIcon(Symbol.Map),
+                IsEnabled = target.OffersView
+            };
+            open.Click += (_, _) => _openInMaps(node);
+            args.Items.Add(open);
+            args.Items.Add(new MenuFlyoutSeparator());
         }
 
         foreach (var command in AssetCopyCommands.For(item.Node))

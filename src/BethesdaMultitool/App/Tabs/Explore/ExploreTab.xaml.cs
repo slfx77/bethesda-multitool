@@ -57,6 +57,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         _cancelWorkspaceButton.Visibility = Visibility.Collapsed;
         DataBrowser.ConfigureWorkspaceHost(recovery: false);
         AssetsBrowser.ArchiveOpenRequested += OnArchiveOpenRequested;
+        AssetsBrowser.MapViewRequested += OnMapViewRequested;
         AssetsBrowser.ActorsRequested += OnAssetActorsRequested;
         DataBrowser.AssetActorSourceChanged += OnAssetActorSourceChanged;
         DataBrowser.ExploreMapSelected += OnDataMapSelected;
@@ -71,9 +72,9 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     /// <summary>Borrows the containing window's native graphics and workflow services for the retained asset pane.</summary>
     /// <param name="graphics">Window-owned graphics retained until NativeResourcesRetired is true.</param>
     /// <param name="window">The same window's borrowed localization, picker and diagnostic services.</param>
-    /// <remarks>The asset pane's native document preview (Shadowkey's pack slots and Brotherhood of Steel levels) tracks and
-    /// drains its preparation and adoption, then awaits its presenter before publishing NativeResourcesRetired. This bridge
-    /// owns no second presenter; the window still calls it by the name it had when Shadowkey was its only document.</remarks>
+    /// <remarks>The asset pane's native document preview (Shadowkey's pack slots) tracks and drains its preparation and
+    /// adoption, then awaits its presenter before publishing NativeResourcesRetired. This bridge owns no second presenter;
+    /// Brotherhood of Steel levels open in the Map Viewer instead of this preview.</remarks>
     internal void EnableShadowkeyPreview(Direct3D12Graphics graphics, IWindowWorkflowServices window)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -184,6 +185,23 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             !ReferenceEquals(request.Snapshot, _browser.Current) ||
             request.Snapshot.CancellationToken.IsCancellationRequested) return;
         await OpenSourceAsync(request.Path);
+    }
+
+    /// <summary>
+    ///     Shows the Map Viewer for the Assets pane's Open in Map Viewer, as the Data pane's map selection does; the viewer
+    ///     was already told what to open. Navigation reads no record, so neither the busy record pane nor an opening's
+    ///     record load (a classic install keeps its cancellation through record synthesis) holds it back.
+    /// </summary>
+    /// <param name="request">The pane's request.</param>
+    private void OnMapViewRequested(AssetMapViewRequest request)
+    {
+        if (_disposed || !ReferenceEquals(request.Snapshot, _browser.Current) ||
+            request.Snapshot.CancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        WorkspaceShell.SelectedView = "maps";
     }
 
     /// <summary>Opens off-thread and serializes publication with record loading and source replacement.</summary>
@@ -403,16 +421,21 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             new ExplorePresentation(ExploreViewPolicy.AssetsPane, "assets"), IsDefault: true));
     }
 
-    /// <summary>Applies BMT source policy without replacing panes or changing remembered navigation.</summary>
+    /// <summary>
+    ///     Applies BMT source policy without replacing panes or changing remembered navigation, and tells the Assets pane
+    ///     whether Maps routes to it (only then do its files get an Open in Map Viewer target).
+    /// </summary>
     private void UpdateAvailability()
     {
         RecordPlaceholder.Visibility = _hasRecords ? Visibility.Collapsed : Visibility.Visible;
         var overrides = new Dictionary<string, ExplorePresentation>(StringComparer.Ordinal);
-        if (ExploreViewPolicy.UsesClassicMaps(_hasRecords, DataBrowser.SourceType))
+        var classicMaps = ExploreViewPolicy.UsesClassicMaps(_hasRecords, DataBrowser.SourceType);
+        if (classicMaps)
         {
             overrides.Add("maps", new ExplorePresentation(ExploreViewPolicy.AssetsPane, "maps"));
         }
         WorkspaceShell.ApplyAvailability(new ExploreAvailability([], [], overrides));
+        AssetsBrowser.SetMapsRouteOwned(classicMaps);
     }
 
     /// <summary>Forwards route selection so the owning window can synchronize its active sidebar.</summary>
@@ -495,6 +518,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     {
         _disposed = true;
         AssetsBrowser.ArchiveOpenRequested -= OnArchiveOpenRequested;
+        AssetsBrowser.MapViewRequested -= OnMapViewRequested;
         AssetsBrowser.ActorsRequested -= OnAssetActorsRequested;
         DataBrowser.AssetActorSourceChanged -= OnAssetActorSourceChanged;
         List<Exception>? failures = null;

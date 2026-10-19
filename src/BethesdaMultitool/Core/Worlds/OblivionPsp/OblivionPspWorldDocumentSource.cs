@@ -63,13 +63,47 @@ internal sealed class OblivionPspWorldDocumentSource : IClassicWorldDocumentSour
             return null;
         }
 
-        var name = segments[^1];
-        if (name.EndsWith(OblivionPspWorldInstall.DictionaryExtension, StringComparison.OrdinalIgnoreCase))
+        return ZoneOfEntry(segments[^1]);
+    }
+
+    /// <summary>
+    ///     <see cref="EntryForAsset" /> for an Assets tree leaf with its layer source: a build tree mounts GR.ARC at the tree
+    ///     root, so its members' paths carry no pack segment (<c>Rhalta_2</c>, <c>Delta.txd</c>) and the leaf's source
+    ///     names the pack instead. A path with no separator whose layer source's file name is GR.ARC opens the zone of its
+    ///     name (a June 2006 style <c>NAME.txd</c> its zone); any other path maps as <see cref="EntryForAsset" /> does. Like
+    ///     it, this names an identity for every pack member, zone or not, so the catalog decides.
+    /// </summary>
+    /// <param name="assetPath">The asset's virtual path, with either separator.</param>
+    /// <param name="layerSource">The layer that supplies the asset (the pack's path for a pack member), or null.</param>
+    /// <returns>The entry identity, or null.</returns>
+    /// <exception cref="ArgumentNullException">The path is null.</exception>
+    public static string? EntryForLayeredAsset(string assetPath, string? layerSource)
+    {
+        if (EntryForAsset(assetPath) is { } entry)
         {
-            name = name[..^OblivionPspWorldInstall.DictionaryExtension.Length];
+            return entry;
         }
 
-        return string.IsNullOrWhiteSpace(name) ? null : OblivionPspWorldIds.Zone(name);
+        if (layerSource is null || assetPath.IndexOfAny(PathSeparators) >= 0)
+        {
+            return null;
+        }
+
+        var layerName = layerSource[(layerSource.LastIndexOfAny(PathSeparators) + 1)..];
+        return string.Equals(layerName, OblivionPspWorldInstall.PackFileName, StringComparison.OrdinalIgnoreCase)
+            ? ZoneOfEntry(assetPath)
+            : null;
+    }
+
+    /// <summary>The zone a pack entry's name opens: the name, without a loose dictionary's extension; null when blank.</summary>
+    /// <param name="name">The entry name.</param>
+    /// <returns>The entry identity, or null.</returns>
+    private static string? ZoneOfEntry(string name)
+    {
+        var zone = name.EndsWith(OblivionPspWorldInstall.DictionaryExtension, StringComparison.OrdinalIgnoreCase)
+            ? name[..^OblivionPspWorldInstall.DictionaryExtension.Length]
+            : name;
+        return string.IsNullOrWhiteSpace(zone) ? null : OblivionPspWorldIds.Zone(zone);
     }
 
     /// <inheritdoc />

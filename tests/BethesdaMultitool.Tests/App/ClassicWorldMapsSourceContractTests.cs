@@ -85,6 +85,8 @@ public sealed class ClassicWorldMapsSourceContractTests
         SourceContract.AssertContainsIgnoringWhitespace("await presenter.SetLayerSetVisibleAsync(setId, false);", pane);
         Assert.Equal(1, SourceContract.CountOccurrences(pane, "new NativeWorldScenePresenter("));
         Assert.Equal(1, SourceContract.CountOccurrences(pane, "new WorldViewerHost()"));
+        // A selected file maps with its leaf's layer source (Oblivion PSP's GR.ARC members sit at the tree root).
+        SourceContract.AssertContainsIgnoringWhitespace("source.EntryForAsset(node.VirtualPath, node.Source)", pane);
     }
 
     private static string? Name(XElement element)

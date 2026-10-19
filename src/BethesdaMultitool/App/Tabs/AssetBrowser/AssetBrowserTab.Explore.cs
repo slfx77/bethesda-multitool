@@ -7,13 +7,23 @@ using Slfx77.Multitool.WinUI.Direct3D12;
 
 namespace BethesdaMultitool;
 
-/// <summary>Shares the workspace source while retaining the existing asset previews.</summary>
+/// <summary>
+///     Shares the workspace source while retaining the existing asset previews, and asks Explore to show the Map Viewer
+///     for a file's map (Open in Map Viewer, <see cref="AssetMapCommand" />).
+/// </summary>
 public sealed partial class AssetBrowserTab
 {
+    private readonly AssetMapCommand _mapCommand;
     private BrowserSnapshot? _sourceSnapshot;
     private BrowserLease? _sourceLease;
     private AssetTreeSelection? _selection;
     private bool _mapsShown;
+
+    /// <summary>
+    ///     Asks the workspace to show the Map Viewer, which was already told what to open; Explore rechecks the request's
+    ///     source before it navigates.
+    /// </summary>
+    internal event Action<AssetMapViewRequest>? MapViewRequested;
 
     /// <summary>Shows one of the two retained surfaces without moving controls or acquiring a source owner.</summary>
     /// <param name="maps">True to show classic maps; false to show assets.</param>
@@ -22,6 +32,34 @@ public sealed partial class AssetBrowserTab
         _mapsShown = maps;
         AssetColumns.Visibility = maps ? Visibility.Collapsed : Visibility.Visible;
         UpdateMapSurfaces();
+    }
+
+    /// <summary>
+    ///     Says whether Explore routes Maps to this pane (a classic or asset-only source, <c>ExploreViewPolicy.UsesClassicMaps</c>);
+    ///     only then do files get an Open in Map Viewer target. A change re-resolves the previewed file.
+    /// </summary>
+    /// <param name="owned">Whether the Maps route shows this pane's Maps variant.</param>
+    internal void SetMapsRouteOwned(bool owned)
+    {
+        if (_mapCommand.SetMapsRouteOwned(owned))
+        {
+            RefreshMapTarget();
+        }
+    }
+
+    /// <summary>Raises the map view request for a file the command opened in the Map Viewer.</summary>
+    /// <param name="request">The request.</param>
+    private void RaiseMapViewRequested(AssetMapViewRequest request)
+    {
+        MapViewRequested?.Invoke(request);
+    }
+
+    /// <summary>Re-resolves the previewed file when the Maps viewer's catalog arrives (its own load or the background one).</summary>
+    /// <param name="sender">The Maps world viewer.</param>
+    /// <param name="args">Unused.</param>
+    private void WorldMaps_CatalogChanged(object? sender, EventArgs args)
+    {
+        RefreshMapTarget();
     }
 
     /// <summary>Borrows the window's graphics for the Maps world viewer's 3D scenes (slice S5).</summary>
@@ -72,7 +110,8 @@ public sealed partial class AssetBrowserTab
             _sourceSnapshot = snapshot;
             _sourceLease = lease;
             _session = source.Session;
-            // Maps shows this source in the world viewer when its game has a world adapter (slice S5).
+            // Maps shows this source in the world viewer when its game has a world adapter (slice S5); the Assets
+            // preview resolves its files' Open in Map Viewer targets against it (nothing is previewed yet).
             _worldMaps.Attach(_session);
             UpdateMapSurfaces();
             _selection = new AssetTreeSelection(snapshot);

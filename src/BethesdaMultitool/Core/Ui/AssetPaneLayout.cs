@@ -12,6 +12,11 @@ namespace BethesdaMultitool.Core.Ui;
 ///         column narrower than its splitter allows. A non-finite width is a programming error and
 ///         throws; a non-numeric or non-positive stored value is ignored in favor of the default.
 ///     </para>
+///     <para>
+///         The preview column follows the window at <see cref="DefaultPreviewWidth" /> until the user drags it
+///         (<see cref="PreviewWidthChosen" />); only a dragged width is restored. A file written before the flag existed
+///         stored the fixed first-launch width whether or not anyone dragged, so its exact <c>420</c> reads as not chosen.
+///     </para>
 /// </summary>
 /// <param name="TreeWidth">The asset tree column's expanded width in DIPs.</param>
 /// <param name="PreviewWidth">The preview column's expanded width in DIPs.</param>
@@ -37,8 +42,15 @@ internal sealed record AssetPaneLayout(double TreeWidth, double PreviewWidth, bo
     /// <summary>The asset tree column's width on first launch, in DIPs.</summary>
     internal const double DefaultTreeWidth = 280;
 
-    /// <summary>The preview column's width on first launch, in DIPs.</summary>
-    internal const double DefaultPreviewWidth = 420;
+    /// <summary>
+    ///     The preview column's width before the first layout (the XAML width) and the width every save stored before
+    ///     <see cref="PreviewWidthChosenKey" /> existed, in DIPs; once laid out, an undragged column takes
+    ///     <see cref="DefaultPreviewWidth" />.
+    /// </summary>
+    internal const double InitialPreviewWidth = 420;
+
+    /// <summary>The gap between two neighboring columns, in DIPs; the three columns have two.</summary>
+    internal const double ColumnGap = 8;
 
     /// <summary>The workflow-settings key of <see cref="TreeWidth" />.</summary>
     internal const string TreeWidthKey = "Browser.Assets.TreeWidth";
@@ -52,14 +64,23 @@ internal sealed record AssetPaneLayout(double TreeWidth, double PreviewWidth, bo
     /// <summary>The workflow-settings key of <see cref="PreviewCollapsed" />.</summary>
     internal const string PreviewCollapsedKey = "Browser.Assets.PreviewCollapsed";
 
-    /// <summary>The layout on first launch: 280 and 420 DIPs, both panes expanded.</summary>
-    internal static AssetPaneLayout Default { get; } = new(DefaultTreeWidth, DefaultPreviewWidth, false, false);
+    /// <summary>The workflow-settings key of <see cref="PreviewWidthChosen" />.</summary>
+    internal const string PreviewWidthChosenKey = "Browser.Assets.PreviewWidthChosen";
+
+    /// <summary>The layout on first launch: 280 and 420 DIPs, both panes expanded, the preview width not chosen.</summary>
+    internal static AssetPaneLayout Default { get; } = new(DefaultTreeWidth, InitialPreviewWidth, false, false);
 
     /// <summary>The asset tree column's expanded width in DIPs, clamped to its allowed range.</summary>
     internal double TreeWidth { get; init; } = ClampWidth(TreeWidth, TreeMinWidth, nameof(TreeWidth));
 
     /// <summary>The preview column's expanded width in DIPs, clamped to its allowed range.</summary>
     internal double PreviewWidth { get; init; } = ClampWidth(PreviewWidth, PreviewMinWidth, nameof(PreviewWidth));
+
+    /// <summary>
+    ///     Whether the user dragged the preview column to <see cref="PreviewWidth" />; while false the column follows the
+    ///     window at <see cref="DefaultPreviewWidth" /> and the stored width is not restored.
+    /// </summary>
+    internal bool PreviewWidthChosen { get; init; }
 
     /// <summary>
     ///     Reads a layout out of stored settings. Each missing, unparseable, non-finite or non-positive
@@ -72,20 +93,61 @@ internal sealed record AssetPaneLayout(double TreeWidth, double PreviewWidth, bo
         ArgumentNullException.ThrowIfNull(values);
         return new AssetPaneLayout(
             ParseWidth(values, TreeWidthKey, TreeMinWidth, DefaultTreeWidth),
-            ParseWidth(values, PreviewWidthKey, PreviewMinWidth, DefaultPreviewWidth),
+            ParseWidth(values, PreviewWidthKey, PreviewMinWidth, InitialPreviewWidth),
             ParseFlag(values, TreeCollapsedKey, Default.TreeCollapsed),
-            ParseFlag(values, PreviewCollapsedKey, Default.PreviewCollapsed));
+            ParseFlag(values, PreviewCollapsedKey, Default.PreviewCollapsed))
+        {
+            PreviewWidthChosen = ParsePreviewWidthChosen(values)
+        };
     }
 
-    /// <summary>The four settings this layout persists, formatted in the invariant culture.</summary>
+    /// <summary>The five settings this layout persists, formatted in the invariant culture.</summary>
     internal IReadOnlyDictionary<string, string> ToSettings() =>
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [TreeWidthKey] = TreeWidth.ToString(CultureInfo.InvariantCulture),
             [PreviewWidthKey] = PreviewWidth.ToString(CultureInfo.InvariantCulture),
             [TreeCollapsedKey] = TreeCollapsed ? "true" : "false",
-            [PreviewCollapsedKey] = PreviewCollapsed ? "true" : "false"
+            [PreviewCollapsedKey] = PreviewCollapsed ? "true" : "false",
+            [PreviewWidthChosenKey] = PreviewWidthChosen ? "true" : "false"
         };
+
+    /// <summary>
+    ///     The preview column's width while the user has not chosen one: half of the three columns, rounded down, at least
+    ///     <see cref="PreviewMinWidth" /> and at most what leaves the gallery <see cref="GalleryMinWidth" /> beside the tree
+    ///     and the two gaps (the preview minimum wins on a window too narrow for both).
+    /// </summary>
+    /// <param name="columnsWidth">The three-column grid's width in DIPs, gaps included.</param>
+    /// <param name="treeWidth">The tree column's width in DIPs (its strip width while collapsed).</param>
+    /// <returns>The width in DIPs, for example 600 for (1200, 280) and 364 for (900, 280).</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A width is NaN or infinite.</exception>
+    internal static double DefaultPreviewWidth(double columnsWidth, double treeWidth)
+    {
+        if (!double.IsFinite(columnsWidth))
+        {
+            throw new ArgumentOutOfRangeException(nameof(columnsWidth), columnsWidth,
+                "The columns' width must be a finite number of DIPs.");
+        }
+
+        if (!double.IsFinite(treeWidth))
+        {
+            throw new ArgumentOutOfRangeException(nameof(treeWidth), treeWidth,
+                "The tree column's width must be a finite number of DIPs.");
+        }
+
+        var half = Math.Floor(columnsWidth / 2);
+        var galleryLimit = columnsWidth - treeWidth - 2 * ColumnGap - GalleryMinWidth;
+        return Math.Max(PreviewMinWidth, Math.Min(half, galleryLimit));
+    }
+
+    /// <summary>
+    ///     Whether a preview column's new width is the user's (a splitter drag) rather than the width the pane applied
+    ///     itself: more than half a DIP from it, so layout rounding never reads as a choice.
+    /// </summary>
+    /// <param name="newWidth">The column's new width in DIPs.</param>
+    /// <param name="appliedWidth">The width the pane last applied in DIPs.</param>
+    /// <returns>True for a width the user chose.</returns>
+    internal static bool IsUserWidth(double newWidth, double appliedWidth) => Math.Abs(newWidth - appliedWidth) > 0.5;
 
     /// <summary>A copy with the tree column at <paramref name="width" />, clamped to its range.</summary>
     /// <param name="width">The dragged width in DIPs.</param>
@@ -98,6 +160,11 @@ internal sealed record AssetPaneLayout(double TreeWidth, double PreviewWidth, bo
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width" /> is NaN or infinite.</exception>
     internal AssetPaneLayout WithPreviewWidth(double width) =>
         this with { PreviewWidth = ClampWidth(width, PreviewMinWidth, nameof(width)) };
+
+    /// <summary>A copy with the preview column at a width the user dragged it to, clamped, and kept from now on.</summary>
+    /// <param name="width">The dragged width in DIPs.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width" /> is NaN or infinite.</exception>
+    internal AssetPaneLayout WithChosenPreviewWidth(double width) => WithPreviewWidth(width) with { PreviewWidthChosen = true };
 
     /// <summary>A copy with the tree pane collapsed or expanded.</summary>
     /// <param name="collapsed">True for the strip, false for the expanded pane.</param>
@@ -131,4 +198,27 @@ internal sealed record AssetPaneLayout(double TreeWidth, double PreviewWidth, bo
 
     private static bool ParseFlag(IReadOnlyDictionary<string, string> values, string key, bool fallback) =>
         values.TryGetValue(key, out var text) && bool.TryParse(text, out var flag) ? flag : fallback;
+
+    /// <summary>
+    ///     The stored choice flag; without it (a file from before the flag), a stored preview width other than exactly the
+    ///     old first-launch text <c>420</c> was a drag, since every save wrote the width, dragged or not.
+    /// </summary>
+    /// <param name="values">The settings as stored.</param>
+    /// <returns>Whether the stored preview width is the user's.</returns>
+    private static bool ParsePreviewWidthChosen(IReadOnlyDictionary<string, string> values)
+    {
+        if (values.TryGetValue(PreviewWidthChosenKey, out var flagText) && bool.TryParse(flagText, out var chosen))
+        {
+            return chosen;
+        }
+
+        if (!values.TryGetValue(PreviewWidthKey, out var widthText) ||
+            string.Equals(widthText, InitialPreviewWidth.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        // A width that never parsed was never restored, so it was never a choice either.
+        return double.IsFinite(ParseWidth(values, PreviewWidthKey, PreviewMinWidth, double.NaN));
+    }
 }

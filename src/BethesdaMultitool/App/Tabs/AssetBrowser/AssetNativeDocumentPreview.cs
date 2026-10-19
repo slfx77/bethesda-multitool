@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.AssetBrowse;
 using Microsoft.UI.Xaml;
 using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.WinUI.Direct3D12;
@@ -9,7 +10,7 @@ namespace BethesdaMultitool;
 /// <summary>
 ///     The Assets pane's one native document preview (BoS level plan, slice S6): one Shared <see cref="NativeScenePresenter" />
 ///     over the pane's native scene view, which every adapter that hands over a normalized document borrows in turn
-///     (Shadowkey's pack slots, Brotherhood of Steel levels).
+///     (Shadowkey's pack slots; Brotherhood of Steel levels open in the Map Viewer instead since the assets preview rework).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -26,10 +27,15 @@ namespace BethesdaMultitool;
 ///         The adapters keep their own identity checks: a request's work receives its revision and token and confirms both
 ///         (<see cref="IsCurrent" />) after every await before it touches its controls. Use on the view's dispatcher.
 ///     </para>
+///     <para>
+///         Diagnostics: an adopted document's diagnostics go to the log, never to the pane: one entry per adoption, written
+///         after the presenter adopted it and not repeated for an identical adoption (<see cref="NativeDocumentDiagnosticLog" />).
+///     </para>
 /// </remarks>
 internal sealed class AssetNativeDocumentPreview : IAsyncDisposable
 {
     private readonly Func<bool> _admissionClosed;
+    private readonly NativeDocumentDiagnosticLog _diagnosticLog = new();
     private readonly NativeScenePresenter _presenter;
     private readonly NativeScenePreview _view;
     private readonly IWindowWorkflowServices _window;
@@ -127,19 +133,35 @@ internal sealed class AssetNativeDocumentPreview : IAsyncDisposable
     /// <summary>Queues a request that only clears the native view (a selection the preview does not show).</summary>
     internal void QueueClear() => _ = Queue(null, static (_, _) => Task.CompletedTask, static _ => { });
 
-    /// <summary>Adopts one prepared document, with a camera captured from the same document or fresh framing.</summary>
+    /// <summary>
+    ///     Adopts one prepared document, with a camera captured from the same document or fresh framing, and once the
+    ///     presenter adopted it writes its diagnostics to the log (one entry, none for a repeated adoption).
+    /// </summary>
     /// <param name="prepare">The adapter's admission, run under the presenter's request authority.</param>
     /// <param name="snapshot">The exact source the document was read from; the presenter leases it while it draws.</param>
     /// <param name="retainedCamera">A camera captured from the same document before the request, or null.</param>
     /// <param name="token">The request's token.</param>
     /// <returns>Whether the presenter adopted the document; activity is applied by the caller after its own checks.</returns>
-    internal Task<bool> ShowAsync(Func<CancellationToken, Task<NativeScenePresentation?>> prepare,
+    internal async Task<bool> ShowAsync(Func<CancellationToken, Task<NativeScenePresentation?>> prepare,
         BrowserSnapshot snapshot, NativeSceneCameraState? retainedCamera, CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(prepare);
         _view.Visibility = Visibility.Visible;
-        return _presenter.TryShowAsync(prepare, snapshot, preserveCamera: retainedCamera is not null, eyeHeight: null,
-            retainedCamera: retainedCamera, cancellationToken: token);
+        NativeScenePresentation? prepared = null;
+        var adopted = await _presenter.TryShowAsync(async cancellation =>
+            {
+                prepared = await prepare(cancellation);
+                return prepared;
+            }, snapshot, preserveCamera: retainedCamera is not null, eyeHeight: null, retainedCamera: retainedCamera,
+            cancellationToken: token);
+        if (adopted && prepared is { } presentation &&
+            _diagnosticLog.TryTake(presentation.Document, presentation.SceneIndex, out var entry, out var level))
+        {
+            Core.Diagnostics.Logger.Instance.Log(level, entry);
+        }
+
+        return adopted;
     }
 
     /// <summary>Clears the presented document (a decline or a failed adoption).</summary>
@@ -184,6 +206,8 @@ internal sealed class AssetNativeDocumentPreview : IAsyncDisposable
         var pending = _work;
         if (cancellation is not null) await cancellation.CancelAsync();
         revoke();
+        // The next source's first adoption is logged even when it repeats this source's last one.
+        _diagnosticLog.Forget();
         await pending;
         await _presenter.ClearAsync();
         cancellation?.Dispose();

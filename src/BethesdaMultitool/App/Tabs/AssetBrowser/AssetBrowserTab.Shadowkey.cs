@@ -8,8 +8,8 @@ using Slfx77.Multitool.WinUI.Direct3D12.Scenes;
 namespace BethesdaMultitool;
 
 /// <summary>
-///     Owns Shadowkey's pack-slot, frame and skin selection within the existing Assets pane; the native document preview
-///     it presents through (<see cref="AssetNativeDocumentPreview" />) is shared with Brotherhood of Steel levels.
+///     Owns Shadowkey's pack-slot, frame and skin selection within the existing Assets pane, presented through the pane's
+///     one native document preview (<see cref="AssetNativeDocumentPreview" />).
 /// </summary>
 public sealed partial class AssetBrowserTab
 {

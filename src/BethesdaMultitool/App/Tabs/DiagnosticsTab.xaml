@@ -14,7 +14,8 @@
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
 
-    <!--  Header row: title + refresh controls  -->
+    <!--  Header row: title, the log file's path (where the Assets preview's notes and diagnostics are written) and the
+          refresh and log controls  -->
     <Grid Grid.Row="0" Margin="0,0,0,8">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
@@ -28,6 +29,12 @@
         <TextBlock
           live:RuntimeLocalization.Uid="Subtitle_Diagnostics"
           Style="{StaticResource TabSubtitleStyle}" />
+        <TextBlock
+          x:Name="DiagnosticsLogPath"
+          IsTextSelectionEnabled="True"
+          TextWrapping="Wrap"
+          Style="{StaticResource TabSubtitleStyle}"
+          AutomationProperties.AutomationId="Diagnostics.LogPath" />
       </StackPanel>
       <StackPanel
         Grid.Column="1"
@@ -43,6 +50,18 @@
           live:RuntimeLocalization.Uid="Button_DiagCopy"
           AutomationProperties.Name="Copy diagnostics snapshot to clipboard"
           Click="CopySnapshot_Click" />
+        <Button
+          x:Name="CopyLogPathButton"
+          IsEnabled="False"
+          live:RuntimeLocalization.Uid="Button_DiagCopyLogPath"
+          AutomationProperties.AutomationId="Diagnostics.CopyLogPath"
+          Click="CopyLogPath_Click" />
+        <Button
+          x:Name="OpenLogButton"
+          IsEnabled="False"
+          live:RuntimeLocalization.Uid="Button_DiagOpenLog"
+          AutomationProperties.AutomationId="Diagnostics.OpenLog"
+          Click="OpenLog_Click" />
       </StackPanel>
     </Grid>
 

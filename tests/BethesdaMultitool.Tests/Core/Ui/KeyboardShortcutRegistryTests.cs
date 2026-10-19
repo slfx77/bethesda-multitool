@@ -159,6 +159,24 @@ public class KeyboardShortcutRegistryTests
     }
 
     /// <summary>
+    ///     Open in Map Viewer has a chord, Ctrl+Shift+M, listed under the existing heading and wired to the pane's own
+    ///     handler. ⛔ Control: the markup test below requires the accelerator and this row together.
+    /// </summary>
+    [Fact]
+    public void AssetBrowserGroup_DocumentsOpenInMapViewer()
+    {
+        var row = Assert.Single(KeyboardShortcutRegistry.ForGroup("Asset Browser"), s => s.Keys == "Ctrl+Shift+M");
+
+        Assert.Contains("Map Viewer", row.Action, StringComparison.Ordinal);
+        var markup = XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml"));
+        var accelerator = Assert.Single(markup.Descendants(), element =>
+            element.Name.LocalName == "KeyboardAccelerator" && (string?)element.Attribute("Key") == "M");
+        Assert.Equal("OpenInMaps_Invoked", (string?)accelerator.Attribute("Invoked"));
+        Assert.Contains("private void OpenInMaps_Invoked(", SourceContract.ReadAppSource("AssetBrowserTab.xaml.cs"),
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     The asset browser's chords are XAML accelerators, so its rows must name exactly the
     ///     accelerators its markup declares. Explore owns source opening, so a leftover Ctrl+O row
     ///     advertises a chord nothing handles, and an accelerator without a row stays undocumented.
@@ -179,6 +197,46 @@ public class KeyboardShortcutRegistryTests
 
         Assert.NotEmpty(declared);
         Assert.Equal(declared, documented);
+    }
+
+    /// <summary>
+    ///     The Assets preview's legacy 3D viewer handles its pointer gestures and framing keys directly, so nothing
+    ///     structural links them to the F1 rows: each row must name what its handler does. The only keys are R and Home,
+    ///     both handled by OnRenderPanelKeyDown; the left button orbits, the middle and right buttons pan, the wheel zooms
+    ///     and a double-click (OnRenderPanelDoubleTapped, attached to the render panel) frames the model as R does.
+    ///     ⛔ Control: no other single-letter key is advertised.
+    /// </summary>
+    [Fact]
+    public void AssetBrowser3DGroup_MatchesTheLegacyViewersHandlers()
+    {
+        var camera = SourceContract.ReadAppSource("BethesdaSceneViewerControl.Camera.cs");
+        var keys = SourceContract.Extract(camera, "private void OnRenderPanelKeyDown(", "\n    }\n");
+        var pointer = SourceContract.Extract(camera, "private void OnRenderPanelPointerPressed(", "\n    }\n");
+        var wheel = SourceContract.Extract(camera, "private void OnRenderPanelPointerWheelChanged(", "\n    }\n");
+        var doubleTap = SourceContract.Extract(camera, "private void OnRenderPanelDoubleTapped(", "\n    }\n");
+        var rows = KeyboardShortcutRegistry.ForGroup(KeyboardShortcutRegistry.AssetBrowser3DGroup);
+
+        var frame = Assert.Single(rows, row => !row.Keys.Contains("drag", StringComparison.OrdinalIgnoreCase) &&
+                                                !row.Keys.Contains("wheel", StringComparison.OrdinalIgnoreCase) &&
+                                                !row.Keys.Contains("click", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("R / Home", frame.Keys);
+        Assert.Contains("Frame", frame.Action, StringComparison.Ordinal);
+        foreach (var key in frame.Keys.Split(" / "))
+        {
+            Assert.Contains("VirtualKey." + key, keys, StringComparison.Ordinal);
+        }
+
+        Assert.Equal("Orbit", Assert.Single(rows, row => row.Keys == "Mouse drag").Action);
+        Assert.Equal("Pan", Assert.Single(rows, row => row.Keys == "Middle or right drag").Action);
+        Assert.Equal("Zoom", Assert.Single(rows, row => row.Keys == "Mouse wheel").Action);
+        Assert.Equal(frame.Action, Assert.Single(rows, row => row.Keys == "Double-click").Action);
+        SourceContract.AssertOrder(pointer, "IsLeftButtonPressed: true } => BethesdaSceneViewerPointerGesture.Orbit",
+            "IsMiddleButtonPressed: true } or { IsRightButtonPressed: true } =>", "BethesdaSceneViewerPointerGesture.Pan");
+        Assert.Contains("_camera.Zoom(", wheel, StringComparison.Ordinal);
+        Assert.Contains("FrameScene(", doubleTap, StringComparison.Ordinal);
+        Assert.Contains("RenderPanel.DoubleTapped += OnRenderPanelDoubleTapped;",
+            SourceContract.ReadAppSource("BethesdaSceneViewerControl.Lifecycle.cs"), StringComparison.Ordinal);
+        Assert.Equal(5, rows.Count);
     }
 
     [Fact]

@@ -39,11 +39,13 @@
                 Shared CollapsiblePanels (card, title, accessible collapse strip); PanelWidthClamp
                 shrinks them toward their minima on a narrow window. Minima sum to 756 DIPs
                 (180 + 8 + 240 + 8 + 320), inside the 850x650 compact gate. Ctrl+Shift+T / Ctrl+Shift+P
-                toggle the side panes while focus is inside this grid.  -->
+                toggle the side panes while focus is inside this grid; Ctrl+Shift+M opens the previewed
+                file's map in the Map Viewer.  -->
           <Grid x:Name="AssetColumns">
             <Grid.KeyboardAccelerators>
               <KeyboardAccelerator Key="T" Modifiers="Control,Shift" ScopeOwner="{x:Bind AssetColumns}" Invoked="ToggleTreePane_Invoked" />
               <KeyboardAccelerator Key="P" Modifiers="Control,Shift" ScopeOwner="{x:Bind AssetColumns}" Invoked="TogglePreviewPane_Invoked" />
+              <KeyboardAccelerator Key="M" Modifiers="Control,Shift" ScopeOwner="{x:Bind AssetColumns}" Invoked="OpenInMaps_Invoked" />
             </Grid.KeyboardAccelerators>
             <Grid.ColumnDefinitions>
               <ColumnDefinition x:Name="TreeColumn" Width="280" MinWidth="180" />
@@ -304,12 +306,29 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
                   </Grid.RowDefinitions>
 
                   <TextBlock x:Name="AssetPreviewPlaceholder" Grid.Row="0" TextWrapping="Wrap"
                              Style="{StaticResource EmptyTabPlaceholderStyle}"
                              live:RuntimeLocalization.Uid="AssetPreview_Empty" />
+
+                  <!--  A file that opens an entry of the Map Viewer is not rendered here: this card names it and opens it
+                        there (AssetMapCommand). It reads nothing; the button is disabled, with the reason as its help
+                        text, for an entry that offers no view.  -->
+                  <StackPanel x:Name="AssetMapCard" Grid.Row="0" Visibility="Collapsed" MaxWidth="480"
+                              HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12"
+                              AutomationProperties.AutomationId="Assets.MapCard">
+                    <TextBlock x:Name="AssetMapCardTitle" TextWrapping="Wrap"
+                               Style="{StaticResource SubtitleTextBlockStyle}"
+                               AutomationProperties.HeadingLevel="Level3"
+                               AutomationProperties.AutomationId="Assets.MapCard.Title" />
+                    <TextBlock x:Name="AssetMapCardText" TextWrapping="Wrap"
+                               AutomationProperties.AutomationId="Assets.MapCard.Text" />
+                    <Button x:Name="AssetOpenInMapsButton" Style="{StaticResource AccentButtonStyle}"
+                            live:RuntimeLocalization.Uid="AssetPreview_OpenInMaps"
+                            Click="OpenInMaps_Click"
+                            AutomationProperties.AutomationId="Assets.OpenInMaps" />
+                  </StackPanel>
 
                   <!--  Full-size picture surface. Pixel-perfect integer fit by default; the control's
                         own zoom row is the toggle.  -->
@@ -318,15 +337,15 @@
                                               SizeChanged="ImagePreview_SizeChanged"
                                               AutomationProperties.AutomationId="Assets.Image.Preview" />
 
-                  <!--  The one native 3D document preview (AssetNativeDocumentPreview): Shadowkey's pack slots and
-                        Brotherhood of Steel levels share its presenter, camera and retirement. The slot list and the
-                        frame and skin boxes show for a Shadowkey pack only; a level's reader notes show under the status.  -->
+                  <!--  The one native 3D document preview (AssetNativeDocumentPreview): Shadowkey's pack slots, with
+                        their slot list and frame and skin boxes. A level is no longer rendered here: it shows the map
+                        card above. Notes and diagnostics go to the log, never to this panel (the Diagnostics page names
+                        the log file).  -->
                   <Grid x:Name="NativeDocumentPanel" Grid.Row="0" Visibility="Collapsed" RowSpacing="8">
                     <Grid.RowDefinitions>
                       <RowDefinition Height="Auto" />
                       <RowDefinition Height="Auto" />
                       <RowDefinition Height="*" />
-                      <RowDefinition Height="Auto" />
                       <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <ListView x:Name="ShadowkeySlots" Grid.Row="0" MaxHeight="170"
@@ -361,25 +380,6 @@
                                live:RuntimeLocalization.Uid="NativeDocument_Status"
                                AutomationProperties.LiveSetting="Polite"
                                AutomationProperties.AutomationId="Assets.NativeDocument.Status" />
-                    <Button x:Name="NativeDocumentNotesButton" Grid.Row="4" Visibility="Collapsed"
-                            HorizontalAlignment="Left"
-                            AutomationProperties.Name="{Binding Content, ElementName=NativeDocumentNotesButton, Mode=OneWay}"
-                            AutomationProperties.AutomationId="Assets.NativeDocument.NotesDetails">
-                      <Button.Flyout>
-                        <Flyout x:Name="NativeDocumentNotesFlyout" Placement="TopEdgeAlignedLeft">
-                          <ScrollViewer x:Name="NativeDocumentNotesScroller" MaxHeight="180" MaxWidth="400"
-                                        HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
-                                        VerticalScrollBarVisibility="Auto" IsTabStop="True"
-                                        AutomationProperties.AutomationId="Assets.NativeDocument.NotesScroll"
-                                        AutomationProperties.LabeledBy="{x:Bind NativeDocumentNotesButton}">
-                            <TextBlock x:Name="NativeDocumentNotes" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                       Style="{StaticResource TabSubtitleStyle}"
-                                       live:RuntimeLocalization.Uid="NativeDocument_Notes"
-                                       AutomationProperties.AutomationId="Assets.NativeDocument.Notes" />
-                          </ScrollViewer>
-                        </Flyout>
-                      </Button.Flyout>
-                    </Button>
                   </Grid>
 
                   <!--  Sky backdrop. A classic sky is a flat scrolling image, not geometry, so it sits
@@ -446,27 +446,30 @@
 
                   </StackPanel>
 
-                  <TextBlock
-                    x:Name="AssetPreviewStatusText"
-                    Grid.Row="2"
-                    Margin="0,8,0,0"
-                    TextWrapping="Wrap"
-                    Style="{StaticResource TabSubtitleStyle}"
-                    AutomationProperties.LiveSetting="Polite"
-                    live:RuntimeLocalization.Uid="AssetPreview_Status" />
-                  <Expander x:Name="MeshPreviewNotesExpander" Grid.Row="3" Margin="0,8,0,0"
-                            Visibility="Collapsed" IsExpanded="False"
-                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                            live:RuntimeLocalization.Uid="AssetPreview_Notes"
-                            AutomationProperties.AutomationId="Assets.Mesh.NotesDetails">
-                    <ScrollViewer MaxHeight="180" HorizontalScrollMode="Disabled"
-                                  HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                      <TextBlock x:Name="MeshPreviewNotes" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                 Style="{StaticResource TabSubtitleStyle}"
-                                 live:RuntimeLocalization.Uid="AssetPreview_MeshNotes"
-                                 AutomationProperties.AutomationId="Assets.Mesh.Notes" />
-                    </ScrollViewer>
-                  </Expander>
+                  <!--  The status line, and for a file the classic 2D map pane draws (a source without a world
+                        adapter) the compact Open in Map Viewer button beside it.  -->
+                  <Grid Grid.Row="2" Margin="0,8,0,0" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                      x:Name="AssetPreviewStatusText"
+                      Grid.Column="0"
+                      VerticalAlignment="Center"
+                      TextWrapping="Wrap"
+                      Style="{StaticResource TabSubtitleStyle}"
+                      AutomationProperties.LiveSetting="Polite"
+                      live:RuntimeLocalization.Uid="AssetPreview_Status" />
+                    <Button
+                      x:Name="AssetPreviewOpenInMapsButton"
+                      Grid.Column="1"
+                      Visibility="Collapsed"
+                      VerticalAlignment="Center"
+                      live:RuntimeLocalization.Uid="AssetPreview_OpenInMapsCompact"
+                      Click="OpenInMaps_Click"
+                      AutomationProperties.AutomationId="Assets.PreviewOpenInMaps" />
+                  </Grid>
                 </Grid>
               </layout:CollapsiblePanel.PanelContent>
             </layout:CollapsiblePanel>

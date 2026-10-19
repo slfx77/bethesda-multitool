@@ -43,6 +43,12 @@ namespace BethesdaMultitool.Core.Worlds;
 ///         adapter serves. A profile's <see cref="GameProfile.WorldDimensions" /> decides whether its sources may offer 3D
 ///         views at all (<see cref="ClassicWorldSource.OffersScenes" />).
 ///     </para>
+///     <para>
+///         Each adapter maps a browsed file to its catalog entry by name (<see cref="ClassicWorldAdapter.EntryForAsset" />),
+///         which the Assets pane's Open in Map Viewer command uses. Oblivion PSP's mapping also reads the leaf's layer source
+///         (GR.ARC mounts at the tree root) and names every pack member, zone or not, so it is the one mapping that is not
+///         exact (<see cref="ClassicWorldAdapter.AssetEntriesAreExact" />).
+///     </para>
 /// </remarks>
 internal static class ClassicWorldAdapters
 {
@@ -67,8 +73,11 @@ internal static class ClassicWorldAdapters
             new(BethesdaGame.Shadowkey, ShadowkeyWorldDocumentSource.Open, ShadowkeyWorldDocumentSource.EntryForAsset),
             new(BethesdaGame.OblivionMobile, OblivionMobileWorldDocumentSource.Open,
                 OblivionMobileWorldDocumentSource.EntryForAsset),
+            // GR.ARC mounts at the tree root of a build tree, so its members carry no pack segment: the layer source
+            // names the pack. Every member maps to a zone identity, zone or not, so the mapping is not exact.
             new(BethesdaGame.OblivionPsp, OblivionPspWorldDocumentSource.Open,
-                OblivionPspWorldDocumentSource.EntryForAsset),
+                OblivionPspWorldDocumentSource.EntryForAsset,
+                entryForLayeredAsset: OblivionPspWorldDocumentSource.EntryForLayeredAsset, assetEntriesAreExact: false),
             new(BethesdaGame.FalloutBrotherhoodOfSteel, BosLevelWorldDocumentSource.Open,
                 BosLevelWorldDocumentSource.EntryForAsset, BosLevelWorldDocumentSource.HiddenLayerSets)
         }.ToFrozenDictionary(static adapter => adapter.Game);

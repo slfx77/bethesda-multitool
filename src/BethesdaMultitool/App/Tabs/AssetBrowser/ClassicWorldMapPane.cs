@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Worlds;
 using Microsoft.UI.Xaml.Controls;
+using Slfx77.Multitool.Core.Worlds;
 using Slfx77.Multitool.WinUI.Direct3D12;
 using Slfx77.Multitool.WinUI.Direct3D12.Worlds;
 using Slfx77.Multitool.WinUI.Worlds;
@@ -39,7 +41,17 @@ namespace BethesdaMultitool;
 ///     </para>
 ///     <para>
 ///         <b>Assets.</b> A map file selected in Assets (an Arena .MIF or .RMD) opens its catalog entry the next time Maps
-///         shows, as the classic pane followed the Assets selection; an entry chosen in the catalog stays until then.
+///         shows, as the classic pane followed the Assets selection, but only when the shown catalog lists it, so a file
+///         whose name only looks like an entry (an Oblivion PSP pack member that is no zone) never disturbs Maps; an entry
+///         chosen in the catalog stays until then. Open in Map Viewer (<see cref="OpenEntry" />) is an explicit request,
+///         applied with its view: 3D first, and the map when the 3D scene cannot be shown.
+///     </para>
+///     <para>
+///         <b>Catalog for Assets.</b> The Assets pane asks whether a file is a listed entry before Maps has ever shown
+///         (<see cref="Catalog" />, <see cref="EnsureCatalog" />): the first such question of a source starts ONE catalog
+///         load on the thread pool, which the source caches, so the host's own load later returns the same catalog.
+///         <see cref="CatalogChanged" /> says when a catalog arrives, from either load. Closing the source or disposing the
+///         pane cancels that load and awaits it before the source is disposed.
 ///     </para>
 ///     Use on the UI thread.
 /// </remarks>
@@ -50,6 +62,10 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
     /// <summary>Whether Explore presents Maps; it says so on every presentation change, and nothing presents before.</summary>
     private bool _active;
 
+    private WorldCatalog? _catalog;
+    private CancellationTokenSource? _catalogCancellation;
+    private Task _catalogLoad = Task.CompletedTask;
+    private long _catalogLoadGeneration = -1;
     private Task? _disposal;
     private Task? _sourceClose;
     private bool _closingSource;
@@ -58,7 +74,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
     private Direct3D12Graphics? _graphics;
     private WorldViewerHost? _host;
     private bool _opened;
-    private string? _pendingEntryId;
+    private PendingEntry? _pending;
     private bool _shown;
     private ClassicWorldSource? _source;
 
@@ -72,6 +88,34 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
 
     /// <summary>Whether the attached source is shown in the world viewer instead of the classic 2D map pane.</summary>
     internal bool IsActive => !_closingSource && _source is not null;
+
+    /// <summary>The attached source while the world viewer shows it (<see cref="IsActive" />), else null.</summary>
+    internal ClassicWorldSource? Source => IsActive ? _source : null;
+
+    /// <summary>
+    ///     The attached source's catalog when one is known: the host's once Maps has loaded it, else the one the Assets pane's
+    ///     background load brought (<see cref="EnsureCatalog" />); null before either, and never another source's.
+    /// </summary>
+    internal WorldCatalog? Catalog
+    {
+        get
+        {
+            if (Source is not { } source)
+            {
+                return null;
+            }
+
+            if (_opened && _host?.Catalog is { } shown && shown.SourceGeneration == source.CurrentGeneration)
+            {
+                return shown;
+            }
+
+            return _catalog is { } loaded && loaded.SourceGeneration == source.CurrentGeneration ? loaded : null;
+        }
+    }
+
+    /// <summary>Raised on the UI thread when a catalog of the attached source arrives, from the host or the background load.</summary>
+    internal event EventHandler? CatalogChanged;
 
     /// <summary>True until the host exists, and again only after its asynchronous retirement succeeded.</summary>
     internal bool NativeResourcesRetired { get; private set; } = true;
@@ -146,22 +190,69 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
         }
     }
 
-    /// <summary>Remembers the catalog entry of a map file selected in Assets, opened when Maps next shows.</summary>
+    /// <summary>
+    ///     Remembers the catalog entry of a map file selected in Assets, opened when Maps next shows if the shown catalog
+    ///     lists it (an implicit follow: no status, no log).
+    /// </summary>
     /// <param name="node">The selected asset.</param>
     internal void ShowAsset(AssetNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
         if (_disposed || _closingSource || _source is not { } source || node.Kind == AssetNodeKind.Folder ||
-            source.EntryForAsset(node.VirtualPath) is not { } entryId)
+            source.EntryForAsset(node.VirtualPath, node.Source) is not { } entryId)
         {
             return;
         }
 
-        _pendingEntryId = entryId;
+        _pending = new PendingEntry(entryId, null, Explicit: false);
         if (_shown && _opened)
         {
             ApplyPendingEntry();
         }
+    }
+
+    /// <summary>
+    ///     Open in Map Viewer: an explicit request to open an entry in a view, applied when Maps next shows (at once if it
+    ///     shows already). A 3D request falls back to the entry's map when its scene cannot be shown.
+    /// </summary>
+    /// <param name="entryId">The catalog entry.</param>
+    /// <param name="mode">The view to open in.</param>
+    /// <returns>Whether the request was recorded (a source is attached and shown by the world viewer).</returns>
+    /// <exception cref="ArgumentException">The entry identity is blank.</exception>
+    internal bool OpenEntry(string entryId, WorldViewerMode mode)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(entryId);
+        if (_disposed || _closingSource || _source is null)
+        {
+            return false;
+        }
+
+        _pending = new PendingEntry(entryId, mode, Explicit: true);
+        if (_shown && _opened)
+        {
+            ApplyPendingEntry();
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     Starts the attached source's one background catalog load, unless a catalog is known or this source's load has
+    ///     already started (a failed load is not retried until the next source). The Assets pane calls it the first time a
+    ///     file maps to an entry while no catalog is known.
+    /// </summary>
+    internal void EnsureCatalog()
+    {
+        if (_disposed || Source is not { } source || Catalog is not null ||
+            _catalogLoadGeneration == source.CurrentGeneration)
+        {
+            return;
+        }
+
+        _catalogLoadGeneration = source.CurrentGeneration;
+        var cancellation = new CancellationTokenSource();
+        _catalogCancellation = cancellation;
+        _catalogLoad = LoadCatalogInBackgroundAsync(source, cancellation.Token);
     }
 
     /// <summary>Stops presentation and retires the original source; a failed close remains retryable.</summary>
@@ -174,8 +265,9 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
         }
         _closingSource = true;
         _opened = false;
-        _pendingEntryId = null;
+        _pending = null;
         _host?.ClearSource();
+        CancelCatalogLoad();
         if (_sourceClose is null || _sourceClose.IsFaulted || _sourceClose.IsCanceled)
             _sourceClose = CloseSourceCoreAsync();
         return _sourceClose;
@@ -184,6 +276,8 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
     private async Task CloseSourceCoreAsync()
     {
         await Task.Yield();
+        // The background catalog load still reads the source: it is canceled above and drained before the source goes.
+        await DrainCatalogLoadAsync();
         if (_source is { } source)
         {
             await source.DisposeAsync();
@@ -269,11 +363,16 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
     {
         try
         {
-            // The host shows the catalog and opens its first entry with a view; a failed load is in its status line.
-            await host.SetSourceAsync(source);
+            // The host shows the catalog and opens its first entry with a view; a failed load is in its status line. It
+            // cancels the load itself when the source is cleared or replaced, so the pane passes no token of its own.
+            await host.SetSourceAsync(source, CancellationToken.None);
             if (!_disposed && !_closingSource && ReferenceEquals(source, _source))
             {
                 ApplyPendingEntry();
+                if (host.Catalog is not null)
+                {
+                    CatalogChanged?.Invoke(this, EventArgs.Empty);
+                }
             }
         }
         catch (Exception failure) when (failure is not OutOfMemoryException)
@@ -286,29 +385,59 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
         }
     }
 
-    /// <summary>Opens the entry Assets asked for once the catalog is shown, unless it is already open.</summary>
+    /// <summary>
+    ///     Opens the entry Assets asked for once the catalog is shown: an implicit one only when the catalog lists it, an
+    ///     explicit one (Open in Map Viewer) always, with its view. An entry already open is not reloaded; an explicit request
+    ///     switches it to its view when the entry offers it.
+    /// </summary>
     private void ApplyPendingEntry()
     {
-        if (_host is not { Catalog: not null } host || _pendingEntryId is not { } entryId)
+        if (_host is not { Catalog: { } catalog } host || _pending is not { } pending)
         {
             return;
         }
 
-        _pendingEntryId = null;
-        if (!string.Equals(host.CurrentEntry?.Id, entryId, StringComparison.Ordinal))
+        _pending = null;
+        if (!pending.Explicit && !catalog.TryGetEntry(pending.EntryId, out _))
         {
-            _ = SelectAsync(host, entryId);
+            return;
         }
+
+        if (string.Equals(host.CurrentEntry?.Id, pending.EntryId, StringComparison.Ordinal))
+        {
+            if (pending.Mode is { } mode)
+            {
+                host.TrySetMode(mode);
+            }
+
+            return;
+        }
+
+        _ = SelectAsync(host, pending.EntryId, pending.Mode);
     }
 
-    /// <summary>Opens an entry; the host reports an unknown entry or a failed load in its status line.</summary>
+    /// <summary>
+    ///     Opens an entry; the host reports a failed load in its status line and returns false, silently, for an entry its
+    ///     catalog does not list. When a 3D request fails while the entry stays open and offers a map, the map is shown
+    ///     instead and the reason is logged.
+    /// </summary>
     /// <param name="host">The host.</param>
     /// <param name="entryId">The entry identity.</param>
-    private async Task SelectAsync(WorldViewerHost host, string entryId)
+    /// <param name="mode">The requested view, or null for the host's choice.</param>
+    private async Task SelectAsync(WorldViewerHost host, string entryId, WorldViewerMode? mode)
     {
         try
         {
-            await host.SelectEntryAsync(entryId);
+            // The host cancels the load when another entry opens or its source goes, so the pane passes no token.
+            var shown = await host.SelectEntryAsync(entryId, mode, CancellationToken.None);
+            if (!shown && mode == WorldViewerMode.Scene3D && !_disposed && !_closingSource &&
+                ReferenceEquals(host, _host) && host.Mode == WorldViewerMode.Scene3D &&
+                host.CurrentEntry is { HasMap2D: true } entry &&
+                string.Equals(entry.Id, entryId, StringComparison.Ordinal) && host.TrySetMode(WorldViewerMode.Map2D))
+            {
+                Logger.Instance.Warn("[Maps] {0}: the 3D scene could not be shown; showing its map: {1}", entryId,
+                    host.Scene?.Failure?.Message ?? "the scene did not load");
+            }
         }
         catch (Exception failure) when (failure is not OutOfMemoryException)
         {
@@ -319,13 +448,79 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    ///     Loads the source's catalog on the thread pool for the Assets pane; on the UI thread, keeps it and raises
+    ///     <see cref="CatalogChanged" /> if the source is still attached, and logs how long it took. A failure is logged and
+    ///     not retried for this source.
+    /// </summary>
+    /// <param name="source">The attached source.</param>
+    /// <param name="token">Canceled when the source closes or the pane is disposed.</param>
+    /// <returns>The load; it never faults.</returns>
+    private async Task LoadCatalogInBackgroundAsync(ClassicWorldSource source, CancellationToken token)
+    {
+        // Never completes inside EnsureCatalog: CatalogChanged routes the previewed file again, and EnsureCatalog runs
+        // while that file is being routed.
+        await Task.Yield();
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            var catalog = await Task.Run(() => source.LoadCatalogAsync(token).AsTask(), token);
+            if (_disposed || _closingSource || !ReferenceEquals(source, _source) ||
+                catalog.SourceGeneration != source.CurrentGeneration)
+            {
+                return;
+            }
+
+            _catalog = catalog;
+            Logger.Instance.Info("[Maps] Catalog of {0} loaded in the background in {1:N0} ms ({2:N0} entries)",
+                source.Profile.Game, Stopwatch.GetElapsedTime(started).TotalMilliseconds, catalog.Entries.Count);
+            CatalogChanged?.Invoke(this, EventArgs.Empty);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // The source closed or the pane retired: nothing is published for it.
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            if (!_disposed && !_closingSource && ReferenceEquals(source, _source))
+            {
+                Logger.Instance.Warn("[Maps] The background catalog of {0} could not be loaded: {1}", source.Profile.Game,
+                    failure.Message);
+            }
+        }
+    }
+
+    /// <summary>Cancels the background catalog load, if one is running; its drain follows before the source is disposed.</summary>
+    private void CancelCatalogLoad()
+    {
+        _catalogCancellation?.Cancel();
+    }
+
+    /// <summary>Awaits the canceled background catalog load and forgets its catalog; the load itself never faults.</summary>
+    /// <returns>The drain.</returns>
+    private async Task DrainCatalogLoadAsync()
+    {
+        await _catalogLoad;
+        _catalogLoad = Task.CompletedTask;
+        _catalog = null;
+        _catalogCancellation?.Dispose();
+        _catalogCancellation = null;
+    }
+
+    /// <summary>An entry Assets asked Maps to open.</summary>
+    /// <param name="EntryId">The catalog entry.</param>
+    /// <param name="Mode">The view an explicit request asks for, or null.</param>
+    /// <param name="Explicit">True for Open in Map Viewer; false for a selection Maps follows.</param>
+    private sealed record PendingEntry(string EntryId, WorldViewerMode? Mode, bool Explicit);
+
     /// <summary>Drains the host first, retaining any unsuccessful host or source for a later explicit retry.</summary>
     private async Task DisposeCoreAsync()
     {
         await Task.Yield();
         _closingSource = true;
         _opened = false;
-        _pendingEntryId = null;
+        _pending = null;
+        CancelCatalogLoad();
         if (_sourceClose is { IsCompleted: false } close)
         {
             // A concurrent close must finish before a terminal attempt retries its retained owner.
@@ -343,7 +538,9 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
             _host = null;
             NativeResourcesRetired = true;
         }
-        // A failed host may still use the source, so do not release that source until host drainage succeeds.
+        // A failed host may still use the source, so do not release that source until host drainage succeeds; the
+        // background catalog load reads it too, and was canceled above.
+        await DrainCatalogLoadAsync();
         if (_source is { } source)
         {
             await source.DisposeAsync();

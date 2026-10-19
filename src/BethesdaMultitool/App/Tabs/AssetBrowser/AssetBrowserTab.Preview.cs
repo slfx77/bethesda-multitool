@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Concurrency;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Slfx77.Multitool.WinUI.Localization;
@@ -17,9 +18,15 @@ namespace BethesdaMultitool;
 ///         rules (window-close gate, native hosts, deferred mesh viewer). Only a
 ///         <see cref="AssetPreviewSurface.ContentProbe" /> node reaches the mesh and level probes, which
 ///         read a file head. A plugin's actor (<see cref="AssetPreviewSurface.Actor" />, plan slice A9) is
-///         composed by the Actors tab's viewer route into the same deferred 3D viewer. A Shadowkey pack and a Brotherhood
-///         of Steel level go to the one native document preview (<see cref="AssetNativeDocumentPreview" />), which reads
-///         and declines on its own surface.
+///         composed by the Actors tab's viewer route into the same deferred 3D viewer. A Shadowkey pack goes to the one
+///         native document preview (<see cref="AssetNativeDocumentPreview" />), which reads and declines on its own surface.
+///     </para>
+///     <para>
+///         A file that opens an entry of the Map Viewer is not rendered (<see cref="AssetPreviewSurface.MapCard" />): a
+///         card names it with the Open in Map Viewer command (<see cref="AssetMapCommand" />), and a file the classic 2D
+///         pane draws keeps its render with a compact button in the status row. The target is resolved again when the
+///         source's catalog arrives or Explore's Maps route changes; the node is routed again only when the card appears
+///         or leaves.
 ///     </para>
 /// </summary>
 public sealed partial class AssetBrowserTab
@@ -37,15 +44,19 @@ public sealed partial class AssetBrowserTab
     private string? _imagePaletteSource;
     private bool _mirroringTreeSelection;
     private AssetNode? _previewNode;
+    private AssetMapTarget? _previewMapTarget;
+    private bool _mapCardShown;
 
     /// <summary>The single entry point: shows <paramref name="node" /> on its surface and retires every other one.</summary>
     /// <param name="node">The selected current-source node; a folder shows the placeholder.</param>
     private void ShowPreview(AssetNode node)
     {
         _previewNode = node;
-        var surface = AssetPreviewRouting.Select(_sourceSnapshot, node, _nativeDocument is not null);
+        _previewMapTarget = _mapCommand.Resolve(node);
+        var surface = AssetPreviewRouting.Select(_sourceSnapshot, node, _nativeDocument is not null, _previewMapTarget);
         AssetPreviewPlaceholder.Visibility = Visibility.Collapsed;
         SetPreviewStatus(string.Empty);
+        ShowMapTarget(node, surface);
         if (!SelectNativeDocument(node, surface))
         {
             if (surface == AssetPreviewSurface.ContentProbe) ShowMeshOrLevel(node);
@@ -423,27 +434,19 @@ public sealed partial class AssetBrowserTab
     private void HideMesh()
     {
         _meshLoad.Cancel();
-        SetMeshPreviewNotes(null);
         _meshViewer?.ClearScene();
         if (_meshViewer is not null) _meshViewer.Visibility = Visibility.Collapsed;
     }
 
-    /// <summary>Shows the selected mesh's notes on demand, clearing the previous selection's text and expansion.</summary>
-    /// <param name="notes">The current scene's notes, or null when its surface retires.</param>
-    private void SetMeshPreviewNotes(IReadOnlyList<string>? notes)
-    {
-        MeshPreviewNotesExpander.IsExpanded = false;
-        RuntimeLocalization.SetRaw(MeshPreviewNotes, TextBlock.TextProperty,
-            notes is { Count: > 0 } ? string.Join(Environment.NewLine, notes) : string.Empty);
-        MeshPreviewNotesExpander.Visibility = notes is { Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    /// <summary>Shows the placeholder naming the node and its kind, or pointing at the Maps view for a 2D level.</summary>
+    /// <summary>
+    ///     Shows the placeholder naming the node and its kind, or pointing at the Maps view for a file the classic 2D map
+    ///     pane draws (a <see cref="AssetMapTargetKind.Classic2D" /> target).
+    /// </summary>
     /// <param name="node">The node with no surface of its own.</param>
     private void ShowNoPreview(AssetNode node)
     {
         AssetPreviewPlaceholder.Visibility = Visibility.Visible;
-        if (node.Kind != AssetNodeKind.Folder && AssetLevel2DSource.CanOpen(node))
+        if (ReferenceEquals(node, _previewNode) && _previewMapTarget is { Kind: AssetMapTargetKind.Classic2D })
         {
             RuntimeLocalization.SetText(AssetPreviewPlaceholder, "AssetPreview_ShownInMaps", node.Name);
         }
@@ -456,10 +459,90 @@ public sealed partial class AssetBrowserTab
         SetPreviewStatus(string.Empty);
     }
 
+    /// <summary>
+    ///     Shows the map card for a <see cref="AssetPreviewSurface.MapCard" /> node, and the status row's compact Open in
+    ///     Map Viewer button for a <see cref="AssetMapTargetKind.Classic2D" /> target; hides both for anything else.
+    /// </summary>
+    /// <param name="node">The previewed node.</param>
+    /// <param name="surface">Its routed surface.</param>
+    private void ShowMapTarget(AssetNode node, AssetPreviewSurface surface)
+    {
+        var target = _previewMapTarget;
+        _mapCardShown = surface == AssetPreviewSurface.MapCard && target is not null;
+        AssetMapCard.Visibility = _mapCardShown ? Visibility.Visible : Visibility.Collapsed;
+        AssetPreviewOpenInMapsButton.Visibility = target is { Kind: AssetMapTargetKind.Classic2D }
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        if (_mapCardShown && target is not null)
+        {
+            UpdateMapCard(node, target);
+        }
+    }
+
+    /// <summary>
+    ///     Names the file on the card and says whether it opens in the Map Viewer; an entry that offers no view disables
+    ///     the button, whose help text then carries the reason.
+    /// </summary>
+    /// <param name="node">The file.</param>
+    /// <param name="target">Its world entry target.</param>
+    private void UpdateMapCard(AssetNode node, AssetMapTarget target)
+    {
+        RuntimeLocalization.SetRaw(AssetMapCardTitle, TextBlock.TextProperty, node.Name);
+        AssetOpenInMapsButton.IsEnabled = target.OffersView;
+        if (target.OffersView)
+        {
+            RuntimeLocalization.SetText(AssetMapCardText, "AssetMapCard_Opens", node.Name);
+            RuntimeLocalization.Set(AssetOpenInMapsButton, AutomationProperties.HelpTextProperty,
+                "AssetPreview_OpenInMaps.AutomationProperties.HelpText");
+            return;
+        }
+
+        if (target.UnavailableReason is { } reason)
+        {
+            RuntimeLocalization.SetText(AssetMapCardText, "AssetMapCard_Unavailable", node.Name, reason);
+            RuntimeLocalization.Set(AssetOpenInMapsButton, AutomationProperties.HelpTextProperty,
+                "AssetMapCard_Unavailable", node.Name, reason);
+        }
+        else
+        {
+            RuntimeLocalization.SetText(AssetMapCardText, "AssetMapCard_UnavailableNoReason", node.Name);
+            RuntimeLocalization.Set(AssetOpenInMapsButton, AutomationProperties.HelpTextProperty,
+                "AssetMapCard_UnavailableNoReason", node.Name);
+        }
+    }
+
+    /// <summary>
+    ///     Resolves the previewed file's target again (a catalog arrived, the Maps route changed): routes the file again
+    ///     when the card appears or leaves, else updates the card and the status row's button in place.
+    /// </summary>
+    private void RefreshMapTarget()
+    {
+        if (_disposed || _previewNode is not { } node || !IsCurrentAssetNode(node))
+        {
+            return;
+        }
+
+        var target = _mapCommand.Resolve(node);
+        var surface = AssetPreviewRouting.Select(_sourceSnapshot, node, _nativeDocument is not null, target);
+        if ((surface == AssetPreviewSurface.MapCard) != _mapCardShown)
+        {
+            // Past the callers' same-node returns: the surface itself changed.
+            ShowPreview(node);
+            return;
+        }
+
+        _previewMapTarget = target;
+        ShowMapTarget(node, surface);
+    }
+
     /// <summary>Returns the pane to its empty prompt when the source closes.</summary>
     private void ClearPreview()
     {
         _previewNode = null;
+        _previewMapTarget = null;
+        _mapCardShown = false;
+        AssetMapCard.Visibility = Visibility.Collapsed;
+        AssetPreviewOpenInMapsButton.Visibility = Visibility.Collapsed;
         HideImage();
         AssetPreviewPlaceholder.Visibility = Visibility.Visible;
         RuntimeLocalization.SetText(AssetPreviewPlaceholder, "AssetPreview_Empty.Text");

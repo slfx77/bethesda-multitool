@@ -16,10 +16,11 @@ internal enum AssetPreviewSurface
     ShadowkeyPack,
 
     /// <summary>
-    ///     A Fallout: Brotherhood of Steel level file or level clump by name (<see cref="BosLevelPreviewSource.IsCandidate" />),
-    ///     read by the level scene reader and shown through the native document preview, or declined there with its reason.
+    ///     A file that opens an entry of the Map Viewer (an <see cref="AssetMapTarget" /> of kind
+    ///     <see cref="AssetMapTargetKind.WorldEntry" />) and has no picture, sound or movie of its own: a card naming it with
+    ///     the Open in Map Viewer command, instead of any render. Nothing is read for it.
     /// </summary>
-    BosLevel,
+    MapCard,
 
     /// <summary>A movie leaf of a source opening (FLC/CEL, VID, Smacker, Bink or Interplay MVE), played through the native
     /// media preview; a strict decline states its reason there.</summary>

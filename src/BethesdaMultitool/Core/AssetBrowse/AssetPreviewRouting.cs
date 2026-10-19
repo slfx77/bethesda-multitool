@@ -8,8 +8,13 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         Every predicate consulted here is byte-free. The one thing a name cannot settle is a mesh or
 ///         level: Daggerfall's ARCH3D records are named by object id with no extension and classify as
 ///         <see cref="AssetNodeKind.Raw" />, so those fall to <see cref="AssetPreviewSurface.ContentProbe" />
-///         and the caller asks the mesh and level probes, which read the file head, last. A Brotherhood of Steel level is
-///         routed by its name pair (a <c>.DDF</c> and a <c>.CLP</c> of one stem in one directory), which reads no byte either.
+///         and the caller asks the mesh and level probes, which read the file head, last.
+///     </para>
+///     <para>
+///         A file that opens an entry of the Map Viewer is not rendered here (assets preview rework D2): with a
+///         <see cref="AssetMapTargetKind.WorldEntry" /> target, a node that would show nothing or go to the probes shows
+///         the map card instead. Its own picture, sound, movie or sky keeps its preview, and a
+///         <see cref="AssetMapTargetKind.Classic2D" /> target (no world adapter) keeps the probes' render.
 ///     </para>
 /// </summary>
 internal static class AssetPreviewRouting
@@ -18,11 +23,13 @@ internal static class AssetPreviewRouting
     /// <param name="snapshot">The current source opening, or null when no source is attached.</param>
     /// <param name="node">The selected tree node.</param>
     /// <param name="nativeDocumentAvailable">
-    ///     Whether the pane's native document preview is attached; it presents Shadowkey's pack slots and Brotherhood of
-    ///     Steel levels, so without it neither is routed and both fall to the probes or to no preview.
+    ///     Whether the pane's native document preview is attached; it presents Shadowkey's pack slots, so without it a pack
+    ///     falls to the probes.
     /// </param>
+    /// <param name="mapTarget">The node's Map Viewer target (<see cref="AssetMapTarget.Resolve" />), or null for none.</param>
     /// <returns>The surface to show; <see cref="AssetPreviewSurface.ContentProbe" /> means "ask the probes".</returns>
-    internal static AssetPreviewSurface Select(BrowserSnapshot? snapshot, AssetNode node, bool nativeDocumentAvailable)
+    internal static AssetPreviewSurface Select(BrowserSnapshot? snapshot, AssetNode node, bool nativeDocumentAvailable,
+        AssetMapTarget? mapTarget = null)
     {
         ArgumentNullException.ThrowIfNull(node);
         if (node.Kind == AssetNodeKind.Folder)
@@ -39,13 +46,6 @@ internal static class AssetPreviewRouting
         if (nativeDocumentAvailable && ShadowkeyPackPreviewSource.IsCandidate(node))
         {
             return AssetPreviewSurface.ShadowkeyPack;
-        }
-
-        // A BoS level's .DDF (a Raw leaf) and its level .CLP (an Archive leaf) by the name pair in their directory; the
-        // preview reads the content (one level record whose world is a section of the clump) and states a decline there.
-        if (nativeDocumentAvailable && BosLevelPreviewSource.IsCandidate(node))
-        {
-            return AssetPreviewSurface.BosLevel;
         }
 
         if (ClassicVideoRouting.Select(snapshot, node) == ClassicVideoRoute.Native)
@@ -69,15 +69,18 @@ internal static class AssetPreviewRouting
             return AssetPreviewSurface.Image;
         }
 
-        return node.Kind switch
+        var surface = node.Kind switch
         {
             // Archives, plugins, text and saves have no preview; a sound or movie this build does not
             // play is not going to turn out to be a mesh either.
             AssetNodeKind.Archive or AssetNodeKind.Plugin or AssetNodeKind.Text or AssetNodeKind.Save
                 or AssetNodeKind.Audio or AssetNodeKind.Video => AssetPreviewSurface.None,
-            // Model, Map, Raw (the extension-less Daggerfall meshes, a BoS .DDF without the native preview) and
-            // models.huge without the native preview.
+            // Model, Map, Raw (the extension-less Daggerfall meshes) and models.huge without the native preview.
             _ => AssetPreviewSurface.ContentProbe
         };
+
+        // A map the Map Viewer opens (a BoS level's .DDF or .CLP, an Arena .MIF, Daggerfall's MAPS.BSA) shows its card,
+        // never a render here; every surface above is the file's own preview and wins.
+        return mapTarget is { Kind: AssetMapTargetKind.WorldEntry } ? AssetPreviewSurface.MapCard : surface;
     }
 }

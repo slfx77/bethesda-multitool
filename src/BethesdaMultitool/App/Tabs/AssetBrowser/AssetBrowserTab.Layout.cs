@@ -20,10 +20,19 @@ namespace BethesdaMultitool;
 ///         media hosts stop through their own presentation activity. The two Direct3D 12 surfaces (the
 ///         mesh viewer and the native document preview) observe no ancestor visibility, so they are told here.
 ///     </para>
+///     <para>
+///         Until the user drags the preview splitter, the preview column follows the window at half of the three
+///         columns (<see cref="AssetPaneLayout.DefaultPreviewWidth" />); a width the pane applied itself is never stored
+///         as a choice (<see cref="AssetPaneLayout.IsUserWidth" />), and a dragged width is kept from then on
+///         (<see cref="AssetPaneLayout.PreviewWidthChosen" />).
+///     </para>
 /// </summary>
 public sealed partial class AssetBrowserTab
 {
     private static readonly TimeSpan LayoutSaveDelay = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>The preview width this pane last applied itself (the XAML width until the first default).</summary>
+    private double _appliedPreviewWidth = AssetPaneLayout.InitialPreviewWidth;
 
     private PanelWidthClamp? _paneClamp;
     private WorkflowSettingsStore? _layoutStore;
@@ -48,6 +57,7 @@ public sealed partial class AssetBrowserTab
         PreviewPanel.CollapsedChanged += PreviewPanel_CollapsedChanged;
         TreePanel.SizeChanged += Pane_SizeChanged;
         PreviewPanel.SizeChanged += Pane_SizeChanged;
+        AssetColumns.SizeChanged += AssetColumns_SizeChanged;
         _paneClamp = new PanelWidthClamp(AssetColumns, TreeColumn, GalleryColumn, PreviewColumn);
         var timer = DispatcherQueue.CreateTimer();
         timer.Interval = LayoutSaveDelay;
@@ -80,9 +90,18 @@ public sealed partial class AssetBrowserTab
         {
             _paneLayoutRestored = true;
         }
+
+        // A failed read keeps the default layout, whose preview width still follows the window.
+        if (!_disposed)
+        {
+            ApplyDefaultPreviewWidth();
+        }
     }
 
-    /// <summary>Applies persisted widths to expanded columns, then the collapsed flags through the Shared panels.</summary>
+    /// <summary>
+    ///     Applies persisted widths to expanded columns (a preview width only when the user chose it, else the default
+    ///     half of the columns), then the collapsed flags through the Shared panels.
+    /// </summary>
     /// <param name="layout">The parsed, already clamped layout.</param>
     private void ApplyPaneLayout(AssetPaneLayout layout)
     {
@@ -91,11 +110,57 @@ public sealed partial class AssetBrowserTab
         {
             _paneLayout = layout;
             if (!TreePanel.IsCollapsed) TreeColumn.Width = new GridLength(layout.TreeWidth);
-            if (!PreviewPanel.IsCollapsed) PreviewColumn.Width = new GridLength(layout.PreviewWidth);
+            if (!PreviewPanel.IsCollapsed)
+            {
+                if (layout.PreviewWidthChosen)
+                {
+                    PreviewColumn.Width = new GridLength(layout.PreviewWidth);
+                    _appliedPreviewWidth = layout.PreviewWidth;
+                }
+                else
+                {
+                    ApplyDefaultPreviewWidth();
+                }
+            }
+
             TreePanel.SetCollapsed(layout.TreeCollapsed);
             PreviewPanel.SetCollapsed(layout.PreviewCollapsed);
         }
         finally { _applyingPaneLayout = false; }
+    }
+
+    /// <summary>
+    ///     Gives an expanded preview column the default width for the current columns (half of them, within the gallery's
+    ///     and the preview's minima) while the user has not chosen one; a column not laid out yet waits for its size.
+    /// </summary>
+    private void ApplyDefaultPreviewWidth()
+    {
+        var columns = AssetColumns.ActualWidth;
+        if (_paneLayout.PreviewWidthChosen || PreviewPanel.IsCollapsed || !double.IsFinite(columns) || columns <= 0)
+        {
+            return;
+        }
+
+        var tree = TreeColumn.Width.IsAbsolute ? TreeColumn.Width.Value : TreeColumn.ActualWidth;
+        var width = AssetPaneLayout.DefaultPreviewWidth(columns, tree);
+        _appliedPreviewWidth = width;
+        if (!PreviewColumn.Width.IsAbsolute || AssetPaneLayout.IsUserWidth(PreviewColumn.Width.Value, width))
+        {
+            PreviewColumn.Width = new GridLength(width);
+        }
+    }
+
+    /// <summary>Lets an undragged preview column follow the window once the persisted layout is restored.</summary>
+    /// <param name="sender">The three-column grid.</param>
+    /// <param name="args">The new size.</param>
+    private void AssetColumns_SizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (_disposed || !_paneLayoutRestored)
+        {
+            return;
+        }
+
+        ApplyDefaultPreviewWidth();
     }
 
     /// <summary>Records the tree panel's collapsed flag; hiding the file list changes no presentation.</summary>
@@ -115,10 +180,15 @@ public sealed partial class AssetBrowserTab
     {
         if (_disposed) return;
         _previewCollapsed = PreviewPanel.IsCollapsed;
-        if (_previewCollapsed) NativeDocumentNotesFlyout.Hide();
         _meshViewer?.SetPresentationActive(!_previewCollapsed);
         _nativeDocument?.SetCollapsed(_previewCollapsed);
         _paneLayout = _paneLayout.WithPreviewCollapsed(PreviewPanel.IsCollapsed);
+        // Expanding restores the width the column had; an undragged column takes the current default instead.
+        if (!_previewCollapsed && _paneLayoutRestored)
+        {
+            ApplyDefaultPreviewWidth();
+        }
+
         if (!_applyingPaneLayout) QueuePaneLayoutSave();
     }
 
@@ -127,7 +197,9 @@ public sealed partial class AssetBrowserTab
     /// <param name="args">The new size; a collapsed panel's strip width is never recorded.</param>
     /// <remarks>
     ///     A width the narrow-window clamp forced is not recorded either: the clamp only acts once the
-    ///     gallery column sits at its minimum, so a gallery wider than that means the user dragged.
+    ///     gallery column sits at its minimum, so a gallery wider than that means the user dragged. Nor is
+    ///     the default preview width this pane applied itself: until a drag moves the preview column more
+    ///     than half a DIP from it, the column keeps following the window.
     /// </remarks>
     private void Pane_SizeChanged(object sender, SizeChangedEventArgs args)
     {
@@ -143,8 +215,17 @@ public sealed partial class AssetBrowserTab
         }
         else
         {
-            if (PreviewPanel.IsCollapsed) return;
-            next = _paneLayout.WithPreviewWidth(width);
+            if (PreviewPanel.IsCollapsed)
+            {
+                return;
+            }
+
+            if (!_paneLayout.PreviewWidthChosen && !AssetPaneLayout.IsUserWidth(width, _appliedPreviewWidth))
+            {
+                return;
+            }
+
+            next = _paneLayout.WithChosenPreviewWidth(width);
         }
 
         if (next.Equals(_paneLayout)) return;
@@ -250,6 +331,7 @@ public sealed partial class AssetBrowserTab
         PreviewPanel.CollapsedChanged -= PreviewPanel_CollapsedChanged;
         TreePanel.SizeChanged -= Pane_SizeChanged;
         PreviewPanel.SizeChanged -= Pane_SizeChanged;
+        AssetColumns.SizeChanged -= AssetColumns_SizeChanged;
         if (_layoutSaveTimer is { } timer)
         {
             var pending = timer.IsRunning;

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Xml;
 using BethesdaMultitool.Core.Localization;
@@ -32,7 +33,86 @@ public sealed class LocalizedTextValueTests
         Assert.NotEmpty(EnglishResources.All["Shadowkey_Frame.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"]);
         Assert.NotEmpty(EnglishResources.All["Shadowkey_Skin.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"]);
         Assert.NotEmpty(EnglishResources.All["NativeDocument_Status.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"]);
-        Assert.NotEmpty(EnglishResources.All["NativeDocument_Notes.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"]);
+    }
+
+    /// <summary>
+    ///     The Diagnostics page's log row: the path line in both states and the two commands, each named for a screen reader,
+    ///     authored without an em or en dash. ⛔ Control: the notes surfaces the log replaced left the catalog with them.
+    /// </summary>
+    /// <param name="key">The resource key.</param>
+    [Theory]
+    [InlineData("Diagnostics_LogFile")]
+    [InlineData("Diagnostics_NoLogFile")]
+    [InlineData("Diagnostics_LogPathCopied")]
+    [InlineData("Button_DiagCopyLogPath.Content")]
+    [InlineData("Button_DiagCopyLogPath.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name")]
+    [InlineData("Button_DiagOpenLog.Content")]
+    [InlineData("Button_DiagOpenLog.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name")]
+    public void LogRowCaptionsAreAuthored(string key)
+    {
+        Assert.True(EnglishResources.All.TryGetValue(key, out var text), key);
+        Assert.False(string.IsNullOrWhiteSpace(text), key);
+        Assert.DoesNotContain((char)0x2014, text);
+        Assert.DoesNotContain((char)0x2013, text);
+        Assert.Contains("{0}", EnglishResources.All["Diagnostics_LogFile"], StringComparison.Ordinal);
+        Assert.False(EnglishResources.All.ContainsKey("NativeDocument_Notes.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"));
+        Assert.False(EnglishResources.All.ContainsKey("AssetPreview_MeshFormatNotes"));
+    }
+
+    /// <summary>
+    ///     The map card, its Open in Map Viewer button, the status row's compact button and the gallery menu item: each is
+    ///     authored, without an em or en dash, and formats with the arguments the pane passes. ⛔ Control: the retired BoS
+    ///     level preview's status texts left the catalog.
+    /// </summary>
+    /// <param name="key">The resource key.</param>
+    /// <param name="arguments">How many format arguments the pane passes.</param>
+    [Theory]
+    [InlineData("AssetMapCard_Opens", 1)]
+    [InlineData("AssetMapCard_Unavailable", 2)]
+    [InlineData("AssetMapCard_UnavailableNoReason", 1)]
+    [InlineData("AssetPreview_OpenInMaps.Content", 0)]
+    [InlineData("AssetPreview_OpenInMaps.AutomationProperties.HelpText", 0)]
+    [InlineData("AssetPreview_OpenInMaps.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip", 0)]
+    [InlineData("AssetPreview_OpenInMapsCompact.Content", 0)]
+    [InlineData("AssetPreview_OpenInMapsCompact.AutomationProperties.HelpText", 0)]
+    [InlineData("AssetPreview_OpenInMapsCompact.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip", 0)]
+    [InlineData("AssetGallery_OpenInMaps", 0)]
+    public void MapCardCaptionsAreAuthoredAndFormat(string key, int arguments)
+    {
+        Assert.True(EnglishResources.All.TryGetValue(key, out var text), key);
+        Assert.False(string.IsNullOrWhiteSpace(text), key);
+        Assert.DoesNotContain((char)0x2014, text);
+        Assert.DoesNotContain((char)0x2013, text);
+        var values = Enumerable.Range(1, arguments).Select(static value => (object)("arg" + value)).ToArray();
+        Assert.False(string.IsNullOrWhiteSpace(string.Format(CultureInfo.InvariantCulture, text, values)), key);
+        Assert.DoesNotContain(EnglishResources.All.Keys, static candidate =>
+            candidate.StartsWith("BosLevel_", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     The two Open in Map Viewer buttons are captioned through RuntimeLocalization.Uid, whose binder (Shared's
+    ///     LocalizationController.BindUid) binds every key under the prefix and resolves help text only as
+    ///     "AutomationProperties.HelpText": a "[using:...]AutomationProperties.HelpText" key there would throw when the pane
+    ///     loads. ⛔ Control: the shortcut button, bound explicitly and not by Uid, keeps the [using:] spelling.
+    /// </summary>
+    /// <param name="uid">The button's RuntimeLocalization.Uid.</param>
+    [Theory]
+    [InlineData("AssetPreview_OpenInMaps")]
+    [InlineData("AssetPreview_OpenInMapsCompact")]
+    public void OpenInMapsUidKeysUseTheSpellingsTheUidBinderResolves(string uid)
+    {
+        string[] expected =
+            ["AutomationProperties.HelpText", "Content", "[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip"];
+
+        var suffixes = EnglishResources.All.Keys
+            .Where(key => key.StartsWith(uid + ".", StringComparison.Ordinal))
+            .Select(key => key[(uid.Length + 1)..])
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(expected, suffixes);
+        Assert.True(EnglishResources.All.ContainsKey(
+            "HelpShortcuts.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText"));
     }
 
 }

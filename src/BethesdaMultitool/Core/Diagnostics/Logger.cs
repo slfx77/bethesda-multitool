@@ -80,6 +80,12 @@ public sealed class Logger
     public bool HasLogFile => _logFileWriter is not null;
 
     /// <summary>
+    ///     The full path of the open log file (see <see cref="SetLogFile" />), or null when none is open; the GUI's
+    ///     Diagnostics page shows it, since a GUI-subsystem process has no console to print it to.
+    /// </summary>
+    public string? LogFilePath { get; private set; }
+
+    /// <summary>
     ///     Configure logger from verbose flag (maps to Debug level).
     /// </summary>
     public void SetVerbose(bool verbose)
@@ -100,10 +106,15 @@ public sealed class Logger
     /// </summary>
     public void SetLogFile(string filePath)
     {
+        // Forget the old sink before opening the new one: a path that fails to open leaves no sink, so HasLogFile and
+        // LogFilePath agree and a caller can still open a fallback.
         _logFileWriter?.Dispose();
+        _logFileWriter = null;
+        LogFilePath = null;
         _logFileWriter = new StreamWriter(
                 new FileStream(filePath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
             { AutoFlush = true };
+        LogFilePath = Path.GetFullPath(filePath);
     }
 
     /// <summary>
@@ -113,6 +124,7 @@ public sealed class Logger
     {
         _logFileWriter?.Dispose();
         _logFileWriter = null;
+        LogFilePath = null;
     }
 
     /// <summary>
