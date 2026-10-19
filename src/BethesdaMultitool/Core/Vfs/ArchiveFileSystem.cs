@@ -22,7 +22,8 @@ public sealed class ArchiveFileSystem : IGameFileSystem
     private readonly string _archivePath;
     private readonly object _openLock = new();
     private readonly ArchiveHandleRegistry? _registry;
-    private bool _disposed;
+    private volatile bool _disposed;
+    private bool _releasing;
     private IDisposable? _handle;
     private volatile bool _openAttempted;
     private ArchiveReader? _reader;
@@ -168,20 +169,51 @@ public sealed class ArchiveFileSystem : IGameFileSystem
         return new GameFileEnumerationPage(entries, false);
     }
 
+    /// <summary>Closes read/open admission and releases the retained handle outside the open lock.</summary>
+    /// <remarks>
+    ///     Drain borrowed readers first. A failed release retains the exact handle for retry; the
+    ///     handle must itself support retry after partial failure. Registry lease cleanup has its
+    ///     own ownership contract and is not made retryable merely by retaining its wrapper here.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">Another or reentrant release is still in progress.</exception>
     public void Dispose()
     {
+        IDisposable? handle;
         lock (_openLock)
         {
-            if (_disposed)
+            _disposed = true;
+            _openAttempted = true; // a retired lazy mount must never open
+            _reader = null; // close the read fast path before invoking external cleanup
+            if (_releasing)
+            {
+#pragma warning disable S3877 // Overlapping or reentrant disposal cannot report success while this owner is still releasing resources.
+                throw new InvalidOperationException("Archive cleanup is already in progress.");
+#pragma warning restore S3877
+            }
+
+            handle = _handle;
+            if (handle is null)
             {
                 return;
             }
 
-            _disposed = true;
-            _openAttempted = true; // a lazy mount disposed before first touch must never open
-            _handle?.Dispose();
-            _handle = null;
-            _reader = null;
+            _releasing = true;
+        }
+
+        try
+        {
+            handle.Dispose();
+            lock (_openLock)
+            {
+                _handle = null;
+            }
+        }
+        finally
+        {
+            lock (_openLock)
+            {
+                _releasing = false;
+            }
         }
     }
 
@@ -197,6 +229,7 @@ public sealed class ArchiveFileSystem : IGameFileSystem
 
     private ArchiveReader? TryGetReader()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         if (_openAttempted)
         {
             return _reader;
@@ -204,6 +237,7 @@ public sealed class ArchiveFileSystem : IGameFileSystem
 
         lock (_openLock)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (_openAttempted)
             {
                 return _reader;

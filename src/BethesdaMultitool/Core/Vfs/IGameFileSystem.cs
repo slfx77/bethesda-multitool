@@ -42,11 +42,22 @@ public sealed record GameFileEnumerationPage(
 ///     This is the shared API the archive formats are parsed through, so consumers stop caring
 ///     which container a path lives in.
 ///     <para>
-///         <b>Thread-safety contract:</b> after construction, every member is safe for concurrent
-///         use from any number of threads without external locking. Archive implementations sit on
+///         <b>Read thread-safety contract:</b> after construction and before retirement, reads are
+///         safe for concurrent use from any number of threads without external locking. Archive implementations sit on
 ///         memory-mapped files with position-independent reads (the same substrate the 3D viewer's
 ///         parallel mesh/texture workers already rely on), so N threads may read N different files
 ///         at once. Implementations must not add locks around reads.
+///     </para>
+///     <para>
+///         <b>Required ownership contract:</b> the owner drains all borrowed filesystem/reader
+///         users before disposal; concurrent reads and disposal are not a supported lifetime.
+///         Retirement must close new read/open admission independently of cleanup success. A
+///         failed release must retain the same resource identity for explicit retry, and callers
+///         must retain the disposing owner until cleanup succeeds. A synchronous overlapping or
+///         reentrant release may reject as in-progress; returning successfully must not imply
+///         settlement while another release still runs. No external cleanup runs under ownership
+///         locks. These are obligations, not an assertion that every existing implementation has
+///         been qualified: registry-backed archive lease cleanup is a separately tracked backlog.
 ///     </para>
 ///     <para>
 ///         Paths are case-insensitive and accept <c>/</c> or <c>\</c>. Opening/parsing an archive
