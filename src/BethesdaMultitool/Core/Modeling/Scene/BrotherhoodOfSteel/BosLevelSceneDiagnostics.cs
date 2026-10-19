@@ -7,8 +7,7 @@ using Slfx77.Multitool.Core.Models;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The document diagnostics the BoS level scene reader raises (BoS level plan, slices S4 and S5: "each Assumed rule
-///     appears in format metadata and in a diagnostic; approximations are reported as diagnostics, never silent"), each
+///     The BoS level scene reader's concise rendering facts and counts. Detailed rules remain in format metadata; each
 ///     code at most once per document. Every message is raw text. A PS2 level raises the codes slice S4 raised; an Xbox
 ///     level adds <see cref="Saturation" />; since slice S10 <see cref="Alpha" /> states how world texture alpha is
 ///     drawn and <see cref="Passes" /> the environment pass and the darkening split; since slice S11
@@ -117,7 +116,7 @@ internal static class BosLevelSceneDiagnostics
                 $"{inputs.Notes.Count} load note(s): {Join(inputs.Notes)}")));
         }
 
-        diagnostics.Add(Create(Frame, BosLevelSceneFormat.UnitPolicy));
+        diagnostics.Add(Create(Frame, "Source axes: right-handed, +Z up; scene scale 0.0254 m/unit."));
         var drawn = world.Elements.Where(static outcome => outcome.Arrays is not null && outcome.Node is not null)
             .Select(static outcome => outcome.Arrays!).ToList();
         diagnostics.Add(Create(Orientation, string.Create(culture,
@@ -125,8 +124,7 @@ internal static class BosLevelSceneDiagnostics
             $"{drawn.Sum(static a => (long)a.Agreed)} agree with their vertex normals, " +
             $"{drawn.Sum(static a => (long)a.Flipped)} flipped, {drawn.Sum(static a => (long)a.ZeroArea)} zero-area, " +
             $"{drawn.Sum(static a => (long)a.ZeroNormalSum)} with a zero normal sum and " +
-            $"{drawn.Sum(static a => (long)a.Perpendicular)} perpendicular kept in strip order " +
-            $"({BosLevelSceneFormat.OrientationRuleId})")));
+            $"{drawn.Sum(static a => (long)a.Perpendicular)} perpendicular kept in strip order.")));
         var repaired = drawn.Sum(static a => (long)a.RepairedNormals);
         var fallback = drawn.Sum(static a => (long)a.FallbackNormals);
         if (repaired + fallback > 0)
@@ -134,7 +132,7 @@ internal static class BosLevelSceneDiagnostics
             diagnostics.Add(Create(Normals, string.Create(culture,
                 $"{drawn.Sum(static a => (long)a.ZeroNormals)} zero and {drawn.Sum(static a => (long)a.ShortNormals)} " +
                 $"short stored normals: {repaired} recomputed from their incident triangles, {fallback} set to +Z (every " +
-                $"incident triangle has zero area); Assumed rule {BosLevelSceneFormat.NormalRepairRuleId}")));
+                $"incident triangle has zero area).")));
         }
 
         AddRotations(inputs, world, diagnostics);
@@ -197,8 +195,7 @@ internal static class BosLevelSceneDiagnostics
         if (mirrored > 0)
         {
             diagnostics.Add(Create(Mirrored, string.Create(culture,
-                $"{mirrored} mirrored element(s) (axis-aligned rotation codes 1, 2, 4 and 7, spec 5) keep their " +
-                $"negative-determinant node transforms; every material is double-sided, so no face is lost to culling")));
+                $"{mirrored} mirrored element(s) retain their transforms; materials are double-sided.")));
         }
 
         if (nonUnit.Count > 0)
@@ -223,7 +220,7 @@ internal static class BosLevelSceneDiagnostics
             var listed = others.Count > 0 ? "; " + Join(others) : string.Empty;
             diagnostics.Add(Create(Untextured, string.Create(culture,
                 $"{untextured.Count} element(s) drawn with the untextured material: {cellZero} name texture cell 0" +
-                $"{listed} ({BosLevelSceneFormat.UntexturedRule})")));
+                $"{listed}; white material with vertex colors.")));
         }
 
         var partial = world.Elements.Where(static o => o.Texture is { MissingBlocks: > 0, ImageIndex: not null }).ToList();
@@ -231,7 +228,7 @@ internal static class BosLevelSceneDiagnostics
         {
             diagnostics.Add(Create(MissingBlocks, string.Create(culture,
                 $"{partial.Count} texture(s) omit {partial.Sum(static o => (long)o.Texture!.MissingBlocks)} 16 x 16 " +
-                $"block(s) in total: those texels are index 0, which no UV samples (spec 9.4)")));
+                $"block(s) in total: those texels are index 0, outside the sampled UVs.")));
         }
 
         var xbox = inputs.Level.Platform == BosPlatform.Xbox;
@@ -248,10 +245,8 @@ internal static class BosLevelSceneDiagnostics
                     $"; {textures.SaturationKept} keep the stored colors (the texture header sets bit 0x08)")
                 : string.Empty;
             diagnostics.Add(Create(Saturation, string.Create(CultureInfo.InvariantCulture,
-                $"{textures.SaturationBoosted} of {textures.Images.Count} image(s) draw their palettes through the Xbox " +
-                $"loader's saturation boost, each entry boosted before the vertex color and the alpha rule{kept}; the " +
-                $"palette rows keep the disc's colors (rule {BosLevelSceneFormat.XboxSaturationRuleId}: " +
-                $"{BosLevelSceneFormat.XboxSaturationRule})")));
+                $"{textures.SaturationBoosted} of {textures.Images.Count} image(s): Xbox saturation boost 1.3, before " +
+                $"vertex color and alpha processing{kept}. Source palette rows retain stored colors. Display gamma is not applied.")));
         }
     }
 
@@ -264,19 +259,19 @@ internal static class BosLevelSceneDiagnostics
         text.Append(string.Create(culture,
             $"{alpha.Textured(BosWorldAlphaClass.Cutout)} textured cutout(s) (flag 0x0400) draw with a MASK material, " +
             $"cutoff {BosLevelSceneFormat.CutoutCutoff}, over a coverage tRNS: an entry is kept iff (At x Af) >> 7 is " +
-            $"below 0x2F, stored LOW alpha solid ({BosLevelSceneFormat.CutoutRuleId}); "));
+            $"below 0x2F, stored LOW alpha solid; "));
         text.Append(string.Create(culture,
             $"{alpha.Textured(BosWorldAlphaClass.Plain)} textured plain element(s) draw OPAQUE with every palette entry " +
-            $"darkened, RGB + floor(-RGB x As / 128) ({BosLevelSceneFormat.DarkeningRuleId}); "));
+            $"darkened, RGB + floor(-RGB x As / 128); "));
         text.Append(string.Create(culture,
             $"{alpha.Textured(BosWorldAlphaClass.Environment)} textured flag-0x0010 element(s) draw OPAQUE with their " +
-            $"colors as stored ({BosLevelSceneFormat.EnvironmentRuleId})"));
+            $"colors as stored"));
         var unclassified = alpha.Drawn(BosWorldAlphaClass.Unclassified);
         if (unclassified > 0)
         {
             text.Append(string.Create(culture,
                 $"; {unclassified} element(s) of an unclassified flag combination draw OPAQUE with their colors as " +
-                $"stored ({BosLevelSceneFormat.UnclassifiedRuleId})"));
+                $"stored"));
         }
 
         text.Append(xbox
@@ -305,7 +300,7 @@ internal static class BosLevelSceneDiagnostics
                 $"class's: {alpha.MismatchText()}"));
         }
 
-        return text.Append(" (").Append(BosLevelSceneFormat.AlphaRowsNote).Append(')').ToString();
+        return text.ToString();
     }
 
     private static void AddPasses(BosLevelSceneInputs inputs, BosLevelSceneAlphaSummary alpha,
@@ -321,7 +316,7 @@ internal static class BosLevelSceneDiagnostics
         var text = new StringBuilder(string.Create(culture,
             $"{environment} element(s) with the environment-mapped second pass (flag 0x0010): their additive " +
             $"environment reflection (ALPHA_1 = 9, Cs + Cd x As over the envtex.tex pass drawn first) is not " +
-            $"reproduced, the base drawn with its colors as stored ({BosLevelSceneFormat.EnvironmentRuleId})"));
+            $"reproduced; the base uses its stored colors"));
         if (inputs.Level.Platform == BosPlatform.Xbox)
         {
             text.Append("; the Xbox draws each whole with refworld.xpu, so none has darkening batches");
@@ -331,7 +326,7 @@ internal static class BosLevelSceneDiagnostics
             text.Append(string.Create(culture,
                 $"; {alpha.SplitElements} of them draw {alpha.SplitBatches} batch(es) after a mid-packet FLUSH under " +
                 $"the plain darkening, {alpha.SplitTriangles} triangles split into their own primitive bound to a " +
-                $"darkened image, exact"));
+                $"darkened image"));
             if (alpha.Unsplit.Count > 0)
             {
                 text.Append(string.Create(culture, $"; {alpha.Unsplit.Count} not split: {Join(alpha.Unsplit)}"));
@@ -354,12 +349,12 @@ internal static class BosLevelSceneDiagnostics
         var set = lighting.Set;
         var ambient = world.Textures.Ambient;
         var text = new StringBuilder(string.Create(culture,
-            $"Vertex lighting ({BosLevelSceneFormat.VertexLightRuleId}): B = ({lighting.Base.Red}, {lighting.Base.Green}, " +
+            $"Vertex lighting: B = ({lighting.Base.Red}, {lighting.Base.Green}, " +
             $"{lighting.Base.Blue}, 0x{lighting.Base.Alpha:X2}), the first-visit start-up state (this level's record " +
             $"vertex color is ({ambient.Red}, {ambient.Green}, {ambient.Blue})), A = ({lighting.Ambient.Red}, " +
-            $"{lighting.Ambient.Green}, {lighting.Ambient.Blue}) (record +0xC0..+0xC2), unlit color " +
+            $"{lighting.Ambient.Green}, {lighting.Ambient.Blue}), unlit color " +
             $"({lighting.Unlit.Red}, {lighting.Unlit.Green}, {lighting.Unlit.Blue}, 0x{lighting.Unlit.Alpha:X2}), " +
-            $"0x80 = 1.0; {set.Kept.Count} of {set.Lights.Count} constructed light(s) kept ({BosLevelSceneFormat.LightSetRuleId}"));
+            $"0x80 = 1.0; {set.Kept.Count} of {set.Lights.Count} constructed light(s) kept"));
         foreach (var disposition in Enum.GetValues<BosWorldLightDisposition>())
         {
             var count = set.Lights.Count(light => light.Disposition == disposition);
@@ -377,7 +372,7 @@ internal static class BosLevelSceneDiagnostics
         }
 
         text.Append(string.Create(culture,
-            $"); {lighting.LitVertices} of {lighting.PoolVertices} pool vertices lit in {lighting.LitElements} of " +
+            $"; {lighting.LitVertices} of {lighting.PoolVertices} pool vertices lit in {lighting.LitElements} of " +
             $"{lighting.Elements} element(s) ({lighting.CandidateElements} listed a light, {lighting.MoreThanThree} more " +
             $"than three, whose fourth and later are unused), {lighting.AboveUnitVertices} above 0x80 on a channel, " +
             $"{lighting.AlphaVertices} with a light's alpha; EE arithmetic {lighting.Arithmetic}"));
@@ -394,16 +389,12 @@ internal static class BosLevelSceneDiagnostics
                 $"; {lighting.Unlightable} element(s) of flag 0x2000 or 0x0800 drawn with the unlit color"));
         }
 
-        text.Append(string.Create(culture,
-            $". Assumed rule {BosLevelSceneFormat.LightingRuleId}: {BosLevelSceneFormat.LightingRule}"));
+        text.Append(". Static first-visit lighting; flicker, player spotlight, event lights and runtime ambient " +
+                    "changes are not drawn. Alpha is tested per texel.");
         if (inputs.Level.Platform == BosPlatform.Xbox)
         {
-            text.Append(string.Create(culture,
-                $". Assumed rule {BosLevelSceneFormat.XboxLightingRuleId}: {BosLevelSceneFormat.XboxLightingRule}. " +
-                $"Assumed rule {BosLevelSceneFormat.XboxAlphaRuleId}: {BosLevelSceneFormat.XboxAlphaRule}"));
+            text.Append(" Xbox preview uses PS2 lighting and alpha calculations on Xbox data.");
         }
-
-        text.Append(" (").Append(BosLevelSceneFormat.LightingRowsNote).Append(')');
         diagnostics.Add(Create(Lighting, text.ToString()));
     }
 
@@ -420,9 +411,9 @@ internal static class BosLevelSceneDiagnostics
         var texels = drawn.Count(static outcome => outcome.LightBake == BosLevelSceneLightBakeKind.Texels);
         var vertex = drawn.Count(static outcome => outcome.LightBake == BosLevelSceneLightBakeKind.VertexColors);
         var text = new StringBuilder(string.Create(culture,
-            $"{palette} textured element(s) of one vertex color bake it into their palettes, exact; {texels} lit " +
+            $"{palette} textured element(s) of one vertex color bake it into their palettes; {texels} lit " +
             $"element(s) bake their varying colors into truecolor images at texel centers; {vertex} untextured " +
-            $"element(s) carry a white texel modulated by Cf as vertex colors (Assumed) ({BosLevelSceneFormat.LightBakeRuleId})"));
+            $"element(s) carry a white texel modulated by Cf as vertex colors"));
         var bakes = drawn.Select(static outcome => outcome.Texture?.BakeStatistics)
             .Where(static bake => bake is { Images: > 0 }).Select(static bake => bake!).ToList();
         if (bakes.Count > 0)
@@ -430,7 +421,7 @@ internal static class BosLevelSceneDiagnostics
             var inside = bakes.Sum(static bake => bake.Inside);
             var conflicting = bakes.Sum(static bake => bake.Conflicting);
             text.Append(string.Create(culture,
-                $". Approximated: {bakes.Sum(static bake => bake.Images)} truecolor image(s), {inside} texels interpolated " +
+                $". Baked: {bakes.Sum(static bake => bake.Images)} truecolor image(s), {inside} texels interpolated " +
                 $"inside a triangle ({conflicting} of them covered twice in two colors, the first triangle kept, " +
                 $"{(inside == 0 ? 0d : 100d * conflicting / inside):0.##}%), {bakes.Sum(static bake => bake.Extended)} " +
                 $"extended from a triangle within one texel, {bakes.Sum(static bake => bake.Unreached)} unreached (the " +
@@ -438,8 +429,7 @@ internal static class BosLevelSceneDiagnostics
                 $"Gouraud variation inside a texel and the GS's Gouraud rounding are not reproduced"));
         }
 
-        text.Append(". The exact per-vertex Cf is not carried into a GLB: Shared's writer drops source attribute " +
-                    "streams (" + BosLevelSceneFormat.LightingRowsNote + ")");
+        text.Append(". GLB does not carry the original per-vertex Cf attributes.");
         diagnostics.Add(Create(LightBake, text.ToString()));
     }
 
@@ -456,8 +446,8 @@ internal static class BosLevelSceneDiagnostics
             ? "textured with the slot-7 texture"
             : "untextured: " + (world.WaterReason ?? "no water texture");
         diagnostics.Add(Create(Water, string.Create(CultureInfo.InvariantCulture,
-            $"{drawn} of {water.Count} water element(s) drawn as static flat quads, {texture}; Assumed rule " +
-            $"{BosLevelSceneFormat.WaterRuleId}: {BosLevelSceneFormat.WaterRule}")));
+            $"{drawn} of {water.Count} water element(s) drawn as static flat quads, {texture}; one texture repeat " +
+            $"per tile. Water tint and ripples are not applied.")));
     }
 
     private static void AddMarkers(BosLevelSceneInputs inputs, BosLevelSceneWorldResult world,
@@ -479,8 +469,7 @@ internal static class BosLevelSceneDiagnostics
             $"{kinds.GetValueOrDefault(BosPlacementKind.Record)} record placements); " +
             $"{kinds.GetValueOrDefault(BosPlacementKind.Light)} light-name entries, " +
             $"{kinds.GetValueOrDefault(BosPlacementKind.Unresolved)} names that key no record and " +
-            $"{kinds.GetValueOrDefault(BosPlacementKind.Unnamed)} unnamed entries stay native rows " +
-            $"({BosLevelSceneFormat.MarkerRule})")));
+            $"{kinds.GetValueOrDefault(BosPlacementKind.Unnamed)} unnamed entries stay native rows.")));
     }
 
     /// <summary>The first <see cref="Listed" /> texts joined, with how many more.</summary>

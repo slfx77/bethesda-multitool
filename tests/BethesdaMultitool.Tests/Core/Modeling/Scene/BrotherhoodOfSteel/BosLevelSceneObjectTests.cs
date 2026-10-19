@@ -71,7 +71,7 @@ public sealed class BosLevelSceneObjectTests
         Assert.DoesNotContain(document.Nodes, static node => node.Name == "object:7");
         Assert.NotNull(Node(document, "placement:7"));
         Assert.Equal("Meshless", ObjectRow(document, Objects.Invisible)[5]!.GetValue<string>());
-        Assert.Contains("1 placement(s) of records whose +0x30 mesh tag is 0",
+        Assert.Contains("1 placement(s) with no mesh tag are skipped",
             Diagnostic(document, BosLevelSceneObjectDiagnostics.Objects), StringComparison.Ordinal);
         Assert.DoesNotContain("placement 7 ", Diagnostic(document, BosLevelSceneObjectDiagnostics.Refused),
             StringComparison.Ordinal);
@@ -148,9 +148,9 @@ public sealed class BosLevelSceneObjectTests
         var summary = Diagnostic(document, BosLevelSceneObjectDiagnostics.Objects);
         Assert.StartsWith("5 of 8 placements of class 0, 1, 2, 3 and 13 records placed (class 1 4, class 3 1) " +
                           "through 2 object document(s)", summary, StringComparison.Ordinal);
-        Assert.EndsWith("record placements that stay markers only: class 12 1 (debris sets: render function not traced)",
+        Assert.EndsWith("record placements that stay markers only: class 12 1 (debris sets)",
             summary, StringComparison.Ordinal);
-        Assert.Contains(BosLevelSceneFormat.ObjectClassesRuleId,
+        Assert.Contains("use the class-1 placement transform.",
             Diagnostic(document, BosLevelSceneObjectDiagnostics.Classes), StringComparison.Ordinal);
         Assert.DoesNotContain(document.Diagnostics, static row => row.Code == BosLevelSceneObjectDiagnostics.Actors);
     }
@@ -177,7 +177,7 @@ public sealed class BosLevelSceneObjectTests
             Diagnostic(document, BosLevelSceneObjectDiagnostics.Anomalies), StringComparison.Ordinal);
         Assert.StartsWith("1 of 2 object document(s) textured",
             Diagnostic(document, BosLevelSceneObjectDiagnostics.Textures), StringComparison.Ordinal);
-        Assert.Contains(BosLevelSceneFormat.ObjectUvRuleId,
+        Assert.Contains("Textured UVs use the bound texture dimensions and repeat sampling.",
             Diagnostic(document, BosLevelSceneObjectDiagnostics.Textures), StringComparison.Ordinal);
         Assert.StartsWith("2 kept object triangles",
             Diagnostic(document, BosLevelSceneObjectDiagnostics.Geometry), StringComparison.Ordinal);

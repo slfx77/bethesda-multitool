@@ -18,8 +18,7 @@ public static class ConditionTextFormatter
     ///     convention and has not been verified against the engine's condition evaluator.
     /// </summary>
     public const string GroupingConventionNote =
-        "GECK convention: conditions joined by the OR flag form a group, and groups are joined by AND; " +
-        "not verified against the engine";
+        "GECK convention: OR groups joined by AND";
 
     /// <summary>
     ///     One condition as a single line, e.g.

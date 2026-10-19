@@ -203,13 +203,13 @@ public sealed class BosLevelSceneXboxReaderTests
         var codes = document.Diagnostics.Select(static d => d.Code).ToList();
 
         Assert.Equal(codes.Distinct(StringComparer.Ordinal), codes);
-        Assert.StartsWith("3 of 3 image(s) draw their palettes through the Xbox loader's saturation boost",
+        Assert.StartsWith("3 of 3 image(s): Xbox saturation boost 1.3",
             Diagnostic(document, BosLevelSceneDiagnostics.Saturation), StringComparison.Ordinal);
-        Assert.Contains(BosLevelSceneFormat.XboxSaturationRuleId, Diagnostic(document, BosLevelSceneDiagnostics.Saturation),
+        Assert.Contains("Display gamma is not applied.", Diagnostic(document, BosLevelSceneDiagnostics.Saturation),
             StringComparison.Ordinal);
         Assert.Contains("(Xbox 0..255, a' = 2a - 1) is read back as (a' + 1) >> 1",
             Diagnostic(document, BosLevelSceneDiagnostics.Alpha), StringComparison.Ordinal);
-        Assert.Contains(BosLevelSceneFormat.XboxAlphaRuleId, Diagnostic(document, BosLevelSceneDiagnostics.Lighting),
+        Assert.Contains("Xbox preview uses PS2 lighting and alpha calculations on Xbox data.", Diagnostic(document, BosLevelSceneDiagnostics.Lighting),
             StringComparison.Ordinal);
         Assert.Contains("GLOBAL_X.CLP: not found", Diagnostic(document, BosLevelSceneDiagnostics.Load),
             StringComparison.Ordinal);
@@ -218,7 +218,7 @@ public sealed class BosLevelSceneXboxReaderTests
         // ⛔ Control: the PS2 level.
         var ps2 = Read(BosLevelSceneFixture.Files()).Document;
         Assert.DoesNotContain(ps2.Diagnostics, static d => d.Code == BosLevelSceneDiagnostics.Saturation);
-        Assert.DoesNotContain(BosLevelSceneFormat.XboxAlphaRuleId,
+        Assert.DoesNotContain("Xbox preview uses PS2 lighting and alpha calculations on Xbox data.",
             Diagnostic(ps2, BosLevelSceneDiagnostics.Lighting), StringComparison.Ordinal);
         Assert.DoesNotContain("GLOBAL_X", Diagnostic(ps2, BosLevelSceneDiagnostics.Load), StringComparison.Ordinal);
     }

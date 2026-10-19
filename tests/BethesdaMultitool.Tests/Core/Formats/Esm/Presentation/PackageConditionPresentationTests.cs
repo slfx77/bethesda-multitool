@@ -96,7 +96,7 @@ public sealed class PackageConditionPresentationTests
         var grouping = Assert.Single(section.Entries, entry => entry.Label == "Grouping").Value;
         Assert.NotNull(grouping);
         Assert.StartsWith("1 OR 2 (GECK convention", grouping, StringComparison.Ordinal);
-        Assert.Contains("not verified against the engine", grouping, StringComparison.Ordinal);
+        Assert.Contains("OR groups joined by AND", grouping, StringComparison.Ordinal);
     }
 
     [Fact]

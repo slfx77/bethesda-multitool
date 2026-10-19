@@ -150,8 +150,8 @@ public sealed class BosLevelSceneActorWeaponsTests
         var weapons = Diagnostic(document, BosLevelSceneObjectDiagnostics.ActorWeapons);
         Assert.StartsWith("2 placed actor(s) spawn 5 weapon(s) that name a record (2 stance weapon(s), the first each " +
                           "spawns, and 3 later; the game draws every one): 3 drawn (2 stance, 1 later) at the actor's " +
-                          "object matrix x M_bone x H through 2 document(s); not drawn by kind: Meshless 2; rule " +
-                          BosLevelSceneFormat.ActorWeaponRuleId + ": ", weapons, StringComparison.Ordinal);
+                          "object matrix x M_bone x H through 2 document(s); not drawn by kind: Meshless 2.",
+            weapons, StringComparison.Ordinal);
     }
 
     private static string Hex(uint tag)

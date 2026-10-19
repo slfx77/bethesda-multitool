@@ -47,6 +47,34 @@ public static class PngWriter
     /// </summary>
     public static void SaveRgba(byte[] pixels, int width, int height, string path)
     {
+        using var image = CreateRgbaImage(pixels, width, height);
+        WritePngViaStream(image, path);
+    }
+
+    /// <summary>Writes RGBA pixels as PNG without closing the caller's stream.</summary>
+    /// <param name="pixels">Row-major RGBA bytes.</param>
+    /// <param name="width">Image width in pixels.</param>
+    /// <param name="height">Image height in pixels.</param>
+    /// <param name="destination">Writable borrowed stream, retained by the caller.</param>
+    public static void WriteRgba(byte[] pixels, int width, int height, Stream destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        if (!destination.CanWrite)
+        {
+            throw new ArgumentException("The destination stream must be writable.", nameof(destination));
+        }
+        using var image = CreateRgbaImage(pixels, width, height);
+        ApplyFastEncodeSettings(image);
+        image.Write(destination, MagickFormat.Png);
+    }
+
+    /// <summary>Creates the disposable native image used by RGBA path and stream writers.</summary>
+    /// <param name="pixels">Row-major RGBA bytes.</param>
+    /// <param name="width">Image width in pixels.</param>
+    /// <param name="height">Image height in pixels.</param>
+    /// <returns>A native image that the caller must dispose.</returns>
+    private static MagickImage CreateRgbaImage(byte[] pixels, int width, int height)
+    {
         var settings = new MagickReadSettings
         {
             Width = (uint)width,
@@ -54,9 +82,7 @@ public static class PngWriter
             Format = MagickFormat.Rgba,
             Depth = 8
         };
-
-        using var image = new MagickImage(pixels, settings);
-        WritePngViaStream(image, path);
+        return new MagickImage(pixels, settings);
     }
 
     /// <summary>

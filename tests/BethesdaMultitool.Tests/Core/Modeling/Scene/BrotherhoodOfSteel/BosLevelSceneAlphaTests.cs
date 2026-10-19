@@ -238,8 +238,8 @@ public sealed class BosLevelSceneAlphaTests
     /// <summary>
     ///     ⚑ The diagnostics state the rules: the alpha note (Af and its source, each class's lowering, the texel totals),
     ///     the passes note (the environment reflection not reproduced, the split) and, since slice S11, the vertex lighting
-    ///     note naming its rule, B (the record's here: no script names the level), the record's vertex color and the
-    ///     Assumed static-state rule.
+    ///     note naming B (the record's here: no script names the level), the record's vertex color and the
+    ///     static first-visit rendering state.
     /// </summary>
     [Fact]
     public void Diagnostics_StateTheRulesAndTheAssumptions()
@@ -253,11 +253,11 @@ public sealed class BosLevelSceneAlphaTests
         Assert.Contains("is not reproduced", Diagnostic(document, BosLevelSceneDiagnostics.Passes),
             StringComparison.Ordinal);
         var lighting = Diagnostic(document, BosLevelSceneDiagnostics.Lighting);
-        Assert.StartsWith("Vertex lighting (" + BosLevelSceneFormat.VertexLightRuleId + ")", lighting,
+        Assert.StartsWith("Vertex lighting:", lighting,
             StringComparison.Ordinal);
         Assert.Contains("vertex color is (40, 40, 60)", lighting, StringComparison.Ordinal);
         Assert.Contains("B = (40, 40, 60, 0x64)", lighting, StringComparison.Ordinal);
-        Assert.Contains("Assumed rule " + BosLevelSceneFormat.LightingRuleId, lighting, StringComparison.Ordinal);
+        Assert.Contains("Static first-visit lighting", lighting, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -265,7 +265,7 @@ public sealed class BosLevelSceneAlphaTests
     ///     at a record Af of 0x80, every plain entry's modulated m = min(255, (c x Cf) >> 7) becomes m + floor(-m x 127 / 128)
     ///     (255 becomes 1, not 0), c being the entry the loader's saturation boost made (<see cref="BosXboxTexture" />, its
     ///     arithmetic pinned to the executable's own output by BosXboxTextureTests; the ordering near misses are
-    ///     BosLevelSceneXboxBoostTests'); the Xbox lighting note names the Assumed Xbox rules.
+    ///     BosLevelSceneXboxBoostTests'); the Xbox lighting note states the PS2 calculations used in the preview.
     ///     ⛔ Control: the raw a' (254) as the PS2 alpha darkens every entry to 0.
     /// </summary>
     [Fact]
@@ -292,7 +292,7 @@ public sealed class BosLevelSceneAlphaTests
 
         Assert.Equal(expected, codec.Calls[0].Rgb);
         Assert.Equal(1, codec.Calls[0].Rgb[3 * 255]);
-        Assert.Contains("Assumed rule " + BosLevelSceneFormat.XboxAlphaRuleId,
+        Assert.Contains("Xbox preview uses PS2 lighting and alpha calculations on Xbox data.",
             Diagnostic(document, BosLevelSceneDiagnostics.Lighting), StringComparison.Ordinal);
 
         // ⛔ Control: the raw a' (As 254) darkens every channel below 0, so a raw bake would hold no non-zero byte.

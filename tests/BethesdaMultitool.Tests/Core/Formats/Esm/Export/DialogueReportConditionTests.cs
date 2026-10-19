@@ -92,8 +92,7 @@ public sealed class DialogueReportConditionTests
             "Conditions (2):",
             $"  1: {GetIsIdLine}",
             $"  2: {GetQuestVariableLine}",
-            "Grouping:       1 AND 2 (GECK convention: conditions joined by the OR flag form a group, and groups are " +
-            "joined by AND; not verified against the engine)",
+            "Grouping:       1 AND 2 (GECK convention: OR groups joined by AND)",
             "Result Scripts:",
             "  Result Script (Begin): no compiled code (the SCHR header declares 0 compiled bytes; the block has no " +
             "SCDA, SCTX, locals or references)",

@@ -86,7 +86,7 @@ public sealed class BosLevelSceneActorTests
         Assert.DoesNotContain(document.Nodes, static node => node.Name == "object:5");
         Assert.NotNull(Node(document, "placement:5"));
         Assert.Equal("Meshless", ObjectRow(document, BosActors.Ghost)[5]!.GetValue<string>());
-        Assert.Contains("1 placement(s) of records whose +0x30 mesh tag is 0",
+        Assert.Contains("1 placement(s) with no mesh tag are skipped",
             Diagnostic(document, BosLevelSceneObjectDiagnostics.Objects), StringComparison.Ordinal);
         Assert.DoesNotContain("placement 5 ", Diagnostic(document, BosLevelSceneObjectDiagnostics.Refused),
             StringComparison.Ordinal);
@@ -152,9 +152,9 @@ public sealed class BosLevelSceneActorTests
             Diagnostic(document, BosLevelSceneObjectDiagnostics.ActorPoseFallback), StringComparison.Ordinal);
         Assert.Contains("2 carry the skeleton flag 0x200", actors, StringComparison.Ordinal);
         Assert.Contains("1 carry a scale jitter", actors, StringComparison.Ordinal);
-        Assert.Contains(BosLevelSceneFormat.ActorPoseRuleId, actors, StringComparison.Ordinal);
+        Assert.Contains("Static frame 0", actors, StringComparison.Ordinal);
         Assert.Contains("2 x1", Diagnostic(document, BosLevelSceneObjectDiagnostics.Scale), StringComparison.Ordinal);
-        Assert.StartsWith("2 placement(s) of class 0, 2, 3 and 13 records are placed by the class-1 rule",
+        Assert.StartsWith("2 placement(s) of class 0, 2, 3 and 13 records use the class-1 placement transform.",
             Diagnostic(document, BosLevelSceneObjectDiagnostics.Classes), StringComparison.Ordinal);
 
         var coverage = result.Coverage;

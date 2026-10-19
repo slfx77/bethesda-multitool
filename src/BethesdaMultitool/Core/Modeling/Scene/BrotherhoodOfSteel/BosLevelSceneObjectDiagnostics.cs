@@ -6,8 +6,8 @@ using Slfx77.Multitool.Core.Models;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The placed objects' document diagnostics (BoS level plan, slices S9, S9b and S9c: "every Assumed rule appears in format
-///     metadata and a diagnostic"), raised after the S4/S5 codes, each at most once, and only when the level has a
+///     The placed objects' document diagnostics: concise current counts, rendering choices and missing-data facts.
+///     Detailed rules remain in format metadata. Raised after the S4/S5 codes, each at most once, when the level has a
 ///     placement of a class 0, 1, 2, 3 or 13 record. Every message is raw text
 ///     (<see cref="BosLevelSceneDiagnostics.Create" />).
 /// </summary>
@@ -108,16 +108,15 @@ internal static class BosLevelSceneObjectDiagnostics
             $"{placed.Count} of {objects.Outcomes.Count} placements of class 0, 1, 2, 3 and 13 records placed " +
             $"({string.Join(", ", byClass)}) through {documents.Count} object document(s) of " +
             $"{documents.Sum(static d => d.Triangles)} kept triangles and {documents.Sum(static d => d.Vertices)} " +
-            $"vertices, each at world = p + s Rz(2 pi (a + 0x4000) / 65536) (v / 16) " +
-            $"({BosLevelSceneFormat.ObjectMatrixRuleId}); {meshless} placement(s) of records whose +0x30 mesh tag is 0 " +
-            $"(never drawn, 0x001813E4) are skipped; record placements that stay markers only: {markers}");
+            $"vertices; {meshless} placement(s) with no mesh tag are skipped; " +
+            $"record placements that stay markers only: {markers}");
     }
 
     private static string MarkerNote(uint type)
     {
         return type switch
         {
-            BosLevelSceneObjectRecord.DebrisClass => " (debris sets: render function not traced)",
+            BosLevelSceneObjectRecord.DebrisClass => " (debris sets)",
             _ => BosDataFile.DescribeType(type) is { } name ? " (" + name + ")" : string.Empty
         };
     }
@@ -163,10 +162,8 @@ internal static class BosLevelSceneObjectDiagnostics
             $"animation ({restSlot} resting on slot 0, {idleSlot} on slot 55 for idle=3; {animations} animation(s)), " +
             $"{noChannel} in the bind pose with no animation channel (a slot tag of 0 or in no resident clump, which the " +
             $"engine skips), {fallback} in the bind pose as a fallback ({ActorPoseFallback}); {skeletons} carry the " +
-            $"skeleton flag 0x200; {jittered} carry a scale jitter, drawn at the base scale; rule " +
-            $"{BosLevelSceneFormat.ActorPoseRuleId}: {BosLevelSceneFormat.ActorPoseRule}; timing rule (read, the stated " +
-            $"still and the Assumed rest) {BosLevelSceneFormat.ActorPoseAssumedRuleId}: " +
-            $"{BosLevelSceneFormat.ActorPoseAssumedRule}")));
+            $"skeleton flag 0x200; {jittered} carry a scale jitter, drawn at the base scale. Static frame 0; " +
+            $"animation blending and later AI/script pose changes are not applied.")));
     }
 
     private static void AddActorFallbacks(BosLevelSceneObjectsResult objects, List<SceneDiagnostic> diagnostics)
@@ -179,8 +176,8 @@ internal static class BosLevelSceneObjectDiagnostics
         if (fallbacks.Count > 0)
         {
             diagnostics.Add(BosLevelSceneDiagnostics.Create(ActorPoseFallback, string.Create(CultureInfo.InvariantCulture,
-                $"{fallbacks.Count} actor placement(s) drawn in the bind pose instead of their rest animation's frame 0 " +
-                $"({BosLevelSceneFormat.ActorPoseRuleId}): {Join(fallbacks)}")));
+                $"{fallbacks.Count} actor placement(s) drawn in the bind pose instead of their rest animation's frame 0: " +
+                $"{Join(fallbacks)}")));
         }
     }
 
@@ -211,8 +208,7 @@ internal static class BosLevelSceneObjectDiagnostics
             $"{actors} placed actor(s) spawn {objects.Weapons.Count} weapon(s) that name a record ({actors} stance " +
             $"weapon(s), the first each spawns, and {objects.Weapons.Count - actors} later; the game draws every one): " +
             $"{drawn.Count} drawn ({drawnStance} stance, {drawn.Count - drawnStance} later) at the actor's object matrix " +
-            $"x M_bone x H through {documents} document(s); not drawn by kind: {notDrawn}{listed}; rule " +
-            $"{BosLevelSceneFormat.ActorWeaponRuleId}: {BosLevelSceneFormat.ActorWeaponRule}")));
+            $"x M_bone x H through {documents} document(s); not drawn by kind: {notDrawn}{listed}.")));
     }
 
     private static void AddClasses(List<BosLevelSceneObjectOutcome> placed, List<SceneDiagnostic> diagnostics)
@@ -221,8 +217,7 @@ internal static class BosLevelSceneObjectDiagnostics
         if (others > 0)
         {
             diagnostics.Add(BosLevelSceneDiagnostics.Create(Classes, string.Create(CultureInfo.InvariantCulture,
-                $"{others} placement(s) of class 0, 2, 3 and 13 records are placed by the class-1 rule; rule " +
-                $"{BosLevelSceneFormat.ObjectClassesRuleId}: {BosLevelSceneFormat.ObjectClassesRule}")));
+                $"{others} placement(s) of class 0, 2, 3 and 13 records use the class-1 placement transform.")));
         }
     }
 
@@ -240,8 +235,7 @@ internal static class BosLevelSceneObjectDiagnostics
             .Select(group => string.Create(culture, $"{group.Key:0.####} x{group.Count()}"));
         diagnostics.Add(BosLevelSceneDiagnostics.Create(Scale, string.Create(culture,
             $"{scaled.Count} placement(s) drawn at a record scale other than 1 ({string.Join(", ", scales)}); " +
-            $"{jittered} carry a scale jitter, not applied (Assumed rule {BosLevelSceneFormat.ObjectScaleRuleId}: " +
-            $"{BosLevelSceneFormat.ObjectScaleRule})")));
+            $"{jittered} carry a scale jitter, not applied.")));
     }
 
     private static void AddAnomalies(BosLevelSceneObjectsResult objects, List<SceneDiagnostic> diagnostics)
@@ -255,7 +249,7 @@ internal static class BosLevelSceneObjectDiagnostics
         if (found.Count > 0)
         {
             diagnostics.Add(BosLevelSceneDiagnostics.Create(Anomalies, string.Create(CultureInfo.InvariantCulture,
-                $"records the V-OBJ verification found off the rule, drawn by it as the engine draws them (spec 14.2): " +
+                $"Record placement details: " +
                 $"{Join(found)}")));
         }
     }
@@ -280,13 +274,12 @@ internal static class BosLevelSceneObjectDiagnostics
         var saturation = xbox
             ? string.Create(culture,
                 $"; each Xbox PLTE is the palette's RGB through the loader's saturation boost, the tRNS from the stored " +
-                $"alpha ({BosLevelSceneFormat.XboxSaturationRuleId})")
+                $"alpha")
             : string.Empty;
         diagnostics.Add(BosLevelSceneDiagnostics.Create(Textures, string.Create(culture,
             $"{bound} of {documents.Count} object document(s) textured with their record's +0x34 texture{listed}; " +
             $"each palette row keeps the stored alpha ({(xbox ? "Xbox 0..254" : "PS2 0..0x80")}) and each image's alpha " +
-            $"is lowered by the object alpha rule ({BosLevelSceneFormat.ObjectAlphaRuleId}, the {Alpha} diagnostic)" +
-            $"{saturation}; Assumed rule {BosLevelSceneFormat.ObjectUvRuleId}: {BosLevelSceneFormat.ObjectUvRule}")));
+            $"uses the object's alpha mode{saturation}; Textured UVs use the bound texture dimensions and repeat sampling.")));
     }
 
     private static void AddAlpha(BosLevelSceneInputs inputs, List<BosLevelSceneObjectDocument> documents,
@@ -319,21 +312,20 @@ internal static class BosLevelSceneObjectDiagnostics
                 $"; Xbox: each stored a' is read back as the PS2 alpha (a = (256 - a') / 2, a' / 2 on the " +
                 $"{BosObjectAlphaTable.AdditiveTextures.Count} additive-only textures) and each mesh's class taken from its " +
                 $"flags with {fromTable} " +
-                $"from the measured exception table; the PS2 look is drawn ({BosLevelSceneFormat.ObjectXboxAlphaRuleId}: " +
-                $"{BosLevelSceneFormat.ObjectXboxAlphaRule})")
+                $"from the exception table; PS2 alpha calculations are applied")
             : string.Empty;
         diagnostics.Add(BosLevelSceneDiagnostics.Create(Alpha, string.Create(culture,
-            $"{textured.Count} textured object document(s) by the mesh's ALPHA_1 class ({BosLevelSceneFormat.ObjectAlphaRuleId}, " +
-            $"decided from each texture's uploaded texels): {string.Join("; ", byClass)}; every class discards At >= 0x7F " +
+            $"{textured.Count} textured object document(s) by the mesh's ALPHA_1 class, from uploaded texels: " +
+            $"{string.Join("; ", byClass)}; every class discards At >= 0x7F " +
             $"(TEST_1 0x507F5); an At <= 1 texel is drawn opaque, the GS's 1/128 destination leak not drawn; " +
             $"{unblended} drawn with blending off (PRIM 0x11C: MASK); {environment} environment-mapped (0x09): base drawn " +
             $"whole, the reflection pass not reproduced, the alpha (its weight) declared Opaque or Coverage, not Auxiliary; " +
-            $"{fixedAdditive} FIX-blended (0x29): drawn opaque, Cs + Cd FIX / 128 approximated; {additive} additive " +
-            $"(0x48): drawn BLEND with alpha At / 128, Cs At / 128 + Cd approximated; {unclassified} of an ALPHA_1 no retail " +
-            $"mesh carries, drawn by the hole test alone; {uncounted} whose texels could not be counted (drawn opaque); " +
+            $"{fixedAdditive} FIX-blended (0x29): drawn opaque, destination blend omitted; {additive} additive " +
+            $"(0x48): drawn BLEND with alpha At / 128 instead of additive blending; {unclassified} unclassified ALPHA_1 " +
+            $"values use the hole test alone; {uncounted} whose texels could not be counted (drawn opaque); " +
             $"{noDepth} of {placements} placements draw without a depth write in the game (record +0x08 bit 4), which " +
-            $"glTF cannot express{xboxNote}; Assumed rule {BosLevelSceneFormat.ObjectAlphaStateRuleId}: " +
-            $"{BosLevelSceneFormat.ObjectAlphaStateRule}")));
+            $"glTF cannot express{xboxNote}. Object fade and vertex alpha are zero; the shell pass is not drawn. " +
+            $"Alpha is tested per texel.")));
     }
 
     private static int CountClass(List<BosLevelSceneObjectDocument> documents, BosObjectAlphaClass alphaClass)
@@ -365,13 +357,12 @@ internal static class BosLevelSceneObjectDiagnostics
         var repairs = counts.RepairedNormals + counts.FallbackNormals > 0
             ? string.Create(CultureInfo.InvariantCulture,
                 $"; {counts.ZeroNormals} zero and {counts.ShortNormals} short stored normals: {counts.RepairedNormals} " +
-                $"recomputed from their incident triangles, {counts.FallbackNormals} set to +Z (Assumed rule " +
-                $"{BosMeshModelFormat.NormalRepairRuleId})")
+                $"recomputed from their incident triangles, {counts.FallbackNormals} set to +Z")
             : string.Empty;
         diagnostics.Add(BosLevelSceneDiagnostics.Create(Geometry, string.Create(CultureInfo.InvariantCulture,
             $"{documents.Sum(static d => d.Triangles)} kept object triangles: {counts.Agreed} agree with their vertex " +
             $"normals, {counts.Flipped} flipped, {counts.ZeroArea} zero-area, {counts.ZeroNormalSum} with a zero normal " +
-            $"sum and {counts.Perpendicular} perpendicular kept in strip order ({BosMeshModelFormat.OrientationRuleId})" +
+            $"sum and {counts.Perpendicular} perpendicular kept in strip order" +
             $"{repairs}")));
     }
 
@@ -390,7 +381,7 @@ internal static class BosLevelSceneObjectDiagnostics
             $"{document.Submeshes} submesh(es) hidden")).ToList();
         diagnostics.Add(BosLevelSceneDiagnostics.Create(Submeshes, string.Create(CultureInfo.InvariantCulture,
             $"{hiding.Count} object document(s) leave out the submeshes their mesh's +0x08 hides by default: " +
-            $"{Join(listed)} ({BosLevelSceneFormat.ObjectSubmeshRule})")));
+            $"{Join(listed)}; no variant is applied.")));
     }
 
     private static ulong SubmeshMask(int submeshes)

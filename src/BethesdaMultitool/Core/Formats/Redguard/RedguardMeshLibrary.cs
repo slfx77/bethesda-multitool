@@ -147,8 +147,8 @@ internal sealed class RedguardMeshLibrary : IDisposable
 
         var names = string.Join(", ", loose.Take(DescribedFileLimit));
         var more = loose.Count > DescribedFileLimit ? $" and {loose.Count - DescribedFileLimit} more" : string.Empty;
-        return $"{loose.Count} empty ROB placeholder(s) drawn from their loose .3DC, approximated as the keyframe " +
-               $"pose (frame 0, where the placeholder bounds name frame 1) with reference UVs: {names}{more}";
+        return $"{loose.Count} empty ROB placeholder(s): loose .3DC keyframe pose " +
+               $"(frame 0; placeholder bounds: frame 1), reference UVs: {names}{more}";
     }
 
     /// <summary>

@@ -264,20 +264,20 @@ internal static class RedguardLevelLoader
         if (world?.PalettePath is { } declared && ResolveRelative(dataRoot, declared) is { } declaredPath)
         {
             return new RedguardPaletteChoice(declaredPath,
-                $"{Path.GetFileName(declaredPath)}, the palette WORLD.INI world {world.Index} declares (the world registering {stem})");
+                $"{Path.GetFileName(declaredPath)} · WORLD.INI world {world.Index} ({stem})");
         }
 
         var art = Path.Combine(dataRoot, RedguardMeshLibrary.ArtDirectoryName);
         if (FindFile(art, stem + ".COL") is { } sameStem)
         {
             return new RedguardPaletteChoice(sameStem,
-                $"{Path.GetFileName(sameStem)}, the same-stem .COL beside the art ({stem} is registered by no WORLD.INI world)");
+                $"{Path.GetFileName(sameStem)} · same-stem palette for {stem}");
         }
 
         if (FindFile(art, DefaultPaletteName) is { } fallback)
         {
             return new RedguardPaletteChoice(fallback,
-                $"{Path.GetFileName(fallback)}, the loader's last resort ({stem} is registered by no WORLD.INI world and {RedguardMeshLibrary.ArtDirectoryName} holds no {stem}.COL)");
+                $"{Path.GetFileName(fallback)} · fallback palette for {stem}");
         }
 
         throw new FileNotFoundException(
@@ -333,8 +333,7 @@ internal static class RedguardLevelLoader
                 if (world.PalettePath is { } declared && ResolveRelative(dataRoot, declared) is { } declaredPath)
                 {
                     return new RedguardPaletteChoice(declaredPath,
-                        $"{Path.GetFileName(declaredPath)}, the palette of WORLD.INI world {world.Index}, the first world naming one " +
-                        "(a standalone mesh belongs to no map, and the palette the game uses outside a map is not established)");
+                        $"{Path.GetFileName(declaredPath)} · standalone default: first available WORLD.INI palette (world {world.Index})");
                 }
             }
         }
@@ -343,7 +342,7 @@ internal static class RedguardLevelLoader
         if (FindFile(art, DefaultPaletteName) is { } fallback)
         {
             return new RedguardPaletteChoice(fallback,
-                $"{Path.GetFileName(fallback)}, the loader's last resort (no WORLD.INI world names a palette that exists)");
+                $"{Path.GetFileName(fallback)} · standalone fallback palette");
         }
 
         throw new FileNotFoundException(

@@ -358,8 +358,8 @@ internal static class BosLevelSceneWorld
         }
 
         return texture.ImageIndex is null
-            ? "untextured: its darkening batches draw with the untextured material like the rest, exact"
-            : "drawn whole by the environment rule (colors as stored), an approximation of its darkening batches: " +
+            ? "untextured: darkening batches use the same untextured material"
+            : "drawn whole with stored colors; darkening batches are not drawn separately: " +
               (texture.DarkeningProblem ?? "no darkening image");
     }
 

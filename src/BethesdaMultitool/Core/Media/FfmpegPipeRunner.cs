@@ -76,7 +76,8 @@ internal static class FfmpegPipeRunner
                     try
                     {
                         if (!process.HasExited) process.Kill(entireProcessTree: true);
-                        await process.WaitForExitAsync().WaitAsync(CleanupTimeout).ConfigureAwait(false);
+                        await process.WaitForExitAsync(CancellationToken.None)
+                            .WaitAsync(CleanupTimeout, CancellationToken.None).ConfigureAwait(false);
                     }
                     catch (Exception exception) when (exception is InvalidOperationException or Win32Exception
                                                          or NotSupportedException or TimeoutException) { }
@@ -88,7 +89,7 @@ internal static class FfmpegPipeRunner
                     try { process.Dispose(); }
                     finally { ioCancellation.Dispose(); }
                 }
-            });
+            }, CancellationToken.None);
             await ObserveBoundedAsync(cleanup).ConfigureAwait(false);
         }
     }

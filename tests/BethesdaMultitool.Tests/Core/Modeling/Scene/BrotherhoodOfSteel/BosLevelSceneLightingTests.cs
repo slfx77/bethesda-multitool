@@ -154,7 +154,7 @@ public sealed class BosLevelSceneLightingTests
         Assert.Equal(UnlitRow, Ints(far[9]!));
         Assert.Equal("VertexColors", elements[Lit.UntexturedElement]![12]!.GetValue<string>());
         var lighting = Diagnostic(document, BosLevelSceneDiagnostics.Lighting);
-        Assert.StartsWith("Vertex lighting (" + BosLevelSceneFormat.VertexLightRuleId + ")", lighting,
+        Assert.StartsWith("Vertex lighting:", lighting,
             StringComparison.Ordinal);
         Assert.Contains("2 of 12 pool vertices lit in 2 of 3 element(s)", lighting, StringComparison.Ordinal);
         var bake = Diagnostic(document, BosLevelSceneDiagnostics.LightBake);

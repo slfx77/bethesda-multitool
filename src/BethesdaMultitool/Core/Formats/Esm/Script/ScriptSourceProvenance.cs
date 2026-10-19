@@ -64,7 +64,7 @@ public static class ScriptSourceProvenance
     ///     evidence that the build lacked it.
     /// </summary>
     public const string PartialDumpAbsenceWording =
-        "not present in this capture; absence from a partial memory dump is not evidence of absence from the build";
+        "not present in this partial capture";
 
     /// <summary>Classifies a standalone SCPT record's <see cref="ScriptRecord.SourceText" />.</summary>
     /// <param name="script">The script record.</param>

@@ -32,55 +32,32 @@ public sealed partial class WorldView3DControl
         // Time-of-day readout — the slider drives _gameHour; show it as HH:MM.
         var hour = (int)_gameHour;
         var minute = (int)((_gameHour - hour) * 60f);
-        // Backend chip — D3D12 shows the feature level for at-a-glance diagnostics.
-        var backend = _gpu12 is not null
-            ? $"D3D12 {_gpu12.FeatureLevel}"
-            : "D3D12 unavailable";
-        var pointerHint = ProjectionActive
-            ? "drag pan   Shift+drag rotate   "
-            : "drag to look   ";
-        // ReferenceRenderer12 deliberately retains its last-frame diagnostics when the Meshes pass
-        // is skipped. Treat a disabled parent as no current reference result rather than surfacing
-        // that retained frame as if hidden meshes had just drawn.
-        var belowWaterBlendedDraws = _showReferences
-            ? _references?.LastBelowWaterBlendedDraws ?? 0
-            : 0;
-        var partitionedBlendedCandidates = _showReferences
-            ? _references?.LastPartitionedBlendedCandidates ?? 0
-            : 0;
-        // Layer on/off state now lives in the toolbar toggle buttons, so the HUD spends the
-        // freed space spelling out the movement controls.
-        // Frame rate and PACING, first on the line because it is the number the renderer is judged
-        // by and the HUD previously did not show it at all — only per-stage milliseconds, of which
-        // the most prominent (terrain cpu) is ~1 ms and reads as if the frame were free.
-        // p99 and the 1% low are shown beside the median deliberately: a 40 ms median with a 166 ms
-        // worst frame is a completely different experience from a steady 40 ms, and an average
-        // cannot distinguish them.
         var pacing = _performanceSampler.Snapshot();
         var pacingText = pacing.SampleCount == 0
-            ? "fps: --   "
-            : $"fps: {pacing.MedianFps:0} ({pacing.MedianMilliseconds:0.0}ms)   " +
-              $"p99: {pacing.Percentile99Milliseconds:0.0}ms   " +
-              $"1%low: {pacing.OnePercentLowFps:0}fps   ";
+            ? "-- fps"
+            : $"{pacing.MedianFps:0} fps · p99 {pacing.Percentile99Milliseconds:0.0} ms";
+        var pointerHint = ProjectionActive ? "Drag pan · Shift+drag rotate" : "Drag look";
+        var text = pacingText +
+            $" · {visible}/{total} cells · {visibleReferences} objects · {mode} · {hour:00}:{minute:00}\n" +
+            pointerHint + " · Click select / repeat to cycle · Esc clear · F1 shortcuts";
 
-        var text =
-            $"[{backend}]   " + pacingText +
-            $"Cells: {visible} / {total}   refs: {visibleReferences}   nav: {visibleNavMesh}   " +
-            // Placed lights previously had NO user-visible surface, so "the toggle does nothing"
-            // was indistinguishable from "the lights are uploading but look subtle".
-            $"lights: {_framePlacedLights.Count}   " +
-            // Submerged blended submeshes reordered ahead of the water surface. Zero while water is
-            // on screen means the split is inactive — the state in which underwater decals composite
-            // on top of the water, which had no diagnostic surface at all before.
-            $"subm: {belowWaterBlendedDraws}/{partitionedBlendedCandidates}   " +
-            $"pos: ({_camera.Position.X:0}, {_camera.Position.Y:0}, {_camera.Position.Z:0})   " +
-            $"yaw: {NormalizedYawDegrees():0}°   pitch: {_camera.Pitch * (180f / MathF.PI):0}°   " +
-            $"speed: {_controller.MoveSpeed:0}   " +
-            $"dist: {_renderDistance / _cellSize:0.#}c   " +
-            $"mode: {mode}   time {hour:00}:{minute:00}\n" +
-            "WASD move   Q/E up/down   mouse-wheel speed   " + pointerHint +
-            "PgUp/PgDn view distance   F fly/walk   P copy camera pose   " +
-            "click select (click again = cycle)   Esc deselect";
+        if (_gpu12 is null) text += "\nD3D12 unavailable";
+
+        if (_showFrameStats)
+        {
+            var backend = _gpu12 is not null ? $"D3D12 {_gpu12.FeatureLevel}" : "D3D12 unavailable";
+            // A disabled reference pass has no current result; retained renderer counters are stale.
+            var belowWaterBlendedDraws = _showReferences ? _references?.LastBelowWaterBlendedDraws ?? 0 : 0;
+            var partitionedBlendedCandidates = _showReferences ? _references?.LastPartitionedBlendedCandidates ?? 0 : 0;
+            text += $"\n[{backend}]";
+            if (pacing.SampleCount > 0)
+                text += $" · median {pacing.MedianMilliseconds:0.0} ms · 1% low {pacing.OnePercentLowFps:0} fps";
+            text += $" · nav {visibleNavMesh} · lights {_framePlacedLights.Count}" +
+                    $" · submerged {belowWaterBlendedDraws}/{partitionedBlendedCandidates}\n" +
+                    $"pos ({_camera.Position.X:0}, {_camera.Position.Y:0}, {_camera.Position.Z:0})" +
+                    $" · yaw {NormalizedYawDegrees():0}° · pitch {_camera.Pitch * (180f / MathF.PI):0}°" +
+                    $" · speed {_controller.MoveSpeed:0} · distance {_renderDistance / _cellSize:0.#} cells";
+        }
 
         // Draw-cap signal: when a dense frame can't fit every per-draw CB in the shared ring slot,
         // the renderer skips the overflow (instead of throwing + blanking the scene). Surface it so
@@ -240,7 +217,7 @@ public sealed partial class WorldView3DControl
         ClipboardHelper.CopyText(clipboardText);
         Log.Info("[CameraPose] {0}", pose);
         Log.Info("[CameraTeleport] {0}", teleport.Text);
-        ShowStatus($"Camera pose + in-game teleport help copied:\n{clipboardText}", autoDismiss: true);
+        ShowStatus("Camera pose and teleport help copied.", autoDismiss: true);
     }
 
     private void HudToggleButton_Changed(object sender, RoutedEventArgs e)

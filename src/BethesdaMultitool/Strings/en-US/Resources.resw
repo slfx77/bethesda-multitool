@@ -996,7 +996,7 @@
     <value>Reading voice identities...</value>
   </data>
   <data name="DialogueAudio_PluginRequired" xml:space="preserve">
-    <value>Enter the original plugin filename. This record does not provide a verified plugin binding.</value>
+    <value>Enter the original plugin filename.</value>
   </data>
   <data name="DialogueAudio_SourceRequired" xml:space="preserve">
     <value>Open the source folder or archive in Explore to resolve dialogue audio.</value>
@@ -1257,6 +1257,10 @@ Creature type: {3}</value></data>
   <data name="AssetPreview_ViewerUnavailable" xml:space="preserve"><value>3D viewer unavailable.</value></data>
   <data name="NativeDocument_Status.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>3D document preview status</value></data>
   <data name="NativeDocument_Notes.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>3D document preview notes</value></data>
+  <data name="AssetPreview_Notes.Header" xml:space="preserve"><value>Notes</value></data>
+  <data name="AssetPreview_MeshNotes.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Mesh preview notes</value></data>
+  <data name="AssetPreview_MeshFormat" xml:space="preserve"><value>{0} · {1:N0} nodes</value></data>
+  <data name="AssetPreview_MeshFormatNotes" xml:space="preserve"><value>{0} · {1:N0} nodes · {2:N0} notes</value></data>
   <data name="NativeDocument_MoreNotes" xml:space="preserve"><value>... and {0:N0} more reader notes.</value></data>
   <data name="BosLevel_Reading" xml:space="preserve"><value>Reading level {0}...</value></data>
   <data name="BosLevel_Ready" xml:space="preserve"><value>{0} · {1} · {2:N0} nodes · {3:N0} triangles · {4:N0} textures · {5:N0} notes</value></data>

@@ -256,7 +256,7 @@ public sealed class InfoRecordDetailTests
     [Theory]
     [InlineData(false, "none (no SCHR in this record)")]
     [InlineData(true,
-        "none recovered: not present in this capture; absence from a partial memory dump is not evidence of absence from the build")]
+        "none recovered: not present in this partial capture")]
     public void NoResultScripts_DumpAbsenceIsNotClaimedAsBuildAbsence(bool isMemoryDumpInput, string expected)
     {
         var info = new DialogueRecord { FormId = InfoFormId };

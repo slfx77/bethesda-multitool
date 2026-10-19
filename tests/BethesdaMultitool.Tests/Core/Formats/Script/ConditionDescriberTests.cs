@@ -246,7 +246,7 @@ public sealed class ConditionDescriberTests
         var summary = ConditionTextFormatter.FormatLogicSummary(descriptions);
         Assert.NotNull(summary);
         Assert.StartsWith("(1 OR 2) AND 3 (GECK convention", summary, StringComparison.Ordinal);
-        Assert.Contains("not verified against the engine", summary, StringComparison.Ordinal);
+        Assert.Contains("OR groups joined by AND", summary, StringComparison.Ordinal);
         Assert.DoesNotContain("warning", summary, StringComparison.Ordinal);
     }
 

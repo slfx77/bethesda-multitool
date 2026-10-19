@@ -162,7 +162,7 @@ public sealed class BosLevelSceneXboxBoostTests
         var source = ImageOf(document, "water:" + Fixture.WaterElement);
         Assert.Contains("\"saturationBoosted\":false", source.Derivation!.DetailsJson!, StringComparison.Ordinal);
         var note = Diagnostic(document, BosLevelSceneDiagnostics.Saturation);
-        Assert.StartsWith("2 of 3 image(s) draw their palettes through the Xbox loader's saturation boost", note,
+        Assert.StartsWith("2 of 3 image(s): Xbox saturation boost 1.3", note,
             StringComparison.Ordinal);
         Assert.Contains("; 1 keep the stored colors (the texture header sets bit 0x08)", note, StringComparison.Ordinal);
 
@@ -221,8 +221,8 @@ public sealed class BosLevelSceneXboxBoostTests
         var document = Read(Fixture.Files(), Fixture.DataFilePath).Document;
 
         var note = Diagnostic(document, BosLevelSceneDiagnostics.Saturation);
-        Assert.StartsWith("3 of 3 image(s) draw their palettes through the Xbox loader's saturation boost, each entry " +
-                          "boosted before the vertex color and the alpha rule; the palette rows keep the disc's colors",
+        Assert.StartsWith("3 of 3 image(s): Xbox saturation boost 1.3, before vertex color and alpha processing. " +
+                          "Source palette rows retain stored colors.",
             note, StringComparison.Ordinal);
         Assert.Equal("bmt.bos.level.xbox-saturation/2", BosLevelSceneFormat.XboxSaturationRuleId);
         var rule = Assert.Single(BosLevelSceneFormat.Metadata.AdmissionRules,
@@ -262,7 +262,7 @@ public sealed class BosLevelSceneXboxBoostTests
         Assert.Contains("1 g there and 2 g at the inch", units.Evidence!, StringComparison.Ordinal);
         Assert.Equal(units.MetersPerUnit, BosMeshModelFormat.Units.MetersPerUnit);
         Assert.Equal(SceneValueProvenance.Assumed, BosMeshModelFormat.Units.Provenance);
-        Assert.Contains("one inch (0.0254 m), Assumed", Diagnostic(document, BosLevelSceneDiagnostics.Frame),
+        Assert.Contains("scene scale 0.0254 m/unit.", Diagnostic(document, BosLevelSceneDiagnostics.Frame),
             StringComparison.Ordinal);
 
         // ⛔ Controls: the half inch and the old fallback.
