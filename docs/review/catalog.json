@@ -2333,6 +2333,120 @@
           "caption": "NIF tab after a full 100,000-file scan."
         }
       ]
+    },
+    {
+      "id": "progress-landed-20261019",
+      "title": "What landed on October 19 (cycles 22 to 24)",
+      "date": "October 19, 2026",
+      "type": "Progress summary",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "BMT’s notes go to the log, in an installed game a map or level shows an Open in Map Viewer card in Assets instead of a render, and the preview starts wider. The collision flicker is measured, the Redguard sky is computed at the view’s size (up to 4,096 pixels a side) but not drawn yet, and two Arena sprite color rules (ghosts and wraiths, the moons) now follow the game.",
+      "facts": "Commits 0af377677 to 790203074. Windows build: 0 errors each cycle. Default suite: 33,465, 33,648 and 33,774 tests, 0 failures (8,760, 8,790 and 8,804 of them skipped, nearly all because they need game data, a graphics card or the shader compiler); Arena A3 149 of 149 each time. Real game data: 11,676 tests in 19 groups (cycle 23) and 2,112 in 5 groups (cycle 24), 0 failures; cycle 22’s five known failures were fixed in cycle 23; two Fallout 76 test classes left out (too large for the test memory limits).",
+      "details": [
+        "Not done yet: the Redguard sky is computed and tested but not drawn: BMT has yet to take in the Shared viewer’s background painting (merged into Shared at 12:00 on October 19, after these commits) and connect the sky to it.",
+        "Not done yet: the Assets preview overlays and removing the Shared notes bar that Shadowkey’s model packs (models.huge) still show (S1), and the Map Viewer notes off the picture (S2), Shared work that BMT adopts afterwards.",
+        "Not done yet: the Brotherhood of Steel collision outlines (B0b), the next package.",
+        "Not done yet: the Daggerfall quest page (Q4), one readable page per quest with links to its places and movies and a way back; written, still to be built and tested, not in BMT yet.",
+        "Not done yet: switching between the other Arena sprite recolors, such as citizens’ clothing and skin colors."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-image-bar-notes-20261018"
+    },
+    {
+      "id": "progress-psp-placed-objects-20261019",
+      "title": "Oblivion PSP: placed objects are drawn",
+      "date": "October 19, 2026",
+      "type": "Visual evidence",
+      "tags": [
+        "report",
+        "images"
+      ],
+      "reportOnly": true,
+      "summary": "Each zone now draws its placed objects as the game’s PSP program places them. From the start positions of Hub_3 and Rhalta_2 only flames and glows are new (18,720 and 3,921 pixels changed). BMT blends them where the game adds their light, which darkens the wall under each glow up close.",
+      "facts": "Placed objects per build: 56, 956, 1,394, 1,448, 1,448 and 148 (June 2006 to April 2007); January 31, 2007: 22 hidden at load, 1,426 drawn.",
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/oblivion-psp-hub3-20261019-before.jpg",
+          "caption": "Hub_3 before: cycle 23 build, start position."
+        },
+        {
+          "kind": "image",
+          "src": "media/oblivion-psp-hub3-20261019-after.jpg",
+          "caption": "Hub_3 after: cycle 24 build, same position; small flames and glows on the candles and lamps."
+        },
+        {
+          "kind": "image",
+          "src": "media/oblivion-psp-hub3-20261019-difference.jpg",
+          "caption": "Where the two Hub_3 pictures differ, brightened four times."
+        },
+        {
+          "kind": "image",
+          "src": "media/oblivion-psp-rhalta2-20261019-after.jpg",
+          "caption": "Rhalta_2 after: the torch flame on the right pillar is new."
+        }
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-r4-worlds-20261018"
+    },
+    {
+      "id": "progress-collision-census-20261019",
+      "title": "Brotherhood of Steel: why the collision layer flickers",
+      "date": "October 19, 2026",
+      "type": "Measurement",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Only 49 percent of the measured collision rectangles lie within half a unit of the drawn surface, so the layer will be drawn as thin outlines in the color of each kind, pulled slightly toward the camera, with the floor showing inside every square.",
+      "facts": "34,221 rectangles in PS2 BAR, PS2 T_GAZ and Xbox BAR; 25,085 with a drawn surface within 64 units; 39.7 percent within 1/1024 of a unit (9,960), 8,438 above it and 6,687 below it by more than that; 49.2 percent within half a unit (C = 0.492); 15.8 percent from half a unit to 2 units (S = 0.158); rule P2, offset p = 2.",
+      "details": [
+        "The design fixed this rule before the measurement and it stands unless you say otherwise. If the outlines still flicker in the check captures, the layer stays off by default and the captures come to you."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-r3-scene-20261018"
     }
   ]
 }
