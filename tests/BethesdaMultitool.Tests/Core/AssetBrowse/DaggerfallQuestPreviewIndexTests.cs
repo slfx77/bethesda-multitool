@@ -185,6 +185,41 @@ public sealed class DaggerfallQuestPreviewIndexTests
     }
 
     [Fact]
+    public async Task ReparseDirectory_DoesNotProveAbsentCounterpart()
+    {
+        using var directory = new PreviewDirectory();
+        directory.Write("A.QRC", PreviewFixture.Text("readable"u8.ToArray()));
+        var target = Directory.CreateDirectory(System.IO.Path.Combine(directory.Path, "empty"));
+        var link = System.IO.Path.Combine(directory.Path, "linked");
+        try
+        {
+            try
+            {
+                Directory.CreateSymbolicLink(link, target.FullName);
+            }
+            catch (Exception error) when (error is UnauthorizedAccessException or PlatformNotSupportedException)
+            {
+                Assert.Skip("Symbolic-link creation is unavailable: " + error.Message);
+            }
+
+            await using var fixture = await PreviewFixture.CreateAsync(new LooseFileSystem(directory.Path));
+            var result = await fixture.Previews.PrepareAsync(fixture.Node("A.QRC"), Token);
+            Assert.Equal(DaggerfallQuestPreparationStatus.Unavailable, result.Status);
+            Assert.Equal(DaggerfallQuestAvailability.Unavailable, result.Program!.Availability);
+            Assert.Contains("Whole-root observation is incomplete", result.Program.Reason, StringComparison.Ordinal);
+            Assert.Null(result.Quest);
+            Assert.Null(result.Document);
+        }
+        finally
+        {
+            if (Directory.Exists(link))
+            {
+                Directory.Delete(link);
+            }
+        }
+    }
+
+    [Fact]
     public async Task FailedLazyArchive_PreventsFalseAbsenceDespiteReadableLooseFallback()
     {
         using var directory = new PreviewDirectory();
