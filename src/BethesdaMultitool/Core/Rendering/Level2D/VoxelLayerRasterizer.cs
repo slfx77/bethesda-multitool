@@ -6,10 +6,9 @@ namespace BethesdaMultitool.Core.Rendering.Level2D;
 ///         <see cref="Rasterize" /> draws DIAGNOSTIC colors (<see cref="ColorFor" />), not the game's: each distinct id
 ///         gets a stable, well-separated hue and id 0, empty space, stays black, which keeps layout, rooms and corridors
 ///         legible where no texture is resolved. Daggerfall's overlays, the Redguard and Fallout map exports where they
-///         draw ids, and the Assets 2D pane's Arena planes draw them. Explore &gt; Maps and <c>classic map export</c> draw
-///         an Arena plane in the average color of each voxel's texture instead (<see cref="ArenaMapTextureColors" />,
-///         2026-10-09) through <see cref="RasterizeColored" />, and keep these hues only for a voxel whose texture does not
-///         resolve.
+///         draw ids, the Assets 2D pane's Arena planes and <c>classic map export --colors diagnostic</c> draw them.
+///         Explore &gt; Maps and <c>classic map export</c> paint an Arena level's textured top view instead (owner ruling
+///         2026-10-13, <c>ArenaTopView</c>); the texture averages of 2026-10-09 are gone.
 ///     </para>
 ///     <para>
 ///         This lives in <c>Core/</c> so both the PNG-writing CLI renderer and the in-memory

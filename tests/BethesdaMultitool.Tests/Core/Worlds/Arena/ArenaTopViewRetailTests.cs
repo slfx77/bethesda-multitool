@@ -683,7 +683,7 @@ public sealed class ArenaTopViewRetailTests
         Assert.NotNull(model);
         var planes = level.Planes;
         var set = await ArenaTopView.BuildAsync(model, documentId, planes.Width, planes.Depth, token);
-        var pixelsPerVoxel = ArenaTopView.InterimScale(planes.Width, planes.Depth);
+        var pixelsPerVoxel = HistoricalReferenceScale(planes.Width, planes.Depth);
         return new GeneratedView(planes.Width, planes.Depth,
             Convert.ToHexStringLower(SHA256.HashData(ArenaSceneDocuments.PlaneBytes(planes))), pixelsPerVoxel,
             LevelSha256(set, pixelsPerVoxel, false, null, token),
@@ -1351,4 +1351,16 @@ public sealed class ArenaTopViewRetailTests
             }
         }
     }
+    /// <summary>The saved A1/A2 comparison image format, not a production map rendering policy.</summary>
+    private static int HistoricalReferenceScale(int width, int depth)
+    {
+        var scale = 64;
+        while (Math.Max(width, depth) * scale > 2048 && scale > 1)
+        {
+            scale /= 2;
+        }
+
+        return scale;
+    }
+
 }

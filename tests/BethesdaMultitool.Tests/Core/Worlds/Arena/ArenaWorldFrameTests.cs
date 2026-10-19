@@ -1,11 +1,12 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Modeling.Scene.Arena;
-using BethesdaMultitool.Core.Rendering.Level2D;
 using BethesdaMultitool.Core.Worlds.Arena;
+using BethesdaMultitool.Tests.Core.Modeling.Scene.Arena;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Media;
 using Slfx77.Multitool.Core.Models;
+using BethesdaMultitool.Core.Rendering.TopDown;
 using Slfx77.Multitool.Core.Worlds;
 using Xunit;
 
@@ -23,37 +24,59 @@ public sealed class ArenaWorldFrameTests
     private const ushort WallWord = 0x0202;
     private const ushort DoorWord = 0xB001;
 
+    /// <summary>The door voxel's four corners, sorted by x then y: map x 0 to 128, y 128 to 256.</summary>
+    private static readonly MapPoint[] DoorRing = [new(0, 128), new(0, 256), new(128, 128), new(128, 256)];
+
     /// <summary>
-    ///     North up, east right: the MAP1 raster's top-right pixel is the wall (column 0 is the east edge, row 0 the north
-    ///     edge) and its bottom-left pixel the door; the door's marker sits at the door voxel's center, map (64, 192), which
-    ///     the shared coordinate space maps to the world point (64, 0, 192), the scene readers' center of that voxel.
-    ///     Mirrored columns put the wall top-left and the door at map x 320; reversed rows put the wall bottom-right and the
-    ///     door at map y 64; a transposition puts the door at (192, 64).
+    ///     North up, east right, in the textured top view (slice A3): a city level drawn at 64 pixels a voxel, in a padded 256 x 256 tile
+    ///     over (0, 0, 512, 512), with content inside the map rectangle (0, 0, 384, 256). Its top-right block is the wall's cap, WALL.IMG (texel (x, y) = 70 + x +
+    ///     y) by the cap rule (col, row) = (63 - py, 63 - px), so its north-west pixel is index 196; every other block is a
+    ///     floor, FLOOR.IMG (1 + x + y) by the floor rule (py, 63 - px), whose north-west pixel is 64, the door's bottom-left
+    ///     one included. The door's four outer faces are one stroked ring over map x 0 to 128 and y 128 to 256; its marker
+    ///     sits at the door voxel's center, map (64, 192), which the shared coordinate space maps to the world point
+    ///     (64, 0, 192), the scene readers' center of that voxel. Mirrored columns put the cap top-left (pixel (0, 0) 196) and
+    ///     the ring at x 256 to 384; reversed rows put the cap bottom-right; a transposition makes the raster 128 x 192.
     /// </summary>
     [Fact]
-    public void MapRasterAndMarkers_ShowNorthUpAndEastRight_InTheSceneFrame()
+    public async Task TopViewStrokesAndMarkers_ShowNorthUpAndEastRight_InTheSceneFrame()
     {
-        var planes = ArenaWorldTestData.Planes(Width, Depth);
-        ArenaWorldTestData.Set(planes.Map1, Width, 0, 0, WallWord);
-        ArenaWorldTestData.Set(planes.Map1, Width, 2, 1, DoorWord);
-        var level = ArenaWorldTestData.Level(planes, ArenaMapKind.City);
+        var map = new ArenaSceneTestData.Map(Width, Depth);
+        map.AddLevel(info: null).SetMap1Voxel(0, 0, WallWord).SetMap1Voxel(2, 1, DoorWord);
+        var companions = ArenaSceneTestData.Companions();
+        companions[ArenaTopViewTestData.CityInfName] = ArenaSceneTestData.Inf();
+        var built = await ArenaTopViewTestData.BuildMifAsync(map.Build(), companions);
+        Assert.Equal(ArenaMapKind.City, built.Kind);
+        var level = ArenaWorldTestData.Level(built.Planes, ArenaMapKind.City);
+        using var view = new TopDownTileSource(built.Set.Ladder, _ => Task.FromResult(built.Set),
+            finestMinimumViewDensity: 1);
 
-        var map = ArenaWorldMapBuilder.Build(level, new object(), 0).Document;
+        var document = ArenaWorldMapBuilder.Build(level, new object(), 0, view).Document;
 
-        var raster = Assert.Single(map.Layers.Single(static layer => layer.Id == ArenaWorldMapBuilder.WallsLayerId)
-            .Rasters);
-        Assert.Equal(new MapRectangle(0, 0, 384, 256), raster.Bounds);
-        Assert.Equal(Width, raster.Image.Width);
-        Assert.Equal(Depth, raster.Image.Height);
-        Assert.Equal(VoxelLayerRasterizer.ColorFor(WallWord), Pixel(raster.Image, 2, 0));
-        Assert.Equal(VoxelLayerRasterizer.ColorFor(DoorWord), Pixel(raster.Image, 0, 1));
-        Assert.Equal(((byte)0, (byte)0, (byte)0), Pixel(raster.Image, 0, 0));
-        Assert.Equal(((byte)0, (byte)0, (byte)0), Pixel(raster.Image, 2, 1));
+        var top = document.Layers.Single(static layer => layer.Id == ArenaTopView.TopLayerId);
+        Assert.Empty(top.Rasters);
+        var tiles = top.TileSource;
+        Assert.NotNull(tiles);
+        var raster = await tiles.LoadTileAsync(
+            new MapTileKey(ArenaTopView.LevelOf(64), 0, 0), TestContext.Current.CancellationToken);
+        Assert.NotNull(raster);
+        Assert.Equal(new MapRectangle(0, 0, 512, 512), raster.Bounds);
+        Assert.Equal((256, 256), (raster.Image.Width, raster.Image.Height));
+        Assert.Equal(0, raster.Image.Pixels.Span[(200 * 256 + 200) * 4 + 3]);
+        Assert.Equal(196, Red(raster.Image, 128, 0));
+        Assert.Equal(64, Red(raster.Image, 0, 0));
+        Assert.Equal(64, Red(raster.Image, 128, 64));
+        Assert.Equal(64, Red(raster.Image, 0, 64));
+        Assert.Equal(1, ArenaTopView.Classify(built.Set, built.Planes, built.Kind).CityWallCaps);
 
-        var door = Assert.Single(map.Layers.SelectMany(static layer => layer.Markers),
+        var ring = Assert.Single(document.Layers.Single(static layer => layer.Id == ArenaTopView.ThinWallsLayerId)
+            .Shapes);
+        Assert.Equal(MapShapeKind.Polygon, ring.Kind);
+        Assert.Equal(DoorRing, ring.Points.OrderBy(static point => point.X).ThenBy(static point => point.Y));
+
+        var door = Assert.Single(document.Layers.SelectMany(static layer => layer.Markers),
             static marker => marker.CategoryIndex == ArenaWorldLegend.Door);
         Assert.Equal(new MapPoint(64, 192), door.Position);
-        Assert.True(map.Coordinates.TryToWorld(door.Position, out var world));
+        Assert.True(document.Coordinates.TryToWorld(door.Position, out var world));
         Assert.Equal(new Vector3(64, 0, 192), world);
         Assert.Equal(ArenaSceneUnits.VoxelCenter(Width, 2, 1), world);
     }
@@ -164,11 +187,10 @@ public sealed class ArenaWorldFrameTests
         Assert.False(ArenaWorldFrame.TryGetVoxel(Width, Depth, 10, 256, out _, out _));
     }
 
-    private static (byte R, byte G, byte B) Pixel(DecodedImage image, int x, int y)
+    /// <summary>A pixel's red byte: the texel's index through the fixture palette.</summary>
+    private static byte Red(DecodedImage image, int x, int y)
     {
-        var offset = (y * image.Width + x) * 4;
-        var pixels = image.Pixels.Span;
-        return (pixels[offset], pixels[offset + 1], pixels[offset + 2]);
+        return image.Pixels.Span[(y * image.Width + x) * 4];
     }
 
     private static void AssertNear(Vector3 expected, Vector3 actual)

@@ -1,5 +1,4 @@
 using System.Numerics;
-using BethesdaMultitool.Core.Rendering.Level2D;
 using BethesdaMultitool.Core.Worlds.Arena;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Worlds;
@@ -16,6 +15,15 @@ public sealed class ArenaWorldSourceTests
 {
     private static readonly string[] NumericLevelLabels = ["Upper", "Lower"];
     private static readonly string[] NumericLevelIds = ["arena/mif/12345678.MIF/L00", "arena/mif/12345678.MIF/L01"];
+
+    /// <summary>The top view's background, premultiplied RGBA.</summary>
+    private static readonly byte[] Background = [0, 0, 0, 0];
+
+    /// <summary>FLOOR.IMG's texel (0, 63) = 64 through the fixture PAL.COL, opaque.</summary>
+    private static readonly byte[] FloorNorthWest = [64, 191, 32, 255];
+
+    /// <summary>FLOOR.IMG's texel (0, 0) = 1 through the fixture PAL.COL, opaque.</summary>
+    private static readonly byte[] FloorNorthEast = [1, 254, 0, 255];
 
     /// <summary>
     ///     Maps group by file family (START, the numeric main-quest map, MAGE, the BSBD block, a non-map in Other, the chunk
@@ -123,10 +131,13 @@ public sealed class ArenaWorldSourceTests
     }
 
     /// <summary>
-    ///     START.MIF end to end: its map puts the start marker at (512 - 192, 320) and the wall's MAP1 pixel at the top right,
-    ///     in WALL.IMG's average color (texel (x, y) = 70 + x + y through the fixture PAL.COL, entry i = (i, 255 - i, i / 2):
-    ///     (133, 122, 66.25), rounded to (133, 122, 66); its diagnostic hue until 2026-10-09);
-    ///     its scene starts at that point, 60 above the floor, in the same frame; and its model, read by the scene readers
+    ///     START.MIF end to end: its map puts the start marker at (512 - 192, 320) and paints the textured top view (slice
+    ///     A3) at 64 pixels a voxel, in a padded 256 x 256 tile: the wall at the top right is a non-fog interior wall, so the background
+    ///     (0, 0, 0, 0) shows there, and the floor of the voxel west of it (column 1, row 0) shows FLOOR.IMG (texel (x, y) =
+    ///     1 + x + y through the fixture PAL.COL, entry i = (i, 255 - i, i / 2)) by the floor rule (col, row) = (py, 63 - px):
+    ///     texel (0, 63) = 64 at its north-west pixel and texel (0, 0) = 1 at its north-east one. Near misses: the transposed
+    ///     floor would show 1 and 64 there, and the texture averages of 2026-10-09 painted the wall's pixel (133, 122, 66).
+    ///     Its scene starts at that point, 60 above the floor, in the same frame; and its model, read by the scene readers
     ///     with the .INF and images out of GLOBAL.BSA and PAL.COL beside it, is one textured scene named START.
     /// </summary>
     [Fact]
@@ -146,13 +157,22 @@ public sealed class ArenaWorldSourceTests
         var start = Assert.Single(map.Document.Layers.SelectMany(static layer => layer.Markers),
             static marker => marker.CategoryIndex == ArenaWorldLegend.Start);
         Assert.Equal(new MapPoint(320, 320), start.Position);
-        var walls = map.Document.Layers.Single(static layer => layer.Id == ArenaWorldMapBuilder.WallsLayerId);
-        var image = Assert.Single(walls.Rasters).Image;
-        var offset = 3 * 4;
-        Assert.Equal(new byte[] { 133, 122, 66 }, image.Pixels.Slice(offset, 3).ToArray());
-        var hue = VoxelLayerRasterizer.ColorFor(0x0202);
-        Assert.NotEqual(new[] { hue.R, hue.G, hue.B }, image.Pixels.Slice(offset, 3).ToArray());
-        Assert.Equal(1, map.Colors.CensusOf(ArenaMapPlane.Map1).Textured);
+        var top = map.Document.Layers.Single(static layer => layer.Id == ArenaTopView.TopLayerId);
+        Assert.Empty(top.Rasters);
+        Assert.Equal(0, source.ModelReadCount);
+        var tiles = top.TileSource;
+        Assert.NotNull(tiles);
+        var tile = await tiles.LoadTileAsync(
+            new MapTileKey(ArenaTopView.LevelOf(64), 0, 0), token);
+        Assert.NotNull(tile);
+        var image = tile.Image;
+        Assert.Equal((256, 256), (image.Width, image.Height));
+        Assert.Equal(Background, image.Pixels.Slice(192 * 4, 4).ToArray());
+        Assert.Equal(FloorNorthWest, image.Pixels.Slice(128 * 4, 4).ToArray());
+        Assert.Equal(FloorNorthEast, image.Pixels.Slice(191 * 4, 4).ToArray());
+        Assert.NotNull(map.TopView);
+        Assert.Equal(1, source.ModelReadCount);
+        Assert.Equal(MapTileSourceState.Ready, map.TopView.State);
         Assert.True(scene.Coordinates.HasSameFrame(map.Document.Coordinates));
         Assert.NotNull(scene.StartPose);
         Assert.Equal(new Vector3(320, 60, 320), scene.StartPose.Position);

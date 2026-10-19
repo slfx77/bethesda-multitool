@@ -1,3 +1,4 @@
+using Slfx77.Multitool.Core.Maps;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models;
@@ -101,6 +102,37 @@ public sealed class ArenaDiscInstallRetailTests
         Assert.NotNull(treeScene);
         Assert.NotNull(discScene);
         Assert.Equal(ArenaDiscParity.MapLines(treeMap), ArenaDiscParity.MapLines(discMap));
+        var treeTiles = treeMap.TopView;
+        Assert.NotNull(treeTiles);
+        var discTiles = discMap.TopView;
+        Assert.NotNull(discTiles);
+        Assert.Equal(treeTiles.Levels.Count, discTiles.Levels.Count);
+        // Compare the complete 64-pixel-per-voxel texture level; its extent must include multiple tiles.
+        var levelIndex = ArenaTopView.LevelOf(64);
+        var level = treeTiles.Levels[levelIndex];
+        Assert.True(level.ColumnCount > 1 && level.RowCount > 1);
+        var occupied = 0;
+        for (var row = 0; row < level.RowCount; row++)
+        {
+            for (var column = 0; column < level.ColumnCount; column++)
+            {
+                var tileKey = new MapTileKey(levelIndex, column, row);
+                var expected = await treeTiles.LoadTileAsync(tileKey, token);
+                var actual = await discTiles.LoadTileAsync(tileKey, token);
+                Assert.Equal(expected is null, actual is null);
+                if (expected is null)
+                {
+                    continue;
+                }
+
+                occupied++;
+                Assert.NotNull(actual);
+                Assert.Equal(expected.Bounds, actual.Bounds);
+                Assert.Equal(expected.Image.Pixels.ToArray(), actual.Image.Pixels.ToArray());
+            }
+        }
+
+        Assert.True(occupied > 1);
         Assert.Equal(ArenaDiscParity.SceneLines(treeScene), ArenaDiscParity.SceneLines(discScene));
         var key = Assert.Single(discScene.Instances).ModelKey;
         var treeModel = await treeScene.Content!.LoadModelAsync(key, token);

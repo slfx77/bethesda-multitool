@@ -35,6 +35,7 @@ internal sealed class ClassicWorldSource : IWorldDocumentSource, IAsyncDisposabl
     private readonly ClassicWorldAdapter _adapter;
     private readonly Lock _sync = new();
     private bool _disposed;
+    private Task? _disposal;
     private IClassicWorldDocumentSource? _inner;
 
     /// <summary>Pairs an install with its game's adapter; reads nothing.</summary>
@@ -121,24 +122,24 @@ internal sealed class ClassicWorldSource : IWorldDocumentSource, IAsyncDisposabl
     }
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        IClassicWorldDocumentSource? inner;
         lock (_sync)
         {
-            if (_disposed)
-            {
-                return;
-            }
-
             _disposed = true;
-            inner = _inner;
-            _inner = null;
+            if (_disposal is null || _disposal.IsFaulted || _disposal.IsCanceled)
+                _disposal = DisposeCoreAsync();
+            return new ValueTask(_disposal);
         }
+    }
 
-        if (inner is not null)
+    private async Task DisposeCoreAsync()
+    {
+        await Task.Yield(); // Publish the attempt before invoking the adapter.
+        if (_inner is { } inner)
         {
             await inner.DisposeAsync().ConfigureAwait(false);
+            lock (_sync) _inner = null; // Keep the same failed original reachable for the next explicit retry.
         }
     }
 

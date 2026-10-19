@@ -1,6 +1,6 @@
+using Slfx77.Multitool.Core.Maps;
 using System.Text;
 using BethesdaMultitool.Core.Games;
-using BethesdaMultitool.Core.Rendering.Level2D;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.Arena;
 using Slfx77.Multitool.Core.Worlds;
@@ -81,10 +81,11 @@ public sealed class ArenaWorldSourceDiscTests
     }
 
     /// <summary>
-    ///     START.MIF from the image: its map (rasters in the textures' average colors through PAL.COL at the image's root
-    ///     and the images in its GLOBAL.BSA, the start marker), its scene (the start pose) and its model (the scene
-    ///     readers' document, every image read through the companions over the image under the directory's companion
-    ///     paths) are the directory's. The control: the model is textured, so the companions resolved something.
+    ///     START.MIF from the image: its map (the textured top view, painted through PAL.COL at the image's root and the
+    ///     images in its GLOBAL.BSA, and the start marker), its scene (the start pose) and its model (the scene readers'
+    ///     document, every image read through the companions over the image under the directory's companion paths) are the
+    ///     directory's. The controls: the top view paints its eleven floors with no white (missing-texture) top, and the
+    ///     model is textured, so the companions resolved something.
     /// </summary>
     [Fact]
     public async Task StartMif_MapSceneAndModel_FromTheImage_AreTheDirectorys()
@@ -106,7 +107,25 @@ public sealed class ArenaWorldSourceDiscTests
         Assert.NotNull(sceneOfDirectory);
         Assert.NotNull(sceneOfImage);
         Assert.Equal(ArenaDiscParity.MapLines(mapOfDirectory), ArenaDiscParity.MapLines(mapOfImage));
-        Assert.Equal(1, mapOfImage.Colors.CensusOf(ArenaMapPlane.Map1).Textured);
+        Assert.NotNull(mapOfImage.TopView);
+        Assert.Equal(0, directory.ModelReadCount);
+        Assert.Equal(0, image.ModelReadCount);
+        // Compare every level's actual pixels, not merely matching tile declarations.
+        for (var level = 0; level < mapOfImage.TopView.Levels.Count; level++)
+        {
+            var tileKey = new MapTileKey(level, 0, 0);
+            var fromImage = await mapOfImage.TopView.LoadTileAsync(tileKey, token);
+            Assert.NotNull(fromImage);
+            var directoryTiles = mapOfDirectory.TopView;
+            Assert.NotNull(directoryTiles);
+            var fromDirectory = await directoryTiles.LoadTileAsync(tileKey, token);
+            Assert.NotNull(fromDirectory);
+            Assert.Equal(fromDirectory.Bounds, fromImage.Bounds);
+            Assert.Equal(fromDirectory.Image.Pixels.ToArray(), fromImage.Image.Pixels.ToArray());
+            Assert.Contains(fromImage.Image.Pixels.ToArray(), static value => value != 0);
+        }
+        Assert.Equal(1, directory.ModelReadCount);
+        Assert.Equal(1, image.ModelReadCount);
         Assert.Equal(ArenaDiscParity.SceneLines(sceneOfDirectory), ArenaDiscParity.SceneLines(sceneOfImage));
         var key = Assert.Single(sceneOfImage.Instances).ModelKey;
         var modelOfDirectory = await sceneOfDirectory.Content!.LoadModelAsync(key, token);

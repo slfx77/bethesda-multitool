@@ -33,10 +33,10 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///     </para>
 ///     <para>
 ///         ⚠ This pane draws an Arena level's layers in DIAGNOSTIC colors (a stable hue per voxel id, 0 = black),
-///         not the game's textures: it has no route to the install's .INF and images yet. Explore &gt; Maps and
-///         <c>classic map export</c> draw each voxel in the average color of its texture through the install
-///         (<see cref="ArenaMapTextureColors" />). A viewer that presented hues as the game's own art would be lying
-///         about what has been decoded.
+///         not the game's textures: it is reached only when no world adapter opens the install, so no texture is at
+///         hand. Explore &gt; Maps and <c>classic map export</c> paint the level's textured top view through the install
+///         (owner ruling 2026-10-13, <c>ArenaTopView</c>). A viewer that presented hues as the game's own art would be
+///         lying about what has been decoded.
 ///     </para>
 /// </summary>
 internal static class AssetLevel2DSource

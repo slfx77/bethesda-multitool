@@ -6,8 +6,9 @@ using BethesdaMultitool.Core.Formats.Arena.Generation;
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Scene.Arena;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
-using BethesdaMultitool.Core.Rendering.Level2D;
+using BethesdaMultitool.Core.Rendering.TopDown;
 using BethesdaMultitool.Core.Vfs;
+using Slfx77.Multitool.Core.Media;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Sources;
 using Slfx77.Multitool.Core.Worlds;
@@ -31,10 +32,9 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         the Arena scene readers: a map level through
 ///         <see cref="ArenaSceneReading" /> with <see cref="ArenaMifSceneModelReader.CreateInputs" /> for that one level, a chunk
 ///         through <see cref="ArenaRmdSceneModelReader" />, and a generated level through the same shared read with the
-///         generator's planes. The rasters are the existing 2D path's (<see cref="ArenaWorldMapBuilder" />), each voxel in its
-///         texture's average color through the library (<see cref="ArenaLibraryMapTextures" />), and the game's automap layer
-///         draws through AUTOMAP.IMG's palette (<see cref="ArenaAutomapPalette" />), read from the library once (loose, else
-///         GLOBAL.BSA); without it a map has no such layer (<see cref="AutomapUnavailableReason" />).
+///         generator's planes. Maps attach a lazy top-view tile source without reading that model; the first tile
+///         builds its immutable surfaces. One Preview model and the last two surface sets are retained by document id.
+///         Tile cancellation does not cancel the entry's shared build. The automap layer still uses AUTOMAP.IMG.
 ///     </para>
 ///     <para>
 ///         <b>A directory or a disc image.</b> The data root is the ARENA directory or the disc image whose root holds it
@@ -87,12 +87,21 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
     // from the disposed flag, not from the semaphore.
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly LinkedList<ArenaWorldLevel> _levels = new();
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly LinkedList<(string Id, TopDownSurfaceSet Set)> _surfaceSets = new();
+    private (string Id, ModelDocument Model)? _model;
+    private int _modelReads;
+    private int _surfaceBuilds;
+    private readonly object _disposeLock = new();
+    private Task? _disposeTask;
+    private readonly MediaInputOwner _inputOwner;
+    private readonly HashSet<TopDownTileSource> _tileSources = [];
     private ArenaAutomapPalette? _automapPalette;
     private bool _automapPaletteRead;
     private volatile ArenaWorldCatalogResult? _catalog;
     private ArenaCityDataFile? _cityData;
     private ClassicModelCompanions? _companions;
-    private bool _disposed;
+    private volatile bool _disposed;
     private (string Name, ArenaMifFile Map)? _lastMap;
     private ArenaLevelLibrary? _library;
     private ArenaRandomDungeonChunks? _randomChunks;
@@ -100,6 +109,7 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
 
     private ArenaWorldSource(string dataRoot, long generation)
     {
+        _inputOwner = new MediaInputOwner(new ArenaInputs(this));
         DataRoot = dataRoot;
         CurrentGeneration = generation;
         Content = new ArenaWorldSceneContent(this);
@@ -131,6 +141,12 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
 
     /// <summary>The built catalog with every entry's target, or null before <see cref="LoadCatalogAsync" /> completes.</summary>
     internal ArenaWorldCatalogResult? CatalogResult => _catalog;
+
+    /// <summary>Real Preview reads, excluding the one-model cache hits; diagnostic only.</summary>
+    internal int ModelReadCount => Volatile.Read(ref _modelReads);
+
+    /// <summary>Surface builds, excluding the two-set cache hits; diagnostic only.</summary>
+    internal int SurfaceBuildCount => Volatile.Read(ref _surfaceBuilds);
 
     /// <summary>
     ///     Opens a source over an ARENA data directory, or over the disc image whose root holds it; nothing is read until the
@@ -169,7 +185,8 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
     /// <returns>The catalog result.</returns>
     internal async ValueTask<ArenaWorldCatalogResult> LoadCatalogResultAsync(CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
+        await _gate.WaitAsync(lifetime.Token).ConfigureAwait(false);
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -178,7 +195,7 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
                 return cached;
             }
 
-            var built = await Task.Run(() => BuildCatalog(cancellationToken), cancellationToken).ConfigureAwait(false);
+            var built = await Task.Run(() => BuildCatalog(lifetime.Token), lifetime.Token).ConfigureAwait(false);
             _catalog = built;
             return built;
         }
@@ -213,8 +230,33 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
             return null;
         }
 
-        return await RunAsync(token => ArenaWorldMapBuilder.Build(Level(document, token), this, CurrentGeneration,
-            new ArenaLibraryMapTextures(Library), AutomapPalette()), cancellationToken).ConfigureAwait(false);
+        return await RunTaskAsync(async token =>
+        {
+            var level = Level(document, token);
+            var tiles = new TopDownTileSource(ArenaTopView.Ladder(level.Planes.Width, level.Planes.Depth),
+                buildToken => LoadSurfacesAsync(document, buildToken), CurrentGeneration,
+                finestMinimumViewDensity: 1, acquireSourceLease: _inputOwner.AcquireLease,
+                entryLifetime: cancellationToken, ownerLifetime: _lifetime.Token);
+            try
+            {
+                lock (_disposeLock)
+                {
+                    ObjectDisposedException.ThrowIf(_disposed, this);
+                    _tileSources.Add(tiles);
+                }
+                tiles.RetireWithEntry(RemoveRetiredTiles);
+                return ArenaWorldMapBuilder.Build(level, this, CurrentGeneration, tiles, AutomapPalette());
+            }
+            catch (Exception original)
+            {
+                try { await tiles.DisposeAsync().ConfigureAwait(false); }
+                catch (Exception cleanup)
+                {
+                    throw new AggregateException("Arena map preparation and retirement failed.", original, cleanup);
+                }
+                throw;
+            }
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -268,38 +310,83 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
             return null;
         }
 
-        return await RunTaskAsync(token => ReadModelAsync(document, token), cancellationToken).ConfigureAwait(false);
+        return await RunTaskAsync(token => CachedModelAsync(document, token), cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
+        lock (_disposeLock)
+        {
+            _disposed = true; // Admission closes before cancellation, task publication or any await.
+            if (_disposeTask is null || _disposeTask.IsFaulted || _disposeTask.IsCanceled)
+                _disposeTask = DisposeCoreAsync();
+            return new ValueTask(_disposeTask);
+        }
+    }
+
+    private void RemoveRetiredTiles(TopDownTileSource tiles)
+    {
+        lock (_disposeLock) _tileSources.Remove(tiles);
+    }
+
+    private async Task DisposeCoreAsync()
+    {
+        await Task.Yield(); // Publish the attempt before invoking cancellation or owner callbacks.
+        List<Exception> failures = [];
+        try { await _lifetime.CancelAsync().ConfigureAwait(false); }
+        catch (Exception failure) { failures.Add(failure); }
+        TopDownTileSource[] tiles;
+        lock (_disposeLock) tiles = [.. _tileSources];
+        // The lazy builder needs _gate. Never wait for an entry while holding that gate.
+        foreach (var source in tiles)
+        {
+            try { await source.DisposeAsync().ConfigureAwait(false); }
+            catch (Exception failure) { failures.Add(failure); }
+        }
+        if (failures.Count != 0) throw new AggregateException("Arena tile retirement failed.", failures);
+
+        // Ordinary catalog/map/scene/Preview workers retain the same existing source gate.
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _disposed = true;
+            // Root last: MediaInputOwner root disposal alone does not wait for outstanding leases.
+            await _inputOwner.DisposeAsync().ConfigureAwait(false);
+            _model = null;
+            _surfaceSets.Clear();
             _levels.Clear();
             _cities.Clear();
             _dungeons.Clear();
             _lastMap = null;
-            _world?.Dispose();
-            _world = null;
-            _library?.Dispose();
-            _library = null;
-            if (_companions is not null)
-            {
-                await _companions.DisposeAsync().ConfigureAwait(false);
-                _companions = null;
-            }
+            _randomChunks = null;
+            _catalog = null;
+            _cityData = null;
+            _automapPalette = null;
+            _lifetime.Dispose();
         }
-        finally
+        finally { _gate.Release(); }
+    }
+
+    /// <summary>The one actual Arena input owner, invoked only after all callers and leases have drained.</summary>
+    private sealed class ArenaInputs(ArenaWorldSource source) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
         {
-            _gate.Release();
+            if (source._world is { } world)
+            {
+                world.Dispose(); // The generator owns its library; do not release that library independently.
+                source._world = null;
+            }
+            if (source._library is { } library)
+            {
+                library.Dispose();
+                source._library = null;
+            }
+            if (source._companions is { } companions)
+            {
+                await companions.DisposeAsync().ConfigureAwait(false);
+                source._companions = null;
+            }
         }
     }
 
@@ -328,11 +415,12 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
 
     private async ValueTask<T> RunAsync<T>(Func<CancellationToken, T> work, CancellationToken cancellationToken)
     {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
+        await _gate.WaitAsync(lifetime.Token).ConfigureAwait(false);
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return await Task.Run(() => work(cancellationToken), cancellationToken).ConfigureAwait(false);
+            return await Task.Run(() => work(lifetime.Token), lifetime.Token).ConfigureAwait(false);
         }
         finally
         {
@@ -343,11 +431,12 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
     private async ValueTask<T> RunTaskAsync<T>(Func<CancellationToken, Task<T>> work,
         CancellationToken cancellationToken)
     {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
+        await _gate.WaitAsync(lifetime.Token).ConfigureAwait(false);
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return await Task.Run(() => work(cancellationToken), cancellationToken).ConfigureAwait(false);
+            return await Task.Run(() => work(lifetime.Token), lifetime.Token).ConfigureAwait(false);
         }
         finally
         {
@@ -759,6 +848,78 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
                 return read.Document;
             }
         }
+    }
+
+    /// <summary>Clears rendering caches for an uncached benchmark; plane and JIT warming remain separate.</summary>
+    internal async Task DropTopViewCachesAsync(CancellationToken cancellationToken = default)
+    {
+        await RunAsync(_ =>
+        {
+            _model = null;
+            _surfaceSets.Clear();
+            return true;
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<TopDownSurfaceSet> LoadSurfacesAsync(ArenaWorldDocument document,
+        CancellationToken cancellationToken)
+    {
+        return await RunTaskAsync(async token =>
+        {
+            for (var node = _surfaceSets.First; node is not null; node = node.Next)
+            {
+                if (!string.Equals(node.Value.Id, document.Id, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var cached = node.Value.Set;
+                _surfaceSets.Remove(node);
+                _surfaceSets.AddFirst((document.Id, cached));
+                return cached;
+            }
+
+            Interlocked.Increment(ref _surfaceBuilds);
+            var level = Level(document, token);
+            // Already inside the source gate. Never call Content.LoadModelAsync or LoadModelAsync here.
+            var set = await WorldTopDown.BuildAsync(
+                ArenaTopView.Scene(document.Id, level.Planes.Width, level.Planes.Depth),
+                (_, readToken) => new ValueTask<ModelDocument?>(CachedModelAsync(document, readToken)),
+                ArenaTopView.Options(level.Planes.Width, level.Planes.Depth), token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (set.Census.FailedInstances.Count > 0)
+            {
+                throw new InvalidDataException(string.Join("; ",
+                    set.Census.FailedInstances.Select(static failure => failure.Reason)));
+            }
+
+            _surfaceSets.AddFirst((document.Id, set));
+            while (_surfaceSets.Count > 2)
+            {
+                _surfaceSets.RemoveLast();
+            }
+
+            return set;
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<ModelDocument?> CachedModelAsync(ArenaWorldDocument document, CancellationToken token)
+    {
+        if (_model is { } cached && string.Equals(cached.Id, document.Id, StringComparison.Ordinal))
+        {
+            return cached.Model;
+        }
+
+        _model = null;
+        Interlocked.Increment(ref _modelReads);
+        var model = await ReadModelAsync(document, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        if (model is not null)
+        {
+            _model = (document.Id, model);
+        }
+
+        return model;
     }
 
     /// <summary>The one-entry occurrence a scene read names over bytes the source holds.</summary>

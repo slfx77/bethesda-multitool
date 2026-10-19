@@ -1207,7 +1207,7 @@ internal sealed class TopDownDirectPath
     }
 
     /// <summary>Writes a packed pixel.</summary>
-    internal static void Write(byte[] pixels, int offset, uint value)
+    internal static void Write(Span<byte> pixels, int offset, uint value)
     {
         pixels[offset] = (byte)value;
         pixels[offset + 1] = (byte)(value >> 8);

@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Rendering.TopDown;
 
 /// <summary>
 ///     The resolution ladder of a top view: a finest level at a fixed density, each next level at half of it, the tile rule,
-///     and the scale rules of the interim raster and the CLI (textured 2D maps design, sections 4.1, 4.4 and 10).
+///     and the scale rule of the CLI (textured 2D maps design, sections 4.1, 4.4 and 10).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -26,14 +26,11 @@ internal sealed class TopDownLevelLadder
     /// <summary>The side of a tile: 512 pixels, 1 MiB of RGBA.</summary>
     public const int MaximumTilePixels = 512;
 
-    /// <summary>The CLI's automatic and interim rasters' largest density: 64 pixels a cell (M2D-10).</summary>
+    /// <summary>The CLI's automatic raster's largest density: 64 pixels a cell (M2D-10).</summary>
     public const int MaximumAutomaticCellPixels = 64;
 
     /// <summary>The CLI's automatic scale keeps the longer side at most this many pixels (M2D-10).</summary>
     public const int CliMaximumSidePixels = 4096;
-
-    /// <summary>The interim raster's longer side is at most this many pixels (section 4.4).</summary>
-    public const int InterimMaximumSidePixels = 2048;
 
     /// <summary>Creates a ladder.</summary>
     /// <param name="origin">The map point of the pixel grid's corner (pixel (0, 0)'s smallest x and y).</param>
@@ -186,7 +183,7 @@ internal sealed class TopDownLevelLadder
     /// <summary>
     ///     The largest power of two pixels a cell, at most <paramref name="maximumCellPixels" />, that keeps the longer side
     ///     at most <paramref name="maximumSidePixels" />; at least 1. The CLI's automatic scale (64 up to 64 cells, 32 up to
-    ///     128 within 4,096 pixels, M2D-10) and the interim raster's (within 2,048 pixels, section 4.4).
+    ///     128 within 4,096 pixels, M2D-10) with explicit limits supplied by the caller.
     /// </summary>
     /// <param name="longerSideCells">The level's longer side in cells.</param>
     /// <param name="maximumCellPixels">The largest density, a power of two.</param>

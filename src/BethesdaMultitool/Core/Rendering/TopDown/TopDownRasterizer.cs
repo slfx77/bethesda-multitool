@@ -87,9 +87,44 @@ internal static class TopDownRasterizer
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(set);
-        return set.HasDirectPath
-            ? RenderDirect(set, level, x, y, width, height, cancellationToken)
-            : RenderByReduction(set, level, x, y, width, height, cancellationToken);
+        RequireRectangle(set, level, width, height);
+        var output = new byte[checked(width * height * 4)];
+        RenderInto(set, level, x, y, width, height, output, cancellationToken);
+        return output;
+    }
+
+    /// <summary>Renders directly into exact logical pixel memory, without allocating a final output array.</summary>
+    /// <param name="set">The immutable surface set.</param>
+    /// <param name="level">The level, zero being finest.</param>
+    /// <param name="x">The rectangle's first column.</param>
+    /// <param name="y">The rectangle's first row.</param>
+    /// <param name="width">The positive pixel width.</param>
+    /// <param name="height">The positive pixel height.</param>
+    /// <param name="output">Exactly width x height x 4 writable bytes; the caller retains ownership.</param>
+    /// <param name="cancellationToken">Cancels rendering; partial output must not be published.</param>
+    /// <remarks>Finest bands, intermediate reductions and depth/fragment scratch still allocate.</remarks>
+    /// <exception cref="ArgumentException">The destination does not have the exact logical length.</exception>
+    public static void RenderInto(TopDownSurfaceSet set, int level, int x, int y, int width, int height,
+        Memory<byte> output, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        RequireRectangle(set, level, width, height);
+        if (output.Length != checked(width * height * 4))
+        {
+            throw new ArgumentException("Render output must have the exact logical pixel length.", nameof(output));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (set.HasDirectPath)
+        {
+            RenderDirectInto(set, level, x, y, width, height, output, cancellationToken);
+        }
+        else
+        {
+            RenderByReductionInto(set, level, x, y, width, height, output, cancellationToken);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
     }
 
     /// <summary>Renders a rectangle of one level from the per-cell table (the set must hold its direct path).</summary>
@@ -107,18 +142,26 @@ internal static class TopDownRasterizer
     {
         ArgumentNullException.ThrowIfNull(set);
         RequireRectangle(set, level, width, height);
-        var direct = set.Direct ?? throw new InvalidOperationException(
+        _ = set.Direct ?? throw new InvalidOperationException(
             "The surface set renders by reduction: " + set.Census.DirectPathReason);
         var output = new byte[checked(width * height * 4)];
+        RenderDirectInto(set, level, x, y, width, height, output, cancellationToken);
+        return output;
+    }
+
+    private static void RenderDirectInto(TopDownSurfaceSet set, int level, int x, int y, int width, int height,
+        Memory<byte> output, CancellationToken cancellationToken)
+    {
+        var direct = set.Direct ?? throw new InvalidOperationException(
+            "The surface set renders by reduction: " + set.Census.DirectPathReason);
         Parallel.For(0, height, new ParallelOptions { CancellationToken = cancellationToken }, row =>
         {
-            var offset = row * width * 4;
+            var pixels = output.Span.Slice(row * width * 4, width * 4);
             for (var column = 0; column < width; column++)
             {
-                TopDownDirectPath.Write(output, offset + column * 4, direct.Value(level, x + column, y + row));
+                TopDownDirectPath.Write(pixels, column * 4, direct.Value(level, x + column, y + row));
             }
         });
-        return output;
     }
 
     /// <summary>
@@ -138,13 +181,21 @@ internal static class TopDownRasterizer
     {
         ArgumentNullException.ThrowIfNull(set);
         RequireRectangle(set, level, width, height);
+        var output = new byte[checked(width * height * 4)];
+        RenderByReductionInto(set, level, x, y, width, height, output, cancellationToken);
+        return output;
+    }
+
+    private static void RenderByReductionInto(TopDownSurfaceSet set, int level, int x, int y, int width, int height,
+        Memory<byte> output, CancellationToken cancellationToken)
+    {
         if (level == 0)
         {
-            return RenderFinest(set, x, y, width, height, null, cancellationToken);
+            RenderFinestInto(set, x, y, width, height, output, null, cancellationToken);
+            return;
         }
 
         var scale = 1 << level;
-        var output = new byte[checked(width * height * 4)];
         var bandRows = (int)Math.Clamp(BandPixels / ((long)width * scale * scale), 1, height);
         var bands = (height + bandRows - 1) / bandRows;
         Parallel.For(0, bands, new ParallelOptions { CancellationToken = cancellationToken }, band =>
@@ -155,16 +206,16 @@ internal static class TopDownRasterizer
                 cancellationToken);
             var bandWidth = width * scale;
             var bandHeight = rows * scale;
-            for (var step = 0; step < level; step++)
+            for (var step = 0; step < level - 1; step++)
             {
                 pixels = TopDownImage.Reduce(pixels, bandWidth, bandHeight);
                 bandWidth /= 2;
                 bandHeight /= 2;
             }
 
-            pixels.CopyTo(output, first * width * 4);
+            TopDownImage.ReduceInto(pixels, bandWidth, bandHeight,
+                output.Span.Slice(first * width * 4, rows * width * 4));
         });
-        return output;
     }
 
     /// <summary>Renders a rectangle of the finest level (see the type remarks).</summary>
@@ -184,8 +235,18 @@ internal static class TopDownRasterizer
     {
         ArgumentNullException.ThrowIfNull(set);
         RequireRectangle(set, 0, width, height);
+        var output = new byte[checked(width * height * 4)];
+        RenderFinestInto(set, x, y, width, height, output, triangles, cancellationToken);
+        return output;
+    }
+
+    private static void RenderFinestInto(TopDownSurfaceSet set, int x, int y, int width, int height,
+        Memory<byte> output, IReadOnlyList<int>? triangles, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        output.Span.Clear(); // A rented prefix must also initialize uncovered and no-triangle pixels.
         var candidates = triangles is null ? set.TrianglesIn(x, y, width, height) : SortedDistinct(triangles);
-        var canvas = new Canvas(width, height);
+        var canvas = new Canvas(width, height, output);
         var frame = new Frame(set.Ladder, x, y);
         List<int>? blended = null;
         for (var k = 0; k < candidates.Length; k++)
@@ -212,7 +273,7 @@ internal static class TopDownRasterizer
             Composite(set, blended, frame, canvas);
         }
 
-        return canvas.Pixels;
+        cancellationToken.ThrowIfCancellationRequested();
     }
 
     /// <summary>Renders a whole level (the interim raster's form), in parallel strips of <paramref name="stripRows" />.</summary>
@@ -689,11 +750,13 @@ internal static class TopDownRasterizer
     /// <summary>The finest-level render being drawn: premultiplied pixels and the depth state of each.</summary>
     private sealed class Canvas
     {
-        public Canvas(int width, int height)
+        private readonly Memory<byte> _pixels;
+
+        public Canvas(int width, int height, Memory<byte> pixels)
         {
             Width = width;
             Height = height;
-            Pixels = new byte[checked(width * height * 4)];
+            _pixels = pixels;
             Heights = new double[width * height];
             Priorities = new int[width * height];
             Covered = new bool[width * height];
@@ -703,7 +766,7 @@ internal static class TopDownRasterizer
 
         public int Height { get; }
 
-        public byte[] Pixels { get; }
+        public Span<byte> Pixels => _pixels.Span;
 
         public double[] Heights { get; }
 

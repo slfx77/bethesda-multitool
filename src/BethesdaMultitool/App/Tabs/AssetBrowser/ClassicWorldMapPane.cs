@@ -51,6 +51,8 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
     private bool _active;
 
     private Task? _disposal;
+    private Task? _sourceClose;
+    private bool _closingSource;
     private bool _disposed;
     private long _generation;
     private Direct3D12Graphics? _graphics;
@@ -69,7 +71,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
     }
 
     /// <summary>Whether the attached source is shown in the world viewer instead of the classic 2D map pane.</summary>
-    internal bool IsActive => _source is not null;
+    internal bool IsActive => !_closingSource && _source is not null;
 
     /// <summary>True until the host exists, and again only after its asynchronous retirement succeeded.</summary>
     internal bool NativeResourcesRetired { get; private set; } = true;
@@ -103,11 +105,13 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(session);
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_source is not null)
+        if (_closingSource || _source is not null)
         {
             throw new InvalidOperationException("Close the world viewer's previous source before attaching another.");
         }
 
+        _sourceClose = null;
+        _closingSource = false;
         _source = ClassicWorldAdapters.TryOpen(session.Profile, session.SourcePath, ++_generation);
     }
 
@@ -116,7 +120,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
     internal void SetShown(bool shown)
     {
         _shown = shown;
-        if (!shown || _disposed || _source is not { } source)
+        if (!shown || _disposed || _closingSource || _source is not { } source)
         {
             return;
         }
@@ -136,7 +140,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
     internal void SetPresentationActive(bool active)
     {
         _active = active;
-        if (!_disposed)
+        if (!_disposed && !_closingSource)
         {
             _host?.SetPresentationActive(active);
         }
@@ -147,7 +151,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
     internal void ShowAsset(AssetNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
-        if (_disposed || _source is not { } source || node.Kind == AssetNodeKind.Folder ||
+        if (_disposed || _closingSource || _source is not { } source || node.Kind == AssetNodeKind.Folder ||
             source.EntryForAsset(node.VirtualPath) is not { } entryId)
         {
             return;
@@ -160,39 +164,40 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
         }
     }
 
-    /// <summary>Clears the host (cancelling its loads) and disposes the source's adapter, releasing its files.</summary>
-    /// <returns>Completion once the adapter is disposed; a failure there is logged, as it holds no native resource.</returns>
-    internal async Task CloseSourceAsync()
+    /// <summary>Stops presentation and retires the original source; a failed close remains retryable.</summary>
+    internal Task CloseSourceAsync()
     {
-        var source = _source;
-        _source = null;
+        if (_disposed) return _disposal ?? Task.CompletedTask;
+        if (_sourceClose is { IsCompletedSuccessfully: true } completed)
+        {
+            return completed;
+        }
+        _closingSource = true;
         _opened = false;
         _pendingEntryId = null;
-        if (source is null)
-        {
-            return;
-        }
-
-        if (!_disposed)
-        {
-            _host?.ClearSource();
-        }
-
-        try
-        {
-            await source.DisposeAsync();
-        }
-        catch (Exception failure) when (failure is not OutOfMemoryException)
-        {
-            Logger.Instance.Warn("[Maps] Closing the world source failed: {0}", failure.Message);
-        }
+        _host?.ClearSource();
+        if (_sourceClose is null || _sourceClose.IsFaulted || _sourceClose.IsCanceled)
+            _sourceClose = CloseSourceCoreAsync();
+        return _sourceClose;
     }
 
-    /// <summary>Retires the host (awaiting its 3D presenter's native retirement) and the source's adapter.</summary>
-    /// <returns>The same retirement for every caller.</returns>
+    private async Task CloseSourceCoreAsync()
+    {
+        await Task.Yield();
+        if (_source is { } source)
+        {
+            await source.DisposeAsync();
+            _source = null;
+        }
+        _closingSource = false;
+    }
+
+    /// <summary>Retires the host and source, retrying only owners retained after a failed terminal attempt.</summary>
     public ValueTask DisposeAsync()
     {
-        _disposal ??= DisposeCoreAsync();
+        _disposed = true;
+        if (_disposal is null || _disposal.IsFaulted || _disposal.IsCanceled)
+            _disposal = DisposeCoreAsync();
         return new ValueTask(_disposal);
     }
 
@@ -266,7 +271,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
         {
             // The host shows the catalog and opens its first entry with a view; a failed load is in its status line.
             await host.SetSourceAsync(source);
-            if (ReferenceEquals(source, _source))
+            if (!_disposed && !_closingSource && ReferenceEquals(source, _source))
             {
                 ApplyPendingEntry();
             }
@@ -274,7 +279,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
         catch (Exception failure) when (failure is not OutOfMemoryException)
         {
             // What reaches here is retirement racing the load (the host, or this source, disposed meanwhile).
-            if (!_disposed && ReferenceEquals(source, _source))
+            if (!_disposed && !_closingSource && ReferenceEquals(source, _source))
             {
                 Logger.Instance.Warn("[Maps] The world viewer could not open its source: {0}", failure.Message);
             }
@@ -314,47 +319,36 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
         }
     }
 
-    /// <summary>Retires the host first (its loads still use the source), then the source, collecting every failure.</summary>
-    /// <returns>The retirement.</returns>
+    /// <summary>Drains the host first, retaining any unsuccessful host or source for a later explicit retry.</summary>
     private async Task DisposeCoreAsync()
     {
-        _disposed = true;
-        List<Exception> failures = [];
-        var source = _source;
-        _source = null;
+        await Task.Yield();
+        _closingSource = true;
         _opened = false;
         _pendingEntryId = null;
+        if (_sourceClose is { IsCompleted: false } close)
+        {
+            // A concurrent close must finish before a terminal attempt retries its retained owner.
+            try { await close; }
+            catch (Exception failure) when (failure is not OutOfMemoryException)
+            {
+                // The same source remains retained below, so this terminal attempt retries it.
+                Logger.Instance.Warn("[Maps] An earlier world viewer close failed; retrying it: {0}", failure.Message);
+            }
+        }
         if (_host is { } host)
         {
-            try
-            {
-                await host.DisposeAsync();
-                _slot.Content = null;
-                _host = null;
-                NativeResourcesRetired = true;
-            }
-            catch (Exception failure)
-            {
-                failures.Add(failure);
-            }
+            await host.DisposeAsync();
+            _slot.Content = null;
+            _host = null;
+            NativeResourcesRetired = true;
         }
-
-        if (source is not null)
+        // A failed host may still use the source, so do not release that source until host drainage succeeds.
+        if (_source is { } source)
         {
-            try
-            {
-                await source.DisposeAsync();
-            }
-            catch (Exception failure)
-            {
-                failures.Add(failure);
-            }
+            await source.DisposeAsync();
+            _source = null;
         }
-
         _graphics = null;
-        if (failures.Count != 0)
-        {
-            throw new AggregateException("Classic world viewer retirement failed.", failures);
-        }
     }
 }
