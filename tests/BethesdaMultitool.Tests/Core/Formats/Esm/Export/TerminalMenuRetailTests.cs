@@ -25,6 +25,13 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.Export;
 ///             GetScriptVariable(0x0100AAEB, 4 / 2 / 3) != 1. It is the only TERM in the file whose TNAM names
 ///             0x01011D70.
 ///         </item>
+///         <item>
+///             0x0100AAEB VaultMainTerminalREF: a persistent REFR in interior cell 0x010029E4 whose NAME is TERM
+///             0x0100ABE1 NVDLC01VaultMainInfoTerminal, whose SCRI is 0x0100DAD4 NVDLC01VaultMainTerminalScript; that
+///             script's SLSD/SCVR table names slot 2 bGotReplicator, 3 bGotCloud and 4 bGotHologram, one name each.
+///             Those explicit links name the GetScriptVariable operands (bGotHologram [var 4]); slot 4 is the variable
+///             item 1's own SCTX sets to 1.
+///         </item>
 ///         <item>NVDLC01BunkerTerminal02 has DNAM difficulty 5 (xEdit "Requires Key").</item>
 ///     </list>
 /// </summary>
@@ -100,7 +107,7 @@ public sealed class TerminalMenuRetailTests
         Assert.Contains("  Result Text:    Downloading module...", childBlock, StringComparison.Ordinal);
         Assert.Contains("  Flags:          Add Note, Force Redraw (0x0003)", childBlock, StringComparison.Ordinal);
         Assert.Contains(
-            "    1: GetScriptVariable(VaultMainTerminalREF [0x0100AAEB], var 4) != 1 [Run On: Subject]",
+            "    1: GetScriptVariable(VaultMainTerminalREF [0x0100AAEB], bGotHologram [var 4]) != 1 [Run On: Subject]",
             childBlock, StringComparison.Ordinal);
         Assert.Contains("  Result Script:  92 bytes of compiled code (SCDA), 3 references", childBlock,
             StringComparison.Ordinal);
@@ -118,7 +125,7 @@ public sealed class TerminalMenuRetailTests
         Assert.Contains("  Sub-menu:       NVDLC01VaultMainInfoDownload03Terminal [0x01011D6E]", parentBlock,
             StringComparison.Ordinal);
         Assert.Contains(
-            "    1: GetScriptVariable(VaultMainTerminalREF [0x0100AAEB], var 3) != 1 [Run On: Subject]",
+            "    1: GetScriptVariable(VaultMainTerminalREF [0x0100AAEB], bGotCloud [var 3]) != 1 [Run On: Subject]",
             parentBlock, StringComparison.Ordinal);
 
         // terminals.csv: column 11 is the RNAM text, and the appended columns carry the item's semantics.

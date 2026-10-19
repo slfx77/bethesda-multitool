@@ -275,9 +275,10 @@ public sealed class ClassicMeshPreviewSourceTests : IDisposable
         Assert.Equal(5, scene.GeneratedTextures.Count);
         AssertEveryPartTextured(scene, "redguard/texture/500/");
 
-        // The palette is the map's, through the archive rule: ISLAND is registered by WORLD.INI world 1.
+        // The palette is the map's, through the archive rule: ISLAND is registered by WORLD.INI world 1, and the
+        // origin names world 1's world_palette as WORLD.INI spells it (3DART\island.COL; the file is island.col).
         var palette = RedguardLevelLoader.ResolveArchivePalette(dataRoot, robPath);
-        Assert.Contains("the world registering ISLAND", palette.Origin, StringComparison.Ordinal);
+        Assert.Equal("island.COL · WORLD.INI world 1 (ISLAND)", palette.Origin);
         Assert.Contains(ClassicMeshPreviewSource.PaletteNote(palette), scene.SourceNotes);
         Assert.DoesNotContain(scene.SourceNotes, note => note.StartsWith("untextured", StringComparison.Ordinal));
 
@@ -312,11 +313,12 @@ public sealed class ClassicMeshPreviewSourceTests : IDisposable
         Assert.NotNull(scene);
         Assert.NotEmpty(scene.MeshParts);
 
-        // The standalone rule, not the archive rule: a loose mesh belongs to no map, so the note names the
-        // first world's palette and never "the world registering" anything.
+        // The standalone rule, not the archive rule: a loose mesh belongs to no map, so the note names the first
+        // world whose palette exists (world 0's 3DART\sunset.COL on retail) as the standalone default, and never the
+        // archive rule's registering world ("WORLD.INI world N (STEM)").
         var note = Assert.Single(scene.SourceNotes, n => n.StartsWith("palette ", StringComparison.Ordinal));
-        Assert.Contains("the first world naming one", note, StringComparison.Ordinal);
-        Assert.DoesNotContain("the world registering", note, StringComparison.Ordinal);
+        Assert.Equal("palette sunset.COL · standalone default: first available WORLD.INI palette (world 0)", note);
+        Assert.DoesNotContain(" · WORLD.INI world ", note, StringComparison.Ordinal);
         Assert.Equal(ClassicMeshPreviewSource.PaletteNote(RedguardLevelLoader.ResolveStandalonePalette(
             RedguardLevelLoader.FindDataRoot(loose)!)), note);
     }
