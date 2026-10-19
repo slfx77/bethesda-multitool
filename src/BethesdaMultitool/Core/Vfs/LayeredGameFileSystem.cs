@@ -1,3 +1,5 @@
+using Slfx77.Multitool.Core.Lifetime;
+
 namespace BethesdaMultitool.Core.Vfs;
 
 /// <summary>
@@ -10,16 +12,25 @@ namespace BethesdaMultitool.Core.Vfs;
 /// </summary>
 public sealed class LayeredGameFileSystem : IGameFileSystem
 {
+    private readonly object _disposeGate = new();
     private readonly bool _ownsLayers;
+    private readonly IGameFileSystem[] _layers;
+    private readonly RetiredResourceDisposal _pendingReleases = new();
+    private volatile bool _retired;
+    private bool _releasing;
+    private bool _released;
+    private int _registeredLayers;
 
     /// <summary>Creates a layered VFS over the given layers.</summary>
     /// <param name="layers">Resolution order: earlier layers shadow later ones.</param>
     /// <param name="ownsLayers">When true (default), disposing this disposes every layer.</param>
     public LayeredGameFileSystem(IReadOnlyList<IGameFileSystem> layers, bool ownsLayers = true)
     {
-        Layers = layers;
+        ArgumentNullException.ThrowIfNull(layers);
+        _layers = layers.ToArray();
+        Layers = Array.AsReadOnly(_layers);
         _ownsLayers = ownsLayers;
-        Label = $"layered[{string.Join(" > ", layers.Select(l => Path.GetFileName(l.Label.TrimEnd('\\', '/'))))}]";
+        Label = $"layered[{string.Join(" > ", _layers.Select(l => Path.GetFileName(l.Label.TrimEnd('\\', '/'))))}]";
     }
 
     /// <summary>The layers in resolution order (diagnostics / format-specific escape hatch).</summary>
@@ -29,16 +40,19 @@ public sealed class LayeredGameFileSystem : IGameFileSystem
 
     public bool Exists(string path)
     {
+        ObjectDisposedException.ThrowIf(_retired, this);
         return Layers.Any(l => l.Exists(path));
     }
 
     public GameFileEntry? TryStat(string path)
     {
+        ObjectDisposedException.ThrowIf(_retired, this);
         return Layers.Select(l => l.TryStat(path)).FirstOrDefault(e => e is not null);
     }
 
     public byte[]? TryReadAllBytes(string path)
     {
+        ObjectDisposedException.ThrowIf(_retired, this);
         foreach (var layer in Layers)
         {
             // Try-read-then-fall-through: a layer that has the path but cannot extract it
@@ -58,6 +72,7 @@ public sealed class LayeredGameFileSystem : IGameFileSystem
 
     public GameFileReadResult? TryReadAllBytesBounded(string path, long maximumBytes)
     {
+        ObjectDisposedException.ThrowIf(_retired, this);
         ArgumentOutOfRangeException.ThrowIfNegative(maximumBytes);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(maximumBytes, int.MaxValue);
 
@@ -75,6 +90,7 @@ public sealed class LayeredGameFileSystem : IGameFileSystem
     /// <summary>Enumerates the union; a path appearing in multiple layers yields only the winning copy.</summary>
     public IEnumerable<GameFileEntry> EnumerateFiles(string? prefix = null)
     {
+        ObjectDisposedException.ThrowIf(_retired, this);
         var seen = new HashSet<string>(VfsPath.Comparer);
         foreach (var layer in Layers)
         {
@@ -92,6 +108,7 @@ public sealed class LayeredGameFileSystem : IGameFileSystem
         string? prefix,
         int maximumEntries)
     {
+        ObjectDisposedException.ThrowIf(_retired, this);
         ArgumentOutOfRangeException.ThrowIfNegative(maximumEntries);
         var entries = new List<GameFileEntry>(Math.Min(maximumEntries, 4096));
         var seen = new HashSet<string>(VfsPath.Comparer);
@@ -124,16 +141,59 @@ public sealed class LayeredGameFileSystem : IGameFileSystem
         return new GameFileEnumerationPage(entries, false);
     }
 
+    /// <summary>Closes this wrapper and attempts every independent owned child, retaining failures for retry.</summary>
+    /// <remarks>
+    ///     Drain borrowed users first. The immutable layer snapshot retains every owner even if
+    ///     registering a release fails. Successful registration advances once; later retries do
+    ///     not register or release an already successful child again. Callbacks run outside the lock.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">Another or reentrant release is still in progress.</exception>
     public void Dispose()
     {
-        if (!_ownsLayers)
+        lock (_disposeGate)
         {
-            return;
+            _retired = true;
+            if (_released)
+            {
+                return;
+            }
+
+            if (_releasing)
+            {
+#pragma warning disable S3877 // Overlapping or reentrant disposal cannot report success while this owner is still releasing resources.
+                throw new InvalidOperationException("Layered filesystem cleanup is already in progress.");
+#pragma warning restore S3877
+            }
+
+            _releasing = true;
         }
 
-        foreach (var layer in Layers)
+        try
         {
-            layer.Dispose();
+            if (_ownsLayers)
+            {
+                // RetiredResourceDisposal is owner-thread state: only this admitted attempt
+                // accesses it. Add failure leaves the index and original owner unchanged.
+                while (_registeredLayers < _layers.Length)
+                {
+                    _pendingReleases.Add(_layers[_registeredLayers], "Owned filesystem layer");
+                    _registeredLayers++;
+                }
+
+                _pendingReleases.Dispose();
+            }
+
+            lock (_disposeGate)
+            {
+                _released = true;
+            }
+        }
+        finally
+        {
+            lock (_disposeGate)
+            {
+                _releasing = false;
+            }
         }
     }
 
@@ -146,6 +206,7 @@ public sealed class LayeredGameFileSystem : IGameFileSystem
     /// </summary>
     public byte[]? TryReadFirstAvailable(IReadOnlyList<string> candidatePaths)
     {
+        ObjectDisposedException.ThrowIf(_retired, this);
         foreach (var layer in Layers)
         {
             foreach (var path in candidatePaths)
