@@ -11,8 +11,7 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Arena;
 
 /// <summary>
 ///     Explicit A3 G1/G2 measurements: a cold open then five warm runs per entry, with rendering caches cleared.
-///     Directory qualification retains all five required entries. The CD's available MIF gate is reported separately;
-///     the current generator has no CITYDATA.65 route, so that result cannot close its generated-entry qualification.
+///     Directory and CD qualification each require all five entries, including generated cities and wilderness.
 ///     Run this class alone: allocations are process-wide, peak heap is sampled, and retained bytes use blocking GC.
 ///     Baseline excludes the retired averages and times the same plane-derived map minus the new stroke build;
 ///     this conservatively overstates added work. Native presentation and its first-draw timing remain separate gates.
@@ -61,21 +60,21 @@ public sealed class ArenaWorldMapOpenBenchmarkTests
         BucketBTestGuard.SkipUnlessEnabled();
         var root = RealAssetPaths.Classics.Arena();
         Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("The Elder Scrolls: Arena"));
-        await RunGatesAsync(root, requireFive: true);
+        await RunGatesAsync(root, "directory");
     }
 
-    /// <summary>Available CD MIF measurement only; does not qualify the missing generated-map matrix.</summary>
+    /// <summary>Measures the CD's required five-entry matrix against gates G1 and G2.</summary>
     [Fact(Explicit = true)]
-    public async Task CdMifOpen_MeetsAvailableG1AndG2_GeneratedEntriesRemainOpen()
+    public async Task CdMapOpen_MeetsGatesG1AndG2()
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var root = RealAssetPaths.DiscMedia("The Elder Scrolls - Arena (1994-10-18, PC - Final)",
             "Elder Scrolls, The - Chapter One - Arena (USA).chd");
         Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("Arena v1.07 CD image"));
-        await RunGatesAsync(root, requireFive: false);
+        await RunGatesAsync(root, "CD");
     }
 
-    private async Task RunGatesAsync(string root, bool requireFive)
+    private async Task RunGatesAsync(string root, string sourceLabel)
     {
         var token = TestContext.Current.CancellationToken;
         await using var adapter = ArenaWorldDocumentSource.Open(root, 0);
@@ -83,28 +82,16 @@ public sealed class ArenaWorldMapOpenBenchmarkTests
         await adapter.LoadCatalogAsync(token);
         var catalog = source.CatalogResult;
         Assert.NotNull(catalog);
+        Assert.Null(source.GeneratorUnavailableReason);
+        _output.WriteLine("Required five-entry " + sourceLabel + " matrix");
         var entries = new List<(string Label, string DocumentId)>
         {
-            ("IMPERIAL.MIF", ArenaWorldIds.MifLevel("IMPERIAL.MIF", 0))
+            ("IMPERIAL.MIF", ArenaWorldIds.MifLevel("IMPERIAL.MIF", 0)),
+            ("city 0:3", ArenaWorldIds.City(0, 3)),
+            ("city 0:24", ArenaWorldIds.City(0, 24)),
+            ("window (31, 31) of 0:3",
+                ArenaWorldIds.Wilderness(0, 3, ArenaWorldSource.WildernessCorner, ArenaWorldSource.WildernessCorner))
         };
-        if (requireFive)
-        {
-            Assert.SkipWhen(source.GeneratorUnavailableReason is not null,
-                "The five-entry matrix is unavailable: " + source.GeneratorUnavailableReason);
-        }
-        _output.WriteLine(requireFive ? "Required five-entry directory matrix" :
-            "Partial CD MIF matrix; generated-entry qualification remains OPEN.");
-        if (source.GeneratorUnavailableReason is null)
-        {
-            entries.Add(("city 0:3", ArenaWorldIds.City(0, 3)));
-            entries.Add(("city 0:24", ArenaWorldIds.City(0, 24)));
-            entries.Add(("window (31, 31) of 0:3",
-                ArenaWorldIds.Wilderness(0, 3, ArenaWorldSource.WildernessCorner, ArenaWorldSource.WildernessCorner)));
-        }
-        else
-        {
-            _output.WriteLine("generated entries skipped: " + source.GeneratorUnavailableReason);
-        }
 
         _output.WriteLine("entry | run | base ms | thin walls ms | A3 map + first tiles ms | added 2D ms | added allocated MB | " +
                           "added peak MB | added retained MB | 3D-first pre ms | 3D-first A3 ms | added 3D-first ms | " +
@@ -116,18 +103,16 @@ public sealed class ArenaWorldMapOpenBenchmarkTests
         }
 
         // The scan for the largest city generates every city, so it runs after the named entries' cold opens.
-        if (source.GeneratorUnavailableReason is null)
-        {
-            var largest = await LargestCityAsync(source, catalog, token);
-            // Discovery generated cities on the original source. A new source preserves a cold entry open.
-            await using var fresh = ArenaWorldDocumentSource.Open(root, 0);
-            await fresh.LoadCatalogAsync(token);
-            var freshCatalog = fresh.Source.CatalogResult;
-            Assert.NotNull(freshCatalog);
-            await MeasureAndJudgeAsync(fresh, freshCatalog, "largest city " + largest.Label, largest.Id, failures, token);
-            await MeasureTwoSetRetentionAsync(adapter, catalog, ArenaWorldIds.MifLevel("IMPERIAL.MIF", 0),
-                largest.Id, failures, token);
-        }
+        var largest = await LargestCityAsync(source, catalog, token);
+        // Discovery generated cities on the original source. A new source preserves a cold entry open.
+        await using var fresh = ArenaWorldDocumentSource.Open(root, 0);
+        await fresh.LoadCatalogAsync(token);
+        Assert.Null(fresh.Source.GeneratorUnavailableReason);
+        var freshCatalog = fresh.Source.CatalogResult;
+        Assert.NotNull(freshCatalog);
+        await MeasureAndJudgeAsync(fresh, freshCatalog, "largest city " + largest.Label, largest.Id, failures, token);
+        await MeasureTwoSetRetentionAsync(adapter, catalog, ArenaWorldIds.MifLevel("IMPERIAL.MIF", 0),
+            largest.Id, failures, token);
 
         if (failures.Count > 0)
         {

@@ -16,7 +16,8 @@ internal sealed record ArenaWorldLocation(int Province, int Local, string Name, 
 
 /// <summary>
 ///     The entry point for listing and opening Arena's generated world from an install: it unpacks
-///     the executable (ACD.EXE first, then A.EXE), reads its generation tables, CITYDATA.00 and
+///     the executable (ACD.EXE first, then A.EXE), reads its generation tables, CITYDATA.00 (or CITYDATA.65
+///     when absent) and
 ///     TERRAIN.IMG, and generates cities and wilderness windows on request through
 ///     <see cref="ArenaCityGenerator" />. Every table comes from the user's files at run time.
 ///     <para>
@@ -39,6 +40,9 @@ internal sealed class ArenaWorldGenerator : IDisposable
 
     /// <summary>The world table the game reads (1194:2E18).</summary>
     public const string CityDataName = "CITYDATA.00";
+
+    /// <summary>The new-character table shipped by the CD install.</summary>
+    private const string CdCityDataName = "CITYDATA.65";
 
     /// <summary>The climate map (1194:3D91, DGROUP:47B2).</summary>
     public const string TerrainName = "TERRAIN.IMG";
@@ -83,7 +87,7 @@ internal sealed class ArenaWorldGenerator : IDisposable
     /// <summary>
     ///     Opens an install's data directory, or the disc image whose root holds it (<see cref="ArenaLevelLibrary.Open" />).
     /// </summary>
-    /// <param name="dataRoot">The ARENA directory (GLOBAL.BSA, CITYDATA.00, the executables), or the image.</param>
+    /// <param name="dataRoot">The ARENA directory (GLOBAL.BSA, CITYDATA, the executables), or the image.</param>
     /// <param name="executablePath">An executable to read instead of ACD.EXE / A.EXE in the data root.</param>
     /// <exception cref="FileNotFoundException">A required file is missing.</exception>
     /// <exception cref="NotSupportedException">No executable is a measured build.</exception>
@@ -104,8 +108,8 @@ internal sealed class ArenaWorldGenerator : IDisposable
 
     /// <summary>
     ///     Opens the generator over an open library: the executable's tables (ACD.EXE first, then A.EXE, each read loose
-    ///     through the library, so from a directory or the root of a disc image alike), CITYDATA.00 and TERRAIN.IMG. The
-    ///     generator owns the library once this returns and disposes it with itself; when this throws, the library stays the
+    ///     through the library, so from a directory or the root of a disc image alike), CITYDATA.00 (or CITYDATA.65
+    ///     when absent) and TERRAIN.IMG. The generator owns the library once this returns and disposes it with itself; when this throws, the library stays the
     ///     caller's, still open, so a caller that falls back to the library alone reads the install once.
     /// </summary>
     /// <param name="library">The install's files.</param>
@@ -117,7 +121,9 @@ internal sealed class ArenaWorldGenerator : IDisposable
     {
         ArgumentNullException.ThrowIfNull(library);
         var (path, tables) = ReadTables(library, executablePath);
-        var cityData = ArenaCityDataFile.Parse(Require(library, CityDataName), CityDataName);
+        var bytes = ReadCityData(library, out var cityDataName) ??
+            throw new FileNotFoundException($"The install has no {CityDataName} or {CdCityDataName}.", CityDataName);
+        var cityData = ArenaCityDataFile.Parse(bytes, cityDataName);
         var terrain = Require(library, TerrainName);
         var cities = new ArenaCityGenerator(tables, cityData, terrain, name => library.ReadFile(name, out _),
             library.ResolveInf);
@@ -228,6 +234,22 @@ internal sealed class ArenaWorldGenerator : IDisposable
         }
 
         throw new NotSupportedException($"No measured Arena executable in {dataRoot}: {first!.Message}", first);
+    }
+
+    /// <summary>Reads CITYDATA.00 first, or CITYDATA.65 only when the primary file is absent.</summary>
+    /// <param name="library">The install's directory, image and archive lookup.</param>
+    /// <param name="name">The selected name, also used when parsing reports malformed data.</param>
+    /// <returns>The selected bytes, or null when both files are absent.</returns>
+    internal static byte[]? ReadCityData(ArenaLevelLibrary library, out string name)
+    {
+        name = CityDataName;
+        if (library.ReadFile(name, out _) is { } primary)
+        {
+            return primary;
+        }
+
+        name = CdCityDataName;
+        return library.ReadFile(name, out _);
     }
 
     private static byte[] Require(ArenaLevelLibrary library, string name)
