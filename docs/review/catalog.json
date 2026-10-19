@@ -2261,6 +2261,78 @@
         }
       ],
       "previousItemId": "progress-image-bar-inspector-20261018"
+    },
+    {
+      "id": "progress-bar-render-large-20261019",
+      "title": "BAR at 1920 × 1080",
+      "date": "October 19, 2026",
+      "type": "Visual evidence",
+      "tags": [
+        "report",
+        "images"
+      ],
+      "reportOnly": true,
+      "summary": "Brotherhood of Steel BAR (PS2) from the Player1 start, captured headless at 1920 × 1080 through the same world scene the Map Viewer draws.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/bos-bar-20261019-world-1920x1080.jpg",
+          "caption": "BAR · PS2 · Player1 start · 1920 × 1080 · cycle 20 build."
+        }
+      ],
+      "previousItemId": "progress-image-bar-render-20261018"
+    },
+    {
+      "id": "progress-tool-tabs-automation-20261019",
+      "title": "Converter tabs: scan races tested by automation",
+      "date": "October 19, 2026",
+      "type": "GUI automation",
+      "tags": [
+        "report",
+        "images"
+      ],
+      "reportOnly": true,
+      "summary": "10 of 10 scan-race checks passed on the DDX and NIF converter tabs, with 100,000-file trees. The DMP conversion cancel did not run: memory stayed below its admission.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/tool-tabs-20261019-ddx-replace-headers.jpg",
+          "caption": "DDX tab after the folder was replaced during the old scan’s header reads."
+        },
+        {
+          "kind": "image",
+          "src": "media/tool-tabs-20261019-nif-calibrate-100000.jpg",
+          "caption": "NIF tab after a full 100,000-file scan."
+        }
+      ]
     }
   ]
 }
