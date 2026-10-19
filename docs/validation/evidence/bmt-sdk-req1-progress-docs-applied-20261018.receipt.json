@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "recordedUtc": "2026-10-18T23:04:55.444311+00:00",
+  "archive": {
+    "path": "docs/validation/evidence/bmt-sdk-req1-progress-docs-applied-20261018.zip",
+    "bytes": 865287,
+    "sha256": "77f91cfa0aded3a3a8b8dd158cbe1c7acd2722d10916efdced5870934586c94b"
+  },
+  "manifest": {
+    "path": "docs/validation/evidence/bmt-sdk-req1-progress-docs-applied-20261018.manifest.json",
+    "bytes": 8424,
+    "sha256": "62415893a000ab92afb658a5cb6950119daeb381e27ecb732869b253176fea49"
+  },
+  "closureReview": {
+    "path": "TestOutput/codex-sdk-req1-progress-docs-closure-review-20261018/review.json",
+    "bytes": 983,
+    "sha256": "d8c2223c46cebaf993bd31277da9cfd81f56fa614c9747c84de54fbe17d17353"
+  },
+  "zipEntries": 24,
+  "payloadFiles": 23,
+  "payloadBytes": 1617476,
+  "totalUncompressedBytes": 1625900,
+  "allMembersFullByteReadback": true,
+  "allMemberSHA256AndCRCVerified": true,
+  "zipTestPassed": true,
+  "allOriginal20FilesUnchanged": true,
+  "allLiveAfterImagesStillExact": true,
+  "distinctSavedScreenshots": 2,
+  "duplicateOriginalScreenshotRetained": true,
+  "runtimeAccepted": false,
+  "noSDKBrowserNativeOrCandidateHelperExecuted": true,
+  "findings": []
+}
