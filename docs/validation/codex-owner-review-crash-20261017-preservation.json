@@ -1,0 +1,10 @@
+{
+  "archive": "docs/validation/evidence/bmt-owner-review-crash-20261017.zip",
+  "sha256": "7d05ba72ea03f843de046493cca23809dc9add0622b0fb2074ead8cdde284b62",
+  "files": 136,
+  "uncompressedBytes": 2578849,
+  "readbackPassed": true,
+  "mediaPreservedInCommit": "157f0131",
+  "originalDumpCopied": false,
+  "feedbackLogExcluded": "Empty live log; preserve after owner saves"
+}
