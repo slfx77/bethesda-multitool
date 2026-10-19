@@ -9,7 +9,7 @@ using Slfx77.Multitool.Core.Media;
 namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>
-///     Produces a movie's gallery poster: the frame the player shows at Shared's default poster position, decoded
+///     Produces a movie's gallery poster: a bounded selection beginning at Shared's default poster position, decoded
 ///     by <see cref="AssetVideoPosterSource" /> through the player's own strict decoder, scaled by
 ///     <see cref="ThumbnailScaler" />, and optionally persisted through the application's shared thumbnail cache under
 ///     <see cref="PersistentThumbnailKey" />'s exact source identity, modeled on <see cref="DdsThumbnailProducer" />, with
@@ -30,10 +30,10 @@ internal sealed class VideoPosterProducer
 {
     /// <summary>
     ///     The largest movie a poster decodes, in bytes. Every decoder needs the whole file in memory, so this
-    ///     bounds what one gallery tile can cost: Redguard's three longest cutscenes and New Vegas's intro Bink
-    ///     (353 MB) keep their glyph and explain why.
+    ///     limits admitted source bytes, not decoded memory or preparation costs. Redguard's longest movies fit;
+    ///     New Vegas's intro Bink (353 MB) keeps its glyph and explains why. An understated listing is checked after read.
     /// </summary>
-    internal const int MaximumSourceBytes = 64 * 1024 * 1024;
+    internal const int MaximumSourceBytes = 256 * 1024 * 1024;
 
     /// <summary>
     ///     The versioned recipe in every poster identity. Bump the version whenever a decoder's output, the
@@ -64,9 +64,15 @@ internal sealed class VideoPosterProducer
     ///         were swapped, and every movie was line-doubled). The resolved mode, the player and, for Redguard, the
     ///         setting and the SYSTEM.INI path (or that none was found) are part of each poster's identity.
     ///     </para>
+    ///     <para>
+    ///         v5: the owner-selected 256 MiB admission ceiling and bounded near-black search. Read at most 32 frames
+    ///         after the initial seek, through two seconds after the initial position; retain the original frame when
+    ///         no useful candidate is found. Only mean luma at most 2 together with range at most 24 is skipped.
+    ///     </para>
     /// </remarks>
     internal const string Recipe =
-        "bmt-video-poster/v4;VideoPosterPosition(tenth,cap-1s,frame-at-position);" +
+        "bmt-video-poster/v5;VideoPosterPosition(tenth,cap-1s);source-cap-256MiB;" +
+        "poster-search(reads-32,lookahead-2s-inclusive,mean-le2-and-range-le24,luma54-183-19,alpha-over-black,original-fallback);" +
         "ClassicDecodedMediaDecoders(FlicDecodedMediaDecoder,DaggerfallVidDecodedMediaDecoder,SmackerDecodedMediaDecoder," +
         "BinkDecodedMediaDecoder,InterplayMveDecodedMediaDecoder);FlicPlaybackRouting(source-game,root-entry);" +
         "SmackerPlaybackRouting(source-game,holding-install,disc-contents,same-game-search);" +
@@ -102,7 +108,7 @@ internal sealed class VideoPosterProducer
     {
     }
 
-    /// <summary>Retains optional pixel storage and an explicit source ceiling, so tests need no 64 MiB fixture.</summary>
+    /// <summary>Retains optional pixel storage and an explicit source ceiling, so tests need no large movie fixture.</summary>
     /// <param name="cache">The application's shared thumbnail owner, or null to render without persistence.</param>
     /// <param name="maximumSourceBytes">The largest movie this producer decodes, in bytes.</param>
     internal VideoPosterProducer(ApplicationThumbnailCache? cache, long maximumSourceBytes)
@@ -210,7 +216,7 @@ internal sealed class VideoPosterProducer
         var key = _cache is null
             ? null
             : PersistentThumbnailKey.TryCreate(RecipeFor(playback, smacker), session.SourcePath, node.VirtualPath,
-                read, cellPixels, deviceScale);
+                read, cellPixels, deviceScale, _maximumSourceBytes);
         cancellationToken.ThrowIfCancellationRequested();
 
         // The description is looked up first: a miss there touches no directory, so a movie that never had a poster

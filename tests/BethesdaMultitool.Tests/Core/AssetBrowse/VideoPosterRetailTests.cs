@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Smacker;
@@ -6,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Xngine.Flic;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Core.Caching;
 using Slfx77.Multitool.Core.Media;
 using Xunit;
 
@@ -32,6 +34,8 @@ public sealed class VideoPosterRetailTests
     private const string NewVegasVideo = @"Builds\Fallout - New Vegas (2022-5-24, Steam - Final)\Data\Video";
     private static readonly string[] ChangedArenaPosters =
         ["AFLC2.FLC", "CHAOSVSN.FLC", "SCROLL.FLC", "STAFF.FLC", "VISION.FLC"];
+    private static readonly string[] LargeRedguardPosters =
+        ["Intro.smk", "Scene10.smk", "Scene7.smk"];
 
     /// <summary>
     ///     Per retail VID: the poster position in ticks and the frame on screen there on the player's 185-sample clock,
@@ -137,10 +141,26 @@ public sealed class VideoPosterRetailTests
             Assert.Equal(position, movie.PosterPosition.Ticks);
             Assert.NotEqual(frame, retiredFrame);
             var shownThere = await FrameAsync(bytes, node.Name, frame);
-            Assert.True(poster.Rgba.AsSpan().SequenceEqual(shownThere), $"{node.Name}: the poster is not the player's frame {frame}.");
+            var advances = node.Name.Equals("DAG2.VID", StringComparison.OrdinalIgnoreCase);
+            if (advances)
+            {
+                // The initial player frame remains zero; v5 selects the measured successor.
+                Assert.Equal(0, frame);
+                Assert.Equal("AB8148D237BDE8B666FA74A59771D2DCC7C157EF5EC07BCDACEA353F80391184",
+                    Convert.ToHexString(SHA256.HashData(shownThere)));
+                await AssertMeasuredPosterAdvanceAsync(bytes, node.Name, movie, poster,
+                [
+                    (0L, "AB8148D237BDE8B666FA74A59771D2DCC7C157EF5EC07BCDACEA353F80391184"),
+                    (10068027L, "5FBAB0109B8386DA11472FE5E9B28CEECB81AFA4FB90973CD2D8E236B24F919C")
+                ]);
+            }
+            else
+            {
+                Assert.True(poster.Rgba.AsSpan().SequenceEqual(shownThere), $"{node.Name}: the poster is not the player's frame {frame}.");
+            }
             var retired = await FrameAsync(bytes, node.Name, retiredFrame);
             moved += poster.Rgba.AsSpan().SequenceEqual(retired) ? 0 : 1;
-            await AssertPosterIsThePlayersFrameAsync(bytes, node.Name, movie, poster);
+            await AssertPosterIsThePlayersFrameAsync(bytes, node.Name, movie, poster, allowAdvance: advances);
             Assert.True(GalleryPoster(session, node).Thumbnail.HasValue, $"{node.Name} has no gallery poster.");
             colorful += DistinctColors(poster) > 1 ? 1 : 0;
         }
@@ -150,13 +170,13 @@ public sealed class VideoPosterRetailTests
     }
 
     /// <summary>
-    ///     Redguard's second disc holds eleven Smacker cutscenes. The eight within 64 MiB poster the Smacker player's frame
+    ///     Redguard's second disc holds eleven Smacker cutscenes, all within 256 MiB, which poster a Smacker player's frame
     ///     at its doubled display height, shown as RG.EXE shows them with the SYSTEM.INI of Disc 1's extracted install
-    ///     beside the disc (smk_interlace=1: black lines), the gallery's own poster equal to it; Intro, Scene7 and Scene10
-    ///     are larger, refused with the ceiling message and never read.
+    ///     beside the disc (smk_interlace=1: black lines), the gallery's own poster equal to it. The selected timestamp is
+    ///     bounded and Scene7 advances past its black default; exact new pixels still require the owner review gate.
     /// </summary>
     [Fact]
-    public async Task RedguardSmackerPostersAreThePlayersFrameAndTheLargestAreRefused()
+    public async Task AllElevenRedguardSmackerPostersAreBoundedPlayerFrames()
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var root = RealAssetPaths.Classics.RedguardDiscTwoMovies();
@@ -168,18 +188,54 @@ public sealed class VideoPosterRetailTests
         Assert.Equal(11, movies.Count);
         var refused = movies.Where(node => node.Size > VideoPosterProducer.MaximumSourceBytes)
             .Select(node => node.Name).Order(StringComparer.OrdinalIgnoreCase).ToList();
-        Assert.Equal(new[] { "Intro.smk", "Scene10.smk", "Scene7.smk" }, refused, StringComparer.OrdinalIgnoreCase);
-        foreach (var node in movies.Where(node => refused.Contains(node.Name)))
-        {
-            var before = fileSystem.Reads;
-            var result = GalleryPoster(session, node);
-            Assert.Null(result.Thumbnail);
-            Assert.NotNull(result.Diagnostic);
-            Assert.Equal(before, fileSystem.Reads);
-        }
+        Assert.Empty(refused);
+        Assert.Equal(LargeRedguardPosters,
+            movies.Where(node => node.Size > 64 * 1024 * 1024).Select(node => node.Name).Order(StringComparer.OrdinalIgnoreCase),
+            StringComparer.OrdinalIgnoreCase);
 
-        await AssertSmackerPostersAsync(session, root, movies.Where(node => !refused.Contains(node.Name)).ToList(), 8, 480,
-            SmackerDisplayMode.BlackLineInterlaced);
+        await AssertSmackerPostersAsync(session, root, movies, 11, 480,
+            SmackerDisplayMode.BlackLineInterlaced, allowAdvance: true);
+    }
+
+    /// <summary>A newly admitted movie above 64 MiB persists under the caller cap and reopens without a second decoder.</summary>
+    [Fact]
+    public void RedguardLargePosterPersistsAcrossFreshProducers()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var root = RealAssetPaths.Classics.RedguardDiscTwoMovies();
+        Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("Redguard Disc 2 movies"));
+        var cacheRoot = Directory.CreateTempSubdirectory("bmt-large-poster-").FullName;
+        try
+        {
+            var fileSystem = new CountingFileSystem(new LooseFileSystem(root));
+            using var session = new AssetBrowseSession(fileSystem, "Disc 2", root, AssetTreeBuilder.Build(fileSystem, "Disc 2"));
+            var node = Assert.Single(TopLevelMovies(session), item => item.Name.Equals("Scene7.smk", StringComparison.OrdinalIgnoreCase));
+            Assert.InRange(node.Size, 64L * 1024 * 1024 + 1, VideoPosterProducer.MaximumSourceBytes);
+            var opens = 0;
+            AssetVideoPosterSource? Open(byte[] bytes, string name, FlicPlayback flic, SmackerPlayback smacker,
+                CancellationToken token, out string? reason)
+            {
+                opens++;
+                return AssetVideoPosterSource.TryOpen(bytes, name, flic, smacker, token, out reason);
+            }
+            VideoPosterProducer Producer() => new(new ApplicationThumbnailCache("BmtLargePosterTest", Path.Combine(cacheRoot, "pixels")),
+                new VideoPosterDescriptionStore(Path.Combine(cacheRoot, "descriptions")), VideoPosterProducer.MaximumSourceBytes, Open);
+
+            var first = Producer().TryRender(session, node, 128, 1, TestContext.Current.CancellationToken);
+            var hit = Producer().TryRender(session, node, 128, 1, TestContext.Current.CancellationToken);
+
+            Assert.False(first.CacheHit);
+            Assert.True(hit.CacheHit);
+            Assert.Equal(1, opens);
+            Assert.Equal(2, fileSystem.Reads);
+            Assert.Equal(Assert.NotNull(first.Thumbnail).Rgba, Assert.NotNull(hit.Thumbnail).Rgba);
+            Assert.Equal(first.ImageInfo, hit.ImageInfo);
+            Assert.Equal(first.Media, hit.Media);
+        }
+        finally
+        {
+            Directory.Delete(cacheRoot, recursive: true);
+        }
     }
 
     /// <summary>
@@ -215,7 +271,16 @@ public sealed class VideoPosterRetailTests
         Assert.Equal((800, 600, 270), (movie.Width, movie.Height, movie.FrameCount));
         Assert.Equal(TimeSpan.FromSeconds(9), movie.Duration);
         Assert.Equal(TimeSpan.FromTicks(9_000_000), movie.PosterPosition);
-        await AssertPosterIsThePlayersFrameAsync(bytes, node.Name, movie, poster);
+        await AssertMeasuredPosterAdvanceAsync(bytes, node.Name, movie, poster,
+        [
+            (9000000L, "A7AFF0F8E3F44663C369E1E75A981B90B66949586D71035771921871D67E334E"),
+            (9333333L, "A7AFF0F8E3F44663C369E1E75A981B90B66949586D71035771921871D67E334E"),
+            (9666666L, "A7AFF0F8E3F44663C369E1E75A981B90B66949586D71035771921871D67E334E"),
+            (10000000L, "A7AFF0F8E3F44663C369E1E75A981B90B66949586D71035771921871D67E334E"),
+            (10333333L, "8AFE52B3FDF78E6F1A282278E58EF32FA64F72AF3CE5F4F4F715EAA6E1568613"),
+            (10666666L, "46E4C7415DA50584ED574E6F146ED96FC019E34AC5690C047730E0E5B275701A")
+        ]);
+        await AssertPosterIsThePlayersFrameAsync(bytes, node.Name, movie, poster, allowAdvance: true);
         Assert.True(GalleryPoster(session, node).Thumbnail.HasValue);
     }
 
@@ -273,7 +338,7 @@ public sealed class VideoPosterRetailTests
     ///     the movie's size equal to the player's frame.
     /// </summary>
     private static async Task AssertSmackerPostersAsync(AssetBrowseSession session, string root, List<AssetNode> movies,
-        int expected, int displayHeight, SmackerDisplayMode? mode)
+        int expected, int displayHeight, SmackerDisplayMode? mode, bool allowAdvance = false)
     {
         Assert.Equal(expected, movies.Count);
         var colorful = 0;
@@ -286,7 +351,11 @@ public sealed class VideoPosterRetailTests
             Assert.Equal(mode ?? BattlespireMode(flags), SmackerPresentation.Resolve(playback, flags).Mode);
             using var movie = OpenPoster(bytes, node.Name, playback, out var poster);
             Assert.Equal((640, displayHeight), (movie.Width, movie.Height));
-            await AssertPosterIsThePlayersFrameAsync(bytes, node.Name, movie, poster, FlicPlayback.Format, playback);
+            await AssertPosterIsThePlayersFrameAsync(bytes, node.Name, movie, poster, FlicPlayback.Format, playback, allowAdvance);
+            if (allowAdvance && node.Name.Equals("Scene7.smk", StringComparison.OrdinalIgnoreCase))
+            {
+                Assert.True(movie.SelectedFrameTimestamp > movie.PosterPosition, "Scene7 kept its black default poster.");
+            }
             var gallery = GalleryPoster(session, node, Math.Max(movie.Width, movie.Height)).Thumbnail;
             Assert.True(gallery is { } shown && shown.Rgba.AsSpan().SequenceEqual(poster.Rgba),
                 $"{node.Name}: the gallery's poster is missing or is not the routed player's frame.");
@@ -308,7 +377,7 @@ public sealed class VideoPosterRetailTests
     /// <returns>The shown frame's timestamp.</returns>
     private static async Task<TimeSpan> AssertPosterIsThePlayersFrameAsync(byte[] bytes, string name,
         AssetVideoPosterSource movie, RgbaThumbnail poster, FlicPlayback flicPlayback = FlicPlayback.Format,
-        SmackerPlayback? smackerPlayback = null)
+        SmackerPlayback? smackerPlayback = null, bool allowAdvance = false)
     {
         var token = TestContext.Current.CancellationToken;
         await using var player = ClassicDecodedMediaDecoders.Open(bytes, name, "retail:" + name, flicPlayback,
@@ -319,13 +388,38 @@ public sealed class VideoPosterRetailTests
         Assert.Equal(Math.Min(duration.Ticks / 10, TimeSpan.TicksPerSecond), movie.PosterPosition.Ticks);
         Assert.Equal((movie.Width, movie.Height), (poster.Width, poster.Height));
 
-        await player.SeekAsync(new DecodedMediaSeekRequest(movie.PosterPosition, player.Selection), token);
+        var selected = Assert.NotNull(movie.SelectedFrameTimestamp);
+        var comparisonPosition = allowAdvance ? selected : movie.PosterPosition;
+        Assert.InRange(selected, TimeSpan.Zero, movie.PosterPosition + TimeSpan.FromSeconds(2));
+        await player.SeekAsync(new DecodedMediaSeekRequest(comparisonPosition, player.Selection), token);
         var shown = Assert.IsType<VideoFrame>(await player.ReadVideoAsync(token));
-        Assert.InRange(shown.Timestamp, TimeSpan.Zero, movie.PosterPosition);
-        Assert.True(shown.Timestamp + shown.Duration > movie.PosterPosition,
+        Assert.Equal(selected, shown.Timestamp);
+        Assert.InRange(shown.Timestamp, TimeSpan.Zero, comparisonPosition);
+        Assert.True(shown.Timestamp + shown.Duration > comparisonPosition,
             $"{name}: the shown frame ends before the poster position.");
         Assert.True(shown.Image.Pixels.Span.SequenceEqual(poster.Rgba), $"{name}: the poster differs from the player's frame.");
         return shown.Timestamp;
+    }
+
+    /// <summary>Checks the complete measured initial-to-selected sequence for DAG2 and death.bik only.</summary>
+    private static async Task AssertMeasuredPosterAdvanceAsync(byte[] bytes, string name,
+        AssetVideoPosterSource movie, RgbaThumbnail poster, (long Timestamp, string RgbaHash)[] expected)
+    {
+        var token = TestContext.Current.CancellationToken;
+        Assert.InRange(expected.Length, 2, 32);
+        Assert.Equal(TimeSpan.FromTicks(expected[^1].Timestamp), movie.SelectedFrameTimestamp);
+        Assert.InRange(expected[^1].Timestamp, movie.PosterPosition.Ticks + 1,
+            movie.PosterPosition.Ticks + 2 * TimeSpan.TicksPerSecond);
+        await using var player = ClassicDecodedMediaDecoders.Open(bytes, name, "measured:" + name, null, token);
+        await player.SeekAsync(new DecodedMediaSeekRequest(movie.PosterPosition, player.Selection), token);
+        for (var index = 0; index < expected.Length; index++)
+        {
+            var shown = Assert.IsType<VideoFrame>(await player.ReadVideoAsync(token));
+            Assert.Equal(expected[index].Timestamp, shown.Timestamp.Ticks);
+            Assert.Equal(expected[index].RgbaHash, Convert.ToHexString(SHA256.HashData(shown.Image.Pixels.Span)));
+            Assert.True(shown.Timestamp + shown.Duration > movie.PosterPosition);
+            Assert.Equal(index == expected.Length - 1, shown.Image.Pixels.Span.SequenceEqual(poster.Rgba));
+        }
     }
 
     /// <summary>Opens a movie for its poster and decodes the poster frame at full size, requiring both.</summary>

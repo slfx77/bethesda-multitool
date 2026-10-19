@@ -55,4 +55,30 @@ public sealed class PersistentThumbnailKeyTests
     {
         Assert.Null(PersistentThumbnailKey.TryCreate(DdsThumbnailProducer.Recipe, "relative", "textures/a.dds", Read(), 96, 1.25));
     }
+
+    /// <summary>A caller ceiling is inclusive and does not alter the existing serialized identity.</summary>
+    [Fact]
+    public void CallerCeilingIsInclusiveAndDoesNotChangeIdentity()
+    {
+        var original = PersistentThumbnailKey.TryCreate(DdsThumbnailProducer.Recipe, SourcePath, "textures/a.dds", Read(), 96, 1.25);
+        var atLimit = PersistentThumbnailKey.TryCreate(DdsThumbnailProducer.Recipe, SourcePath, "textures/a.dds", Read(), 96, 1.25, 5);
+        var overLimit = PersistentThumbnailKey.TryCreate(DdsThumbnailProducer.Recipe, SourcePath, "textures/a.dds", Read(), 96, 1.25, 4);
+
+        Assert.NotNull(original);
+        Assert.Equal(original, atLimit);
+        Assert.Null(overLimit);
+        Assert.Equal(67_108_864, PersistentThumbnailKey.MaximumSourceBytes);
+        Assert.Equal(268_435_456, VideoPosterProducer.MaximumSourceBytes);
+    }
+
+    /// <summary>Invalid caller limits are rejected before hashing rather than silently disabling persistence.</summary>
+    /// <param name="limit">A nonpositive caller ceiling.</param>
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(-1L)]
+    public void NonpositiveCallerCeilingIsRejected(long limit)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => PersistentThumbnailKey.TryCreate(
+            DdsThumbnailProducer.Recipe, SourcePath, "textures/a.dds", Read(), 96, 1.25, limit));
+    }
 }

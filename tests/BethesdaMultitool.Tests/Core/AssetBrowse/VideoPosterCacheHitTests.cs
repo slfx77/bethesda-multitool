@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Formats.Smacker;
 using BethesdaMultitool.Core.Formats.Xngine.Flic;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
+using BethesdaMultitool.Tests.Core.Formats.Bink;
 using BethesdaMultitool.Tests.Core.Formats.Daggerfall;
 using BethesdaMultitool.Tests.Core.Formats.Xngine.Flic;
 using Slfx77.Multitool.Core.Caching;
@@ -58,6 +59,63 @@ public sealed class VideoPosterCacheHitTests : IDisposable
         Assert.Equal(new MediaFileMetadata(TimeSpan.FromTicks(4_000_000), 0, 1, 2, 1), hit.Media);
         Assert.Equal(first.ImageInfo, hit.ImageInfo);
         Assert.Equal(first.Media, hit.Media);
+    }
+
+    /// <summary>The selected successor survives a warm hit with its description and no new decoder opening.</summary>
+    [Fact]
+    public void ASelectedSuccessorIsCachedWithItsDescription()
+    {
+        var lumas = Enumerable.Range(0, 160).Select(index => index < 18 ? (byte)16 : (byte)128).ToArray();
+        Write("FADE.BIK", BinkMediaFixture.Create(lumas, dividend: 15, divisor: 1));
+
+        var first = Render(Producer(withDescriptions: true), "FADE.BIK");
+        var hit = Render(Producer(withDescriptions: true), "FADE.BIK");
+
+        Assert.False(first.CacheHit);
+        Assert.True(hit.CacheHit);
+        Assert.Equal(1, _opener.Opens);
+        var selected = Assert.NotNull(first.Thumbnail).Rgba;
+        Assert.Equal(new byte[] { 130, 130, 130, 255 }, selected[..4]);
+        Assert.Equal(selected, Assert.NotNull(hit.Thumbnail).Rgba);
+        Assert.Equal(first.ImageInfo, hit.ImageInfo);
+        Assert.Equal(first.Media, hit.Media);
+    }
+
+    /// <summary>A real v4 pixel/description entry cannot bypass v5 selection, then the new entry becomes a normal hit.</summary>
+    [Fact]
+    public void V4PosterAndDescriptionCannotHitV5()
+    {
+        const string legacyRecipe =
+            "bmt-video-poster/v4;VideoPosterPosition(tenth,cap-1s,frame-at-position);" +
+            "ClassicDecodedMediaDecoders(FlicDecodedMediaDecoder,DaggerfallVidDecodedMediaDecoder,SmackerDecodedMediaDecoder," +
+            "BinkDecodedMediaDecoder,InterplayMveDecodedMediaDecoder);FlicPlaybackRouting(source-game,root-entry);" +
+            "SmackerPlaybackRouting(source-game,holding-install,disc-contents,same-game-search);" +
+            "SmackerPresentation(as-stored,line-doubled,black-line-interlaced);" +
+            "seek-then-read;rgba8;whole-nearest-up;alpha-weighted-box-down;flic-playback=format";
+        Write("MOVIE.FLC", VideoPosterFixtures.Flic(40, 10));
+        using var fileSystem = new LooseFileSystem(SourcePath);
+        var read = fileSystem.TryReadAllBytesBounded("MOVIE.FLC", int.MaxValue);
+        Assert.NotNull(read);
+        var legacy = PersistentThumbnailKey.TryCreate(legacyRecipe, SourcePath, "MOVIE.FLC", read, 4, 1);
+        Assert.NotNull(legacy);
+        var current = PersistentThumbnailKey.TryCreate(VideoPosterProducer.RecipeFor(FlicPlayback.Format, null),
+            SourcePath, "MOVIE.FLC", read, 4, 1, VideoPosterProducer.MaximumSourceBytes);
+        Assert.NotNull(current);
+        Assert.NotEqual(legacy, current);
+        var storage = PixelOwner().TryOpen(TestContext.Current.CancellationToken);
+        Assert.NotNull(storage);
+        Assert.True(storage.TryStore(legacy, new DecodedImage(1, 1, new byte[] { 1, 2, 3, 255 }), TestContext.Current.CancellationToken));
+        new VideoPosterDescriptionStore(DescriptionPath).Store(legacy, new VideoPosterDescription(9, 9, 9, TimeSpan.FromSeconds(9), 0));
+
+        var miss = Render(Producer(withDescriptions: true), "MOVIE.FLC");
+        var hit = Render(Producer(withDescriptions: true), "MOVIE.FLC");
+
+        Assert.False(miss.CacheHit);
+        Assert.True(hit.CacheHit);
+        Assert.Equal(1, _opener.Opens);
+        Assert.Equal(new AssetImageInfo(2, 1, 40), miss.ImageInfo);
+        Assert.Equal(VideoPosterFixtures.SolidRgba(4, 8), Assert.NotNull(miss.Thumbnail).Rgba);
+        Assert.Equal(Assert.NotNull(miss.Thumbnail).Rgba, Assert.NotNull(hit.Thumbnail).Rgba);
     }
 
     /// <summary>

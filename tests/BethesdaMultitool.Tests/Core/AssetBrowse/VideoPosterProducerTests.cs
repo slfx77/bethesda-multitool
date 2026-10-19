@@ -14,11 +14,11 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 /// </summary>
 public sealed class VideoPosterProducerTests
 {
-    /// <summary>The ceiling the plan sets: 64 MiB, the largest movie a tile reads into memory.</summary>
+    /// <summary>The owner-selected source admission ceiling is 256 MiB; it does not bound decoder peak memory.</summary>
     [Fact]
-    public void TheDefaultCeilingIs64MiB()
+    public void TheDefaultCeilingIs256MiB()
     {
-        Assert.Equal(67_108_864, VideoPosterProducer.MaximumSourceBytes);
+        Assert.Equal(268_435_456, VideoPosterProducer.MaximumSourceBytes);
     }
 
     /// <summary>
@@ -176,11 +176,11 @@ public sealed class VideoPosterProducerTests
     }
 
     /// <summary>
-    ///     Under the default ceiling a movie listed one byte above 64 MiB is refused unread, and the diagnostic
-    ///     names the ceiling as 64 (MiB) for its message; one listed at exactly 64 MiB is read.
+    ///     Under the default ceiling a movie listed one byte above 256 MiB is refused unread, and the diagnostic
+    ///     names the ceiling as 256 (MiB) for its message; one listed at exactly 256 MiB is read.
     /// </summary>
     [Fact]
-    public void DefaultCeilingRefusesAListingOneByteOver64MiB()
+    public void DefaultCeilingRefusesAListingOneByteOver256MiB()
     {
         using var fixture = new Fixture();
         fixture.Write("source", "BIG.BIK", VideoPosterFixtures.Flic(4, 10));
@@ -201,7 +201,7 @@ public sealed class VideoPosterProducerTests
         var read = VideoPosterProducer.Uncached.TryRender(exact, Node(exact, "EDGE.BIK"), 4, 1,
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(VideoPosterProducer.TooLargeKey + "|64", refused.Diagnostic!.Resolve(new KeyEchoCatalog()));
+        Assert.Equal(VideoPosterProducer.TooLargeKey + "|256", refused.Diagnostic!.Resolve(new KeyEchoCatalog()));
         Assert.Equal(0, over.Reads);
         // The edge file is read; its FLC bytes are no Bink, so it opens as nothing, which is not a refusal.
         Assert.Equal(1, edge.Reads);

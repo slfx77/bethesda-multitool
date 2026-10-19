@@ -162,7 +162,7 @@ public sealed class SmackerPresentationSourceRoutingTests : IDisposable
         var smacker = VideoPosterProducer.RecipeFor(FlicPlayback.Format, presentation);
         var flic = VideoPosterProducer.RecipeFor(FlicPlayback.Format, null);
 
-        Assert.StartsWith("bmt-video-poster/v4;", VideoPosterProducer.Recipe, StringComparison.Ordinal);
+        Assert.StartsWith("bmt-video-poster/v5;", VideoPosterProducer.Recipe, StringComparison.Ordinal);
         Assert.EndsWith(";" + presentation.Identity, smacker, StringComparison.Ordinal);
         Assert.EndsWith(";flic-playback=format", flic, StringComparison.Ordinal);
     }
