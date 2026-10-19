@@ -1,0 +1,26 @@
+{
+  "candidateManifestSha256": "cbf1c6e96c629d3dec533f6f7ad337944cd16b8a5344d2546684cfc23ef7d042",
+  "stageTerminal": {
+    "chunk": "d3b1d9",
+    "exitCode": 0
+  },
+  "sourceApplied": false,
+  "independentReviewPending": true,
+  "testsExecuted": 0,
+  "compiled": false,
+  "newStaticTestMethods": 3,
+  "newLiteralCases": 6,
+  "requiresDeliberateSharedAdoption": "23f38367bc11b3b4578b39ef43adcb235b31a249",
+  "explicitBehaviorChanges": [
+    "Checked width*height in IndexedBitmap rejects integer-overflow dimensions which the original constructor could incorrectly accept (65536x65536 with empty indices).",
+    "Checked index count times four rejects unrepresentable RGBA output before allocation.",
+    "Static extension explicitly guards a null bitmap receiver; instance call previously failed with NullReferenceException."
+  ],
+  "archive": {
+    "path": "docs/validation/evidence/bmt-p89-palette-adapter-source-20261017.zip",
+    "sha256": "d94ed60b600bc0086f1d2ad90fb260b8e57578e294dc3b88803fe940a32bdbb2",
+    "bytes": 81953,
+    "files": 25,
+    "fullReadback": true
+  }
+}
