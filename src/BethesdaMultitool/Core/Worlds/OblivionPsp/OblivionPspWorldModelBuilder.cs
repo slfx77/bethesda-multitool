@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Numerics;
-using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.RenderWare;
+using BethesdaMultitool.Core.Modeling.Scene;
 using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Models;
 
@@ -9,15 +9,23 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 
 /// <summary>
 ///     Builds the <c>ModelDocument</c> a zone's scene draws: the render world's triangles in stored coordinates, one
-///     primitive per material, with the textures, samplers, vertex colors and alpha the PSP GE draws them with.
+///     primitive per material, with the textures, samplers, vertex colors and alpha the PSP GE draws them with; then the
+///     zone's placed objects (<see cref="OblivionPspPlacedObjectModel" />).
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         <b>Geometry.</b> Every atomic sector's triangle list (a, b, c, material), the BINMESH strips having been checked
 ///         against it when the world was read; the 39 retail list triangles with a repeated corner are left out (they cover
 ///         nothing). Positions, winding (counter-clockwise front) and texture coordinates (set 0; v = 0 the raster's top row)
-///         as stored: no mirror, no axis swap (<see cref="OblivionPspWorldFrame" />). One node at the identity, one mesh, one
-///         primitive per material that has a triangle, vertices split per sector and material as the world stores them.
+///         as stored: no mirror, no axis swap (<see cref="OblivionPspWorldFrame" />). Node 0 (<see cref="WorldNode" />) at
+///         the identity holds the world's one mesh, one primitive per material that has a triangle, vertices split per
+///         sector and material as the world stores them; the world's materials come first, index-aligned with its list.
+///     </para>
+///     <para>
+///         <b>Placed objects</b> follow as further scene roots, one node per placement with its atomics as children, their
+///         meshes, materials and images after the world's (images shared by raster name). The placements the game hides
+///         at load, and any atomic whose stored flags lack rpATOMICRENDER, are in the default-off <c>scene.editor</c> layer
+///         set (<see cref="LayerSets" />), which the Oblivion PSP adapter opens turned off.
 ///     </para>
 ///     <para>
 ///         <b>Color</b> (read from the EBOOT; materials verifier REPORT.md section 3): every material is unlit with base
@@ -28,7 +36,8 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     </para>
 ///     <para>
 ///         <b>Textures and samplers</b> (<see cref="OblivionPspWorldTextures" />, <see cref="OblivionPspWorldSampler" />):
-///         exact name in the zone's own dictionaries (Assumed: the game binds the newest live dictionary holding the name;
+///         by name, ASCII case-insensitively as the game compares (0x218DE0), in the zone's own dictionaries (Assumed: the
+///         game binds the newest live dictionary holding the name;
 ///         section 4 item 5), sampled by the BOUND RASTER's word, never the material's; a mip min filter carries the GE's
 ///         levels as authored mips. A texture that is missing, ambiguous or undecodable leaves its material untextured,
 ///         with one <see cref="TextureUnresolvedCode" /> diagnostic per problem; a world without texture coordinates
@@ -61,8 +70,14 @@ internal static class OblivionPspWorldModelBuilder
     /// </summary>
     public const float AlphaCutoff = 0.5f;
 
-    /// <summary>The name of the one node.</summary>
+    /// <summary>The name of the world's node.</summary>
     public const string NodeName = "world";
+
+    /// <summary>The world's node: the document's first node and first scene root.</summary>
+    public const int WorldNode = 0;
+
+    /// <summary>The default-off layer set holding the placements the game hides at load (and any unrendered atomic).</summary>
+    public const string EditorLayerSet = SceneLayerKinds.LayerIdPrefix + SceneLayerKinds.Editor;
 
     /// <summary>Builds the document.</summary>
     /// <param name="geometry">The zone's loaded geometry.</param>
@@ -75,10 +90,7 @@ internal static class OblivionPspWorldModelBuilder
         ArgumentNullException.ThrowIfNull(geometry);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceIdentity);
         var rules = OblivionPspWorldMaterialRules.Resolve(geometry, cancellationToken);
-        var images = new List<SceneImage>();
-        var imageIndex = new Dictionary<string, int>(StringComparer.Ordinal);
-        var samplers = new List<SceneSampler>();
-        var materials = new List<SceneMaterial>(rules.Count);
+        var content = new OblivionPspModelContent();
         var problems = new List<SceneDiagnostic>();
         foreach (var rule in rules)
         {
@@ -86,14 +98,7 @@ internal static class OblivionPspWorldModelBuilder
             SceneTextureBinding? binding = null;
             if (rule is { Texture: { } texture, Sampler: { } sampler })
             {
-                if (!imageIndex.TryGetValue(texture.Name, out var image))
-                {
-                    image = images.Count;
-                    images.Add(Image(texture));
-                    imageIndex.Add(texture.Name, image);
-                }
-
-                binding = new SceneTextureBinding(image, SamplerIndex(samplers, sampler));
+                binding = new SceneTextureBinding(content.Image(texture), content.Sampler(sampler));
                 if (!rule.SamplerDefined)
                 {
                     problems.Add(new SceneDiagnostic(SamplerUndefinedCode, DocumentText.Raw(
@@ -105,46 +110,48 @@ internal static class OblivionPspWorldModelBuilder
 
             var name = rule.Material.Texture?.Name ??
                        string.Create(CultureInfo.InvariantCulture, $"material {rule.Index}");
-            materials.Add(new SceneMaterial(name, Vector4.One, binding, rule.AlphaMode, AlphaCutoff, doubleSided: false,
-                unlit: true));
+            content.Materials.Add(new SceneMaterial(name, Vector4.One, binding, rule.AlphaMode, AlphaCutoff,
+                doubleSided: false, unlit: true));
         }
 
         var primitives = Primitives(geometry, cancellationToken);
-        SceneMesh[] meshes = primitives.Count == 0 ? [] : [new SceneMesh(geometry.Zone.EntryName, primitives)];
-        var node = new SceneNode(NodeName, Matrix4x4.Identity, meshIndex: meshes.Length == 0 ? null : 0);
+        int? worldMesh = null;
+        if (primitives.Count > 0)
+        {
+            worldMesh = content.Meshes.Count;
+            content.Meshes.Add(new SceneMesh(geometry.Zone.EntryName, primitives));
+        }
+
+        content.Nodes.Add(new SceneNode(NodeName, Matrix4x4.Identity, meshIndex: worldMesh));
+        var objects = OblivionPspPlacedObjectModel.Append(geometry, content, cancellationToken);
         var diagnostics = geometry.GetTextureProblems()
             .Select(static problem => new SceneDiagnostic(TextureUnresolvedCode, DocumentText.Raw(problem)))
             .Concat(problems)
             .Concat(geometry.Lights.Problems.Select(static problem =>
                 new SceneDiagnostic(LightUnreadCode, DocumentText.Raw(problem))))
+            .Concat(objects.Diagnostics)
             .Take(ModelDocument.MaximumDiagnostics);
-        return new ModelDocument(FormatId, geometry.Zone.EntryName, [new SceneDefinition(geometry.Zone.EntryName, [0])],
-            [node], meshes, materials, images, samplers, sourceIdentity: sourceIdentity, diagnostics: diagnostics,
-            units: OblivionPspWorldFrame.DocumentUnits, sourceBasis: OblivionPspWorldFrame.DocumentBasis,
-            nativeStates: OblivionPspWorldNativeState.Rows(geometry, rules));
+        var nativeStates = OblivionPspWorldNativeState.Rows(geometry, rules);
+        nativeStates.AddRange(OblivionPspPlacedObjectNativeState.Rows(geometry, objects));
+        return new ModelDocument(FormatId, geometry.Zone.EntryName,
+            [new SceneDefinition(geometry.Zone.EntryName, objects.Roots.Prepend(WorldNode))], content.Nodes,
+            content.Meshes, content.Materials, content.Images, content.Samplers, sourceIdentity: sourceIdentity,
+            diagnostics: diagnostics, units: OblivionPspWorldFrame.DocumentUnits,
+            sourceBasis: OblivionPspWorldFrame.DocumentBasis, nativeStates: nativeStates,
+            layerSets: LayerSets(objects.HiddenNodes));
     }
 
-    /// <summary>A texture's image: its base level, and its lower sampled levels as authored mips.</summary>
-    private static SceneImage Image(OblivionPspDecodedTexture texture)
+    /// <summary>
+    ///     The document's layer sets: the six conventional sets (<see cref="SceneLayerKinds" />), the placements the game
+    ///     hides at load in the default-off <c>scene.editor</c> set (<see cref="EditorLayerSet" />), every other set empty.
+    /// </summary>
+    /// <param name="hiddenNodes">The hidden placements' nodes and the unrendered atomics' nodes.</param>
+    /// <returns>The layer sets.</returns>
+    public static IReadOnlyList<SceneLayerSet> LayerSets(IReadOnlyList<int> hiddenNodes)
     {
-        var levels = texture.SampledLevels.Skip(1)
-            .Select(static level => new SceneImageMipLevel(level.Width, level.Height,
-                PngWriter.EncodeRgba(level.Pixels, level.Width, level.Height)))
-            .ToArray();
-        return new SceneImage(texture.Name, PngWriter.EncodeRgba(texture.Rgba, texture.Width, texture.Height),
-            mipLevels: levels);
-    }
-
-    private static int SamplerIndex(List<SceneSampler> samplers, SceneSampler sampler)
-    {
-        var index = samplers.IndexOf(sampler);
-        if (index >= 0)
-        {
-            return index;
-        }
-
-        samplers.Add(sampler);
-        return samplers.Count - 1;
+        ArgumentNullException.ThrowIfNull(hiddenNodes);
+        return SceneLayerKinds.CreateLayerSets(kind =>
+            string.Equals(kind, SceneLayerKinds.Editor, StringComparison.Ordinal) ? hiddenNodes : []);
     }
 
     /// <summary>One primitive per material with a triangle, vertices split per sector (see the type remarks).</summary>

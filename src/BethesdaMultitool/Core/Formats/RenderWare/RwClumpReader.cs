@@ -21,6 +21,26 @@ internal static class RwClumpReader
     /// </summary>
     public static RwClump? TryRead(ReadOnlySpan<byte> source, out string? error)
     {
+        return TryRead(source, RwClumpNormalPolicy.RequireFinite, out error);
+    }
+
+    /// <summary>
+    ///     Reads exactly one complete CLUMP under an explicit policy for nonfinite geometry normals
+    ///     (<see cref="RwClumpNormalPolicy" />); every other check is the strict reader's. A geometry whose
+    ///     nonfinite normals the policy keeps is named in the clump's diagnostics.
+    /// </summary>
+    /// <param name="source">Exactly one complete CLUMP chunk.</param>
+    /// <param name="normals">How a nonfinite normal is treated.</param>
+    /// <param name="error">Why the clump does not read, or null.</param>
+    /// <returns>The clump, or null.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The policy is not defined.</exception>
+    public static RwClump? TryRead(ReadOnlySpan<byte> source, RwClumpNormalPolicy normals, out string? error)
+    {
+        if (!Enum.IsDefined(normals))
+        {
+            throw new ArgumentOutOfRangeException(nameof(normals));
+        }
+
         if (!RwChunk.TryRead(source, 0, source.Length, out var root) ||
             root.Type != RwChunk.Clump || root.End != source.Length)
         {
@@ -30,7 +50,7 @@ internal static class RwClumpReader
 
         try
         {
-            var result = new Reader(source.ToArray()).Read();
+            var result = new Reader(source.ToArray(), normals).Read();
             error = null;
             return result;
         }
@@ -41,7 +61,7 @@ internal static class RwClumpReader
         }
     }
 
-    private sealed class Reader(byte[] data)
+    private sealed class Reader(byte[] data, RwClumpNormalPolicy normalPolicy)
     {
         private readonly List<RwClumpDiagnostic> _diagnostics = [];
 
@@ -164,7 +184,14 @@ internal static class RwClumpReader
                 Require((U32(body, 0) & RwGeometry.NativeFlag) == 0, "Native geometry is unsupported.");
                 Require(U32(body, 12) == 1, "Only one geometry morph target is supported.");
                 var decoded = RwGeometry.TryParse(body) ?? throw Invalid("Invalid generic geometry structure.");
-                ValidateGeometryValues(decoded, body);
+                var nonfinite = ValidateGeometryValues(decoded, body, normalPolicy);
+                if (nonfinite > 0)
+                {
+                    _diagnostics.Add(new RwClumpDiagnostic($"geometry[{result.Count}]", RwChunk.Geometry,
+                        $"{nonfinite} of {decoded.Positions.Length} normals carry a nonfinite component; " +
+                        "kept as stored."));
+                }
+
                 var (materials, map) = ReadMaterials(Single(nested, RwChunk.MaterialList), result.Count);
                 var extension = Single(nested, RwChunk.Extension);
                 var plugins = Children(extension);
@@ -178,7 +205,11 @@ internal static class RwClumpReader
             return result.AsReadOnly();
         }
 
-        private static void ValidateGeometryValues(RwGeometry geometry, ReadOnlySpan<byte> body)
+        /// <summary>
+        ///     Checks the decoded values; returns how many normals are nonfinite (only nonzero when the policy keeps them).
+        /// </summary>
+        private static int ValidateGeometryValues(RwGeometry geometry, ReadOnlySpan<byte> body,
+            RwClumpNormalPolicy normals)
         {
             var vertices = geometry.Positions.Length;
             var morph = 16 + (geometry.Colours is null ? 0 : vertices * 4) +
@@ -193,11 +224,18 @@ internal static class RwClumpReader
                 Require(Finite(position.X) && Finite(position.Y) && Finite(position.Z), "Nonfinite geometry position.");
             }
 
+            var nonfinite = 0;
             if (geometry.Normals is not null)
             {
                 foreach (var normal in geometry.Normals)
                 {
-                    Require(Finite(normal.X) && Finite(normal.Y) && Finite(normal.Z), "Nonfinite geometry normal.");
+                    if (Finite(normal.X) && Finite(normal.Y) && Finite(normal.Z))
+                    {
+                        continue;
+                    }
+
+                    Require(normals == RwClumpNormalPolicy.AllowNonfinite, "Nonfinite geometry normal.");
+                    nonfinite++;
                 }
             }
 
@@ -208,6 +246,8 @@ internal static class RwClumpReader
                     Require(Finite(uv.X) && Finite(uv.Y), "Nonfinite geometry UV.");
                 }
             }
+
+            return nonfinite;
         }
 
         private (IReadOnlyList<RwClumpMaterial> Materials, IReadOnlyList<int> Map) ReadMaterials(

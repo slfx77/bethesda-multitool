@@ -4,9 +4,46 @@ using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 
 namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 
+/// <summary>A material's color and lighting coefficients as the GE reads them (a world or a clump material).</summary>
+/// <param name="Red">The red byte.</param>
+/// <param name="Green">The green byte.</param>
+/// <param name="Blue">The blue byte.</param>
+/// <param name="Alpha">The alpha byte.</param>
+/// <param name="Ambient">The ambient coefficient.</param>
+/// <param name="Diffuse">The diffuse coefficient.</param>
+internal readonly record struct OblivionPspMaterialColor(byte Red, byte Green, byte Blue, byte Alpha, float Ambient,
+    float Diffuse)
+{
+    /// <summary>The color over 255.</summary>
+    public Vector4 Color => new(Red / 255f, Green / 255f, Blue / 255f, Alpha / 255f);
+
+    /// <summary>A world material's color and coefficients.</summary>
+    /// <param name="material">The material.</param>
+    /// <returns>The color.</returns>
+    public static OblivionPspMaterialColor Of(RwWorldMaterial material)
+    {
+        ArgumentNullException.ThrowIfNull(material);
+        return new OblivionPspMaterialColor(material.Red, material.Green, material.Blue, material.Alpha, material.Ambient,
+            material.Diffuse);
+    }
+
+    /// <summary>A clump material's color (the RGBA bytes at +4 of its STRUCT) and coefficients.</summary>
+    /// <param name="material">The material.</param>
+    /// <returns>The color.</returns>
+    public static OblivionPspMaterialColor Of(RwClumpMaterial material)
+    {
+        ArgumentNullException.ThrowIfNull(material);
+        var rgba = material.ColorRgba;
+        return new OblivionPspMaterialColor((byte)(rgba & 0xFF), (byte)((rgba >> 8) & 0xFF), (byte)((rgba >> 16) & 0xFF),
+            (byte)(rgba >> 24), material.Ambient, material.Diffuse);
+    }
+}
+
 /// <summary>
 ///     The color the PSP GE gives one vertex of an Oblivion PSP world sector drawn with one material: the lighting output
-///     the game's immediate world path sets up, baked into the vertex color, in the GE's 8-bit gamma domain.
+///     the game's immediate world path sets up, baked into the vertex color, in the GE's 8-bit gamma domain. Placed
+///     atomics draw through the same render callback 0x1EAB08 and header 0x1EB004, so <see cref="Shade" /> serves them too,
+///     with the GEOMETRY's flags.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -59,34 +96,67 @@ internal static class OblivionPspWorldShading
         ArgumentNullException.ThrowIfNull(material);
         ArgumentNullException.ThrowIfNull(lights);
         ArgumentNullException.ThrowIfNull(lighting);
-        var prelit = (worldFlags & RwWorldFlags.Prelit) != 0 ? sector.Prelit : null;
-        var modulate = (worldFlags & RwWorldFlags.ModulateMaterialColor) != 0;
-        var color = new Vector4(material.Red / 255f, material.Green / 255f, material.Blue / 255f,
-            material.Alpha / 255f);
-        var vertexColor = prelit is null
-            ? Vector4.One
-            : new Vector4(prelit[vertex * 4] / 255f, prelit[vertex * 4 + 1] / 255f, prelit[vertex * 4 + 2] / 255f,
-                prelit[vertex * 4 + 3] / 255f);
-        if (!lighting.IsLit)
+        var prelit = (worldFlags & RwWorldFlags.Prelit) != 0 && sector.Prelit is { } colors
+            ? Prelit(colors, vertex)
+            : (Vector4?)null;
+        Vector3? normal = (worldFlags & RwWorldFlags.Normals) != 0 && sector.Normals is { } normals
+            ? Unit(normals[vertex])
+            : null;
+        return Shade(worldFlags, prelit, normal, sector.Positions[vertex], OblivionPspMaterialColor.Of(material),
+            lights.Ambient, lighting.IsLit, lighting.HardwareLights);
+    }
+
+    /// <summary>
+    ///     The GE color of one vertex from its inputs (see the type remarks), RGBA in [0, 1], 8-bit gamma domain: the one
+    ///     arithmetic of world sectors (world flags) and placed atomics (GEOMETRY flags: the atomic node passes
+    ///     <c>[geometry+8]</c> as the render flags, 0x1F20C0, so CMAT is the geometry's prelit bit 0x08 and MOD its 0x40).
+    /// </summary>
+    /// <param name="flags">The world or geometry flags (0x40 modulates by the material color).</param>
+    /// <param name="prelit">The vertex's prelit color over 255, or null when the flags carry none.</param>
+    /// <param name="normal">The vertex's unit normal in the lights' space, or null (then no diffuse terms).</param>
+    /// <param name="position">The vertex position in the lights' space.</param>
+    /// <param name="material">The material's color and coefficients.</param>
+    /// <param name="ambient">The accumulated ambient.</param>
+    /// <param name="isLit">Whether the lighting is on (the lit branch).</param>
+    /// <param name="hardwareLights">The hardware lights.</param>
+    /// <returns>The color.</returns>
+    public static Vector4 Shade(uint flags, Vector4? prelit, Vector3? normal, Vector3 position,
+        OblivionPspMaterialColor material, Vector3 ambient, bool isLit, IReadOnlyList<OblivionPspLight> hardwareLights)
+    {
+        ArgumentNullException.ThrowIfNull(hardwareLights);
+        var modulate = (flags & RwWorldFlags.ModulateMaterialColor) != 0;
+        var color = material.Color;
+        var vertexColor = prelit ?? Vector4.One;
+        if (!isLit)
         {
             return color * vertexColor;
         }
 
         var factor = modulate ? new Vector3(color.X, color.Y, color.Z) : Vector3.One;
-        var emission = TruncatedBytes(255f * (material.Ambient * lights.Ambient * factor));
+        var emission = TruncatedBytes(255f * (material.Ambient * ambient * factor));
         var diffuse = TruncatedBytes(255f * (material.Diffuse * factor));
         var rgb = (prelit is null ? Vector3.Zero : new Vector3(vertexColor.X, vertexColor.Y, vertexColor.Z)) + emission;
-        if ((worldFlags & RwWorldFlags.Normals) != 0 && sector.Normals is { } normals &&
-            Unit(normals[vertex]) is { } normal)
+        if (normal is { } unit)
         {
-            foreach (var light in lighting.HardwareLights)
+            foreach (var light in hardwareLights)
             {
-                rgb += diffuse * light.Color * Lambert(light, normal, sector.Positions[vertex]);
+                rgb += diffuse * light.Color * Lambert(light, unit, position);
             }
         }
 
         var alpha = (modulate ? color.W : 1f) * (prelit is null ? 1f : vertexColor.W);
         return new Vector4(Vector3.Min(rgb, Vector3.One), alpha);
+    }
+
+    /// <summary>A vertex's prelit color over 255 from RGBA bytes, four a vertex.</summary>
+    /// <param name="colors">The prelit array.</param>
+    /// <param name="vertex">The vertex.</param>
+    /// <returns>The color.</returns>
+    public static Vector4 Prelit(byte[] colors, int vertex)
+    {
+        ArgumentNullException.ThrowIfNull(colors);
+        return new Vector4(colors[vertex * 4] / 255f, colors[vertex * 4 + 1] / 255f, colors[vertex * 4 + 2] / 255f,
+            colors[vertex * 4 + 3] / 255f);
     }
 
     /// <summary>A hardware light's lambert term at a vertex (see the type remarks); 0 for an unshaded type.</summary>

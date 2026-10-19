@@ -107,8 +107,8 @@ public sealed class OblivionPspDiscRetailTests
 
     /// <summary>
     ///     Rhalta_2 (2007-1-31) from the image is Rhalta_2 from the tree: its map pixel for pixel (1,668 x 2,048) and
-    ///     marker for marker (267), its start, and its model (878 primitives over 64 images) vertex for vertex and byte for
-    ///     byte, the model naming the pack inside the image.
+    ///     marker for marker (267), its start, and its model (the world's 878 primitives over 64 images, then 164 placed
+    ///     atomics adding 18 images) vertex for vertex and byte for byte, the model naming the pack inside the image.
     /// </summary>
     [Fact]
     public async Task Rhalta2_FromTheImage_IsRhalta2FromTheTree()
@@ -136,12 +136,18 @@ public sealed class OblivionPspDiscRetailTests
         Assert.NotNull(imageScene);
         Assert.Equal(treeScene.Start, imageScene.Start);
 
+        var imageGeometry = await fromImage.LoadGeometryAsync(imageEntry, token);
         var treeModel = await fromTree.LoadModelAsync(treeEntry.Id, token);
         var imageModel = await fromImage.LoadModelAsync(imageEntry.Id, token);
+        Assert.NotNull(imageGeometry);
         Assert.NotNull(treeModel);
         Assert.NotNull(imageModel);
-        Assert.Equal(878, Assert.Single(imageModel.Meshes).Primitives.Count);
-        Assert.Equal(64, imageModel.Images.Count);
+        var world = OblivionPspWorldModelParts.WorldMesh(imageModel);
+        Assert.NotNull(world);
+        Assert.Equal(878, world.Primitives.Count);
+        Assert.Equal(64, OblivionPspWorldModelParts.WorldImageCount(imageModel, imageGeometry.World.Materials.Count));
+        Assert.Equal(82, imageModel.Images.Count);
+        Assert.Equal(164, OblivionPspWorldModelParts.PlacedMeshes(imageModel).Length);
         OblivionPspDiscTestData.AssertSameModel(treeModel, imageModel);
         Assert.Equal(OblivionPspDiscTestData.PackInImage(disc) + "#Rhalta_2", imageModel.SourceIdentity,
             ignoreCase: true);

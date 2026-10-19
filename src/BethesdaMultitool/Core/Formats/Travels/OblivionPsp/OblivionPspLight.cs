@@ -155,6 +155,12 @@ internal sealed class OblivionPspLight
     /// <summary>Whether the light lights world sectors: created, with the world flag.</summary>
     public bool IsWorldLight => IsCreated && Flags is { } flags && (flags & LightsWorld) != 0;
 
+    /// <summary>
+    ///     Whether the light lights atomics (the placed objects): created, with the atomics flag (flags &amp; 1, the mask the
+    ///     atomic lighting callback 0x1F2110 passes at 0x1F2174 and tests at 0x1F21D8).
+    /// </summary>
+    public bool IsAtomicLight => IsCreated && Flags is { } flags && (flags & LightsAtomics) != 0;
+
     /// <summary>Whether RenderWare keeps it on the world's global list (types below 0x80), not tied to sectors.</summary>
     public bool IsGlobal => RenderWareType < Point;
 

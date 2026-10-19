@@ -153,13 +153,33 @@ esm cell npc-trace <file> <id>  # Trace NPC from FormID to cell
 #     payload bounded by the u32 at headerLength + 4, then 0..3 'X'. 0x0704 entities: lead 0 or 0xFFFFFFFF, class then
 #     GUID packet, 8-byte zero terminator; CSystemCommands 0 = attach GUID, 1 = RwMatrix (rows right, up, at, pos; ROW
 #     vectors), collected across both system sections. Frame AS STORED: right-handed, +Y up, CCW fronts, v = 0 top
-#     (legible sign text; never mirror). Textures by EXACT name in the zone's own TXD (June 2006: loose NAME.txd);
-#     cross-entry names (2006-11-21 1,483, 2007-1-11 30) are reported, never first-matched. RwWorldReader strict
-#     (tiling, counts, BINMESH strips == list); OblivionPspWorld* adapter (map from above, markers, scene at spawner "1").
+#     (legible sign text; never mirror). Textures by name, ASCII a..z FOLDED (0x218DE0; placed-objects verifier C2), in
+#     the zone's own TXD (June 2006: loose NAME.txd); cross-entry names (2006-11-21 1,483, 2007-1-11 30) are reported,
+#     never first-matched. RwWorldReader strict (tiling, counts, BINMESH strips == list); OblivionPspWorld* adapter (map
+#     from above, markers, scene at spawner "1").
 #     Assets maps a file to its zone through the leaf's LAYER SOURCE (assets preview rework B2): a build tree mounts GR.ARC
 #     at the tree root, so a member's path has no pack segment (OblivionPspWorldDocumentSource.EntryForLayeredAsset). That
 #     mapping names every member, zone or not, so it is the one adapter that is NOT exact: Open in Map Viewer waits for
 #     the catalog. An image install shows GR.ARC as one leaf, so no zone has an Assets node there.
+#   ⚑⚑ Oblivion PSP PLACED OBJECTS in each zone's model (2026-10-19; binding verifier
+#     TestOutput/oblivion-psp-placed-objects-re-20261016-verify/VERDICT.txt section 5 and corrections C1..C7;
+#     docs/formats/oblivion-psp-placed-objects-20261019.md): 13 drawn classes draw their FIRST rwID_CLUMP
+#     attachment, else the first 0x10 CLUMP of their first rwID_RWS (0x29/0x2A group markers skipped, the 0x23 PI
+#     dictionary NEVER bound); AreaTriggerBox, ZoneTrigger, CPatrolPoint, CZone are data, CSkyDome the sky path.
+#     world = [v,1] x Lc x E: Lc stops BEFORE the clump root (its stored matrix is DISCARDED), E = command 1 with w
+#     forced to (0,0,0,1), scale kept, never transposed. ⛔ Command 4 != 0 hides at load EXCEPT CDoor, CRotator,
+#     CPathFollower (reader 0x4C518 ignores it); a CSceneObject command 0 of 0 hides; hidden placements (and any atomic
+#     whose STORED flags lack rpATOMICRENDER 0x04: none in retail, all store 5) are in the default-off scene.editor set
+#     (22/22/40 retail). 0xA06 {a, b}: b 0 in place (CULLNONE iff a > 0) unless 0xA03 or a material alpha < 255
+#     defers; 1..0xFFFF deferred (depth writes off) through table entry b; bit 31 set = the default callback; 0xA07
+#     index >= 0 = emitter, no mesh. ⛔ Table entry 0 sets NO blend (0x1586AC only draws; VERDICT 5.4's "inherited
+#     SRCALPHA/INVSRCALPHA" is wrong): a table-0 item draws with the previously flushed item's blend, unknowable
+#     statically (240 atomics in 2007-1-31). ⚠ Tables 2/3 (SRCALPHA/ONE; 2,931 atomics in 2007-1-31), table 0 and
+#     in-place Blend atomics (no depth write in Shared) are stated approximations, each a native row (Shared's
+#     SceneAlphaMode.Additive awaits a GLB + validator check). MatFX UVs at the identity, not a time of the UV
+#     animation (every 0xA06 callback runs the UV update 0x1561B8 first). Lit only with the GEOMETRY's 0x20, by the
+#     lights with flags & 1, point lights by sphere overlap. Hub_1's 5 NaN normals read via
+#     RwClumpNormalPolicy.AllowNonfinite. 2007-1-31: 1,448 placements, 3,814 atomics, 128 emitters.
 #   Arena v1.04 FLOPPY INSTALLER ("Bethesda Softworks Install Utility V2.31"): open it by ARENA.H1
 #   or ARENA.1 — the reader finds the other volumes beside the anchor and, only on a miss, in the
 #   sibling directories of the anchor's parent, so a one-directory-per-disk image dump works.
@@ -1091,10 +1111,11 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   zone's own CColorLight world lights, flags & 2) = prelit + trunc(255 A [x M with 0x40]) + DMC x light x N.L,
 #   greybox Pp 0 (2007-1-31: 43 of 72 zones lit, Rhalta_2 +30); a world without flag 0x20 draws every sector unlit
 #   (0x1F3848, none in retail). ⚠ 2007-4-27 lights put a NAME at command 0; the layout is decided ONCE PER PACK
-#   (Assumed: retail cannot tell it from a per-zone choice). ⚠ Binding by exact name in the zone's own dictionaries
-#   is Assumed (the game binds the newest live dictionary holding the name). ⚠ Shared lowers no blend + alpha test
-#   pair: the GE state (ALPHA 0xDF000032 with ATST 0xDBFF0006, depth, cull, draw order) is a native row
-#   (bmt.oblivionpsp.world.render-state). The 2D map keeps the stored colors (owner call).
+#   (Assumed: retail cannot tell it from a per-zone choice). ⚠ Binding by name (ASCII a..z folded since 2026-10-19,
+#   verifier C2) in the zone's own dictionaries is Assumed (the game binds the newest live dictionary holding the
+#   name). ⚠ Shared lowers no blend + alpha test pair: the GE state (ALPHA 0xDF000032 with ATST 0xDBFF0006, depth,
+#   cull, draw order) is a native row (bmt.oblivionpsp.world.render-state). The 2D map keeps the stored colors (owner
+#   call).
 # ⚑ A CONSOLE DISC IS AN INSTALL too: `stats <FALLOUTBOS.iso>` works on Fallout: Brotherhood of
 #   Steel (2004, PS2). `ClassicSourceProbe.TryDetectDiscImage` mounts the ISO through the archive
 #   probe chain and matches the profile markers (SYSTEM.CNF + DATA\ALL.DDF) against its ENTRY

@@ -1,0 +1,564 @@
+using System.Globalization;
+using System.Numerics;
+using BethesdaMultitool.Core.Formats.RenderWare;
+using Slfx77.Multitool.Core.Documents;
+using Slfx77.Multitool.Core.Models;
+
+namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
+
+/// <summary>Where a placed atomic landed in the document.</summary>
+/// <param name="Node">Its node.</param>
+/// <param name="Mesh">Its mesh, or null when its geometry has no triangle to draw.</param>
+/// <param name="InPlaceBlend">
+///     Whether it draws in place (depth writes on in the game) through a material lowered to Blend, which writes no depth.
+/// </param>
+internal readonly record struct OblivionPspAtomicNode(int Node, int? Mesh, bool InPlaceBlend);
+
+/// <summary>What the placed objects added to a zone's document.</summary>
+/// <param name="Roots">The placement nodes, the scene's further roots, in placement order.</param>
+/// <param name="HiddenNodes">
+///     The default-off editor layer set's members: the nodes of the placements the game hides at load and their atomics',
+///     and those of the atomics whose stored flags lack rpATOMICRENDER.
+/// </param>
+/// <param name="PlacementNodes">Each placement's node, index-aligned (null for a model that does not read).</param>
+/// <param name="AtomicNodes">
+///     Each drawn atomic's node, mesh and in-place Blend flag (<see cref="OblivionPspAtomicNode" />), keyed by placement
+///     and atomic index.
+/// </param>
+/// <param name="Diagnostics">The placed objects' diagnostics.</param>
+internal sealed record OblivionPspPlacedObjectOutput(
+    IReadOnlyList<int> Roots,
+    IReadOnlyList<int> HiddenNodes,
+    IReadOnlyList<int?> PlacementNodes,
+    IReadOnlyDictionary<(int Placement, int Atomic), OblivionPspAtomicNode> AtomicNodes,
+    IReadOnlyList<SceneDiagnostic> Diagnostics);
+
+/// <summary>
+///     Adds a zone's placed objects to its <c>ModelDocument</c> (<see cref="OblivionPspWorldModelBuilder" />): one node per
+///     placement at E, one child node per drawn atomic at Lc (so the atomic's world is Lc x E, row vectors, as
+///     <see cref="OblivionPspPlacementRules" /> states), a mesh per atomic in its stored model coordinates, materials as the
+///     GE draws them (<see cref="OblivionPspAtomicDrawClass" />), the GE lighting baked into the vertex colors.
+/// </summary>
+/// <remarks>
+///     <para>
+///         <b>Hidden at load</b>: a placement the game hides (<see cref="OblivionPspPlacementRules.HiddenReason" />) is drawn
+///         only in the default-off <c>scene.editor</c> layer set (its node and its atomics' nodes), which the Oblivion PSP
+///         adapter opens turned off, as other hidden content is; so is an atomic whose stored flags lack rpATOMICRENDER
+///         (<see cref="OblivionPspPlacedAtomic.IsRendered" />; none in retail). <b>Emitters</b> (0xA07 index of 0 or more)
+///         get no node: the game never draws their mesh.
+///     </para>
+///     <para>
+///         <b>Geometry</b>: the geometry's triangles (v0, v1, v2) as stored, those with a repeated corner left out, grouped
+///         by material slot (stored order kept), counter-clockwise fronts as the world's (both agree with their BINMESH
+///         strips under the same rule). Positions in the clump's model space, the node chain placing them; a mesh per
+///         atomic, so a clump drawn twice is two meshes (its vertex colors are lit per placement).
+///     </para>
+///     <para>
+///         <b>Color</b>: every material is unlit with base color (1, 1, 1, 1); each vertex carries the GE lighting output
+///         (<see cref="OblivionPspWorldShading.Shade" />) with the GEOMETRY's flags: unlit = material x prelit; lit (the zone's
+///         atomic lights, <see cref="OblivionPspWorldLights.GatherAtomic" />) = prelit + EMC + the diffuse terms at the vertex's
+///         world position and normal (the normal transformed by the atomic's world matrix and renormalized: the GE's
+///         renormalization under scale is not established, an approximation), sRGB-decoded.
+///     </para>
+///     <para>
+///         <b>Textures</b>: by name in the zone's own dictionaries, ASCII case-insensitively
+///         (<see cref="OblivionPspZoneTextures" />), sampled by the bound raster's +0x68 word through the world mapping
+///         (<see cref="OblivionPspWorldSampler" />), bound only when the geometry carries texture coordinates (flags 0x84, as
+///         the immediate path binds), the coordinates through the MatFX UV transform at the identity
+///         (<see cref="OblivionPspMatFxUvTransform.Rest" />: not a time of the UV animation, approximate). A name that does
+///         not resolve leaves the material untextured, with a diagnostic naming the problem.
+///     </para>
+///     <para>
+///         <b>Alpha and draw state</b>: an in-place or default-callback atomic takes the world's classes
+///         (<see cref="OblivionPspWorldAlpha" />, with geometry flags; ⚠ one lowered to Blend writes no depth where the game
+///         writes it, since Shared ties the depth write to the alpha mode); a deferred atomic draws Blend (the deferred flush
+///         writes no depth, as Shared's Blend does), Opaque for table entry 4; ⚠ the game's ADDITIVE entries 2 and 3
+///         (SRCALPHA / ONE) are drawn as Blend over the same alpha, a stated approximation (<see cref="AdditiveCode" />), and
+///         so are the table-0 atomics, whose blend the game inherits from the previously flushed item
+///         (<see cref="OblivionPspAtomicDrawClass.InheritsFlushBlend" />). Two-sided when the atomic's cull is CULLNONE. The
+///         deferred list's order (reverse push, unsorted), the zone fog on in-place atomics, the exact blend words and these
+///         approximations are native rows (<see cref="OblivionPspPlacedObjectNativeState" />).
+///     </para>
+/// </remarks>
+internal static class OblivionPspPlacedObjectModel
+{
+    /// <summary>A placed material texture the zone cannot draw.</summary>
+    public const string TextureUnresolvedCode = "bmt.oblivionpsp.objects.texture-unresolved";
+
+    /// <summary>A placed model that does not read and is not drawn.</summary>
+    public const string ModelUnreadCode = "bmt.oblivionpsp.objects.model-unread";
+
+    /// <summary>The additive deferred atomics drawn as alpha blend (stated approximation).</summary>
+    public const string AdditiveCode = "bmt.oblivionpsp.objects.additive";
+
+    /// <summary>MatFX materials with a UV animation, drawn at the identity transform (not a time of the animation).</summary>
+    public const string UvAnimationCode = "bmt.oblivionpsp.objects.uv-animation";
+
+    /// <summary>MatFX dual passes, not drawn.</summary>
+    public const string DualPassCode = "bmt.oblivionpsp.objects.dual-pass";
+
+    /// <summary>Skinned atomics, drawn in their stored (bind) pose.</summary>
+    public const string SkinCode = "bmt.oblivionpsp.objects.skin-bind-pose";
+
+    /// <summary>Fog-volume placements whose layer atomics are not decoded.</summary>
+    public const string FogVolumeCode = "bmt.oblivionpsp.objects.fog-volume";
+
+    /// <summary>Lit atomics whose geometry carries nonfinite normals.</summary>
+    public const string NormalsCode = "bmt.oblivionpsp.objects.nonfinite-normals";
+
+    /// <summary>A bound raster whose filter byte has no GE filter.</summary>
+    public const string SamplerUndefinedCode = "bmt.oblivionpsp.objects.sampler-undefined";
+
+    /// <summary>The placements hidden at load (information).</summary>
+    public const string HiddenCode = "bmt.oblivionpsp.objects.hidden-at-load";
+
+    /// <summary>The emitter atomics, whose mesh is not drawn (information).</summary>
+    public const string EmittersCode = "bmt.oblivionpsp.objects.emitters";
+
+    /// <summary>The atomics whose stored flags lack rpATOMICRENDER, drawn only in the editor set (information).</summary>
+    public const string UnrenderedCode = "bmt.oblivionpsp.objects.not-rendered";
+
+    /// <summary>The geometry flags that carry texture coordinates (one or two sets): the immediate path's 0x84.</summary>
+    public const uint TexturedFlags = RwGeometry.TexturedFlag | RwGeometry.Textured2Flag;
+
+    /// <summary>The geometry flag that modulates by the material color (0x40, the world's bit).</summary>
+    public const uint ModulateFlag = RwWorldFlags.ModulateMaterialColor;
+
+    /// <summary>How many names a summary diagnostic lists before "and N more".</summary>
+    private const int Listed = 8;
+
+    /// <summary>Adds the placed objects (see the type remarks).</summary>
+    /// <param name="geometry">The zone's loaded geometry.</param>
+    /// <param name="content">The document's lists, the world already in them.</param>
+    /// <param name="cancellationToken">Observed per placement.</param>
+    /// <returns>What was added.</returns>
+    public static OblivionPspPlacedObjectOutput Append(OblivionPspWorldGeometry geometry, OblivionPspModelContent content,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(geometry);
+        ArgumentNullException.ThrowIfNull(content);
+        var placements = geometry.Objects.Placements;
+        var roots = new List<int>();
+        var hidden = new List<int>();
+        var placementNodes = new int?[placements.Count];
+        var atomicNodes = new Dictionary<(int Placement, int Atomic), OblivionPspAtomicNode>();
+        var materials = new Dictionary<MaterialKey, int>();
+        var tally = new Tally();
+        for (var index = 0; index < placements.Count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var placement = placements[index];
+            tally.Count(placement);
+            if (placement.Clump is null)
+            {
+                continue;
+            }
+
+            var drawn = placement.Atomics.Where(static atomic => atomic.DrawClass.DrawsMesh).ToArray();
+            var node = content.Nodes.Count;
+            content.Nodes.Add(new SceneNode(placement.Label, placement.Placement,
+                Enumerable.Range(node + 1, drawn.Length)));
+            placementNodes[index] = node;
+            roots.Add(node);
+            if (placement.IsHidden)
+            {
+                hidden.Add(node);
+            }
+
+            foreach (var atomic in drawn)
+            {
+                var mesh = Mesh(placement, atomic, content, materials, tally);
+                int? meshIndex = null;
+                if (mesh is not null)
+                {
+                    meshIndex = content.Meshes.Count;
+                    content.Meshes.Add(mesh);
+                }
+
+                var atomicNode = content.Nodes.Count;
+                content.Nodes.Add(new SceneNode(AtomicLabel(placement, atomic), atomic.BelowRoot, meshIndex: meshIndex));
+                atomicNodes.Add((index, atomic.Index),
+                    new OblivionPspAtomicNode(atomicNode, meshIndex, BlendsInPlace(atomic, mesh, content)));
+                if (placement.IsHidden || !atomic.IsRendered)
+                {
+                    hidden.Add(atomicNode);
+                }
+            }
+        }
+
+        return new OblivionPspPlacedObjectOutput(roots.AsReadOnly(), hidden.AsReadOnly(), placementNodes, atomicNodes,
+            tally.Diagnostics());
+    }
+
+    /// <summary>
+    ///     The portable alpha mode of a placed atomic's material (see the type remarks): a deferred atomic Blend (Opaque for
+    ///     table entry 4), an in-place table entry other than 0 likewise, every other atomic the world's classes.
+    /// </summary>
+    /// <param name="draw">The atomic's draw class.</param>
+    /// <param name="texel">The bound raster's texel alpha, Opaque when nothing binds.</param>
+    /// <param name="materialAlpha">The material color's alpha byte.</param>
+    /// <param name="materialAlphaApplies">Whether the GE multiplies it in (unlit, or lit with the geometry's 0x40).</param>
+    /// <param name="prelitBelowOpaque">Whether a prelit corner of the material's triangles is below 255.</param>
+    /// <returns>The mode.</returns>
+    public static SceneAlphaMode AlphaMode(OblivionPspAtomicDrawClass draw, OblivionPspTexelAlpha texel,
+        byte materialAlpha, bool materialAlphaApplies, bool prelitBelowOpaque)
+    {
+        var table = draw.Kind is OblivionPspAtomicDrawKind.Deferred or OblivionPspAtomicDrawKind.InPlaceTable
+            ? draw.BlendTable
+            : null;
+        if (table == OblivionPspAtomicDrawClass.OpaqueTable)
+        {
+            return SceneAlphaMode.Opaque;
+        }
+
+        if (draw.Kind == OblivionPspAtomicDrawKind.Deferred ||
+            (table is { } entry && entry != OblivionPspAtomicDrawClass.InheritedTable))
+        {
+            return SceneAlphaMode.Blend;
+        }
+
+        return OblivionPspWorldAlpha.Mode(texel, materialAlpha, materialAlphaApplies, prelitBelowOpaque);
+    }
+
+    /// <summary>A node label for an atomic: its placement's label and its index.</summary>
+    private static string AtomicLabel(OblivionPspPlacement placement, OblivionPspPlacedAtomic atomic)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"{placement.Label} atomic {atomic.Index}");
+    }
+
+    /// <summary>
+    ///     Whether an atomic the game draws in place, with depth writes on, has a material lowered to Blend, which writes no
+    ///     depth in Shared (the approximated native row <c>depth/in-place-blend</c>).
+    /// </summary>
+    private static bool BlendsInPlace(OblivionPspPlacedAtomic atomic, SceneMesh? mesh, OblivionPspModelContent content)
+    {
+        return mesh is not null && !atomic.DrawClass.IsDeferred && mesh.Primitives.Any(primitive =>
+            primitive.MaterialIndex is { } material && content.Materials[material].AlphaMode == SceneAlphaMode.Blend);
+    }
+
+    /// <summary>One atomic's mesh: a primitive per material slot with a triangle, or null without one.</summary>
+    private static SceneMesh? Mesh(OblivionPspPlacement placement, OblivionPspPlacedAtomic atomic,
+        OblivionPspModelContent content, Dictionary<MaterialKey, int> materials, Tally tally)
+    {
+        var geometry = atomic.Geometry.Geometry;
+        var bySlot = new List<RwTriangle>?[atomic.Materials.Count];
+        foreach (var triangle in geometry.Triangles)
+        {
+            if (triangle.V0 == triangle.V1 || triangle.V1 == triangle.V2 || triangle.V0 == triangle.V2)
+            {
+                continue;
+            }
+
+            (bySlot[triangle.MaterialIndex] ??= []).Add(triangle);
+        }
+
+        tally.CountAtomic(atomic);
+        var shading = new AtomicShading(atomic);
+        var primitives = new List<ScenePrimitive>();
+        for (var slot = 0; slot < bySlot.Length; slot++)
+        {
+            if (bySlot[slot] is not { } triangles)
+            {
+                continue;
+            }
+
+            var material = atomic.Materials[slot];
+            tally.CountMaterial(atomic, material);
+            var materialIndex = MaterialIndex(atomic, material, triangles, shading, content, materials, tally);
+            primitives.Add(Primitive(material, triangles, shading, materialIndex));
+        }
+
+        return primitives.Count == 0
+            ? null
+            : new SceneMesh(AtomicLabel(placement, atomic), primitives);
+    }
+
+    private static int MaterialIndex(OblivionPspPlacedAtomic atomic, OblivionPspPlacedMaterial material,
+        List<RwTriangle> triangles, AtomicShading shading, OblivionPspModelContent content,
+        Dictionary<MaterialKey, int> materials, Tally tally)
+    {
+        var texture = shading.Textured ? material.Texture?.Texture : null;
+        int? image = null;
+        int? sampler = null;
+        if (texture is not null)
+        {
+            image = content.Image(texture);
+            sampler = content.Sampler(OblivionPspWorldSampler.Sampler(texture.FilterAddressing,
+                texture.SampledLevels.Count, out var defined));
+            if (!defined)
+            {
+                tally.SamplerUndefined.Add(texture.Name);
+            }
+        }
+
+        var prelitBelow = shading.Prelit is { } prelit && triangles.Any(triangle =>
+            prelit[triangle.V0 * 4 + 3] < byte.MaxValue || prelit[triangle.V1 * 4 + 3] < byte.MaxValue ||
+            prelit[triangle.V2 * 4 + 3] < byte.MaxValue);
+        var applies = !atomic.Lighting.IsLit || shading.Modulate;
+        var mode = AlphaMode(atomic.DrawClass, texture?.Alpha ?? OblivionPspTexelAlpha.Opaque, material.Color.Alpha,
+            applies, prelitBelow);
+        var name = MaterialName(material);
+        var key = new MaterialKey(name, image, sampler, mode, atomic.DrawClass.Cull == OblivionPspAtomicCull.None);
+        if (materials.TryGetValue(key, out var index))
+        {
+            return index;
+        }
+
+        var binding = image is { } imageIndex && sampler is { } samplerIndex
+            ? new SceneTextureBinding(imageIndex, samplerIndex)
+            : (SceneTextureBinding?)null;
+        index = content.Materials.Count;
+        content.Materials.Add(new SceneMaterial(name, Vector4.One, binding, mode, OblivionPspWorldModelBuilder.AlphaCutoff,
+            key.DoubleSided, unlit: true));
+        materials.Add(key, index);
+        return index;
+    }
+
+    private static ScenePrimitive Primitive(OblivionPspPlacedMaterial material, List<RwTriangle> triangles,
+        AtomicShading shading, int materialIndex)
+    {
+        var vertices = new List<SceneVertex>();
+        var indices = new List<int>(triangles.Count * 3);
+        var remap = new Dictionary<int, int>();
+        foreach (var triangle in triangles)
+        {
+            foreach (var corner in (ReadOnlySpan<int>)[triangle.V0, triangle.V1, triangle.V2])
+            {
+                if (!remap.TryGetValue(corner, out var vertex))
+                {
+                    vertex = vertices.Count;
+                    vertices.Add(shading.Vertex(material, corner));
+                    remap.Add(corner, vertex);
+                }
+
+                indices.Add(vertex);
+            }
+        }
+
+        return new ScenePrimitive(MaterialName(material), vertices, indices, materialIndex,
+            normalMode: SceneNormalMode.Flat);
+    }
+
+    /// <summary>A placed material's name: its texture's, else its slot.</summary>
+    private static string MaterialName(OblivionPspPlacedMaterial material)
+    {
+        return material.Material.Texture?.Name ??
+               string.Create(CultureInfo.InvariantCulture, $"material {material.Slot}");
+    }
+
+    /// <summary>A material's identity in the document: placed materials that draw alike share one.</summary>
+    private readonly record struct MaterialKey(
+        string Name,
+        int? Image,
+        int? Sampler,
+        SceneAlphaMode Mode,
+        bool DoubleSided);
+
+    /// <summary>What one atomic's vertices are shaded with.</summary>
+    private sealed class AtomicShading
+    {
+        private readonly OblivionPspPlacedAtomic _atomic;
+        private readonly RwGeometry _geometry;
+
+        public AtomicShading(OblivionPspPlacedAtomic atomic)
+        {
+            _atomic = atomic;
+            _geometry = atomic.Geometry.Geometry;
+            var flags = _geometry.Flags;
+            Textured = (flags & TexturedFlags) != 0 && _geometry.UvSets.Length > 0;
+            Modulate = (flags & ModulateFlag) != 0;
+            Prelit = (flags & RwGeometry.PrelitFlag) != 0 ? _geometry.Colours : null;
+            Normals = atomic.Lighting.IsLit && (flags & RwGeometry.NormalsFlag) != 0 ? _geometry.Normals : null;
+        }
+
+        /// <summary>Whether the geometry binds a texture: flags 0x84 and a coordinate set.</summary>
+        public bool Textured { get; }
+
+        /// <summary>Whether the geometry modulates by the material color (0x40).</summary>
+        public bool Modulate { get; }
+
+        /// <summary>The prelit RGBA, or null.</summary>
+        public byte[]? Prelit { get; }
+
+        /// <summary>The normals the lighting reads (lit atomics only), or null.</summary>
+        private Vector3[]? Normals { get; }
+
+        /// <summary>One vertex for a material: stored position, flat normal, baked linear color, transformed UV.</summary>
+        public SceneVertex Vertex(OblivionPspPlacedMaterial material, int corner)
+        {
+            var lighting = _atomic.Lighting;
+            var position = _geometry.Positions[corner];
+            Vector3? normal = Normals is { } normals
+                ? OblivionPspWorldShading.Unit(Vector3.TransformNormal(normals[corner], _atomic.World))
+                : null;
+            var prelit = Prelit is { } colors ? OblivionPspWorldShading.Prelit(colors, corner) : (Vector4?)null;
+            var color = OblivionPspWorldShading.Shade(_geometry.Flags, prelit, normal,
+                Vector3.Transform(position, _atomic.World), material.Color, lighting.Ambient, lighting.IsLit,
+                lighting.HardwareLights);
+            var uv = Textured ? OblivionPspMatFxUvTransform.Rest.Apply(_geometry.UvSets[0][corner]) : Vector2.Zero;
+            return new SceneVertex(position, Vector3.Zero, OblivionPspWorldShading.Linear(color), uv);
+        }
+    }
+
+    /// <summary>The counts the diagnostics report.</summary>
+    private sealed class Tally
+    {
+        private readonly List<string> _refused = [];
+        private readonly List<string> _texture = [];
+        private int _additive;
+        private int _dual;
+        private int _emitters;
+        private int _fog;
+        private int _hidden;
+        private int _nonfinite;
+        private int _skinned;
+        private int _unrendered;
+        private int _uvAnimated;
+
+        public HashSet<string> SamplerUndefined { get; } = new(StringComparer.Ordinal);
+
+        public void Count(OblivionPspPlacement placement)
+        {
+            if (placement.Problem is { } problem)
+            {
+                _refused.Add(placement.Label + ": " + problem);
+            }
+
+            _hidden += placement.IsHidden ? 1 : 0;
+            _fog += OblivionPspPlacementRules.FogEffectClasses.Contains(placement.Entity.ClassName) ? 1 : 0;
+            _emitters += placement.Atomics.Count(static atomic => !atomic.DrawClass.DrawsMesh);
+            _unrendered += placement.Atomics.Count(static atomic => atomic.DrawClass.DrawsMesh && !atomic.IsRendered);
+            _texture.AddRange(placement.Atomics.Where(static atomic => atomic.DrawClass.DrawsMesh)
+                .SelectMany(static atomic => atomic.Materials)
+                .Select(static material => material.Texture?.Problem).OfType<string>());
+        }
+
+        public void CountAtomic(OblivionPspPlacedAtomic atomic)
+        {
+            _additive += atomic.DrawClass.IsAdditive ? 1 : 0;
+            _skinned += atomic.IsSkinned ? 1 : 0;
+            if (atomic.Lighting.IsLit && atomic.Geometry.Geometry.Normals is { } normals &&
+                normals.Any(static normal =>
+                    !(float.IsFinite(normal.X) && float.IsFinite(normal.Y) && float.IsFinite(normal.Z))))
+            {
+                _nonfinite++;
+            }
+        }
+
+        public void CountMaterial(OblivionPspPlacedAtomic atomic, OblivionPspPlacedMaterial material)
+        {
+            if (!atomic.IsMatFx || material.Plugins.MatFx is not { } matFx)
+            {
+                return;
+            }
+
+            _uvAnimated += material.Plugins.HasUvAnimation ? 1 : 0;
+            _dual += matFx.Dual is not null ? 1 : 0;
+        }
+
+        public List<SceneDiagnostic> Diagnostics()
+        {
+            var culture = CultureInfo.InvariantCulture;
+            var diagnostics = new List<SceneDiagnostic>();
+            if (_refused.Count > 0)
+            {
+                diagnostics.Add(Warning(ModelUnreadCode,
+                    string.Create(culture, $"{_refused.Count} placed model(s) are not drawn: ") + Join(_refused)));
+            }
+
+            diagnostics.AddRange(_texture.Distinct(StringComparer.Ordinal)
+                .Select(static problem => Warning(TextureUnresolvedCode, problem)));
+            if (_additive > 0)
+            {
+                diagnostics.Add(Warning(AdditiveCode, string.Create(culture,
+                    $"{_additive} placed atomic(s) blend additively in the game (0xA06 b = 2 or 3: SRCALPHA / ONE, ") +
+                    "table 0x2E38B0 entries 2 and 3, 0x158724 and 0x158780), deferred after the world with depth " +
+                    "writes off; drawn as alpha blend (SRCALPHA / INVSRCALPHA) over the same alpha, a stated " +
+                    "approximation: the background is darkened by one minus alpha where the game adds to it."));
+            }
+
+            if (_uvAnimated > 0)
+            {
+                diagnostics.Add(Warning(UvAnimationCode, string.Create(culture,
+                    $"{_uvAnimated} MatFX material(s) carry a UV animation; drawn with the identity UV transform (the ") +
+                    "state before an interpolator writes the MatFX matrix, not a time of the animation: the game's " +
+                    "0xA06 callbacks run the UV update 0x1561B8 before every draw), approximate."));
+            }
+
+            if (_dual > 0)
+            {
+                diagnostics.Add(Warning(DualPassCode, string.Create(culture,
+                    $"{_dual} MatFX dual pass(es) (effect 6, 0x1C1E60: a second texture and the matrix at ") +
+                    "data+0x30) are not drawn; their first pass is."));
+            }
+
+            if (_skinned > 0)
+            {
+                diagnostics.Add(Warning(SkinCode, string.Create(culture,
+                    $"{_skinned} skinned atomic(s) are drawn in their stored (bind) pose; the game poses them ") +
+                    "through the HAnim hierarchy (0x1CCA08, not traced)."));
+            }
+
+            if (_fog > 0)
+            {
+                diagnostics.Add(Warning(FogVolumeCode, string.Create(culture,
+                    $"{_fog} CFogEffect / CFogEffectGround placement(s): their clone is drawn; the fog-volume ") +
+                    "layer atomics and the draw override 0x6D040 (activation 0x6C8A0) are not decoded."));
+            }
+
+            if (_nonfinite > 0)
+            {
+                diagnostics.Add(Warning(NormalsCode, string.Create(culture,
+                    $"{_nonfinite} lit atomic(s) carry nonfinite normals; those vertices take no diffuse term.")));
+            }
+
+            if (SamplerUndefined.Count > 0)
+            {
+                diagnostics.Add(Warning(SamplerUndefinedCode,
+                    "placed textures sampled by a raster word whose filter byte has no GE filter (drawn with the " +
+                    "viewer's filtering): " + Join(SamplerUndefined.Order(StringComparer.Ordinal).ToList())));
+            }
+
+            if (_hidden > 0)
+            {
+                diagnostics.Add(Information(HiddenCode, string.Create(culture,
+                    $"{_hidden} placement(s) are hidden at load (system command 4 non-zero, or a CSceneObject ") +
+                    "command 0 of 0): drawn only in the default-off scene.editor layer set."));
+            }
+
+            if (_emitters > 0)
+            {
+                diagnostics.Add(Information(EmittersCode, string.Create(culture,
+                    $"{_emitters} particle-emitter atomic(s) (0xA07 index of 0 or more) draw no mesh (0x165978); ") +
+                    "their particles are not drawn."));
+            }
+
+            if (_unrendered > 0)
+            {
+                diagnostics.Add(Information(UnrenderedCode, string.Create(culture,
+                    $"{_unrendered} atomic(s) store flags without rpATOMICRENDER (0x04), which the world render ") +
+                    "(0x1E43DC) never draws: drawn only in the default-off scene.editor layer set."));
+            }
+
+            return diagnostics;
+        }
+
+        private static SceneDiagnostic Warning(string code, string text)
+        {
+            return new SceneDiagnostic(code, DocumentText.Raw(text));
+        }
+
+        private static SceneDiagnostic Information(string code, string text)
+        {
+            return new SceneDiagnostic(code, DocumentText.Raw(text), SceneDiagnosticSeverity.Information);
+        }
+
+        private static string Join(List<string> items)
+        {
+            var listed = string.Join("; ", items.Take(Listed));
+            return items.Count > Listed
+                ? listed + string.Create(CultureInfo.InvariantCulture, $"; and {items.Count - Listed} more")
+                : listed;
+        }
+    }
+}

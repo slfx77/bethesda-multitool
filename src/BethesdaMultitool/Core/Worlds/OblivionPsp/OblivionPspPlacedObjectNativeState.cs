@@ -1,0 +1,397 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text.Json.Nodes;
+using Slfx77.Multitool.Core.Models;
+
+namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
+
+/// <summary>
+///     The native rows of a zone's placed objects: the rules with their provenance, the counts and the fidelity lists
+///     (<see cref="ObjectsKind" />), every placement (<see cref="PlacementsKind" />) and every atomic
+///     (<see cref="AtomicsKind" />), paged.
+/// </summary>
+/// <remarks>
+///     Sources: the placed-objects verifier's VERDICT.txt (sections 3 and 5) over the investigator's REPORT.txt; addresses
+///     are the 2007-1-31 EBOOT's. Provenance <c>ReverseEngineered</c> is a value read (or emulated) from the code,
+///     <c>Assumed</c> one the verifier left inferred or open.
+/// </remarks>
+internal static class OblivionPspPlacedObjectNativeState
+{
+    /// <summary>The summary row: rules, counts, the model holders not drawn here, the fidelity lists.</summary>
+    public const string ObjectsKind = "bmt.oblivionpsp.objects";
+
+    /// <summary>The placement rows, <see cref="Page" /> each.</summary>
+    public const string PlacementsKind = "bmt.oblivionpsp.objects.placements";
+
+    /// <summary>The atomic rows, <see cref="Page" /> each.</summary>
+    public const string AtomicsKind = "bmt.oblivionpsp.objects.atomics";
+
+    /// <summary>The payload version of every row.</summary>
+    public const int PayloadVersion = 1;
+
+    /// <summary>The rows one paged row holds.</summary>
+    public const int Page = 256;
+
+    private const string ReadFromCode = nameof(SceneValueProvenance.ReverseEngineered);
+
+    private const string Assumed = nameof(SceneValueProvenance.Assumed);
+
+    private static readonly string[] PlacementColumns =
+    [
+        "entity", "class", "name", "model", "resource", "path", "hidden", "hiddenReason", "placement", "determinant",
+        "largestRowLength", "atomics", "emitters", "node", "groups", "piDictionaries", "piTextures", "problem"
+    ];
+
+    private static readonly string[] AtomicColumns =
+    [
+        "entity", "atomic", "frame", "geometry", "atomicFlags", "geometryFlags", "a", "b", "emitterIndex", "matFx",
+        "skinned", "geometryDefer", "drawKind", "deferralReason", "blendTable", "cull", "lit", "ambient",
+        "hardwareLights", "sphere", "node", "mesh", "materials"
+    ];
+
+    private static readonly string[] MaterialColumns =
+    [
+        "slot", "texture", "rasterWord", "problem", "color", "matFxEffect", "uvAnimations", "uvAnimationIndex",
+        "dualTexture"
+    ];
+
+    /// <summary>The rows in order: the summary, the placement pages, the atomic pages (none without objects).</summary>
+    /// <param name="geometry">The zone's loaded geometry.</param>
+    /// <param name="output">Where the placed objects landed in the document.</param>
+    /// <returns>The rows.</returns>
+    public static List<SceneNativeState> Rows(OblivionPspWorldGeometry geometry, OblivionPspPlacedObjectOutput output)
+    {
+        ArgumentNullException.ThrowIfNull(geometry);
+        ArgumentNullException.ThrowIfNull(output);
+        var objects = geometry.Objects;
+        if (objects.Placements.Count == 0 && objects.Holders.Count == 0)
+        {
+            return [];
+        }
+
+        var placements = new List<JsonNode>(objects.Placements.Count);
+        var atomics = new List<JsonNode>();
+        for (var index = 0; index < objects.Placements.Count; index++)
+        {
+            var placement = objects.Placements[index];
+            placements.Add(PlacementRow(placement, output.PlacementNodes[index]));
+            foreach (var atomic in placement.Atomics)
+            {
+                output.AtomicNodes.TryGetValue((index, atomic.Index), out var landed);
+                atomics.Add(AtomicRow(placement, atomic, atomic.DrawClass.DrawsMesh ? landed : null));
+            }
+        }
+
+        var rows = new List<SceneNativeState> { Summary(objects, output) };
+        rows.AddRange(Pages(PlacementsKind, PlacementColumns, placements,
+            "placement is E, the command-1 rows with the fourth column (0, 0, 0, 1), row-major; node is the placement's " +
+            "node (its atomics are its children at Lc)"));
+        rows.AddRange(Pages(AtomicsKind, AtomicColumns, atomics,
+            "atomicFlags are the atomic's stored flags (rpATOMICRENDER 0x04 draws it); a and b are the 0xA06 words " +
+            "(null without the plugin); drawKind, deferralReason, blendTable and cull are OblivionPspAtomicDrawClass; " +
+            "sphere is the world bounding sphere (center, radius); materials list each geometry slot: " +
+            string.Join(", ", MaterialColumns)));
+        return rows;
+    }
+
+    private static SceneNativeState Summary(OblivionPspPlacedObjectSet objects, OblivionPspPlacedObjectOutput output)
+    {
+        var placements = objects.Placements;
+        var read = placements.Where(static placement => placement.Clump is not null).ToArray();
+        var atomics = read.SelectMany(static placement => placement.Atomics).ToArray();
+        var drawn = atomics.Where(static atomic => atomic.DrawClass.DrawsMesh).ToArray();
+        var additive = drawn.Count(static atomic => atomic.DrawClass.IsAdditive);
+        var deferred = drawn.Count(static atomic => atomic.DrawClass.IsDeferred);
+        var opaqueDeferred = drawn.Count(static atomic =>
+            atomic.DrawClass.BlendTable == OblivionPspAtomicDrawClass.OpaqueTable);
+        var matFxMaterials = drawn.Where(static atomic => atomic.IsMatFx)
+            .SelectMany(static atomic => atomic.Materials).Count(static material => material.Plugins.MatFx is not null);
+        var uvAnimated = drawn.Where(static atomic => atomic.IsMatFx).SelectMany(static atomic => atomic.Materials)
+            .Count(static material => material.Plugins.MatFx is not null && material.Plugins.HasUvAnimation);
+        var dual = drawn.Where(static atomic => atomic.IsMatFx).SelectMany(static atomic => atomic.Materials)
+            .Count(static material => material.Plugins.MatFx?.Dual is not null);
+        var approximated = new JsonArray();
+        var uncarried = new JsonArray();
+        AddIf(approximated, "blend/additive", additive,
+            "0xA06 b = 2 and 3 blend SRCALPHA / ONE (table 0x2E38B0 entries 2 and 3); drawn as alpha blend over the same " +
+            "alpha; BMT has not switched these atomics to Shared's SceneAlphaMode.Additive yet (pending the GLB + " +
+            "Khronos validator check in the placed-objects proposal): stated approximation.");
+        AddIf(approximated, "blend/table0-inherited", drawn.Count(static atomic => atomic.DrawClass.InheritsFlushBlend),
+            "Deferred atomics through table entry 0 (b = 0 deferred by 0xA03 or a material alpha, or b past 6): entry 0 " +
+            "(0x1586AC) sets no blend, so each draws with the SRC / DEST blend the previously flushed item left (an " +
+            "additive one's or a particle's included; only the first item of a flush draws under the state the flush " +
+            "began with), which the frame's push order decides; drawn as alpha blend over the same alpha: stated " +
+            "approximation.");
+        AddIf(approximated, "blend/deferred-order", deferred,
+            "The deferred list is flushed after the world pass in reverse push order, unsorted (sort hook 0x15811C is " +
+            "empty), with depth writes off and fog off; the viewer orders its transparent surfaces its own way.");
+        AddIf(approximated, "depth/deferred-opaque", opaqueDeferred,
+            "Table entry 4 draws ONE / ZERO with CULLBACK and depth writes off; drawn Opaque, which writes depth.");
+        AddIf(approximated, "depth/in-place-blend", output.AtomicNodes.Values.Count(static node => node.InPlaceBlend),
+            "In-place and default-callback atomics draw during the world pass with depth writes on (VERDICT 5.4); those " +
+            "whose material lowers to Blend (a texel, material or prelit alpha below opaque) are drawn with no depth " +
+            "writes, since Shared ties the depth write to the alpha mode.");
+        AddIf(approximated, "uv/rest-transform", uvAnimated,
+            "MatFX materials with a UV animation draw at the identity, the state before an interpolator writes the MatFX " +
+            "matrix, which is not a time of the animation: every 0xA06 callback runs the UV update 0x1561B8 (-> " +
+            "0x1BFF08) before it draws, so the game draws the animation's matrix. The identity equals the time-0 " +
+            "keyframe on 258 of the 315 time-0 keyframes of the 2007-1-31 placements' dictionaries and on none of the " +
+            "other 57; the keyframes are not evaluated.");
+        AddIf(approximated, "skin/bind-pose", drawn.Count(static atomic => atomic.IsSkinned),
+            "Skinned atomics draw in their stored (bind) pose; the HAnim pose (0x1CCA08) is not traced.");
+        AddIf(approximated, "lighting/point-ties",
+            drawn.Count(static atomic => atomic.Lighting.HardwareLights.Any(static light => !light.IsGlobal)),
+            "A point light lights an atomic when the spheres overlap; the game also requires a world sector tied to both.");
+        AddIf(approximated, "lighting/normals-under-scale", drawn.Count(static atomic => atomic.Lighting.IsLit),
+            "Lit atomics' normals are transformed by the world matrix and renormalized; whether the GE renormalizes " +
+            "under a scaled placement is not established.");
+        AddIf(uncarried, "matfx/dual-pass", dual,
+            "Effect 6's second pass (0x1C1E60: its own texture, the matrix at data+0x30) is not drawn.");
+        AddIf(uncarried, "emitters", atomics.Length - drawn.Length,
+            "0xA07 emitter atomics draw particles (0x167874 / 0x1677BC), never their mesh; neither is drawn.");
+        AddIf(uncarried, "fog/in-place", drawn.Count(static atomic => !atomic.DrawClass.IsDeferred),
+            "In-place atomics draw with the zone fog on (type [zone+0x160], color [zone+0x198]); deferred ones with " +
+            "it off (0x62448). Fog is not drawn.");
+        AddIf(uncarried, "fog-volumes",
+            read.Count(static placement => OblivionPspPlacementRules.FogEffectClasses.Contains(placement.Entity.ClassName)),
+            "CFogEffect / CFogEffectGround layer atomics and their draw override 0x6D040 (activation 0x6C8A0) are not " +
+            "decoded; the clone is drawn.");
+        AddIf(uncarried, "pi-dictionaries", read.Sum(static placement => placement.Stream?.PiTextureDictionaries ?? 0),
+            "The RWS's own PI texture dictionaries (chunk 0x23) are skipped by the game's loader and never bound.");
+        var holders = new JsonArray();
+        foreach (var holder in objects.Holders)
+        {
+            holders.Add((JsonNode)new JsonArray(holder.EntityOrdinal, holder.ClassName, holder.Role.ToString(),
+                holder.Kind.ToString()));
+        }
+
+        return Row(ObjectsKind, new JsonObject
+        {
+            ["classGate"] = State("drawn classes: " + string.Join(", ", OblivionPspPlacementRules.DrawnClasses.Order(
+                    StringComparer.Ordinal)) + " (slot 3 0x42B78 or an override calling it, activation 0x429AC -> " +
+                "RpWorldAddClump 0x1E72A0); data only: AreaTriggerBox, ZoneTrigger, CPatrolPoint, CZone (slot 3 0x4343C); " +
+                "CSkyDome: the sky path 0x62474, not drawn here", ReadFromCode),
+            ["model"] = State("the first rwID_CLUMP attachment (0x185ADC, 0x182FA0 first match), else the first CLUMP " +
+                              "chunk of the first rwID_RWS attachment (0x17134); a clone per placement", ReadFromCode),
+            ["hidden"] = State("system command 4 non-zero hides (0x42C3C case 4, 0x42BE4) except CDoor, CRotator and " +
+                               "CPathFollower (reader 0x4C518); a CSceneObject command 0 of 0 hides (0x45E00, 0x4600C); " +
+                               "the world render draws only atomics with rpATOMICRENDER (0x04; 0x1E43DC), so an atomic " +
+                               "whose stored flags lack it is hidden too (none in retail: every stored word is 5); the " +
+                               "hidden ones are drawn only in the default-off scene.editor layer set", ReadFromCode),
+            ["transform"] = State("world = [v, 1] x Lc x E: Lc the frames from the atomic's to the child of the root " +
+                                  "(the root's stored matrix discarded: RwFrameSetIdentity 0x2143A0 at 0x42B4C), E the " +
+                                  "command-1 rows (0x183570) with w (0, 0, 0, 1); row vectors, no transpose", ReadFromCode),
+            ["drawClass"] = State("0xA06 (0x158438): b = 0 in place (CULLNONE iff a > 0) unless 0xA03 or a material " +
+                                  "alpha below 255 defers (through table entry 0, which sets no blend: 0x1586AC); " +
+                                  "1..0xFFFF deferred through the table 0x2E38B0 by b (CULLNONE iff a != 0); " +
+                                  "0x10000..0x7FFFFFFF in place through the table; bit 31 set or no 0xA06: the default " +
+                                  "callback; an 0xA07 index of 0 or more: an emitter, no mesh", ReadFromCode),
+            ["textures"] = State("by name in the zone's own native dictionaries, then the loose NAME.txd, ASCII a..z " +
+                                 "folded (0x218DE0); the RWS's 0x23 PI dictionary never (skipped by the loader); the " +
+                                 "game walks every live dictionary newest first (own-entry binding Assumed)", Assumed),
+            ["sampler"] = State("the bound raster's +0x68 word through the world mapping (0x1EB454)", ReadFromCode),
+            ["lighting"] = State("unlit unless the geometry carries 0x20 (0x1F2128); lights with flags & 1 (0x1F2174, " +
+                                 "0x1F21D8): ambients accumulate, directionals are hardware lights, point lights when " +
+                                 "|C - P|^2 < (r + R)^2 (0x1F2208..0x1F225C), at most 4; the world formulas with the " +
+                                 "geometry's flags (CMAT 0x08, MOD 0x40)", ReadFromCode),
+            ["matFx"] = State("effect 5: u' = u right.x + v up.x + pos.x, v' = u right.y + v up.y + pos.y (TMATRIX, " +
+                              "0x1C126C), drawn at the identity (not a time of the UV animation); effect 6: the first " +
+                              "pass likewise, the second pass not drawn", Assumed),
+            ["countsNote"] = "placement and atomic counts cover every placement whose model reads, the hidden-at-load " +
+                             "ones included (they are drawn only in the default-off scene.editor set); meshAtomics are " +
+                             "the non-emitter atomics; deferred, additive, inPlace, defaultCallback, lit and unrendered " +
+                             "count among them",
+            ["counts"] = new JsonObject
+            {
+                ["placements"] = placements.Count,
+                ["hidden"] = placements.Count(static placement => placement.IsHidden),
+                ["notDrawn"] = placements.Count - read.Length,
+                ["clump"] = read.Count(static placement => placement.Model.Kind == OblivionPspPlacedModelKind.Clump),
+                ["rws"] = read.Count(static placement => placement.Model.Kind == OblivionPspPlacedModelKind.Rws),
+                ["atomics"] = atomics.Length,
+                ["meshAtomics"] = drawn.Length,
+                ["unrendered"] = drawn.Count(static atomic => !atomic.IsRendered),
+                ["deferred"] = deferred,
+                ["additive"] = additive,
+                ["inPlace"] = drawn.Count(static atomic => atomic.DrawClass.Kind == OblivionPspAtomicDrawKind.InPlace),
+                ["defaultCallback"] = drawn.Count(static atomic =>
+                    atomic.DrawClass.Kind == OblivionPspAtomicDrawKind.DefaultCallback),
+                ["matFxMaterials"] = matFxMaterials,
+                ["lit"] = drawn.Count(static atomic => atomic.Lighting.IsLit)
+            },
+            ["holders"] = holders,
+            ["holderColumns"] = Columns(["entity", "class", "role", "model"]),
+            ["approximated"] = approximated,
+            ["uncarried"] = uncarried
+        });
+    }
+
+    private static JsonArray PlacementRow(OblivionPspPlacement placement, int? node)
+    {
+        var entity = placement.Entity;
+        var e = placement.Placement;
+        var largest = MathF.Sqrt(MathF.Max(new Vector3(e.M11, e.M12, e.M13).LengthSquared(),
+            MathF.Max(new Vector3(e.M21, e.M22, e.M23).LengthSquared(), new Vector3(e.M31, e.M32, e.M33).LengthSquared())));
+        var groups = new JsonArray();
+        foreach (var group in placement.Stream?.Groups ?? [])
+        {
+            groups.Add((JsonNode?)group);
+        }
+
+        return new JsonArray(
+            entity.Ordinal,
+            entity.ClassName,
+            entity.Name,
+            placement.Model.Kind.ToString(),
+            placement.Model.Resource.TypeName,
+            placement.Model.Resource.AuthoringPath,
+            placement.IsHidden,
+            placement.HiddenReason,
+            Matrix(e),
+            Finite(e.GetDeterminant()),
+            Finite(largest),
+            placement.Atomics.Count,
+            placement.Atomics.Count(static atomic => !atomic.DrawClass.DrawsMesh),
+            node,
+            groups,
+            placement.Stream?.PiTextureDictionaries,
+            placement.Stream?.PiTextures,
+            placement.Problem);
+    }
+
+    private static JsonArray AtomicRow(OblivionPspPlacement placement, OblivionPspPlacedAtomic atomic,
+        OblivionPspAtomicNode? landed)
+    {
+        var draw = atomic.DrawClass;
+        var hardware = new JsonArray();
+        foreach (var light in atomic.Lighting.HardwareLights)
+        {
+            hardware.Add((JsonNode?)light.EntityOrdinal);
+        }
+
+        var materials = new JsonArray();
+        foreach (var material in atomic.Materials)
+        {
+            materials.Add((JsonNode)MaterialRow(material));
+        }
+
+        return new JsonArray(
+            placement.Entity.Ordinal,
+            atomic.Index,
+            atomic.Atomic.FrameIndex,
+            atomic.Atomic.GeometryIndex,
+            Hex(atomic.Atomic.Flags),
+            Hex(atomic.Geometry.Geometry.Flags),
+            atomic.Plugins.Draw?.A,
+            atomic.Plugins.Draw?.B,
+            atomic.Plugins.EmitterIndex,
+            atomic.Plugins.MatFx,
+            atomic.IsSkinned,
+            atomic.GeometryPlugins.Defer,
+            draw.Kind.ToString(),
+            draw.Reason.ToString(),
+            draw.BlendTable,
+            draw.Cull.ToString(),
+            atomic.Lighting.IsLit,
+            Vector(atomic.Lighting.Ambient),
+            hardware,
+            new JsonArray(Finite(atomic.SphereCenter.X), Finite(atomic.SphereCenter.Y), Finite(atomic.SphereCenter.Z),
+                Finite(atomic.SphereRadius)),
+            landed?.Node,
+            landed?.Mesh,
+            materials);
+    }
+
+    private static JsonArray MaterialRow(OblivionPspPlacedMaterial material)
+    {
+        var rgba = material.Color;
+        var animations = new JsonArray();
+        foreach (var name in material.Plugins.UvAnimations)
+        {
+            animations.Add((JsonNode?)name);
+        }
+
+        var texture = material.Texture?.Texture;
+        return new JsonArray(
+            material.Slot,
+            material.Material.Texture?.Name,
+            texture is null ? null : Hex(texture.FilterAddressing),
+            material.Texture?.Problem,
+            new JsonArray(rgba.Red, rgba.Green, rgba.Blue, rgba.Alpha),
+            material.Plugins.MatFx?.Effect,
+            animations,
+            material.Plugins.UvAnimationIndex,
+            material.Plugins.MatFx?.Dual?.TextureName);
+    }
+
+    private static IEnumerable<SceneNativeState> Pages(string kind, string[] columns, List<JsonNode> rows, string note)
+    {
+        for (var first = 0; first < rows.Count; first += Page)
+        {
+            var page = new JsonArray();
+            var last = Math.Min(rows.Count, first + Page);
+            for (var index = first; index < last; index++)
+            {
+                page.Add(rows[index]);
+            }
+
+            yield return Row(kind, new JsonObject
+            {
+                ["first"] = first,
+                ["count"] = last - first,
+                ["total"] = rows.Count,
+                ["columns"] = Columns(columns),
+                ["note"] = note,
+                ["rows"] = page
+            });
+        }
+    }
+
+    private static void AddIf(JsonArray list, string field, int value, string reason)
+    {
+        if (value > 0)
+        {
+            list.Add((JsonNode)new JsonObject { ["field"] = field, ["value"] = value, ["reason"] = reason });
+        }
+    }
+
+    private static JsonObject State(string text, string provenance)
+    {
+        return new JsonObject { ["text"] = text, ["provenance"] = provenance };
+    }
+
+    private static JsonArray Columns(string[] names)
+    {
+        return new JsonArray(names.Select(static name => (JsonNode?)name).ToArray());
+    }
+
+    private static JsonArray Matrix(Matrix4x4 m)
+    {
+        return new JsonArray(Finite(m.M11), Finite(m.M12), Finite(m.M13), Finite(m.M14), Finite(m.M21), Finite(m.M22),
+            Finite(m.M23), Finite(m.M24), Finite(m.M31), Finite(m.M32), Finite(m.M33), Finite(m.M34), Finite(m.M41),
+            Finite(m.M42), Finite(m.M43), Finite(m.M44));
+    }
+
+    private static JsonArray? Vector(Vector3 value)
+    {
+        return float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z)
+            ? new JsonArray(value.X, value.Y, value.Z)
+            : null;
+    }
+
+    private static float? Finite(float value)
+    {
+        return float.IsFinite(value) ? value : null;
+    }
+
+    private static string Hex(uint value)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"0x{value:X8}");
+    }
+
+    private static SceneNativeState Row(string kind, JsonObject payload)
+    {
+        return new SceneNativeState(new SceneElementRef(SceneElementKind.Document), kind, PayloadVersion,
+            payload.ToJsonString());
+    }
+}

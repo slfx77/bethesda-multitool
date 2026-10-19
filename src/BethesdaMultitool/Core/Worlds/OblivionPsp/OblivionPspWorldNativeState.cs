@@ -96,7 +96,8 @@ internal static class OblivionPspWorldNativeState
         if (bound > 0)
         {
             Add(approximated, "textures/dictionary-binding", bound,
-                "Textures bind by exact name in the zone's own dictionaries; the game binds the newest live dictionary " +
+                "Textures bind by name (ASCII a..z folded, as 0x218DE0 compares) in the zone's own dictionaries; the game " +
+                "binds the newest live dictionary " +
                 "holding the name (0x218E6C, newest first, after 0x0B5BA8 clears the current dictionary). The two agree " +
                 "only if this zone's dictionary is the newest when its world is read (inferred; section 4 item 5).");
         }
@@ -195,8 +196,8 @@ internal static class OblivionPspWorldNativeState
                                   "for 2007-4-27 the loading screen 0x1B4F70 leaves ALWAYS (0x1B5240); the build is " +
                                   "told by the pack's light layout (Assumed), and a pack without a light tells none",
                 original ? ReadFromCode : Assumed),
-            ["binding"] = State("textures by exact name in the zone's own dictionaries (the game binds the newest " +
-                                "live dictionary holding the name, 0x218E6C)", Assumed),
+            ["binding"] = State("textures by name, ASCII a..z folded (0x218DE0, read), in the zone's own dictionaries " +
+                                "(the game binds the newest live dictionary holding the name, 0x218E6C)", Assumed),
             ["depth"] = State("test on (inherited; 0x8FC70 and 0x8FFB8 turn it off, 0x90254 back on only when " +
                               "[obj+0x70] != 0), write on (0x62548)", Assumed),
             ["cull"] = State("back, counter-clockwise fronts as stored (design intent: 24,127 reversed-winding twins " +

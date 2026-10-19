@@ -35,7 +35,10 @@ internal sealed record OblivionPspWorldLink(
 /// <param name="Targets">Every entry's target, by entry identity.</param>
 /// <param name="Zones">Every zone, by key.</param>
 /// <param name="Links">Every <c>ZoneTrigger</c> of every zone, in zone and stored order.</param>
-/// <param name="RasterOwners">For every raster name, the entry names of the zones whose own dictionaries hold it.</param>
+/// <param name="RasterOwners">
+///     For every raster name, the entry names of the zones whose own dictionaries hold it; names compare as the game
+///     compares them (<see cref="OblivionPspTextureNameComparer" />).
+/// </param>
 internal sealed record OblivionPspWorldCatalogResult(
     WorldCatalog Catalog,
     IReadOnlyDictionary<string, OblivionPspWorldTarget> Targets,
@@ -339,7 +342,7 @@ internal static class OblivionPspWorldCatalogBuilder
 
     private static Dictionary<string, IReadOnlyList<string>> RasterOwners(IEnumerable<OblivionPspWorldZone> zones)
     {
-        var owners = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var owners = new Dictionary<string, List<string>>(OblivionPspTextureNameComparer.Instance);
         foreach (var zone in zones)
         {
             foreach (var name in zone.RasterNames)
@@ -355,7 +358,8 @@ internal static class OblivionPspWorldCatalogBuilder
         }
 
         return owners.ToDictionary(static pair => pair.Key,
-            static pair => (IReadOnlyList<string>)pair.Value.Order(StringComparer.Ordinal).ToArray(),
-            StringComparer.Ordinal);
+            static pair => (IReadOnlyList<string>)pair.Value.Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal).ToArray(),
+            OblivionPspTextureNameComparer.Instance);
     }
 }

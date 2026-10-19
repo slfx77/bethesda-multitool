@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
+using BethesdaMultitool.Core.Worlds.OblivionPsp;
 using Slfx77.Multitool.Core.Worlds;
 using Xunit;
 
@@ -60,14 +61,15 @@ public sealed class ClassicWorldAdaptersTests
     }
 
     /// <summary>
-    ///     Only Brotherhood of Steel's and Daggerfall's adapters name a layer set their scenes open with turned off: the BoS
-    ///     scene reader's collision terraces, <c>scene.collision</c>, which the world view would otherwise draw over every
-    ///     floor, and the Daggerfall dungeon reader's editor layer, <c>scene.editor</c>, the models FALL.EXE never loads or
-    ///     deletes off the grid origin (owner ruling 2026-10-14). Every other adapter names none, so nothing changes for its
-    ///     scenes or its captures.
+    ///     Only Brotherhood of Steel's, Daggerfall's and Oblivion PSP's adapters name a layer set their scenes open with
+    ///     turned off: the BoS scene reader's collision terraces, <c>scene.collision</c>, which the world view would otherwise
+    ///     draw over every floor; the Daggerfall dungeon reader's editor layer, <c>scene.editor</c>, the models FALL.EXE never
+    ///     loads or deletes off the grid origin (owner ruling 2026-10-14); and the Oblivion PSP zones' editor layer,
+    ///     <c>scene.editor</c>, the placed objects the game hides at load. Every other adapter names none, so nothing changes
+    ///     for its scenes or its captures.
     /// </summary>
     [Fact]
-    public void OnlyBrotherhoodOfSteelAndDaggerfall_OpenTheirScenesWithALayerSetTurnedOff()
+    public void OnlyBrotherhoodOfSteelDaggerfallAndOblivionPsp_OpenTheirScenesWithALayerSetTurnedOff()
     {
         foreach (var game in ClassicWorldAdapters.Games)
         {
@@ -77,7 +79,7 @@ public sealed class ClassicWorldAdaptersTests
             {
                 Assert.Equal(["scene.collision"], adapter.HiddenLayerSets);
             }
-            else if (game == BethesdaGame.Daggerfall)
+            else if (game is BethesdaGame.Daggerfall or BethesdaGame.OblivionPsp)
             {
                 Assert.Equal(["scene.editor"], adapter.HiddenLayerSets);
             }
@@ -91,6 +93,8 @@ public sealed class ClassicWorldAdaptersTests
             ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.FalloutBrotherhoodOfSteel))!.HiddenLayerSets);
         Assert.Equal(DaggerfallWorldDocumentSource.HiddenLayerSets,
             ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Daggerfall))!.HiddenLayerSets);
+        Assert.Equal(OblivionPspWorldDocumentSource.HiddenLayerSets,
+            ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.OblivionPsp))!.HiddenLayerSets);
         Assert.Throws<ArgumentException>(() => new ClassicWorldAdapter(BethesdaGame.Arena, static (_, _) => null!,
             static _ => null, ["scene.collision", "scene.collision"]));
         Assert.Throws<ArgumentException>(() => new ClassicWorldAdapter(BethesdaGame.Arena, static (_, _) => null!,
@@ -254,7 +258,7 @@ public sealed class ClassicWorldAdaptersTests
         Assert.NotNull(source);
         Assert.Same(oblivionPsp, source.Profile);
         Assert.True(source.OffersScenes);
-        Assert.Empty(source.HiddenLayerSets);
+        Assert.Equal("scene.editor", Assert.Single(source.HiddenLayerSets));
         await Assert.ThrowsAsync<DirectoryNotFoundException>(async () =>
             await source.LoadCatalogAsync(TestContext.Current.CancellationToken));
         Assert.Equal("oblivion-psp/zone/rhalta_2", source.EntryForAsset(@"PSP_GAME\USRDIR\GR.ARC\Rhalta_2"));

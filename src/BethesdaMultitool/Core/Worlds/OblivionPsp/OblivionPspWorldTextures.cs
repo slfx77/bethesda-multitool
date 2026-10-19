@@ -1,4 +1,3 @@
-using System.Globalization;
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.RenderWare;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
@@ -6,7 +5,7 @@ using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 
 /// <summary>A world texture decoded to RGBA: the raster a material names, with the levels the GE samples.</summary>
-/// <param name="Name">The raster name, which the material names exactly.</param>
+/// <param name="Name">The raster's own name (a material names it as the game compares names).</param>
 /// <param name="Width">The base level's width.</param>
 /// <param name="Height">The base level's height.</param>
 /// <param name="Rgba">The base level, row-major RGBA, row 0 the top (v = 0).</param>
@@ -39,7 +38,8 @@ internal sealed record OblivionPspMaterialTexture(OblivionPspDecodedTexture? Tex
 
 /// <summary>
 ///     The texture side of an Oblivion PSP zone world: reading the zone's own texture dictionaries
-///     (<see cref="RwPspTextureDictionaryReader" />) and resolving each material's texture by exact name in them, decoded by
+///     (<see cref="RwPspTextureDictionaryReader" />) and resolving each material's texture by name in them
+///     (<see cref="OblivionPspZoneTextures" />, ASCII case-insensitively as the game compares), decoded by
 ///     <see cref="RwPspTexture" /> (which unswizzles the PSP GE block order; every retail raster is swizzled).
 /// </summary>
 /// <remarks>
@@ -49,7 +49,8 @@ internal sealed record OblivionPspMaterialTexture(OblivionPspDecodedTexture? Tex
 ///         one in the searched set is <c>ambiguous</c>. Neither is resolved by a first or a cross-entry match; the material
 ///         is drawn untextured in its own color and the model document carries a diagnostic naming the problem (the
 ///         census's rule for 2006-11-21 and 2007-1-11, where 1,483 and 30 render-world references resolve only in another
-///         entry).
+///         entry). Names compare with ASCII a..z folded (placed-objects verifier correction C2, the game's 0x218DE0); this
+///         changes no retail world resolution (measured 2026-10-19).
 ///     </para>
 ///     <para>
 ///         <b>Assumed</b> (materials verifier REPORT.md section 4 item 5): the game binds the newest live dictionary
@@ -121,83 +122,28 @@ internal static class OblivionPspWorldTextures
         IReadOnlyList<RwPspTextureDictionary> dictionaries, RwPspTextureDictionary? loose,
         Func<string, IReadOnlyList<string>> elsewhere, CancellationToken cancellationToken)
     {
+        return Resolve(world, new OblivionPspZoneTextures(dictionaries, loose, elsewhere), cancellationToken);
+    }
+
+    /// <summary>Resolves and decodes every material's texture through a zone's resolver (see the type remarks).</summary>
+    /// <param name="world">The decoded world.</param>
+    /// <param name="textures">The zone's resolver, which the placed objects share.</param>
+    /// <param name="cancellationToken">Observed per material.</param>
+    /// <returns>One resolution per material, index-aligned with the world's list.</returns>
+    public static IReadOnlyList<OblivionPspMaterialTexture> Resolve(RwWorld world, OblivionPspZoneTextures textures,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(world);
-        ArgumentNullException.ThrowIfNull(dictionaries);
-        ArgumentNullException.ThrowIfNull(elsewhere);
-        var byName = new Dictionary<string, OblivionPspMaterialTexture>(StringComparer.Ordinal);
+        ArgumentNullException.ThrowIfNull(textures);
         var result = new OblivionPspMaterialTexture[world.Materials.Count];
         for (var index = 0; index < result.Length; index++)
         {
-            if (world.Materials[index].Texture is not { } reference)
-            {
-                result[index] = new OblivionPspMaterialTexture(null, null);
-                continue;
-            }
-
-            if (!byName.TryGetValue(reference.Name, out var resolution))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                resolution = ResolveName(reference.Name, dictionaries, loose, elsewhere);
-                byName.Add(reference.Name, resolution);
-            }
-
-            result[index] = resolution;
+            cancellationToken.ThrowIfCancellationRequested();
+            result[index] = world.Materials[index].Texture is { } reference
+                ? textures.Resolve(reference.Name)
+                : new OblivionPspMaterialTexture(null, null);
         }
 
         return result;
-    }
-
-    private static OblivionPspMaterialTexture ResolveName(string name, IReadOnlyList<RwPspTextureDictionary> dictionaries,
-        RwPspTextureDictionary? loose, Func<string, IReadOnlyList<string>> elsewhere)
-    {
-        var found = Candidates(name, dictionaries);
-        var source = "the entry's texture dictionary";
-        if (found.Count == 0 && loose is not null)
-        {
-            found = Candidates(name, [loose]);
-            source = loose.Origin.EntryName;
-        }
-
-        if (found.Count == 0)
-        {
-            var others = elsewhere(name);
-            var where = others.Count == 0
-                ? "no other zone entry of the pack holds it either"
-                : "only " + string.Join(", ", others) + " (another entry; not used)";
-            return new OblivionPspMaterialTexture(null,
-                "texture '" + name + "' is not in this zone's own dictionaries; " + where);
-        }
-
-        if (found.Count > 1)
-        {
-            return new OblivionPspMaterialTexture(null, string.Create(CultureInfo.InvariantCulture,
-                $"texture '{name}' names {found.Count} rasters in this zone's dictionaries; none is chosen"));
-        }
-
-        var texture = found[0].TryDecode(MaximumDecodedBytes, out var error);
-        if (texture is null)
-        {
-            return new OblivionPspMaterialTexture(null, "texture '" + name + "' does not decode: " + error);
-        }
-
-        var word = texture.FilterAddressingWord;
-        var geLevels = Math.Min(OblivionPspWorldSampler.GeLevels(texture.Width, texture.IsMipmapped), texture.MipCount);
-        var sampled = texture.MipLevels.Take(OblivionPspWorldSampler.UsesLevels(word) ? geLevels : 1).ToArray();
-        var level = sampled[0];
-        return new OblivionPspMaterialTexture(new OblivionPspDecodedTexture(name, level.Width, level.Height,
-            level.Pixels, source, word, texture.IsMipmapped, geLevels, sampled, OblivionPspWorldAlpha.Classify(sampled)),
-            null);
-    }
-
-    private static List<RwPspTextureDictionaryRaster> Candidates(string name,
-        IReadOnlyList<RwPspTextureDictionary> dictionaries)
-    {
-        var found = new List<RwPspTextureDictionaryRaster>();
-        foreach (var dictionary in dictionaries)
-        {
-            found.AddRange(dictionary.FindExactName(name).Occurrences);
-        }
-
-        return found;
     }
 }

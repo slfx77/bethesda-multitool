@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     The Oblivion PSP world source as the Shared world viewer host loads it: <see cref="OblivionPspWorldSource" />'s catalog,
 ///     and each entry's map and scene wrapped in their presentations with the Oblivion PSP inspection text
 ///     (<see cref="OblivionPspWorldInspection" />). Registered for <c>BethesdaGame.OblivionPsp</c> in
-///     <see cref="ClassicWorldAdapters" />.
+///     <see cref="ClassicWorldAdapters" />, with <see cref="HiddenLayerSets" />.
 /// </summary>
 /// <remarks>
 ///     Everything else is the wrapped source's: one decode path, loads one at a time on the thread pool, cancellation,
@@ -23,6 +23,14 @@ internal sealed class OblivionPspWorldDocumentSource : IClassicWorldDocumentSour
     {
         Source = source;
     }
+
+    /// <summary>
+    ///     The layer sets an Oblivion PSP scene opens with turned off: <c>scene.editor</c>
+    ///     (<see cref="OblivionPspWorldModelBuilder.EditorLayerSet" />), which holds the placed objects the game hides at load
+    ///     (system command 4 non-zero, or a CSceneObject command 0 of 0: 22, 22 and 40 containers in 2007-1-31, 2007-2-1 and
+    ///     2007-4-27). The Shared world view draws default-off sets, so the adapter turns it off; Layers can turn it on.
+    /// </summary>
+    public static IReadOnlyList<string> HiddenLayerSets { get; } = [OblivionPspWorldModelBuilder.EditorLayerSet];
 
     /// <summary>The wrapped Oblivion PSP world source.</summary>
     internal OblivionPspWorldSource Source { get; }

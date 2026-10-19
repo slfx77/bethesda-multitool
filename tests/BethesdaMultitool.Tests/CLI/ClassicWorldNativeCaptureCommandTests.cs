@@ -473,7 +473,7 @@ public sealed class ClassicWorldNativeCaptureCommandTests
             Assert.Equal(BethesdaGame.OblivionPsp, install.Source.Profile.Game);
             Assert.Equal(Path.GetFullPath(disc.Image), install.Source.InstallRoot);
             Assert.True(install.Source.OffersScenes);
-            Assert.Empty(install.Source.HiddenLayerSets);
+            Assert.Equal("scene.editor", Assert.Single(install.Source.HiddenLayerSets));
 
             await using (var browse = BethesdaBrowseSource.Open(ExploreSourcePlanner.Create(disc.Image, token)))
             {
