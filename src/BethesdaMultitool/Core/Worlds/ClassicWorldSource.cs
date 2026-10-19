@@ -113,12 +113,20 @@ internal sealed class ClassicWorldSource : IWorldDocumentSource, IAsyncDisposabl
         return Inner().LoadSceneAsync(entry, cancellationToken);
     }
 
+    /// <summary>
+    ///     Whether every entry <see cref="EntryForAsset" /> names for a leaf of a directory install is listed by the
+    ///     catalog (<see cref="ClassicWorldAdapter.AssetEntriesAreExact" />), so a file may count as a map before the catalog
+    ///     loads.
+    /// </summary>
+    public bool AssetEntriesAreExact => _adapter.AssetEntriesAreExact;
+
     /// <summary>The catalog entry a browsed asset opens (an Arena .MIF or .RMD opens its map), or null.</summary>
     /// <param name="assetPath">The asset's virtual path.</param>
+    /// <param name="layerSource">The layer that supplies the asset (an Assets tree leaf's source label), or null.</param>
     /// <returns>The entry identity, which the loaded catalog may or may not hold.</returns>
-    public string? EntryForAsset(string assetPath)
+    public string? EntryForAsset(string assetPath, string? layerSource = null)
     {
-        return _adapter.EntryForAsset(assetPath);
+        return _adapter.EntryForAsset(assetPath, layerSource);
     }
 
     /// <inheritdoc />

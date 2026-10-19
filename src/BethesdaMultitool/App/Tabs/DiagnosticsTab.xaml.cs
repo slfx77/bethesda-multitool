@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Localization;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -18,6 +20,10 @@ namespace BethesdaMultitool;
 ///     Refreshes once per second while visible; the timer stops when the tab is hidden or paused,
 ///     so the panel costs nothing while unobserved. Row values update in place (scroll position is
 ///     preserved); the grouped source is rebuilt only when resources register or unregister.
+///     <para>
+///         The header names the GUI's log file (<see cref="Logger.LogFilePath" />), where the Assets preview writes the
+///         notes and diagnostics it no longer shows, with commands to copy its path and open it.
+///     </para>
 /// </summary>
 public sealed partial class DiagnosticsTab : UserControl
 {
@@ -34,10 +40,13 @@ public sealed partial class DiagnosticsTab : UserControl
     private readonly DispatcherQueueTimer _refreshTimer;
     private readonly Dictionary<string, ResourceStatRow> _rows = new(StringComparer.Ordinal);
     private WorkflowStatusReporter? _workflowStatus;
+    private bool _logFileShown;
+    private string? _shownLogFilePath;
 
     public DiagnosticsTab()
     {
         InitializeComponent();
+        UpdateLogFile();
 
         _groupedSource = new CollectionViewSource { IsSourceGrouped = true, Source = _groups };
         ResourceListView.ItemsSource = _groupedSource.View;
@@ -79,6 +88,7 @@ public sealed partial class DiagnosticsTab : UserControl
         var snapshot = ResourceRegistry.Instance.Snapshot();
 
         UpdateProcessStats(snapshot);
+        UpdateLogFile();
 
         // Reconcile in place: update existing rows' values, add new rows into their (sorted) group,
         // remove vanished rows (and their group when it empties). No ItemsSource replacement, so the
@@ -200,6 +210,82 @@ public sealed partial class DiagnosticsTab : UserControl
         package.SetText(builder.ToString());
         Clipboard.SetContent(package);
         _workflowStatus?.SetStatus($"Copied {snapshot.Count} resource rows to clipboard.");
+    }
+
+    /// <summary>
+    ///     Names the open log file under the subtitle (or says none is open) and enables its two commands only while
+    ///     one is open; the text is rebound only when the path changes.
+    /// </summary>
+    private void UpdateLogFile()
+    {
+        var path = Logger.Instance.LogFilePath;
+        if (_logFileShown && string.Equals(path, _shownLogFilePath, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _logFileShown = true;
+        _shownLogFilePath = path;
+        if (path is null)
+        {
+            RuntimeLocalization.SetText(DiagnosticsLogPath, "Diagnostics_NoLogFile");
+        }
+        else
+        {
+            RuntimeLocalization.SetText(DiagnosticsLogPath, "Diagnostics_LogFile", path);
+        }
+
+        CopyLogPathButton.IsEnabled = path is not null;
+        OpenLogButton.IsEnabled = path is not null;
+    }
+
+    /// <summary>Copies the shown log file's path to the clipboard, as the snapshot command copies its table.</summary>
+    /// <param name="sender">The Copy log path button.</param>
+    /// <param name="e">The click.</param>
+    private void CopyLogPath_Click(object sender, RoutedEventArgs e)
+    {
+        if (_shownLogFilePath is not { } path)
+        {
+            return;
+        }
+
+        try
+        {
+            var package = new DataPackage();
+            package.SetText(path);
+            Clipboard.SetContent(package);
+            _workflowStatus?.SetStatusResource("Diagnostics_LogPathCopied");
+        }
+        catch (Exception failure) when (failure is COMException or UnauthorizedAccessException)
+        {
+            Logger.Instance.Warn("[Diagnostics] Copying the log file's path failed: {0}", failure.Message);
+        }
+    }
+
+    /// <summary>Opens the shown log file in the application the system associates with it; a failure is logged.</summary>
+    /// <param name="sender">The Open log button.</param>
+    /// <param name="e">The click.</param>
+    private async void OpenLog_Click(object sender, RoutedEventArgs e)
+    {
+        if (_shownLogFilePath is not { } path)
+        {
+            return;
+        }
+
+        try
+        {
+            // Qualified: Windows.System also names a DispatcherQueue, which this file takes from Microsoft.UI.Dispatching.
+            var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
+            if (!await Windows.System.Launcher.LaunchFileAsync(file))
+            {
+                Logger.Instance.Warn("[Diagnostics] No application opened the log file: {0}", path);
+            }
+        }
+        catch (Exception failure) when (failure is COMException or IOException or UnauthorizedAccessException or
+                                            ArgumentException)
+        {
+            Logger.Instance.Warn("[Diagnostics] The log file could not be opened: {0}", failure.Message);
+        }
     }
 }
 

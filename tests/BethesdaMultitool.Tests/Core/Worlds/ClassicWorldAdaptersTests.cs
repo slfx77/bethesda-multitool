@@ -266,6 +266,53 @@ public sealed class ClassicWorldAdaptersTests
     }
 
     /// <summary>
+    ///     A build tree mounts GR.ARC at the tree root, so its members' Assets leaves carry no pack segment: with the leaf's
+    ///     layer source naming GR.ARC, a bare member opens the zone of its name (a loose dictionary's extension stripped),
+    ///     whatever the separator in the source. ⛔ Control: the same bare name from the loose root, or with no layer source,
+    ///     opens nothing, and a path with a separator maps exactly as without a layer source.
+    /// </summary>
+    [Fact]
+    public async Task OblivionPsp_MapsRootPackMembersByTheirLayerSource()
+    {
+        var oblivionPsp = GameProfiles.For(BethesdaGame.OblivionPsp);
+        var missing = Path.Combine(Path.GetTempPath(), "bmt-no-oblivion-psp-" + Guid.NewGuid().ToString("N"));
+        const string Pack = @"C:\builds\psp\PSP_GAME\USRDIR\GR.ARC";
+
+        await using var source = ClassicWorldAdapters.TryOpen(oblivionPsp, missing, 8);
+
+        Assert.NotNull(source);
+        Assert.Equal("oblivion-psp/zone/rhalta_2", source.EntryForAsset("Rhalta_2", Pack));
+        Assert.Equal("oblivion-psp/zone/delta", source.EntryForAsset("Delta.txd", Pack));
+        Assert.Equal("oblivion-psp/zone/bootsequence", source.EntryForAsset("BootSequence", "/builds/psp/gr.arc"));
+        Assert.Null(source.EntryForAsset("Rhalta_2", @"C:\builds\psp\PSP_GAME\USRDIR"));
+        Assert.Null(source.EntryForAsset("Rhalta_2", null));
+        Assert.Null(source.EntryForAsset("Rhalta_2"));
+        Assert.Null(source.EntryForAsset(@"DATA\MUSTITLE.RWS", Pack));
+        Assert.Null(source.EntryForAsset("GR.ARC", @"C:\builds\psp\PSP_GAME\USRDIR"));
+        Assert.Equal("oblivion-psp/zone/rhalta_2", source.EntryForAsset(@"PSP_GAME\USRDIR\GR.ARC\Rhalta_2", null));
+        Assert.False(source.AssetEntriesAreExact);
+    }
+
+    /// <summary>
+    ///     Every adapter's asset mapping names only entries its catalog lists, except Oblivion PSP's, which names every pack
+    ///     member, zone or not. ⛔ Control: the twelve others are exact, and a layer source changes nothing for them.
+    /// </summary>
+    [Fact]
+    public void AssetEntriesAreExact_ForEveryAdapterButOblivionPsp()
+    {
+        foreach (var game in RegisteredGames)
+        {
+            var adapter = ClassicWorldAdapters.Find(GameProfiles.For(game));
+            Assert.NotNull(adapter);
+            Assert.Equal(game != BethesdaGame.OblivionPsp, adapter.AssetEntriesAreExact);
+        }
+
+        var arena = ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Arena))!;
+        Assert.Equal("arena/mif/IMPERIAL.MIF", arena.EntryForAsset("IMPERIAL.MIF", @"C:\arena\GLOBAL.BSA"));
+        Assert.Equal(arena.EntryForAsset("IMPERIAL.MIF"), arena.EntryForAsset("IMPERIAL.MIF", @"C:\arena\GLOBAL.BSA"));
+    }
+
+    /// <summary>
     ///     Oblivion mobile's source reads nothing when opened either: a missing install (a JAR or the directory it was
     ///     unpacked into) yields a source without 3D views, Oblivion mobile being a two-dimensional game, whose catalog load
     ///     reports it; a browsed <c>.jtm</c> opens its level entry by stem, whatever its case or folder, while an atlas, a

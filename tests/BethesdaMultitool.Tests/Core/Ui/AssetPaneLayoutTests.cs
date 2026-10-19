@@ -3,10 +3,16 @@ using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Ui;
 
-/// <summary>Pins the persisted three-column layout of the asset browser: defaults, minima, clamping and the settings round trip.</summary>
+/// <summary>
+///     Pins the persisted three-column layout of the asset browser: defaults, minima, clamping, the settings round trip,
+///     and the preview column's default width (half of the columns until the user drags it).
+/// </summary>
 public sealed class AssetPaneLayoutTests
 {
-    /// <summary>First launch shows a 280 DIP tree and a 420 DIP preview, both expanded, over the documented minima.</summary>
+    /// <summary>
+    ///     First launch shows a 280 DIP tree and a 420 DIP preview (the XAML width, replaced by the default once laid out),
+    ///     both expanded and the preview width not chosen, over the documented minima.
+    /// </summary>
     [Fact]
     public void Default_IsTheDocumentedLayout()
     {
@@ -15,15 +21,125 @@ public sealed class AssetPaneLayoutTests
         Assert.Equal(420, AssetPaneLayout.Default.PreviewWidth);
         Assert.False(AssetPaneLayout.Default.TreeCollapsed);
         Assert.False(AssetPaneLayout.Default.PreviewCollapsed);
+        Assert.False(AssetPaneLayout.Default.PreviewWidthChosen);
         Assert.Equal(180, AssetPaneLayout.TreeMinWidth);
         Assert.Equal(240, AssetPaneLayout.GalleryMinWidth);
         Assert.Equal(320, AssetPaneLayout.PreviewMinWidth);
         Assert.Equal(36, AssetPaneLayout.StripWidth);
         Assert.Equal(4096, AssetPaneLayout.MaxWidth);
+        Assert.Equal(420, AssetPaneLayout.InitialPreviewWidth);
+        Assert.Equal(8, AssetPaneLayout.ColumnGap);
         Assert.Equal("Browser.Assets.TreeWidth", AssetPaneLayout.TreeWidthKey);
         Assert.Equal("Browser.Assets.PreviewWidth", AssetPaneLayout.PreviewWidthKey);
         Assert.Equal("Browser.Assets.TreeCollapsed", AssetPaneLayout.TreeCollapsedKey);
         Assert.Equal("Browser.Assets.PreviewCollapsed", AssetPaneLayout.PreviewCollapsedKey);
+        Assert.Equal("Browser.Assets.PreviewWidthChosen", AssetPaneLayout.PreviewWidthChosenKey);
+    }
+
+    /// <summary>
+    ///     The default preview width is half of the three columns, rounded down, at least the preview minimum and at most
+    ///     what leaves the gallery its minimum beside the tree and the two gaps; the preview minimum wins on a window too
+    ///     narrow for both.
+    /// </summary>
+    /// <param name="columns">The three-column grid's width.</param>
+    /// <param name="tree">The tree column's width.</param>
+    /// <param name="expected">The default preview width.</param>
+    [Theory]
+    [InlineData(1200, 280, 600)]
+    [InlineData(1672, 280, 836)]
+    [InlineData(2312, 280, 1156)]
+    [InlineData(900, 280, 364)]
+    [InlineData(700, 280, 320)]
+    [InlineData(1201, 280, 600)]
+    public void DefaultPreviewWidth_IsHalfOfTheColumnsWithinTheGalleryAndPreviewMinima(double columns, double tree,
+        double expected)
+    {
+        Assert.Equal(expected, AssetPaneLayout.DefaultPreviewWidth(columns, tree));
+    }
+
+    /// <summary>A collapsed tree's strip leaves the gallery more room, so the half rule wins where a full tree would not.</summary>
+    [Fact]
+    public void DefaultPreviewWidth_UsesTheTreeWidthItIsGiven()
+    {
+        Assert.Equal(364, AssetPaneLayout.DefaultPreviewWidth(900, 280));
+        Assert.Equal(450, AssetPaneLayout.DefaultPreviewWidth(900, AssetPaneLayout.StripWidth));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssetPaneLayout.DefaultPreviewWidth(double.NaN, 280));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssetPaneLayout.DefaultPreviewWidth(1200, double.PositiveInfinity));
+    }
+
+    /// <summary>
+    ///     A width more than half a DIP from the one the pane applied is the user's; layout rounding is not. ⛔ Control: the
+    ///     same comparison either side of the threshold.
+    /// </summary>
+    /// <param name="newWidth">The column's new width.</param>
+    /// <param name="appliedWidth">The width the pane applied.</param>
+    /// <param name="expected">Whether the new width is the user's.</param>
+    [Theory]
+    [InlineData(600.3, 600, false)]
+    [InlineData(600, 600, false)]
+    [InlineData(599.6, 600, false)]
+    [InlineData(620, 600, true)]
+    [InlineData(599.4, 600, true)]
+    public void IsUserWidth_ReadsOnlyAMoveOfMoreThanHalfADipAsAChoice(double newWidth, double appliedWidth, bool expected)
+    {
+        Assert.Equal(expected, AssetPaneLayout.IsUserWidth(newWidth, appliedWidth));
+    }
+
+    /// <summary>
+    ///     A file from before the choice flag stored the preview width on every save, dragged or not: exactly the old
+    ///     first-launch text 420 reads as not chosen, any other width as chosen. ⛔ Control: 420.5 is a choice, so the rule
+    ///     is the exact value, not a range around it; an unparseable width was never restored and is no choice.
+    /// </summary>
+    /// <param name="stored">The stored preview width.</param>
+    /// <param name="chosen">Whether it reads as the user's choice.</param>
+    [Theory]
+    [InlineData("420", false)]
+    [InlineData("420.5", true)]
+    [InlineData("419", true)]
+    [InlineData("640", true)]
+    [InlineData("abc", false)]
+    public void Parse_WithoutTheChoiceFlag_ReadsTheOldDefaultAsNotChosen(string stored, bool chosen)
+    {
+        var layout = AssetPaneLayout.Parse(new Dictionary<string, string> { ["Browser.Assets.PreviewWidth"] = stored });
+
+        Assert.Equal(chosen, layout.PreviewWidthChosen);
+        Assert.False(AssetPaneLayout.Parse(new Dictionary<string, string>()).PreviewWidthChosen);
+    }
+
+    /// <summary>A stored choice flag decides by itself, whatever the stored width; a garbage flag falls back to the width rule.</summary>
+    [Fact]
+    public void Parse_WithTheChoiceFlag_FollowsTheFlag()
+    {
+        Assert.True(AssetPaneLayout.Parse(new Dictionary<string, string>
+        {
+            ["Browser.Assets.PreviewWidth"] = "420",
+            ["Browser.Assets.PreviewWidthChosen"] = "true"
+        }).PreviewWidthChosen);
+        Assert.False(AssetPaneLayout.Parse(new Dictionary<string, string>
+        {
+            ["Browser.Assets.PreviewWidth"] = "640",
+            ["Browser.Assets.PreviewWidthChosen"] = "false"
+        }).PreviewWidthChosen);
+        Assert.True(AssetPaneLayout.Parse(new Dictionary<string, string>
+        {
+            ["Browser.Assets.PreviewWidth"] = "640",
+            ["Browser.Assets.PreviewWidthChosen"] = "maybe"
+        }).PreviewWidthChosen);
+    }
+
+    /// <summary>A dragged preview width is clamped and kept from then on, and round-trips through the settings as chosen.</summary>
+    [Fact]
+    public void WithChosenPreviewWidth_KeepsTheDraggedWidth()
+    {
+        var chosen = AssetPaneLayout.Default.WithChosenPreviewWidth(512.5);
+
+        Assert.True(chosen.PreviewWidthChosen);
+        Assert.Equal(512.5, chosen.PreviewWidth);
+        Assert.Equal(320, AssetPaneLayout.Default.WithChosenPreviewWidth(10).PreviewWidth);
+        Assert.False(AssetPaneLayout.Default.WithPreviewWidth(512.5).PreviewWidthChosen);
+        Assert.NotEqual(AssetPaneLayout.Default.WithPreviewWidth(512.5), chosen);
+        Assert.Equal("true", chosen.ToSettings()["Browser.Assets.PreviewWidthChosen"]);
+        Assert.Equal(chosen, AssetPaneLayout.Parse(chosen.ToSettings()));
     }
 
     /// <summary>Stored values override their defaults individually; the two that are absent keep theirs.</summary>
@@ -102,7 +218,8 @@ public sealed class AssetPaneLayoutTests
         Assert.Equal("640", settings["Browser.Assets.PreviewWidth"]);
         Assert.Equal("true", settings["Browser.Assets.TreeCollapsed"]);
         Assert.Equal("false", settings["Browser.Assets.PreviewCollapsed"]);
-        Assert.Equal(4, settings.Count);
+        Assert.Equal("false", settings["Browser.Assets.PreviewWidthChosen"]);
+        Assert.Equal(5, settings.Count);
         Assert.Equal(layout, AssetPaneLayout.Parse(settings));
         Assert.Equal(AssetPaneLayout.Default, AssetPaneLayout.Parse(AssetPaneLayout.Default.ToSettings()));
     }

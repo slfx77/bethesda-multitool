@@ -289,6 +289,91 @@ public class LoggerTests : IDisposable
 
     #endregion
 
+    #region Log File Path Tests
+
+    /// <summary>
+    ///     The open log file's full path is what the Diagnostics page names: SetLogFile records it, CloseLogFile clears it,
+    ///     and a path that cannot open leaves none behind.
+    /// </summary>
+    [Fact]
+    public void SetLogFile_RecordsTheFullPath_AndCloseLogFileClearsIt()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "bmt-logger-path-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "gui.log");
+        try
+        {
+            Assert.Null(Logger.Instance.LogFilePath);
+
+            Logger.Instance.SetLogFile(path);
+
+            Assert.Equal(Path.GetFullPath(path), Logger.Instance.LogFilePath);
+            Assert.True(Logger.Instance.HasLogFile);
+
+            Logger.Instance.CloseLogFile();
+
+            Assert.Null(Logger.Instance.LogFilePath);
+            Assert.False(Logger.Instance.HasLogFile);
+            Assert.ThrowsAny<IOException>(() => Logger.Instance.SetLogFile(Path.Combine(directory, "missing", "gui.log")));
+            Assert.Null(Logger.Instance.LogFilePath);
+        }
+        finally
+        {
+            Logger.Instance.CloseLogFile();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    /// <summary>Reset closes the file sink, so no path survives it.</summary>
+    [Fact]
+    public void Reset_ClearsTheLogFilePath()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "bmt-logger-reset-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            Logger.Instance.SetLogFile(Path.Combine(directory, "gui.log"));
+            Assert.NotNull(Logger.Instance.LogFilePath);
+
+            Logger.Instance.Reset();
+
+            Assert.Null(Logger.Instance.LogFilePath);
+        }
+        finally
+        {
+            Logger.Instance.CloseLogFile();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     A SetLogFile that fails over an open sink leaves no sink at all: the old writer is gone, so HasLogFile must say so
+    ///     as LogFilePath does, or the GUI would skip its fallback log. Control: the sink was open before the failed call.
+    /// </summary>
+    [Fact]
+    public void SetLogFile_ThatFailsOverAnOpenSink_LeavesNoSink()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "bmt-logger-reopen-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            Logger.Instance.SetLogFile(Path.Combine(directory, "gui.log"));
+            Assert.True(Logger.Instance.HasLogFile);
+
+            Assert.ThrowsAny<IOException>(() => Logger.Instance.SetLogFile(Path.Combine(directory, "missing", "gui.log")));
+
+            Assert.False(Logger.Instance.HasLogFile);
+            Assert.Null(Logger.Instance.LogFilePath);
+        }
+        finally
+        {
+            Logger.Instance.CloseLogFile();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    #endregion
+
     #region Integration Tests
 
     [Fact]

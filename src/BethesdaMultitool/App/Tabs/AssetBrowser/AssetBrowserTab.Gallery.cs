@@ -49,9 +49,20 @@ public sealed partial class AssetBrowserTab
         _galleryTable = new AssetGalleryTable(AssetGalleryHost, AssetDetailsHeader, AssetGalleryView);
         _galleryTable.SortChanged += GallerySortChanged;
         _galleryTable.SettingsFailed += GallerySettingsFailed;
+        // The menu offers Open in Map Viewer for a tile whose file has a map, without selecting or previewing the tile.
         _galleryContextMenu = new AssetGalleryContextMenu(AssetGalleryView, IsCurrentGalleryTile,
-            () => _galleryLanguage?.Catalog);
+            () => _galleryLanguage?.Catalog, _mapCommand.Resolve, OpenTileInMaps);
         _galleryInitialization = InitializeGallerySettingsAsync(localization);
+    }
+
+    /// <summary>Opens a gallery tile's map in the Map Viewer (its menu's Open in Map Viewer).</summary>
+    /// <param name="node">The tile's file.</param>
+    private void OpenTileInMaps(AssetNode node)
+    {
+        if (!_disposed)
+        {
+            _mapCommand.Invoke(node);
+        }
     }
 
     /// <summary>

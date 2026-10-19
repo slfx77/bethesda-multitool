@@ -28,6 +28,12 @@ public static class KeyboardShortcutRegistry
     /// <summary>Group heading for the 2D map's direct-KeyDown shortcuts.</summary>
     public const string WorldViewer2DGroup = "World Viewer — 2D Map";
 
+    /// <summary>
+    ///     Group heading for the Assets preview's legacy 3D viewer (meshes, actors, Daggerfall blocks): its pointer gestures
+    ///     and its direct-KeyDown framing keys.
+    /// </summary>
+    public const string AssetBrowser3DGroup = "Asset Browser 3D Preview";
+
     /// <summary>Every shortcut, in display order.</summary>
     public static IReadOnlyList<KeyboardShortcut> All { get; } =
     [
@@ -40,6 +46,16 @@ public static class KeyboardShortcutRegistry
 
         new("Asset Browser", "Ctrl+Shift+T", "Show or hide the asset tree panel"),
         new("Asset Browser", "Ctrl+Shift+P", "Show or hide the preview panel"),
+        new("Asset Browser", "Ctrl+Shift+M", "Open the selected map in the Map Viewer"),
+
+        // The legacy viewer handles these directly (BethesdaSceneViewerControl.Camera): keep this group in sync with
+        // OnRenderPanelPointerPressed, OnRenderPanelPointerWheelChanged, OnRenderPanelDoubleTapped and
+        // OnRenderPanelKeyDown.
+        new(AssetBrowser3DGroup, "Mouse drag", "Orbit"),
+        new(AssetBrowser3DGroup, "Middle or right drag", "Pan"),
+        new(AssetBrowser3DGroup, "Mouse wheel", "Zoom"),
+        new(AssetBrowser3DGroup, "Double-click", "Frame the whole model"),
+        new(AssetBrowser3DGroup, "R / Home", "Frame the whole model"),
 
         new("Model Tools — Viewer", "Ctrl+O", "Open folder or archive"),
         new("Model Tools — Viewer", "Ctrl+E", "Export current NIF as GLB"),

@@ -9,6 +9,7 @@ using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.WinUI.Playback;
 using WinRT.Interop;
@@ -53,6 +54,9 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     {
         InitializeComponent();
         _worldMaps = new ClassicWorldMapPane(WorldViewerSlot);
+        _mapCommand = new AssetMapCommand(_worldMaps, () => CurrentAssetSelection, () => _sourceSnapshot, ShowLevel2D,
+            RaiseMapViewRequested);
+        _worldMaps.CatalogChanged += WorldMaps_CatalogChanged;
         var localization = MainWindow.Instance!.Localization;
         InitializeGallery(localization);
         InitializeTypeFilter(localization);
@@ -165,6 +169,33 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 SkyBackdropImage.Visibility = Visibility.Visible;
                 SetPreviewStatus($"{node.Name} - sky backdrop {texture.Width}x{texture.Height}");
             });
+    }
+
+    /// <summary>
+    ///     Ctrl+Shift+M while focus is inside the pane: opens the previewed file's map in the Map Viewer; handled only when
+    ///     the file has a map to open.
+    /// </summary>
+    /// <param name="sender">The accelerator.</param>
+    /// <param name="args">The invocation, marked handled when the command acted.</param>
+    private void OpenInMaps_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (_disposed || _previewNode is not { } node)
+        {
+            return;
+        }
+
+        args.Handled = _mapCommand.Invoke(node);
+    }
+
+    /// <summary>The map card's button and the status row's compact button: opens the previewed file's map in the Map Viewer.</summary>
+    /// <param name="sender">The button.</param>
+    /// <param name="args">The click.</param>
+    private void OpenInMaps_Click(object sender, RoutedEventArgs args)
+    {
+        if (!_disposed && _previewNode is { } node)
+        {
+            _mapCommand.Invoke(node);
+        }
     }
 
     /// <summary>
@@ -481,7 +512,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             return;
         }
 
-        SetMeshPreviewNotes(null);
         SetPreviewStatus(isLevel ? $"Assembling {node.Name}..." : $"Loading {node.Name}...");
         _ = RunPreviewAsync(_meshLoad,
             token => isLevel
@@ -515,10 +545,14 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 viewer.Visibility = Visibility.Visible;
                 viewer.SetScene(scene);
 
-                SetMeshPreviewNotes(scene.SourceNotes);
-                RuntimeLocalization.SetText(AssetPreviewStatusText,
-                    scene.SourceNotes.Count == 0 ? "AssetPreview_MeshFormat" : "AssetPreview_MeshFormatNotes",
-                    node.Name, scene.Nodes.Count, scene.SourceNotes.Count);
+                // The scene's notes go to the log as one entry, never to the pane.
+                if (NativeDocumentDiagnosticLog.FormatSceneNotes(node.Name, scene.SourceNotes) is { } notes)
+                {
+                    Logger.Instance.Info(notes);
+                }
+
+                RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_MeshFormat", node.Name,
+                    scene.Nodes.Count);
             });
     }
 
@@ -708,6 +742,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         catch (Exception failure) { failures.Add(failure); }
         _audioSession.Failed -= AudioSession_Failed;
         _flic.Failed -= FlicPreview_Failed;
+        _worldMaps.CatalogChanged -= WorldMaps_CatalogChanged;
         try { if (_exportCancellation is { } cancellation) await cancellation.CancelAsync(); }
         catch (Exception failure) { failures.Add(failure); }
         // This drain is independent of native retirement: a failed native clear still cancels thumbnail work.

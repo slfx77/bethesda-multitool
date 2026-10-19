@@ -146,40 +146,78 @@ public sealed class AssetPreviewRoutingTests
     }
 
     /// <summary>
-    ///     A Brotherhood of Steel level file and its level clump go to the native document preview by their name pair, and only
-    ///     while it is attached; the texture clump beside them and the master table have no pair and are not routed there.
-    ///     ⛔ Control: without the preview the level file falls to the probes and the clump, an archive, to no preview.
+    ///     A file that opens an entry of the Map Viewer shows the map card instead of any render, whatever its kind: a BoS
+    ///     level's .DDF (Raw) and level clump (Archive), Daggerfall's MAPS.BSA (Archive), an Arena .MIF (Map). ⛔ Control:
+    ///     without the target the same leaves go to the probes or to no preview, as before.
     /// </summary>
     /// <param name="path">The selected leaf.</param>
-    /// <param name="attached">The surface with the native document preview attached.</param>
-    /// <param name="detached">The surface without it.</param>
+    /// <param name="kind">Its classified kind.</param>
+    /// <param name="untargeted">Its surface without a target.</param>
     [Theory]
-    [InlineData("DATA\\C1\\BAR\\BAR.DDF", AssetPreviewSurface.BosLevel, AssetPreviewSurface.ContentProbe)]
-    [InlineData("DATA\\C1\\BAR\\BAR.CLP", AssetPreviewSurface.BosLevel, AssetPreviewSurface.None)]
-    [InlineData("DATA\\C1\\BAR\\BAR_T.CLP", AssetPreviewSurface.None, AssetPreviewSurface.None)]
-    [InlineData("DATA\\ALL.DDF", AssetPreviewSurface.ContentProbe, AssetPreviewSurface.ContentProbe)]
-    internal async Task BosLevelPairsRouteToTheNativeDocumentPreviewOnlyWhenAttached(string path,
-        AssetPreviewSurface attached, AssetPreviewSurface detached)
+    [InlineData("DATA\\C1\\BAR\\BAR.DDF", AssetNodeKind.Raw, AssetPreviewSurface.ContentProbe)]
+    [InlineData("DATA\\C1\\BAR\\BAR.CLP", AssetNodeKind.Archive, AssetPreviewSurface.None)]
+    [InlineData("ARENA2\\MAPS.BSA", AssetNodeKind.Archive, AssetPreviewSurface.None)]
+    [InlineData("IMPERIAL.MIF", AssetNodeKind.Map, AssetPreviewSurface.ContentProbe)]
+    internal async Task AWorldEntryTarget_RoutesToTheMapCard(string path, AssetNodeKind kind,
+        AssetPreviewSurface untargeted)
     {
-        await using var mounted = await MountAsync(null, "DATA\\C1\\BAR\\BAR.DDF", "DATA\\C1\\BAR\\BAR.CLP",
-            "DATA\\C1\\BAR\\BAR_T.CLP", "DATA\\ALL.DDF");
+        await using var mounted = await MountAsync(null, path);
         var node = mounted.Leaf(path);
+        Assert.Equal(kind, node.Kind);
 
-        Assert.Equal(attached, AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: true));
-        Assert.Equal(detached, AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: false));
+        Assert.Equal(AssetPreviewSurface.MapCard,
+            AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: true, WorldEntry("x/entry")));
+        Assert.Equal(AssetPreviewSurface.MapCard,
+            AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: false, WorldEntry("x/entry")));
+        Assert.Equal(untargeted, AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: true));
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
-    /// <summary>A level file whose clump is not beside it has no pair, so the name rule leaves it to the probes.</summary>
-    [Fact]
-    public async Task ALevelFileWithoutItsClumpIsNotRoutedToTheNativeDocumentPreview()
+    /// <summary>
+    ///     The card never replaces a file's own preview: a zone's texture keeps its image, a movie its player, a sound its
+    ///     panel and Shadowkey's pack its native preview even with a world entry target; an entry that offers no view is
+    ///     still a card. ⛔ Control: the same target makes a level file a card.
+    /// </summary>
+    /// <param name="path">The selected leaf.</param>
+    /// <param name="expected">Its own surface, kept with a target.</param>
+    [Theory]
+    [InlineData("AZRA.ztx", AssetPreviewSurface.Image)]
+    [InlineData("movies\\intro.smk", AssetPreviewSurface.NativeVideo)]
+    [InlineData("sound\\a.wav", AssetPreviewSurface.Audio)]
+    [InlineData("models.huge", AssetPreviewSurface.ShadowkeyPack)]
+    [InlineData("SKY00.DAT", AssetPreviewSurface.Sky)]
+    internal async Task AWorldEntryTarget_NeverReplacesAnOwnPreview(string path, AssetPreviewSurface expected)
     {
-        await using var mounted = await MountAsync(null, "resx\\c1\\BAR\\BAR.ddf", "resx\\c1\\BAR\\BAR_T.clp");
+        await using var mounted = await MountAsync(null, path, "AZRA.zmp");
 
-        var node = mounted.Leaf("resx\\c1\\BAR\\BAR.ddf");
+        Assert.Equal(expected, AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf(path),
+            nativeDocumentAvailable: true, WorldEntry("shadowkey/zone/azra")));
+        Assert.Equal(AssetPreviewSurface.MapCard, AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf("AZRA.zmp"),
+            nativeDocumentAvailable: true,
+            new AssetMapTarget(AssetMapTargetKind.WorldEntry, "shadowkey/zone/azra", false, null, false)));
+        Assert.Equal(0, mounted.FileSystem.ReadCount);
+    }
+
+    /// <summary>
+    ///     A classic 2D target (a source without a world adapter) keeps the probes' render, and a Daggerfall block without
+    ///     a target stays with the probes: a block is a building piece, not a map. An actor stays an actor and a folder
+    ///     shows nothing, even with a world entry target.
+    /// </summary>
+    [Fact]
+    public async Task Classic2DTargetsAndBlocks_KeepTheirRender()
+    {
+        await using var mounted = await MountAsync(null, "CITY.MIF", "B0000002.RDB", "FalloutNV.esm");
+        var classic2D = new AssetMapTarget(AssetMapTargetKind.Classic2D, null, true, null, false);
+        var actor = AssetNode.CreateActor(mounted.Leaf("FalloutNV.esm"), "Craig Boone", "FalloutNV.esm/NPC_/00092BD2");
 
         Assert.Equal(AssetPreviewSurface.ContentProbe,
-            AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: true));
+            AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf("CITY.MIF"), nativeDocumentAvailable: true, classic2D));
+        Assert.Equal(AssetPreviewSurface.ContentProbe,
+            AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf("B0000002.RDB"), nativeDocumentAvailable: true));
+        Assert.Equal(AssetPreviewSurface.Actor,
+            AssetPreviewRouting.Select(mounted.Snapshot, actor, nativeDocumentAvailable: true, WorldEntry("x/entry")));
+        Assert.Equal(AssetPreviewSurface.None,
+            AssetPreviewRouting.Select(mounted.Snapshot, mounted.Root, nativeDocumentAvailable: true, WorldEntry("x/entry")));
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
@@ -188,6 +226,14 @@ public sealed class AssetPreviewRoutingTests
     public void NullNodeIsRejected()
     {
         Assert.Throws<ArgumentNullException>(() => AssetPreviewRouting.Select(null, null!, nativeDocumentAvailable: false));
+    }
+
+    /// <summary>A final world entry target that offers a view.</summary>
+    /// <param name="entryId">The entry.</param>
+    /// <returns>The target.</returns>
+    private static AssetMapTarget WorldEntry(string entryId)
+    {
+        return new AssetMapTarget(AssetMapTargetKind.WorldEntry, entryId, true, null, false);
     }
 
     /// <summary>Opens one synthetic source through the real Shared source-retirement boundary.</summary>
