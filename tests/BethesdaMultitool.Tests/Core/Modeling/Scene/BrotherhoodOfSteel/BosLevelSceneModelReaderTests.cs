@@ -327,6 +327,19 @@ public sealed class BosLevelSceneModelReaderTests
 
         Assert.Equal(codes.Distinct(StringComparer.Ordinal), codes);
         Assert.Contains(BosLevelSceneDiagnostics.Frame, codes);
+        foreach (var code in new[] { BosLevelSceneDiagnostics.Frame, BosLevelSceneDiagnostics.Orientation,
+                     BosLevelSceneDiagnostics.Mirrored })
+        {
+            Assert.Equal(SceneDiagnosticSeverity.Information,
+                Assert.Single(document.Diagnostics, diagnostic => diagnostic.Code == code).Severity);
+        }
+
+        foreach (var code in new[] { BosLevelSceneDiagnostics.Load, BosLevelSceneDiagnostics.Alpha,
+                     BosLevelSceneDiagnostics.Lighting, BosLevelSceneDiagnostics.Water, BosLevelSceneDiagnostics.Markers })
+        {
+            Assert.Equal(SceneDiagnosticSeverity.Warning,
+                Assert.Single(document.Diagnostics, diagnostic => diagnostic.Code == code).Severity);
+        }
         Assert.Contains(BosLevelSceneDiagnostics.Alpha, codes);
         Assert.Contains(BosLevelSceneDiagnostics.Lighting, codes);
         Assert.Contains("1 mirrored element(s)", Diagnostic(document, BosLevelSceneDiagnostics.Mirrored),

@@ -116,15 +116,18 @@ internal static class BosLevelSceneDiagnostics
                 $"{inputs.Notes.Count} load note(s): {Join(inputs.Notes)}")));
         }
 
-        diagnostics.Add(Create(Frame, "Source axes: right-handed, +Z up; scene scale 0.0254 m/unit."));
+        diagnostics.Add(new SceneDiagnostic(Frame,
+            DocumentText.Raw("Source axes: right-handed, +Z up; scene scale 0.0254 m/unit."),
+        SceneDiagnosticSeverity.Information));
         var drawn = world.Elements.Where(static outcome => outcome.Arrays is not null && outcome.Node is not null)
             .Select(static outcome => outcome.Arrays!).ToList();
-        diagnostics.Add(Create(Orientation, string.Create(culture,
+        diagnostics.Add(new SceneDiagnostic(Orientation, DocumentText.Raw(string.Create(culture,
             $"{drawn.Sum(static a => (long)a.Triangles)} kept triangles over {drawn.Count} drawn elements: " +
             $"{drawn.Sum(static a => (long)a.Agreed)} agree with their vertex normals, " +
             $"{drawn.Sum(static a => (long)a.Flipped)} flipped, {drawn.Sum(static a => (long)a.ZeroArea)} zero-area, " +
             $"{drawn.Sum(static a => (long)a.ZeroNormalSum)} with a zero normal sum and " +
-            $"{drawn.Sum(static a => (long)a.Perpendicular)} perpendicular kept in strip order.")));
+            $"{drawn.Sum(static a => (long)a.Perpendicular)} perpendicular kept in strip order.")),
+            SceneDiagnosticSeverity.Information));
         var repaired = drawn.Sum(static a => (long)a.RepairedNormals);
         var fallback = drawn.Sum(static a => (long)a.FallbackNormals);
         if (repaired + fallback > 0)
@@ -194,15 +197,17 @@ internal static class BosLevelSceneDiagnostics
 
         if (mirrored > 0)
         {
-            diagnostics.Add(Create(Mirrored, string.Create(culture,
-                $"{mirrored} mirrored element(s) retain their transforms; materials are double-sided.")));
+            diagnostics.Add(new SceneDiagnostic(Mirrored, DocumentText.Raw(string.Create(culture,
+                $"{mirrored} mirrored element(s) retain their transforms; materials are double-sided.")),
+                SceneDiagnosticSeverity.Information));
         }
 
         if (nonUnit.Count > 0)
         {
-            diagnostics.Add(Create(NonUnitRotation, string.Create(culture,
+            diagnostics.Add(new SceneDiagnostic(NonUnitRotation, DocumentText.Raw(string.Create(culture,
                 $"{nonUnit.Count} element(s) whose stored cosine and sine are not a unit vector, applied as stored (the " +
-                $"element is scaled by that length in x and y): {Join(nonUnit)}")));
+                $"element is scaled by that length in x and y): {Join(nonUnit)}")),
+                SceneDiagnosticSeverity.Information));
         }
     }
 

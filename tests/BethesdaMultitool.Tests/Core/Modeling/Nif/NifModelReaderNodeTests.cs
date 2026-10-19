@@ -243,7 +243,8 @@ public class NifModelReaderNodeTests
         var movedDocument = Read(moved.Build()).Document;
         var stillDocument = Read(still.Build()).Document;
 
-        Assert.Contains(movedDocument.Diagnostics, d => d.Code == NifModelNodeReader.RootTransformDiagnostic);
+        Assert.Equal(SceneDiagnosticSeverity.Information, Assert.Single(movedDocument.Diagnostics,
+            static diagnostic => diagnostic.Code == NifModelNodeReader.RootTransformDiagnostic).Severity);
         Assert.DoesNotContain(stillDocument.Diagnostics, d => d.Code == NifModelNodeReader.RootTransformDiagnostic);
         Assert.Equal(new Vector3(0f, 0f, 5f), movedDocument.Nodes[0].LocalTransform.Translation);
     }

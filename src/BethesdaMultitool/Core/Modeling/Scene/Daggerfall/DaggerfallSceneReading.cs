@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling.Xngine;
+using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Composition;
 using Slfx77.Multitool.Core.Models.Sources;
@@ -370,9 +371,10 @@ internal static class DaggerfallSceneReading
             foreach (var group in placedDiagnostics.GroupBy(static entry => entry.Diagnostic.Code, StringComparer.Ordinal))
             {
                 var owners = group.Select(static entry => entry.Owner).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                diagnostics.Add(DaggerfallSceneDiagnostics.Create(group.Key, string.Create(culture,
+                diagnostics.Add(new SceneDiagnostic(group.Key, DocumentText.Raw(string.Create(culture,
                     $"raised by {owners.Count} placed document(s): {string.Join(", ", owners.Take(16))}" +
-                    $"{(owners.Count > 16 ? ", ..." : string.Empty)} (aggregated; read a mesh alone with mesh info for its message)")));
+                    $"{(owners.Count > 16 ? ", ..." : string.Empty)} (aggregated; read a mesh alone with mesh info for its message)")),
+                    group.Max(static entry => entry.Diagnostic.Severity)));
             }
 
             diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallSceneDiagnostics.MeshDiagnosticsAggregated,
@@ -665,10 +667,11 @@ internal static class DaggerfallSceneReading
             .Distinct(StringComparer.Ordinal).Count();
         if (distinctImages < scene.Images.Count)
         {
-            diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallSceneDiagnostics.ImagesPerMesh, string.Create(culture,
+            diagnostics.Add(new SceneDiagnostic(DaggerfallSceneDiagnostics.ImagesPerMesh,
+                DocumentText.Raw(string.Create(culture,
                 $"{scene.Images.Count} image rows carry {distinctImages} distinct originals: an image used by several " +
                 $"placed meshes is carried once per mesh document (the composer shares resources per document); each " +
-                $"draws identically")));
+                $"draws identically")), SceneDiagnosticSeverity.Information));
         }
 
         return diagnostics;
