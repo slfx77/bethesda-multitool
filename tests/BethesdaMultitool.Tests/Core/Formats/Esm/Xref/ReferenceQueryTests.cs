@@ -74,7 +74,7 @@ public sealed class ReferenceQueryTests
         using var document = JsonDocument.Parse(stream.ToArray());
         Assert.Equal("bethesda-multitool/refs", document.RootElement.GetProperty("schema").GetString());
         Assert.Equal("[source]", document.RootElement.GetProperty("inbound")[0].GetProperty("sourceEditorId").GetString());
-        Assert.Contains("not proof", document.RootElement.GetProperty("coverage").GetProperty("caveat").GetString());
+        Assert.Contains("typed-reference index", document.RootElement.GetProperty("coverage").GetProperty("caveat").GetString());
     }
 
     [Theory]
@@ -145,7 +145,7 @@ public sealed class ReferenceQueryTests
         using var stream = new MemoryStream(); ReferenceReportWriter.WriteJson(stream, report);
         using var document = JsonDocument.Parse(stream.ToArray());
         Assert.Equal(3, document.RootElement.GetProperty("staticReferencePaths").GetProperty("nodes").GetArrayLength());
-        Assert.Contains("not proof", document.RootElement.GetProperty("staticReferencePaths").GetProperty("meaning").GetString());
+        Assert.Contains("indexed typed references", document.RootElement.GetProperty("staticReferencePaths").GetProperty("meaning").GetString());
     }
 
     [Fact]
