@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "archive": "docs/validation/evidence/bmt-d1-and-req1-source-plans-20261018.zip",
+  "sha256": "a5b5270550f36ad82f2d5ceadb54c2d6c87f59b260c9e6a6fd60f1422e9f1140",
+  "bytes": 309964,
+  "archiveMembers": 68,
+  "originalMembers": 67,
+  "manifestMembers": 1,
+  "manifestSha256": "e2b446d4c7bdc1e46ea16db06b6827187b99c77b2bfbe1251e4d2a99528f202b",
+  "fullMemberByteComparisonPassed": true,
+  "allMemberCrc32Passed": true,
+  "allMemberSha256Passed": true,
+  "zipTestPassed": true,
+  "originalsRereadUnchanged": 67,
+  "archiveRereadUnchanged": true,
+  "scope": "Completed source-only D1 probe plan and both amendments, initial/final independent plan reviews, RE-Q1 plan, and their directly sealed text/source references; no recursive expansion of implementation manifests.",
+  "originalPlanManifestSha256": "99d187545e0189de5c9cbdc44411275ea1d7dfad49f3d3ad18d48067cd4028c5",
+  "finalAmendmentManifestSha256": "ab9c09bdf21cd0a112a6995a4c83ed0ba140032d4353e03896cc88df904392f6",
+  "finalPlanReviewSha256": "9f1863ae32224fdaaa0f328fb82488738680fcf90308d996498a494afbb3f10a",
+  "reQ1PlanManifestSha256": "bc2d6e55a431f63e6bf3003d99dfd441c888d6981dd9dc8366dbea170c3c2834",
+  "implementationAccepted": false,
+  "runtimeAccepted": false,
+  "applicationSdkTestNativeExecutions": 0,
+  "corpusOrExecutableBytesIncluded": false,
+  "exclusions": [
+    "Original game corpus and executables",
+    "Current unsealed implementations",
+    "Current or historical build binaries",
+    "Current mutable builds/results",
+    "Mailbox drafts",
+    "Personal data"
+  ]
+}
