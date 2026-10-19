@@ -1,0 +1,22 @@
+{
+  "schema": "plan-checklist-browser-preservation-receipt-v1",
+  "recordedUtc": "2026-10-18T19:08:21.092969+00:00",
+  "archive": "docs/validation/evidence/bmt-plan-checklist-browser-captures-20261018.zip",
+  "archiveSha256": "bbf4caf1f934fe7e0350ebe9d598c78e231ce7d34eb18779837c916ae83ddd00",
+  "archiveBytes": 279569,
+  "sourceFiles": 5,
+  "sourceBytes": 358966,
+  "archiveEntries": 7,
+  "byteHashCrcReadbacks": 7,
+  "failures": 0,
+  "archiveManifestSha256": "bd4afa2eff30e0e974cdce5231db56b49acd5655a8d438329a0feca363742213",
+  "originalReceiptSha256": "295443be30b920482b450d7afbf065dc365bffbce92124b935c82043d321d88a",
+  "pageAfterSha256": "af700b2ea1ee3f414a8b7447395b8752f45a55bc2e19c5d787f37d14a82ec35d",
+  "images": {
+    "checklist-browser.jpg": "94de60096e4d0e6be992402583337d8368424c7a33c08370e77847c6a656f1e2",
+    "checklist-summary.jpg": "b9cec631359d4224272af6d4e2bfb6b82be0e889bc3ad0f08ea2b71d7e652472"
+  },
+  "newBmtNativeCaptures": 0,
+  "preservationUiSdkExecutions": 0,
+  "originalsChanged": false
+}

@@ -153,7 +153,7 @@
   document.addEventListener('play',(event)=>{for(const player of document.querySelectorAll('audio,video'))if(player!==event.target)player.pause();},true);
   (async()=>{
     try {
-      const data=await read('catalog.json');catalog=data.items;
+      const data=await read('catalog.json');catalog=data.items.filter(item=>!item.reportOnly);
       for(const item of catalog)$('items').append(makeCard(item));paint();
       try {showHistory(await read('decisions-history.json'));} catch {$('history-count').textContent='(load failed)';}
       try {
