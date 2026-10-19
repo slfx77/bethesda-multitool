@@ -156,6 +156,10 @@ esm cell npc-trace <file> <id>  # Trace NPC from FormID to cell
 #     (legible sign text; never mirror). Textures by EXACT name in the zone's own TXD (June 2006: loose NAME.txd);
 #     cross-entry names (2006-11-21 1,483, 2007-1-11 30) are reported, never first-matched. RwWorldReader strict
 #     (tiling, counts, BINMESH strips == list); OblivionPspWorld* adapter (map from above, markers, scene at spawner "1").
+#     Assets maps a file to its zone through the leaf's LAYER SOURCE (assets preview rework B2): a build tree mounts GR.ARC
+#     at the tree root, so a member's path has no pack segment (OblivionPspWorldDocumentSource.EntryForLayeredAsset). That
+#     mapping names every member, zone or not, so it is the one adapter that is NOT exact: Open in Map Viewer waits for
+#     the catalog. An image install shows GR.ARC as one leaf, so no zone has an Assets node there.
 #   Arena v1.04 FLOPPY INSTALLER ("Bethesda Softworks Install Utility V2.31"): open it by ARENA.H1
 #   or ARENA.1 — the reader finds the other volumes beside the anchor and, only on a miss, in the
 #   sibling directories of the anchor's parent, so a one-directory-per-disk image dump works.
@@ -432,6 +436,19 @@ sprite info <file> [-e <entry>]            # Frame count/sizes/offsets without w
 #     the same decoder renders bos_logo and the PS2 legal screen unmirrored and legible.
 #   Today: Arena IMG/MNU/SET/CIF/DFA/CFA; Daggerfall TEXTURE.nnn, IMG (headered + 72 headerless
 #     by SIZE table), CIF (plain + weapon animations), RCI. Multi-record output is labelled rNN[_fMM].
+#   ⚑⚑ Arena GHOSTS/WRAITHS (GHOST1-6/WRAITH1-6.CFA, ArenaLightLevelTexels; READ + EMULATED, verifier binding,
+#     TestOutput/arena-sprite-palettes-re-20261016-verify/VERDICT.txt): texel t applies light-table ROW t to the pixel
+#     behind (0000:9546: out = LT[t*256 + bg], 66,592/66,592 px of real frames); 13 = the fog silhouette (16 zeros,
+#     240 x 0x70 as 0000:AAA2 builds it at level load; ALL 256 x the fog color after a rebuild, which happens always in
+#     fog (0x64) and outdoors once the clock leaves full day: ArenaDrawTableState.Rebuilt); 14/15 = 0x9E/0x9E ghost,
+#     0x9E/0x9F wraith. ⛔ NOT row t - 1 (OpenTESArena's, and BMT's until 2026-10-19: 42,303 of 66,592 px; it is a
+#     translucent FLAT's row, F bit 4, unused in retail). The preview has no backdrop, so it draws black at
+#     ShadeAlpha[t] and 13 as opaque 0x70 (stated fallback, wrong for FOG.LGT, whose rows lighten); BuildDrawTable +
+#     Composite give exact indices over a backdrop.
+#   ⚑ Arena SUN.IMG / MOON01-02.DFA / STAR1-8.IMG ARE drawn (sky pass 0000:E41A, clear weather, plain blits, no light
+#     row, no remap). The moons' index 4 (62% / 70% of their pixels) is a SKY DAC entry: the preview draws it as
+#     DAYTIME.COL's night window (ArenaSkySprites: stored (0, 0, 34) = DAC 6-bit (0, 0, 8), which the verdict promotes
+#     to (0, 0, 32); BMT draws every .COL as stored), never PAL.COL red.
 #   Stormhold .cus (--game stormhold|sh, auto-selected by extension): the mobile block's only custom
 #     image format. BE int32 w, int32 h, u8 key flag, u16 key colour, u8 palette count, then a 0RGB
 #     4:4:4 palette and one byte per pixel; 12 + 2N + w*h == file length on all 37 retail sprites.
@@ -979,6 +996,7 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   (cellX 143, cellZ 136); ⛔ the old reading put them in "layer 7".
 #   ⚑ Redguard scape SHADING READ from RG.EXE (B6, 2026-10-10, investigator + verifier): one SHADE row per polygon, world_ambient + floor(-(sun . n) b / 2^31) when facing world_sun (n unnormalized, world units), raw texel at row >= 63; keyed by the WORLD.INI world, not the WLD; the 32-bit product wraps for 107 + 107 border polygons (ISLAND w1, HIDEOUT w17), drawn unshaded; flats full-bright (600/600); haze view-z 3,032..3,800 not drawn. World view only: each document its own model key, one unlit variant per (record, row) over the world's palette; exports keep raw texels. ⚠ SHADE.nnn lives in 3dart: ClassicModelCompanions routes it R/3dart then R, and a miss falls back to raw texels SILENTLY (the first verification build drew it unshaded that way; RedguardWorldTerrainLightTests catches it). docs/formats/redguard-rg-exe-scape-shading-20261010.md
 #   ⚑ Redguard WORLD-VIEW WALK (B6 + B13, 2026-10-10; `RedguardWalkMotion`): the eye is the camera TARGET, 116.6875 above the feet (Cyrus's origin 62 + SYSTEM.INI target_offset_y -14000 native), NOT the origin; Cyrus's 24-unit radius from 50 to 128 above the feet, unit scale 256 (the lens near plane follows it); NO full collision. A map with a terrain declares RG.EXE's terrain as its GROUND collision (`WorldSceneDocument.GroundCollision` = `RedguardTerrainCollision` over `scene.terrain`): Shared's presenter leaves the covered terrain out of its geometry collision and walks statics and objects as walls, the floor the higher of the terrain (at ANY height: RG.EXE's terrain is never a wall and its floor search has no upper bound) and a mesh within the 50-unit step (ISLAND: 130,050 covered terrain triangles). ⚠ Slides (51.18 to 80.67 degrees) are not modeled: the walk stands on terrain RG.EXE slides Cyrus down. ⚠ Turning the terrain set off under Layers hides its drawing, not its floor.
+#   ⚑ Redguard SKY READ from RG.EXE (2026-10-15, adaptive rule 2026-10-19; investigators + binding verifiers; docs/formats/redguard-rg-exe-sky-20261015.md; core group landed 2026-10-19 in cycle 23; the wiring group waits for the Shared screen background slice): every frame RG.EXE paints its sky into the 3D view before the scene, the band of world_sky's 512 x 512 frame through HAZE.nnn (row 63 at the top, 0 at the foot) over the top half and world_background below; no world_sky or sky_disable 1 = MainLoop's clear (background 0, black). Inputs only through RG.EXE's own readers: SYSTEM.INI via 0x5D9FB ([3dfx] resolution=7 never wins), resolution 2 = 320 x 400, 3 = 640 x 480, 4 DECLINED (mode 0xD has no size, so no larger screen exists); sky_move and sky_disable tested == 1; necrosky.gxa remapped by 0x4C09FA (luma tables linear, 19661/38666/7209). BMT evaluates the native band ADAPTIVELY at the viewport (fy = Vh/H with H the 3D view at screen_scale, fx = fy 4Hs/(3Ws), the verdict's 64-bit floor-division form; images up to 4,096 a side): at the pixel grid it is RG.EXE's frame bit for bit (RedguardSkyRetailTests: 16 emulated golden frames). ⚠ Drawn in the 3D view only once the package's WIRING group lands (RedguardSkyBackground on WorldSceneDocument.ScreenBackground; needs the Shared screen background slice merged and pinned, which also stretches a capped image over a larger viewport); the core group alone adds the Inspection "Sky" line and the tests. ⚠ The drift's 12 frames a second are Assumed; camera glide is not modeled; [V2] item 9 (a) met: RG.EXE's own index digests of every synthetic state in all three modes and of 376 retail and golden states (Resources/Redguard/rg-sky-golden-v1.tsv), emulated in TestOutput/redguard-sky-digests-20261019.
 #   Explore > Maps' Arena rasters (Core/Rendering/Level2D/ArenaMapTextureColors; the CLI's too until A1, below) are
 #   TEXTURE AVERAGES since 2026-10-09: each voxel takes the mean color of the opaque texels of the texture it draws
 #   with in the 3D view, through the level's .INF and PAL.COL as the scene readers resolve them (FLOR the floor,
@@ -1238,10 +1256,11 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #     ZERO (the EE FPU): spec 14.4's 17,774 reproduces only to nearest, the engine's arithmetic gives 17,873, and the stored z
 #     side with it 80 to 1 where the two split. ⛔ An interpolated height field fits WORSE (17,355) and prefers the wrong
 #     center; ⛔ the placement z cannot separate the 4i center (1,323 vs 1,187): the read does. ⚠ A world view draws
-#     default-off sets: hide scene.collision there. S6 (`4510fffe`): Explore > Assets previews a
-#     level .DDF/.CLP (PS2 folder or disc image, Xbox tree or XISO) in the native document preview (BosLevelPreviewSource,
-#     NativeDocumentLowering, one AssetNativeDocumentPreview shared with Shadowkey); the default-off sets (collision,
-#     markers) are not drawn; Xbox LAB_2b is declined with its reason.
+#     default-off sets: hide scene.collision there. S6 (`4510fffe`) previewed a level .DDF/.CLP in Explore > Assets; it is
+#     RETIRED (assets preview rework B2, TestOutput/assets-preview-rework-20261016/DESIGN-v2.txt): a level file (PS2 folder
+#     or disc image, Xbox tree or XISO) shows a card whose Open in Map Viewer (Ctrl+Shift+M, the gallery menu) opens the
+#     level's 3D scene in Explore > Maps (its map when the scene fails), disabled with the catalog's reason where there is
+#     no map (Xbox LAB_2b). The native document preview is Shadowkey's alone; an adoption's diagnostics go to the log.
 #     S10 (`b7014957`, BosWorldAlpha + BosLevelAmbient): cutouts MASK 0.5 over a coverage tRNS
 #     keeping (At x Af) >> 7 < 0x2F; plain palettes darkened c + floor(-c As / 128) per level (exact: no descriptor,
 #     palette block or pack is shared across classes or levels); flag 0x10 keeps its base and splits its 1,707 post-FLUSH
@@ -1264,7 +1283,7 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #     The Xbox draws the PS2 rule (Assumed): its own chain, the four nearest lights x max(0, N.L), no A, is not drawn.
 #     Units (`9acda8df`): the BoS world unit is an Assumed INCH (0.0254 m; the drawn sizes fit
 #     people only at the inch, 10 of 10 size checks and 3 of 3 speeds; the gravity 32.1522 ft/s^2 x 24 is 1 g only at
-#     the half inch); every BoS GLB is in meters; the Assets preview presents a declared unit one unit per unit.
+#     the half inch); every BoS GLB is in meters.
 #     Automap (`ce0a9b7c`; BosAutomap + BosAutomapPlacement + BosLevelWorldMapBuilder; V-PSMT4 investigator + verifier
 #     2026-10-13): world +0x6C. PS2: flags 0x2450, a 16-word CLUT (index i = word i), texels routed on the second
 #     BITBLTBUF DPSM: 0x14 one low-nibble-first stream (10 levels, no row padding), 0 the PSMT4 pages' memory image (44,
