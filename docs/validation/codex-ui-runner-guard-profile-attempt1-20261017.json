@@ -1,0 +1,69 @@
+{
+  "recordedUtc": "2026-10-18T02:46:26.497929+00:00",
+  "terminalChunk": "589114",
+  "actualExitCode": 1,
+  "candidateManifestSha256": "dfa83d8661eaa8d0d9dd45a2b7f7dd2b21924b9266fc1298ab57998ca3eac54e",
+  "sourceReviewSha256": "95095311407b45250257ad8d68af560cbf3ec5b5c1d9259e9d9fffc4c861fabd",
+  "wrapperSha256": "e42e514cba7335c1153a174d6524d613daf3e2f6bfc966d6c3ec409a9c0d4a65",
+  "processSha256": "aa9e74a7eb6815e0c49fc36fa12ad9450196da19e09636d5b5dac15ec58509ee",
+  "diagnosticCaptureComplete": true,
+  "verifierProcessAccepted": false,
+  "applicationQualified": false,
+  "identityAccepted": false,
+  "sourcePayloadAcceptanceClaimed": false,
+  "applicationCasesExecuted": 0,
+  "originalUidAttemptUnchanged": true,
+  "elapsedSeconds": 120.08327269999427,
+  "stackSamples": 23,
+  "stackLogBytes": 44742,
+  "inventorySamples": 20,
+  "firstInventorySampleSeconds": 20.008660199993756,
+  "lastInventorySampleSeconds": 115.13727050001035,
+  "distinctHashPaths": 19,
+  "lastHashPath": "C:\\dev\\Multitool\\BethesdaMultitool\\tests\\BethesdaMultitool.Tests\\Helpers\\DiscImageStreams.cs",
+  "observed": "Twenty samples contain source_inventory between 20.009 and 115.137 seconds; nineteen samples identify different hash paths. The last is tests/BethesdaMultitool.Tests/Helpers/DiscImageStreams.cs. The current reproduction was advancing through source inventory before timeout.",
+  "limitation": "Sparse samples cannot measure complete call durations, reconstruct the original attempt, or prove the state between samples. Full guard and payload checks did not finish.",
+  "ownership": {
+    "rootPid": 5880,
+    "childPid": 54132,
+    "absent": true,
+    "separatePidQueryTerminal": "bbd5ef/0",
+    "leaseReleased": true,
+    "cleanupIntervention": false
+  },
+  "memory": {
+    "admission": {
+      "normalMinCommitGiB": 4.0,
+      "normalMinPhysicalGiB": 1.0,
+      "commitHeadroomGiB": 45.896949768066406,
+      "physicalGiB": 5.280002593994141
+    },
+    "samples": 65,
+    "minPhysicalGiB": 4.314460754394531,
+    "minCommitGiB": 43.28266525268555,
+    "maxTreePrivateGiB": 0.04869842529296875
+  },
+  "r6StandalonePreflight": {
+    "terminalChunk": "7cb9d4",
+    "actualExitCode": 1,
+    "command": "python -I -B source_guard.py --preflight",
+    "exceptionType": "ModuleNotFoundError",
+    "message": "No module named 'current_parent'",
+    "failedLine": 148,
+    "cause": "Direct isolated entry point does not add the packet directory to sys.path before its function-local imports.",
+    "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "sourceApplied": false,
+    "applicationCasesExecuted": 0,
+    "nextReadOnlyCommand": "python -I -B TestOutput/codex-q4a-music-validation-r6-20261017/apply.py",
+    "entryPointSha256": "ec099bd3d5d913482992e093d1a94f25d7b1c102b55f98e9fc2f66f041b73ebe",
+    "readOnlyEntryPointReview": "Existing apply.py lines 11-14 set bytecode/import path before importing source_guard; lines 35-39 call check(applied=False), print and return when --apply is absent, before application mkdir or staging. Same unchanged guard and all predicates; no source patch or bypass."
+  },
+  "nextAction": "The unmodified apply.py default path is performing the same R6 read-only guard with correct isolated imports. Application and full qualification wait for that actual result. UID successor guard budgeting remains separate; original 120-second probe is unchanged.",
+  "archive": {
+    "path": "docs/validation/evidence/bmt-ui-runner-guard-profile-attempt1-20261017.zip",
+    "sha256": "d0b66b27e295b4443dc6f6ed2c6311cd304eaaa5a70fd205718c7c744c974b2f",
+    "bytes": 24410,
+    "files": 18,
+    "fullReadback": true
+  }
+}
