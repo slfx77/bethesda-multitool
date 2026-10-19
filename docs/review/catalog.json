@@ -1,7 +1,157 @@
 {
   "version": 1,
-  "updated": "2026-10-17",
+  "updated": "2026-10-19",
   "items": [
+    {
+      "id": "bos-bar-notes-inspector-d07-20261018",
+      "title": "Brotherhood of Steel: Notes flyout and compact inspection",
+      "date": "October 18",
+      "type": "New GUI capture",
+      "tags": [
+        "new",
+        "images"
+      ],
+      "summary": "Notes and inspection details open in floating panels. BAR remains visible; the new native PNG is 402 x 276.",
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/bos-bar-d07-20261018-notes-closed.jpg",
+          "style": "hero",
+          "caption": "Notes closed; BAR rendered."
+        },
+        {
+          "kind": "image",
+          "src": "media/bos-bar-d07-20261018-notes-open.jpg",
+          "style": "hero",
+          "caption": "Notes open in a floating panel over BAR."
+        },
+        {
+          "kind": "image",
+          "src": "media/bos-bar-d07-20261018-inspector-selected.jpg",
+          "style": "hero",
+          "caption": "Selected element:302 in the compact inspector row."
+        },
+        {
+          "kind": "image",
+          "src": "media/bos-bar-d07-20261018-native-render.png",
+          "style": "hero",
+          "caption": "Native Save image: 402 x 276 PNG."
+        }
+      ],
+      "facts": "540 nodes; 168,441 triangles; 562 textures. Scene notes: 17 warnings, 5 information.",
+      "details": [
+        "Additional captures: dismissal, inspection details, Notes end, scene details, Preview collapse and navigation.",
+        "Next: fix Notes edge clipping and reduce the Scene notes summary height.",
+        "Remaining checks: exact renderer bounds, dismissal focus, keyboard/copy controls, themes and source lifecycle.",
+        "Both Full builds and all 67 selected tests passed. Native capture closed normally."
+      ],
+      "extraMedia": [
+        {
+          "kind": "image",
+          "src": "media/bos-bar-d07-20261018-notes-dismissed.jpg",
+          "style": "hero",
+          "caption": "Notes dismissed with Escape; BAR remains visible."
+        },
+        {
+          "kind": "image",
+          "src": "media/bos-bar-d07-20261018-inspector-details.jpg",
+          "style": "hero",
+          "caption": "Inspection details: node 303, occurrence 302, BAR.DDF."
+        },
+        {
+          "kind": "image",
+          "src": "media/bos-bar-d07-20261018-notes-end.jpg",
+          "style": "hero",
+          "caption": "Notes at the end: text is clipped at the left and right edges."
+        },
+        {
+          "kind": "image",
+          "src": "media/bos-bar-d07-20261018-shared-details.jpg",
+          "style": "hero",
+          "caption": "Scene details show Information and Warning entries."
+        },
+        {
+          "kind": "image",
+          "src": "media/bos-bar-d07-20261018-preview-collapsed.jpg",
+          "style": "hero",
+          "caption": "Preview collapsed; the asset list fills the released space."
+        },
+        {
+          "kind": "image",
+          "src": "media/bos-bar-d07-20261018-preview-deactivated.jpg",
+          "style": "hero",
+          "caption": "Data page after leaving Assets."
+        },
+        {
+          "kind": "image",
+          "src": "media/bos-bar-d07-20261018-preview-reactivated.jpg",
+          "style": "hero",
+          "caption": "Back in Assets: BAR visible and Notes closed."
+        }
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks good"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "bos-bar-notes-native-20261018",
+      "title": "Brotherhood of Steel: before the Notes correction",
+      "date": "October 18",
+      "type": "Before correction",
+      "tags": [
+        "images"
+      ],
+      "summary": "Earlier BAR (PS2) layout. Expanding Notes reduced the viewport to about 56 px high.",
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/bos-bar-20261018-notes-collapsed.jpg",
+          "style": "hero",
+          "caption": "Before correction: Notes collapsed - 1436 x 893"
+        },
+        {
+          "kind": "image",
+          "src": "media/bos-bar-20261018-notes-expanded.jpg",
+          "style": "hero",
+          "caption": "Before correction: Notes expanded - viewport about 56 px high"
+        },
+        {
+          "kind": "image",
+          "src": "media/bos-bar-20261018-native-render.png",
+          "style": "hero",
+          "caption": "Before correction: native Save image - 402 x 269 PNG"
+        }
+      ],
+      "facts": "540 nodes; 168,441 triangles; 562 textures; 22 notes.",
+      "details": [
+        "Historical captures before the Notes flyout correction. The new October 18 card shows the corrected layout."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks good"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
     {
       "id": "arena-palette-switching-20261017",
       "title": "Arena palette switching",
@@ -366,6 +516,1751 @@
         "The saved executable investigation found line doubling as the missing-setting default. Retail CD settings enable scanlines; Steam settings disable them.",
         "This is the same decoded-frame comparison used in the poster card."
       ]
+    },
+    {
+      "id": "progress-r1-tokens-20261018",
+      "title": "R1: Repair the three cancellation-token warnings.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Complete.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r1-tests-20261018",
+      "title": "R1: Qualify the affected tests.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Full build, deployed assembly checks and all seven tests passed.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r1-documents-20261018",
+      "title": "R1: Review and apply the eleven-file documentation package.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Original evidence and cycle-19 counts preserved.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r2-baseline-20261018",
+      "title": "R2: Recover the baseline comparison.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "The same 14 failures occur before S0b and in the candidate.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r2-managed-20261018",
+      "title": "R2: Qualify pooled streaming.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "408 managed tests passed.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r2-native-20261018",
+      "title": "R2: Qualify the bounded native probe.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "147 checks passed, including 18 aggregate-cache checks; three interactions skipped.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r2-canonical-20261018",
+      "title": "R2: Integrate through canonical Shared.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "12 affected managed tests passed.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r2-consumer-20261018",
+      "title": "R2: Adopt and qualify Shared in BMT.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Both Full consumer builds and all 67 selected tests passed.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r2-remaining-20261018",
+      "title": "R2: Finish total memory, DPI/device-loss and interaction checks.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Active, process and GPU memory coverage remains open.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r3-lazy-20261018",
+      "title": "R3: Apply lazy Arena A3 and both repairs.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Implementation independently reviewed; three build-guard controls passed.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r3-portable-20261018",
+      "title": "R3: Qualify the portable build and executable.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "160 bound source documents; 2,944 warnings, zero errors and zero added-line diagnostics.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r3-imports-20261018",
+      "title": "R3: Correct and exercise the Windows import chain.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "All seven import controls passed. Earlier failed attempts are preserved.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r3-windows-20261018",
+      "title": "R3: Complete Windows qualification and 149 tests.",
+      "date": "October 19, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "The full source check passed. The Windows build stopped at the physical-memory watchdog. Windows executable verification and all 149 application tests remain pending; zero tests ran.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r3-maps-20261018",
+      "title": "R3: Qualify five Arena entries from directory and disc sources.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "One cold measurement and five warm runs per entry.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r3-performance-20261018",
+      "title": "R3: Meet the Arena timing and memory limits.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "G1: added 2D ≤1 s; allocation ≤512 MiB; peak growth ≤256 MiB; retained ≤128 MiB. G2: added 3D-first ≤150 ms.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r3-mipmaps-20261018",
+      "title": "R3: Integrate mipmaps, then anisotropy and BMT settings.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "36-file implementation and native probe source-reviewed; 178 managed cases and GPU checks remain.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r3-streaming-20261018",
+      "title": "R3: Finish console texture-streaming qualification.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "LAB_1 on both consoles; PS2 LAB_2B within 320 MiB. Xbox LAB_2B has no world section.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r3-scene-20261018",
+      "title": "R3: Resolve scene-preview findings, collision z-fighting and renderer wording.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Overlapping renderer work remains serialized.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r4-xmidi-20261018",
+      "title": "R4: Qualify Arena XMIDI.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "110 selected tests passed.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r4-palette-20261018",
+      "title": "R4: Qualify palette switching and the crash repair.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Ten native palette changes completed; switching, preview and comparison approvals recorded.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r4-q3-20261018",
+      "title": "R4: Qualify the Daggerfall Q3 foundation.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "109 tests passed, including 18 retail cases.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r4-posters-20261018",
+      "title": "R4: Raise poster admission to 256 MiB and skip flat frames.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Scene7 output and the bounded cache observation qualified.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r4-music-20261018",
+      "title": "R4: Produce matched music comparisons and qualify the repair.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Game, game-synth MIDI and MeltySynth clips saved. Both Full builds and 63 tests passed, including six retail cases.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r4-ui-20261018",
+      "title": "R4: Qualify the UI/sprite changes and capture BAR.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Original cohort: 200 tests. Later Shared/Notes cohort: 67 tests. Native screenshots and a 402 × 276 PNG saved.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r4-notes-20261018",
+      "title": "R4: Fix Notes edge clipping and compact the Scene notes summary.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Owner feedback: remove inspection notes and place controls in a bottom overlay within the render viewport. Bounds, focus/keyboard, themes and lifecycle checks remain.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r4-roles-controls-20261018",
+      "title": "R4: Qualify the role verifier controls.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "58 synthetic controls passed, including 17 CS/reset witnesses. Earlier Steam/CD inspections covered 232/231 quest files.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r4-roles-pilot-20261018",
+      "title": "R4: Complete role-name and quest-view acceptance.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "The first 15 saved windows are independently reviewed. Inspect nine supplemental windows and finish caller/callee, timer and ABI evidence, then run the separate role pilot.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r4-synth-20261018",
+      "title": "R4: Integrate the selected synth, optional volume 128 and FM path.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Saved owner choices remain in the feedback history.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r4-worlds-20261018",
+      "title": "R4: Finish adaptive Redguard sky, PSP placements and remaining palette/native checks.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Preserved candidates still need integration and runtime acceptance.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r4-owner-media-20261018",
+      "title": "R4: Review the new music and poster outputs.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Owner feedback: the exported music is much quieter than the recording. Compare the sources and review the poster outputs.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r5-inventory-20261018",
+      "title": "R5: Reconcile the historical package inventory.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "All 76 recovered rows are retained.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r5-slices-20261018",
+      "title": "R5: Qualify the completed foundation slices.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Shell, waveform, classic video, speech, EGM/EGT, trimming and selected v18/export/repacker cohorts have bounded acceptance.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r5-png-20261018",
+      "title": "R5: Protect sprite PNG exports.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "All ten preservation regression cases passed in the 200-case batch.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r5-process-20261018",
+      "title": "R5: Qualify repacker process boundaries.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Three controls passed: size-limit acceptance, post-exit overflow refusal and live growth with process retirement.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r5-video-20261018",
+      "title": "R5: Qualify the repacker video launcher and capture adapter.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Source reviews passed. Startup/protocol/timeout controls, 34 adapter tests and converted-output comparison remain.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r5-gates-20261018",
+      "title": "R5: Close Gate 1c and target-aware Gate 2.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Retain exact-rest data and reconstructable source carriers.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r5-blender-20261018",
+      "title": "R5: Complete saved Blender readback, HALF/T2–T6 and NIF parity.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "NIF production admission remains closed until current validators and applicable family parity pass.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r5-hop-r-20261018",
+      "title": "R5: Resolve native-rigid hop R.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "46 historical rows remain unproved.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r5-remaining-20261018",
+      "title": "R5: Close remaining foundation-adoption obligations.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Shell, media, cache, speech, EGM, repacker and lifecycle checks; coefficient provenance and the rejected donor archive.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r6-source-20261018",
+      "title": "R6: Integrate the reviewed licensing, palette-layering and archive-dispatch work.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "The archive package has 13 authored tests; execution remains pending.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r6-quality-20261018",
+      "title": "R6: Finish callable review, performance and product quality.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Documentation, localization, licensing, operation parity and archive-layer inversion remain.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r6-matrix-20261018",
+      "title": "R6: Run the final Windows/Linux matrix at settled source and Shared pin.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Build, test, publish and consumer checks.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r6-publication-20261018",
+      "title": "R6: Complete publication-dependent clone/CI evidence.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Pushes, tags and releases need separate authorization.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-r6-closure-20261018",
+      "title": "R6: Close every adopted requirement by acceptance or owner deferral.",
+      "date": "October 18, 2026",
+      "type": "Plan checkpoint",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "macOS remains untested.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-image-bar-notes-20261018",
+      "title": "BAR with Notes open",
+      "date": "October 18, 2026",
+      "type": "Visual evidence",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Notes float over the scene. Edge clipping remains visible.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/bos-bar-d07-20261018-notes-open.jpg",
+          "caption": "Notes float over the scene. Edge clipping remains visible."
+        }
+      ],
+      "previousItemId": "bos-bar-notes-inspector-d07-20261018"
+    },
+    {
+      "id": "progress-image-bar-inspector-20261018",
+      "title": "Selected-element details",
+      "date": "October 18, 2026",
+      "type": "Visual evidence",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Node 303 · occurrence 302 · BAR.DDF.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/bos-bar-d07-20261018-inspector-details.jpg",
+          "caption": "Node 303 · occurrence 302 · BAR.DDF."
+        }
+      ],
+      "previousItemId": "bos-bar-notes-inspector-d07-20261018"
+    },
+    {
+      "id": "progress-image-bar-render-20261018",
+      "title": "BAR native image",
+      "date": "October 18, 2026",
+      "type": "Visual evidence",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "402 × 276 PNG · 540 nodes · 168,441 triangles · 562 textures.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/bos-bar-d07-20261018-native-render.png",
+          "caption": "402 × 276 PNG · 540 nodes · 168,441 triangles · 562 textures."
+        }
+      ],
+      "previousItemId": "bos-bar-notes-inspector-d07-20261018"
+    },
+    {
+      "id": "progress-image-arena-palette-20261018",
+      "title": "Arena palette switching",
+      "date": "October 18, 2026",
+      "type": "Visual evidence",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "ARENARW.IMG after HIGHROCK → LOGBOOK → Automatic / PAL.COL.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/arena-native-20261017-arenarw-automatic.jpg",
+          "caption": "ARENARW.IMG after HIGHROCK → LOGBOOK → Automatic / PAL.COL."
+        }
+      ],
+      "previousItemId": "arena-palette-switching-20261017"
+    },
+    {
+      "id": "progress-image-arena-markers-20261018",
+      "title": "Eight map-marker images",
+      "date": "October 18, 2026",
+      "type": "Visual evidence",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "STAFDUNG.CIF sheet · Automatic uses each frame’s source palette.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/arena-native-20261017-stafdung-sheet-automatic.jpg",
+          "caption": "STAFDUNG.CIF sheet · Automatic uses each frame’s source palette."
+        }
+      ],
+      "previousItemId": "arena-frames-sheet-20261017"
+    },
+    {
+      "id": "progress-image-arena-colors-20261018",
+      "title": "One image, five palettes",
+      "date": "October 18, 2026",
+      "type": "Visual evidence",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "PAL.COL · LOGBOOK.IMG · SPELLMKR.IMG · MENU.IMG · TAMRIEL.MNU.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/arena-cursor-palettes.png",
+          "caption": "PAL.COL · LOGBOOK.IMG · SPELLMKR.IMG · MENU.IMG · TAMRIEL.MNU."
+        }
+      ],
+      "previousItemId": "arena-palette-comparisons-20261016"
+    },
+    {
+      "id": "progress-image-scene7-20261018",
+      "title": "Redguard Scene7 poster",
+      "date": "October 18, 2026",
+      "type": "Visual evidence",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "640 × 480 · frame 18 · 1.19988 s · scanlines.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/redguard-scene7-selected-progress-20261017.png",
+          "caption": "640 × 480 · frame 18 · 1.19988 s · scanlines."
+        }
+      ]
+    },
+    {
+      "id": "progress-image-death-poster-20261018",
+      "title": "Fallout Tactics opening fade",
+      "date": "October 18, 2026",
+      "type": "Visual evidence",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "death.bik · 800 × 600 · selected frame at 1.0666666 s.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/poster-death-selected-20261017.png",
+          "caption": "death.bik · 800 × 600 · selected frame at 1.0666666 s."
+        }
+      ]
+    },
+    {
+      "id": "progress-older-bar-before-20261018",
+      "title": "Before the Notes correction",
+      "date": "October 18, 2026",
+      "type": "Earlier visual evidence",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Historical GUI capture: the expanded Notes list reduced the viewport.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/bos-bar-20261018-notes-expanded.jpg",
+          "caption": "Historical GUI capture: the expanded Notes list reduced the viewport."
+        }
+      ],
+      "previousItemId": "bos-bar-notes-native-20261018"
+    },
+    {
+      "id": "progress-older-bar-closed-20261018",
+      "title": "Current Notes panel closed",
+      "date": "October 18, 2026",
+      "type": "Earlier visual evidence",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "October 18 GUI capture, with BAR visible.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/bos-bar-d07-20261018-notes-closed.jpg",
+          "caption": "October 18 GUI capture, with BAR visible."
+        }
+      ],
+      "previousItemId": "bos-bar-notes-inspector-d07-20261018"
+    },
+    {
+      "id": "progress-older-arena-highrock-20261018",
+      "title": "HIGHROCK palette",
+      "date": "October 18, 2026",
+      "type": "Earlier visual evidence",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "ARENARW.IMG with HIGHROCK.IMG colors.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/arena-native-20261017-arenarw-highrock.jpg",
+          "caption": "ARENARW.IMG with HIGHROCK.IMG colors."
+        }
+      ],
+      "previousItemId": "arena-palette-switching-20261017"
+    },
+    {
+      "id": "progress-older-arena-logbook-20261018",
+      "title": "LOGBOOK palette",
+      "date": "October 18, 2026",
+      "type": "Earlier visual evidence",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "ARENARW.IMG with LOGBOOK.IMG colors.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/arena-native-20261017-arenarw-logbook.jpg",
+          "caption": "ARENARW.IMG with LOGBOOK.IMG colors."
+        }
+      ],
+      "previousItemId": "arena-palette-switching-20261017"
+    },
+    {
+      "id": "progress-older-dag2-first-20261018",
+      "title": "DAG2 initial frame",
+      "date": "October 18, 2026",
+      "type": "Earlier visual evidence",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "256 × 200 · 0 s.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/poster-dag2-default-20261017.png",
+          "caption": "256 × 200 · 0 s."
+        }
+      ]
+    },
+    {
+      "id": "progress-older-dag2-selected-20261018",
+      "title": "DAG2 selected poster",
+      "date": "October 18, 2026",
+      "type": "Earlier visual evidence",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "256 × 200 · 1.0068027 s; sparse bright pixels.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/poster-dag2-selected-20261017.png",
+          "caption": "256 × 200 · 1.0068027 s; sparse bright pixels."
+        }
+      ]
+    },
+    {
+      "id": "progress-music-comparison-20261018",
+      "title": "Over Snow: three matched playback routes",
+      "date": "October 18, 2026",
+      "type": "Audio comparison",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "80 seconds each · 44.1 kHz stereo · 192 kbps MP3 · original relative levels.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "media": [
+        {
+          "kind": "audio",
+          "src": "media/oversnow-game-80s-20261017.mp3",
+          "caption": "Game · General MIDI"
+        },
+        {
+          "kind": "audio",
+          "src": "media/oversnow-dosmid-80s-20261017.mp3",
+          "caption": "BMT MIDI · game synth"
+        },
+        {
+          "kind": "audio",
+          "src": "media/oversnow-melty-80s-20261017.mp3",
+          "caption": "BMT MIDI · MeltySynth"
+        }
+      ],
+      "previousItemId": "r-music-synth"
+    },
+    {
+      "id": "progress-video-tactics-death-20261018",
+      "title": "Fallout Tactics: death.bik video",
+      "date": "October 18, 2026",
+      "type": "Video evidence",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Video sample not yet generated. The export could not start because available memory was below the configured limit.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "videoStatus": "not-generated",
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/poster-death-selected-20261017.png",
+          "caption": "Saved poster · October 17 · 800 × 600."
+        }
+      ]
+    },
+    {
+      "id": "progress-marker-export-20261018",
+      "title": "Map-marker export",
+      "date": "October 18, 2026",
+      "type": "Export answer",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "The CLI exports separate PNG frames; the Assets pane extracts the original CIF. Sheet export remains open.",
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "arena-frames-sheet-20261017"
+    },
+    {
+      "id": "progress-music-level-20261019",
+      "title": "OVERSNOW: why the export sounds quieter",
+      "date": "October 19, 2026",
+      "type": "Answer",
+      "tags": [
+        "report",
+        "audio"
+      ],
+      "reportOnly": true,
+      "summary": "The louder clip is the game's FM (Sound Blaster) arrangement. BMT's export matches the game's own General MIDI output within 0.1 dB.",
+      "facts": "Mean level: game FM -22.0 dB; game General MIDI at music volume 127 (a new game) -29.1 dB; BMT's .mid through the same synth -29.2 dB; game General MIDI after loading a save (volume 128) -32.2 dB.",
+      "details": [
+        "The two clips you compared are different arrangements (FMOVER_S.HMI on FM, OVERSNOW.HMI on General MIDI) played by different synths, which is also why they do not sound like the same song.",
+        "The game's synth in these clips is DOSBox-X's General MIDI synth with the GeneralUser GS sound bank. MeltySynth is the library that would let BMT itself play and export its MIDI that way, with nothing to install.",
+        "No level is raised: an FM-sounding export needs the FM path, next after MeltySynth."
+      ],
+      "media": [
+        {
+          "kind": "audio",
+          "src": "media/oversnow-game-fm-dosbox.mp3",
+          "caption": "Game · FM / Steam default · -22.0 dB"
+        },
+        {
+          "kind": "audio",
+          "src": "media/oversnow-game-gm-master127.mp3",
+          "caption": "Game · General MIDI / new game · -29.1 dB"
+        },
+        {
+          "kind": "audio",
+          "src": "media/oversnow-bmt-dosmid-127.mp3",
+          "caption": "BMT MIDI · game's synth · -29.2 dB"
+        },
+        {
+          "kind": "audio",
+          "src": "media/oversnow-game-gm-master128.mp3",
+          "caption": "Game · General MIDI / loaded save · -32.2 dB"
+        }
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Understood"
+        },
+        {
+          "value": "needs-work",
+          "label": "Still needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "r-music-synth"
+    },
+    {
+      "id": "progress-assets-map-20261019",
+      "title": "Why a level shows in the Assets view",
+      "date": "October 19, 2026",
+      "type": "Answer",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Assets previews any file it can render, and BAR.DDF is a whole level. Per your October 16 choice, levels will leave the Assets render: the preview shows an Open in Map Viewer button instead.",
+      "details": [
+        "The same change removes the notes panel (notes go to the log) and moves the viewport controls into an overlay at the bottom of the render, as you asked.",
+        "The design is being updated to the current code; implementation follows the current build."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Understood"
+        },
+        {
+          "value": "needs-work",
+          "label": "Not what I meant"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-image-bar-inspector-20261018"
     }
   ]
 }

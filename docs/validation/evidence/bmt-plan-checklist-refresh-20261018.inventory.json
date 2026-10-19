@@ -1,0 +1,122 @@
+{
+  "schema": "bmt.curated-evidence-preservation/1",
+  "createdUtc": "2026-10-18T18:22:30.587179+00:00",
+  "archive": "docs/validation/evidence/bmt-plan-checklist-refresh-20261018.zip",
+  "archiveSha256": "cfe39e10e1125dc131853e690a343113897fe538d5cb7635088bed39050d9f5f",
+  "archiveBytes": 394632,
+  "files": 14,
+  "uncompressedBytes": 686167,
+  "fullByteAndCrcReadbackVerified": true,
+  "originalFilesUnchanged": true,
+  "roots": [
+    "TestOutput/codex-plan-checklist-reconciliation-20261018",
+    "TestOutput/codex-plan-checklist-publication-20261018",
+    "TestOutput/codex-ui-notes-terminal-docs-20261018"
+  ],
+  "scope": "Preserves checklist reconciliation, exact publication before/after and observed browser outcome/two JPEGs, plus Notes terminal-documentation preimages/receipt. No new application capture, build, tests, browser or network execution.",
+  "historicalApplicationTerminal": "c2617f/0",
+  "historicalBrowserVerificationTerminal": "915eaa/0",
+  "historicalRejectedPreflightTerminal": "e7bfe4/1",
+  "feedbackSha256RecordedUnchanged": "8df6de8685c12ffbe2d4306ce5da03c9312af452f39c6981bda2a778bb42c1e8",
+  "currentFeedbackReadOrChanged": false,
+  "entries": [
+    {
+      "path": "TestOutput/codex-plan-checklist-publication-20261018/application.json",
+      "bytes": 606,
+      "sha256": "327dd34e7bf7a636979a9e21968ff7d4ffdce165714f8609b501d137c04c1425",
+      "zipCrc32": "8ac4b478",
+      "readbackExact": true
+    },
+    {
+      "path": "TestOutput/codex-plan-checklist-publication-20261018/browser-verification.json",
+      "bytes": 955,
+      "sha256": "33acccd1dc9e3dc105ec9280ce412b9543f7ff3d06120351534dca4e08e0519d",
+      "zipCrc32": "8a4b54ab",
+      "readbackExact": true
+    },
+    {
+      "path": "TestOutput/codex-plan-checklist-publication-20261018/checklist-media.jpg",
+      "bytes": 144734,
+      "sha256": "94de60096e4d0e6be992402583337d8368424c7a33c08370e77847c6a656f1e2",
+      "zipCrc32": "c113011a",
+      "readbackExact": true
+    },
+    {
+      "path": "TestOutput/codex-plan-checklist-publication-20261018/checklist-updated.jpg",
+      "bytes": 173772,
+      "sha256": "c3b6f904642ca7953cf7aefa04fc38c64b5774554e5391d548b2599804c6400f",
+      "zipCrc32": "4741dafb",
+      "readbackExact": true
+    },
+    {
+      "path": "TestOutput/codex-plan-checklist-publication-20261018/progress-after.html",
+      "bytes": 14711,
+      "sha256": "ada042bfef8d35050e14c1a39e9fa830a46fc08fd121c17ca66e4aec155858a6",
+      "zipCrc32": "1d3ef1df",
+      "readbackExact": true
+    },
+    {
+      "path": "TestOutput/codex-plan-checklist-publication-20261018/progress-before.html",
+      "bytes": 14672,
+      "sha256": "0b91ba90ab1f17ad5b001bb6473c1756d6f0fb66ebab2226f9f838d1835ab7d7",
+      "zipCrc32": "c9c7a6c5",
+      "readbackExact": true
+    },
+    {
+      "path": "TestOutput/codex-plan-checklist-reconciliation-20261018/CHECKLIST.md",
+      "bytes": 11129,
+      "sha256": "af347511a24eefe361335cc1265840a287dc24d513c7cbc8ca2447644ca01149",
+      "zipCrc32": "546e808f",
+      "readbackExact": true
+    },
+    {
+      "path": "TestOutput/codex-plan-checklist-reconciliation-20261018/media.json",
+      "bytes": 7476,
+      "sha256": "581c3daad30be11079b9b9db152d6598b8d772aebd00a8126abe5a4b95be56cc",
+      "zipCrc32": "ab32139f",
+      "readbackExact": true
+    },
+    {
+      "path": "TestOutput/codex-plan-checklist-reconciliation-20261018/references.json",
+      "bytes": 6133,
+      "sha256": "08ee38974ba5316e7c9c4bed876045889c3088b5afffd16366c820e90ee8b330",
+      "zipCrc32": "d1bad008",
+      "readbackExact": true
+    },
+    {
+      "path": "TestOutput/codex-plan-checklist-reconciliation-20261018/replacements.json",
+      "bytes": 6721,
+      "sha256": "a3b901af09fcf95e6599174fde607a16c647f3561df29a0a0f635566c014aed6",
+      "zipCrc32": "40700d12",
+      "readbackExact": true
+    },
+    {
+      "path": "TestOutput/codex-ui-notes-terminal-docs-20261018/continuation-before.md",
+      "bytes": 147515,
+      "sha256": "5d2f977d5f862b9c7665ba978e3da5cbbd49136ecd223080cc27fca4344b0e9d",
+      "zipCrc32": "0f41f681",
+      "readbackExact": true
+    },
+    {
+      "path": "TestOutput/codex-ui-notes-terminal-docs-20261018/ledger-before.md",
+      "bytes": 151412,
+      "sha256": "f200e94a2d732b8d63a5b428a5b770f8890eaeee012bce39b82260dd2a9d31cf",
+      "zipCrc32": "3f5d2a0b",
+      "readbackExact": true
+    },
+    {
+      "path": "TestOutput/codex-ui-notes-terminal-docs-20261018/receipt-before.md",
+      "bytes": 5350,
+      "sha256": "f2bd28caf693a357e74334860ce118277a3f97291d99b2cedc0930b8cce157a4",
+      "zipCrc32": "2875fea6",
+      "readbackExact": true
+    },
+    {
+      "path": "TestOutput/codex-ui-notes-terminal-docs-20261018/receipt.json",
+      "bytes": 981,
+      "sha256": "176cb76092df1be633954042ab788a9840ac1c81db6c573b4d2b1671b416a07f",
+      "zipCrc32": "582fe15d",
+      "readbackExact": true
+    }
+  ]
+}
