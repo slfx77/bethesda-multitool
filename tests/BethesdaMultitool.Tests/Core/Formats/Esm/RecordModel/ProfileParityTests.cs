@@ -30,7 +30,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.RecordModel;
 [Trait("Category", TestCategories.BucketB)]
 public class ProfileParityTests
 {
-    /// <summary>Mismatches quoted in the failure message before it is truncated.</summary>
+    /// <summary>Divergences quoted in the failure message; the count it reports covers every one.</summary>
     private const int MaxReportedMismatches = 5;
 
     [Theory]
@@ -174,6 +174,7 @@ public class ProfileParityTests
         var byFormId = parityCase.IndexByFormId(records);
 
         var compared = 0;
+        var diverged = 0;
         var mismatches = new List<string>();
         foreach (var (formId, tree) in records.DecodedTreesByFormId)
         {
@@ -188,7 +189,13 @@ public class ProfileParityTests
                 BethesdaGame.FalloutNewVegas, resolver, records));
 
             compared++;
-            if (typed != profiled && mismatches.Count < MaxReportedMismatches)
+            if (typed == profiled)
+            {
+                continue;
+            }
+
+            diverged++;
+            if (mismatches.Count < MaxReportedMismatches)
             {
                 mismatches.Add(
                     $"{parityCase.Signature} 0x{formId:X8} ({parityCase.EditorId(record)}):\n"
@@ -199,8 +206,9 @@ public class ProfileParityTests
         Assert.True(compared > parityCase.MinimumCompared,
             $"Expected to compare more than {parityCase.MinimumCompared} FNV "
             + $"{parityCase.Noun}; got {compared}. The master may have failed to decode.");
-        Assert.True(mismatches.Count == 0,
-            $"{mismatches.Count} of {compared} {parityCase.Noun} diverged from the typed builder:\n\n"
+        Assert.True(diverged == 0,
+            $"{diverged} of {compared} {parityCase.Noun} diverged from the typed builder; "
+            + $"the first {mismatches.Count} follow:\n\n"
             + string.Join("\n\n", mismatches));
     }
 

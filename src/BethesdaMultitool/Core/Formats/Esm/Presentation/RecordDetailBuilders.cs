@@ -429,21 +429,33 @@ internal static class RecordDetailBuilders
 
         if (records != null)
         {
-            var infos = records.Dialogues
-                .Where(dialogue => dialogue.TopicFormId == topic.FormId)
-                .Select(dialogue => new RecordDetailListItem
-                {
-                    Label = $"0x{dialogue.FormId:X8}",
-                    Value = dialogue.Responses.FirstOrDefault()?.Text
-                            ?? dialogue.PromptText
-                            ?? "(no text)",
-                    LinkedFormId = dialogue.FormId
-                })
-                .ToList();
-            sections.Add(RecordDetailHelpers.ListSection("INFO Records", infos));
+            sections.Add(BuildTopicInfoSection(records, topic.FormId));
         }
 
         return RecordDetailHelpers.Model("DIAL", topic.FormId, topic.EditorId, topic.FullName, sections);
+    }
+
+    /// <summary>
+    ///     The DIAL "INFO Records" section: every INFO whose topic is <paramref name="topicFormId" />, in
+    ///     collection order, each valued with its first response text, else its prompt. The typed builder and
+    ///     <c>DialogTopicProfile</c> both call it, so neither path can cap or reorder the list alone.
+    /// </summary>
+    internal static RecordDetailSection BuildTopicInfoSection(RecordCollection records, uint topicFormId)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+
+        var infos = records.Dialogues
+            .Where(dialogue => dialogue.TopicFormId == topicFormId)
+            .Select(dialogue => new RecordDetailListItem
+            {
+                Label = $"0x{dialogue.FormId:X8}",
+                Value = dialogue.Responses.FirstOrDefault()?.Text
+                        ?? dialogue.PromptText
+                        ?? "(no text)",
+                LinkedFormId = dialogue.FormId
+            })
+            .ToList();
+        return RecordDetailHelpers.ListSection("INFO Records", infos);
     }
 
     internal static RecordDetailModel BuildCell(CellRecord cell, FormIdResolver resolver)

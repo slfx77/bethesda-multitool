@@ -10,8 +10,9 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 /// <summary>
 ///     The DIAL presentation profile — reproduces <see cref="RecordDetailBuilders.BuildDialogTopic" /> from a
 ///     schema-decoded tree plus the record set. The first profile to need cross-record data: the "INFO
-///     Records" section is the topic's child INFO lines, pulled from <see cref="RecordCollection.Dialogues" />
-///     (the same query the typed builder uses) — hence the <c>records</c> parameter on
+///     Records" section is the topic's child INFO lines, built from <see cref="RecordCollection.Dialogues" />
+///     by <see cref="RecordDetailBuilders.BuildTopicInfoSection" />, the helper the typed builder calls, so
+///     the two lists match by construction; hence the <c>records</c> parameter on
 ///     <see cref="IRecordProfile.Build" />. FNV-exact for an ESM load (proven by
 ///     <c>DialogTopicProfileParityTests</c>); other games get the same sectioned shape.
 ///     <para>
@@ -62,19 +63,7 @@ internal sealed class DialogTopicProfile : IRecordProfile
 
         if (records != null)
         {
-            var infos = records.Dialogues
-                .Where(dialogue => dialogue.TopicFormId == formId)
-                .Take(20)
-                .Select(dialogue => new RecordDetailListItem
-                {
-                    Label = $"0x{dialogue.FormId:X8}",
-                    Value = dialogue.Responses.FirstOrDefault()?.Text
-                            ?? dialogue.PromptText
-                            ?? "(no text)",
-                    LinkedFormId = dialogue.FormId
-                })
-                .ToList();
-            sections.Add(RecordDetailHelpers.ListSection("INFO Records", infos));
+            sections.Add(RecordDetailBuilders.BuildTopicInfoSection(records, formId));
         }
 
         return RecordDetailHelpers.Model("DIAL", formId, editorId, displayName, sections);

@@ -112,8 +112,9 @@ internal sealed class PackageProfile : IRecordProfile
             : null;
     }
 
-    // PLD2: "Type"(S32, low byte) + a mid-struct "Location" union (4-byte variants) + "Radius"(S32). The union
-    // now decodes; its 4 bytes are the same value the typed model reads as a U32 whichever variant applies.
+    // PLD2: "Type"(S32, low byte) + a mid-struct "Location" union (4-byte variants) + "Radius"(S32). The decoder
+    // picks the union's arm by Type and boxes a FormID arm as uint but an object-type or unused arm as long, so
+    // the union is read through Int: the same U32 the typed model reads whichever arm applies.
     private static PackageLocation? LocationFromStruct(DecodedNode? node)
     {
         if (node is null || ChildByLabel(node, "Location") is not { } location)
@@ -124,13 +125,14 @@ internal sealed class PackageProfile : IRecordProfile
         return new PackageLocation
         {
             Type = (byte)(Int(ChildByLabel(node, "Type")) ?? 0),
-            Union = location.RawValue as uint? ?? 0,
+            Union = (uint)(Int(location) ?? 0),
             Radius = (int)(Int(ChildByLabel(node, "Radius")) ?? 0)
         };
     }
 
     // PTDT/PTD2: "Type"(S32, low byte) + a mid-struct "Target" union (4-byte variants) + "Count / Distance"(S32)
-    // + "Unknown"(Float). Read the decoded union value and the trailing fields.
+    // + "Unknown"(Float). The union is read through Int as in LocationFromStruct (the object-type arm is boxed
+    // as long, which "as uint?" read as 0), then the trailing fields.
     private static PackageTarget? TargetFromStruct(DecodedNode? node)
     {
         if (node is null || ChildByLabel(node, "Target") is not { } target)
@@ -141,7 +143,7 @@ internal sealed class PackageProfile : IRecordProfile
         return new PackageTarget
         {
             Type = (byte)(Int(ChildByLabel(node, "Type")) ?? 0),
-            FormIdOrType = target.RawValue as uint? ?? 0,
+            FormIdOrType = (uint)(Int(target) ?? 0),
             CountDistance = (int)(Int(ChildByLabel(node, "Count / Distance")) ?? 0),
             AcquireRadius = Float(ChildByLabel(node, "Unknown")) ?? 0f
         };
