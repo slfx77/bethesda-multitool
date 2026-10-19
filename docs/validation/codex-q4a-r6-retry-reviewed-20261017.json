@@ -1,0 +1,24 @@
+{
+  "candidateManifestSha256": "397cf3291f4e3e8a23db53e6c80cdf8486fe9c49e247571b6d6942fb7cac0f40",
+  "reviewSha256": "c72d60c1290192bc38980aa382f916e30981dab48713fb3d4eda769e905c649b",
+  "bindingSha256": "0a503941ba32bc25b7d5e711b6d1628f3f35fc0f9ea073683a0856ee944e8039",
+  "reviewTerminal": "4a879a/0",
+  "syntaxTerminal": "f1b517/0",
+  "initialReviewerFailure": "016bc7/1: incorrect CRLF expectation; both source files are LF; original reviewer/failure retained.",
+  "staticReviewAccepted": true,
+  "admissionControls": 40,
+  "originalParserObligationsRetained": 82,
+  "expectedCases": 63,
+  "runtimeAccepted": false,
+  "sourceAppliedAgain": false,
+  "candidateModulesImported": false,
+  "applicationCasesExecuted": 0,
+  "nextAction": "Complete current source preflight and one normal Full portable retry after Foundation terminal release. Physical admission6GiB; stop on failure.",
+  "archive": {
+    "path": "docs/validation/evidence/bmt-q4a-r6-retry-reviewed-20261017.zip",
+    "sha256": "4a47d6579af164961e467b626ea70b3f4e8797ae7725bcc6504c100dfa540f03",
+    "bytes": 48337,
+    "files": 24,
+    "fullReadback": true
+  }
+}

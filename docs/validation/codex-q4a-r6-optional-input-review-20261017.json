@@ -1,0 +1,34 @@
+{
+  "source": "a2ecd0701cf6d197e664161d6b35e0cc1321d9af",
+  "shared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "candidateManifestSha256": "25539d4ac0552379a2a70056fd3f5fbf68ddd5da1a53bc065f97dece60bd825b",
+  "peerManifestSha256": "1eee4868ef9088ef5f3a609fa1419b0bfd725a1153a8c729ed2c7cd733489522",
+  "peerReviewSha256": "dd86c0d34ed718084abd7f01e6fb4950d39632bb0dc34952e25e4406d0f3687a",
+  "stageTerminal": {
+    "chunk": "2316a7",
+    "exitCode": 0
+  },
+  "behaviorSourceAccepted": true,
+  "callableDocumentationAdded": true,
+  "liveSourceChanged": false,
+  "compiled": false,
+  "testsExecuted": 0,
+  "runtimeAccepted": false,
+  "requiredNextCases": 63,
+  "originalCases": 61,
+  "newCases": 2,
+  "retainedR5": {
+    "executed": 61,
+    "succeeded": 60,
+    "failed": 1,
+    "skipped": 0,
+    "accepted": false
+  },
+  "archive": {
+    "path": "docs/validation/evidence/bmt-q4a-r6-optional-input-review-20261017.zip",
+    "sha256": "2296d65c6f5ae432c9671abb8a51f290dbff62ba5f1ff3a43031b46ecd4196ed",
+    "bytes": 32031,
+    "files": 12,
+    "fullReadback": true
+  }
+}

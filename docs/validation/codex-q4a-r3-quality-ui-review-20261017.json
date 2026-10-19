@@ -1,0 +1,102 @@
+{
+  "recordedUtc": "2026-10-18T00:17:54.473492+00:00",
+  "source": "a2ecd0701cf6d197e664161d6b35e0cc1321d9af",
+  "shared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "sourceSnapshotSha256": "da42a5e986d2933925389fc26e820a2e9f01cd0f371caf2e4ae73f3e31bcf9b0",
+  "build": {
+    "terminal": "c3a9d9",
+    "actualExitCode": 0,
+    "receiptSha256": "9d5f34a421e5b6b16e99f0d7e1bf4f8c25ae3eb3aa5d2f40b54012bf03d27244",
+    "startedUtc": "2026-10-17T23:49:41.7004126Z",
+    "finishedUtc": "2026-10-18T00:05:45.7247140Z",
+    "admission": {
+      "physicalGiB": 10.822200775146484,
+      "normalMinPhysicalGiB": 1.0,
+      "normalMinCommitGiB": 4.0,
+      "commitHeadroomGiB": 54.17496871948242
+    },
+    "watchdog": null,
+    "childExitCode": 0,
+    "wrapperExitCode": 0,
+    "leaseReleased": true,
+    "processAbsent": true,
+    "physicalMinimumGiB": 4.542427062988281,
+    "peakSampledTreePrivateGiB": 4.358245849609375
+  },
+  "verification": {
+    "terminal": "7e8f55",
+    "actualExitCode": 1,
+    "accepted": false,
+    "receiptSha256": "d74c99727ec74031f5ae8603057320dcc3cf376a565de73cc2b69cf8e9e3b7f5",
+    "boundDocuments": 24,
+    "warnings": 2401,
+    "errors": 0,
+    "blockingDiagnostics": [],
+    "authoredLineDiagnostics": [
+      "C:\\dev\\Multitool\\BethesdaMultitool\\tests\\BethesdaMultitool.Tests\\Core\\AssetBrowse\\DaggerfallQuestPreviewSourceTests.cs(178,47): warning S5034: Refactor this 'ValueTask' usage to consume it only once. [C:\\dev\\Multitool\\BethesdaMultitool\\tests\\BethesdaMultitool.Tests\\BethesdaMultitool.Tests.csproj]",
+      "C:\\dev\\Multitool\\BethesdaMultitool\\tests\\BethesdaMultitool.Tests\\Core\\AssetBrowse\\DaggerfallQuestPreviewSourceTests.cs(529,17): warning S3877: Remove this 'throw' statement. [C:\\dev\\Multitool\\BethesdaMultitool\\tests\\BethesdaMultitool.Tests\\BethesdaMultitool.Tests.csproj]",
+      "C:\\dev\\Multitool\\BethesdaMultitool\\tests\\BethesdaMultitool.Tests\\Core\\Repack\\MusicProcessorTests.cs(169,24): warning xUnit2031: Do not use a Where clause to filter before calling Assert.Single. Use the overload of Assert.Single that accepts a filtering function. (https://xunit.net/xunit.analyzers/rules/xUnit2031) [C:\\dev\\Multitool\\BethesdaMultitool\\tests\\BethesdaMultitool.Tests\\BethesdaMultitool.Tests.csproj]"
+    ]
+  },
+  "testRepairs": {
+    "manifestSha256": "1e846fb34f75e788c624427ccecc1e29de4b145f7b8853bdda399d365aaf7238",
+    "changedTestFiles": 2,
+    "productionChanged": false,
+    "sourceApplied": false,
+    "independentReviewPending": true
+  },
+  "applicationTests": {
+    "executed": 0,
+    "succeeded": 0,
+    "skipped": 0,
+    "failed": 0
+  },
+  "windowsExecuted": false,
+  "nativeExecuted": false,
+  "newMediaCreated": false,
+  "postSourceGuard": {
+    "terminal": "5255c8",
+    "actualExitCode": 0,
+    "sourceInputs": 11629,
+    "receiptSha256": "66b9d4abc6cac04a1e36dea1a016818f6a0d91656f59ea8aee43c858bc5c1596"
+  },
+  "runtimePathsPreserved": 29,
+  "uiReview": {
+    "terminal": "41df0c",
+    "actualExitCode": 0,
+    "manifestSha256": "624d8410f2cbb6ba1e460a7f8a959071ce79fd76fa236558c8529792fd382b84",
+    "reviewSha256": "de365b04e0f690b418559db688b1d200550abb3a7e2ee199cc4841b9306e09e8",
+    "staticReviewAccepted": true,
+    "runtimeAccepted": false,
+    "sourceApplied": false,
+    "verified": {
+      "sealedCombinedFiles": 76,
+      "referencedSealedFiles": 116,
+      "exactCurrentPreimages": 34,
+      "exactReviewedFinalSources": 34,
+      "dependencyOccurrences": 49,
+      "finalProseOverlays": 4,
+      "patchReplayedToExactFinalText": true,
+      "independentAddedLinesContainedInPreservedDiagnosticUnion": true,
+      "metadataAlignmentEqualityClaimed": false,
+      "staticSelectedFactMethodIdentities": 31,
+      "runnerDiscoveredCases": null,
+      "testsExecuted": 0,
+      "actorSourceInventory": {
+        "facts": 8,
+        "theories": 4,
+        "literalDataRows": 12
+      },
+      "liveSourceAndIndexUnchanged": true
+    }
+  },
+  "archive": {
+    "path": "docs/validation/evidence/bmt-q4a-r3-quality-ui-review-20261017.zip",
+    "sha256": "b9552fe854351dec2bebbe2d0f09bb87b62f80e94e432dbe336917a056c8e598",
+    "bytes": 1298490,
+    "evidenceFiles": 247,
+    "fullReadbackPassed": true
+  },
+  "heavyWindowReleased": true,
+  "nextAction": "Consume independent test-repair review and independently review R4 successor, bind then-current HEAD, apply two test repairs and run original Full portable/Windows and all 61 cases. Then integrate reviewed combined UI plus actor overlay at a separate settled-source transition. Full cut1c/cut2/PhaseF stays open."
+}

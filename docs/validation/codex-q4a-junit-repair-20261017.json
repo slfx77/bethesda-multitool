@@ -1,0 +1,23 @@
+{
+  "actualTerminalChunk": "3b8457",
+  "actualExitCode": 0,
+  "parserCorrectionAccepted": true,
+  "originalControls": 45,
+  "additionalControls": 37,
+  "totalControls": 82,
+  "sourceReviewSha256": "79f643428e2edf974e37c6973e592fe3df6582f582ba323cd6b5f2b28fd694d0",
+  "controlsResultSha256": "e210cb654f8a73683d97379d5df1486b25e3dcfdb72d51b32077efb289be3307",
+  "candidateSha256": "bd0b22b5a3eeed66951d9d55e5db2da6cb7f71df2779b4d8add08e550c0afdfb",
+  "peerManifestSha256": "5d01cbfd6dab367af03e911103dba4b08e32f3dd1ba4093266932184cbf239b7",
+  "oldReceiptsReclassified": false,
+  "applicationTestsExecuted": 0,
+  "sourceApplied": false,
+  "nextAction": "Consume independent optional-input source review; author coherent source/runner successor before application and fresh runtime qualification.",
+  "archive": {
+    "path": "docs/validation/evidence/bmt-q4a-junit-repair-20261017.zip",
+    "sha256": "383e3aaa748c2e098920577d28851cf93d01048d57578abc57b067a74e9d8eca",
+    "bytes": 82959,
+    "files": 106,
+    "fullReadbackPassed": true
+  }
+}

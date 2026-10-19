@@ -1,0 +1,73 @@
+{
+  "recordedUtc": "2026-10-18T01:28:41.605385+00:00",
+  "source": "a2ecd0701cf6d197e664161d6b35e0cc1321d9af",
+  "shared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "sourceSnapshotSha256": "17b4720a8b22ffc84c2f0d3686f15cda6c7e513d77cb0ff25b61ed2281ed42da",
+  "implementationApplied": true,
+  "changedTestFiles": 1,
+  "retainedComponentFiles": 8,
+  "productionBytesChanged": false,
+  "caseIdentities": 61,
+  "syntheticCases": 55,
+  "retailCases": 6,
+  "skipAllowance": 0,
+  "rootSteps": [
+    {
+      "step": "independent-successor-review",
+      "terminalChunk": "bb8c6f",
+      "actualExitCode": 0,
+      "reviewSha256": "4a39c8ffac295f16f6ec027671593a56889fb6f1cc1e958e2caa38bc4ae60783",
+      "manifestSha256": "ff7dd7dbb59202ee3ad575d85c8d64ce21cde2936025604c2eed069309532c48"
+    },
+    {
+      "step": "current-review-binding",
+      "terminalChunk": "43a580",
+      "actualExitCode": 0,
+      "receiptSha256": "3e385888118b32edb3d2c4402deaf7da556ba9f627ac03f916a055c3904c6ab0"
+    },
+    {
+      "step": "read-only-preflight",
+      "terminalChunk": "8277c8",
+      "actualExitCode": 0,
+      "receiptSha256": "5ced5e5b96aef011ca14633e0692a584aaf4a6e0f164ce82c9b257e3aef20c22"
+    },
+    {
+      "step": "synthetic-parser-controls",
+      "terminalChunk": "46c5d2",
+      "actualExitCode": 0,
+      "receiptSha256": "f0be0b4708b1b50aa1d9cbe30b06c242628761b11a8bc22fd3170d0b06619042",
+      "controls": 45
+    },
+    {
+      "step": "guarded-source-application",
+      "terminalChunk": "5f2487",
+      "actualExitCode": 0,
+      "receiptSha256": "bb6017173f8bbf732a8b8f4a438444d5e4f3cb68c5085d816b4424ebb70e2409",
+      "sourceSnapshotSha256": "17b4720a8b22ffc84c2f0d3686f15cda6c7e513d77cb0ff25b61ed2281ed42da"
+    }
+  ],
+  "applicationReceiptSha256": "bb6017173f8bbf732a8b8f4a438444d5e4f3cb68c5085d816b4424ebb70e2409",
+  "applicationTests": {
+    "executed": 0,
+    "succeeded": 0,
+    "skipped": 0,
+    "failed": 0
+  },
+  "portableBuildExecuted": false,
+  "windowsBuildExecuted": false,
+  "nativeExecuted": false,
+  "newMediaCreated": false,
+  "archive": {
+    "path": "docs/validation/evidence/bmt-q4a-r5-application-20261017.zip",
+    "sha256": "b6c843c9fcbe52cdb1edbcc8c261118904afd6bf49e10bc514c9d121857e4391",
+    "bytes": 848457,
+    "evidenceFiles": 129,
+    "fullReadbackPassed": true
+  },
+  "nextAction": "Claim the Foundation-released quiet window for Full portable build, exact source/PDB/deployment verification, all 61 cases, Windows build/verification and managed qualification.",
+  "limits": [
+    "Source application only; no accepted R5 executable or application test result.",
+    "Failed R4 build and all four compiler controls remain preserved.",
+    "42-path UI composition remains unapplied. Complete cut 1c, cut 2 and Phase F remain open."
+  ]
+}

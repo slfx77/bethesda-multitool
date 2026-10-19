@@ -1,0 +1,65 @@
+{
+  "recordedUtc": "2026-10-18T00:30:18.201878+00:00",
+  "source": "a2ecd0701cf6d197e664161d6b35e0cc1321d9af",
+  "shared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "sourceSnapshotSha256": "d09684e09610d8e78ea9dfa1161c7517747f9dbd808e0e32ab3192f770e19a31",
+  "implementationApplied": true,
+  "changedTestFiles": 2,
+  "retainedComponentFiles": 7,
+  "productionBytesChanged": false,
+  "caseIdentities": 61,
+  "syntheticCases": 55,
+  "retailCases": 6,
+  "skipAllowance": 0,
+  "rootReview": {
+    "terminalChunk": "153675",
+    "actualExitCode": 0,
+    "reviewSha256": "8eaff3701adcc3c47b9305fc0fa465c7ec5dd745988891739b76aa6b1419d1a0",
+    "manifestSha256": "70dfbded1c13de84b4ceabe11a9e426b1aa8aabfb086bc1ccc6ff113bc480fb1"
+  },
+  "binding": {
+    "terminalChunk": "32c97c",
+    "actualExitCode": 0,
+    "sha256": "600c41dfacf1fda9deef393e69c11e1fb7366901c829dbc5c6957cd8050339da"
+  },
+  "preflight": {
+    "terminalChunk": "4febdb",
+    "actualExitCode": 0,
+    "sha256": "c16fb39eb2ae8fd27a8a228b6ac107df625e31dd1055fc74ad4107eca5193dbb"
+  },
+  "parserControls": {
+    "terminalChunk": "440555",
+    "actualExitCode": 0,
+    "controls": 45,
+    "sha256": "2b1526b6db3338197effa87cc92860c0f5aed2acbfe3ce46cfd95f2aa1d828be"
+  },
+  "application": {
+    "terminalChunk": "534bee",
+    "actualExitCode": 0,
+    "sha256": "049f7534e0952bc4cf3bc5816733303065187689f6921be3511a613d88447731"
+  },
+  "applicationTests": {
+    "executed": 0,
+    "succeeded": 0,
+    "skipped": 0,
+    "failed": 0
+  },
+  "portableBuildExecuted": false,
+  "windowsBuildExecuted": false,
+  "nativeExecuted": false,
+  "newMediaCreated": false,
+  "archive": {
+    "path": "docs/validation/evidence/bmt-q4a-r4-application-20261017.zip",
+    "sha256": "bf3042e2ada38b836ac45ed49a3ee85c257d842e3909a393f5453b5b865b9836",
+    "bytes": 835182,
+    "evidenceFiles": 126,
+    "fullReadbackPassed": true
+  },
+  "nextAction": "Wait for current Foundation NMT sequence to settle, claim quiet heavy window, then unchanged Full portable and source/PDB/deployment verification, all four groups of 61 exact cases, Windows verification and managed qualifier.",
+  "limits": [
+    "Source review and application only; no accepted R4 executable or test result.",
+    "Original failed builds, watchdog stops and rejected R3 verifier retained.",
+    "UI package remains unapplied; no Shared adoption.",
+    "Complete cut 1c, cut 2 and Phase F remain open."
+  ]
+}

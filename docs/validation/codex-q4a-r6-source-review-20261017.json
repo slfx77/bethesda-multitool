@@ -1,0 +1,50 @@
+{
+  "createdUtc": "2026-10-18T02:30:20.419745+00:00",
+  "source": "a2ecd0701cf6d197e664161d6b35e0cc1321d9af",
+  "shared": "8a72ce177b087e3de5b90d95fc0e5a29fac032cf",
+  "candidateManifestSha256": "6a7ec8e3f553799a589c232cb522e4b7fb3d361c7ebc59d63a9da0ef9669185e",
+  "reviewSha256": "e861c448524980bdbc55c690da8c6095bf18cebc75820ba9cf0cf92187ea3e91",
+  "bindingSha256": "60aef8669ff4abf7378e710dd054b85801350aa51e812dfb06842fc210b5a99a",
+  "parserControlsReceiptSha256": "218039809c84105f74a0c836ae4fc41dbbf143cbb56b6bf0a74e714ac5491ca8",
+  "staticReviewAccepted": true,
+  "runtimeAccepted": false,
+  "sourceApplied": false,
+  "sourceReviewTerminal": {
+    "chunk": "417e73",
+    "exitCode": 0
+  },
+  "parserControlsTerminal": {
+    "chunk": "fdcd20",
+    "exitCode": 0
+  },
+  "parserControls": 82,
+  "originalParserControls": 45,
+  "additionalParserControls": 37,
+  "originalApplicationCases": 61,
+  "addedLiteralCases": 2,
+  "requiredApplicationCases": 63,
+  "applicationTestsExecuted": 0,
+  "buildsExecuted": 0,
+  "sourcePreflightExecuted": false,
+  "unchangedInheritedBuildAndProcessPredicates": true,
+  "completeAuthoredLineScope": true,
+  "retainedR5": {
+    "accepted": false,
+    "total": 61,
+    "succeeded": 60,
+    "failed": 1,
+    "skipped": 0
+  },
+  "rootAuditFailures": [
+    "7525b4/1: audit counted dotted directories as files; corrected is_file filter.",
+    "e2a5cc/1: audit compared assembly lists as single fields; corrected recursive list comparison."
+  ],
+  "nextAction": "After Foundation releases the heavy window, inspect the verifier diagnostic and run current preflight/application, Full portable/Windows and exact63 tests. No current runtime acceptance.",
+  "archive": {
+    "path": "docs/validation/evidence/bmt-q4a-r6-source-review-20261017.zip",
+    "sha256": "53f3e2fdc8d83771c953db15d39af884b3b3039efd5da9664aad4ca3301520a5",
+    "bytes": 248937,
+    "files": 155,
+    "fullReadback": true
+  }
+}
