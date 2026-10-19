@@ -9,13 +9,15 @@ using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
-internal sealed partial class DaggerfallQuestPreviewSource
+/// <summary>Bounded VFS observation and reference-index building for <see cref="DaggerfallQuestPreviewSource" />.</summary>
+internal static class DaggerfallQuestPreviewIndex
 {
-    // These filesystem workers are private so preparation cannot bypass the admitted source lease.
-    private sealed record CatalogObservation(bool Complete, IReadOnlyList<GameFileEntry> Entries,
+    // Contract: only DaggerfallQuestPreviewSource calls these filesystem workers, passing the filesystem it read under
+    // its admitted source lease; they keep no lease, source or cache of their own.
+    internal sealed record CatalogObservation(bool Complete, IReadOnlyList<GameFileEntry> Entries,
         IReadOnlyList<string> Sources, string Reason);
 
-    private sealed record IndexResult(DaggerfallQuestReferenceIndex References, DaggerfallQbnOpcodes Opcodes,
+    internal sealed record IndexResult(DaggerfallQuestReferenceIndex References, DaggerfallQbnOpcodes Opcodes,
         IReadOnlyList<DaggerfallQuestComponent> Components);
 
     private sealed record LayerObservation(IReadOnlyList<IGameFileSystem> Layers, bool Complete, string Reason);
@@ -75,7 +77,7 @@ internal sealed partial class DaggerfallQuestPreviewSource
         }
     }
 
-    private static CatalogObservation Observe(IGameFileSystem filesystem, string anchor, CancellationToken token)
+    internal static CatalogObservation Observe(IGameFileSystem filesystem, string anchor, CancellationToken token)
     {
         var layers = InspectLayers(filesystem, token);
         var entries = new List<GameFileEntry>();
@@ -163,7 +165,7 @@ internal sealed partial class DaggerfallQuestPreviewSource
         }
     }
 
-    private static DaggerfallQuestComponent ObserveMissing(IGameFileSystem filesystem, string path, string anchor,
+    internal static DaggerfallQuestComponent ObserveMissing(IGameFileSystem filesystem, string path, string anchor,
         CancellationToken token)
     {
         var observed = Observe(filesystem, anchor, token); // Never use the cached catalog as negative proof.
@@ -175,22 +177,22 @@ internal sealed partial class DaggerfallQuestPreviewSource
             observed.Sources);
     }
 
-    private IndexResult BuildIndex(string parent, Lazy<CatalogObservation> catalogOwner)
+    internal static IndexResult BuildIndex(IGameFileSystem filesystem, DaggerfallQbnBuild build, string parent,
+        Lazy<CatalogObservation> catalogOwner, CancellationToken token)
     {
-        var token = _componentCancellation.Token;
-        token.ThrowIfCancellationRequested();
-        var filesystem = _source.Session.FileSystem;
         var components = new List<DaggerfallQuestComponent>();
         var notes = new List<string>();
         var count = ReadComponent(filesystem, Join(parent, DaggerfallQbnOpcodes.CountFileName),
             DaggerfallQuestPreviewLimits.CountBytes, token);
         components.Add(count.Evidence);
         var opcodes = count.Bytes is { } digits
-            ? DaggerfallQbnOpcodes.FromCountDat(digits, _build, count.Evidence.ActualSource + "!" + count.Evidence.ActualPath)
-            : DaggerfallQbnOpcodes.ForBuild(_build);
+            ? DaggerfallQbnOpcodes.FromCountDat(digits, build, count.Evidence.ActualSource + "!" + count.Evidence.ActualPath)
+            : DaggerfallQbnOpcodes.ForBuild(build);
         token.ThrowIfCancellationRequested();
         if (count.Bytes is null)
-            notes.Add("COUNT.DAT unavailable; explicit " + _build + " baked fallback: " + count.Evidence.Reason);
+        {
+            notes.Add("COUNT.DAT unavailable; explicit " + build + " baked fallback: " + count.Evidence.Reason);
+        }
 
         IReadOnlyDictionary<int, IReadOnlyList<string>>? factions = null;
         var faction = ReadComponent(filesystem, Join(parent, DaggerfallQuestReferenceIndex.FactionFileName),
@@ -366,4 +368,39 @@ internal sealed partial class DaggerfallQuestPreviewSource
         components.Add(Unavailable(name, reason, mount?.Label));
         return null;
     }
+
+    internal static bool IsQuestPath(string path) => path.EndsWith(".QBN", StringComparison.OrdinalIgnoreCase)
+        || path.EndsWith(".QRC", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool SamePath(string left, string right) => string.Equals(left.Replace('/', '\\'),
+        right.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase);
+
+    internal static string ParentOf(string path) => EnginePath.DirectoryName(path).Replace('/', '\\');
+    private static string Join(string parent, string name) => parent.Length == 0 ? name : parent + "\\" + name;
+
+    internal static ComponentRead ReadComponent(IGameFileSystem filesystem, string path, int maximumBytes, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var read = filesystem.TryReadAllBytesBounded(path, maximumBytes);
+        token.ThrowIfCancellationRequested();
+        if (read is null)
+        {
+            return new ComponentRead(null, Unavailable(path, "No readable copy within the bounded byte allowance."));
+        }
+        if (read.Data.Length > maximumBytes || !SamePath(read.Entry.Path, path))
+        {
+            throw new InvalidDataException("The bounded VFS read returned bytes outside the requested path or allowance.");
+        }
+        var hash = Convert.ToHexString(SHA256.HashData(read.Data));
+        token.ThrowIfCancellationRequested();
+        return new ComponentRead(read.Data, new DaggerfallQuestComponent(DaggerfallQuestAvailability.Readable,
+            path, read.Entry.Source, read.Entry.Path, read.Data.Length, hash, "Provenance belongs to this actual bounded read.",
+            [read.Entry.Source]));
+    }
+
+    internal static DaggerfallQuestComponent Unavailable(string path, string reason, string? source = null) =>
+        new(DaggerfallQuestAvailability.Unavailable, path, source, null, null, null, reason,
+            source is null ? [] : [source]);
+
+    internal sealed record ComponentRead(byte[]? Bytes, DaggerfallQuestComponent Evidence);
 }

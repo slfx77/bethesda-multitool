@@ -1,10 +1,10 @@
-using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Browsing;
+using static BethesdaMultitool.Core.AssetBrowse.DaggerfallQuestPreviewIndex;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
@@ -12,7 +12,7 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// Prepares two selected quests at most, under distinct source leases. Admission has no queue;
 /// callers retain this owner through failed disposal and retry disposal without replaying work.
 /// </summary>
-internal sealed partial class DaggerfallQuestPreviewSource : IAsyncDisposable
+internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
 {
     private readonly object _gate = new();
     private readonly BrowserSnapshot _snapshot;
@@ -329,7 +329,7 @@ internal sealed partial class DaggerfallQuestPreviewSource : IAsyncDisposable
             if (!_indexes.TryGetValue(parent, out index) && _indexes.Count < DaggerfallQuestPreviewLimits.NamespaceCount)
             {
                 var catalog = _catalog;
-                index = new Lazy<IndexResult>(() => BuildIndex(parent, catalog), LazyThreadSafetyMode.ExecutionAndPublication);
+                index = new Lazy<IndexResult>(() => CreateIndex(parent, catalog), LazyThreadSafetyMode.ExecutionAndPublication);
                 _indexes.Add(parent, index);
             }
         }
@@ -340,6 +340,15 @@ internal sealed partial class DaggerfallQuestPreviewSource : IAsyncDisposable
         var value = index.Value; // Shared builder uses source/service cancellation, never its first selection's token.
         token.ThrowIfCancellationRequested();
         return value;
+    }
+
+    private IndexResult CreateIndex(string parent, Lazy<CatalogObservation> catalogOwner)
+    {
+        // Read and check the component token before the session filesystem, whose getter throws once the session
+        // retires: a canceled build reports cancellation, not ObjectDisposedException.
+        var token = _componentCancellation.Token;
+        token.ThrowIfCancellationRequested();
+        return BuildIndex(_source.Session.FileSystem, _build, parent, catalogOwner, token);
     }
 
     private bool IsOwnedQuest(AssetNode node)
@@ -361,35 +370,6 @@ internal sealed partial class DaggerfallQuestPreviewSource : IAsyncDisposable
         && !path.Any(character => character is ':' or '\0' or '*' or '?' or '<' or '>' or '|' || char.IsControl(character))
         && path.Replace('/', '\\').Split('\\').All(part => part.Length > 0 && part is not ("." or ".."));
 
-    private static bool IsQuestPath(string path) => path.EndsWith(".QBN", StringComparison.OrdinalIgnoreCase)
-        || path.EndsWith(".QRC", StringComparison.OrdinalIgnoreCase);
-
-    private static bool SamePath(string left, string right) => string.Equals(left.Replace('/', '\\'),
-        right.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase);
-
-    private static string ParentOf(string path) => EnginePath.DirectoryName(path).Replace('/', '\\');
-    private static string Join(string parent, string name) => parent.Length == 0 ? name : parent + "\\" + name;
-
-    private static ComponentRead ReadComponent(IGameFileSystem filesystem, string path, int maximumBytes, CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        var read = filesystem.TryReadAllBytesBounded(path, maximumBytes);
-        token.ThrowIfCancellationRequested();
-        if (read is null)
-            return new ComponentRead(null, Unavailable(path, "No readable copy within the bounded byte allowance."));
-        if (read.Data.Length > maximumBytes || !SamePath(read.Entry.Path, path))
-            throw new InvalidDataException("The bounded VFS read returned bytes outside the requested path or allowance.");
-        var hash = Convert.ToHexString(SHA256.HashData(read.Data));
-        token.ThrowIfCancellationRequested();
-        return new ComponentRead(read.Data, new DaggerfallQuestComponent(DaggerfallQuestAvailability.Readable,
-            path, read.Entry.Source, read.Entry.Path, read.Data.Length, hash, "Provenance belongs to this actual bounded read.",
-            [read.Entry.Source]));
-    }
-
-    private static DaggerfallQuestComponent Unavailable(string path, string reason, string? source = null) =>
-        new(DaggerfallQuestAvailability.Unavailable, path, source, null, null, null, reason,
-            source is null ? [] : [source]);
-
     private DaggerfallQuestPreview Result(DaggerfallQuestPreparationStatus status, string reason, string path,
         DaggerfallQuestComponent? program = null, DaggerfallQuestComponent? text = null,
         DaggerfallQuestPreviewLimits.QuestAdmission? admission = null, DaggerfallQuestFile? quest = null,
@@ -407,8 +387,6 @@ internal sealed partial class DaggerfallQuestPreviewSource : IAsyncDisposable
         IReadOnlyList<DaggerfallQuestComponent>? components = null) =>
         new(_identity, _source.Id, _snapshot.Generation, _settlementVersion, status, reason, path,
             program, text, admission, quest, view, document, components ?? []);
-
-    private sealed record ComponentRead(byte[]? Bytes, DaggerfallQuestComponent Evidence);
 
     private sealed class Operation
     {
