@@ -14,7 +14,8 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///         placement classes, section 5.3): entrances (<c>CPlayerSpawner</c>, named by the tags <c>ZoneTrigger</c>s use),
 ///         exits (<c>ZoneTrigger</c>), patrol points, spawners (<c>CLootableSpawner</c>, <c>CGenericSpawner</c>; no NPC is
 ///         spawned), containers, doors, scene objects (<c>CSceneObject</c>, <c>CStaticObject</c>, <c>CSolidObject</c>,
-///         <c>CSmashableObject</c>, <c>CRotator</c>, <c>CPathFollower</c>: their CLUMP or effect models are not placed yet),
+///         <c>CSmashableObject</c>, <c>CRotator</c>, <c>CPathFollower</c>: their models are placed in the 3D view since the
+///         placed-objects package, <see cref="OblivionPspPlacedObjectSet" />),
 ///         sky and fog (<c>CSkyDome</c>, <c>CFogEffect</c>, <c>CFogEffectGround</c>; off by default), trigger volumes and
 ///         nodes (<c>AreaTriggerBox</c>, <c>CRuleTrigger</c>, <c>CScreenShakeTrigger</c>, <c>DataTrigger</c>,
 ///         <c>CTeleportNode</c>, <c>CMoverNode</c>), lights (<c>CColorLight</c>, <c>CFastLightSource</c>; off by default:
@@ -80,7 +81,7 @@ internal static class OblivionPspWorldLegend
         new MapCategory("oblivion-psp.spawner", "Spawners (no NPC is placed)", Swatch(0)),
         new MapCategory("oblivion-psp.container", "Containers", Swatch(60)),
         new MapCategory("oblivion-psp.door", "Doors", Swatch(200)),
-        new MapCategory("oblivion-psp.object", "Scene objects (models not placed)", Swatch(320)),
+        new MapCategory("oblivion-psp.object", "Scene objects", Swatch(320)),
         new MapCategory("oblivion-psp.sky", "Sky and fog", Swatch(285), visibleByDefault: false),
         new MapCategory("oblivion-psp.trigger", "Trigger volumes and nodes", Swatch(85)),
         new MapCategory("oblivion-psp.light", "Lights", Swatch(100), visibleByDefault: false),

@@ -137,8 +137,9 @@ public sealed class OblivionPspWorldMaterialsRetailTests
     ///     2007-1-31's models carry the bake and the rows: the lit prelit vertex census (769,467 vertices in lit sectors of
     ///     prelit worlds, 19,832 of them black, 331,739 below 64 in every channel: the verifier's lift-impact figures);
     ///     Rhalta_2's ambient 30 (its first drawn corner, prelit black, bakes to 30 exactly); GlenpointOb_1's 0x411E1E and
-    ///     the greybox DaggerfallOb_1's 70; every model's materials Blend / Mask / Opaque 835 / 506 / 15,341 by primitive,
-    ///     15 images carrying their GE levels as mips, the three native row kinds and no diagnostic.
+    ///     the greybox DaggerfallOb_1's 70; every world mesh's materials Blend / Mask / Opaque 835 / 506 / 15,341 by
+    ///     primitive, 15 world images carrying their GE levels as mips, the three native row kinds and no world diagnostic
+    ///     (the placed objects sharing these documents are pinned by OblivionPspPlacedObjectsRetailTests).
     /// </summary>
     [Fact]
     public async Task January31_ModelsCarryTheBakeAndTheRows()
@@ -187,14 +188,16 @@ public sealed class OblivionPspWorldMaterialsRetailTests
 
             var model = await source.LoadModelAsync(entry.Id, token);
             Assert.NotNull(model);
-            Assert.Empty(model.Diagnostics);
+            Assert.Empty(OblivionPspWorldModelParts.WorldDiagnostics(model));
             Assert.Contains(model.NativeStates, static row => row.Kind == OblivionPspWorldNativeState.RenderStateKind);
             Assert.Contains(model.NativeStates, static row => row.Kind == OblivionPspWorldNativeState.LightsKind);
             Assert.Contains(model.NativeStates, static row => row.Kind == OblivionPspWorldNativeState.MaterialsKind);
-            mipImages += model.Images.Count(static image => image.MipLevels.Count > 0);
-            foreach (var primitive in model.Meshes.SelectMany(static mesh => mesh.Primitives))
+            var worldImages = OblivionPspWorldModelParts.WorldImageCount(model, geometry.World.Materials.Count);
+            mipImages += model.Images.Take(worldImages).Count(static image => image.MipLevels.Count > 0);
+            var world = OblivionPspWorldModelParts.WorldMesh(model)?.Primitives ?? [];
+            foreach (var materialIndex in world.Select(static primitive => primitive.MaterialIndex))
             {
-                var material = Assert.NotNull(primitive.MaterialIndex);
+                var material = Assert.NotNull(materialIndex);
                 modes[model.Materials[material].AlphaMode switch
                 {
                     SceneAlphaMode.Blend => 0,

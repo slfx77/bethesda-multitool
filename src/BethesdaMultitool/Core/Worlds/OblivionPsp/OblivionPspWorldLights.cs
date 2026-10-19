@@ -14,6 +14,19 @@ internal sealed record OblivionPspSectorLighting(bool IsLit, IReadOnlyList<Obliv
     public static OblivionPspSectorLighting Unlit { get; } = new(false, []);
 }
 
+/// <summary>Which lights light one placed atomic, as the game's atomic lighting callback (0x1F2110) gathers them.</summary>
+/// <param name="IsLit">Whether the GE lighting is on for the atomic, so its materials take the lit branch.</param>
+/// <param name="Ambient">The accumulated ambient of the atomic lights (zero when unlit).</param>
+/// <param name="HardwareLights">The hardware lights enabled for the atomic: globals first, at most four.</param>
+internal sealed record OblivionPspAtomicLighting(bool IsLit, Vector3 Ambient, IReadOnlyList<OblivionPspLight> HardwareLights)
+{
+    /// <summary>
+    ///     An atomic drawn unlit: its geometry lacks flag 0x20, or no atomic light is gathered, or one is gathered with
+    ///     neither an ambient nor a hardware light (the LTE decision 0x1E93E8).
+    /// </summary>
+    public static OblivionPspAtomicLighting Unlit { get; } = new(false, Vector3.Zero, []);
+}
+
 /// <summary>
 ///     The world lights of one Oblivion PSP zone, read from the zone entry's light entities
 ///     (<see cref="OblivionPspLight" />), and which of them light each world sector.
@@ -71,6 +84,19 @@ internal sealed class OblivionPspWorldLights
         }
 
         Ambient = Vector3.Min(ambient, Vector3.One);
+        AtomicLights = lights.Where(static light => light.IsAtomicLight).ToArray();
+        AtomicGlobals = AtomicLights.Where(static light => light.IsGlobal).ToArray();
+        AtomicLocals = AtomicLights.Where(static light => !light.IsGlobal).ToArray();
+        AtomicDirectionals = AtomicGlobals.Where(static light => light.RenderWareType == OblivionPspLight.Directional)
+            .ToArray();
+        var atomicAmbient = Vector3.Zero;
+        foreach (var light in AtomicGlobals.Where(static light => light.RenderWareType == OblivionPspLight.Ambient))
+        {
+            HasAtomicAmbient = true;
+            atomicAmbient += light.Color;
+        }
+
+        AtomicAmbient = Vector3.Min(atomicAmbient, Vector3.One);
     }
 
     /// <summary>A zone without light entities in a pack without a light layout.</summary>
@@ -99,6 +125,28 @@ internal sealed class OblivionPspWorldLights
 
     /// <summary>The accumulated ambient: the ambient lights' RGB over 255, summed in float32, clamped to 1.</summary>
     public Vector3 Ambient { get; }
+
+    /// <summary>
+    ///     The created lights with the ATOMICS flag (flags &amp; 1), the lights a placed atomic gathers (0x1F2110: the globals
+    ///     with mask 1 at 0x1F2174, the tied locals tested at 0x1F21D8). Not the world lights: the sets differ (2007-1-31:
+    ///     68 directional atomic lights against 5 directional world lights).
+    /// </summary>
+    public IReadOnlyList<OblivionPspLight> AtomicLights { get; }
+
+    /// <summary>The atomic lights RenderWare keeps on the world's global list (types below 0x80).</summary>
+    public IReadOnlyList<OblivionPspLight> AtomicGlobals { get; }
+
+    /// <summary>The atomic lights tied to sectors (types from 0x80), each reaching the atomics its sphere meets.</summary>
+    public IReadOnlyList<OblivionPspLight> AtomicLocals { get; }
+
+    /// <summary>The global directional atomic lights, each a hardware light of every lit atomic.</summary>
+    public IReadOnlyList<OblivionPspLight> AtomicDirectionals { get; }
+
+    /// <summary>Whether a global ambient atomic light exists.</summary>
+    public bool HasAtomicAmbient { get; }
+
+    /// <summary>The accumulated atomic ambient: the ambient atomic lights' RGB over 255, summed, clamped to 1.</summary>
+    public Vector3 AtomicAmbient { get; }
 
     /// <summary>
     ///     The light layout of the zone's pack (<see cref="OblivionPspLight.PackLayout" />), which every light here was read
@@ -168,6 +216,48 @@ internal sealed class OblivionPspWorldLights
         return gathered && (HasAmbient || hardware.Length > 0)
             ? new OblivionPspSectorLighting(true, hardware)
             : OblivionPspSectorLighting.Unlit;
+    }
+
+    /// <summary>
+    ///     The lights of a placed atomic (read, 2007-1-31; placed-objects verifier VERDICT.txt claim 13 and section 5.6): an
+    ///     atomic whose GEOMETRY lacks flag 0x20 is unlit (0x1F2128); else the light set is reset (0x1E9480), the global
+    ///     atomic lights gathered (0x1E9490 with mask 1: ambients accumulate, clamped to 1; directionals become hardware
+    ///     lights), then every local atomic light whose sphere overlaps the atomic's world sphere,
+    ///     <c>|C - P|^2 &lt; (r + R)^2</c> (0x1F2208..0x1F225C), a hardware light unless its radius is 0 (0x1E9670), at most
+    ///     four, globals first. The game also requires a world sector tied to both; this tests the spheres alone (stated
+    ///     approximation). Lit iff a light was gathered and an ambient or a hardware light exists (0x1E93E8).
+    /// </summary>
+    /// <param name="geometryFlags">The atomic geometry's flags.</param>
+    /// <param name="center">The atomic's world sphere center (<see cref="OblivionPspPlacementRules.WorldSphere" />).</param>
+    /// <param name="radius">The atomic's world sphere radius.</param>
+    /// <returns>The atomic's lighting.</returns>
+    public OblivionPspAtomicLighting GatherAtomic(uint geometryFlags, Vector3 center, float radius)
+    {
+        if ((geometryFlags & RwWorldFlags.Light) == 0 || AtomicLights.Count == 0)
+        {
+            return OblivionPspAtomicLighting.Unlit;
+        }
+
+        var ties = AtomicLocals.Where(light =>
+                light.Radius is not 0f && SpheresOverlap(center, radius, light.Position, light.Radius))
+            .ToArray();
+        var gathered = AtomicGlobals.Count > 0 || ties.Length > 0;
+        var hardware = AtomicDirectionals.Concat(ties).Take(MaximumHardwareLights).ToArray();
+        return gathered && (HasAtomicAmbient || hardware.Length > 0)
+            ? new OblivionPspAtomicLighting(true, AtomicAmbient, hardware)
+            : OblivionPspAtomicLighting.Unlit;
+    }
+
+    /// <summary>Whether an atomic's world sphere and a light's sphere overlap: <c>|C - P|^2 &lt; (r + R)^2</c>.</summary>
+    /// <param name="center">The atomic's sphere center.</param>
+    /// <param name="radius">The atomic's sphere radius.</param>
+    /// <param name="lightPosition">The light frame's position.</param>
+    /// <param name="lightRadius">The light's radius.</param>
+    /// <returns>True when they overlap.</returns>
+    public static bool SpheresOverlap(Vector3 center, float radius, Vector3 lightPosition, float lightRadius)
+    {
+        var reach = radius + lightRadius;
+        return Vector3.DistanceSquared(center, lightPosition) < reach * reach;
     }
 
     /// <summary>Whether a sphere meets an axis-aligned box (the corners in either order).</summary>

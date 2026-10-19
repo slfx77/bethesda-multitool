@@ -78,7 +78,10 @@ internal sealed record OblivionPspWorldExit(int EntityOrdinal, string? TargetZon
 
 /// <summary>How a zone world's texture references resolve inside the zone's own entry.</summary>
 /// <param name="References">Materials of the render world that name a texture.</param>
-/// <param name="InEntry">Those found by exact name in the entry's own texture dictionaries.</param>
+/// <param name="InEntry">
+///     Those found in the entry's own texture dictionaries, names compared as the game compares them (ASCII a..z folded,
+///     <see cref="OblivionPspTextureNameComparer" />).
+/// </param>
 /// <param name="InLooseDictionary">Those found only in the loose <c>NAME.txd</c> entry (the June 2006 build).</param>
 /// <param name="MissingNames">The distinct names found in neither, in first-reference order.</param>
 /// <param name="MissingReferences">The references to those names.</param>
@@ -109,10 +112,16 @@ internal sealed record OblivionPspWorldTextureCensus(
 ///         ...</c>); the next segment equals the entry name on 281 of 281 retail zones.
 ///     </para>
 ///     <para>
-///         <b>Textures.</b> A material's texture is looked up by EXACT name in the entry's own texture dictionaries, then in
-///         the loose dictionary entry <c>NAME.txd</c> (2006-6-9 keeps its zone rasters there). Nothing else is searched: the
-///         2006-11-21 and 2007-1-11 zones whose rasters live only in another entry (1,483 and 30 references) are reported,
-///         never resolved by a first match (<see cref="OblivionPspWorldCatalogBuilder" /> names the entries that hold them).
+///         <b>Textures.</b> A material's texture is looked up by name in the entry's own texture dictionaries, then in the
+///         loose dictionary entry <c>NAME.txd</c> (2006-6-9 keeps its zone rasters there), names compared as the game
+///         compares them: ASCII a..z folded on both sides (0x218DE0; placed-objects verifier correction C2, which replaced the
+///         exact-name rule; it changes no retail resolution). Nothing else is searched: the 2006-11-21 and 2007-1-11 zones
+///         whose rasters live only in another entry (1,483 and 30 references) are reported, never resolved by a first match
+///         (<see cref="OblivionPspWorldCatalogBuilder" /> names the entries that hold them).
+///     </para>
+///     <para>
+///         <b>Placed objects</b> are read with the zone's geometry (<see cref="OblivionPspPlacedObjectSet" />), not here: the
+///         catalog keeps only the entities and resources they are chosen from.
 ///     </para>
 /// </remarks>
 internal sealed class OblivionPspWorldZone
@@ -183,17 +192,21 @@ internal sealed class OblivionPspWorldZone
     /// <summary>The loose dictionary entry, or null.</summary>
     public OblivionPspArchiveEntry? LooseDictionary { get; private set; }
 
-    /// <summary>Every raster name of the entry's own dictionaries and its loose dictionary.</summary>
-    public IReadOnlySet<string> RasterNames { get; private set; } = new HashSet<string>(StringComparer.Ordinal);
+    /// <summary>
+    ///     Every raster name of the entry's own dictionaries and its loose dictionary, compared as the game compares names
+    ///     (<see cref="OblivionPspTextureNameComparer" />).
+    /// </summary>
+    public IReadOnlySet<string> RasterNames { get; private set; } =
+        new HashSet<string>(OblivionPspTextureNameComparer.Instance);
 
     /// <summary>Why a dictionary does not read, or null.</summary>
     public string? DictionaryProblem { get; private set; }
 
     /// <summary>The raster names of the entry's own dictionaries.</summary>
-    private HashSet<string> EntryNames { get; set; } = new HashSet<string>(StringComparer.Ordinal);
+    private HashSet<string> EntryNames { get; set; } = new HashSet<string>(OblivionPspTextureNameComparer.Instance);
 
     /// <summary>The raster names of the loose dictionary.</summary>
-    private HashSet<string> LooseNames { get; set; } = new HashSet<string>(StringComparer.Ordinal);
+    private HashSet<string> LooseNames { get; set; } = new HashSet<string>(OblivionPspTextureNameComparer.Instance);
 
     /// <summary>The render world's texture census.</summary>
     public OblivionPspWorldTextureCensus? Textures { get; private set; }
@@ -340,7 +353,7 @@ internal sealed class OblivionPspWorldZone
 
     private void ReadDictionaries(OblivionPspWorldInstall install, OblivionPspEntryContent content, byte[] bytes)
     {
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        var names = new HashSet<string>(OblivionPspTextureNameComparer.Instance);
         var problems = new List<string>();
         var dictionaries = content.Resources.Where(static resource =>
             string.Equals(resource.TypeName, OblivionPspResourceWrapper.TextureDictionaryType, StringComparison.Ordinal))
@@ -370,12 +383,13 @@ internal sealed class OblivionPspWorldZone
             else
             {
                 LooseNames = dictionary.Rasters.Select(static raster => raster.ExactName).OfType<string>()
-                    .ToHashSet(StringComparer.Ordinal);
+                    .ToHashSet(OblivionPspTextureNameComparer.Instance);
             }
         }
 
         EntryNames = names;
-        RasterNames = names.Union(LooseNames, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+        RasterNames = names.Union(LooseNames, OblivionPspTextureNameComparer.Instance)
+            .ToHashSet(OblivionPspTextureNameComparer.Instance);
         DictionaryProblem = problems.Count == 0 ? null : string.Join("; ", problems);
     }
 
@@ -383,7 +397,7 @@ internal sealed class OblivionPspWorldZone
     {
         int references = 0, inEntry = 0, loose = 0, missingReferences = 0;
         var missing = new List<string>();
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var counts = new Dictionary<string, int>(OblivionPspTextureNameComparer.Instance);
         foreach (var material in world.Materials)
         {
             if (material.Texture is not { } texture)

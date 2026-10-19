@@ -50,8 +50,9 @@ public sealed class ClassicWorldNativeCaptureDiscRetailTests
 
     /// <summary>
     ///     ⚑ The June 2006 Oblivion PSP UMD (the DVD-shaped CHD the corpus stores) is detected as Explore detects it: the
-    ///     game, the image itself as the install root, 3D views and no layer turned off, and the same game and root on the
-    ///     session Explore opens for it. Before the PSP readers read an image, the shared rule refused this disc.
+    ///     game, the image itself as the install root, 3D views with the adapter's editor layer (the placed objects the game
+    ///     hides at load, scene.editor) turned off, and the same game and root on the session Explore opens for it. Before
+    ///     the PSP readers read an image, the shared rule refused this disc.
     /// </summary>
     [Fact]
     public async Task OblivionPspUmd_IsDetectedAsExploreDetectsIt()
@@ -68,7 +69,7 @@ public sealed class ClassicWorldNativeCaptureDiscRetailTests
             Assert.Equal(BethesdaGame.OblivionPsp, install.Source.Profile.Game);
             Assert.Equal(Path.GetFullPath(disc), install.Source.InstallRoot);
             Assert.True(install.Source.OffersScenes);
-            Assert.Empty(install.Source.HiddenLayerSets);
+            Assert.Equal("scene.editor", Assert.Single(install.Source.HiddenLayerSets));
 
             await using var browse = BethesdaBrowseSource.Open(
                 ExploreSourcePlanner.Create(disc, TestContext.Current.CancellationToken));

@@ -22,8 +22,8 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     </para>
 ///     <para>
 ///         <b>Scene.</b> One element, the render world (<see cref="OblivionPspWorldLegend.GeometryElement" />): its resource,
-///         its sectors and triangles, how it is drawn and what is assumed about it, its lights, the collision, and where the
-///         scene opened.
+///         its sectors and triangles, how it is drawn and what is assumed about it, its lights, the placed objects, the
+///         collision, and where the scene opened.
 ///     </para>
 /// </remarks>
 internal static class OblivionPspWorldInspection
@@ -33,13 +33,23 @@ internal static class OblivionPspWorldInspection
 
     /// <summary>How the world is drawn (the materials verifier's section 3), and what is assumed.</summary>
     public const string DrawState =
-        "as stored (right-handed, +Y up, counter-clockwise fronts); textures by exact name in the zone's own " +
-        "dictionaries (unswizzled), sampled by the bound raster's filter word as the GE is; vertex colors are the GE " +
-        "lighting baked per sector (material color times prelit unlit, prelit plus the zone's lights lit), modulated by " +
-        "the texture; alpha Blend, Mask or Opaque by which sources can be partial; the GE's blend and alpha test (both " +
-        "on), depth and draw order are recorded in native rows, not drawn exactly; Assumed: texture binding to the " +
-        "zone's own dictionaries, back faces culled (design intent), blend op 0, the inherited depth test, the draw " +
-        "order and the 2007-4-27 alpha test";
+        "as stored (right-handed, +Y up, counter-clockwise fronts); textures by name (ASCII case-insensitively, as the " +
+        "game compares) in the zone's own dictionaries (unswizzled), sampled by the bound raster's filter word as the GE " +
+        "is; vertex colors are the GE lighting baked per sector (material color times prelit unlit, prelit plus the " +
+        "zone's lights lit), modulated by the texture; alpha Blend, Mask or Opaque by which sources can be partial; the " +
+        "GE's blend and alpha test (both on), depth and draw order are recorded in native rows, not drawn exactly; " +
+        "Assumed: texture binding to the zone's own dictionaries, back faces culled (design intent), blend op 0, the " +
+        "inherited depth test, the draw order and the 2007-4-27 alpha test";
+
+    /// <summary>How the placed objects are drawn (placed-objects verifier, section 5), and what is approximated.</summary>
+    public const string ObjectDrawState =
+        "each drawn-class entity's first CLUMP (else its first RWS's first CLUMP) at Lc x E, the clump root's stored " +
+        "matrix discarded; lit by the zone's atomic lights (flags & 1) when the geometry carries 0x20; 0xA06 draw " +
+        "classes (deferred atomics blended with depth writes off; ADDITIVE ones and those through table entry 0, " +
+        "whose blend the game inherits from the previous deferred draw, drawn as alpha blend, and in-place Blend " +
+        "atomics without depth writes: approximations); MatFX UVs at the identity, not a time of their animation; " +
+        "emitters (0xA07) draw no mesh; placements the game hides at load are in the default-off scene.editor layer " +
+        "set; the sky dome, fog, particles and MatFX dual passes are not drawn";
 
     /// <summary>How the scene is walked.</summary>
     public const string Walk =
@@ -161,6 +171,8 @@ internal static class OblivionPspWorldInspection
                 string.Join(", ", textures.MissingNames.Take(12)) + (textures.MissingNames.Count > 12 ? ", ..." : string.Empty)));
         }
 
+        properties.Add(Property("Placed objects", PlacedObjects(zone)));
+        properties.Add(Property("Placed objects drawn", ObjectDrawState));
         properties.Add(Property("Collision", zone.Collision switch
         {
             OblivionPspCollisionSource.Separate => "a separate CZoneCollision world",
@@ -171,6 +183,53 @@ internal static class OblivionPspWorldInspection
         properties.Add(Property("Opens at", scene.Start.Describe()));
         properties.Add(Property("Element ID", ElementId(elementId)));
         return new MapInspectionDetails(entry.Label, properties);
+    }
+
+    /// <summary>
+    ///     A zone's placed objects counted from its entities and resources alone (no clump is read): the placements of
+    ///     drawn classes, those the game hides at load, and the other entities that attach a model not drawn here.
+    /// </summary>
+    /// <param name="zone">The zone.</param>
+    /// <returns>The summary.</returns>
+    public static string PlacedObjects(OblivionPspWorldZone zone)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        var resources = new Dictionary<Guid, OblivionPspResourceWrapper>();
+        foreach (var resource in zone.Resources)
+        {
+            resources.TryAdd(resource.Guid, resource);
+        }
+
+        var placed = 0;
+        var hidden = 0;
+        var holders = 0;
+        foreach (var entity in zone.Entities)
+        {
+            if (OblivionPspPlacementRules.ChooseModel(entity, guid => resources.GetValueOrDefault(guid)) is null)
+            {
+                continue;
+            }
+
+            if (OblivionPspPlacementRules.RoleOf(entity.ClassName) != OblivionPspPlacementRole.Drawn)
+            {
+                holders++;
+                continue;
+            }
+
+            placed++;
+            hidden += OblivionPspPlacementRules.HiddenReason(entity) is null ? 0 : 1;
+        }
+
+        if (placed + holders == 0)
+        {
+            return "none";
+        }
+
+        var culture = CultureInfo.InvariantCulture;
+        return string.Create(culture, $"{placed} placement(s) of drawn classes, {hidden} of them hidden at load ") +
+               "(in the default-off scene.editor layer set); " +
+               string.Create(culture, $"{holders} other entity(ies) attach a model not drawn here ") +
+               "(data-only classes, the sky dome)";
     }
 
     private static void AddEntity(List<KeyValuePair<string, string>> properties, OblivionPspWorldZone zone,

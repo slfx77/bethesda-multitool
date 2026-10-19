@@ -167,9 +167,11 @@ public sealed class OblivionPspWorldRetailTests
     }
 
     /// <summary>
-    ///     Every 2007-1-31 zone's model builds: one primitive per material with a triangle (16,682 over the 72 zones), one
-    ///     image per distinct texture name that resolves (3,085), no texture problem, and every triangle but the six with a
-    ///     repeated corner drawn (1,513,269 of 1,513,275).
+    ///     Every 2007-1-31 zone's model builds its render world: one primitive per material with a triangle (16,682 over the
+    ///     72 zones, in the world mesh), one image per distinct texture name that resolves (3,085, the document's first
+    ///     images), no world texture problem, and every triangle but the six with a repeated corner drawn (1,513,269 of
+    ///     1,513,275). The placed objects follow in the same documents (OblivionPspPlacedObjectsRetailTests), so these are
+    ///     the world's shares, not the documents' totals.
     /// </summary>
     [Fact]
     public async Task EveryJanuary31Model_DrawsItsWorld()
@@ -180,15 +182,15 @@ public sealed class OblivionPspWorldRetailTests
         long primitives = 0, images = 0, triangles = 0, diagnostics = 0;
         foreach (var entry in catalog.Entries)
         {
+            var geometry = await source.LoadGeometryAsync(entry, token);
             var model = await source.LoadModelAsync(entry.Id, token);
+            Assert.NotNull(geometry);
             Assert.NotNull(model);
-            images += model.Images.Count;
-            diagnostics += model.Diagnostics.Count;
-            foreach (var primitive in model.Meshes.SelectMany(static mesh => mesh.Primitives))
-            {
-                primitives++;
-                triangles += primitive.Indices.Count / 3;
-            }
+            images += OblivionPspWorldModelParts.WorldImageCount(model, geometry.World.Materials.Count);
+            diagnostics += OblivionPspWorldModelParts.WorldDiagnostics(model).Length;
+            var world = OblivionPspWorldModelParts.WorldMesh(model)?.Primitives ?? [];
+            primitives += world.Count;
+            triangles += world.Sum(static primitive => primitive.Indices.Count / 3);
         }
 
         Assert.Equal(16_682L, primitives);
@@ -200,9 +202,10 @@ public sealed class OblivionPspWorldRetailTests
     /// <summary>
     ///     Rhalta_2 (2007-1-31, entry 127): its entry's detail, group, frame and markers; its start at the spawner named
     ///     "1" (entity 3) at (-20.734, 5.488, 42.952) facing +X; its map's picture (86.81 x 106.63 units at 2,048 pixels on
-    ///     the longer side: 1,668 x 2,048); its model's 878 primitives over 64 images. Explore's own path reaches the
-    ///     source: the classic locator names Oblivion PSP for the build, and the registry's source maps the browsed pack
-    ///     entry to the zone.
+    ///     the longer side: 1,668 x 2,048); its model's world, 878 primitives over 64 images, and its 74 placed objects
+    ///     (164 atomics, 18 more images; OblivionPspPlacedObjectsRetailTests). Explore's own path reaches the source: the
+    ///     classic locator names Oblivion PSP for the build, and the registry's source maps the browsed pack entry to the
+    ///     zone.
     /// </summary>
     [Fact]
     public async Task Rhalta2_DetailStartMapAndModel()
@@ -253,33 +256,41 @@ public sealed class OblivionPspWorldRetailTests
             .Markers.Count);
         Assert.True(map.Picture.CoveredPixels > 0);
 
+        var geometry = await source.LoadGeometryAsync(entry, token);
         var model = await source.LoadModelAsync(entry.Id, token);
+        Assert.NotNull(geometry);
         Assert.NotNull(model);
-        Assert.Equal(878, Assert.Single(model.Meshes).Primitives.Count);
-        Assert.Equal(64, model.Images.Count);
-        Assert.Empty(model.Diagnostics);
+        var world = OblivionPspWorldModelParts.WorldMesh(model);
+        Assert.NotNull(world);
+        Assert.Equal(878, world.Primitives.Count);
+        Assert.Equal(64, OblivionPspWorldModelParts.WorldImageCount(model, geometry.World.Materials.Count));
+        Assert.Empty(OblivionPspWorldModelParts.WorldDiagnostics(model));
     }
 
     /// <summary>
     ///     The cross-entry textures of 2006-11-21 are reported, never resolved: GlenpointOb_2's 355 references name 87
-    ///     rasters its entry lacks, so its model has no image and one diagnostic per name, each naming the AnticlereOb
-    ///     entries that hold it; 2007-1-11's GlenpointOb_3, whose CZoneCollision attaches nothing, falls back to the render
-    ///     world.
+    ///     rasters its entry lacks, so its world binds no image and carries one world diagnostic per name, each naming the
+    ///     AnticlereOb entries that hold it; 2007-1-11's GlenpointOb_3, whose CZoneCollision attaches nothing, falls back to
+    ///     the render world.
     /// </summary>
     [Fact]
     public async Task CrossEntryTextures_AreReported_AndTheCollisionFallbackHolds()
     {
         await using var november = OpenRetail("2006-11-21");
         var token = TestContext.Current.CancellationToken;
-        await november.LoadCatalogAsync(token);
+        var catalog = await november.LoadCatalogAsync(token);
         var glenpoint = november.CatalogResult!.Zones["glenpointob_2"];
         Assert.Equal((355, 0, 355), (glenpoint.Textures!.References, glenpoint.Textures.InEntry,
             glenpoint.Textures.MissingReferences));
-        var model = await november.LoadModelAsync("oblivion-psp/zone/glenpointob_2", token);
+        Assert.True(catalog.TryGetEntry("oblivion-psp/zone/glenpointob_2", out var entry));
+        var geometry = await november.LoadGeometryAsync(entry, token);
+        var model = await november.LoadModelAsync(entry.Id, token);
+        Assert.NotNull(geometry);
         Assert.NotNull(model);
-        Assert.Empty(model.Images);
-        Assert.Equal(87, model.Diagnostics.Count);
-        Assert.All(model.Diagnostics, static diagnostic =>
+        Assert.Equal(0, OblivionPspWorldModelParts.WorldImageCount(model, geometry.World.Materials.Count));
+        var world = OblivionPspWorldModelParts.WorldDiagnostics(model);
+        Assert.Equal(87, world.Length);
+        Assert.All(world, static diagnostic =>
             Assert.Equal(OblivionPspWorldModelBuilder.TextureUnresolvedCode, diagnostic.Code));
 
         await using var january = OpenRetail("2007-1-11");

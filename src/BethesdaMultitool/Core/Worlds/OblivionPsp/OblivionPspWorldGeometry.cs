@@ -5,8 +5,8 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 /// <summary>
 ///     A zone's render world loaded for a view: the decoded <see cref="RwWorld" />, each material's decoded texture
 ///     (<see cref="OblivionPspWorldTextures" />), the zone's world lights (<see cref="OblivionPspWorldLights" />) and which
-///     of them light each sector. Both the 2D map and the scene's model are built from it, so the source keeps the last one
-///     loaded.
+///     of them light each sector, and the zone's placed objects (<see cref="Objects" />). Both the 2D map and the scene's
+///     model are built from it, so the source keeps the last one loaded.
 /// </summary>
 /// <param name="Zone">The zone.</param>
 /// <param name="World">The decoded render world.</param>
@@ -22,11 +22,17 @@ internal sealed record OblivionPspWorldGeometry(
     OblivionPspWorldLights Lights,
     IReadOnlyList<OblivionPspSectorLighting> SectorLighting)
 {
+    /// <summary>
+    ///     The zone's placed objects (<see cref="OblivionPspPlacedObjectSet" />), their textures resolved through the same
+    ///     zone resolver as the world's; empty for a zone without any.
+    /// </summary>
+    public OblivionPspPlacedObjectSet Objects { get; init; } = OblivionPspPlacedObjectSet.Empty;
+
     /// <summary>The distinct problems of the materials' textures, in material order.</summary>
     public IReadOnlyList<string> GetTextureProblems() => Materials.Select(static material => material.Problem)
         .OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
 
-    /// <summary>Reads the zone's entry again and decodes its render world, textures and lights.</summary>
+    /// <summary>Reads the zone's entry again and decodes its render world, textures, lights and placed objects.</summary>
     /// <param name="install">The install.</param>
     /// <param name="zone">The zone, which offers a view.</param>
     /// <param name="elsewhere">For a missing texture name, the other zone entries that hold it.</param>
@@ -65,9 +71,11 @@ internal sealed record OblivionPspWorldGeometry(
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var materials = OblivionPspWorldTextures.Resolve(world, dictionaries, loose, elsewhere, cancellationToken);
+        var textures = new OblivionPspZoneTextures(dictionaries, loose, elsewhere);
+        var materials = OblivionPspWorldTextures.Resolve(world, textures, cancellationToken);
         var lights = OblivionPspWorldLights.Read(zone.Entities, zone.LightLayout);
         var sectors = world.Sectors.Select(sector => lights.Gather(world.Flags, sector.Inf, sector.Sup)).ToArray();
-        return new OblivionPspWorldGeometry(zone, world, materials, lights, sectors);
+        var objects = OblivionPspPlacedObjectSet.Read(zone, bytes, textures, lights, cancellationToken);
+        return new OblivionPspWorldGeometry(zone, world, materials, lights, sectors) { Objects = objects };
     }
 }

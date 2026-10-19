@@ -35,8 +35,9 @@ namespace BethesdaMultitool.Core.Worlds;
 ///     <para>
 ///         An adapter may name layer sets its scenes open with turned off (<see cref="ClassicWorldAdapter.HiddenLayerSets" />):
 ///         Brotherhood of Steel its collision terraces (<c>scene.collision</c>), which the Shared world view would otherwise
-///         draw over every floor, and Daggerfall its dungeons' editor layer (<c>scene.editor</c>), the models FALL.EXE never
-///         loads or deletes off the grid origin (owner ruling 2026-10-14).
+///         draw over every floor, Daggerfall its dungeons' editor layer (<c>scene.editor</c>), the models FALL.EXE never
+///         loads or deletes off the grid origin (owner ruling 2026-10-14), and Oblivion PSP its zones' editor layer
+///         (<c>scene.editor</c>), the placed objects the game hides at load (system command 4, CSceneObject command 0).
 ///     </para>
 ///     <para>
 ///         The key is <see cref="GameProfile.Game" />: profiles are one immutable instance per game, and a game is what an
@@ -76,7 +77,7 @@ internal static class ClassicWorldAdapters
             // GR.ARC mounts at the tree root of a build tree, so its members carry no pack segment: the layer source
             // names the pack. Every member maps to a zone identity, zone or not, so the mapping is not exact.
             new(BethesdaGame.OblivionPsp, OblivionPspWorldDocumentSource.Open,
-                OblivionPspWorldDocumentSource.EntryForAsset,
+                OblivionPspWorldDocumentSource.EntryForAsset, OblivionPspWorldDocumentSource.HiddenLayerSets,
                 entryForLayeredAsset: OblivionPspWorldDocumentSource.EntryForLayeredAsset, assetEntriesAreExact: false),
             new(BethesdaGame.FalloutBrotherhoodOfSteel, BosLevelWorldDocumentSource.Open,
                 BosLevelWorldDocumentSource.EntryForAsset, BosLevelWorldDocumentSource.HiddenLayerSets)
