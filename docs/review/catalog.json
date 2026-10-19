@@ -2447,6 +2447,84 @@
         }
       ],
       "previousItemId": "progress-r3-scene-20261018"
+    },
+    {
+      "id": "progress-assets-preview-gui-20261019",
+      "title": "Assets preview in the running app: BMT’s notes, the map card and Open in Map Viewer",
+      "date": "October 19, 2026",
+      "type": "GUI automation",
+      "tags": [
+        "report",
+        "images"
+      ],
+      "reportOnly": true,
+      "summary": "A test script ran the real app on Brotherhood of Steel (PS2 and Xbox), Arena, Daggerfall and the Oblivion PSP prototype (its folder and its disc image). Every check passed: a level or map in Assets shows a card with Open in Map Viewer and opens in Maps (the cards for BAR.DDF, BAR.CLP, IMPERIAL.MIF, WILD001.RMD and MAPS.BSA showed within 0.25 seconds; a PSP zone’s once the zone list has loaded, under 4 seconds), a level without a map says why, and no notes control showed in Assets where the script looked for one (Shadowkey’s model packs keep the Shared notes bar until S1). Still open: the wordy text at the top of the Map Viewer’s 3D view and the overlay strips (Shared S1 and S2, not built yet).",
+      "facts": "Cycle 24 Windows build (DLL 9465111fd8b8, written October 19 at 10:42 CDT), which carries B1 and B2 (commit 4ad5b5e41); repository at fa8a0aadb. Full run c24-gui-20261019-143951 (six sessions, 685.8 s): G2, G4, G5, G6, G7 and G10 pass, G1 incomplete (G1.6b and G1.6c not reached, a test-script fault). PS2 rerun c24-gui-20261019-153036 after the script fix (281.4 s): G1 passes every step, G7 and G10 pass. G5.5 and G5.6 are recorded only, by design. The cards for BAR.DDF, BAR.CLP, IMPERIAL.MIF, WILD001.RMD and MAPS.BSA showed within 0.25 s of the selection (upper limits 0.03 to 0.25 s), Rhalta_2’s between 3.43 and 3.96 s; LAB_2b’s button was already dimmed when the script first read it (within 2.96 s of the selection). Preview column 827 of 1,655 pixels. Every BMT in both runs exited with code 0.",
+      "details": [
+        "Asked for: on October 14, an Open in Map Viewer button for maps and levels in Assets, a larger default preview, the notes in the log instead of the window, and the 3D controls and counts as strips over the render; on October 16, less wordy text at the top of the Map Viewer; on October 19, “Notes are unnecessary” and “Not sure why a map is being shown in the assets view.”",
+        "Checked: BoS PS2 (default width; cards for BAR.DDF and BAR.CLP; BAR in 3D; no card for BAR_T.CLP or ALL.DDF; BAR again after another level), BoS Xbox (LAB_2b has no map, says why, button dimmed), Arena (IMPERIAL.MIF inside GLOBAL.BSA and the loose WILD001.RMD open in 3D; an image keeps its preview), Daggerfall (MAPS.BSA brings back the Iliac Bay map; the block B0000002.RDB keeps its 3D preview), Oblivion PSP (Rhalta_2’s card after the zone list, opens in 3D; BootSequence gets none; on the disc image GR.ARC is one file) and the Diagnostics page’s log row.",
+        "Not done yet: the notes text at the top of the Map Viewer’s 3D view (“6 source layer sets were lowered for the world view: …”) still shows. Shared package S2 takes it off the picture, and BMT’s B4 then writes it to the log.",
+        "Not done yet: the 3D preview’s controls as a strip along the bottom and its counts along the top, both hideable, and no Shared notes bar on Shadowkey’s model packs (Shared S1, then BMT B3). S1 and S2 are still being prepared and are not built.",
+        "Not seen in these runs: a notes entry in the log, because the only 3D preview shown in Assets, the Daggerfall block, has no notes; that part rests on the build’s own tests. Nor did they open a map file outside an installed game, with its small Open in Map Viewer button in the status line.",
+        "Yours to check: Ctrl+Shift+M on BAR.DDF; the gallery tile’s right-click Open in Map Viewer; Open log on the Diagnostics page; whether the wider default preview column suits your screen; and BAR in the Map Viewer beside the render of the same start made without a window."
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/assets-preview-bar-card-20261019.jpg",
+          "caption": "BAR.DDF selected in Assets (BoS PS2): the card with Open in Map Viewer instead of a render."
+        },
+        {
+          "kind": "image",
+          "src": "media/assets-preview-bar-3d-20261019.jpg",
+          "caption": "After Open in Map Viewer: BAR in the Map Viewer’s 3D view, the notes text still at its top."
+        },
+        {
+          "kind": "image",
+          "src": "media/assets-preview-lab2b-card-20261019.jpg",
+          "caption": "BoS Xbox LAB_2b.ddf: no map or scene to show, with the reason; Open in Map Viewer dimmed."
+        },
+        {
+          "kind": "image",
+          "src": "media/assets-preview-imperial-3d-20261019.jpg",
+          "caption": "Arena IMPERIAL.MIF opened in 3D from its card."
+        },
+        {
+          "kind": "image",
+          "src": "media/assets-preview-iliac-bay-2d-20261019.jpg",
+          "caption": "Daggerfall: Open in Map Viewer on MAPS.BSA brought back the Iliac Bay map in 2D."
+        },
+        {
+          "kind": "image",
+          "src": "media/assets-preview-rhalta2-card-20261019.jpg",
+          "caption": "Oblivion PSP Rhalta_2: its card, once the zone list has loaded."
+        },
+        {
+          "kind": "image",
+          "src": "media/assets-preview-g10-pair-20261019.jpg",
+          "caption": "BAR in the Map Viewer (left) beside the render of the same start made without a window (right)."
+        },
+        {
+          "kind": "image",
+          "src": "media/assets-preview-sheet-20261019.jpg",
+          "caption": "All 27 captures: 01 to 21 from the full run, 22 to 27 from the PS2 rerun."
+        }
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-image-bar-inspector-20261018"
     }
   ]
 }
