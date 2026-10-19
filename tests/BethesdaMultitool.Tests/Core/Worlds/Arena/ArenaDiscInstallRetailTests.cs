@@ -1,5 +1,6 @@
 using Slfx77.Multitool.Core.Maps;
 using BethesdaMultitool.Core.FileFormat;
+using BethesdaMultitool.Core.Formats.Arena.Generation;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Games;
@@ -20,8 +21,8 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Arena;
 ///     The disc carries a second Arena-format archive, <c>DEMOS\DELTAV\GLOBAL.BSA</c> (the DeltaV demo's), and two folders
 ///     of loose files (<c>SPEECH</c>, <c>DEMOS</c>) beside the data at its root, so a reader that searched the image by name
 ///     or walked it recursively would differ from the tree, which is read top level only. Every figure is compared, none
-///     is pinned: the catalog's shape (the CD ships CITYDATA.65 and no CITYDATA.00, so the generator does not open) is the
-///     tree's to state.
+///     is pinned. Generated-city coverage also requires the CD's CITYDATA.65 route to open and compares the
+///     resulting city planes with the extracted tree.
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -141,6 +142,34 @@ public sealed class ArenaDiscInstallRetailTests
         Assert.NotNull(discModel);
         Assert.NotEmpty(discModel.Images);
         Assert.Equal(ArenaDiscParity.ModelLines(treeModel), ArenaDiscParity.ModelLines(discModel));
+    }
+
+    /// <summary>The CD's CITYDATA.65 route generates the same city planes as its extracted tree.</summary>
+    [Fact]
+    public void CdImage_GeneratedCityIsTheBuildTrees()
+    {
+        var (disc, tree) = Require();
+        using var fromTree = ArenaWorldGenerator.Open(tree);
+        using var fromDisc = ArenaWorldGenerator.Open(disc);
+        Assert.Equal("CITYDATA.65", fromTree.Cities.CityData.Name);
+        Assert.Equal("CITYDATA.65", fromDisc.Cities.CityData.Name);
+
+        var treeLocation = fromTree.FindLocation("0:3");
+        Assert.NotNull(treeLocation);
+        var treeCity = fromTree.GenerateCity(treeLocation).ToLevel();
+        var discLocation = fromDisc.FindLocation("0:3");
+        Assert.NotNull(discLocation);
+        var discCity = fromDisc.GenerateCity(discLocation).ToLevel();
+
+        Assert.Equal(treeCity.Name, discCity.Name);
+        Assert.Equal(treeCity.InfName, discCity.InfName);
+        Assert.Equal(treeCity.Planes.Width, discCity.Planes.Width);
+        Assert.Equal(treeCity.Planes.Depth, discCity.Planes.Depth);
+        Assert.NotEmpty(discCity.Planes.Floor);
+        Assert.NotEmpty(discCity.Planes.Map1);
+        Assert.Equal(treeCity.Planes.Floor, discCity.Planes.Floor);
+        Assert.Equal(treeCity.Planes.Map1, discCity.Planes.Map1);
+        Assert.Equal(treeCity.Planes.Map2, discCity.Planes.Map2);
     }
 
     private static (string Disc, string Tree) Require()

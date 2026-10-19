@@ -448,15 +448,15 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
     {
         EnsureOpened();
         ArenaCityDataFile? cityData = null;
-        if (_world is null && Library.ReadFile(ArenaWorldGenerator.CityDataName, out _) is { } bytes)
+        if (_world is null && ArenaWorldGenerator.ReadCityData(Library, out var cityDataName) is { } bytes)
         {
             try
             {
-                cityData = ArenaCityDataFile.Parse(bytes, ArenaWorldGenerator.CityDataName);
+                cityData = ArenaCityDataFile.Parse(bytes, cityDataName);
             }
             catch (InvalidDataException)
             {
-                // A malformed CITYDATA.00 lists no location: the World map group is omitted.
+                // A malformed selected CITYDATA lists no location: the World map group is omitted.
                 cityData = null;
             }
         }
