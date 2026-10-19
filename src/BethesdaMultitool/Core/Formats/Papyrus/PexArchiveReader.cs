@@ -10,9 +10,9 @@ namespace BethesdaMultitool.Core.Formats.Papyrus;
 /// </summary>
 public sealed class PexArchiveReader : IDisposable
 {
-    private readonly ArchiveReader _archive;
+    private readonly ArchiveHandle _archive;
 
-    private PexArchiveReader(ArchiveReader archive)
+    private PexArchiveReader(ArchiveHandle archive)
     {
         _archive = archive;
         Entries = archive.ListFiles()
@@ -41,10 +41,11 @@ public sealed class PexArchiveReader : IDisposable
     }
 
     /// <summary>Opens a BSA or BA2 archive by file magic.</summary>
-    public static PexArchiveReader Open(string archivePath)
+    public static PexArchiveReader Open(IArchiveOpener archiveOpener, string archivePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(archivePath);
-        return new PexArchiveReader(ArchiveReader.Open(archivePath));
+        ArgumentNullException.ThrowIfNull(archiveOpener);
+        return new PexArchiveReader(archiveOpener.Open(archivePath));
     }
 
     /// <summary>Extracts one script binary without parsing it.</summary>

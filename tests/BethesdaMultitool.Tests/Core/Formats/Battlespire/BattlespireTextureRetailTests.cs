@@ -161,7 +161,7 @@ public sealed class BattlespireTextureRetailTests
         Assert.SkipWhen(!File.Exists(archivePath), RealAssetPaths.SkipMessage("3D.BSA"));
 
         using var archive = BattlespireMeshArchive.Open(archivePath);
-        using var textures = BattlespireTextureResolver.Open(root);
+        using var textures = BattlespireTextureResolver.Open(ArchiveReader.Opener, root);
 
         // 7ARCH.3D is L8's arch: walls, a floor, a pillar, an alcove and a cell wall.
         var arch = archive.Parse(archive.IndexOf("7ARCH.3D"));
@@ -209,8 +209,8 @@ public sealed class BattlespireTextureRetailTests
         var level = Bs6File.Parse(levelArchive.ReadFile(entry.FullPath)!, entry.Name);
 
         using var meshes = BattlespireMeshLibrary.Open(root);
-        using var sprites = BattlespireFlatSpriteSource.Open(root);
-        using var textures = BattlespireTextureResolver.Open(root);
+        using var sprites = BattlespireFlatSpriteSource.Open(ArchiveReader.Opener, root);
+        using var textures = BattlespireTextureResolver.Open(ArchiveReader.Opener, root);
         var assembly = Bs6SceneAssembler.Assemble(level, meshes.Resolve);
         var flats = Bs6SceneAssembler.AssembleFlats(level.Flats, sprites.SizeOf, sprites.Register);
 

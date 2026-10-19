@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Globalization;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Arena;
@@ -180,7 +181,7 @@ internal static class ArenaMapRenderer
         ArgumentNullException.ThrowIfNull(fileName);
         var map = ArenaMifFile.Parse(bytes, fileName);
         var stem = Path.GetFileNameWithoutExtension(fileName);
-        using var library = ArenaLevelLibrary.Open(dataRoot);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, dataRoot);
         var palette = RequireAutomapPalette(library);
         var layers = new List<RenderedLayer>(map.Levels.Count);
         for (var index = 0; index < map.Levels.Count; index++)
@@ -214,7 +215,7 @@ internal static class ArenaMapRenderer
         ArgumentNullException.ThrowIfNull(bytes);
         ArgumentNullException.ThrowIfNull(fileName);
         var chunk = ArenaRmdFile.Parse(bytes, fileName);
-        using var library = ArenaLevelLibrary.Open(dataRoot);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, dataRoot);
         var palette = RequireAutomapPalette(library);
         var path = Path.Combine(outputDir, Path.GetFileNameWithoutExtension(fileName) + "_automap.png");
         return

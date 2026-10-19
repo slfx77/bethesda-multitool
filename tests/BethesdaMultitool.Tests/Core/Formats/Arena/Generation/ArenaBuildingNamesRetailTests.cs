@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Security.Cryptography;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Arena;
@@ -64,7 +65,7 @@ public sealed class ArenaBuildingNamesRetailTests
     {
         var path = Path.Combine(root, ArenaWorldGenerator.CdExecutableName);
         Assert.SkipWhen(!File.Exists(path), RealAssetPaths.SkipMessage(ArenaWorldGenerator.CdExecutableName));
-        return ArenaWorldGenerator.Open(root, path);
+        return ArenaWorldGenerator.Open(ArchiveReader.Opener, root, path);
     }
 
     private static ArenaNameGenerator RequireNames(ArenaWorldGenerator world)

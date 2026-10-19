@@ -48,7 +48,7 @@ internal sealed class BattlespireTextureResolver : IDisposable
 
     private const string ArchiveName = "BSI.BSA";
 
-    private readonly ArchiveReader? _archive;
+    private readonly ArchiveHandle? _archive;
     private readonly Dictionary<uint, DecodedTexture?> _decoded = [];
 
     /// <summary>The archive's entry names in FILE order, the order GAME.EXE's findfirst walks.</summary>
@@ -64,7 +64,7 @@ internal sealed class BattlespireTextureResolver : IDisposable
     private readonly Dictionary<uint, XnGineTexturePng?> _pngs = [];
     private readonly List<BattlespireTextureLookup> _prefixMatches = [];
 
-    private BattlespireTextureResolver(ArchiveReader? archive)
+    private BattlespireTextureResolver(ArchiveHandle? archive)
     {
         _archive = archive;
         if (archive is null)
@@ -103,12 +103,13 @@ internal sealed class BattlespireTextureResolver : IDisposable
     }
 
     /// <summary>Opens <c>BSI.BSA</c> from a GAMEDATA directory; a missing archive yields a resolver that resolves only color planes.</summary>
-    public static BattlespireTextureResolver Open(string dataRoot)
+    public static BattlespireTextureResolver Open(IArchiveOpener archiveOpener, string dataRoot)
     {
         ArgumentNullException.ThrowIfNull(dataRoot);
+        ArgumentNullException.ThrowIfNull(archiveOpener);
 
         var path = Path.Combine(dataRoot, ArchiveName);
-        return new BattlespireTextureResolver(File.Exists(path) ? ArchiveReader.Open(path) : null);
+        return new BattlespireTextureResolver(File.Exists(path) ? archiveOpener.Open(path) : null);
     }
 
     /// <summary>Reassembles the plane key from the (archive, record) pair a sub-mesh carries.</summary>

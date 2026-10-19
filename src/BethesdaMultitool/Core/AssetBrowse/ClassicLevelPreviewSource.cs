@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Formats.Battlespire;
 using BethesdaMultitool.Core.Formats.Daggerfall;
@@ -224,7 +225,7 @@ internal static class ClassicLevelPreviewSource
         if (ArenaLevelPreview.IsMif(bytes) || ArenaLevelPreview.IsCompressedRmd(bytes))
         {
             frame = XnGineGlbFrame.ArenaYFlip;
-            return ArenaLevelPreview.Assemble(bytes, name, sourceDirectory, generated, out textureFor);
+            return ArenaLevelPreview.Assemble(ArchiveReader.Opener, bytes, name, sourceDirectory, generated, out textureFor);
         }
 
         if (DaggerfallRdbBlock.IsRdb(bytes))
@@ -256,8 +257,8 @@ internal static class ClassicLevelPreviewSource
         // ⚑ Textured since 2026-09-08, the same way `classic level export` is: a plane's 32-bit key
         // NAMES its BSI image (base-40, GAME.EXE FUN_00075154), and the flats name theirs in FILN.
         // The pixels are handed to the viewer as generated textures, so no file is written.
-        using var textures = BattlespireTextureResolver.Open(archiveDirectory);
-        using var sprites = BattlespireFlatSpriteSource.Open(archiveDirectory);
+        using var textures = BattlespireTextureResolver.Open(ArchiveReader.Opener, archiveDirectory);
+        using var sprites = BattlespireFlatSpriteSource.Open(ArchiveReader.Opener, archiveDirectory);
         var flats = Bs6SceneAssembler.AssembleFlats(level.Flats, sprites.SizeOf, sprites.Register);
         IReadOnlyList<XnGineMeshInstance> instances = [.. assembly.Instances, .. flats.Instances];
 

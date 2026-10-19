@@ -129,7 +129,7 @@ internal static class BattlespireWorldCatalogBuilder
             return;
         }
 
-        ArchiveReader archive;
+        ArchiveHandle archive;
         try
         {
             archive = ArchiveReader.Open(path);

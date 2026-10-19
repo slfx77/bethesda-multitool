@@ -26,24 +26,24 @@ public sealed class TravelsTableRetailTests
         return path;
     }
 
-    private static ArchiveReader OpenStormhold()
+    private static ArchiveHandle OpenStormhold()
     {
         return ArchiveReader.Open(Require(RealAssetPaths.Travels.StormholdJar(), "Stormhold JAR"));
     }
 
-    private static ArchiveReader OpenDawnstar()
+    private static ArchiveHandle OpenDawnstar()
     {
         return ArchiveReader.Open(Require(RealAssetPaths.Travels.DawnstarJar(), "Dawnstar JAR"));
     }
 
-    private static byte[] JarMember(ArchiveReader reader, string name)
+    private static byte[] JarMember(ArchiveHandle reader, string name)
     {
         var bytes = reader.ReadFile(name);
         Assert.NotNull(bytes);
         return bytes;
     }
 
-    private static DawnstarLumpArchive DataLump(ArchiveReader dawnstar)
+    private static DawnstarLumpArchive DataLump(ArchiveHandle dawnstar)
     {
         return DawnstarLumpArchive.Parse(JarMember(dawnstar, "datfiles.lmp"), "datfiles.lmp");
     }

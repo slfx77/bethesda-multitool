@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Daggerfall;
@@ -28,7 +29,7 @@ public sealed class DaggerfallMapsRetailTests
     {
         var path = Path.Combine(RequireArena2(), "MAPS.BSA");
         Assert.SkipWhen(!File.Exists(path), RealAssetPaths.SkipMessage("MAPS.BSA"));
-        return DaggerfallMapsFile.Open(path);
+        return DaggerfallMapsFile.Open(ArchiveReader.Opener, path);
     }
 
     [Fact]

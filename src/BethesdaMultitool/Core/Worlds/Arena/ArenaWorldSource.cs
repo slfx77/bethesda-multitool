@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json.Nodes;
@@ -480,7 +481,7 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
             return;
         }
 
-        var library = ArenaLevelLibrary.Open(DataRoot);
+        var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, DataRoot);
         try
         {
             _world = ArenaWorldGenerator.Open(library);

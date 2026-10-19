@@ -73,7 +73,7 @@ public sealed class OblivionMobileLevelRetailTests
         ("l14_1", "l14_l14.cml")
     ];
 
-    private static ArchiveReader OpenJar()
+    private static ArchiveHandle OpenJar()
     {
         var jar = RealAssetPaths.Travels.OblivionMobileJar();
         Assert.SkipWhen(
@@ -82,14 +82,14 @@ public sealed class OblivionMobileLevelRetailTests
         return ArchiveReader.Open(jar);
     }
 
-    private static byte[] Read(ArchiveReader reader, string name)
+    private static byte[] Read(ArchiveHandle reader, string name)
     {
         var bytes = reader.ReadFile(name);
         Assert.SkipWhen(bytes is null, $"'{name}' is absent from the staged JAR.");
         return bytes;
     }
 
-    private static IReadOnlyList<string> NamesWithExtension(ArchiveReader reader, string extension)
+    private static IReadOnlyList<string> NamesWithExtension(ArchiveHandle reader, string extension)
     {
         return
         [

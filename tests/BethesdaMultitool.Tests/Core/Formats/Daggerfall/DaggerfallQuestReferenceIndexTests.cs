@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Globalization;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Daggerfall;
@@ -278,7 +279,7 @@ public class DaggerfallQuestReferenceIndexTests
                 DaggerfallTextFixture.TextRsc((1000, DaggerfallTextFixture.Bytes("text"))));
             File.WriteAllBytes(Path.Combine(packedOnly, "PACKED.DAT"), movie);
 
-            var index = DaggerfallQuestReferenceIndex.ForDataRoot(root);
+            var index = DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, root);
             Assert.Empty(index.Notes);
             Assert.Equal(
                 "MAPS.BSA (1 locations), FACTION.TXT (3 ids), DAGGER.SND (2 entries), 1 VID file(s), 1 quest name(s)",
@@ -297,7 +298,7 @@ public class DaggerfallQuestReferenceIndexTests
             Assert.Equal("DAGGER.SND entry 1, 2.00 s", At(index.Resolve(program), 0, 1).Text);
 
             // A data root with only PACKED.DAT, as on the 1.0 CD: each missing file is noted, nothing is thrown.
-            var cd = DaggerfallQuestReferenceIndex.ForDataRoot(packedOnly);
+            var cd = DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, packedOnly);
             Assert.Equal(
                 ["no MAPS.BSA", "no FACTION.TXT", "DAGGER.SND only inside PACKED.DAT (the 1.0 CD; not read here)"],
                 cd.Notes);

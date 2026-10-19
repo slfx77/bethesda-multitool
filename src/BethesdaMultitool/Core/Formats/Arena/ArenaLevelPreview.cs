@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Compression;
 using BethesdaMultitool.Core.Formats.Dds;
@@ -91,10 +92,11 @@ internal static class ArenaLevelPreview
     /// <param name="generated">Receives the RGBA textures the scene must register, keyed by viewer path.</param>
     /// <param name="textureFor">Material (archive, record) → registered texture; null when untextured.</param>
     public static IReadOnlyList<XnGineMeshInstance> Assemble(
-        byte[] bytes, string name, string meshDirectory,
+        IArchiveOpener archiveOpener, byte[] bytes, string name, string meshDirectory,
         Dictionary<string, DecodedTexture> generated, out Func<int, int, XnGineViewerTexture?>? textureFor)
     {
         ArgumentNullException.ThrowIfNull(bytes);
+        ArgumentNullException.ThrowIfNull(archiveOpener);
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(meshDirectory);
         ArgumentNullException.ThrowIfNull(generated);
@@ -128,7 +130,7 @@ internal static class ArenaLevelPreview
             label = map.Levels.Count == 1 ? stem : $"{stem}_L{levelIndex:D2}";
         }
 
-        return AssembleLevel(planes, kind, infoName, label, meshDirectory, generated, out textureFor);
+        return AssembleLevel(archiveOpener, planes, kind, infoName, label, meshDirectory, generated, out textureFor);
     }
 
     /// <summary>
@@ -136,7 +138,7 @@ internal static class ArenaLevelPreview
     ///     <paramref name="meshDirectory" />, the one route both file kinds take.
     /// </summary>
     private static IReadOnlyList<XnGineMeshInstance> AssembleLevel(
-        ArenaLevelPlanes planes, ArenaMapKind kind, string? infoName, string label, string meshDirectory,
+        IArchiveOpener archiveOpener, ArenaLevelPlanes planes, ArenaMapKind kind, string? infoName, string label, string meshDirectory,
         Dictionary<string, DecodedTexture> generated, out Func<int, int, XnGineViewerTexture?>? textureFor)
     {
         textureFor = null;
@@ -148,7 +150,7 @@ internal static class ArenaLevelPreview
             return ArenaSceneAssembler.Assemble(planes, bare, kind, label).Instances;
         }
 
-        using var library = ArenaLevelLibrary.Open(root);
+        using var library = ArenaLevelLibrary.Open(archiveOpener, root);
         var textures = library.ResolveTextures(infoName, kind, null, out _)
                        ?? ArenaInfVoxelTextures.FromInf(ArenaInfFile.ParseText(string.Empty, "NONE.INF"));
         var assembly = ArenaSceneAssembler.Assemble(planes, textures, kind, label,

@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel;
 using BethesdaMultitool.Tests.Core.Worlds.Arena;
@@ -29,8 +30,8 @@ public sealed class ArenaLevelLibraryImageTests
     public void ListingAndReads_FromTheImage_AreTheDirectorys()
     {
         using var disc = ArenaDiscTestData.Create();
-        using var directory = ArenaLevelLibrary.Open(disc.Install.Root);
-        using var image = ArenaLevelLibrary.Open(disc.Image);
+        using var directory = ArenaLevelLibrary.Open(ArchiveReader.Opener, disc.Install.Root);
+        using var image = ArenaLevelLibrary.Open(ArchiveReader.Opener, disc.Image);
 
         Assert.False(directory.IsImage);
         Assert.True(image.IsImage);
@@ -65,8 +66,8 @@ public sealed class ArenaLevelLibraryImageTests
     public void ANameWithAFolder_ReadsThatFolder_FromTheImageAsFromTheDirectory()
     {
         using var disc = ArenaDiscTestData.Create();
-        using var directory = ArenaLevelLibrary.Open(disc.Install.Root);
-        using var image = ArenaLevelLibrary.Open(disc.Image);
+        using var directory = ArenaLevelLibrary.Open(ArchiveReader.Opener, disc.Install.Root);
+        using var image = ArenaLevelLibrary.Open(ArchiveReader.Opener, disc.Image);
         var name = ArenaDiscTestData.NestedMap.Replace('/', Path.DirectorySeparatorChar);
 
         Assert.NotNull(image.ReadLooseFile(name));
@@ -94,8 +95,8 @@ public sealed class ArenaLevelLibraryImageTests
             File.WriteAllBytes(image, BosLevelSceneDiscFixture.Build(files));
             try
             {
-                Assert.Throws<InvalidDataException>(() => ArenaLevelLibrary.Open(folder));
-                Assert.Throws<InvalidDataException>(() => ArenaLevelLibrary.Open(image));
+                Assert.Throws<InvalidDataException>(() => ArenaLevelLibrary.Open(ArchiveReader.Opener, folder));
+                Assert.Throws<InvalidDataException>(() => ArenaLevelLibrary.Open(ArchiveReader.Opener, image));
             }
             finally
             {

@@ -28,7 +28,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering;
 internal sealed class NifBrowserService : IDisposable
 {
     private static readonly Logger Log = Logger.Instance;
-    private readonly ArchiveReader? _archive;
+    private readonly ArchiveHandle? _archive;
     private readonly ArchiveLease? _archiveLease;
     private readonly string? _archivePath;
     private readonly DeferredArchiveSourceSet? _archiveSourceSet;
@@ -1343,7 +1343,7 @@ internal sealed class NifBrowserService : IDisposable
         return new ArchiveSourceSet(texturePaths, siblingMeshArchivePaths);
     }
 
-    private static (bool Meshes, bool Textures) ClassifyOpenArchiveContent(ArchiveReader archive)
+    private static (bool Meshes, bool Textures) ClassifyOpenArchiveContent(ArchiveHandle archive)
     {
         if (archive.Ba2?.Header.Type == Ba2HeaderType.Texture)
         {

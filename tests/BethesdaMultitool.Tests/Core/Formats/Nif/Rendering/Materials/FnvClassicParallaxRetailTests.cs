@@ -180,7 +180,7 @@ public sealed class FnvClassicParallaxRetailTests
                && BitConverter.SingleToInt32Bits(present) == BitConverter.SingleToInt32Bits(authored);
     }
 
-    private static (byte[] Data, NifInfo Nif) ReadNif(ArchiveReader archive, string path)
+    private static (byte[] Data, NifInfo Nif) ReadNif(ArchiveHandle archive, string path)
     {
         var data = archive.ReadFile(path);
         Assert.NotNull(data);

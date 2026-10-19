@@ -224,7 +224,7 @@ public sealed class ArenaSceneRetailTests
         var lavaPath = Path.Combine(root, ArenaChasmSurfaces.LavaFileName);
         Assert.SkipWhen(!File.Exists(waterPath) || !File.Exists(lavaPath), RealAssetPaths.SkipMessage("WATERANI.RCI"));
         await using var companions = ClassicModelCompanions.OpenDataRoots([root], Bs6SceneMemory.MeshCompanionAllowance);
-        using var library = ArenaLevelLibrary.Open(root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, root);
         var token = TestContext.Current.CancellationToken;
 
         var start = ArenaSceneTestData.Read(library.ReadFile("START.MIF", out _)!, "START.MIF",

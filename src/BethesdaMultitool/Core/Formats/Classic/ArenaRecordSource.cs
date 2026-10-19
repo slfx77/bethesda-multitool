@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Globalization;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Arena;
@@ -70,7 +71,7 @@ internal static class ArenaRecordSource
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(records);
 
-        using var library = ArenaLevelLibrary.Open(root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, root);
         foreach (var (name, bytes) in EnumerateInfFiles(library, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -205,7 +206,7 @@ internal static class ArenaRecordSource
     {
         ArgumentNullException.ThrowIfNull(root);
 
-        using var library = ArenaLevelLibrary.Open(root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, root);
         return EnumerateInfFiles(library, cancellationToken);
     }
 

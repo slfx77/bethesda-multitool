@@ -421,7 +421,7 @@ internal sealed class AssetSelectionSession : IDisposable
         ///     The shared reader, checked against the plan's declared stat once the lease exists, and before a first
         ///     open as well. With <paramref name="recent" />, a check passed earlier in that epoch stands in for the stat.
         /// </summary>
-        private ArchiveReader Reader(int index, RevalidationEpoch? recent)
+        private ArchiveHandle Reader(int index, RevalidationEpoch? recent)
         {
             var lease = Volatile.Read(ref _lease);
             if (lease is not null)

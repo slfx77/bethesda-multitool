@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Rendering.TopDown;
@@ -70,7 +71,7 @@ public sealed class TopDownImageTests
         using var install = new ArenaWorldTestData.Install();
         install.Write(ArenaLevelLibrary.PaletteName, ArenaSceneTestData.PalCol());
         install.Write(ArenaChasmSurfaces.WaterFileName, ArenaTopViewTestData.Rci());
-        using var library = ArenaLevelLibrary.Open(install.Root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, install.Root);
 
         var legacy = library.ResolveChasmSurface(ArenaChasmSurfaces.WaterRecord);
         Assert.NotNull(legacy);

@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Globalization;
 using BethesdaMultitool.Core.Utils;
 
@@ -124,9 +125,10 @@ internal sealed class DaggerfallQuestReferenceIndex
     ///     FACTION.TXT, DAGGER.SND, VID file names and quest names, each file name matched ignoring case. A file that
     ///     is absent, or that does not parse, leaves its references unavailable and is noted rather than thrown.
     /// </summary>
-    public static DaggerfallQuestReferenceIndex ForDataRoot(string dataRoot, DaggerfallMapsFile? maps = null)
+    public static DaggerfallQuestReferenceIndex ForDataRoot(IArchiveOpener archiveOpener, string dataRoot, DaggerfallMapsFile? maps = null)
     {
         ArgumentNullException.ThrowIfNull(dataRoot);
+        ArgumentNullException.ThrowIfNull(archiveOpener);
 
         var notes = new List<string>();
         if (!Directory.Exists(dataRoot))
@@ -137,7 +139,7 @@ internal sealed class DaggerfallQuestReferenceIndex
 
         if (maps is null && Existing(dataRoot, MapsFileName) is { } mapsPath)
         {
-            maps = TryRead<DaggerfallMapsFile>(mapsPath, DaggerfallMapsFile.Open, notes);
+            maps = TryRead<DaggerfallMapsFile>(mapsPath, path => DaggerfallMapsFile.Open(archiveOpener, path), notes);
         }
         else if (maps is null)
         {

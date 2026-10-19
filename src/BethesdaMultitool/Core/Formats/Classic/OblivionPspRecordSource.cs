@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
@@ -94,7 +95,7 @@ internal static class OblivionPspRecordSource
     {
         if (File.Exists(installRoot))
         {
-            return OblivionPspPackSource.TryOpenInImage(installRoot);
+            return OblivionPspPackSource.TryOpenInImage(ArchiveReader.Opener, installRoot);
         }
 
         var pack = HostPath.TryResolveExisting(installRoot, @"PSP_GAME\USRDIR\" + PackFileName);

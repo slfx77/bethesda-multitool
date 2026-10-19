@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Formats.Arena.Generation;
@@ -22,7 +23,7 @@ public sealed class ArenaCityDataSelectionTests
     {
         using var disc = Arrange(primary ? Table("PrimaryCity") : null, Table("CdCity"));
         var root = image ? disc.Image : disc.Install.Root;
-        using var library = ArenaLevelLibrary.Open(root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, root);
         var bytes = ArenaWorldGenerator.ReadCityData(library, out var name);
         Assert.NotNull(bytes);
         var selected = ArenaCityDataFile.Parse(bytes, name);
@@ -46,7 +47,7 @@ public sealed class ArenaCityDataSelectionTests
     {
         using var disc = Arrange([1], Table("CdCity"));
         var root = image ? disc.Image : disc.Install.Root;
-        using var library = ArenaLevelLibrary.Open(root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, root);
         var bytes = ArenaWorldGenerator.ReadCityData(library, out var name);
         Assert.NotNull(bytes);
         Assert.Equal("CITYDATA.00", name);
@@ -64,7 +65,7 @@ public sealed class ArenaCityDataSelectionTests
     {
         using var disc = Arrange(null, [1]);
         var root = image ? disc.Image : disc.Install.Root;
-        using var library = ArenaLevelLibrary.Open(root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, root);
         var bytes = ArenaWorldGenerator.ReadCityData(library, out var name);
         Assert.NotNull(bytes);
         Assert.Equal("CITYDATA.65", name);
@@ -82,7 +83,7 @@ public sealed class ArenaCityDataSelectionTests
     {
         using var disc = Arrange(null, null);
         var root = image ? disc.Image : disc.Install.Root;
-        using var library = ArenaLevelLibrary.Open(root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, root);
         Assert.Null(ArenaWorldGenerator.ReadCityData(library, out _));
         await AssertNoLocationsAsync(root);
     }

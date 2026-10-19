@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using Slfx77.Multitool.Core.Maps;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Arena.Generation;
@@ -149,8 +150,8 @@ public sealed class ArenaDiscInstallRetailTests
     public void CdImage_GeneratedCityIsTheBuildTrees()
     {
         var (disc, tree) = Require();
-        using var fromTree = ArenaWorldGenerator.Open(tree);
-        using var fromDisc = ArenaWorldGenerator.Open(disc);
+        using var fromTree = ArenaWorldGenerator.Open(ArchiveReader.Opener, tree);
+        using var fromDisc = ArenaWorldGenerator.Open(ArchiveReader.Opener, disc);
         Assert.Equal("CITYDATA.65", fromTree.Cities.CityData.Name);
         Assert.Equal("CITYDATA.65", fromDisc.Cities.CityData.Name);
 

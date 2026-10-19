@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.Papyrus;
 using BethesdaMultitool.Tests.Helpers;
@@ -28,7 +29,7 @@ public sealed class PexFallout76RetailArchiveTests
             Assert.Equal(ExpectedSha256, Convert.ToHexString(SHA256.HashData(stream)));
         }
 
-        using var archive = PexArchiveReader.Open(archivePath);
+        using var archive = PexArchiveReader.Open(ArchiveReader.Opener, archivePath);
         Assert.Equal(ExpectedScriptCount, archive.Entries.Count);
         var sawObjectTail = false;
         var sawUnmappedFunctionFlags = false;

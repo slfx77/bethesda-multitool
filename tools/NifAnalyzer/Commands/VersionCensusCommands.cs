@@ -68,7 +68,7 @@ internal static class VersionCensusCommands
         string archivePath, ConcurrentDictionary<(uint, uint, uint), VersionStat> tally,
         ref int totalNifs, ref int unreadable)
     {
-        ArchiveReader reader;
+        ArchiveHandle reader;
         try
         {
             reader = ArchiveReader.Open(archivePath);

@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Daggerfall;
@@ -100,7 +101,7 @@ public sealed class DaggerfallQuestViewRetailTests
 
     private static List<DaggerfallQuestView> Views(string arena2, DaggerfallQbnBuild build)
     {
-        var index = DaggerfallQuestReferenceIndex.ForDataRoot(arena2);
+        var index = DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, arena2);
         return [.. LoadAll(arena2, build).Select(quest => DaggerfallQuestView.Build(quest, index))];
     }
 
@@ -200,7 +201,7 @@ public sealed class DaggerfallQuestViewRetailTests
     private static void AssertEveryQuestBuildsADocument(string arena2, DaggerfallQbnBuild build, int expected)
     {
         var quests = LoadAll(arena2, build);
-        var index = DaggerfallQuestReferenceIndex.ForDataRoot(arena2);
+        var index = DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, arena2);
         var views = quests.Select(quest => DaggerfallQuestView.Build(quest, index)).ToList();
         var pairing = DaggerfallQuestPairing.Analyze(quests).ToDictionary(note => note.QuestName, StringComparer.Ordinal);
         var startedBy = DaggerfallQuestView.StartedBy(views);

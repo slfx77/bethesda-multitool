@@ -276,7 +276,7 @@ internal static class BsaExtractCommand
     }
 
     /// <summary>BA2 (and any non-converting) extraction via the unified reader.</summary>
-    private static async Task RunGenericExtractAsync(ArchiveReader reader, List<ArchiveEntry> entries,
+    private static async Task RunGenericExtractAsync(ArchiveHandle reader, List<ArchiveEntry> entries,
         string output, bool overwrite)
     {
         var extracted = 0;

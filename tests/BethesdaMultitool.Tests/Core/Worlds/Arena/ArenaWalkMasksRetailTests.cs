@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Worlds.Arena;
 using BethesdaMultitool.Tests.Helpers;
@@ -113,7 +114,7 @@ public sealed class ArenaWalkMasksRetailTests
         Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("The Elder Scrolls: Arena"));
         Assert.SkipWhen(!File.Exists(Path.Combine(root, ArenaLevelLibrary.GlobalArchiveName)),
             RealAssetPaths.SkipMessage("GLOBAL.BSA"));
-        return ArenaLevelLibrary.Open(root);
+        return ArenaLevelLibrary.Open(ArchiveReader.Opener, root);
     }
 
     /// <summary>One population's shape counts, voxel by voxel through the collision.</summary>

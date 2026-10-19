@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Buffers.Binary;
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Classic;
@@ -259,7 +260,7 @@ public class DaggerfallQuestDocumentTests
 
             var records = new RecordCollection { Game = BethesdaGame.Daggerfall };
             DaggerfallRecordSource.Populate(dataRoot, records, TestContext.Current.CancellationToken);
-            var index = DaggerfallQuestReferenceIndex.ForDataRoot(dataRoot);
+            var index = DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, dataRoot);
             var views = DaggerfallQuestFile.EnumerateNames(dataRoot)
                 .Select(name => DaggerfallQuestView.Build(DaggerfallQuestFile.Load(dataRoot, name), index)).ToList();
             var startedBy = DaggerfallQuestView.StartedBy(views);

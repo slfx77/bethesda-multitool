@@ -98,11 +98,12 @@ internal sealed class DaggerfallMapsFile
     public IEnumerable<DaggerfallLocation> Locations => Regions.SelectMany(r => r.Locations);
 
     /// <summary>Opens a <c>MAPS.BSA</c> on disk through the archive layer.</summary>
-    public static DaggerfallMapsFile Open(string archivePath)
+    public static DaggerfallMapsFile Open(IArchiveOpener archiveOpener, string archivePath)
     {
         ArgumentNullException.ThrowIfNull(archivePath);
+        ArgumentNullException.ThrowIfNull(archiveOpener);
 
-        using var archive = ArchiveReader.Open(archivePath);
+        using var archive = archiveOpener.Open(archivePath);
         var byName = archive.ListFiles()
             .ToDictionary(e => e.Name, e => e.FullPath, StringComparer.OrdinalIgnoreCase);
 

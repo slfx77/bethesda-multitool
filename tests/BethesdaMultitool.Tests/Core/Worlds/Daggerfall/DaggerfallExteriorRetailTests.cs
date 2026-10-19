@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Globalization;
 using System.Numerics;
 using System.Security.Cryptography;
@@ -111,7 +112,7 @@ public sealed class DaggerfallExteriorRetailTests
     public void EveryRetailSlot_ResolvesByTheGamesRule()
     {
         var arena2 = Arena2();
-        var maps = DaggerfallMapsFile.Open(Path.Combine(arena2, "MAPS.BSA"));
+        var maps = DaggerfallMapsFile.Open(ArchiveReader.Opener, Path.Combine(arena2, "MAPS.BSA"));
         var directory = DaggerfallRmbBlockDirectory.Open(Path.Combine(arena2, DaggerfallBlocksFile.FileName));
         using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var empty = new List<string>();
@@ -164,7 +165,7 @@ public sealed class DaggerfallExteriorRetailTests
     public void Capitals_LayOutAsTheReceiptsSay()
     {
         var arena2 = Arena2();
-        var maps = DaggerfallMapsFile.Open(Path.Combine(arena2, "MAPS.BSA"));
+        var maps = DaggerfallMapsFile.Open(ArchiveReader.Opener, Path.Combine(arena2, "MAPS.BSA"));
         var directory = DaggerfallRmbBlockDirectory.Open(Path.Combine(arena2, DaggerfallBlocksFile.FileName));
 
         var daggerfall = Layout(maps, directory, 17, 1231, "Daggerfall");
@@ -274,7 +275,7 @@ public sealed class DaggerfallExteriorRetailTests
     public void NorthRowStamp_FiresOnTheNorthRowOfTheEightRowLocations_Only()
     {
         var arena2 = Arena2();
-        var maps = DaggerfallMapsFile.Open(Path.Combine(arena2, "MAPS.BSA"));
+        var maps = DaggerfallMapsFile.Open(ArchiveReader.Opener, Path.Combine(arena2, "MAPS.BSA"));
         var directory = DaggerfallRmbBlockDirectory.Open(Path.Combine(arena2, DaggerfallBlocksFile.FileName));
         var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         int slots = 0, locations = 0, eightRows = 0, disagreements = 0;

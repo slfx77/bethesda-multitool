@@ -70,7 +70,7 @@ internal sealed class BethesdaBrowseSource : IAssetSource, IClassicContainerFact
     {
         // One reader lookup per source label per enumeration: the label is the layer's archive path, so a
         // whole archive's entries share it and the layer walk runs once for them.
-        var readers = new Dictionary<string, ArchiveReader?>(StringComparer.OrdinalIgnoreCase);
+        var readers = new Dictionary<string, ArchiveHandle?>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in Session.FileSystem.EnumerateFiles(prefix))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -122,7 +122,7 @@ internal sealed class BethesdaBrowseSource : IAssetSource, IClassicContainerFact
     ///     archive does not store; the filesystem's size otherwise. Path lookup inside the archive is last-wins, the same
     ///     record <see cref="OpenReadAsync" /> reads, so the flag and the bytes always describe the same copy.
     /// </summary>
-    private long? DecodedLength(GameFileEntry entry, Dictionary<string, ArchiveReader?> readers)
+    private long? DecodedLength(GameFileEntry entry, Dictionary<string, ArchiveHandle?> readers)
     {
         if (!readers.TryGetValue(entry.Source, out var reader))
         {

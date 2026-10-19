@@ -209,7 +209,7 @@ internal sealed class ClassicContainerFacts
     ///     carries as its source), or null when that layer is not an XnGine BSA. Used to null the declared length of an
     ///     LZSS entry, whose decoded length the archive does not store.
     /// </summary>
-    internal static ArchiveReader? FindXnGineBsaReader(IGameFileSystem fileSystem, string sourceLabel)
+    internal static ArchiveHandle? FindXnGineBsaReader(IGameFileSystem fileSystem, string sourceLabel)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentNullException.ThrowIfNull(sourceLabel);
@@ -262,7 +262,7 @@ internal sealed class ClassicContainerFacts
     }
 
     /// <summary>An XnGine BSA entry's facts: the directory form from the record's id, the index and census from one directory pass.</summary>
-    private static ClassicContainerFacts DescribeXnGineBsa(ArchiveReader reader, string containerPath,
+    private static ClassicContainerFacts DescribeXnGineBsa(ArchiveHandle reader, string containerPath,
         ArchiveEntry entry, XnGineBsaEntry record)
     {
         var (index, count, compressed) = Census(reader, entry);
@@ -272,7 +272,7 @@ internal sealed class ClassicContainerFacts
     }
 
     /// <summary>A ROB segment's facts: the type word from the record and the 80-byte header read from the file.</summary>
-    private static ClassicContainerFacts DescribeRob(ArchiveReader reader, string containerPath, ArchiveEntry entry,
+    private static ClassicContainerFacts DescribeRob(ArchiveHandle reader, string containerPath, ArchiveEntry entry,
         RedguardRobEntry record)
     {
         var (index, count, _) = Census(reader, entry);
@@ -292,7 +292,7 @@ internal sealed class ClassicContainerFacts
     ///     so a repeated name or id resolves to the record path lookup chose), the entry count and the LZSS count.
     /// </summary>
     /// <exception cref="InvalidDataException">The entry is not in the directory it was found through.</exception>
-    private static (int Index, int Count, int Compressed) Census(ArchiveReader reader, ArchiveEntry entry)
+    private static (int Index, int Count, int Compressed) Census(ArchiveHandle reader, ArchiveEntry entry)
     {
         var files = reader.ListFiles();
         var index = -1;

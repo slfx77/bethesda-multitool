@@ -126,7 +126,7 @@ public sealed class ArenaAutomapColorsRetailTests
     public void Palette_IsAutomapImgsOwn_NotPalCol()
     {
         var root = RequireInstall();
-        using var library = ArenaLevelLibrary.Open(root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, root);
         var image = library.ReadFile(ArenaAutomapPalette.FileName, out _);
         Assert.NotNull(image);
         Assert.Equal((64_780, AutomapImgSha256), (image.Length, Convert.ToHexStringLower(SHA256.HashData(image))));
@@ -161,7 +161,7 @@ public sealed class ArenaAutomapColorsRetailTests
     public async Task Census_OfEveryShippedLevel_EqualsTheVerifiedCensus()
     {
         var root = await RequireMeasuredInstallAsync();
-        using var library = ArenaLevelLibrary.Open(root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, root);
         var ids = new Dictionary<string, ArenaAutomapIds>(StringComparer.OrdinalIgnoreCase);
         var interiors = new SortedDictionary<byte, int>();
         var cities = new SortedDictionary<byte, int>();
@@ -205,7 +205,7 @@ public sealed class ArenaAutomapColorsRetailTests
     public async Task PinnedLevels_MatchTheirIndexPlanes()
     {
         var root = await RequireMeasuredInstallAsync();
-        using var library = ArenaLevelLibrary.Open(root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, root);
         var ids = new Dictionary<string, ArenaAutomapIds>(StringComparer.OrdinalIgnoreCase);
         var planes = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var (name, level) in MifLevels(library))
@@ -246,7 +246,7 @@ public sealed class ArenaAutomapColorsRetailTests
     public async Task Markers_FollowTheAutomapsWallIds()
     {
         var root = await RequireMeasuredInstallAsync();
-        using var library = ArenaLevelLibrary.Open(root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, root);
         var ids = new Dictionary<string, ArenaAutomapIds>(StringComparer.OrdinalIgnoreCase);
         var textures = new Dictionary<string, ArenaInfVoxelTextures>(StringComparer.OrdinalIgnoreCase);
         var counts = new Dictionary<ArenaVoxelMarkerKind, int>();

@@ -349,7 +349,7 @@ public sealed class DaggerfallRmbSceneRetailTests
         return (root, blocks);
     }
 
-    private static ModelReadResult Read(ArchiveReader archive, ClassicModelCompanions companions, string name,
+    private static ModelReadResult Read(ArchiveHandle archive, ClassicModelCompanions companions, string name,
         CancellationToken cancellationToken)
     {
         var entry = Assert.Single(archive.ListFiles(), candidate =>

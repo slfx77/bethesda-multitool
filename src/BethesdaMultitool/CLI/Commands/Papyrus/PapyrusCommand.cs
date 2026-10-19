@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.CommandLine;
 using System.Diagnostics;
 using BethesdaMultitool.Core.Formats.Papyrus;
@@ -200,7 +201,7 @@ public static class PapyrusCommand
             return;
         }
 
-        using var archive = PexArchiveReader.Open(input);
+        using var archive = PexArchiveReader.Open(ArchiveReader.Opener, input);
         var matching = Filter(archive.Entries, filter).ToArray();
         var shown = limit > 0 ? matching.Take(limit) : matching;
 
@@ -250,7 +251,7 @@ public static class PapyrusCommand
             }
             else
             {
-                using var archive = PexArchiveReader.Open(input);
+                using var archive = PexArchiveReader.Open(ArchiveReader.Opener, input);
                 var entry = ResolveArchiveEntry(archive, scriptSelector);
                 if (entry is null)
                 {
@@ -312,7 +313,7 @@ public static class PapyrusCommand
             }
             else
             {
-                using var archive = PexArchiveReader.Open(input);
+                using var archive = PexArchiveReader.Open(ArchiveReader.Opener, input);
                 var entry = ResolveArchiveEntry(archive, scriptSelector);
                 if (entry is null)
                 {
@@ -370,7 +371,7 @@ public static class PapyrusCommand
             }
             else
             {
-                using var archive = PexArchiveReader.Open(input);
+                using var archive = PexArchiveReader.Open(ArchiveReader.Opener, input);
                 var entry = ResolveArchiveEntry(archive, scriptSelector);
                 if (entry is null)
                 {
@@ -401,7 +402,7 @@ public static class PapyrusCommand
             return;
         }
 
-        using var archive = PexArchiveReader.Open(input);
+        using var archive = PexArchiveReader.Open(ArchiveReader.Opener, input);
         var entries = Filter(archive.Entries, filter).ToArray();
         var outputRoot = Path.GetFullPath(output);
         Directory.CreateDirectory(outputRoot);
@@ -453,7 +454,7 @@ public static class PapyrusCommand
             return;
         }
 
-        using var archive = PexArchiveReader.Open(input);
+        using var archive = PexArchiveReader.Open(ArchiveReader.Opener, input);
         var selected = Filter(archive.Entries, filter);
         if (limit > 0)
         {

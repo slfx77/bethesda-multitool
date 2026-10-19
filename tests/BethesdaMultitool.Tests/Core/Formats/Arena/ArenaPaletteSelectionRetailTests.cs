@@ -154,7 +154,7 @@ public sealed class ArenaPaletteSelectionRetailTests
 
     private sealed class Retail : IDisposable
     {
-        private readonly ArchiveReader _archive;
+        private readonly ArchiveHandle _archive;
         public string Root { get; }
         public string ArchivePath => Path.Combine(Root, "GLOBAL.BSA");
         private Retail(string root)

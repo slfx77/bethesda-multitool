@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 using BethesdaMultitool.Core.Modeling.Scene;
 
@@ -125,7 +126,7 @@ internal sealed class OblivionPspWorldInstall : IDisposable
                                            SceneDiscImage.Kinds + ".");
         }
 
-        var image = OblivionPspPackSource.TryOpenInImage(root) ?? throw new FileNotFoundException(
+        var image = OblivionPspPackSource.TryOpenInImage(ArchiveReader.Opener, root) ?? throw new FileNotFoundException(
             "The Oblivion PSP disc image holds no " + OblivionPspPackSource.InstallPath + ": " + root);
         return new OblivionPspWorldInstall(root, image);
     }

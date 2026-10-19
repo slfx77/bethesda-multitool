@@ -293,7 +293,7 @@ public sealed class ArenaTopViewRetailTests
         var token = TestContext.Current.CancellationToken;
         await RequireReferenceInputsAsync(root, token);
         var pin = Pins[label];
-        using var library = ArenaLevelLibrary.Open(root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, root);
         await using var companions = OpenCompanions(root);
 
         var read = await ReadAsync(library, companions, pin.FileName, pin.LevelIndex, token);
@@ -439,7 +439,7 @@ public sealed class ArenaTopViewRetailTests
         var root = RequireInstall();
         var token = TestContext.Current.CancellationToken;
         await RequireReferenceInputsAsync(root, token);
-        using var library = ArenaLevelLibrary.Open(root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, root);
         await using var companions = OpenCompanions(root);
         var census = new ShippedCensus();
 

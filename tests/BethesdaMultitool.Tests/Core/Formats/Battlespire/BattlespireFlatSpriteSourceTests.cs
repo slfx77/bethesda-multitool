@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Battlespire;
 using BethesdaMultitool.Tests.Helpers;
@@ -32,7 +33,7 @@ public sealed class BattlespireFlatSpriteSourceTests : IDisposable
     public void ABillboardTakesItsSizeFromTheBhdrDrawScale()
     {
         WriteArchive(("JACIEL.BSI", Sprite(4, 2, 128)), ("FLAT0.BSI", Sprite(2, 2, 0)));
-        using var sprites = BattlespireFlatSpriteSource.Open(_directory);
+        using var sprites = BattlespireFlatSpriteSource.Open(ArchiveReader.Opener, _directory);
 
         Assert.Equal(new Bs6FlatSpriteSize(4, 2, 128), sprites.SizeOf("jaciel"));
         Assert.Null(sprites.SizeOf("flat0"));
@@ -54,7 +55,7 @@ public sealed class BattlespireFlatSpriteSourceTests : IDisposable
     {
         var both = XnGineTestTextureBuilder.Bsi(true, Image(2, 2, 256), Image(6, 2, 64));
         WriteArchive(("FAYDRA.BSI", both));
-        using var sprites = BattlespireFlatSpriteSource.Open(_directory);
+        using var sprites = BattlespireFlatSpriteSource.Open(ArchiveReader.Opener, _directory);
 
         Assert.Equal(new Bs6FlatSpriteSize(6, 2, 64), sprites.SizeOf("faydra"));
         var record = sprites.Register("faydra");
