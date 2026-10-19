@@ -25,7 +25,7 @@ public sealed class ProjectionControlsSourceContractTests
         Assert.Contains("Shift+drag to rotate", settings, StringComparison.Ordinal);
 
         var hud = SourceContract.ReadAppSource("WorldView3DControl.Hud.cs");
-        Assert.Contains("? \"drag pan   Shift+drag rotate", hud, StringComparison.Ordinal);
+        Assert.Contains("? \"Drag pan · Shift+drag rotate\"", hud, StringComparison.Ordinal);
 
         // The shortcut rows moved to Core as KeyboardShortcutRegistry, so this is now a value
         // assertion rather than a grep over the dialog's source.
