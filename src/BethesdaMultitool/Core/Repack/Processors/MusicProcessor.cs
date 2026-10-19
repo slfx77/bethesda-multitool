@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats;
 using BethesdaMultitool.Core.Formats.Xma;
 
 namespace BethesdaMultitool.Core.Repack.Processors;
@@ -7,6 +8,24 @@ namespace BethesdaMultitool.Core.Repack.Processors;
 /// </summary>
 public sealed class MusicProcessor : IRepackProcessor
 {
+    private readonly Func<bool> _isAvailable;
+    private readonly Func<byte[], CancellationToken, Task<ConversionResult>> _convert;
+
+    public MusicProcessor()
+        : this(static () => XmaMp3Converter.IsAvailable,
+            static (data, token) => XmaMp3Converter.ConvertAsync(data, cancellationToken: token))
+    {
+    }
+
+    internal MusicProcessor(Func<bool> isAvailable,
+        Func<byte[], CancellationToken, Task<ConversionResult>> convert)
+    {
+        ArgumentNullException.ThrowIfNull(isAvailable);
+        ArgumentNullException.ThrowIfNull(convert);
+        _isAvailable = isAvailable;
+        _convert = convert;
+    }
+
     public string Name => "Music";
 
     public async Task<int> ProcessAsync(
@@ -14,6 +33,8 @@ public sealed class MusicProcessor : IRepackProcessor
         IProgress<RepackerProgress> progress,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxConcurrentAudioConversions);
         var sourceMusicDir = Path.Combine(options.SourceFolder, "Data", "Music");
         var outputMusicDir = Path.Combine(options.OutputFolder, "Data", "Music");
 
@@ -44,7 +65,7 @@ public sealed class MusicProcessor : IRepackProcessor
             return 0;
         }
 
-        if (!XmaMp3Converter.IsAvailable)
+        if (!_isAvailable())
         {
             progress.Report(new RepackerProgress
             {
@@ -62,59 +83,42 @@ public sealed class MusicProcessor : IRepackProcessor
         var processed = 0;
         var failed = 0;
 
-        // Process files with limited concurrency
-        var semaphore = new SemaphoreSlim(options.MaxConcurrentAudioConversions);
-        var tasks = new List<Task>();
-
-        foreach (var sourceFile in xmaFiles)
+        // The framework owns the complete worker set and drains every started body before
+        // returning, including cancellation during admission or a failed sibling conversion.
+        await Parallel.ForEachAsync(xmaFiles, new ParallelOptions
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            await semaphore.WaitAsync(cancellationToken);
-
-            tasks.Add(Task.Run(async () =>
+            MaxDegreeOfParallelism = options.MaxConcurrentAudioConversions,
+            CancellationToken = cancellationToken
+        }, async (sourceFile, workerToken) =>
+        {
+            var relativePath = Path.GetRelativePath(sourceMusicDir, sourceFile);
+            var destFile = Path.Combine(outputMusicDir, Path.ChangeExtension(relativePath, ".mp3"));
+            progress.Report(new RepackerProgress
             {
-                try
-                {
-                    var relativePath = Path.GetRelativePath(sourceMusicDir, sourceFile);
-                    var destFile = Path.Combine(outputMusicDir, Path.ChangeExtension(relativePath, ".mp3"));
-
-                    progress.Report(new RepackerProgress
-                    {
-                        Phase = RepackPhase.Music,
-                        CurrentItem = relativePath,
-                        ItemsProcessed = processed,
-                        TotalItems = xmaFiles.Length,
-                        Message = $"Converting {relativePath}"
-                    });
-
-                    var destDir = Path.GetDirectoryName(destFile);
-                    if (destDir != null)
-                    {
-                        Directory.CreateDirectory(destDir);
-                    }
-
-                    var xmaData = await File.ReadAllBytesAsync(sourceFile, cancellationToken);
-                    var result = await XmaMp3Converter.ConvertAsync(xmaData);
-
-                    if (result.Success && result.OutputData != null)
-                    {
-                        await File.WriteAllBytesAsync(destFile, result.OutputData, cancellationToken);
-                        Interlocked.Increment(ref processed);
-                    }
-                    else
-                    {
-                        Interlocked.Increment(ref failed);
-                    }
-                }
-                finally
-                {
-                    semaphore.Release();
-                }
-            }, cancellationToken));
-        }
-
-        await Task.WhenAll(tasks);
+                Phase = RepackPhase.Music,
+                CurrentItem = relativePath,
+                ItemsProcessed = Volatile.Read(ref processed),
+                TotalItems = xmaFiles.Length,
+                Message = $"Converting {relativePath}"
+            });
+            var destDir = Path.GetDirectoryName(destFile);
+            if (destDir != null)
+            {
+                Directory.CreateDirectory(destDir);
+            }
+            var xmaData = await File.ReadAllBytesAsync(sourceFile, workerToken);
+            var result = await _convert(xmaData, workerToken);
+            workerToken.ThrowIfCancellationRequested();
+            if (result.Success && result.OutputData != null)
+            {
+                await File.WriteAllBytesAsync(destFile, result.OutputData, workerToken);
+                Interlocked.Increment(ref processed);
+            }
+            else
+            {
+                Interlocked.Increment(ref failed);
+            }
+        });
 
         progress.Report(new RepackerProgress
         {
