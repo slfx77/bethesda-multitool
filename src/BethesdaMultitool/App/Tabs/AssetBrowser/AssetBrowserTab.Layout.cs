@@ -66,7 +66,8 @@ public sealed partial class AssetBrowserTab
             var preferences = SettingsLocation.ForApplication("BethesdaMultitool");
             var store = new WorkflowSettingsStore(Path.Combine(Path.GetDirectoryName(preferences)!, "workflows.json"));
             _layoutStore = store;
-            var layout = await Task.Run(() => AssetPaneLayout.Parse(store.Load()));
+            // This application preference read is independent of the browser source; disposal is checked below.
+            var layout = await Task.Run(() => AssetPaneLayout.Parse(store.Load()), CancellationToken.None);
             if (_disposed) return;
             _savedPaneLayout = layout;
             ApplyPaneLayout(layout);
@@ -114,6 +115,7 @@ public sealed partial class AssetBrowserTab
     {
         if (_disposed) return;
         _previewCollapsed = PreviewPanel.IsCollapsed;
+        if (_previewCollapsed) NativeDocumentNotesFlyout.Hide();
         _meshViewer?.SetPresentationActive(!_previewCollapsed);
         _nativeDocument?.SetCollapsed(_previewCollapsed);
         _paneLayout = _paneLayout.WithPreviewCollapsed(PreviewPanel.IsCollapsed);
@@ -181,30 +183,36 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>Writes every layout setting off-thread after the preceding write has settled.</summary>
-    /// <param name="previous">The preceding write; its failure was already logged.</param>
+    /// <param name="previous">The preceding serialized write.</param>
     /// <param name="store">The workflow store.</param>
     /// <param name="layout">The layout captured when the write was queued.</param>
-    /// <returns>Completion of this write; failures are logged, never thrown.</returns>
+    /// <returns>Completion after this write is attempted; settings failures are logged.</returns>
+    /// <remarks>Logging failures propagate to the next queued write or the disposal observer.</remarks>
     private async Task SavePaneLayoutAsync(Task previous, WorkflowSettingsStore store, AssetPaneLayout layout)
     {
+        Exception? previousFailure = null;
         try { await previous; }
-        catch (Exception)
+        catch (Exception failure)
         {
-            // Reported by the write that failed.
+            previousFailure = failure;
         }
 
         try
         {
+            // Retirement flushes these settings after source cancellation, so the write must finish.
             await Task.Run(() =>
             {
                 foreach (var (name, value) in layout.ToSettings()) store.Set(name, value);
-            });
+            }, CancellationToken.None);
             _savedPaneLayout = layout;
         }
         catch (Exception failure)
         {
             PaneLayoutFailed(failure);
         }
+
+        // Attempt this write before reporting a predecessor failure: the log sink can also fail.
+        if (previousFailure is not null) PaneLayoutFailed(previousFailure);
     }
 
     /// <summary>Logs a layout read or write failure the same way a gallery setting failure is logged.</summary>

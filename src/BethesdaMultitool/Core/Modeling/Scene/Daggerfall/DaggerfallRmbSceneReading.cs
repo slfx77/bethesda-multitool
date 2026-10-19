@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Modeling.Xngine;
+using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Composition;
 using Slfx77.Multitool.Core.Models.Sources;
@@ -382,9 +383,10 @@ internal static class DaggerfallRmbSceneReading
             foreach (var group in placed.GroupBy(static entry => entry.Diagnostic.Code, StringComparer.Ordinal))
             {
                 var owners = group.Select(static entry => entry.Owner).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                diagnostics.Add(DaggerfallSceneDiagnostics.Create(group.Key, string.Create(culture,
+                diagnostics.Add(new SceneDiagnostic(group.Key, DocumentText.Raw(string.Create(culture,
                     $"raised by {owners.Count} placed document(s): {string.Join(", ", owners.Take(16))}" +
-                    $"{(owners.Count > 16 ? ", ..." : string.Empty)} (aggregated; read a mesh alone with mesh info for its message)")));
+                    $"{(owners.Count > 16 ? ", ..." : string.Empty)} (aggregated; read a mesh alone with mesh info for its message)")),
+                    group.Max(static entry => entry.Diagnostic.Severity)));
             }
 
             diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallSceneDiagnostics.MeshDiagnosticsAggregated,

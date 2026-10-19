@@ -70,8 +70,17 @@ public sealed class BosMeshModelReaderTests : IDisposable
         Assert.Equal(0.0254, document.Units.MetersPerUnit);
         Assert.Equal(["bmt.bos.mesh.ps2.header", "bmt.bos.mesh.ps2.submesh", "bmt.bos.mesh.ps2.submesh"],
             document.NativeStates.Select(static row => row.Kind));
-        Assert.Contains(document.Diagnostics, static d => d.Code == BosMeshModelDiagnostics.HiddenSubmeshes);
-        Assert.Contains(document.Diagnostics, static d => d.Code == BosMeshModelDiagnostics.Skin);
+        foreach (var code in new[] { BosMeshModelDiagnostics.Frame, BosMeshModelDiagnostics.Orientation,
+                     BosMeshModelDiagnostics.HiddenSubmeshes })
+        {
+            Assert.Equal(SceneDiagnosticSeverity.Information,
+                Assert.Single(document.Diagnostics, diagnostic => diagnostic.Code == code).Severity);
+        }
+
+        Assert.Equal(SceneDiagnosticSeverity.Warning, Assert.Single(document.Diagnostics,
+            static diagnostic => diagnostic.Code == BosMeshModelDiagnostics.Untextured).Severity);
+        Assert.Equal(SceneDiagnosticSeverity.Warning, Assert.Single(document.Diagnostics,
+            static diagnostic => diagnostic.Code == BosMeshModelDiagnostics.Skin).Severity);
 
         var coverage = result.Coverage;
         Assert.Equal(["header", "header-tables", "submesh:0", "skin:0", "submesh:1", "skin:1"],

@@ -1,6 +1,7 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Modeling.Xngine;
+using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Models;
 
 namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
@@ -55,10 +56,11 @@ internal static class DaggerfallRmbSceneReport
             .Distinct(StringComparer.Ordinal).Count();
         if (distinctImages < scene.Images.Count)
         {
-            diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallSceneDiagnostics.ImagesPerMesh, string.Create(culture,
+            diagnostics.Add(new SceneDiagnostic(DaggerfallSceneDiagnostics.ImagesPerMesh,
+                DocumentText.Raw(string.Create(culture,
                 $"{scene.Images.Count} image rows carry {distinctImages} distinct originals: an image used by several " +
                 $"placed meshes is carried once per mesh document (the composer shares resources per document); each " +
-                $"draws identically")));
+                $"draws identically")), SceneDiagnosticSeverity.Information));
         }
 
         return diagnostics;

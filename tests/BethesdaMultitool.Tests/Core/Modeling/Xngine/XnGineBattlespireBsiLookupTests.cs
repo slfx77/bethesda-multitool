@@ -118,10 +118,12 @@ public sealed class XnGineBattlespireBsiLookupTests : IDisposable
             (hand["textureSize"]!["source"]!.GetValue<string>(), hand["textureSize"]!["width"]!.GetValue<int>()));
 
         var prefix = Assert.Single(document.Diagnostics, static d => d.Code == XnGineModelDiagnostics.TexturePrefixMatch);
+        Assert.Equal(SceneDiagnosticSeverity.Information, prefix.Severity);
         Assert.Contains("strut0: STRUT0*.BSI -> STRUT01.BSI", DiagnosticText(prefix), StringComparison.Ordinal);
         Assert.Contains("gold: GOLD*.BSI -> GOLD00.BSI", DiagnosticText(prefix), StringComparison.Ordinal);
         var unresolved = Assert.Single(document.Diagnostics,
             static d => d.Code == XnGineModelDiagnostics.TextureUnresolvedStem);
+        Assert.Equal(SceneDiagnosticSeverity.Warning, unresolved.Severity);
         Assert.Contains("hand00: HAND00*.BSI matches no BSI.BSA entry", DiagnosticText(unresolved), StringComparison.Ordinal);
         Assert.DoesNotContain(document.Diagnostics, static d => d.Code is XnGineModelDiagnostics.TextureMissing or
             XnGineModelDiagnostics.TextureLookupExactName);

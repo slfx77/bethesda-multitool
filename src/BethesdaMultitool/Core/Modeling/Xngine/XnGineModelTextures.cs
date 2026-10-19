@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Battlespire;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Games;
+using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Sources;
 
@@ -884,10 +885,11 @@ internal sealed class XnGineModelTextures
         {
             var pairs = string.Join(", ", _variants.Select(static pair => string.Create(CultureInfo.InvariantCulture,
                 $"{pair.Key.Stored} -> {pair.Key.Drawn} ({pair.Value} key(s))")));
-            _diagnostics.Add(XnGineModelDiagnostics.Create(XnGineModelDiagnostics.TextureVariant, string.Create(culture,
+            _diagnostics.Add(new SceneDiagnostic(XnGineModelDiagnostics.TextureVariant,
+                DocumentText.Raw(string.Create(culture,
                 $"{_variants.Values.Sum()} Daggerfall texture key(s) are drawn from another TEXTURE set than they store, as " +
                 $"FALL.EXE's sub_145CD remaps them in this read's context ({variants.Describe()}; " +
-                $"{DaggerfallTextureVariants.RuleId}): {pairs}")));
+                $"{DaggerfallTextureVariants.RuleId}): {pairs}")), SceneDiagnosticSeverity.Information));
         }
 
         if (_frame0Images.Count > 0)
@@ -924,10 +926,11 @@ internal sealed class XnGineModelTextures
         var culture = CultureInfo.InvariantCulture;
         if (_prefixLookups.Count > 0)
         {
-            _diagnostics.Add(XnGineModelDiagnostics.Create(XnGineModelDiagnostics.TexturePrefixMatch, string.Create(culture,
+            _diagnostics.Add(new SceneDiagnostic(XnGineModelDiagnostics.TexturePrefixMatch,
+                DocumentText.Raw(string.Create(culture,
                 $"{_prefixLookups.Count} Battlespire texture stem(s) take a longer BSI.BSA entry name, as GAME.EXE takes " +
                 $"them: the first entry in directory order that the findfirst pattern matches ({BattlespireLookupRuleId}): " +
-                $"{DescribeLookups(_prefixLookups)}")));
+                $"{DescribeLookups(_prefixLookups)}")), SceneDiagnosticSeverity.Information));
         }
 
         if (_unresolvedLookups.Count > 0)

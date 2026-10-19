@@ -1,5 +1,6 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
+using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Models;
 
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
@@ -131,14 +132,14 @@ internal static class BosLevelSceneGroundDiagnostics
             tally.Add(world, placement);
         }
 
-        return BosLevelSceneDiagnostics.Create(Query, string.Create(CultureInfo.InvariantCulture,
+        return new SceneDiagnostic(Query, DocumentText.Raw(string.Create(CultureInfo.InvariantCulture,
             $"the point query under the {list.Entries.Count} placements: the stored z within {NearDistance} of its " +
             $"answer at {tally.Near}, within {WithinDistance} at {tally.Within}, farther at {tally.Far}, no ground at " +
             $"{tally.None}; " +
             $"{tally.Several} stand where two or more heights match and the query takes the highest (the stored z sits " +
             $"at the highest on {tally.AtHighest}, at a lower match only on {tally.AtLowerOnly}); rounding toward zero " +
             $"and IEEE rounding to nearest answer differently at {tally.Split}. The query uses toward-zero " +
-            $"arithmetic on both platforms."));
+            $"arithmetic on both platforms.")), SceneDiagnosticSeverity.Information);
     }
 
     /// <summary>The first <see cref="Listed" /> texts joined, with how many more.</summary>

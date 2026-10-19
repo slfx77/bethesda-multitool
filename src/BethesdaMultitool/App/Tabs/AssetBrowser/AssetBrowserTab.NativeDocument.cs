@@ -53,6 +53,7 @@ public sealed partial class AssetBrowserTab
     public void SetNativeDocumentPresentationActive(bool active)
     {
         _nativeDocumentActive = active;
+        if (!active) NativeDocumentNotesFlyout.Hide();
         _nativeDocument?.SetActive(active);
     }
 
@@ -97,20 +98,21 @@ public sealed partial class AssetBrowserTab
         SetNativeDocumentNotes(null);
     }
 
-    /// <summary>Offers a level's notes in collapsed details (live in the window's language), or hides the notes.</summary>
+    /// <summary>Offers a level's notes in an on-demand flyout (live in the window's language), or hides the notes.</summary>
     /// <param name="notes">The notes, or null to hide them.</param>
     private void SetNativeDocumentNotes(BosLevelPreviewNotes? notes)
     {
-        NativeDocumentNotesExpander.IsExpanded = false;
+        NativeDocumentNotesFlyout.Hide();
+        RuntimeLocalization.Set(NativeDocumentNotesButton, ContentControl.ContentProperty, "AssetPreview_Notes.Header");
         if (notes is null || notes.IsEmpty)
         {
             RuntimeLocalization.SetRaw(NativeDocumentNotes, TextBlock.TextProperty, string.Empty);
-            NativeDocumentNotesExpander.Visibility = Visibility.Collapsed;
+            NativeDocumentNotesButton.Visibility = Visibility.Collapsed;
             return;
         }
 
         RuntimeLocalization.Bind(NativeDocumentNotes, TextBlock.TextProperty, notes.Format);
-        NativeDocumentNotesExpander.Visibility = Visibility.Visible;
+        NativeDocumentNotesButton.Visibility = Visibility.Visible;
     }
 
     /// <summary>Rejects replaced sources and stale asynchronous completions before any UI publication.</summary>

@@ -169,16 +169,17 @@ internal static class BosMeshModelDiagnostics
         var total = BosMeshModelDocument.Total(parts);
         var diagnostics = new List<SceneDiagnostic>
         {
-            Create(Frame, "positions are the stored integers / 16, the BoS world unit (spec 15.4), one inch, Assumed (the " +
+            new SceneDiagnostic(Frame,
+                DocumentText.Raw("positions are the stored integers / 16, the BoS world unit (spec 15.4), one inch, Assumed (the " +
                           "drawn sizes fit people only at the inch, the gravity constant 1 g at the half inch; the " +
                           "format's unit evidence states both); the handedness is not established here: +Z up, " +
-                          "handedness Unknown"),
+                          "handedness Unknown"), SceneDiagnosticSeverity.Information),
             Create(Untextured, "no texture is bound: " + BosMeshModelFormat.UntexturedRule + "; " + uvNote),
-            Create(Orientation, string.Create(culture,
+            new SceneDiagnostic(Orientation, DocumentText.Raw(string.Create(culture,
                 $"{total.Agreed} triangle(s) kept their strip order, {total.Flipped} were flipped to agree with their " +
                 $"vertex normals, {total.ZeroArea} have zero area, {total.ZeroNormalSum} a zero normal sum and " +
                 $"{total.Perpendicular} are perpendicular ({BosMeshModelFormat.OrientationRuleId}); every material is " +
-                $"double-sided"))
+                $"double-sided")), SceneDiagnosticSeverity.Information)
         };
         if (total.RepairedNormals + total.FallbackNormals > 0)
         {
@@ -191,9 +192,10 @@ internal static class BosMeshModelDiagnostics
         var hidden = parts.Where(static part => !part.VisibleByDefault).Select(static part => part.Index).ToList();
         if (hidden.Count > 0)
         {
-            diagnostics.Add(Create(HiddenSubmeshes, string.Create(culture,
+            diagnostics.Add(new SceneDiagnostic(HiddenSubmeshes, DocumentText.Raw(string.Create(culture,
                 $"submesh(es) {string.Join(", ", hidden)} are hidden by default (the u64 at +0x08) and are members of " +
-                $"the default-off layer set {BosMeshModelDocument.HiddenLayerId}")));
+                $"the default-off layer set {BosMeshModelDocument.HiddenLayerId}")),
+                SceneDiagnosticSeverity.Information));
         }
 
         var empty = parts.Where(static part => part.Triangles == 0).Select(static part => part.Index).ToList();

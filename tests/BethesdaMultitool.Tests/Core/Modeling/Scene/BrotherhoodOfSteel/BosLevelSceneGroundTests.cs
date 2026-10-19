@@ -196,6 +196,10 @@ public sealed class BosLevelSceneGroundTests
         var codes = document.Diagnostics.Select(static d => d.Code).ToList();
 
         Assert.Equal(codes.Distinct(StringComparer.Ordinal), codes);
+        Assert.Equal(SceneDiagnosticSeverity.Information, Assert.Single(document.Diagnostics,
+            static diagnostic => diagnostic.Code == BosLevelSceneGroundDiagnostics.Query).Severity);
+        Assert.Equal(SceneDiagnosticSeverity.Warning, Assert.Single(document.Diagnostics,
+            static diagnostic => diagnostic.Code == BosLevelSceneDiagnostics.Collision).Severity);
         var collision = Diagnostic(document, BosLevelSceneDiagnostics.Collision);
         Assert.StartsWith(
             "3 of 5 ground records drawn as the default-off scene.collision layer over 2 patch mesh(es): 5 terraced " +

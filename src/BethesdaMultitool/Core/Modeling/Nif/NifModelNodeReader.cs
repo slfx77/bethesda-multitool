@@ -353,7 +353,8 @@ internal static class NifModelNodeReader
                 $"Root block {root} ({rootFacts.TypeName}) has a non-identity transform (translation " +
                 $"{Format(rootFacts.Translation)}, scale {rootFacts.Scale:R}, kind {rootFacts.Transform.Kind}); ");
             diagnostics.Add(new SceneDiagnostic(RootTransformDiagnostic, DocumentText.Raw(measured +
-                "it is kept as authored. FO3-era and later placement replaces the root transform in game.")));
+                "it is kept as authored. FO3-era and later placement replaces the root transform in game."),
+                SceneDiagnosticSeverity.Information));
         }
 
         return diagnostics;

@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Battlespire;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling.Xngine;
+using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Catalog;
 using Slfx77.Multitool.Core.Models.Composition;
@@ -402,9 +403,10 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
             foreach (var group in placedDiagnostics.GroupBy(static entry => entry.Diagnostic.Code, StringComparer.Ordinal))
             {
                 var owners = group.Select(static entry => entry.Owner).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                diagnostics.Add(Bs6SceneDiagnostics.Create(group.Key, string.Create(culture,
+                diagnostics.Add(new SceneDiagnostic(group.Key, DocumentText.Raw(string.Create(culture,
                     $"raised by {owners.Count} placed document(s): {string.Join(", ", owners.Take(16))}" +
-                    $"{(owners.Count > 16 ? ", ..." : string.Empty)} (aggregated; read a mesh alone with mesh info for its message)")));
+                    $"{(owners.Count > 16 ? ", ..." : string.Empty)} (aggregated; read a mesh alone with mesh info for its message)")),
+                    group.Max(static entry => entry.Diagnostic.Severity)));
             }
 
             diagnostics.Add(Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.MeshDiagnosticsAggregated, string.Create(culture,
@@ -531,10 +533,11 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
             .Distinct(StringComparer.Ordinal).Count();
         if (distinctImages < originals.Count)
         {
-            diagnostics.Add(Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.ImagesPerMesh, string.Create(culture,
+            diagnostics.Add(new SceneDiagnostic(Bs6SceneDiagnostics.ImagesPerMesh,
+                DocumentText.Raw(string.Create(culture,
                 $"{originals.Count} image rows carry {distinctImages} distinct originals: an image used by several " +
                 $"placed meshes is carried once per mesh document (the composer shares resources per document); each " +
-                $"draws identically")));
+                $"draws identically")), SceneDiagnosticSeverity.Information));
         }
 
         return diagnostics;

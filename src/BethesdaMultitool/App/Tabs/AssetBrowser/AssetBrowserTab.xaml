@@ -361,19 +361,25 @@
                                live:RuntimeLocalization.Uid="NativeDocument_Status"
                                AutomationProperties.LiveSetting="Polite"
                                AutomationProperties.AutomationId="Assets.NativeDocument.Status" />
-                    <Expander x:Name="NativeDocumentNotesExpander" Grid.Row="4" Visibility="Collapsed"
-                              IsExpanded="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                              live:RuntimeLocalization.Uid="AssetPreview_Notes"
-                              AutomationProperties.AutomationId="Assets.NativeDocument.NotesDetails">
-                      <ScrollViewer x:Name="NativeDocumentNotesScroller" MaxHeight="180"
-                                    HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
-                                    VerticalScrollBarVisibility="Auto">
-                        <TextBlock x:Name="NativeDocumentNotes" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                   Style="{StaticResource TabSubtitleStyle}"
-                                   live:RuntimeLocalization.Uid="NativeDocument_Notes"
-                                   AutomationProperties.AutomationId="Assets.NativeDocument.Notes" />
-                      </ScrollViewer>
-                    </Expander>
+                    <Button x:Name="NativeDocumentNotesButton" Grid.Row="4" Visibility="Collapsed"
+                            HorizontalAlignment="Left"
+                            AutomationProperties.Name="{Binding Content, ElementName=NativeDocumentNotesButton, Mode=OneWay}"
+                            AutomationProperties.AutomationId="Assets.NativeDocument.NotesDetails">
+                      <Button.Flyout>
+                        <Flyout x:Name="NativeDocumentNotesFlyout" Placement="TopEdgeAlignedLeft">
+                          <ScrollViewer x:Name="NativeDocumentNotesScroller" MaxHeight="180" MaxWidth="400"
+                                        HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
+                                        VerticalScrollBarVisibility="Auto" IsTabStop="True"
+                                        AutomationProperties.AutomationId="Assets.NativeDocument.NotesScroll"
+                                        AutomationProperties.LabeledBy="{x:Bind NativeDocumentNotesButton}">
+                            <TextBlock x:Name="NativeDocumentNotes" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                       Style="{StaticResource TabSubtitleStyle}"
+                                       live:RuntimeLocalization.Uid="NativeDocument_Notes"
+                                       AutomationProperties.AutomationId="Assets.NativeDocument.Notes" />
+                          </ScrollViewer>
+                        </Flyout>
+                      </Button.Flyout>
+                    </Button>
                   </Grid>
 
                   <!--  Sky backdrop. A classic sky is a flat scrolling image, not geometry, so it sits

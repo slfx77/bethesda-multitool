@@ -494,8 +494,8 @@ public sealed class DaggerfallDungeonSceneModelReaderTests : IDisposable
             variants.GetProperty("climate").GetInt32(), variants.GetProperty("digit").GetInt32()));
         Assert.Equal([123, 122, 119, 122, 120],
             variants.GetProperty("table").EnumerateArray().Select(static word => word.GetInt32()));
-        Assert.Contains(document.Diagnostics, static diagnostic =>
-            diagnostic.Code == BethesdaMultitool.Core.Modeling.Xngine.XnGineModelDiagnostics.TextureVariant);
+        Assert.Equal(SceneDiagnosticSeverity.Information, Assert.Single(document.Diagnostics, static diagnostic =>
+            diagnostic.Code == BethesdaMultitool.Core.Modeling.Xngine.XnGineModelDiagnostics.TextureVariant).Severity);
     }
 
     /// <summary>
