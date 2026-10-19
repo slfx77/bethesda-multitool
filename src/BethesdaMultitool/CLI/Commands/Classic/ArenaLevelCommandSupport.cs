@@ -184,7 +184,7 @@ internal static class ArenaLevelCommandSupport
     private static ArenaLevelLibrary? OpenLibrary(string input)
     {
         var root = ArenaLevelLibrary.FindDataRoot(input);
-        return root is null ? null : ArenaLevelLibrary.Open(root);
+        return root is null ? null : ArenaLevelLibrary.Open(ArchiveReader.Opener, root);
     }
 
     private static List<LevelInput> ParseLevels(byte[] bytes, string name, out ArenaMifFile? map)

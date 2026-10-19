@@ -192,7 +192,7 @@ public sealed class SkyrimTreeFullDetailTests
     }
 
     private static void AssertRetailTree(
-        ArchiveReader archive,
+        ArchiveHandle archive,
         string path,
         int branchBlockIndex,
         float branchMinimumZ,

@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Arena;
@@ -24,7 +25,7 @@ public sealed class ArenaLevelLibraryChasmTests
     public void ResolveChasmSurface_TilesTheKeptRowsWithTheirMirrorImages()
     {
         using var install = Install();
-        using var library = ArenaLevelLibrary.Open(install.Root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, install.Root);
         var rci = Rci();
 
         var tiled = Assert.IsType<DecodedTexture>(
@@ -55,7 +56,7 @@ public sealed class ArenaLevelLibraryChasmTests
     public void WaterLinesFor_ReadsTheWallTexturesAsStored()
     {
         using var install = Install();
-        using var library = ArenaLevelLibrary.Open(install.Root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, install.Root);
         var textures = ArenaInfVoxelTextures.FromInf(ArenaInfFile.ParseText(
             "@WALLS\r\nWALL.IMG\r\n*WETCHASM\r\nWET.IMG\r\n*LAVACHASM\r\nLAVA.IMG\r\n", "CHASM.INF"));
 

@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 namespace BethesdaMultitool.Core.Formats.Arena.Generation;
 
 /// <summary>A location of the world the generator can list.</summary>
@@ -91,10 +92,10 @@ internal sealed class ArenaWorldGenerator : IDisposable
     /// <param name="executablePath">An executable to read instead of ACD.EXE / A.EXE in the data root.</param>
     /// <exception cref="FileNotFoundException">A required file is missing.</exception>
     /// <exception cref="NotSupportedException">No executable is a measured build.</exception>
-    public static ArenaWorldGenerator Open(string dataRoot, string? executablePath = null)
+    public static ArenaWorldGenerator Open(IArchiveOpener archiveOpener, string dataRoot, string? executablePath = null)
     {
         ArgumentNullException.ThrowIfNull(dataRoot);
-        var library = ArenaLevelLibrary.Open(dataRoot);
+        var library = ArenaLevelLibrary.Open(archiveOpener, dataRoot);
         try
         {
             return Open(library, executablePath);

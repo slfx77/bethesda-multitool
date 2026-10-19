@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Buffers.Binary;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Battlespire;
@@ -117,7 +118,7 @@ public sealed class BattlespireTextureResolverTests : IDisposable
     [Fact]
     public void ANamedKey_ResolvesToTheImagesPixelsThroughItsColourMap()
     {
-        using var resolver = BattlespireTextureResolver.Open(WriteArchive("exact", ("WALL35.BSI", Image())));
+        using var resolver = BattlespireTextureResolver.Open(ArchiveReader.Opener, WriteArchive("exact", ("WALL35.BSI", Image())));
         Assert.True(resolver.HasArchive);
 
         var decoded = resolver.ResolveDecoded(0xC4EB, 0xA5BD);
@@ -142,7 +143,7 @@ public sealed class BattlespireTextureResolverTests : IDisposable
     public void AStem_TakesTheFirstEntryInFileOrder_SoAnEarlierLongerNameShadowsTheExactOne_AndIsListed()
     {
         var (archive, record) = KeyOf("strut0");
-        using var resolver = BattlespireTextureResolver.Open(WriteArchive("shadowed",
+        using var resolver = BattlespireTextureResolver.Open(ArchiveReader.Opener, WriteArchive("shadowed",
             ("STRUT01.BSI", Image(20, 60)), ("STRUT0.BSI", Image())));
 
         Assert.Equal(PrefixPixels, resolver.ResolveDecoded(archive, record)!.Pixels);
@@ -156,7 +157,7 @@ public sealed class BattlespireTextureResolverTests : IDisposable
         Assert.Equal("battlespire/bsi/strut0", BattlespireTextureResolver.TexturePathFor(archive, record));
 
         // Control: with the exact name first in the directory, the exact name answers and nothing is a prefix match.
-        using var exactFirst = BattlespireTextureResolver.Open(WriteArchive("exact-first",
+        using var exactFirst = BattlespireTextureResolver.Open(ArchiveReader.Opener, WriteArchive("exact-first",
             ("STRUT0.BSI", Image()), ("STRUT01.BSI", Image(20, 60))));
         Assert.Equal(ExactPixels, exactFirst.ResolveDecoded(archive, record)!.Pixels);
         Assert.Equal(BattlespireBsiMatch.Exact, exactFirst.Lookup(archive, record)!.Match);
@@ -168,7 +169,7 @@ public sealed class BattlespireTextureResolverTests : IDisposable
     {
         // STRUT01.TXT starts with the stem but has no ".BSI" after it, so the lower-case strut02.bsi answers.
         var (archive, record) = KeyOf("strut0");
-        using var resolver = BattlespireTextureResolver.Open(WriteArchive("folded",
+        using var resolver = BattlespireTextureResolver.Open(ArchiveReader.Opener, WriteArchive("folded",
             ("STRUT01.TXT", Image(20, 60)), ("strut02.bsi", Image())));
 
         Assert.Equal(ExactPixels, resolver.ResolveDecoded(archive, record)!.Pixels);
@@ -176,7 +177,7 @@ public sealed class BattlespireTextureResolverTests : IDisposable
         Assert.Equal(("strut02.bsi", BattlespireBsiMatch.Prefix), (lookup.EntryName, lookup.Match));
 
         // Control: with only the .TXT entry nothing matches, so the stem draws the white fill.
-        using var textOnly = BattlespireTextureResolver.Open(WriteArchive("text-only", ("STRUT01.TXT", Image(20, 60))));
+        using var textOnly = BattlespireTextureResolver.Open(ArchiveReader.Opener, WriteArchive("text-only", ("STRUT01.TXT", Image(20, 60))));
         AssertSolid(White, textOnly.ResolveDecoded(archive, record));
         Assert.Equal(BattlespireBsiMatch.Unresolved, textOnly.Lookup(archive, record)!.Match);
     }
@@ -186,7 +187,7 @@ public sealed class BattlespireTextureResolverTests : IDisposable
     {
         // bok2 = 0x46E09ABF: a legal name. BOK.BSI is shorter than the stem (the retail HAND.BSI against hand00), so no
         // entry matches BOK2*.BSI and GAME.EXE draws the plane as the solid fill word 0xFFFE.
-        using var resolver = BattlespireTextureResolver.Open(WriteArchive("unresolved",
+        using var resolver = BattlespireTextureResolver.Open(ArchiveReader.Opener, WriteArchive("unresolved",
             ("WALL35.BSI", Image()), ("BOK.BSI", Image(20, 60))));
 
         AssertSolid(White, resolver.ResolveDecoded(0x46E0, 0x9ABF));
@@ -209,7 +210,7 @@ public sealed class BattlespireTextureResolverTests : IDisposable
     [Fact]
     public void AColourKey_BecomesASolidTexture_EvenWithoutAnArchive()
     {
-        using var resolver = BattlespireTextureResolver.Open(Path.Combine(_root, "nowhere"));
+        using var resolver = BattlespireTextureResolver.Open(ArchiveReader.Opener, Path.Combine(_root, "nowhere"));
         Assert.False(resolver.HasArchive);
 
         AssertSolid(Slate, resolver.ResolveDecoded(0xFFFF, 0x632A));
@@ -230,7 +231,7 @@ public sealed class BattlespireTextureResolverTests : IDisposable
     public void TheFff0Form_IsASolidPlaneLikeFfff_AndNeverTouchesTheArchive()
     {
         // GAME.EXE binds high word 0xFFF0 down the same verbatim path as 0xFFFF in the hi-color mode retail runs.
-        using var resolver = BattlespireTextureResolver.Open(WriteArchive("fff0", ("WALL35.BSI", Image())));
+        using var resolver = BattlespireTextureResolver.Open(ArchiveReader.Opener, WriteArchive("fff0", ("WALL35.BSI", Image())));
 
         AssertSolid(Slate, resolver.ResolveDecoded(0xFFF0, 0x632A));
         Assert.Equal("color_3195", resolver.Resolve(0xFFF0, 0x632A)!.Name);

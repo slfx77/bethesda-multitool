@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Daggerfall;
@@ -152,7 +153,7 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
             var built = await Task.Run(() =>
             {
                 var install = _install ??= DaggerfallWorldInstall.Locate(InstallRoot);
-                var maps = DaggerfallMapsFile.Open(Require(install, DaggerfallWorldInstall.MapsArchiveName));
+                var maps = DaggerfallMapsFile.Open(ArchiveReader.Opener, Require(install, DaggerfallWorldInstall.MapsArchiveName));
                 var (blocks, blocksReason) = ReadBlockDirectory(install);
                 return DaggerfallWorldCatalogBuilder.Build(maps, CurrentGeneration, blocks, blocksReason,
                     cancellationToken);

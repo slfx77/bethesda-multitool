@@ -892,13 +892,13 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
     {
         private readonly object _gate = new();
 
-        private ArchiveIndex(ArchiveReader? reader, IReadOnlyList<ArchiveEntry> entries)
+        private ArchiveIndex(ArchiveHandle? reader, IReadOnlyList<ArchiveEntry> entries)
         {
             Reader = reader;
             Entries = entries;
         }
 
-        public ArchiveReader? Reader { get; }
+        public ArchiveHandle? Reader { get; }
 
         public IReadOnlyList<ArchiveEntry> Entries { get; }
 
@@ -923,7 +923,7 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
         /// <exception cref="InvalidDataException">No archive reader opens the file.</exception>
         public static ArchiveIndex Mount(string path)
         {
-            ArchiveReader reader;
+            ArchiveHandle reader;
             try
             {
                 reader = ArchiveReader.Open(path);
@@ -957,10 +957,10 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
         {
             try
             {
-                ArchiveReader reader;
+                ArchiveHandle reader;
                 lock (_gate)
                 {
-                    reader = ImageDataRoot.OpenArchive(Reader!, entry);
+                    reader = ImageDataRoot.OpenArchive(ArchiveReader.Opener, Reader!, entry);
                 }
 
                 return new ArchiveIndex(reader, reader.ListFiles());

@@ -154,7 +154,7 @@ public sealed class ArchiveHandleRegistry
 
     internal void Release(Entry entry)
     {
-        ArchiveReader? toDispose = null;
+        ArchiveHandle? toDispose = null;
         lock (entry.Lock)
         {
             entry.RefCount--;
@@ -199,7 +199,7 @@ public sealed class ArchiveHandleRegistry
 
         foreach (var entry in candidates)
         {
-            ArchiveReader? toDispose = null;
+            ArchiveHandle? toDispose = null;
             lock (entry.Lock)
             {
                 if (!entry.Detached && entry.RefCount == 0)
@@ -261,7 +261,7 @@ public sealed class ArchiveHandleRegistry
     {
         public string Key { get; } = key;
         public object Lock { get; } = new();
-        public ArchiveReader? Reader { get; set; }
+        public ArchiveHandle? Reader { get; set; }
         public long Length { get; set; }
         public DateTime LastWriteTimeUtc { get; set; }
         public int RefCount { get; set; }
@@ -303,7 +303,7 @@ public sealed class ArchiveLease : IDisposable
     }
 
     /// <summary>The shared reader. Read-only: extraction is thread-safe; mutation is forbidden.</summary>
-    public ArchiveReader Reader { get; }
+    public ArchiveHandle Reader { get; }
 
     /// <summary>Full path of the archive on disk (registry key).</summary>
     public string ArchivePath { get; }

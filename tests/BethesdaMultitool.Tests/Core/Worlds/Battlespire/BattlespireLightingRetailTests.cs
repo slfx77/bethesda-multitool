@@ -237,7 +237,7 @@ public sealed class BattlespireLightingRetailTests
         }
     }
 
-    private static byte[]? Find(ArchiveReader archive, string file)
+    private static byte[]? Find(ArchiveHandle archive, string file)
     {
         var entry = archive.ListFiles()
             .FirstOrDefault(candidate => string.Equals(candidate.Name, file, StringComparison.OrdinalIgnoreCase));

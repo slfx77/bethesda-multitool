@@ -7,8 +7,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Bsa;
 
 /// <summary>
 ///     Locks the unified <see cref="ArchiveReader" /> mesh accessor: opening a BA2 by magic, listing its
-///     entries, and round-tripping a file via both <see cref="ArchiveReader.Extract" /> (by listed entry)
-///     and <see cref="ArchiveReader.ReadFile" /> (by virtual path, / or \). This is the abstraction the
+///     entries, and round-tripping a file via both <see cref="ArchiveHandle.Extract" /> (by listed entry)
+///     and <see cref="ArchiveHandle.ReadFile" /> (by virtual path, / or \). This is the abstraction the
 ///     CLI <c>render --archive</c> batch and the GUI NIF browser use to accept BSA or BA2 interchangeably.
 /// </summary>
 public class ArchiveReaderTests

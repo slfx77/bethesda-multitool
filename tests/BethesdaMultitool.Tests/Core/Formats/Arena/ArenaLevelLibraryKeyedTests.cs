@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
@@ -25,7 +26,7 @@ public sealed class ArenaLevelLibraryKeyedTests
     public void KeyedSlot_DecodesIndexZeroTransparent()
     {
         using var install = Install();
-        using var library = ArenaLevelLibrary.Open(install.Root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, install.Root);
 
         var keyed = Assert.IsType<DecodedTexture>(
             library.ResolveDecoded("WALL.IMG", null, keyed: true));
@@ -47,7 +48,7 @@ public sealed class ArenaLevelLibraryKeyedTests
     public void GlbExport_MasksTheKeyedMaterialOnly()
     {
         using var install = Install();
-        using var library = ArenaLevelLibrary.Open(install.Root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, install.Root);
         var textures = ArenaInfVoxelTextures.FromInf(ArenaInfFile.ParseText(InfText, "KEYED.INF"));
         var assembly = ArenaSceneAssembler.Assemble(
             ArenaAssemblyQuads.Planes(3, 1, map1: [(0, 0, 0x0202), (2, 0, 0xA002)]), textures, ArenaMapKind.Interior,

@@ -46,7 +46,7 @@ public sealed class ArenaRandomDungeonRetailTests
     /// <summary>RANDOM1.MIF as the game opens it, which on the measured install is the loose file.</summary>
     private static ArenaRandomDungeonChunks LooseChunks(string root)
     {
-        using var library = ArenaLevelLibrary.Open(root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, root);
         var chunks = ArenaRandomDungeonChunks.TryRead(library, out var reason);
         Assert.True(chunks is not null, reason);
         Assert.Equal(ArenaDataFileResidency.Loose, chunks.Residency);
@@ -60,7 +60,7 @@ public sealed class ArenaRandomDungeonRetailTests
 
     private static ArenaRandomDungeonQuestTarget QuestTarget(string root)
     {
-        using var library = ArenaLevelLibrary.Open(root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, root);
         var inf = library.ResolveInf(ArenaRandomDungeonGenerator.InfName);
         Assert.True(inf is not null, "The install has no RD1.INF.");
         return ArenaRandomDungeonQuestTarget.FromInf(ArenaInfMenuTables.FromInf(inf));
@@ -70,7 +70,7 @@ public sealed class ArenaRandomDungeonRetailTests
     {
         try
         {
-            return ArenaWorldGenerator.Open(root);
+            return ArenaWorldGenerator.Open(ArchiveReader.Opener, root);
         }
         catch (Exception error) when (error is NotSupportedException or FileNotFoundException)
         {
@@ -304,7 +304,7 @@ public sealed class ArenaRandomDungeonRetailTests
     {
         var root = RequireArenaRoot();
         RequireMeasuredInstall(root);
-        using var library = ArenaLevelLibrary.Open(root);
+        using var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, root);
         var inf = library.ResolveInf(ArenaRandomDungeonGenerator.InfName);
         Assert.NotNull(inf);
         var chest = ArenaRandomDungeonQuestTarget.FromInf(ArenaInfMenuTables.FromInf(inf)).ChestFlat;

@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Daggerfall;
@@ -202,7 +203,7 @@ public sealed class DaggerfallQuestReferenceRetailTests
         Assert.Equal(0, Enumerable.Range(0, sounds.Count).Count(i => sounds.SoundId(i) == i));
         Assert.Equal(21u, sounds.SoundId(19));
 
-        var index = DaggerfallQuestReferenceIndex.ForDataRoot(arena2);
+        var index = DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, arena2);
         var references = Resolve(Programs(LoadAll(arena2, DaggerfallQbnBuild.Release107)), index)
             .Where(r => r.Reference.Kind == DaggerfallQuestReferenceKind.Sound)
             .Select(r => r.Quest + " " + r.Reference.Summary);
@@ -226,7 +227,7 @@ public sealed class DaggerfallQuestReferenceRetailTests
             [DaggerfallQbnSection.State] = 2478
         };
 
-        var census = NameCensus(quests, DaggerfallQuestReferenceIndex.ForDataRoot(arena2), totals, 30, 52);
+        var census = NameCensus(quests, DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, arena2), totals, 30, 52);
 
         Assert.Equal(
             "Item 481: 16 symbol table, 265 QRC macro, 0 game data, 200 synthetic; " +
@@ -253,7 +254,7 @@ public sealed class DaggerfallQuestReferenceRetailTests
             [DaggerfallQbnSection.State] = 2505
         };
 
-        var census = NameCensus(quests, DaggerfallQuestReferenceIndex.ForDataRoot(arena2), totals, 29, 49);
+        var census = NameCensus(quests, DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, arena2), totals, 29, 49);
 
         Assert.Equal(
             "Item 498: 16 symbol table, 259 QRC macro, 0 game data, 223 synthetic; " +
@@ -269,7 +270,7 @@ public sealed class DaggerfallQuestReferenceRetailTests
     public void Steam_References_NameWhatTheInstallHolds_AndEveryTargetIsARecordOfIt()
     {
         var arena2 = RequireSteam();
-        var index = DaggerfallQuestReferenceIndex.ForDataRoot(arena2);
+        var index = DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, arena2);
         Assert.Empty(index.Notes);
         var references = Resolve(Programs(LoadAll(arena2, DaggerfallQbnBuild.Release107)), index);
 
@@ -328,7 +329,7 @@ public sealed class DaggerfallQuestReferenceRetailTests
     public void Cd_References_NameWhatTheInstallHolds_AndNoSoundWithoutALooseDaggerSnd()
     {
         var arena2 = RequireCd();
-        var index = DaggerfallQuestReferenceIndex.ForDataRoot(arena2);
+        var index = DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, arena2);
 
         // The CD keeps DAGGER.SND only inside PACKED.DAT (the verifier: no loose DAGGER.SND in the CD's ARENA2).
         Assert.Equal(["DAGGER.SND only inside PACKED.DAT (the 1.0 CD; not read here)"], index.Notes);

@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Battlespire;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Tests.Helpers;
@@ -98,7 +99,7 @@ public sealed class BattlespireTextureLookupRetailTests
         var names = keys.Where(static key => !BattlespireTextureName.IsSolidColor(key)).ToList();
         Assert.Equal(701, names.Count);
 
-        using var textures = BattlespireTextureResolver.Open(root);
+        using var textures = BattlespireTextureResolver.Open(ArchiveReader.Opener, root);
         var lookups = new List<BattlespireTextureLookup>();
         foreach (var key in names)
         {
@@ -156,7 +157,7 @@ public sealed class BattlespireTextureLookupRetailTests
         int expectedColor, int expectedUnresolved)
     {
         var root = RequireGameData();
-        using var textures = BattlespireTextureResolver.Open(root);
+        using var textures = BattlespireTextureResolver.Open(ArchiveReader.Opener, root);
 
         var planes = 0;
         var color = 0;

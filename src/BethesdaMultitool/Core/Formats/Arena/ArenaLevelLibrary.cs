@@ -25,7 +25,7 @@ namespace BethesdaMultitool.Core.Formats.Arena;
 ///     </para>
 ///     <para>
 ///         The data root may also be ONE FILE, a disc image whose root holds the data (the Arena v1.07 CD as the
-///         <c>.chd</c> the corpus stores, or any image <see cref="ArchiveReader.Open" /> mounts), read as the directory it
+///         <c>.chd</c> the corpus stores, or any image <see cref="IArchiveOpener.Open" /> mounts), read as the directory it
 ///         holds (<see cref="ImageDataRoot" />): the loose files are the entries at the image's root, and GLOBAL.BSA is the
 ///         one at the root, read out of the image and opened in memory. This library is the one way every Arena reader
 ///         reads an install (the record synthesizer, the world adapter, the generator's tables), so each reads an image
@@ -49,16 +49,16 @@ internal sealed class ArenaLevelLibrary : IDisposable
     /// <summary>Wilderness .INF used for .RMD chunks: temperate climate, clear weather.</summary>
     public const string DefaultWildernessInf = "TWN.INF";
 
-    private readonly ArchiveReader? _archive;
+    private readonly ArchiveHandle? _archive;
     private readonly Dictionary<string, string> _archiveEntries;
-    private readonly ArchiveReader? _image;
+    private readonly ArchiveHandle? _image;
     private readonly Dictionary<string, ArchiveEntry> _imageFiles;
     private readonly Dictionary<string, XnGineTexturePng?> _textureCache = new(StringComparer.OrdinalIgnoreCase);
     private Palette? _palette;
     private bool _paletteResolved;
 
-    private ArenaLevelLibrary(string dataRoot, ArchiveReader? image, Dictionary<string, ArchiveEntry> imageFiles,
-        ArchiveReader? archive)
+    private ArenaLevelLibrary(string dataRoot, ArchiveHandle? image, Dictionary<string, ArchiveEntry> imageFiles,
+        ArchiveHandle? archive)
     {
         DataRoot = dataRoot;
         _image = image;
@@ -158,19 +158,20 @@ internal sealed class ArenaLevelLibrary : IDisposable
     ///     The data root is a file no archive reader opens, or its root's GLOBAL.BSA is no Arena BSA (or is larger than
     ///     <see cref="ImageDataRoot.ArchiveAllowanceBytes" />); an unreadable GLOBAL.BSA in a directory fails as it always has.
     /// </exception>
-    public static ArenaLevelLibrary Open(string dataRoot)
+    public static ArenaLevelLibrary Open(IArchiveOpener archiveOpener, string dataRoot)
     {
         ArgumentNullException.ThrowIfNull(dataRoot);
+        ArgumentNullException.ThrowIfNull(archiveOpener);
         if (File.Exists(dataRoot))
         {
-            return OpenImage(dataRoot);
+            return OpenImage(archiveOpener, dataRoot);
         }
 
         var archivePath = Path.Combine(dataRoot, GlobalArchiveName);
-        ArchiveReader? archive = null;
+        ArchiveHandle? archive = null;
         if (File.Exists(archivePath))
         {
-            archive = ArchiveReader.Open(archivePath);
+            archive = archiveOpener.Open(archivePath);
         }
 
         return new ArenaLevelLibrary(dataRoot, null, new Dictionary<string, ArchiveEntry>(), archive);
@@ -257,10 +258,10 @@ internal sealed class ArenaLevelLibrary : IDisposable
     ///     each name ignoring case (<see cref="ImageDataRoot.FilesIn" />), and its root's GLOBAL.BSA, when it has one, is the
     ///     archive. The image stays mounted until the library is disposed.
     /// </summary>
-    private static ArenaLevelLibrary OpenImage(string imagePath)
+    private static ArenaLevelLibrary OpenImage(IArchiveOpener archiveOpener, string imagePath)
     {
-        var image = ArchiveReader.Open(imagePath);
-        ArchiveReader? archive = null;
+        var image = archiveOpener.Open(imagePath);
+        ArchiveHandle? archive = null;
         try
         {
             var files = new Dictionary<string, ArchiveEntry>(StringComparer.OrdinalIgnoreCase);
@@ -271,7 +272,7 @@ internal sealed class ArenaLevelLibrary : IDisposable
 
             if (files.TryGetValue(GlobalArchiveName, out var global))
             {
-                archive = ImageDataRoot.OpenArchive(image, global);
+                archive = ImageDataRoot.OpenArchive(archiveOpener, image, global);
             }
 
             return new ArenaLevelLibrary(imagePath, image, files, archive);

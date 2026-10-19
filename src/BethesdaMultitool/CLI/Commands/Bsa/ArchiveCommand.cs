@@ -153,7 +153,7 @@ public static class ArchiveCommand
         AnsiConsole.Write(table);
     }
 
-    private static void RenderGenericInfoTable(string input, ArchiveReader reader)
+    private static void RenderGenericInfoTable(string input, ArchiveHandle reader)
     {
         var table = new Table { Border = TableBorder.Rounded };
         table.AddColumn("Property");

@@ -249,7 +249,7 @@ public sealed class GameFileSystemRetirementTests
             BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(19), 1);
             File.WriteAllBytes(Path, bytes);
             Archive = new ArchiveFileSystem(Path);
-            Handle = new ForwardingHandle(Assert.IsType<ArchiveReader>(HandleField.GetValue(Archive)));
+            Handle = new ForwardingHandle(Assert.IsType<ArchiveHandle>(HandleField.GetValue(Archive)));
             HandleField.SetValue(Archive, Handle);
         }
 
@@ -266,7 +266,7 @@ public sealed class GameFileSystemRetirementTests
         }
     }
 
-    private sealed class ForwardingHandle(ArchiveReader inner) : IDisposable
+    private sealed class ForwardingHandle(ArchiveHandle inner) : IDisposable
     {
         public int RemainingFailures { get; set; }
         public int Attempts { get; private set; }

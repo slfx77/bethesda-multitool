@@ -26,7 +26,7 @@ public sealed class ArchiveFileSystem : IGameFileSystem
     private bool _releasing;
     private IDisposable? _handle;
     private volatile bool _openAttempted;
-    private ArchiveReader? _reader;
+    private ArchiveHandle? _reader;
 
     /// <summary>Opens <paramref name="archivePath" /> (BSA or BA2 by magic) and owns the reader.</summary>
     public ArchiveFileSystem(string archivePath)
@@ -65,7 +65,7 @@ public sealed class ArchiveFileSystem : IGameFileSystem
     ///     shared state — never dispose it or enable conversion toggles on it.
     /// </summary>
 #pragma warning disable S4275 // deliberate lazy-init: TryGetReader() performs the deferred open and returns _reader
-    public ArchiveReader Reader =>
+    public ArchiveHandle Reader =>
         TryGetReader() ?? throw new InvalidOperationException($"Archive failed to open: {Label}");
 #pragma warning restore S4275
 
@@ -227,7 +227,7 @@ public sealed class ArchiveFileSystem : IGameFileSystem
         return new ArchiveFileSystem(archivePath, registry);
     }
 
-    private ArchiveReader? TryGetReader()
+    private ArchiveHandle? TryGetReader()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_openAttempted)
@@ -281,7 +281,7 @@ public sealed class ArchiveFileSystem : IGameFileSystem
     ///     first allocate a format-neutral snapshot for every archive entry, defeating a bounded
     ///     prefix consumer that stops after a small UI discovery page.
     /// </summary>
-    private IEnumerable<GameFileEntry> EnumerateArchiveEntries(ArchiveReader reader)
+    private IEnumerable<GameFileEntry> EnumerateArchiveEntries(ArchiveHandle reader)
     {
         if (reader.Bsa is { } bsa)
         {

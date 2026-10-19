@@ -34,7 +34,7 @@ namespace BethesdaMultitool.Core.Formats.Archives;
 ///         2026-10-03).
 ///     </para>
 /// </summary>
-internal sealed class XnGineBsaBackend : IArchiveBackend
+internal sealed class XnGineBsaBackend : IBoundedArchiveBackend
 {
     /// <summary>The separator between a repeated record id and its occurrence ordinal (D6): <c>5090~1</c>.</summary>
     public const char DuplicateSeparator = '~';
@@ -90,6 +90,12 @@ internal sealed class XnGineBsaBackend : IArchiveBackend
     public byte[] Extract(ArchiveEntry entry)
     {
         return ExtractBounded(entry, int.MaxValue);
+    }
+
+    /// <inheritdoc />
+    byte[] IBoundedArchiveBackend.ExtractBounded(ArchiveEntry entry, int maximumBytes)
+    {
+        return ExtractBounded(entry, maximumBytes);
     }
 
     /// <summary>Bounds stored and decoded allocation before reading or expanding a record.</summary>

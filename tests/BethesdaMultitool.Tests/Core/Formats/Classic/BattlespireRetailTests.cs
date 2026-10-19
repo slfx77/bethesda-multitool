@@ -582,7 +582,7 @@ public sealed class BattlespireRetailTests
         Assert.SkipWhen(!File.Exists(Path.Combine(gameData, "BSI.BSA")), RealAssetPaths.SkipMessage("BSI.BSA"));
 
         using var archive = ArchiveReader.Open(levelsPath);
-        using var sprites = BattlespireFlatSpriteSource.Open(gameData);
+        using var sprites = BattlespireFlatSpriteSource.Open(ArchiveReader.Opener, gameData);
 
         var references = 0;
         var placed = 0;
@@ -646,7 +646,7 @@ public sealed class BattlespireRetailTests
         // BMT draws the default state. The constant-256 reading matches only the three fires and fails the rest.
         var gameData = RequireGameData();
         Assert.SkipWhen(!File.Exists(Path.Combine(gameData, "BSI.BSA")), RealAssetPaths.SkipMessage("BSI.BSA"));
-        using var sprites = BattlespireFlatSpriteSource.Open(gameData);
+        using var sprites = BattlespireFlatSpriteSource.Open(ArchiveReader.Opener, gameData);
 
         (string Name, int Width, int Height, int DrawScale)[] expected =
         [

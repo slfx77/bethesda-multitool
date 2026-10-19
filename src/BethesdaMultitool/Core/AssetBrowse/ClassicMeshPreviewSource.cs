@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Globalization;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Archives;
@@ -252,7 +253,7 @@ internal static class ClassicMeshPreviewSource
         // viewer as generated textures. ⛔ This took the PARENT of every source path, which for an
         // install root is the directory above the game, so a mesh opened from Explore came out bare.
         var archiveDirectory = ClassicCompanionDirectory.ArchiveDirectory(session.SourcePath, session.Profile);
-        using var textures = BattlespireTextureResolver.Open(archiveDirectory ?? string.Empty);
+        using var textures = BattlespireTextureResolver.Open(ArchiveReader.Opener, archiveDirectory ?? string.Empty);
         var generated = new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
         var scene = XnGineViewerSceneAdapter.ToViewerScene(decomposed, name, (archive, record) =>
         {

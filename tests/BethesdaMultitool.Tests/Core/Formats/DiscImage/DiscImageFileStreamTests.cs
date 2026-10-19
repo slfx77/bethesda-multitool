@@ -232,7 +232,7 @@ public sealed class DiscImageFileStreamTests : IDisposable
         };
     }
 
-    private static byte[] CopyOf(ArchiveReader reader, ArchiveEntry entry)
+    private static byte[] CopyOf(ArchiveHandle reader, ArchiveEntry entry)
     {
         using var stream = reader.Backend.OpenRead(entry);
         using var copy = new MemoryStream();

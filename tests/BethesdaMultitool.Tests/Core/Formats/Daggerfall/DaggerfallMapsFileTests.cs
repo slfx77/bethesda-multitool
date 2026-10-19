@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using Xunit;
 
@@ -210,7 +211,7 @@ public class DaggerfallMapsFileTests
             var path = Path.Combine(directory, "MAPS.BSA");
             File.WriteAllBytes(path, DaggerfallMapsFixture.Archive(regions));
 
-            var maps = DaggerfallMapsFile.Open(path);
+            var maps = DaggerfallMapsFile.Open(ArchiveReader.Opener, path);
 
             Assert.Equal(62, maps.Regions.Count);
             Assert.Equal(3, maps.LocationCount);

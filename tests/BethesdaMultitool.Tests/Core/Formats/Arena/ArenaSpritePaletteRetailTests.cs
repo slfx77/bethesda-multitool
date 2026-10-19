@@ -551,10 +551,10 @@ public sealed class ArenaSpritePaletteRetailTests
     /// <summary>The retail install: loose files shadow GLOBAL.BSA, which is the game's own precedence.</summary>
     private sealed class Install : IDisposable
     {
-        private readonly ArchiveReader _archive;
+        private readonly ArchiveHandle _archive;
         private readonly string _root;
 
-        private Install(string root, string archivePath, ArchiveReader archive)
+        private Install(string root, string archivePath, ArchiveHandle archive)
         {
             _root = root;
             ArchivePath = archivePath;

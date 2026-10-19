@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -52,7 +53,7 @@ public sealed class ArenaCityGeneratorRetailTests
     {
         var path = Path.Combine(root, ArenaWorldGenerator.CdExecutableName);
         Assert.SkipWhen(!File.Exists(path), RealAssetPaths.SkipMessage(ArenaWorldGenerator.CdExecutableName));
-        return ArenaWorldGenerator.Open(root, path);
+        return ArenaWorldGenerator.Open(ArchiveReader.Opener, root, path);
     }
 
     private static string Sha256(byte[] bytes)

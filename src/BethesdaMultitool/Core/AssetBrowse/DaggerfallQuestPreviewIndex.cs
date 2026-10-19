@@ -134,7 +134,7 @@ internal sealed partial class DaggerfallQuestPreviewSource
             complete ? "Complete bounded observation at enumeration time; disk contents are not frozen." : string.Join("; ", reasons));
     }
 
-    private static ArchiveReader? ObserveReader(ArchiveFileSystem archive, out string reason)
+    private static ArchiveHandle? ObserveReader(ArchiveFileSystem archive, out string reason)
     {
         try
         {

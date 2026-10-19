@@ -6,9 +6,9 @@ namespace BethesdaMultitool.Core.Vfs;
 /// <summary>
 ///     The rule by which a classic game's data root that is ONE FILE is read as the directory it holds: a disc image (the
 ///     Arena CD as the <c>.chd</c> the corpus stores it as, or as an <c>.iso</c> or a <c>.cue</c>), or any other container
-///     <see cref="ArchiveReader.Open" /> mounts. Its folders are the image's directories, a folder's files are the entries
+///     <see cref="IArchiveOpener.Open" /> mounts. Its folders are the image's directories, a folder's files are the entries
 ///     directly in it, and an archive among them (Arena's GLOBAL.BSA) is read out of the image whole, within
-///     <see cref="ArchiveAllowanceBytes" />, and opened in memory (<see cref="ArchiveReader.TryOpenInMemory" />). The Arena
+///     <see cref="ArchiveAllowanceBytes" />, and opened in memory (<see cref="IArchiveOpener.TryOpenInMemory" />). The Arena
 ///     library (<c>ArenaLevelLibrary</c>) and the classic model companions (<c>ClassicModelCompanions</c>) both read an
 ///     image root by this one rule, so the records, the world catalog and the scene documents read from an image are the
 ///     ones read from the directory it unpacks to.
@@ -35,7 +35,7 @@ internal static class ImageDataRoot
     public const long ArchiveAllowanceBytes = 64L * 1024 * 1024;
 
     /// <summary>The entries directly in one folder of an image, in listing order, each with its file name.</summary>
-    /// <param name="entries">The image's entries (<see cref="ArchiveReader.ListFiles" />).</param>
+    /// <param name="entries">The image's entries (<see cref="ArchiveHandle.ListFiles" />).</param>
     /// <param name="folder">The folder, with either separator; the empty string is the image's root.</param>
     /// <returns>The files.</returns>
     public static IReadOnlyList<(string Name, ArchiveEntry Entry)> FilesIn(IEnumerable<ArchiveEntry> entries,
@@ -80,7 +80,7 @@ internal static class ImageDataRoot
 
     /// <summary>
     ///     Opens an archive stored in an image: read out whole within <see cref="ArchiveAllowanceBytes" />, then opened in
-    ///     memory (<see cref="ArchiveReader.TryOpenInMemory" />).
+    ///     memory (<see cref="IArchiveOpener.TryOpenInMemory" />).
     /// </summary>
     /// <param name="image">The image.</param>
     /// <param name="entry">The archive's entry in the image.</param>
@@ -88,13 +88,14 @@ internal static class ImageDataRoot
     /// <exception cref="InvalidDataException">
     ///     The archive is larger than the bound, or no family that parses from memory claims its bytes.
     /// </exception>
-    public static ArchiveReader OpenArchive(ArchiveReader image, ArchiveEntry entry)
+    public static ArchiveHandle OpenArchive(IArchiveOpener archiveOpener, ArchiveHandle image, ArchiveEntry entry)
     {
         ArgumentNullException.ThrowIfNull(image);
+        ArgumentNullException.ThrowIfNull(archiveOpener);
         ArgumentNullException.ThrowIfNull(entry);
         var name = VfsPath.Normalize(entry.FullPath);
         var bytes = image.ExtractBounded(entry, ArchiveAllowanceBytes);
-        return ArchiveReader.TryOpenInMemory(bytes, name) ??
+        return archiveOpener.TryOpenInMemory(bytes, name) ??
                throw new InvalidDataException("'" + name + "' in the image is no archive that opens from memory " +
                                               "(an Arena BSA, whose trailing directory must tile it exactly).");
     }

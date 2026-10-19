@@ -26,7 +26,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
     private readonly ObservableCollection<BsaFileEntry> _allFiles = [];
     private readonly SortedTableView _filesView;
 
-    private ArchiveReader? _reader;
+    private ArchiveHandle? _reader;
     private CancellationTokenSource? _cts;
     private IWindowWorkflowServices? _window;
     private Func<bool>? _isClosing;

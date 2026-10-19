@@ -285,7 +285,7 @@ internal static class DaggerfallRecordSource
         }
 
         // One reference index for the install too, over the MAPS.BSA the location records were built from.
-        var references = DaggerfallQuestReferenceIndex.ForDataRoot(dataRoot, maps);
+        var references = DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, dataRoot, maps);
         var pairing = DaggerfallQuestPairing.Analyze(quests).ToDictionary(n => n.QuestName, StringComparer.Ordinal);
         foreach (var quest in quests)
         {
@@ -537,7 +537,7 @@ internal static class DaggerfallRecordSource
             return null;
         }
 
-        var maps = DaggerfallMapsFile.Open(archivePath);
+        var maps = DaggerfallMapsFile.Open(ArchiveReader.Opener, archivePath);
         foreach (var region in maps.Regions)
         {
             cancellationToken.ThrowIfCancellationRequested();

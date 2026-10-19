@@ -145,7 +145,7 @@ internal sealed class BsaExtractionEngine
     /// </summary>
     internal static async Task ExtractSingleFileAsync(
         BsaFileEntry entry,
-        ArchiveReader reader,
+        ArchiveHandle reader,
         ExtractionOptions options,
         ExtractionCounters counters,
         ChannelWriter<(BsaFileEntry entry, byte[] data, string outputPath, string conversionType)> conversionWriter,
@@ -201,7 +201,7 @@ internal sealed class BsaExtractionEngine
     /// </summary>
     internal static async Task<Dictionary<string, BsaFileEntry>> RunExtractionAsync(
         IReadOnlyList<BsaFileEntry> selectedEntries,
-        ArchiveReader reader,
+        ArchiveHandle reader,
         ExtractionOptions options,
         ExtractionCounters counters,
         ProgressCallbacks callbacks,
@@ -353,7 +353,7 @@ internal sealed class BsaExtractionEngine
     /// </summary>
     internal static async Task RunConversionWorkersAsync(
         ChannelReader<(BsaFileEntry entry, byte[] data, string outputPath, string conversionType)> reader,
-        ArchiveReader archiveReader,
+        ArchiveHandle archiveReader,
         ExtractionCounters counters,
         ProgressCallbacks callbacks,
         CancellationToken cancellationToken)

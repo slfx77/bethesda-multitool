@@ -74,9 +74,9 @@ public sealed class NifAnimationCatalogSourceContractTests
         var browser = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering",
             "NifBrowserService.cs");
-        var archiveReader = SourceContract.ReadSource(
+        var archiveHandle = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "Core", "Formats", "Bsa", "Index",
-            "ArchiveReader.cs");
+            "ArchiveHandle.cs");
         var bsaExtractor = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "Core", "Formats", "Bsa", "Extraction",
             "BsaExtractor.cs");
@@ -96,7 +96,7 @@ public sealed class NifAnimationCatalogSourceContractTests
             "ArchiveHandleRegistry.Shared.Acquire(current.Source)",
             "archiveEntry.Size != current.Size",
             "archiveLease.Reader.ExtractBounded(");
-        Assert.Contains("ExtractFileBounded(bsaRecord, maximumBytes)", archiveReader,
+        Assert.Contains("ExtractFileBounded(bsaRecord, maximumBytes)", archiveHandle,
             StringComparison.Ordinal);
         SourceContract.AssertOrder(
             bsaExtractor,

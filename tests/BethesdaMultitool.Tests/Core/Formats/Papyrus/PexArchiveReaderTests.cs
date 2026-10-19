@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Bsa;
 using BethesdaMultitool.Core.Formats.Papyrus;
 using BethesdaMultitool.Tests.Core.Formats.Bsa;
@@ -21,7 +22,7 @@ public sealed class PexArchiveReaderTests
                 writer.Write(archivePath);
             }
 
-            using var archive = PexArchiveReader.Open(archivePath);
+            using var archive = PexArchiveReader.Open(ArchiveReader.Opener, archivePath);
 
             Assert.False(archive.IsBa2);
             var entry = Assert.Single(archive.Entries);
@@ -52,7 +53,7 @@ public sealed class PexArchiveReaderTests
                 pexBytes));
         try
         {
-            using var archive = PexArchiveReader.Open(archivePath);
+            using var archive = PexArchiveReader.Open(ArchiveReader.Opener, archivePath);
 
             Assert.True(archive.IsBa2);
             var entry = Assert.Single(archive.Entries);
@@ -83,7 +84,7 @@ public sealed class PexArchiveReaderTests
                 pexBytes));
         try
         {
-            using var archive = PexArchiveReader.Open(archivePath);
+            using var archive = PexArchiveReader.Open(ArchiveReader.Opener, archivePath);
 
             var file = archive.Parse(Assert.Single(archive.Entries));
             var obj = Assert.Single(file.Objects);
@@ -113,7 +114,7 @@ public sealed class PexArchiveReaderTests
                 writer.Write(archivePath);
             }
 
-            using var archive = PexArchiveReader.Open(archivePath);
+            using var archive = PexArchiveReader.Open(ArchiveReader.Opener, archivePath);
 
             var exception = Assert.Throws<InvalidOperationException>(() => archive.Find("example"));
             Assert.Contains("more than one", exception.Message, StringComparison.Ordinal);

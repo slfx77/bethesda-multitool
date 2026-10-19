@@ -126,7 +126,7 @@ public sealed class FnvGeometryArtifactRetailTests
     }
 
     private static NifRenderableModel Extract(
-        ArchiveReader meshes,
+        ArchiveHandle meshes,
         NifTextureResolver textures,
         string modelPath)
     {

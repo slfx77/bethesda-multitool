@@ -34,14 +34,14 @@ namespace BethesdaMultitool.Core.Formats.Battlespire;
 /// </summary>
 internal sealed class BattlespireFlatSpriteSource : IDisposable
 {
-    private readonly ArchiveReader? _archive;
+    private readonly ArchiveHandle? _archive;
     private readonly List<string> _byRecord = [];
     private readonly Dictionary<string, string> _entries = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, BsiImage?> _images = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<int, XnGineTexturePng?> _pngs = [];
     private readonly Dictionary<string, int> _records = new(StringComparer.OrdinalIgnoreCase);
 
-    private BattlespireFlatSpriteSource(ArchiveReader? archive)
+    private BattlespireFlatSpriteSource(ArchiveHandle? archive)
     {
         _archive = archive;
         if (archive is null)
@@ -64,12 +64,13 @@ internal sealed class BattlespireFlatSpriteSource : IDisposable
     }
 
     /// <summary>Opens <c>BSI.BSA</c> from a GAMEDATA directory; a missing archive yields a source that resolves nothing.</summary>
-    public static BattlespireFlatSpriteSource Open(string dataRoot)
+    public static BattlespireFlatSpriteSource Open(IArchiveOpener archiveOpener, string dataRoot)
     {
         ArgumentNullException.ThrowIfNull(dataRoot);
+        ArgumentNullException.ThrowIfNull(archiveOpener);
 
         var path = Path.Combine(dataRoot, "BSI.BSA");
-        return new BattlespireFlatSpriteSource(File.Exists(path) ? ArchiveReader.Open(path) : null);
+        return new BattlespireFlatSpriteSource(File.Exists(path) ? archiveOpener.Open(path) : null);
     }
 
     /// <summary>The record index for a sprite name, assigning one on first use.</summary>

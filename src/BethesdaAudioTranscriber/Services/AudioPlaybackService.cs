@@ -14,7 +14,7 @@ public sealed class AudioPlaybackService : IDisposable
 {
     private readonly LinkedList<(string key, byte[] data)> _cache = new();
     private readonly int _maxCacheSize;
-    private readonly Dictionary<string, ArchiveReader> _readers = new();
+    private readonly Dictionary<string, ArchiveHandle> _readers = new();
     private RawSourceWaveStream? _currentStream;
     private bool _disposed;
     private Dictionary<string, ArchiveEntry> _fileRecords = new();
@@ -227,7 +227,7 @@ public sealed class AudioPlaybackService : IDisposable
             return null;
         }
 
-        ArchiveReader reader;
+        ArchiveHandle reader;
         lock (_readers)
         {
             reader = GetOrCreateReader(entry.BsaFilePath);
@@ -249,7 +249,7 @@ public sealed class AudioPlaybackService : IDisposable
         return rawData;
     }
 
-    private ArchiveReader GetOrCreateReader(string archivePath)
+    private ArchiveHandle GetOrCreateReader(string archivePath)
     {
         if (!_readers.TryGetValue(archivePath, out var reader))
         {

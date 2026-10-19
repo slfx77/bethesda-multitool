@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Globalization;
 using BethesdaMultitool.CLI.Rendering.Map;
 using BethesdaMultitool.Core.Formats.Arena;
@@ -43,7 +44,7 @@ internal static class ArenaGeneratedMapCommandSupport
 
         var root = ArenaLevelLibrary.FindDataRoot(input)
                    ?? throw new InvalidOperationException($"No Arena data directory (GLOBAL.BSA) at or above {input}.");
-        using var world = ArenaWorldGenerator.Open(root);
+        using var world = ArenaWorldGenerator.Open(ArchiveReader.Opener, root);
         var target = world.FindLocation(location)
                      ?? throw new InvalidOperationException(
                          $"No location '{location}' in {ArenaWorldGenerator.CityDataName} (give a name or province:local).");

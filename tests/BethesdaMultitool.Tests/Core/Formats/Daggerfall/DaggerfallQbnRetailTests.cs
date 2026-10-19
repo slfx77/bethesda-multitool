@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Tests.Helpers;
@@ -300,7 +301,7 @@ public sealed class DaggerfallQbnRetailTests
         Assert.Equal(individuals, Of(kindIndividual.Count(n => factionIds.Contains(n.Value)), kindIndividual.Count));
 
         // A permanent place names an exterior by its header id, or a dungeon by the dungeon header's (exterior + 1).
-        var maps = DaggerfallMapsFile.Open(Path.Combine(arena2, "MAPS.BSA"));
+        var maps = DaggerfallMapsFile.Open(ArchiveReader.Opener, Path.Combine(arena2, "MAPS.BSA"));
         var locations = maps.Regions.SelectMany(r => r.Locations).ToList();
         var exteriors = locations.Select(l => (int)l.LocationId).ToHashSet();
         var dungeons = locations.Where(l => l.Dungeon is not null).Select(l => (int)l.Dungeon!.LocationId).ToHashSet();

@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
@@ -154,12 +155,12 @@ public sealed class BsiDisplayPaletteTests : IDisposable
         File.Copy(_fixture.WriteNamedBsa(("WALL35.BSI", bsi, false)), Path.Combine(_directory, "BSI.BSA"), true);
 
         // wall35 = 0xC4EBA5BD in GAME.EXE's base-40 key.
-        using var textures = BattlespireTextureResolver.Open(_directory);
+        using var textures = BattlespireTextureResolver.Open(ArchiveReader.Opener, _directory);
         var texture = textures.ResolveDecoded(0xC4EB, 0xA5BD);
         Assert.NotNull(texture);
         Assert.Equal(HiclPixels, texture.Pixels);
 
-        using var flats = BattlespireFlatSpriteSource.Open(_directory);
+        using var flats = BattlespireFlatSpriteSource.Open(ArchiveReader.Opener, _directory);
         var flat = flats.ResolveDecoded(Bs6FlatBillboard.FlatTextureArchive, flats.Register("wall35"));
         Assert.NotNull(flat);
         Assert.Equal(HiclPixels, flat.Pixels);

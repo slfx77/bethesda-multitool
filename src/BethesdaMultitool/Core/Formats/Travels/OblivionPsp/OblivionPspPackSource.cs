@@ -13,7 +13,7 @@ namespace BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 /// <remarks>
 ///     <para>
 ///         A file is read through a short-lived handle per read, as the readers read it before images. An image is
-///         mounted once (<see cref="ArchiveReader" />) and held, with one stream over the pack whose reads are serialised,
+///         mounted once (<see cref="ArchiveHandle" />) and held, with one stream over the pack whose reads are serialised,
 ///         until <see cref="Dispose" />. An image whose backend has no window (a raw-sector CD image, which a UMD never
 ///         is) hands the pack over whole, in memory, by the archive seam's default.
 ///     </para>
@@ -27,12 +27,12 @@ internal sealed class OblivionPspPackSource : IDisposable
     /// <summary>The pack's path in a UMD tree and in its image, as the install markers name it.</summary>
     public const string InstallPath = "PSP_GAME/USRDIR/GR.ARC";
 
-    private readonly ArchiveReader? _image;
+    private readonly ArchiveHandle? _image;
     private readonly Lock _imageLock = new();
     private readonly Stream? _imageStream;
     private bool _disposed;
 
-    private OblivionPspPackSource(OblivionPspArchive archive, string packPath, ArchiveReader? image,
+    private OblivionPspPackSource(OblivionPspArchive archive, string packPath, ArchiveHandle? image,
         Stream? imageStream)
     {
         Archive = archive;
@@ -69,11 +69,12 @@ internal sealed class OblivionPspPackSource : IDisposable
     /// <param name="imagePath">The image (the caller has established that it is one).</param>
     /// <returns>The pack, which the caller disposes; or null, the image closed again, when it holds no such file.</returns>
     /// <exception cref="InvalidDataException">The pack's file is not a pack (or the image does not mount).</exception>
-    public static OblivionPspPackSource? TryOpenInImage(string imagePath)
+    public static OblivionPspPackSource? TryOpenInImage(IArchiveOpener archiveOpener, string imagePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(imagePath);
+        ArgumentNullException.ThrowIfNull(archiveOpener);
         var full = Path.GetFullPath(imagePath);
-        var image = ArchiveReader.Open(full);
+        var image = archiveOpener.Open(full);
         Stream? stream = null;
         try
         {

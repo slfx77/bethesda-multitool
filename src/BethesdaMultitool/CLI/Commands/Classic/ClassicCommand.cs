@@ -184,13 +184,13 @@ public static class ClassicCommand
         // undecoded mesh-texture mapping, and they carry the level's monsters, items and flames.
         // Since 2026-10-07 only the FLADs GAME.EXE draws get a billboard, W x H texels at BHDR +22 / 256
         // world units each; its nine marker FILNs (start, stuff, monster1, ...) are kept as markers.
-        using var sprites = BattlespireFlatSpriteSource.Open(meshDirectory);
+        using var sprites = BattlespireFlatSpriteSource.Open(ArchiveReader.Opener, meshDirectory);
         var flats = Bs6SceneAssembler.AssembleFlats(level.Flats, sprites.SizeOf, sprites.Register);
 
         // ⚑ Mesh textures resolve by NAME too, since 2026-09-08: a plane's 32-bit key is the
         // base-40 encoding of its BSI stem (GAME.EXE FUN_00075154 / FUN_00073FC8), so meshes and
         // flats both draw on BSI.BSA — flats under their reserved archive number, meshes by key.
-        using var textures = BattlespireTextureResolver.Open(meshDirectory);
+        using var textures = BattlespireTextureResolver.Open(ArchiveReader.Opener, meshDirectory);
         var stem = Path.GetFileNameWithoutExtension(level.Name).ToUpperInvariant();
         var outputPath = Path.Combine(outputDir, stem + ".glb");
         XnGineMeshGlbExporter.WriteScene(
@@ -585,7 +585,7 @@ public static class ClassicCommand
     private static void RunDungeonInfo(string input, string? entryName, int limit)
     {
         var arena2 = Path.GetDirectoryName(Path.GetFullPath(ResolveBlocksPath(input)))!;
-        var maps = DaggerfallMapsFile.Open(Path.Combine(arena2, "MAPS.BSA"));
+        var maps = DaggerfallMapsFile.Open(ArchiveReader.Opener, Path.Combine(arena2, "MAPS.BSA"));
 
         if (entryName is null)
         {
@@ -632,7 +632,7 @@ public static class ClassicCommand
     {
         var blocksPath = ResolveBlocksPath(input);
         var arena2 = Path.GetDirectoryName(Path.GetFullPath(blocksPath))!;
-        var maps = DaggerfallMapsFile.Open(Path.Combine(arena2, "MAPS.BSA"));
+        var maps = DaggerfallMapsFile.Open(ArchiveReader.Opener, Path.Combine(arena2, "MAPS.BSA"));
         var found = RequireDungeonLocation(maps, entryName);
         var blocks = DaggerfallBlocksFile.Open(blocksPath);
         var meshes = DaggerfallMeshLibrary.Open(arena2);
@@ -2080,7 +2080,7 @@ public static class ClassicCommand
 
         var decomposed = XnGineMeshDecomposer.Decompose(mesh);
         var outputPath = Path.Combine(outputDir, stem.ToUpperInvariant() + ".glb");
-        using var textures = BattlespireTextureResolver.Open(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        using var textures = BattlespireTextureResolver.Open(ArchiveReader.Opener, Path.GetDirectoryName(Path.GetFullPath(path))!);
         XnGineMeshGlbExporter.Write(decomposed, outputPath, textures.Resolve);
 
         PrintXnGineMesh(name, mesh);
@@ -3192,7 +3192,7 @@ public static class ClassicCommand
         var directory = Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".";
         var quest = DaggerfallQuestFile.Load(directory, Path.GetFileNameWithoutExtension(path),
             DaggerfallQbnOpcodes.ForDataRoot(directory));
-        var references = DaggerfallQuestReferenceIndex.ForDataRoot(directory);
+        var references = DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, directory);
         var lines = DaggerfallQbnDumpWriter.Write(quest, references: references).TrimEnd('\n').Split('\n');
         if (filter is not null && !Matches(quest.Name, filter) && !Array.Exists(lines, line => Matches(line, filter)))
         {

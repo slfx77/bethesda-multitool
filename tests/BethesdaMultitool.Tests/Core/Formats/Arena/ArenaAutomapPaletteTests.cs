@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Arena;
 using BethesdaMultitool.Tests.Core.Worlds.Arena;
@@ -68,7 +69,7 @@ public sealed class ArenaAutomapPaletteTests
         byte[] other = [1, 2, 3];
         none.Write(ArenaLevelLibrary.GlobalArchiveName, ArenaSceneTestData.GlobalBsa(("OTHER.IMG", other)));
 
-        using (var library = ArenaLevelLibrary.Open(both.Root))
+        using (var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, both.Root))
         {
             var loose = ArenaAutomapPalette.TryRead(library, out var reason);
             Assert.NotNull(loose);
@@ -78,7 +79,7 @@ public sealed class ArenaAutomapPaletteTests
             Assert.NotEqual(ArenaAutomapTestData.Rgb(0x35), loose.ColorOf(0x35));
         }
 
-        using (var library = ArenaLevelLibrary.Open(archived.Root))
+        using (var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, archived.Root))
         {
             var fromArchive = ArenaAutomapPalette.TryRead(library, out _);
             Assert.NotNull(fromArchive);
@@ -86,7 +87,7 @@ public sealed class ArenaAutomapPaletteTests
             Assert.Equal(ArenaAutomapTestData.Rgb(0x35), fromArchive.ColorOf(0x35));
         }
 
-        using (var library = ArenaLevelLibrary.Open(none.Root))
+        using (var library = ArenaLevelLibrary.Open(ArchiveReader.Opener, none.Root))
         {
             Assert.Null(ArenaAutomapPalette.TryRead(library, out var reason));
             Assert.Contains(ArenaAutomapPalette.FileName, reason, StringComparison.Ordinal);

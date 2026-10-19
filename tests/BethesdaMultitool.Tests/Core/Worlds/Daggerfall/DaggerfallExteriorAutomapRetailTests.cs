@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Globalization;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.Daggerfall;
@@ -109,7 +110,7 @@ public sealed class DaggerfallExteriorAutomapRetailTests
     public void Census_OfEveryComposedExterior_EqualsTheVerifiedCensus()
     {
         var arena2 = Arena2();
-        var maps = DaggerfallMapsFile.Open(Path.Combine(arena2, "MAPS.BSA"));
+        var maps = DaggerfallMapsFile.Open(ArchiveReader.Opener, Path.Combine(arena2, "MAPS.BSA"));
         var blocksPath = Path.Combine(arena2, DaggerfallBlocksFile.FileName);
         var directory = DaggerfallRmbBlockDirectory.Open(blocksPath);
         var blocks = DaggerfallBlocksFile.Open(blocksPath);
