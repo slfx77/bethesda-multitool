@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using BethesdaMultitool.Tests.Core.Formats.Redguard;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Redguard;
 using BethesdaMultitool.Tests.Helpers;
 
@@ -18,6 +19,12 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Redguard;
 ///         Redbook track. Maps: TEST, HALL, LOOSE (no world names it, no ROB, no WLD) and BROKEN (an MPOB whose count does
 ///         not tile). Art: TEST.ROB (WALL, DOOR), HALL.ROB (WALL), TEXTURE.352, test.COL (entry i = (i, 255 - i, 7)),
 ///         night.COL (entry i = (7, i, 255 - i)) and, on request, TEXTURE.302 (record k a 2 x 2 of index k + 100).
+///     </para>
+///     <para>
+///         On request, the sky world 1 names: SYSTEM.INI shaped like the shipped one
+///         (<see cref="RedguardSkyTestData.ShippedSystemIni" />), <c>system\sky.GXA</c> (one 512 x 512 frame of the
+///         xorshift32 stream of <see cref="SkySeed" />, its palette test.COL shifted right 2, so RG.EXE would not remap it)
+///         and <c>3dart\HAZE.000</c> (the same stream's table; world 1 declares no <c>world_haze</c>, which reads 0).
 ///     </para>
 ///     <para>
 ///         TEST.WLD: every height index 0 but cells (11, 21) and (31, 40), index 10 (160 world units), so the quads at
@@ -51,10 +58,21 @@ internal static class RedguardWorldTestData
         "world_map[9]=maps\\GONE.RGM\r\n" +
         "world_redbook[11]=3\r\n";
 
+    /// <summary>The xorshift32 seed of the optional sky image and HAZE table (see the type remarks).</summary>
+    public const uint SkySeed = 1019;
+
+    /// <summary>test.COL's stored 768 bytes: entry i = (i, 255 - i, 7).</summary>
+    /// <returns>The bytes.</returns>
+    public static byte[] TestPaletteRgb()
+    {
+        return XnGineTestTextureBuilder.Rgb768(static i => ((byte)i, (byte)(255 - i), 7));
+    }
+
     /// <summary>Writes the install (see the type remarks).</summary>
     /// <param name="surfaceTextures">Whether to write TEXTURE.302, so the surface is drawn from its records.</param>
+    /// <param name="sky">Whether to write SYSTEM.INI, world 1's sky image and HAZE.000.</param>
     /// <returns>The install, which the caller disposes.</returns>
-    public static Install CreateInstall(bool surfaceTextures = false)
+    public static Install CreateInstall(bool surfaceTextures = false, bool sky = false)
     {
         var install = new Install();
         install.Write("WORLD.INI", Encoding.ASCII.GetBytes(Registry));
@@ -67,8 +85,7 @@ internal static class RedguardWorldTestData
             ("DOOR", 256, RedguardSceneTestInstall.Door())));
         install.Write("3dart/HALL.ROB", RedguardSceneTestData.Rob(("WALL", 0, RedguardSceneTestInstall.Wall())));
         install.Write("3dart/TEXTURE.352", RedguardSceneTestInstall.Texture());
-        install.Write("3dart/test.COL", XnGineTestTextureBuilder.ColFile(
-            XnGineTestTextureBuilder.Rgb768(static i => ((byte)i, (byte)(255 - i), 7))));
+        install.Write("3dart/test.COL", XnGineTestTextureBuilder.ColFile(TestPaletteRgb()));
         install.Write("3dart/night.COL", XnGineTestTextureBuilder.ColFile(
             XnGineTestTextureBuilder.Rgb768(static i => (7, (byte)i, (byte)(255 - i)))));
         if (surfaceTextures)
@@ -77,6 +94,15 @@ internal static class RedguardWorldTestData
                 new XnGineTestTextureBuilder.TextureRecord(2, 2, [Enumerable.Repeat((byte)(k + 100), 4).ToArray()]))
                 .ToArray();
             install.Write("3dart/TEXTURE.302", XnGineTestTextureBuilder.TextureFile("Landscape", records).Bytes);
+        }
+
+        if (sky)
+        {
+            var (texels, haze) = RedguardSkyTestData.Xorshift(SkySeed, 512);
+            install.Write("SYSTEM.INI", Encoding.ASCII.GetBytes(RedguardSkyTestData.ShippedSystemIni));
+            install.Write("system/sky.GXA",
+                RedguardSkyTestData.Gxa(512, 512, texels, RedguardSkyTestData.SixBit(TestPaletteRgb())));
+            install.Write("3dart/HAZE.000", haze);
         }
 
         return install;

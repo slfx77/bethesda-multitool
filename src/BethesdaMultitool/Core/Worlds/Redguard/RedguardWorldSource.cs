@@ -30,15 +30,18 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 ///         files, SHADE tables and palettes in <c>3dart</c>, the WLD in <c>maps</c>), each companion bounded as
 ///         <c>scene info</c> bounds a Redguard companion (<see cref="RedguardSceneMemory.CompanionEntryBytes" />). The
 ///         reader shades the terrain under the document's own WORLD.INI world, as RG.EXE shades the scape
-///         (<see cref="RedguardWorldTerrainLight" />, B6), so each document of a map has its own model key.
+///         (<see cref="RedguardWorldTerrainLight" />, B6), so each document of a map has its own model key. Each level
+///         also carries its world's sky as RG.EXE draws it (<see cref="RedguardWorldSky" />: SYSTEM.INI through RG.EXE's
+///         own integer reader, the sky through <see cref="RedguardGxaFile" />, its HAZE table through
+///         <see cref="RedguardShadeTable" />, the palette through <see cref="Palette.LoadDaggerfallCol" />).
 ///     </para>
 ///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the directory's existence;
 ///         <see cref="LoadCatalogAsync" /> reads WORLD.INI and every map once (the maps through the RGM reader, for their
 ///         counts, framing and refusals) and builds the catalog once. Loads run one at a time on the thread pool, observe
-///         cancellation, and keep the last four loaded levels, the last parsed map and terrain, and every texture set and
-///         palette read. The source is immutable for its <see cref="CurrentGeneration" />; a host that reloads the install
-///         opens a new source with a new generation.
+///         cancellation, and keep the last four loaded levels, the last parsed map and terrain, every texture set and
+///         palette read, and every sky input read. The source is immutable for its <see cref="CurrentGeneration" />; a
+///         host that reloads the install opens a new source with a new generation.
 ///     </para>
 ///     <para>
 ///         <b>Shared host.</b> <see cref="RedguardWorldDocumentSource" /> presents this source to Shared's
@@ -58,6 +61,7 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
         new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (DaggerfallTextureFile? Textures, string? Name, string? Reason)> _textures =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly RedguardWorldSky _sky = new();
     private volatile RedguardWorldCatalogResult? _catalog;
     private ClassicModelCompanions? _companions;
     private bool _disposed;
@@ -240,6 +244,7 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
             _levels.Clear();
             _palettes.Clear();
             _textures.Clear();
+            _sky.Clear();
             _lastMap = null;
             _lastTerrain = null;
             if (_companions is not null)
@@ -347,8 +352,10 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
             (art, artReason) = SurfaceArt(terrain, world, map);
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
+        var (sky, skyReason) = _sky.Load(Install, world);
         var level = new RedguardWorldLevel(document, map, rgm, world, startMarker, terrain, terrainName,
-            terrainReason, art, artReason);
+            terrainReason, art, artReason, sky, skyReason);
         _levels.AddFirst(level);
         while (_levels.Count > CachedLevels)
         {
