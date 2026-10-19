@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "createdUtc": "2026-10-18T18:45:18.591048+00:00",
+  "status": "preserved-and-readback-verified",
+  "archives": [
+    {
+      "path": "docs/validation/evidence/bmt-scene-note-severity-reviewed-applied-source-20261018.zip",
+      "sha256": "2891d8ba8e03b0d2de9d73b2072b76b6402722406bbc0dcdc07ea34ff4834b3b",
+      "archiveBytes": 279538,
+      "sourceFiles": 51,
+      "sourceBytes": 1103477,
+      "archiveEntries": 53,
+      "verifiedSourceReadbacks": 51,
+      "verifiedTotalReadbacks": 53,
+      "crcFailures": 0,
+      "byteOrHashMismatches": 0,
+      "archiveManifestSha256": "32a011ab75bd9ed0b531820ef8f7339d003e735c1a0ce35d99e05b37b02b10e1"
+    },
+    {
+      "path": "docs/validation/evidence/bmt-d1-d07-reconciliation-20261018.zip",
+      "sha256": "a67e840bb81800e54a97e258bf54b85a8ef6dad3a683a1c23ffc652816031cc8",
+      "archiveBytes": 16805,
+      "sourceFiles": 4,
+      "sourceBytes": 52061,
+      "archiveEntries": 6,
+      "verifiedSourceReadbacks": 4,
+      "verifiedTotalReadbacks": 6,
+      "crcFailures": 0,
+      "byteOrHashMismatches": 0,
+      "archiveManifestSha256": "b4dcdb87977cc7fd6396f467c6a36feff2c678f7d2f494eb941379f3e1f76b2f"
+    }
+  ],
+  "totalSourceFiles": 55,
+  "totalSourceBytes": 1155538,
+  "totalArchiveEntries": 59,
+  "totalVerifiedReadbacks": 59,
+  "namedInputSeals": {
+    "TestOutput/codex-bmt-scene-note-severity-candidate-20261018/manifest.json": "371d944545f42bbac5c91730db135d4753270093ad96f7bd74a1eaf5f54cb5b9",
+    "TestOutput/codex-bmt-scene-note-severity-implementation-peer-review-20261018/review.json": "929c45896bc69ba552e3369611337920fd8b6f18a3d32fa291ddda1ab06a9803",
+    "TestOutput/codex-ui-shared-adoption-test-scope-20261018/final-selection.json": "7d11919b8f511f30780388e8cf7b30211f776980358064195859384ba2a1d8a6",
+    "TestOutput/codex-ui-shared-adoption-test-scope-20261018/requirements.json": "5a1ad95299c01e97299d2028eb2ddd0fc4fe7b62b1c4cac7eb9464ac0a82d67e",
+    "TestOutput/codex-d1-d07-reconciliation-20261018/manifest.json": "1cf98e25a0e4bf429a3e7dc3cef75908880b258f2357d2a6d224a7faea877939",
+    "TestOutput/codex-ui-shared-adoption-root-20261018/severity-application.jsonl": "e25e798d9528832af9ae1e60eb9574953fb536402e0b322ca8012e9b1d8b5929",
+    "TestOutput/codex-ui-shared-adoption-root-20261018/adoption.json": "28768ec9664d535d090524f0601ad9ef537cc6cfa00516760314ca788f0b6144",
+    "TestOutput/codex-ui-shared-adoption-root-20261018/adoption-stages.jsonl": "e20e79667a7bd4a61aef33dfdd27575420fc269615e5b6c78bd31685a44cfd92",
+    "TestOutput/codex-ui-shared-adoption-root-20261018/root-journal.jsonl": "f14365b538b0da6e27e8d60c4d22bcc9c5b691f0311f53376e78d0722a92cbf9"
+  },
+  "rootJournalCapturedBytes": 421,
+  "severityApplicationRows": 19,
+  "severityFilesApplied": 17,
+  "selectedTestMethods": 53,
+  "selectedTestCases": 67,
+  "testExecutionClaimed": false,
+  "largeSourceInventoriesCopied": false,
+  "originalsChangedOrRemoved": false,
+  "productEdits": 0,
+  "pinChanges": 0,
+  "indexChanges": 0,
+  "buildsExecuted": 0,
+  "testsExecuted": 0,
+  "nativeExecuted": 0,
+  "runtimeAccepted": false
+}
