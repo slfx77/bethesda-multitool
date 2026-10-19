@@ -1,0 +1,16 @@
+{
+  "completedUtc": "2026-10-19T05:27:47.262374+00:00",
+  "accepted": true,
+  "archive": "docs/validation/evidence/bmt-codex-handoff-20261019.zip",
+  "sha256": "6252ff9ce9880768b20bbe268eb540b9c17be7c2bd89f776362c6d9d651de83c",
+  "bytes": 3877373,
+  "membersIncludingManifest": 286,
+  "uncompressedBytesExcludingManifest": 13584954,
+  "fullByteShaCrcReadback": true,
+  "originalInputsUnchanged": true,
+  "handoffSha256": "b6fb2a8aa328c2ad088c8b722d50dfa1aac0beeb8517dc37d9893bf099bac5b6",
+  "manifestSha256": "26d6072e1c1b81451cd2d4a46ed289aed74e660612a9afa1a27f906a2f3bcd7b",
+  "applicationWorkloads": 0,
+  "sourceIndexPinChanges": false,
+  "scope": "Curated handoff; dirty text files, current backlog/plans, exact Git history/diff, feedback snapshots and unapplied status package. No corpus/runtime payload; originals retained."
+}
