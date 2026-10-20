@@ -12,6 +12,12 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// Prepares two selected quests at most, under distinct source leases. Admission has no queue;
 /// callers retain this owner through failed disposal and retry disposal without replaying work.
 /// </summary>
+/// <remarks>
+/// A host's <see cref="DaggerfallQuestLinkPolicy" /> decides which links the lowered document keeps navigable, and a
+/// movie link also needs its file in the quest's own folder of this opening's fixed tree
+/// (<see cref="DaggerfallQuestAssetLocator.FindSibling" />): a movie the fresh catalog names but the snapshot's tree
+/// does not list stays a display-only row.
+/// </remarks>
 internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
 {
     private readonly object _gate = new();
@@ -54,10 +60,31 @@ internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
         }
     }
 
-    /// <summary>Publishes complete-operation ownership before EnsureAsync, callbacks or pre-start validation.</summary>
-    internal Task<DaggerfallQuestPreview> PrepareAsync(AssetNode node, CancellationToken selectionToken)
+    /// <summary>
+    /// Whether a node is a quest leaf of a Daggerfall-profiled opening, which the Assets pane previews as the quest
+    /// page: a .QBN or .QRC file, decided byte-free by name and profile. A same-extension file of any other source is
+    /// not one.
+    /// </summary>
+    internal static bool IsCandidate(BrowserSnapshot? snapshot, AssetNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
+        return snapshot?.Source is BethesdaBrowseSource { Session.Profile.Game: BethesdaGame.Daggerfall } &&
+            node.Kind is not (AssetNodeKind.Folder or AssetNodeKind.Actor) && IsQuestPath(node.VirtualPath);
+    }
+
+    /// <summary>Prepares with every kind of link navigable (<see cref="DaggerfallQuestLinkPolicy.All" />).</summary>
+    internal Task<DaggerfallQuestPreview> PrepareAsync(AssetNode node, CancellationToken selectionToken) =>
+        PrepareAsync(node, DaggerfallQuestLinkPolicy.All, selectionToken);
+
+    /// <summary>
+    /// Publishes complete-operation ownership before EnsureAsync, callbacks or pre-start validation. The policy decides
+    /// which links the lowered document keeps navigable.
+    /// </summary>
+    internal Task<DaggerfallQuestPreview> PrepareAsync(AssetNode node, DaggerfallQuestLinkPolicy policy,
+        CancellationToken selectionToken)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(policy);
         Operation operation;
         lock (_gate)
         {
@@ -75,7 +102,7 @@ internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
             operation = new Operation();
             _operations.Add(operation);
         }
-        _ = CompleteOperationAsync(operation, node, selectionToken);
+        _ = CompleteOperationAsync(operation, node, policy, selectionToken);
         return operation.Completion.Task;
     }
 
@@ -111,7 +138,8 @@ internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
         return new ValueTask(attempt);
     }
 
-    private async Task CompleteOperationAsync(Operation operation, AssetNode node, CancellationToken selectionToken)
+    private async Task CompleteOperationAsync(Operation operation, AssetNode node, DaggerfallQuestLinkPolicy policy,
+        CancellationToken selectionToken)
     {
         // Publication above precedes even this scheduling boundary; disposal must drain this entire promise.
         await Task.Yield();
@@ -128,7 +156,8 @@ internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
             {
                 sourceToken.ThrowIfCancellationRequested();
                 linkedToken.ThrowIfCancellationRequested();
-                result = await Task.Run(() => PrepareWorker(node, linkedToken), linkedToken).ConfigureAwait(false);
+                result = await Task.Run(() => PrepareWorker(node, policy, linkedToken), linkedToken)
+                    .ConfigureAwait(false);
                 linkedToken.ThrowIfCancellationRequested();
             }).ConfigureAwait(false);
         }
@@ -265,7 +294,8 @@ internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
 
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    private DaggerfallQuestPreview PrepareWorker(AssetNode node, CancellationToken token)
+    private DaggerfallQuestPreview PrepareWorker(AssetNode node, DaggerfallQuestLinkPolicy policy,
+        CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (_source.Session.Profile?.Game != BethesdaGame.Daggerfall || !IsOwnedQuest(node))
@@ -307,7 +337,8 @@ internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
             token.ThrowIfCancellationRequested();
             var view = DaggerfallQuestView.Build(quest, index.References);
             token.ThrowIfCancellationRequested();
-            var document = DaggerfallQuestDocument.Build(view, _documentIdentity, _snapshot.Generation);
+            var document = DaggerfallQuestDocument.Build(view, _documentIdentity, _snapshot.Generation,
+                navigable: target => Navigable(policy, node, target));
             token.ThrowIfCancellationRequested();
             return Result(DaggerfallQuestPreparationStatus.Prepared, "Selected quest prepared within preview admission.",
                 node.VirtualPath, program.Evidence, text.Evidence, admission, quest, view, document, index.Components);
@@ -365,6 +396,15 @@ internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
         }
         return true;
     }
+
+    /// <summary>
+    /// Whether the host's policy opens a link and, for a movie, this opening's fixed tree lists the file beside the
+    /// quest; runs on the worker, once per link of the one lowering an operation makes.
+    /// </summary>
+    private bool Navigable(DaggerfallQuestLinkPolicy policy, AssetNode quest, DaggerfallQuestLinkTarget target) =>
+        policy.Allows(target.Kind) && (target.Kind != DaggerfallQuestLinkKind.Asset ||
+            (target.FileName is { } fileName &&
+             DaggerfallQuestAssetLocator.FindSibling(_source.Session.Root, quest.VirtualPath, fileName) is not null));
 
     private static bool ValidPath(string path) => path.Length > 0 && path[0] is not ('/' or '\\')
         && !path.Any(character => character is ':' or '\0' or '*' or '?' or '<' or '>' or '|' || char.IsControl(character))

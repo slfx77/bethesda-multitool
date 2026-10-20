@@ -3,6 +3,8 @@ using Slfx77.Multitool.WinUI.Controls;
 using Windows.Storage.Pickers;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -23,6 +25,8 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     private readonly AppBarButton _loadOrderWorkspaceButton;
     private readonly BrowserSession _browser = new();
     private readonly SemaphoreSlim _sourceGate = new(1, 1);
+    private readonly DaggerfallQuestPreviewOwner _questPreviews = new();
+    private readonly DaggerfallQuestReturnSlot _questReturn = new();
     private CancellationTokenSource? _openCancellation;
     private ExploreSourcePlan? _plan;
     private bool _allowLoadNavigation;
@@ -56,6 +60,11 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         _cancelWorkspaceButton = WorkspaceSourceToolbar.AddCommand("Explore_Cancel.Content", "CancelWorkspaceButton", new SymbolIcon(Symbol.Cancel), Cancel_Click);
         _cancelWorkspaceButton.Visibility = Visibility.Collapsed;
         DataBrowser.ConfigureWorkspaceHost(recovery: false);
+        // Both panes' Daggerfall quest pages share one preview service per opening, and one way back from a relayed
+        // link.
+        DataBrowser.ConfigureQuestPages(_questPreviews, RelayQuestLink, () => AssetsBrowser.CanOpenQuestMaps);
+        AssetsBrowser.ConfigureQuestPages(_questPreviews, RelayQuestLink);
+        AssetsBrowser.QuestReturnRequested += OnQuestReturnRequested;
         AssetsBrowser.ArchiveOpenRequested += OnArchiveOpenRequested;
         AssetsBrowser.MapViewRequested += OnMapViewRequested;
         AssetsBrowser.ActorsRequested += OnAssetActorsRequested;
@@ -204,6 +213,69 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         WorkspaceShell.SelectedView = "maps";
     }
 
+    /// <summary>
+    ///     Opens a Daggerfall quest page's place or movie link in Explore &gt; Maps or Assets, for a page of the
+    ///     current opening only, and keeps the way back (the Assets pane's Back to quest, and Alt+Left there). Reads no
+    ///     record, so neither the busy record pane nor an opening's record load holds it back.
+    /// </summary>
+    /// <param name="request">The followed link and the page it came from.</param>
+    /// <returns>What the relay did; the page shows the reason of a link that did not open.</returns>
+    private DaggerfallQuestRelayOutcome RelayQuestLink(DaggerfallQuestRelayRequest request)
+    {
+        if (_disposed || !request.Return.IsValidFor(_browser.Current))
+        {
+            return DaggerfallQuestRelayOutcome.Stale;
+        }
+
+        var map = request.Target.Kind == DaggerfallQuestLinkKind.MapLocation;
+        var outcome = request.Target.Kind switch
+        {
+            DaggerfallQuestLinkKind.MapLocation => AssetsBrowser.OpenQuestMap(request),
+            DaggerfallQuestLinkKind.Asset => AssetsBrowser.RevealQuestAsset(request),
+            _ => DaggerfallQuestRelayOutcome.Unavailable(DaggerfallQuestPageStatus.LinkNotAvailable())
+        };
+        if (outcome.Status != DaggerfallQuestRelayStatus.Opened)
+        {
+            return outcome;
+        }
+
+        _questReturn.Set(request.Return);
+        AssetsBrowser.ShowQuestReturn(request.Return.QuestName);
+        WorkspaceShell.SelectedView = map ? "maps" : "assets";
+        return outcome;
+    }
+
+    /// <summary>
+    ///     Back to quest (the Assets pane's button, or Alt+Left there): restores the page a relayed link left, in its
+    ///     own pane, with its mode and scroll position, when it belongs to the current opening; a stale one is dropped.
+    /// </summary>
+    private async void OnQuestReturnRequested(object? sender, EventArgs args)
+    {
+        try
+        {
+            AssetsBrowser.HideQuestReturn();
+            if (_disposed || _questReturn.TryTake(_browser.Current) is not { } context)
+            {
+                return;
+            }
+
+            if (context.Host == DaggerfallQuestPageHostKind.Data)
+            {
+                WorkspaceShell.SelectedView = "data";
+                await DataBrowser.RestoreQuestPageAsync(context);
+            }
+            else
+            {
+                WorkspaceShell.SelectedView = "assets";
+                AssetsBrowser.RestoreQuestPreview(context);
+            }
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Logger.Instance.Warn("[Explore] The quest page could not be restored: {0}", exception.Message);
+        }
+    }
+
     /// <summary>Opens off-thread and serializes publication with record loading and source replacement.</summary>
     internal async Task OpenSourceAsync(string path, bool autoOpen = false)
     {
@@ -213,6 +285,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         _openCancellation = cancellation;
         if (previous is not null) await previous.CancelAsync();
         var entered = false;
+        var retiring = false;
         BethesdaBrowseSource? pendingSource = null;
         try
         {
@@ -225,11 +298,16 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             plan = transition.Plan;
             pendingSource = await Task.Run(() => BethesdaBrowseSource.Open(plan), cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
+            retiring = true;
+            BeginRetiringQuestPreviews();
             await DataBrowser.ClearExploreSourceAsync(preserveLoadOrder: transition.PreserveLoadOrder);
             _hasRecords = false;
             await AssetsBrowser.CloseSourceAsync();
+            // Both quest pages drained above; the old opening's preview service finishes retiring before the source.
+            await RetireQuestPreviewsAsync();
             await _browser.ReplaceAsync(pendingSource, cancellation.Token);
             pendingSource = null;
+            _questPreviews.Attach(_browser.Current!);
             _plan = plan;
             _hasRecords = false;
             await AssetsBrowser.AttachWorkspaceSourceAsync(_browser.Current!);
@@ -263,6 +341,11 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         {
             if (pendingSource is not null && !ReferenceEquals(_browser.Current?.Source, pendingSource))
                 await pendingSource.DisposeAsync();
+            // A replacement that failed after this call began retiring the quest previews attaches the opening that is
+            // still current again: its pages get a new service, and nothing the retiring one returns is published. A
+            // call canceled while it waited for the gate began nothing, so it attaches nothing.
+            if (retiring && !_disposed && _questPreviews.Current is null && _browser.Current is { } kept)
+                _questPreviews.Attach(kept);
             if (entered) _sourceGate.Release();
             if (ReferenceEquals(_openCancellation, cancellation))
             {
@@ -271,6 +354,30 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
                 UpdateAvailability();
             }
             cancellation.Dispose();
+        }
+    }
+
+    /// <summary>
+    ///     Starts retiring the old opening's quest pages before either pane drains them: the way back goes, and the
+    ///     preview service stops admitting work and cancels its shared index build, so a page waiting on that build
+    ///     drains at once rather than after the whole build (<see cref="DaggerfallQuestPreviewOwner.BeginRetire" />).
+    /// </summary>
+    private void BeginRetiringQuestPreviews()
+    {
+        _questReturn.Clear();
+        AssetsBrowser.HideQuestReturn();
+        _questPreviews.BeginRetire();
+    }
+
+    /// <summary>
+    ///     Finishes retiring the old opening's quest preview service; a service that keeps its source is retained for
+    ///     the next retirement and for disposal, and logged, never blocking the replacement.
+    /// </summary>
+    private async Task RetireQuestPreviewsAsync()
+    {
+        if (await _questPreviews.RetireAsync() is { } failure)
+        {
+            Logger.Instance.Warn("[Explore] A quest preview service kept its source: {0}", failure.Message);
         }
     }
 
@@ -519,6 +626,8 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         _disposed = true;
         AssetsBrowser.ArchiveOpenRequested -= OnArchiveOpenRequested;
         AssetsBrowser.MapViewRequested -= OnMapViewRequested;
+        AssetsBrowser.QuestReturnRequested -= OnQuestReturnRequested;
+        _questReturn.Clear();
         AssetsBrowser.ActorsRequested -= OnAssetActorsRequested;
         DataBrowser.AssetActorSourceChanged -= OnAssetActorSourceChanged;
         List<Exception>? failures = null;
@@ -535,11 +644,17 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         await _sourceGate.WaitAsync();
         try
         {
+            // The quest preview services stop admitting and cancel their index build first: both panes drain at once.
+            try { _questPreviews.BeginRetire(); }
+            catch (Exception exception) { (failures ??= []).Add(exception); }
             try { await AssetsBrowser.DisposeAsync(); }
             catch (Exception exception) { (failures ??= []).Add(exception); }
             try { await DataBrowser.ClearExploreSourceAsync(); }
             catch (Exception exception) { (failures ??= []).Add(exception); }
             try { await DataBrowser.DisposeAsync(); }
+            catch (Exception exception) { (failures ??= []).Add(exception); }
+            // Both panes drained their quest pages; their shared preview services retire before the source.
+            try { await _questPreviews.DisposeAsync(); }
             catch (Exception exception) { (failures ??= []).Add(exception); }
             if (WindowResourcesRetired)
             {

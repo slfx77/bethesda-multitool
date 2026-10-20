@@ -221,6 +221,60 @@ public sealed class AssetPreviewRoutingTests
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
+    /// <summary>
+    ///     A Daggerfall source's .QBN and .QRC, at the root or in a folder and in any case, are their quest page,
+    ///     decided without a read, whether or not the native document preview is attached.
+    /// </summary>
+    /// <param name="path">The quest leaf.</param>
+    [Theory]
+    [InlineData("S0000002.QBN")]
+    [InlineData("s0000977.qrc")]
+    [InlineData("ARENA2\\P0B10L08.QRC")]
+    public async Task DaggerfallQuestFilesRouteToTheQuestPage(string path)
+    {
+        await using var mounted = await MountAsync(GameProfiles.For(BethesdaGame.Daggerfall), path);
+        var node = mounted.Leaf(path);
+        Assert.Equal(AssetNodeKind.Text, node.Kind);
+
+        Assert.Equal(AssetPreviewSurface.Quest,
+            AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: false));
+        Assert.Equal(AssetPreviewSurface.Quest,
+            AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: true));
+        Assert.Equal(0, mounted.FileSystem.ReadCount);
+    }
+
+    /// <summary>
+    ///     The same extensions in an unclassified or an Arena source, or with no source opening, keep the Text fallback
+    ///     (nothing to show), as do a Daggerfall source's other text and a folder named like a quest; a quest leaf's
+    ///     own page wins over a world entry target's card. ⛔ Rivals: claiming another game's same-extension files, or
+    ///     the card replacing the page.
+    /// </summary>
+    [Fact]
+    public async Task QuestExtensionsElsewhereKeepTheTextFallback()
+    {
+        await using var unclassified = await MountAsync(null, "S0000002.QBN", "s0000977.qrc");
+        await using var arena = await MountAsync(GameProfiles.For(BethesdaGame.Arena), "S0000002.QBN");
+        await using var daggerfall = await MountAsync(GameProfiles.For(BethesdaGame.Daggerfall), "S0000002.QBN",
+            "readme.txt", "S0000003.QBN\\inner.txt");
+        var quest = daggerfall.Leaf("S0000002.QBN");
+
+        Assert.Equal(AssetPreviewSurface.None, AssetPreviewRouting.Select(unclassified.Snapshot,
+            unclassified.Leaf("S0000002.QBN"), nativeDocumentAvailable: true));
+        Assert.Equal(AssetPreviewSurface.None, AssetPreviewRouting.Select(unclassified.Snapshot,
+            unclassified.Leaf("s0000977.qrc"), nativeDocumentAvailable: true));
+        Assert.Equal(AssetPreviewSurface.None, AssetPreviewRouting.Select(arena.Snapshot, arena.Leaf("S0000002.QBN"),
+            nativeDocumentAvailable: true));
+        Assert.Equal(AssetPreviewSurface.None, AssetPreviewRouting.Select(null, quest, nativeDocumentAvailable: true));
+        Assert.Equal(AssetPreviewSurface.None, AssetPreviewRouting.Select(daggerfall.Snapshot,
+            daggerfall.Leaf("readme.txt"), nativeDocumentAvailable: true));
+        Assert.Equal(AssetPreviewSurface.None, AssetPreviewRouting.Select(daggerfall.Snapshot,
+            daggerfall.Leaf("S0000003.QBN\\inner.txt").Parent!, nativeDocumentAvailable: true));
+        Assert.Equal(AssetPreviewSurface.Quest, AssetPreviewRouting.Select(daggerfall.Snapshot, quest,
+            nativeDocumentAvailable: true, WorldEntry("daggerfall/world")));
+        Assert.Equal(0,
+            unclassified.FileSystem.ReadCount + arena.FileSystem.ReadCount + daggerfall.FileSystem.ReadCount);
+    }
+
     /// <summary>A null node is rejected before any predicate runs.</summary>
     [Fact]
     public void NullNodeIsRejected()

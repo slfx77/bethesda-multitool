@@ -65,6 +65,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         // than waiting for the inherited context so they localize before the first load.
         ImagePreview.SetLocalization(localization);
         AssetTreeView.SelectionChanged += AssetTreeView_SelectionChanged;
+        AssetTreeView.ItemInvoked += AssetTreeView_ItemInvoked;
         AssetTreeView.Expanding += AssetTreeView_Expanding;
 
         _audioSession = new NativeMediaSession(NativeAudioPreview);
@@ -132,6 +133,19 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         if (ReferenceEquals(node, _previewNode)) return;
         ShowLevel2D(node);
         ShowPreview(node);
+    }
+
+    /// <summary>
+    ///     Invoking the item that is already the previewed node (a click, Enter or Space) raises no selection change:
+    ///     it shows that node's quest page again, so a page that ended on Busy is prepared again; every other preview
+    ///     is left as it is (<see cref="ShowQuestAgain" />).
+    /// </summary>
+    private void AssetTreeView_ItemInvoked(TreeView sender, TreeViewItemInvokedEventArgs args)
+    {
+        if (args.InvokedItem is TreeViewNode { Content: AssetNode node } && IsCurrentAssetNode(node))
+        {
+            ShowQuestAgain(node);
+        }
     }
 
     /// <summary>
@@ -626,6 +640,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private async Task CloseSourceCoreAsync(int generation)
     {
         await ClearNativeDocumentSourceAsync();
+        // The quest page's preparation reads this source too: it drains, and the way back goes, before the lease.
+        await ClearQuestPreviewAsync();
         // Retain all source fields until Shared's worker has actually stopped reading their bytes.
         // A failed drain remains observable on this loader and must never release its prerequisite lease.
         await RetireGalleryLoaderAsync();
@@ -749,6 +765,9 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         try { await RetireGalleryLoaderAsync(); }
         catch (Exception failure) { failures.Add(failure); }
         try { await ReleaseActorBranchAsync(); }
+        catch (Exception failure) { failures.Add(failure); }
+        // The quest page drains its preparation before the source closes below (its later ClearAsync is a no-op).
+        try { if (_questPreview is { } quest) await quest.DisposeAsync(); }
         catch (Exception failure) { failures.Add(failure); }
         try { await _sourceCloseWork; }
         catch (Exception failure) { failures.Add(failure); }

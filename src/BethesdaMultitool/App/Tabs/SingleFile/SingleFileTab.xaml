@@ -431,14 +431,28 @@
                               Click="GoToRecordOffset_Click"
                               Visibility="Collapsed" />
                     </StackPanel>
+                    <!--  A Daggerfall quest record (DQST) offers its quest page (QuestRecordDetails); Fields is the
+                          property list. Hidden for every other record.  -->
+                    <SelectorBar x:Name="QuestModeSelector" Visibility="Collapsed"
+                                 live:RuntimeLocalization.Uid="Records_QuestMode"
+                                 AutomationProperties.AutomationId="Records.QuestMode">
+                      <SelectorBarItem x:Name="QuestModeQuestItem" live:RuntimeLocalization.Uid="Records_QuestModeQuest"
+                                       AutomationProperties.AutomationId="Records.QuestMode.Quest" />
+                      <SelectorBarItem x:Name="QuestModeFieldsItem" live:RuntimeLocalization.Uid="Records_QuestModeFields"
+                                       AutomationProperties.AutomationId="Records.QuestMode.Fields" />
+                    </SelectorBar>
                   </StackPanel>
 
-                  <Border Grid.Row="1" CornerRadius="4"
+                  <Border x:Name="RecordFieldsHost" Grid.Row="1" CornerRadius="4"
                           Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8">
                       <StackPanel x:Name="PropertyPanel" Spacing="2" />
                     </ScrollViewer>
                   </Border>
+                  <!--  The quest page of a DQST record in Quest mode, created on first use (DaggerfallQuestPageHost).  -->
+                  <ContentControl x:Name="QuestPageSlot" Grid.Row="1" Visibility="Collapsed" IsTabStop="False"
+                                  HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                  AutomationProperties.AutomationId="Records.QuestPage" />
                 </Grid>
               </Border>
             </Grid>

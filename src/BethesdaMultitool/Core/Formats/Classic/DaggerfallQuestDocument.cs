@@ -96,11 +96,13 @@ internal sealed record DaggerfallQuestLinkTarget
 }
 
 /// <summary>
-///     A quest lowered to Shared's <see cref="StructuredDocument" /> (the quest view design's section 3.2) with the table
-///     of what each navigable occurrence opens: title and caption; facts (records, tasks, operand counts, text pairing,
-///     questor faction, build notes, names, game data, diagnostics); the links (places with their map entries, people,
-///     quests started, media, records) and the quests that start this one; one section per offer and outcome message,
-///     place, person, item, foe, timer, task group and message; the diagnostics as the note; the listing as the text.
+///     A quest lowered to Shared's <see cref="StructuredDocument" /> (the quest view design's section 3.2) with the
+///     table of what each navigable occurrence opens: title and caption; facts (records, tasks, operand counts, text
+///     pairing, questor faction, build notes, names, game data, diagnostics); the links (places with their map entries
+///     and people first, then each task's started quests, sounds and movies with their records, each label led by its
+///     task, then the candidate face sheets) and the quests that start this one; one section per offer and outcome
+///     message, place, person, item, foe, timer, task group and message; the diagnostics as the note; the listing as
+///     the text.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -111,9 +113,12 @@ internal sealed record DaggerfallQuestLinkTarget
 ///     </para>
 ///     <para>
 ///         A reference the install's data does not name (missing, ambiguous, unavailable) and a person (no record type
-///         exists for FACTION.TXT entries) are display-only links. Links inside sections wait for a Shared change
-///         (section references and scroll-to-row, the design's Q5): until then the page's links are the document's
-///         Links and Incoming lists.
+///         exists for FACTION.TXT entries) are display-only links, and so is a link the page's host cannot open (the
+///         <c>navigable</c> filter of <see cref="Build" />): its row keeps its label and takes no occurrence, and what
+///         it would have opened is kept in <see cref="Refused" />, for the page's note. Links inside sections wait for
+///         a Shared change (section references and scroll-to-row, the design's Q5): until then the page's links are
+///         the document's Links and Incoming lists, the Links grouped by task in the order the Tasks sections show the
+///         groups (the design's Q5 fallback; the grouping is BMT's, as the sections' is).
 ///     </para>
 /// </remarks>
 internal sealed class DaggerfallQuestDocument
@@ -128,10 +133,12 @@ internal sealed class DaggerfallQuestDocument
 
     private static readonly int[] EngineMessageIds = [1000, 1001, 1002, 1004, 1005, 1006, 1007];
 
-    private DaggerfallQuestDocument(StructuredDocument document, DaggerfallQuestLinkTarget[] targets)
+    private DaggerfallQuestDocument(StructuredDocument document, DaggerfallQuestLinkTarget[] targets,
+        DaggerfallQuestLinkTarget[] refused)
     {
         Document = document;
         Targets = targets;
+        Refused = refused;
     }
 
     /// <summary>
@@ -148,7 +155,7 @@ internal sealed class DaggerfallQuestDocument
         Key("BuildNoteOp87"), Key("BuildNoteOp65"), Key("FactNames"), Key("FactNamesValue"), Key("FactGameData"),
         Key("FactDiagnostics"), Key("Number"), Key("LinkPlace"), Key("LinkPlaceMap"), Key("LinkFaction"),
         Key("LinkIndividual"), Key("LinkQuestStarted"), Key("LinkQuestRange"), Key("LinkSound"), Key("LinkMovie"),
-        Key("LinkFaceSheet"), Key("LinkSoundRecord"), Key("LinkMovieRecord"), Key("LinkStartedBy"),
+        Key("LinkFaceSheet"), Key("LinkSoundRecord"), Key("LinkMovieRecord"), Key("LinkStartedBy"), Key("LinkInTask"),
         Key("SectionOffer"), Key("EngineMessageName"), Key("EngineOffer"), Key("EngineGivePc"), Key("EngineAfterLoad"),
         Key("EngineEndQuest"), Key("NotInQrc"), Key("SectionPlaces"), Key("PlacePermanent"),
         Key("PlacePermanentNamed"), Key("PlacePermanentNote"), Key("PlaceRandom"), Key("PlaceScopeByte"),
@@ -180,6 +187,12 @@ internal sealed class DaggerfallQuestDocument
     public IReadOnlyList<DaggerfallQuestLinkTarget> Targets { get; }
 
     /// <summary>
+    ///     What the links the page's host refused would have opened (the <c>navigable</c> filter of
+    ///     <see cref="Build" />), in row order; their rows are display-only. Empty without a filter.
+    /// </summary>
+    public IReadOnlyList<DaggerfallQuestLinkTarget> Refused { get; }
+
+    /// <summary>
     ///     What a navigable occurrence of this document opens.
     /// </summary>
     /// <exception cref="ArgumentException">The occurrence belongs to another document's domain.</exception>
@@ -198,10 +211,13 @@ internal sealed class DaggerfallQuestDocument
     ///     Lowers a quest view. <paramref name="sourceIdentity" /> and <paramref name="sourceGeneration" /> name the
     ///     browse source the page belongs to (the inspection domain's source); <paramref name="pairing" /> is the
     ///     quest's pairing note; <paramref name="startedBy" /> the quests whose op 8 ranges name this one
-    ///     (<see cref="DaggerfallQuestView.StartedBy" />), install-wide.
+    ///     (<see cref="DaggerfallQuestView.StartedBy" />), install-wide; <paramref name="navigable" /> says which
+    ///     targets the page's host can open (null: every one), and a link it refuses stays a display-only row with its
+    ///     label.
     /// </summary>
     public static DaggerfallQuestDocument Build(DaggerfallQuestView view, object sourceIdentity, long sourceGeneration,
-        DaggerfallQuestPairingNote? pairing = null, IReadOnlyList<string>? startedBy = null)
+        DaggerfallQuestPairingNote? pairing = null, IReadOnlyList<string>? startedBy = null,
+        Func<DaggerfallQuestLinkTarget, bool>? navigable = null)
     {
         ArgumentNullException.ThrowIfNull(view);
         ArgumentNullException.ThrowIfNull(sourceIdentity);
@@ -209,9 +225,8 @@ internal sealed class DaggerfallQuestDocument
         var links = new List<Link>();
         AddPlaceLinks(links, view);
         AddPersonLinks(links, view);
-        AddQuestLinks(links, view);
-        AddMediaLinks(links, view);
-        AddRecordLinks(links, view);
+        AddTaskLinks(links, view);
+        AddFaceSheetLinks(links, view);
         var incoming = new List<Link>();
         foreach (var name in startedBy ?? [])
         {
@@ -224,6 +239,12 @@ internal sealed class DaggerfallQuestDocument
                 DaggerfallQuestLinkTarget.Record(DaggerfallRecordSource.QuestRecordType,
                     DaggerfallRecordSource.QuestFormId(name))));
         }
+
+        // A link the host cannot open keeps its row and takes no occurrence: the predicate runs once per link, so the
+        // target table and the rows below are built from the same admitted lists, and the refused targets are kept.
+        var refused = new List<DaggerfallQuestLinkTarget>();
+        Admit(links, navigable, refused);
+        Admit(incoming, navigable, refused);
 
         // Occurrence i is the i-th link with a target, the Links first and then the Incoming, in the order shown.
         var targets = links.Concat(incoming).Select(link => link.Target).OfType<DaggerfallQuestLinkTarget>().ToArray();
@@ -248,7 +269,7 @@ internal sealed class DaggerfallQuestDocument
         var document = new StructuredDocument(domain, DocumentText.Raw(view.Quest.Name),
             caption: Caption(view), facts: Facts(view, pairing), links: linkRows, incoming: incomingRows,
             text: listing, note: Note(view.Quest), sections: Sections(view));
-        return new DaggerfallQuestDocument(document, targets);
+        return new DaggerfallQuestDocument(document, targets, [.. refused]);
     }
 
     private static string Key(string name)
@@ -413,47 +434,108 @@ internal sealed class DaggerfallQuestDocument
                 view.Label(DaggerfallQbnSection.Npc, r.RecordIndex), r.Value, r.Text), null)));
     }
 
-    private static void AddQuestLinks(List<Link> links, DaggerfallQuestView view)
+    /// <summary>
+    ///     Each group's links, the groups in the order the Tasks sections show them
+    ///     (<see cref="DaggerfallQuestView.Groups" />) and every step in file order: the quests the step starts, then
+    ///     the sound or movie it plays followed by that media's record; each label is led by its group's title (the
+    ///     quest view design's Q5 fallback).
+    /// </summary>
+    private static void AddTaskLinks(List<Link> links, DaggerfallQuestView view)
     {
-        foreach (var start in view.Starts)
+        // Keyed by action index; a lookup keeps every use in file order should an action ever carry two.
+        var starts = view.Starts.ToLookup(start => start.ActionIndex);
+        var media = view.Media
+            .Where(use => use.Kind is DaggerfallQuestMediaKind.Sound or DaggerfallQuestMediaKind.Movie)
+            .ToLookup(use => use.RecordIndex);
+        foreach (var group in view.Groups)
         {
-            if (start.Reference is not { } reference)
+            var title = GroupTitle(group);
+            foreach (var step in group.Steps)
             {
-                continue;
-            }
+                foreach (var start in starts[step.Index])
+                {
+                    AddLinks(links, StartLinks(start).Select(link => InTask(title, link)));
+                }
 
-            if (start.Quests.Count == 0)
-            {
-                AddLink(links, new Link(Text("LinkQuestRange", start.ActionIndex, reference.Text), null));
-                continue;
+                foreach (var use in media[step.Index])
+                {
+                    AddLinks(links, MediaLinks(use).Select(link => InTask(title, link)));
+                }
             }
-
-            AddLinks(links, start.Quests.Select(quest => new Link(Text("LinkQuestStarted", start.ActionIndex, quest),
-                DaggerfallQuestLinkTarget.Record(DaggerfallRecordSource.QuestRecordType,
-                    DaggerfallRecordSource.QuestFormId(quest)))));
         }
     }
 
-    private static void AddMediaLinks(List<Link> links, DaggerfallQuestView view)
+    /// <summary>An op 8 step's links: each started quest the install holds, or the range when it holds none.</summary>
+    private static List<Link> StartLinks(DaggerfallQuestStart start)
     {
-        foreach (var use in view.Media)
+        if (start.Reference is not { } reference)
         {
-            if (use is { Kind: DaggerfallQuestMediaKind.Sound, Reference: { } sound })
+            return [];
+        }
+
+        if (start.Quests.Count == 0)
+        {
+            return [new Link(Text("LinkQuestRange", start.ActionIndex, reference.Text), null)];
+        }
+
+        return
+        [
+            .. start.Quests.Select(quest => new Link(Text("LinkQuestStarted", start.ActionIndex, quest),
+                DaggerfallQuestLinkTarget.Record(DaggerfallRecordSource.QuestRecordType,
+                    DaggerfallRecordSource.QuestFormId(quest))))
+        ];
+    }
+
+    /// <summary>
+    ///     A sound or movie step's links: the media itself (the media strip's sound, the movie in Assets), then its
+    ///     record when the install's data names it.
+    /// </summary>
+    private static List<Link> MediaLinks(DaggerfallQuestMediaUse use)
+    {
+        var result = new List<Link>(2);
+        if (use is { Kind: DaggerfallQuestMediaKind.Sound, Reference: { } sound })
+        {
+            var index = SoundIndex(sound);
+            result.Add(new Link(Text("LinkSound", use.RecordIndex, use.Value ?? sound.Value, sound.Text),
+                index is { } entry ? DaggerfallQuestLinkTarget.Sound(entry) : null));
+            if (index is { } soundIndex)
             {
-                AddLink(links, new Link(Text("LinkSound", use.RecordIndex, use.Value ?? sound.Value, sound.Text),
-                    SoundIndex(sound) is { } index ? DaggerfallQuestLinkTarget.Sound(index) : null));
+                result.Add(new Link(Text("LinkSoundRecord", sound.RecordIndex,
+                        string.Create(CultureInfo.InvariantCulture, $"SOUND{sound.Value}")),
+                    DaggerfallQuestLinkTarget.Record(DaggerfallRecordSource.SoundRecordType,
+                        ClassicFormIdScheme.Compose(DaggerfallRecordSource.SoundDomain, (uint)soundIndex))));
             }
-            else if (use is { Kind: DaggerfallQuestMediaKind.Movie, Reference: { } movie })
+        }
+        else if (use is { Kind: DaggerfallQuestMediaKind.Movie, Reference: { } movie })
+        {
+            var named = movie is { Status: DaggerfallQuestReferenceStatus.Named, Targets: [var file] } ? file : null;
+            result.Add(new Link(Text("LinkMovie", use.RecordIndex, movie.Text),
+                named is null ? null : DaggerfallQuestLinkTarget.Asset(named.Name)));
+            if (named is { FileIndex: { } index })
             {
-                AddLink(links, new Link(Text("LinkMovie", use.RecordIndex, movie.Text),
-                    movie is { Status: DaggerfallQuestReferenceStatus.Named, Targets: [var file] }
-                        ? DaggerfallQuestLinkTarget.Asset(file.Name)
-                        : null));
+                result.Add(new Link(Text("LinkMovieRecord", movie.RecordIndex,
+                        Path.GetFileNameWithoutExtension(named.Name)),
+                    DaggerfallQuestLinkTarget.Record(DaggerfallRecordSource.VideoRecordType,
+                        ClassicFormIdScheme.Compose(DaggerfallRecordSource.VideoDomain, (uint)index))));
             }
         }
 
-        // Candidate sheet names are metadata, not verified assets of this source. Q4 must resolve availability
-        // through the live source before enabling navigation or decoding a sheet.
+        return result;
+    }
+
+    /// <summary>A task link's label, led by its group's title: <c>Task S7 · Sound 19 (action #61): ...</c>.</summary>
+    private static Link InTask(DocumentText title, Link link)
+    {
+        return link with { Label = Text("LinkInTask", title, link.Label) };
+    }
+
+    /// <summary>
+    ///     The candidate face sheets, once each, with the steps that may draw from them. Candidate sheet names are
+    ///     metadata, not verified assets of this source: Q4c must resolve availability through the live source before
+    ///     enabling navigation or decoding a sheet.
+    /// </summary>
+    private static void AddFaceSheetLinks(List<Link> links, DaggerfallQuestView view)
+    {
         var faces = view.Media.Where(use => use.Kind == DaggerfallQuestMediaKind.Face).ToList();
         foreach (var sheet in faces.SelectMany(use => use.Sheets).Distinct(StringComparer.Ordinal))
         {
@@ -463,23 +545,24 @@ internal sealed class DaggerfallQuestDocument
         }
     }
 
-    private static void AddRecordLinks(List<Link> links, DaggerfallQuestView view)
+    /// <summary>
+    ///     Turns each link whose target the host refuses into a display-only row with the same label, keeping the
+    ///     refused target.
+    /// </summary>
+    private static void Admit(List<Link> links, Func<DaggerfallQuestLinkTarget, bool>? navigable,
+        List<DaggerfallQuestLinkTarget> refused)
     {
-        foreach (var reference in view.References.Where(r => r.Status == DaggerfallQuestReferenceStatus.Named))
+        if (navigable is null)
         {
-            if (reference.Kind == DaggerfallQuestReferenceKind.Sound && SoundIndex(reference) is { } sound)
+            return;
+        }
+
+        for (var index = 0; index < links.Count; index++)
+        {
+            if (links[index].Target is { } target && !navigable(target))
             {
-                AddLink(links, new Link(Text("LinkSoundRecord", reference.RecordIndex,
-                        string.Create(CultureInfo.InvariantCulture, $"SOUND{reference.Value}")),
-                    DaggerfallQuestLinkTarget.Record(DaggerfallRecordSource.SoundRecordType,
-                        ClassicFormIdScheme.Compose(DaggerfallRecordSource.SoundDomain, (uint)sound))));
-            }
-            else if (reference is { Kind: DaggerfallQuestReferenceKind.Movie, Targets: [{ FileIndex: { } file } movie] })
-            {
-                AddLink(links, new Link(Text("LinkMovieRecord", reference.RecordIndex,
-                        Path.GetFileNameWithoutExtension(movie.Name)),
-                    DaggerfallQuestLinkTarget.Record(DaggerfallRecordSource.VideoRecordType,
-                        ClassicFormIdScheme.Compose(DaggerfallRecordSource.VideoDomain, (uint)file))));
+                refused.Add(target);
+                links[index] = links[index] with { Target = null };
             }
         }
     }
@@ -720,12 +803,6 @@ internal sealed class DaggerfallQuestDocument
 
     private static DocumentSection TaskSection(DaggerfallQuestView view, DaggerfallQuestTask group)
     {
-        var title = group.Kind switch
-        {
-            DaggerfallQuestGroupKind.Always => Text("TaskAlways"),
-            DaggerfallQuestGroupKind.Other => Text("TaskOther"),
-            _ => Text("TaskTitle", group.Label)
-        };
         var rows = new List<DocumentProperty>
         {
             new(Text("TaskSteps"), Text("TaskStepsValue", group.Steps.Count, group.Runs.Count,
@@ -755,7 +832,18 @@ internal sealed class DaggerfallQuestDocument
         }
 
         lines.AddRange(group.Steps.Select(StepLine));
-        return new DocumentSection(title, rows, lines);
+        return new DocumentSection(GroupTitle(group), rows, lines);
+    }
+
+    /// <summary>A group's title, as its Tasks section and its links show it.</summary>
+    private static DocumentText GroupTitle(DaggerfallQuestTask group)
+    {
+        return group.Kind switch
+        {
+            DaggerfallQuestGroupKind.Always => Text("TaskAlways"),
+            DaggerfallQuestGroupKind.Other => Text("TaskOther"),
+            _ => Text("TaskTitle", group.Label)
+        };
     }
 
     /// <summary>A step's line on the page, its slot 0 worded through <see cref="DaggerfallQuestRoles" />.</summary>

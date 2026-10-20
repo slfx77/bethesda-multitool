@@ -36,5 +36,12 @@ internal enum AssetPreviewSurface
     ///     A plugin's actor (plan slice A9), composed through the Actors tab's viewer route into the 3D viewer, with the
     ///     tab's display options.
     /// </summary>
-    Actor
+    Actor,
+
+    /// <summary>
+    ///     A Daggerfall quest's .QBN or .QRC in a Daggerfall-profiled source opening
+    ///     (<see cref="DaggerfallQuestPreviewSource.IsCandidate" />): the quest page, prepared from both halves through
+    ///     the source's own file system. A same-extension file of any other source keeps the Text fallback.
+    /// </summary>
+    Quest
 }
