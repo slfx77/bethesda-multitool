@@ -63,7 +63,7 @@ internal sealed record RedguardWorldSceneResult(WorldSceneDocument Document, Red
 
 /// <summary>
 ///     Builds the scene document of one Redguard world document: its frame (shared with its map), one instance of the map's
-///     composed geometry, the start pose and Cyrus's walk. The geometry is the <c>ModelDocument</c>
+///     composed geometry, the start pose, Cyrus's walk and the sky behind it. The geometry is the <c>ModelDocument</c>
 ///     the Redguard scene reader composes (<c>bmt.redguard.rgm</c>, owner ruling D2: statics, objects, flats and terrain),
 ///     which the content provider loads by the instance's model key, the document's identity, when a view first needs it:
 ///     the terrain is shaded under the document's WORLD.INI world as RG.EXE shades the scape and the flats are full-bright
@@ -105,6 +105,12 @@ internal sealed record RedguardWorldSceneResult(WorldSceneDocument Document, Red
 ///         largest MPSZ mesh size (positions are origins, not extents): approximate, for framing and the far plane only.
 ///     </para>
 ///     <para>
+///         <b>Sky.</b> The document's screen background is its WORLD.INI world's sky as RG.EXE paints it before every scene
+///         (<see cref="RedguardSkyBackground" />): the band of the world's sky image, adaptively at the view's resolution,
+///         or MainLoop's clear for a world without one; a map no world registers, or a world whose inputs are declined,
+///         keeps the view's clear color (the Inspection panel says why, <see cref="RedguardWorldSky" />).
+///     </para>
+///     <para>
 ///         Not placed in the document: MPSL lights and MPMK markers stay native rows of the model (the reader keeps them
 ///         until Shared's SceneLight and SceneMarker), and the map's 2D markers have no 3D element of their own.
 ///     </para>
@@ -138,7 +144,8 @@ internal static class RedguardWorldSceneBuilder
             WalkBody = RedguardWalkMotion.Body,
             GroundCollision = level.Terrain is { } terrain
                 ? new WorldSceneGroundCollision(new RedguardTerrainCollision(terrain), TerrainLayerSet)
-                : null
+                : null,
+            ScreenBackground = level.Sky is { } sky ? new RedguardSkyBackground(sky) : null
         };
         return new RedguardWorldSceneResult(document, level, start);
     }

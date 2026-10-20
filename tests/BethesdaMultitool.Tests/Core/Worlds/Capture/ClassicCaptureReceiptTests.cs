@@ -96,6 +96,22 @@ public sealed class ClassicCaptureReceiptTests
     }
 
     [Fact]
+    public void AScreenBackgroundIsContextAndAbsentWhenNoneWasDrawn()
+    {
+        var without = ClassicCaptureReceipt.Parse(new ClassicCaptureReceiptBuilder().Build());
+        var with = ClassicCaptureReceipt.Parse(new ClassicCaptureReceiptBuilder
+            { ScreenBackgroundSource = "RedguardSkyBackground" }.Build());
+        var context = with.Context.ToDictionary(static leaf => leaf.Key, static leaf => leaf.Value, StringComparer.Ordinal);
+
+        Assert.Equal(without.Facts, with.Facts);
+        Assert.Equal("RedguardSkyBackground", context["appearance.screenBackground.source"]);
+        Assert.Equal("1", context["appearance.screenBackground.frame"]);
+        Assert.Equal("12", context["appearance.screenBackground.framesPerSecond"]);
+        Assert.DoesNotContain(without.Context,
+            leaf => leaf.Key.StartsWith("appearance.screenBackground", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void ContextHoldsEveryOtherLeafButNoTimingOrOutputIdentity()
     {
         var receipt = ClassicCaptureReceipt.Parse(new ClassicCaptureReceiptBuilder().Build());

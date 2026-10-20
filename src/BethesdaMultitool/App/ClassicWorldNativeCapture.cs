@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using BethesdaMultitool.CLI.Commands.Render;
 using BethesdaMultitool.Core.Worlds;
+using BethesdaMultitool.Core.Worlds.Redguard;
 using SharpGen.Runtime;
 using Slfx77.Multitool.Core.Media;
 using Slfx77.Multitool.Core.Models;
@@ -37,7 +38,12 @@ namespace BethesdaMultitool;
 ///         <see cref="NativeSceneInput.CreateInSourceCoordinates" /> (foundation 04edf8e0), the camera comes from
 ///         <see cref="WorldSceneCameraPlan.CreateStartCamera" /> at the output aspect with the world up the presenter's
 ///         camera input normalizes, and the appearance is the presenter's (0.04 gray, the plan's light at 0.75, ambient
-///         0.2); the preparation and GPU budgets are the presenter's numbers.
+///         0.2) with the document's <see cref="WorldSceneDocument.ScreenBackground" /> (a Redguard world's sky as
+///         RG.EXE paints it) drawn at the source's first frame: the frame the FIRST sky world a presenter shows opens
+///         on, before its 12 Hz counter advances. Every retail Redguard sky drifts (SYSTEM.INI sky_move=1), and the
+///         presenter's counter is never reset (RG.EXE's sky_frame is not either), so a later world in the same
+///         Explore &gt; Maps pane, or a recomposed one, presents at the presenter's running count instead; the receipt
+///         states the frame drawn. The preparation and GPU budgets are the presenter's numbers.
 ///     </para>
 ///     <para>
 ///         <b>What differs.</b> There is no camera input, collision, selection domain or walk mode (nothing to interact
@@ -160,8 +166,10 @@ internal static class ClassicWorldNativeCapture
             .ConfigureAwait(false);
         var camera = CreateCamera(presentation.Document, options);
         var light = WorldSceneCameraPlan.ResolveLightDirection(camera.Up, camera.Front);
+        // The presenter's appearance with the document's screen background (a Redguard world's sky), drawn at the
+        // source's first frame: what the first sky world a presenter shows opens on, before its counter advances.
         var appearance = new NativeSceneAppearance(camera.Camera.Pose, camera.Camera.Lens, Background, light,
-            LightIntensity, Ambient);
+            LightIntensity, Ambient).WithScreenBackground(presentation.Document.ScreenBackground);
         var request = CreateRequest(options, appearance);
         var composed = composition.Map.Document;
         phase.Restart();
@@ -497,7 +505,7 @@ internal static class ClassicWorldNativeCapture
                 ClassicWorldNativeCaptureSelection.HiddenLayerSets(input.Options, source));
             WriteComposed(writer, input.Composition.Map.Document);
             WriteCamera(writer, input.Camera, input.Options.Pose);
-            WriteAppearance(writer, input.Request.Appearance);
+            WriteAppearance(writer, input.Request);
             WriteRequest(writer, input.Request);
             writer.WriteStartObject("adapter");
             writer.WriteString("name", input.Adapter);
@@ -789,17 +797,39 @@ internal static class ClassicWorldNativeCapture
         writer.WriteEndObject();
     }
 
-    /// <summary>Writes the lighting and background.</summary>
+    /// <summary>Writes the lighting, the clear color and the screen background with the frame it drew.</summary>
     /// <param name="writer">The receipt writer.</param>
-    /// <param name="appearance">The appearance.</param>
-    private static void WriteAppearance(Utf8JsonWriter writer, NativeSceneAppearance appearance)
+    /// <param name="request">The capture request, for its appearance and background frame.</param>
+    private static void WriteAppearance(Utf8JsonWriter writer, NativeSceneCaptureRequest request)
     {
+        var appearance = request.Appearance;
         writer.WriteStartObject("appearance");
         WriteVector(writer, "background", appearance.Background);
         WriteVector(writer, "lightDirection", appearance.LightDirection);
         writer.WriteNumber("lightIntensity", appearance.LightIntensity);
         WriteVector(writer, "ambient", appearance.Ambient);
         writer.WriteBoolean("wireframe", appearance.Wireframe);
+        if (appearance.ScreenBackground is { } screenBackground)
+        {
+            // Context for the comparer (reported, never refused): which source painted behind the scene, at which frame
+            // (Shared's rule for a capture, NativeSceneCapture.RenderNative: the request's frame, else the source's first),
+            // and what it painted, so a sky-only difference between two captures is explained by the receipts. A capture
+            // without a screen background writes no member, so its appearance block reads as before 2026-10-20.
+            writer.WriteStartObject("screenBackground");
+            writer.WriteString("source", screenBackground.GetType().Name);
+            writer.WriteNumber("frame", request.BackgroundFrame ?? screenBackground.FirstFrame);
+            writer.WriteNumber("firstFrame", screenBackground.FirstFrame);
+            writer.WriteNumber("framesPerSecond", screenBackground.FramesPerSecond);
+            if (screenBackground is RedguardSkyBackground sky)
+            {
+                writer.WriteBoolean("isBand", sky.Renderer.IsBand);
+                writer.WriteBoolean("isAnimated", sky.Renderer.IsAnimated);
+                writer.WriteString("description", sky.Renderer.Summary());
+            }
+
+            writer.WriteEndObject();
+        }
+
         writer.WriteEndObject();
     }
 
