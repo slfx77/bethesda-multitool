@@ -512,6 +512,7 @@ public sealed partial class SingleFileTab
         GoToOffsetButton.Visibility = Visibility.Collapsed;
         ViewWorldspaceButton.Visibility = Visibility.Collapsed;
         ViewNpcButton.Visibility = Visibility.Collapsed;
+        _questDetails?.Leave();
     }
 
     private void ResetSummaryTab()
@@ -593,6 +594,9 @@ public sealed partial class SingleFileTab
             ViewNpcButton.Visibility = browserNode.DataObject is NpcRecord && _session.HasEsmRecords
                 ? Visibility.Visible
                 : Visibility.Collapsed;
+
+            // A Daggerfall quest record (DQST) offers its quest page beside its fields (QuestRecordDetails).
+            _questDetails?.Select(browserNode);
         }
         else
         {
@@ -602,6 +606,7 @@ public sealed partial class SingleFileTab
             ViewWorldspaceButton.Visibility = Visibility.Collapsed;
             ViewInWorldButton.Visibility = Visibility.Collapsed;
             ViewNpcButton.Visibility = Visibility.Collapsed;
+            _questDetails?.Leave();
         }
     }
 

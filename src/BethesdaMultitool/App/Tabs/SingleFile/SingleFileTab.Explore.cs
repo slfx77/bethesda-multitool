@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
@@ -15,6 +16,7 @@ public sealed partial class SingleFileTab
     private bool _exploreMaps;
     private Grid? _exploreTabStrip;
     private AnalysisSubTab _lastExploreDataTab = AnalysisSubTab.Summary;
+    private QuestRecordDetails? _questDetails;
 
     internal event EventHandler<bool>? ExploreMapSelected;
     internal event EventHandler<bool>? BusyChanged;
@@ -44,6 +46,25 @@ public sealed partial class SingleFileTab
         LoadOrderStatusText.Visibility = recovery ? Visibility.Visible : Visibility.Collapsed;
         ConfigureSubTabsForFileType(_session.FileType);
         UpdateExploreTabStrip();
+    }
+
+    /// <summary>
+    ///     Gives Data &gt; Records its Daggerfall quest page (a DQST record's Quest | Fields switch,
+    ///     <see cref="QuestRecordDetails" />), prepared through Explore's quest preview service; once, Explore host
+    ///     only (a recovery document never gets a quest page).
+    /// </summary>
+    /// <param name="previews">Explore's preview services.</param>
+    /// <param name="relay">Explore's relay for place and movie links.</param>
+    /// <param name="mapsAvailable">Whether Explore &gt; Maps can show the source's world now.</param>
+    internal void ConfigureQuestPages(DaggerfallQuestPreviewOwner previews,
+        Func<DaggerfallQuestRelayRequest, DaggerfallQuestRelayOutcome> relay, Func<bool> mapsAvailable)
+    {
+        ArgumentNullException.ThrowIfNull(previews);
+        ArgumentNullException.ThrowIfNull(relay);
+        ArgumentNullException.ThrowIfNull(mapsAvailable);
+        if (!_exploreHost || _questDetails is not null) return;
+        _questDetails = new QuestRecordDetails(new QuestRecordParts(QuestModeSelector, QuestModeQuestItem,
+            QuestModeFieldsItem, RecordFieldsHost, QuestPageSlot), previews, relay, mapsAvailable, NavigateToFormId);
     }
 
     /// <summary>Selects Data or Maps through the existing TabView content and render-surface lifecycle.</summary>
@@ -102,6 +123,9 @@ public sealed partial class SingleFileTab
         if (IsBusy) throw new InvalidOperationException("Wait for the current analysis to finish.");
         _statusOwner?.RenewSource();
         await DialogueAudioPanel.ClearAsync();
+        // The quest page's preparation reads this source: cancel and drain every run (new ones are refused meanwhile)
+        // before the records, and on a replacement the source, go.
+        if (_questDetails is { } quest) await quest.ResetAsync();
         await _tasks.CancelAllAndDrainAsync();
         await CancelNpcViewerLoadAndDrainAsync();
         _carvedFiles.ReplaceAll([]);
@@ -130,5 +154,20 @@ public sealed partial class SingleFileTab
         await AnalyzeCurrentSourceAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         if (requested is { } view) await AutoOpenRequestedViewAsync(view);
+    }
+
+    /// <summary>
+    ///     Back to a Data quest page a place or movie link left (Explore's Back to quest): selects Records, then
+    ///     restores the record's mode and scroll position in place when it is still selected, else selects it again
+    ///     without a history entry (the page restores both when it is shown).
+    /// </summary>
+    /// <param name="context">The way back Explore took.</param>
+    internal async Task RestoreQuestPageAsync(DaggerfallQuestReturnContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (_questDetails is not { } quest) return;
+        TrySelectSubTab(AnalysisSubTab.Records);
+        if (!quest.RestoreInPlace(_selectedBrowserNode, context.RecordFormId, context.State))
+            await NavigateToFormIdAsync(context.RecordFormId, pushHistory: false);
     }
 }

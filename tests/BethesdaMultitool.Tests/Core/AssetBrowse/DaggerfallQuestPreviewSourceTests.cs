@@ -1,9 +1,11 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
+using BethesdaMultitool.Tests.Core.Formats.Daggerfall;
 using Slfx77.Multitool.Core.Browsing;
 using Xunit;
 
@@ -12,6 +14,8 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 /// <summary>Controlled scheduling and actual Bethesda adapter/source leases; no new production testing seam.</summary>
 public sealed class DaggerfallQuestPreviewSourceTests
 {
+    private static readonly string[] UnlistedMovie = ["ANIM0008.VID"];
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -420,12 +424,111 @@ public sealed class DaggerfallQuestPreviewSourceTests
         Assert.Empty(filesystem.Reads);
     }
 
+    /// <summary>
+    ///     Only a .QBN or .QRC leaf of a Daggerfall-profiled opening is a quest page candidate, by name alone: not
+    ///     other text, a folder (one named like a quest included), an actor (its name is a display name, never a
+    ///     file's), a leaf without an opening, or the same name in another game's source. ⛔ Rival: the name check
+    ///     alone (the quest-named folder and actor would be claimed). Control: nothing is read.
+    /// </summary>
+    [Fact]
+    public async Task IsCandidate_ClaimsQuestLeavesOfADaggerfallOpeningOnly()
+    {
+        var filesystem = new PreviewFilesystem();
+        filesystem.Payloads["readme.txt"] = [1];
+        filesystem.Payloads["QUESTS\\C.QBN"] = new byte[60];
+        filesystem.Payloads["S0000003.QBN\\inner.txt"] = [1];
+        await using var fixture = await PreviewFixture.CreateAsync(filesystem);
+        var arenaFiles = new PreviewFilesystem();
+        await using var arena = new BrowserSession();
+        await arena.ReplaceAsync(new BethesdaBrowseSource(new AssetBrowseSession(arenaFiles, "arena", "arena",
+            AssetTreeBuilder.Build(arenaFiles, "arena"), GameProfiles.For(BethesdaGame.Arena))), Token);
+        var snapshot = fixture.Browser.Current;
+        var arenaQuest = ((BethesdaBrowseSource)arena.Current!.Source).Session.Root.Children
+            .Single(child => child.Name == "A.QRC");
+
+        Assert.True(DaggerfallQuestPreviewSource.IsCandidate(snapshot, fixture.Node("A.QRC")));
+        Assert.True(DaggerfallQuestPreviewSource.IsCandidate(snapshot, fixture.Node("B.QBN")));
+        Assert.True(DaggerfallQuestPreviewSource.IsCandidate(snapshot, fixture.Node("QUESTS\\C.QBN")));
+        Assert.False(DaggerfallQuestPreviewSource.IsCandidate(snapshot, fixture.Node("readme.txt")));
+        Assert.False(DaggerfallQuestPreviewSource.IsCandidate(snapshot, fixture.Node("QUESTS")));
+        var questNamedFolder = fixture.Node("S0000003.QBN");
+        Assert.Equal(AssetNodeKind.Folder, questNamedFolder.Kind);
+        Assert.False(DaggerfallQuestPreviewSource.IsCandidate(snapshot, questNamedFolder));
+        Assert.False(DaggerfallQuestPreviewSource.IsCandidate(snapshot,
+            new AssetNode("S0000004.QBN", "S0000004.QBN", AssetNodeKind.Actor, 0)));
+        Assert.False(DaggerfallQuestPreviewSource.IsCandidate(null, fixture.Node("A.QRC")));
+        Assert.False(DaggerfallQuestPreviewSource.IsCandidate(arena.Current, arenaQuest));
+        Assert.Throws<ArgumentNullException>(() => DaggerfallQuestPreviewSource.IsCandidate(snapshot, null!));
+        Assert.Empty(filesystem.Reads);
+        Assert.Empty(arenaFiles.Reads);
+    }
+
+    /// <summary>
+    ///     The host's policy and this opening's fixed tree decide which links the document keeps: of two movies the
+    ///     fresh catalog names, only the one the tree listed when it was built is an asset link (the other is a
+    ///     display-only row), refused kinds take no occurrence, and record links follow the Records policy. ⛔ Rival:
+    ///     trusting the catalog observation instead of the snapshot's tree.
+    /// </summary>
+    [Fact]
+    public async Task PolicyAndFixedTree_DecideWhichLinksNavigate()
+    {
+        using var directory = new PreviewDirectory();
+        directory.Write("A.QBN", DaggerfallQbnFixture.Build(new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+        {
+            [DaggerfallQbnSection.State] = [DaggerfallQbnFixture.State(0, false, 0, DaggerfallQbnFixture.Hash("s0"))],
+            [DaggerfallQbnSection.Action] =
+            [
+                DaggerfallQbnFixture.ActionRecord(50, 2, -1, DaggerfallQbnFixture.Reference(9, 0),
+                    DaggerfallQbnFixture.Immediate(7)),
+                DaggerfallQbnFixture.ActionRecord(50, 2, -1, DaggerfallQbnFixture.Reference(9, 0),
+                    DaggerfallQbnFixture.Immediate(8))
+            ]
+        }));
+        directory.Write("A.QRC", PreviewFixture.Text("readable"u8.ToArray()));
+        directory.Write("ANIM0007.VID", [1]);
+        await using var fixture = await PreviewFixture.CreateAsync(new LooseFileSystem(directory.Path));
+        // Written after the fixed tree was built: the fresh catalog the index observes names it, the tree does not.
+        directory.Write("ANIM0008.VID", [1]);
+        var node = fixture.Node("A.QRC");
+
+        var all = await fixture.Previews.PrepareAsync(node, DaggerfallQuestLinkPolicy.All, Token);
+        var noAssets = await fixture.Previews.PrepareAsync(node,
+            DaggerfallQuestLinkPolicy.All with { Assets = false }, Token);
+        var noRecords = await fixture.Previews.PrepareAsync(node,
+            DaggerfallQuestLinkPolicy.All with { Records = false }, Token);
+
+        Assert.Equal(DaggerfallQuestPreparationStatus.Prepared, all.Status);
+        Assert.Equal(2, all.View!.References.Count(reference =>
+            reference is { Kind: DaggerfallQuestReferenceKind.Movie, Status: DaggerfallQuestReferenceStatus.Named }));
+        Assert.Equal("ANIM0007.VID", Assert.Single(all.Document!.Targets,
+            target => target.Kind == DaggerfallQuestLinkKind.Asset).FileName);
+        Assert.Equal(2, Videos(all));
+        Assert.DoesNotContain(noAssets.Document!.Targets, target => target.Kind == DaggerfallQuestLinkKind.Asset);
+        Assert.Equal(2, Videos(noAssets));
+        Assert.DoesNotContain(noRecords.Document!.Targets, target => target.Kind == DaggerfallQuestLinkKind.Record);
+        Assert.Equal("ANIM0007.VID", Assert.Single(noRecords.Document.Targets,
+            target => target.Kind == DaggerfallQuestLinkKind.Asset).FileName);
+        Assert.Equal(all.Document.Document.Links.Count, noAssets.Document.Document.Links.Count);
+        Assert.Equal(all.Document.Document.Links.Count, noRecords.Document.Document.Links.Count);
+        // The page's links note learns what was refused: the movie the tree does not list, or every refused movie.
+        Assert.Equal(UnlistedMovie, all.Document.Refused.Select(target => target.FileName));
+        Assert.Equal(2, noAssets.Document.Refused.Count);
+        Assert.All(noAssets.Document.Refused, target => Assert.Equal(DaggerfallQuestLinkKind.Asset, target.Kind));
+    }
+
+    private static int Videos(DaggerfallQuestPreview preview) => preview.Document!.Targets.Count(target =>
+        target is { Kind: DaggerfallQuestLinkKind.Record, RecordType: DaggerfallRecordSource.VideoRecordType });
+
     internal static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal static void Block(Task task) => task.WaitAsync(TimeSpan.FromSeconds(10), Token).GetAwaiter().GetResult();
     internal static Task Wait(Task task) => task.WaitAsync(TimeSpan.FromSeconds(10), Token);
     internal static Task<T> Wait<T>(Task<T> task) => task.WaitAsync(TimeSpan.FromSeconds(10), Token);
 
-    private sealed class HeldContext : SynchronizationContext
+    /// <summary>
+    ///     Holds every continuation posted to it until a test releases it: where a test installs it, the preview
+    ///     service's scheduling boundary (its Task.Yield before it links its tokens) waits for the test.
+    /// </summary>
+    internal sealed class HeldContext : SynchronizationContext
     {
         private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _callbacks = new();
         public override void Post(SendOrPostCallback d, object? state) => _callbacks.Enqueue((d, state));

@@ -177,6 +177,26 @@ public class KeyboardShortcutRegistryTests
     }
 
     /// <summary>
+    ///     Back to quest has a chord, Alt+Left, listed under the existing heading (the Navigation group's own Alt+Left
+    ///     is another area's) and wired to the pane's handler, which acts only while the button shows. ⛔ Control: the
+    ///     markup test below requires the accelerator and this row together.
+    /// </summary>
+    [Fact]
+    public void AssetBrowserGroup_DocumentsTheQuestReturn()
+    {
+        var row = Assert.Single(KeyboardShortcutRegistry.ForGroup("Asset Browser"), s => s.Keys == "Alt+Left");
+
+        Assert.Contains("quest", row.Action, StringComparison.OrdinalIgnoreCase);
+        var markup = XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml"));
+        var accelerator = Assert.Single(markup.Descendants(), element =>
+            element.Name.LocalName == "KeyboardAccelerator" && (string?)element.Attribute("Key") == "Left");
+        Assert.Equal("Menu", (string?)accelerator.Attribute("Modifiers"));
+        Assert.Equal("QuestReturn_Invoked", (string?)accelerator.Attribute("Invoked"));
+        Assert.Contains("private void QuestReturn_Invoked(", SourceContract.ReadAppSource("AssetBrowserTab.Explore.cs"),
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     The asset browser's chords are XAML accelerators, so its rows must name exactly the
     ///     accelerators its markup declares. Explore owns source opening, so a leftover Ctrl+O row
     ///     advertises a chord nothing handles, and an accelerator without a row stays undocumented.

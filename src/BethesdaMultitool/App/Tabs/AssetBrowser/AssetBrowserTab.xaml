@@ -17,7 +17,20 @@
   xmlns:native="using:Slfx77.Multitool.WinUI.Direct3D12.Scenes">
 
   <Grid x:Name="BrowserLayout" VerticalAlignment="Stretch">
-          <Border x:Name="WorkspaceMapPane" Visibility="Collapsed" Style="{StaticResource MultitoolCardBorderStyle}">
+          <!--  Row 0 holds the way back to the Daggerfall quest page a place or movie link left (Back to quest,
+                ExploreTab.RelayQuestLink), shown only then, above both the Maps and the Assets variants; row 1 holds the
+                surfaces. Alt+Left returns too, while focus is inside this grid and the button shows.  -->
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+          <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="Left" Modifiers="Menu" ScopeOwner="{x:Bind BrowserLayout}" Invoked="QuestReturn_Invoked" />
+          </Grid.KeyboardAccelerators>
+          <Button x:Name="QuestReturnButton" Grid.Row="0" Margin="0,0,0,8" HorizontalAlignment="Left" Visibility="Collapsed"
+                  live:RuntimeLocalization.Uid="Assets_QuestReturn" Click="QuestReturn_Click"
+                  AutomationProperties.AutomationId="Explore.QuestReturn" />
+          <Border x:Name="WorkspaceMapPane" Grid.Row="1" Visibility="Collapsed" Style="{StaticResource MultitoolCardBorderStyle}">
             <Grid>
               <TextBlock
                 x:Name="MapViewerPlaceholder"
@@ -32,7 +45,7 @@
                 of the one world viewer): the Shared world viewer (searchable catalog, 2D map, 3D scene), created in
                 code by ClassicWorldMapPane the first time Maps shows such a source. Every other source keeps the
                 card above. The viewer brings its own cards, as the asset columns do, so it is not nested in one.  -->
-          <ContentControl x:Name="WorldViewerSlot" Visibility="Collapsed" IsTabStop="False"
+          <ContentControl x:Name="WorldViewerSlot" Grid.Row="1" Visibility="Collapsed" IsTabStop="False"
                           HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
                           AutomationProperties.AutomationId="Explore.Maps.World" />
           <!--  Three columns: the asset tree, the gallery and the preview pane. The side columns are
@@ -40,8 +53,9 @@
                 shrinks them toward their minima on a narrow window. Minima sum to 756 DIPs
                 (180 + 8 + 240 + 8 + 320), inside the 850x650 compact gate. Ctrl+Shift+T / Ctrl+Shift+P
                 toggle the side panes while focus is inside this grid; Ctrl+Shift+M opens the previewed
-                file's map in the Map Viewer.  -->
-          <Grid x:Name="AssetColumns">
+                file's map in the Map Viewer. Alt+Left (BrowserLayout's accelerator) returns to the quest page a
+                place or movie link left.  -->
+          <Grid x:Name="AssetColumns" Grid.Row="1">
             <Grid.KeyboardAccelerators>
               <KeyboardAccelerator Key="T" Modifiers="Control,Shift" ScopeOwner="{x:Bind AssetColumns}" Invoked="ToggleTreePane_Invoked" />
               <KeyboardAccelerator Key="P" Modifiers="Control,Shift" ScopeOwner="{x:Bind AssetColumns}" Invoked="TogglePreviewPane_Invoked" />
@@ -329,6 +343,11 @@
                             Click="OpenInMaps_Click"
                             AutomationProperties.AutomationId="Assets.OpenInMaps" />
                   </StackPanel>
+
+                  <!--  A Daggerfall quest's .QBN or .QRC: the quest page (DaggerfallQuestPageHost), created on first use.  -->
+                  <ContentControl x:Name="QuestPreviewSlot" Grid.Row="0" Visibility="Collapsed" IsTabStop="False"
+                                  HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                  AutomationProperties.AutomationId="Assets.Quest" />
 
                   <!--  Full-size picture surface. Pixel-perfect integer fit by default; the control's
                         own zoom row is the toggle.  -->

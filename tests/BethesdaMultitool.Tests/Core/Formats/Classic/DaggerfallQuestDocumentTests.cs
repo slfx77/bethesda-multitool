@@ -28,6 +28,18 @@ public class DaggerfallQuestDocumentTests
 
     private static readonly string[] Starters = ["S0000002"];
 
+    // The kitchen sink's task rows as the English resources word them: S0's steps #1, #2 and #3, then S1's #4 and #5.
+    private static readonly string[] TaskLinks =
+    [
+        "Task S0 · Sound 19 (action #1): DAGGER.SND entry 0, 1.00 s",
+        "Task S0 · Sound record SOUND19 (action #1)",
+        "Task S0 · Sound 386 (action #2): not in DAGGER.SND; the engine stops with an internal error when sound is on",
+        "Task S0 · Movie (action #3): ANIM0007.VID",
+        "Task S0 · Movie record ANIM0007 (action #3)",
+        "Task S1 · Action #4 starts quest S0000977",
+        "Task S1 · Action #5 starts a quest: S0000030..S0000031, none in this install"
+    ];
+
     private static readonly (uint Id, int Bytes)[] Sounds = [(19, 11025)];
 
     // Artificial presentation substitutions, not verified opcode roles.
@@ -187,20 +199,20 @@ public class DaggerfallQuestDocumentTests
         Assert.All(navigable, target => Assert.Same(document.Domain, target.Domain));
         Assert.Equal(Enumerable.Range(0, page.Targets.Count), navigable.Select(target => target.OccurrenceIndex));
 
-        // What each occurrence opens, in order: the exterior and the dungeon a permanent place names (its DLOC and its
-        // Maps entry; L1's id is in no location, so it is shown only), the started quest's DQST, the sound for the media
-        // strip, the movie in Assets, then the DSND and DVID records, then the quest
-        // that starts this one.
+        // What each occurrence opens, in order: the exterior a permanent place names (its DLOC and its Maps entry; L1's
+        // id is in no location, so it is shown only), then task S0's links in file order (#1's sound for the media
+        // strip and its DSND record, #3's movie in Assets and its DVID record), then task S1's (#4's started quest's
+        // DQST), then the quest that starts this one.
         var location = ClassicFormIdScheme.Compose(DaggerfallRecordSource.LocationDomain,
             DaggerfallRecordSource.LocationIndex(17, 0));
         var expected = string.Join(", ",
-            string.Create(CultureInfo.InvariantCulture, $"DLOC 0x{location:X8}"), "map 17/0 exterior",
-            string.Create(CultureInfo.InvariantCulture, $"DQST 0x{DaggerfallRecordSource.QuestFormId("S0000977"):X8}"),
-            "sound 0", "asset ANIM0007.VID",
+            string.Create(CultureInfo.InvariantCulture, $"DLOC 0x{location:X8}"), "map 17/0 exterior", "sound 0",
             string.Create(CultureInfo.InvariantCulture,
                 $"DSND 0x{ClassicFormIdScheme.Compose(DaggerfallRecordSource.SoundDomain, 0):X8}"),
+            "asset ANIM0007.VID",
             string.Create(CultureInfo.InvariantCulture,
                 $"DVID 0x{ClassicFormIdScheme.Compose(DaggerfallRecordSource.VideoDomain, 0):X8}"),
+            string.Create(CultureInfo.InvariantCulture, $"DQST 0x{DaggerfallRecordSource.QuestFormId("S0000977"):X8}"),
             string.Create(CultureInfo.InvariantCulture, $"DQST 0x{DaggerfallRecordSource.QuestFormId("S0000002"):X8}"));
         Assert.Equal(expected, string.Join(", ", page.Targets.Select(Describe)));
 
@@ -269,14 +281,16 @@ public class DaggerfallQuestDocumentTests
             var page = DaggerfallQuestDocument.Build(view, records, 1, startedBy: startedBy["S0000020"]);
 
             // Every record target is a record the install's analysis built, of the signature the target names: the
-            // location (twice, exterior and dungeon), the started quest, the sound, the starting quest.
+            // location (twice, exterior and dungeon), then task S0's sound and started quest in file order, then the
+            // starting quest.
             var byFormId = records.GenericRecords.ToDictionary(record => record.FormId);
             var recordTargets = page.Targets.Where(target => target.Kind == DaggerfallQuestLinkKind.Record).ToList();
-            Assert.Equal("DLOC DLOC DQST DSND DQST", string.Join(" ", recordTargets.Select(target => target.RecordType)));
+            Assert.Equal("DLOC DLOC DSND DQST DQST",
+                string.Join(" ", recordTargets.Select(target => target.RecordType)));
             Assert.All(recordTargets, target => Assert.Equal(target.RecordType, byFormId[target.FormId].RecordType));
-            Assert.Equal("S0000977", byFormId[recordTargets[2].FormId].EditorId);
+            Assert.Equal("SOUND19", byFormId[recordTargets[2].FormId].EditorId);
+            Assert.Equal("S0000977", byFormId[recordTargets[3].FormId].EditorId);
             Assert.Equal("S0000002", byFormId[recordTargets[4].FormId].EditorId);
-            Assert.Equal("SOUND19", byFormId[recordTargets[3].FormId].EditorId);
 
             // The map entries are the location's exterior and dungeon, by its MAPS.BSA keys.
             Assert.Equal("map 17/0 exterior, map 17/0 dungeon", string.Join(", ", page.Targets
@@ -287,6 +301,70 @@ public class DaggerfallQuestDocumentTests
         {
             Directory.Delete(dataRoot, true);
         }
+    }
+
+    /// <summary>
+    ///     The Links list puts the places and people first, then each task's rows in the order the Tasks sections show
+    ///     the groups, every step in file order and each row led by its task's title, then the candidate face sheets
+    ///     (the quest view design's Q5 fallback). ⛔ Rival: grouping by kind (every started quest, then every sound and
+    ///     movie, then every record).
+    /// </summary>
+    [Fact]
+    public void Build_LinksAreGroupedByTask_AfterPlacesAndPeople()
+    {
+        var catalog = new EnglishCatalog();
+
+        var page = DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(KitchenSink(), Index()), new object(), 0,
+            startedBy: Starters);
+        var labels = page.Document.Links.Select(link => link.Label.Resolve(catalog)).ToList();
+
+        // L0's record and map rows and L1's row, the four FACTION.TXT people, task S0's and S1's seven rows, five
+        // sheets.
+        Assert.Equal(19, labels.Count);
+        Assert.All(labels.Take(3), label => Assert.StartsWith("Place L", label, StringComparison.Ordinal));
+        Assert.All(labels.Skip(3).Take(4), label => Assert.StartsWith("Person P", label, StringComparison.Ordinal));
+        Assert.Equal(TaskLinks, labels.Skip(7).Take(7));
+        Assert.All(labels.Skip(14), label => Assert.StartsWith("Face sheet ", label, StringComparison.Ordinal));
+        Assert.Empty(catalog.Missing);
+    }
+
+    /// <summary>
+    ///     A host's navigable filter keeps every row and its label, and drops only the refused link's occurrence: the
+    ///     target table shrinks by one, the occurrences stay 0..n-1 in the order shown, and each opens what the same
+    ///     row opened before. ⛔ Rivals: dropping the row, or filtering the rows but not the table (the indices shift).
+    /// </summary>
+    [Fact]
+    public void Build_ANavigableFilter_KeepsTheRowAndDropsOnlyItsOccurrence()
+    {
+        var view = DaggerfallQuestView.Build(KitchenSink(), Index());
+        var catalog = new EnglishCatalog();
+
+        var all = DaggerfallQuestDocument.Build(view, new object(), 0, startedBy: Starters);
+        var filtered = DaggerfallQuestDocument.Build(view, new object(), 0, startedBy: Starters,
+            navigable: target => target.Kind != DaggerfallQuestLinkKind.Sound);
+
+        Assert.Equal(all.Document.Links.Count, filtered.Document.Links.Count);
+        var rows = all.Document.Links.Zip(filtered.Document.Links, (before, after) => (Before: before, After: after))
+            .ToList();
+        Assert.All(rows, row => Assert.Equal(row.Before.Label.Resolve(catalog), row.After.Label.Resolve(catalog)));
+        var sound = Assert.Single(rows, row => row.Before.Target is { } target &&
+                                               all.TargetOf(target).Kind == DaggerfallQuestLinkKind.Sound);
+        Assert.Null(sound.After.Target);
+        Assert.All(rows.Where(row => !ReferenceEquals(row.Before, sound.Before)),
+            row => Assert.Equal(row.Before.Target is null, row.After.Target is null));
+
+        Assert.Equal(all.Targets.Count - 1, filtered.Document.Domain.TargetCount);
+        var navigable = filtered.Document.Links.Concat(filtered.Document.Incoming).Select(reference => reference.Target)
+            .OfType<InspectionTarget>().ToList();
+        Assert.Equal(Enumerable.Range(0, filtered.Targets.Count), navigable.Select(target => target.OccurrenceIndex));
+        Assert.Equal(all.Targets.Where(target => target.Kind != DaggerfallQuestLinkKind.Sound).Select(Describe),
+            navigable.Select(target => Describe(filtered.TargetOf(target))));
+        // What the refused row would have opened is kept for the page's links note (sound 19 is DAGGER.SND entry 0);
+        // nothing is refused without a filter.
+        Assert.Empty(all.Refused);
+        var refused = Assert.Single(filtered.Refused);
+        Assert.Equal(DaggerfallQuestLinkKind.Sound, refused.Kind);
+        Assert.Equal(0, refused.SoundIndex);
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.EsmView;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Export;
@@ -19,8 +20,12 @@ namespace BethesdaMultitool;
 /// <summary>Base type for an entry in the tab's unified back/forward navigation history.</summary>
 internal abstract record UnifiedNavLocation;
 #pragma warning restore S2094
-/// <summary>A navigation history entry pointing at a node in the data browser tree.</summary>
-internal sealed record DataBrowserNavLocation(EsmBrowserNode Node) : UnifiedNavLocation;
+/// <summary>
+///     A navigation history entry pointing at a node in the data browser tree, with the quest page's mode and scroll
+///     position when the node is a Daggerfall quest record (<see cref="QuestRecordDetails" />).
+/// </summary>
+internal sealed record DataBrowserNavLocation(EsmBrowserNode Node, DaggerfallQuestPageState? Quest = null)
+    : UnifiedNavLocation;
 
 /// <summary>A navigation history entry capturing a world map view state.</summary>
 internal sealed record WorldMapNavLocation(WorldMapControl.WorldNavState State) : UnifiedNavLocation;
@@ -159,7 +164,7 @@ public sealed partial class SingleFileTab
         if (ReferenceEquals(SubTabView.SelectedItem, DataBrowserTab))
         {
             return _selectedBrowserNode?.NodeType == "Record"
-                ? new DataBrowserNavLocation(_selectedBrowserNode)
+                ? new DataBrowserNavLocation(_selectedBrowserNode, _questDetails?.CaptureState(_selectedBrowserNode))
                 : null;
         }
 
@@ -248,6 +253,7 @@ public sealed partial class SingleFileTab
         {
             case DataBrowserNavLocation db:
                 TrySelectSubTab(AnalysisSubTab.Records);
+                _questDetails?.PrepareRestore(db.Node, db.Quest);
                 await SelectAndScrollToNodeAsync(db.Node);
                 break;
 
@@ -299,9 +305,19 @@ public sealed partial class SingleFileTab
     private async void NavigateToFormId(uint formId)
 #pragma warning restore S3168
     {
+        await NavigateToFormIdAsync(formId, pushHistory: !_isNavigating);
+    }
+
+    /// <summary>
+    ///     Navigates to the record with the given FormID, updating the detail panel and tree selection; first pushes
+    ///     the current location onto the unified history when <paramref name="pushHistory" /> is set (the way back to a
+    ///     quest page navigates without a push).
+    /// </summary>
+    private async Task NavigateToFormIdAsync(uint formId, bool pushHistory)
+    {
         var workflowStatus = CaptureStatus();
         // Push current location before navigating
-        if (!_isNavigating)
+        if (pushHistory)
         {
             PushUnifiedNav();
         }
@@ -381,6 +397,7 @@ public sealed partial class SingleFileTab
             _currentSearchQuery = EsmSearchBox.Text;
             FilterAndRebuildTreeView(_currentSearchQuery);
             _selectedBrowserNode = null;
+            _questDetails?.Leave();
             PropertyPanel.Children.Clear();
             GoToOffsetButton.Visibility = Visibility.Collapsed;
             ViewWorldspaceButton.Visibility = Visibility.Collapsed;

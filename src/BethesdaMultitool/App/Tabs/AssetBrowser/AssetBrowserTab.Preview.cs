@@ -28,6 +28,11 @@ namespace BethesdaMultitool;
 ///         source's catalog arrives or Explore's Maps route changes; the node is routed again only when the card appears
 ///         or leaves.
 ///     </para>
+///     <para>
+///         A Daggerfall quest's .QBN or .QRC (<see cref="AssetPreviewSurface.Quest" />) shows the quest page
+///         (<see cref="DaggerfallQuestPageHost" />), prepared through Explore's quest preview service; its record links
+///         are display-only here, so an Assets page never starts the records analysis.
+///     </para>
 /// </summary>
 public sealed partial class AssetBrowserTab
 {
@@ -69,7 +74,55 @@ public sealed partial class AssetBrowserTab
         ShowSky(node);
         if (surface == AssetPreviewSurface.Image) ShowImage(node);
         else HideImage();
+        ShowQuest(node, surface);
         if (surface == AssetPreviewSurface.None) ShowNoPreview(node);
+    }
+
+    /// <summary>
+    ///     Shows a Daggerfall quest leaf's page, or hides it for any other node; the page has its own status line.
+    /// </summary>
+    /// <param name="node">The previewed node.</param>
+    /// <param name="surface">Its routed surface.</param>
+    private void ShowQuest(AssetNode node, AssetPreviewSurface surface)
+    {
+        if (_questPreview is not { } host)
+        {
+            if (surface == AssetPreviewSurface.Quest) ShowNoPreview(node);
+            return;
+        }
+
+        if (surface != AssetPreviewSurface.Quest || _sourceSnapshot is not { } snapshot)
+        {
+            host.Hide();
+            return;
+        }
+
+        host.Show(snapshot, node, QuestLinkPolicy(), 0, DaggerfallQuestPageMode.Quest);
+        SetPreviewStatus(string.Empty);
+    }
+
+    /// <summary>
+    ///     What an Assets quest page opens: places while Maps shows this source's world, and movies; never records.
+    /// </summary>
+    /// <returns>The policy.</returns>
+    private DaggerfallQuestLinkPolicy QuestLinkPolicy() =>
+        DaggerfallQuestLinkPolicy.ForHost(DaggerfallQuestPageHostKind.Assets, CanOpenQuestMaps);
+
+    /// <summary>
+    ///     Shows the previewed quest leaf's page again when the node is selected again (an invoked tree item, the way
+    ///     back), which raises no selection change: a page whose last run ended on a status (Busy) is prepared again, a
+    ///     page in flight or shown is left as it is (<see cref="DaggerfallQuestPagePublication.LeavesAlone" />), and
+    ///     any other node's preview is untouched.
+    /// </summary>
+    /// <param name="node">The node selected again.</param>
+    private void ShowQuestAgain(AssetNode node)
+    {
+        if (ReferenceEquals(node, _previewNode) &&
+            AssetPreviewRouting.Select(_sourceSnapshot, node, _nativeDocument is not null, _previewMapTarget) ==
+            AssetPreviewSurface.Quest)
+        {
+            ShowQuest(node, AssetPreviewSurface.Quest);
+        }
     }
 
     /// <summary>

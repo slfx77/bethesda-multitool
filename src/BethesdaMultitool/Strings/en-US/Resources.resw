@@ -1429,4 +1429,51 @@ Creature type: {3}</value></data>
   <data name="DaggerfallQuest_MacroTarget" xml:space="preserve"><value>{0} (mode 0x{1:X2})</value></data>
   <data name="DaggerfallQuest_MacroUnresolved" xml:space="preserve"><value>names no item, place, NPC, foe or clock (mode 0x{0:X2})</value></data>
   <data name="DaggerfallQuest_Variant" xml:space="preserve"><value>Variant {0}: {1}</value></data>
+  <data name="DaggerfallQuest_LinkInTask" xml:space="preserve"><value>{0} · {1}</value></data>
+  <!-- ===== Daggerfall quest page hosts (DaggerfallQuestPageHost, QuestRecordDetails; quest view slice Q4b) ===== -->
+  <data name="DaggerfallQuestPage_Preparing" xml:space="preserve"><value>Reading {0}...</value></data>
+  <data name="DaggerfallQuestPage_ReadFrom" xml:space="preserve"><value>{0} read from {1}</value></data>
+  <data name="DaggerfallQuestPage_AbsentObserved" xml:space="preserve"><value>{0} is not in this source (observed when the source was listed)</value></data>
+  <data name="DaggerfallQuestPage_StatusPair" xml:space="preserve"><value>{0}; {1}</value></data>
+  <data name="DaggerfallQuestPage_CaptionUnavailable" xml:space="preserve"><value>This quest cannot be shown: {0}</value></data>
+  <data name="DaggerfallQuestPage_CaptionInvalid" xml:space="preserve"><value>This file does not read as a quest within the page's limits: {0}</value></data>
+  <data name="DaggerfallQuestPage_CaptionBusy" xml:space="preserve"><value>Two quest pages are still being read. Select the quest again in a moment.</value></data>
+  <data name="DaggerfallQuestPage_CaptionCleanup" xml:space="preserve"><value>An earlier quest read could not release this source. Reload the source in Explore to retry.</value></data>
+  <data name="DaggerfallQuestPage_CaptionRetired" xml:space="preserve"><value>The source this quest belongs to is closing.</value></data>
+  <data name="DaggerfallQuestPage_CaptionFailed" xml:space="preserve"><value>The quest could not be read: {0}</value></data>
+  <data name="DaggerfallQuestPage_FactProgram" xml:space="preserve"><value>Program ({0})</value></data>
+  <data name="DaggerfallQuestPage_FactText" xml:space="preserve"><value>Text ({0})</value></data>
+  <data name="DaggerfallQuestPage_ComponentReadable" xml:space="preserve"><value>read from {0}, {1:N0} bytes</value></data>
+  <data name="DaggerfallQuestPage_ComponentAbsent" xml:space="preserve"><value>not in this source (observed when the source was listed)</value></data>
+  <data name="DaggerfallQuestPage_ComponentUnavailable" xml:space="preserve"><value>unavailable: {0}</value></data>
+  <data name="DaggerfallQuestPage_ComponentInvalid" xml:space="preserve"><value>outside the page's limits: {0}</value></data>
+  <data name="DaggerfallQuestPage_ComponentNotPrepared" xml:space="preserve"><value>not read</value></data>
+  <data name="DaggerfallQuestPage_NoSource" xml:space="preserve"><value>The quest page needs this Daggerfall install opened in Explore; Fields shows the record.</value></data>
+  <data name="DaggerfallQuestPage_NoQuestFiles" xml:space="preserve"><value>The Explore source lists no {0}.QBN or {0}.QRC; Fields shows the record.</value></data>
+  <data name="DaggerfallQuestPage_AmbiguousQuestFiles" xml:space="preserve"><value>The Explore source lists {0} in more than one folder; open the one you mean from Assets.</value></data>
+  <data name="DaggerfallQuestPage_LinkStale" xml:space="preserve"><value>This link belongs to a source that is no longer open.</value></data>
+  <data name="DaggerfallQuestPage_LinkMapsNotRouted" xml:space="preserve"><value>The Map Viewer does not show this source.</value></data>
+  <data name="DaggerfallQuestPage_LinkNoWorld" xml:space="preserve"><value>The Map Viewer has no Daggerfall world for this source.</value></data>
+  <data name="DaggerfallQuestPage_LinkMapNotListed" xml:space="preserve"><value>The Map Viewer's catalog does not list {0}.</value></data>
+  <data name="DaggerfallQuestPage_LinkMapNoView" xml:space="preserve"><value>{0} has no map or scene to show: {1}</value></data>
+  <data name="DaggerfallQuestPage_LinkMapNoViewNoReason" xml:space="preserve"><value>{0} has no map or scene to show.</value></data>
+  <data name="DaggerfallQuestPage_LinkAssetMissing" xml:space="preserve"><value>{0} is not in this source beside the quest.</value></data>
+  <data name="DaggerfallQuestPage_LinkNotAvailable" xml:space="preserve"><value>This link does not open from this page.</value></data>
+  <data name="DaggerfallQuestPage_RefusedRecords" xml:space="preserve"><value>Record links open from Explore &gt; Data &gt; Records.</value></data>
+  <data name="DaggerfallQuestPage_RefusedPlaces" xml:space="preserve"><value>Place links need the Map Viewer to show this source's world.</value></data>
+  <data name="DaggerfallQuestPage_RefusedMovies" xml:space="preserve"><value>Movie links do not open here.</value></data>
+  <data name="DaggerfallQuestPage_RefusedMovieMissing" xml:space="preserve"><value>A movie link opens only when its file is beside the quest in this source.</value></data>
+  <data name="DaggerfallQuestPage_RefusedSounds" xml:space="preserve"><value>Sounds do not play here yet.</value></data>
+  <data name="DaggerfallQuestPage_NotePair" xml:space="preserve"><value>{0} {1}</value></data>
+  <data name="DaggerfallQuestPage_StatusName" xml:space="preserve"><value>Quest page status</value></data>
+  <data name="DaggerfallQuestPage_DetailsName" xml:space="preserve"><value>Quest page</value></data>
+  <data name="Records_QuestMode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Quest page or record fields</value></data>
+  <data name="Records_QuestModeQuest.Text" xml:space="preserve"><value>Quest</value></data>
+  <data name="Records_QuestModeFields.Text" xml:space="preserve"><value>Fields</value></data>
+  <data name="Assets_QuestReturn.Content" xml:space="preserve"><value>Back to the quest</value></data>
+  <data name="Assets_QuestReturn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Back to the quest page</value></data>
+  <data name="Assets_QuestReturn.AutomationProperties.HelpText" xml:space="preserve"><value>Return to the quest page that opened this view (Alt+Left).</value></data>
+  <data name="Assets_QuestReturn.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Return to the quest page that opened this view (Alt+Left).</value></data>
+  <data name="Assets_QuestReturnNamed" xml:space="preserve"><value>Back to quest {0}</value></data>
+  <data name="Assets_QuestReturnNamedName" xml:space="preserve"><value>Back to the quest page of {0}</value></data>
 </root>

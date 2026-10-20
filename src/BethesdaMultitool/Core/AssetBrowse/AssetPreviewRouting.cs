@@ -16,6 +16,12 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         the map card instead. Its own picture, sound, movie or sky keeps its preview, and a
 ///         <see cref="AssetMapTargetKind.Classic2D" /> target (no world adapter) keeps the probes' render.
 ///     </para>
+///     <para>
+///         A Daggerfall quest's .QBN or .QRC is its quest page (<see cref="AssetPreviewSurface.Quest" />, decided by
+///         <see cref="DaggerfallQuestPreviewSource.IsCandidate" /> from the name and the source's profile): one
+///         byte-free Daggerfall route before the Text fallback, so the same extensions in any other source still show
+///         nothing, and before the map card, as the file's own preview.
+///     </para>
 /// </summary>
 internal static class AssetPreviewRouting
 {
@@ -67,6 +73,12 @@ internal static class AssetPreviewRouting
         if (AssetThumbnailSource.IsPicture(node))
         {
             return AssetPreviewSurface.Image;
+        }
+
+        // A Daggerfall quest file is its quest page; the same extensions elsewhere keep the Text fallback below.
+        if (DaggerfallQuestPreviewSource.IsCandidate(snapshot, node))
+        {
+            return AssetPreviewSurface.Quest;
         }
 
         var surface = node.Kind switch
