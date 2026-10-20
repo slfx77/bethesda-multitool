@@ -392,7 +392,7 @@ public sealed class ArenaTopViewRetailTests
 
     /// <summary>
     ///     START.MIF opened through the world source still declares its interior ceiling (moved unchanged from
-    ///     <c>ArenaMapTextureColorsRetailTests</c>, whose averages A2 or A3 deletes): the scene's model lists one ceiling
+    ///     <c>ArenaMapTextureColorsRetailTests</c>, whose averages A3 deleted, `574d24793`): the scene's model lists one ceiling
     ///     node in the default-on <c>scene.ceilings</c> set, the level node's last child, holding one quad under each of the
     ///     869 voxels that are not solid walls, all at the wall height 100. The top view hides that set (design F6).
     /// </summary>

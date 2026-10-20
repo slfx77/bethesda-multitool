@@ -1017,16 +1017,19 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   ⚑ Redguard scape SHADING READ from RG.EXE (B6, 2026-10-10, investigator + verifier): one SHADE row per polygon, world_ambient + floor(-(sun . n) b / 2^31) when facing world_sun (n unnormalized, world units), raw texel at row >= 63; keyed by the WORLD.INI world, not the WLD; the 32-bit product wraps for 107 + 107 border polygons (ISLAND w1, HIDEOUT w17), drawn unshaded; flats full-bright (600/600); haze view-z 3,032..3,800 not drawn. World view only: each document its own model key, one unlit variant per (record, row) over the world's palette; exports keep raw texels. ⚠ SHADE.nnn lives in 3dart: ClassicModelCompanions routes it R/3dart then R, and a miss falls back to raw texels SILENTLY (the first verification build drew it unshaded that way; RedguardWorldTerrainLightTests catches it). docs/formats/redguard-rg-exe-scape-shading-20261010.md
 #   ⚑ Redguard WORLD-VIEW WALK (B6 + B13, 2026-10-10; `RedguardWalkMotion`): the eye is the camera TARGET, 116.6875 above the feet (Cyrus's origin 62 + SYSTEM.INI target_offset_y -14000 native), NOT the origin; Cyrus's 24-unit radius from 50 to 128 above the feet, unit scale 256 (the lens near plane follows it); NO full collision. A map with a terrain declares RG.EXE's terrain as its GROUND collision (`WorldSceneDocument.GroundCollision` = `RedguardTerrainCollision` over `scene.terrain`): Shared's presenter leaves the covered terrain out of its geometry collision and walks statics and objects as walls, the floor the higher of the terrain (at ANY height: RG.EXE's terrain is never a wall and its floor search has no upper bound) and a mesh within the 50-unit step (ISLAND: 130,050 covered terrain triangles). ⚠ Slides (51.18 to 80.67 degrees) are not modeled: the walk stands on terrain RG.EXE slides Cyrus down. ⚠ Turning the terrain set off under Layers hides its drawing, not its floor.
 #   ⚑ Redguard SKY READ from RG.EXE (2026-10-15, adaptive rule 2026-10-19; investigators + binding verifiers; docs/formats/redguard-rg-exe-sky-20261015.md; core group landed 2026-10-19 in cycle 23, `1575f7f9d`; drawn in the 3D view since cycle 25 through Shared's screen background pass, canonical `64ec2106`): every frame RG.EXE paints its sky into the 3D view before the scene, the band of world_sky's 512 x 512 frame through HAZE.nnn (row 63 at the top, 0 at the foot) over the top half and world_background below; no world_sky or sky_disable 1 = MainLoop's clear (background 0, black). Inputs only through RG.EXE's own readers: SYSTEM.INI via 0x5D9FB ([3dfx] resolution=7 never wins), resolution 2 = 320 x 400, 3 = 640 x 480, 4 DECLINED (mode 0xD has no size, so no larger screen exists); sky_move and sky_disable tested == 1; necrosky.gxa remapped by 0x4C09FA (luma tables linear, 19661/38666/7209). BMT evaluates the native band ADAPTIVELY at the viewport (fy = Vh/H with H the 3D view at screen_scale, fx = fy 4Hs/(3Ws), the verdict's 64-bit floor-division form; images up to 4,096 a side): at the pixel grid it is RG.EXE's frame bit for bit (RedguardSkyRetailTests: 16 emulated golden frames). Drawn in the 3D view by RedguardSkyBackground on WorldSceneDocument.ScreenBackground (Shared's pass also stretches a capped image over a larger viewport); the Inspection "Sky" line names its inputs. `render classic-world` captures draw it too (ClassicWorldNativeCapture applies the document's screen background at the source's first frame, the frame the FIRST sky world a presenter shows opens on: every retail sky drifts (sky_move=1) and the presenter's counter is never reset, so a later world in the same Maps pane presents at the running count, which the receipt's appearance.screenBackground states with the sky's description; 2026-10-20; ⚠ until then the headless capture ignored it, so cycle 25's capture gate matched a sky-less Redguard START exactly: capture = live renderer needs the sky in both). ⚠ The drift's 12 frames a second are Assumed; camera glide is not modeled; [V2] item 9 (a) met: RG.EXE's own index digests of every synthetic state in all three modes and of 376 retail and golden states (Resources/Redguard/rg-sky-golden-v1.tsv), emulated in TestOutput/redguard-sky-digests-20261019.
-#   Explore > Maps' Arena rasters (Core/Rendering/Level2D/ArenaMapTextureColors; the CLI's too until A1, below) are
-#   TEXTURE AVERAGES since 2026-10-09: each voxel takes the mean color of the opaque texels of the texture it draws
-#   with in the 3D view, through the level's .INF and PAL.COL as the scene readers resolve them (FLOR the floor,
-#   MAP1 the wall/door/edge/diagonal texture or a raised platform's *BOXCAP top, MAP2 the storey). 2D rule for
-#   chasms: dry = *DRYCHASM texture, wet = WATERANI.RCI, lava = LAVAANI.RCI, each as the rows the 3D view binds
-#   (rows 36..72 of frame 0 of the raw 8-bit 320x100 frames; the .INF's *WETCHASM/*LAVACHASM textures are the pit
-#   walls). Unresolved textures, MAP1 flats and the
-#   undocumented nibbles keep the old DIAGNOSTIC hue (stable per voxel id), counted in each layer's label; 0 = black.
-#   No install found around the file = every voxel in diagnostic hues, as before.
-#   ⚑ Above them, a hidden "Automap (game colors)" layer (`arena.automap`, no exclusive group; `3ad7b93d`;
+#   Explore > Maps' Arena 2D map paints the textured TOP VIEW of the scene document (A3, `574d24793`, 2026-10-19), the
+#   picture the CLI writes (A1 below), as a lazily streamed tile layer (`arena.top`): ArenaWorldSource.LoadMapAsync reads
+#   NO model and builds no raster, it attaches a TopDownTileSource over the level's ladder; Shared's map streamer (S0b)
+#   requests tiles only while the 2D view shows the map, the first tile builds the level's surface sets once from the
+#   cached Preview model (one model and the last two surface sets retained by document id) and each tile renders
+#   TopDownRasterizer into a RegionalMapRasterTileSource; a 3D-first open (Open in Map Viewer) builds nothing. Measured in
+#   cycle 21 (the two explicit five-entry benchmarks, install directory and CD image, bench-citydata): gate G2's added
+#   3D-first time -4 to +25 ms against 150, gate G1's added 2D time 89 to 453 ms against 1,000, every memory bound met.
+#   ⛔ Gone with A3: the 2026-10-09 texture-average rasters (`ArenaMapTextureColors`, the mean opaque texel color of the
+#   voxel's texture) and A2's placed whole-level raster (HELD 2026-10-15 at +363 / +199 / +168 ms 3D-first); the 10-15
+#   lazy A2 variant is superseded in whole (TestOutput/textured-maps-a2-lazy-r2-20261019/FACTS.md). Thin walls and wall
+#   outlines are vector shapes (S0c).
+#   ⚑ Above it, a hidden "Automap (game colors)" layer (`arena.automap`, no exclusive group; `3ad7b93d`;
 #   docs/formats/arena-daggerfall-automap-colors-20261014.md) draws ACD.EXE's own automap: readers 0000:303C
 #   (interiors, cities) and 0000:3161 (wilderness, no fog) over MAP1, FLOR and the .INF's 1-based ids (slot + 1;
 #   wall id map1 & 0x3F: LEVELDOWN 0x97, LEVELUP 0x95, MENU 0x4A, else gray), through AUTOMAP.IMG's own palette
@@ -1040,12 +1043,8 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   voxel texture, the world-mapped water/lava (one texel a native unit) only at 128, and below it the report says how
 #   many texels a pixel averages; dry pits PAL.COL 0x70; passages under non-fog interior walls shown; doors, see-through
 #   walls, edges and diagonals stroked unless --thin-walls off; --colors diagnostic or no install = the old hue planes.
-#   The CLI averages are gone; the GUI keeps them until slice A2/A3. ⚠ A2 (Explore > Maps paints the top view) is
-#   HELD: built 2026-10-15 on Shared's S0a sampling and S0c thin walls, it passed gate G1 and failed G2 (a 3D-first
-#   open added 363 / 199 / 168 ms on IMPERIAL.MIF, city 0:3 and North Point against 150), so it was not committed
-#   (TestOutput/textured-maps-a2-20261015/, a lazy variant beside it; the owner's call). Bucket-B pins
-#   (`00732d61`): every ladder level's SHA-256 against V1, a Python reference written
-#   from the RE docs and the formats alone.
+#   Bucket-B pins (`00732d61`): every ladder level's SHA-256 against V1, a Python reference written from the RE docs
+#   and the formats alone.
 #   Fallout .MAP (72 in FO1's MASTER.DAT at version 19, 155 in FO2's at version 20 — the layout is
 #     otherwise IDENTICAL between the games; BIG-endian): `classic map info` prints the header
 #     and a per-elevation tile census; `classic map export` writes <stem>_elevN_{floor,roof}.png.
