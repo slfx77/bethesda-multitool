@@ -1277,7 +1277,13 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #     ZERO (the EE FPU): spec 14.4's 17,774 reproduces only to nearest, the engine's arithmetic gives 17,873, and the stored z
 #     side with it 80 to 1 where the two split. ⛔ An interpolated height field fits WORSE (17,355) and prefers the wrong
 #     center; ⛔ the placement z cannot separate the 4i center (1,323 vs 1,187): the read does. ⚠ A world view draws
-#     default-off sets: hide scene.collision there. S6 (`4510fffe`) previewed a level .DDF/.CLP in Explore > Assets; it is
+#     default-off sets: hide scene.collision there. Turned on in a 3D view (Layers), it draws class-colored outlines (MASK
+#     over one 16 x 16 border image per class, one outline per sample cell) with a view-depth offset of 2 units plus 0.1%
+#     of the view distance toward the viewer (`bmt.bos.level.ground/2`; census B0a: C 0.492, S 0.158, rule P2; DESIGN-v2
+#     8.2). ⚠ `scene convert --include collision` writes the same materials, but no writer executes the offset (Degraded:
+#     GLB `material.view-depth-offset-unrepresented`, Blender `view-depth-offset-unrepresented`), a Blender package keeps
+#     the MASK, and a GLB writes the outlines OPAQUE, the solid class color (`material.alpha-undeclared`: Shared reads the
+#     undeclared blend and alpha test as disabled). S6 (`4510fffe`) previewed a level .DDF/.CLP in Explore > Assets; it is
 #     RETIRED (assets preview rework B2, TestOutput/assets-preview-rework-20261016/DESIGN-v2.txt): a level file (PS2 folder
 #     or disc image, Xbox tree or XISO) shows a card whose Open in Map Viewer (Ctrl+Shift+M, the gallery menu) opens the
 #     level's 3D scene in Explore > Maps (its map when the scene fails), disabled with the catalog's reason where there is

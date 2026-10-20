@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
+using BethesdaMultitool.Core.Imaging;
 using Slfx77.Multitool.Core.Models;
 
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
@@ -36,15 +37,36 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         the query's surface, which has none.
 ///     </para>
 ///     <para>
+///         Presentation (assets preview rework B0b, design v2 section 8.2): the game never draws these terraces, so how
+///         the layer looks is a viewer choice, made to keep the floor in sight and the layer in front of it. Every
+///         class material is MASK at <see cref="OutlineCutoff" /> under a white base color over its class's generated
+///         image (<see cref="OutlinePixels" />: <see cref="OutlineSize" /> x <see cref="OutlineSize" /> texels, a
+///         one-texel border in the class color at alpha 255, the interior at alpha 0), sampled nearest with repeat
+///         (<see cref="OutlineSampler" />) at UV = local (u, v) / 4, so every sample cell
+///         [4 i, 4 i + 4) x [4 j, 4 j + 4) shows one outline with the floor inside it, however many cells its rectangle
+///         merges. Its only render state is <see cref="OutlineRenderState" />, a view-depth offset: a perspective view
+///         tests the forward view distance d as <see cref="ViewDepthScale" /> x d - <see cref="ViewDepthPull" />, an
+///         orthographic one adds <see cref="OrthographicDepthOffset" /> to the normalized depth, so an outline stays in
+///         front of a floor that lies within about two units of it (and 0.1% of the view distance). The rule is the
+///         census's (<see cref="BosLevelSceneGroundDepthCensus" />, package B0a,
+///         TestOutput/bos-collision-depth-census-20261019): pooled over PS2 BAR, PS2 T_GAZ and Xbox BAR, 49.2% of the
+///         25,085 terraces with a surface within 64 units lie within 0.5 of it and 15.8% from 0.5 to 2, too spread for
+///         opaque terraces with a small pull (rule P1 needs at least 90% and at most 2%), so rule P2, whose pull is
+///         min(2, the smallest power of two at least the 99th percentile of |d| below 2, 1.80) = 2. The images are
+///         encoded once per process, and every read, an inspection read included, binds the same bytes: no source pixel
+///         goes into them.
+///     </para>
+///     <para>
 ///         Not drawn, with the reason: a record whose flag bit 1 is set (the query skips it; none on disk), whose patch is
 ///         empty (135 PS2 records over 70 patches), whose cosine and sine are both 0 (none), or whose patch mesh would pass
 ///         the level's vertex budget (<see cref="BosLevelSceneFormat.MaximumVertices" />, charged once per built patch after
 ///         the world and the objects, as slice S9 charges a document). Retail (slice S7 scripts/census_terrace.py): PS2
 ///         69,803 drawn records, 4,289 built patches, 538,598 rectangles (337,197 walkable, 187,685 obstruction, 13,716
-///         bit 1), 2,154,392 vertices and 1,077,196 triangles over 54 levels, at most 160,232 vertices (CRTR_2) and 3,066
-///         composer rows (LAB_2B) in one level; Xbox 66,953 records, 4,198 patches, 2,103,176 vertices over 53 levels.
-///         With the world, objects and actors a level keeps at most 0.715 vertex per four level-clump bytes (PS2 BRDG_2;
-///         Xbox 0.605), inside the bound the memory pre-pass charges (<see cref="BosLevelSceneMemory" />).
+///         bit 1), 2,154,392 vertices and 1,077,196 triangles over 54 levels, at most 160,232 vertices (CRTR_2) and
+///         3,066 composer rows (LAB_2B) in one level, as slice S7 counted them (B0b's outline images and sampler add at
+///         most 4 rows); Xbox 66,953 records, 4,198 patches, 2,103,176 vertices over 53 levels. With the world, objects
+///         and actors a level keeps at most 0.715 vertex per four level-clump bytes (PS2 BRDG_2; Xbox 0.605), inside
+///         the bound the memory pre-pass charges (<see cref="BosLevelSceneMemory" />).
 ///     </para>
 /// </remarks>
 internal static class BosLevelSceneGround
@@ -70,19 +92,67 @@ internal static class BosLevelSceneGround
     /// </summary>
     public const double ExtentTolerance = 1e-6;
 
+    /// <summary>The side of a class's outline image in texels (<see cref="OutlinePixels" />).</summary>
+    public const int OutlineSize = 16;
+
+    /// <summary>
+    ///     The class materials' MASK cutoff: the outline border's alpha 255 passes it, the interior's 0 does not.
+    /// </summary>
+    public const float OutlineCutoff = 0.5f;
+
+    /// <summary>
+    ///     The view-depth offset's perspective scale A = 1 - 2^-10, exact in float32: an outline is depth-tested as if
+    ///     0.1% of its view distance nearer.
+    /// </summary>
+    public const double ViewDepthScale = 0.9990234375;
+
+    /// <summary>
+    ///     The view-depth offset's pull p in world units (its perspective term is -p): census B0a's rule P2, min(2, the
+    ///     smallest power of two at least the 99th percentile of |d| below 2, 1.80 pooled).
+    /// </summary>
+    public const double ViewDepthPull = 2;
+
+    /// <summary>The view-depth offset's orthographic term: -2^-16 of the normalized depth, exact in float32.</summary>
+    public const double OrthographicDepthOffset = -0.0000152587890625;
+
     /// <summary>The material names, in <see cref="BosLevelSceneGroundClass" /> order.</summary>
     private static readonly string[] ClassNames =
         [WalkableMaterialName, ObstructionMaterialName, FloorSearchSkipMaterialName];
 
     /// <summary>
-    ///     The preview colors (a presentation choice, not a format fact), in <see cref="BosLevelSceneGroundClass" /> order.
+    ///     The outline colors (a presentation choice, not a format fact), in <see cref="BosLevelSceneGroundClass" />
+    ///     order, as sRGB bytes: the IEC 61966-2-1 encoding, rounded half up, of the linear colors (0.35, 0.8, 0.45),
+    ///     (0.85, 0.3, 0.25) and (0.95, 0.75, 0.2) the layer was drawn in before its outlines, so each class keeps its
+    ///     color.
     /// </summary>
-    private static readonly Vector4[] ClassColors =
+    private static readonly (byte Red, byte Green, byte Blue)[] OutlineColors =
     [
-        new(0.35f, 0.8f, 0.45f, 1f),
-        new(0.85f, 0.3f, 0.25f, 1f),
-        new(0.95f, 0.75f, 0.2f, 1f)
+        (160, 231, 179),
+        (237, 149, 137),
+        (249, 225, 124)
     ];
+
+    /// <summary>Each class's outline image as a PNG (color type 6), encoded once, in class order.</summary>
+    private static readonly byte[][] OutlinePngs =
+    [
+        .. Enumerable.Range(0, ClassCount).Select(static sampleClass => TruecolorPngEncoder.Encode(OutlineSize,
+            OutlineSize, OutlinePixels((BosLevelSceneGroundClass)sampleClass), true))
+    ];
+
+    /// <summary>
+    ///     The outline images' sampler: nearest in both directions, repeating, so each sample cell shows one whole
+    ///     outline and no texel blends across its border.
+    /// </summary>
+    public static SceneSampler OutlineSampler { get; } = new(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat,
+        SceneTextureFilter.Nearest, SceneTextureFilter.Nearest);
+
+    /// <summary>
+    ///     Every class material's only render state (see the type remarks): the view-depth offset
+    ///     (<see cref="ViewDepthScale" />, -<see cref="ViewDepthPull" />, <see cref="OrthographicDepthOffset" />) and
+    ///     nothing else, the presentation-only state the native renderer admits on an opaque or masked surface.
+    /// </summary>
+    public static SceneRenderState OutlineRenderState { get; } =
+        new(viewDepthOffset: new SceneViewDepthOffset(ViewDepthScale, -ViewDepthPull, OrthographicDepthOffset));
 
     /// <summary>The name of a record's node.</summary>
     /// <param name="index">The record index.</param>
@@ -106,6 +176,42 @@ internal static class BosLevelSceneGround
     public static string MaterialName(BosLevelSceneGroundClass sampleClass)
     {
         return ClassNames[(int)sampleClass];
+    }
+
+    /// <summary>The name of a class's outline image.</summary>
+    /// <param name="sampleClass">The class.</param>
+    /// <returns>The class's material name followed by <c>-outline</c>.</returns>
+    public static string OutlineImageName(BosLevelSceneGroundClass sampleClass)
+    {
+        return MaterialName(sampleClass) + "-outline";
+    }
+
+    /// <summary>
+    ///     A class's outline image as RGBA bytes, row by row (see the type remarks): <see cref="OutlineSize" /> x
+    ///     <see cref="OutlineSize" /> texels, every one in the class's color, alpha 255 on the one-texel border (the
+    ///     first and last rows and columns) and 0 inside. The interior keeps the color, so an output that ignores the
+    ///     alpha shows the class's solid color, as the layer looked before its outlines.
+    /// </summary>
+    /// <param name="sampleClass">The class.</param>
+    /// <returns>A new array of <see cref="OutlineSize" /> x <see cref="OutlineSize" /> x 4 bytes.</returns>
+    public static byte[] OutlinePixels(BosLevelSceneGroundClass sampleClass)
+    {
+        const int last = OutlineSize - 1;
+        var (red, green, blue) = OutlineColors[(int)sampleClass];
+        var pixels = new byte[OutlineSize * OutlineSize * 4];
+        for (var row = 0; row < OutlineSize; row++)
+        {
+            for (var column = 0; column < OutlineSize; column++)
+            {
+                var at = 4 * (row * OutlineSize + column);
+                pixels[at] = red;
+                pixels[at + 1] = green;
+                pixels[at + 2] = blue;
+                pixels[at + 3] = row is 0 or last || column is 0 or last ? byte.MaxValue : byte.MinValue;
+            }
+        }
+
+        return pixels;
     }
 
     /// <summary>The class of a stored sample by its flag bits 0 and 1.</summary>
@@ -240,8 +346,8 @@ internal static class BosLevelSceneGround
                 Role = SceneNodeRole.Transform
             };
             document = new ModelDocument(BosLevelSceneFormat.GroundFormatId, RootNodeName,
-                [new SceneDefinition(RootNodeName, [0])], state.Nodes, state.Meshes, state.Materials,
-                units: BosLevelSceneUnits.Units, sourceBasis: BosLevelSceneUnits.Basis);
+                [new SceneDefinition(RootNodeName, [0])], state.Nodes, state.Meshes, state.Materials, state.Images,
+                [OutlineSampler], units: BosLevelSceneUnits.Units, sourceBasis: BosLevelSceneUnits.Basis);
         }
 
         return new BosLevelSceneGroundResult
@@ -472,6 +578,8 @@ internal static class BosLevelSceneGround
 
         public List<SceneMaterial> Materials { get; } = [];
 
+        public List<SceneImage> Images { get; } = [];
+
         public List<BosLevelSceneGroundClass> MaterialClasses { get; } = [];
 
         public List<int> RootChildren { get; } = [];
@@ -611,12 +719,13 @@ internal static class BosLevelSceneGround
             return primitives;
         }
 
-        /// <summary>The shared material of a class, created on first need.</summary>
+        /// <summary>The shared material of a class and its outline image, created together on first need.</summary>
         private int MaterialIndex(BosLevelSceneGroundClass sampleClass)
         {
             if (_materials[(int)sampleClass] is not { } index)
             {
-                Materials.Add(Material(sampleClass));
+                Images.Add(new SceneImage(OutlineImageName(sampleClass), OutlinePngs[(int)sampleClass]));
+                Materials.Add(Material(sampleClass, Images.Count - 1));
                 MaterialClasses.Add(sampleClass);
                 index = Materials.Count - 1;
                 _materials[(int)sampleClass] = index;
@@ -625,21 +734,32 @@ internal static class BosLevelSceneGround
             return index;
         }
 
-        /// <summary>A double-sided, lit material (metallic 0, roughness 1) in the class's preview color.</summary>
-        private static SceneMaterial Material(BosLevelSceneGroundClass sampleClass)
+        /// <summary>
+        ///     A class's material (see the type remarks): double-sided and lit (metallic 0, roughness 1), MASK at
+        ///     <see cref="OutlineCutoff" /> under a white base color over its outline image through the document's one
+        ///     sampler, with <see cref="OutlineRenderState" /> as its only render state.
+        /// </summary>
+        private static SceneMaterial Material(BosLevelSceneGroundClass sampleClass, int image)
         {
-            return new SceneMaterial(MaterialName(sampleClass), ClassColors[(int)sampleClass], null,
-                SceneAlphaMode.Opaque, 0.5f, doubleSided: true, unlit: false)
+            return new SceneMaterial(MaterialName(sampleClass), Vector4.One, new SceneTextureBinding(image, 0),
+                SceneAlphaMode.Mask, OutlineCutoff, doubleSided: true, unlit: false)
             {
                 LightingModel = SceneLightingModel.MetallicRoughness,
                 MetallicFactor = 0f,
-                RoughnessFactor = 1f
+                RoughnessFactor = 1f,
+                RenderState = OutlineRenderState
             };
         }
 
+        /// <summary>
+        ///     A terrace corner at local (u, v, z): the flat +Z normal, white, and UV = (u, v) / 4, one outline repeat
+        ///     per sample cell.
+        /// </summary>
         private static SceneVertex Corner(float u, float v, float z)
         {
-            return new SceneVertex(new Vector3(u, v, z), Vector3.UnitZ, Vector4.One, Vector2.Zero);
+            const float sampleSize = BosGroundQuery.SampleSize;
+            return new SceneVertex(new Vector3(u, v, z), Vector3.UnitZ, Vector4.One,
+                new Vector2(u / sampleSize, v / sampleSize));
         }
 
         private static int[] Count(List<BosLevelSceneGroundRectangle> rectangles)

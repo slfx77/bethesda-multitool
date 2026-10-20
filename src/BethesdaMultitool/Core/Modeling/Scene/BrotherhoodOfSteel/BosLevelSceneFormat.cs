@@ -539,7 +539,7 @@ internal static class BosLevelSceneFormat
     }
 
     /// <summary>The collision layer rule (slice S7).</summary>
-    public const string GroundRuleId = "bmt.bos.level.ground/1";
+    public const string GroundRuleId = "bmt.bos.level.ground/2";
 
     /// <summary>The collision layer rule's text.</summary>
     public const string GroundRule =
@@ -551,7 +551,19 @@ internal static class BosLevelSceneFormat
         "[C 0x001A92A8: the query reads sample floor(u x 0.25), so a sample holds over its whole cell, centred at 4 i + 2; " +
         "read, not assumed], equal neighbours of one class merged into rectangles row by row, no riser between terraces, " +
         "flat normals; one primitive and one material per sample class (walkable; obstruction, bit 0; floor-search skip, " +
-        "bit 1), each at its height because the query answers them alike; the preview colors are a presentation choice. " +
+        "bit 1), each at its height because the query answers them alike; drawn as class-colored OUTLINES, a " +
+        "presentation choice (the game never draws the terraces; assets preview rework B0b, design v2 section 8.2): " +
+        "each class material is MASK at cutoff 0.5 under a white base color over a generated 16 x 16 RGBA image, a " +
+        "one-texel border in the class color at alpha 255 (sRGB (160, 231, 179) walkable, (237, 149, 137) " +
+        "obstruction, (249, 225, 124) floor-search skip) and the interior in the same color at alpha 0, sampled " +
+        "nearest with repeat at UV = local (u, v) / 4, so every sample cell shows one outline with the floor inside " +
+        "it, and an output that ignores the alpha shows the solid class color; its only render state is a view-depth " +
+        "offset toward the viewer: a perspective view tests the forward view distance d as (1 - 2^-10) d - 2, an " +
+        "orthographic one offsets the normalized depth by -2^-16, so an outline stays in front of a floor within " +
+        "about 2 units of it [M: census B0a, TestOutput/bos-collision-depth-census-20261019/census.json, pooled over " +
+        "PS2 BAR, PS2 T_GAZ and Xbox BAR: of the 25,085 terraces with a surface within 64 units, 49.2% lie within " +
+        "0.5 of it and 15.8% from 0.5 to 2, so rule P2, with the pull min(2, the smallest power of two at least the " +
+        "99th percentile of |d| below 2, 1.80) = 2]; a GLB or Blender writer executes no such offset and reports it. " +
         "Measured over the 33,645 PS2 placements (slice S7 scripts/pins.py and census_ground.py): with the stored z as a " +
         "control, the query's cells centred at 4 i + 2 put 17,873 within 0.5, cells centred at 4 i 17,737 and at " +
         "4 i + 4 17,439 (where a rival answers differently, 1,323 against 1,187 of 5,427 and 1,181 against 747 of " +
