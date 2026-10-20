@@ -2525,6 +2525,59 @@
         }
       ],
       "previousItemId": "progress-image-bar-inspector-20261018"
+    },
+    {
+      "id": "progress-redguard-sky-capture-20261020",
+      "title": "Cycle 25: the Redguard sky is drawn, the capture that had missed it, and the collision outlines",
+      "date": "October 20, 2026",
+      "type": "Progress summary",
+      "tags": [
+        "report",
+        "images"
+      ],
+      "reportOnly": true,
+      "summary": "Three changes were committed on October 20: the Shared viewer pin that brings background painting (with a test that a Starfield model’s extra per-vertex data is kept in the GLB), RG.EXE’s sky (a sunset on START) drawn behind Redguard’s 3D world view, and the Brotherhood of Steel collision layer drawn as thin colored outlines (B0b). The sky showed up a gap in the checks: the capture made without a window ignored the sky that the viewer in Explore > Maps is wired to draw (confirmed in the code, not yet seen in the running app), so the capture gate matched a sky-less picture of Redguard’s START exactly. Fixed in the same commit: the capture draws the sky too, and the gate’s START picture is re-baselined with it. Every build and test check passed, after the owner’s virtual machine loop had stopped a run of builds and test groups through the night.",
+      "facts": "Commits acd35fa1b (Shared pin d0d30834, Starfield GLB attribute test), 52d5d9d3f (Redguard sky drawn, capture fix) and d1d7ebcca (B0b), October 20, 04:39 to 04:41 CDT. Full Windows build: 0 errors, attempt 7 (18.6 min, the three changes, resuming attempt 6’s finished outputs) and attempt 10 (9.2 min, after the capture fix, resuming attempt 9’s); no analyzer warning on the lines changed, checked over all those logs together. Five earlier attempts were stopped by the build’s memory watchdog (the chain’s notes record the owner’s VM loop powering a VM on at four of them; attempt 3 had run the compiler out of memory first; attempt 5 has no cause recorded), one was stopped by hand before it started, two more (VMs at 01:09 and 01:23) before attempt 10. Default suite 33,787 tests, 0 failed, 8,804 skipped; A3 149 of 149. Capture-receipt tests 59, 0 failed (5 skipped); App contract class 4 of 4 (one case pins the sky). Bucket-B 22 groups, 13,297 tests, 0 failed (nif-export in 13 parts, 559 tests; modeling-realasset in 51 parts, 5,869 tests, 1,195 skipped). Capture gate before the fix: 5 of 5 exact. With the fix: 4 exact, Redguard START differing by the sky (luma delta mean 29.15, p99 80.65, 837,037 of 2,073,600 pixels above 8, no refusal, 7 context differences, all under appearance.screenBackground). Q6 K10 spot check PASS (6 of 6 files, 12 GLBs, validator 0 errors, 0 warnings). Q5 Starfield gate 2: 66 of 67 samples pass, cover 28 incomplete (its memory gate refused a report at 0.77 GB free physical); run alone, PASS.",
+      "details": [
+        "Asked for: on October 16, the Redguard sky at larger sizes (answered October 19: computed at the view’s size, not drawn yet) and the Brotherhood of Steel collision flicker (measured October 19, rule chosen: outlines). Both are drawn now.",
+        "Found: the classic capture gate matched Redguard START exactly on this cycle’s first comparison (against pictures taken on cycle 24’s build on October 19) although the sky was new, because the capture made without a window ignored the document’s screen background (its sky) while the viewer’s presenter in Explore > Maps is wired to apply it (confirmed in the code, not yet seen in the running app). Fixed in the same commit: the capture paints the sky at its first frame and its receipt names the sky; run again, the four other worlds are exact and START differs by the sky alone. The sky picture is the accepted one from now on (gate-compare-sky).",
+        "Not seen: the collision outlines in a picture. No capture of a Brotherhood of Steel level with the collision layer on was made this cycle; they rest on the build’s own tests (BosLevelSceneGroundTests).",
+        "Open: the capture draws the sky at its first frame only. Every Redguard sky drifts and the viewer’s frame counter is never reset, so a second sky world opened in the same Maps pane shows its sky at the running count; a capture is a pure function of its request, so this is as designed and recorded.",
+        "Open: the owner’s virtual machine loop (CorpusTool’s securom_trace.py) powered a VM on through the night (the chain’s build notes record it at 21:03, 21:25, 21:43, 22:21, 01:09 (seen) and 01:23, the two Bucket-B notes at 23:36, 23:56, 01:38 and 01:52); the memory watchdog stopped builds and two Bucket-B groups, a Q5 memory gate also refused one report while free memory was short (no receipt names what held it then), and everything was rerun. Scheduling that loop is the owner’s call.",
+        "Yours to check: Explore > Maps > Redguard START (or any Redguard world with a sky) shows its sky band at the top of the 3D view (START’s is a sunset); the Inspection panel’s Sky line names system\\sunset.GXA, HAZE.028 and resolution 2; on a Brotherhood of Steel level the collision outlines appear when the collision checkbox (the set scene.collision) is turned on under Layers."
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/redguard-start-with-sky-20261020.jpg",
+          "caption": "Redguard START captured without a window after the fix: RG.EXE’s sunset band above the deck, sail and sea."
+        },
+        {
+          "kind": "image",
+          "src": "media/redguard-start-sky-pair-20261020.jpg",
+          "caption": "Before the fix (left, plain dark gray above the sea, the picture the gate had accepted) and after (right), half size."
+        },
+        {
+          "kind": "image",
+          "src": "media/redguard-start-before-sky-20261020.jpg",
+          "caption": "The capture before the fix at full size: the viewer’s gray where the sky belongs."
+        }
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-landed-20261019"
     }
   ]
 }
