@@ -150,6 +150,45 @@ public sealed class ClassicCaptureComparerTests
     }
 
     /// <summary>
+    ///     A screen background (a Redguard world's sky, 2026-10-20) is context: a candidate recording one against an accepted
+    ///     receipt from before it is compared, passes on equal pixels, and lists the new leaves as absent-to-value.
+    /// </summary>
+    [Fact]
+    public void AScreenBackgroundIsContextNotAFact()
+    {
+        var image = ClassicCaptureTestData.Gradient(Width, Height);
+
+        var comparison = Compare(image, image, candidate => candidate.ScreenBackgroundSource = "RedguardSkyBackground");
+
+        Assert.Equal(ClassicCaptureVerdict.Pass, comparison.Verdict);
+        Assert.Empty(comparison.Refusals);
+        Assert.Equal(4, comparison.ContextDifferenceCount);
+        Assert.All(comparison.ContextDifferences, difference =>
+        {
+            Assert.StartsWith("appearance.screenBackground.", difference.Path, StringComparison.Ordinal);
+            Assert.Equal(ClassicCaptureComparer.Absent, difference.Accepted);
+        });
+        Assert.Contains(comparison.ContextDifferences,
+            difference => difference.Path == "appearance.screenBackground.frame" && difference.Candidate == "1");
+    }
+
+    /// <summary>Two captures recording the same screen background differ in nothing.</summary>
+    [Fact]
+    public void EqualScreenBackgroundsReportNoDifference()
+    {
+        var image = ClassicCaptureTestData.Gradient(Width, Height);
+        var accepted = ClassicCaptureTestData.Image(image, Width, Height,
+            builder => builder.ScreenBackgroundSource = "RedguardSkyBackground");
+        var candidate = ClassicCaptureTestData.Image(image, Width, Height,
+            builder => builder.ScreenBackgroundSource = "RedguardSkyBackground");
+
+        var comparison = ClassicCaptureComparer.Compare(accepted, candidate, ClassicCaptureTolerance.Gate);
+
+        Assert.Equal(ClassicCaptureVerdict.Pass, comparison.Verdict);
+        Assert.Equal(0, comparison.ContextDifferenceCount);
+    }
+
+    /// <summary>
     ///     The control must discriminate: an accepted image equal to its own mirror cannot tell a mirrored capture from a
     ///     correct one, so even an identical candidate is refused.
     /// </summary>

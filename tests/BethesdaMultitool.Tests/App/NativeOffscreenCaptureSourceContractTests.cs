@@ -72,5 +72,11 @@ public sealed class NativeOffscreenCaptureSourceContractTests
         SourceContract.AssertContainsIgnoringWhitespace(
             "NativeOffscreenCapture.AdoptInSourceCoordinatesAsync(composed, null)", source);
         SourceContract.AssertContainsIgnoringWhitespace("IgnoreOutputAlpha = true", source);
+        // The appearance carries the document's screen background (a Redguard world's sky), as the presenter's does:
+        // without it a capture of a world with a sky is not the frame Explore > Maps shows (found 2026-10-20, when the
+        // cycle 25 capture gate matched a sky-less Redguard START exactly).
+        SourceContract.AssertContainsIgnoringWhitespace(
+            ".WithScreenBackground(presentation.Document.ScreenBackground)", source);
+        SourceContract.AssertContainsIgnoringWhitespace("writer.WriteStartObject(\"screenBackground\")", source);
     }
 }

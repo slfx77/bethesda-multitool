@@ -39,6 +39,12 @@ internal sealed class ClassicCaptureReceiptBuilder
     /// <summary>The layer sets turned off; null leaves the member out, as a receipt from before 2026-10-10 does.</summary>
     internal IReadOnlyList<string>? HiddenLayerSets { get; set; } = [];
 
+    /// <summary>
+    ///     The screen background source's type name, written under appearance.screenBackground with the frame it drew
+    ///     (2026-10-20); null leaves the member out, as a capture without a screen background and every earlier receipt do.
+    /// </summary>
+    internal string? ScreenBackgroundSource { get; set; }
+
     /// <summary>The GPU geometry budget.</summary>
     internal long GeometryBytes { get; set; } = 268_435_456;
 
@@ -113,6 +119,7 @@ internal sealed class ClassicCaptureReceiptBuilder
             writer.WriteEndObject();
             WriteComposition(writer);
             WriteCamera(writer);
+            WriteAppearance(writer);
             WriteRequest(writer);
             writer.WriteStartObject("adapter");
             writer.WriteString("name", Adapter);
@@ -194,6 +201,27 @@ internal sealed class ClassicCaptureReceiptBuilder
         }
 
         WriteVector(writer, "eye", 6_208, 60, 3_392);
+        writer.WriteEndObject();
+    }
+
+    private void WriteAppearance(Utf8JsonWriter writer)
+    {
+        writer.WriteStartObject("appearance");
+        WriteVector(writer, "background", .04f, .04f, .04f);
+        WriteVector(writer, "lightDirection", .371f, .743f, .557f);
+        writer.WriteNumber("lightIntensity", .75f);
+        WriteVector(writer, "ambient", .2f, .2f, .2f);
+        writer.WriteBoolean("wireframe", false);
+        if (ScreenBackgroundSource is { } source)
+        {
+            writer.WriteStartObject("screenBackground");
+            writer.WriteString("source", source);
+            writer.WriteNumber("frame", 1);
+            writer.WriteNumber("firstFrame", 1);
+            writer.WriteNumber("framesPerSecond", 12);
+            writer.WriteEndObject();
+        }
+
         writer.WriteEndObject();
     }
 
