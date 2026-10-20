@@ -275,9 +275,10 @@ public sealed class NifGlbBasisAndUnitsTests : IDisposable
 
     /// <summary>
     ///     Minimal GLB container reader: 12-byte header (magic "glTF", version 2, length), then a JSON chunk (type
-    ///     0x4E4F534A) and a BIN chunk (type 0x004E4942), each a u32 length + u32 type + payload.
+    ///     0x4E4F534A) and a BIN chunk (type 0x004E4942), each a u32 length + u32 type + payload. Internal: the
+    ///     Starfield custom-accessor tests (<c>StarfieldMeshModelGlbAttributeTests</c>) read their GLBs with it too.
     /// </summary>
-    private static (JsonElement Root, byte[] Bin) ReadGlb(byte[] bytes)
+    internal static (JsonElement Root, byte[] Bin) ReadGlb(byte[] bytes)
     {
         Assert.Equal("glTF"u8.ToArray(), bytes[..4]);
         Assert.Equal(2u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(4)));

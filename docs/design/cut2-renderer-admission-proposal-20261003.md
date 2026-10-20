@@ -227,6 +227,11 @@ gate-2 sample).
   is not unit length).
 - Writers' Dropped rows (read, the gate-2 scope in `tools/scripts/gate2/starfield_hop_a.py:549-591`):
   `geometry.source-attribute-storage-omitted` on each source attribute and `source.opaque-payloads-omitted`.
+  Since Shared `04ba9b19` (adopted by BMT at the pin bump to canonical `d0d30834`, cycle 25) the GLB writer drops
+  no source attribute of a `.mesh`, so of the two only `source.opaque-payloads-omitted` remains: each source attribute
+  is a typed custom accessor `_MULTITOOL_ATTRIBUTE_n` described in the primitive extras' `multitoolVertexAttributes`,
+  row Exact `geometry.source-attribute-data-preserved` (SH `Media/Models/SceneGltfVertexAttributes.cs:57-89` and
+  `Media/Models/ModelGltfGeometry.cs:964-971`, at `d0d30834`).
 
 ### 2.7 Matrix (first refusal in bold; x = trips the gate when the earlier ones are lifted)
 
