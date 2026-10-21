@@ -2578,6 +2578,152 @@
         }
       ],
       "previousItemId": "progress-landed-20261019"
+    },
+    {
+      "id": "progress-feedback-answers-20261020",
+      "title": "Answers to your feedback (October 20)",
+      "date": "October 20, 2026",
+      "type": "Answer",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "An apology and one answer per note: a map or level in Assets has shown only an Open in Map Viewer card since October 19 (checked in the running app that day); the notes across the top of the Map Viewer’s 3D view are fixed in Shared but not in the app yet, and that fix was split from the overlay work to merge on its own once its checks pass (its build and tests had not run by 20:30 on October 20; the check in the running app follows after 03:00 on October 21); the October 18 cards were superseded and should not have asked for feedback; BAR at full size was added on October 19.",
+      "facts": "Notes answered (TestOutput/owner-review-feedback/feedback.jsonl, savedAt UTC): progress-image-bar-notes-20261018 2026-10-19T05:00:30Z, progress-image-bar-inspector-20261018 05:01:06Z, progress-image-bar-render-20261018 05:01:24Z, bos-bar-notes-inspector-d07-20261018 2026-10-21T00:01:25Z, bos-bar-notes-native-20261018 00:02:07Z. Assets B1 and B2: commit 4ad5b5e41 (October 19, cycle 23); the October 19 GUI checks: item progress-assets-preview-gui-20261019. Map Viewer notes fix: Shared a4800012 (S2), split onto branch bethesda/world-scene-notes-v1 as e7e66af6 on canonical 3120690f (its code files byte-identical to a4800012; only the gallery README differs). Its headless gate (TestOutput/shared-world-scene-notes-qualification-20261020/gate.log) started at 19:20 CDT on October 20, was stopped by hand at 19:39 while waiting for memory, restarted at 20:05 and was stopped again at 20:22, also before admission: no build of e7e66af6 has run. It restarts once 6 GiB is free, before the world viewer check after 03:00 on October 21; then the merge and a BMT pin bump.",
+      "details": [
+        "The superseded October 18 cards keep their feedback forms and their saved answers: the page and the gallery cannot render an item without a form, and editing an item would move its saved answers to “Feedback on the previous version”, so each says so in the page’s own text instead (the progress page’s cards and the gallery front page’s header). In the gallery the first card still reads “New GUI capture” and stays under the New capture filter, for the same reason.",
+        "Not covered yet: Shadowkey’s model packs keep a Shared notes bar in Assets until BMT takes in the overlays (S1) after they merge; a map file opened outside an installed game still previews in Assets, with a small Open in Map Viewer button when the 2D map can draw it (a Brotherhood of Steel level opened that way shows no preview); asked whether that should change."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Understood"
+        },
+        {
+          "value": "needs-work",
+          "label": "Not what I meant"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "bos-bar-notes-inspector-d07-20261018"
+    },
+    {
+      "id": "progress-overlays-decision-20261020",
+      "title": "Your decision: how much of the 3D preview the overlay strips may cover",
+      "date": "October 20, 2026",
+      "type": "Decision",
+      "tags": [
+        "report",
+        "decisions"
+      ],
+      "reportOnly": true,
+      "prompt": "The overlay strips’ share of the 3D preview",
+      "summary": "The overlay strips (counts across the top, controls along the bottom, both hideable) cover 36 percent of a 420 × 420 preview in English with nothing selected and 45 with a part selected, against the plan’s estimates of 25 and 35, which no scene could meet. A: a one-row strip with an overflow menu (new work). B, recommended: the limits follow the measurement (37 and 46 for a still model in English at 420 × 420, 55 at 320 × 240). The merge into Shared waits for this answer and for the popup fix.",
+      "facts": "Shared scene preview overlays S1 (9a4fca77) with the probe fix (1227dd44) in the worktree shared-scene-preview-overlays-20261019. Second run of the native scene selection probe, October 20 08:48 CDT (probes-2/selection-report.json): English 420 × 420 0.3595 with nothing selected (gate 0.37) and 0.4524 with a part selected (0.46); at 420 × 420 the padded test language (every state) and the English animated and error states 0.4643, recorded without a gate (bottom 168, the cap; natural heights 168 error, 219 animated); 320 × 240 0.5125 in every state (0.55). First run 05:20 CDT (probes-1): the same, against the plan’s 0.25 and 0.35.",
+      "details": [
+        "A: commands that do not fit on one line move into an overflow menu; about 17 percent with nothing selected and 26 with a part selected at 420 × 420; a new slice that changes how the camera and render command groups are laid out.",
+        "B: 37 and 46 percent for a still model in English at 420 × 420 (a fourth line fails); recorded without a limit at 420 × 420 for the padded test language and, in English, for an animated model and an error message, whose strips already reach the 40 percent cap (checked separately) and so cover 46 percent even with nothing selected; 55 percent at 320 × 240; the selected state sits about three pixels under 46.",
+        "Recommendation B, as in TestOutput/shared-overlays-probe-fix-20261020/OWNER-CARD.md section 1."
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/overlays-420-padded-selected-20261020.jpg",
+          "caption": "420 × 420 with padded captions and a part selected: the strips cover 46 percent."
+        },
+        {
+          "kind": "image",
+          "src": "media/overlays-320-english-20261020.jpg",
+          "caption": "320 × 240 in English: the strips cover 51 percent."
+        }
+      ],
+      "choices": [
+        {
+          "value": "A: one-row strip with an overflow menu",
+          "label": "A: one row of controls, the rest in a menu"
+        },
+        {
+          "value": "B: the limits follow the measurement",
+          "label": "B: the limits follow the measurement (recommended)"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-assets-preview-gui-20261019"
+    },
+    {
+      "id": "progress-overlays-popup-20261020",
+      "title": "A popup that scrolled the controls strip, and why",
+      "date": "October 20, 2026",
+      "type": "Finding",
+      "tags": [
+        "report",
+        "images"
+      ],
+      "reportOnly": true,
+      "summary": "Closing the camera Mode dropdown scrolled the controls strip from its end (188) to 62. The cause, measured: Mode keeps the keyboard focus when it closes, and each later popup restores that focus when it closes, so the strip scrolls to show the Mode dropdown. Under the relaxed rule (a popup may scroll the strip only to show its own button) Mode passes, View passes only because the scroll meant for Mode also showed its button, and Save image and Overlays fail. A fix is being prepared (focus returns to the popup’s own button); a third run follows after 03:00 on October 21.",
+      "facts": "probes-1 (October 20 05:20 CDT): SceneCamera.Mode offset 188 to 62, kept false; the three later popups from 62 kept 62. probes-2 (08:48 CDT, the strip scrolled to its end before each popup): all four 188 to 62, extent 188 unchanged, viewport 96; each popup recorded two bring-into-view requests, the handled one targeting the Mode ComboBox (rect -4, -24, 137, 80) and the strip’s own ScrollViewer re-raising it, not handled; every focus after collapse is that ComboBox; kept: Mode true (revealed), Views true (revealed by the scroll for Mode: its request targeted Mode), SaveImage false (shown before, not after), Overlays false (not in the strip). 48 checks: 40 passed, 6 recorded, 1 skipped (high contrast), 1 failed. The fix: staged in TestOutput/shared-overlays-focus-fix-20261020 (README 20:06 CDT), not yet applied.",
+      "details": [
+        "A mouse click focuses the clicked button first, so this shows with popups opened without a click: test automation and assistive technology.",
+        "The relaxed rule replaced “the offset must not change” after the first run (TestOutput/shared-overlays-probe-fix-20261020/OWNER-CARD.md section 2)."
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/overlays-320-padded-strip-end-20261020.jpg",
+          "caption": "320 × 240 with padded captions, the controls strip scrolled to its end."
+        }
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-r3-scene-20261018"
+    },
+    {
+      "id": "progress-cycle26-quest-page-20261020",
+      "title": "Cycle 26: the Daggerfall quest page in Explore",
+      "date": "October 20, 2026",
+      "type": "Progress summary",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "The Daggerfall quest page is in Explore: a Quest | Fields switch on a quest record in Data, the same page in Assets for a .QBN or .QRC file, links to places (Maps), movies (Assets) and other records, and a way back to the quest. A documentation note: slice A2 is superseded by A3, whose two Arena timing runs of October 19 met every limit (the two R3 rows for them are marked done). No picture yet; a check in the running app is planned for the next window.",
+      "facts": "Commits f33894739 (A2 superseded, docs) and 8cc1ac444 (Q4b), October 20, 08:29:40 CDT. Full Windows build at the pin d0d30834: 0 errors, MSB3026/3027 0, 9.8 min (attempt 11); no analyzer warning on the lines the cycle changed. Default suite 33,885 tests, 0 failed, 8,807 skipped; A3 149 of 149 selected cases, 121 of 121 methods. Bucket-B quest classes 21 tests, 0 failed, 0 skipped. A3 timing runs (cycle 21, October 19 04:24 CDT, TestOutput/bmt-cycle21-20261019/bench-citydata/bench-citydata.junit.xml): MapOpen_MeetsGatesG1AndG2 (install directory) and CdMapOpen_MeetsGatesG1AndG2 (CD image) passed, five entries each, one cold and five warm runs per entry; medians of the warm runs: added 2D 89 to 453 ms (gate 1,000), added 3D-first -4 to +25 ms (gate 150), every memory bound met.",
+      "details": [
+        "Build attempts: 1 to 3, 5 and 6 stopped by the memory watchdog under the owner’s VM loop (commit bodies), 7 stopped by hand for a foundation window, 4 and 8 built but carried an analyzer warning on a changed line (CA1870, then S3878), each fixed before the next try, 9 and 10 stopped by the watchdog (chain log), 11 passed."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-redguard-sky-capture-20261020"
     }
   ]
 }
