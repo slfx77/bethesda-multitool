@@ -11,6 +11,12 @@ public sealed record PluginBuildResult
     public required bool Success { get; init; }
     public required ConversionPipelineStats Stats { get; init; }
 
+    /// <summary>
+    ///     UI/domain outcome marker set only when conversion catches cancellation.
+    ///     Kept internal so existing CLI JSON fields stay unchanged.
+    /// </summary>
+    internal bool IsCanceled { get; init; }
+
     /// <summary>Path of the written ESM, or null if the run failed before write.</summary>
     public string? OutputPath { get; init; }
 

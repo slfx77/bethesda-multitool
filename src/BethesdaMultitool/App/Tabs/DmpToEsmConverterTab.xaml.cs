@@ -406,10 +406,10 @@ public sealed partial class DmpToEsmConverterTab : UserControl, IDisposable
         if (!CanUpdateWindow) { return; }
         var hasDmp = !string.IsNullOrEmpty(DmpPathTextBox.Text) && File.Exists(DmpPathTextBox.Text);
         var hasOutput = !string.IsNullOrEmpty(OutputEsmTextBox.Text);
-        var running = _cts != null && !_cts.IsCancellationRequested;
+        var running = _cts is not null;
 
         ConvertButton.IsEnabled = hasDmp && hasOutput && _isPcDataValid && !running;
-        CancelButton.IsEnabled = running;
+        CancelButton.IsEnabled = _cts is { IsCancellationRequested: false };
     }
 
     /// <summary>Runs conversion and optional packing under one indeterminate display scope.</summary>
@@ -467,6 +467,7 @@ public sealed partial class DmpToEsmConverterTab : UserControl, IDisposable
         EventsListView.ItemsSource = null;
         UpdateLogFooter();
         ResultSummaryBorder.Visibility = Visibility.Collapsed;
+        _lastResult = null;
         _lastAssetPackingResult = null;
 
         var jobCancellation = new CancellationTokenSource();
@@ -504,6 +505,7 @@ public sealed partial class DmpToEsmConverterTab : UserControl, IDisposable
             if (!IsCurrentJob(jobCancellation)) { return; }
             _lastResult = result.ConversionResult;
             _lastAssetPackingResult = result.AssetPackingResult;
+            SetResultStatus(result, services);
         }
         catch (OperationCanceledException)
         {
@@ -544,12 +546,32 @@ public sealed partial class DmpToEsmConverterTab : UserControl, IDisposable
         }
     }
 
+    /// <summary>Publishes the actual whole-job outcome after conversion and optional asset packing finish.</summary>
+    /// <param name="result">The retained conversion and optional packing results from this job.</param>
+    /// <param name="services">The same window services captured when the job was admitted.</param>
+    private void SetResultStatus(DmpToEsmConversionJobResult result,
+        IWindowWorkflowServices services)
+    {
+        if (!result.ConversionResult.Success)
+        {
+            SetPhaseStatus(result.ConversionResult.IsCanceled ? "Canceled." : $"Failed: {result.ConversionResult.ErrorMessage}", services);
+            return;
+        }
+        if (result.AssetPackingResult is { Success: false } packing)
+        {
+            SetPhaseStatus(packing.IsCanceled ? "Canceled." : $"Failed: {packing.ErrorMessage}", services);
+            return;
+        }
+        SetPhaseStatus("Complete.", services);
+    }
+
     /// <summary>Requests cancellation through the existing job token while retaining its progress scope.</summary>
     private void CancelButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!CanUpdateWindow || _cts is null) { return; }
-        _cts?.Cancel();
+        if (!CanUpdateWindow || _cts is not { } job) { return; }
+        CancelButton.IsEnabled = false;
         SetPhaseStatus("Canceling...");
+        job.Cancel();
     }
 
     private void ConvertAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
@@ -670,8 +692,17 @@ public sealed partial class DmpToEsmConverterTab : UserControl, IDisposable
         }
 
         var s = _lastResult.Stats;
+        var outcome = "Conversion succeeded.";
+        if (_lastResult.IsCanceled)
+        {
+            outcome = "Conversion canceled.";
+        }
+        else if (!_lastResult.Success)
+        {
+            outcome = $"Conversion failed: {_lastResult.ErrorMessage}";
+        }
         var summary =
-            $"{(_lastResult.Success ? "Conversion succeeded." : $"Conversion failed: {_lastResult.ErrorMessage}")} " +
+            $"{outcome} " +
             $"\nRecords considered: {s.RecordsConsidered:N0}; emitted: {s.RecordsEmitted:N0}; skipped: {s.RecordsSkipped:N0}; failed: {s.RecordsFailed:N0}." +
             $"\nElapsed: {s.Elapsed.TotalSeconds:F2}s. Output bytes: {s.OutputBytes:N0}.";
 
@@ -696,6 +727,10 @@ public sealed partial class DmpToEsmConverterTab : UserControl, IDisposable
                     (_lastAssetPackingResult.OutputPaths.Count == 0
                         ? "(no BSA written — nothing to pack)"
                         : string.Join(", ", _lastAssetPackingResult.OutputPaths));
+            }
+            else if (_lastAssetPackingResult.IsCanceled)
+            {
+                summary += "\n\nAsset packing canceled.";
             }
             else
             {
@@ -770,7 +805,8 @@ public sealed partial class DmpToEsmConverterTab : UserControl, IDisposable
 
         public void OnComplete(ConversionPipelineStats stats)
         {
-            _dispatcher.TryEnqueue(() => _phaseUpdate("Complete."));
+            // The pipeline calls this on success, cancellation and failure. The owning job
+            // publishes its terminal status only after conversion and optional packing retire.
         }
     }
 }

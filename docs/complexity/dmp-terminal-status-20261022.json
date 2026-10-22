@@ -1,0 +1,157 @@
+{
+  "schema": "bmt-dmp-terminal-status-m6-addendum/v1",
+  "status": "SOURCE_BOUND_ONLY_UNBUILT_UNEXECUTED",
+  "baseCommit": "8f54318ea36893681f0db0e48508de4a1259df88",
+  "sharedPin": "20e91061d5bca55e3a59834f6917142c7e5145b5",
+  "scope": "Incremental M6 analysis of changed callables and properties in the six applied DMP terminal-status paths.",
+  "evidence": {
+    "applyReceipt": "TestOutput/bmt-dmp-terminal-status-apply-20261022/apply-receipt.json",
+    "applyReceiptSha256": "c67f4231099adfd30c2163525b66e32b071adb8507c6ee0eb7f9bc045dc5f01c",
+    "originalManifest": "C:/dev/Multitool/Multitool.Shared/TestOutput/bmt-dmp-terminal-status-20261022/package.json",
+    "originalManifestSha256": "22906896f665e7e767e0a4f419c9c50e166dac05dfb9a74332ac7f4568b35441",
+    "sourceHashEncoding": "SHA256 of exact applied file bytes; no line-ending normalization"
+  },
+  "bounds": {
+    "dimensions": "N = conversion records or packing assets; E = displayed error-text length; R = existing rendered summary length; B = synthetic fixture bytes; K = cancellation callbacks.",
+    "addedCost": "O(1) outcome selection, reference assignments, button-state operations and bool markers with respect to N; O(1) added retained state per job/result.",
+    "textCaveat": "New failure captions can copy E characters: O(E) time and temporary string space. Existing summary formatting and path/report joining retain O(R) text costs.",
+    "externalCosts": "Conversion, recovery, validation, asset resolution/conversion, archive I/O, audit snapshots, dispatcher/display services and cancellation callbacks are unchanged external costs; no whole-pipeline O(1) claim."
+  },
+  "files": [
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/DmpToEsmConverterTab.xaml.cs",
+      "sourceSha256": "6f43d430a60bb50a01d78fa15c760d1e262e2decd0013be6671598b8f76bc718",
+      "changedDeclarations": [
+        {
+          "name": "UpdateButtonStates()",
+          "line": 404,
+          "inputs": "Existing UI paths, PC-data validity and current _cts.",
+          "incrementalBound": "O(1) token-presence/cancellation checks and button assignments; existing File.Exists cost unchanged.",
+          "review": "A canceled job remains running until its owner clears _cts; Cancel is enabled only before cancellation is requested."
+        },
+        {
+          "name": "ConvertButton_Click(object, RoutedEventArgs)",
+          "line": 416,
+          "inputs": "Existing UI job/options snapshot, captured window services and returned whole-job result.",
+          "incrementalBound": "O(1) previous-result clearing and terminal-outcome selection, plus caption text cost; existing awaited conversion/packing costs unchanged.",
+          "review": "Clears _lastResult before admission, retains results only for IsCurrentJob, and publishes terminal status after RunAsync returns."
+        },
+        {
+          "name": "SetResultStatus(DmpToEsmConversionJobResult, IWindowWorkflowServices)",
+          "line": 552,
+          "inputs": "Conversion success/canceled/error fields, optional packing result and captured window services.",
+          "incrementalBound": "O(1) branching and one status call; O(E) text construction only for failure captions, plus existing display-service costs.",
+          "review": "Conversion failure takes precedence; packing failure/cancellation follows; Complete is selected only after successful conversion and successful or absent packing."
+        },
+        {
+          "name": "CancelButton_Click(object, RoutedEventArgs)",
+          "line": 569,
+          "inputs": "Current window lifetime and captured _cts.",
+          "incrementalBound": "O(1) added presentation/state work; existing CancellationTokenSource.Cancel callback cost is external, potentially O(K).",
+          "review": "Disables Cancel and presents Canceling before invoking synchronous cancellation callbacks; existing button/accelerator gates prevent repeated user cancellation."
+        },
+        {
+          "name": "UpdateResultSummary()",
+          "line": 687,
+          "inputs": "Retained conversion/packing results, stats, reports and output paths.",
+          "incrementalBound": "O(1) added canceled-outcome branches; existing summary construction remains O(R).",
+          "review": "Displays distinct conversion/packing cancellation text; prior-run results have already been cleared at admission."
+        },
+        {
+          "name": "ChannelProgressSink.OnComplete(ConversionPipelineStats)",
+          "line": 806,
+          "inputs": "Pipeline completion stats; intentionally unused for terminal presentation.",
+          "incrementalBound": "O(1) no-op; removes one former dispatcher enqueue.",
+          "review": "Pipeline completion can represent success, failure or cancellation and can precede packing; the owning whole job now publishes the terminal caption."
+        }
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Plugin/Pipeline/PluginBuildResult.cs",
+      "sourceSha256": "dbb3c9e0960d12295629af8c16bc757b70bc7d7bdf532427991b8f5f623d58af",
+      "changedDeclarations": [
+        {
+          "name": "PluginBuildResult.IsCanceled { get; init; }",
+          "line": 18,
+          "inputs": "Internal initialization by the existing caught-cancellation result branch.",
+          "incrementalBound": "O(1) bool get/init and fixed-size per-result storage.",
+          "review": "Defaults false; no new disposable owner or public serialized member."
+        }
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Plugin/Pipeline/PluginConversionPipeline.cs",
+      "sourceSha256": "93a64687303f105aa727739fb5994200d32e74f731dcda9c6d7622b901e8d029",
+      "changedDeclarations": [
+        {
+          "name": "BuildAsync(DmpToEsmInputs, CancellationToken)",
+          "line": 235,
+          "inputs": "Existing DMP/master/output/options inputs, progress sink and cancellation token.",
+          "incrementalBound": "O(1) added IsCanceled=true assignment in the existing OperationCanceledException branch; all conversion costs unchanged.",
+          "review": "Marker represents the caught exception path; a different failure concurrent with a requested token remains ordinary failure."
+        }
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Plugin/AssetPacking/AssetPackingResult.cs",
+      "sourceSha256": "8315cec47a9484fc17e90e12a4e3fd93da29674144bdfe03fbc5b03e78cb3ef8",
+      "changedDeclarations": [
+        {
+          "name": "AssetPackingResult.IsCanceled { get; init; }",
+          "line": 105,
+          "inputs": "Internal initialization by the existing caught-cancellation result branch.",
+          "incrementalBound": "O(1) bool get/init and fixed-size per-result storage.",
+          "review": "Defaults false; no new disposable owner or public serialized member."
+        }
+      ]
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Plugin/AssetPacking/AssetPackingService.cs",
+      "sourceSha256": "d6fc8356eff9a823716aee37d99f3c5882fe75ace9d954c939fa2b8420ce2051",
+      "changedDeclarations": [
+        {
+          "name": "PackAsync(AssetPackingOptions, IConversionProgressSink, CancellationToken)",
+          "line": 41,
+          "inputs": "Existing plugin/data-folder/output options, progress sink and cancellation token.",
+          "incrementalBound": "O(1) added IsCanceled=true assignment in the existing OperationCanceledException branch; asset work, audit and result snapshots retain their existing costs.",
+          "review": "Marks only the caught cancellation branch; ordinary exceptions leave the marker false. Existing index/archive/resource cleanup remains with existing owners."
+        }
+      ]
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Esm/Plugin/AssetPacking/AssetPackingServiceTests.cs",
+      "sourceSha256": "ece9d99352e517242f465e2bea635b8510017032a644b53eb59ab2a4cf9f6762",
+      "changedDeclarations": [
+        {
+          "name": "PackAsync_NonExistentEspPath_ReturnsFailureNotThrows()",
+          "line": 77,
+          "inputs": "Generated nonexistent plugin/output paths and the test cancellation token.",
+          "incrementalBound": "O(1) added Assert.False(result.IsCanceled); production packing and filesystem costs unchanged.",
+          "review": "Distinguishes ordinary input failure from cancellation; execution pending."
+        },
+        {
+          "name": "PackAsync_CanceledToken_ReportsCancellation()",
+          "line": 99,
+          "inputs": "Generated minimal synthetic ESM, temporary output path and pre-canceled owned token.",
+          "incrementalBound": "O(B) fixture construction/write for a fixed minimal fixture, O(1) added marker assertion and fixed-count cleanup calls; production/filesystem costs external.",
+          "review": "Owns only its temporary plugin/output paths and CTS; finally removes test files. Requires Success=false, IsCanceled=true and no output; execution pending."
+        }
+      ]
+    }
+  ],
+  "assumptions": [
+    "UI state changes execute under the existing UI-thread/window-lifetime contract; current-job identity rejects callbacks after that job retires.",
+    "The admitted job retains its CTS until finally clears/disposes it; existing progress-scope, channel, timer and engine resource ownership remains unchanged.",
+    "IsCanceled denotes existing caught OperationCanceledException branches, not a token-state inference or an error-message match.",
+    "CLI public JSON schema is unchanged at source: both markers are internal with no serialization attributes added; serialization was not executed."
+  ],
+  "validation": {
+    "state": "Pending coordinated build, test and UI gates; this addendum provides source analysis only.",
+    "packingClassSelector": "--filter-class BethesdaMultitool.Tests.Core.Formats.Esm.Plugin.AssetPacking.AssetPackingServiceTests",
+    "packingFactsPending": 6,
+    "buildAccepted": false,
+    "testsAccepted": false,
+    "uiAccepted": false,
+    "performanceMeasured": false
+  }
+}

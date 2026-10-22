@@ -90,6 +90,7 @@ public class AssetPackingServiceTests
             TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
+        Assert.False(result.IsCanceled);
         Assert.NotNull(result.ErrorMessage);
         Assert.False(File.Exists(options.OutputBsaPath));
     }
@@ -97,24 +98,34 @@ public class AssetPackingServiceTests
     [Fact]
     public async Task PackAsync_CanceledToken_ReportsCancellation()
     {
-        var options = new AssetPackingOptions
+        var plugin = Path.Combine(Path.GetTempPath(), $"canceled-{Guid.NewGuid():N}.esm");
+        var output = Path.Combine(Path.GetTempPath(), $"out-{Guid.NewGuid():N}.bsa");
+        try
         {
-            ConvertedEsmPath = Path.Combine(Path.GetTempPath(), $"nonexistent-{Guid.NewGuid():N}.esp"),
-            BaselineDataFolder = Path.GetTempPath(),
-            SecondaryDataFolders = [],
-            OutputBsaPath = Path.Combine(Path.GetTempPath(), $"out-{Guid.NewGuid():N}.bsa")
-        };
+            await File.WriteAllBytesAsync(plugin, new EsmTestFileBuilder().Build(), TestContext.Current.CancellationToken);
+            var options = new AssetPackingOptions
+            {
+                ConvertedEsmPath = plugin,
+                BaselineDataFolder = Path.GetTempPath(),
+                SecondaryDataFolders = [],
+                OutputBsaPath = output
+            };
 
-        using var cts = new CancellationTokenSource();
-        await cts.CancelAsync();
+            using var cts = new CancellationTokenSource();
+            await cts.CancelAsync();
 
-        var result = await AssetPackingService.PackAsync(options, NullConversionProgressSink.Instance, cts.Token);
+            var result = await AssetPackingService.PackAsync(options, NullConversionProgressSink.Instance, cts.Token);
 
-        // We can't guarantee which exception type fires first when nothing is loaded;
-        // either Success=false (file-not-found path) or Success=false with cancel message
-        // is acceptable. The contract is "never throw".
-        Assert.False(result.Success);
-        Assert.NotNull(result.ErrorMessage);
+            Assert.False(result.Success);
+            Assert.True(result.IsCanceled);
+            Assert.NotNull(result.ErrorMessage);
+            Assert.False(File.Exists(options.OutputBsaPath));
+        }
+        finally
+        {
+            File.Delete(plugin);
+            File.Delete(output);
+        }
     }
 
     [Fact]
