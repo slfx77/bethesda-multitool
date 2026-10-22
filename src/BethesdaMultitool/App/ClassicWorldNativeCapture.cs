@@ -39,11 +39,14 @@ namespace BethesdaMultitool;
 ///         <see cref="WorldSceneCameraPlan.CreateStartCamera" /> at the output aspect with the world up the presenter's
 ///         camera input normalizes, and the appearance is the presenter's (0.04 gray, the plan's light at 0.75, ambient
 ///         0.2) with the document's <see cref="WorldSceneDocument.ScreenBackground" /> (a Redguard world's sky as
-///         RG.EXE paints it) drawn at the source's first frame: the frame the FIRST sky world a presenter shows opens
-///         on, before its 12 Hz counter advances. Every retail Redguard sky drifts (SYSTEM.INI sky_move=1), and the
-///         presenter's counter is never reset (RG.EXE's sky_frame is not either), so a later world in the same
-///         Explore &gt; Maps pane, or a recomposed one, presents at the presenter's running count instead; the receipt
-///         states the frame drawn. The preparation and GPU budgets are the presenter's numbers.
+///         RG.EXE paints it, a Brotherhood of Steel level's black clear) drawn at the source's first frame: the frame
+///         the FIRST sky world a presenter shows opens on, before its 12 Hz counter advances, unless the pane showed a
+///         Brotherhood of Steel level before any Redguard world (the presenter seeds its counter from the first scene
+///         that declares a background, and that clear declares first frame 0, so the sky opens one drift step before
+///         this frame). Every retail Redguard sky drifts (SYSTEM.INI sky_move=1), and the presenter's counter is never
+///         reset (RG.EXE's sky_frame is not either), so a later world in the same Explore &gt; Maps pane, or a
+///         recomposed one, presents at the presenter's running count instead; the receipt states the frame drawn. The
+///         preparation and GPU budgets are the presenter's numbers.
 ///     </para>
 ///     <para>
 ///         <b>What differs.</b> There is no camera input, collision, selection domain or walk mode (nothing to interact
@@ -166,8 +169,9 @@ internal static class ClassicWorldNativeCapture
             .ConfigureAwait(false);
         var camera = CreateCamera(presentation.Document, options);
         var light = WorldSceneCameraPlan.ResolveLightDirection(camera.Up, camera.Front);
-        // The presenter's appearance with the document's screen background (a Redguard world's sky), drawn at the
-        // source's first frame: what the first sky world a presenter shows opens on, before its counter advances.
+        // The presenter's appearance with the document's screen background (a Redguard world's sky, a Brotherhood of
+        // Steel level's clear), drawn at the source's first frame: what the first sky world a presenter shows opens on,
+        // before its counter advances, unless the pane showed a Brotherhood of Steel level before any Redguard world.
         var appearance = new NativeSceneAppearance(camera.Camera.Pose, camera.Camera.Lens, Background, light,
             LightIntensity, Ambient).WithScreenBackground(presentation.Document.ScreenBackground);
         var request = CreateRequest(options, appearance);

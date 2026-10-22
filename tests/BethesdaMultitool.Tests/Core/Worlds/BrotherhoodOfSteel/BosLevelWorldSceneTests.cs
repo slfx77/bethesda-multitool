@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
 using BethesdaMultitool.Tests.Core.Formats.BrotherhoodOfSteel;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel;
 using Slfx77.Multitool.Core.Maps;
+using Slfx77.Multitool.Core.Presentation;
 using Xunit;
 using static BethesdaMultitool.Tests.Core.Formats.BrotherhoodOfSteel.BosGroundFixture;
 using Fixture = BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel.BosLevelSceneFixture;
@@ -12,7 +13,8 @@ namespace BethesdaMultitool.Tests.Core.Worlds.BrotherhoodOfSteel;
 
 /// <summary>
 ///     The start rules of a Brotherhood of Steel scene (<see cref="BosLevelWorldSceneBuilder.Start" />), each against the
-///     rival rule that would choose differently on the same placements, the start pose, the walk metrics and the frame.
+///     rival rule that would choose differently on the same placements, the start pose, the walk metrics, the frame and the
+///     screen background.
 /// </summary>
 public sealed class BosLevelWorldSceneTests
 {
@@ -175,6 +177,30 @@ public sealed class BosLevelWorldSceneTests
         var half = BosLevelWorldFrame.Heading(-32768);
         Assert.Equal(-1f, half.X, 1e-6f);
         Assert.Equal(0f, half.Y, 1e-6f);
+    }
+
+    /// <summary>
+    ///     ⚑ The S4 fixture level's scene declares the consoles' frame clear as its screen background, the one
+    ///     <see cref="BosLevelClearBackground" /> (black, no clock), which passes the clock check the presenter and the
+    ///     capture run before they show it. ⛔ Near miss: no background (null), BMT's state before 2026-10-21, which leaves
+    ///     the void past a level's edge in the presenter's linear 0.04 gray.
+    /// </summary>
+    [Fact]
+    public async Task Scene_DeclaresTheFrameClearAsItsScreenBackground()
+    {
+        using var install = BosLevelWorldTestData.CreateTree();
+        await using var source = BosLevelWorldSource.Open(install.Root, 1);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(catalog.TryGetEntry(BosLevelWorldTestData.LevelId, out var entry), BosLevelWorldTestData.LevelId);
+
+        var scene = await source.LoadSceneAsync(entry, token);
+
+        Assert.NotNull(scene);
+        var background = scene.Document.ScreenBackground;
+        Assert.NotNull(background);
+        Assert.Same(BosLevelClearBackground.Instance, background);
+        ScreenBackgroundClock.Validate(background);
     }
 
     /// <summary>A placement list built by the S4 writer and resolved against the S4 level file.</summary>

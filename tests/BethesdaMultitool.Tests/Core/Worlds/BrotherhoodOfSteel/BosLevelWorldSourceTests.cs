@@ -170,9 +170,10 @@ public sealed class BosLevelWorldSourceTests
 
     /// <summary>
     ///     The presentation describes the one geometry element (the level, its file, the console, the ground, the walls, the
-    ///     walk, what of the engine's walk is not reproduced and where it opened) and nothing else; the map presentation
-    ///     wraps the level's map (the automap and the starts, <see cref="BosLevelWorldMapTests" />) for the same entry; a
-    ///     stale entry is refused by both.
+    ///     walk, what of the engine's walk is not reproduced, the black it clears to and where it opened) and nothing else,
+    ///     and its document, the one the presenter and <c>render classic-world</c> draw, declares the frame clear (near
+    ///     miss: no background, BMT's state before 2026-10-21); the map presentation wraps the level's map (the automap
+    ///     and the starts, <see cref="BosLevelWorldMapTests" />) for the same entry; a stale entry is refused by both.
     /// </summary>
     [Fact]
     public async Task Presentation_DescribesTheGeometry_AndOffersTheMap()
@@ -189,6 +190,7 @@ public sealed class BosLevelWorldSourceTests
         Assert.NotNull(presentation);
         Assert.NotNull(map);
         Assert.Same(entry, map.Entry);
+        Assert.Same(BosLevelClearBackground.Instance, presentation.Document.ScreenBackground);
         Assert.Equal(2, map.Document.Layers.Count);
         Assert.Equal(BosLevelWorldMapBuilder.AutomapLayerId, map.Document.Layers[0].Id);
         Assert.Equal(BosLevelWorldMapBuilder.StartsLayerId, map.Document.Layers[1].Id);
@@ -205,12 +207,47 @@ public sealed class BosLevelWorldSourceTests
         Assert.Equal(BosLevelWorldWalkMotion.NotReproduced, properties["Walk not reproduced"]);
         Assert.Equal(BosLevelWorldInspection.NotDrawn, properties["Not drawn"]);
         Assert.DoesNotContain("not decoded", properties["Not drawn"], StringComparison.Ordinal);
+        Assert.Equal(BosLevelClearBackground.Summary, properties["Background"]);
+        Assert.StartsWith("black, ", properties["Background"], StringComparison.Ordinal);
+        Assert.Contains("0x0018C3D0", properties["Background"], StringComparison.Ordinal);
+        Assert.Contains("0x00090070", properties["Background"], StringComparison.Ordinal);
         Assert.StartsWith("placement 2, the Player1 entry with a default property", properties["Opens at"],
             StringComparison.Ordinal);
         Assert.Null(presentation.DescribeElement(7));
         var stale = new WorldEntry(LevelId, entry.Label, entry.Kind, entry.GroupId, entry.Capabilities, 9);
         await Assert.ThrowsAsync<ArgumentException>(async () => await source.LoadSceneAsync(stale, token));
         await Assert.ThrowsAsync<ArgumentException>(async () => await source.LoadMapAsync(stale, token));
+    }
+
+    /// <summary>
+    ///     ⚑ The geometry's Background line follows the screen background the scene document declares: the frame
+    ///     clear's summary for the S4 fixture level. ⛔ Near miss: the same scene over a document that declares none
+    ///     (BMT's state before 2026-10-21) reads <see cref="BosLevelWorldInspection.NoBackground" />, so the panel
+    ///     cannot claim a black clear the view does not draw.
+    /// </summary>
+    [Fact]
+    public async Task Inspection_BackgroundLine_FollowsTheDocument()
+    {
+        using var install = CreateTree();
+        await using var source = BosLevelWorldSource.Open(install.Root, 2);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        var entry = Entry(catalog, LevelId);
+        var scene = await source.LoadSceneAsync(entry, token);
+        Assert.NotNull(scene);
+        var undeclared = scene with
+        {
+            Document = new WorldSceneDocument(scene.Document.Coordinates, scene.Document.WorldUp,
+                scene.Document.Units, scene.Document.Bounds)
+        };
+
+        var declared = BackgroundLine(entry, scene);
+        var none = BackgroundLine(entry, undeclared);
+
+        Assert.Same(BosLevelClearBackground.Instance, scene.Document.ScreenBackground);
+        Assert.Null(undeclared.Document.ScreenBackground);
+        Assert.Equal(BosLevelClearBackground.Summary, declared);
+        Assert.Equal(BosLevelWorldInspection.NoBackground, none);
     }
 
     /// <summary>
@@ -238,5 +275,13 @@ public sealed class BosLevelWorldSourceTests
     {
         Assert.True(catalog.TryGetEntry(id, out var entry), "the catalog lists " + id);
         return entry;
+    }
+
+    /// <summary>The Background line the Inspection panel shows for a scene's geometry.</summary>
+    private static string BackgroundLine(WorldEntry entry, BosLevelWorldSceneResult scene)
+    {
+        var details = BosLevelWorldInspection.DescribeSceneElement(entry, scene, BosLevelWorldIds.GeometryElement);
+        Assert.NotNull(details);
+        return details.Properties.ToDictionary(static pair => pair.Key, static pair => pair.Value)["Background"];
     }
 }
