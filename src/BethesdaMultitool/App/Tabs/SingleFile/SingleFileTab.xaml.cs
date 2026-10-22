@@ -99,6 +99,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         catch (Exception exception) { (failures ??= []).Add(exception); }
         try { if (_questDetails is { } quest) await quest.DisposeAsync(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
+        try { await MusicRecordPanel.DisposeAsync(); }
+        catch (Exception exception) { (failures ??= []).Add(exception); }
         try { DisposeNpcViewerResources(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
         try { await DisposeActorGalleryAsync(); }

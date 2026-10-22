@@ -401,6 +401,7 @@
                   <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
                   </Grid.RowDefinitions>
 
                   <StackPanel Grid.Row="0" Margin="0,0,0,8" Spacing="8">
@@ -453,6 +454,9 @@
                   <ContentControl x:Name="QuestPageSlot" Grid.Row="1" Visibility="Collapsed" IsTabStop="False"
                                   HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
                                   AutomationProperties.AutomationId="Records.QuestPage" />
+                  <!--  A Daggerfall song record (DMUS) plays its General MIDI render here, or says why it does not
+                        (MusicRecordControl, the Assets pane's song preview). Hidden for every other record.  -->
+                  <local:MusicRecordControl x:Name="MusicRecordPanel" Grid.Row="2" />
                 </Grid>
               </Border>
             </Grid>

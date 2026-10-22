@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Interplay;
 using BethesdaMultitool.Core.Formats.Redguard;
+using BethesdaMultitool.Core.Media.Music;
 using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Commands.Audio;
@@ -16,19 +17,32 @@ namespace BethesdaMultitool.CLI.Commands.Audio;
 ///     Creative Voice (<c>.VOC</c>), Interplay ACM, Daggerfall's <c>DAGGER.SND</c> and Redguard's
 ///     <c>MAIN.SFX</c> to WAV, XMIDI (<c>.XMI</c>/<c>.XFM</c>) and Daggerfall's HMI songs (<c>.HMI</c>,
 ///     MIDI.BSA) to standard MIDI; a RIFF/WAVE sound (Battlespire's SPIRE.SND) passes through as it is. <c>info</c>
-///     reports each format through the same reader <c>decode</c> converts it with.
+///     reports each format through the same reader <c>decode</c> converts it with. An HMI song also renders on the
+///     General MIDI device with <c>--render gm</c> (<see cref="HmiMusicExport" />: <c>&lt;stem&gt;.gm.wav</c> and its
+///     receipt <c>&lt;stem&gt;.render.json</c>), at the master volume <c>--master-volume</c> names.
 /// </summary>
 public static class AudioCommand
 {
     public static Command Create()
     {
+        return Create(GeneralMidiBank.LoadShipped);
+    }
+
+    /// <summary>
+    ///     The command group, its General MIDI renders playing the bank <paramref name="loadBank" /> loads: the one shipped
+    ///     beside the executable (<see cref="GeneralMidiBank.LoadShipped()" />), or a test's synthetic bank. It is loaded
+    ///     once per command, when the first song renders.
+    /// </summary>
+    internal static Command Create(Func<GeneralMidiBank> loadBank)
+    {
+        ArgumentNullException.ThrowIfNull(loadBank);
         var command = new Command("audio", "Decode classic-game audio to standard formats");
-        command.Subcommands.Add(CreateDecodeCommand());
+        command.Subcommands.Add(CreateDecodeCommand(loadBank));
         command.Subcommands.Add(CreateInfoCommand());
         return command;
     }
 
-    private static Command CreateDecodeCommand()
+    private static Command CreateDecodeCommand(Func<GeneralMidiBank> loadBank)
     {
         var command = new Command("decode", "Decode an audio file (or a whole archive) to WAV or MIDI");
         var inputArg = new Argument<string>("input")
@@ -57,19 +71,46 @@ public static class AudioCommand
                 "How a looping song is written, as its game's driver plays it (XMIDI: Arena's AIL 2 driver; HMI: FALL.EXE's player). once (default): the intro and one pass, to the first loop end; a song without a loop plays to its end. passes:K: the intro and K passes, K from 1 to 1000 (HMI: jump rules read from FALL.EXE, not yet validated); each song's output is bounded (1,000,000 messages, 32 MiB of them, 1,000,000 events), so a long song is refused at a large K (an HMI refusal names the most passes that fit). markers (XMIDI only): once, with loopStart/loopEnd markers for a looping player. stream: the stored stream once (XMIDI: FOR/NEXT kept as controllers; HMI: played straight through with loopStart/loopEnd markers, the file BMT wrote before)"
         };
 
+        var renderOption = new Option<string?>("--render")
+        {
+            Description =
+                "HMI songs: also render each song as audio. gm: the General MIDI device, MeltySynth 2.4.1 playing the GeneralUser GS 2.0.3 BETA bank that ships beside BethesdaMultitool (never downloaded), written as <stem>.gm.wav with its receipt <stem>.render.json, from the music-start state, once through by default (--loop passes:K for more; stream is the .mid's only), at one fixed level, never normalized; an FM song renders on General MIDI only when asked, and says it is not the game's device for it. none (default): the .mid only"
+        };
+        var floatOption = new Option<bool>("--float")
+        {
+            Description =
+                "With --render gm: write the WAV as 32-bit float, nothing clipped, instead of 16-bit PCM (rounded, clipped samples counted)"
+        };
+        var masterVolumeOption = new Option<int?>("--master-volume")
+        {
+            Description =
+                "HMI songs: FALL.EXE's music master volume, 0 to 128 (default 127, what the music starts at). 128 is what loading a save whose music slider was never moved applies: the engine then sends data bytes of 128, which a General MIDI device drops and a .mid cannot hold, so 128 needs --render gm and writes no .mid"
+        };
+
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
         command.Options.Add(allOption);
         command.Options.Add(outputOption);
         command.Options.Add(deviceOption);
         command.Options.Add(loopOption);
-        command.SetAction((parseResult, _) => Guarded(() => RunDecode(
-            parseResult.GetValue(inputArg)!,
-            parseResult.GetValue(entryOption),
-            parseResult.GetValue(allOption),
-            parseResult.GetValue(outputOption)!,
-            ParseDevice(parseResult.GetValue(deviceOption)),
-            XmidiLoopExport.Parse(parseResult.GetValue(loopOption)))));
+        command.Options.Add(renderOption);
+        command.Options.Add(floatOption);
+        command.Options.Add(masterVolumeOption);
+        command.SetAction((parseResult, cancellationToken) => Guarded(() =>
+        {
+            var exports = new HmiExports(HmiRenderChoice.Parse(parseResult.GetValue(renderOption),
+                parseResult.GetValue(floatOption), parseResult.GetValue(masterVolumeOption)), loadBank,
+                cancellationToken);
+            RunDecode(
+                parseResult.GetValue(inputArg)!,
+                parseResult.GetValue(entryOption),
+                parseResult.GetValue(allOption),
+                parseResult.GetValue(outputOption)!,
+                ParseDevice(parseResult.GetValue(deviceOption)),
+                XmidiLoopExport.Parse(parseResult.GetValue(loopOption)),
+                exports);
+            exports.ReportUnused(parseResult.GetValue(inputArg)!);
+        }, cancellationToken));
         return command;
     }
 
@@ -121,11 +162,20 @@ public static class AudioCommand
             : throw new InvalidOperationException($"'{value}' is not a 16-bit hex device id (for example A000).");
     }
 
-    private static Task<int> Guarded(Action action)
+    /// <summary>
+    ///     Runs a command's action, printing a refusal as an error (exit 1) and a cancellation (Ctrl+C) as such (exit
+    ///     130): a render in progress has removed its <c>.partial</c> file by then, and finished files are kept.
+    /// </summary>
+    private static Task<int> Guarded(Action action, CancellationToken cancellationToken = default)
     {
         try
         {
             action();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            AnsiConsole.MarkupLine("[yellow]Canceled.[/] Finished files were kept; the render in progress left none.");
+            return Task.FromResult(130);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException
                                        or InvalidOperationException)
@@ -197,7 +247,7 @@ public static class AudioCommand
     }
 
     private static void RunDecode(string input, string? entryName, bool all, string outputDir, ushort device,
-        XmidiLoopExport loop)
+        XmidiLoopExport loop, HmiExports exports)
     {
         if (!File.Exists(input))
         {
@@ -235,8 +285,9 @@ public static class AudioCommand
 
             if (HmiFile.IsHmi(bytes))
             {
-                WriteHmiMidi(HmiFile.Parse(bytes, Path.GetFileName(input)), device, outputDir,
-                    HmiLoopExport.From(loop));
+                var name = Path.GetFileName(input);
+                var songLoop = exports.LoopFor(loop, device);
+                exports.Write(HmiMusicSource.FromBytes(bytes, name, name, null, null), device, outputDir, songLoop);
                 return;
             }
 
@@ -272,7 +323,9 @@ public static class AudioCommand
 
             if (HmiFile.IsHmi(bytes))
             {
-                WriteHmiMidi(HmiFile.Parse(bytes, logicalName), device, outputDir, HmiLoopExport.From(loop));
+                var songLoop = exports.LoopFor(loop, device);
+                exports.Write(HmiMusicSource.FromBytes(bytes, logicalName, Path.GetFileName(input), entryName,
+                    exports.ContainerSha256(input)), device, outputDir, songLoop);
                 return;
             }
 
@@ -300,11 +353,16 @@ public static class AudioCommand
         }
 
         // The HMI loop choice is checked before anything is written: XMIDI's 'markers' has no HMI counterpart, and a
-        // batch that met it at its first song would stop part way, after the files before it.
+        // batch that met it at its first song would stop part way, after the files before it. So are the render's own
+        // checks and the General MIDI bank, when the batch renders; a batch without a song checks none of them.
         var entries = archive.ListFiles();
-        var hmiLoop = entries.Any(static e => HmiFile.IsHmiFileName(e.Name))
-            ? HmiLoopExport.From(loop)
-            : HmiLoopExport.Once;
+        var hasSongs = entries.Any(static e => HmiFile.IsHmiFileName(e.Name));
+        var hmiLoop = hasSongs ? exports.LoopFor(loop, device) : HmiLoopExport.Once;
+        if (hasSongs)
+        {
+            exports.Prepare();
+        }
+
         var written = 0;
         var skipped = 0;
         var hmiLoopsApplied = 0;
@@ -356,8 +414,9 @@ public static class AudioCommand
                     // whole batch while each song lists its own, so a song none of whose tracks plays on it is
                     // skipped and named like any song the batch cannot convert: the converter refuses it as a caller
                     // error, which used to end the batch at that song.
-                    var song = HmiFile.Parse(bytes, entry.Name);
-                    if (song.Select(device).Tracks.Count == 0)
+                    var music = HmiMusicSource.FromBytes(bytes, entry.Name, Path.GetFileName(input), entry.FullPath,
+                        exports.ContainerSha256(input));
+                    if (music.Song.Select(device).Tracks.Count == 0)
                     {
                         AnsiConsole.MarkupLine("  [yellow]skipped[/] {0}: no track plays on device {1:X4}",
                             Markup.Escape(entry.Name), device);
@@ -365,7 +424,7 @@ public static class AudioCommand
                         continue;
                     }
 
-                    if (WriteHmiMidi(song, device, outputDir, hmiLoop, true))
+                    if (exports.Write(music, device, outputDir, hmiLoop, true))
                     {
                         hmiLoopsApplied++;
                     }
@@ -396,6 +455,7 @@ public static class AudioCommand
                 Markup.Escape(hmiLoop.ToString()), Markup.Escape(HmiLoopExport.JumpRuleStatus));
         }
 
+        exports.ReportBatch();
         AnsiConsole.MarkupLine("[green]Decoded {0} file(s)[/] to {1}{2}",
             written,
             Markup.Escape(outputDir),
@@ -642,50 +702,316 @@ public static class AudioCommand
         };
     }
 
-    /// <summary>
-    ///     Writes an HMI song as a format 0 standard MIDI file, <c>&lt;stem&gt;.mid</c>, through
-    ///     <see cref="HmiMidiConverter" />: what FALL.EXE sends a driver of type <paramref name="device" />, in its
-    ///     order, its global loop played as <paramref name="loop" /> asks. Tracks written for other devices, events the
-    ///     engine leaves unsent because their track is muted, and a pass count a song without a global loop cannot
-    ///     take are reported even in a quiet batch. Returns whether the loop choice applied (the play stopped at the
-    ///     song's global loop end), which a quiet batch counts for its passes label.
-    /// </summary>
-    private static bool WriteHmiMidi(HmiFile song, ushort device, string outputDir, HmiLoopExport loop,
-        bool quiet = false)
+    /// <summary>The HMI choices of <c>audio decode</c> beside the loop: the render, its sample format and the master volume.</summary>
+    /// <param name="Render">Whether songs render on General MIDI (<c>--render gm</c>).</param>
+    /// <param name="Format">The WAV's sample format (<c>--float</c>).</param>
+    /// <param name="MasterVolume">FALL.EXE's music master volume (<c>--master-volume</c>, 127 by default).</param>
+    /// <param name="Explicit">Whether any of the three was given.</param>
+    private sealed record HmiRenderChoice(bool Render, MusicSampleFormat Format, int MasterVolume, bool Explicit)
     {
-        var conversion = HmiMidiConverter.Convert(song, device, loop: loop);
-        var path = Path.Combine(outputDir, Path.GetFileNameWithoutExtension(song.Name) + ".mid");
-        File.WriteAllBytes(path, conversion.Bytes);
-        var selection = conversion.Selection;
-        var playback = conversion.Playback;
-        if (selection.DroppedTracks.Count > 0)
+        /// <summary>Why a render refuses XMIDI's <c>--loop markers</c>.</summary>
+        private const string MarkersRefusal =
+            "markers applies to XMIDI songs only; a render plays once (the default) or passes:K.";
+
+        /// <summary>Parses the three options, refusing what cannot be written before anything is.</summary>
+        public static HmiRenderChoice Parse(string? render, bool asFloat, int? masterVolume)
         {
-            AnsiConsole.MarkupLine("  [yellow]{0}[/]: {1} track(s) do not play on device {2:X4} and were left out: {3}",
-                Markup.Escape(song.Name), selection.DroppedTracks.Count, device,
-                string.Join(", ", selection.DroppedTracks.Select(static t => t.Index)));
+            var renders = render?.ToLowerInvariant() switch
+            {
+                null or "none" => false,
+                "gm" => true,
+                _ => throw new InvalidOperationException(
+                    $"'{render}' is not a render: none (the default, the .mid only) or gm (the General MIDI device).")
+            };
+            if (asFloat && !renders)
+            {
+                throw new InvalidOperationException("--float applies to a render: pass --render gm.");
+            }
+
+            var master = masterVolume ?? HmiPlayer.DefaultMasterVolume;
+            if (master is < 0 or > HmiPlayer.LoadedSaveMasterVolume)
+            {
+                throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                    $"--master-volume takes 0 to {HmiPlayer.LoadedSaveMasterVolume} (127 when the music starts, 128 after loading a save whose music slider was never moved), not {master}."));
+            }
+
+            if (master > HmiPlayer.DefaultMasterVolume && !renders)
+            {
+                throw new InvalidOperationException(
+                    "--master-volume 128 renders only: the engine then sends data bytes of 128, which a .mid cannot hold; pass --render gm (no .mid is written).");
+            }
+
+            return new HmiRenderChoice(renders, asFloat ? MusicSampleFormat.Float32 : MusicSampleFormat.Pcm16, master,
+                render is not null || asFloat || masterVolume is not null);
         }
 
-        if (playback.MutedEvents + playback.ReleasesNotSent > 0)
+        /// <summary>
+        ///     Refuses, before anything of an HMI song is written, a render the device or the loop choice cannot make:
+        ///     a render plays once or passes:K, so the stream (the .mid's only) and XMIDI's markers are refused with
+        ///     that reason, and a driver type that is not General MIDI.
+        /// </summary>
+        public void Validate(ushort device, XmidiLoopExport loop)
         {
-            AnsiConsole.MarkupLine(
-                "  [yellow]{0}[/]: {1} event(s) and {2} release(s) of muted tracks are left out, as FALL.EXE does not send them",
-                Markup.Escape(song.Name), playback.MutedEvents, playback.ReleasesNotSent);
+            if (!Render)
+            {
+                return;
+            }
+
+            if (loop.Mode == XmidiLoopMode.Stream)
+            {
+                throw new InvalidOperationException(HmiMusicExport.StreamRefusal + ".");
+            }
+
+            if (loop.Mode == XmidiLoopMode.Markers)
+            {
+                throw new InvalidOperationException(MarkersRefusal);
+            }
+
+            if (!HmiMusicExport.IsGeneralMidiDevice(device))
+            {
+                throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                    $"--render gm plays what a General MIDI driver receives: --device {device:X4} is not one (A000, A001 or A008)."));
+            }
+        }
+    }
+
+    /// <summary>
+    ///     One <c>audio decode</c> run's HMI exports: the render choice, the General MIDI renderer (made once, from the
+    ///     bank the factory loads, before the first file of a run that renders is written), the command's cancellation
+    ///     (Ctrl+C stops a render, whose <c>.partial</c> file goes), and what the run rendered, for a batch's summary.
+    /// </summary>
+    private sealed class HmiExports(HmiRenderChoice choice, Func<GeneralMidiBank> loadBank,
+        CancellationToken cancellationToken)
+    {
+        private GmRenderer? _renderer;
+        private string? _containerSha256;
+        private int _songs;
+        private int _renders;
+        private int _fmOnGeneralMidi;
+
+        /// <summary>
+        ///     The HMI loop choice of the run's <c>--loop</c>, the render's checks first
+        ///     (<see cref="HmiRenderChoice.Validate" />): called when the first HMI song is met, before anything of it
+        ///     is written, so an input without one is never refused for them.
+        /// </summary>
+        public HmiLoopExport LoopFor(XmidiLoopExport loop, ushort device)
+        {
+            choice.Validate(device, loop);
+            return HmiLoopExport.From(loop);
         }
 
-        if (quiet && loop.Mode == HmiLoopMode.Passes && selection.Loop is null)
+        /// <summary>Loads the bank now when the run renders, so a missing bank is refused before anything is written.</summary>
+        public void Prepare()
         {
-            AnsiConsole.MarkupLine("  [yellow]{0}[/]: {1}", Markup.Escape(song.Name),
-                Markup.Escape(DescribeNoLoop(loop)));
+            if (choice.Render)
+            {
+                _renderer ??= new MeltySynthGmRenderer(loadBank());
+            }
         }
 
-        if (!quiet)
+        /// <summary>The archive's SHA-256 for a render's receipt, hashed once; null when the run does not render.</summary>
+        public string? ContainerSha256(string archivePath)
         {
-            AnsiConsole.MarkupLine("[green]Wrote[/] {0}  [grey]{1}[/]", Markup.Escape(path),
-                Markup.Escape(string.Create(CultureInfo.InvariantCulture,
-                    $"{selection.Tracks.Count} track(s) for device {device:X4}, {playback.NoteOns} note-ons, {loop.Describe()}, {DescribeHmiEnd(song, selection, playback)}")));
+            if (!choice.Render)
+            {
+                return null;
+            }
+
+            return _containerSha256 ??= HmiMusicSource.Sha256OfFile(archivePath);
         }
 
-        return playback.LoopApplied;
+        /// <summary>
+        ///     Writes one song's exports: its .mid (none at master volume 128, which a .mid cannot hold) and, with
+        ///     <c>--render gm</c>, its General MIDI render and receipt. The render is planned first
+        ///     (<see cref="HmiMusicExport.Plan" />), so a render the song cannot make writes nothing, its .mid
+        ///     included. In a quiet batch a pass count a song without a global loop cannot take is noted here, whether
+        ///     or not a .mid is written. Returns whether the loop choice applied.
+        /// </summary>
+        public bool Write(HmiMusicSource source, ushort device, string outputDir, HmiLoopExport loop, bool quiet = false)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _songs++;
+            Prepare();
+            var plan = _renderer is null
+                ? null
+                : HmiMusicExport.Plan(source.Song,
+                    new HmiRenderRequest(device, choice.MasterVolume, loop, choice.Format));
+            if (quiet && loop.Mode == HmiLoopMode.Passes && source.Song.Select(device).Loop is null)
+            {
+                AnsiConsole.MarkupLine("  [yellow]{0}[/]: {1}", Markup.Escape(source.Song.Name),
+                    Markup.Escape(DescribeNoLoop(loop)));
+            }
+
+            var loopApplied = false;
+            if (choice.MasterVolume <= HmiPlayer.DefaultMasterVolume)
+            {
+                loopApplied = WriteHmiMidi(source.Song, device, outputDir, loop, choice.MasterVolume, quiet);
+            }
+            else if (!quiet)
+            {
+                AnsiConsole.MarkupLine(
+                    "  [yellow]{0}[/]: no .mid at master volume 128 (the engine's data bytes of 128 cannot be held by a MIDI file)",
+                    Markup.Escape(source.Song.Name));
+            }
+
+            if (plan is null || _renderer is not { } renderer)
+            {
+                return loopApplied;
+            }
+
+            var export = HmiMusicExport.WriteGeneralMidi(source, plan, renderer, outputDir, true, cancellationToken);
+            var request = plan.Request;
+            _renders++;
+            if (export.Rendering.OnItsDevice is false)
+            {
+                _fmOnGeneralMidi++;
+            }
+
+            if (!quiet)
+            {
+                AnsiConsole.MarkupLine("[green]Wrote[/] {0}  [grey]{1}[/]", Markup.Escape(export.WavePath),
+                    Markup.Escape(DescribeRender(export, request, renderer.Description)));
+            }
+
+            return loopApplied || export.Rendering.Playback.LoopApplied;
+        }
+
+        /// <summary>A batch's render summary, after its songs.</summary>
+        public void ReportBatch()
+        {
+            if (_renders == 0 || _renderer is not { } renderer)
+            {
+                return;
+            }
+
+            var description = renderer.Description;
+            var level = string.Create(CultureInfo.InvariantCulture,
+                $"{description.Synthesizer} {description.Version} at {description.MasterGainDb:+0.0;-0.0} dB, game master volume {choice.MasterVolume}");
+            var fm = _fmOnGeneralMidi == 0
+                ? string.Empty
+                : string.Create(CultureInfo.InvariantCulture,
+                    $"; {_fmOnGeneralMidi} FM song(s), for which General MIDI is not the game's device");
+            var noMidi = choice.MasterVolume > HmiPlayer.DefaultMasterVolume
+                ? "; no .mid at master volume 128 (a MIDI file cannot hold its data bytes of 128)"
+                : string.Empty;
+            AnsiConsole.MarkupLine("  [green]Rendered {0} HMI song(s) on General MIDI[/] ({1}){2}{3}", _renders,
+                Markup.Escape(level), Markup.Escape(fm), Markup.Escape(noMidi));
+        }
+
+        /// <summary>Says so when the HMI options were given and the input held no HMI song.</summary>
+        public void ReportUnused(string input)
+        {
+            if (choice.Explicit && _songs == 0)
+            {
+                AnsiConsole.MarkupLine(
+                    "[yellow]Note:[/] --render, --float and --master-volume apply to HMI songs; {0} held none.",
+                    Markup.Escape(Path.GetFileName(input)));
+            }
+        }
+
+        /// <summary>
+        ///     Writes an HMI song as a format 0 standard MIDI file, <c>&lt;stem&gt;.mid</c>, through
+        ///     <see cref="HmiMidiConverter" />: what FALL.EXE sends a driver of type <paramref name="device" />, in
+        ///     its order, its global loop played as <paramref name="loop" /> asks. Tracks written for other devices,
+        ///     events the engine leaves unsent because their track is muted are reported even in a quiet batch (a pass
+        ///     count a song without a global loop cannot take is noted by <see cref="Write" />). Returns whether the
+        ///     loop choice applied (the play stopped at the song's global loop end), which a quiet batch counts for its
+        ///     passes label. The file is the one the Assets pane's Export MIDI writes
+        ///     (<see cref="HmiMusicExport.WriteMidi" />).
+        /// </summary>
+        private static bool WriteHmiMidi(HmiFile song, ushort device, string outputDir, HmiLoopExport loop,
+            int masterVolume, bool quiet = false)
+        {
+            var export = HmiMusicExport.WriteMidi(song, device, masterVolume, loop, outputDir, true);
+            var path = export.Path;
+            var conversion = export.Conversion;
+            var selection = conversion.Selection;
+            var playback = conversion.Playback;
+            if (selection.DroppedTracks.Count > 0)
+            {
+                AnsiConsole.MarkupLine("  [yellow]{0}[/]: {1} track(s) do not play on device {2:X4} and were left out: {3}",
+                    Markup.Escape(song.Name), selection.DroppedTracks.Count, device,
+                    string.Join(", ", selection.DroppedTracks.Select(static t => t.Index)));
+            }
+
+            if (playback.MutedEvents + playback.ReleasesNotSent > 0)
+            {
+                AnsiConsole.MarkupLine(
+                    "  [yellow]{0}[/]: {1} event(s) and {2} release(s) of muted tracks are left out, as FALL.EXE does not send them",
+                    Markup.Escape(song.Name), playback.MutedEvents, playback.ReleasesNotSent);
+            }
+
+            if (!quiet)
+            {
+                var master = masterVolume == HmiPlayer.DefaultMasterVolume
+                    ? string.Empty
+                    : string.Create(CultureInfo.InvariantCulture, $", master volume {masterVolume}");
+                AnsiConsole.MarkupLine("[green]Wrote[/] {0}  [grey]{1}[/]", Markup.Escape(path),
+                    Markup.Escape(string.Create(CultureInfo.InvariantCulture,
+                        $"{selection.Tracks.Count} track(s) for device {device:X4}, {playback.NoteOns} note-ons, {loop.Describe()}, {DescribeHmiEnd(song, selection, playback)}{master}")));
+            }
+
+            return playback.LoopApplied;
+        }
+
+        /// <summary>
+        ///     A General MIDI render's Wrote line: the song's device class and where FALL.EXE names it, the synthesizer
+        ///     at its one fixed level and the bank, the game's master volume, the loop (for a song without a loop
+        ///     point, that a pass count does not apply, owner decision D2), the span and its tail, the levels, the
+        ///     voices (and whether they reached the limit), the format, that nothing is normalized, what the device
+        ///     stage dropped and the notes struck again while held.
+        /// </summary>
+        private static string DescribeRender(HmiGmExport export, HmiRenderRequest request, GmRendererDescription renderer)
+        {
+            var culture = CultureInfo.InvariantCulture;
+            var rendering = export.Rendering;
+            var render = rendering.Render;
+            var dropped = render.MessagesDropped == 0
+                ? string.Empty
+                : string.Create(culture,
+                    $"; the device stage dropped {render.MessagesDropped} message(s) carrying a data byte of 128");
+            var jumps = request.Loop.Mode == HmiLoopMode.Passes && rendering.Playback.LoopApplied
+                ? "; " + HmiLoopExport.JumpRuleStatus
+                : string.Empty;
+            var peak = render.PeakDbfs is { } p ? string.Create(culture, $"{p:F1} dBFS") : "silent";
+            var rms = render.RmsDbfs is { } r ? string.Create(culture, $"{r:F1} dBFS") : "silent";
+            var format = request.Format == MusicSampleFormat.Pcm16
+                ? string.Create(culture, $"16-bit PCM, {export.Receipt.Output.ClippedSamples:N0} sample(s) clipped")
+                : string.Create(culture, $"32-bit float, {render.SamplesBeyondFullScale:N0} sample(s) beyond full scale");
+            var tail = render.TailEnd == GmTailEnd.Quiet ? "quiet" : "10 s limit";
+            var loop = request.Loop.Mode == HmiLoopMode.Passes && rendering.Selection.Loop is null
+                ? DescribeNoLoop(request.Loop)
+                : request.Loop.Describe();
+            var limit = render.PolyphonyLimitReached
+                ? ", the voice limit: voices were taken for new notes"
+                : string.Empty;
+            var restruck = render.RestruckNotes == 0
+                ? string.Empty
+                : string.Create(culture,
+                    $"; {render.RestruckNotes} note(s) struck again while held, each keeping its first voice");
+            return string.Create(culture,
+                $"{DescribeSongDevice(rendering.Device)}, {renderer.Synthesizer} {renderer.Version} at {renderer.MasterGainDb:+0.0;-0.0} dB (one fixed level), {renderer.Bank.Name}, game master volume {request.MasterVolume}, {loop}, {render.SongSeconds:F3} s + {render.TailSeconds:F3} s tail ({tail}), peak {peak}, RMS {rms}, polyphony peak {render.PolyphonyPeak}{limit}, {format}, not normalized{dropped}{restruck}{jumps}; receipt {Path.GetFileName(export.ReceiptPath)}");
+        }
+
+        /// <summary>
+        ///     A song's device class as the CLI names it: "General MIDI song (FALL.EXE table A slot 32, read)", an FM
+        ///     song rendered on General MIDI and "not the game's device for this song", or a song FALL.EXE does not
+        ///     name.
+        /// </summary>
+        private static string DescribeSongDevice(DaggerfallSongDevice device)
+        {
+            var site = device.Sites.Count == 0
+                ? string.Empty
+                : string.Create(CultureInfo.InvariantCulture,
+                    $" (FALL.EXE {device.Sites[0].Place}, {device.Evidence.ToString().ToLowerInvariant()})");
+            return device.Class switch
+            {
+                DaggerfallSongDeviceClass.GeneralMidi => "General MIDI song" + site,
+                DaggerfallSongDeviceClass.Fm => "FM song" + site + " rendered on General MIDI: " +
+                                                HmiMusicExport.NotTheGameDevice,
+                _ => "song " + HmiMusicExport.UnclassifiedNote
+            };
+        }
     }
 
     /// <summary>
@@ -1297,6 +1623,7 @@ public static class AudioCommand
         table.AddRow("Controller slots", song.ControllerSlotCount.ToString(culture));
         table.AddRow("Device", Markup.Escape(string.Create(culture,
             $"{device:X4}: {selection.Tracks.Count} of {song.Tracks.Count} track(s){dropped}")));
+        table.AddRow("Device class", Markup.Escape(DescribeDeviceClass(DaggerfallSongDevices.Classify(song.Name))));
         table.AddRow("Note-ons", selection.Tracks.Sum(static t => t.NoteOnCount).ToString("N0", culture));
         table.AddRow("Drums (stored stream)", Markup.Escape(drums));
         table.AddRow("Loop", Markup.Escape(DescribeLoop(song, selection.Loop)));
@@ -1333,6 +1660,27 @@ public static class AudioCommand
         }
 
         AnsiConsole.Write(tracks);
+    }
+
+    /// <summary>
+    ///     The device class row of <c>audio info</c>: the class FALL.EXE's tables give the song, every place they name it
+    ///     (read from table A, or inferred from table B and the code pairs), and its counterparts on the other class.
+    /// </summary>
+    private static string DescribeDeviceClass(DaggerfallSongDevice device)
+    {
+        if (device.Class == DaggerfallSongDeviceClass.Unclassified)
+        {
+            return HmiMusicExport.UnclassifiedInfo;
+        }
+
+        var places = string.Join(", ", device.Sites.Select(static s => s.Place));
+        var evidence = device.Evidence.ToString().ToLowerInvariant();
+        var counterparts = string.Join(", ", device.Counterparts);
+        return device.Class == DaggerfallSongDeviceClass.GeneralMidi
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"General MIDI (FALL.EXE {places}; {evidence}); FM counterpart {counterparts}")
+            : string.Create(CultureInfo.InvariantCulture,
+                $"FM (FALL.EXE {places}; {evidence}): a General MIDI render is not the game's device for it; General MIDI counterpart {counterparts}");
     }
 
     /// <summary>A track's output channel for the info table: the channel, "-" when the device drops it, "none" when it never claims one.</summary>

@@ -51,6 +51,12 @@ TestResults/
 # Logs
 *.log
 
+# The General MIDI bank (GeneralUser GS, 32 MB, third-party) ships beside the executable from a copy the project
+# hosts, never from git: committing it needs the owner's approval (quiet-music DESIGN.md, C5-A). Builds copy it into
+# their output folders only; these lines keep any stray copy out of a routine commit.
+*.sf2
+/src/BethesdaMultitool/GeneralUser-GS/
+
 # Native dependencies (add to repo if needed)
 xcompress64.dll
 XnaNative.dll

@@ -119,6 +119,7 @@
                       AdditionalProperties="TargetFramework=net10.0;TargetFrameworks=;RuntimeIdentifier=;RuntimeIdentifiers=;SelfContained=false;PublishSingleFile=false"
                       GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSingleFile" />
     <PackageReference Include="Magick.NET-Q16-AnyCPU" GeneratePathProperty="true" />
+    <PackageReference Include="MeltySynth" GeneratePathProperty="true" />
     <PackageReference Include="BCnEncoder.Net" />
     <PackageReference Include="SharpGLTF.Toolkit" />
     <PackageReference Include="System.CommandLine" />
@@ -199,6 +200,65 @@
           Condition="'$(IsCrossTargetingBuild)' != 'true'">
     <Error Condition="'$(PkgMagick_NET-Q16-AnyCPU)' == '' or !Exists('$(PkgMagick_NET-Q16-AnyCPU)/Notice.txt')"
            Text="The restored Magick.NET-Q16-AnyCPU Notice.txt is required for publishing. Run the coordinated locked restore to generate its package path." />
+  </Target>
+
+  <!-- MeltySynth's MIT notice, exactly as its package ships it, beside both single-file publishes (THIRD_PARTY_LICENSES
+       reproduces it too). -->
+  <ItemGroup Condition="'$(PkgMeltySynth)' != '' and Exists('$(PkgMeltySynth)/LICENSE.txt')">
+    <None Include="$(PkgMeltySynth)/LICENSE.txt"
+          Link="licenses/MeltySynth/LICENSE.txt"
+          TargetPath="licenses/MeltySynth/LICENSE.txt"
+          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+  <Target Name="RequireMeltySynthDistributionNotice" BeforeTargets="ComputeFilesToPublish"
+          Condition="'$(IsCrossTargetingBuild)' != 'true'">
+    <Error Condition="'$(PkgMeltySynth)' == '' or !Exists('$(PkgMeltySynth)/LICENSE.txt')"
+           Text="The restored MeltySynth LICENSE.txt is required for publishing. Run the coordinated locked restore to generate its package path." />
+  </Target>
+
+  <!-- The General MIDI bank General MIDI renders play (Core/Media/Music/GeneralMidiBank.cs; owner decision C5-A):
+       GeneralUser GS 2.0.3 BETA with its author's LICENSE.txt and README.md, a separate folder beside the executable
+       (GeneralUser-GS/), never embedded in the single-file bundle and never in the repository. It comes from a copy the
+       project hosts: GeneralUserGsDirectory names the folder holding the three files (by default the shared Media
+       store's Reference/Music/GeneralUser-GS-2.0.3-BETA beside the repository). Where that folder exists, the build
+       hard-links the files beside this project's executable (no 32 MB copy per output folder) and a publish adds them,
+       each time checking the bank against its pinned SHA-256; where it does not, the output has no bank, a publish says
+       so with warning BMTGM001, and a render is refused by name at run time. Only an inner build (one target
+       framework) runs these targets: the cross-targeting outer build has no TargetDir, so a copy there would land in
+       this project's own folder, inside the repository. -->
+  <PropertyGroup>
+    <GeneralUserGsDirectory Condition="'$(GeneralUserGsDirectory)' == ''">$(MSBuildThisFileDirectory)..\..\..\Media\Reference\Music\GeneralUser-GS-2.0.3-BETA\</GeneralUserGsDirectory>
+    <GeneralUserGsDirectory Condition="!HasTrailingSlash('$(GeneralUserGsDirectory)')">$(GeneralUserGsDirectory)\</GeneralUserGsDirectory>
+    <GeneralUserGsSha256>9575028C7A1F589F5770FCCC8CFF2734566AF40CD26ED836944E9A5152688CFE</GeneralUserGsSha256>
+  </PropertyGroup>
+  <ItemGroup>
+    <_GeneralUserGsFile Include="$(GeneralUserGsDirectory)GeneralUser-GS.sf2;$(GeneralUserGsDirectory)LICENSE.txt;$(GeneralUserGsDirectory)README.md" />
+  </ItemGroup>
+  <Target Name="VerifyGeneralUserGsBank"
+          Condition="'$(IsCrossTargetingBuild)' != 'true' and Exists('$(GeneralUserGsDirectory)GeneralUser-GS.sf2')">
+    <Error Condition="!Exists('$(GeneralUserGsDirectory)LICENSE.txt') or !Exists('$(GeneralUserGsDirectory)README.md')"
+           Text="GeneralUser GS ships with its author's LICENSE.txt and README.md: $(GeneralUserGsDirectory) lacks one." />
+    <VerifyFileHash File="$(GeneralUserGsDirectory)GeneralUser-GS.sf2" Hash="$(GeneralUserGsSha256)" Algorithm="SHA256" />
+  </Target>
+  <Target Name="CopyGeneralUserGsBank" AfterTargets="Build" DependsOnTargets="VerifyGeneralUserGsBank"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(IsCrossTargetingBuild)' != 'true' and '$(TargetDir)' != '' and Exists('$(GeneralUserGsDirectory)GeneralUser-GS.sf2')">
+    <Copy SourceFiles="@(_GeneralUserGsFile)" DestinationFolder="$(TargetDir)GeneralUser-GS"
+          SkipUnchangedFiles="true" UseHardlinksIfPossible="true" />
+    <ItemGroup>
+      <FileWrites Include="@(_GeneralUserGsFile->'$(TargetDir)GeneralUser-GS\%(Filename)%(Extension)')" />
+    </ItemGroup>
+  </Target>
+  <Target Name="IncludeGeneralUserGsBankInPublish" AfterTargets="ComputeResolvedFilesToPublishList"
+          DependsOnTargets="VerifyGeneralUserGsBank" Condition="'$(IsCrossTargetingBuild)' != 'true'">
+    <Warning Condition="!Exists('$(GeneralUserGsDirectory)GeneralUser-GS.sf2')" Code="BMTGM001"
+             Text="GeneralUser GS was not found in $(GeneralUserGsDirectory): this publish carries no General MIDI bank, and its renders are refused by name. Set GeneralUserGsDirectory to the hosted copy." />
+    <ItemGroup Condition="Exists('$(GeneralUserGsDirectory)GeneralUser-GS.sf2')">
+      <ResolvedFileToPublish Include="@(_GeneralUserGsFile)">
+        <RelativePath>GeneralUser-GS\%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
   </Target>
 
   <!-- Runtime data files used by both CLI and GUI builds. -->

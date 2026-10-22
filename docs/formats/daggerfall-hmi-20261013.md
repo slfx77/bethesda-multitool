@@ -90,7 +90,10 @@ never set); CC 108 releases the channel's notes but its handler does not advance
 CC 108 loses sync. CC 106/107 feed channel stealing. Device check (sub_b23c1): a listed A000 plays on A000, A001,
 A008; A002 on A002, A009; else exact. Master volume: 127 from the music init (0x68A78) until a save is loaded; a
 save's Options record (type 0x17, word +4) then applies; a new game writes 128 there (0x509B8), the options slider
-0..127.
+0..127. HmiPlayer takes 0 to 128 (slice S2b, HmiPlayer.LoadedSaveMasterVolume) and at 128 sends what the engine sends:
+a CC 7 of 127 and a drum note of velocity 127 under a drum volume of 128 each go out with a data byte of 128 (over
+MIDI.BSA 2,236 messages once through, 1,952 CC 7 and 284 drum notes; 2,238 straight through), which a standard MIDI
+file cannot hold (the .mid writer refuses 128) and a General MIDI device drops (the render's device stage, below).
 
 ## Music start and loops (HmiPlayer, 2026-10-21: slice S1 of TestOutput/quiet-music-investigation-20261020/DESIGN.md)
 
@@ -99,7 +102,7 @@ starts, FALL.EXE's MIDI driver init (sub_9ec82) sends a driver reset (sub_9f3b4)
 channel by channel on the 15 entries that have a channel (45 messages), and on the FM drivers then loads MELODIC.BNK
 and DRUM.BNK. A song change sends no reset: it sets the first song's start state only, and a later song inherits what
 its predecessor left. Every HmiPlayer playback opens with it (the Init phase, tick 0), Assumed: the song is the first
-after the music starts (HmiPlayer.InitAssumption, the label slice S2's render receipt is to carry). Over MIDI.BSA's
+after the music starts (HmiPlayer.InitAssumption, the label every render receipt carries). Over MIDI.BSA's
 once spans, 97 non-drum channels in 51 songs strike a note before their first CC 7, all on the same tick (none on an
 earlier one): a General MIDI device applies CC 7 to the notes already sounding, so on General MIDI at master 127 the
 reset changes no note; on the FM driver whether a CC 7 reaches a sounding note is open (DESIGN.md S3), so those 97
@@ -156,7 +159,8 @@ practice only passes:K of a long song gets there: DUNGEON.HMI fits about 90 pass
 ## Conversion (`audio decode`, HmiFile.ToStandardMidi)
 
 Format 0, division 60, one tempo of 500,000 us per quarter: one HMI tick is one SMF tick. The file holds the
-player's messages for the chosen device at master volume 127, in the engine's order: at each tick the releases, then
+player's messages for the chosen device at master volume 127 (`--master-volume` 0 to 127; 128 renders only, below), in
+the engine's order: at each tick the releases, then
 the track events in play order (track index order within a tick; a jump's messages at its FE 15), then the stop's
 releases; header items first; consumed controllers and the FE events that play as text after their event's
 messages; each track's text names its logical and output channels. The Init phase is not written (owner decision D3,
@@ -172,6 +176,91 @@ device types, and what the loop section lists. `audio decode --all` skips and na
 on the device and converts the rest (`cf6c292e`), and notes a song without a loop asked for passes:K. `audio info`
 prints the loop end (track, branch, counter, seam) and the once-through span beside the stored length; its drum row
 counts the stored stream ("Drums (stored stream)": OVERSNOW's stream strikes 1,082 drum notes, its once file 367).
+
+## General MIDI renders (`audio decode --render gm`, the Assets pane, DMUS records; slice S2, 2026-10-21)
+
+The playback HmiPlayer sends a General MIDI driver (A000, A001 or A008: the tracks it selects, the Init phase first)
+rendered as the game's General MIDI device would play it (Core/Media/Music; owner decisions D1 and D3 of
+TestOutput/quiet-music-investigation-20261020/DESIGN.md section 0b): the GmRenderer contract with MeltySynth 2.4.1
+(MIT) as its first synthesizer, 44,100 Hz stereo, 64-frame blocks, 256 voices, reverb and chorus on, and one master
+volume for every render, 0.29783106 (MeltySynth's 0.5 less 4.5 dB, matched once to capture D's whole 80 s clip: C3-B);
+nothing is normalized or limited. The MeltySynth side of that match was Codex's 2026-10-17 render, MeltySynth 2.4.1 at
+0.5 with 64 voices playing OVSN_127.MID through its own sequencer, not this renderer (256 voices, the playback's
+messages in its own blocks): V-GM1 holds this renderer's 80 s level to capture D within 0.25 dB, and a larger offset
+means the constant is derived once again from it. One stream: the messages play in the .mid writer's merge order.
+Timing: a message at
+tick t belongs at frame round(t x 367.5), half up, and takes effect at the first block starting at or after it (up to
+63 frames late). Span: once through by default (passes:K takes K passes; a stream is the .mid's only), then a release
+tail until 0.5 s in a row stays below -90 dBFS in both channels, or 10 s. Device stage: a channel message carrying a
+data byte of 0x80 or more is dropped, as DOSBox-X's MIDI parser and an MPU-401 synth drop FALL.EXE's bytes of 128, and
+counted by kind; SysEx passes (MeltySynth ignores it). MeltySynth ignores SoundFont modulators, NRPN (GDAY___D and
+GDUNGN4 send 108 selects; no song selects an RPN), CC 70, poly aftertouch and channel pressure: what it ignores is
+counted per render. A note-on of a key still held on its channel adds a voice and keeps the first, where FluidSynth
+releases the first: 118 of MIDI.BSA's 102,608 note-ons once through, in 30 songs (SNEAKING 22, GCURSE 14, 20.HMI 11),
+none in OVERSNOW; counted per render as restruck notes. The voices' peak is counted, and whether it reached the
+256-voice limit (where MeltySynth takes a sounding voice for a new note). Its CC 121 keeps CC 7, so a channel the Init
+phase left at CC 7 = 0 stays silent until its own CC 7 (V-RESET), and at master 128 OVERSNOW's strings and choir
+(channels 0, 3 and 5) stay silent, as capture C shows.
+
+Bank: GeneralUser GS 2.0.3 BETA (S. Christian Collins, License v2.0; INAM "GeneralUser GS 2.0.3 BETA", 32,319,396
+bytes, SHA-256 9575028c...8cfe, the bank of the captures C, D and H), shipped as a separate folder beside the
+executable (GeneralUser-GS/GeneralUser-GS.sf2 with the author's LICENSE.txt and README.md, never embedded in the
+single-file bundle), taken from the copy the project hosts and checked against the SHA-256 when built and when loaded;
+it is never downloaded, no setting names another bank (C5-C was not chosen), and a missing or different file is
+refused by name. Only an inner (single target framework) build copies it, beside that build's executable; a publish
+without it warns (BMTGM001); `*.sf2` and the project's own GeneralUser-GS folder are git-ignored.
+
+Device classes (DaggerfallSongDevices; read out of FALL.EXE 1.07 and the 1.0 CD, identical but for addresses): table A
+(1.07 0x1876AC, 1.0 CD 0x177570) holds 122 song pointers, slots 0 to 60 the General MIDI half and 61 to 121 the FM
+half, slot i's FM song standing for slot i's (read: the music groups point at the FM half for A002 and A009); table B
+(0x1878AC, 0x177770) holds D1 to D10 then D1FM to D10FM; eight code pairs (0x7803F to 0x7820E, 0x761A7 to 0x76376)
+load a General MIDI name and, 9 bytes later, an FM name. Table B and the code pairs are inferred as the same halves.
+71 songs are General MIDI (55 read, 16 inferred), 59 FM (45 read, 14 inferred); 21.HMI and TEST.HMI are named
+nowhere and render on General MIDI, saying so. No song sits in both halves (a split at slot 60 or 62 would put 10.HMI
+or FM_DNGN1 in both).
+
+CLI: `audio decode <HMI|MIDI.BSA> --render gm` (loose, `-e`, `--all`) writes `<stem>.gm.wav` and `<stem>.render.json`
+beside `<stem>.mid`; `--float` writes 32-bit float (format 3) instead of 16-bit PCM (rounded half to even, clipped
+samples counted); `--master-volume 128` renders the loaded-save state and writes no .mid. An FM song renders on
+General MIDI only when asked and says "not the game's device for this song". Each render line names the synthesizer at
+its one fixed level ("MeltySynth 2.4.1 at -4.5 dB (one fixed level)") apart from the game's master volume. A song
+without a loop point plays to its end and says a pass count does not apply (owner decision D2), on the render line, in
+a quiet batch and in the receipt. Refused before anything is written: `--float` or 128 without a render; with one, when
+the first HMI song is met (so no other input is refused for it), `--loop stream` or `markers` and a device that is not
+General MIDI; a bank that cannot be loaded; and, the render planned before the song's .mid is written, whatever the
+player or the WAV's size refuses. Ctrl+C stops a render, removes its `.partial` file and exits 130. An archive is hashed
+as a stream. The receipt (schema bmt-music-render/1, source-generated JSON) states the input (the loose song's file
+name, or the archive's file name, the entry and the archive's SHA-256, the same in the CLI and the GUI), the device
+class with its sites and counterparts, the playback (master volume, loop, stop tick, jumps and their rule status, for a
+song without a loop point that the count does not apply, the Init phase and its assumption), the renderer
+(synthesizer, version, the runtime and platform, settings, the master gain and its provenance, its limitations, the
+bank, not normalized, messages sent and ignored, restruck notes), the device stage's drops and the output (format,
+frames, span, tail and what ended it, peak, RMS, clipped samples, polyphony peak and whether it reached the limit). It
+is indented with line feeds and ends with one; nothing in it depends on the clock or the path, so one build on one
+platform writes the same receipt twice (the platform's math library may round a sample differently on another).
+`audio info` names the device class. GUI: the Assets pane previews a General MIDI or unnamed song as its render (A000,
+master 127, once through) through the converted-PCM route, its status line naming the class, the synthesizer at its
+fixed level, the bank, the game's master volume, span, peak, clipped samples, the player's volume (80 % when it starts;
+restated when it moves) and "not normalized"; an FM song is refused by name ("FM render not available yet"); a
+selection retires the previous one's audio first. The export row writes the .mid, or the WAV and its receipt, with a
+whole-number loop count (1 by default, absent with its reason for a song without a loop; a count above the most an
+export of the song can take, HmiMusicExport.MostPasses, is refused in the pane's words) and reports in the pane's
+export status, which a new selection does not hide; Explore > Data > Records gives a DMUS record the same preview.
+
+Validation (Bucket-B, GeneralMidiRenderRetailTests; gates, until a run records their outcome): V-GM1, OVERSNOW's
+section levels within 1.3 dB of the lossless captures D (master 127) and C (128) in song time (Codex's MeltySynth render
+at 0.5 less 4.5 dB measured -0.54 to +0.36 dB from capture D per section and -0.005 dB over the 80 s; no MeltySynth
+render at 128 was ever measured, so capture C's gate is a first measurement), the 80 s within 0.25 dB of capture D, and
+capture C's near misses (the bytes of 128 kept, no Init phase) outside the band; V-LOOP-GM, OVERSNOW at passes:4 against
+capture D's own passes 2 to 4 (which repeat at the 120 Hz loop length within 10 ms) within the same band, the stored
+stream outside it, the jump without its note cut reported (one bell on OVERSNOW: a blind spot left to V-JUMP); V-DET
+(two renders, the same bytes); V-DEV (DaggerfallSongDevicesRetailTests, both FALL.EXE builds); a survey of the 72
+General MIDI and unnamed songs, none reaching the voice limit. Not gated: the per-2 s windows and the octave bands,
+V-RESET's 62 to 125 Hz band among them (on the pair the band would be calibrated on, MeltySynth's 62.5 to 125 Hz
+level sits 0.7 to 2.8 dB above the captured synth's after C3-B, so V-GM1's 1.3 dB cannot hold it). Not modeled: the FM
+path (S3 to S5: an FM song has no render yet), MeltySynth's fidelity cost per instrument (V-GM1b, an owner-approved
+capture run), the state a later song inherits, the loaded-save volume 128 in the GUI (the CLI's `--master-volume 128`
+only).
 
 ## Figures
 

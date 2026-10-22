@@ -312,6 +312,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             _hasRecords = false;
             await AssetsBrowser.AttachWorkspaceSourceAsync(_browser.Current!);
             DataBrowser.AttachDialogueAudioSource(_browser.Current!);
+            DataBrowser.AttachMusicRecordSource(_browser.Current!);
             WorkspaceSourceToolbar.SourcePath = plan.SourcePath;
             UpdateRecordSourceSummary();
             if (plan.AnalysisPath is null)

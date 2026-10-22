@@ -1,4 +1,6 @@
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Audio;
+using BethesdaMultitool.Core.Media.Music;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -21,9 +23,10 @@ public sealed partial class AssetBrowserTab
 
     /// <summary>Retains an export message independently of source and conversion lifetimes.</summary>
     /// <param name="key">The export message resource key.</param>
-    private void SetLocalizedAssetExportStatus(string key)
+    /// <param name="arguments">The message's arguments.</param>
+    private void SetLocalizedAssetExportStatus(string key, params object?[] arguments)
     {
-        RuntimeLocalization.Set(AssetExportStatus, TextBox.TextProperty, key);
+        RuntimeLocalization.Set(AssetExportStatus, TextBox.TextProperty, key, arguments);
         AssetExportStatus.Visibility = Visibility.Visible;
     }
 
@@ -49,6 +52,110 @@ public sealed partial class AssetBrowserTab
     /// <summary>Cancels the active export without discarding completed outputs.</summary>
     private void CancelAssetExport_Click(object sender, RoutedEventArgs args) => _exportCancellation?.Cancel();
 
+    /// <summary>Writes the previewed song's .mid with its loop count.</summary>
+    private async void ExportMusicMidi_Click(object sender, RoutedEventArgs args) => await ExportSongAsync(false);
+
+    /// <summary>Writes the previewed song's General MIDI render and its receipt with its loop count.</summary>
+    private async void ExportMusicWav_Click(object sender, RoutedEventArgs args) => await ExportSongAsync(true);
+
+    /// <summary>
+    ///     Exports the previewed Daggerfall song through the CLI's service (<see cref="HmiMusicExport" />): its .mid, or
+    ///     its General MIDI render (<c>&lt;stem&gt;.gm.wav</c>, 16-bit PCM, master volume 127) with the receipt
+    ///     <c>&lt;stem&gt;.render.json</c>, over the loop count (owner decision D2: 1 is once through, as the game plays
+    ///     a looping song before it repeats; a song without a loop point plays to its end). It takes the pane's export
+    ///     slot before the folder picker opens, so Cancel export stops a render, no other export runs beside it, and a
+    ///     picker failure is reported like any export failure; Replace existing outputs applies. A count above the most
+    ///     an export of the song can take (<see cref="HmiMusicExport.MostPasses" />) is refused by name, in the pane's
+    ///     words. Progress and the outcome go to the pane's export status, which a new selection does not hide.
+    /// </summary>
+    /// <param name="wave">The render, else the .mid.</param>
+    private async Task ExportSongAsync(bool wave)
+    {
+        if (_exportCancellation is not null || _musicSong is not { } song)
+        {
+            return;
+        }
+
+        var loop = song.HasLoop ? AssetMusicSource.LoopFromCount(MusicLoopPasses.Value) : HmiLoopExport.Once;
+        var overwrite = AssetExportOverwrite.IsChecked == true;
+        using var cancellation = new CancellationTokenSource();
+        _exportCancellation = cancellation;
+        ExtractSelectedButton.IsEnabled = ConvertSelectedDdxButton.IsEnabled = false;
+        CancelAssetExportButton.IsEnabled = true;
+        UpdateMusicExportButtons();
+        try
+        {
+            var output = await PickFolderAsync();
+            if (output is null || _disposed)
+            {
+                return;
+            }
+
+            MusicSampleFormat? format = wave ? MusicSampleFormat.Pcm16 : null;
+            if (loop.Passes > 1)
+            {
+                var most = await Task.Run(() => HmiMusicExport.MostPasses(song.Source.Song, HmiFile.DefaultDevice,
+                    HmiPlayer.DefaultMasterVolume, format), cancellation.Token);
+                if (loop.Passes > most)
+                {
+                    if (!_disposed)
+                    {
+                        SetLocalizedAssetExportStatus("AssetMusic_TooManyPasses", most, song.Name);
+                    }
+
+                    return;
+                }
+            }
+
+            if (wave)
+            {
+                SetLocalizedAssetExportStatus("AssetMusic_Rendering", song.Name);
+                var request = new HmiRenderRequest(HmiFile.DefaultDevice, HmiPlayer.DefaultMasterVolume, loop,
+                    MusicSampleFormat.Pcm16);
+                var render = await Task.Run(() => HmiMusicExport.WriteGeneralMidi(song.Source, request,
+                    ShippedGmRenderer.Get(), output, overwrite, cancellation.Token), cancellation.Token);
+                if (!_disposed)
+                {
+                    SetLocalizedAssetExportStatus("AssetMusic_WroteWav", render.WavePath,
+                        Path.GetFileName(render.ReceiptPath));
+                }
+            }
+            else
+            {
+                var midi = await Task.Run(() => HmiMusicExport.WriteMidi(song.Source.Song, HmiFile.DefaultDevice,
+                    HmiPlayer.DefaultMasterVolume, loop, output, overwrite), cancellation.Token);
+                if (!_disposed)
+                {
+                    SetLocalizedAssetExportStatus("AssetMusic_WroteMidi", midi.Path);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            if (!_disposed)
+            {
+                SetLocalizedAssetExportStatus("AssetExport_Canceled");
+            }
+        }
+        catch (Exception exception)
+        {
+            if (!_disposed)
+            {
+                SetAssetExportStatus(exception.Message);
+            }
+        }
+        finally
+        {
+            _exportCancellation = null;
+            if (!_disposed)
+            {
+                ExtractSelectedButton.IsEnabled = ConvertSelectedDdxButton.IsEnabled = true;
+                CancelAssetExportButton.IsEnabled = false;
+                UpdateMusicExportButtons();
+            }
+        }
+    }
+
     /// <summary>Retains the source and selected identities through picking and conversion.</summary>
     private async Task ExportSelectedAsync(AssetExportMode mode)
     {
@@ -60,6 +167,7 @@ public sealed partial class AssetBrowserTab
         _exportCancellation = cancellation;
         ExtractSelectedButton.IsEnabled = ConvertSelectedDdxButton.IsEnabled = false;
         CancelAssetExportButton.IsEnabled = true;
+        UpdateMusicExportButtons();
         var overwrite = AssetExportOverwrite.IsChecked == true;
         try
         {
@@ -114,6 +222,7 @@ public sealed partial class AssetBrowserTab
             {
                 ExtractSelectedButton.IsEnabled = ConvertSelectedDdxButton.IsEnabled = true;
                 CancelAssetExportButton.IsEnabled = false;
+                UpdateMusicExportButtons();
             }
         }
     }

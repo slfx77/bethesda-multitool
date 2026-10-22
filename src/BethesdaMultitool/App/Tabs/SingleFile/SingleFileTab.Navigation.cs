@@ -398,6 +398,7 @@ public sealed partial class SingleFileTab
             FilterAndRebuildTreeView(_currentSearchQuery);
             _selectedBrowserNode = null;
             _questDetails?.Leave();
+            MusicRecordPanel.Leave();
             PropertyPanel.Children.Clear();
             GoToOffsetButton.Visibility = Visibility.Collapsed;
             ViewWorldspaceButton.Visibility = Visibility.Collapsed;

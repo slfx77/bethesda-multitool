@@ -218,6 +218,7 @@
           "CommunityToolkit.WinUI.Controls.Sizers": "[8.2.251219, )",
           "DDXConv": "[1.0.0, )",
           "Magick.NET-Q16-AnyCPU": "[14.14.0, )",
+          "MeltySynth": "[2.4.1, )",
           "Microsoft.Graphics.Win2D": "[1.4.0, )",
           "Microsoft.Web.WebView2": "[1.0.3967.48, )",
           "Microsoft.Windows.SDK.BuildTools": "[10.0.26100.4654, )",
@@ -349,6 +350,12 @@
         "dependencies": {
           "Magick.NET.Core": "14.14.0"
         }
+      },
+      "MeltySynth": {
+        "type": "CentralTransitive",
+        "requested": "[2.4.1, )",
+        "resolved": "2.4.1",
+        "contentHash": "5Rzqh2H8bSZ+bna5hMbsQwEdqdaCEIkBaWzCSyKa5VV5oDZ9Zfi53dkGrUqdkQGT45Ltmv1WSzFlgmI9cD1I1w=="
       },
       "Microsoft.Graphics.Win2D": {
         "type": "CentralTransitive",

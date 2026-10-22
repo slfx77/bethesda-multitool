@@ -27,11 +27,6 @@
           "SixLabors.ImageSharp": "3.1.7"
         }
       },
-      "CommunityToolkit.HighPerformance": {
-        "type": "Transitive",
-        "resolved": "8.4.0",
-        "contentHash": "flxspiBs0G/0GMp7IK2J2ijV9bTG6hEwFc/z6ekHqB6nwRJ4Ry2yLdx+TkbCUYFCl4XhABkAwomeKbT6zM2Zlg=="
-      },
       "Magick.NET.Core": {
         "type": "Transitive",
         "resolved": "14.14.0",
@@ -84,9 +79,12 @@
           "BCnEncoder.Net": "[2.2.0, )",
           "DDXConv": "[1.0.0, )",
           "Magick.NET-Q16-AnyCPU": "[14.14.0, )",
+          "MeltySynth": "[2.4.1, )",
           "SharpGLTF.Toolkit": "[1.0.6, )",
           "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
           "Slfx77.Multitool.Media": "[0.1.0-preview.20260910.1, )",
+          "Slfx77.Multitool.Media.Blender": "[0.1.0-preview.20260910.1, )",
+          "Slfx77.Multitool.WinUI.Direct3D12.Shaders": "[0.1.0-preview.20260910.1, )",
           "Spectre.Console": "[0.55.2, )",
           "System.CommandLine": "[2.0.8, )",
           "Vortice.D3DCompiler": "[3.8.3, )",
@@ -113,8 +111,34 @@
       "slfx77.multitool.media": {
         "type": "Project",
         "dependencies": {
+          "BCnEncoder.Net": "[2.2.0, )",
+          "CommunityToolkit.HighPerformance": "[8.4.0, )",
           "SharpGLTF.Core": "[1.0.6, )",
+          "SixLabors.ImageSharp": "[3.1.12, )",
+          "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
+          "Slfx77.Multitool.Media.Processing": "[0.1.0-preview.20260910.1, )"
+        }
+      },
+      "slfx77.multitool.media.blender": {
+        "type": "Project",
+        "dependencies": {
+          "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
+          "Slfx77.Multitool.Media.Processing": "[0.1.0-preview.20260910.1, )"
+        }
+      },
+      "slfx77.multitool.media.processing": {
+        "type": "Project",
+        "dependencies": {
           "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )"
+        }
+      },
+      "slfx77.multitool.winui.direct3d12.shaders": {
+        "type": "Project",
+        "dependencies": {
+          "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
+          "Vortice.D3DCompiler": "[3.8.3, )",
+          "Vortice.DXGI": "[3.8.3, )",
+          "Vortice.Direct3D12": "[3.8.2, )"
         }
       },
       "BCnEncoder.Net": {
@@ -126,6 +150,12 @@
           "CommunityToolkit.HighPerformance": "8.4.0"
         }
       },
+      "CommunityToolkit.HighPerformance": {
+        "type": "CentralTransitive",
+        "requested": "[8.4.0, )",
+        "resolved": "8.4.0",
+        "contentHash": "flxspiBs0G/0GMp7IK2J2ijV9bTG6hEwFc/z6ekHqB6nwRJ4Ry2yLdx+TkbCUYFCl4XhABkAwomeKbT6zM2Zlg=="
+      },
       "Magick.NET-Q16-AnyCPU": {
         "type": "CentralTransitive",
         "requested": "[14.14.0, )",
@@ -134,6 +164,12 @@
         "dependencies": {
           "Magick.NET.Core": "14.14.0"
         }
+      },
+      "MeltySynth": {
+        "type": "CentralTransitive",
+        "requested": "[2.4.1, )",
+        "resolved": "2.4.1",
+        "contentHash": "5Rzqh2H8bSZ+bna5hMbsQwEdqdaCEIkBaWzCSyKa5VV5oDZ9Zfi53dkGrUqdkQGT45Ltmv1WSzFlgmI9cD1I1w=="
       },
       "SharpGLTF.Toolkit": {
         "type": "CentralTransitive",
