@@ -905,6 +905,11 @@ classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon
 #   the 78: native row (`deleted` true) + `bmt.daggerfall.scene.grid-deleted-models`, not drawn by default
 #   (deleted:k in scene.editor); a block read ALONE has no grid entry and draws it. Tower Kingsley is 13 blocks
 #   (16 is its region): 3 deleted.
+#   ⚑ DUNGEON FRAME CLEAR READ (classic-frame-clears-20261022.md section 2): FALL.EXE fills every pixel no span
+#   covers with palette index 0xDF in buildings and dungeons (sub_50C23; sub_12A98B mode 0): PAL.RAW (3, 3, 3),
+#   (12, 12, 12) promoted; ⛔ not ART_PAL.COL's (15, 15, 15). DaggerfallDungeonSceneBuilder.FrameClear reads the
+#   install's PAL.RAW (retail's color without one). Exteriors draw the SKYnn.DAT band (mode 2 fills nothing): not
+#   modeled yet, so they keep the viewer's gray.
 #   Daggerfall SAVEn slots (`Core/Formats/Daggerfall/DaggerfallSaveSlot`, Bucket-B only — Steam ships
 #     SAVE0..SAVE5 as autocloud stubs, so a slot is recognised by SAVETREE.DAT, never by the directory).
 #     `SAVETREE.DAT` tiles EXACTLY: 19-B header (i32 version 0x126, i32 X/Y/Z, u16 index of the current
@@ -1010,6 +1015,12 @@ classic level export <BS6.BSA|.BS6|dir> -e NAME -o <dir>  # Assemble one level i
 #   72 above; `BattlespireWalkMotion` = GAME.EXE's motion and a WalkBody (eye 72, step 29, radius 16, 90 above the feet) at
 #   unit scale 256, no document collision. ⚠ BMT truncates the EXACT height; GAME.EXE's float32 chop lands one unit toward zero
 #   on 255 of 707 start-like FLADs (L2 56 vs the game's 55, L8 79 vs 80): pin BMT's own figures, the game's within one.
+#   ⚑ FRAME CLEAR READ (docs/formats/classic-frame-clears-20261022.md section 1): GAME.EXE fills every span no
+#   polygon covers with an x555 word (sub_6ee1c, sub_6f8a4): 0x3DEF (123, 123, 123) when the LEVELS.TXT line's haze
+#   is 444 (0x26385), else 0x0421 (8, 8, 8); bit replication Assumed (<< 3 gives 120). BMT:
+#   BattlespireWorldSceneBuilder.FrameClear of the light's line (DMKK's entry 444, its night line 555: owner to
+#   confirm; no line 0x0421). Not modeled: zones (8, 8, 8; BMT's L5 and L8 starts lie outside every zone object,
+#   Inferred test), under water 0x109A (33, 33, 214), the sky sheet and the water plane.
 #   ⚑⚑ MESH TEXTURES (GAME.EXE read + emulated + independently verified 2026-10-09; `BattlespireBsiLookup`,
 #   `BattlespireTextureResolver`; TestOutput/game-exe-mesh-textures-re-20261009 and its -verify sibling): a plane's
 #   DWORD at +2 (not a u16) is a base-40 BSI stem (`BattlespireTextureName`), and the stem takes the FIRST BSI.BSA
@@ -1210,6 +1221,10 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   A .zsk sky shows a fixed 256 x 256 window at word T + 4 whatever its header says (counted: stored n + 1;
 #   uncounted: n + 2), unkeyed and unlit. ⚠ Retail's all-zero interior skies cannot tell the uncounted two-word
 #   shift from one word; only a synthetic sky can.
+#   ⚑ FRAME CLEAR READ (classic-frame-clears-20261022.md section 3): 6r51.app draws the .zsk sky INSTEAD of
+#   clearing; its no-sky clear is this[0x630] = 0, shown through .zlu entry 0 = 0 (21 of 21 zones): black.
+#   ShadowkeyWorldSceneBuilder.FrameClear is black for every zone; where an interior's sky cap does not reach, the
+#   game keeps the previous frame, which BMT draws black (stated approximation).
 # ⚑ Oblivion PSP WORLD MATERIALS AND LIGHTS READ from the EBOOT (`c4c75c04`; materials investigator + binding
 #   verifier, TestOutput/oblivion-psp-materials-verify-20261014/REPORT.md section 3;
 #   docs/formats/oblivion-psp-world-materials-20261015.md): the GE samples by the BOUND RASTER's +0x68 word, never the
@@ -1225,6 +1240,12 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   name). ⚠ Shared lowers no blend + alpha test pair: the GE state (ALPHA 0xDF000032 with ATST 0xDBFF0006, depth,
 #   cull, draw order) is a native row (bmt.oblivionpsp.world.render-state). The 2D map keeps the stored colors (owner
 #   call).
+# ⚑ Oblivion PSP FRAME CLEAR READ (classic-frame-clears-20261022.md section 4): the 2007-1-31 camera controller
+#   clears every frame (0x21162C; calling it RenderWare's camera clear is Inferred) to zone+0x154, the zone's LAST
+#   CZone command 6 R, G, B (reader 0x889A0 slot 6; alpha ignored; none = black, 0x87D74):
+#   OblivionPspWorldZone.ClearColor, strictly 4 bytes. Slot 6 also found in 2006-11-21, 2007-1-11 and 2007-2-1
+#   (their clear path Assumed); 2006-6-9 (17 CZone commands, not 18) and 2007-4-27 Open. A CSkyDome (22 of 72
+#   zones) covers it, Inferred, and is not drawn yet; the display's 5650 or 8888 format is Open.
 # ⚑ A CONSOLE DISC IS AN INSTALL too: `stats <FALLOUTBOS.iso>` works on Fallout: Brotherhood of
 #   Steel (2004, PS2). `ClassicSourceProbe.TryDetectDiscImage` mounts the ISO through the archive
 #   probe chain and matches the profile markers (SYSTEM.CNF + DATA\ALL.DDF) against its ENTRY

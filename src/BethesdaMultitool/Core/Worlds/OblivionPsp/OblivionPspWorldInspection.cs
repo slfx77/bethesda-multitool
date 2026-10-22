@@ -23,7 +23,9 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     <para>
 ///         <b>Scene.</b> One element, the render world (<see cref="OblivionPspWorldLegend.GeometryElement" />): its resource,
 ///         its sectors and triangles, how it is drawn and what is assumed about it, its lights, the placed objects, the
-///         collision, and where the scene opened.
+///         collision, the screen background its document declares (the zone's frame clear,
+///         <see cref="OblivionPspWorldSceneBuilder.FrameClear" />, or why its command 6 gives none), and where the scene
+///         opened.
 ///     </para>
 /// </remarks>
 internal static class OblivionPspWorldInspection
@@ -142,7 +144,7 @@ internal static class OblivionPspWorldInspection
         }
 
         var zone = scene.Zone;
-        var properties = new List<KeyValuePair<string, string>>(10)
+        var properties = new List<KeyValuePair<string, string>>(11)
         {
             Property("Category", GeometryCategory),
             Property("Pack entry", string.Create(CultureInfo.InvariantCulture,
@@ -180,6 +182,10 @@ internal static class OblivionPspWorldInspection
             _ => "the render world (no CZoneCollision world is attached)"
         }));
         properties.Add(Property("Walk", Walk));
+        properties.Add(Property("Background",
+            scene.Document.ScreenBackground is null && zone.ClearColorProblem is { } problem
+                ? "none: " + problem + "; the view's own clear color shows where nothing is drawn"
+                : ClassicSolidScreenBackground.InspectionText(scene.Document.ScreenBackground)));
         properties.Add(Property("Opens at", scene.Start.Describe()));
         properties.Add(Property("Element ID", ElementId(elementId)));
         return new MapInspectionDetails(entry.Label, properties);

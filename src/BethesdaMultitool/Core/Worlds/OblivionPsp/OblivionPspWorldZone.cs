@@ -123,6 +123,17 @@ internal sealed record OblivionPspWorldTextureCensus(
 ///         <b>Placed objects</b> are read with the zone's geometry (<see cref="OblivionPspPlacedObjectSet" />), not here: the
 ///         catalog keeps only the entities and resources they are chosen from.
 ///     </para>
+///     <para>
+///         <b>Clear color</b> (2026-10-22, docs/formats/classic-frame-clears-20261022.md section 4). The <c>CZone</c>
+///         entity's command <see cref="ClearColorCommand" /> holds four bytes R, G, B, A, which the 2007-1-31 EBOOT's CZone
+///         reader (0x889A0, jump table 0x2C5ED0 slot 6, 0x88B20) stores at zone+0x154, the color the camera controller
+///         clears every frame to (<see cref="ClearColor" />; alpha not kept); a zone without the command keeps the CZone
+///         set-up's default 0, 0, 0, 0 (0x87D74). The reader handles the commands in stored order and each command 6
+///         overwrites zone+0x154, so the LAST command 6 of the entity's <c>CZone</c> sections is taken
+///         (<see cref="ClearColorOf" />; <see cref="OblivionPspEntity.TryGetCommand" /> would give the first). Read strictly:
+///         a last command 6 of another length gives no color and says why (<see cref="ClearColorProblem" />). Every retail
+///         zone of the six builds carries exactly one command 6, of four bytes.
+///     </para>
 /// </remarks>
 internal sealed class OblivionPspWorldZone
 {
@@ -140,6 +151,12 @@ internal sealed class OblivionPspWorldZone
 
     /// <summary>The class whose command 0 is taken as the eye height.</summary>
     public const string CameraClass = "CFirstPersonCamera";
+
+    /// <summary>The <c>CZone</c> command whose four bytes R, G, B, A are the zone's frame clear color.</summary>
+    public const uint ClearColorCommand = 6;
+
+    /// <summary>The bytes of a clear color command: R, G, B, A.</summary>
+    public const int ClearColorLength = 4;
 
     /// <summary>The largest texture dictionary read, as the dictionary reader's source limit.</summary>
     public const int MaximumDictionaryBytes = 64 * 1024 * 1024;
@@ -170,6 +187,19 @@ internal sealed class OblivionPspWorldZone
 
     /// <summary>The <c>CZone</c> entity's own zone name (command 1); differs from the entry name on 28 retail zones.</summary>
     public string? ZoneName { get; private set; }
+
+    /// <summary>
+    ///     The zone's frame clear color, red, green and blue (see the type remarks): the last <c>CZone</c> command
+    ///     <see cref="ClearColorCommand" />, or black when the entity has none (<see cref="ClearColorIsDefault" />); null
+    ///     when that command holds another length than four bytes, or the entry holds no single <c>CZone</c> entity.
+    /// </summary>
+    public (byte Red, byte Green, byte Blue)? ClearColor { get; private set; }
+
+    /// <summary>Whether <see cref="ClearColor" /> is the CZone set-up's default black: the entity has no command 6.</summary>
+    public bool ClearColorIsDefault { get; private set; }
+
+    /// <summary>Why the zone's command 6 gives no clear color, or null.</summary>
+    public string? ClearColorProblem { get; private set; }
 
     /// <summary>The render world's resource, whose payload offsets index the entry.</summary>
     public OblivionPspResourceWrapper? WorldResource { get; private set; }
@@ -306,6 +336,7 @@ internal sealed class OblivionPspWorldZone
         }
 
         ZoneName = zones[0].CommandText(ZoneClass, 1);
+        ReadClearColor(zones[0]);
         var world = FirstWorld(content, zones[0]);
         if (world is null)
         {
@@ -325,6 +356,63 @@ internal sealed class OblivionPspWorldZone
         ReadDictionaries(install, content, bytes);
         Textures = Census(decoded);
         return null;
+    }
+
+    /// <summary>
+    ///     The clear color a <c>CZone</c> entity leaves (see the type remarks): the red, green and blue of its last command
+    ///     <see cref="ClearColorCommand" />; black, the set-up's default, when it has none; null, with the reason, when that
+    ///     command is not four bytes.
+    /// </summary>
+    /// <param name="zone">The <c>CZone</c> entity.</param>
+    /// <param name="isDefault">Whether the color is the default because the entity has no command 6.</param>
+    /// <param name="problem">Why there is no color, or null.</param>
+    /// <returns>The color, or null.</returns>
+    public static (byte Red, byte Green, byte Blue)? ClearColorOf(OblivionPspEntity zone, out bool isDefault,
+        out string? problem)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        ReadOnlyMemory<byte>? last = null;
+        foreach (var section in zone.Sections)
+        {
+            if (!string.Equals(section.ClassName, ZoneClass, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (var command in section.Commands)
+            {
+                if (command.Index == ClearColorCommand)
+                {
+                    last = command.Data;
+                }
+            }
+        }
+
+        isDefault = last is null;
+        problem = null;
+        if (last is not { } data)
+        {
+            return (0, 0, 0);
+        }
+
+        if (data.Length != ClearColorLength)
+        {
+            problem = string.Create(CultureInfo.InvariantCulture,
+                $"its CZone command {ClearColorCommand} holds {data.Length} bytes, " +
+                $"not the {ClearColorLength} (R, G, B, A) the game reads");
+            return null;
+        }
+
+        var color = data.Span;
+        return (color[0], color[1], color[2]);
+    }
+
+    /// <summary>The clear color of the zone's one <c>CZone</c> entity (<see cref="ClearColorOf" />).</summary>
+    private void ReadClearColor(OblivionPspEntity zone)
+    {
+        ClearColor = ClearColorOf(zone, out var isDefault, out var problem);
+        ClearColorIsDefault = isDefault;
+        ClearColorProblem = problem;
     }
 
     private void ReadCollision(OblivionPspEntryContent content, byte[] bytes, OblivionPspResourceWrapper renderWorld,

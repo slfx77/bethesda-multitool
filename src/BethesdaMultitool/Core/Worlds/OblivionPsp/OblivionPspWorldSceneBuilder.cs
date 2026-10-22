@@ -75,7 +75,7 @@ internal sealed record OblivionPspWorldSceneResult(WorldSceneDocument Document, 
 /// <summary>
 ///     Builds the scene document of one Oblivion PSP zone: its frame (shared with its map), one instance of the render
 ///     world's model (<see cref="OblivionPspWorldModelBuilder" />, loaded by the content provider when a view first needs
-///     it), the start pose and the walk metrics.
+///     it), the start pose, the walk metrics and the zone's frame clear.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -98,6 +98,21 @@ internal sealed record OblivionPspWorldSceneResult(WorldSceneDocument Document, 
 ///     </para>
 ///     <para>
 ///         <b>Bounds.</b> The world's header bounds and the start's eye, widened by <see cref="BoundsMargin" />.
+///     </para>
+///     <para>
+///         <b>Background</b> (2026-10-22, docs/formats/classic-frame-clears-20261022.md section 4). The document's screen
+///         background is the zone's frame clear (<see cref="FrameClear" />). Read in the 2007-1-31 EBOOT: every frame the
+///         camera controller [0x2D65B8] calls 0x21162C (0x23B2C..0x23B6C, in 0x23A0C) with the RGBA at its +0x10 and mode
+///         6, ORed with the image flag once +0x12E is set; 0x21162C reaches the device's GE CLEAR (standard function 21,
+///         0x226954, 0x228E78; calling it RenderWare's camera clear follows the public enum, Inferred); and each zone frame
+///         0x626C8 copies zone+0x154 (<see cref="OblivionPspWorldZone.ClearColor" />) to +0x10. That the clear comes before
+///         the zone, sky dome and world draws, and that a <c>CSkyDome</c> (22 of 2007-1-31's 72 zones) covers it, is
+///         Inferred; the dome is not drawn yet. The alpha byte is ignored; whether the display shows the color through a
+///         5650 or an 8888 frame buffer (5650 would quantize it) is Open. In the 2006-11-21, 2007-1-11 and 2007-2-1 EBOOTs
+///         only the command 6 handler was located (slot 6 of the CZone reader's jump table), so their clear path is the
+///         2007-1-31 reading, Assumed; in 2006-6-9 (whose CZone sections carry 17 commands, 0 to 16, where the later
+///         builds carry 18) and 2007-4-27 the reader was not located (Open), and the same reading is Assumed. A zone whose
+///         command 6 does not read declares no background.
 ///     </para>
 /// </remarks>
 internal static class OblivionPspWorldSceneBuilder
@@ -139,9 +154,40 @@ internal static class OblivionPspWorldSceneBuilder
                 ? null
                 : new CameraPose(start.Eye, start.Forward, OblivionPspWorldFrame.WorldUp),
             Content = content,
-            MotionOptions = WalkOptions(start.EyeHeight)
+            MotionOptions = WalkOptions(start.EyeHeight),
+            ScreenBackground = FrameClear(zone)
         };
         return new OblivionPspWorldSceneResult(document, zone, start);
+    }
+
+    /// <summary>
+    ///     A zone's frame clear as the document's screen background (see the type remarks): its
+    ///     <see cref="OblivionPspWorldZone.ClearColor" />, with an Inspection summary naming where the color comes from and
+    ///     whether the zone's sky dome covers it in the game; null when the zone's command 6 does not read.
+    /// </summary>
+    /// <param name="zone">The zone.</param>
+    /// <returns>The background, or null.</returns>
+    public static ClassicSolidScreenBackground? FrameClear(OblivionPspWorldZone zone)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        if (zone.ClearColor is not { } color)
+        {
+            return null;
+        }
+
+        var culture = CultureInfo.InvariantCulture;
+        var source = zone.ClearColorIsDefault
+            ? "the CZone set-up's default 0, 0, 0, 0 (0x87D74): the zone carries no command 6"
+            : string.Create(culture,
+                $"CZone command {OblivionPspWorldZone.ClearColorCommand}'s red, green and blue, its alpha ignored");
+        var dome = zone.Entities.Any(static entity => entity.ClassName == OblivionPspPlacementRules.SkyDomeClass)
+            ? "; the zone's CSkyDome, which the game draws over the clear (Inferred), is not drawn yet"
+            : string.Empty;
+        return new ClassicSolidScreenBackground(color.Red, color.Green, color.Blue, string.Create(culture,
+            $"({color.Red}, {color.Green}, {color.Blue}), the zone's frame clear, which the camera controller clears the " +
+            $"3D view to every frame (0x21162C, the color copied from zone+0x154 by 0x626C8): ") + source +
+            "; the clear path read in the 2007-1-31 EBOOT, the command 6 handler also located in 2006-11-21, 2007-1-11 " +
+            "and 2007-2-1; Open in 2006-6-9 and 2007-4-27, where the same reading is Assumed" + dome);
     }
 
     /// <summary>Where a zone's scene opens (see the type remarks).</summary>

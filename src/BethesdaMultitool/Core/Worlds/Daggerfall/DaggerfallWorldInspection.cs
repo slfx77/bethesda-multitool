@@ -27,8 +27,9 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///     </para>
 ///     <para>
 ///         <b>Scene.</b> A dungeon scene places one element, the dungeon's composed geometry
-///         (<see cref="DaggerfallDungeonLegend.GeometryElement" />), described by its record, blocks and start; any other
-///         identity has no scene element and no description. Property names are English, as the World tab's are.
+///         (<see cref="DaggerfallDungeonLegend.GeometryElement" />), described by its record, blocks, the screen background
+///         its document declares (the frame clear, <see cref="DaggerfallDungeonSceneBuilder.FrameClear" />) and its start;
+///         any other identity has no scene element and no description. Property names are English, as the World tab's are.
 ///     </para>
 /// </remarks>
 internal static class DaggerfallWorldInspection
@@ -203,13 +204,14 @@ internal static class DaggerfallWorldInspection
 
         var level = scene.Level;
         var resolved = level.Blocks.Slots.Count(static slot => slot.Resolution is { IsResolved: true });
-        var properties = new List<KeyValuePair<string, string>>(6)
+        var properties = new List<KeyValuePair<string, string>>(7)
         {
             Property("Category", GeometryCategory),
             Property("Dungeon record", DaggerfallWorldInstall.MapsArchiveName + " " + level.RecordPath),
             Property("Blocks", string.Create(CultureInfo.InvariantCulture,
                 $"{resolved} of {level.Blocks.Slots.Count} slots resolve in BLOCKS.BSA")),
             Property("Scene reader", DaggerfallDungeonSceneFormat.FormatId),
+            Property("Background", ClassicSolidScreenBackground.InspectionText(scene.Document.ScreenBackground)),
             Property("Opens at", scene.Start.Describe()),
             Property("Element ID", ElementId(elementId))
         };

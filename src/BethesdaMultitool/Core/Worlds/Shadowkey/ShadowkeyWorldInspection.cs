@@ -27,8 +27,9 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///         <b>Scene.</b> A Shadowkey scene places one element, the zone's composed geometry
 ///         (<see cref="ShadowkeyWorldLegend.GeometryElement" />), described by its grid file, how its tiles are drawn (untextured:
 ///         tile texturing is unresolved), its resident placements, what is not established about it (the placement mirror,
-///         the walk rule) and where the scene opened; any other identity (a map marker carried over from 2D) has no scene
-///         element and no description.
+///         the walk rule), the screen background its document declares (the black frame clear,
+///         <see cref="ShadowkeyWorldSceneBuilder.FrameClear" />) and where the scene opened; any other identity (a map
+///         marker carried over from 2D) has no scene element and no description.
 ///     </para>
 /// </remarks>
 internal static class ShadowkeyWorldInspection
@@ -148,7 +149,7 @@ internal static class ShadowkeyWorldInspection
         }
 
         var zone = scene.Zone;
-        var properties = new List<KeyValuePair<string, string>>(8)
+        var properties = new List<KeyValuePair<string, string>>(9)
         {
             Property("Category", GeometryCategory),
             Property("Zone file", zone.GridFileName ?? zone.Stem),
@@ -157,6 +158,7 @@ internal static class ShadowkeyWorldInspection
                 $"{zone.ResidentPlacements} of {zone.Placements.Count} resolve to a model the zone loads; the rest stay native rows")),
             Property("Placement mirror", PlacementMirror),
             Property("Walk", Walk),
+            Property("Background", ClassicSolidScreenBackground.InspectionText(scene.Document.ScreenBackground)),
             Property("Opens at", scene.Start.Describe()),
             Property("Element ID", ElementId(elementId))
         };

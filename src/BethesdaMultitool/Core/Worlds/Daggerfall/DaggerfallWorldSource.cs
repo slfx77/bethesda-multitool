@@ -44,7 +44,9 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         with 8 block rows, <see cref="DaggerfallExteriorSceneBuilder.GroundShifted" />), keyed by that set, that shift
 ///         and the block's entry name. The exterior map's game automap layer draws through PAL.RAW
 ///         (<see cref="DaggerfallPalRaw" />), read once; without a readable PAL.RAW an exterior map has no such layer and
-///         opens on its diagnostic automap (<see cref="GamePaletteUnavailableReason" />).
+///         opens on its diagnostic automap (<see cref="GamePaletteUnavailableReason" />). A dungeon scene's frame clear is
+///         the same PAL.RAW's entry 0xDF, or retail's color without one
+///         (<see cref="DaggerfallDungeonSceneBuilder.FrameClear" />).
 ///     </para>
 ///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the directory's existence;
@@ -99,8 +101,8 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
     public IWorldSceneContentProvider Content { get; }
 
     /// <summary>
-    ///     Why exterior maps carry no game automap layer (the install holds no readable PAL.RAW), or null (known once an
-    ///     exterior map has loaded).
+    ///     Why exterior maps carry no game automap layer and a dungeon's frame clear takes retail's color (the install holds
+    ///     no readable PAL.RAW), or null (known once an exterior map or a dungeon scene has loaded).
     /// </summary>
     public string? GamePaletteUnavailableReason { get; private set; }
 
@@ -213,7 +215,8 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
     }
 
     /// <summary>
-    ///     Loads the scene of a dungeon entry of the loaded catalog; its geometry loads later, through <see cref="Content" />.
+    ///     Loads the scene of a dungeon entry of the loaded catalog, its frame clear from PAL.RAW (read once); its geometry
+    ///     loads later, through <see cref="Content" />.
     /// </summary>
     /// <param name="entry">The entry.</param>
     /// <param name="cancellationToken">Cancels the load.</param>
@@ -228,8 +231,12 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
             return null;
         }
 
-        return await RunTaskAsync(async token => DaggerfallDungeonSceneBuilder.Build(
-            await LevelAsync(document, token).ConfigureAwait(false), Content), cancellationToken).ConfigureAwait(false);
+        return await RunTaskAsync(async token =>
+        {
+            var level = await LevelAsync(document, token).ConfigureAwait(false);
+            var frameClear = DaggerfallDungeonSceneBuilder.FrameClear(GamePalette(), GamePaletteUnavailableReason);
+            return DaggerfallDungeonSceneBuilder.Build(level, Content, frameClear);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
