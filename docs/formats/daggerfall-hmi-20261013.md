@@ -229,13 +229,17 @@ none in OVERSNOW; counted per render as restruck notes. The voices' peak is coun
 phase left at CC 7 = 0 stays silent until its own CC 7 (V-RESET), and at master 128 OVERSNOW's strings and choir
 (channels 0, 3 and 5) stay silent, as capture C shows.
 
-Bank: GeneralUser GS 2.0.3 BETA (S. Christian Collins, License v2.0; INAM "GeneralUser GS 2.0.3 BETA", 32,319,396
-bytes, SHA-256 9575028c...8cfe, the bank of the captures C, D and H), shipped as a separate folder beside the
-executable (GeneralUser-GS/GeneralUser-GS.sf2 with the author's LICENSE.txt and README.md, never embedded in the
-single-file bundle), taken from the copy the project hosts and checked against the SHA-256 when built and when loaded;
-it is never downloaded, no setting names another bank (C5-C was not chosen), and a missing or different file is
-refused by name. Only an inner (single target framework) build copies it, beside that build's executable; a publish
-without it warns (BMTGM001); `*.sf2` and the project's own GeneralUser-GS folder are git-ignored.
+Bank: GeneralUser GS 2.0.3 BETA (S. Christian Collins, License v2.0; the file's INAM says "GeneralUser GS 2.0.3 BETA",
+its README "version 2.0.3" (2026-02-22); 32,319,396 bytes, SHA-256 9575028c...8cfe, the bank of the captures C, D and
+H), committed with the author's LICENSE.txt and README.md at `data/GeneralUser-GS/`, byte for byte (`.gitattributes`
+marks the folder -text), on the owner's decision of 2026-10-22 (committed, the license permitting it; the author's note
+on where the samples came from is in THIRD_PARTY_LICENSES) and shipped as a separate folder beside the executable
+(GeneralUser-GS/GeneralUser-GS.sf2 with both documents, never embedded in the single-file bundle), checked against the
+SHA-256 when built and when loaded; it is never downloaded, no setting names another bank (C5-C was not chosen), and a
+missing or different file is refused by name. Only an inner (single target framework) build copies it, a plain copy and
+never a link to the tracked file, from `data/GeneralUser-GS/` (GeneralUserGsDirectory) beside that build's executable,
+and a publish adds it; a publish that finds no bank there (a broken checkout) warns BMTGM001. `*.sf2` is git-ignored but
+for the committed bank (a negation), and so is a stray GeneralUser-GS folder in the project.
 
 Device classes (DaggerfallSongDevices; read out of FALL.EXE 1.07 and the 1.0 CD, identical but for addresses): table A
 (1.07 0x1876AC, 1.0 CD 0x177570) holds 122 song pointers, slots 0 to 60 the General MIDI half and 61 to 121 the FM
@@ -274,16 +278,22 @@ whole-number loop count (1 by default, absent with its reason for a song without
 export of the song can take, HmiMusicExport.MostPasses, is refused in the pane's words) and reports in the pane's
 export status, which a new selection does not hide; Explore > Data > Records gives a DMUS record the same preview.
 
-Validation (Bucket-B, GeneralMidiRenderRetailTests; gates, until a run records their outcome): V-GM1, OVERSNOW's
-section levels within 1.3 dB of the lossless captures D (master 127) and C (128) in song time (Codex's MeltySynth render
-at 0.5 less 4.5 dB measured -0.54 to +0.36 dB from capture D per section and -0.005 dB over the 80 s; no MeltySynth
-render at 128 was ever measured, so capture C's gate is a first measurement), the 80 s within 0.25 dB of capture D, and
-capture C's near misses (the bytes of 128 kept, no Init phase) outside the band; V-LOOP-GM, OVERSNOW at passes:4 against
+Validation (Bucket-B, GeneralMidiRenderRetailTests; gates, first run in BMT cycle 28 on 2026-10-22): V-GM1, OVERSNOW's
+section levels within 1.3 dB of the lossless captures in song time, capture D (master 127) on all six sections (Codex's
+MeltySynth render at 0.5 less 4.5 dB measured -0.54 to +0.36 dB from it per section and -0.005 dB over the 80 s) and
+capture C (128) on intro, first20, choir and bassoon; capture C's strings80 and song80 are pinned to their first
+measurement, -2.54 and -1.52 dB within 0.25 dB: the strings are silent in the game and here (62 to 125 Hz over strings80:
+-60.5 dB captured, -60.1 dB rendered) and what they leave is quieter here at 250 to 1,000 Hz (3.4 and 5.3 dB; 0.6 and
+2.9 dB against capture D, where the strings cover it), the two synthesizers' balance on the other instruments, not the
+engine's (TestOutput/gm-triage-20261022/bands.txt); the 80 s within 0.25 dB of capture D, and capture C's near misses
+(the bytes of 128 kept, no Init phase) outside the band on the four gated sections; V-LOOP-GM, OVERSNOW at passes:4 against
 capture D's own passes 2 to 4 (which repeat at the 120 Hz loop length within 10 ms) within the same band, the stored
 stream outside it, the jump without its note cut reported (one bell on OVERSNOW: a blind spot of this gate, which
 V-JUMP's message comparison covers, rejecting the no-cut reading on OVERSNOW and 44 other songs); V-DET
 (two renders, the same bytes); V-DEV (DaggerfallSongDevicesRetailTests, both FALL.EXE builds); a survey of the 72
-General MIDI and unnamed songs, none reaching the voice limit. Not gated: the per-2 s windows and the octave bands,
+General MIDI and unnamed songs, where exactly one reaches the 256-voice limit: GDNGN11, whose channel 6 holds the
+sustain pedal from tick 4,029 to 6,176 over all 161 of its notes (on GeneralUser GS's stereo pairs; no more than 13
+notes are ever held at once; the next song peaks at 154 voices, D7). Not gated: the per-2 s windows and the octave bands,
 V-RESET's 62 to 125 Hz band among them (on the pair the band would be calibrated on, MeltySynth's 62.5 to 125 Hz
 level sits 0.7 to 2.8 dB above the captured synth's after C3-B, so V-GM1's 1.3 dB cannot hold it). Not modeled: the FM
 path (S3 to S5: an FM song has no render yet), MeltySynth's fidelity cost per instrument (V-GM1b, an owner-approved

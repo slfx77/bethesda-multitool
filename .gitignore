@@ -51,10 +51,13 @@ TestResults/
 # Logs
 *.log
 
-# The General MIDI bank (GeneralUser GS, 32 MB, third-party) ships beside the executable from a copy the project
-# hosts, never from git: committing it needs the owner's approval (quiet-music DESIGN.md, C5-A). Builds copy it into
-# their output folders only; these lines keep any stray copy out of a routine commit.
+# The General MIDI bank (GeneralUser GS, 32 MB, third-party) is committed once, with its author's LICENSE.txt and
+# README.md, at data/GeneralUser-GS/ (owner decision 2026-10-22), and builds copy it into their output folders only.
+# These lines keep any other SoundFont, and a stray copy in the project folder, out of a routine commit; the negation
+# re-includes the committed bank, which git honors because no rule in this file excludes data/ or data/GeneralUser-GS/
+# (a negation cannot re-include a file whose parent directory is excluded).
 *.sf2
+!/data/GeneralUser-GS/GeneralUser-GS.sf2
 /src/BethesdaMultitool/GeneralUser-GS/
 
 # Native dependencies (add to repo if needed)

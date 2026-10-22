@@ -666,10 +666,15 @@ audio info <file> [-e <entry>]             # Sample rate, depth, duration, loop/
 #   half up, effective at the next 64-frame block; 256 voices, reverb + chorus, ONE master volume 0.29783106 (0.5 less
 #   4.5 dB, C3-B, matched once to capture D on a 64-voice MeltySynth render of OVSN_127.MID), never normalized; tail to
 #   0.5 s below -90 dBFS or 10 s. The GM DEVICE STAGE drops a channel message with a data byte >= 0x80 (DOSBox-X's MIDI
-#   parser does). Bank: GeneralUser GS 2.0.3 BETA (32,319,396 B, SHA-256 9575028c...) in GeneralUser-GS/ beside the exe
-#   with its LICENSE.txt and README.md, copied by each INNER build and the publish from GeneralUserGsDirectory (default
-#   ../Media/Reference/Music/GeneralUser-GS-2.0.3-BETA/), SHA-256 pinned, NEVER downloaded, never in git (*.sf2
-#   ignored); a publish without it warns BMTGM001; missing = a named refusal. ⚠ MeltySynth ignores SoundFont
+#   parser does). Bank: GeneralUser GS 2.0.3 BETA (32,319,396 B, SHA-256 9575028c...; its README says version 2.0.3,
+#   2026-02-22) is COMMITTED at data/GeneralUser-GS/ with its LICENSE.txt and README.md (owner decision 2026-10-22,
+#   package TestOutput/music-s2-bank-committed-20261022: License v2.0 allows it; the author's sample-provenance note is
+#   in THIRD_PARTY_LICENSES), byte for byte (.gitattributes: /data/GeneralUser-GS/** -text), COPIED beside the exe into
+#   GeneralUser-GS/ by each INNER build and added by the publish (GeneralUserGsDirectory, default data/GeneralUser-GS/;
+#   a plain copy, never a hard link into the tracked file), SHA-256 pinned, NEVER downloaded; *.sf2 stays ignored but
+#   for that file (a negation in .gitignore); a publish that finds no bank (a broken checkout) warns BMTGM001; a bank
+#   missing beside the exe = a named refusal; GeneralMidiRenderRetailTests FAILS without it; every CI checkout carries
+#   it (a plain blob, no LFS: 32 MB is under GitHub's 50 MB warning). ⚠ MeltySynth ignores SoundFont
 #   modulators, NRPN (GDAY___D, GDUNGN4), CC 70 and SysEx, and keeps both voices of a key struck again while held
 #   (FluidSynth releases the first; 118 of 102,608 note-ons in 30 songs): counted per render, with the voice limit.
 #   Device classes (DaggerfallSongDevices; FALL.EXE 1.07 table A 0x1876AC, 1.0 CD 0x177570: slots 0-60 GM, 61-121 FM;

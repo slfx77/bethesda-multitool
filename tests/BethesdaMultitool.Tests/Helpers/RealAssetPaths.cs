@@ -660,19 +660,23 @@ internal static class RealAssetPaths
     }
 
     /// <summary>
-    ///     The General MIDI renderer's bank: GeneralUser GS 2.0.3 BETA, the bank of the game captures C, D and H, from the
-    ///     copy the project hosts in the shared Media store, where the build takes the shipped copy from too.
+    ///     The General MIDI renderer's bank: GeneralUser GS 2.0.3 BETA, the bank of the game captures C, D and H,
+    ///     committed at <c>data/GeneralUser-GS/</c>, where the build takes the shipped copy from too.
     /// </summary>
     public static class Music
     {
         /// <summary>
-        ///     <c>../Media/Reference/Music/GeneralUser-GS-2.0.3-BETA/GeneralUser-GS.sf2</c> (or the same path under the
-        ///     <see cref="RootVariable" /> override), or null when absent. Load it through
+        ///     <c>data/GeneralUser-GS/GeneralUser-GS.sf2</c> under the repository root (found as every repo-relative
+        ///     candidate here is, by probing upward for <c>Directory.Build.props</c>), or null only when no root is
+        ///     found. The path is returned whether or not the file is there: the bank is committed, so a missing file
+        ///     is a broken checkout that a caller fails on, never a fixture it skips without. Load it through
         ///     <c>GeneralMidiBank.LoadPinned</c>, which refuses any file but the pinned one.
         /// </summary>
         public static string? GeneralUserGsBank()
         {
-            return SampleFile(@"Media\Reference\Music\GeneralUser-GS-2.0.3-BETA\GeneralUser-GS.sf2");
+            return RepoRoot is { } repoRoot
+                ? Path.Combine(repoRoot, "data", "GeneralUser-GS", "GeneralUser-GS.sf2")
+                : null;
         }
     }
 

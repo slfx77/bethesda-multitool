@@ -643,15 +643,26 @@ GeneralUser GS 2.0.3 BETA - General MIDI SoundFont bank (a separate file, not co
 Source: http://www.schristiancollins.com (S. Christian Collins, the bank's author)
 License: GeneralUser GS License v2.0
 
-The SoundFont bank General MIDI renders play. It ships as a separate file in each publish
-folder that renders music, GeneralUser-GS/GeneralUser-GS.sf2 (32,319,396 bytes, SHA-256
+The SoundFont bank General MIDI renders play. It is bundled, unmodified, with this repository
+at data/GeneralUser-GS/: the bank, GeneralUser-GS.sf2 (32,319,396 bytes, SHA-256
 9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe; the file names itself
-"GeneralUser GS 2.0.3 BETA"), with the author's LICENSE.txt and README.md beside it, from a
-copy the project hosts. It is never embedded in the executable, never downloaded at run time,
-and not stored in this repository. The license allows its use in software projects and changes
-to the bank or its packaging; it has no attribution clause, so this entry credits the author as
-a courtesy. A website or release page that features the bank links to the author's website or
-hosts its own copy, never the author's download files. The license text follows.
+"GeneralUser GS 2.0.3 BETA", and the author's README.md beside it names version 2.0.3 of
+2026-02-22), with the author's LICENSE.txt, whose full text follows, and README.md. Each build
+and publish of BethesdaMultitool copies the three files into a GeneralUser-GS folder beside the
+executable; the bank is never embedded in the executable and never downloaded at run time. The
+license allows its use in software projects and changes to the bank or its packaging; it has no
+attribution clause, so this entry credits the author as a courtesy. A website or release page
+that features the bank links to the author's website or hosts its own copy, never the author's
+download files.
+
+Where the samples came from, as the author states it in LICENSE.txt ("License of contained
+samples"): many of the samples are original and some were taken from other banks freely and
+legally available on the Internet; because GeneralUser GS began as a personal project, he
+cannot be 100% sure where all of them originated, although none came from commercially
+published SoundFont packages or sample CDs, and he has received no complaint regarding sample
+ownership since he published GeneralUser GS in 2000. This project bundles the bank on its
+owner's decision of 2026-10-22 ("committed unless licensing reasons prohibit it"; the license
+does not prohibit it) and records the author's note here. The license text follows.
 
 *** GeneralUser GS v2.0.3 ***
 ***      License v2.0     ***
