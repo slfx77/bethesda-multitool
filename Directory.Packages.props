@@ -30,6 +30,9 @@
     <PackageVersion Include="Microsoft.Web.WebView2" Version="1.0.3967.48" />
 
     <!-- Audio / speech -->
+    <!-- The General MIDI renderer (Core/Media/Music/MeltySynthGmRenderer.cs): MIT, its four notices in
+         THIRD_PARTY_LICENSES and its LICENSE.txt beside each publish (licenses/MeltySynth/LICENSE.txt). -->
+    <PackageVersion Include="MeltySynth" Version="2.4.1" />
     <PackageVersion Include="NAudio" Version="2.3.0" />
     <PackageVersion Include="Whisper.net" Version="1.9.0" />
     <PackageVersion Include="Whisper.net.Runtime" Version="1.9.0" />

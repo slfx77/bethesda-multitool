@@ -88,6 +88,7 @@
           "BCnEncoder.Net": "[2.2.0, )",
           "DDXConv": "[1.0.0, )",
           "Magick.NET-Q16-AnyCPU": "[14.14.0, )",
+          "MeltySynth": "[2.4.1, )",
           "SharpGLTF.Toolkit": "[1.0.6, )",
           "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
           "Slfx77.Multitool.Media": "[0.1.0-preview.20260910.1, )",
@@ -163,6 +164,12 @@
         "requested": "[8.4.0, )",
         "resolved": "8.4.0",
         "contentHash": "flxspiBs0G/0GMp7IK2J2ijV9bTG6hEwFc/z6ekHqB6nwRJ4Ry2yLdx+TkbCUYFCl4XhABkAwomeKbT6zM2Zlg=="
+      },
+      "MeltySynth": {
+        "type": "CentralTransitive",
+        "requested": "[2.4.1, )",
+        "resolved": "2.4.1",
+        "contentHash": "5Rzqh2H8bSZ+bna5hMbsQwEdqdaCEIkBaWzCSyKa5VV5oDZ9Zfi53dkGrUqdkQGT45Ltmv1WSzFlgmI9cD1I1w=="
       },
       "SharpGLTF.Toolkit": {
         "type": "CentralTransitive",

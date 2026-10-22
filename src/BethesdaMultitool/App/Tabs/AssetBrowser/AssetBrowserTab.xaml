@@ -436,6 +436,28 @@
                     <TextBlock x:Name="NativeAudioStatus" TextWrapping="Wrap"
                                AutomationProperties.AutomationId="Assets.Audio.Status"
                                Style="{StaticResource TabSubtitleStyle}" />
+                    <!--  A Daggerfall song's exports (AssetMusicSource, slice S2): its .mid and its General MIDI render
+                          with the loop count (owner decision D2), shown once the song is read; a song without a loop
+                          point shows why it has no count instead. Their progress and outcome go to the pane's export
+                          status below, which a new selection does not hide.  -->
+                    <StackPanel x:Name="MusicExportPanel" Spacing="4" Visibility="Collapsed">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <NumberBox x:Name="MusicLoopPasses" Minimum="1" Maximum="1000" Value="1" SmallChange="1"
+                                   SpinButtonPlacementMode="Inline" Width="150"
+                                   ValueChanged="MusicLoopPasses_ValueChanged"
+                                   live:RuntimeLocalization.Uid="AssetMusic_LoopPasses"
+                                   AutomationProperties.AutomationId="Assets.Music.LoopPasses" />
+                        <Button x:Name="ExportMusicMidiButton" VerticalAlignment="Bottom"
+                                live:RuntimeLocalization.Uid="AssetMusic_ExportMidi" Click="ExportMusicMidi_Click"
+                                AutomationProperties.AutomationId="Assets.Music.ExportMidi" />
+                        <Button x:Name="ExportMusicWavButton" VerticalAlignment="Bottom"
+                                live:RuntimeLocalization.Uid="AssetMusic_ExportWav" Click="ExportMusicWav_Click"
+                                AutomationProperties.AutomationId="Assets.Music.ExportWav" />
+                      </StackPanel>
+                      <TextBlock x:Name="MusicLoopNote" TextWrapping="Wrap" Visibility="Collapsed"
+                                 Style="{StaticResource TabSubtitleStyle}"
+                                 AutomationProperties.AutomationId="Assets.Music.LoopNote" />
+                    </StackPanel>
                   </StackPanel>
 
                   <!--  Frame selector for multi-frame pictures (six-direction FRM, TEXTURE sets). The toggle lays

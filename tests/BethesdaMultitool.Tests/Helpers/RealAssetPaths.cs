@@ -625,6 +625,55 @@ internal static class RealAssetPaths
             return SampleDirectory(@"Builds\The Elder Scrolls II - Daggerfall (1996-9-6, PC - Final)\DAGGER\ARENA2")
                    ?? SteamGameDirectory("The Elder Scrolls Daggerfall", @"DF\DFCD\DAGGER\ARENA2");
         }
+
+        /// <summary>
+        ///     FALL.EXE 1.07, the build Steam ships (SHA-256 0c89487d...; the 1997-6-26 patch build holds the same file),
+        ///     whose song tables <c>DaggerfallSongDevices</c> carries: the staged Steam build, else the Steam install. Looked
+        ///     up by directory, never by the flat <see cref="RootVariable" /> probe, which cannot tell it from the 1.0 CD's.
+        /// </summary>
+        public static string? DaggerfallFallExe()
+        {
+            return SampleFile(@"Builds\The Elder Scrolls II - Daggerfall (2026-8-31, Steam - Final)\DF\DAGGER\FALL.EXE")
+                   ?? FileIn(SteamGameDirectory("The Elder Scrolls Daggerfall", @"DF\DAGGER"), "FALL.EXE");
+        }
+
+        /// <summary>
+        ///     The 1.0 CD's FALL.EXE (SHA-256 ee37d9e5...): the staged disc build, else the Steam install's <c>DF\DFCD</c>
+        ///     mirror, the same press.
+        /// </summary>
+        public static string? DaggerfallCdFallExe()
+        {
+            return SampleFile(@"Builds\The Elder Scrolls II - Daggerfall (1996-9-6, PC - Final)\DAGGER\FALL.EXE")
+                   ?? FileIn(SteamGameDirectory("The Elder Scrolls Daggerfall", @"DF\DFCD\DAGGER"), "FALL.EXE");
+        }
+
+        private static string? FileIn(string? directory, string name)
+        {
+            if (directory is null)
+            {
+                return null;
+            }
+
+            var path = Path.Combine(directory, name);
+            return File.Exists(path) ? path : null;
+        }
+    }
+
+    /// <summary>
+    ///     The General MIDI renderer's bank: GeneralUser GS 2.0.3 BETA, the bank of the game captures C, D and H, from the
+    ///     copy the project hosts in the shared Media store, where the build takes the shipped copy from too.
+    /// </summary>
+    public static class Music
+    {
+        /// <summary>
+        ///     <c>../Media/Reference/Music/GeneralUser-GS-2.0.3-BETA/GeneralUser-GS.sf2</c> (or the same path under the
+        ///     <see cref="RootVariable" /> override), or null when absent. Load it through
+        ///     <c>GeneralMidiBank.LoadPinned</c>, which refuses any file but the pinned one.
+        /// </summary>
+        public static string? GeneralUserGsBank()
+        {
+            return SampleFile(@"Media\Reference\Music\GeneralUser-GS-2.0.3-BETA\GeneralUser-GS.sf2");
+        }
     }
 
     /// <summary>

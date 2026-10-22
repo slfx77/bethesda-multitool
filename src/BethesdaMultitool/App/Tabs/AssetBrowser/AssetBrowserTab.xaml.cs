@@ -5,13 +5,16 @@ using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Concurrency;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Imaging;
+using BethesdaMultitool.Core.Media.Music;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.WinUI.Playback;
+using Windows.Globalization.NumberFormatting;
 using WinRT.Interop;
 
 namespace BethesdaMultitool;
@@ -39,6 +42,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private readonly ClassicWorldMapPane _worldMaps;
     private long _audioSelectionVersion;
     private long _audioFailureVersion = -1;
+    private AssetMusicSong? _musicSong;
+    private AssetMusicStatus? _musicStatus;
     private Task? _disposeTask;
     private bool _disposed;
     private AssetThumbnailLoader? _loader;
@@ -70,6 +75,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
 
         _audioSession = new NativeMediaSession(NativeAudioPreview);
         _audioSession.Failed += AudioSession_Failed;
+        NativeAudioPreview.VolumeChanged += NativeAudioPreview_VolumeChanged;
+        MusicLoopPasses.NumberFormatter = WholeNumberFormatter();
         _flic = new AssetFlicPreview(NativeVideoPreview);
         _flic.Failed += FlicPreview_Failed;
     }
@@ -402,6 +409,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private void ShowAudio(AssetNode node)
     {
         var version = ++_audioSelectionVersion;
+        _musicStatus = null;
+        HideMusicExport();
         if (_sourceSnapshot is not { } snapshot || !AssetAudioSource.CanPlay(node))
         {
             NativeAudioPanel.Visibility = Visibility.Collapsed;
@@ -411,7 +420,9 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
 
         NativeAudioPanel.Visibility = Visibility.Visible;
         RuntimeLocalization.SetText(NativeAudioStatus, "Status_LoadingFile");
-        _ = PrepareAudioAsync(snapshot, node, version);
+        _ = AssetMusicSource.IsSong(node)
+            ? PrepareSongAsync(snapshot, node, version)
+            : PrepareAudioAsync(snapshot, node, version);
     }
 
     /// <summary>Retains the selected source through decoding and transfers its lease with the prepared native input.</summary>
@@ -479,6 +490,214 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         }
     }
 
+    /// <summary>
+    ///     Prepares a Daggerfall song (<see cref="AssetMusicSource" />, slice S2): retires the previous selection's
+    ///     audio at once, as every other selection does, reads and classifies the song and shows its export row, then
+    ///     renders a General MIDI song, or one FALL.EXE's tables do not name, on the shipped General MIDI renderer and
+    ///     hands the 16-bit PCM render to the converted-PCM route, cancelled by the next selection. An FM song is
+    ///     refused by name until the FM renderer exists, never played on the General MIDI synthesizer. The status line
+    ///     names the device class, the synthesizer at its fixed level, the bank, the game's master volume, the span,
+    ///     peak, clips, the player's volume and that nothing is normalized.
+    /// </summary>
+    /// <param name="snapshot">The source opening that owns the song.</param>
+    /// <param name="node">The song's leaf.</param>
+    /// <param name="version">The selection generation allowed to publish.</param>
+    private async Task PrepareSongAsync(BrowserSnapshot snapshot, AssetNode node, long version)
+    {
+        try
+        {
+            await ClearAudioAsync();
+            if (!IsCurrentAudio(snapshot, version))
+            {
+                return;
+            }
+
+            AssetMusicSong song;
+            await using (var lease = snapshot.AcquireLease())
+            {
+                var source = (BethesdaBrowseSource)snapshot.Source;
+                song = await Task.Run(() => AssetMusicSource.Read(source.Session.FileSystem, node.VirtualPath,
+                    snapshot.CancellationToken), snapshot.CancellationToken);
+            }
+
+            if (!IsCurrentAudio(snapshot, version))
+            {
+                return;
+            }
+
+            ShowMusicExport(song);
+            if (!song.CanPreview)
+            {
+                RuntimeLocalization.Bind(NativeAudioStatus, TextBlock.TextProperty,
+                    strings => AssetMusicSource.FmRefusal(song, strings));
+                return;
+            }
+
+            RuntimeLocalization.SetText(NativeAudioStatus, "AssetMusic_Rendering", song.Name);
+            AssetMusicStatus? shown = null;
+            await _audioSession.ReplaceAsync(async cancellationToken =>
+            {
+                BrowserLease? lease = snapshot.AcquireLease();
+                try
+                {
+                    var rendered = await Task.Run(
+                        () => AssetMusicSource.RenderPreview(song, ShippedGmRenderer.Get(), cancellationToken),
+                        cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    shown = AssetMusicSource.StatusOf(rendered);
+                    var retained = lease;
+                    lease = null;
+                    return await AudioPreviewInput.CreateAsync(rendered.Audio.Riff, node.Name, true, retained,
+                        cancellationToken);
+                }
+                finally
+                {
+                    if (lease is not null)
+                    {
+                        await lease.DisposeAsync();
+                    }
+                }
+            }, autoPlay: false, cancellationToken: snapshot.CancellationToken);
+            if (!IsCurrentAudio(snapshot, version) || _audioSession.Player is null || _audioFailureVersion == version ||
+                shown is not { } status)
+            {
+                return;
+            }
+
+            BindMusicStatus(status, NativeAudioPreview.Volume);
+        }
+        catch (OperationCanceledException)
+        {
+            // A retired source or selection cannot publish status or resume playback.
+        }
+        catch (Exception exception)
+        {
+            if (IsCurrentAudio(snapshot, version))
+            {
+                RuntimeLocalization.SetRaw(NativeAudioStatus, TextBlock.TextProperty, exception.Message);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Shows a song preview's status line at the player's volume, and keeps what it states so a volume change
+    ///     restates it (the line holds no audio: <see cref="AssetMusicStatus" />).
+    /// </summary>
+    private void BindMusicStatus(AssetMusicStatus status, double volume)
+    {
+        _musicStatus = status;
+        RuntimeLocalization.Bind(NativeAudioStatus, TextBlock.TextProperty,
+            strings => AssetMusicSource.StatusLine(status, volume, strings));
+    }
+
+    /// <summary>
+    ///     Restates the shown song's status line when the player's volume moves (owner decision D3: C9-A).
+    /// </summary>
+    private void NativeAudioPreview_VolumeChanged(object? sender, double volume)
+    {
+        if (!_disposed && ReferenceEquals(sender, NativeAudioPreview) && _musicStatus is { } status)
+        {
+            BindMusicStatus(status, volume);
+        }
+    }
+
+    /// <summary>Whether an audio preparation still belongs to the selection and the source on screen.</summary>
+    private bool IsCurrentAudio(BrowserSnapshot snapshot, long version)
+    {
+        return !_disposed && version == _audioSelectionVersion && ReferenceEquals(snapshot, _sourceSnapshot);
+    }
+
+    /// <summary>
+    ///     Shows a song's export row (owner decision D2): the loop count, 1 by default, when the song has a loop point,
+    ///     else the reason it has none; Export WAV waits for the FM renderer on an FM song. Each export button's help
+    ///     text says why it takes no count or no render, for a reader that does not see the note.
+    /// </summary>
+    private void ShowMusicExport(AssetMusicSong song)
+    {
+        _musicSong = song;
+        MusicExportPanel.Visibility = Visibility.Visible;
+        MusicLoopPasses.Value = 1;
+        MusicLoopPasses.Visibility = song.HasLoop ? Visibility.Visible : Visibility.Collapsed;
+        MusicLoopNote.Visibility = song.HasLoop ? Visibility.Collapsed : Visibility.Visible;
+        if (song.HasLoop)
+        {
+            RuntimeLocalization.SetRaw(ExportMusicMidiButton, AutomationProperties.HelpTextProperty, string.Empty);
+        }
+        else
+        {
+            RuntimeLocalization.Bind(MusicLoopNote, TextBlock.TextProperty,
+                strings => AssetMusicSource.NoLoop(song, strings));
+            RuntimeLocalization.Bind(ExportMusicMidiButton, AutomationProperties.HelpTextProperty,
+                strings => AssetMusicSource.NoLoop(song, strings));
+        }
+
+        if (!song.CanPreview)
+        {
+            RuntimeLocalization.Set(ExportMusicWavButton, AutomationProperties.HelpTextProperty,
+                "AssetMusic_WavUnavailable");
+        }
+        else if (song.HasLoop)
+        {
+            RuntimeLocalization.SetRaw(ExportMusicWavButton, AutomationProperties.HelpTextProperty, string.Empty);
+        }
+        else
+        {
+            RuntimeLocalization.Bind(ExportMusicWavButton, AutomationProperties.HelpTextProperty,
+                strings => AssetMusicSource.NoLoop(song, strings));
+        }
+
+        UpdateMusicExportButtons();
+    }
+
+    /// <summary>Hides the song export row: the selection is no song, or the source closed.</summary>
+    private void HideMusicExport()
+    {
+        _musicSong = null;
+        MusicExportPanel.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>
+    ///     Keeps the loop count a whole number from 1, the count the exports use: an empty field is 1, a fraction its
+    ///     nearest count, to even at a tie, as <see cref="AssetMusicSource.LoopFromCount" /> reads it.
+    /// </summary>
+    private void MusicLoopPasses_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var passes = AssetMusicSource.LoopFromCount(args.NewValue).Passes;
+        if (double.IsNaN(args.NewValue) || Math.Abs(args.NewValue - passes) > 0)
+        {
+            sender.Value = passes;
+        }
+    }
+
+    /// <summary>
+    ///     The loop count's formatter: whole numbers, rounded to even at a tie as the exports read the count.
+    /// </summary>
+    private static DecimalFormatter WholeNumberFormatter()
+    {
+        return new DecimalFormatter
+        {
+            IntegerDigits = 1,
+            FractionDigits = 0,
+            NumberRounder = new IncrementNumberRounder
+            {
+                Increment = 1, RoundingAlgorithm = RoundingAlgorithm.RoundHalfToEven
+            }
+        };
+    }
+
+    /// <summary>The song exports run one at a time, and never beside another export; an FM song has no WAV yet.</summary>
+    private void UpdateMusicExportButtons()
+    {
+        var idle = _exportCancellation is null;
+        ExportMusicMidiButton.IsEnabled = idle && _musicSong is not null;
+        ExportMusicWavButton.IsEnabled = idle && _musicSong is { CanPreview: true };
+    }
+
     /// <summary>Retires audio immediately and observes asynchronous preparation cleanup.</summary>
     private async Task ClearAudioAsync()
     {
@@ -495,6 +714,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         if (!_disposed)
         {
             _audioFailureVersion = _audioSelectionVersion;
+            _musicStatus = null;
             RuntimeLocalization.SetRaw(NativeAudioStatus, TextBlock.TextProperty, message);
         }
     }
@@ -669,6 +889,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         _nativeVideoShown = false;
         NativeAudioPanel.Visibility = Visibility.Collapsed;
         RuntimeLocalization.SetRaw(NativeAudioStatus, TextBlock.TextProperty, string.Empty);
+        _musicStatus = null;
+        HideMusicExport();
         HideMesh();
         ClearPreview();
         ClearTypeFilterSource();
@@ -757,6 +979,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         try { DisposeTypeFilter(); }
         catch (Exception failure) { failures.Add(failure); }
         _audioSession.Failed -= AudioSession_Failed;
+        NativeAudioPreview.VolumeChanged -= NativeAudioPreview_VolumeChanged;
         _flic.Failed -= FlicPreview_Failed;
         _worldMaps.CatalogChanged -= WorldMaps_CatalogChanged;
         try { if (_exportCancellation is { } cancellation) await cancellation.CancelAsync(); }

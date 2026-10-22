@@ -5,6 +5,7 @@ using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Slfx77.Multitool.Core.Browsing;
 
 namespace BethesdaMultitool;
 
@@ -117,12 +118,19 @@ public sealed partial class SingleFileTab
         SubTabView.LayoutUpdated -= ExploreSubTabView_LayoutUpdated;
     }
 
+    /// <summary>
+    ///     Shares Explore's source with the DMUS record's Play (MusicRecordControl), which reads the song from it and
+    ///     never owns it.
+    /// </summary>
+    internal void AttachMusicRecordSource(BrowserSnapshot snapshot) => MusicRecordPanel.SetSource(snapshot);
+
     /// <summary>Quiesces derived work before clearing the previous Explore document.</summary>
     internal async Task ClearExploreSourceAsync(bool preserveLoadOrder = false)
     {
         if (IsBusy) throw new InvalidOperationException("Wait for the current analysis to finish.");
         _statusOwner?.RenewSource();
         await DialogueAudioPanel.ClearAsync();
+        await MusicRecordPanel.ClearAsync();
         // The quest page's preparation reads this source: cancel and drain every run (new ones are refused meanwhile)
         // before the records, and on a replacement the source, go.
         if (_questDetails is { } quest) await quest.ResetAsync();

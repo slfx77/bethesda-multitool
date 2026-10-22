@@ -637,8 +637,11 @@ audio info <file> [-e <entry>]             # Sample rate, depth, duration, loop/
 #   play order (first free driver entry; entry 9 is the drums'), NOT the header's: 113 of 131 songs move. One CC 121 per
 #   claim. ⚠⚠ CC 7 IS sent on channel 9 (the engine's skip tests the drum ENTRY's channel field, which is -1) AND drum
 #   velocities are scaled by it (v x vol / 127, truncating: 7,777 of 15,279 change straight through; a fresh driver's
-#   drum volume is 0, so 09.HMI's first kick goes out at velocity 0, Assumed: first song after driver init). Master
-#   volume 127 (the music init); ⛔ a loaded save applies 128, which sends data bytes of 128: not modeled. --device is
+#   drum volume is 0, so 09.HMI's first kick goes out at velocity 0, Assumed: first song after driver init).
+#   Master volume 127 (the music init) by default; ⚑ a loaded save applies 128 (S2b, HmiPlayer.LoadedSaveMasterVolume,
+#   `--master-volume 128`): the player sends the engine's data bytes of 128 (2,236 once through over MIDI.BSA: 1,952
+#   CC 7, 284 drum notes), the General MIDI render's device stage drops them, and the .mid writer REFUSES 128. --device
+#   is
 #   the HMISET.CFG driver type (A000 default): a listed A000 plays on A000/A001/A008, A002 on A002/A009, else exact
 #   (TEST.HMI drops its FM-only tracks 2 and 11); `--all` skips and names a song none of whose tracks plays on the
 #   device and converts the rest, and says the passes label once. `audio info` prints the song table (Drums (stored
@@ -646,6 +649,33 @@ audio info <file> [-e <entry>]             # Sample rate, depth, duration, loop/
 #   each track's output channel). ⚠ +0xF4 is a run-time table, not a zero terminator. ⚠ An FE event sets the running
 #   status, so a data byte after one is refused. ⛔ CC 108 in a stream makes FALL.EXE lose sync (0xA7B6A does not
 #   advance): refused, with CC 106/107.
+#   ⚑⚑ GENERAL MIDI RENDERS (S2, 2026-10-21, package TestOutput/music-s2-gm-renderer-20261021; owner decisions D1, D3):
+#   `audio decode <HMI> --render gm` writes <stem>.gm.wav and <stem>.render.json (bmt-music-render/1, source-generated
+#   JSON, LF) beside the .mid; --float = 32-bit float; once by default, passes:K, stream and markers REFUSED for a render
+#   (when the first HMI song is met, before its .mid); Ctrl+C exits 130, no .partial left; an FM song renders on GM only
+#   when asked, labeled "not the game's device for this song". GmRenderer (Core/Media/Music) with MeltySynth 2.4.1
+#   (MIT): the playback's messages in the .mid's merge order, the Init phase first; tick t at frame round(t x 367.5)
+#   half up, effective at the next 64-frame block; 256 voices, reverb + chorus, ONE master volume 0.29783106 (0.5 less
+#   4.5 dB, C3-B, matched once to capture D on a 64-voice MeltySynth render of OVSN_127.MID), never normalized; tail to
+#   0.5 s below -90 dBFS or 10 s. The GM DEVICE STAGE drops a channel message with a data byte >= 0x80 (DOSBox-X's MIDI
+#   parser does). Bank: GeneralUser GS 2.0.3 BETA (32,319,396 B, SHA-256 9575028c...) in GeneralUser-GS/ beside the exe
+#   with its LICENSE.txt and README.md, copied by each INNER build and the publish from GeneralUserGsDirectory (default
+#   ../Media/Reference/Music/GeneralUser-GS-2.0.3-BETA/), SHA-256 pinned, NEVER downloaded, never in git (*.sf2
+#   ignored); a publish without it warns BMTGM001; missing = a named refusal. ⚠ MeltySynth ignores SoundFont
+#   modulators, NRPN (GDAY___D, GDUNGN4), CC 70 and SysEx, and keeps both voices of a key struck again while held
+#   (FluidSynth releases the first; 118 of 102,608 note-ons in 30 songs): counted per render, with the voice limit.
+#   Device classes (DaggerfallSongDevices; FALL.EXE 1.07 table A 0x1876AC, 1.0 CD 0x177570: slots 0-60 GM, 61-121 FM;
+#   table B and 8 code pairs inferred): 71 GM, 59 FM; 21.HMI and TEST.HMI unclassified, rendered on GM and labeled.
+#   GUI: Assets plays a GM or unclassified song's render (converted-PCM route; the status line names class, the synth
+#   at its fixed -4.5 dB, bank, the game's master volume, span, peak, the player's volume, "not normalized"), refuses an
+#   FM song by name, exports .mid or WAV + receipt with a whole loop count up to HmiMusicExport.MostPasses; DMUS records
+#   get the same Play. Bucket-B GeneralMidiRenderRetailTests GATES OVERSNOW per section within 1.3 dB of capture D
+#   (127) and of capture C (128) on intro to bassoon, C's strings80 and song80 PINNED to their first measurement (-2.54
+#   and -1.52 dB: the strings silent in both, 62-125 Hz -60.5 dB captured, -60.1 rendered; the rest is the two synths'
+#   250-1,000 Hz balance, not the engine's), its 80 s within 0.25 dB of D (V-GM1), and passes 2 to 4 of a passes:4
+#   render within 1.3 dB of D's own (V-LOOP-GM); ONE song reaches the 256-voice limit, GDNGN11 (its sustain pedal holds
+#   161 notes; the next peaks at 154); the run of 2026-10-22 measured capture D sections -0.53 to +0.32 dB (song80
+#   +0.015 dB), capture C -2.54 to +0.41 dB, passes 2 to 4 -0.53 to +0.59 dB.
 #   RIFF/WAVE (Battlespire SPIRE.SND by NUMBER, a loose .WAV): `audio decode` passes it through (RIFF length
 #   corrected); `audio info` prints format, data bytes, frames, duration, chunks and declared vs present RIFF length.
 #   ⚠ The duration is the DATA chunk's (345 of SPIRE.SND's 370 entries carry LIST after it), not the file less 44.

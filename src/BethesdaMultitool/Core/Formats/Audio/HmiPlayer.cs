@@ -132,8 +132,13 @@ namespace BethesdaMultitool.Core.Formats.Audio;
 ///             <b>Master volume</b>: 127 when the music starts (<c>sub_68a1d</c>, 0x68A78) and until a saved game is
 ///             loaded. The options slider sets 0 to 127 (<c>sub_43883</c>, clamped at 0x438BF); a new game's
 ///             options record says 128 (0x509B8) and the save loader applies it (0x7AD97), so after loading a save
-///             whose slider was never touched the engine sends data bytes of 128 (2,238 messages over MIDI.BSA),
-///             which a standard MIDI file cannot hold: not modelled, the volume is limited to 0 to 127.
+///             whose slider was never touched the master volume is 128 (<see cref="LoadedSaveMasterVolume" />;
+///             slice S2b, TestOutput/quiet-music-investigation-20261020/DESIGN.md section 3). The player takes 0 to 128
+///             and at 128 sends what the engine sends: a CC 7 of 127 scales to 128 and so does a drum note of velocity
+///             127 while the drum volume is 128, each a data byte of 0x80 (2,238 messages over MIDI.BSA straight
+///             through, 2,236 once through: 1,952 CC 7 and 284 drum notes; no other value reaches 128). A standard
+///             MIDI file cannot hold them, so the .mid writer refuses 128 (<see cref="HmiMidiConverter.Convert" />); a
+///             General MIDI device drops them (<c>GmDeviceStage</c>), and HMI's FM drivers read 128 as 127.
 ///         </item>
 ///     </list>
 /// </summary>
@@ -141,6 +146,12 @@ internal sealed class HmiPlayer
 {
     /// <summary>The master volume when the music starts (FALL.EXE's music init, 0x68A78).</summary>
     public const int DefaultMasterVolume = 127;
+
+    /// <summary>
+    ///     The master volume a loaded save applies when its music slider was never moved (a new game's options record,
+    ///     0x509B8, applied by the save loader, 0x7AD97): the largest the player takes.
+    /// </summary>
+    public const int LoadedSaveMasterVolume = 128;
 
     /// <summary>Every song's volume: song init sets 127 (0xA02DE) and Daggerfall never changes it.</summary>
     public const int SongVolume = 127;
@@ -238,6 +249,11 @@ internal sealed class HmiPlayer
     /// </summary>
     private int _passesThatFit;
 
+    /// <summary>
+    ///     Whether the play stopped at an output bound (<see cref="Bounded" />), not at a refusal of the song.
+    /// </summary>
+    private bool _bounded;
+
     private HmiPlayer(HmiFile song, HmiSelection selection, int masterVolume, HmiLoopExport loop)
     {
         _song = song;
@@ -322,9 +338,11 @@ internal sealed class HmiPlayer
     }
 
     /// <summary>
-    ///     Plays <paramref name="selection" /> from the music-start state at <paramref name="masterVolume" />, its
+    ///     Plays <paramref name="selection" /> from the music-start state at <paramref name="masterVolume" /> (0 to
+    ///     <see cref="LoadedSaveMasterVolume" />; at 128 the engine's data bytes of 128 go out as it sends them), its
     ///     global loop as <paramref name="loop" /> asks (<see cref="HmiLoopExport.Once" /> when null).
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The master volume is outside 0 to 128.</exception>
     /// <exception cref="NotSupportedException">
     ///     The device type is not modelled, a group finds no free channel, a stream holds CC 106 or CC 107 (they
     ///     take part in channel stealing) or CC 108 (the engine loses sync on it), an event stores into a
@@ -337,7 +355,7 @@ internal sealed class HmiPlayer
         ArgumentNullException.ThrowIfNull(song);
         ArgumentNullException.ThrowIfNull(selection);
         ArgumentOutOfRangeException.ThrowIfNegative(masterVolume);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(masterVolume, 127);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(masterVolume, LoadedSaveMasterVolume);
         if (!IsModelledDevice(selection.Device))
         {
             throw new NotSupportedException(
@@ -347,6 +365,46 @@ internal sealed class HmiPlayer
         var player = new HmiPlayer(song, selection, masterVolume, loop ?? HmiLoopExport.Once);
         player.Run();
         return player.Result();
+    }
+
+    /// <summary>
+    ///     The most passes of <paramref name="selection" />'s global loop one play can take inside the output
+    ///     bounds, up to <see cref="HmiLoopExport.MaximumPasses" />: the count a passes:1000 play keeps of the passes
+    ///     whose stop still fits (<see cref="StopFitsHere" />), the number its bound refusal names, or 1,000 when the
+    ///     whole play fits. A song without a global loop takes 1 (its count does not apply), and so does one whose
+    ///     loop a passes play refuses (its once play is the only one). The Assets pane asks it before an export, so
+    ///     the count it exports never meets the bound refusal, which is worded for the CLI.
+    /// </summary>
+    /// <param name="song">The song.</param>
+    /// <param name="selection">The tracks that play.</param>
+    /// <param name="masterVolume">The master volume, 0 to 128.</param>
+    /// <returns>The count; 0 when not even one pass fits.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The master volume is outside 0 to 128.</exception>
+    internal static int MostPasses(HmiFile song, HmiSelection selection, int masterVolume = DefaultMasterVolume)
+    {
+        ArgumentNullException.ThrowIfNull(song);
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentOutOfRangeException.ThrowIfNegative(masterVolume);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(masterVolume, LoadedSaveMasterVolume);
+        if (selection.Loop is null || !IsModelledDevice(selection.Device))
+        {
+            return 1;
+        }
+
+        var player = new HmiPlayer(song, selection, masterVolume, HmiLoopExport.ForPasses(HmiLoopExport.MaximumPasses));
+        try
+        {
+            player.Run();
+            return HmiLoopExport.MaximumPasses;
+        }
+        catch (NotSupportedException) when (player._bounded)
+        {
+            return player._passesThatFit;
+        }
+        catch (NotSupportedException)
+        {
+            return 1;
+        }
     }
 
     private static int CompareEvents((long Tick, Voice Voice, int Index) a, (long Tick, Voice Voice, int Index) b)
@@ -1112,6 +1170,7 @@ internal sealed class HmiPlayer
     /// </summary>
     private NotSupportedException Bounded(string bound)
     {
+        _bounded = true;
         var text = string.Create(CultureInfo.InvariantCulture,
             $"{_song.Name}: the playback with --loop {_loop} exceeds the bounded output limit of {bound}");
         if (_loop.Mode == HmiLoopMode.Passes)

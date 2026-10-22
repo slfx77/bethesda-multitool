@@ -30,13 +30,21 @@ internal readonly record struct PlayableAudio(byte[] Riff, int SampleRate, int B
 ///         so they belong to the record surfaces that can name an entry, not to a file preview that
 ///         can only point at the whole bank. They are listed and extractable meanwhile.
 ///     </para>
+///     <para>
+///         A Daggerfall song (<c>.HMI</c>) plays too, but not through <see cref="TryLoad" />: it is a sequence, not a
+///         sound, so <see cref="AssetMusicSource" /> classifies it by the device FALL.EXE's tables give it and renders a
+///         General MIDI song on the General MIDI renderer (slice S2), and the pane says why an FM song does not play.
+///     </para>
 /// </summary>
 internal static class AssetAudioSource
 {
     /// <summary>Containers the platform player opens directly, so no conversion is needed.</summary>
     private static readonly string[] PassThroughExtensions = [".wav", ".mp3", ".ogg", ".flac", ".m4a"];
 
-    /// <summary>True when this build can hand the node's bytes to a player.</summary>
+    /// <summary>
+    ///     True when this build can hand the node's bytes to a player: a sound it converts or passes through, or a
+    ///     Daggerfall song (<see cref="AssetMusicSource.IsSong" />), whose preparation is the song's own.
+    /// </summary>
     public static bool CanPlay(AssetNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -48,12 +56,13 @@ internal static class AssetAudioSource
         var extension = Path.GetExtension(node.Name);
         return extension.Equals(".voc", StringComparison.OrdinalIgnoreCase)
                || extension.Equals(".acm", StringComparison.OrdinalIgnoreCase)
-               || PassThroughExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
+               || PassThroughExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)
+               || AssetMusicSource.IsSong(node);
     }
 
     /// <summary>
     ///     Reads and converts one sound, or returns null when the node is not a single playable
-    ///     sound or will not decode.
+    ///     sound or will not decode. A song is not one: <see cref="AssetMusicSource" /> prepares it.
     /// </summary>
     public static PlayableAudio? TryLoad(
         AssetBrowseSession session, AssetNode node, CancellationToken cancellationToken = default)
@@ -61,7 +70,7 @@ internal static class AssetAudioSource
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
 
-        if (!CanPlay(node))
+        if (!CanPlay(node) || AssetMusicSource.IsSong(node))
         {
             return null;
         }

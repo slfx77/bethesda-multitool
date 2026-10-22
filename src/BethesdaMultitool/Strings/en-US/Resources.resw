@@ -1476,4 +1476,28 @@ Creature type: {3}</value></data>
   <data name="Assets_QuestReturn.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Return to the quest page that opened this view (Alt+Left).</value></data>
   <data name="Assets_QuestReturnNamed" xml:space="preserve"><value>Back to quest {0}</value></data>
   <data name="Assets_QuestReturnNamedName" xml:space="preserve"><value>Back to the quest page of {0}</value></data>
+  <data name="AssetMusic_LoopPasses.Header" xml:space="preserve"><value>Loop passes</value></data>
+  <data name="AssetMusic_LoopPasses.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Loop passes for the song's exports</value></data>
+  <data name="AssetMusic_LoopPasses.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Passes of the loop the exports play; 1 is once through.</value></data>
+  <data name="AssetMusic_ExportMidi.Content" xml:space="preserve"><value>Export MIDI</value></data>
+  <data name="AssetMusic_ExportMidi.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Writes the song as a standard MIDI file.</value></data>
+  <data name="AssetMusic_ExportWav.Content" xml:space="preserve"><value>Export WAV</value></data>
+  <data name="AssetMusic_ExportWav.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Writes the General MIDI render (.gm.wav) and its receipt.</value></data>
+  <data name="AssetMusic_Status" xml:space="preserve"><value>{0} · {1} at {2:+0.0;-0.0} dB, one fixed level · {3} · game master volume {4} · {5} · {6} · {7:N0} samples clipped · preview at {8:P0} volume · not normalized</value></data>
+  <data name="AssetMusic_ClassGeneralMidi" xml:space="preserve"><value>General MIDI song ({0})</value></data>
+  <data name="AssetMusic_ClassUnclassified" xml:space="preserve"><value>Song not named in FALL.EXE's song tables, played on General MIDI</value></data>
+  <data name="AssetMusic_SiteRead" xml:space="preserve"><value>FALL.EXE {0}</value></data>
+  <data name="AssetMusic_SiteInferred" xml:space="preserve"><value>FALL.EXE {0}, inferred</value></data>
+  <data name="AssetMusic_SpanOnce" xml:space="preserve"><value>once through to the loop point, {0:F3} s + {1:F1} s release</value></data>
+  <data name="AssetMusic_SpanToEnd" xml:space="preserve"><value>to its end, {0:F3} s + {1:F1} s release</value></data>
+  <data name="AssetMusic_Peak" xml:space="preserve"><value>peak {0:F1} dBFS</value></data>
+  <data name="AssetMusic_Silent" xml:space="preserve"><value>silent</value></data>
+  <data name="AssetMusic_FmRefused" xml:space="preserve"><value>FM render not available yet: this song is written for the FM chip ({0}). On General MIDI the game plays {1} in its place; Export MIDI writes this song's notes.</value></data>
+  <data name="AssetMusic_Rendering" xml:space="preserve"><value>Rendering {0} on General MIDI...</value></data>
+  <data name="AssetMusic_NoLoop" xml:space="preserve"><value>{0} has no loop point: it plays to its end, so its exports take no loop count.</value></data>
+  <data name="AssetMusic_WroteMidi" xml:space="preserve"><value>Wrote {0}</value></data>
+  <data name="AssetMusic_WroteWav" xml:space="preserve"><value>Wrote {0} and its receipt {1}</value></data>
+  <data name="AssetMusic_TooManyPasses" xml:space="preserve"><value>Up to {0:N0} loop passes fit an export of {1}; choose fewer.</value></data>
+  <data name="AssetMusic_WavUnavailable" xml:space="preserve"><value>FM render not available yet; Export MIDI writes this song's notes.</value></data>
+  <data name="MusicRecord_Heading" xml:space="preserve"><value>Song preview</value></data>
 </root>

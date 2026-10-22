@@ -87,11 +87,21 @@ internal static class HmiMidiConverter
     ///     The song's timer rate is not 120 Hz, or the player refuses (see <see cref="HmiPlayer.Play" />).
     /// </exception>
     /// <exception cref="InvalidOperationException">No track plays on the device.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="masterVolume" /> is outside 0 to 127.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="masterVolume" /> is outside 0 to 127: at 128 (<see cref="HmiPlayer.LoadedSaveMasterVolume" />)
+    ///     the engine sends data bytes of 128, which a standard MIDI file cannot hold.
+    /// </exception>
     public static HmiMidiConversion Convert(HmiFile song, ushort device = HmiFile.DefaultDevice,
         int masterVolume = HmiPlayer.DefaultMasterVolume, HmiLoopExport? loop = null)
     {
         ArgumentNullException.ThrowIfNull(song);
+        ArgumentOutOfRangeException.ThrowIfNegative(masterVolume);
+        if (masterVolume > HmiPlayer.DefaultMasterVolume)
+        {
+            throw new ArgumentOutOfRangeException(nameof(masterVolume), masterVolume,
+                "A standard MIDI file cannot hold the data bytes of 128 the engine sends at master volume 128; a General MIDI render plays it (its device stage drops them, as the game's device does).");
+        }
+
         if (song.TimerRateHz != SupportedTimerRateHz)
         {
             throw new NotSupportedException(

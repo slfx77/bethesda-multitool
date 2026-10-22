@@ -513,6 +513,7 @@ public sealed partial class SingleFileTab
         ViewWorldspaceButton.Visibility = Visibility.Collapsed;
         ViewNpcButton.Visibility = Visibility.Collapsed;
         _questDetails?.Leave();
+        MusicRecordPanel.Leave();
     }
 
     private void ResetSummaryTab()
@@ -597,6 +598,9 @@ public sealed partial class SingleFileTab
 
             // A Daggerfall quest record (DQST) offers its quest page beside its fields (QuestRecordDetails).
             _questDetails?.Select(browserNode);
+
+            // A Daggerfall song record (DMUS) plays below its fields (MusicRecordControl).
+            MusicRecordPanel.Select(browserNode.DataObject);
         }
         else
         {
@@ -607,6 +611,7 @@ public sealed partial class SingleFileTab
             ViewInWorldButton.Visibility = Visibility.Collapsed;
             ViewNpcButton.Visibility = Visibility.Collapsed;
             _questDetails?.Leave();
+            MusicRecordPanel.Leave();
         }
     }
 
