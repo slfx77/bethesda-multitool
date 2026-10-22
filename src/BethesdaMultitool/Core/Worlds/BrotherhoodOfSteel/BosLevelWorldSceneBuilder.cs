@@ -81,10 +81,11 @@ internal sealed record BosLevelWorldSceneResult(WorldSceneDocument Document, Bos
 
 /// <summary>
 ///     Builds the scene document of one Brotherhood of Steel level: its frame, one instance of the level's composed geometry,
-///     the start pose, the walk and the engine's own floor search and wall sweep as the document's collision. The geometry is the
-///     <c>ModelDocument</c> the scene reader composes (<c>bmt.bos.level</c>, one decode path: the world, the placed objects
-///     and actors and the collision layer's terraces), which the content provider loads by the instance's model key, the
-///     level's identity, when a view first needs it.
+///     the start pose, the walk, the engine's own floor search and wall sweep as the document's collision, and the
+///     consoles' black frame clear as its screen background. The geometry is the <c>ModelDocument</c> the scene reader
+///     composes (<c>bmt.bos.level</c>, one decode path: the world, the placed objects and actors and the collision layer's
+///     terraces), which the content provider loads by the instance's model key, the level's identity, when a view first
+///     needs it.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -124,6 +125,15 @@ internal sealed record BosLevelWorldSceneResult(WorldSceneDocument Document, Bos
 ///         the terraces would z-fight every floor and paint the obstruction samples red.
 ///     </para>
 ///     <para>
+///         <b>Background</b> (2026-10-21). The document's screen background is the frame clear
+///         (<see cref="BosLevelClearBackground" />): both consoles clear the 3D view to black every frame before the
+///         world draws, on every level (PS2 0x0018C3D0, whose gray and tint inputs no retail code writes; Xbox
+///         0x00090070 through the device Clear 0x000A9EA0, with a color nothing writes), so the void past a level's edge
+///         shows black, not the view's clear color (the presenter's linear 0.04 gray, which BMT drew before). The source
+///         has no clock; shown in a Maps pane before any Redguard world, it seeds the pane's background counter at 0
+///         (see its remarks).
+///     </para>
+///     <para>
 ///         <b>Bounds.</b> The union of the world elements' boxes, every position placement and the start's eye, widened by
 ///         <see cref="BoundsMargin" /> on every side (placed objects reach past their positions): approximate, for framing
 ///         and the far plane only.
@@ -160,7 +170,8 @@ internal static class BosLevelWorldSceneBuilder
             StartPose = StartPose(start, BosLevelWorldWalkMotion.Options.EyeHeight),
             Content = content,
             MotionOptions = BosLevelWorldWalkMotion.Options,
-            Collision = new BosLevelWorldCollision(level.World)
+            Collision = new BosLevelWorldCollision(level.World),
+            ScreenBackground = BosLevelClearBackground.Instance
         };
         return new BosLevelWorldSceneResult(document, level, start);
     }

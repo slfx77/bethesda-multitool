@@ -22,8 +22,10 @@ namespace BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
 ///         (<see cref="BosLevelWorldIds.GeometryElement" />), described by its long name and directory code, its level file,
 ///         the console the scene reader chose from the world's content, its world and placement counts, how the ground, the
 ///         walls and the walk are taken and what of the engine's walk the world view cannot reproduce, what the 3D view
-///         leaves out and where the scene opened; any other identity (a map marker carried over from 2D) has no scene
-///         element and no description. Property names are English, as the World tab's are.
+///         leaves out, the screen background its document declares (the black clear,
+///         <see cref="BosLevelClearBackground.Summary" />, else <see cref="NoBackground" />) and where the scene opened;
+///         any other identity (a map marker carried over from 2D) has no scene element and no description. Property
+///         names are English, as the World tab's are.
 ///     </para>
 /// </remarks>
 internal static class BosLevelWorldInspection
@@ -49,6 +51,9 @@ internal static class BosLevelWorldInspection
     public const string NotDrawn =
         "the actors' animation (bind pose), the environment reflection, the water's ripple; the placement markers are " +
         "non-drawing nodes (scene.markers); the game's automap is the 2D view";
+
+    /// <summary>The Background line of a scene whose document declares no screen background.</summary>
+    public const string NoBackground = "none: the view's own clear color shows past the level's edge";
 
     /// <summary>
     ///     The map presentation of an entry: its document, the materialized marker bridge the host would build itself, and
@@ -171,7 +176,7 @@ internal static class BosLevelWorldInspection
         var placements = level.Placements is { } list
             ? string.Create(culture, $"{list.Entries.Count} entries, {list.Entries.Count(static p => p.IsPosition)} of them positions")
             : "none read: " + level.PlacementProblem;
-        var properties = new List<KeyValuePair<string, string>>(13)
+        var properties = new List<KeyValuePair<string, string>>(14)
         {
             Property("Category", GeometryCategory),
             Property("Level", summary.Label),
@@ -185,6 +190,9 @@ internal static class BosLevelWorldInspection
             Property("Walk", BosLevelWorldWalkMotion.Summary),
             Property("Walk not reproduced", BosLevelWorldWalkMotion.NotReproduced),
             Property("Not drawn", NotDrawn),
+            Property("Background", scene.Document.ScreenBackground is BosLevelClearBackground
+                ? BosLevelClearBackground.Summary
+                : NoBackground),
             Property("Opens at", scene.Start.Describe()),
             Property("Element ID", "0x" + elementId.ToString("X16", culture))
         };
