@@ -23,8 +23,10 @@ namespace BethesdaMultitool.Core.Worlds.Battlespire;
 ///     <para>
 ///         <b>Scene.</b> A Battlespire scene places one element, the level's composed geometry
 ///         (<see cref="BattlespireWorldLegend.GeometryElement" />), described by its level, its rows, the light it is drawn
-///         with (plan slice B10), the walk (<see cref="BattlespireWalkMotion.Summary" />) and where the scene opened; any
-///         other identity (a map marker carried over from 2D) has no scene element and no description.
+///         with (plan slice B10), the walk (<see cref="BattlespireWalkMotion.Summary" />), the screen background its
+///         document declares (the frame clear, <see cref="BattlespireWorldSceneBuilder.FrameClear" />, read back through
+///         <see cref="ClassicSolidScreenBackground.InspectionText" />) and where the scene opened; any other identity (a map
+///         marker carried over from 2D) has no scene element and no description.
 ///     </para>
 /// </remarks>
 internal static class BattlespireWorldInspection
@@ -140,7 +142,7 @@ internal static class BattlespireWorldInspection
 
         var level = scene.Level.Summary;
         var culture = CultureInfo.InvariantCulture;
-        var properties = new List<KeyValuePair<string, string>>(9)
+        var properties = new List<KeyValuePair<string, string>>(10)
         {
             Property("Category", GeometryCategory),
             Property("Level", level.DescribeSource()),
@@ -151,6 +153,7 @@ internal static class BattlespireWorldInspection
             Property("Lights (LITD)", string.Create(culture, $"{level.Lights}, kept as native rows, not drawn")),
             Property("Light", scene.Light is { } light ? light.Describe() + "; " + LitNote : UnlitNote),
             Property("Walk", BattlespireWalkMotion.Summary),
+            Property("Background", ClassicSolidScreenBackground.InspectionText(scene.Document.ScreenBackground)),
             Property("Opens at", scene.Start.Describe()),
             Property("Element ID", ElementId(elementId))
         };

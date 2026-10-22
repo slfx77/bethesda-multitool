@@ -15,20 +15,23 @@ namespace BethesdaMultitool.Tests.Core.Worlds.OblivionPsp;
 ///     <para>
 ///         <c>Alpha</c> (area <c>TestArea</c>): the textured, prelit world (<c>OblivionPspFixtures.TexturedWorld</c>: rock on the ground
 ///         x 0 to 4, moss at height 2 x 4 to 8), its own dictionary holding <c>rock</c> only, so <c>moss</c> is unresolved
-///         (Beta and Delta hold it); <c>CZoneCollision</c> attaches the render world. Entities in order: 0 <c>CZone</c>,
-///         1 <c>CZoneCollision</c>, 2 <c>CPlayerSpawner</c> "2" at (6, 2, 2), 3 <c>CPlayerSpawner</c> "1" at (2, 0, 2) facing
-///         +X, 4 <c>ZoneTrigger</c> to "beta" entrance "1" at (7, 2, 3), 5 <c>CFirstPersonCamera</c> with 1.75, 6
-///         <c>CPatrolPoint</c> "p0" at (1, 0, 1), 7 <c>CColorLight</c> at (3, 10, 3), every one placed.
+///         (Beta and Delta hold it); <c>CZoneCollision</c> attaches the render world. Entities in order: 0 <c>CZone</c>
+///         (command 1 the name, command 6 the clear color bytes 165, 138, 0, 77), 1 <c>CZoneCollision</c>, 2
+///         <c>CPlayerSpawner</c> "2" at (6, 2, 2), 3 <c>CPlayerSpawner</c> "1" at (2, 0, 2) facing +X, 4 <c>ZoneTrigger</c>
+///         to "beta" entrance "1" at (7, 2, 3), 5 <c>CFirstPersonCamera</c> with 1.75, 6 <c>CPatrolPoint</c> "p0" at
+///         (1, 0, 1), 7 <c>CColorLight</c> at (3, 10, 3), every one placed.
 ///     </para>
 ///     <para>
 ///         <c>Beta</c> (area <c>TestArea</c>): the greybox world, a separate collision world (another greybox copy), its own
-///         dictionary holding <c>moss</c>; entities 0 <c>CZone</c>, 1 <c>CZoneCollision</c>, 2 <c>CPlayerSpawner</c> "1" at
-///         (3, 0, 1.5) facing -Z, 3 <c>ZoneTrigger</c> to "Alpha" entrance "2".
+///         dictionary holding <c>moss</c>; entities 0 <c>CZone</c> (no <c>CZone</c> section, so no clear color command), 1
+///         <c>CZoneCollision</c>, 2 <c>CPlayerSpawner</c> "1" at (3, 0, 1.5) facing -Z, 3 <c>ZoneTrigger</c> to "Alpha"
+///         entrance "2".
 ///     </para>
 ///     <para>
 ///         <c>Gamma</c>: a <c>CZone</c> that attaches nothing (no view). <c>Delta</c> (area <c>Prison</c>): the textured
-///         world and no dictionary resource; <c>Delta.txd</c> holds <c>rock</c> and <c>moss</c>; one <c>CPlayerSpawner</c>
-///         named "initial" at (5, 2, 1); no camera.
+///         world and no dictionary resource; its <c>CZone</c>'s command 6 holds eight bytes, not the four of a clear color;
+///         <c>Delta.txd</c> holds <c>rock</c> and <c>moss</c>; one <c>CPlayerSpawner</c> named "initial" at (5, 2, 1); no
+///         camera.
 ///     </para>
 /// </remarks>
 internal static class OblivionPspWorldTestData
@@ -37,6 +40,12 @@ internal static class OblivionPspWorldTestData
     public const uint Clut = 0xFF20A000;
 
     private const string AreaPath = @"oblivion\design\work\studioprojects\zones\";
+
+    /// <summary>Alpha's <c>CZone</c> command 6: R 165, G 138, B 0 (retail Anticlere's) and an alpha byte of 77.</summary>
+    private static readonly byte[] AlphaClearColor = [165, 138, 0, 77];
+
+    /// <summary>Delta's <c>CZone</c> command 6: eight bytes, not the four (R, G, B, A) the game reads.</summary>
+    private static readonly byte[] DeltaClearColor = [10, 20, 30, 40, 50, 60, 70, 80];
 
     /// <summary>Writes the install (see the type remarks).</summary>
     /// <returns>The install, which the caller disposes.</returns>
@@ -65,8 +74,8 @@ internal static class OblivionPspWorldTestData
                 Dictionary(Clut, "rock")),
             Resource(string.Empty, world, "rwID_WORLD", AreaPath + @"TestArea\Alpha\Build Output\PSP\w.bsp",
                 TexturedWorld()),
-            Entity("CZone", Guid.NewGuid(), 0, Attach(world), Section("CZone", (1u, Padded("Alpha"))),
-                Place(Placement(Vector3.Zero))),
+            Entity("CZone", Guid.NewGuid(), 0, Attach(world),
+                Section("CZone", (1u, Padded("Alpha")), (6u, AlphaClearColor)), Place(Placement(Vector3.Zero))),
             Entity("CZoneCollision", Guid.NewGuid(), 0, Attach(world), Place(Placement(Vector3.Zero))),
             Entity("CPlayerSpawner", Guid.NewGuid(), 0, Named("2"),
                 Place(Matrix(Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, new Vector3(6, 2, 2)))),
@@ -107,7 +116,8 @@ internal static class OblivionPspWorldTestData
             Registry(("CZone", 1), ("CPlayerSpawner", 1)),
             Resource(string.Empty, world, "rwID_WORLD", AreaPath + @"Prison\Delta\Build Output\PSP\w.bsp",
                 TexturedWorld(), pad: 0),
-            Entity("CZone", Guid.NewGuid(), 0, Attach(world), Place(Placement(Vector3.Zero))),
+            Entity("CZone", Guid.NewGuid(), 0, Attach(world), Section("CZone", (6u, DeltaClearColor)),
+                Place(Placement(Vector3.Zero))),
             Entity("CPlayerSpawner", Guid.NewGuid(), 0, Named("initial"),
                 Place(Matrix(Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, new Vector3(5, 2, 1)))));
     }

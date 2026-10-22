@@ -173,8 +173,9 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
     /// <summary>
     ///     Loads the scene of an entry of the loaded catalog; its geometry loads later, through <see cref="Content" />. A
     ///     level's entry draws it lit by its first LEVELS.TXT line (its only one, except on DMKK), a LEVELS.TXT line's entry
-    ///     by that line, and a level no line names unlit. The start drop reads the level's composition for inspection (the
-    ///     floor plan's read, cached with it) when the level has a LoadMap marker.
+    ///     by that line, and a level no line names unlit; the same line gives the scene its frame clear
+    ///     (<see cref="BattlespireWorldSceneBuilder.FrameClear" />). The start drop reads the level's composition for
+    ///     inspection (the floor plan's read, cached with it) when the level has a LoadMap marker.
     /// </summary>
     /// <param name="entry">The entry.</param>
     /// <param name="cancellationToken">Cancels the load.</param>
@@ -193,12 +194,13 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
         var line = string.Equals(entry.Id, level.DocumentId, StringComparison.Ordinal) ? null : target.Row?.Line;
         var row = LineOf(catalog, level, line);
         var light = row is null ? null : LightOf(row);
+        var frameClear = BattlespireWorldSceneBuilder.FrameClear(row, level.Repeat != 0);
         var modelKey = line is { } own ? BattlespireWorldIds.RowModel(level.DocumentId, own) : level.DocumentId;
         return await RunTaskAsync(async token =>
         {
             var loaded = Level(level, token);
             var geometry = await PlanAsync(level, loaded, token).ConfigureAwait(false);
-            return BattlespireWorldSceneBuilder.Build(loaded, Content, modelKey, light, geometry.Drop);
+            return BattlespireWorldSceneBuilder.Build(loaded, Content, modelKey, light, geometry.Drop, frameClear);
         }, cancellationToken).ConfigureAwait(false);
     }
 

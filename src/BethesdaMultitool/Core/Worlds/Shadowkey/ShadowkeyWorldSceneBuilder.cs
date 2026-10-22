@@ -40,10 +40,10 @@ internal sealed record ShadowkeyWorldSceneResult(WorldSceneDocument Document, Sh
 
 /// <summary>
 ///     Builds the scene document of one Shadowkey zone: its frame (shared with its map), one instance of the zone's composed
-///     geometry, and the start pose. The geometry is the <c>ModelDocument</c> the zone reader composes
-///     (<see cref="ShadowkeyZoneModelReader" />, <c>bmt.shadowkey.zone</c>: the terrain of the one face rule, the sky and
-///     every resident placement), which the content provider loads by the instance's model key, the zone's identity, when a
-///     view first needs it.
+///     geometry, the start pose and the black frame clear. The geometry is the <c>ModelDocument</c> the zone reader
+///     composes (<see cref="ShadowkeyZoneModelReader" />, <c>bmt.shadowkey.zone</c>: the terrain of the one face rule, the
+///     sky and every resident placement), which the content provider loads by the instance's model key, the zone's
+///     identity, when a view first needs it.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -74,15 +74,36 @@ internal sealed record ShadowkeyWorldSceneResult(WorldSceneDocument Document, Sh
 ///         Not placed in the document: the <c>.zon</c> triggers and <c>.pth</c> paths (map markers; the cut-2 marker contract
 ///         has not landed) and the zone's light and fog tables (the reader keeps them as native state).
 ///     </para>
+///     <para>
+///         <b>Background</b> (2026-10-22, docs/formats/classic-frame-clears-20261022.md section 3). The document's screen
+///         background is black (<see cref="FrameClear" />), behind the zone reader's sky node. 6r51.app draws the zone's
+///         <c>.zsk</c> sky instead of clearing when the zone has one (0x10016CB8..0x10016D4C: the sky drawer 0x10057890,
+///         else 36,608 words of the frame set to this[0x630] | 0x7FFF0000); this[0x630] is 0 (its one store, the
+///         constructor at 0x10010150), and the present pass 0x1005DFE0 shows it through the zone's <c>.zlu</c>, whose
+///         entry 0 is 0 in all 21 retail zones, so the no-sky clear is black. The 12 outdoor skies close around the eye, so
+///         nothing of the clear shows there; the 9 interior sky caps cover 3.5 to 4.7% of the directions around the eye, and
+///         where they do not reach the game keeps the previous frame, which has no faithful stand-in: BMT draws it black (a
+///         stated approximation).
+///     </para>
 /// </remarks>
 internal static class ShadowkeyWorldSceneBuilder
 {
+    /// <summary>The Inspection panel's description of <see cref="FrameClear" />.</summary>
+    public const string FrameClearSummary =
+        "black, 6r51.app's no-sky clear (0x10016CB8..0x10016D4C: this[0x630], 0 from the constructor at 0x10010150, " +
+        "shown through the zone's .zlu, whose entry 0 is 0 in all 21 retail zones); the game draws the zone's .zsk sky " +
+        "instead of clearing, which closes around the eye outdoors; where an interior's sky cap does not reach, the game " +
+        "keeps the previous frame, which BMT draws as this black (a stated approximation)";
+
     /// <summary>
     ///     The margin the bounds keep around placement positions, which are origins, not extents: 8,192 mesh units (32
     ///     tiles). Measured: the farthest any retail placed vertex reaches from its placement is 5,763 units (lakvan, a
     ///     mesh scaled 29 times; <c>extent_census.py</c>).
     /// </summary>
     public const float PlacedReach = 8_192f;
+
+    /// <summary>The frame clear every zone's scene declares: black (see the type remarks).</summary>
+    public static ClassicSolidScreenBackground FrameClear { get; } = new(0, 0, 0, FrameClearSummary);
 
     /// <summary>Builds the scene of a zone.</summary>
     /// <param name="zone">The zone, which shows a scene.</param>
@@ -110,7 +131,8 @@ internal static class ShadowkeyWorldSceneBuilder
         {
             Instances = [geometry],
             StartPose = StartPose(start, eyeHeight),
-            Content = content
+            Content = content,
+            ScreenBackground = FrameClear
         };
         return new ShadowkeyWorldSceneResult(document, zone, start);
     }

@@ -1,4 +1,5 @@
 using System.Text;
+using BethesdaMultitool.Core.Formats.Battlespire;
 
 namespace BethesdaMultitool.Core.Worlds.Battlespire;
 
@@ -15,6 +16,13 @@ namespace BethesdaMultitool.Core.Worlds.Battlespire;
 ///         +0x21) and column 7 the level ambient (record +0x23). How GAME.EXE tokenizes a line, and whether it reads the
 ///         code and the name, was not traced: the viewer uses them as labels only.
 ///     </para>
+///     <para>
+///         Read for the frame clear (docs/formats/classic-frame-clears-20261022.md section 1): the level load compares the
+///         haze word with 444 (0x26385) to choose the color it clears the 3D view to, and a column 5 name not starting with
+///         'x' (record +0x14, 0x262DC) turns on the sky sheet drawn above the player (<see cref="SkySheet" />). GAME.EXE
+///         reads level L's settings from line L (level 8 from line 7; 0x22F44..0x22F8C), so the two DMKK lines are two
+///         levels that load one file, each with its own haze.
+///     </para>
 /// </remarks>
 /// <param name="Line">The 1-based line number in LEVELS.TXT.</param>
 /// <param name="Fields">The line's non-empty tab-separated fields, trimmed; at least the file and the code.</param>
@@ -25,6 +33,9 @@ internal sealed record BattlespireLevelRow(int Line, IReadOnlyList<string> Field
 
     /// <summary>Column 4: the flags.</summary>
     public const int FlagsColumn = 4;
+
+    /// <summary>Column 5: the sky sheet's texture name, or a name starting with 'x' for none.</summary>
+    public const int SkyColumn = 5;
 
     /// <summary>Column 6: the haze table number.</summary>
     public const int HazeColumn = 6;
@@ -49,6 +60,20 @@ internal sealed record BattlespireLevelRow(int Line, IReadOnlyList<string> Field
 
     /// <summary>The catalog label: the code and the name (<c>Lv1 The Weir Gate</c>), or the code alone.</summary>
     public string Label => Name is { Length: > 0 } name ? Code + " " + name : Code;
+
+    /// <summary>
+    ///     The haze table number as GAME.EXE keeps it, the word at record +0x21: column 6 read as C <c>atoi</c>
+    ///     (<see cref="BattlespireLevelLight.ParseAmbientToken" />; that sub_69311 reads this token with <c>atoi</c>, as it
+    ///     reads the 7th, is Assumed: every retail line writes exactly 444 or 555) and kept to 16 bits; 0 when the line has
+    ///     no column 6.
+    /// </summary>
+    public int Haze => BattlespireLevelLight.ParseAmbientToken(Column(HazeColumn)) & 0xFFFF;
+
+    /// <summary>
+    ///     The sky sheet's texture name (column 5) when it turns the sheet on, a name not starting with 'x' (GAME.EXE's test
+    ///     at 0x262DC); null for <c>xxxx</c> or a line with no column 5.
+    /// </summary>
+    public string? SkySheet => Column(SkyColumn) is { Length: > 0 } sky && sky[0] != 'x' ? sky : null;
 
     /// <summary>A field by its 1-based column, or null past the line's end.</summary>
     /// <param name="column">The 1-based column.</param>

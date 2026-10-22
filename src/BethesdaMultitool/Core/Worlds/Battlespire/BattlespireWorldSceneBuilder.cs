@@ -114,10 +114,10 @@ internal sealed record BattlespireWorldSceneResult(
 
 /// <summary>
 ///     Builds the scene document of one Battlespire level: its frame (shared with its map), one instance of the level's
-///     composed geometry, the start pose and GAME.EXE's walk. The geometry is the <c>ModelDocument</c> the Battlespire scene
-///     reader composes (<c>bmt.battlespire.bs6</c>, owner ruling D2: the placed meshes and the drawn flats, the markers kept
-///     as native rows), which the content provider loads by the instance's model key (the level's identity, or the identity
-///     of the LEVELS.TXT line whose light it is drawn with) when a view first needs it.
+///     composed geometry, the start pose, GAME.EXE's walk and its frame clear. The geometry is the <c>ModelDocument</c> the
+///     Battlespire scene reader composes (<c>bmt.battlespire.bs6</c>, owner ruling D2: the placed meshes and the drawn
+///     flats, the markers kept as native rows), which the content provider loads by the instance's model key (the level's
+///     identity, or the identity of the LEVELS.TXT line whose light it is drawn with) when a view first needs it.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -159,9 +159,39 @@ internal sealed record BattlespireWorldSceneResult(
 ///         (<see cref="BattlespireWorldSource.LoadModelAsync" /> resolves either); the result carries that light for the
 ///         Inspection panel.
 ///     </para>
+///     <para>
+///         <b>Background</b> (2026-10-22, docs/formats/classic-frame-clears-20261022.md section 1). The document's screen
+///         background is GAME.EXE's frame clear (<see cref="FrameClear" />): a solid x555 word that the span set-up
+///         sub_6ee1c makes the farthest record of every frame and sub_6f8a4 fills into every span no polygon covers
+///         (emulated: 307,200 of 307,200 pixels of an empty 640 x 480 view). The level load writes it from the LEVELS.TXT
+///         line the key draws (the light's line): 0x3DEF when the haze is 444 (0x26385..0x26390), else 0x0421 (0x2639C),
+///         widened by bit replication as every Battlespire x555 color is (Assumed): (123, 123, 123) or (8, 8, 8). A level
+///         no line reaches (none names it, or it is a later level of a taken name) takes 0x0421 (Assumed: GAME.EXE loads a
+///         level only through a line; 0x0421 is the level-load word of every haze but 444 and the zone word of every retail
+///         zone). Not modeled: the zone override (sub_1109a, inside a zone object: 0x0421 on retail, so (8, 8, 8) on Lv5
+///         and Lv7 too), the underwater word 0x109A (33, 33, 214), and the sky sheet five lines turn on above the player,
+///         which the game draws over the clear. Measured: the start this view opens at on L5 and L8 (Lv7) lies outside
+///         every zone object of its level, by the zone object's bounding sphere and by its placed mesh box (how GAME.EXE
+///         decides the player is inside one was not traced, so the test is Inferred); 3 of L5's 46 start-like markers lie
+///         in a zone object's box, none of L8's 33.
+///     </para>
 /// </remarks>
 internal static class BattlespireWorldSceneBuilder
 {
+    /// <summary>
+    ///     The haze table whose levels clear to gray: GAME.EXE's level load compares the haze with 444 (0x1BC) at 0x26385.
+    /// </summary>
+    public const int GrayHaze = 444;
+
+    /// <summary>The x555 clear of a level whose haze is 444 (0x26390): (123, 123, 123) by bit replication.</summary>
+    public const ushort GrayClearWord = 0x3DEF;
+
+    /// <summary>
+    ///     The x555 clear of every other level (0x2639C) and of every retail zone (sub_1109a, 0x111B9): (8, 8, 8) by bit
+    ///     replication.
+    /// </summary>
+    public const ushort DarkClearWord = 0x0421;
+
     /// <summary>The fallback rules when LoadMap has no marker, in order: the marker kind and the rule it stands for.</summary>
     private static readonly (string Kind, BattlespireWorldStartKind Start)[] FallbackRules =
     [
@@ -182,13 +212,16 @@ internal static class BattlespireWorldSceneBuilder
     ///     The start drop of the level's LoadMap marker (<see cref="BattlespireWorldLevel.StartMarker" />) over its composed
     ///     geometry, or null when the geometry did not read.
     /// </param>
+    /// <param name="frameClear">The level's frame clear (<see cref="FrameClear" /> of the key's LEVELS.TXT line).</param>
     /// <returns>The scene and its start.</returns>
     public static BattlespireWorldSceneResult Build(BattlespireWorldLevel level, IWorldSceneContentProvider content,
-        string modelKey, BattlespireLevelLight? light, BattlespireStartDropResult? drop)
+        string modelKey, BattlespireLevelLight? light, BattlespireStartDropResult? drop,
+        ClassicSolidScreenBackground frameClear)
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(content);
         ArgumentException.ThrowIfNullOrWhiteSpace(modelKey);
+        ArgumentNullException.ThrowIfNull(frameClear);
         var start = Start(level, drop);
         var geometry = new WorldSceneInstance(BattlespireWorldLegend.GeometryElement, modelKey, Matrix4x4.Identity);
         var document = new WorldSceneDocument(BattlespireWorldFrame.Coordinates(level.DocumentId),
@@ -198,9 +231,59 @@ internal static class BattlespireWorldSceneBuilder
             StartPose = StartPose(start),
             Content = content,
             MotionOptions = BattlespireWalkMotion.Options,
-            WalkBody = BattlespireWalkMotion.Body
+            WalkBody = BattlespireWalkMotion.Body,
+            ScreenBackground = frameClear
         };
         return new BattlespireWorldSceneResult(document, level, start) { Light = light };
+    }
+
+    /// <summary>
+    ///     The x555 word GAME.EXE's level load clears the 3D view to for a LEVELS.TXT line: <see cref="GrayClearWord" />
+    ///     when its haze is <see cref="GrayHaze" />, else <see cref="DarkClearWord" />, which a level no line names also
+    ///     takes (see the type remarks).
+    /// </summary>
+    /// <param name="row">The line the level is drawn with, or null when no line names it.</param>
+    /// <returns>The word.</returns>
+    public static ushort ClearWord(BattlespireLevelRow? row)
+    {
+        return row?.Haze == GrayHaze ? GrayClearWord : DarkClearWord;
+    }
+
+    /// <summary>
+    ///     The level's frame clear as the document's screen background: <see cref="ClearWord" /> widened by bit replication
+    ///     (<see cref="BsiDisplayPalette.ExpandX555" />), with an Inspection summary naming the line, its haze and what is
+    ///     not modeled (see the type remarks).
+    /// </summary>
+    /// <param name="row">The line the level is drawn with, or null when no line reaches it.</param>
+    /// <param name="laterOfTakenName">
+    ///     Whether the level is a later level of a name a line already names, which LEVELS.TXT does not reach (no retail
+    ///     install has one); only the summary's wording depends on it.
+    /// </param>
+    /// <returns>The background.</returns>
+    public static ClassicSolidScreenBackground FrameClear(BattlespireLevelRow? row, bool laterOfTakenName = false)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var word = ClearWord(row);
+        var (red, green, blue) = BsiDisplayPalette.ExpandX555(word);
+        var store = word == GrayClearWord ? "0x26390" : "0x2639C";
+        var unreached = laterOfTakenName
+            ? "LEVELS.TXT does not reach this level (a later level of a name a line already names)"
+            : "no LEVELS.TXT line names this level";
+        var rule = row is null
+            ? unreached + string.Create(culture,
+                $", so it takes 0x{word:X4}, the word every haze but 444 gives at level load (0x2639C) (Assumed: " +
+                $"GAME.EXE loads a level only through a line)")
+            : string.Create(culture,
+                $"LEVELS.TXT line {row.Line} ({row.Code}) has haze {row.Haze}, so the level load writes 0x{word:X4} " +
+                $"({store}; it compares the haze with 444 at 0x26385)");
+        var sky = row?.SkySheet is { } sheet
+            ? "; the sky sheet " + sheet + " the game draws above the player is not drawn yet"
+            : string.Empty;
+        return new ClassicSolidScreenBackground(red, green, blue, string.Create(culture,
+            $"({red}, {green}, {blue}), GAME.EXE's frame clear, the x555 word its span set-up fills into every span no " +
+            $"polygon covers (sub_6ee1c, sub_6f8a4): {rule}; widened by bit replication (Assumed). Not modeled: inside a " +
+            $"zone object the game clears to (8, 8, 8) (every retail zone record) and under water to (33, 33, 214)") +
+            sky);
     }
 
     /// <summary>Where a level's scene opens (see the type remarks).</summary>
