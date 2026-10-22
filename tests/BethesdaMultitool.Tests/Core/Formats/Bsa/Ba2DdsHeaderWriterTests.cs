@@ -89,6 +89,29 @@ public sealed class Ba2DdsHeaderWriterTests
     }
 
     /// <summary>
+    ///     B8G8R8X8_UNORM is written in the legacy X8R8G8B8 form (DirectXTex's DDSPF_X8R8G8B8: DDPF_RGB, 32 bits, the
+    ///     red, green and blue masks and no alpha mask, with the pitch), so the decoder draws the padding byte opaque. Near
+    ///     miss: the A8R8G8B8 header the writer wrote until 2026-10-21 (DDPF_RGB | DDPF_ALPHAPIXELS, alpha mask FF000000),
+    ///     which draws a zero padding byte as a transparent pixel.
+    /// </summary>
+    [Fact]
+    public void X8Format_WritesTheOpaqueLegacyForm()
+    {
+        var header = Ba2DdsHeaderWriter.BuildHeader(Texture(Ba2DxgiFormat.B8G8R8X8_UNORM, 2, 1), 1);
+
+        Assert.Equal(128, header.Length);
+        Assert.Equal(HeaderFlagsPitch, Read(header, 8));
+        Assert.Equal(2u * 4, Read(header, 20));
+        Assert.Equal(0x40u, Read(header, 80));
+        Assert.Equal(32u, Read(header, 88));
+        Assert.Equal((0x00FF0000u, 0x0000FF00u, 0x000000FFu, 0u),
+            (Read(header, 92), Read(header, 96), Read(header, 100), Read(header, 104)));
+        var texture = DdsTextureDecoder.Decode([.. header, 0x30, 0x20, 0x10, 0x00, 0x60, 0x50, 0x40, 0x00]);
+        Assert.NotNull(texture);
+        Assert.Equal(new byte[] { 0x10, 0x20, 0x30, 255, 0x40, 0x50, 0x60, 255 }, texture.Pixels);
+    }
+
+    /// <summary>
     ///     Control: the writer still refuses a DXGI value it has no mapping for (3, R32G32B32A32_UINT) instead of
     ///     writing a header that would misname the surface.
     /// </summary>

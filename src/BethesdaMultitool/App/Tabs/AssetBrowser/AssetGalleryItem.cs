@@ -11,8 +11,9 @@ namespace BethesdaMultitool;
 
 /// <summary>
 ///     Adapts an original Bethesda leaf node of any kind to the shared tile without owning checks,
-///     artwork or source lifetime. Picture kinds request a decoded thumbnail and playable movies a
-///     poster frame; every other kind shows its kind glyph and never asks the worker for artwork.
+///     artwork or source lifetime. Picture kinds request a decoded thumbnail, playable movies a
+///     poster frame, and a movie this build lists but cannot decode (Bink 2) its stated decline; every
+///     other kind shows its kind glyph and never asks the worker for artwork.
 ///     <para>
 ///         The Details view's row template binds one cell per <see cref="AssetGalleryColumn" /> to the <c>*Text</c>
 ///         properties and sorts by <see cref="RowValues" />; both read only the node and what the loader already
@@ -27,9 +28,6 @@ namespace BethesdaMultitool;
 /// </summary>
 internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
 {
-    /// <summary>Segoe Fluent Icons "Contact": the Actors tab's glyph for an actor tile without artwork (ActorGalleryItem).</summary>
-    private const string ActorGlyph = "\uE77B";
-
     /// <summary>The Details cells whose text depends on the display catalog or its culture.</summary>
     private static readonly string[] CatalogColumns =
     [
@@ -97,25 +95,22 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     /// <summary>The current-language name of the node's kind, for every kind the tree lists.</summary>
     private string KindLabel => _catalog.GetString(AssetKindLabels.CaptionKey(Node.Kind));
     /// <summary>
-    ///     Only pictures and playable movies ask the worker for artwork, and actors when the Actors tab's tile route can
-    ///     draw them; every other kind keeps its glyph without a decode attempt.
+    ///     Only pictures and movies ask the worker for artwork (a playable movie its poster, a Bink 2 movie its decline
+    ///     reason, unread), and actors when the Actors tab's tile route can draw them; every other kind keeps its glyph
+    ///     without a decode attempt.
     /// </summary>
     public override bool CanRequestThumbnail => _actor is not null ? _drawsActor : AssetThumbnailSource.CanRender(Node);
-    /// <summary>A Segoe Fluent Icons glyph naming the kind, shown until (or instead of) decoded artwork.</summary>
-    public override string NoArtworkGlyph => Node.Kind switch
-    {
-        AssetNodeKind.Video => "",
-        AssetNodeKind.Audio => "",
-        AssetNodeKind.Model => "",
-        AssetNodeKind.Map => "",
-        AssetNodeKind.Archive => "",
-        AssetNodeKind.Plugin => "",
-        AssetNodeKind.Text => "",
-        AssetNodeKind.Save => "",
-        AssetNodeKind.Raw => "",
-        AssetNodeKind.Actor => ActorGlyph,
-        _ => base.NoArtworkGlyph
-    };
+    /// <summary>
+    ///     A Segoe Fluent Icons glyph naming the kind (<see cref="AssetKindGlyphs" />), shown until (or instead of)
+    ///     decoded artwork; a picture kind keeps the Shared tile's default.
+    /// </summary>
+    public override string NoArtworkGlyph => AssetKindGlyphs.For(Node.Kind) ?? base.NoArtworkGlyph;
+    /// <summary>
+    ///     A declined picture (a texture this build has no exact reader for) shows its own glyph, so it looks neither like
+    ///     a tile still waiting for artwork nor like a failed one; a declined movie keeps its film (the Shared default,
+    ///     its no-artwork glyph).
+    /// </summary>
+    public override string DeclinedGlyph => AssetKindGlyphs.DeclinedFor(Node.Kind) ?? base.DeclinedGlyph;
     /// <summary>The source-relative path and size shown in the native compact row; an actor's caption already names its FormID.</summary>
     public override string ListCaption => _actor is not null ? Caption : Node.VirtualPath + " - " + Caption;
     /// <summary>No provenance badge is fabricated from a display label or path.</summary>

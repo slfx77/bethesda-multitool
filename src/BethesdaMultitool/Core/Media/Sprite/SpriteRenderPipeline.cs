@@ -191,6 +191,13 @@ internal static class SpriteRenderPipeline
             return DecodePng(bytes, logicalName, resolvedGame);
         }
 
+        // A published still image (TGA, BMP, TIFF, JPEG, GIF) decodes straight to RGBA like a PNG, when its name and
+        // its content agree (StandardImageDecoder). A TGA reached Arena's codec, which refuses it, until 2026-10-21.
+        if (StandardImageDecoder.FormatName(bytes, logicalName) is { } standardFormat)
+        {
+            return DecodeStandardImage(bytes, logicalName, standardFormat, resolvedGame);
+        }
+
         // A Fallout Tactics <zar> carries its own palette AND per-pixel alpha (translucent and
         // shadow runs), which an index plane plus one palette cannot express — so, like a PNG, it
         // decodes straight to RGBA and skips the companion-palette resolution. Recognised by its
@@ -211,6 +218,13 @@ internal static class SpriteRenderPipeline
         if (TacticsSpriteFile.IsSprite(bytes))
         {
             return DecodeSprite(bytes, logicalName, animation);
+        }
+
+        // Shadowkey's global.spr shares the extension but is a size-table pack of row-span sprites, each with its own
+        // palette, so it decodes to RGBA here and reports its own game; it reached the Tactics reader until 2026-10-21.
+        if (IsShadowkeySpritePackCandidate(bytes, logicalName))
+        {
+            return DecodeShadowkeySpritePack(bytes, logicalName);
         }
 
         // A Brotherhood of Steel .CLP clump holds many .tex textures, each with its own CLUT and
@@ -410,6 +424,11 @@ internal static class SpriteRenderPipeline
             return DescribeSprite(bytes, name, out summary);
         }
 
+        if (IsShadowkeySpritePackCandidate(bytes, name))
+        {
+            resolvedGame = ClassicSpriteGame.Shadowkey;
+        }
+
         summary = string.Empty;
         var frames = DecodeFrames(bytes, name, resolvedGame).Frames;
         var rows = new List<FrameInfo>(frames.Count);
@@ -554,7 +573,7 @@ internal static class SpriteRenderPipeline
             return ClassicSpriteGame.Redguard;
         }
 
-        if (FalloutFrmFile.IsFrmFileName(logicalName))
+        if (FalloutFrmFile.IsFrmFileName(logicalName) || extension.Equals(".rix", StringComparison.OrdinalIgnoreCase))
         {
             return ClassicSpriteGame.Fallout;
         }
@@ -633,6 +652,114 @@ internal static class SpriteRenderPipeline
             "embedded (PNG)",
             resolvedGame,
             baseName);
+    }
+
+    /// <summary>
+    ///     A published still image (<see cref="StandardImageDecoder" />: TGA, BMP, TIFF, JPEG or GIF), decoded straight
+    ///     to RGBA like a PNG: one unlabeled frame with no draw offset, its first frame for a multi-frame GIF or TIFF.
+    /// </summary>
+    private static DecodedFrames DecodeStandardImage(byte[] bytes, string logicalName, string format,
+        ClassicSpriteGame resolvedGame)
+    {
+        var texture = StandardImageDecoder.Decode(bytes, logicalName);
+        var baseName = Path.GetFileNameWithoutExtension(logicalName);
+        if (string.IsNullOrEmpty(baseName))
+        {
+            baseName = logicalName.Replace('.', '_');
+        }
+
+        return new DecodedFrames(
+            [new DecodedFrame(string.Empty, texture, 0, 0)],
+            "embedded (" + format + ")",
+            resolvedGame,
+            baseName);
+    }
+
+    /// <summary>
+    ///     Whether a <c>.spr</c> is Shadowkey's global sprite pack rather than a Fallout Tactics file: the two games share
+    ///     the extension, a Tactics sprite or image opens with its <c>&lt;sprite&gt;</c> or <c>&lt;zar&gt;</c> tag, and
+    ///     the pack opens with its size table (no magic; <see cref="ShadowkeySpritePack.Parse" /> proves it by exact
+    ///     tiling, and refuses anything else).
+    /// </summary>
+    private static bool IsShadowkeySpritePackCandidate(byte[] bytes, string logicalName) =>
+        Path.GetExtension(logicalName).Equals(".spr", StringComparison.OrdinalIgnoreCase) &&
+        !TacticsSpriteFile.IsSprite(bytes) && !TacticsZarImage.IsZar(bytes);
+
+    /// <summary>
+    ///     Shadowkey's <c>global.spr</c> decoded to RGBA: every non-empty slot as one frame labeled by its slot
+    ///     (<c>sNNN</c>), each drawn as the game's 2D blit draws it, through its own palette
+    ///     (<see cref="ShadowkeySprite.ToImage" />: the 0x0F0F entry and the unused fill slot transparent).
+    /// </summary>
+    private static DecodedFrames DecodeShadowkeySpritePack(byte[] bytes, string logicalName)
+    {
+        var (images, labels, palettes) = ShadowkeySprites(bytes, logicalName);
+        var frames = new List<DecodedFrame>(images.Count);
+        for (var i = 0; i < images.Count; i++)
+        {
+            frames.Add(new DecodedFrame(labels[i], images[i].ToDecodedTexture(palettes[i]), 0, 0));
+        }
+
+        return new DecodedFrames(frames, "embedded (one per sprite)", ClassicSpriteGame.Shadowkey,
+            Path.GetFileNameWithoutExtension(logicalName));
+    }
+
+    /// <summary>The non-empty slots of Shadowkey's global sprite pack: index planes, slot labels and palettes.</summary>
+    private static (List<IndexedBitmap> Images, List<string> Labels, List<Palette> Palettes) ShadowkeySprites(
+        byte[] bytes, string logicalName)
+    {
+        var pack = ShadowkeySpritePack.Parse(bytes, logicalName);
+        var images = new List<IndexedBitmap>();
+        var labels = new List<string>();
+        var palettes = new List<Palette>();
+        for (var slot = 0; slot < pack.Count; slot++)
+        {
+            if (pack.GetSprite(slot) is not { } sprite)
+            {
+                continue;
+            }
+
+            var image = sprite.ToImage();
+            images.Add(image.Bitmap);
+            labels.Add($"s{slot:D3}");
+            palettes.Add(image.Palette);
+        }
+
+        if (images.Count == 0)
+        {
+            throw new InvalidDataException(
+                $"'{logicalName}' is a Shadowkey sprite pack whose {pack.Count} slot(s) hold no sprite.");
+        }
+
+        return (images, labels, palettes);
+    }
+
+    /// <summary>
+    ///     Whether an Arena .RCI is one of the two chasm surfaces (<see cref="ArenaChasmSurfaces" />): WATERANI.RCI or
+    ///     LAVAANI.RCI holding exactly five raw 320 x 100 frames, 160,000 bytes, as both retail files do.
+    /// </summary>
+    private static bool IsChasmSurface(string logicalName, int length)
+    {
+        var name = Path.GetFileName(logicalName);
+        return length == ArenaChasmSurfaces.FrameCount * ArenaChasmSurfaces.FrameWidth * ArenaChasmSurfaces.FrameHeight &&
+               (name.Equals(ArenaChasmSurfaces.WaterFileName, StringComparison.OrdinalIgnoreCase) ||
+                name.Equals(ArenaChasmSurfaces.LavaFileName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    ///     A chasm surface's five frames as stored: the screen-space animation ACD.EXE copies from the horizon row down
+    ///     where a wet or lava chasm shows (0000:DEA8), so palette index 0 is a color here, never a hole.
+    /// </summary>
+    private static List<IndexedBitmap> ChasmSurfaceFrames(byte[] bytes)
+    {
+        const int frameBytes = ArenaChasmSurfaces.FrameWidth * ArenaChasmSurfaces.FrameHeight;
+        var frames = new List<IndexedBitmap>(ArenaChasmSurfaces.FrameCount);
+        for (var frame = 0; frame < ArenaChasmSurfaces.FrameCount; frame++)
+        {
+            frames.Add(new IndexedBitmap(ArenaChasmSurfaces.FrameWidth, ArenaChasmSurfaces.FrameHeight,
+                bytes.AsSpan(frame * frameBytes, frameBytes).ToArray()));
+        }
+
+        return frames;
     }
 
     /// <summary>
@@ -911,6 +1038,20 @@ internal static class SpriteRenderPipeline
                 "indices to inspect. Use 'sprite render' to write it out.");
         }
 
+        if (StandardImageDecoder.FormatName(bytes, logicalName) is { } standardFormat)
+        {
+            throw new NotSupportedException(
+                $"'{logicalName}' is a {standardFormat} image: it decodes straight to RGBA and has no palette " +
+                "indices to inspect. Use 'sprite render' to write it out.");
+        }
+
+        // Shadowkey's global.spr: its sprites' index planes, each with its own palette (the RGBA route is DecodeCore's).
+        if (IsShadowkeySpritePackCandidate(bytes, logicalName))
+        {
+            var (images, labels, palettes) = ShadowkeySprites(bytes, logicalName);
+            return new Decoded(images, labels, palettes[0], null, false, palettes);
+        }
+
         // A <zar> is Fallout Tactics' alone, recognised by its tag. This route reports the index
         // plane the game itself derives (FUN_006f9cd0); the alpha plane it keeps beside that is
         // carried only by the RGBA route in DecodeCore, so 'sprite info' sees the frame geometry
@@ -976,6 +1117,14 @@ internal static class SpriteRenderPipeline
         if (FalloutFrmFile.IsFrmFileName(logicalName))
         {
             return DecodeFrm(bytes, logicalName);
+        }
+
+        // A Fallout .RIX splash plate (RIX3 magic) carries its own 6-bit palette (FalloutRixImage); it had no
+        // route until 2026-10-21 (FO1 15, FO2 7).
+        if (FalloutRixImage.IsRixImage(bytes))
+        {
+            var rix = FalloutRixImage.Parse(bytes, logicalName);
+            return new Decoded([rix.Bitmap], null, rix.Palette, null, false);
         }
 
         // A .cus is Stormhold's alone and carries its own palette, so — like .BSI and .GXA — the
@@ -1175,7 +1324,9 @@ internal static class SpriteRenderPipeline
     }
 
     /// <summary>
-    ///     Arena IMG/MNU/SET/CIF/DFA/CFA. Beyond the raw decode, four rules: two measured on the
+    ///     Arena IMG/MNU/SET/CIF/DFA/CFA, and the two chasm-surface RCIs (<see cref="IsChasmSurface" />: five raw
+    ///     320 x 100 frames, opaque, read as <see cref="ArenaChasmSurfaces" /> states ACD.EXE shows them; SPPARTS.RCI,
+    ///     81 bytes, stays unread). Beyond the raw decode, four rules: two measured on the
     ///     retail install (2026-10-07), the ghost and wraith rule (which files: measured 2026-10-07;
     ///     how they draw: read from ACD.EXE 2026-10-19), and the moons' sky entry (read from ACD.EXE
     ///     2026-10-19):
@@ -1223,10 +1374,14 @@ internal static class SpriteRenderPipeline
                 var frames = ArenaCfaDecoder.Decode(bytes, logicalName);
                 var shading = ArenaLightLevelTexels.UsesOnlyLightLevelTexels(frames) ? ArenaLightLevelShading : null;
                 return new Decoded(frames, null, null, preferred, true, null, shading);
+            case ".rci" when IsChasmSurface(logicalName, bytes.Length):
+                // WATERANI.RCI and LAVAANI.RCI, the chasm surfaces: five raw frames, index 0 drawn as a color.
+                return new Decoded(ChasmSurfaceFrames(bytes), null, null, preferred, false);
             default:
                 throw new NotSupportedException(
                     $"'{extension}' is not a supported Arena sprite format. Supported: " +
-                    ".IMG/.MNU/.SET/.CIF/.DFA/.CFA. (Pass --game daggerfall for Daggerfall files of the same extension.)");
+                    ".IMG/.MNU/.SET/.CIF/.DFA/.CFA, and the chasm surfaces WATERANI.RCI and LAVAANI.RCI. " +
+                    "(Pass --game daggerfall for Daggerfall files of the same extension.)");
         }
     }
 

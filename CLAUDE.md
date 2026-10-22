@@ -561,10 +561,22 @@ video export <file> -o <dir> [--every N]   # Render frames to PNG (VID also writ
 #   GUI (P58, P58b, P58c): Explore > Assets plays FLC/CEL, VID, SMK, BIK (and Van Buren's Bink .mve) and
 #   Interplay MVE on Shared's native video surface through ONE strict decoder per format (Core/Media/Video/);
 #   a decline is stated in the preview status, never played another way. Gallery posters come from the same
-#   decoder (recipe bmt-video-poster/v4, which carries the FLIC playback and a Smacker movie's resolved mode,
-#   player and SYSTEM.INI, as the preview's status line states them), and each tile's description is cached beside
-#   its poster, so a cache hit opens no movie. Bink plays video only (no Bink audio decoder). ⚠ A movie over 64 MiB
-#   gets no poster: Redguard's Intro, Scene10 and Scene7 keep their glyph (raising the ceiling is an owner call).
+#   decoder (recipe bmt-video-poster/v5, which carries the FLIC playback, a Smacker movie's resolved mode, player
+#   and SYSTEM.INI, as the preview's status line states them, and the bounded near-black search), and each tile's
+#   description is cached beside its poster, so a cache hit opens no movie. Bink plays video only (no Bink audio
+#   decoder). ⚠ A movie over 256 MiB (VideoPosterProducer.MaximumSourceBytes, the owner's ceiling since v5) gets no
+#   poster and its tile says why: the Fallout 3 (330,884,112 B) and New Vegas (353,301,852 B) intros. A Bink 2 movie
+#   (.bk2: Fallout 4 14, Starfield 36) is declined unread, "no Bink 2 decoder", on the tile and in the pane
+#   (thumbnails wave 1, 2026-10-21).
+#   Gallery coverage (thumbnails wave 1, 2026-10-21; docs/thumbnail-gallery-cache-adoption.md): when Explore opens a
+#   source (only then; CLI, model and scene openings read no payload) a nameless BSA entry is named by its first
+#   bytes (DDS texture, NetImmerse/XnGine model, a NetImmerse 4.0.0.2 .kf left Raw, RIFF audio; an XnGine .SND entry
+#   is audio unread; whole-entry reads, Morrowind Xbox 206 MB, GOTY 290 MB, canceled with the opening). An Xbox 360
+#   3XDO/3XDR tile relays out through DDXConv, judged by the model reader's DDX gate verdict (NifDdxRelayoutVerdict)
+#   on level 0: labeled approximate and never stored when level 0 is not exact; DDX tiles key on the DDXConv build and
+#   NifDdxGate.RulesVersion. Format bytes DDXConv does not map (0x43, 0x86) and Oblivion's XDDO/XDDC are declined, on
+#   the tile and in the pane. TGA/BMP/TIFF/JPEG/GIF decode through Magick.NET when name and content agree (sRGB, at
+#   most 4096 on an edge).
 audio decode <file> -o <dir>               # Decode classic audio to WAV
 audio decode <archive> --all -o <dir>      #   ...or every supported file in an archive (-e for one)
 audio info <file> [-e <entry>]             # Sample rate, depth, duration, loop/text metadata

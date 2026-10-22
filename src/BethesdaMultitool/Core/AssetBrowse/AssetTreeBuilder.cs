@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using BethesdaMultitool.Core.Formats.Fallout;
 using BethesdaMultitool.Core.Rendering.Level2D;
 using BethesdaMultitool.Core.Vfs;
 
@@ -5,13 +7,33 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>
 ///     Builds the asset-browser tree over an <see cref="IGameFileSystem" />: one full enumeration,
-///     virtual paths split into a synthesized folder hierarchy, leaves classified by extension. Each
+///     virtual paths split into a synthesized folder hierarchy, leaves classified by extension, and a
+///     nameless archive entry by its first bytes when the caller gives a head reader. Each
 ///     leaf keeps its entry's size, source label and stated last write time.
 ///     Iterative throughout (dictionary-keyed folder creation, one explicit sort pass per folder),
 ///     so 100k+ entry mounts stay O(n log n) with no recursion-depth exposure.
 /// </summary>
 public static class AssetTreeBuilder
 {
+    /// <summary>
+    ///     The leading bytes the content sniff tests: its longest test, a NetImmerse 4.0.0.2 head's first block type
+    ///     (a u32 length at +48 and the name at +52; <c>NiSequenceStreamHelper</c> is 22 bytes), ends at byte 74.
+    /// </summary>
+    internal const int SniffHeadBytes = 80;
+
+    /// <summary>
+    ///     The largest entry the content sniff reads. The file system has no ranged read, so a head costs its whole
+    ///     entry (<see cref="IGameFileSystem.TryReadAllBytesBounded" />); a larger nameless entry keeps its Raw kind
+    ///     unread. Retail's largest sniffed entry is a Morrowind Xbox texture of 2,151,645 bytes.
+    /// </summary>
+    internal const long MaximumSniffEntryBytes = 4L * 1024 * 1024;
+
+    /// <summary>The header line of a NetImmerse 4.0.0.2 file (Morrowind), 40 bytes with its line feed.</summary>
+    private static ReadOnlySpan<byte> NetImmerseFourZeroZeroTwo => "NetImmerse File Format, Version 4.0.0.2\n"u8;
+
+    /// <summary>The first block of a NetImmerse 4.0.0.2 KeyFrame (<c>.kf</c>) file.</summary>
+    private static ReadOnlySpan<byte> SequenceStreamHelper => "NiSequenceStreamHelper"u8;
+
     /// <summary>
     ///     Enumerates <paramref name="fs" /> and builds the tree under a
     ///     <see cref="AssetNodeKind.Folder" /> root named <paramref name="rootLabel" />. Duplicate
@@ -20,16 +42,18 @@ public static class AssetTreeBuilder
     /// <param name="fs">The filesystem to enumerate (not disposed here).</param>
     /// <param name="rootLabel">Display name for the root node.</param>
     /// <param name="headReader">
-    ///     Reserved magic-sniff refinement hook (virtual path → leading bytes) for formats whose
-    ///     extension alone is ambiguous — the classic-game formats need it. Accepted and ignored
-    ///     for now; extension classification is the only path.
+    ///     The content sniff's reader (a listed entry to its leading bytes; <see cref="HeadReader" /> builds the one the
+    ///     browser uses), or null to classify by name alone and read nothing. With a reader, a leaf whose name has no
+    ///     extension is named by its source and content (<see cref="ClassifyNameless" />): Morrowind's Xbox BSA lists every
+    ///     entry by hash and XnGine's BSAs list theirs by number, so no name says what they hold.
     /// </param>
+    /// <param name="cancellationToken">Observed before every head the sniff reads.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was signaled during the sniff.</exception>
     public static AssetNode Build(IGameFileSystem fs, string rootLabel,
-        Func<string, ReadOnlyMemory<byte>>? headReader = null)
+        Func<GameFileEntry, ReadOnlyMemory<byte>>? headReader = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(fs);
         ArgumentNullException.ThrowIfNull(rootLabel);
-        _ = headReader; // Reserved — see the doc comment.
 
         var root = new AssetNode(rootLabel, string.Empty, AssetNodeKind.Folder, 0);
         var folders = new Dictionary<string, AssetNode>(VfsPath.Comparer) { [string.Empty] = root };
@@ -46,8 +70,13 @@ public static class AssetTreeBuilder
             var lastSep = path.LastIndexOf('\\');
             var parent = lastSep < 0 ? root : GetOrCreateFolder(folders, path, lastSep);
             var name = path[(lastSep + 1)..];
-            parent.AddChild(new AssetNode(name, path, ClassifyExtension(name), entry.Size, entry.Source,
-                entry.LastWriteTimeUtc));
+            var kind = ClassifyExtension(name);
+            if (kind == AssetNodeKind.Raw && headReader is not null && Path.GetExtension(name).Length == 0)
+            {
+                kind = ClassifyNameless(entry, headReader, cancellationToken);
+            }
+
+            parent.AddChild(new AssetNode(name, path, kind, entry.Size, entry.Source, entry.LastWriteTimeUtc));
         }
 
         foreach (var folder in folders.Values)
@@ -56,6 +85,122 @@ public static class AssetTreeBuilder
         }
 
         return root;
+    }
+
+    /// <summary>
+    ///     The head reader the browser's tree uses over <paramref name="fs" />: the first <see cref="SniffHeadBytes" />
+    ///     bytes of a listed entry, read through the merged file system; empty for an entry larger than
+    ///     <see cref="MaximumSniffEntryBytes" />, one that cannot be read, and one whose bytes came from another layer than
+    ///     the one that lists it (the merged system falls through to a lower copy when the listed one is over the ceiling
+    ///     or unreadable, and that copy's head would name another file).
+    /// </summary>
+    /// <param name="fs">The filesystem the tree is built over.</param>
+    /// <returns>The reader.</returns>
+    internal static Func<GameFileEntry, ReadOnlyMemory<byte>> HeadReader(IGameFileSystem fs)
+    {
+        ArgumentNullException.ThrowIfNull(fs);
+        return entry =>
+        {
+            try
+            {
+                var read = fs.TryReadAllBytesBounded(entry.Path, MaximumSniffEntryBytes);
+                return read is null || !string.Equals(read.Entry.Source, entry.Source, StringComparison.Ordinal)
+                    ? ReadOnlyMemory<byte>.Empty
+                    : read.Data.AsSpan(0, Math.Min(read.Data.Length, SniffHeadBytes)).ToArray();
+            }
+            catch (Exception error) when (error is not OperationCanceledException and not OutOfMemoryException)
+            {
+                // One entry that will not extract (a codec or a corrupt record throwing anything) stays unclassified:
+                // it must not fail the whole opening, which read no payload at all before the sniff existed.
+                return ReadOnlyMemory<byte>.Empty;
+            }
+        };
+    }
+
+    /// <summary>
+    ///     The kind of a leaf whose name has no extension, from where it lives and what it holds. Only the containers
+    ///     that list entries without names are asked, so nothing else is read: an XnGine sound bank (<c>.SND</c>:
+    ///     Daggerfall's DAGGER.SND, whose records carry no magic, and Battlespire's SPIRE.SND, RIFF WAVEs) is audio by
+    ///     its archive; an entry of a BSA (Morrowind's nameless Xbox BSA, Daggerfall's numbered ARCH3D.BSA) is named by
+    ///     its first bytes (<see cref="SniffKind" />). Any other nameless leaf stays Raw.
+    /// </summary>
+    /// <param name="entry">The listed entry: its virtual path and the label of the layer that lists it.</param>
+    /// <param name="headReader">The content sniff's reader.</param>
+    /// <param name="cancellationToken">Observed before the head is read.</param>
+    /// <returns>The kind, Raw when nothing names it.</returns>
+    private static AssetNodeKind ClassifyNameless(GameFileEntry entry, Func<GameFileEntry, ReadOnlyMemory<byte>> headReader,
+        CancellationToken cancellationToken)
+    {
+        var container = Path.GetExtension(entry.Source);
+        if (container.Equals(".snd", StringComparison.OrdinalIgnoreCase))
+        {
+            return AssetNodeKind.Audio;
+        }
+
+        if (!container.Equals(".bsa", StringComparison.OrdinalIgnoreCase))
+        {
+            return AssetNodeKind.Raw;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return SniffKind(headReader(entry).Span) ?? AssetNodeKind.Raw;
+    }
+
+    /// <summary>
+    ///     The kind an entry's first bytes name, or null for none: a DDS (<c>DDS </c>; Morrowind's Xbox BSA holds 5,161,
+    ///     laid out as on PC) is a texture; a NetImmerse or Gamebryo file (<c>NetImmerse File Format</c>,
+    ///     <c>Gamebryo File Format</c>) is a model, except a NetImmerse 4.0.0.2 KeyFrame file, whose first block is
+    ///     <c>NiSequenceStreamHelper</c>: that is a <c>.kf</c> animation, unclassified as a named <c>.kf</c> is (Raw).
+    ///     Morrowind's PC Morrowind.bsa, whose entries are named, settles the rule: 97 of its 97 <c>.kf</c> open so and
+    ///     none of its 5,798 <c>.nif</c>; the 2002 Xbox BSA holds 97 such heads among 5,793 NetImmerse entries, the GOTY
+    ///     Xbox BSA 162 among 7,320. An XnGine mesh (<c>v2.</c> and a digit; Daggerfall's ARCH3D.BSA holds v2.7 10,109, v2.6
+    ///     134, v2.5 8) is a model; a RIFF WAVE is audio.
+    /// </summary>
+    /// <param name="head">The entry's leading bytes, at least <see cref="SniffHeadBytes" /> when it has them.</param>
+    /// <returns>The kind, or null.</returns>
+    internal static AssetNodeKind? SniffKind(ReadOnlySpan<byte> head)
+    {
+        if (head.StartsWith("DDS "u8))
+        {
+            return AssetNodeKind.Texture;
+        }
+
+        if (IsKeyFrameHead(head))
+        {
+            return AssetNodeKind.Raw;
+        }
+
+        if (head.StartsWith("NetImmerse File Format"u8) || head.StartsWith("Gamebryo File Format"u8))
+        {
+            return AssetNodeKind.Model;
+        }
+
+        if (head.Length >= 4 && head.StartsWith("v2."u8) && char.IsAsciiDigit((char)head[3]))
+        {
+            return AssetNodeKind.Model;
+        }
+
+        if (head.Length >= 12 && head.StartsWith("RIFF"u8) && head.Slice(8, 4).SequenceEqual("WAVE"u8))
+        {
+            return AssetNodeKind.Audio;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     Whether a head is a NetImmerse 4.0.0.2 KeyFrame file: after the 40-byte header line, the u32 version and the
+    ///     u32 block count, version 4.0.0.2 stores the first block's type inline (a little-endian u32 length at +48, the
+    ///     name at +52), and a <c>.kf</c>'s first block is <c>NiSequenceStreamHelper</c>.
+    /// </summary>
+    private static bool IsKeyFrameHead(ReadOnlySpan<byte> head)
+    {
+        const int typeLength = 48;
+        const int typeName = 52;
+        var helper = SequenceStreamHelper;
+        return head.StartsWith(NetImmerseFourZeroZeroTwo) && head.Length >= typeName + helper.Length &&
+               BinaryPrimitives.ReadUInt32LittleEndian(head[typeLength..]) == (uint)helper.Length &&
+               head.Slice(typeName, helper.Length).SequenceEqual(helper);
     }
 
     /// <summary>
@@ -144,6 +289,13 @@ public static class AssetTreeBuilder
             return AssetNodeKind.Archive;
         }
 
+        // Fallout's FRM and the .FR0-.FR5 direction files CRITTER.DAT splits a critter into: the decoder's own name
+        // rule, so a tile is asked for exactly what decodes (5,832 direction files fell to Raw until 2026-10-21).
+        if (FalloutFrmFile.IsFrmFileName(fileName))
+        {
+            return AssetNodeKind.Sprite;
+        }
+
         // Fallout 1/2 .MAP, Tactics .MIS, Van Buren .EMAP and the Arena, Oblivion mobile, Shadowkey and Daggerfall
         // world maps: whatever the 2D level view opens, by the list it asks (AssetLevel2DSource.CanOpen).
         if (Level2DViewPolicy.Supports(fileName))
@@ -159,8 +311,11 @@ public static class AssetTreeBuilder
 
         return fileName[(dot + 1)..].ToLowerInvariant() switch
         {
-            // ZTX is Shadowkey's per-zone texture bank.
-            "dds" or "ddx" or "png" or "tga" or "ztx" => AssetNodeKind.Texture,
+            // ZTX is Shadowkey's per-zone texture bank. TGA, BMP, TIFF, JPEG and GIF are published still-image
+            // formats the sprite pipeline decodes through Magick.NET (StandardImageDecoder): Morrowind's splash
+            // screens, Starfield's Data\Source TIFFs, Fallout Tactics' JPEGs.
+            "dds" or "ddx" or "png" or "tga" or "ztx" or "bmp" or "tif" or "tiff" or "jpg" or "jpeg" or "gif"
+                => AssetNodeKind.Texture,
             // .3D is the XnGine mesh shared by Daggerfall, Battlespire and Redguard; .3DC is
             // Redguard's variant.
             // HUGE is Shadowkey's models.huge.
@@ -169,12 +324,14 @@ public static class AssetTreeBuilder
             // sequenced music.
             "wav" or "mp3" or "ogg" or "xma" or "voc" or "acm" or "snd" or "hmi" or "xmi" or "mid"
                 => AssetNodeKind.Audio,
-            "bik" or "mve" or "flc" or "vid" or "smk" or "cel" => AssetNodeKind.Video,
-            // IMG/MNU/SET are Arena's image families; BSI is Battlespire's; GXA is Redguard's.
-            "frm" or "cif" or "cfa" or "dfa" or "zar" or "til" or "spr" or "rci"
+            // BK2 is Bink 2, which this build lists but cannot decode: its tile states so (AssetThumbnailSource).
+            "bik" or "mve" or "flc" or "vid" or "smk" or "cel" or "bk2" => AssetNodeKind.Video,
+            // IMG/MNU/SET are Arena's image families; BSI is Battlespire's; GXA is Redguard's. FRM and its
+            // direction files take the name rule above.
+            "cif" or "cfa" or "dfa" or "zar" or "til" or "spr" or "rci"
                 or "img" or "mnu" or "set" or "bsi" or "gxa"
-                // CUS is Stormhold's sprite set; SPR also covers Shadowkey's global.spr.
-                or "cus" => AssetNodeKind.Sprite,
+                // CUS is Stormhold's sprite set; SPR also covers Shadowkey's global.spr; RIX is Fallout's splash plate.
+                or "cus" or "rix" => AssetNodeKind.Sprite,
             // MIF/RMD are Arena's voxel maps; WLD is Daggerfall's WOODS heightmap; PAK its
             // CLIMATE/POLITIC overlays; BS6 a Battlespire level.
             // JTM/CML are Oblivion mobile's tile maps and atlas; ZMP is Shadowkey's cell grid.

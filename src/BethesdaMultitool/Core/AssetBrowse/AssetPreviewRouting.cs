@@ -7,7 +7,8 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///     <para>
 ///         Every predicate consulted here is byte-free. The one thing a name cannot settle is a mesh or
 ///         level: Daggerfall's ARCH3D records are named by object id with no extension and classify as
-///         <see cref="AssetNodeKind.Raw" />, so those fall to <see cref="AssetPreviewSurface.ContentProbe" />
+///         <see cref="AssetNodeKind.Model" /> by the tree's content sniff (<see cref="AssetNodeKind.Raw" /> in a
+///         tree built without it), so those fall to <see cref="AssetPreviewSurface.ContentProbe" />
 ///         and the caller asks the mesh and level probes, which read the file head, last.
 ///     </para>
 ///     <para>
@@ -87,7 +88,8 @@ internal static class AssetPreviewRouting
             // play is not going to turn out to be a mesh either.
             AssetNodeKind.Archive or AssetNodeKind.Plugin or AssetNodeKind.Text or AssetNodeKind.Save
                 or AssetNodeKind.Audio or AssetNodeKind.Video => AssetPreviewSurface.None,
-            // Model, Map, Raw (the extension-less Daggerfall meshes) and models.huge without the native preview.
+            // Model and Map (the extension-less Daggerfall meshes included), Raw, and models.huge without the native
+            // preview.
             _ => AssetPreviewSurface.ContentProbe
         };
 

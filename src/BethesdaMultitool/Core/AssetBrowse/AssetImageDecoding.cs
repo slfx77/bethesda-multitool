@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Media.Sprite;
+using Slfx77.Multitool.Core.Documents;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
@@ -9,7 +10,8 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///     The one decode path behind both the gallery thumbnail and the full-size preview.
 ///     <para>
 ///         Two decode families converge on the same <see cref="DecodedTexture" />: the modern texture
-///         path (<see cref="DdsTextureDecoder" />) and the classic palettized path
+///         path (<see cref="AssetTextureDecoding" />: <see cref="DdsTextureDecoder" />, with an Xbox 360 DDX
+///         converted first) and the classic palettized path
 ///         (<see cref="SpriteRenderPipeline" />). Going through the sprite pipeline rather than calling
 ///         the per-game readers directly is deliberate: the pipeline owns palette resolution, and
 ///         palette choice is exactly where these formats go wrong. A Fallout slide needs its own
@@ -38,11 +40,13 @@ internal static class AssetImageDecoding
     /// <param name="session">The opened source the node belongs to.</param>
     /// <param name="node">A texture or sprite leaf; any other node returns null without being read.</param>
     internal static IReadOnlyList<AssetImageFrame>? TryDecodeFrames(AssetBrowseSession session, AssetNode node)
-        => TryDecode(session, node)?.Frames;
+        => TryDecode(session, node) is { Frames.Count: > 0 } decoded ? decoded.Frames : null;
 
     /// <summary>
     ///     The same single decode with optional preview palette selection and provenance. Thumbnail
-    ///     callers leave both options off; palette discovery never decodes alternate sprite variants.
+    ///     callers leave both options off; palette discovery never decodes alternate sprite variants. A
+    ///     texture the shared texture decode declines or fails with a stated reason returns no frames and that
+    ///     reason (<see cref="ImageDecode.Diagnostic" />), so the tile and the pane can both say why.
     /// </summary>
     internal static ImageDecode? TryDecode(AssetBrowseSession session, AssetNode node,
         string? arenaPaletteSource = null, bool includePaletteChoices = false,
@@ -66,15 +70,29 @@ internal static class AssetImageDecoding
                 return null;
             }
 
-            if (node.Kind == AssetNodeKind.Texture && IsDdsName(node.Name))
+            // The texture decode by name (.dds, .ddx) or by content (a DDS, DDX or declined Xbox container under any
+            // name, the nameless DDS entries the tree's content sniff names included); a TGA, PNG or classic image
+            // named as a texture still goes to the sprite pipeline below.
+            if (node.Kind == AssetNodeKind.Texture &&
+                (IsDdsName(node.Name) || AssetTextureDecoding.IsTextureContainer(bytes)))
             {
-                var texture = DdsTextureDecoder.Decode(bytes);
-                return texture is null || texture.Width <= 0 || texture.Height <= 0
-                    ? null
-                    : new ImageDecode(Array.AsReadOnly(new[]
+                var decode = AssetTextureDecoding.Decode(bytes, cancellationToken);
+                if (decode.Texture is { Width: > 0, Height: > 0 } texture)
+                {
+                    return new ImageDecode(Array.AsReadOnly(new[]
                     {
                         new AssetImageFrame(node.Name, texture.Width, texture.Height, texture.Pixels)
-                    }), null, null);
+                    }), null, null) { ApproximationReason = decode.ApproximationReason };
+                }
+
+                // A decline or a failed conversion with a stated reason reaches the tile and the pane alike, with no
+                // frames; anything else is the ordinary "no picture".
+                return decode.Diagnostic is { } reason
+                    ? new ImageDecode(Array.Empty<AssetImageFrame>(), null, null)
+                    {
+                        Diagnostic = reason, Declined = decode.Declined
+                    }
+                    : null;
             }
 
             // The session's game settles the Arena/Daggerfall ambiguity of .IMG/.CIF/.RCI the way the
@@ -115,9 +133,29 @@ internal static class AssetImageDecoding
         }
     }
 
-    /// <summary>Frames and provenance from one decode; null choices means no Arena selector applies.</summary>
+    /// <summary>
+    ///     Frames and provenance from one decode; null choices means no Arena selector applies. A texture the shared
+    ///     texture decode declines or fails with a stated reason comes back with no frames and that reason.
+    /// </summary>
     internal sealed record ImageDecode(IReadOnlyList<AssetImageFrame> Frames,
-        IReadOnlyList<string>? PaletteSources, IReadOnlyList<string>? PaletteChoices);
+        IReadOnlyList<string>? PaletteSources, IReadOnlyList<string>? PaletteChoices)
+    {
+        /// <summary>
+        ///     Why the drawn base level is not exact (an Xbox 360 DDX conversion whose level 0 the DDX gate does not
+        ///     pass, in the gate's words), or null when it is exact.
+        /// </summary>
+        internal string? ApproximationReason { get; init; }
+
+        /// <summary>
+        ///     Why there is no picture, when the texture decode states it (<see cref="Frames" /> is then empty): an Oblivion
+        ///     Xbox 360 texture or an Xbox 360 DDX format DDXConv does not map exactly (declined), or a DDX conversion that
+        ///     failed. Null otherwise.
+        /// </summary>
+        internal DocumentText? Diagnostic { get; init; }
+
+        /// <summary>True when <see cref="Diagnostic" /> is a decline (no exact reader in this build), not a failure.</summary>
+        internal bool Declined { get; init; }
+    }
 
     /// <summary>Whether a texture name takes the DDS decoder (<c>.dds</c> or Xbox <c>.ddx</c>) rather than the sprite pipeline.</summary>
     /// <param name="name">The node's file name.</param>
@@ -127,6 +165,19 @@ internal static class AssetImageDecoding
         var extension = Path.GetExtension(name);
         return extension.Equals(".dds", StringComparison.OrdinalIgnoreCase)
                || extension.Equals(".ddx", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    ///     Whether a node takes the texture decode (<see cref="AssetTextureDecoding" />) and its persistent tile, decided
+    ///     without reading a byte: a texture named <c>.dds</c> or <c>.ddx</c>, or a texture with no extension, which only
+    ///     the tree's content sniff produces, from a DDS head (<see cref="AssetTreeBuilder" />).
+    /// </summary>
+    /// <param name="node">Any node.</param>
+    internal static bool TakesTextureDecode(AssetNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return node.Kind == AssetNodeKind.Texture &&
+               (IsDdsName(node.Name) || Path.GetExtension(node.Name).Length == 0);
     }
 
     /// <summary>

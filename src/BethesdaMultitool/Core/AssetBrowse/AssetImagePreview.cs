@@ -1,3 +1,5 @@
+using Slfx77.Multitool.Core.Documents;
+
 namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>
@@ -15,6 +17,19 @@ internal sealed record AssetImagePreview(IReadOnlyList<AssetImageFrame> Frames, 
     /// <summary>Whether the frames are withheld; <see cref="DeclineReasonKey" /> then says why.</summary>
     internal bool IsDeclined => DeclineReasonKey is not null;
 
+    /// <summary>
+    ///     Why the shown picture's base level is not exact (an Xbox 360 DDX conversion whose level 0 the DDX gate does not
+    ///     pass, in the gate's words), which the pane's status line states beside the size; null when it is exact.
+    /// </summary>
+    internal string? ApproximationReason { get; init; }
+
+    /// <summary>
+    ///     Why there is no picture, when the shared texture decode states it (the tile states the same text): an Oblivion
+    ///     Xbox 360 texture or an Xbox 360 DDX format DDXConv does not map exactly, declined, or a DDX conversion that
+    ///     failed. The pane shows it in place of its generic "no preview"; null otherwise.
+    /// </summary>
+    internal DocumentText? Reason { get; init; }
+
     /// <summary>A preview with no frames and a reason, optionally describing the asset that was declined.</summary>
     /// <param name="key">The localization key of the decline message.</param>
     /// <param name="info">The declined asset's description, when it was decoded far enough to have one.</param>
@@ -22,5 +37,13 @@ internal sealed record AssetImagePreview(IReadOnlyList<AssetImageFrame> Frames, 
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         return new AssetImagePreview(Array.Empty<AssetImageFrame>(), info, key);
+    }
+
+    /// <summary>A preview with no frames whose decode stated why there is no picture (<see cref="Reason" />).</summary>
+    /// <param name="reason">The decode's stated reason.</param>
+    internal static AssetImagePreview Unavailable(DocumentText reason)
+    {
+        ArgumentNullException.ThrowIfNull(reason);
+        return new AssetImagePreview(Array.Empty<AssetImageFrame>(), null, null) { Reason = reason };
     }
 }

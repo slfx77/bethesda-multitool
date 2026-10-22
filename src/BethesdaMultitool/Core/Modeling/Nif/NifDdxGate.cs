@@ -29,6 +29,13 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// </remarks>
 internal static class NifDdxGate
 {
+    /// <summary>
+    ///     The version of these checks. The Assets gallery stores a DDX tile only when the gate finds its base level exact,
+    ///     and names this version in the stored tile's identity (<c>DdsThumbnailProducer.DdxRecipe</c>), so bump it
+    ///     whenever a check is added, removed or changed: every stored DDX tile is then decoded and judged again.
+    /// </summary>
+    public const string RulesVersion = "nif-ddx-gate/1";
+
     /// <summary>The format bytes whose block layout DDXConv maps exactly (DXT1, DXT3, DXT5, ATI2/BC5, ATI1/BC4).</summary>
     public static IReadOnlyList<byte> AdmittedFormats { get; } = [0x52, 0x53, 0x54, 0x71, 0x7B];
 

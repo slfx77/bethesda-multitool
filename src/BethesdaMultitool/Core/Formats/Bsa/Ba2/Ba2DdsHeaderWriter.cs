@@ -291,7 +291,11 @@ public static class Ba2DdsHeaderWriter
                 headerFlags = HeaderFlagsPitch;
                 return Rgba(0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000, width * 4);
             case Ba2DxgiFormat.B8G8R8X8_UNORM:
-                return Rgba(0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000, width * height * 4);
+                // The legacy X8R8G8B8 form (DirectXTex's DDSPF_X8R8G8B8): DDPF_RGB with no alpha mask, so a reader draws
+                // the padding byte opaque instead of taking it for alpha, with the pitch like the other uncompressed
+                // formats here. No Fallout 4 or Starfield BA2 holds one (2026-10-21 census).
+                headerFlags = HeaderFlagsPitch;
+                return new PixelFormat(DdpfRgb, 0, 32, 0x00FF0000, 0x0000FF00, 0x000000FF, 0, width * 4);
             case Ba2DxgiFormat.B5G6R5_UNORM:
                 return new PixelFormat(DdpfRgb, 0, 16, 0x0000F800, 0x000007E0, 0x0000001F, 0, width * height * 2);
 

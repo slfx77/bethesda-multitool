@@ -1,4 +1,4 @@
-using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Caching;
 using Slfx77.Multitool.Core.Media;
@@ -8,17 +8,53 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <summary>Persists only self-contained DDS/DDX thumbnails using exact readable-source provenance.</summary>
 /// <remarks>The caller retains its source lease and runs this synchronous producer on a worker. A hit still
 /// reads and hashes original bytes; only decoding and scaling are avoided. No source payload is persisted.
-/// The identity is <see cref="PersistentThumbnailKey" />'s, under this producer's own recipe.</remarks>
+/// The identity is <see cref="PersistentThumbnailKey" />'s, under this producer's own recipe: <see cref="Recipe" /> for
+/// a DDS and <see cref="DdxRecipe" /> for an Xbox 360 DDX. The decode is <see cref="AssetTextureDecoding" />'s, the
+/// preview pane's too, so a tile and the pane draw the same pixels; a DDX picture whose base level is approximate is
+/// drawn with its label and never stored, so a later hit cannot lose the label.</remarks>
 internal sealed class DdsThumbnailProducer
 {
-    /// <summary>The versioned decode-and-scale recipe in every DDS/DDX thumbnail identity.</summary>
-    internal const string Recipe = "bmt-dds-thumbnail/v1;DdsTextureDecoder;first-surface;base-mip;frame-0;rgba8;whole-nearest-up;alpha-weighted-box-down";
+    /// <summary>The versioned decode-and-scale recipe in every DDS thumbnail identity.</summary>
+    /// <remarks>
+    ///     v2 (2026-10-21): the decode is <see cref="AssetTextureDecoding" />: the decoder's new arms (32-bit RGB without an
+    ///     alpha mask drawn opaque, 16-bit RGB by bit mask rounded to the nearest eight-bit value, luminance, signed RGBA8,
+    ///     RGBA16 and a volume's first slice) and an Xbox 360 DDX relaid out by DDXConv before it. Only exact pictures are
+    ///     stored. Every picture v1 stored decodes to the same pixels under v2 (v1 stored only what decoded then, and a
+    ///     volume's base level is unchanged), so the bump costs one decode per stored tile and keeps the recipe naming
+    ///     the route.
+    /// </remarks>
+    internal const string Recipe =
+        "bmt-dds-thumbnail/v2;AssetTextureDecoding(DdsTextureDecoder,DDXConv-relayout-then-DdsTextureDecoder);" +
+        "exact-only-stored;first-surface;base-mip;frame-0;rgba8;whole-nearest-up;alpha-weighted-box-down";
+
     private readonly ApplicationThumbnailCache _cache;
+
+    /// <summary>
+    ///     The recipe of a tile decoded from an Xbox 360 DDX: <see cref="Recipe" />, the DDXConv build that relaid it out
+    ///     (<see cref="NifModelTextureSource.DdxConvVersion" />, whose informational version carries the submodule's
+    ///     commit, for example <c>1.0.0+ef1ca649...</c>), and the version of the DDX gate's checks
+    ///     (<see cref="NifDdxGate.RulesVersion" />) with the base-level reading this gallery applies to them, which decide
+    ///     that a picture is exact enough to store. A converter or gate change therefore decodes every stored DDX tile
+    ///     again instead of serving pixels the new build would draw, or label, differently.
+    /// </summary>
+    internal static string DdxRecipe { get; } =
+        DdxRecipeFor(NifModelTextureSource.DdxConvVersion, NifDdxGate.RulesVersion);
 
     /// <summary>Retains optional shared storage without opening, creating or reading a directory.</summary>
     /// <param name="cache">The application's shared 512 MiB default owner, or an explicitly configured test owner.</param>
     internal DdsThumbnailProducer(ApplicationThumbnailCache cache) =>
         _cache = cache ?? throw new ArgumentNullException(nameof(cache));
+
+    /// <summary>The DDX recipe for a given converter build and gate rules (<see cref="DdxRecipe" /> is the live one).</summary>
+    /// <param name="converter">The DDXConv build, as <see cref="NifModelTextureSource.DdxConvVersion" /> names it.</param>
+    /// <param name="gateRules">The DDX gate's rule version, as <see cref="NifDdxGate.RulesVersion" /> names it.</param>
+    /// <returns>The recipe.</returns>
+    internal static string DdxRecipeFor(string converter, string gateRules)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(converter);
+        ArgumentException.ThrowIfNullOrWhiteSpace(gateRules);
+        return Recipe + ";ddx(" + converter + ";" + gateRules + ";base-level-verdict)";
+    }
 
     /// <summary>Reads the actual winning bytes once, then loads or produces their exact thumbnail.</summary>
     /// <param name="session">The exact session retained by the browser until this worker drains.</param>
@@ -34,14 +70,37 @@ internal sealed class DdsThumbnailProducer
 
     /// <summary>
     ///     Renders exactly as the shorter overload does and also describes the texture from the bytes it
-    ///     read: a plain <c>DDS </c> header states the full size at its fixed offsets, so a cache hit
-    ///     can be described without decoding. A DDX or an unreadable header leaves the description null.
+    ///     read: a plain <c>DDS </c> header states the full size at its fixed offsets, and a DDX header in its
+    ///     fetch constant, so a cache hit can be described without decoding. An unreadable header leaves the
+    ///     description null.
     /// </summary>
-    /// <param name="imageInfo">The texture's full stored size with one frame, or null when unknown or when nothing renders.</param>
+    /// <param name="imageInfo">The texture's full stored size with one frame, or null when unknown.</param>
     internal RgbaThumbnail? TryRender(AssetBrowseSession session, AssetNode node, int cellPixels,
         double deviceScale, CancellationToken cancellationToken, out bool cacheHit, out AssetImageInfo? imageInfo)
     {
-        imageInfo = null;
+        var result = Render(session, node, cellPixels, deviceScale, cancellationToken);
+        cacheHit = result.CacheHit;
+        imageInfo = result.ImageInfo;
+        return result.Thumbnail;
+    }
+
+    /// <summary>
+    ///     Reads the actual winning bytes once, then loads or produces their thumbnail, and reports everything its tile
+    ///     shows: the picture, the texture's stored size, the label of an approximate DDX picture, or the stated reason a
+    ///     texture has no picture (a decline, which keeps the tile's glyph, or a failed conversion).
+    /// </summary>
+    /// <param name="session">The exact session retained by the browser until this worker drains.</param>
+    /// <param name="node">
+    ///     A real merged-VFS texture occurrence from that session that takes the texture decode
+    ///     (<see cref="AssetImageDecoding.TakesTextureDecode" />).
+    /// </param>
+    /// <param name="cellPixels">The existing maximum pixel edge passed to ThumbnailScaler.</param>
+    /// <param name="deviceScale">Captured finite positive presentation scale, included in the recipe identity.</param>
+    /// <param name="cancellationToken">The caller/source lifetime; cancellation never becomes a cache miss.</param>
+    /// <returns>The tile's result; <see cref="AssetThumbnailResult.None" /> when the bytes cannot be read.</returns>
+    internal AssetThumbnailResult Render(AssetBrowseSession session, AssetNode node, int cellPixels,
+        double deviceScale, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cellPixels);
@@ -49,17 +108,13 @@ internal sealed class DdsThumbnailProducer
         {
             throw new ArgumentOutOfRangeException(nameof(deviceScale));
         }
-        cacheHit = false;
         cancellationToken.ThrowIfCancellationRequested();
         var root = node;
         while (root.Parent is not null)
         {
             root = root.Parent;
         }
-        var extension = Path.GetExtension(node.Name);
-        if (!ReferenceEquals(root, session.Root) || node.Kind != AssetNodeKind.Texture ||
-            !extension.Equals(".dds", StringComparison.OrdinalIgnoreCase) &&
-            !extension.Equals(".ddx", StringComparison.OrdinalIgnoreCase))
+        if (!ReferenceEquals(root, session.Root) || !AssetImageDecoding.TakesTextureDecode(node))
         {
             throw new ArgumentException("The thumbnail is not a texture occurrence from this source tree.", nameof(node));
         }
@@ -67,10 +122,13 @@ internal sealed class DdsThumbnailProducer
         cancellationToken.ThrowIfCancellationRequested();
         if (read is null)
         {
-            return null;
+            return AssetThumbnailResult.None;
         }
-        imageInfo = DescribeDdsHeader(read.Data);
-        var key = PersistentThumbnailKey.TryCreate(Recipe, session.SourcePath, node.VirtualPath, read, cellPixels,
+        var imageInfo = Describe(read.Data);
+        // A DDX tile's pixels come from DDXConv and whether it is stored at all from the DDX gate, so its identity names
+        // both; a DDS keeps the plain recipe.
+        var recipe = AssetTextureDecoding.IsDdx(read.Data) ? DdxRecipe : Recipe;
+        var key = PersistentThumbnailKey.TryCreate(recipe, session.SourcePath, node.VirtualPath, read, cellPixels,
             deviceScale);
         cancellationToken.ThrowIfCancellationRequested();
         var storage = key is null ? null : _cache.TryOpen(cancellationToken);
@@ -78,25 +136,28 @@ internal sealed class DdsThumbnailProducer
         {
             var result = new RgbaThumbnail(cached.Width, cached.Height, cached.Pixels.ToArray());
             cancellationToken.ThrowIfCancellationRequested();
-            cacheHit = true;
-            return result;
+            return new AssetThumbnailResult(result, imageInfo, null, null, true);
         }
-        var decoded = TryDecode(read.Data);
+        var decoded = TryDecode(read.Data, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        if (decoded is null || decoded.Width <= 0 || decoded.Height <= 0)
+        if (decoded.Declined)
         {
-            return null;
+            return new AssetThumbnailResult(null, imageInfo, null, decoded.Diagnostic, false) { Declined = true };
+        }
+        if (decoded.Texture is not { Width: > 0, Height: > 0 } texture)
+        {
+            return new AssetThumbnailResult(null, imageInfo, null, decoded.Diagnostic, false);
         }
         var thumbnail = ThumbnailScaler.Fit(
-            new RgbaThumbnail(decoded.Width, decoded.Height, decoded.Pixels), cellPixels);
+            new RgbaThumbnail(texture.Width, texture.Height, texture.Pixels), cellPixels);
         cancellationToken.ThrowIfCancellationRequested();
-        if (storage is not null && key is not null)
+        if (storage is not null && key is not null && decoded.ApproximationReason is null)
         {
             storage.TryStore(key, new DecodedImage(thumbnail.Width, thumbnail.Height, thumbnail.Rgba),
                 cancellationToken);
         }
         cancellationToken.ThrowIfCancellationRequested();
-        return thumbnail;
+        return new AssetThumbnailResult(thumbnail, imageInfo, null, decoded.Diagnostic, false);
     }
 
     /// <summary>Preserves first-readable VFS resolution without substituting stat metadata or a second payload read.</summary>
@@ -117,19 +178,35 @@ internal sealed class DdsThumbnailProducer
         }
     }
 
-    /// <summary>Uses the unchanged DDS decoder, including its existing DDS-under-DDX behavior.</summary>
+    /// <summary>Uses the shared texture decode, the preview pane's; a DDS, a DDX or a declined container.</summary>
     /// <param name="bytes">The same exact bytes represented by the optional storage key.</param>
-    /// <returns>The existing decoder result, or null under the gallery's existing failure policy.</returns>
-    private static DecodedTexture? TryDecode(byte[] bytes)
+    /// <param name="cancellationToken">The tile's token, which the DDX conversion's judgement observes.</param>
+    /// <returns>The decode, or nothing under the gallery's existing failure policy.</returns>
+    private static AssetTextureDecode TryDecode(byte[] bytes, CancellationToken cancellationToken)
     {
         try
         {
-            return DdsTextureDecoder.Decode(bytes);
+            return AssetTextureDecoding.Decode(bytes, cancellationToken);
         }
         catch (Exception error) when (error is InvalidDataException or NotSupportedException or IOException or ArgumentException)
         {
-            return null;
+            return AssetTextureDecode.None;
         }
+    }
+
+    /// <summary>
+    ///     The full size a texture's header states without decoding: a plain DDS header (height at +12, width at +16,
+    ///     little-endian), else an Xbox 360 DDX header's fetch constant (<see cref="NifDdxHeader" />); null for anything
+    ///     else.
+    /// </summary>
+    private static AssetImageInfo? Describe(byte[] data)
+    {
+        if (DescribeDdsHeader(data) is { } dds)
+        {
+            return dds;
+        }
+
+        return NifDdxHeader.TryRead(data, out var header, out _) ? AssetImageInfo.Single(header.Width, header.Height) : null;
     }
 
     /// <summary>

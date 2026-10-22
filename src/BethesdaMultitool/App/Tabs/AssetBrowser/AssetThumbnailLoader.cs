@@ -11,8 +11,9 @@ namespace BethesdaMultitool;
 /// source replacement never changes the decoder captured by an in-flight request. DDS/DDX thumbnails and movie
 /// posters persist through the application's one owner, <see cref="ApplicationThumbnailStorage" /> (shared with the
 /// Actors tab's tiles), under distinct recipes, and each poster's description is stored beside it, so a stored poster
-/// shows its tile without opening the movie. A movie above the poster ceiling is declined, not failed: its tile keeps
-/// the movie glyph and shows the reason.</remarks>
+/// shows its tile without opening the movie. A movie above the poster ceiling or with no decoder (Bink 2) is declined,
+/// not failed: its tile keeps the movie glyph and shows the reason; so is a texture this build has no exact reader for,
+/// under the declined picture glyph.</remarks>
 internal sealed class AssetThumbnailLoader : IAsyncDisposable
 {
     private readonly ThumbnailLoader<AssetNode> _loader;
@@ -63,14 +64,17 @@ internal sealed class AssetThumbnailLoader : IAsyncDisposable
             // Published before the artwork crosses to the dispatcher, so the tile's caption can read it on arrival.
             node.ImageInfo = result.ImageInfo;
             // A movie's metadata travels with the content: Shared keeps it on the tile, which captions its duration.
+            // A picture's diagnostic (an approximate Xbox 360 DDX conversion's label) travels with it into the tile's
+            // tooltip and accessibility help text.
             if (result.Thumbnail is { } image)
             {
                 return new ThumbnailContent(new DecodedImage(image.Width, image.Height, image.Rgba),
-                    mediaMetadata: result.Media);
+                    result.Diagnostic is { } note ? new[] { note } : null, result.Media);
             }
 
-            // A declined movie keeps its kind glyph (Shared's default declined glyph is the tile's no-artwork glyph)
-            // and shows its reason; any other asset without a picture shows the failure marker.
+            // A declined asset shows its reason: a movie keeps its kind glyph (Shared's default declined glyph is the
+            // tile's no-artwork glyph), a declined picture its own (AssetGalleryItem.DeclinedGlyph). Any other asset
+            // without a picture shows the failure marker, with its stated reason when the decode gave one.
             return result is { Declined: true, Diagnostic: { } reason }
                 ? ThumbnailContent.Declined(reason, mediaMetadata: result.Media)
                 : new ThumbnailContent(null,

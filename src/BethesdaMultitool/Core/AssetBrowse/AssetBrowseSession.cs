@@ -108,14 +108,23 @@ public sealed class AssetBrowseSession : IDisposable
     public static AssetBrowseSession OpenFolder(string directory)
     {
         var fullPath = Path.GetFullPath(directory);
-        return Create(new LooseFileSystem(fullPath), fullPath);
+        // A loose folder lists no archive entry, so the content sniff would read nothing here.
+        return Create(new LooseFileSystem(fullPath), fullPath, null, false, CancellationToken.None);
     }
 
     /// <summary>Opens one archive (BSA or BA2, dispatched by magic via <see cref="GameFileSystem.OpenArchive" />).</summary>
-    public static AssetBrowseSession OpenArchive(string archivePath)
+    /// <param name="archivePath">The archive.</param>
+    /// <param name="sniffContent">
+    ///     True to name a nameless archive entry by its first bytes while the tree is built (the content sniff,
+    ///     <see cref="AssetTreeBuilder.HeadReader" />), as Explore's gallery does; it reads every nameless BSA entry whole.
+    ///     False (the default) classifies by name alone and reads no payload.
+    /// </param>
+    /// <param name="cancellationToken">Observed before every head the sniff reads.</param>
+    public static AssetBrowseSession OpenArchive(string archivePath, bool sniffContent = false,
+        CancellationToken cancellationToken = default)
     {
         var fullPath = Path.GetFullPath(archivePath);
-        return Create(GameFileSystem.OpenArchive(fullPath), fullPath);
+        return Create(GameFileSystem.OpenArchive(fullPath), fullPath, null, sniffContent, cancellationToken);
     }
 
     /// <summary>
@@ -131,8 +140,12 @@ public sealed class AssetBrowseSession : IDisposable
     ///         to browse the wrapper anyway can still fall back to <see cref="OpenFolder" />.
     ///     </para>
     /// </summary>
+    /// <param name="directory">The install root.</param>
+    /// <param name="sniffContent">True to run the content sniff while the tree is built (<see cref="OpenArchive" />).</param>
+    /// <param name="cancellationToken">Observed before every head the sniff reads.</param>
     /// <returns>The session, or null when the directory is not a classic install root.</returns>
-    public static AssetBrowseSession? TryOpenGameRoot(string directory)
+    public static AssetBrowseSession? TryOpenGameRoot(string directory, bool sniffContent = false,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(directory);
 
@@ -142,7 +155,8 @@ public sealed class AssetBrowseSession : IDisposable
             return null;
         }
 
-        return Create(GameFileSystem.OpenGameRoot(profile, fullPath), fullPath, profile);
+        return Create(GameFileSystem.OpenGameRoot(profile, fullPath), fullPath, profile, sniffContent,
+            cancellationToken);
     }
 
     /// <summary>
@@ -169,8 +183,12 @@ public sealed class AssetBrowseSession : IDisposable
     ///         the image once more to list it; only a file that passes the signature gate pays.
     ///     </para>
     /// </summary>
+    /// <param name="archivePath">The archive or disc image.</param>
+    /// <param name="sniffContent">True to run the content sniff while the tree is built (<see cref="OpenArchive" />).</param>
+    /// <param name="cancellationToken">Observed before every head the sniff reads.</param>
     /// <returns>The session, or null when the archive is not a recognised game.</returns>
-    public static AssetBrowseSession? TryOpenGameArchive(string archivePath)
+    public static AssetBrowseSession? TryOpenGameArchive(string archivePath, bool sniffContent = false,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(archivePath);
 
@@ -180,7 +198,7 @@ public sealed class AssetBrowseSession : IDisposable
             return null;
         }
 
-        return Create(GameFileSystem.OpenArchive(fullPath), fullPath, profile);
+        return Create(GameFileSystem.OpenArchive(fullPath), fullPath, profile, sniffContent, cancellationToken);
     }
 
     /// <summary>
@@ -213,13 +231,24 @@ public sealed class AssetBrowseSession : IDisposable
         return (disc, refusal is null ? null : "the file is " + refusal + ", so Explore opens it as a plain archive");
     }
 
-    private static AssetBrowseSession Create(
-        IGameFileSystem fs, string sourcePath, GameProfile? profile = null)
+    /// <summary>
+    ///     Builds the session's tree, with the content sniff (<see cref="AssetTreeBuilder.HeadReader" />) when the caller
+    ///     asks for it, so a nameless archive entry is named by what it holds: the DDS, NetImmerse and XnGine mesh entries
+    ///     of Morrowind's Xbox BSA and Daggerfall's ARCH3D.BSA, and the sounds of an XnGine <c>.SND</c> bank. Only
+    ///     Explore's opening asks (<see cref="BethesdaBrowseSource.Open" />): the sniff reads every nameless BSA entry
+    ///     whole (Morrowind's 2002 Xbox BSA 206,403,826 bytes, the GOTY Xbox BSA 289,569,765), which a caller that never
+    ///     reads a node's kind (the CLI's <c>assets list</c>, <c>mesh info --entry</c>, the scene and census paths) must
+    ///     not pay.
+    /// </summary>
+    private static AssetBrowseSession Create(IGameFileSystem fs, string sourcePath, GameProfile? profile,
+        bool sniffContent, CancellationToken cancellationToken)
     {
         try
         {
             var label = LabelFor(sourcePath);
-            return new AssetBrowseSession(fs, label, sourcePath, AssetTreeBuilder.Build(fs, label), profile);
+            var headReader = sniffContent ? AssetTreeBuilder.HeadReader(fs) : null;
+            return new AssetBrowseSession(fs, label, sourcePath,
+                AssetTreeBuilder.Build(fs, label, headReader, cancellationToken), profile);
         }
         catch
         {
