@@ -607,21 +607,45 @@ audio info <file> [-e <entry>]             # Sample rate, depth, duration, loop/
 #   8-bit unsigned mono; `audio info` with no -e prints the archive census.
 #   Daggerfall MIDI.BSA (131 songs) and DAGGER\TEST.HMI: HMI-MIDISONG061595, decoded strictly as FALL.EXE plays it
 #   and converted ENGINE-FAITHFULLY (owner ruling 2026-10-13; `28d0e9a8`; docs/formats/daggerfall-hmi-20261013.md).
-#   `audio decode` (loose, -e NAME.HMI, --all) writes <stem>.mid, FORMAT 0, holding exactly what FALL.EXE's player
-#   hands the driver (HmiPlayer; EMULATED message for message on 131/131 songs): division 60 at 500,000 us/quarter
-#   (1:1 ticks); a note-on carries a VLQ DURATION, released at T + D + 1 as velocity 0, before the tick's events;
-#   consumed controllers and FE 10..16 as text; loopStart/loopEnd markers. ⚠⚠ Channel groups play on the OUTPUT
-#   channel they claim in play order (first free driver entry; entry 9 is the drums'), NOT the header's: 113 of 131
-#   songs move. One CC 121 per claim. ⚠⚠ CC 7 IS sent on channel 9 (the engine's skip tests the drum ENTRY's channel
-#   field, which is -1) AND drum velocities are scaled by it (v x vol / 127, truncating: 7,777 of 15,279 change; a
-#   fresh driver's drum volume is 0, so 09.HMI's first kick goes out at velocity 0, Assumed: first song after driver
-#   init). Master volume 127 (the music init); ⛔ a loaded save applies 128, which sends data bytes of 128: not
-#   modeled. --device is the HMISET.CFG driver type (A000 default): a listed A000 plays on A000/A001/A008, A002 on
-#   A002/A009, else exact (TEST.HMI drops its FM-only tracks 2 and 11); `--all` skips and names a song none of whose
-#   tracks plays on the device and converts the rest. `audio info` prints the song table (with a Drums row) and the
-#   track table (with each track's output channel). ⚠ +0xF4 is a run-time table, not a zero terminator. ⚠ An FE
-#   event sets the running status, so a data byte after one is refused. ⛔ CC 108 in a stream makes FALL.EXE lose
-#   sync (0xA7B6A does not advance): refused, with CC 106/107.
+#   `audio decode` (loose, -e NAME.HMI, --all) writes <stem>.mid, FORMAT 0, holding exactly what FALL.EXE's player hands
+#   the driver (HmiPlayer; the straight play EMULATED message for message on 131/131 songs): division 60 at 500,000
+#   us/quarter (1:1 ticks); a note-on carries a VLQ DURATION, released at T + D + 1 as velocity 0, before the tick's
+#   events; consumed controllers and the FE 10..16 that play as text. ⚑⚑ LOOPS (S1, 2026-10-21, package
+#   TestOutput/music-s1-hmi-loop-20261021; owner decisions D2 and D3: the .mid once, C6's choice B): `--loop` takes
+#   XMIDI's vocabulary (XmidiLoopExport.Parse, then HmiLoopExport.From). Default ONCE: the intro and one pass, ending at
+#   the FE 15 after the stop's releases (100 notes in 42 songs, the notes the jump's CC 108 cuts; the stop is the game's
+#   own when the music changes, sub_697e3 -> sub_a2857 -> sub_ac0ed); the tail a looping song never reaches is gone
+#   (SUNNYDAY ends at 5,789, not 1,199,310; OVERSNOW at 9,849, not 31,002). passes:K (1..1000): K - 1 jumps as READ from
+#   FALL.EXE (sub_b1437/sub_b1521/sub_abe82: every track in index order, CC 108 on its channel, then its branch point's
+#   restore pairs, each stored in the group's state array; ⚠ a restored CC 7 goes out with the PAIR'S INDEX as its
+#   controller number, 0xAC098, none shipped; the tracks below the FE 15's resume ONE TICK LATE, read from the tick
+#   routine sub_a07f7 and MEASURED on capture E's DRO, 58 songs), NOT EMULATED, so the song text and the CLI say "jump
+#   rules read from FALL.EXE, not validated" until V-JUMP. stream: the stored events straight through with
+#   loopStart/loopEnd, byte for byte the pre-S1 file (for FE 13/15 the engine at counter 0; FE 11/16 the engine would
+#   take). ⚠ markers is XMIDI-only: refused for an HMI song before anything is written. FOLK3 (no loop) plays to its end
+#   in every mode; passes:K on it says the count does not apply. A counter reset to 1..254 plays once as forever, to 0
+#   falls through (once plays to the end). Refused (none shipped), each naming what FALL.EXE would do: in once and
+#   passes an unlinked loop counter and an FE 11/13/16 or other FE 15 reached; in passes also a counted counter, a
+#   missing or off-tick branch point, CC 103/104, a zero-length loop, a restore of 0x6A, CC 103/108/119, an untracked
+#   controller or a byte >= 0x80, and a track muted or ended at a jump. Every play is bounded as XMIDI's (1,000,000
+#   messages, 32 MiB, 1,000,000 events), the refusal naming the bound and the most passes that fit (DUNGEON.HMI: 90).
+#   ⚑ HmiPlayback.Messages opens with the INIT PHASE (HmiPlayer.InitPhase, tick 0): the 45-message driver reset
+#   FALL.EXE's music start sends (Bc 7B 00, Bc 07 00, Bc 79 00 channel by channel, all but 9); renders consume it, the
+#   .mid omits it (C6's reset choice A). Assumed (HmiPlayer.InitAssumption): the first song after the music starts. ⚠ A
+#   track message is keyed by its event's PLAY ORDER (HmiPlayedMessage.Order = its index in HmiPlayback.PlayedEvents),
+#   not by (track, event): a passes play replays an event. ⚠⚠ Channel groups play on the OUTPUT channel they claim in
+#   play order (first free driver entry; entry 9 is the drums'), NOT the header's: 113 of 131 songs move. One CC 121 per
+#   claim. ⚠⚠ CC 7 IS sent on channel 9 (the engine's skip tests the drum ENTRY's channel field, which is -1) AND drum
+#   velocities are scaled by it (v x vol / 127, truncating: 7,777 of 15,279 change straight through; a fresh driver's
+#   drum volume is 0, so 09.HMI's first kick goes out at velocity 0, Assumed: first song after driver init). Master
+#   volume 127 (the music init); ⛔ a loaded save applies 128, which sends data bytes of 128: not modeled. --device is
+#   the HMISET.CFG driver type (A000 default): a listed A000 plays on A000/A001/A008, A002 on A002/A009, else exact
+#   (TEST.HMI drops its FM-only tracks 2 and 11); `--all` skips and names a song none of whose tracks plays on the
+#   device and converts the rest, and says the passes label once. `audio info` prints the song table (Drums (stored
+#   stream), Loop, Loop end with the FE 15's track, counter and seam, Once through, Length) and the track table (with
+#   each track's output channel). ⚠ +0xF4 is a run-time table, not a zero terminator. ⚠ An FE event sets the running
+#   status, so a data byte after one is refused. ⛔ CC 108 in a stream makes FALL.EXE lose sync (0xA7B6A does not
+#   advance): refused, with CC 106/107.
 #   RIFF/WAVE (Battlespire SPIRE.SND by NUMBER, a loose .WAV): `audio decode` passes it through (RIFF length
 #   corrected); `audio info` prints format, data bytes, frames, duration, chunks and declared vs present RIFF length.
 #   ⚠ The duration is the DATA chunk's (345 of SPIRE.SND's 370 entries carry LIST after it), not the file less 44.

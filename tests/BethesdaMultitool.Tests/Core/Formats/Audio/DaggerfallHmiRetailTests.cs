@@ -10,10 +10,15 @@ namespace BethesdaMultitool.Tests.Core.Formats.Audio;
 ///     Opt-in (<c>RUN_BUCKET_B=1</c>): Daggerfall's music through the strict HMI decoder and the converter, on the
 ///     retail <c>ARENA2\MIDI.BSA</c> (131 songs) and the loose <c>DAGGER\TEST.HMI</c>. The decoder's figures were
 ///     measured twice before this code existed: by the FALL.EXE investigator and by an independent verifier
-///     (TestOutput/daggerfall-hmi-re-20261013 and -verify-20261013). The conversion's figures and digests come from
-///     the engine-faithful Python converter (TestOutput/daggerfall-hmi-engine-faithful-20261013, scripts/
+///     (TestOutput/daggerfall-hmi-re-20261013 and -verify-20261013). The straight play's figures and digests (a stream)
+///     come from the engine-faithful Python converter (TestOutput/daggerfall-hmi-engine-faithful-20261013, scripts/
 ///     retail_pins.py, out/retail_pins.txt), whose channel messages equal those the EMULATED FALL.EXE player sends,
-///     song by song, on all 131 songs (out/retail_convert.txt).
+///     song by song, on all 131 songs (out/retail_convert.txt). The once-through, passes and music-start figures come
+///     from the S1 package's mirror of the staged C# (TestOutput/music-s1-hmi-loop-20261021, receipts/scripts/
+///     retail_once.py, out/retail_once.txt), whose stream mode reproduces every straight-play pin here byte for byte;
+///     the restores that change the state were also counted from the songs' events alone (restore_state_check.py),
+///     the reset census the test's own way over the once messages (reset_census.py), and the seam's dropped events
+///     against a play without the seam (seam_census.py), each script's output under receipts/out.
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -220,7 +225,8 @@ public sealed class DaggerfallHmiRetailTests
 
         foreach (var song in songs)
         {
-            var conversion = HmiMidiConverter.Convert(song);
+            // The stored stream straight through: the play the 10-13 emulation validated (every loop counter at 0).
+            var conversion = HmiMidiConverter.Convert(song, loop: HmiLoopExport.Stream);
             var playback = conversion.Playback;
             Add("bytes", conversion.Bytes.Length);
             Add("end", conversion.Selection.EndTick);
@@ -322,6 +328,325 @@ public sealed class DaggerfallHmiRetailTests
         Assert.Equal(("164cb6ecaac381cd3d96474aabe0446f0738002ccb3ce37999421f799ca418b7", 7_518), digests["DUNGEON6.HMI"]);
         Assert.Equal(("f993766bf9e0847a4173326278fd46915993ee77b083817d2c608650e27d084b", 9_279), digests["TAVERN.HMI"]);
         Assert.Equal(("ab463b7eca611ee0c1021542c05f62431acb2781bb8c3c41d255dfa15bc7f1de", 9_635), digests["FMOVER_C.HMI"]);
+    }
+
+    [Fact]
+    public void MidiBsa_OnceThrough_StopsWhereTheGameJumps()
+    {
+        var songs = LoadMidiBsa(out _);
+        var totals = new Dictionary<string, long>(StringComparer.Ordinal);
+        var digests = new Dictionary<string, (string Sha256, int Length, long End)>(StringComparer.Ordinal);
+        var songsWithCuts = 0;
+
+        void Add(string key, long value)
+        {
+            totals[key] = totals.GetValueOrDefault(key) + value;
+        }
+
+        foreach (var song in songs)
+        {
+            // The default (owner decisions D2 and D3: the .mid once through, C6's choice B): the intro and one pass, as
+            // the game plays a looping song.
+            var conversion = HmiMidiConverter.Convert(song);
+            var playback = conversion.Playback;
+            var selection = conversion.Selection;
+            var events = StandardMidiTestReader.Read(conversion.Bytes).Events;
+
+            // Every looping song ends at its own FE 15's tick; FOLK3, with none, at its end of track.
+            if (selection.Loop is { } loop)
+            {
+                Assert.Equal((HmiStop.GlobalLoopEnd, loop.EndTick, 0),
+                    (playback.Stop, playback.EndTick, playback.Jumps));
+            }
+            else
+            {
+                Assert.Equal((HmiStop.EndOfTrack, selection.EndTick), (playback.Stop, playback.EndTick));
+            }
+
+            Assert.Equal(playback.EndTick, events[^1].Tick);
+            Add("end", playback.EndTick);
+            Add("noteOns", playback.NoteOns);
+            Add("cut", playback.ReleasesAtStop);
+            Add("bytes", conversion.Bytes.Length);
+            Add("drumNotes", playback.DrumNotes);
+            Add("drumChanged", playback.DrumVelocitiesChanged);
+            Add("unsent", playback.ReleasesNotSent + playback.MutedEvents);
+            Add("markers", events.Count(static e => e.Bytes is [0xFF, 0x06, ..]));
+            songsWithCuts += playback.ReleasesAtStop > 0 ? 1 : 0;
+            digests[song.Name] = (System.Convert.ToHexStringLower(SHA256.HashData(conversion.Bytes)),
+                conversion.Bytes.Length, playback.EndTick);
+        }
+
+        // Straight through the same songs end at 3,196,707 ticks with 104,827 note-ons (the stream's pins above): the
+        // tails a looping song never reaches are gone, and 100 notes still sounding at 42 loop ends are released there,
+        // as the jump's CC 108 releases them in the game. A once file carries no loop markers.
+        Assert.Equal(1_847_466, totals["end"]);
+        Assert.Equal(102_621, totals["noteOns"]);
+        Assert.Equal((100, 42), (totals["cut"], songsWithCuts));
+        Assert.Equal((14_429, 6_991), (totals["drumNotes"], totals["drumChanged"]));
+        Assert.Equal((0, 0), (totals["markers"], totals["unsent"]));
+        Assert.Equal(1_611_210, totals["bytes"]);
+
+        // SUNNYDAY's loop ends at 5,789 (its stream runs to 1,199,310); OVERSNOW's at 9,849 (31,002), where track 6's
+        // bell struck on that tick is cut; FOLK3 has no loop, so its file is its stream's.
+        Assert.Equal(("b3fc0f291fdb8437945d67b4ded6bb6dd87e2e13c532a9d055c8dd976a36e5d3", 11_648, 5_789L),
+            digests["SUNNYDAY.HMI"]);
+        Assert.Equal(("031f2cffab0394f752069ccdab78c27aa9ad398bdbbeee3cff19aaec71b5b363", 13_940, 9_849L),
+            digests["OVERSNOW.HMI"]);
+        Assert.Equal(("3c0e24d5e8f66cca17cda1c5cb9b7747a10e29315de9aa7f6d28fdcf2ca49785", 11_043, 9_849L),
+            digests["FMOVER_S.HMI"]);
+        Assert.Equal(("b8ee6c8fec6abd66c32d3a77fea96d15c1a142bb844de268a64d2fa375d8c60e", 25_028, 26_128L),
+            digests["D1.HMI"]);
+        Assert.Equal(("95e6a93bcda84234a23430d0e3a0e64049db3cc2477c0009b26cf4fc065efcbe", 2_977, 4_231L),
+            digests["FOLK3.HMI"]);
+        var folk3 = songs.Single(static s => s.Name == "FOLK3.HMI");
+        Assert.Equal(folk3.ToStandardMidi(loop: HmiLoopExport.Stream), folk3.ToStandardMidi());
+    }
+
+    [Fact]
+    public void MidiBsa_OnceThrough_IsTheStraightPlaysPrefix_ThenTheStopsReleases()
+    {
+        // What the 10-13 emulation validated is the straight play (every counter at 0); once through must be exactly
+        // its prefix up to the FE 15 in engine order, plus the stop's releases, which must be the notes struck in that
+        // prefix and not yet released (counted from the prefix's own strikes and releases, not from the player's list).
+        foreach (var song in LoadMidiBsa(out _))
+        {
+            var selection = song.Select(HmiFile.DefaultDevice);
+            var once = HmiPlayer.Play(song, selection);
+            var stream = HmiPlayer.Play(song, selection, loop: HmiLoopExport.Stream);
+            var body = once.Messages.Where(static m => m.Phase is not (HmiPlayer.InitPhase or HmiPlayer.StopPhase))
+                .Select(Key).ToList();
+            var straight = stream.Messages.Where(static m => m.Phase != HmiPlayer.InitPhase).Take(body.Count)
+                .Select(Key).ToList();
+            Assert.Equal(straight, body);
+
+            var sounding = new Dictionary<(int Channel, int Note), int>();
+            foreach (var message in once.Messages.Where(static m => m.Bytes[0] is >= 0x90 and <= 0x9F))
+            {
+                var key = (message.Bytes[0] & 0x0F, (int)message.Bytes[1]);
+                sounding[key] = sounding.GetValueOrDefault(key) + message.Phase switch
+                {
+                    HmiPlayer.TrackPhase => 1,
+                    _ => -1
+                };
+            }
+
+            Assert.All(sounding, static p => Assert.Equal(0, p.Value));
+            Assert.All(once.Messages.Where(static m => m.Phase == HmiPlayer.StopPhase),
+                m => Assert.Equal((once.EndTick, (byte)0), (m.Tick, m.Bytes[2])));
+        }
+
+        static (long Tick, int Phase, long Order, long Sub, string Bytes) Key(HmiPlayedMessage m)
+        {
+            return (m.Tick, m.Phase, m.Order, m.Sub, System.Convert.ToHexString(m.Bytes));
+        }
+    }
+
+    [Fact]
+    public void MidiBsa_TwoPasses_JumpAsFallExeIsRead()
+    {
+        // READ, NOT EMULATED (RE13:57-63, :132): these pin the reading V-JUMP will check, so they move when it does.
+        var songs = LoadMidiBsa(out _);
+        long jumps = 0;
+        long cutAtJumps = 0;
+        long restored = 0;
+        long restorePairs = 0;
+        long end = 0;
+        long noteOns = 0;
+        long cutAtStop = 0;
+        var jumpStatuses = new Dictionary<int, int>();
+        var seamEvents = 0;
+        var seamSongs = 0;
+        var seamPass1 = 0;
+        var seamPass2 = 0;
+        var changes = new List<(string Song, int Channel, int Was, int Restored)>();
+        foreach (var song in songs)
+        {
+            var selection = song.Select(HmiFile.DefaultDevice);
+            if (selection.Loop is not { } loop)
+            {
+                Assert.Equal("FOLK3.HMI", song.Name);
+                continue;
+            }
+
+            var playback = HmiPlayer.Play(song, selection, loop: HmiLoopExport.ForPasses(2));
+            jumps += playback.Jumps;
+            cutAtJumps += playback.ReleasesAtJumps;
+            restored += playback.RestoredMessages;
+            end += playback.EndTick;
+            noteOns += playback.NoteOns;
+            cutAtStop += playback.ReleasesAtStop;
+
+            // The seam, seen where it changes what plays: an event of a track below the FE 15's on the FE 15's own
+            // stored tick plays in pass 1, before the FE 15, and one tick late in pass 2 it would fall after the stop,
+            // so pass 2 drops it. Counted from the file, then looked up in the play: without the seam pass 2 would
+            // play every one of them on its last tick.
+            var atLoopEnd = selection.Tracks.Where(t => t.Index < loop.TrackIndex)
+                .SelectMany(t => Enumerable.Range(0, t.Events.Count).Where(i => t.Events[i].Tick == loop.EndTick)
+                    .Select(i => (t.Index, i)))
+                .ToHashSet();
+            seamEvents += atLoopEnd.Count;
+            seamSongs += atLoopEnd.Count > 0 ? 1 : 0;
+            seamPass1 += playback.PlayedEvents.Count(p =>
+                p.Pass == 1 && atLoopEnd.Contains((p.TrackIndex, p.EventIndex)));
+            seamPass2 += playback.PlayedEvents.Count(p =>
+                p.Pass == 2 && atLoopEnd.Contains((p.TrackIndex, p.EventIndex)));
+
+            // The restore pairs on the loop's branch points, counted from the file: each is replayed once per jump.
+            restorePairs += selection.Tracks.Sum(t => t.Events
+                .First(e => e.Kind == HmiEventKind.BranchPoint && e.BranchId == loop.BranchId).GetRestorePairs().Count);
+
+            // The jump's note cut (track index order) sends what the once stop (group order) sends at the same FE 15.
+            var jumpOrder = Enumerable.Range(0, playback.PlayedEvents.Count).Single(i =>
+                playback.PlayedEvents[i] is { Pass: 1 } played && played.TrackIndex == loop.TrackIndex &&
+                played.EventIndex == loop.EventIndex);
+            Assert.Equal(
+                HmiPlayer.Play(song, selection).Messages.Where(static m => m.Phase == HmiPlayer.StopPhase)
+                    .Select(static m => System.Convert.ToHexString(m.Bytes)),
+                playback.Messages.Where(m => m.Phase == HmiPlayer.TrackPhase && m.Order == jumpOrder &&
+                                             m.Bytes[0] is >= 0x90 and <= 0x9F)
+                    .Select(static m => System.Convert.ToHexString(m.Bytes)));
+            foreach (var message in playback.Messages.Where(m =>
+                         m.Phase == HmiPlayer.TrackPhase && m.Order == jumpOrder))
+            {
+                jumpStatuses[message.Bytes[0] >> 4] = jumpStatuses.GetValueOrDefault(message.Bytes[0] >> 4) + 1;
+            }
+
+            // A restore that changes the channel's state: the jump's program change against the last one before it.
+            var programs = new Dictionary<int, int>();
+            foreach (var message in playback.Messages.Where(static m => m.Bytes[0] is >= 0xC0 and <= 0xCF))
+            {
+                var channel = message.Bytes[0] & 0x0F;
+                if (message.Order == jumpOrder)
+                {
+                    if (programs.GetValueOrDefault(channel, -1) != message.Bytes[1])
+                    {
+                        changes.Add((song.Name, channel, programs.GetValueOrDefault(channel, -1), message.Bytes[1]));
+                    }
+
+                    continue;
+                }
+
+                if (message.Order > jumpOrder)
+                {
+                    break;
+                }
+
+                programs[channel] = message.Bytes[1];
+            }
+        }
+
+        // One jump per song, and its note cut releases exactly the 100 notes the once stop releases; every restore pair
+        // replayed once, by the jump's messages 518 programs (Cn) and 160 pitch bends (En), no controller (no shipped
+        // jump restores CC 7). The seam drops 9 events in 9 songs from pass 2 that pass 1 plays (the package's
+        // receipts/out/seam_census.txt: without it pass 2 plays all 9).
+        Assert.Equal((130, 100L, 104L), (jumps, cutAtJumps, cutAtStop));
+        Assert.Equal((678L, 678L), (restorePairs, restored));
+        Assert.Equal([(0x9, 100), (0xC, 518), (0xE, 160)], jumpStatuses.OrderBy(static p => p.Key)
+            .Select(static p => (p.Key, p.Value)));
+        Assert.Equal((9, 9, 9, 0), (seamEvents, seamSongs, seamPass1, seamPass2));
+        Assert.Equal((3_685_304L, 204_786L), (end, noteOns));
+
+        // OVERSNOW at passes:2, the whole file: its track 6 bell on the loop end's tick is played once, in pass 1.
+        var oversnow = HmiMidiConverter.Convert(songs.Single(static s => s.Name == "OVERSNOW.HMI"),
+            loop: HmiLoopExport.ForPasses(2)).Bytes;
+        Assert.Equal(("a63f8ca64f642bc77cf353fe384f92462981ca298e3f4d343420c4123c5ad83c", 26_199),
+            (System.Convert.ToHexStringLower(SHA256.HashData(oversnow)), oversnow.Length));
+
+        // Four tracks restore a program other than the one in force at the jump (in MIDI.BSA's order); every other
+        // restore repeats the state, so only these songs (and the synthetic vector) can show V-JUMP's no-restore
+        // control failing.
+        Assert.Equal(
+        [
+            ("GMAGE_3.HMI", 0, 60, 70), ("RAINING.HMI", 5, 48, 45), ("FM_RAIN.HMI", 5, 48, 45),
+            ("FM_SWIM2.HMI", 3, 68, 71)
+        ], changes);
+    }
+
+    [Fact]
+    public void MidiBsa_MusicStartReset_MattersOnlyWhereEveryVolumeIs127()
+    {
+        // The Init phase leaves CC 7 = 0 on every non-drum channel. Over the once spans no channel strikes a note on a
+        // tick before its first CC 7: 97 strike one ahead of it on the same tick, which a General MIDI device, applying
+        // CC 7 to the notes already sounding, makes inaudible, so on General MIDI at master 127 the reset changes no
+        // note (on the FM driver whether a CC 7 reaches a sounding note is open: DESIGN.md S3, S3a's census). 129
+        // channels send only CC 7 = 127, which master 128 makes a data byte of 128 a General MIDI device drops (S2b):
+        // those stay at the reset's 0, OVERSNOW's strings and choir among them (capture C).
+        var aheadSameTick = 0;
+        var aheadEarlierTick = 0;
+        var songsAhead = new HashSet<string>(StringComparer.Ordinal);
+        var all127 = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        var notesAll127 = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var song in LoadMidiBsa(out _))
+        {
+            var playback = HmiPlayer.Play(song, song.Select(HmiFile.DefaultDevice));
+            var firstStrike = new Dictionary<int, (int Index, long Tick)>();
+            var firstVolume = new Dictionary<int, (int Index, long Tick)>();
+            var volumes = new Dictionary<int, List<int>>();
+            var strikes = new Dictionary<int, int>();
+            for (var i = 0; i < playback.Messages.Count; i++)
+            {
+                var message = playback.Messages[i];
+                var channel = message.Bytes[0] & 0x0F;
+                if (message.Phase == HmiPlayer.InitPhase || channel == HmiPlayer.DrumChannel)
+                {
+                    continue;
+                }
+
+                if (message.Bytes is [>= 0x90 and <= 0x9F, _, > 0])
+                {
+                    firstStrike.TryAdd(channel, (i, message.Tick));
+                    strikes[channel] = strikes.GetValueOrDefault(channel) + 1;
+                }
+                else if (message.Bytes is [>= 0xB0 and <= 0xBF, 7, var value])
+                {
+                    firstVolume.TryAdd(channel, (i, message.Tick));
+                    if (!volumes.TryGetValue(channel, out var list))
+                    {
+                        list = [];
+                        volumes[channel] = list;
+                    }
+
+                    list.Add(value);
+                }
+            }
+
+            foreach (var (channel, strike) in firstStrike.OrderBy(static p => p.Key))
+            {
+                var hasVolume = firstVolume.TryGetValue(channel, out var firstCc7);
+                if (!hasVolume || strike.Index < firstCc7.Index)
+                {
+                    songsAhead.Add(song.Name);
+                    if (!hasVolume || strike.Tick < firstCc7.Tick)
+                    {
+                        aheadEarlierTick++;
+                    }
+                    else
+                    {
+                        aheadSameTick++;
+                    }
+                }
+
+                if (volumes.TryGetValue(channel, out var values) && values.TrueForAll(static v => v == 127))
+                {
+                    if (!all127.TryGetValue(song.Name, out var channels))
+                    {
+                        channels = [];
+                        all127[song.Name] = channels;
+                    }
+
+                    channels.Add(channel);
+                    notesAll127[song.Name] = notesAll127.GetValueOrDefault(song.Name) + strikes[channel];
+                }
+            }
+        }
+
+        Assert.Equal((97, 0, 51), (aheadSameTick, aheadEarlierTick, songsAhead.Count));
+        Assert.Equal((129, 54), (all127.Values.Sum(static c => c.Count), all127.Count));
+        Assert.Equal([0, 3, 5], all127["OVERSNOW.HMI"]);
+        Assert.Equal(327, notesAll127["OVERSNOW.HMI"]);
+        Assert.Equal([0, 1, 7, 8], all127["SUNNYDAY.HMI"]);
+        Assert.Equal(203, notesAll127["SUNNYDAY.HMI"]);
     }
 
     [Fact]

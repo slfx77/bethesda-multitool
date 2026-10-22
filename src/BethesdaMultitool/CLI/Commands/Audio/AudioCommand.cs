@@ -54,7 +54,7 @@ public static class AudioCommand
         var loopOption = new Option<string?>("--loop")
         {
             Description =
-                "XMIDI songs (.XMI/.XFM) only: how the loop is written, as Arena's driver plays it. once (default): the intro and one pass of the loop, a song without one to its end; passes:K: K passes; markers: once, with loopStart/loopEnd markers for a looping player; stream: the stored stream once, FOR/NEXT kept as controllers"
+                "How a looping song is written, as its game's driver plays it (XMIDI: Arena's AIL 2 driver; HMI: FALL.EXE's player). once (default): the intro and one pass, to the first loop end; a song without a loop plays to its end. passes:K: the intro and K passes, K from 1 to 1000 (HMI: jump rules read from FALL.EXE, not yet validated); each song's output is bounded (1,000,000 messages, 32 MiB of them, 1,000,000 events), so a long song is refused at a large K (an HMI refusal names the most passes that fit). markers (XMIDI only): once, with loopStart/loopEnd markers for a looping player. stream: the stored stream once (XMIDI: FOR/NEXT kept as controllers; HMI: played straight through with loopStart/loopEnd markers, the file BMT wrote before)"
         };
 
         command.Arguments.Add(inputArg);
@@ -235,7 +235,8 @@ public static class AudioCommand
 
             if (HmiFile.IsHmi(bytes))
             {
-                WriteHmiMidi(HmiFile.Parse(bytes, Path.GetFileName(input)), device, outputDir);
+                WriteHmiMidi(HmiFile.Parse(bytes, Path.GetFileName(input)), device, outputDir,
+                    HmiLoopExport.From(loop));
                 return;
             }
 
@@ -271,7 +272,7 @@ public static class AudioCommand
 
             if (HmiFile.IsHmi(bytes))
             {
-                WriteHmiMidi(HmiFile.Parse(bytes, logicalName), device, outputDir);
+                WriteHmiMidi(HmiFile.Parse(bytes, logicalName), device, outputDir, HmiLoopExport.From(loop));
                 return;
             }
 
@@ -298,9 +299,16 @@ public static class AudioCommand
             return;
         }
 
+        // The HMI loop choice is checked before anything is written: XMIDI's 'markers' has no HMI counterpart, and a
+        // batch that met it at its first song would stop part way, after the files before it.
+        var entries = archive.ListFiles();
+        var hmiLoop = entries.Any(static e => HmiFile.IsHmiFileName(e.Name))
+            ? HmiLoopExport.From(loop)
+            : HmiLoopExport.Once;
         var written = 0;
         var skipped = 0;
-        foreach (var entry in archive.ListFiles())
+        var hmiLoopsApplied = 0;
+        foreach (var entry in entries)
         {
             var isVoc = entry.Name.EndsWith(".VOC", StringComparison.OrdinalIgnoreCase);
             var isXmidi = XmidiFile.IsXmidiFileName(entry.Name);
@@ -357,7 +365,10 @@ public static class AudioCommand
                         continue;
                     }
 
-                    WriteHmiMidi(song, device, outputDir, true);
+                    if (WriteHmiMidi(song, device, outputDir, hmiLoop, true))
+                    {
+                        hmiLoopsApplied++;
+                    }
                 }
                 else if (isRiff)
                 {
@@ -376,6 +387,13 @@ public static class AudioCommand
                     Markup.Escape(entry.Name), Markup.Escape(ex.Message));
                 skipped++;
             }
+        }
+
+        // A quiet batch prints no Wrote line, so the label each passes file carries in its song text is said once here.
+        if (hmiLoop.Mode == HmiLoopMode.Passes && hmiLoopsApplied > 0)
+        {
+            AnsiConsole.MarkupLine("  [yellow]{0} HMI song(s) at --loop {1}[/]: {2}", hmiLoopsApplied,
+                Markup.Escape(hmiLoop.ToString()), Markup.Escape(HmiLoopExport.JumpRuleStatus));
         }
 
         AnsiConsole.MarkupLine("[green]Decoded {0} file(s)[/] to {1}{2}",
@@ -627,12 +645,15 @@ public static class AudioCommand
     /// <summary>
     ///     Writes an HMI song as a format 0 standard MIDI file, <c>&lt;stem&gt;.mid</c>, through
     ///     <see cref="HmiMidiConverter" />: what FALL.EXE sends a driver of type <paramref name="device" />, in its
-    ///     order. Tracks written for other devices, and events the engine leaves unsent because their track is
-    ///     muted, are reported even in a quiet batch.
+    ///     order, its global loop played as <paramref name="loop" /> asks. Tracks written for other devices, events the
+    ///     engine leaves unsent because their track is muted, and a pass count a song without a global loop cannot
+    ///     take are reported even in a quiet batch. Returns whether the loop choice applied (the play stopped at the
+    ///     song's global loop end), which a quiet batch counts for its passes label.
     /// </summary>
-    private static void WriteHmiMidi(HmiFile song, ushort device, string outputDir, bool quiet = false)
+    private static bool WriteHmiMidi(HmiFile song, ushort device, string outputDir, HmiLoopExport loop,
+        bool quiet = false)
     {
-        var conversion = HmiMidiConverter.Convert(song, device);
+        var conversion = HmiMidiConverter.Convert(song, device, loop: loop);
         var path = Path.Combine(outputDir, Path.GetFileNameWithoutExtension(song.Name) + ".mid");
         File.WriteAllBytes(path, conversion.Bytes);
         var selection = conversion.Selection;
@@ -651,13 +672,60 @@ public static class AudioCommand
                 Markup.Escape(song.Name), playback.MutedEvents, playback.ReleasesNotSent);
         }
 
+        if (quiet && loop.Mode == HmiLoopMode.Passes && selection.Loop is null)
+        {
+            AnsiConsole.MarkupLine("  [yellow]{0}[/]: {1}", Markup.Escape(song.Name),
+                Markup.Escape(DescribeNoLoop(loop)));
+        }
+
         if (!quiet)
         {
-            AnsiConsole.MarkupLine(
-                "[green]Wrote[/] {0}  [grey]{1} track(s) for device {2:X4}, {3} note-ons, {4}, {5:F3} s[/]",
-                Markup.Escape(path), selection.Tracks.Count, device, playback.NoteOns,
-                Markup.Escape(DescribeLoop(song, selection.Loop)), song.TicksToSeconds(selection.EndTick));
+            AnsiConsole.MarkupLine("[green]Wrote[/] {0}  [grey]{1}[/]", Markup.Escape(path),
+                Markup.Escape(string.Create(CultureInfo.InvariantCulture,
+                    $"{selection.Tracks.Count} track(s) for device {device:X4}, {playback.NoteOns} note-ons, {loop.Describe()}, {DescribeHmiEnd(song, selection, playback)}")));
         }
+
+        return playback.LoopApplied;
+    }
+
+    /// <summary>
+    ///     Where an HMI export ends and why, in XMIDI's shape: "9,849 ticks (82.075 s), source loop repeats from tick
+    ///     14" (and the jump rule status for passes), or "..., to the end of track" (with the reason when a looping
+    ///     song played once runs to its end), or, for a song without a global loop asked for passes, that the count
+    ///     does not apply.
+    /// </summary>
+    private static string DescribeHmiEnd(HmiFile song, HmiSelection selection, HmiPlayback playback)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var end = string.Create(culture, $"{playback.EndTick:N0} ticks ({song.TicksToSeconds(playback.EndTick):F3} s)");
+        if (playback.LoopApplied && selection.Loop is { } loop)
+        {
+            return playback.Loop.Mode == HmiLoopMode.Passes
+                ? string.Create(culture,
+                    $"{end}, source loop repeats from tick {loop.StartTick:N0}; {HmiLoopExport.JumpRuleStatus}")
+                : string.Create(culture, $"{end}, source loop repeats from tick {loop.StartTick:N0}");
+        }
+
+        if (selection.Loop is null)
+        {
+            return playback.Loop.Mode == HmiLoopMode.Passes
+                ? string.Create(culture, $"{end}, {DescribeNoLoop(playback.Loop)}")
+                : string.Create(culture, $"{end}, to the end of track");
+        }
+
+        // A looping song played to its end: a stream, or once over a counter that resets to 0 (its FE 15 falls
+        // through).
+        return playback.Loop.Mode == HmiLoopMode.Stream
+            ? string.Create(culture, $"{end}, to the end of track")
+            : string.Create(culture,
+                $"{end}, to the end of track: the global loop's counter resets to 0, so its FE 15 falls through");
+    }
+
+    /// <summary>What a pass count does to a song without a global loop: "...; passes:3 does not apply".</summary>
+    private static string DescribeNoLoop(HmiLoopExport loop)
+    {
+        return string.Create(CultureInfo.InvariantCulture,
+            $"no global loop: played to the end of track; {loop} does not apply");
     }
 
     /// <summary>A loop as "loop 0 to 26,128 ticks (0.000 to 217.733 s)", or "no loop".</summary>
@@ -668,6 +736,32 @@ public static class AudioCommand
             ? "no loop"
             : string.Create(culture,
                 $"loop {loop.StartTick:N0} to {loop.EndTick:N0} ticks ({song.TicksToSeconds(loop.StartTick):F3} to {song.TicksToSeconds(loop.EndTick):F3} s)");
+    }
+
+    /// <summary>
+    ///     A global loop end's facts: the track holding the FE 15, the branch it jumps to, how its counter repeats it,
+    ///     and the tracks the jump's one-tick seam delays, as "FE 15 in track 7 to branch 0x0180, forever; tracks 0 to
+    ///     6 resume one tick late after each jump".
+    /// </summary>
+    private static string DescribeLoopEnd(HmiSelection selection, HmiGlobalLoop loop)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var counter = HmiPlayer.FindLoopCounter(selection) switch
+        {
+            null => "its counter set by no FE 14 or FE 12 ahead of it (once and passes refuse it)",
+            { InitialCount: 0xFF } => "forever",
+            { InitialCount: 0 } => "counter reset to 0, so it falls through (once plays to the end of track; passes refuses it)",
+            { } counted => string.Create(culture,
+                $"counted, reset to {counted.InitialCount} (once stops at its first jump; passes refuses it)")
+        };
+        var seam = loop.TrackIndex switch
+        {
+            0 => "no track resumes late after a jump",
+            1 => "track 0 resumes one tick late after each jump",
+            _ => string.Create(culture, $"tracks 0 to {loop.TrackIndex - 1} resume one tick late after each jump")
+        };
+        return string.Create(culture,
+            $"FE 15 in track {loop.TrackIndex} to branch 0x{(ushort)loop.BranchId:X4}, {counter}; {seam}");
     }
 
     /// <summary>
@@ -1147,8 +1241,12 @@ public static class AudioCommand
     /// <summary>
     ///     Reports an HMI song through the reader and the player <c>audio decode</c> converts it with: a song table
     ///     (tag, source name, timer, the declared PPQN, tempo and meter, the tracks the device plays, the drum
-    ///     velocities the engine scales, and the global loop and length) and a track table (channel, the output
-    ///     channel the engine plays it on, devices, events, note-ons, end tick and the name block, if any).
+    ///     velocities the engine scales, the global loop, its loop end, where the default export ends and the stored
+    ///     length) and a track table (channel, the output channel the engine plays it on, devices, events, note-ons,
+    ///     end tick and the name block, if any). The drums (so labeled: OVERSNOW's stream strikes 1,082 drum notes, its
+    ///     default export 367), the output channels and the length are the stored stream's (a straight play); "Once
+    ///     through" is the default export's (<c>--loop once</c>): SUNNYDAY stores 1,199,310 ticks and its export ends
+    ///     at 5,789.
     /// </summary>
     private static void ShowHmi(HmiFile song, ushort device)
     {
@@ -1156,17 +1254,27 @@ public static class AudioCommand
         var selection = song.Select(device);
         HmiPlayback? playback = null;
         var drums = "no track plays on this device";
+        var once = drums;
         if (selection.Tracks.Count > 0)
         {
             try
             {
-                playback = HmiPlayer.Play(song, selection);
+                playback = HmiPlayer.Play(song, selection, loop: HmiLoopExport.Stream);
                 drums = string.Create(culture,
                     $"{playback.DrumNotes:N0} note(s) on channel 9, {playback.DrumVelocitiesChanged:N0} velocity(ies) scaled by its volume (master volume {HmiPlayer.DefaultMasterVolume})");
             }
             catch (NotSupportedException ex)
             {
                 drums = "not modelled: " + ex.Message;
+            }
+
+            try
+            {
+                once = DescribeHmiEnd(song, selection, HmiPlayer.Play(song, selection, loop: HmiLoopExport.Once));
+            }
+            catch (NotSupportedException ex)
+            {
+                once = "not modeled: " + ex.Message;
             }
         }
 
@@ -1190,8 +1298,14 @@ public static class AudioCommand
         table.AddRow("Device", Markup.Escape(string.Create(culture,
             $"{device:X4}: {selection.Tracks.Count} of {song.Tracks.Count} track(s){dropped}")));
         table.AddRow("Note-ons", selection.Tracks.Sum(static t => t.NoteOnCount).ToString("N0", culture));
-        table.AddRow("Drums", Markup.Escape(drums));
+        table.AddRow("Drums (stored stream)", Markup.Escape(drums));
         table.AddRow("Loop", Markup.Escape(DescribeLoop(song, selection.Loop)));
+        if (selection.Loop is { } loop)
+        {
+            table.AddRow("Loop end", Markup.Escape(DescribeLoopEnd(selection, loop)));
+        }
+
+        table.AddRow("Once through", Markup.Escape(once));
         table.AddRow("Length", string.Create(culture,
             $"{selection.EndTick:N0} ticks ({song.TicksToSeconds(selection.EndTick):F3} s)"));
         AnsiConsole.Write(table);
