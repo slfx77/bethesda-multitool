@@ -20,8 +20,10 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///     </para>
 ///     <para>
 ///         <b>Building markers.</b> The sub-block's block, index and stored slot, its yaw, the building entry its block
-///         states for it (type, quality, faction, name seed), its exterior and interior model counts, and why no MAPS.BSA
-///         building record is paired with it (<see cref="DaggerfallExteriorMarkers.BuildingPairing" />).
+///         states for it (type, the town automap color class the marker takes from the code drawn at the sub-block's origin
+///         or from the type, and why the map draws that class in BMT's hue where it does, quality, faction, name seed;
+///         <see cref="DaggerfallExteriorLegend.DescribeClass" />), its exterior and interior model counts, and why no
+///         MAPS.BSA building record is paired with it (<see cref="DaggerfallExteriorMarkers.BuildingPairing" />).
 ///     </para>
 /// </remarks>
 internal static class DaggerfallExteriorInspection
@@ -33,9 +35,13 @@ internal static class DaggerfallExteriorInspection
     /// <param name="level">The exterior the map was built from.</param>
     /// <param name="document">The map document holding the marker.</param>
     /// <param name="marker">The marker.</param>
+    /// <param name="classColorsReason">
+    ///     Why the map draws the building classes in BMT's hues (<see cref="DaggerfallExteriorMapResult.ClassColorsReason" />),
+    ///     or null when it draws PAL.RAW's entries.
+    /// </param>
     /// <returns>The details.</returns>
     public static MapInspectionDetails DescribeMarker(DaggerfallExteriorLevel level, MapDocument document,
-        MapMarker marker)
+        MapMarker marker, string? classColorsReason)
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(document);
@@ -56,7 +62,7 @@ internal static class DaggerfallExteriorInspection
             }
             else if (block.Block is { } parsed && ordinal < parsed.Block.SubRecords.Count)
             {
-                AddBuilding(properties, block, parsed, parsed.Block.SubRecords[ordinal]);
+                AddBuilding(properties, block, parsed, parsed.Block.SubRecords[ordinal], kind, classColorsReason);
             }
         }
 
@@ -160,7 +166,7 @@ internal static class DaggerfallExteriorInspection
     }
 
     private static void AddBuilding(List<KeyValuePair<string, string>> properties, DaggerfallExteriorBlock block,
-        DaggerfallRmbSceneBlock parsed, DaggerfallRmbSubRecord sub)
+        DaggerfallRmbSceneBlock parsed, DaggerfallRmbSubRecord sub, int category, string? classColorsReason)
     {
         var culture = CultureInfo.InvariantCulture;
         var slot = block.Slot;
@@ -173,6 +179,12 @@ internal static class DaggerfallExteriorInspection
             $"{sub.YRotation} (2,048 a turn)")));
         properties.Add(DaggerfallWorldInspection.Property("Building type",
             DaggerfallExteriorMarkers.TypeLabel(building.BuildingType)));
+        var classText = DaggerfallExteriorLegend.DescribeClass(building.BuildingType,
+            DaggerfallExteriorLegend.OriginCode(parsed.Block, sub));
+        properties.Add(DaggerfallWorldInspection.Property("Town automap class",
+            classColorsReason is not null && DaggerfallExteriorLegend.ClassPaletteIndex(category) is not null
+                ? classText + "; drawn here in BMT's hue (" + classColorsReason + ")"
+                : classText));
         properties.Add(DaggerfallWorldInspection.Property("Quality", building.Quality.ToString(culture)));
         properties.Add(DaggerfallWorldInspection.Property("Faction", building.FactionId.ToString(culture)));
         properties.Add(DaggerfallWorldInspection.Property("Name seed", building.NameSeed.ToString(culture)));

@@ -52,9 +52,13 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Daggerfall;
 ///     </para>
 ///     <para>
 ///         On request, the world rasters: WOODS.WLD with every height 0 but (613, 382) at 200 and (109, 158) at 90;
-///         CLIMATE.PAK with every value 223 but (613, 382) at 231; POLITIC.PAK with every value 64 but (613, 382) at 128 and
-///         (109, 158) at 145. Also on request, a PAL.RAW (the automap tests write <see cref="PalRaw" />), and a record
-///         header byte 105 for Test City other than its MAPTABLE type 0 (the byte FALL.EXE's town automap gate reads).
+///         CLIMATE.PAK with every value 223 but stored column 614 of row 382 at 231; POLITIC.PAK with every value 64 but
+///         stored column 614 of row 382 at 128 and column 110 of row 158 at 145. A PAK stores map pixel column x at column
+///         x + 1, as FALL.EXE reads it and retail holds it (<c>DaggerfallWorldFrame.OverlayBounds</c>), so those are Test
+///         Manor's and Test Hold's own pixels. Also on request, a PAL.RAW (the automap tests write <see cref="PalRaw" />), an
+///         FMAP_PAL.COL (<see cref="FmapPal" />), a record header byte 105 for Test City other than its MAPTABLE type 0
+///         (the byte FALL.EXE's town automap gate reads), and an automap code at RESIAA07's WeaponSmith origin, column 46
+///         and row 7 (the building legend's tests).
 ///     </para>
 /// </remarks>
 internal static class DaggerfallWorldTestData
@@ -81,9 +85,11 @@ internal static class DaggerfallWorldTestData
     /// </param>
     /// <param name="palRaw">ARENA2\PAL.RAW's bytes, or null to write none.</param>
     /// <param name="cityByte105">Test City's record header byte 105 (its MAPTABLE type stays 0).</param>
+    /// <param name="fmapPal">ARENA2\FMAP_PAL.COL's bytes, or null to write none.</param>
+    /// <param name="smithOriginCode">The automap code at RESIAA07's WeaponSmith origin (0, as written, by default).</param>
     /// <returns>The install, which the caller disposes.</returns>
     public static Install CreateInstall(bool rasters = false, bool startMarker = true, byte[]? palRaw = null,
-        byte cityByte105 = 0)
+        byte cityByte105 = 0, byte[]? fmapPal = null, byte smithOriginCode = 0)
     {
         var install = new Install();
         using var fixture = new ClassicContainerFixture();
@@ -93,9 +99,14 @@ internal static class DaggerfallWorldTestData
             install.Write("ARENA2/PAL.RAW", palRaw);
         }
 
+        if (fmapPal is not null)
+        {
+            install.Write("ARENA2/FMAP_PAL.COL", fmapPal);
+        }
+
         install.Write("ARENA2/BLOCKS.BSA", File.ReadAllBytes(fixture.WriteNamedBsa(
             ("N0000000.RDB", StartBlock(startMarker), false), ("W0000001.RDB", OtherBlock(), false),
-            ("RESIAA07.RMB", ResidenceBlock(), false), ("TEMPGAH0.RMB", TempleBlock(), false),
+            ("RESIAA07.RMB", ResidenceBlock(smithOriginCode), false), ("TEMPGAH0.RMB", TempleBlock(), false),
             ("WALLAL12.RMB", WallBlock(), false))));
         install.Write("ARENA2/ARCH3D.BSA", File.ReadAllBytes(fixture.WriteNumberedBsa(
             (5090, DaggerfallSceneTestSupport.SolidMesh()))));
@@ -106,9 +117,9 @@ internal static class DaggerfallWorldTestData
         if (rasters)
         {
             install.Write("ARENA2/WOODS.WLD", Woods());
-            install.Write("ARENA2/CLIMATE.PAK", Pak(223, (ManorPixel.X, ManorPixel.Y, 231)));
+            install.Write("ARENA2/CLIMATE.PAK", Pak(223, (ManorPixel.X + 1, ManorPixel.Y, 231)));
             install.Write("ARENA2/POLITIC.PAK",
-                Pak(64, (ManorPixel.X, ManorPixel.Y, 128), (HoldPixel.X, HoldPixel.Y, 145)));
+                Pak(64, (ManorPixel.X + 1, ManorPixel.Y, 128), (HoldPixel.X + 1, HoldPixel.Y, 145)));
         }
 
         return install;
@@ -143,14 +154,17 @@ internal static class DaggerfallWorldTestData
     }
 
     /// <summary>RESIAA07.RMB (see the type remarks).</summary>
-    public static byte[] ResidenceBlock()
+    /// <param name="smithOriginCode">
+    ///     The automap code at the WeaponSmith's origin (3,000, 500): column 3,000 / 64 = 46, row 500 / 64 = 7.
+    /// </param>
+    public static byte[] ResidenceBlock(byte smithOriginCode = 0)
     {
         var block = new DaggerfallTestRmbBuilder { Name = "RESIAA07.RMB" };
         var house = block.AddSubBlock(1000, 1500, 0);
         block.AddExteriorModel(house, 5090, (0, 0, 0)).SetBuilding(house, 0x11, 5, 7, 300);
         var smith = block.AddSubBlock(3000, 500, 512);
         block.AddExteriorModel(smith, 5090, (100, 0, 200)).SetBuilding(smith, 0x0D, 9);
-        block.SetAutomap(0, 0, 19);
+        block.SetAutomap(0, 0, 19).SetAutomap(46, 7, smithOriginCode);
         return block.Build();
     }
 
@@ -200,6 +214,50 @@ internal static class DaggerfallWorldTestData
     {
         var (red, green, blue) = PalRawEntry(index);
         return (Promote(red), Promote(green), Promote(blue));
+    }
+
+    /// <summary>
+    ///     An FMAP_PAL.COL for the travel map tests: the COL file's 8-byte header (u32 776, u16 0xB123, u16 0), then entry i
+    ///     stored as <see cref="FmapPalStored" />, which the travel map shows as <see cref="FmapPalShown" />.
+    /// </summary>
+    public static byte[] FmapPal()
+    {
+        var bytes = new byte[776];
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes, 776);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(4), 0xB123);
+        for (var index = 0; index < 256; index++)
+        {
+            var (red, green, blue) = FmapPalStored(index);
+            bytes[8 + index * 3] = red;
+            bytes[8 + index * 3 + 1] = green;
+            bytes[8 + index * 3 + 2] = blue;
+        }
+
+        return bytes;
+    }
+
+    /// <summary>
+    ///     Entry <paramref name="index" /> of <see cref="FmapPal" /> as stored: (i, (i &amp; 3) &lt;&lt; 6 | 1, 2), full-range
+    ///     8-bit components whose low two bits the travel map drops.
+    /// </summary>
+    /// <param name="index">The palette index.</param>
+    /// <returns>The stored components.</returns>
+    public static (byte R, byte G, byte B) FmapPalStored(int index)
+    {
+        return ((byte)index, (byte)(((index & 3) << 6) | 1), 2);
+    }
+
+    /// <summary>
+    ///     Entry <paramref name="index" /> of <see cref="FmapPal" /> as the travel map shows it, worked out by hand from the
+    ///     stored components shifted right by 2 and promoted as <c>(v &lt;&lt; 2) | (v &gt;&gt; 4)</c>:
+    ///     ((i &amp; 0xFC) | (i &gt;&gt; 6), (i &amp; 3) x 65, 0). Every entry shows a different color (the red's high six bits
+    ///     and the green carry i), and none shows its stored components (the blue's 2 becomes 0).
+    /// </summary>
+    /// <param name="index">The palette index.</param>
+    /// <returns>The shown color.</returns>
+    public static (byte R, byte G, byte B) FmapPalShown(int index)
+    {
+        return ((byte)((index & 0xFC) | (index >> 6)), (byte)((index & 3) * 65), 0);
     }
 
     /// <summary>MAPS.BSA (see the type remarks), written by the MAPS.BSA parser tests' own fixture.</summary>

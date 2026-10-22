@@ -16,8 +16,9 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 /// <summary>
 ///     The Daggerfall adapter of the one world viewer (slice S6): the catalog of a Daggerfall install's world map, regions,
 ///     locations, exteriors and dungeons, the world map document (WOODS.WLD, CLIMATE.PAK and POLITIC.PAK rasters, one
-///     structured marker per location); per exterior, its map document (the composed automap, the RMB block grid and one
-///     marker per sub-block) and scene document (one instance per block of the RMB scene reader's block document, the
+///     structured marker per location, in the travel map's dot colors from FMAP_PAL.COL,
+///     <see cref="DaggerfallTravelMapColors" />); per exterior, its map document (the composed automap, the RMB block grid
+///     and one marker per sub-block) and scene document (one instance per block of the RMB scene reader's block document, the
 ///     start pose), the two sharing one frame (<see cref="DaggerfallExteriorFrame" />); and per dungeon, its map document
 ///     (RDB block grid and object markers) and scene document (the dungeon scene reader's composed geometry by key, the
 ///     start pose), the two sharing one frame (<see cref="DaggerfallWorldFrame" />).
@@ -200,8 +201,8 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
 
         if (document.Kind == DaggerfallWorldDocumentKind.Exterior)
         {
-            var exterior = await RunAsync(token => DaggerfallExteriorMapBuilder.Build(Exterior(document, token), this,
-                CurrentGeneration, GamePalette(), token), cancellationToken).ConfigureAwait(false);
+            var exterior = await RunAsync(token => ExteriorMap(document, token), cancellationToken)
+                .ConfigureAwait(false);
             return DaggerfallWorldInspection.MapPresentation(entry, exterior);
         }
 
@@ -442,7 +443,7 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
         }
     }
 
-    /// <summary>The world map, built on first use from MAPS.BSA and the three raster files.</summary>
+    /// <summary>The world map, built on first use from MAPS.BSA, the three raster files and FMAP_PAL.COL.</summary>
     private DaggerfallWorldMapResult WorldMap(CancellationToken cancellationToken)
     {
         if (_worldMap is { } cached)
@@ -458,12 +459,30 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
             static (bytes, name) => DaggerfallPakFile.Parse(bytes, name));
         var (politic, politicReason) = ReadRaster(DaggerfallWorldInstall.PoliticFileName,
             static (bytes, name) => DaggerfallPakFile.Parse(bytes, name));
+        var (travelPalette, travelPaletteReason) = ReadRaster(DaggerfallWorldInstall.TravelMapPaletteFileName,
+            static (bytes, _) => DaggerfallTravelMapPalette.Parse(bytes));
         cancellationToken.ThrowIfCancellationRequested();
         var inputs = new DaggerfallWorldMapInputs(catalog.Maps, woods, woodsReason, climate, climateReason, politic,
-            politicReason);
+            politicReason)
+        {
+            TravelPalette = travelPalette,
+            TravelPaletteReason = travelPaletteReason
+        };
         var built = DaggerfallWorldMapBuilder.Build(inputs, this, CurrentGeneration, cancellationToken);
         _worldMap = built;
         return built;
+    }
+
+    /// <summary>
+    ///     An exterior's map: its level, drawn in PAL.RAW's colors where the game shows them, and why it is not when the
+    ///     install holds no readable PAL.RAW (<see cref="GamePaletteUnavailableReason" />, known once PAL.RAW was read).
+    /// </summary>
+    private DaggerfallExteriorMapResult ExteriorMap(DaggerfallWorldDocument document, CancellationToken cancellationToken)
+    {
+        var level = Exterior(document, cancellationToken);
+        var gamePalette = GamePalette();
+        return DaggerfallExteriorMapBuilder.Build(level, this, CurrentGeneration, gamePalette,
+            GamePaletteUnavailableReason, cancellationToken);
     }
 
     /// <summary>PAL.RAW, read on first use; null when the install holds none readable.</summary>

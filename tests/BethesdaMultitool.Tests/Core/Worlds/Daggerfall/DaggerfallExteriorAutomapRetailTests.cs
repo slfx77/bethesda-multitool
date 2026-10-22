@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Globalization;
+using System.Numerics;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Imaging;
@@ -12,8 +13,9 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Daggerfall;
 
 /// <summary>
 ///     Opt-in pins (<c>RUN_BUCKET_B=1</c>) of FALL.EXE's town automap colors on the retail Steam install: PAL.RAW, the
-///     census of every composed exterior (all, and the locations the game opens a town automap in), the gate, and three
-///     capitals' composed planes through the world source.
+///     census of every composed exterior (all, and the locations the game opens a town automap in), the gate, three
+///     capitals' composed planes through the world source, and the building markers' color classes against the automap
+///     pixel under every retail sub-block and Daggerfall's markers.
 /// </summary>
 /// <remarks>
 ///     Sources: the automap RE and its independent verifier (TestOutput/automap-colors-re-20261014 and -verify, 2026-10-14;
@@ -231,6 +233,192 @@ public sealed class DaggerfallExteriorAutomapRetailTests
         Assert.DoesNotContain(holdMap.Document.Layers,
             static candidate => candidate.Id == DaggerfallExteriorMapBuilder.GameColorsLayerId);
         Assert.True(DiagnosticLayer(holdMap.Document).Visible);
+    }
+
+    /// <summary>
+    ///     Every retail RMB's buildings against the town automap pixel at their sub-block's origin
+    ///     (<see cref="DaggerfallExteriorLegend.OriginCode" />, automap row z / 64 and column x / 64 of the block, the pixel
+    ///     under the building's marker): of the 9,005 sub-blocks over the 920 RMBs, 25 lie outside their block and 1,805 on a
+    ///     code the game leaves undrawn; on the 7,175 left the marker's class color
+    ///     (<see cref="DaggerfallExteriorLegend.MarkerCategory" />) is the drawn color on all 7,175, and the code is the
+    ///     building type plus one on 7,169 (the automap verifier's C10, a control on this census). Near misses on the same
+    ///     pixels: the type plus one alone 7,172 (GEMSAL03.RMB's gem store and the temples of HAL.RMB and KRAVAL00.RMB stand
+    ///     on house code 19); the palace a class of its own 7,150; taverns grouped with guildhalls and temples 6,885; the
+    ///     origin pixel read transposed 6,757, or with the automap's rows flipped 6,650; BMT's hues (the legend without
+    ///     PAL.RAW) 0. Figures: the review pass's census
+    ///     (TestOutput/daggerfall-map-colors-20261021/receipts/review_building_classes.json, "blocks"), with the automap
+    ///     verifier's own readers.
+    /// </summary>
+    [Fact]
+    public void BuildingClasses_AreTheAutomapsColorAtEverySubBlockOrigin()
+    {
+        var arena2 = Arena2();
+        var palette = DaggerfallPalRaw.Parse(File.ReadAllBytes(Path.Combine(arena2, DaggerfallPalRaw.FileName)));
+        var legend = DaggerfallExteriorLegend.Create(palette);
+        var hues = DaggerfallExteriorLegend.Create(null);
+        var guild = Bytes(legend.Categories[DaggerfallExteriorLegend.Guild].Color);
+        var blocks = DaggerfallBlocksFile.Open(Path.Combine(arena2, DaggerfallBlocksFile.FileName));
+        int rmbs = 0, subBlocks = 0, outside = 0, undrawn = 0, drawn = 0, typeCodes = 0;
+        int equal = 0, typeAlone = 0, palaceOwn = 0, tavernsWithGuilds = 0, transposed = 0, flipped = 0, withHues = 0;
+        for (var entry = 0; entry < blocks.Count; entry++)
+        {
+            if (blocks.TypeAt(entry) != DaggerfallBlockType.Rmb)
+            {
+                continue;
+            }
+
+            rmbs++;
+            var block = blocks.ParseRmb(entry);
+            foreach (var sub in block.SubRecords)
+            {
+                subBlocks++;
+                if (DaggerfallExteriorLegend.OriginCode(block, sub) is not { } code)
+                {
+                    outside++;
+                    continue;
+                }
+
+                if (DaggerfallExteriorAutomap.GamePaletteIndex(code) is not { } index)
+                {
+                    undrawn++;
+                    continue;
+                }
+
+                drawn++;
+                var (red, green, blue, _) = palette.GetEntry(index);
+                var pixel = (red, green, blue);
+                var type = block.Buildings[sub.Index].BuildingType;
+                var category = DaggerfallExteriorLegend.MarkerCategory(type, code);
+                var own = ClassColor(legend, category);
+                var (transposedCode, flippedCode) = Misread(block, sub);
+                equal += own == pixel ? 1 : 0;
+                typeCodes += code == (int)type + 1 ? 1 : 0;
+                typeAlone += ClassColor(legend, DaggerfallExteriorLegend.BuildingCategory(type)) == pixel ? 1 : 0;
+                palaceOwn += type != DaggerfallBuildingType.Palace && own == pixel ? 1 : 0;
+                var tavernGroupColor = category == DaggerfallExteriorLegend.Tavern ? guild : own;
+                tavernsWithGuilds += tavernGroupColor == pixel ? 1 : 0;
+                transposed += ClassColor(legend, DaggerfallExteriorLegend.MarkerCategory(type, transposedCode)) == pixel
+                    ? 1
+                    : 0;
+                flipped += ClassColor(legend, DaggerfallExteriorLegend.MarkerCategory(type, flippedCode)) == pixel ? 1 : 0;
+                withHues += ClassColor(hues, category) == pixel ? 1 : 0;
+            }
+        }
+
+        Assert.Equal((920, 9_005, 25, 1_805, 7_175), (rmbs, subBlocks, outside, undrawn, drawn));
+        Assert.Equal((7_175, 7_169), (equal, typeCodes));
+        Assert.Equal((7_172, 7_150, 6_885), (typeAlone, palaceOwn, tavernsWithGuilds));
+        Assert.Equal((6_757, 6_650, 0), (transposed, flipped, withHues));
+    }
+
+    /// <summary>
+    ///     Daggerfall's map through the world source: its legend colors the four building classes with PAL.RAW's entries,
+    ///     and of its 647 building markers 603 stand on a pixel the game automap draws (44 on an undrawn code), all 603 in
+    ///     their own marker's color. Near misses on the same pixels: the type plus one alone 602 (GEMSAL03.RMB's gem store in
+    ///     slot 28, on house pixel (312, 305)); the palace a class of its own 602; taverns grouped with guildhalls and
+    ///     temples 583; the origin pixel read transposed 575, or with the automap's rows flipped 563; BMT's hues 0. Figures:
+    ///     the review pass's census (TestOutput/daggerfall-map-colors-20261021/receipts/review_building_classes.json,
+    ///     "daggerfall").
+    /// </summary>
+    [Fact]
+    public async Task DaggerfallCity_BuildingMarkersStandOnTheirOwnClassColor()
+    {
+        var arena2 = Arena2();
+        var token = TestContext.Current.CancellationToken;
+        await using var source = DaggerfallWorldSource.Open(arena2);
+        var catalog = await source.LoadCatalogAsync(token);
+        var id = Capitals[0].Id;
+        Assert.True(catalog.TryGetEntry(id, out var daggerfall));
+        var map = await source.LoadMapAsync(daggerfall, token);
+        var level = await source.LoadExteriorAsync(id, token);
+        Assert.NotNull(map);
+        Assert.NotNull(level);
+
+        var legend = map.Document.Legend;
+        Assert.Equal(PalRawColors[0xF0], Bytes(legend.Categories[DaggerfallExteriorLegend.Shop].Color));
+        Assert.Equal(PalRawColors[0x65], Bytes(legend.Categories[DaggerfallExteriorLegend.Guild].Color));
+        Assert.Equal(PalRawColors[0xC7], Bytes(legend.Categories[DaggerfallExteriorLegend.Tavern].Color));
+        Assert.Equal(PalRawColors[0x4D], Bytes(legend.Categories[DaggerfallExteriorLegend.House].Color));
+        var raster = Assert.Single(Assert.Single(map.Document.Layers,
+            static candidate => candidate.Id == DaggerfallExteriorMapBuilder.GameColorsLayerId).Rasters);
+        var buildings = Assert.Single(map.Document.Layers,
+            static candidate => candidate.Id == DaggerfallExteriorMapBuilder.BuildingsLayerId).Markers;
+        var hues = DaggerfallExteriorLegend.Create(null);
+        var guild = Bytes(legend.Categories[DaggerfallExteriorLegend.Guild].Color);
+        int drawn = 0, undrawn = 0, equal = 0, typeAlone = 0, palaceOwn = 0, tavernsWithGuilds = 0;
+        int transposed = 0, flipped = 0, withHues = 0;
+        foreach (var marker in buildings)
+        {
+            var (red, green, blue, alpha) = PixelUnder(raster, marker.Position);
+            if (alpha == 0)
+            {
+                undrawn++;
+                continue;
+            }
+
+            drawn++;
+            Assert.True(DaggerfallExteriorLegend.TryDecode(marker.Id, out _, out var slot, out var ordinal));
+            var parsed = level.Blocks[slot].Block;
+            Assert.NotNull(parsed);
+            var type = parsed.Block.Buildings[ordinal].BuildingType;
+            var pixel = ((byte)red, (byte)green, (byte)blue);
+            var own = ClassColor(legend, marker.CategoryIndex);
+            var (transposedCode, flippedCode) = Misread(parsed.Block, parsed.Block.SubRecords[ordinal]);
+            equal += own == pixel ? 1 : 0;
+            typeAlone += ClassColor(legend, DaggerfallExteriorLegend.BuildingCategory(type)) == pixel ? 1 : 0;
+            palaceOwn += type != DaggerfallBuildingType.Palace && own == pixel ? 1 : 0;
+            var tavernGroupColor = marker.CategoryIndex == DaggerfallExteriorLegend.Tavern ? guild : own;
+            tavernsWithGuilds += tavernGroupColor == pixel ? 1 : 0;
+            transposed += ClassColor(legend, DaggerfallExteriorLegend.MarkerCategory(type, transposedCode)) == pixel ? 1 : 0;
+            flipped += ClassColor(legend, DaggerfallExteriorLegend.MarkerCategory(type, flippedCode)) == pixel ? 1 : 0;
+            withHues += ClassColor(hues, marker.CategoryIndex) == pixel ? 1 : 0;
+        }
+
+        Assert.Equal((647, 603, 44), (buildings.Count, drawn, undrawn));
+        Assert.Equal((603, 602, 602, 583), (equal, typeAlone, palaceOwn, tavernsWithGuilds));
+        Assert.Equal((575, 563, 0), (transposed, flipped, withHues));
+    }
+
+    /// <summary>A legend category's color in 8-bit channels.</summary>
+    private static (byte R, byte G, byte B) ClassColor(MapLegend legend, int category)
+    {
+        return Bytes(legend.Categories[category].Color);
+    }
+
+    /// <summary>
+    ///     The automap codes two misreadings of a sub-block's origin take (the near misses): its pixel read transposed (row
+    ///     x / 64, column z / 64), and with the automap's rows flipped (row 63 - z / 64); none for an origin outside the
+    ///     block.
+    /// </summary>
+    private static (byte? Transposed, byte? Flipped) Misread(DaggerfallRmbBlock block, DaggerfallRmbSubRecord sub)
+    {
+        const int units = DaggerfallRmbBlock.UnitsPerBlock / DaggerfallRmbBlock.AutoMapSize;
+        const int size = DaggerfallRmbBlock.AutoMapSize;
+        if (sub.XPos is < 0 or >= DaggerfallRmbBlock.UnitsPerBlock || sub.ZPos is < 0 or >= DaggerfallRmbBlock.UnitsPerBlock)
+        {
+            return (null, null);
+        }
+
+        var automap = block.AutoMap.Span;
+        int row = sub.ZPos / units, column = sub.XPos / units;
+        return (automap[column * size + row], automap[(size - 1 - row) * size + column]);
+    }
+
+    /// <summary>A straight-alpha color's 8-bit channels, as the map view draws it.</summary>
+    private static (byte R, byte G, byte B) Bytes(Vector4 color)
+    {
+        return ((byte)MathF.Round(color.X * 255), (byte)MathF.Round(color.Y * 255), (byte)MathF.Round(color.Z * 255));
+    }
+
+    /// <summary>The raster's pixel under a map point, from its placement.</summary>
+    private static (int R, int G, int B, int A) PixelUnder(MapRaster raster, MapPoint point)
+    {
+        var bounds = raster.Bounds;
+        var x = (int)Math.Floor((point.X - bounds.X) * raster.Image.Width / bounds.Width);
+        var y = (int)Math.Floor((point.Y - bounds.Y) * raster.Image.Height / bounds.Height);
+        Assert.InRange(x, 0, raster.Image.Width - 1);
+        Assert.InRange(y, 0, raster.Image.Height - 1);
+        return Pixel(raster, x, y);
     }
 
     /// <summary>The pixels of each drawn palette index, and the pixels not drawn, of a code census.</summary>

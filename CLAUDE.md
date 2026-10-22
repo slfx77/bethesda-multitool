@@ -252,6 +252,12 @@ sprite info <file> [-e <entry>]            # Frame count/sizes/offsets without w
 #     codecs. auto sniffs the palette beside the source (ART_PAL.COL = Daggerfall, else Arena).
 #   Palette resolution: embedded > --palette <file> > the format's own routing (DF IMG names
 #     FMAP_PAL/NIGHTSKY/DANKBMAP/MAP.PAL for special screens) > PAL.COL > ART_PAL.COL beside the source.
+#     ⚑ FMAP_PAL.COL decodes as FALL.EXE's travel map shows it (2026-10-21, `DaggerfallTravelMapPalette`, routed BY NAME in
+#     `SpriteRenderPipeline` like COLOR.PAL): sub_CD367 (called at 0x9ABB6) shifts every component right by 2 into the DAC,
+#     so the FMAP*.IMG region pictures and the world map's location dots share one decode (stored (220, 177, 177) shows
+#     (223, 178, 178)). It is the one 8-bit source sub_CD367 gets: its four other callers shift 6-bit sources (map.pal, the
+#     palette after a 64,000-byte picture) left by 2 first, so those reach the DAC unchanged, as BMT promotes them. Every
+#     other .COL is still drawn as stored.
 #   Battlespire .BSI: chunked images (BIG-endian chunk lengths) that carry their OWN palettes. Every
 #     path (sprite render, browser, flats, mesh textures, model and scene documents) draws through the
 #     HICL, decided in ONE place (Core/Formats/Battlespire/BsiDisplayPalette): texel t = HICL word
@@ -760,6 +766,15 @@ classic block export <BLOCKS.BSA|dir> -e NAME -o <dir> [--scale N]  # A TEXTURED
 #   game opens a town automap (record header byte 105 in {0,1,2,3,5,6,8}: 9,373 locations). It supersedes the
 #   diagnostic hues (then a hidden checkbox), which stay the only, visible automap elsewhere; a block's Inspection keys
 #   the colors.
+#   ⚑ Its BUILDING MARKERS take the town automap's four color classes (2026-10-21, `DaggerfallExteriorLegend`): a building's
+#   class is the one the town automap DRAWS at its sub-block's origin, the pixel under its marker (`OriginCode`: automap row
+#   z / 64, column x / 64), else, on an undrawn code or an origin outside the block (1,805 + 25 retail), the table's class
+#   of code type + 1 (shops and services 0xF0, guilds and temples 0x65, taverns 0xC7, houses and the palace 0x4D; a type
+#   with neither is "other", which no retail block holds). PAL.RAW's entries only where the game opens a town automap (BMT's
+#   hues elsewhere and without PAL.RAW, and the Inspection says why). ⛔ Not the former five OKLCH groups (palace its own,
+#   taverns with guildhalls). Measured over the 920 RMBs: the marker shows the automap pixel's color at 7,175 of the 7,175
+#   drawn origins (type + 1 alone 7,172: GEMSAL03's gem store and HAL's and KRAVAL00's temples sit on house code 19; palace
+#   its own 7,150; taverns with guilds 6,885; the pixel read transposed 6,757); Daggerfall's markers 603 of 603.
 # ⚑⚑ RMB CONTENT IS READ FROM FALL.EXE (RE-31 + an independent verifier, 2026-10-08; docs/formats/daggerfall-fall-exe-rmb-content-20261008.md):
 #   every RMB model turns by Rz(C) Rx(A) Ry(-B) of its record's +0x30/+0x34/+0x38 (& 0x7FF), a sub-block's yaw added to B; heights over
 #   one flat ground H = 0 (FALL.EXE flattens a city's terrain): block-level content at y, a sub-block's at y - 6 (FALL.EXE 1.0: y - 4).
@@ -997,6 +1012,22 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   ⚑ Arena WILDERNESS WINDOWS (2026-10-12, `ArenaWildernessWindowPlanner`): each city's wilderness entry lists, after window (31, 31) (the city's quarters only, no named door), the windows holding its 2 nearest taverns, 2 nearest temples and 4 nearest dungeon doors, window = (cx - (lx < 32), cy - (ly < 32)) of the pick, one entry per window labeled with every name it shows; key arena/city/p:l/wilderness/x,y, generated only when opened. Retail 1,886 windows (5..8 per city, none on an edge) and 1,059 dungeon entries. ⚠ A Shared map marker cannot open a document: a window's dungeon door names its dungeon, listed as a sibling entry. ⚠ Corners run -1..63 over the game's unbounded y * 64 + x: an edge window wraps to the neighboring row; one reading outside the grid is listed with no view.
 #   Daggerfall WOODS.WLD (1000x500 heightmap -> greyscale PNG; 5x5 sub-grid per pixel read on
 #   demand) and CLIMATE/POLITIC.PAK (1001x500 RLE overlays -> hue-per-value PNG).
+#   ⚠⚠ A PAK's stored column c is map pixel column c - 1: FALL.EXE's climate and region lookups (sub_2010f 0x20125,
+#   sub_20089 0x2009F) both pass the 1-based column (X >> 15) + 2 to the run walk sub_201b8, so map column x reads the
+#   0-based stored column x + 1 and stored column 0 is never read for a location; POLITIC.PAK holds a location's own region
+#   at column mapX + 1 on 15,248 of 15,251 (14,960 at mapX). ⛔ The edge columns cannot say which column is the extra one
+#   (columns 0 to 2 are sea on every row; column 1,000 is land differing from 999 on 3 / 1 rows, as land columns do), so
+#   "the first (or last) column repeats its neighbor" is no evidence either way. Since 2026-10-21 the world map places both
+#   overlays at (-1, 0, 1001, 500) (`DaggerfallWorldFrame.OverlayBounds`; before, the political and climate borders drew
+#   one pixel east of the places); WOODS.WLD stays at (0, 0).
+#   ⚑ The world map's places take the TRAVEL MAP's dot colors and filter groups (2026-10-21, `DaggerfallTravelMapColors`;
+#   FALL.EXE 1.07 tables 0x188774, a dot's FMAP_PAL.COL entry per type, and 0x188782, its filter bit; 1.0 0x1785E8):
+#   FMAP_PAL.COL through the DAC (`DaggerfallTravelMapPalette`, the sprite section's FMAP_PAL.COL line), the legend in the
+#   filter buttons' order (dungeons, homes, temples, towns), a group shown when the filter mask holds its bit: all four in
+#   the mask's initial value 0x0F (the byte at 0x1788E3; only the buttons' click handler sub_9D8BD toggles it, nothing
+#   resets it on open), so homes show as the game starts. The ships are BMT's own and hidden: their filter byte 0x32 at
+#   0x188790 selects bit 18, which the byte-wide mask never holds. ⛔ Daggerfall Unity's indices differ on 7 of 14. Without
+#   FMAP_PAL.COL, BMT's hues.
 #   Redguard maps\*.WLD (4 outdoor worlds, all exactly 263,432 B; RedguardWldFile, read off RG.EXE's scape
 #   loader 2026-09-08): a 144-byte header (dword 7 = 263,416, the length before the trailer), the tile table,
 #   a 1,024-byte level table, then FOUR tile records (22-byte header + four 16,384-byte quarters) assembled

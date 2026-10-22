@@ -7,13 +7,18 @@ using System.Buffers.Binary;
 namespace BethesdaMultitool.Core.Formats.Daggerfall;
 
 /// <summary>
-///     A Daggerfall <c>.PAK</c> world-map overlay — <c>CLIMATE.PAK</c> gives each map pixel its
-///     climate index, <c>POLITIC.PAK</c> its region index. A 500-entry table of u32 row offsets
-///     opens the file; each row is run-length coded as (u16 count, u8 value) pairs that must sum
-///     to exactly 1,001 values.
+///     A Daggerfall <c>.PAK</c> world-map overlay: <c>CLIMATE.PAK</c> stores each map pixel's climate value (223 to 232 on
+///     retail, which FALL.EXE's climate lookup sub_2010f maps), <c>POLITIC.PAK</c> a value whose low seven bits FALL.EXE's
+///     region lookup sub_20089 takes as the region (0x40, the sea, as region 31). A 500-entry table of u32 row offsets
+///     opens the file; each row is run-length coded as (u16 count, u8 value) pairs that must sum to exactly 1,001 values.
 ///     <para>
-///         The width is 1,001, one more than WOODS.WLD's 1,000-pixel heightmap: the last column is
-///         a repeat the engine uses so a lookup at the map's right edge never falls off it.
+///         The width is 1,001, one more than WOODS.WLD's 1,000-pixel heightmap, and stored column c holds map pixel column
+///         c - 1: both lookups (sub_2010f and sub_20089, FALL.EXE 1.07) pass the 1-based column (X &gt;&gt; 15) + 2 to the
+///         run walk sub_201b8, so map pixel column x reads the 0-based stored column x + 1, and stored column 0 is never
+///         read for a location. Measured on retail: POLITIC.PAK holds a location's own region at column x + 1 of its map
+///         pixel x on 15,248 of 15,251 locations (14,960 at column x). The edge columns cannot say which column is the
+///         extra one (columns 0 to 2 hold the sea on every row of both files). The indexer reads a stored column; the world
+///         map places it (<c>DaggerfallWorldFrame.OverlayBounds</c>).
 ///     </para>
 /// </summary>
 internal sealed class DaggerfallPakFile
@@ -39,7 +44,7 @@ internal sealed class DaggerfallPakFile
     /// <summary>The decoded overlay, row-major, <see cref="Width" /> x <see cref="Height" />.</summary>
     public byte[] Values { get; }
 
-    /// <summary>The value at a map pixel.</summary>
+    /// <summary>The value at a stored column and row (stored column c holds map pixel column c - 1; see the type remarks).</summary>
     public byte this[int x, int y]
     {
         get

@@ -13,15 +13,27 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 /// <remarks>
 ///     <para>
 ///         <b>World map.</b> Map units are MAPS.BSA's map pixels (<see cref="MapPixelUnits" />): map (x, y) lies in map pixel
-///         (floor x, floor y), the pixel WOODS.WLD's heightmap and the PAK overlays store at (x, y) (row 0 first, as stored)
-///         and the pixel a location's <c>MapPixelX</c> and <c>MapPixelY</c> name (the latter is 499 minus MAPTABLE's latitude
-///         / 128, latitude counting up from the bottom row). Measured on retail
-///         (<c>receipts/dagger_census.json</c>, <c>receipts/dagger_overlay_controls.json</c>): POLITIC.PAK holds region + 128
-///         at 14,960 of the 15,251 locations' pixels, and WOODS.WLD's height is at least 3 under 15,247 of them; with the rows
-///         flipped the political value is scattered and 4,431 locations fall on height below 3. A location is placed at the
-///         center of its pixel: the game keys a location by its pixel (WorldPixelId = y x 1000 + x; no two retail locations
-///         share one), and where MAPTABLE's seven finer longitude and latitude bits put it inside the pixel is not
-///         established. The world map carries no mapping into a 3D frame: no world scene exists.
+///         (floor x, floor y), the pixel WOODS.WLD's heightmap stores at (x, y) and the PAK overlays at column x + 1 of row y
+///         (row 0 first, as stored), and the pixel a location's <c>MapPixelX</c> and <c>MapPixelY</c> name (the latter is 499
+///         minus MAPTABLE's latitude / 128, latitude counting up from the bottom row). The overlays' column shift is
+///         FALL.EXE's own (1.07): its climate lookup sub_2010f (0x20125..0x20128) and its region lookup sub_20089
+///         (0x2009F..0x200A2, which walks POLITIC.PAK) both pass the 1-based column (X &gt;&gt; 15) + 2 to the run walk
+///         sub_201b8, whose first subtraction makes 1 the first run, so map pixel column x reads the 0-based stored column
+///         x + 1 (docs/formats/daggerfall-fall-exe-rmb-names-20261008.md, verifier correction 3, reads the climate lookup's
+///         column the same way) and stored column 0 is never read for an X of 0 or more, every location's. An overlay
+///         therefore lies at <see cref="OverlayBounds" />, its stored column 0 one map pixel west of the world. Measured on
+///         retail (the map-marker investigation's verifier, TestOutput/owner-notes-20261021/daggerfall-markers/verify v18
+///         and v23, reproduced by TestOutput/daggerfall-map-colors-20261021/receipts/pak_columns.py): POLITIC.PAK holds
+///         region + 128 at column x + 1 of 15,248 of the 15,251 locations' pixels (near misses: column x 14,960, x + 2
+///         15,009, x - 1 14,724); WOODS.WLD's height is at least 3 under 15,247 of them at column x (x + 1 15,154, x - 1
+///         15,094); with the rows flipped the political value is scattered and 4,431 locations fall on height below 3. The
+///         edge columns cannot say which column is the extra one: stored columns 0 to 2 hold the sea on every row of both
+///         files, so column 0 equals column 1 trivially, and column 1,000 holds land that differs from column 999 on 3 rows
+///         of CLIMATE.PAK and 1 of POLITIC.PAK, as neighboring land columns do
+///         (TestOutput/daggerfall-map-colors-20261021/receipts/review_pak_edges.py). A location is placed at the center of
+///         its pixel: the game keys a location by its pixel (WorldPixelId = y x 1000 + x; no two retail locations share
+///         one), and where MAPTABLE's seven finer longitude and latitude bits put it inside the pixel is not established.
+///         The world map carries no mapping into a 3D frame: no world scene exists.
 ///     </para>
 ///     <para>
 ///         <b>Dungeon scene.</b> The scene document is the dungeon scene reader's frame (<see cref="DaggerfallSceneUnits" />):
@@ -71,10 +83,17 @@ internal static class DaggerfallWorldFrame
         new(DaggerfallWorldIds.World, null, MapPixelUnits);
 
     /// <summary>
-    ///     The world map's bounds: the PAK overlays' 1,001 x 500 pixels, one column wider than the heightmap's 1,000 (the
-    ///     overlays' last column is the format's own repeat).
+    ///     Where a PAK overlay's 1,001 x 500 pixels lie on the world map: (-1, 0, 1,001, 500), stored column c over map pixel
+    ///     column c - 1 (see the type remarks), so its stored column 0, the one FALL.EXE never reads for a location, lies one
+    ///     map pixel west of the world.
     /// </summary>
-    public static MapRectangle WorldBounds { get; } = new(0, 0, DaggerfallPakFile.Width, DaggerfallPakFile.Height);
+    public static MapRectangle OverlayBounds { get; } = new(-1, 0, DaggerfallPakFile.Width, DaggerfallPakFile.Height);
+
+    /// <summary>
+    ///     The world map's bounds: the overlays' rectangle (<see cref="OverlayBounds" />), which holds the heightmap's
+    ///     1,000 x 500 map pixels at (0, 0) and every location.
+    /// </summary>
+    public static MapRectangle WorldBounds => OverlayBounds;
 
     /// <summary>The map-pixel grid of the world map, numbered as MAPS.BSA numbers its pixels.</summary>
     /// <returns>The grid.</returns>

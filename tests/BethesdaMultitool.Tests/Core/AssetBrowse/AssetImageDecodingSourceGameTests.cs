@@ -28,6 +28,12 @@ public sealed class AssetImageDecodingSourceGameTests : IDisposable
     private static readonly byte[] Blue = [0, 0, 255, 255];
     private static readonly byte[] Red = [255, 0, 0, 255];
 
+    /// <summary>FMAP_PAL.COL's probe entry, stored (221, 178, 7), as the travel map's DAC shows it.</summary>
+    private static readonly byte[] FmapShown = [223, 178, 4, 255];
+
+    /// <summary>The same entry as stored, the near miss.</summary>
+    private static readonly byte[] FmapStored = [221, 178, 7, 255];
+
     private readonly string _root = Directory.CreateTempSubdirectory("bmt-source-game-").FullName;
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
@@ -135,6 +141,29 @@ public sealed class AssetImageDecodingSourceGameTests : IDisposable
         Assert.Equal(ClassicSpriteGame.Daggerfall, cli.Game);
         Assert.NotNull(browser);
         Assert.Equal(Assert.Single(cli.Frames).Texture.Pixels, Assert.Single(browser).Rgba);
+    }
+
+    [Fact]
+    public void DaggerfallSession_LightsAnFmapThroughTheTravelMapsDac()
+    {
+        // An FMAP*.IMG region picture names FMAP_PAL.COL, which FALL.EXE's travel map shifts right by 2 into the DAC
+        // (sub_CD367): a stored (221, 178, 7) shows (223, 178, 4), its components' low two bits dropped and the 6-bit
+        // values promoted (near miss: the stored bytes, the decode of every other .COL). Both routes agree.
+        Write("FMAP0I05.IMG", Filled(64000));
+        Write("ART_PAL.COL", Col(0, 255, 0));
+        Write("FMAP_PAL.COL", Col(221, 178, 7));
+        using var session = Open(BethesdaGame.Daggerfall);
+
+        var browser = AssetImageDecoding.TryDecodeFrames(session, Node(session, "FMAP0I05.IMG"));
+        var cli = SpriteRenderPipeline.Decode(Path.Combine(_root, "FMAP0I05.IMG"), null);
+
+        Assert.NotNull(browser);
+        var frame = Assert.Single(browser);
+        Assert.Equal((320, 200), (frame.Width, frame.Height));
+        Assert.Equal(FmapShown, frame.Rgba.AsSpan(0, 4).ToArray());
+        Assert.NotEqual(FmapStored, frame.Rgba.AsSpan(0, 4).ToArray());
+        Assert.Equal(ClassicSpriteGame.Daggerfall, cli.Game);
+        Assert.Equal(Assert.Single(cli.Frames).Texture.Pixels, frame.Rgba);
     }
 
     // ---- controls -----------------------------------------------------------------------------

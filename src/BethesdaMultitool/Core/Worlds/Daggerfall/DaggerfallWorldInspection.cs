@@ -12,10 +12,12 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <b>World map markers.</b> Read back from MAPS.BSA through the marker's DLOC FormID: the location's type, region,
-///         map pixel and world pixel id, MAPTABLE longitude and latitude, its exterior (the block grid FALL.EXE reads and its
-///         origin, or why the game loads no block), its buildings, its dungeon, the discovered flag, the DLOC FormID and the
-///         element identity. A location's exterior map and scene are described by <see cref="DaggerfallExteriorInspection" />.
+///         <b>World map markers.</b> Read back from MAPS.BSA through the marker's DLOC FormID: the location's type, its
+///         travel map dot (the FMAP_PAL.COL entry and filter group FALL.EXE plots it in,
+///         <see cref="DaggerfallTravelMapColors" />), region, map pixel and world pixel id, MAPTABLE longitude and latitude,
+///         its exterior (the block grid FALL.EXE reads and its origin, or why the game loads no block), its buildings, its
+///         dungeon, the discovered flag, the DLOC FormID and the element identity. A location's exterior map and scene are
+///         described by <see cref="DaggerfallExteriorInspection" />.
 ///     </para>
 ///     <para>
 ///         <b>Dungeon map markers.</b> Read back from the loaded level through the marker's slot and object ordinal: the
@@ -76,7 +78,7 @@ internal static class DaggerfallWorldInspection
         {
             Elements = map.Index.Elements,
             Describe = target => DaggerfallExteriorInspection.DescribeMarker(map.Level, map.Document,
-                map.Index.Marker(target))
+                map.Index.Marker(target), map.ClassColorsReason)
         };
     }
 
@@ -128,6 +130,7 @@ internal static class DaggerfallWorldInspection
             var region = map.Maps.Regions[regionIndex];
             var location = region.Locations[index];
             properties.Add(Property("Type", DaggerfallWorldLegend.TypeLabel(location.LocationType)));
+            properties.Add(Property("Travel map", TravelMap(map, location.LocationType)));
             properties.Add(Property("Region", string.Create(CultureInfo.InvariantCulture,
                 $"{region.Name} (region {region.Index}, DREG {DaggerfallWorldLegend.Hex(DaggerfallWorldLegend.RegionFormId(region.Index))})")));
             properties.Add(Property("Map pixel (x, y)", string.Create(CultureInfo.InvariantCulture,
@@ -326,6 +329,18 @@ internal static class DaggerfallWorldInspection
 
         return string.Create(CultureInfo.InvariantCulture,
             $"{dungeon.Name}: {DaggerfallWorldLegend.DungeonTypeLabel(location.DungeonType)}, {dungeon.Blocks.Count} RDB blocks");
+    }
+
+    /// <summary>
+    ///     What FALL.EXE's travel map draws of a location type (<see cref="DaggerfallTravelMapColors.Describe" />), and why
+    ///     the marker shows BMT's hue instead when the install holds no readable FMAP_PAL.COL.
+    /// </summary>
+    private static string TravelMap(DaggerfallWorldMapResult map, DaggerfallLocationType type)
+    {
+        var dot = DaggerfallTravelMapColors.Describe(type);
+        return map.TravelColorsReason is { } reason && DaggerfallTravelMapColors.IsInTables(type)
+            ? dot + "; drawn here in BMT's hue (" + reason + ")"
+            : dot;
     }
 
     /// <summary>The legend label of a marker's category, or null when it names none.</summary>

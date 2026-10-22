@@ -1,3 +1,4 @@
+using System.Globalization;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Imaging;
 using Slfx77.Multitool.Core.Inspection;
@@ -12,13 +13,20 @@ internal sealed record DaggerfallExteriorMapResult(MapDocument Document, Daggerf
 {
     /// <summary>The document's marker bridge and lookup.</summary>
     public DaggerfallMapIndex Index { get; } = new(Document);
+
+    /// <summary>
+    ///     Why the building classes show BMT's hues instead of PAL.RAW's entries (FALL.EXE opens no town automap at the
+    ///     location, or the install holds no readable PAL.RAW), or null when they show the game's.
+    /// </summary>
+    public string? ClassColorsReason { get; init; }
 }
 
 /// <summary>
 ///     Builds the map document of one Daggerfall exterior, top down and north up: the composed automap
 ///     (<see cref="DaggerfallExteriorAutomap" />), the block grid (each slot's 4,096-unit square and a marker at its center)
 ///     and one marker per sub-block (<see cref="DaggerfallExteriorMarkers" />), with the legend
-///     (<see cref="DaggerfallExteriorLegend" />) and the grid numbered with the game's (column, row), in the frame the
+///     (<see cref="DaggerfallExteriorLegend" />: the buildings in the town automap's four color classes, through PAL.RAW
+///     where the game shows its town automap) and the grid numbered with the game's (column, row), in the frame the
 ///     exterior's scene shares (<see cref="DaggerfallExteriorFrame" />).
 /// </summary>
 /// <remarks>
@@ -33,6 +41,12 @@ internal sealed record DaggerfallExteriorMapResult(MapDocument Document, Daggerf
 ///         owner's standing rule of 2026-10-13 takes the engine's behavior as the default where it is known, and the automap
 ///         verifier's item 8 has the game colors replace the hues, the hues behind an option. Elsewhere (location types 4,
 ///         7 and 9 to 14, or no readable PAL.RAW) the diagnostic automap is the only automap and stays visible.
+///     </para>
+///     <para>
+///         The building classes take PAL.RAW's entries under the same condition (the legend is
+///         <see cref="DaggerfallExteriorLegend.Create" /> of PAL.RAW where the game opens a town automap, else of null), so
+///         a location without one keeps BMT's hues, like its automap, and the Inspection says why
+///         (<see cref="DaggerfallExteriorMapResult.ClassColorsReason" />).
 ///     </para>
 ///     <para>
 ///         Both automap layers are plain checkboxes, so the automap can be hidden altogether (an exclusive group would offer
@@ -115,19 +129,25 @@ internal static class DaggerfallExteriorMapBuilder
     /// <param name="level">The level, whose layout has at least one slot.</param>
     /// <param name="sourceIdentity">The world source, the inspection domain's source identity.</param>
     /// <param name="generation">The source generation.</param>
-    /// <param name="gamePalette">PAL.RAW (<see cref="DaggerfallPalRaw.Parse" />), or null for no game automap layer.</param>
+    /// <param name="gamePalette">
+    ///     PAL.RAW (<see cref="DaggerfallPalRaw.Parse" />), or null for no game automap layer and the building classes in
+    ///     BMT's hues.
+    /// </param>
+    /// <param name="gamePaletteReason">Why PAL.RAW was not read, or null; the Inspection's reason for BMT's hues.</param>
     /// <param name="cancellationToken">Cancels between slots.</param>
     /// <returns>The map.</returns>
     public static DaggerfallExteriorMapResult Build(DaggerfallExteriorLevel level, object sourceIdentity,
-        long generation, Palette? gamePalette = null, CancellationToken cancellationToken = default)
+        long generation, Palette? gamePalette = null, string? gamePaletteReason = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(sourceIdentity);
         var markers = DaggerfallExteriorMarkers.Build(level, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        var gameRaster = gamePalette is not null && DaggerfallExteriorAutomap.IsShownInGame(level.Location)
-            ? DaggerfallExteriorAutomap.GameColorRaster(level, gamePalette)
-            : null;
+        // The game's colors, the automap's and the building classes', only where the game opens a town automap (see the
+        // type remarks).
+        var shownPalette = DaggerfallExteriorAutomap.IsShownInGame(level.Location) ? gamePalette : null;
+        var gameRaster = shownPalette is not null ? DaggerfallExteriorAutomap.GameColorRaster(level, shownPalette) : null;
         // The diagnostic hues hide behind the game's automap where it exists, else they are the only automap (see the type
         // remarks).
         var layers = new List<MapLayer>(4)
@@ -155,8 +175,27 @@ internal static class DaggerfallExteriorMapBuilder
         var domain = new InspectionDomain(sourceIdentity, generation, level.Document.Id,
             typeof(DaggerfallExteriorMapBuilder), MarkerGranularity, MaterializedMarkerTargets.Count(layers));
         var document = new MapDocument(domain, DaggerfallExteriorFrame.Coordinates(level.Document.Id),
-            Bounds(level, markers), layers, DaggerfallExteriorLegend.Legend, DaggerfallExteriorFrame.Grid());
-        return new DaggerfallExteriorMapResult(document, level);
+            Bounds(level, markers), layers, DaggerfallExteriorLegend.Create(shownPalette), DaggerfallExteriorFrame.Grid());
+        return new DaggerfallExteriorMapResult(document, level)
+        {
+            ClassColorsReason = ClassHueReason(level.Location, gamePalette, gamePaletteReason)
+        };
+    }
+
+    /// <summary>
+    ///     Why the building classes show BMT's hues (see the type remarks): FALL.EXE opens no town automap at the location,
+    ///     or the install holds no readable PAL.RAW; null when they show PAL.RAW's entries.
+    /// </summary>
+    private static string? ClassHueReason(DaggerfallLocation location, Palette? gamePalette,
+        string? gamePaletteReason)
+    {
+        if (!DaggerfallExteriorAutomap.IsShownInGame(location))
+        {
+            return string.Create(CultureInfo.InvariantCulture,
+                $"FALL.EXE opens no town automap for location type {location.HeaderByte105} (record header byte 105)");
+        }
+
+        return gamePalette is null ? gamePaletteReason ?? "the install holds no " + DaggerfallPalRaw.FileName : null;
     }
 
     /// <summary>The grid and every building position, padded (see the type remarks).</summary>

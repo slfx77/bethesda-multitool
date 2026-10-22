@@ -24,10 +24,14 @@ internal sealed record DaggerfallExteriorMarkerSet(
 ///     </para>
 ///     <para>
 ///         <b>Buildings.</b> Every sub-block of a resolved block at (X0 + slot.x, Z0 - slot.z) (sub_1E854, RE-26), in the
-///         category of the building type the block's own FLD header states for that sub-block, labeled with that type and
-///         quality. MAPS.BSA's own building records are not paired with sub-blocks: FALL.EXE checks a sub-block against
-///         the record a word of its in-memory object indexes (0x1EDF8..0x1EE36), a word whose source RE-30 did not read,
-///         and the obvious sequential pairing is refuted (<see cref="BuildingPairing" />).
+///         town automap color class the game draws at the sub-block's origin, else the class of the building type the
+///         block's own FLD header states for that sub-block (<see cref="DaggerfallExteriorLegend.MarkerCategory" />: shops
+///         and services, guilds and temples, taverns, houses and the palace), labeled with that type and quality; the map's
+///         legend colors the classes with PAL.RAW's entries where the game shows them
+///         (<see cref="DaggerfallExteriorLegend.Create" />). MAPS.BSA's own building records are not paired with
+///         sub-blocks: FALL.EXE checks a sub-block against the record a word of its in-memory object indexes
+///         (0x1EDF8..0x1EE36), a word whose source RE-30 did not read, and the obvious sequential pairing is refuted
+///         (<see cref="BuildingPairing" />).
 ///     </para>
 /// </remarks>
 internal static class DaggerfallExteriorMarkers
@@ -66,7 +70,8 @@ internal static class DaggerfallExteriorMarkers
             foreach (var sub in parsed.Block.SubRecords)
             {
                 var building = parsed.Block.Buildings[sub.Index];
-                var kind = DaggerfallExteriorLegend.BuildingCategory(building.BuildingType);
+                var kind = DaggerfallExteriorLegend.MarkerCategory(building.BuildingType,
+                    DaggerfallExteriorLegend.OriginCode(parsed.Block, sub));
                 buildings.Add(new MapMarker(DaggerfallExteriorLegend.Element(kind, slot.Slot, sub.Index),
                     DaggerfallExteriorFrame.SubBlockPoint(slot.Column, slot.Row, sub.XPos, sub.ZPos),
                     BuildingLabel(building), kind));
@@ -108,7 +113,7 @@ internal static class DaggerfallExteriorMarkers
     /// <summary>A block's square, stroked in its category's color with a faint fill.</summary>
     private static MapShape Outline(MapRectangle bounds, int category)
     {
-        var color = DaggerfallExteriorLegend.Legend.Categories[category].Color;
+        var color = DaggerfallExteriorLegend.BlockColor(category);
         return new MapShape(MapShapeKind.Rectangle,
             [new MapPoint(bounds.X, bounds.Y), new MapPoint(bounds.X + bounds.Width, bounds.Y + bounds.Height)],
             color with { W = 0.9f }, DaggerfallExteriorLegend.BlockFill(category), 1.5f);
