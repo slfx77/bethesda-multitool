@@ -1505,7 +1505,10 @@ internal static class SpriteRenderPipeline
     ///     Decodes palette bytes. Fallout's COLOR.PAL is routed BY NAME rather than by length: it
     ///     is 33,536 bytes (768 + a 32x32x32 lookup cube), so the length dispatch would reject it
     ///     outright, and its 255s are sentinels, so the range sniff below would read the 768-byte
-    ///     head as 8-bit and render the whole game four times too dark.
+    ///     head as 8-bit and render the whole game four times too dark. Daggerfall's FMAP_PAL.COL is
+    ///     routed by name too: FALL.EXE's travel map shifts its components right by 2 into the DAC,
+    ///     so its FMAP*.IMG region pictures show <see cref="DaggerfallTravelMapPalette" />, the one
+    ///     decode the world map's location dots share, not the stored bytes.
     /// </summary>
     private static Palette LoadPaletteBytes(string name, byte[] bytes)
     {
@@ -1516,6 +1519,11 @@ internal static class SpriteRenderPipeline
             Path.GetFileName(name).Equals(FalloutPalette.FileName, StringComparison.OrdinalIgnoreCase))
         {
             return FalloutPalette.Parse(bytes, name);
+        }
+
+        if (Path.GetFileName(name).Equals(DaggerfallTravelMapPalette.FileName, StringComparison.OrdinalIgnoreCase))
+        {
+            return DaggerfallTravelMapPalette.Parse(bytes);
         }
 
         return bytes.Length switch

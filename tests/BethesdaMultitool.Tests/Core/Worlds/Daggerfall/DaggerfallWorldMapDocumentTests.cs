@@ -1,4 +1,7 @@
+using System.Numerics;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
+using BethesdaMultitool.Core.Rendering.Level2D;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 using Slfx77.Multitool.Core.Maps;
@@ -38,9 +41,13 @@ public sealed class DaggerfallWorldMapDocumentTests
 
     /// <summary>
     ///     With the rasters: elevation (shown), climate and political (hidden) form one exclusive group over the map pixels,
-    ///     elevation grey with pixel (613, 382) at 200 and (613, 381) at 0, the political overlay one color at (109, 158) and
-    ///     another, the sea's, at (108, 158) and (0, 0); four location markers, Test Manor's at the center of pixel (613,
-    ///     382), its identity the DLOC FormID 0x11000000, in the wealthy-home category; the map-pixel grid.
+    ///     elevation grey with pixel (613, 382) at 200 and (613, 381) at 0, the political overlay over (-1, 0, 1,001, 500)
+    ///     one color at stored column 110 of row 158 and another, the sea's, at 109 and at (0, 0); four location markers,
+    ///     Test Manor's at the center of pixel (613, 382), its identity the DLOC FormID 0x11000000, over the climate
+    ///     overlay's stored column 614, placed over (-1, 0, 1,001, 500) like the political one, which holds its climate 231
+    ///     (near miss: column 613, the fill 223, the pixel the former placement drew under it), in the homes group's
+    ///     wealthy-home category, shown by default as the game starts with every filter on (near miss: the former legend's
+    ///     ordinal 8, hidden), Test Hold's in the dungeons group's keeps; the map-pixel grid.
     /// </summary>
     [Fact]
     public async Task WorldMap_DrawsTheRastersAndOneMarkerPerLocation()
@@ -62,10 +69,10 @@ public sealed class DaggerfallWorldMapDocumentTests
         Assert.Equal((200, 200, 200, 255), Pixel(elevation, 613, 382));
         Assert.Equal((0, 0, 0, 255), Pixel(elevation, 613, 381));
         var politic = Assert.Single(document.Layers[2].Rasters);
-        Assert.Equal(new MapRectangle(0, 0, 1001, 500), politic.Bounds);
+        Assert.Equal(new MapRectangle(-1, 0, 1001, 500), politic.Bounds);
         Assert.Equal(1001, politic.Image.Width);
-        Assert.NotEqual(Pixel(politic, 108, 158), Pixel(politic, 109, 158));
-        Assert.Equal(Pixel(politic, 0, 0), Pixel(politic, 108, 158));
+        Assert.NotEqual(Pixel(politic, 109, 158), Pixel(politic, 110, 158));
+        Assert.Equal(Pixel(politic, 0, 0), Pixel(politic, 109, 158));
         Assert.NotNull(document.Grid);
         Assert.Equal(DaggerfallWorldFrame.MapPixelUnits, document.Coordinates.Units);
 
@@ -74,13 +81,95 @@ public sealed class DaggerfallWorldMapDocumentTests
         var manor = Assert.Single(markers, static marker => marker.Label == "Test Manor");
         Assert.Equal(0x1100_0000UL, manor.Id);
         Assert.Equal(new MapPoint(613.5, 382.5), manor.Position);
-        Assert.Equal(8, manor.CategoryIndex);
-        Assert.Equal("Wealthy homes", document.Legend.Categories[manor.CategoryIndex].Label);
-        Assert.False(document.Legend.Categories[manor.CategoryIndex].VisibleByDefault);
+        var climate = Assert.Single(document.Layers[1].Rasters);
+        Assert.Equal(DaggerfallWorldFrame.OverlayBounds, climate.Bounds);
+        var (climateX, climateY) = ImagePixel(climate, manor.Position);
+        Assert.Equal((614, 382), (climateX, climateY));
+        Assert.Equal(Hue(231), Pixel(climate, climateX, climateY));
+        Assert.Equal(Hue(223), Pixel(climate, climateX - 1, climateY));
+        Assert.Equal(6, manor.CategoryIndex);
+        Assert.Equal(DaggerfallWorldLegend.Category(DaggerfallLocationType.HomeWealthy), manor.CategoryIndex);
+        Assert.Equal("Homes: wealthy homes", document.Legend.Categories[manor.CategoryIndex].Label);
+        Assert.True(document.Legend.Categories[manor.CategoryIndex].VisibleByDefault);
         var hold = Assert.Single(markers, static marker => marker.Label == "Test Hold");
         Assert.Equal(0x1111_0000UL, hold.Id);
         Assert.Equal(new MapPoint(109.5, 158.5), hold.Position);
-        Assert.Equal("Keeps", document.Legend.Categories[hold.CategoryIndex].Label);
+        Assert.Equal("Dungeons: keeps", document.Legend.Categories[hold.CategoryIndex].Label);
+    }
+
+    /// <summary>
+    ///     The PAK overlays lie one map pixel west of the heightmap, as FALL.EXE reads them (column (X &gt;&gt; 15) + 1;
+    ///     retail POLITIC.PAK holds a location's own region at column x + 1 of its map pixel x): the political raster spans
+    ///     map x -1 to 1,000, so its stored column 0, a sentinel value 7 here, covers map x -1 to 0 (near miss: the former
+    ///     placement put it over map pixel 0, and map x -0.5 under no pixel), and the pixel under Test Hold's marker (109.5,
+    ///     158.5) is stored column 110, the fixture's region 17 value 145 (near miss: column 109, the sea's 64), while the
+    ///     elevation pixel under it stays column 109.
+    /// </summary>
+    [Fact]
+    public async Task WorldMap_PlacesTheOverlaysOneMapPixelWest()
+    {
+        using var install = DaggerfallWorldTestData.CreateInstall(rasters: true);
+        install.Write("ARENA2/POLITIC.PAK", DaggerfallWorldTestData.Pak(64, (0, 158, 7),
+            (DaggerfallWorldTestData.HoldPixel.X + 1, DaggerfallWorldTestData.HoldPixel.Y, 145)));
+        await using var source = DaggerfallWorldSource.Open(install.Root);
+        var token = TestContext.Current.CancellationToken;
+        await source.LoadCatalogAsync(token);
+
+        var map = await source.LoadWorldMapAsync(token);
+
+        var politic = Assert.Single(map.Document.Layers[2].Rasters);
+        var elevation = Assert.Single(map.Document.Layers[0].Rasters);
+        var hold = Assert.Single(map.Document.Layers[3].Markers, static marker => marker.Label == "Test Hold");
+        Assert.Equal(DaggerfallWorldFrame.OverlayBounds, politic.Bounds);
+        Assert.Equal((0, 158), ImagePixel(politic, new MapPoint(-0.5, 158.5)));
+        Assert.Equal(Hue(7), Pixel(politic, 0, 158));
+        Assert.Equal((1, 158), ImagePixel(politic, new MapPoint(0.5, 158.5)));
+        Assert.Equal((110, 158), ImagePixel(politic, hold.Position));
+        Assert.Equal(Hue(145), Pixel(politic, 110, 158));
+        Assert.Equal(Hue(64), Pixel(politic, 109, 158));
+        Assert.Equal((109, 158), ImagePixel(elevation, hold.Position));
+    }
+
+    /// <summary>
+    ///     With FMAP_PAL.COL the location categories take its dot colors as the travel map shows them: Test Manor's wealthy
+    ///     home entry 0x23 and Test Hold's keep entry 0xF0 of the synthetic palette, shifted right by 2 and promoted (near
+    ///     miss: the stored components); the ships keep BMT's hue; the Inspection names the dot. Without FMAP_PAL.COL the
+    ///     categories show BMT's hues and the Inspection says so.
+    /// </summary>
+    [Fact]
+    public async Task WorldMap_TakesTheTravelMapsColorsFromFmapPal()
+    {
+        using var install = DaggerfallWorldTestData.CreateInstall(fmapPal: DaggerfallWorldTestData.FmapPal());
+        await using var source = DaggerfallWorldSource.Open(install.Root);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+
+        var map = await source.LoadWorldMapAsync(token);
+
+        Assert.Null(map.TravelColorsReason);
+        var legend = map.Document.Legend;
+        var markers = map.Document.Layers[3].Markers;
+        var manor = Assert.Single(markers, static marker => marker.Label == "Test Manor");
+        var hold = Assert.Single(markers, static marker => marker.Label == "Test Hold");
+        Assert.Equal(Swatch(DaggerfallWorldTestData.FmapPalShown(0x23)), legend.Categories[manor.CategoryIndex].Color);
+        Assert.NotEqual(Swatch(DaggerfallWorldTestData.FmapPalStored(0x23)), legend.Categories[manor.CategoryIndex].Color);
+        Assert.Equal(Swatch(DaggerfallWorldTestData.FmapPalShown(0xF0)), legend.Categories[hold.CategoryIndex].Color);
+        Assert.Equal(DaggerfallWorldLegend.Swatch(185),
+            legend.Categories[DaggerfallWorldLegend.Category(DaggerfallLocationType.HomeYourShips)].Color);
+        Assert.True(catalog.TryGetEntry("daggerfall/location/0/0", out var entry));
+        var presentation = await source.LoadMapAsync(entry, token);
+        Assert.NotNull(presentation);
+        Assert.True(presentation.ResolveElements()!.TryGetTarget(0x1100_0000UL, out var target));
+        Assert.Contains(Property("Travel map",
+                "a dot of FMAP_PAL.COL entry 0x23 under the Homes filter (FALL.EXE's tables at 0x188774 and 0x188782)"),
+            presentation.Describe!(target).Properties);
+
+        using var plainInstall = DaggerfallWorldTestData.CreateInstall();
+        await using var plainSource = DaggerfallWorldSource.Open(plainInstall.Root);
+        await plainSource.LoadCatalogAsync(token);
+        var plain = await plainSource.LoadWorldMapAsync(token);
+        Assert.Equal("the install holds no FMAP_PAL.COL", plain.TravelColorsReason);
+        Assert.Equal(DaggerfallWorldLegend.Swatch(170), plain.Document.Legend.Categories[manor.CategoryIndex].Color);
     }
 
     /// <summary>
@@ -126,7 +215,11 @@ public sealed class DaggerfallWorldMapDocumentTests
         Assert.True(map.ResolveElements()!.TryGetTarget(0x1100_0000UL, out var target));
         var details = map.Describe!(target);
         Assert.Equal("Test Manor", details.DisplayName);
+        Assert.Contains(Property("Category", "Homes: wealthy homes"), details.Properties);
         Assert.Contains(Property("Type", "Wealthy home"), details.Properties);
+        Assert.Contains(Property("Travel map",
+                "a dot of FMAP_PAL.COL entry 0x23 under the Homes filter (FALL.EXE's tables at 0x188774 and 0x188782); " +
+                "drawn here in BMT's hue (the install holds no FMAP_PAL.COL)"), details.Properties);
         Assert.Contains(Property("Region", "Alik'r Desert (region 0, DREG 0x10000001)"), details.Properties);
         Assert.Contains(Property("Map pixel (x, y)", "613, 382"), details.Properties);
         Assert.Contains(Property("World pixel id", "382613"), details.Properties);
@@ -296,6 +389,26 @@ public sealed class DaggerfallWorldMapDocumentTests
         var offset = (y * raster.Image.Width + x) * 4;
         var pixels = raster.Image.Pixels.Span;
         return (pixels[offset], pixels[offset + 1], pixels[offset + 2], pixels[offset + 3]);
+    }
+
+    /// <summary>The image pixel a raster draws over a map point, from its placement.</summary>
+    private static (int X, int Y) ImagePixel(MapRaster raster, MapPoint point)
+    {
+        var bounds = raster.Bounds;
+        return ((int)Math.Floor((point.X - bounds.X) * raster.Image.Width / bounds.Width),
+            (int)Math.Floor((point.Y - bounds.Y) * raster.Image.Height / bounds.Height));
+    }
+
+    /// <summary>An overlay value's diagnostic hue, opaque.</summary>
+    private static (int R, int G, int B, int A) Hue(byte value)
+    {
+        var (red, green, blue) = VoxelLayerRasterizer.ColorFor(value);
+        return (red, green, blue, 255);
+    }
+
+    private static Vector4 Swatch((byte R, byte G, byte B) color)
+    {
+        return new Vector4(color.R / 255f, color.G / 255f, color.B / 255f, 1f);
     }
 
     private static KeyValuePair<string, string> Property(string name, string value)

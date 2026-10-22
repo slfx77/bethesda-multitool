@@ -129,8 +129,9 @@ public sealed class DaggerfallExteriorWorldTests
 
     /// <summary>
     ///     Four block markers at the block centers (2,048, 2,048), (6,144, 2,048), (2,048, -2,048) and (6,144, -2,048), the last
-    ///     missing; three buildings at their sub-blocks: RESIAA07's House1 at (1,000, 1,500) and WeaponSmith at (3,000, 500),
-    ///     TEMPGAH0's Temple at (4,096 + 2,048, 2,048); identities pack category, slot and sub-block.
+    ///     missing; three buildings at their sub-blocks, each in its town automap class: RESIAA07's House1 at (1,000, 1,500)
+    ///     a house and WeaponSmith at (3,000, 500) a shop, TEMPGAH0's Temple at (4,096 + 2,048, 2,048) among the guilds and
+    ///     temples; identities pack category, slot and sub-block.
     /// </summary>
     [Fact]
     public async Task CityMap_PlacesBlocksAndBuildings()
@@ -151,14 +152,15 @@ public sealed class DaggerfallExteriorWorldTests
         Assert.Equal(3, buildings.Count);
         AssertBuilding(buildings, DaggerfallExteriorLegend.House, 0, 0, new MapPoint(1000, 1500), "House1, quality 5");
         AssertBuilding(buildings, DaggerfallExteriorLegend.Shop, 0, 1, new MapPoint(3000, 500), "WeaponSmith, quality 9");
-        AssertBuilding(buildings, DaggerfallExteriorLegend.Hall, 1, 0, new MapPoint(6144, 2048), "Temple, quality 12");
+        AssertBuilding(buildings, DaggerfallExteriorLegend.Guild, 1, 0, new MapPoint(6144, 2048), "Temple, quality 12");
         Assert.True(map.Document.Bounds.Contains(new MapPoint(-200, -4300)));
     }
 
     /// <summary>
     ///     Inspection reads the exterior back: the temple block's slot, MAPS.BSA bytes, the namer's steps, its origin and
-    ///     contents; the House1's building entry, its sub-block and why no MAPS.BSA building is paired; the missing block's
-    ///     reason; engine positions add the location's origin.
+    ///     contents; the House1's building entry, its town automap class (by its type, its origin pixel being code 0, and in
+    ///     BMT's hue, this install holding no PAL.RAW), its sub-block and why no MAPS.BSA building is paired; the missing
+    ///     block's reason; engine positions add the location's origin.
     /// </summary>
     [Fact]
     public async Task CityMap_DescribesBlocksAndBuildings()
@@ -188,6 +190,9 @@ public sealed class DaggerfallExteriorWorldTests
         Assert.Contains(Property("Block", "RESIAA07.RMB (slot 0, column 0, row 0)"), house);
         Assert.Contains(Property("Sub-block", "0 of 2, stored at (1000, 1500), placed at (X0 + x, Z0 - z)"), house);
         Assert.Contains(Property("Building type", "House1"), house);
+        Assert.Contains(Property("Town automap class",
+            "Houses and palace: code 18 (the building type plus one) is PAL.RAW entry 0x4D in FALL.EXE's town automap table (0x17A103); the sub-block's origin holds code 0, which is skipped by the town automap (sub_27E4F skips 0, 250 and 251); drawn here in BMT's hue (the install holds no PAL.RAW)"),
+            house);
         Assert.Contains(Property("Quality", "5"), house);
         Assert.Contains(Property("Faction", "7"), house);
         Assert.Contains(Property("Name seed", "300"), house);

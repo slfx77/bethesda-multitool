@@ -1,8 +1,11 @@
 using System.Globalization;
 using System.Numerics;
+using System.Security.Cryptography;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
@@ -47,12 +50,42 @@ public sealed class DaggerfallWorldRetailTests
     private const int RetailDungeons = 4_232;
     private const string PrivateersHold = "daggerfall/location/17/179";
 
+    /// <summary>Retail FMAP_PAL.COL's SHA-256 (the map-marker investigation's receipt out/s08_travel_dot_colors.json).</summary>
+    private const string FmapPalSha256 = "32aca196dc282d1941b4e6d3d452533d872b0fab1f7f018e5c233f57e2e8dcf4";
+
     /// <summary>The regions MAPS.BSA authors empty.</summary>
     private static readonly int[] EmptyRegions = [2, 3, 4, 6, 7, 8, 10, 12, 13, 14, 15, 24, 25, 27, 28, 29, 30];
 
-    /// <summary>Locations by type, in the type's (the legend's) order.</summary>
+    /// <summary>Locations by type, in the type's order.</summary>
     private static readonly int[] LocationsByType =
         [410, 1_200, 1_834, 1_841, 1_500, 1_043, 1_646, 843, 1_399, 475, 1_112, 1_158, 774, 14, 2];
+
+    /// <summary>The legend category identity of each type, in the type's order.</summary>
+    private static readonly string[] CategoryIdsByType =
+    [
+        "daggerfall.location.city", "daggerfall.location.hamlet", "daggerfall.location.village",
+        "daggerfall.location.farm", "daggerfall.location.labyrinth", "daggerfall.location.temple",
+        "daggerfall.location.tavern", "daggerfall.location.keep", "daggerfall.location.wealthy-home",
+        "daggerfall.location.cult", "daggerfall.location.ruin", "daggerfall.location.poor-home",
+        "daggerfall.location.graveyard", "daggerfall.location.coven", "daggerfall.location.ship"
+    ];
+
+    /// <summary>
+    ///     The dot color of types 0 to 13 as the travel map shows retail FMAP_PAL.COL (the investigation's REPORT section 2,
+    ///     its "Shown" column, TestOutput/owner-notes-20261021/daggerfall-markers).
+    /// </summary>
+    private static readonly (byte R, byte G, byte B)[] ShownColors =
+    [
+        (223, 178, 178), (190, 138, 138), (154, 105, 105), (166, 101, 69), (215, 117, 36), (178, 207, 255),
+        (125, 81, 89), (190, 85, 24), (195, 134, 101), (69, 125, 195), (170, 48, 12), (142, 85, 52), (146, 12, 4),
+        (12, 12, 12)
+    ];
+
+    /// <summary>
+    ///     Daggerfall Unity's dot indices for types 0 to 13 (DaggerfallTravelMapWindow.cs, MIT, read for orientation by the
+    ///     investigation's verifier, verify/v14_colors.py), the near miss.
+    /// </summary>
+    private static readonly byte[] UnityIndices = [33, 35, 37, 53, 237, 96, 39, 240, 51, 101, 243, 55, 246, 0];
 
     /// <summary>
     ///     The catalog lists the world, the 62 regions (the 17 empty ones with no children), the 15,251 locations (each a
@@ -92,9 +125,10 @@ public sealed class DaggerfallWorldRetailTests
     }
 
     /// <summary>
-    ///     The world map places all 15,251 locations, one per map pixel, in their type's category with the census counts;
-    ///     every region entry frames all of its locations; the elevation shows over the 1,000 x 500 pixels and the two
-    ///     overlays over 1,001 x 500.
+    ///     The world map places all 15,251 locations, one per map pixel, in their type's category with the census counts,
+    ///     counted by the legend category's identity (city to ship, every count distinct, so a category given the wrong type
+    ///     fails; near miss: counting by the builder's own ordinal, which any legend order passes); every region entry frames
+    ///     all of its locations; the elevation shows over the 1,000 x 500 pixels and the two overlays over 1,001 x 500.
     /// </summary>
     [Fact]
     public async Task WorldMap_PlacesEveryLocation_AndEveryRegionFramesItsOwn()
@@ -112,8 +146,10 @@ public sealed class DaggerfallWorldRetailTests
         var markers = layers[3].Markers;
         Assert.Equal(RetailLocations, markers.Count);
         Assert.Equal(RetailLocations, markers.Select(static marker => marker.Position).Distinct().Count());
-        Assert.Equal(LocationsByType, Enumerable.Range(0, LocationsByType.Length)
-            .Select(category => markers.Count(marker => marker.CategoryIndex == category)));
+        var categories = map.Document.Legend.Categories;
+        Assert.Equal(LocationsByType, CategoryIdsByType.Select(id => markers.Count(marker =>
+            marker.CategoryIndex >= 0 && marker.CategoryIndex < categories.Count &&
+            categories[marker.CategoryIndex].Id == id)));
         foreach (var group in markers.GroupBy(static marker =>
                  {
                      Assert.True(DaggerfallWorldLegend.TryDecode(marker.Id, out var region, out _));
@@ -126,6 +162,91 @@ public sealed class DaggerfallWorldRetailTests
             Assert.All(group, marker => Assert.True(frame.Contains(marker.Position), region.Label));
             Assert.Equal(catalog.GetChildren(region.Id).Count, group.Count());
         }
+    }
+
+    /// <summary>
+    ///     The location categories take FMAP_PAL.COL's dot colors as the travel map's DAC shows them: retail FMAP_PAL.COL
+    ///     (776 bytes, its SHA-256 the investigation's) gives the investigation's "Shown" color for all 14 types. Near misses,
+    ///     computed here from the same file: its stored 8-bit components differ on all 14 types, and Daggerfall Unity's
+    ///     indices, shown the travel map's way, differ on 7. The ships, which the game never draws, keep BMT's hue.
+    /// </summary>
+    [Fact]
+    public async Task WorldMap_ColorsEachTypeAsTheTravelMapShowsIt()
+    {
+        await using var source = OpenRetail();
+        var token = TestContext.Current.CancellationToken;
+        var path = Path.Combine(source.InstallRoot, DaggerfallWorldInstall.TravelMapPaletteFileName);
+        Assert.SkipWhen(!File.Exists(path), RealAssetPaths.SkipMessage(DaggerfallWorldInstall.TravelMapPaletteFileName));
+        var file = await File.ReadAllBytesAsync(path, token);
+        Assert.Equal(FmapPalSha256, Convert.ToHexStringLower(SHA256.HashData(file)));
+        var stored = Palette.LoadDaggerfallCol(file);
+        await source.LoadCatalogAsync(token);
+
+        var map = await source.LoadWorldMapAsync(token);
+
+        Assert.Null(map.TravelColorsReason);
+        var legend = map.Document.Legend;
+        int storedDiffers = 0, unityDiffers = 0;
+        for (var value = 0; value < ShownColors.Length; value++)
+        {
+            var type = (DaggerfallLocationType)value;
+            var color = Bytes(legend.Categories[DaggerfallWorldLegend.Category(type)].Color);
+            Assert.Equal((value, ShownColors[value]), (value, color));
+            var index = Assert.NotNull(DaggerfallTravelMapColors.PaletteIndex(type));
+            var (red, green, blue, _) = stored.GetEntry(index);
+            storedDiffers += (red, green, blue) == color ? 0 : 1;
+            unityDiffers += Shown(stored, UnityIndices[value]) == color ? 0 : 1;
+        }
+
+        Assert.Equal((14, 7), (storedDiffers, unityDiffers));
+        Assert.Equal(DaggerfallWorldLegend.Swatch(185),
+            legend.Categories[DaggerfallWorldLegend.Category(DaggerfallLocationType.HomeYourShips)].Color);
+    }
+
+    /// <summary>
+    ///     The overlays, climate and political, lie one map pixel west of the heightmap
+    ///     (<see cref="DaggerfallWorldFrame.OverlayBounds" />): under each of the 15,251 location markers the political
+    ///     raster draws POLITIC.PAK's stored column x + 1, the location's own region (region + 128) on 15,248 (near misses on
+    ///     the same file: column x, where the former placement drew it, 14,960; column x + 2, 15,009), while the elevation
+    ///     raster draws WOODS.WLD's column x, at least 3 high under 15,247 (column x + 1: 15,154). Figures: the map-marker
+    ///     investigation's verifier (verify/v18 and v23), reproduced by
+    ///     TestOutput/daggerfall-map-colors-20261021/receipts/pak_columns.py.
+    /// </summary>
+    [Fact]
+    public async Task WorldMap_PlacesTheOverlaysOnTheLocationsOwnPixels()
+    {
+        await using var source = OpenRetail();
+        var token = TestContext.Current.CancellationToken;
+        var politicFile = DaggerfallPakFile.Parse(
+            await File.ReadAllBytesAsync(Path.Combine(source.InstallRoot, DaggerfallWorldInstall.PoliticFileName), token),
+            DaggerfallWorldInstall.PoliticFileName);
+        var woodsFile = DaggerfallWoodsFile.Parse(
+            await File.ReadAllBytesAsync(Path.Combine(source.InstallRoot, DaggerfallWorldInstall.WoodsFileName), token),
+            DaggerfallWorldInstall.WoodsFileName);
+        await source.LoadCatalogAsync(token);
+
+        var map = await source.LoadWorldMapAsync(token);
+
+        var elevation = Assert.Single(map.Document.Layers[0].Rasters);
+        var politic = Assert.Single(map.Document.Layers[2].Rasters);
+        Assert.Equal(DaggerfallWorldFrame.OverlayBounds, politic.Bounds);
+        Assert.Equal(DaggerfallWorldFrame.OverlayBounds, Assert.Single(map.Document.Layers[1].Rasters).Bounds);
+        int own = 0, ownAtX = 0, ownAtX2 = 0, land = 0, landAtX1 = 0;
+        foreach (var marker in map.Document.Layers[3].Markers)
+        {
+            Assert.True(DaggerfallWorldLegend.TryDecode(marker.Id, out var region, out _));
+            var value = region + 128;
+            var (column, row) = ImagePixel(politic, marker.Position);
+            own += politicFile[column, row] == value ? 1 : 0;
+            ownAtX += politicFile[column - 1, row] == value ? 1 : 0;
+            ownAtX2 += politicFile[column + 1, row] == value ? 1 : 0;
+            var (x, y) = ImagePixel(elevation, marker.Position);
+            land += woodsFile.GetHeight(x, y) >= 3 ? 1 : 0;
+            landAtX1 += woodsFile.GetHeight(x + 1, y) >= 3 ? 1 : 0;
+        }
+
+        Assert.Equal((15_248, 14_960, 15_009), (own, ownAtX, ownAtX2));
+        Assert.Equal((15_247, 15_154), (land, landAtX1));
     }
 
     /// <summary>
@@ -246,6 +367,36 @@ public sealed class DaggerfallWorldRetailTests
     private static int Count(IEnumerable<MapMarker> markers, int category)
     {
         return markers.Count(marker => marker.CategoryIndex == category);
+    }
+
+    /// <summary>A straight-alpha color's 8-bit channels, as the map view draws it.</summary>
+    private static (byte R, byte G, byte B) Bytes(Vector4 color)
+    {
+        return ((byte)MathF.Round(color.X * 255), (byte)MathF.Round(color.Y * 255), (byte)MathF.Round(color.Z * 255));
+    }
+
+    /// <summary>
+    ///     An entry of a COL palette as the travel map shows it, computed here: each stored component shifted right by 2,
+    ///     then promoted as <c>(v &lt;&lt; 2) | (v &gt;&gt; 4)</c>.
+    /// </summary>
+    private static (byte R, byte G, byte B) Shown(Palette stored, int index)
+    {
+        var (red, green, blue, _) = stored.GetEntry(index);
+        return (Promote(red), Promote(green), Promote(blue));
+
+        static byte Promote(byte component)
+        {
+            var dac = component >> 2;
+            return (byte)((dac << 2) | (dac >> 4));
+        }
+    }
+
+    /// <summary>The image pixel a raster draws over a map point, from its placement.</summary>
+    private static (int X, int Y) ImagePixel(MapRaster raster, MapPoint point)
+    {
+        var bounds = raster.Bounds;
+        return ((int)Math.Floor((point.X - bounds.X) * raster.Image.Width / bounds.Width),
+            (int)Math.Floor((point.Y - bounds.Y) * raster.Image.Height / bounds.Height));
     }
 
     /// <summary>Whether a node name is a dungeon placement root of the given kind: <c>block:N/object:K</c> or <c>/flat:K</c>.</summary>

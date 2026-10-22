@@ -1,10 +1,13 @@
+using BethesdaMultitool.Core.Formats.Daggerfall;
+
 namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 
 /// <summary>
 ///     The files of a Daggerfall install the world adapter reads, located in its data directory (<c>ARENA2</c>): MAPS.BSA
-///     (regions, locations, dungeon records), WOODS.WLD (the heightmap), CLIMATE.PAK and POLITIC.PAK (the overlays); the
-///     scene reader's companions (BLOCKS.BSA, ARCH3D.BSA, TEXTURE.nnn, ART_PAL.COL) resolve from the same directory.
-///     Directory and file names match without regard to case, as the DOS game reads them.
+///     (regions, locations, dungeon records), WOODS.WLD (the heightmap), CLIMATE.PAK and POLITIC.PAK (the overlays),
+///     FMAP_PAL.COL (the travel map's palette, its location dots' colors); the scene reader's companions (BLOCKS.BSA,
+///     ARCH3D.BSA, TEXTURE.nnn, ART_PAL.COL) resolve from the same directory. Directory and file names match without regard
+///     to case, as the DOS game reads them.
 /// </summary>
 /// <remarks>
 ///     The install root the classic locator detects is the directory holding <c>ARENA2</c> (<c>DF\DAGGER</c> on Steam, whose
@@ -27,6 +30,9 @@ internal sealed class DaggerfallWorldInstall
 
     /// <summary>The political overlay.</summary>
     public const string PoliticFileName = "POLITIC.PAK";
+
+    /// <summary>The travel map's palette (<see cref="DaggerfallTravelMapPalette" />).</summary>
+    public const string TravelMapPaletteFileName = DaggerfallTravelMapPalette.FileName;
 
     private DaggerfallWorldInstall(string dataRoot)
     {

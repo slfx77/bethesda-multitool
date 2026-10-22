@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Daggerfall;
+using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Rendering.Level2D;
 using Slfx77.Multitool.Core.Inspection;
 using Slfx77.Multitool.Core.Maps;
@@ -6,7 +7,10 @@ using Slfx77.Multitool.Core.Media;
 
 namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 
-/// <summary>The inputs of the world map: MAPS.BSA and the three world rasters, or why each raster is missing.</summary>
+/// <summary>
+///     The inputs of the world map: MAPS.BSA, the three world rasters and the travel map's palette, or why each raster is
+///     missing.
+/// </summary>
 /// <param name="Maps">The install's MAPS.BSA.</param>
 /// <param name="Woods">WOODS.WLD, or null.</param>
 /// <param name="WoodsReason">Why WOODS.WLD is not drawn, or null.</param>
@@ -21,7 +25,17 @@ internal sealed record DaggerfallWorldMapInputs(
     DaggerfallPakFile? Climate,
     string? ClimateReason,
     DaggerfallPakFile? Politic,
-    string? PoliticReason);
+    string? PoliticReason)
+{
+    /// <summary>
+    ///     FMAP_PAL.COL as the travel map shows it (<see cref="DaggerfallTravelMapPalette.Parse" />), whose dot colors
+    ///     the location categories take; null for BMT's hues.
+    /// </summary>
+    public Palette? TravelPalette { get; init; }
+
+    /// <summary>Why FMAP_PAL.COL is not used, or null.</summary>
+    public string? TravelPaletteReason { get; init; }
+}
 
 /// <summary>The world map, the MAPS.BSA its inspection reads the locations from, and its marker index.</summary>
 /// <param name="Document">The map document.</param>
@@ -30,27 +44,37 @@ internal sealed record DaggerfallWorldMapResult(MapDocument Document, Daggerfall
 {
     /// <summary>The document's marker bridge and lookup, shared by every entry that opens the world map.</summary>
     public DaggerfallMapIndex Index { get; } = new(Document);
+
+    /// <summary>
+    ///     Why the location categories show BMT's hues instead of the travel map's dot colors (the install holds no readable
+    ///     FMAP_PAL.COL), or null when they show the game's.
+    /// </summary>
+    public string? TravelColorsReason { get; init; }
 }
 
 /// <summary>
 ///     Builds the Daggerfall world map, the one document the world, region and location entries open: WOODS.WLD's heightmap
 ///     and the CLIMATE and POLITIC overlays as one exclusive group of rasters, one structured marker per location, the legend
-///     (<see cref="DaggerfallWorldLegend" />) and the map-pixel grid, in the world map frame
-///     (<see cref="DaggerfallWorldFrame" />).
+///     (<see cref="DaggerfallWorldLegend" />: the travel map's filter groups and dot colors) and the map-pixel grid, in the
+///     world map frame (<see cref="DaggerfallWorldFrame" />).
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         <b>Rasters.</b> The pixels the classic map pane and <c>classic map export</c> draw (<see cref="DaggerfallMapLevel2DSource" />,
 ///         through the same <c>VoxelLayerRasterizer</c> loops as the CLI's <c>DaggerfallMapRenderer</c>): the heightmap as
-///         grey (elevation byte to luminance), placed over (0, 0, 1,000, 500); each overlay in stable diagnostic hues per
-///         value (the values index engine tables, they are not colors), placed over (0, 0, 1,001, 500). One pixel per map
-///         pixel, pixel (x, y) over map pixel (x, y). The elevation shows first; a missing or unreadable file keeps an empty
-///         layer whose label says why.
+///         grey (elevation byte to luminance), placed over (0, 0, 1,000, 500), pixel (x, y) over map pixel (x, y); each
+///         overlay in stable diagnostic hues per value (the values index engine tables, they are not colors), placed over
+///         (-1, 0, 1,001, 500) (<see cref="DaggerfallWorldFrame.OverlayBounds" />), its stored column c over map pixel column
+///         c - 1, as FALL.EXE reads it. One pixel per map pixel. The elevation shows first; a missing or unreadable file keeps
+///         an empty layer whose label says why.
 ///     </para>
 ///     <para>
 ///         <b>Markers.</b> One per location at the center of its map pixel, in its type's category, labeled with its name;
-///         the element identity is the location's DLOC FormID. The inspection (<see cref="DaggerfallWorldInspection" />)
-///         reads the location back from MAPS.BSA: its region, pixel, coordinates, exterior, buildings and dungeon.
+///         the element identity is the location's DLOC FormID. The categories take FMAP_PAL.COL's dot colors when the
+///         install holds a readable one (<see cref="DaggerfallWorldInstall.TravelMapPaletteFileName" />), else BMT's hues
+///         (<see cref="DaggerfallWorldMapResult.TravelColorsReason" /> says why). The inspection
+///         (<see cref="DaggerfallWorldInspection" />) reads the location back from MAPS.BSA: its region, pixel, coordinates,
+///         travel map dot, exterior, buildings and dungeon.
 ///     </para>
 ///     <para>
 ///         <b>Inspection domain.</b> Source: the world source; generation: the source's; catalog identity: the document
@@ -107,9 +131,9 @@ internal static class DaggerfallWorldMapBuilder
                 (ElevationLayerId, "Elevation (WOODS.WLD, grey)", DaggerfallWorldInstall.WoodsFileName, elevation,
                     new MapRectangle(0, 0, DaggerfallWoodsFile.Width, DaggerfallWoodsFile.Height), inputs.WoodsReason),
                 (ClimateLayerId, "Climate (CLIMATE.PAK, diagnostic hues)", DaggerfallWorldInstall.ClimateFileName,
-                    Overlay(inputs.Climate), DaggerfallWorldFrame.WorldBounds, inputs.ClimateReason),
+                    Overlay(inputs.Climate), DaggerfallWorldFrame.OverlayBounds, inputs.ClimateReason),
                 (PoliticLayerId, "Political regions (POLITIC.PAK, diagnostic hues)",
-                    DaggerfallWorldInstall.PoliticFileName, Overlay(inputs.Politic), DaggerfallWorldFrame.WorldBounds,
+                    DaggerfallWorldInstall.PoliticFileName, Overlay(inputs.Politic), DaggerfallWorldFrame.OverlayBounds,
                     inputs.PoliticReason)
             };
         var layers = new List<MapLayer>(rasters.Length + 1);
@@ -143,8 +167,13 @@ internal static class DaggerfallWorldMapBuilder
         var domain = new InspectionDomain(sourceIdentity, generation, DaggerfallWorldIds.World,
             typeof(DaggerfallWorldMapBuilder), MarkerGranularity, MaterializedMarkerTargets.Count(layers));
         var document = new MapDocument(domain, DaggerfallWorldFrame.WorldCoordinates, DaggerfallWorldFrame.WorldBounds,
-            layers, DaggerfallWorldLegend.Legend, DaggerfallWorldFrame.WorldGrid());
-        return new DaggerfallWorldMapResult(document, inputs.Maps);
+            layers, DaggerfallWorldLegend.Create(inputs.TravelPalette), DaggerfallWorldFrame.WorldGrid());
+        return new DaggerfallWorldMapResult(document, inputs.Maps)
+        {
+            TravelColorsReason = inputs.TravelPalette is null
+                ? inputs.TravelPaletteReason ?? "the install holds no " + DaggerfallWorldInstall.TravelMapPaletteFileName
+                : null
+        };
     }
 
     private static Level2DRender? Overlay(DaggerfallPakFile? pak)

@@ -81,14 +81,17 @@ public sealed class DaggerfallWorldFrameTests
 
     /// <summary>
     ///     The world map's units are map pixels with no 3D mapping; a location's frame is its pixel padded by 12 and a
-    ///     region's its locations' pixels padded by 4; the bounds are the overlays' 1,001 x 500.
+    ///     region's its locations' pixels padded by 4; an overlay's 1,001 x 500 pixels lie over (-1, 0, 1,001, 500), stored
+    ///     column c over map pixel column c - 1 as FALL.EXE reads them (near miss: the former (0, 0, 1,001, 500), which drew
+    ///     the political and climate borders one map pixel east of the locations), and the bounds are that rectangle.
     /// </summary>
     [Fact]
     public void WorldFrame_UsesMapPixels()
     {
         Assert.Equal(DaggerfallWorldFrame.MapPixelUnits, DaggerfallWorldFrame.WorldCoordinates.Units);
         Assert.False(DaggerfallWorldFrame.WorldCoordinates.HasWorldMapping);
-        Assert.Equal(new MapRectangle(0, 0, 1001, 500), DaggerfallWorldFrame.WorldBounds);
+        Assert.Equal(new MapRectangle(-1, 0, 1001, 500), DaggerfallWorldFrame.OverlayBounds);
+        Assert.Equal(DaggerfallWorldFrame.OverlayBounds, DaggerfallWorldFrame.WorldBounds);
         Assert.True(DaggerfallWorldFrame.WorldGrid().TryGetCell(new MapPoint(613.5, 382.5), out var pixel));
         Assert.Equal(new MapGridCell(613, 382), pixel);
     }
