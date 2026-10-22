@@ -3243,6 +3243,214 @@
           "label": "Question / comment"
         }
       ]
+    },
+    {
+      "id": "progress-cycle28-20261022",
+      "title": "What landed in BMT on the afternoon of October 22",
+      "date": "October 22, 2026",
+      "type": "Progress summary",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Cycle 28 landed six commits: the DMP to ESM tab publishes one terminal status per job (the foundation’s change; its GUI acceptance is still open); General MIDI renders of HMI songs on MeltySynth 2.4.1 (Assets playback and WAV export with a whole-number loop count; FM songs refused by name; master volume 128 in the CLI only); the passes:K label “jump rules verified against FALL.EXE 1.07 by emulation”; the GeneralUser GS bank committed at data/GeneralUser-GS; thumbnails wave 1 (DDS arms, Xbox 360 DDX tiles, content sniff, picture routes); the frame clears of Battlespire, Daggerfall dungeons, Shadowkey and Oblivion PSP.",
+      "facts": "Commits 2b15ac0fd, 7bde14cc0, 4ddb12544, 8b9eb6941, 23303ea8a and b47b04448, committed 2026-10-22 12:32 to 12:33 CDT. Qualified in TestOutput/bmt-cycle28-20261022: Full Windows build at the Shared pin 20e91061, 0 errors; no analyzer warning on the changed lines; default suite 34,273 tests, 0 failed, 8,858 skipped; Bucket-B after: cli 1067/0/3, media 225/0/1, arena-worlds 184/0/4, worlds-classic 78/0/1, audio 290/0/0, assetbrowse 1096/0/1, worlds-adapters 364/0/0, and every package class passing (pkg-s2-gm 7/0/0 after the revision of two gates); the capture gate’s void check PASS (gate-void-check.txt); the texture-budget sweep 149 captures, 0 not exit 0; the smoke 19 of 19.",
+      "details": [
+        "The sweep and GPU failures are triaged on progress-sweep-triage-20261022; none is a cycle 28 regression.",
+        "Pending: the DMP to ESM tab’s GUI acceptance (the foundation package’s own gate, in the owner’s GUI window); the V-GM1b clips per instrument (an owner-approved DOSBox-X run)."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-assets-preview-gui-20261019"
+    },
+    {
+      "id": "progress-gm-tests-20261022",
+      "title": "Two music checks corrected after their first run",
+      "date": "October 22, 2026",
+      "type": "Finding",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "GeneralMidiRenderRetailTests failed two gates on its first run (bb-pkg-s2-gm 5 of 7): capture C (master 128) strings80 -2.54 dB and song80 -1.52 dB against a 1.3 dB band, and the survey’s assumption that no song reaches the 256-voice limit (GDNGN11 does). Measured and revised in the test, not in the renderer: strings80 and song80 pinned to their first measurement within 0.25 dB, the voice-limited list pinned to GDNGN11.",
+      "facts": "TestOutput/gm-triage-20261022 (bands.txt: over strings80, 62 to 125 Hz, capture C -60.48 dB and the render -60.15 dB; the residual at 250 to 1,000 Hz, +3.43 and +5.29 dB; gdngn11.log: polyphony peak 256); TestOutput/music-s2-gm-renderer-20261021/NOTES.md, section “Revision in BMT cycle 28”; commit 8b9eb6941; the rerun bb-pkg-s2-gm 7/0/0.",
+      "details": [
+        "The triage’s CLI survey (survey.sh) listed the songs with archive list, which prints the first 100 entries only: it rendered 100 of MIDI.BSA’s 131 songs (63 of the 72 General MIDI and unclassified songs). The statement that every song was rendered with the built CLI (commit 8b9eb6941, S2 NOTES revision section) overstates that; the Bucket-B survey itself renders all 72 and pins the voice-limited list to GDNGN11.",
+        "Pending: the V-GM1b clips per instrument promised on the music card (an owner-approved DOSBox-X run)."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "r-music-master128"
+    },
+    {
+      "id": "progress-sweep-triage-20261022",
+      "title": "The real-data test failures, none from cycle 28",
+      "date": "October 22, 2026",
+      "type": "Finding",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Cycle 28’s Bucket-B sweep and GPU suite had 45 failures, none a cycle 28 regression: Fallout 76 install drift after the 2026-10-20 update (PexFallout76RetailArchiveTests and four Cut2NifK7RetailTests rows, re-pinned); two test defects since b900c3a09 of 2026-09-02 (Oblivion RingWall, Starfield catwalk); ten OutOfMemoryException under the 6 GiB heap cap (six from the sweep grouping, four from SeventySix.esm); FnvWaterTypeRetailTests’ two appearance cases (the harness parsed as Unknown); 26 Oblivion water replay GPU tests without TES4_DISPLACEMENT_REPLAY_RUN.",
+      "facts": "TestOutput/c28-sweep-triage-20261022/TRIAGE.md (sections 1 to 7; packages p1 to p4 and p0-runner-summary-fix); TestOutput/fnv-water-null-20261022; run results in TestOutput/bmt-cycle28-20261022: sweep-core-rest 28/2/0, sweep-formats 1599/9/12, sweep-esm-f76 4/4/0, sweep-modeling 6907/4/1208, gpu 123/26/0.",
+      "details": [
+        "The runner’s summary parse matched a test’s own “Rendered: 1  Skipped: 0  Failed: 0” line (bb-sweep-formats and bb-gpu); the exit codes caught it; the anchored, case-sensitive parse, the sweep-formats split and the GPU replay run id are in the cycle 29 scripts (TestOutput/bmt-cycle29-20261022)."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "decision-f76-memory-20261022",
+      "title": "Fallout 76’s four memory-heavy tests",
+      "date": "October 22, 2026",
+      "type": "Decision",
+      "tags": [
+        "report",
+        "decisions"
+      ],
+      "reportOnly": true,
+      "prompt": "Fallout 76’s real-data tests and the memory limit",
+      "summary": "Fallout76LazyTerrainLayerTests and Fallout76SchemaParseIntegrationTests (four tests) parse SeventySix.esm (925,744,924 bytes since the 2026-10-20 update), which needs more than the 6 GiB heap cap even alone (about 9 GB by the cache’s own estimate). (a) Run sweep-esm-f76 alone with -HeapLimitGiB 14 -MaxPrivateGB 16 -MinPhysicalGB 16 on an idle machine, recommended if the owner wants the four tests to run; (b) keep them a known gap, the default without an answer.",
+      "facts": "TestOutput/c28-sweep-triage-20261022/TRIAGE.md section 4b (the proposal, not staged: an owner call under the 10-05 admission rule); cycles 21 and 22 recorded the same classes out of memory.",
+      "details": [
+        "If the parse still runs out at 14 GiB, its peak is recorded and the two classes stay a known environmental item rather than raising the limit further (TRIAGE.md 4b)."
+      ],
+      "choices": [
+        {
+          "value": "Run them alone with a 14 GiB limit",
+          "label": "Run them alone with a 14 GiB limit when 16 GiB is free (recommended if you want them to run)"
+        },
+        {
+          "value": "Leave them as a known gap",
+          "label": "Leave them as a known gap (what happens if you do not answer)"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-water-forms-20261022",
+      "title": "Some Fallout 3 and New Vegas water drew with a default color",
+      "date": "October 22, 2026",
+      "type": "Finding",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "9 of FalloutNV.esm’s 78 WATR records (12 of Fallout3.esm’s 53) carry their visual data in the 186-byte DATA or a 184-byte DNAM; no WATR case read them, so they drew the caller’s default tint. Cycle 29 reads both, draws them through ClassicWaterLoadRule (TESWaterForm::Load’s UV 100 and amplitudes 1.0/0.5/0.25 for the DATA form, read in the FNV Xbox 360 MemDebug decompile; 0/0/0 for the 184-byte DNAM, Inferred), encodes the same values, and renames +72 RainStartingSize and +92 DisplacementStartingSize after the PDB.",
+      "facts": "Packages TestOutput/fnv-watr-legacy-forms-20261022 and TestOutput/fnv-watr-starting-size-names-20261022 (reviewed: TestOutput/watr-legacy-review-20261022/REVIEW.md, READY WITH FIXES and READY), stacked on TestOutput/fnv-water-null-20261022.",
+      "details": [
+        "Also in the legacy package: the FO3/FNV dampeners (RainDampner, DisplacementDampner) now reach WaterSurfaceParams; no renderer reads them yet."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "progress-console-wave1-20261022",
+      "title": "The first console wave is ready",
+      "date": "October 22, 2026",
+      "type": "Progress summary",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Track I wave 1 for cycle 29: package 1 (Oblivion X360 mounts the archives its Oblivion.ini names: six, 111,947 distinct paths), 2+3 (Morrowind Xbox TES3 hash lookups and names from the build: 10,066 of 10,954 and 12,376 of 13,553), 9+10 (Xbox IMA ADPCM through Shared’s kernel, AIFF, WMA routing), 4+7 (X360 alternate textures: big-endian count, little-endian entries, stored order kept; Skyrim’s own fixed little-endian fields). 8+17 (the X-model rule) follows after 2+3.",
+      "facts": "TestOutput/console-oblivion-x360-archives-20261022, console-morrowind-xbox-names-20261022, console-morrowind-xbox-audio-20261022 and console-esm-be-alt-textures-20261022 (each with COMMIT-MESSAGE.txt and NOTES.md); re-review TestOutput/console-wave1-rereview-20261022/REVIEW.md (READY WITH FIXES, fixed in the restage); TestOutput/bmt-cycle29-20261022/cycle29.json.",
+      "details": [
+        "The alternate texture reader keeps the stored order, as console choice 2 recommends; the owner’s answer on decision-console-calls-20261022 can still change it."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-console-builds-20261022"
+    },
+    {
+      "id": "progress-cycle29-next-20261022",
+      "title": "Next today: cycle 29",
+      "date": "October 22, 2026",
+      "type": "Progress summary",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Cycle 29: the pin to canonical Shared bab1bf0b (37fc4476 and bab1bf0b: the Xbox ADPCM and Xenos texture layout kernels), then twelve packages: the FM core (S3 and S4: the driver model and the ymfm YM3812 port, new files, not wired), the four console wave 1 packages, the water harness, the WATR legacy forms and the starting-size names, and the four triage test packages (RingWall, catwalk, PEX and K7 re-pins).",
+      "facts": "TestOutput/bmt-cycle29-20261022/cycle29.json (packages; commits c29-1-fm to c29-9-triage); git diff --name-only 20e91061 bab1bf0b names no project or lock file (its lockNote).",
+      "details": [],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
     }
   ]
 }
