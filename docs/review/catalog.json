@@ -2724,6 +2724,241 @@
         }
       ],
       "previousItemId": "progress-redguard-sky-capture-20261020"
+    },
+    {
+      "id": "progress-feedback-answers-20261021",
+      "title": "Answers to your feedback (October 21)",
+      "date": "October 21, 2026",
+      "type": "Answer",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Your 13 answers of October 21 (03:14 to 03:29 CDT) and your chat answer of 02:45: nine marked right or understood; the BAR gray is wrong, the game draws black (proposal on its own card); thumbnails and Daggerfall’s map markers are answered on their own cards; the overlay strips were misread and are being redone as you described them; the music plan goes ahead with the loop count, three of its choices revised after your approval (the music card says which).",
+      "facts": "Answers (TestOutput/owner-review-feedback/feedback.jsonl lines 20 to 32, savedAt UTC): progress-bar-render-large-20261019 needs-work 2026-10-21T08:14:04Z; progress-assets-preview-gui-20261019 question 08:24:09Z; progress-overlays-decision-20261020 question 08:29:06Z; progress-overlays-popup-20261020 question 08:29:38Z; looks-good, no note, on progress-music-level-20261019, progress-assets-map-20261019, progress-tool-tabs-automation-20261019, progress-landed-20261019, progress-psp-placed-objects-20261019, progress-collision-census-20261019, progress-redguard-sky-capture-20261020, progress-feedback-answers-20261020 and progress-cycle26-quest-page-20261020. Chat decision 02:45 CDT: TestOutput/quiet-music-investigation-20261020/DESIGN.md section 0b and OWNER-CARD.md \"What you decided\".",
+      "details": [
+        "The October 19 BAR card and the two October 20 overlay cards say they are answered in the page itself; their catalog items are unchanged, so your saved answers on them stay current."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Understood"
+        },
+        {
+          "value": "needs-work",
+          "label": "Not what I meant"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-overlays-decision-20261020"
+    },
+    {
+      "id": "progress-music-plan-20261021",
+      "title": "Music: what we found, and the plan you approved",
+      "date": "October 21, 2026",
+      "type": "Answer",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "The export sounded quieter because it is the General MIDI version of the song, which the game plays just as quietly; the recording is the FM version. Approved October 21: BMT plays and exports music itself (General MIDI through MeltySynth with GeneralUser GS, FM through a re-creation of the game’s FM driver on ymfm), never normalized, with a loop count on every music export. The other choices take the recommendations, three of them (C2, C3, C6) revised after the approval and two added then (C9 and C6’s start-up part); you may change any.",
+      "facts": "TestOutput/quiet-music-investigation-20261020: FINDINGS.md section 1 (intro 18.4 dB, strings 6.2 dB, conversion within 0.1 dB of the game’s General MIDI output), OWNER-CARD.md (\"What you decided\", C1 to C11, volume 128, what will still be different), DESIGN.md section 0b (D1 approved, C11 = MeltySynth; D2 the loop count: once, passes:K, stream; D3 the recommendations; order S1, S2, S3a, S3, S4, S5; the General MIDI comparison and clips after S2, the FM comparison after S5, section 8 and S6). Step 1 (S1, HMI loop playback and the music-start state) staged in TestOutput/music-s1-hmi-loop-20261021 at base b7aeb500a and reviewed (REVIEW-RESOLUTION.md: 24 findings, all fixed), waiting to be applied, built and tested; step 2 (S2, the General MIDI renderer) being staged in TestOutput/music-s2-gm-renderer-20261021.",
+      "details": [
+        "Taken as recommended (DESIGN.md section 0b D3): C1-A, C2-B with C3-B, C4-A, C5-A (committing the 32 MB bank to git still needs the owner), C6 once by default with D2’s loop count and no start-up silencing in the .mid, C7-A, C8-A, C9-A, C10-A; C11 MeltySynth (D1), per-instrument clips still made.",
+        "Against the card the owner approved (OWNER-CARD.v1.md, seven choices): three changed when the plan was checked again, its levels (the chip’s own FM level and MeltySynth’s default, now C2-B with C3-B: A with A puts General MIDI about 8 dB louder next to FM than the recordings, RESOLUTION.md row D15) and its MIDI export (the whole file, now once through, C6); two were added then, C9 (the 80 percent preview, said on screen) and C6’s start-up silencing; C4, C10 and C11 put the approved proposal (a ymfm port, General MIDI first, MeltySynth) as choices. The page says so and invites the earlier choices.",
+        "Volume 128: the game’s own behavior (a new game stores 128, a loaded save brings it back unless its slider moved); BMT keeps 127 as the default and adds 128 as an option in step 2 (S2b; HmiPlayer refuses above 127 today; the owner’s October 17 choice)."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Understood"
+        },
+        {
+          "value": "needs-work",
+          "label": "Not what I meant"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "r-music-synth"
+    },
+    {
+      "id": "progress-bos-background-20261021",
+      "title": "Brotherhood of Steel: past a level’s edge, the game draws black",
+      "date": "October 21, 2026",
+      "type": "Decision",
+      "tags": [
+        "report",
+        "decisions",
+        "images"
+      ],
+      "reportOnly": true,
+      "prompt": "What Brotherhood of Steel shows past a level’s edge",
+      "summary": "Both consoles clear the 3D view to black every frame before the level draws; BMT shows the shared viewer’s default gray (56, 56, 56). Proposed: a black background for Brotherhood of Steel levels, with no Shared change; the change is written and waits to be built and tested.",
+      "facts": "TestOutput/owner-notes-20261021/bos-background/REPORT.md (verifier: not refuted): PS2 SLUS_205.39 frame set-up 0x0018C3D0 draws the clear in RGBAQ 0x80000000, its gray and tint inputs never written by retail code (two scans with controls), the shipped function emulated with discriminating controls; Xbox FUN_00090070 clears through 0x000A9EA0 with color words nothing writes. BMT today: (56, 56, 56) on 218,400 of 218,400 pixels at x 20..799, y 20..299 of docs/review/media/bos-bar-20261019-world-1920x1080.jpg (also in this update’s crop). Package: TestOutput/bos-black-clear-20261021 (BosLevelClearBackground, a 1 x 1 black screen background, and its tests; staged against b7aeb500a).",
+      "details": [
+        "Side effect: a Brotherhood of Steel level shown first in a Maps pane makes a later Redguard sky there open one drift step (1/12 s) early; captures are unaffected (REPORT.md section 5).",
+        "Every other adapter but Redguard still draws the presenter gray; Daggerfall, Battlespire, Shadowkey and Oblivion PSP backgrounds are open (REPORT.md section 6)."
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/bos-bar-gray-void-20261021.jpg",
+          "caption": "BMT today: the gray above BAR’s walls is the shared viewer’s default background."
+        }
+      ],
+      "choices": [
+        {
+          "value": "Black, as the game draws it",
+          "label": "Black, as the game draws it (recommended)"
+        },
+        {
+          "value": "Keep the gray",
+          "label": "Keep the gray"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-bar-render-large-20261019"
+    },
+    {
+      "id": "progress-daggerfall-markers-20261021",
+      "title": "Daggerfall’s map markers: colored dots, not icons",
+      "date": "October 21, 2026",
+      "type": "Decision",
+      "tags": [
+        "report",
+        "decisions",
+        "images"
+      ],
+      "reportOnly": true,
+      "prompt": "Backgrounds for Daggerfall’s region maps",
+      "summary": "Daggerfall has no designed map icons: the travel map draws each discovered place as one pixel in one of 14 colors, the town map colors buildings in four classes. Written as one change: the game’s colors and groups on BMT’s world map, the town map’s four building colors, and a fix for the political and climate maps drawn one pixel east. Choice: region map backgrounds as the game draws them (recommended) or the art with BMT’s markers; icons wait for Shared’s icon support.",
+      "facts": "TestOutput/owner-notes-20261021/daggerfall-markers/REPORT.md (verifier: not refuted): FALL.EXE 1.07 tables 0x188774 (the dot color per type, FMAP_PAL.COL shifted right by 2) and 0x188782 (the filter group), the same in 1.0; the emulated plotter 0 pixels off on all 51 map images at a new game’s start; 11,325 of 15,251 locations discovered at a new game; POLITIC.PAK holds the own region at mapX + 1 on 15,248 of 15,251. Package: TestOutput/daggerfall-map-colors-20261021 (travel-map colors and groups, the PAK registration fix, the town automap’s four building classes; staged against b7aeb500a).",
+      "details": [
+        "Swatch values: REPORT.md section 2 (column Shown) for the 14 travel colors; docs/formats/arena-daggerfall-automap-colors-20261014.md section 10 for the four building colors (PAL.RAW 0xF0, 0x65, 0xC7, 0x4D, the indices REPORT.md section 3 names); make-media.py recomputed both from the install’s FMAP_PAL.COL and PAL.RAW.",
+        "Not in the package: the new-game view, the region pictures and any icon (Shared S3.9)."
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/daggerfall-map-colors-20261021.png",
+          "caption": "The travel map’s 14 place colors in its four groups, and the town map’s four building colors, in the game’s own palette colors."
+        }
+      ],
+      "choices": [
+        {
+          "value": "a: the game exact region picture",
+          "label": "(a) Region maps: the game’s exact picture, quirks included (recommended)"
+        },
+        {
+          "value": "b: the region art with BMT markers",
+          "label": "(b) Region maps: the picture alone, with BMT’s markers on top"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-assets-preview-gui-20261019"
+    },
+    {
+      "id": "progress-thumbnails-20261021",
+      "title": "Why so many assets have no thumbnail, and the plan",
+      "date": "October 21, 2026",
+      "type": "Finding",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "The gallery asks for a picture only for textures, sprites, playable movies and a plugin’s actors; every other kind shows an icon. About 58,000 pictures BMT can draw, or could after a small fix, still show a failure mark or an icon. The plan in order: route files and add texture formats, small-size texture tiles, model tiles without the GPU, map tiles, then saves, waveforms and text. Choices: the store’s size (grow it once step 2 is done, recommended) and text tiles (later, recommended).",
+      "facts": "TestOutput/owner-notes-20261021/thumbnails/REPORT.md (verifier: not refuted): 36,506 X360 DDX in the two Fallout X360 finals; 10,290 DDS refusals (9,326 Skyrim SE terrain LOD X8R8G8B8 with alpha mask 0); 5,832 FR0-FR5; 5,161 Morrowind Xbox nameless DDS; 500 TGA/BMP/TIF/JPG/GIF in scope, 22 RIX and 3 wrong routes: 58,314 in 24 builds; Oblivion X360 12,341 XDDO/XDDC unreadable by DDXConv; the store 512 MiB over 16,384 entries, about 14,000 to 16,000 tiles; FO4 mip ratio 47.4. Step 1 (P1: the DDS arms, the X360 DDX route, the content sniff, extension rows, a Model glyph, docs) being staged as TestOutput/thumbnails-wave1-20261021.",
+      "details": [
+        "Held for these choices: the store’s size (Shared ThumbnailDiskCache) and text tiles (a Shared text tile or a CPU text raster, REPORT.md P7)."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-assets-preview-gui-20261019"
+    },
+    {
+      "id": "progress-overlays-v2-20261021",
+      "title": "The overlay strips as you described them",
+      "date": "October 21, 2026",
+      "type": "Answer",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "We misread your October 14 note. The buttons stay above the 3D view; the bottom strip is the help text that sat in the box under it, the top strip is Statistics, one line each with a ^ or v button when the text is cut short, both hideable and shown by default. About 13 percent of a 420 × 420 view, so neither A nor B applies, and the popup fix is dropped. The October 20 layout does not reach the app; the new one is written, not yet built or checked, then built, tested, checked by its probe and merged.",
+      "facts": "TestOutput/shared-overlays-v2-20261021/DESIGN.md (sections 0, 1, 2, 7, 8, 10, 11 and 13; revised against CRITIQUE.md, 22 findings): one change replacing S1 v1’s layout; staged there 20:35 to 20:45 (NOTES.md: one commit on bethesda/scene-preview-overlays-v1 at 33ae5840, rebased onto canonical main after S2, a squash leaving only v2’s net change; OWNER-CARD.md: written, not yet built or checked); each strip 27 DIP (S1 probes-2), 54 / 420 = 0.129 and 54 / 240 = 0.225 of the viewport collapsed; probe v2: the scene selection probe with the checks of section 7.2, through automation peers and public or internal members, never physical input (section 9.3); the owner’s pictures: 420 x 420 collapsed, the help expanded, 240 x 240 with both chevrons. probes-3 of v1 cancelled.",
+      "details": [
+        "The October 14 wording (TestOutput/claude-plan-reconstruction-20261016/workflows/wf_31ac17c8-085/result.json): \"The controls, instead of being within a box, can be an overlay in the bottom strip of the viewer, with a slightly darkened background.\"",
+        "Offered, not added: a sentence naming the keys; the help would then overflow below about 1,200 DIP instead of about 560."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-overlays-decision-20261020"
+    },
+    {
+      "id": "progress-notes-fix-merged-20261021",
+      "title": "The Map Viewer’s wordy notes are gone in Shared",
+      "date": "October 21, 2026",
+      "type": "Progress summary",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "The shared world viewer no longer draws its notes over the 3D view; its status line shows only the first warning, such as “1 of 10 placed models could not be loaded.”, and never information notes. Merged into canonical Shared at 06:08 CDT on October 21; it reaches BMT with the next Shared pin bump.",
+      "facts": "Canonical Shared 994fc31d (merge of bethesda/world-scene-notes-v1: e7e66af6 and the record 540badb9), 2026-10-21 06:08:33 CDT. Gate (TestOutput/shared-world-scene-notes-qualification-20261020/gate.log, record/receipts.json): build-3 Full, 0 errors, touched-line warnings 0 over 10 changed files (the warning S1075 at WorldViewerHost.cs line 130, an untouched line of a changed file, predates the change); Core.Tests 6,593 passed, 6 failed (the known base failures: Granny 1 SRT x4, Granny 2 curve store, matrix window conversion; no WorldSceneNoteTests case), 2 skipped; WinUI.Tests 361/0; WinUI.Direct3D12.Tests 881/0; the ControlGallery built; world viewer probe (probes/world-probe-1, 06:06 to 06:07) exit 0, 157 checks, 154 passed, 3 recorded skips (pointer input or native patterns), every notes check passed. BMT still pins Shared d0d30834.",
+      "details": [
+        "Information notes (lowered layer sets and source forms) are published to the host instead of drawn, and the status line never shows them (docs/world-viewer.md at 994fc31d)."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "bos-bar-notes-inspector-d07-20261018"
     }
   ]
 }
