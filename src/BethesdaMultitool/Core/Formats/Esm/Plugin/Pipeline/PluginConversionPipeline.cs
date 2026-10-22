@@ -918,6 +918,7 @@ public sealed class PluginConversionPipeline
             {
                 Success = false,
                 Stats = stats,
+                IsCanceled = true,
                 ErrorMessage = "Canceled."
             };
         }

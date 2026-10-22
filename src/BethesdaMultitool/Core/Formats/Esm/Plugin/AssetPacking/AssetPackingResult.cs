@@ -97,6 +97,13 @@ public sealed record AssetPackingResult
 {
     public required bool Success { get; init; }
     public required AssetPackingStats Stats { get; init; }
+
+    /// <summary>
+    ///     UI/domain outcome marker set only when packing catches cancellation.
+    ///     Kept internal so existing CLI JSON fields stay unchanged.
+    /// </summary>
+    internal bool IsCanceled { get; init; }
+
     public string? OutputPath { get; init; }
     public IReadOnlyList<string> OutputPaths { get; init; } = [];
 

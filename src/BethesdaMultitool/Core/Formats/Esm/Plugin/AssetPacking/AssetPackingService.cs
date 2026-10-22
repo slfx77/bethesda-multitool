@@ -431,6 +431,7 @@ public sealed class AssetPackingService
             return new AssetPackingResult
             {
                 Success = false,
+                IsCanceled = true,
                 ErrorMessage = "Asset packing canceled",
                 Stats = EmptyStats(stopwatch.Elapsed),
                 Resolutions = resolutions.Select(requests.Annotate).ToList(),
