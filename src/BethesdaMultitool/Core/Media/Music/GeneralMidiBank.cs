@@ -13,11 +13,12 @@ internal sealed record GeneralMidiBankIdentity(string Name, string Sha256, long 
 /// <summary>
 ///     The SoundFont 2 bank General MIDI renders play (TestOutput/quiet-music-investigation-20261020/DESIGN.md section
 ///     3, S2; owner decision D3: C5-A): GeneralUser GS 2.0.3 BETA by S. Christian Collins (License v2.0), the bank of
-///     the game captures C, D and H, shipped as a separate file in each publish folder that renders music, beside the
-///     executable: <c>GeneralUser-GS/GeneralUser-GS.sf2</c> with the author's <c>LICENSE.txt</c> and <c>README.md</c>,
-///     from a copy the project hosts and checked against <see cref="ShippedSha256" />. It is never downloaded and never
-///     embedded in the executable, and no setting chooses another bank: a user's own bank is option C5-C, which was not
-///     chosen, so the file beside the executable is the only source and a missing or different file is refused by name.
+///     the game captures C, D and H, committed with the author's <c>LICENSE.txt</c> and <c>README.md</c> at
+///     <c>data/GeneralUser-GS/</c> (owner decision of 2026-10-22) and shipped as a separate file in each publish folder
+///     that renders music, beside the executable: <c>GeneralUser-GS/GeneralUser-GS.sf2</c> with both documents, copied
+///     there by the build and checked against <see cref="ShippedSha256" />. It is never downloaded and never embedded
+///     in the executable, and no setting chooses another bank: a user's own bank is option C5-C, which was not chosen,
+///     so the file beside the executable is the only source and a missing or different file is refused by name.
 /// </summary>
 internal sealed class GeneralMidiBank
 {
@@ -80,8 +81,8 @@ internal sealed class GeneralMidiBank
     }
 
     /// <summary>
-    ///     Loads the bank at <paramref name="path" />, checked against the shipped bank's pinned length and SHA-256: the
-    ///     file beside the executable, or a test's copy of it from the store the project hosts it in.
+    ///     Loads the bank at <paramref name="path" />, checked against the shipped bank's pinned length and SHA-256
+    ///     (the file beside the executable, or the copy committed at <c>data/GeneralUser-GS/</c>).
     /// </summary>
     /// <param name="path">The bank file.</param>
     /// <returns>The bank.</returns>

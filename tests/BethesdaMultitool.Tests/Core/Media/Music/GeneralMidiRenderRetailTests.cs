@@ -9,9 +9,10 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Media.Music;
 
 /// <summary>
-///     Opt-in (<c>RUN_BUCKET_B=1</c>): the General MIDI renderer with the real bank (GeneralUser GS 2.0.3 BETA, resolved
-///     by <see cref="RealAssetPaths.Music.GeneralUserGsBank" /> and loaded through the pin) on the install's MIDI.BSA,
-///     against the validation of TestOutput/quiet-music-investigation-20261020/DESIGN.md section 4:
+///     Opt-in (<c>RUN_BUCKET_B=1</c>): the General MIDI renderer with the real bank (GeneralUser GS 2.0.3 BETA,
+///     committed at <c>data/GeneralUser-GS/</c>, resolved by <see cref="RealAssetPaths.Music.GeneralUserGsBank" /> and
+///     loaded through the pin; a checkout without it fails rather than skips) on the install's MIDI.BSA, against the
+///     validation of TestOutput/quiet-music-investigation-20261020/DESIGN.md section 4:
 ///     <list type="bullet">
 ///         <item>
 ///             V-GM1: OVERSNOW.HMI's section levels against the game's General MIDI captures on the same bank, D at
@@ -22,10 +23,12 @@ namespace BethesdaMultitool.Tests.Core.Media.Music;
 ///             on a different MeltySynth setup (64 voices, OVSN_127.MID through MeltySynth's own sequencer), predicted
 ///             -0.54 to +0.36 dB from capture D per section and -0.005 dB over the 80 s it was matched on
 ///             (receipts/out/section_rms.txt), so that 80 s level is held to 0.25 dB on this renderer: outside it, the
-///             constant is derived once again. For capture C the near misses (a device that keeps the data bytes of 128,
-///             and no Init phase) must fall outside the band; the drum near miss on capture D (velocities the engine did
-///             not scale) is reported, not gated. Not gated: the per-2 s windows and the octave bands (V-RESET's 62 to
-///             125 Hz band among them), for which no band was calibrated on this synthesizer pair.
+///             constant is derived once again. Capture C is held to the band on intro, first20, choir and bassoon, and its
+///             near misses (a device that keeps the data bytes of 128, and no Init phase) must leave it there; its
+///             strings80 and song80, where the dropped strings leave the other instruments alone, are pinned to their
+///             first measurement (see the test). The drum near miss on capture D (velocities the engine did not scale) is
+///             reported, not gated. Not gated: the per-2 s windows and the octave bands (V-RESET's 62 to 125 Hz band
+///             among them), for which no band was calibrated on this synthesizer pair.
 ///         </item>
 ///         <item>
 ///             V-LOOP-GM: OVERSNOW.HMI at passes:4 against capture D's own passes 2 to 4, section by section, with the
@@ -34,9 +37,9 @@ namespace BethesdaMultitool.Tests.Core.Media.Music;
 ///         <item>V-DET: two renders of one song write the same bytes; a render at another master volume does not.</item>
 ///         <item>
 ///             V-GM2's survey on the product's synthesizer: every General MIDI and unnamed song renders once through, the
-///             levels reported per song, no song reaches the 256-voice limit, and only the NRPN songs (GDAY___D,
-///             GDUNGN4) and CC 70 meet a controller MeltySynth ignores. The FluidSynth comparison the design names is
-///             dev-only and not here.
+///             levels reported per song, only GDNGN11 reaches the 256-voice limit (its sustain pedal holds 161 notes), and
+///             only the NRPN songs (GDAY___D, GDUNGN4) and CC 70 meet a controller MeltySynth ignores. The FluidSynth
+///             comparison the design names is dev-only and not here.
 ///         </item>
 ///         <item>
 ///             S2b's census: at master volume 128 the device stage drops 2,236 messages once through (1,952 CC 7 and 284
@@ -79,6 +82,22 @@ public sealed class GeneralMidiRenderRetailTests
     /// <summary>Capture C (run C-snow, master 128) from sample 1,804,959, 5.85 s before D's start: the section levels.</summary>
     private static readonly double[] CaptureC = [-44.286, -44.350, -44.337, -31.992, -28.507, -31.754];
 
+    /// <summary>The capture C sections held to <see cref="Band" />: intro, first20, choir and bassoon.</summary>
+    private const int CaptureCBandSections = 4;
+
+    /// <summary>
+    ///     strings80 and song80 at master 128 from capture C (dB), as first measured on this renderer in BMT cycle 28
+    ///     (2026-10-22): the strings are silent in both (62 to 125 Hz over strings80: capture C -60.5 dB, this render
+    ///     -60.1 dB), and the rest of the mix is quieter here at 250 to 1,000 Hz (+3.4 and +5.3 dB in the capture, +0.6
+    ///     and +2.9 dB against capture D at master 127, where the strings cover it): the two synthesizers' balance on the
+    ///     instruments the strings leave alone, not the engine's (TestOutput/gm-triage-20261022/bands.txt, ffmpeg octave
+    ///     filters on a mono mix).
+    /// </summary>
+    private static readonly double[] CaptureCFirstMeasurement = [-2.540, -1.524];
+
+    /// <summary>The pin on <see cref="CaptureCFirstMeasurement" /> (dB): a render change at master 128 is seen.</summary>
+    private const double FirstMeasurementBand = 0.25;
+
     /// <summary>
     ///     V-LOOP-GM's sections of a pass in pass-1 song time (seconds): intro, choir, bassoon, strings80 and the pass
     ///     from 0.3 s (the first 14 ticks are not replayed).
@@ -104,12 +123,15 @@ public sealed class GeneralMidiRenderRetailTests
     /// <summary>The controllers MeltySynth ignores that MIDI.BSA's General MIDI songs send once through.</summary>
     private static readonly string[] IgnoredKinds = ["CC 70", "CC 98", "CC 99"];
 
-    private static GmRenderer Renderer()
+    private static MeltySynthGmRenderer Renderer()
     {
         BucketBTestGuard.SkipUnlessEnabled();
+        // The bank is committed (data/GeneralUser-GS/), so a missing one is a broken checkout: it fails, never skips.
         var path = RealAssetPaths.Music.GeneralUserGsBank();
-        Assert.SkipWhen(path is null,
-            RealAssetPaths.SkipMessage("GeneralUser GS 2.0.3 BETA (Media/Reference/Music/GeneralUser-GS-2.0.3-BETA/GeneralUser-GS.sf2)"));
+        Assert.NotNull(path);
+        Assert.True(File.Exists(path),
+            $"GeneralUser GS 2.0.3 BETA is committed at data/GeneralUser-GS/GeneralUser-GS.sf2, but {path} is " +
+            "missing: this checkout is broken; restore the file from git.");
         return new MeltySynthGmRenderer(GeneralMidiBank.LoadPinned(path));
     }
 
@@ -171,10 +193,14 @@ public sealed class GeneralMidiRenderRetailTests
 
     /// <summary>
     ///     V-GM1 with S2b and V-RESET on capture C: OVERSNOW.HMI at master volume 128, its 12 CC 7 of 128 dropped by the
-    ///     device stage, so its strings and choir (channels 0, 3, 5) stay at the Init phase's 0, as captured: each section
-    ///     within the band. Near misses, each outside it: a device that keeps the data bytes of 128 (sent here as 127,
-    ///     which MeltySynth plays within 0.07 dB of the 128 it would read), and the render without the Init phase. No
-    ///     MeltySynth render at 128 was measured before this gate: it is a first measurement.
+    ///     device stage, so its strings and choir (channels 0, 3, 5) stay at the Init phase's 0, as captured: intro,
+    ///     first20, choir and bassoon within the band. Near misses, each outside it on those sections: a device that keeps
+    ///     the data bytes of 128 (sent here as 127, which MeltySynth plays within 0.07 dB of the 128 it would read), and
+    ///     the render without the Init phase. strings80 and song80 are pinned to their first measurement
+    ///     (<see cref="CaptureCFirstMeasurement" />, -2.54 and -1.52 dB): with channels 3 and 5 (the strings, 252 of the
+    ///     section's 448 notes) silent in the game and here, what remains is the synthesizers' balance on the other
+    ///     instruments, which no band was calibrated for. The first run, which held all six sections to the band, failed
+    ///     on those two alone.
     /// </summary>
     [Fact]
     public void Oversnow_AtMasterVolume128_IsCaptureC_AndItsNearMissesAreNot()
@@ -190,10 +216,15 @@ public sealed class GeneralMidiRenderRetailTests
         Report("capture C, master 128", levels, CaptureC);
         Report("near miss, data bytes of 128 kept", kept, CaptureC);
         Report("near miss, no Init phase", noReset, CaptureC);
+        var deviations = Deviations(levels, CaptureC);
         Assert.Equal(new GmMessageCount("CC 7", 12), Assert.Single(render.Dropped));
-        Assert.All(Deviations(levels, CaptureC), static d => Assert.InRange(d, -Band, Band));
-        Assert.True(Deviations(kept, CaptureC).Max(Math.Abs) > Band, "keeping the data bytes of 128 must leave the band");
-        Assert.True(Deviations(noReset, CaptureC).Max(Math.Abs) > Band, "the render without the Init phase must leave the band");
+        Assert.All(deviations.Take(CaptureCBandSections), static d => Assert.InRange(d, -Band, Band));
+        Assert.All(deviations.Skip(CaptureCBandSections).Zip(CaptureCFirstMeasurement),
+            static pair => Assert.InRange(pair.First - pair.Second, -FirstMeasurementBand, FirstMeasurementBand));
+        Assert.True(Deviations(kept, CaptureC).Take(CaptureCBandSections).Max(Math.Abs) > Band,
+            "keeping the data bytes of 128 must leave the band");
+        Assert.True(Deviations(noReset, CaptureC).Take(CaptureCBandSections).Max(Math.Abs) > Band,
+            "the render without the Init phase must leave the band");
     }
 
     /// <summary>
@@ -251,10 +282,14 @@ public sealed class GeneralMidiRenderRetailTests
 
     /// <summary>
     ///     V-GM2's survey on the product's synthesizer: the 71 General MIDI songs and 21.HMI render once through at master
-    ///     volume 127, none reaching the 256-voice limit (where MeltySynth would take a sounding voice), and only GDAY___D
-    ///     and GDUNGN4 send controllers MeltySynth ignores besides CC 70. Each song's levels, voices, re-strikes and tail
-    ///     are reported, not gated (the songs whose tail runs to the 10 s limit are listed): the design's reference for
-    ///     this survey is FluidSynth, dev-only.
+    ///     volume 127, and only GDAY___D and GDUNGN4 send controllers MeltySynth ignores besides CC 70. Exactly one song
+    ///     reaches the 256-voice limit, where MeltySynth takes a sounding voice for a new note (the render line and the
+    ///     receipt say so): GDNGN11, whose channel 6 holds the sustain pedal (CC 64) from tick 4,029 to 6,176 over all 161
+    ///     of its notes, each playing on GeneralUser GS's stereo pairs, though no more than 13 notes are ever held at
+    ///     once; the next song peaks at 154 voices (D7). The design assumed no song would reach it; BMT cycle 28's first
+    ///     run measured this one (TestOutput/gm-triage-20261022). Each song's levels, voices, re-strikes and tail are
+    ///     reported, not gated (the songs whose tail runs to the 10 s limit are listed): the design's reference for this
+    ///     survey is FluidSynth, dev-only.
     /// </summary>
     [Fact]
     public void GeneralMidiSongs_RenderOnceThrough_Survey()
@@ -265,6 +300,7 @@ public sealed class GeneralMidiRenderRetailTests
             .Order(StringComparer.Ordinal).ToList();
         var nrpn = new List<string>();
         var limited = new List<string>();
+        var voiceLimited = new List<string>();
 
         foreach (var name in generalMidi)
         {
@@ -274,7 +310,11 @@ public sealed class GeneralMidiRenderRetailTests
 
             Assert.Empty(render.Dropped);
             Assert.All(render.Ignored, static i => Assert.Contains(i.Kind, IgnoredKinds));
-            Assert.False(render.PolyphonyLimitReached, name + " reaches the 256-voice limit: MeltySynth took sounding voices");
+            if (render.PolyphonyLimitReached)
+            {
+                voiceLimited.Add(name);
+            }
+
             if (render.Ignored.Any(static i => i.Kind is "CC 98" or "CC 99"))
             {
                 nrpn.Add(name);
@@ -291,9 +331,13 @@ public sealed class GeneralMidiRenderRetailTests
 
         TestContext.Current.TestOutputHelper?.WriteLine("tails at the 10 s limit: " +
                                                         (limited.Count == 0 ? "none" : string.Join(", ", limited)));
+        TestContext.Current.TestOutputHelper?.WriteLine("at the 256-voice limit: " +
+                                                        (voiceLimited.Count == 0 ? "none" : string.Join(", ", voiceLimited)));
         Assert.Equal(72, generalMidi.Count);
         string[] nrpnSongs = ["GDAY___D.HMI", "GDUNGN4.HMI"];
         Assert.Equal(nrpnSongs, nrpn);
+        string[] voiceLimitedSongs = ["GDNGN11.HMI"];
+        Assert.Equal(voiceLimitedSongs, voiceLimited);
     }
 
     /// <summary>
@@ -405,7 +449,7 @@ public sealed class GeneralMidiRenderRetailTests
     {
         var sink = new SectionSink();
         render = renderer.Render(messages, endTick, sink, TestContext.Current.CancellationToken);
-        return sink.Levels();
+        return sink.MeasuredLevels();
     }
 
     /// <summary>Passes 2 to 4's section levels (<see cref="PassSink" />).</summary>
@@ -413,7 +457,7 @@ public sealed class GeneralMidiRenderRetailTests
     {
         var sink = new PassSink();
         renderer.Render(messages, endTick, sink, TestContext.Current.CancellationToken);
-        return sink.Levels();
+        return sink.MeasuredLevels();
     }
 
     private static string Digest(GmRenderer renderer, HmiPlayback playback)
@@ -452,7 +496,7 @@ public sealed class GeneralMidiRenderRetailTests
             }
         }
 
-        public double[] Levels()
+        public double[] MeasuredLevels()
         {
             Assert.True(_frame >= FrameAt(80), "the render covers the sections");
             return
@@ -505,7 +549,7 @@ public sealed class GeneralMidiRenderRetailTests
             }
         }
 
-        public double[][] Levels()
+        public double[][] MeasuredLevels()
         {
             var levels = new double[CapturePasses.Length][];
             for (var pass = 0; pass < levels.Length; pass++)

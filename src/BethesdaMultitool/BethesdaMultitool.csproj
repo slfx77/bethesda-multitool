@@ -218,16 +218,18 @@
 
   <!-- The General MIDI bank General MIDI renders play (Core/Media/Music/GeneralMidiBank.cs; owner decision C5-A):
        GeneralUser GS 2.0.3 BETA with its author's LICENSE.txt and README.md, a separate folder beside the executable
-       (GeneralUser-GS/), never embedded in the single-file bundle and never in the repository. It comes from a copy the
-       project hosts: GeneralUserGsDirectory names the folder holding the three files (by default the shared Media
-       store's Reference/Music/GeneralUser-GS-2.0.3-BETA beside the repository). Where that folder exists, the build
-       hard-links the files beside this project's executable (no 32 MB copy per output folder) and a publish adds them,
-       each time checking the bank against its pinned SHA-256; where it does not, the output has no bank, a publish says
-       so with warning BMTGM001, and a render is refused by name at run time. Only an inner build (one target
-       framework) runs these targets: the cross-targeting outer build has no TargetDir, so a copy there would land in
-       this project's own folder, inside the repository. -->
+       (GeneralUser-GS/), never embedded in the single-file bundle. The three files are committed at
+       data/GeneralUser-GS/ (owner decision of 2026-10-22), the folder GeneralUserGsDirectory names by default (a build
+       may name another folder holding the same three files); .gitattributes keeps them byte for byte. The build copies
+       the files beside this project's executable and a publish adds them, each time checking the bank against its
+       pinned SHA-256. The copy is a plain one, never a hard link: the source is a tracked file, and a write through a
+       link would change it (SkipUnchangedFiles skips a copy that is already there; the SDK's publish copy links only
+       when CreateHardLinksForPublishFilesIfPossible is set, which this repository does not set). A checkout without the
+       bank is broken: its output has no bank, a publish says so with warning BMTGM001, and a render is refused by name
+       at run time. Only an inner build (one target framework) runs these targets: the cross-targeting outer build has
+       no TargetDir, so a copy there would land in this project's own folder, inside the repository. -->
   <PropertyGroup>
-    <GeneralUserGsDirectory Condition="'$(GeneralUserGsDirectory)' == ''">$(MSBuildThisFileDirectory)..\..\..\Media\Reference\Music\GeneralUser-GS-2.0.3-BETA\</GeneralUserGsDirectory>
+    <GeneralUserGsDirectory Condition="'$(GeneralUserGsDirectory)' == ''">$(MSBuildThisFileDirectory)..\..\data\GeneralUser-GS\</GeneralUserGsDirectory>
     <GeneralUserGsDirectory Condition="!HasTrailingSlash('$(GeneralUserGsDirectory)')">$(GeneralUserGsDirectory)\</GeneralUserGsDirectory>
     <GeneralUserGsSha256>9575028C7A1F589F5770FCCC8CFF2734566AF40CD26ED836944E9A5152688CFE</GeneralUserGsSha256>
   </PropertyGroup>
@@ -243,7 +245,7 @@
   <Target Name="CopyGeneralUserGsBank" AfterTargets="Build" DependsOnTargets="VerifyGeneralUserGsBank"
           Condition="'$(DesignTimeBuild)' != 'true' and '$(IsCrossTargetingBuild)' != 'true' and '$(TargetDir)' != '' and Exists('$(GeneralUserGsDirectory)GeneralUser-GS.sf2')">
     <Copy SourceFiles="@(_GeneralUserGsFile)" DestinationFolder="$(TargetDir)GeneralUser-GS"
-          SkipUnchangedFiles="true" UseHardlinksIfPossible="true" />
+          SkipUnchangedFiles="true" />
     <ItemGroup>
       <FileWrites Include="@(_GeneralUserGsFile->'$(TargetDir)GeneralUser-GS\%(Filename)%(Extension)')" />
     </ItemGroup>
@@ -251,7 +253,7 @@
   <Target Name="IncludeGeneralUserGsBankInPublish" AfterTargets="ComputeResolvedFilesToPublishList"
           DependsOnTargets="VerifyGeneralUserGsBank" Condition="'$(IsCrossTargetingBuild)' != 'true'">
     <Warning Condition="!Exists('$(GeneralUserGsDirectory)GeneralUser-GS.sf2')" Code="BMTGM001"
-             Text="GeneralUser GS was not found in $(GeneralUserGsDirectory): this publish carries no General MIDI bank, and its renders are refused by name. Set GeneralUserGsDirectory to the hosted copy." />
+             Text="GeneralUser GS was not found in $(GeneralUserGsDirectory): this publish carries no General MIDI bank, and its renders are refused by name. The bank is committed at data/GeneralUser-GS/GeneralUser-GS.sf2 with its LICENSE.txt and README.md, so a checkout without it is broken: restore it from git, or set GeneralUserGsDirectory to a folder holding the three files." />
     <ItemGroup Condition="Exists('$(GeneralUserGsDirectory)GeneralUser-GS.sf2')">
       <ResolvedFileToPublish Include="@(_GeneralUserGsFile)">
         <RelativePath>GeneralUser-GS\%(Filename)%(Extension)</RelativePath>
