@@ -2959,6 +2959,290 @@
         }
       ],
       "previousItemId": "bos-bar-notes-inspector-d07-20261018"
+    },
+    {
+      "id": "progress-cycle27-20261022",
+      "title": "What landed in BMT on October 22",
+      "date": "October 22, 2026",
+      "type": "Progress summary",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Cycle 27 landed four commits: BMT pins canonical Shared 20e91061 (the Map Viewer notes fix, 994fc31d); Brotherhood of Steel clears its 3D view to black as both consoles do (the owner’s October 21 BAR note); Daggerfall’s world map takes FALL.EXE’s travel-map colors and four filter groups, a town map’s buildings take the town automap’s four classes, and the CLIMATE and POLITIC overlays moved one pixel west; HMI songs export once (the default), passes:K or stream from the CLI, labeled “jump rules read from FALL.EXE, not validated” until cycle 28’s label package says “verified against FALL.EXE 1.07 by emulation”.",
+      "facts": "Commits 6533336ce (pin canonical Shared 20e91061, which contains 994fc31d), 5751e0b6b (BoS frame clear, BosLevelClearBackground), d76531d04 (Daggerfall travel-map colors, PAK overlays one pixel west, buildings in automap classes), 8f54318ea (HMI loop S1: once, passes:K, stream), committed 2026-10-22 05:13 CDT. Qualified in TestOutput/bmt-cycle27-20261022: Full Windows build at the pin, 0 errors; no analyzer warning on the changed lines; default suite 33,991 tests, 0 failed, 8,817 skipped; Bucket-B after: cli 1044/0/3, media 144/0/1, arena-worlds 184/0/4, worlds-classic 59/0/0; the packages’ classes: BoS capture 2/0/0, Daggerfall maps 33/0/0, HMI 14/0/0; classic capture gate after: 5 of 5 entries exact.",
+      "details": [
+        "V-JUMP (TestOutput/re-batch-20261022/loop-jump, verifier binding): S1’s passes equal FALL.EXE 1.07’s own player on 130 of 130 looping songs through three jumps (1,038,095 messages); the label package TestOutput/music-s1-vjump-label-20261022 replaces the label in cycle 28."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-bar-render-large-20261019"
+    },
+    {
+      "id": "progress-bank-committed-20261022",
+      "title": "The General MIDI sound bank goes into the project",
+      "date": "October 22, 2026",
+      "type": "Progress summary",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "The owner decided at 03:20 CDT on October 22 that the GeneralUser GS bank is committed unless its license prohibits it; GeneralUser GS License v2.0 permits it. The bank goes into data/GeneralUser-GS with the author’s LICENSE.txt and README.md, unmodified, and lands with the General MIDI renderer (S2) in cycle 28. This settles C5.",
+      "facts": "Package TestOutput/music-s2-bank-committed-20261022 (stacked on S1, S2 and the V-JUMP label package): data/GeneralUser-GS/GeneralUser-GS.sf2 (32,319,396 bytes, SHA-256 9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe, GeneralUser GS 2.0.3 BETA), GeneralUserGsDirectory defaulting there, a plain copy beside the executable, a .gitignore negation for the committed file and a root .gitattributes keeping the folder byte for byte; the author’s note on the samples’ origin recorded in THIRD_PARTY_LICENSES. The decision: memory feedback_owner_rulings_2026_10_21.md, 2026-10-22 03:20 CDT.",
+      "details": [
+        "LICENSE.txt lines 7 and 8 permit use and repackaging; lines 33 to 35 ask websites to link to the author’s site or provide a local copy, never to link the download files (the package’s NOTES.md section 1)."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-music-plan-20261021"
+    },
+    {
+      "id": "progress-fm-music-20261022",
+      "title": "Daggerfall’s FM music: solved, with clips to hear",
+      "date": "October 22, 2026",
+      "type": "Finding",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "The FM driver’s rules (HMIMDRV.386) are read and verified; the Python prototype plays FMOVER_S write for write with the game’s DOSBox-X register log for 259 s (3,689 notes), and the whole log with five lost ticks set aside. Two 60 s clips: BMT’s driver chain and the log through the same chip. The C# port (S3 and S4) is staged and under review.",
+      "facts": "TestOutput/re-batch-20261022/fm-driver-rules (REPORT.md, OWNER-ANSWER.md; verified, not refuted); TestOutput/music-fm-prototype-20261022 (REPORT.md, OWNER-SUMMARY.md; out/render/driver_60s_44100.wav and dro_60s_44100.wav, mono 16-bit 44,100 Hz, 60 s from the DRO’s first key-on); the C# port TestOutput/music-s3s4-fm-core-20261022 with its review/ folder.",
+      "details": [
+        "About 20 driver rules FMOVER_S never uses (voice exhaustion, sustain, real pitch bends, some instruments) are read from the driver, not confirmed by the game. A render is exact for the first song after the music starts (the driver keeps some settings between songs). Open owner choice for later: the write pacing (the DOSBox-X capture’s measured spacing or 1990s hardware)."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "r-music-synth"
+    },
+    {
+      "id": "progress-frame-clears-20261022",
+      "title": "What four games paint where nothing is drawn",
+      "date": "October 22, 2026",
+      "type": "Decision",
+      "tags": [
+        "report",
+        "decisions",
+        "images"
+      ],
+      "reportOnly": true,
+      "prompt": "Frame clears: Battlespire’s DMKK level and Shadowkey indoors",
+      "summary": "Battlespire clears to (8, 8, 8), or (123, 123, 123) on its haze-444 lines; Daggerfall dungeons to PAL.RAW 0xDF (12, 12, 12); Shadowkey to black; Oblivion PSP to each zone’s CZone command 6 color. BMT shows (56, 56, 56) today. One solid clear per level, dungeon, area and zone is staged and reviewed. Two choices: DMKK’s own entry takes line 12 (gray, its light’s line) and line 13 near-black (recommended); Shadowkey interiors draw black where the game keeps the previous frame (recommended).",
+      "facts": "TestOutput/re-batch-20261022/frame-clears/REPORT.md (verified, not refuted; sections 1 to 4); package TestOutput/classic-frame-clears-20261022 (NOTES.md decision 3 and risk 11.2: the DMKK line pending the owner; REVIEW-RESOLUTION.md: 13 findings, all fixed). The swatch values: media/media-receipt.json of review update 10 (make-media.py), each checked against the package receipts and the RE outputs, and LEVELS.TXT and PAL.RAW re-read from the installs.",
+      "details": [
+        "Not in the package: Daggerfall exteriors (the adaptive sky, its own package), the Battlespire sky sheet and water plane, the PSP sky dome, zone interiors on Battlespire Lv5 and Lv7 (the game clears (8, 8, 8) there), underwater colors."
+      ],
+      "media": [
+        {
+          "kind": "image",
+          "src": "media/frame-clears-20261022.png",
+          "caption": "What BMT shows today where nothing is drawn, beside what four games paint there."
+        }
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-bos-background-20261021"
+    },
+    {
+      "id": "decision-daggerfall-sky-20261022",
+      "title": "Daggerfall’s sky: which moment to show",
+      "date": "October 22, 2026",
+      "type": "Decision",
+      "tags": [
+        "report",
+        "decisions"
+      ],
+      "reportOnly": true,
+      "prompt": "The default moment of Daggerfall’s outdoor sky",
+      "summary": "Daggerfall exteriors will draw the game’s own sky (SKYnn.DAT by time, weather and climate, one of three at random; fog solid 0x77; night sky or 0xDF) through an adaptive screen background, after the remaining RE (the horizon mapping). Default state: noon (frame 31), weather 0, variant 0 (recommended), or dawn or dusk, or a save’s clock.",
+      "facts": "TestOutput/re-batch-20261022/frame-clears/REPORT.md section 2 and RESULT.json package proposal 1 (\"Owner input: default time, weather and variant\"); frame 31 from 8:08 to 15:52.",
+      "details": [],
+      "choices": [
+        {
+          "value": "Noon, clear weather, the first picture",
+          "label": "Noon, clear weather, the first of the three pictures (recommended)"
+        },
+        {
+          "value": "Dawn or dusk",
+          "label": "Dawn or dusk"
+        },
+        {
+          "value": "The time of day from a saved game",
+          "label": "The time of day from a saved game"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-redguard-sky-capture-20261020"
+    },
+    {
+      "id": "decision-psp-sky-export-20261022",
+      "title": "The Oblivion PSP sky in exported models",
+      "date": "October 22, 2026",
+      "type": "Decision",
+      "tags": [
+        "report",
+        "decisions"
+      ],
+      "reportOnly": true,
+      "prompt": "The Oblivion PSP sky dome in GLB exports",
+      "summary": "The PSP sky dome is camera-centered in the game and will be in the viewer (Shared’s isSky subtree); a GLB cannot follow the camera. Recommended: export it at the origin with the recorded note (Shared already writes it, and keeps isSky in node extras); the alternative leaves it out.",
+      "facts": "TestOutput/re-batch-20261022/psp-sky/REPORT.md (verified, not refuted): 22 of 72 zones in 2007-1-31 carry a CSkyDome; proposal 5 \"GLB at the origin with a diagnostic, or omitted (owner)\". Shared at BMT’s pin 20e91061: ModelGltfAdmission.cs line 341 (\"camera-centered sky behavior is not reproduced by ordinary static GLB presentation\"), SceneGltfBuilder writes isSky.",
+      "details": [
+        "The second owner choice of that report (tables 2 and 3 as Additive or Blend: the glowing layers) comes with the sky package."
+      ],
+      "choices": [
+        {
+          "value": "At the center of the scene, with a note",
+          "label": "Export it at the center of the scene, with a note (recommended)"
+        },
+        {
+          "value": "Left out of exported models",
+          "label": "Leave it out of exported models"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-psp-placed-objects-20261019"
+    },
+    {
+      "id": "progress-console-builds-20261022",
+      "title": "The four console builds: read, checked and planned",
+      "date": "October 22, 2026",
+      "type": "Finding",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Skyrim X360, Oblivion X360, Fallout 3 X360 and Morrowind Xbox (2002, GOTY) read by an investigator and an independent verifier each; 26 ordered packages in four waves (browse, records and previews, models, conversion); reuse first: the foundation moved NMT’s Xbox IMA ADPCM decoder and the Xenos texture untile into canonical Shared (bab1bf0b, 2026-10-22 05:32 CDT).",
+      "facts": "TestOutput/re-console-builds-20261022/{skyrim-x360,oblivion-x360,fallout3-x360,morrowind-xbox}/{REPORT.md,OWNER-ANSWER.md}, orderedPackages.json, PLAN-RECONCILED.md; reuse map TestOutput/console-reuse-inventory-20261022/VERIFIED.md; canonical Shared bab1bf0b \"Share Xbox ADPCM decoding and Xenos texture layout kernels\".",
+      "details": [
+        "Morrowind P8 offer: the PC game run once with \"Create Maps Enable = 1\" would allow a pixel comparison of the baked maps (outside the research’s allowed actions)."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ],
+      "previousItemId": "progress-thumbnails-20261021"
+    },
+    {
+      "id": "decision-console-calls-20261022",
+      "title": "Six choices for the console work",
+      "date": "October 22, 2026",
+      "type": "Decision",
+      "tags": [
+        "report",
+        "decisions"
+      ],
+      "reportOnly": true,
+      "prompt": "Six console choices",
+      "summary": "Recommended: Morrowind Xbox X models whenever their .kf exists (stage 2, the engine’s switch); X360 reversed lists kept as stored, restored on conversion where exact; Skyrim CELL XCGD kept as a native row; Oblivion XDDC companions as separate leaves named like the PC files; exports as separate DDS surfaces, the rebuilt _n.dds later; menus75 kept as the stored canvas.",
+      "facts": "TestOutput/re-console-builds-20261022/PLAN-RECONCILED.md \"Owner calls\" (defaults for 8, 21 and 24) and orderedPackages.json packages 8, 21, 23, 24; TestOutput/re-batch-20261022/x360-textures/REPORT.md sections 4 and 6 and Open (the three texture choices left to the owner).",
+      "details": [
+        "The x360-textures recommendations are this update’s: separate leaves follow the PC file layout (the report’s export naming, section 6 item 7) and the porting rule (source values kept); separate DDS surfaces are lossless where a rebuilt _n.dds re-encodes; the canvas is the stored data while the game’s crop is unread (default.xex encrypted)."
+      ],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Looks right"
+        },
+        {
+          "value": "needs-work",
+          "label": "Needs work"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
+    },
+    {
+      "id": "note-owner-actions-20261022",
+      "title": "Two things only you can do",
+      "date": "October 22, 2026",
+      "type": "Request",
+      "tags": [
+        "report"
+      ],
+      "reportOnly": true,
+      "summary": "Pause or schedule the SecuROM research loop (CorpusTool tools/securom/securom_trace.py) while builds run; unpack the 2006-5-4 Oblivion PC disc’s InstallShield 9 cabinets through CorpusTool for the Oblivion X360 to PC converter (package 23).",
+      "facts": "Memory securom_vm_loop_starves_builds.md (2026-10-22 update: VM starts 04:02, 04:20, 05:38, 05:44, 6 to 18 minutes apart, 6.75 to 8.1 GB each; cycle 27 build attempts 1 and 2 and the overlays gate stopped twice); PLAN-RECONCILED.md \"23 prerequisite\"; the build Sample/Builds/The Elder Scrolls IV - Oblivion (2006-5-4, PC - Final) holds data1.cab to data8.cab unextracted.",
+      "details": [],
+      "choices": [
+        {
+          "value": "looks-good",
+          "label": "Understood"
+        },
+        {
+          "value": "needs-work",
+          "label": "Not what I meant"
+        },
+        {
+          "value": "question",
+          "label": "Question / comment"
+        }
+      ]
     }
   ]
 }
