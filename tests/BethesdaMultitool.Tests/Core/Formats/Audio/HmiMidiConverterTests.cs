@@ -12,7 +12,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Audio;
 ///     Python oracle on the same bytes (TestOutput/daggerfall-hmi-engine-faithful-20261013, scripts/
 ///     synthetic_expectations.py, out/synthetic_expectations.txt), whose rules reproduce the emulated FALL.EXE player
 ///     message for message on all 131 MIDI.BSA songs; each test states the near miss its assertion rules out.
-///     Events read back through <see cref="StandardMidiTestReader" />, one line each.
+///     Events read back through <see cref="StandardMidiTestReader" />, one line each. The two songs with a global loop
+///     are converted as a stream (<see cref="HmiLoopExport.Stream" />), the emulated straight play these lists pin; the
+///     default (once through) and passes are pinned by <see cref="HmiLoopPlaybackTests" />.
 /// </summary>
 public sealed class HmiMidiConverterTests
 {
@@ -165,7 +167,8 @@ public sealed class HmiMidiConverterTests
     {
         var song = HmiFile.Parse(Vector(), "VECTOR.HMI");
 
-        var conversion = HmiMidiConverter.Convert(song);
+        // The stored stream, as the engine plays it with every loop counter at 0 (the default stops at the loop end).
+        var conversion = HmiMidiConverter.Convert(song, loop: HmiLoopExport.Stream);
 
         // Channel 2 is the first group to claim, so it plays on channel 0 (the header's B2/92 would be the near miss);
         // the claim sends CC 121 and replays the zero state array in controller order (CC 0, 7, 10, 91, 93, then the
@@ -611,16 +614,16 @@ public sealed class HmiMidiConverterTests
         Assert.Throws<NotSupportedException>(() => HmiMidiConverter.Convert(song, 0xA004));
     }
 
-    [Fact]
-    public void LoopMarkers_SitWhereTheEngineJumps()
+    /// <summary>
+    ///     Three tracks with branch point 0x180 at tick 20 and the global loop end in track 1 at tick 100: track 0
+    ///     strikes a note at 10 (released at 20) and sets CC 10 = 64 at 100; track 1 changes its program at 100, after
+    ///     the FE 15; track 2 sets CC 10 = 48 at 100. Every track releases its claim at 110.
+    /// </summary>
+    internal static byte[] LoopMarkersSong()
     {
-        // Every track has branch point 0x180 at tick 20; track 1 holds the global loop end at tick 100. At 20 a
-        // release falls due, and the engine's releases come first, so loopStart follows it and precedes every
-        // track event. At 100, track 0 plays before the jump, track 1's program change and track 2's controller
-        // after it: loopEnd sits at the FE 15 itself, not at the start or the end of its tick.
         var data = HmiSongFixture.DataOffset(7, 1, null);
         var counter = (byte)(data + 5 + 2);
-        var song = HmiFile.Parse(HmiSongFixture.Build([
+        return HmiSongFixture.Build([
             new HmiSongFixture.Track
             {
                 Channel = 0, Branches = [(0x0180, 10)],
@@ -649,15 +652,26 @@ public sealed class HmiMidiConverterTests
                     0xB0, 0x69, 0x00, .. EndOfTrack
                 ]
             }
-        ]), "T.HMI");
+        ]);
+    }
 
-        Assert.Equal(0xBE, counter);
+    [Fact]
+    public void LoopMarkers_SitWhereTheEngineJumps()
+    {
+        // Every track has branch point 0x180 at tick 20; track 1 holds the global loop end at tick 100. At 20 a
+        // release falls due, and the engine's releases come first, so loopStart follows it and precedes every
+        // track event. At 100, track 0 plays before the jump, track 1's program change and track 2's controller
+        // after it: loopEnd sits at the FE 15 itself, not at the start or the end of its tick. The markers are a
+        // stream's (the default stops at the FE 15 and writes none).
+        var song = HmiFile.Parse(LoopMarkersSong(), "T.HMI");
+
+        Assert.Equal(0xBE, HmiSongFixture.DataOffset(7, 1, null) + 5 + 2);
         Assert.Equal((20L, 100L), (song.LoopStartTick, song.LoopEndTick));
         var loop = song.Select(HmiFile.DefaultDevice).Loop;
         Assert.NotNull(loop);
         Assert.Equal((0x0180, 1, 3), (loop.BranchId, loop.TrackIndex, loop.EventIndex));
 
-        var lines = StandardMidiTestReader.Describe(song.ToStandardMidi());
+        var lines = StandardMidiTestReader.Describe(song.ToStandardMidi(loop: HmiLoopExport.Stream));
         Assert.Equal(
         [
             "20 90 3C 00",

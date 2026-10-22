@@ -212,12 +212,14 @@ internal sealed class HmiFile
 
     /// <summary>
     ///     Converts the song to a format 0 standard MIDI file of what FALL.EXE sends a driver of type
-    ///     <paramref name="device" /> at master volume <paramref name="masterVolume" /> (see
+    ///     <paramref name="device" /> at master volume <paramref name="masterVolume" />, its global loop played as
+    ///     <paramref name="loop" /> asks (<see cref="HmiLoopExport.Once" /> when null: the intro and one pass; see
     ///     <see cref="HmiMidiConverter" />).
     /// </summary>
-    public byte[] ToStandardMidi(ushort device = DefaultDevice, int masterVolume = HmiPlayer.DefaultMasterVolume)
+    public byte[] ToStandardMidi(ushort device = DefaultDevice, int masterVolume = HmiPlayer.DefaultMasterVolume,
+        HmiLoopExport? loop = null)
     {
-        return HmiMidiConverter.Convert(this, device, masterVolume).Bytes;
+        return HmiMidiConverter.Convert(this, device, masterVolume, loop).Bytes;
     }
 
     /// <summary>The declared tempo for display: "120 BPM", or "144 entries from 65 BPM", or "none".</summary>

@@ -24,20 +24,24 @@ namespace BethesdaMultitool.Core.Formats.Audio;
 ///             <b>Messages:</b> the player's, which differ from the file's events in three ways on retail data:
 ///             every channel group plays on the output channel it claims in play order (113 of 131 songs move),
 ///             each claim sends CC 121 (901), and drum velocities are scaled by the drum channel's volume (7,777 of
-///             15,279 change, two to 0). CC 7 is sent on channel 9 as on every channel.
+///             15,279 change straight through, two to 0). CC 7 is sent on channel 9 as on every channel. The player's
+///             Init phase, the driver reset the music start sends, is not written (owner decision D3, 2026-10-21, C6's
+///             reset choice A): it belongs to the driver's start-up, not to the song.
 ///         </item>
 ///         <item>
 ///             <b>Order:</b> one track, every item sorted by a merge key: header items <c>(0, -1, n)</c>; at each
 ///             tick the releases (the engine counts note-offs down before any track runs), then the track events in
-///             track index order, then, at the end, what the engine sends when the last track ends. Format 1 would
-///             leave the order of one tick's events across tracks undefined, and it matters.
+///             play order (track index order within a tick; a jump's messages are its FE 15's), then what the engine
+///             sends when the play stops. Format 1 would leave the order of one tick's events across tracks undefined,
+///             and it matters.
 ///         </item>
 ///         <item>
 ///             <b>Text:</b> controllers 103 to 108 and 119, which the engine consumes, become text
-///             (<c>HMI CC105=1</c>) after whatever their event sent; so do the <c>FE</c> events. The global loop
-///             becomes the markers <c>loopStart</c> (before every track event of its tick) and <c>loopEnd</c> (at the
-///             <c>FE 15</c>'s own key): events at the loop end's tick in lower tracks play before the jump, those in
-///             higher tracks never play once looping. Each track's text names its output channel.
+///             (<c>HMI CC105=1</c>) after whatever their event sent; so do the <c>FE</c> events that play. In a
+///             stream the global loop becomes the markers <c>loopStart</c> (before every track event of its tick) and
+///             <c>loopEnd</c> (at the <c>FE 15</c>'s own key): events at the loop end's tick in lower tracks play
+///             before the jump, those in higher tracks never play once looping. Each track's text names its output
+///             channel.
 ///         </item>
 ///         <item>
 ///             <b>SysEx</b> is written as an <c>F7</c> escape with the raw payload, exactly what FALL.EXE hands the
@@ -45,12 +49,21 @@ namespace BethesdaMultitool.Core.Formats.Audio;
 ///         </item>
 ///     </list>
 ///     <para>
-///         The file plays once straight through, as the engine plays a song whose loop counters are 0. Not
-///         represented, and stated here: the loops themselves (every retail loop repeats forever), the one-tick
-///         seam where tracks below the FE 15's resume a tick late (58 songs), the note cut and the restores at
-///         each jump (three tracks restore a program that differs from the one in force at the loop end: RAINING
-///         and FM_RAIN track 6, FM_SWIM2 track 3), and the tail notes after the loop end, which a looping song
-///         never reaches. The restore pairs are kept in the branch point text.
+///         <b>Loop</b> (<see cref="HmiLoopExport" />, <c>audio decode --loop</c>; owner decisions D2 and D3,
+///         2026-10-21: the .mid once through, C6's choice B). By default (<see cref="HmiLoopExport.Once" />) the file
+///         holds what the game plays of a looping song: the intro and one pass, to the global loop end, where it ends
+///         after the stop's releases of the notes still sounding (the notes the jump's CC 108 cuts, 100 in 42 MIDI.BSA
+///         songs). The tail after the loop end, which a looping song never reaches (OVERSNOW's three minutes of bells
+///         after tick 9,849, SUNNYDAY's last 1,193,521 ticks after tick 5,789, every track's tail note), is not
+///         written, and neither is the <c>FE 15</c> nor anything after it. <see cref="HmiLoopMode.Passes" /> writes the
+///         intro and K passes with the engine's jumps between them: the note cut, the restore pairs and the one-tick
+///         seam of the tracks below the <c>FE 15</c>'s, read from FALL.EXE and not yet validated, which the song text
+///         says. <see cref="HmiLoopExport.Stream" /> writes the stored events straight through, every FE event passed
+///         over (the engine's play with its loop counters at 0 for the FE 13 and FE 15 that test one), with the
+///         markers: byte for byte the file this converter wrote before the loop choice existed. A song without a global
+///         loop (FOLK3, TEST.HMI) plays to its end in every mode. The song text names the loop choice when it applied
+///         ("loop: once through", or "loop: 3 passes, jump rules read from FALL.EXE, not validated"); a stream and the
+///         file of a song without a loop carry none.
 ///     </para>
 /// </summary>
 internal static class HmiMidiConverter
@@ -66,14 +79,17 @@ internal static class HmiMidiConverter
     /// <summary>An event's text sorts after every message the event sent.</summary>
     private const long TextOrder = long.MaxValue;
 
-    /// <summary>Converts <paramref name="song" /> for a driver of type <paramref name="device" />.</summary>
+    /// <summary>
+    ///     Converts <paramref name="song" /> for a driver of type <paramref name="device" />, its global loop as
+    ///     <paramref name="loop" /> asks (<see cref="HmiLoopExport.Once" /> when null).
+    /// </summary>
     /// <exception cref="NotSupportedException">
     ///     The song's timer rate is not 120 Hz, or the player refuses (see <see cref="HmiPlayer.Play" />).
     /// </exception>
     /// <exception cref="InvalidOperationException">No track plays on the device.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="masterVolume" /> is outside 0 to 127.</exception>
     public static HmiMidiConversion Convert(HmiFile song, ushort device = HmiFile.DefaultDevice,
-        int masterVolume = HmiPlayer.DefaultMasterVolume)
+        int masterVolume = HmiPlayer.DefaultMasterVolume, HmiLoopExport? loop = null)
     {
         ArgumentNullException.ThrowIfNull(song);
         if (song.TimerRateHz != SupportedTimerRateHz)
@@ -89,37 +105,37 @@ internal static class HmiMidiConverter
                 $"{song.Name}: no track plays on device 0x{device:X4} (its tracks list {DescribeDevices(song)}).");
         }
 
-        var playback = HmiPlayer.Play(song, selection, masterVolume);
+        var playback = HmiPlayer.Play(song, selection, masterVolume, loop ?? HmiLoopExport.Once);
         var items = new List<(MergeKey Key, byte[] Bytes)>();
         AddHeaderItems(song, selection, playback, masterVolume, items);
-        foreach (var message in playback.Messages)
+
+        // The Init phase is the music start's driver reset, not the song (C6's reset choice A, D3): not written.
+        foreach (var message in playback.Messages.Where(static m => m.Phase != HmiPlayer.InitPhase))
         {
-            items.Add((new MergeKey(message.Tick, message.Phase, message.First, message.Second, message.Third),
-                Encode(message.Bytes)));
+            items.Add((new MergeKey(message.Tick, message.Phase, message.Order, message.Sub), Encode(message.Bytes)));
         }
 
-        foreach (var track in selection.Tracks)
-        {
-            AddTextItems(track, selection, items);
-        }
-
+        AddTextItems(selection, playback, items);
         items.Sort(static (a, b) => MergeKey.Compare(a.Key, b.Key));
         var body = StandardMidiWriter.BuildTrackBody(items.Select(static i => (i.Key.Tick, i.Bytes)),
-            selection.EndTick);
+            playback.EndTick);
         return new HmiMidiConversion(StandardMidiWriter.WriteFormat0(XmidiFile.TicksPerQuarterNote, body), selection,
             playback);
     }
 
     /// <summary>
-    ///     The song text (<c>FF 01</c> at tick 0): tag, source name, timer, the declared PPQN, tempo and meter, and
-    ///     the master volume the conversion plays at.
+    ///     The song text (<c>FF 01</c> at tick 0): tag, source name, timer, the declared PPQN, tempo and meter, the
+    ///     master volume the conversion plays at, and the loop choice when it applied (<paramref name="loopApplied" />;
+    ///     null for a stream and for a song without a global loop, whose text names none).
     /// </summary>
-    public static string DescribeSong(HmiFile song, int masterVolume = HmiPlayer.DefaultMasterVolume)
+    public static string DescribeSong(HmiFile song, int masterVolume = HmiPlayer.DefaultMasterVolume,
+        HmiLoopExport? loopApplied = null)
     {
         ArgumentNullException.ThrowIfNull(song);
 
-        return string.Create(CultureInfo.InvariantCulture,
+        var text = string.Create(CultureInfo.InvariantCulture,
             $"{song.Tag}; source {song.SourceName ?? "none"}; timer {song.TimerRateHz} Hz; declared PPQN {song.PulsesPerQuarterNote}, tempo {song.DescribeDeclaredTempo()}, meter {song.DescribeDeclaredMeter()}; master volume {masterVolume}");
+        return loopApplied is null ? text : string.Join("; ", text, loopApplied.DescribeApplied());
     }
 
     /// <summary>
@@ -220,7 +236,8 @@ internal static class HmiMidiConverter
     {
         var n = 0;
         items.Add((Header(n++), Meta(0x03, song.Name)));
-        items.Add((Header(n++), Meta(0x01, DescribeSong(song, masterVolume))));
+        var loopApplied = playback.LoopApplied ? playback.Loop : null;
+        items.Add((Header(n++), Meta(0x01, DescribeSong(song, masterVolume, loopApplied))));
         items.Add((Header(n++), [
             0xFF, 0x51, 0x03, (byte)((MicrosecondsPerQuarter >> 16) & 0xFF), (byte)((MicrosecondsPerQuarter >> 8) & 0xFF),
             (byte)(MicrosecondsPerQuarter & 0xFF)
@@ -231,21 +248,27 @@ internal static class HmiMidiConverter
             items.Add((Header(n++), Meta(0x01, DescribeTrack(track, output))));
         }
 
-        // The loop start sits before every track event of its tick (no retail track has a channel event at that
-        // tick ahead of its branch point) and after that tick's releases.
-        if (selection.Loop is { } loop)
+        // A stream's loop start sits before every track event of its tick (no retail track has a channel event at
+        // that tick ahead of its branch point) and after that tick's releases.
+        if (playback.Loop.Mode == HmiLoopMode.Stream && selection.Loop is { } loop)
         {
-            items.Add((new MergeKey(loop.StartTick, HmiPlayer.TrackPhase, -1, 0, 0), Meta(0x06, "loopStart")));
+            items.Add((new MergeKey(loop.StartTick, HmiPlayer.TrackPhase, -1, 0), Meta(0x06, "loopStart")));
         }
     }
 
-    /// <summary>The text items of one track: its consumed controllers and its FE events, and the loopEnd marker.</summary>
-    private static void AddTextItems(HmiTrack track, HmiSelection selection, List<(MergeKey Key, byte[] Bytes)> items)
+    /// <summary>
+    ///     The text items of the events that played, at their play keys: consumed controllers and FE events, and a
+    ///     stream's loopEnd marker.
+    /// </summary>
+    private static void AddTextItems(HmiSelection selection, HmiPlayback playback,
+        List<(MergeKey Key, byte[] Bytes)> items)
     {
-        for (var i = 0; i < track.Events.Count; i++)
+        var markedLoop = playback.Loop.Mode == HmiLoopMode.Stream ? selection.Loop : null;
+        for (var order = 0; order < playback.PlayedEvents.Count; order++)
         {
-            var hmiEvent = track.Events[i];
-            var key = new MergeKey(hmiEvent.Tick, HmiPlayer.TrackPhase, track.Index, i, TextOrder);
+            var played = playback.PlayedEvents[order];
+            var hmiEvent = played.Event;
+            var key = new MergeKey(played.Tick, HmiPlayer.TrackPhase, order, TextOrder);
             switch (hmiEvent.Kind)
             {
                 case HmiEventKind.Controller when IsConsumedController(hmiEvent.Data1):
@@ -255,9 +278,10 @@ internal static class HmiMidiConverter
                 case HmiEventKind.BranchPoint or HmiEventKind.LocalBranch or HmiEventKind.LoopStart
                     or HmiEventKind.LoopEnd or HmiEventKind.GlobalLoopStart or HmiEventKind.GlobalLoopEnd
                     or HmiEventKind.GlobalBranch:
-                    if (selection.Loop is { } loop && loop.TrackIndex == track.Index && loop.EventIndex == i)
+                    if (markedLoop is { } loop && loop.TrackIndex == played.TrackIndex &&
+                        loop.EventIndex == played.EventIndex)
                     {
-                        items.Add((key with { Third = 0 }, Meta(0x06, "loopEnd")));
+                        items.Add((key with { Second = 0 }, Meta(0x06, "loopEnd")));
                     }
 
                     items.Add((key, Meta(0x01, DescribeFeEvent(hmiEvent))));
@@ -270,7 +294,7 @@ internal static class HmiMidiConverter
 
     private static MergeKey Header(int n)
     {
-        return new MergeKey(0, HeaderPhase, n, 0, 0);
+        return new MergeKey(0, HeaderPhase, n, 0);
     }
 
     private static byte[] Meta(byte type, string text)
@@ -281,13 +305,14 @@ internal static class HmiMidiConverter
 
     /// <summary>
     ///     A merge key, compared field by field: tick, phase (-1 header, then <see cref="HmiPlayer.ReleasePhase" />,
-    ///     <see cref="HmiPlayer.TrackPhase" />, <see cref="HmiPlayer.StopPhase" />), then three tie-breakers.
+    ///     <see cref="HmiPlayer.TrackPhase" />, <see cref="HmiPlayer.StopPhase" />), then the order (a header item's
+    ///     place, a release's sequence number, a track item's event's play order) and the place within it.
     /// </summary>
-    private readonly record struct MergeKey(long Tick, int Phase, long First, long Second, long Third)
+    private readonly record struct MergeKey(long Tick, int Phase, long First, long Second)
     {
         public static int Compare(MergeKey a, MergeKey b)
         {
-            return (a.Tick, a.Phase, a.First, a.Second, a.Third).CompareTo((b.Tick, b.Phase, b.First, b.Second, b.Third));
+            return (a.Tick, a.Phase, a.First, a.Second).CompareTo((b.Tick, b.Phase, b.First, b.Second));
         }
     }
 }
@@ -295,5 +320,5 @@ internal static class HmiMidiConverter
 /// <summary>One HMI song converted to a standard MIDI file (see <see cref="HmiMidiConverter.Convert" />).</summary>
 /// <param name="Bytes">The format 0 file.</param>
 /// <param name="Selection">The tracks converted and dropped, the end tick and the global loop.</param>
-/// <param name="Playback">What the engine sent, its output channels and its counts.</param>
+/// <param name="Playback">What the engine sent, its output channels, its counts and where it stopped.</param>
 internal sealed record HmiMidiConversion(byte[] Bytes, HmiSelection Selection, HmiPlayback Playback);

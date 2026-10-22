@@ -8,7 +8,9 @@ linked into FALL.EXE; HMIMDRV.386 is only the output driver and never sees the s
 `TestOutput/daggerfall-hmi-midi-20261013/`, landed `edb253a1`). The conversion became ENGINE-FAITHFUL the
 next day (owner ruling 2026-10-13; `HmiPlayer`, package `TestOutput/daggerfall-hmi-engine-faithful-20261013/`,
 landed `28d0e9a8`): it holds exactly the messages FALL.EXE's player hands the driver, emulated message for
-message on all 131 songs (Playback below).
+message on all 131 songs (Playback below). On 2026-10-21 (slice S1, package
+`TestOutput/music-s1-hmi-loop-20261021/`) the player gained the music start's driver reset and the loop choices, and
+the .mid default became once through, as the game plays a looping song (Music start and loops, below).
 
 ## Song header (0x172 bytes)
 
@@ -90,23 +92,97 @@ A008; A002 on A002, A009; else exact. Master volume: 127 from the music init (0x
 save's Options record (type 0x17, word +4) then applies; a new game writes 128 there (0x509B8), the options slider
 0..127.
 
+## Music start and loops (HmiPlayer, 2026-10-21: slice S1 of TestOutput/quiet-music-investigation-20261020/DESIGN.md)
+
+Music start (read and emulated, TestOutput/daggerfall-hmi-engine-faithful-20261013/NOTES.txt): when its music system
+starts, FALL.EXE's MIDI driver init (sub_9ec82) sends a driver reset (sub_9f3b4), Bc 7B 00, Bc 07 00, Bc 79 00
+channel by channel on the 15 entries that have a channel (45 messages), and on the FM drivers then loads MELODIC.BNK
+and DRUM.BNK. A song change sends no reset: it sets the first song's start state only, and a later song inherits what
+its predecessor left. Every HmiPlayer playback opens with it (the Init phase, tick 0), Assumed: the song is the first
+after the music starts (HmiPlayer.InitAssumption, the label slice S2's render receipt is to carry). Over MIDI.BSA's
+once spans, 97 non-drum channels in 51 songs strike a note before their first CC 7, all on the same tick (none on an
+earlier one): a General MIDI device applies CC 7 to the notes already sounding, so on General MIDI at master 127 the
+reset changes no note; on the FM driver whether a CC 7 reaches a sounding note is open (DESIGN.md S3), so those 97
+channels belong to S3a's census. 129 channels in 54 songs send only CC 7 = 127 (OVERSNOW's 0, 3 and 5, 327 notes;
+SUNNYDAY's 0, 1, 7 and 8, 203 notes), which master 128 turns into a data byte of 128 that a General MIDI device drops,
+leaving them at the reset's CC 7 = 0.
+
+Loops (read: TestOutput/daggerfall-hmi-re-20261013/REPORT.md:54-65, :102-104, :132; the jump, the restore and the tick
+routine read again in FALL.EXE 1.07 and the 1.0 CD for the S1 review, TestOutput/music-s1-hmi-loop-20261021). An FE 14
+sets its counter to 0xFF, its branch point (FE 10) follows on its tick, and the song's one FE 15 tests the counter:
+while it is not 0 it decrements it unless it is 0xFF and jumps every track to its branch point with that id, forever
+(0xA8503 to 0xA85B3; Daggerfall sets no loop callback). At a jump (sub_b1437) every track in index order (sub_b1521)
+releases its channel's pending notes (an internal CC 108) and replays its branch point's restore pairs (sub_abe82): each
+value is first stored in the group's state array (0xABEF6 to 0xABF17), then sent, 0x68 as a program, 0x69 as a
+pitch-bend MSB, 0x6B as channel pressure and anything else as a controller, as a claim's replay sends them, except CC 7:
+it goes out scaled with the pair's INDEX in the list as its controller number (0xAC098 loads the pair counter where the
+claim's replay sub_abc2c loads the controller, 0xABE2B; the 1.0 CD alike, 0xA95C8), so a CC 7 first in its list goes
+out as CC 0 (no shipped jump restores CC 7). Then every track continues after its branch point. The tick routine
+(sub_a07f7, 0xA0939 to 0xA09D6) runs the tracks in index order and tests each track's delta before counting it down;
+the FE 15 returns without reading a delta (0xA858B to 0xA85B3) and sub_b1521 reloads every track's (0xB1601 to
+0xB1617), so the tracks below the FE 15's, which had already run that tick, resume one tick late (58 songs; in 72 the
+FE 15 is in track 0) and the others on the jump's tick. That seam below the FE 15's track is also MEASURED on capture
+E's DRO (TestOutput/daggerfall-music-dosbox-capture-20261016/runs/E-snow-fm/capture/fall_000.dro): FMOVER_S at
+passes:5, whose FE 15 is in track 7 and whose looping notes all sound in tracks 0 to 6, pairs all 4,445 key-ons before
+311 s by instrument and pitch, passes 1 to 4 within 0.5 ms of one fitted clock, where a plain loop puts pass 1 9 ms (a
+tick) off passes 2 and 3 (the package's receipts/scripts/loop_fm_dro.py). That DRO cannot see whether the tracks
+from the FE 15's up resume on time (FMOVER_S's track 7 plays no note in the loop), the restores (FMOVER_S's repeat the
+state) or the cut (no note is pending at its FE 15).
+
+HmiPlayer plays three loop choices. stream: the stored events straight through, every FE event sending nothing; for
+the FE 13 and FE 15, which test a counter, that is the engine with every counter at 0 (the emulated play), while an FE
+11 or FE 16 tests none and FALL.EXE takes it whatever the counters (0xA8315, 0xA8627), so a stream holding one is the
+stored order, not the engine's (none ships). once: to the FE 15, then the stop, the game's own when the music changes
+(sub_697e3 calls sub_a2857 at 0x6980A, which calls sub_ac0ed at 0xA2915), whose releases are the notes the jump's CC
+108 would cut; a counter that resets to 1 to 254 also jumps at the first FE 15, so once plays it as a forever loop, and
+one that resets to 0 falls through there (0xA8515), so once plays the song to its end of track. passes:K: K - 1 jumps,
+then the stop at the K-th FE 15. The jump rules are READ, NOT EMULATED (the 10-13 emulation zeroed every counter):
+V-JUMP (DESIGN.md section 4) decides them, and until then passes output says "jump rules read from FALL.EXE, not
+validated". Retail restores are programs (518) and center pitch bends (160); four tracks restore a program other than
+the one in force at the jump (GMAGE_3 track 0 70 for 60, RAINING and FM_RAIN track 6 45 for 48, FM_SWIM2 track 3 71 for
+68), and every other restore repeats the state. Refused in once and passes, none of them shipped: a loop whose counter
+no FE 14 or FE 12 ahead of the FE 15 sets, and an FE 11, FE 13, FE 16 or other FE 15 the play reaches (TAVERN's local
+loop end, in track 22 on its FE 15's tick 3,508, is never reached). Refused in passes, each a jump the engine would
+take another way: a counted loop (a reset value other than 0xFF), a branch point missing (the jump would leave the
+track where it is, 0xB158A) or off the loop start's tick, a loop of no length, CC 103/104 (the restore masks), a
+restore of poly aftertouch (sub_abe82 reads a second byte for it and every later pair one byte late, 0xABFBD), of CC
+103, 108 or 119 (sent to the device as plain controllers, 0xAC0B5), of a controller without a state slot or of a byte
+of 0x80 or more, a track muted at a jump (the jump would move it silently: its CC 108 returns at once, 0xA7A7B, and the
+restore is skipped, 0xB15CE) and a track ended before one (the jump would put it back in the play list and claim a
+channel for it again, 0xB14C9 to 0xB14FE). Every play, in every mode, is bounded as XMIDI's: past 1,000,000 messages,
+32 MiB of them or 1,000,000 events it is refused, naming the bound and, for passes:K, the most passes that fit (in
+practice only passes:K of a long song gets there: DUNGEON.HMI fits about 90 passes).
+
 ## Conversion (`audio decode`, HmiFile.ToStandardMidi)
 
 Format 0, division 60, one tempo of 500,000 us per quarter: one HMI tick is one SMF tick. The file holds the
 player's messages for the chosen device at master volume 127, in the engine's order: at each tick the releases, then
-the track events in track index order, then (at the end) the stop's releases; header items first; consumed
-controllers and FE events as text after their event's messages; loopStart before every track event of its tick,
-loopEnd at the FE 15 itself; each track's text names its logical and output channels. The song plays once straight
-through, as the engine plays it with every loop counter at 0. Not represented: the loops themselves, the one-tick
-seam (58 songs), the restores and the note cut at each jump. Refused: CC 106/107/108 in a stream, an untracked
-controller, more than 15 channel groups, the A004 and A005 device types. `audio decode --all` skips and names a song
-none of whose tracks plays on the device and converts the rest (`cf6c292e`).
+the track events in play order (track index order within a tick; a jump's messages at its FE 15), then the stop's
+releases; header items first; consumed controllers and the FE events that play as text after their event's
+messages; each track's text names its logical and output channels. The Init phase is not written (owner decision D3,
+2026-10-21, C6's reset choice A: it is the driver's start-up, not the song). `--loop` (owner decision D2, the
+vocabulary XMIDI's uses): once, the default (D2 and D3: C6's .mid choice B), ends at the FE 15 after the stop's
+releases, with no markers and "; loop: once through" in the song text; passes:K (K from 1 to 1,000) writes K passes,
+"; loop: K passes, jump rules read from FALL.EXE, not validated", and a quiet `--all` batch says that label once after
+its songs; stream writes the stored stream straight through with loopStart (before every track event of its tick) and
+loopEnd (at the FE 15 itself), byte for byte the file written before S1; XMIDI's markers is refused for an HMI song
+before anything is written. A song without a loop (FOLK3, TEST.HMI) plays to its end in every mode, and its file is the
+stream's. Refused: CC 106/107/108 in a stream, an untracked controller, more than 15 channel groups, the A004 and A005
+device types, and what the loop section lists. `audio decode --all` skips and names a song none of whose tracks plays
+on the device and converts the rest (`cf6c292e`), and notes a song without a loop asked for passes:K. `audio info`
+prints the loop end (track, branch, counter, seam) and the once-through span beside the stored length; its drum row
+counts the stored stream ("Drums (stored stream)": OVERSNOW's stream strikes 1,082 drum notes, its once file 367).
 
 ## Figures
 
 1,286 tracks, 104,827 note-ons (notes 24..108, durations 0..16,974), 122,058 controllers, 20,532 bends, 855
 programs, FE 10 x1,290 / 12 x1 / 13 x1 / 14 x132 / 15 x130; running 221,268 / explicit 27,004. Loops from 29.08 s
 (TAVERN) to 341.99 s (D5FM); FOLK3 has none. SUNNYDAY rests 1,192,560 ticks in track 5, as Arena's XMIDI version does
-(and loops 29 to 5,789 ticks, the span SUNNYDAY.XMI's FOR/NEXT pair marks). Conversion: 131 files, 1,656,657
-bytes; 113 songs move channels; 901 claims; 15,279 drum notes, 7,777 velocities changed (78 to 0); 264 drum CC 7;
-0 replays, 0 muted events, 0 stop releases on retail data.
+(and loops 29 to 5,789 ticks, the span SUNNYDAY.XMI's FOR/NEXT pair marks). Conversion straight through (stream):
+131 files, 1,656,657 bytes, 3,196,707 ticks; 113 songs move channels; 901 claims; 15,279 drum notes, 7,777 velocities
+changed (78 to 0); 264 drum CC 7; 0 replays, 0 muted events, 0 stop releases on retail data. Once (the default): 131
+files, 1,611,210 bytes, 1,847,466 ticks, every looping song ending at its FE 15 tick (SUNNYDAY 5,789, not 1,199,310;
+OVERSNOW 9,849, not 31,002); 102,621 note-ons played; 100 notes in 42 songs released at the stop; 6,991 drum
+velocities changed; no markers. passes:2: 130 jumps, 100 notes cut at the jumps, 678 restore messages, 104 notes
+released at the second stop; the jumps send 100 releases, 518 program changes and 160 pitch
+bends; the seam drops 9 events in 9 songs from pass 2 (lower tracks' events on the FE 15's tick).
