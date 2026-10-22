@@ -32,26 +32,44 @@ internal sealed class BethesdaBrowseSource : IAssetSource, IClassicContainerFact
     public StringComparer PathComparer => StringComparer.OrdinalIgnoreCase;
 
     /// <summary>Opens the asset side of a previously resolved source selection.</summary>
-    internal static BethesdaBrowseSource Open(ExploreSourcePlan plan)
+    /// <param name="plan">The resolved selection.</param>
+    /// <param name="sniffContent">
+    ///     True to name a nameless archive entry by its first bytes while the tree is built (the content sniff,
+    ///     <see cref="AssetTreeBuilder.HeadReader" />): Explore's opening, whose gallery, kind filter and preview routing
+    ///     read node kinds. It reads every nameless BSA entry whole, so a caller that never reads a kind (the CLI's
+    ///     <c>assets list</c>, the dialogue audio commands) leaves it off (the default) and reads no payload.
+    /// </param>
+    /// <param name="cancellationToken">Observed before every head the sniff reads, so a superseded opening stops.</param>
+    internal static BethesdaBrowseSource Open(ExploreSourcePlan plan, bool sniffContent = false,
+        CancellationToken cancellationToken = default)
     {
         var session = plan.AssetKind switch
         {
-            ExploreAssetSourceKind.Archive => AssetBrowseSession.TryOpenGameArchive(plan.AssetPath)
-                ?? AssetBrowseSession.OpenArchive(plan.AssetPath),
-            ExploreAssetSourceKind.DataDirectory => OpenDataDirectory(plan.AssetPath),
-            _ => AssetBrowseSession.TryOpenGameRoot(plan.AssetPath) ?? AssetBrowseSession.OpenFolder(plan.AssetPath)
+            ExploreAssetSourceKind.Archive =>
+                AssetBrowseSession.TryOpenGameArchive(plan.AssetPath, sniffContent, cancellationToken)
+                ?? AssetBrowseSession.OpenArchive(plan.AssetPath, sniffContent, cancellationToken),
+            ExploreAssetSourceKind.DataDirectory => OpenDataDirectory(plan.AssetPath, sniffContent, cancellationToken),
+            _ => AssetBrowseSession.TryOpenGameRoot(plan.AssetPath, sniffContent, cancellationToken)
+                 ?? AssetBrowseSession.OpenFolder(plan.AssetPath)
         };
         return new BethesdaBrowseSource(session);
     }
 
-    /// <summary>Builds the asset tree over the existing loose/archive precedence policy.</summary>
-    private static AssetBrowseSession OpenDataDirectory(string directory)
+    /// <summary>
+    ///     Builds the asset tree over the existing loose/archive precedence policy, with the content sniff
+    ///     (<see cref="AssetTreeBuilder.HeadReader" />) when asked, which names a nameless BSA entry by its first bytes, as
+    ///     the 5,161 DDS and 5,793 NetImmerse entries of Morrowind's 2002 Xbox Data Files are.
+    /// </summary>
+    private static AssetBrowseSession OpenDataDirectory(string directory, bool sniffContent,
+        CancellationToken cancellationToken)
     {
         var filesystem = GameFileSystem.OpenDataFolder(directory);
         try
         {
             var label = Path.GetFileName(Path.TrimEndingDirectorySeparator(directory));
-            return new AssetBrowseSession(filesystem, label, directory, AssetTreeBuilder.Build(filesystem, label));
+            var headReader = sniffContent ? AssetTreeBuilder.HeadReader(filesystem) : null;
+            return new AssetBrowseSession(filesystem, label, directory,
+                AssetTreeBuilder.Build(filesystem, label, headReader, cancellationToken));
         }
         catch
         {

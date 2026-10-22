@@ -296,7 +296,10 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             var plan = await Task.Run(() => ExploreSourcePlanner.Create(path, cancellation.Token), cancellation.Token);
             var transition = ExploreSourcePlanner.PlanReplacement(_plan, plan);
             plan = transition.Plan;
-            pendingSource = await Task.Run(() => BethesdaBrowseSource.Open(plan), cancellation.Token);
+            // The gallery, its kind filter and the preview routing read node kinds, so Explore's opening runs the content
+            // sniff (nameless archive entries named by their first bytes) and a superseding opening cancels it.
+            pendingSource = await Task.Run(
+                () => BethesdaBrowseSource.Open(plan, sniffContent: true, cancellation.Token), cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             retiring = true;
             BeginRetiringQuestPreviews();

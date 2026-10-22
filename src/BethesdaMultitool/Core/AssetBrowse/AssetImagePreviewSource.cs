@@ -22,7 +22,8 @@ internal static class AssetImagePreviewSource
     ///     Decodes every frame of <paramref name="node" /> at its stored size, or returns null when the
     ///     node is not a picture kind, has no bytes, or will not decode. A decodable asset with a frame
     ///     above <see cref="MaximumFramePixels" /> comes back declined, describing the asset's first frame
-    ///     so the message can quote the size.
+    ///     so the message can quote the size. A texture the shared decode declines or fails with a stated
+    ///     reason comes back with no frames and that reason (<see cref="AssetImagePreview.Reason" />).
     /// </summary>
     /// <param name="session">The opened source the node belongs to.</param>
     /// <param name="node">The selected leaf.</param>
@@ -42,13 +43,14 @@ internal static class AssetImagePreviewSource
 
         var decoded = AssetImageDecoding.TryDecode(session, node, arenaPaletteSource,
             includePaletteChoices: true, cancellationToken: cancellationToken);
-        var frames = decoded?.Frames;
         cancellationToken.ThrowIfCancellationRequested();
-        if (frames is null || frames.Count == 0)
+        if (decoded is not { Frames.Count: > 0 })
         {
-            return null;
+            // A texture the shared decode declines or fails with a stated reason says why here, as its tile does.
+            return decoded is { Diagnostic: { } reason } ? AssetImagePreview.Unavailable(reason) : null;
         }
 
+        var frames = decoded.Frames;
         var first = frames[0];
         var info = new AssetImageInfo(first.Width, first.Height, frames.Count);
         foreach (var frame in frames)
@@ -59,6 +61,9 @@ internal static class AssetImagePreviewSource
             }
         }
 
-        return new AssetImagePreview(frames, info, null, decoded!.PaletteSources, decoded.PaletteChoices);
+        return new AssetImagePreview(frames, info, null, decoded.PaletteSources, decoded.PaletteChoices)
+        {
+            ApproximationReason = decoded.ApproximationReason
+        };
     }
 }

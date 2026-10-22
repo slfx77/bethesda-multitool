@@ -19,17 +19,33 @@ public sealed class PersistentThumbnailKeyTests
     private static GameFileReadResult Read(byte[]? payload = null) =>
         new(new GameFileEntry(@"textures\a.dds", 5, SourcePath), payload ?? Payload);
 
-    /// <summary>The DDS recipe's identity is byte-for-byte the encoding the DDS producer has always stored under.</summary>
+    /// <summary>The recipe every DDS tile was stored under before the 2026-10-21 thumbnail wave moved it to v2.</summary>
+    private const string V1DdsRecipe =
+        "bmt-dds-thumbnail/v1;DdsTextureDecoder;first-surface;base-mip;frame-0;rgba8;whole-nearest-up;alpha-weighted-box-down";
+
+    /// <summary>
+    ///     The encoding is byte-for-byte the one the DDS producer has always stored under: the v1 recipe's identity keeps
+    ///     its stored digest. The live recipe (v2 since the 2026-10-21 thumbnail wave) is pinned the same way, by the digest
+    ///     an independent script computes from the documented layout
+    ///     (<c>TestOutput/thumbnails-wave1-20261021/receipts/review_key_digests.py</c>, which reproduces the v1 pins).
+    /// </summary>
     [Fact]
     public void DdsIdentityKeepsItsStoredDigest()
     {
-        var key = PersistentThumbnailKey.TryCreate(DdsThumbnailProducer.Recipe, SourcePath, "textures/a.dds", Read(), 96, 1.25);
+        var v1 = PersistentThumbnailKey.TryCreate(V1DdsRecipe, SourcePath, "textures/a.dds", Read(), 96, 1.25);
+        var live = PersistentThumbnailKey.TryCreate(DdsThumbnailProducer.Recipe, SourcePath, "textures/a.dds", Read(), 96,
+            1.25);
 
-        Assert.NotNull(key);
+        Assert.NotNull(v1);
+        Assert.NotNull(live);
         Assert.Equal(OperatingSystem.IsWindows()
                 ? "17c29861015f450bcd25e7e8fbc8ff1113294622a96c6c5b937d638a48bc0268"
                 : "36b823050960ea553885011433cc5104128151eaa4a850fe31be0a85517fa641",
-            key.Digest);
+            v1.Digest);
+        Assert.Equal(OperatingSystem.IsWindows()
+                ? "a299a803d8b2356024bd9267b3249b02554d44126e3f1d63168c9693fa019509"
+                : "50b895e6473fab43c0740732953c8dddb0287a35005e81dd5f6d2797d5c34943",
+            live.Digest);
     }
 
     /// <summary>Equal inputs agree; a different recipe, payload, cell size or scale each change the identity.</summary>

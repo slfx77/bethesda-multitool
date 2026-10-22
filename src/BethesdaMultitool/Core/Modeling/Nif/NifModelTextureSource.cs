@@ -10,7 +10,6 @@ using DDXConv;
 using Slfx77.Multitool.Core.Assets;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Sources;
-using Slfx77.Multitool.Media.Images;
 
 namespace BethesdaMultitool.Core.Modeling.Nif;
 
@@ -953,29 +952,14 @@ internal sealed class NifModelTextureSource
                 origin: origin), header.FormatByte);
         }
 
-        DdsImageInfo? info = null;
-        string? inspectionFailure = null;
-        try
-        {
-            info = _codec.InspectDds(output, _cancellationToken);
-        }
-        catch (Exception failure) when (failure is InvalidDataException or NotSupportedException or OverflowException)
-        {
-            inspectionFailure = failure.Message;
-        }
-
-        NifDdsHeader.TryRead(output, out var outputHeader);
-        var outputDescriptor = info is not null
-            ? NifTextureDescriptors.FromDdsInfo(info, output)
-            : outputHeader is not null
-                ? NifTextureDescriptors.FromDdsHeader(outputHeader)
-                : new SceneTextureDescriptor();
-        var missingLevels = info is null
-            ? 0
-            : outputDescriptor.MipLevels.Count(m => m.Presence != SceneTextureMipPresence.Authored);
-        var outputFacts = new NifDdxOutputFacts(outputHeader?.Width ?? 0, outputHeader?.Height ?? 0, trim.Levels,
-            trim.TrimmedLevels, trim.UndeclaredNonZeroLevels, info is not null, inspectionFailure, missingLevels);
-        var gate = NifDdxGate.Evaluate(header, counters, outputFacts);
+        // The gate's facts come from the one evaluation the Assets gallery's texture tiles use as well
+        // (NifDdxRelayoutVerdict), so the model reader and a tile cannot judge the same conversion differently.
+        var verdict = NifDdxRelayoutVerdict.Evaluate(header, counters, trim, _codec, _cancellationToken);
+        var info = verdict.Info;
+        var outputHeader = verdict.OutputHeader;
+        var outputDescriptor = verdict.OutputDescriptor;
+        var outputFacts = verdict.Output;
+        var gate = verdict.Gate;
         relayoutFacts["output"] = outputFacts.ToJson();
         relayoutFacts["gate"] = new JsonObject
         {

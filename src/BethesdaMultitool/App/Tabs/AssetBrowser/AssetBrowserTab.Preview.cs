@@ -237,6 +237,17 @@ public sealed partial class AssetBrowserTab
                 return;
             }
 
+            if (preview is { Reason: { } reason })
+            {
+                // A texture the shared decode declines or fails with a stated reason (an Oblivion Xbox 360 texture, an
+                // Xbox 360 DDX format DDXConv does not map exactly): the pane says why, as the tile does.
+                AssetPreviewPlaceholder.Visibility = Visibility.Visible;
+                RuntimeLocalization.Bind(AssetPreviewPlaceholder, TextBlock.TextProperty,
+                    catalog => reason.Resolve(catalog));
+                SetPreviewStatus(string.Empty);
+                return;
+            }
+
             ShowNoPreview(node);
             return;
         }
@@ -357,6 +368,12 @@ public sealed partial class AssetBrowserTab
         {
             RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_ImageFrames", frame.Width, frame.Height,
                 index, frames.Length);
+        }
+        else if (preview.ApproximationReason is { } reason)
+        {
+            // An Xbox 360 DDX the DDX gate does not pass draws, and the status line says so (the tile's tooltip too).
+            RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_ImageFormatApproximate", frame.Width,
+                frame.Height, reason);
         }
         else
         {
@@ -502,6 +519,11 @@ public sealed partial class AssetBrowserTab
         if (ReferenceEquals(node, _previewNode) && _previewMapTarget is { Kind: AssetMapTargetKind.Classic2D })
         {
             RuntimeLocalization.SetText(AssetPreviewPlaceholder, "AssetPreview_ShownInMaps", node.Name);
+        }
+        else if (AssetThumbnailSource.IsUndecodableMovie(node))
+        {
+            // A Bink 2 movie: the pane names the missing decoder, as the tile does, not a bare "no preview".
+            RuntimeLocalization.SetText(AssetPreviewPlaceholder, AssetThumbnailSource.Bink2PreviewKey, node.Name);
         }
         else
         {

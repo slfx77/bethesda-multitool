@@ -1216,6 +1216,14 @@ Type: {2}
   <data name="AssetGallery_KindFramesDurationAndBytes" xml:space="preserve"><value>{0}; {1:N0} × {2:N0} pixels; {3:N0} frames; {4:g}; {5:N0} bytes</value></data>
   <data name="AssetGallery_KindSizeDurationAndBytes" xml:space="preserve"><value>{0}; {1:N0} × {2:N0} pixels; {3:g}; {4:N0} bytes</value></data>
   <data name="AssetGallery_VideoPosterTooLarge" xml:space="preserve"><value>No poster frame: thumbnails decode movies of up to {0:N0} MiB, and this one is larger.</value></data>
+  <data name="AssetGallery_DdxApproximate" xml:space="preserve"><value>Approximate picture: the first level of this Xbox 360 DDX did not convert exactly ({0}).</value></data>
+  <data name="AssetGallery_DdxConversionFailed" xml:space="preserve"><value>No preview: the Xbox 360 DDX conversion failed ({0}).</value></data>
+  <data name="AssetGallery_TextureNoReader" xml:space="preserve"><value>No preview: this build has no reader for {0} textures, Oblivion's Xbox 360 format.</value></data>
+  <data name="AssetGallery_DdxFormatUnmapped" xml:space="preserve"><value>No preview: DDXConv has no exact mapping for the Xbox 360 texture format {0}.</value></data>
+  <data name="AssetGallery_DdxOutputUndecoded" xml:space="preserve"><value>No preview: DDXConv converted this Xbox 360 texture, but its DDS does not decode here.</value></data>
+  <data name="AssetGallery_Bink2NoDecoder" xml:space="preserve"><value>No poster frame: this build has no Bink 2 decoder.</value></data>
+  <data name="AssetPreview_ImageFormatApproximate" xml:space="preserve"><value>{0:N0} × {1:N0} pixels; approximate: {2}</value></data>
+  <data name="AssetPreview_Bink2NoDecoder" xml:space="preserve"><value>{0}: no preview; this build has no Bink 2 decoder.</value></data>
   <data name="AssetDetails_Name.Text" xml:space="preserve"><value>Name</value></data>
   <data name="AssetDetails_SortName.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Name</value></data>
   <data name="AssetDetails_SortName.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort by name</value></data>

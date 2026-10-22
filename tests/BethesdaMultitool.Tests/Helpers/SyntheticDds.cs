@@ -59,6 +59,19 @@ internal static class SyntheticDds
     }
 
     /// <summary>
+    ///     A 4x4 DXT1 DDS of one RGB565 color: both endpoints the color and every selector 0, so every texel is the color
+    ///     (0xF800 red, 0x07E0 green; a full channel expands to 255 by any rule).
+    /// </summary>
+    /// <param name="color">The RGB565 color.</param>
+    public static byte[] SolidDxt1(ushort color)
+    {
+        var block = new byte[8];
+        BinaryPrimitives.WriteUInt16LittleEndian(block, color);
+        BinaryPrimitives.WriteUInt16LittleEndian(block.AsSpan(2), color);
+        return Dxt1Single(block);
+    }
+
+    /// <summary>
     ///     Builds a DX10-extension DDS: the 128-byte header, the 20-byte DDS_HEADER_DXT10 (both hand-laid from
     ///     Microsoft's layout: dxgiFormat at 128, resourceDimension 3, miscFlag, arraySize 1, miscFlags2 at 144), then
     ///     <paramref name="data" /> (every stored level, concatenated).
