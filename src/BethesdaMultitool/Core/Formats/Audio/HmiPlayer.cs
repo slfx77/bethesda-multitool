@@ -10,8 +10,10 @@ namespace BethesdaMultitool.Core.Formats.Audio;
 ///     unicorn with only DOS, the timer and the driver's far calls replaced and every loop counter zeroed, sends
 ///     exactly its messages for all 131 MIDI.BSA songs and TEST.HMI under every device class (351,399 messages;
 ///     docs/formats/daggerfall-hmi-20261013.md). A once play is that straight play cut where the engine jumps, message
-///     for message its prefix plus the stop's releases; the jumps of a passes play are READ, not emulated (Loops,
-///     below).
+///     for message its prefix plus the stop's releases; the jumps of a passes play, and a once or passes play up to its
+///     stop, are EMULATED as well: FALL.EXE's player, run with its loop counters as stored, sends exactly what this
+///     player's Python mirror plays on the 130 looping MIDI.BSA songs, and the stop's releases equal the emulated
+///     jump's note cut (the stop routine itself is read; V-JUMP, Loops, below).
 ///     <list type="bullet">
 ///         <item>
 ///             <b>Music start (the Init phase).</b> When its music system starts, FALL.EXE's MIDI driver init
@@ -103,12 +105,33 @@ namespace BethesdaMultitool.Core.Formats.Audio;
 ///             play, passes 1 to 4 within 0.5 ms of one fitted clock, where a plain loop puts pass 1 9 ms (a tick) off
 ///             passes 2 and 3 (the package's receipts/out/loop_fm_dro.txt). That DRO cannot see whether the tracks from
 ///             the FE 15's up resume on time (FMOVER_S's track 7 plays no note in the loop), the restores (FMOVER_S's
-///             repeat the state) or the cut (no note is pending at its FE 15). The K-th FE 15 ends the play as once
-///             does. Four MIDI.BSA tracks restore a program other than the one in force at the jump (GMAGE_3 track 0,
-///             RAINING and FM_RAIN track 6, FM_SWIM2 track 3); every other restore repeats the state, and no shipped
-///             jump restores CC 7. The jump rules are READ, NOT EMULATED (<see cref="HmiLoopExport.JumpRuleStatus" />):
-///             the 10-13 emulation zeroed every counter, so V-JUMP
-///             (TestOutput/quiet-music-investigation-20261020/DESIGN.md section 4) decides them.
+///             repeat the state) or the cut (no note is pending at its FE 15); the emulation below sees all three. The
+///             K-th FE 15 ends the play as once does. Four MIDI.BSA tracks restore a program other than the one in
+///             force at the jump (GMAGE_3 track 0, RAINING and FM_RAIN track 6, FM_SWIM2 track 3); every other restore
+///             repeats the state, and no shipped jump restores CC 7. The jump rules are EMULATED
+///             (<see cref="HmiLoopExport.JumpRuleStatus" />; V-JUMP, TestOutput/re-batch-20261022/loop-jump,
+///             REPORT-from-journal.md, reproduced by an independent harness in VERDICT-from-journal.json): FALL.EXE
+///             1.07's player, run with its loop counters as stored (the 10-13 emulation had zeroed them), sends exactly
+///             the messages of this player's Python mirror (TestOutput/music-s1-hmi-loop-20261021,
+///             receipts/scripts/hmi_s1_mirror.py; this C# was not run there, and its tests pin it to the mirror) on all
+///             130 looping MIDI.BSA songs through three jumps (1,038,095 messages) and through ten, where its passes 3
+///             to 10 each repeat pass 2, so a larger K follows; the once, passes:2 and passes:3 plays and the once and
+///             passes:2 files match on 130 of 130 (the stop's releases against the jump's note cut), and FOLK3 to its
+///             end. Synthetic songs exercise what no shipped jump does (a CC 7 restore under its pair index, a restored
+///             value a later claim replays, a drum entry's CC 7 restore, channel pressure and default controllers),
+///             besides a restore that changes the state, a note pending across the jump and one track's CC 108 cutting
+///             a group member's note, and match through two or three jumps, and through 100 on four of them (LOOPVEC,
+///             LOOPCLAIM, LOOPRESTORE and the verifier's LOOPGROUP). Scope: device A001, whose channel table is A000's
+///             (twelve songs also on A002, through two jumps), master 127 (LOOPVEC also at 100), a freshly initialized
+///             driver (<see cref="InitAssumption" />); the emulation ran no other device type and not master 128 (of a
+///             jump's messages only a restored CC 7 reads the master volume, and no shipped jump restores one). Six
+///             rival readings (no seam, no cut, no restore, a claim-shaped CC 7, a CC 7 always sent as CC 0, a restore
+///             sent but not stored) are each rejected where the data can show them. A jump's CC 108 releases every
+///             pending note keyed to the calling track's output channel (0xA7AAD to 0xA7AC9; the verdict's finding 8),
+///             another group member's included. The seam rests on the play list staying sorted by track index, a track
+///             the jump re-inserts included (<c>sub_a7593</c>, 0xA75C8 to 0xA75DC; the verdict's finding 13). The 1.0
+///             CD build's sound code is instruction-identical to 1.07 by masked comparison across 161 functions, the
+///             whole jump path included, but was not emulated.
 ///         </item>
 ///         <item>
 ///             <b>Refused</b> (<see cref="NotSupportedException" />), none of them in a shipped song: CC 108 in a
@@ -117,16 +140,20 @@ namespace BethesdaMultitool.Core.Formats.Audio;
 ///             channel stealing; a controller without a state slot, which the engine stores past the state array. In a
 ///             once or passes play: a global loop whose counter no FE 14 or FE 12 ahead of it sets, and an FE 11, FE
 ///             13, FE 16 or other FE 15 the play reaches. In a passes play: a counted loop (a reset value other than
-///             0xFF), a track without a branch point of the loop's id (the jump would leave it where it is: 0xB158A) or
-///             with one off the loop start's tick, a loop of no length, CC 103 or CC 104 (they change the restore masks
-///             a jump reads), a restore of poly aftertouch (<c>sub_abe82</c> reads a second byte for it and the pairs
-///             after it one byte late, 0xABFBD), of CC 103, 108 or 119 (sent to the device as plain controllers,
-///             0xAC0B5), of a controller without a state slot, or of a byte of 0x80 or more, and a track muted at a
-///             jump (the jump would move it silently: its CC 108 returns at once, 0xA7A7B, and the restore is skipped,
-///             0xB15CE) or ended before it (the jump would revive it and claim a channel for it again: 0xB14C9 to
-///             0xB14FE). Any play past <see cref="MaximumMessages" /> messages, <see cref="MaximumMessageBytes" />
-///             bytes of them or <see cref="MaximumPlayedEvents" /> events is refused as XMIDI's is, naming the bound
-///             and, for passes:K, the most passes that fit; in practice only passes:K of a long song reaches one.
+///             0xFF), a track without a branch point of the loop's id (the jump would leave it where it is:
+///             <c>sub_b1521</c> returns at 0xB1543 when the track has no branch table, at 0xB158A when its table lacks
+///             the id) or with one off the loop start's tick, a loop of no length, CC 103 or CC 104 (they change the
+///             restore masks a jump reads), a restore of poly aftertouch (<c>sub_abe82</c> reads a second byte for it
+///             and the pairs after it one byte late, 0xABFBD), of CC 103, 108 or 119 (sent to the device as plain
+///             controllers, 0xAC0B5), of a controller without a state slot, or of a byte of 0x80 or more, and a track
+///             muted at a jump (the jump would move it silently: its CC 108 returns at once, 0xA7A7B, and the restore
+///             is skipped, 0xB15CE) or ended before it (the jump would put it back in the play list and dispatch
+///             CC 105 = 1 to it, 0xB14C9 to 0xB14FE, which claims a channel for it again when it released its own
+///             before its end, as every shipped track does; V-JUMP's out/synthetic.txt, section 4, emulates the missing
+///             branch point and the ended track). Any play past <see cref="MaximumMessages" /> messages,
+///             <see cref="MaximumMessageBytes" /> bytes of them or <see cref="MaximumPlayedEvents" /> events is refused
+///             as XMIDI's is, naming the bound and, for passes:K, the most passes that fit; in practice only passes:K
+///             of a long song reaches one.
 ///         </item>
 ///         <item>
 ///             <b>Master volume</b>: 127 when the music starts (<c>sub_68a1d</c>, 0x68A78) and until a saved game is
@@ -563,7 +590,7 @@ internal sealed class HmiPlayer
         if (index < 0)
         {
             throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
-                $"{where} has no branch point 0x{(ushort)loop.BranchId:X4} for the global loop's jump to land on (every shipped track has one): FALL.EXE's jump would leave it where it is (sub_b1521 returns at 0xB158A), which is not modeled; --loop {_loop} is refused."));
+                $"{where} has no branch point 0x{(ushort)loop.BranchId:X4} for the global loop's jump to land on (every shipped track has one): FALL.EXE's jump would leave it where it is (sub_b1521 returns at 0xB1543 for a track with no branch table, at 0xB158A for one whose table lacks the id), which is not modeled; --loop {_loop} is refused."));
         }
 
         var branchPoint = track.Events[index];
@@ -703,7 +730,7 @@ internal sealed class HmiPlayer
             if (voice.Ended)
             {
                 throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
-                    $"{_song.Name} track {voice.Track.Index}: the jump at tick {tick} meets the track after its end: FALL.EXE's jump would revive it, back into the play list (sub_a7593, 0xA7624) and claiming a channel again (CC 105 = 1, 0xB14E7 to 0xB14FE), which is not modeled; no shipped song has one, and --loop {_loop} is refused."));
+                    $"{_song.Name} track {voice.Track.Index}: the jump at tick {tick} meets the track after its end: FALL.EXE's jump would revive it, back into the play list (sub_a7593, 0xA7624) with a CC 105 = 1 dispatched to it (0xB14E7 to 0xB14FE), which claims a channel again for a track that released its own before its end. That is not modeled; no shipped song has one, and --loop {_loop} is refused."));
             }
 
             if (voice.Muted)
