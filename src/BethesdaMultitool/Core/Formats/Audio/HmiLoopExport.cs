@@ -16,7 +16,8 @@ internal enum HmiLoopMode
 
     /// <summary>
     ///     FALL.EXE's playback until the global loop end would jump back the K-th time: the intro and K passes, with
-    ///     the engine's jumps between them (read from FALL.EXE, not yet validated against the emulated engine).
+    ///     the engine's jumps between them (read from FALL.EXE and verified against its emulated player:
+    ///     <see cref="HmiLoopExport.JumpRuleStatus" />).
     /// </summary>
     Passes,
 
@@ -47,11 +48,22 @@ internal sealed record HmiLoopExport
 
     /// <summary>
     ///     How far the jump rules a <see cref="HmiLoopMode.Passes" /> playback applies are established: read from
-    ///     FALL.EXE (TestOutput/daggerfall-hmi-re-20261013/REPORT.md:57-63, :132) and never emulated, until V-JUMP
-    ///     (TestOutput/quiet-music-investigation-20261020/DESIGN.md section 4) runs the shipped player through its
-    ///     jumps.
+    ///     FALL.EXE (TestOutput/daggerfall-hmi-re-20261013/REPORT.md:57-63, :132) and verified by V-JUMP
+    ///     (TestOutput/quiet-music-investigation-20261020/DESIGN.md section 4; TestOutput/re-batch-20261022/loop-jump,
+    ///     REPORT-from-journal.md, reproduced by an independent harness in VERDICT-from-journal.json): FALL.EXE 1.07's
+    ///     own player, emulated with its loop counters as stored, hands the driver exactly the messages of the S1
+    ///     package's Python mirror of <see cref="HmiPlayer" /> (TestOutput/music-s1-hmi-loop-20261021,
+    ///     receipts/scripts/hmi_s1_mirror.py), message for message, on all 130 looping MIDI.BSA songs through three
+    ///     jumps (1,038,095 messages) and through ten, and on synthetic songs carrying the rules no shipped jump
+    ///     exercises. The C# itself was not run there; its tests pin it to that mirror (the synthetic expectations, and
+    ///     in DaggerfallHmiRetailTests the jump figures and every song's passes:2 file). Scope: device A001, whose
+    ///     channel table is A000's (twelve songs also on A002, through two jumps), master 127 (LOOPVEC also at 100), a
+    ///     freshly initialized driver (<see cref="HmiPlayer.InitAssumption" />); the emulation ran no other device type
+    ///     and not the loaded-save master 128 (of a jump's messages only a restored CC 7 reads the master volume, and
+    ///     no shipped jump restores one). The 1.0 CD build's player is instruction-identical by masked comparison (161
+    ///     functions, the whole jump path) but was not emulated.
     /// </summary>
-    public const string JumpRuleStatus = "jump rules read from FALL.EXE, not validated";
+    public const string JumpRuleStatus = "jump rules verified against FALL.EXE 1.07 by emulation";
 
     /// <summary>Why <see cref="From" /> refuses XMIDI's <c>markers</c> for an HMI song.</summary>
     public const string MarkersRefusal =
@@ -120,7 +132,7 @@ internal sealed record HmiLoopExport
 
     /// <summary>
     ///     The choice as a conversion's song text names it when the loop was applied: "loop: once through", or
-    ///     "loop: 3 passes, jump rules read from FALL.EXE, not validated".
+    ///     "loop: 3 passes, jump rules verified against FALL.EXE 1.07 by emulation".
     /// </summary>
     public string DescribeApplied()
     {

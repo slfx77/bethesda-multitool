@@ -68,7 +68,7 @@ public static class AudioCommand
         var loopOption = new Option<string?>("--loop")
         {
             Description =
-                "How a looping song is written, as its game's driver plays it (XMIDI: Arena's AIL 2 driver; HMI: FALL.EXE's player). once (default): the intro and one pass, to the first loop end; a song without a loop plays to its end. passes:K: the intro and K passes, K from 1 to 1000 (HMI: jump rules read from FALL.EXE, not yet validated); each song's output is bounded (1,000,000 messages, 32 MiB of them, 1,000,000 events), so a long song is refused at a large K (an HMI refusal names the most passes that fit). markers (XMIDI only): once, with loopStart/loopEnd markers for a looping player. stream: the stored stream once (XMIDI: FOR/NEXT kept as controllers; HMI: played straight through with loopStart/loopEnd markers, the file BMT wrote before)"
+                "How a looping song is written, as its game's driver plays it (XMIDI: Arena's AIL 2 driver; HMI: FALL.EXE's player). once (default): the intro and one pass, to the first loop end; a song without a loop plays to its end. passes:K: the intro and K passes, K from 1 to 1000 (HMI: jump rules verified against FALL.EXE 1.07 by emulation); each song's output is bounded (1,000,000 messages, 32 MiB of them, 1,000,000 events), so a long song is refused at a large K (an HMI refusal names the most passes that fit). markers (XMIDI only): once, with loopStart/loopEnd markers for a looping player. stream: the stored stream once (XMIDI: FOR/NEXT kept as controllers; HMI: played straight through with loopStart/loopEnd markers, the file BMT wrote before)"
         };
 
         var renderOption = new Option<string?>("--render")

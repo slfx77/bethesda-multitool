@@ -115,13 +115,16 @@ routine read again in FALL.EXE 1.07 and the 1.0 CD for the S1 review, TestOutput
 sets its counter to 0xFF, its branch point (FE 10) follows on its tick, and the song's one FE 15 tests the counter:
 while it is not 0 it decrements it unless it is 0xFF and jumps every track to its branch point with that id, forever
 (0xA8503 to 0xA85B3; Daggerfall sets no loop callback). At a jump (sub_b1437) every track in index order (sub_b1521)
-releases its channel's pending notes (an internal CC 108) and replays its branch point's restore pairs (sub_abe82): each
+releases every pending note on its output channel (an internal CC 108 keyed by device slot and output channel, 0xA7AAD,
+so a group member's notes too: in the verifier's LOOPGROUP one track's jump cuts the other's note; V-JUMP's verdict,
+finding 8, TestOutput/re-batch-20261022/loop-jump) and replays its branch point's restore pairs (sub_abe82): each
 value is first stored in the group's state array (0xABEF6 to 0xABF17), then sent, 0x68 as a program, 0x69 as a
 pitch-bend MSB, 0x6B as channel pressure and anything else as a controller, as a claim's replay sends them, except CC 7:
 it goes out scaled with the pair's INDEX in the list as its controller number (0xAC098 loads the pair counter where the
 claim's replay sub_abc2c loads the controller, 0xABE2B; the 1.0 CD alike, 0xA95C8), so a CC 7 first in its list goes
 out as CC 0 (no shipped jump restores CC 7). Then every track continues after its branch point. The tick routine
-(sub_a07f7, 0xA0939 to 0xA09D6) runs the tracks in index order and tests each track's delta before counting it down;
+(sub_a07f7, 0xA0939 to 0xA09D6) runs the tracks in index order (its play list stays sorted by track index, a re-inserted
+track included: sub_a7593, 0xA75C8 to 0xA75DC; verdict finding 13) and tests each track's delta before counting it down;
 the FE 15 returns without reading a delta (0xA858B to 0xA85B3) and sub_b1521 reloads every track's (0xB1601 to
 0xB1617), so the tracks below the FE 15's, which had already run that tick, resume one tick late (58 songs; in 72 the
 FE 15 is in track 0) and the others on the jump's tick. That seam below the FE 15's track is also MEASURED on capture
@@ -130,7 +133,7 @@ passes:5, whose FE 15 is in track 7 and whose looping notes all sound in tracks 
 311 s by instrument and pitch, passes 1 to 4 within 0.5 ms of one fitted clock, where a plain loop puts pass 1 9 ms (a
 tick) off passes 2 and 3 (the package's receipts/scripts/loop_fm_dro.py). That DRO cannot see whether the tracks
 from the FE 15's up resume on time (FMOVER_S's track 7 plays no note in the loop), the restores (FMOVER_S's repeat the
-state) or the cut (no note is pending at its FE 15).
+state) or the cut (no note is pending at its FE 15); V-JUMP's emulation, below, sees all three.
 
 HmiPlayer plays three loop choices. stream: the stored events straight through, every FE event sending nothing; for
 the FE 13 and FE 15, which test a counter, that is the engine with every counter at 0 (the emulated play), while an FE
@@ -139,22 +142,46 @@ stored order, not the engine's (none ships). once: to the FE 15, then the stop, 
 (sub_697e3 calls sub_a2857 at 0x6980A, which calls sub_ac0ed at 0xA2915), whose releases are the notes the jump's CC
 108 would cut; a counter that resets to 1 to 254 also jumps at the first FE 15, so once plays it as a forever loop, and
 one that resets to 0 falls through there (0xA8515), so once plays the song to its end of track. passes:K: K - 1 jumps,
-then the stop at the K-th FE 15. The jump rules are READ, NOT EMULATED (the 10-13 emulation zeroed every counter):
-V-JUMP (DESIGN.md section 4) decides them, and until then passes output says "jump rules read from FALL.EXE, not
-validated". Retail restores are programs (518) and center pitch bends (160); four tracks restore a program other than
-the one in force at the jump (GMAGE_3 track 0 70 for 60, RAINING and FM_RAIN track 6 45 for 48, FM_SWIM2 track 3 71 for
-68), and every other restore repeats the state. Refused in once and passes, none of them shipped: a loop whose counter
-no FE 14 or FE 12 ahead of the FE 15 sets, and an FE 11, FE 13, FE 16 or other FE 15 the play reaches (TAVERN's local
-loop end, in track 22 on its FE 15's tick 3,508, is never reached). Refused in passes, each a jump the engine would
-take another way: a counted loop (a reset value other than 0xFF), a branch point missing (the jump would leave the
-track where it is, 0xB158A) or off the loop start's tick, a loop of no length, CC 103/104 (the restore masks), a
-restore of poly aftertouch (sub_abe82 reads a second byte for it and every later pair one byte late, 0xABFBD), of CC
-103, 108 or 119 (sent to the device as plain controllers, 0xAC0B5), of a controller without a state slot or of a byte
-of 0x80 or more, a track muted at a jump (the jump would move it silently: its CC 108 returns at once, 0xA7A7B, and the
-restore is skipped, 0xB15CE) and a track ended before one (the jump would put it back in the play list and claim a
-channel for it again, 0xB14C9 to 0xB14FE). Every play, in every mode, is bounded as XMIDI's: past 1,000,000 messages,
-32 MiB of them or 1,000,000 events it is refused, naming the bound and, for passes:K, the most passes that fit (in
-practice only passes:K of a long song gets there: DUNGEON.HMI fits about 90 passes).
+then the stop at the K-th FE 15. The jump rules are EMULATED (V-JUMP, DESIGN.md section 4, 2026-10-22:
+TestOutput/re-batch-20261022/loop-jump/REPORT-from-journal.md, reproduced with an independent harness and comparison
+code in VERDICT-from-journal.json beside it). FALL.EXE 1.07's own player, run under unicorn with its loop counters as
+stored (the 10-13 emulation zeroed them), hands the driver exactly the messages of S1's Python mirror of HmiPlayer
+(TestOutput/music-s1-hmi-loop-20261021, receipts/scripts/hmi_s1_mirror.py, to which the C# tests pin HmiPlayer; the C#
+itself was not run) on all 130 looping songs through three jumps (1,038,095 messages; device A001, whose channel table
+is A000's, at master 127, from a freshly initialized driver as HmiPlayer.InitAssumption states); the mirror's once,
+passes:2 and passes:3 plays and its once and passes:2 files (channel messages and end tick, the stop's releases against
+the jump's note cut) equal it on 130 of 130, and FOLK3 to its end. Through ten jumps all 130 stay identical (3,447,075
+messages) and the engine's passes 3 to 10 each repeat pass 2 shifted by the loop length, so a larger K follows.
+Synthetic songs exercise what no shipped jump does (a CC 7 restore under its pair index, a restored value a later claim
+replays, a drum entry's CC 7 restore, channel pressure and default controllers), besides a restore that changes the
+state, a note pending across the jump and one track's CC 108 cutting a group member's note, and stay identical through
+two or three jumps, and through 100 on four of them (LOOPVEC, LOOPCLAIM, LOOPRESTORE and the verifier's LOOPGROUP);
+LOOPVEC also matches at master 100 (a restored CC 7 scaled by the master volume), and twelve songs match on A002 through
+two jumps. The emulation ran no other device type and not master 128 (of a jump's messages only a restored CC 7 reads
+the master volume, and no shipped jump restores one). Six rival readings are rejected wherever the data can show them:
+no seam (on exactly the 58 songs whose FE 15 is outside track 0), no note cut (45 songs), no restore (103), and, on
+synthetic songs only, a claim-shaped CC 7, a CC 7 always sent as CC 0 and a restore sent but not stored. The 1.0 CD
+build's sound code is instruction-identical to 1.07 by masked comparison across 161 functions, the whole jump path
+included, but was not emulated. passes output says "jump rules verified against FALL.EXE 1.07 by emulation". Summed over
+the 130 songs at each jump, the restores are 518 programs and 160 center pitch bends and no controller (27 songs restore
+nothing); four tracks restore a program other than the one in force at the jump (GMAGE_3 track 0 70 for 60, RAINING and
+FM_RAIN track 6 45 for 48, FM_SWIM2 track 3 71 for 68), and every other restore repeats the state. Refused in once and
+passes, none of them shipped: a loop whose counter no FE 14 or FE 12 ahead of the FE 15 sets, and an FE 11, FE 13, FE 16
+or other FE 15 the play reaches (TAVERN's local loop end, in track 22 on its FE 15's tick 3,508, is never reached).
+Refused in passes, each a jump the engine would take another way: a counted loop (a reset value other than 0xFF), a
+branch point missing (the jump would leave the track where it is: sub_b1521 returns at 0xB1543 for a track with no
+branch table, at 0xB158A for one whose table lacks the id) or off the loop start's tick, a loop of no length, CC 103/104
+(the restore masks, with the bug the verifier's emulation confirms, verify/out/verify_masks.txt: sub_abe82 always tests
+bit 0 of mask dword c >> 5, 0xABECE to 0xABEED, so CC 104 = 1 or CC 103 = 1 suppresses a CC 7 restore and CC 104 = 7 a
+CC 10 one; no shipped song sends either), a restore of poly aftertouch (sub_abe82 reads a second byte for it and every
+later pair one byte late, 0xABFBD), of CC 103, 108 or 119 (sent to the device as plain controllers, 0xAC0B5), of a
+controller without a state slot or of a byte of 0x80 or more, a track muted at a jump (the jump would move it silently:
+its CC 108 returns at once, 0xA7A7B, and the restore is skipped, 0xB15CE) and a track ended before one (the jump would
+put it back in the play list and dispatch CC 105 = 1 to it, 0xB14C9 to 0xB14FE, which claims a channel for it again when
+it released its own before its end, as every shipped track does; V-JUMP's out/synthetic.txt, section 4, emulates the
+missing branch point and the ended track). Every play, in every mode, is bounded as XMIDI's: past 1,000,000 messages, 32
+MiB of them or 1,000,000 events it is refused, naming the bound and, for passes:K, the most passes that fit (in practice
+only passes:K of a long song gets there: DUNGEON.HMI fits about 90 passes).
 
 ## Conversion (`audio decode`, HmiFile.ToStandardMidi)
 
@@ -167,7 +194,7 @@ messages; each track's text names its logical and output channels. The Init phas
 2026-10-21, C6's reset choice A: it is the driver's start-up, not the song). `--loop` (owner decision D2, the
 vocabulary XMIDI's uses): once, the default (D2 and D3: C6's .mid choice B), ends at the FE 15 after the stop's
 releases, with no markers and "; loop: once through" in the song text; passes:K (K from 1 to 1,000) writes K passes,
-"; loop: K passes, jump rules read from FALL.EXE, not validated", and a quiet `--all` batch says that label once after
+"; loop: K passes, jump rules verified against FALL.EXE 1.07 by emulation", and a quiet `--all` batch says it once after
 its songs; stream writes the stored stream straight through with loopStart (before every track event of its tick) and
 loopEnd (at the FE 15 itself), byte for byte the file written before S1; XMIDI's markers is refused for an HMI song
 before anything is written. A song without a loop (FOLK3, TEST.HMI) plays to its end in every mode, and its file is the
@@ -253,7 +280,8 @@ at 0.5 less 4.5 dB measured -0.54 to +0.36 dB from capture D per section and -0.
 render at 128 was ever measured, so capture C's gate is a first measurement), the 80 s within 0.25 dB of capture D, and
 capture C's near misses (the bytes of 128 kept, no Init phase) outside the band; V-LOOP-GM, OVERSNOW at passes:4 against
 capture D's own passes 2 to 4 (which repeat at the 120 Hz loop length within 10 ms) within the same band, the stored
-stream outside it, the jump without its note cut reported (one bell on OVERSNOW: a blind spot left to V-JUMP); V-DET
+stream outside it, the jump without its note cut reported (one bell on OVERSNOW: a blind spot of this gate, which
+V-JUMP's message comparison covers, rejecting the no-cut reading on OVERSNOW and 44 other songs); V-DET
 (two renders, the same bytes); V-DEV (DaggerfallSongDevicesRetailTests, both FALL.EXE builds); a survey of the 72
 General MIDI and unnamed songs, none reaching the voice limit. Not gated: the per-2 s windows and the octave bands,
 V-RESET's 62 to 125 Hz band among them (on the pair the band would be calibrated on, MeltySynth's 62.5 to 125 Hz

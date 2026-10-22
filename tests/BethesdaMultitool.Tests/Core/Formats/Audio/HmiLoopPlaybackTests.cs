@@ -10,10 +10,14 @@ namespace BethesdaMultitool.Tests.Core.Formats.Audio;
 ///     TestOutput/quiet-music-investigation-20261020/DESIGN.md (package TestOutput/music-s1-hmi-loop-20261021). Once is
 ///     the straight play up to the global loop end, then the stop; passes plays the engine's jumps as RE13 reads them
 ///     (TestOutput/daggerfall-hmi-re-20261013/REPORT.md:57-63, :132: the note cut, the restore pairs, the one-tick seam
-///     of the tracks below the FE 15's), READ and not emulated, so these expectations pin the reading V-JUMP is to
-///     validate. Every expected line was written by hand from those rules (the package's NOTES.md shows the derivation)
-///     and matched by the package's Python mirror of the staged C# (receipts/scripts/synthetic_expectations.py and
-///     refusal_expectations.py); each test names the near miss its assertion rules out. Events read back through
+///     of the tracks below the FE 15's). Every expected line was written by hand from those rules (the package's
+///     NOTES.md shows the derivation) and matched by the package's Python mirror of the staged C#
+///     (receipts/scripts/synthetic_expectations.py and refusal_expectations.py); each test names the near miss its
+///     assertion rules out. V-JUMP then emulated FALL.EXE 1.07's player on VECTOR, LOOP_MARKERS, LOOPVEC (at master 127
+///     and 100) and LOOPCLAIM, two or three jumps each and 100 on LOOPVEC and LOOPCLAIM, and its messages equal the
+///     mirror's, so the once and passes:K channel messages these tests pin for those songs are what the engine sends
+///     (TestOutput/re-batch-20261022/loop-jump, REPORT-from-journal.md and VERDICT-from-journal.json; what the engine
+///     does with each refusal fixture is in its out/synthetic.txt, section 4). Events read back through
 ///     <see cref="StandardMidiTestReader" />.
 /// </summary>
 public sealed class HmiLoopPlaybackTests
@@ -329,7 +333,8 @@ public sealed class HmiLoopPlaybackTests
         // CC 105, FE 14 and FE 10 again (their texts at 720).
         Assert.Equal(
         [
-            .. VectorHeader("loop: 2 passes, jump rules read from FALL.EXE, not validated"), .. VectorFirstPass,
+            .. VectorHeader("loop: 2 passes, jump rules verified against FALL.EXE 1.07 by emulation"),
+            .. VectorFirstPass,
             "720 C0 05", "720 FF01 HMI global loop end to branch 0x0180, counter at 0xBE", "720 C0 05", "720 90 3C 64",
             "720 99 24 00", "721 99 24 00", "849 90 3C 00", "1200 90 40 50", "1200 E0 00 40", "1200 99 26 00",
             "1201 99 26 00", "1211 90 40 00", "1440 FF 2F 00"
@@ -434,7 +439,8 @@ public sealed class HmiLoopPlaybackTests
         // CC 7 shape ("100 B2 07 64").
         Assert.Equal(
         [
-            .. LoopVectorHeader("loop: 2 passes, jump rules read from FALL.EXE, not validated"), .. LoopVectorFirstPass,
+            .. LoopVectorHeader("loop: 2 passes, jump rules verified against FALL.EXE 1.07 by emulation"),
+            .. LoopVectorFirstPass,
             "100 B0 0A 40", "100 C0 05", "100 92 43 00", "100 B2 00 64", "100 E2 00 40",
             "100 FF01 HMI global loop end to branch 0x0180, counter at 0xBE", "100 91 40 64", "101 90 3C 64",
             "106 91 40 00", "112 90 3C 00", "131 C0 07", "180 92 43 64", "190 92 43 00", "190 FF 2F 00"
@@ -716,7 +722,7 @@ public sealed class HmiLoopPlaybackTests
         Assert.Equal("loop: 3 passes", HmiLoopExport.ForPasses(3).Describe());
         Assert.Equal("loop: the stored stream straight through", HmiLoopExport.Stream.Describe());
         Assert.Equal("loop: once through", HmiLoopExport.Once.DescribeApplied());
-        Assert.Equal("loop: 3 passes, jump rules read from FALL.EXE, not validated",
+        Assert.Equal("loop: 3 passes, jump rules verified against FALL.EXE 1.07 by emulation",
             HmiLoopExport.ForPasses(3).DescribeApplied());
     }
 }

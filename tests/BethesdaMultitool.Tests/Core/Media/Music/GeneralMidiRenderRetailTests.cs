@@ -202,8 +202,9 @@ public sealed class GeneralMidiRenderRetailTests
     ///     miss, the stored stream (the bells alone after the first loop end), must leave it in passes 2 and 3 (it ends
     ///     before pass 4). The jump without its note cut is reported: on OVERSNOW the cut releases one bell, struck on the
     ///     jump's own tick (TestOutput/music-s2-gm-renderer-20261021, receipts/out/review_census.txt), so it is expected
-    ///     inside the band, a blind spot left to V-JUMP; so are the restore pairs, which replay the state the channels
-    ///     already hold (DESIGN.md section 4, V-LOOP-GM).
+    ///     inside the band, a blind spot of this gate; so are the restore pairs, which replay the state the channels
+    ///     already hold (DESIGN.md section 4, V-LOOP-GM). V-JUMP's message comparison sees both, rejecting the no-cut
+    ///     and no-restore readings on OVERSNOW (TestOutput/re-batch-20261022/loop-jump).
     /// </summary>
     [Fact]
     public void Oversnow_FourPasses_IsCaptureDPassByPass()
@@ -226,7 +227,7 @@ public sealed class GeneralMidiRenderRetailTests
         }
 
         TestContext.Current.TestOutputHelper?.WriteLine(Inside(noCut)
-            ? "the note-cut near miss stays inside the band: V-LOOP-GM cannot see the jump's note cut on OVERSNOW (left to V-JUMP)"
+            ? "the note-cut near miss stays inside the band: V-LOOP-GM cannot see the jump's note cut on OVERSNOW (V-JUMP's comparison does)"
             : "the note-cut near miss leaves the band");
         Assert.Equal((3, 39_354L), (playback.Jumps, playback.EndTick));
         Assert.True(Inside(levels), "passes 2 to 4 must each be within the band of capture D's");

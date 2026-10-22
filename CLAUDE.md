@@ -619,8 +619,16 @@ audio info <file> [-e <entry>]             # Sample rate, depth, duration, loop/
 #   FALL.EXE (sub_b1437/sub_b1521/sub_abe82: every track in index order, CC 108 on its channel, then its branch point's
 #   restore pairs, each stored in the group's state array; ⚠ a restored CC 7 goes out with the PAIR'S INDEX as its
 #   controller number, 0xAC098, none shipped; the tracks below the FE 15's resume ONE TICK LATE, read from the tick
-#   routine sub_a07f7 and MEASURED on capture E's DRO, 58 songs), NOT EMULATED, so the song text and the CLI say "jump
-#   rules read from FALL.EXE, not validated" until V-JUMP. stream: the stored events straight through with
+#   routine sub_a07f7 and MEASURED on capture E's DRO, 58 songs), and ⚑ EMULATED by V-JUMP (2026-10-22,
+#   TestOutput/re-batch-20261022/loop-jump: REPORT-from-journal.md, and VERDICT-from-journal.json from an independent
+#   harness): FALL.EXE 1.07's player, its loop counters as stored, sends exactly the messages of S1's Python mirror of
+#   HmiPlayer (hmi_s1_mirror.py; the C# was not run there, and its tests pin it to the mirror, every song's passes:2
+#   file included) on 130/130 looping songs through three jumps (1,038,095) and ten (its passes 3..10 repeat pass 2),
+#   the once/passes:2/passes:3 plays and the once and passes:2 .mid files too; six rival readings rejected (no seam 58,
+#   no cut 45, no restore 103 songs, the other three on synthetic songs). Scope: A001 (A000's channel table; 12 songs on
+#   A002), master 127 (LOOPVEC also 100), a fresh driver; no other device type and not master 128 (only a restored CC 7
+#   reads it). The 1.0 CD's 161 sound functions are instruction-identical (masked), NOT emulated. The song text and the
+#   CLI say "jump rules verified against FALL.EXE 1.07 by emulation". stream: the stored events straight through with
 #   loopStart/loopEnd, byte for byte the pre-S1 file (for FE 13/15 the engine at counter 0; FE 11/16 the engine would
 #   take). ⚠ markers is XMIDI-only: refused for an HMI song before anything is written. FOLK3 (no loop) plays to its end
 #   in every mode; passes:K on it says the count does not apply. A counter reset to 1..254 plays once as forever, to 0

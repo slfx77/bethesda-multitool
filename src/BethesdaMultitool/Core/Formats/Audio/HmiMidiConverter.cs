@@ -57,13 +57,16 @@ namespace BethesdaMultitool.Core.Formats.Audio;
 ///         after tick 9,849, SUNNYDAY's last 1,193,521 ticks after tick 5,789, every track's tail note), is not
 ///         written, and neither is the <c>FE 15</c> nor anything after it. <see cref="HmiLoopMode.Passes" /> writes the
 ///         intro and K passes with the engine's jumps between them: the note cut, the restore pairs and the one-tick
-///         seam of the tracks below the <c>FE 15</c>'s, read from FALL.EXE and not yet validated, which the song text
-///         says. <see cref="HmiLoopExport.Stream" /> writes the stored events straight through, every FE event passed
-///         over (the engine's play with its loop counters at 0 for the FE 13 and FE 15 that test one), with the
-///         markers: byte for byte the file this converter wrote before the loop choice existed. A song without a global
-///         loop (FOLK3, TEST.HMI) plays to its end in every mode. The song text names the loop choice when it applied
-///         ("loop: once through", or "loop: 3 passes, jump rules read from FALL.EXE, not validated"); a stream and the
-///         file of a song without a loop carry none.
+///         seam of the tracks below the <c>FE 15</c>'s, read from FALL.EXE and verified against FALL.EXE 1.07's player
+///         by emulation (V-JUMP, TestOutput/re-batch-20261022/loop-jump: the once and passes:2 files of this
+///         converter's Python mirror, receipts/scripts/hmi_s1_mirror.py in TestOutput/music-s1-hmi-loop-20261021, carry
+///         the emulated player's channel messages and end tick on all 130 looping MIDI.BSA songs, and the tests pin the
+///         C# to that mirror), which the song text says. <see cref="HmiLoopExport.Stream" /> writes the stored events
+///         straight through, every FE event passed over (the engine's play with its loop counters at 0 for the FE 13
+///         and FE 15 that test one), with the markers: byte for byte the file this converter wrote before the loop
+///         choice existed. A song without a global loop (FOLK3, TEST.HMI) plays to its end in every mode. The song text
+///         names the loop choice when it applied ("loop: once through", or "loop: 3 passes, jump rules verified against
+///         FALL.EXE 1.07 by emulation"); a stream and the file of a song without a loop carry none.
 ///     </para>
 /// </summary>
 internal static class HmiMidiConverter

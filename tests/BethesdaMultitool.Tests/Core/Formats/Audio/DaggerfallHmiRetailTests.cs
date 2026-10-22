@@ -445,7 +445,12 @@ public sealed class DaggerfallHmiRetailTests
     [Fact]
     public void MidiBsa_TwoPasses_JumpAsFallExeIsRead()
     {
-        // READ, NOT EMULATED (RE13:57-63, :132): these pin the reading V-JUMP will check, so they move when it does.
+        // Read (RE13:57-63, :132) and emulated: V-JUMP ran FALL.EXE 1.07's player with its loop counters as stored
+        // against the S1 package's Python mirror of this code, and the emulated jumps reproduce these figures (the
+        // cuts, the restores, the four program changes, the end ticks, the seam's nine events) and the mirror's
+        // passes:2 play and file (channel messages and end tick) on all 130 looping MIDI.BSA songs
+        // (TestOutput/re-batch-20261022/loop-jump, REPORT-from-journal.md and VERDICT-from-journal.json). The C# was
+        // not run there: these figures, OVERSNOW's file and the whole passes:2 population below pin it to the mirror.
         var songs = LoadMidiBsa(out _);
         long jumps = 0;
         long cutAtJumps = 0;
@@ -460,8 +465,11 @@ public sealed class DaggerfallHmiRetailTests
         var seamPass1 = 0;
         var seamPass2 = 0;
         var changes = new List<(string Song, int Channel, int Was, int Restored)>();
+        var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var song in songs)
         {
+            // Every song's whole passes:2 file, FOLK3's (no loop: its stream's) included, for the population pin below.
+            files[song.Name] = HmiMidiConverter.Convert(song, loop: HmiLoopExport.ForPasses(2)).Bytes;
             var selection = song.Select(HmiFile.DefaultDevice);
             if (selection.Loop is not { } loop)
             {
@@ -547,15 +555,34 @@ public sealed class DaggerfallHmiRetailTests
         Assert.Equal((9, 9, 9, 0), (seamEvents, seamSongs, seamPass1, seamPass2));
         Assert.Equal((3_685_304L, 204_786L), (end, noteOns));
 
-        // OVERSNOW at passes:2, the whole file: its track 6 bell on the loop end's tick is played once, in pass 1.
+        // OVERSNOW at passes:2, the whole file: its track 6 bell on the loop end's tick is played once, in pass 1. The
+        // pinned file's channel messages and end tick are the emulated player's (V-JUMP compared this file, under the
+        // old label); its song text carries the jump rule label (HmiLoopExport.JumpRuleStatus), so the label moves this
+        // pin (TestOutput/music-s1-vjump-label-20261022, receipts/out/label_pins.txt).
         var oversnow = HmiMidiConverter.Convert(songs.Single(static s => s.Name == "OVERSNOW.HMI"),
             loop: HmiLoopExport.ForPasses(2)).Bytes;
-        Assert.Equal(("a63f8ca64f642bc77cf353fe384f92462981ca298e3f4d343420c4123c5ad83c", 26_199),
+        Assert.Equal(("3a1b1625934f8fc9ad10ddfeededd79c7a82b3d375513d47fca366b52f3fdbda", 26_209),
             (System.Convert.ToHexStringLower(SHA256.HashData(oversnow)), oversnow.Length));
 
+        // Every song's passes:2 file as one population: the 131 files' total and the SHA-256 of their concatenation in
+        // ordinal song-name order. V-JUMP compared the mirror's passes:2 files with the emulated player on all 130
+        // looping songs (its F2 check), so this ties the C# to it on every song, not through OVERSNOW alone; the 130
+        // carry the jump rule label, FOLK3's file none (TestOutput/music-s1-vjump-label-20261022,
+        // receipts/out/label_pins.txt, section 5).
+        using var population = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (var file in files.Values)
+        {
+            population.AppendData(file);
+        }
+
+        var populationBytes = files.Values.Sum(static f => (long)f.Length);
+        Assert.Equal(("da5401758cbd09a2965138ee393f8f3489057a1543bc6c625b34c6c4efa53eb9", 3_002_332L),
+            (System.Convert.ToHexStringLower(population.GetHashAndReset()), populationBytes));
+
         // Four tracks restore a program other than the one in force at the jump (in MIDI.BSA's order); every other
-        // restore repeats the state, so only these songs (and the synthetic vector) can show V-JUMP's no-restore
-        // control failing.
+        // restore repeats the state, so only these songs (and the synthetic vector) change what sounds when the
+        // restores are left out. V-JUMP's message comparison rejects that no-restore reading on 103 songs, every one
+        // whose branch points hold a restore pair, and its emulated jumps change exactly these four programs.
         Assert.Equal(
         [
             ("GMAGE_3.HMI", 0, 60, 70), ("RAINING.HMI", 5, 48, 45), ("FM_RAIN.HMI", 5, 48, 45),

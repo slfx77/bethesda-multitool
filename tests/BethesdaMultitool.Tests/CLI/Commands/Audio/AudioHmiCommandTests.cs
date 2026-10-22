@@ -122,7 +122,7 @@ public sealed class AudioHmiCommandTests
 
         // A quiet --all batch writes no Wrote line, so it names the passes label once, after its songs; nowhere else.
         Assert.Equal(route == "all" && mode == "passes:2",
-            text.Contains("1 HMI song(s) at --loop passes:2: jump rules read from FALL.EXE, not validated",
+            text.Contains("1 HMI song(s) at --loop passes:2: jump rules verified against FALL.EXE 1.07 by emulation",
                 StringComparison.Ordinal));
     }
 
@@ -207,7 +207,7 @@ public sealed class AudioHmiCommandTests
 
     [Theory]
     [InlineData("passes:2",
-        "2 track(s) for device A000, 8 note-ons, loop: 2 passes, 1,440 ticks (12.000 s), source loop repeats from tick 0; jump rules read from FALL.EXE, not validated")]
+        "2 track(s) for device A000, 8 note-ons, loop: 2 passes, 1,440 ticks (12.000 s), source loop repeats from tick 0; jump rules verified against FALL.EXE 1.07 by emulation")]
     [InlineData("stream",
         "2 track(s) for device A000, 6 note-ons, loop: the stored stream straight through, 726 ticks (6.050 s), to the end of track")]
     public async Task Decode_NamesTheLoopChoiceAndWhereTheFileEnds(string mode, string expected)
