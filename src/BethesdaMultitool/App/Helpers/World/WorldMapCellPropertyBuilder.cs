@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Export;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Esm.Terrain;
 using BethesdaMultitool.Core.WorldData;
 
 namespace BethesdaMultitool;
@@ -158,6 +159,15 @@ internal static class WorldMapCellPropertyBuilder
 
         properties.Add(new EsmPropertyEntry
             { Name = "Has Heightmap", Value = cell.Heightmap != null ? "Yes" : "No", Category = "Statistics" });
+        if (cell.HiddenLandQuadrants != 0)
+        {
+            // The engine culls these quadrants of the cell's LAND (CellRecord.HiddenLandQuadrants).
+            properties.Add(new EsmPropertyEntry
+            {
+                Name = "Hidden Land Quadrants", Value = LandQuadrants.Describe(cell.HiddenLandQuadrants),
+                Category = "Statistics"
+            });
+        }
     }
 
     private static void AddCellPlacedObjects(

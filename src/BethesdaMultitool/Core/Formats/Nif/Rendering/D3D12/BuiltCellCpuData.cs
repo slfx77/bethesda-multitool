@@ -30,6 +30,11 @@ internal sealed record BuiltCellCpuData(
     bool Unusable,
     int Generation)
 {
+    /// <summary>
+    ///     The built cell's <c>CellRecord.HiddenLandQuadrants</c>, for <c>CachedCellMesh12.HiddenQuadrants</c>.
+    /// </summary>
+    public byte HiddenQuadrants { get; init; }
+
     public static BuiltCellCpuData Failed(int generation) =>
         new(null, null, 0, null, default, TerrainCellHeightBounds.Invalid, true, generation);
 }

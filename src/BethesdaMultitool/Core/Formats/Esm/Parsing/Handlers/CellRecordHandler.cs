@@ -407,6 +407,7 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
         string? fullName = null;
         int? gridX = null;
         int? gridY = null;
+        byte? landHideFlags = null;
         uint flags = 0;
         float? waterHeight = null;
         uint? waterFormId = null;
@@ -461,6 +462,9 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
                     gridY = record.IsBigEndian
                         ? BinaryPrimitives.ReadInt32BigEndian(subData[4..])
                         : BinaryPrimitives.ReadInt32LittleEndian(subData[4..]);
+                    // Byte 8 is the land-hide flags: bit q hides LAND quadrant q (TESObjectCELL::GetHideLand,
+                    // Fallout 3, New Vegas and Skyrim). An 8-byte XCLC has none, which the engine reads as 0.
+                    landHideFlags = sub.DataLength >= 9 ? subData[8] : null;
                     break;
                 }
                 case "XCLW" when sub.DataLength >= 4:
@@ -585,6 +589,7 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
             CellWorldSize = ExteriorCellWorldSize(flags),
             GridX = gridX,
             GridY = gridY,
+            LandHideFlags = landHideFlags,
             WorldspaceFormId = cellWorldspace > 0 ? cellWorldspace : null,
             WorldspaceAssignmentSource = cellWorldspace > 0 ? "CellGrup" : null,
             Flags = flags,
@@ -975,6 +980,7 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
             FullName = esm.FullName ?? runtime.FullName,
             GridX = esm.GridX ?? runtime.GridX,
             GridY = esm.GridY ?? runtime.GridY,
+            LandHideFlags = esm.LandHideFlags ?? runtime.LandHideFlags,
             WorldspaceFormId = runtime.WorldspaceFormId ?? esm.WorldspaceFormId,
             WorldspaceAssignmentSource = runtime.WorldspaceFormId.HasValue
                 ? runtime.WorldspaceAssignmentSource ?? "Runtime"

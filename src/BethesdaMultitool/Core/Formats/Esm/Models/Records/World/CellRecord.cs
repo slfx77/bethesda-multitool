@@ -189,6 +189,12 @@ public record CellRecord : IReflectedEsmModel
     ///     attach decoded heights post-parse — Fallout 76 stores heights in external .btd files rather
     ///     than in-record VHGT, and Starfield has no LAND record at all. See
     ///     <see cref="BethesdaMultitool.Core.Formats.Esm.Land.BtdTerrainInjector" />.
+    ///     In a child worldspace this can be the terrain the cell holds from another worldspace's cell (Fallout 3,
+    ///     New Vegas and Skyrim WRLD PNAM bit 0, or the TES4-era WNAM rule): the object's
+    ///     <c>SourceParentCellFormId</c> names that cell, and <see cref="OwnLandHeightmap" /> keeps this cell's own,
+    ///     if it has one. Under PNAM bit 0 it is the engine's flat default grid, with no provenance stamp, where that
+    ///     worldspace has no LAND heights at the grid. <see cref="HiddenLandQuadrants" /> says which part of it the
+    ///     engine draws.
     /// </summary>
     public LandHeightmap? Heightmap { get; set; }
 
@@ -200,13 +206,55 @@ public record CellRecord : IReflectedEsmModel
     /// </summary>
     public LandHeightmap? CapturedLandHeightmap { get; set; }
 
-    /// <summary>Associated LAND visual subrecords (VCLR/VTEX/BTXT/ATXT/VTXT), if found.</summary>
+    /// <summary>
+    ///     Associated LAND visual subrecords (VCLR/VTEX/BTXT/ATXT/VTXT), if found. In a child worldspace this can be
+    ///     the visual data the cell holds from another worldspace's cell (Fallout 3, New Vegas and Skyrim WRLD PNAM
+    ///     bit 0, or the TES4-era WNAM rule): the object's <c>SourceParentCellFormId</c> names that cell, and
+    ///     <see cref="OwnLandVisualData" /> keeps this cell's own, if it has one. Under PNAM bit 0 it is null where
+    ///     that worldspace's same-grid LAND carries none or there is no LAND there.
+    /// </summary>
     // Settable (like Heightmap) so the Fallout 76 terrain injector can attach BTD-derived land-texture
     // data to an already-parsed exterior cell (FO76 keeps terrain in an external .btd, not the CELL).
     public LandVisualData? LandVisualData { get; set; }
 
+    /// <summary>
+    ///     The cell's OWN LAND heights while <see cref="Heightmap" /> holds what another worldspace's LAND gives it.
+    ///     Set only by the Fallout 3, New Vegas and Skyrim WRLD PNAM bit 0 rule
+    ///     (<c>CellLinkageHandler.InheritTerrainFromParentWorldspaces</c>): every exterior cell of a child worldspace
+    ///     whose PNAM sets bit 0 (PU_LAND, "Use Land Data") loads its source worldspace's same-grid LAND, its own
+    ///     record's terrain unread by the engine. Kept so the source values stay reachable; null when the cell holds
+    ///     its own LAND or its own LAND has no heights.
+    /// </summary>
+    public LandHeightmap? OwnLandHeightmap { get; set; }
+
+    /// <summary>
+    ///     The cell's OWN LAND visual data while <see cref="CellRecord.LandVisualData" /> holds another worldspace's,
+    ///     as for <see cref="OwnLandHeightmap" />; null when the cell holds its own LAND or its own LAND carries none.
+    /// </summary>
+    public LandVisualData? OwnLandVisualData { get; set; }
+
+    /// <summary>
+    ///     XCLC byte 8 as stored, the land-hide flags: bit q hides quadrant q of the cell's LAND (0 south-west,
+    ///     1 south-east, 2 north-west, 3 north-east; bits 4 to 7 are unused). TESObjectCELL::GetHideLand tests it
+    ///     (New Vegas 0x823821D0, Fallout 3 0x00744E80, Skyrim 0x005135C0). Null when the XCLC has no byte 8, as with
+    ///     the 8-byte XCLC most Fallout 3 cells store, which leaves the engine's copy 0.
+    /// </summary>
+    public byte? LandHideFlags { get; init; }
+
+    /// <summary>
+    ///     The quadrants of this cell's terrain the engine does not draw, bit q for quadrant q as in
+    ///     <see cref="LandHideFlags" />; 0 draws all of it. Set for Fallout 3, New Vegas and Skyrim by
+    ///     <c>CellLinkageHandler.InheritTerrainFromParentWorldspaces</c> from TESObjectLAND::Attach3D's cull: all four
+    ///     when the cell's worldspace remaps its LAND (WRLD PNAM bit 0) and the cell holds no reference, each quadrant
+    ///     whose <see cref="LandHideFlags" /> bit is set, and in Skyrim all four when the cell's worldspace sets WRLD
+    ///     DATA 0x10; 0 for every other game. A draw rule only: <see cref="Heightmap" /> and
+    ///     <see cref="CellRecord.LandVisualData" /> keep the terrain the engine loads and builds collision from before
+    ///     the cull, and the 3D view, its picking and the 2D map leave the hidden quadrants out.
+    /// </summary>
+    public byte HiddenLandQuadrants { get; set; }
+
     /// <summary>Runtime terrain mesh extracted from LoadedLandData heap pointers (if available).</summary>
-    // Settable like its three terrain siblings above, so AttachTerrainData can assign in place
+    // Settable like its terrain siblings above, so AttachTerrainData can assign in place
     // instead of cloning every gridded cell (and forking the aliased worldspace cell lists).
     public RuntimeTerrainMesh? RuntimeTerrainMesh { get; set; }
 

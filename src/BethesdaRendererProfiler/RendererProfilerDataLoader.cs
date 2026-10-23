@@ -1,6 +1,7 @@
 using BethesdaMultitool;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.FileFormat;
+using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Semantic;
@@ -67,6 +68,12 @@ internal static class RendererProfilerDataLoader
                 // it (RenderableReference.TryBuild) — a converted plugin's refs onto master bases
                 // rendered as "missing entirely" until this ran.
                 semantic.RelinkWorldspaceCells().ResolvePlacedModels();
+
+                // The land-rule pass the GUI runs after its merge (SingleFileTab.WorldMap.cs): each plugin was parsed
+                // alone, so a cell holds its overriding plugin's PNAM bit 0 terrain and hidden-quadrant mask.
+                CellLinkageHandler.ApplyParentLandRulesToMergedRecords(semantic,
+                    primary.FileType == AnalysisFileType.Minidump ? loadOrderRecords : null,
+                    preserveEffectiveTerrain: primary.FileType == AnalysisFileType.Minidump);
             }
         }
 
@@ -143,6 +150,12 @@ internal static class RendererProfilerDataLoader
         if (records is null)
         {
             throw new InvalidOperationException("The resolved Data directory produced no parsed records.");
+        }
+
+        // Each plugin was parsed alone: apply the land rules again over the merged records, as the GUI does.
+        if (sourceSet.Sources.Count > 1)
+        {
+            CellLinkageHandler.ApplyParentLandRulesToMergedRecords(records);
         }
 
         progress?.Report("Building world-view render data...");

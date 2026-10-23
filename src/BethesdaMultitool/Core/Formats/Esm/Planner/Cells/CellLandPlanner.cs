@@ -80,8 +80,13 @@ public static class CellLandPlanner
             var cellKind = isOverride ? "master-override" : "DMP-new";
             LandHeightmap? heightmap = null;
             var source = CellLandHeightSource.CapturedHeightmap;
-            var fallbackHeightmap = cell.Heightmap is { ExactHeights: null } && IsUsable(cell.Heightmap)
-                ? cell.Heightmap
+            // A Fallout 3, New Vegas or Skyrim child worldspace with WRLD PNAM bit 0 draws its source worldspace's
+            // LAND (or none): the parse then keeps the cell's own LAND in OwnLandHeightmap/OwnLandVisualData, and
+            // only that is this cell's to emit (CellLinkageHandler.InheritTerrainFromParentWorldspaces).
+            var ownLandMovedAside = cell.OwnLandHeightmap is not null || cell.OwnLandVisualData is not null;
+            var ownHeightmap = ownLandMovedAside ? cell.OwnLandHeightmap : cell.Heightmap;
+            var fallbackHeightmap = ownHeightmap is { ExactHeights: null } && IsUsable(ownHeightmap)
+                ? ownHeightmap
                 : null;
             var capturedHeightmap = IsUsable(cell.CapturedLandHeightmap)
                 ? cell.CapturedLandHeightmap
@@ -129,7 +134,7 @@ public static class CellLandPlanner
                         // when it belongs to this CELL. If the enrichment projection is ever
                         // absent, reconstruct only with the base-height provenance carried by
                         // the mesh itself; an unavailable base fails closed below.
-                        heightmap = cell.Heightmap is
+                        heightmap = ownHeightmap is
                                     {
                                         ExactHeights: not null,
                                         SourceParentCellFormId: var heightmapParent
@@ -228,7 +233,7 @@ public static class CellLandPlanner
                 runtimeVertexColors = mesh.ToLandVertexColorBytes();
             }
 
-            var visualData = cell.LandVisualData;
+            var visualData = ownLandMovedAside ? cell.OwnLandVisualData : cell.LandVisualData;
             if (visualData is not null && visualData.SourceParentCellFormId != cell.FormId)
             {
                 diagnostics.Add(new PlanDiagnostic

@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
+using BethesdaMultitool.Core.Formats.Esm.Terrain;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Lighting;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
@@ -757,9 +758,11 @@ internal sealed class DecodedTerrainCell
         float[] heights,
         bool fromEsmHeightmap,
         bool fromRuntimeTerrain,
-        bool missingTerrain)
+        bool missingTerrain,
+        byte hiddenQuadrants)
     {
         Heights = heights;
+        HiddenQuadrants = hiddenQuadrants;
         FromEsmHeightmap = fromEsmHeightmap;
         FromRuntimeTerrain = fromRuntimeTerrain;
         MissingTerrain = missingTerrain;
@@ -796,6 +799,13 @@ internal sealed class DecodedTerrainCell
     internal bool FromEsmHeightmap { get; }
     internal bool FromRuntimeTerrain { get; }
     internal bool MissingTerrain { get; }
+
+    /// <summary>
+    ///     The cell's <c>CellRecord.HiddenLandQuadrants</c> when decoded. The heights stay whole (the engine
+    ///     loads and collides with them); the water masks below are dry over a hidden quadrant, which draws no
+    ///     terrain, as the 2D map's terrain layers leave it out.
+    /// </summary>
+    internal byte HiddenQuadrants { get; }
     internal bool HasTerrain => Heights.Length == HeightCount;
 
     /// <summary>
@@ -819,7 +829,7 @@ internal sealed class DecodedTerrainCell
 
         if (source is null)
         {
-            return new DecodedTerrainCell([], false, false, true);
+            return new DecodedTerrainCell([], false, false, true, cell.HiddenLandQuadrants);
         }
 
         var calculated = source.CalculateHeights();
@@ -839,7 +849,7 @@ internal sealed class DecodedTerrainCell
             }
         }
 
-        return new DecodedTerrainCell(flat, fromEsm, fromRuntime, false);
+        return new DecodedTerrainCell(flat, fromEsm, fromRuntime, false, cell.HiddenLandQuadrants);
     }
 
     internal float HeightAt(int x, int y)
@@ -883,6 +893,7 @@ internal sealed class DecodedTerrainCell
             }
 
             BlurWaterMask(mask, GridSize, GridSize);
+            LandQuadrants.ClearHiddenPixels(mask, GridSize, HiddenQuadrants);
             _waterMaskByHeightBits[key] = mask;
             LowResWaterMask = mask;
             return mask;
@@ -980,6 +991,7 @@ internal sealed class DecodedTerrainCell
             }
         }
 
+        LandQuadrants.ClearHiddenPixels(mask, pixelsPerCell, HiddenQuadrants);
         return mask;
     }
 
@@ -1109,6 +1121,7 @@ internal sealed class DecodedTerrainCell
             }
         }
 
+        LandQuadrants.ClearHiddenPixels(mask, N, self.HiddenQuadrants);
         return mask;
     }
 

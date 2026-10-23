@@ -34,4 +34,31 @@ public class CellXclcGridParsingTests
         Assert.Equal(5, cell.GridX);
         Assert.Equal(-7, cell.GridY);
     }
+
+    [Theory]
+    [InlineData(12, (byte)0x0D, (byte)0x0D)]
+    [InlineData(8, (byte)0x0D, null)] // no byte 8: the engine's exterior data keeps 0
+    public void ExteriorCell_ReadsXclcByte8AsTheLandHideFlags(int xclcByteCount, byte written, byte? expected)
+    {
+        // Byte 8 of XCLC hides LAND quadrant q by bit q (TESObjectCELL::GetHideLand); a Fallout 3 8-byte XCLC
+        // has none.
+        var result = new EsmTestFileBuilder()
+            .AddWorldspace(new WorldspaceData
+            {
+                FormId = 0x100,
+                EditorId = "TestWorld",
+                ExteriorCells =
+                {
+                    new CellData
+                    {
+                        FormId = 0x200, GridX = 5, GridY = -7, XclcByteCount = xclcByteCount,
+                        XclcLandFlags = written
+                    }
+                }
+            })
+            .BuildAndAnalyze();
+
+        var ws = Assert.Single(result.Collection.Worldspaces);
+        Assert.Equal(expected, ws.Cells.Single(c => c.FormId == 0x200).LandHideFlags);
+    }
 }

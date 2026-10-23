@@ -19,8 +19,10 @@ public sealed class CellEncoder : IRecordEncoder
     private static readonly Dictionary<string, Func<CellRecord, object?>> XclcExtractors = new(StringComparer.Ordinal)
     {
         ["X"] = m => m.GridX ?? 0,
-        ["Y"] = m => m.GridY ?? 0
-        // LandFlags / ForceHideLand left unset → zero-fill (the prior encoder also wrote 0).
+        ["Y"] = m => m.GridY ?? 0,
+        // XCLC byte 8, the land-hide flags, as the CELL record stored them. Record data, not the derived
+        // HiddenLandQuadrants draw rule; unknown (null) zero-fills as before.
+        ["LandFlags"] = m => m.LandHideFlags
     };
 
     public string RecordType => "CELL";
@@ -76,7 +78,7 @@ public sealed class CellEncoder : IRecordEncoder
 
         subs.Add(new EncodedSubrecord("DATA", [dataFlags]));
 
-        // XCLC — exterior cells only. 12 bytes: int32 X, int32 Y, uint32 ForceHideLand=0.
+        // XCLC, exterior cells only. 12 bytes: int32 X, int32 Y, u8 LandFlags (the cell's LandHideFlags), 3 unused.
         if (!cell.IsInterior)
         {
             if (!cell.GridX.HasValue || !cell.GridY.HasValue)

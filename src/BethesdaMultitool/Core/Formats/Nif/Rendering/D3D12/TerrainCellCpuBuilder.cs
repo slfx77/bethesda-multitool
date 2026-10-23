@@ -59,7 +59,10 @@ internal static class TerrainCellCpuBuilder
             grid,
             TerrainCellHeightBounds.FromVertices(vertices),
             Unusable: false,
-            generation);
+            generation)
+        {
+            HiddenQuadrants = cell.HiddenLandQuadrants
+        };
     }
 
     /// <summary>

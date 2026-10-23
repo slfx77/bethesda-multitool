@@ -237,7 +237,8 @@ internal sealed class EsmTestFileBuilder
         // GRUPs still position the record structurally.
         var cellRecord = cell.OmitXclc
             ? BuildCellRecord(cell.FormId, cell.EditorId, null, null)
-            : BuildCellRecord(cell.FormId, cell.EditorId, cell.GridX, cell.GridY, cell.XclcByteCount);
+            : BuildCellRecord(cell.FormId, cell.EditorId, cell.GridX, cell.GridY, cell.XclcByteCount,
+                cell.XclcLandFlags);
         ms.Write(cellRecord);
 
         if (cell.PersistentRefs.Count > 0)
@@ -323,7 +324,7 @@ internal sealed class EsmTestFileBuilder
     }
 
     private static byte[] BuildCellRecord(uint formId, string? editorId, int? gridX, int? gridY,
-        int xclcByteCount = 12)
+        int xclcByteCount = 12, byte xclcLandFlags = 0)
     {
         var subs = new List<(string, byte[])>();
 
@@ -342,6 +343,11 @@ internal sealed class EsmTestFileBuilder
             var xclc = new byte[xclcByteCount];
             BinaryPrimitives.WriteInt32LittleEndian(xclc, gridX.Value);
             BinaryPrimitives.WriteInt32LittleEndian(xclc.AsSpan(4), gridY.Value);
+            if (xclcByteCount >= 9)
+            {
+                xclc[8] = xclcLandFlags;
+            }
+
             subs.Add(("XCLC", xclc));
         }
 
@@ -466,6 +472,9 @@ internal sealed class EsmTestFileBuilder
 
         /// <summary>XCLC byte length: 8 (Fallout 3: X, Y) or 12 (Fallout NV: X, Y, forceHideLand).</summary>
         public int XclcByteCount { get; init; } = 12;
+
+        /// <summary>XCLC byte 8, the land-hide flags, written when the XCLC is long enough to hold it.</summary>
+        public byte XclcLandFlags { get; init; }
 
         /// <summary>Write the CELL without any XCLC (TES4 exterior cells can omit it, e.g. Toddland).</summary>
         public bool OmitXclc { get; init; }
