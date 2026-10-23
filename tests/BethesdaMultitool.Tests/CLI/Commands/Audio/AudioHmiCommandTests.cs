@@ -65,6 +65,24 @@ public sealed class AudioHmiCommandTests
             text, StringComparison.Ordinal);
     }
 
+    /// <summary>A loose HMI payload named like its MIDI output is refused before its original bytes can be replaced.</summary>
+    [Fact]
+    public async Task Decode_HmiNamedMidIntoItsOwnFolder_PreservesOriginalInput()
+    {
+        using var directory = new CliExeRunner.TempDirectory();
+        var original = HmiMidiConverterTests.Vector();
+        var input = Path.Combine(directory.Path, "VECTOR.mid");
+        await File.WriteAllBytesAsync(input, original, TestContext.Current.CancellationToken);
+
+        var (exitCode, text) = await SemanticTes3CommandInvoker.InvokeAsync(AudioCommand.Create(),
+            ["decode", input, "-o", directory.Path], TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("cannot replace its original input", text, StringComparison.Ordinal);
+        Assert.Equal(original, await File.ReadAllBytesAsync(input, TestContext.Current.CancellationToken));
+        Assert.Equal(input, Assert.Single(Directory.GetFiles(directory.Path)));
+    }
+
     /// <summary>
     ///     The loop choice reaches every route. VECTOR.HMI's drums play at velocity 0 (a fresh drum volume), so the
     ///     notes that sound are its channel-0 strikes: 2 once through, 4 in two passes, 3 in the stream (its tail note

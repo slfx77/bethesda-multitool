@@ -79,8 +79,15 @@ public sealed partial class AssetBrowserTab
         var loop = song.HasLoop ? AssetMusicSource.LoopFromCount(MusicLoopPasses.Value) : HmiLoopExport.Once;
         var overwrite = AssetExportOverwrite.IsChecked == true;
         var snapshot = _sourceSnapshot;
+        var node = _previewNode;
         await RunAssetExportAsync(() => MediaInputLease.Own(snapshot?.AcquireLease()), async (_, token) =>
         {
+            if (node is null)
+                throw new InvalidOperationException("The song's original source identity is unavailable.");
+            var inputPath = song.Source.Entry is not null ? node.Source
+                : Path.Combine(node.Source, node.VirtualPath.Replace('/', Path.DirectorySeparatorChar)
+                    .Replace('\\', Path.DirectorySeparatorChar));
+            void ValidateOutput(string path) => HmiMusicExport.RefuseInputReplacement(inputPath, path);
             var output = await PickFolderAsync();
             if (output is null || _disposed)
             {
@@ -109,7 +116,7 @@ public sealed partial class AssetBrowserTab
                 var request = new HmiRenderRequest(HmiFile.DefaultDevice, HmiPlayer.DefaultMasterVolume, loop,
                     MusicSampleFormat.Pcm16);
                 var render = await Task.Run(() => HmiMusicExport.WriteGeneralMidi(song.Source, request,
-                    ShippedGmRenderer.Get(), output, overwrite, token), token);
+                    ShippedGmRenderer.Get(), output, overwrite, ValidateOutput, token), token);
                 if (!_disposed)
                 {
                     SetLocalizedAssetExportStatus("AssetMusic_WroteWav", render.WavePath,
@@ -119,7 +126,7 @@ public sealed partial class AssetBrowserTab
             else
             {
                 var midi = await Task.Run(() => HmiMusicExport.WriteMidi(song.Source.Song, HmiFile.DefaultDevice,
-                    HmiPlayer.DefaultMasterVolume, loop, output, overwrite), token);
+                    HmiPlayer.DefaultMasterVolume, loop, output, overwrite, ValidateOutput, token), token);
                 if (!_disposed)
                 {
                     SetLocalizedAssetExportStatus("AssetMusic_WroteMidi", midi.Path);

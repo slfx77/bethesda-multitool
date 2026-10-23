@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.Text.Json;
+using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.AssetBrowse;
 
 namespace BethesdaMultitool.CLI.Commands.Assets;
@@ -127,6 +128,7 @@ internal static class AssetsCommand
                 return 1;
             }
         });
+        AssetExportCommandRetirement.Retain(command);
         return command;
     }
 

@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using BethesdaMultitool.Core.Formats.Audio;
+using Slfx77.Multitool.Core.Operations;
 
 namespace BethesdaMultitool.Core.Media.Music;
 
@@ -328,20 +329,41 @@ internal static class HmiMusicExport
     /// <param name="loop">Once, passes:K or stream.</param>
     /// <param name="outputDirectory">The folder.</param>
     /// <param name="overwrite">Whether an existing file is replaced.</param>
+    /// <param name="cancellationToken">Cancels before conversion, staging and final publication.</param>
     /// <returns>The file and the conversion.</returns>
     /// <exception cref="IOException">The file exists and <paramref name="overwrite" /> is false.</exception>
     public static HmiMidiExport WriteMidi(HmiFile song, ushort device, int masterVolume, HmiLoopExport loop,
-        string outputDirectory, bool overwrite)
+        string outputDirectory, bool overwrite, CancellationToken cancellationToken = default) =>
+        WriteMidi(song, device, masterVolume, loop, outputDirectory, overwrite, null, cancellationToken);
+
+    /// <summary>Writes <c>&lt;stem&gt;.mid</c> (<see cref="HmiMidiConverter.Convert" />).</summary>
+    /// <param name="song">The song.</param>
+    /// <param name="device">The driver type whose tracks play.</param>
+    /// <param name="masterVolume">The master volume, 0 to 127: a .mid cannot hold the data bytes of 128.</param>
+    /// <param name="loop">Once, passes:K or stream.</param>
+    /// <param name="outputDirectory">The folder.</param>
+    /// <param name="overwrite">Whether an existing file is replaced.</param>
+    /// <param name="validateOutput">Checks the actual planned path before generation and again before installation.</param>
+    /// <param name="cancellationToken">Cancels before conversion, staging and final publication.</param>
+    /// <returns>The file and the conversion.</returns>
+    /// <exception cref="IOException">The file exists and <paramref name="overwrite" /> is false.</exception>
+    public static HmiMidiExport WriteMidi(HmiFile song, ushort device, int masterVolume, HmiLoopExport loop,
+        string outputDirectory, bool overwrite, Action<string>? validateOutput,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(outputDirectory);
+        cancellationToken.ThrowIfCancellationRequested();
         var path = Path.Combine(outputDirectory, Stem(song) + MidiSuffix);
+        validateOutput?.Invoke(path);
         if (!overwrite)
         {
             RefuseExisting(path);
         }
 
         var conversion = HmiMidiConverter.Convert(song, device, masterVolume, loop);
-        File.WriteAllBytes(path, conversion.Bytes);
+        Publish(path,
+            (stream, token) => stream.WriteAsync(conversion.Bytes, token).AsTask(),
+            overwrite, cancellationToken, () => validateOutput?.Invoke(path));
         return new HmiMidiExport(path, conversion);
     }
 
@@ -359,16 +381,36 @@ internal static class HmiMusicExport
     /// <returns>The files, the render and the receipt.</returns>
     /// <exception cref="IOException">A file exists and <paramref name="overwrite" /> is false.</exception>
     public static HmiGmExport WriteGeneralMidi(HmiMusicSource source, HmiRenderRequest request, GmRenderer renderer,
-        string outputDirectory, bool overwrite, CancellationToken cancellationToken = default)
+        string outputDirectory, bool overwrite, CancellationToken cancellationToken = default) =>
+        WriteGeneralMidi(source, request, renderer, outputDirectory, overwrite, null, cancellationToken);
+
+    /// <summary>
+    ///     Renders <paramref name="source" /> on General MIDI and writes <c>&lt;stem&gt;.gm.wav</c> and
+    ///     <c>&lt;stem&gt;.render.json</c>: planned first (<see cref="Plan" />), so a request that cannot render is
+    ///     refused before any file is opened.
+    /// </summary>
+    /// <param name="source">The song and its identity.</param>
+    /// <param name="request">Device, master volume, loop and format.</param>
+    /// <param name="renderer">The General MIDI renderer.</param>
+    /// <param name="outputDirectory">The folder.</param>
+    /// <param name="overwrite">Whether existing files are replaced.</param>
+    /// <param name="validateOutput">Checks each actual planned path before generation and again before installation.</param>
+    /// <param name="cancellationToken">Cancels the render.</param>
+    /// <returns>The files, the render and the receipt.</returns>
+    /// <exception cref="IOException">A file exists and <paramref name="overwrite" /> is false.</exception>
+    public static HmiGmExport WriteGeneralMidi(HmiMusicSource source, HmiRenderRequest request, GmRenderer renderer,
+        string outputDirectory, bool overwrite, Action<string>? validateOutput,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         return WriteGeneralMidi(source, Plan(source.Song, request), renderer, outputDirectory, overwrite,
-            cancellationToken);
+            validateOutput, cancellationToken);
     }
 
     /// <summary>
-    ///     Writes a planned render of <paramref name="source" />: <c>&lt;stem&gt;.gm.wav</c> through a <c>.partial</c>
-    ///     file, removed when the render fails or is canceled, then <c>&lt;stem&gt;.render.json</c>.
+    ///     Writes a planned render of <paramref name="source" /> through its owned Shared sibling stage, then
+    ///     <c>&lt;stem&gt;.render.json</c>. Each complete output publishes independently; failed stage retirement stays
+    ///     explicit, and unrelated old fixed-name partial files are untouched.
     /// </summary>
     /// <param name="source">The song and its identity.</param>
     /// <param name="plan">The plan of <paramref name="source" />'s song (<see cref="Plan" />).</param>
@@ -379,7 +421,26 @@ internal static class HmiMusicExport
     /// <returns>The files, the render and the receipt.</returns>
     /// <exception cref="IOException">A file exists and <paramref name="overwrite" /> is false.</exception>
     public static HmiGmExport WriteGeneralMidi(HmiMusicSource source, HmiRenderPlan plan, GmRenderer renderer,
-        string outputDirectory, bool overwrite, CancellationToken cancellationToken = default)
+        string outputDirectory, bool overwrite, CancellationToken cancellationToken = default) =>
+        WriteGeneralMidi(source, plan, renderer, outputDirectory, overwrite, null, cancellationToken);
+
+    /// <summary>
+    ///     Writes a planned render of <paramref name="source" /> through its owned Shared sibling stage, then
+    ///     <c>&lt;stem&gt;.render.json</c>. Each complete output publishes independently; failed stage retirement stays
+    ///     explicit, and unrelated old fixed-name partial files are untouched.
+    /// </summary>
+    /// <param name="source">The song and its identity.</param>
+    /// <param name="plan">The plan of <paramref name="source" />'s song (<see cref="Plan" />).</param>
+    /// <param name="renderer">The General MIDI renderer.</param>
+    /// <param name="outputDirectory">The folder.</param>
+    /// <param name="overwrite">Whether existing files are replaced.</param>
+    /// <param name="validateOutput">Checks each actual planned path before generation and again before installation.</param>
+    /// <param name="cancellationToken">Cancels the render.</param>
+    /// <returns>The files, the render and the receipt.</returns>
+    /// <exception cref="IOException">A file exists and <paramref name="overwrite" /> is false.</exception>
+    public static HmiGmExport WriteGeneralMidi(HmiMusicSource source, HmiRenderPlan plan, GmRenderer renderer,
+        string outputDirectory, bool overwrite, Action<string>? validateOutput,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(plan);
@@ -388,40 +449,31 @@ internal static class HmiMusicExport
         var stem = Stem(source.Song);
         var wavePath = Path.Combine(outputDirectory, stem + WaveSuffix);
         var receiptPath = Path.Combine(outputDirectory, stem + ReceiptSuffix);
+        validateOutput?.Invoke(wavePath);
+        validateOutput?.Invoke(receiptPath);
         if (!overwrite)
         {
             RefuseExisting(wavePath);
             RefuseExisting(receiptPath);
         }
 
-        var partial = wavePath + ".partial";
-        var completed = false;
-        HmiGmRendering rendering;
-        MusicWaveWriter writer;
-        try
+        HmiGmRendering? rendering = null;
+        MusicWaveWriter? writer = null;
+        Publish(wavePath, (stream, token) =>
         {
-            using (var stream = new FileStream(partial, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
-            {
-                writer = new MusicWaveWriter(stream, plan.Request.Format);
-                rendering = Render(source.Song, plan, renderer, writer, cancellationToken);
-                writer.Complete();
-            }
+            writer = new MusicWaveWriter(stream, plan.Request.Format);
+            rendering = Render(source.Song, plan, renderer, writer, token);
+            writer.Complete();
+            return Task.CompletedTask;
+        }, overwrite, cancellationToken, () => validateOutput?.Invoke(wavePath));
 
-            File.Move(partial, wavePath, true);
-            completed = true;
-        }
-        finally
-        {
-            if (!completed)
-            {
-                DeletePartial(partial);
-            }
-        }
-
-        var receipt = Receipt(source, plan.Request, renderer.Description, rendering, Path.GetFileName(wavePath),
-            writer.ClippedSamples);
-        File.WriteAllBytes(receiptPath, Serialize(receipt));
-        return new HmiGmExport(wavePath, receiptPath, rendering, receipt);
+        var receipt = Receipt(source, plan.Request, renderer.Description, rendering!, Path.GetFileName(wavePath),
+            writer!.ClippedSamples);
+        var receiptBytes = Serialize(receipt);
+        Publish(receiptPath,
+            (stream, token) => stream.WriteAsync(receiptBytes, token).AsTask(),
+            overwrite, cancellationToken, () => validateOutput?.Invoke(receiptPath));
+        return new HmiGmExport(wavePath, receiptPath, rendering!, receipt);
     }
 
     /// <summary>
@@ -589,15 +641,37 @@ internal static class HmiMusicExport
         }
     }
 
-    private static void DeletePartial(string partial)
+    /// <summary>Protects an identified original source entry without changing existing output names.</summary>
+    /// <param name="inputPath">The absolute loose-file or container path captured by the owning caller.</param>
+    /// <param name="outputPath">The actual computed output path supplied by this export service.</param>
+    /// <exception cref="InvalidOperationException">The source identity is unavailable or the output would replace it.</exception>
+    /// <remarks>Compares full paths using host case rules. It does not claim hardlink identity or hostile-race protection.</remarks>
+    internal static void RefuseInputReplacement(string inputPath, string outputPath)
     {
-        try
-        {
-            File.Delete(partial);
-        }
-        catch (IOException)
-        {
-            // The render's own failure is the one to report; a partial file left behind is named .partial.
-        }
+        if (!Path.IsPathFullyQualified(inputPath))
+            throw new InvalidOperationException("A music export requires its original absolute input path.");
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (string.Equals(Path.GetFullPath(inputPath), Path.GetFullPath(outputPath), comparison))
+            throw new InvalidOperationException("A music export cannot replace its original input; choose another output folder.");
+    }
+
+    /// <summary>Uses Shared staging while preserving this synchronous service's worker-thread contract.</summary>
+    /// <param name="destination">The complete output file.</param>
+    /// <param name="write">Finishes its complete payload without retaining the borrowed staging stream.</param>
+    /// <param name="overwrite">Whether final installation may replace an existing file.</param>
+    /// <param name="cancellationToken">Cancels generation and the final prepublication boundary.</param>
+    /// <param name="validateBeforePublish">Rechecks the actual final path after Shared closes its owned stage.</param>
+    private static void Publish(string destination, Func<Stream, CancellationToken, Task> write, bool overwrite,
+        CancellationToken cancellationToken, Action? validateBeforePublish = null)
+    {
+        Task<StagedStreamExportResult> Start() => StagedStreamExport.WriteGeneratedAsync(destination, write,
+            StagedStreamPublicationPolicy.Move, overwrite, validateBeforePublish, cancellationToken);
+        // Shared retirement yields before releasing its stage. A synchronous caller with a dispatcher/test
+        // context must not block that same context; GUI exports already run on a worker and take the direct path.
+        // Dispatch must run even after cancellation so retirement is not stranded. Start retains the original
+        // token for Shared generation/publication; None controls only scheduling onto the default scheduler.
+        var publication = SynchronizationContext.Current is null && TaskScheduler.Current == TaskScheduler.Default
+            ? Start() : Task.Run(Start, CancellationToken.None);
+        publication.GetAwaiter().GetResult();
     }
 }

@@ -1,6 +1,8 @@
 using System.CommandLine;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using BethesdaMultitool.CLI.Shared;
+using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
@@ -8,6 +10,7 @@ using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Interplay;
 using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Media.Music;
+using Slfx77.Multitool.Core.Operations;
 using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Commands.Audio;
@@ -100,21 +103,35 @@ public static class AudioCommand
         command.Options.Add(renderOption);
         command.Options.Add(floatOption);
         command.Options.Add(masterVolumeOption);
-        command.SetAction((parseResult, cancellationToken) => Guarded(() =>
+        command.SetAction((parseResult, cancellationToken) => Guarded(async () =>
         {
             var exports = new HmiExports(HmiRenderChoice.Parse(parseResult.GetValue(renderOption),
                 parseResult.GetValue(floatOption), parseResult.GetValue(masterVolumeOption)), loadBank,
-                cancellationToken);
-            RunDecode(
-                parseResult.GetValue(inputArg)!,
-                parseResult.GetValue(entryOption),
-                parseResult.GetValue(allOption),
-                parseResult.GetValue(outputOption)!,
-                ParseDevice(parseResult.GetValue(deviceOption)),
-                XmidiLoopExport.Parse(parseResult.GetValue(loopOption)),
-                exports);
-            exports.ReportUnused(parseResult.GetValue(inputArg)!);
+                parseResult.GetValue(inputArg)!, cancellationToken);
+            var source = new DecodeSourceOwner();
+            await AssetExportWorkflow.RunAsync(() => source, captureFailure =>
+            {
+                try
+                {
+                    RunDecode(
+                        parseResult.GetValue(inputArg)!,
+                        parseResult.GetValue(entryOption),
+                        parseResult.GetValue(allOption),
+                        parseResult.GetValue(outputOption)!,
+                        ParseDevice(parseResult.GetValue(deviceOption)),
+                        XmidiLoopExport.Parse(parseResult.GetValue(loopOption)),
+                        exports, source);
+                    exports.ReportUnused(parseResult.GetValue(inputArg)!);
+                    return Task.FromResult(0);
+                }
+                catch (Exception failure)
+                {
+                    captureFailure(failure);
+                    throw;
+                }
+            }, cancellationToken);
         }, cancellationToken));
+        AssetExportCommandRetirement.Retain(command);
         return command;
     }
 
@@ -168,27 +185,43 @@ public static class AudioCommand
 
     /// <summary>
     ///     Runs a command's action, printing a refusal as an error (exit 1) and a cancellation (Ctrl+C) as such (exit
-    ///     130): a render in progress has removed its <c>.partial</c> file by then, and finished files are kept.
+    ///     130): ordinary reporting follows retirement of the render's owned Shared sibling stage; finished files
+    ///     and unrelated old fixed-name partial files are kept. Pending retirement reaches the command's owner.
     /// </summary>
     private static Task<int> Guarded(Action action, CancellationToken cancellationToken = default)
     {
-        try
+        return Guarded(() =>
         {
             action();
+            return Task.CompletedTask;
+        }, cancellationToken);
+    }
+
+    /// <summary>Reports ordinary completed failures only after the decode workflow has retired its exact source.</summary>
+    /// <param name="action">The complete decode and output-retirement action.</param>
+    /// <param name="cancellationToken">The command's cancellation request.</param>
+    /// <returns>The existing success, ordinary error or cancellation exit code.</returns>
+    private static async Task<int> Guarded(Func<Task> action, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await action();
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException failure) when (cancellationToken.IsCancellationRequested &&
+            failure.Data[AssetExportWorkflow.RetirementDataKey] is null)
         {
             AnsiConsole.MarkupLine("[yellow]Canceled.[/] Finished files were kept; the render in progress left none.");
-            return Task.FromResult(130);
+            return 130;
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException
+        catch (Exception ex) when (ex.Data[AssetExportWorkflow.RetirementDataKey] is null &&
+                                   ex is IOException or InvalidDataException or NotSupportedException
                                        or InvalidOperationException)
         {
             AnsiConsole.MarkupLine("[red]Error:[/] {0}", Markup.Escape(ex.Message));
-            return Task.FromResult(1);
+            return 1;
         }
 
-        return Task.FromResult(0);
+        return 0;
     }
 
     /// <summary>Resolves a <c>--entry</c> value, which names a sound id, to an archive index.</summary>
@@ -251,7 +284,7 @@ public static class AudioCommand
     }
 
     private static void RunDecode(string input, string? entryName, bool all, string outputDir, ushort device,
-        XmidiLoopExport loop, HmiExports exports)
+        XmidiLoopExport loop, HmiExports exports, DecodeSourceOwner source)
     {
         if (!File.Exists(input))
         {
@@ -314,7 +347,7 @@ public static class AudioCommand
             return;
         }
 
-        using var archive = ArchiveReader.Open(input);
+        var archive = source.Own(ArchiveReader.Open(input));
         if (entryName is not null)
         {
             var bytes = archive.ReadFile(entryName)
@@ -460,7 +493,8 @@ public static class AudioCommand
 
                 written++;
             }
-            catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
+            catch (Exception ex) when (ex is (InvalidDataException or NotSupportedException) &&
+                                       StagedStreamExport.GetOutputRetirement(ex) is null)
             {
                 AnsiConsole.MarkupLine("  [yellow]skipped[/] {0}: {1}",
                     Markup.Escape(entry.Name), Markup.Escape(ex.Message));
@@ -989,13 +1023,39 @@ public static class AudioCommand
         }
     }
 
+    /// <summary>Retains the exact decode archive after a failed output retirement; loose inputs are already materialized.</summary>
+    private sealed class DecodeSourceOwner : IAsyncDisposable
+    {
+        private ArchiveHandle? _archive;
+
+        /// <summary>Takes the already opened archive without reopening or changing its entry identities.</summary>
+        /// <param name="archive">The existing original handle, transferred on success.</param>
+        /// <returns>The same handle used by decode.</returns>
+        internal ArchiveHandle Own(ArchiveHandle archive)
+        {
+            if (_archive is not null) { throw new InvalidOperationException("The decode already owns an archive."); }
+            _archive = archive;
+            return archive;
+        }
+
+        /// <summary>Releases the archive last; a failed release keeps that same handle for explicit retry.</summary>
+        /// <returns>Completion after synchronous archive retirement succeeds.</returns>
+        public ValueTask DisposeAsync()
+        {
+            _archive?.Dispose();
+            _archive = null;
+            return ValueTask.CompletedTask;
+        }
+    }
+
     /// <summary>
     ///     One <c>audio decode</c> run's HMI exports: the render choice, the General MIDI renderer (made once, from the
     ///     bank the factory loads, before the first file of a run that renders is written), the command's cancellation
-    ///     (Ctrl+C stops a render, whose <c>.partial</c> file goes), and what the run rendered, for a batch's summary.
+    ///     (Ctrl+C stops generation and retires its owned Shared sibling stage), and what the run rendered, for a
+    ///     batch's summary. Unrelated old fixed-name partial files are never opened or deleted.
     /// </summary>
     private sealed class HmiExports(HmiRenderChoice choice, Func<GeneralMidiBank> loadBank,
-        CancellationToken cancellationToken)
+        string inputPath, CancellationToken cancellationToken)
     {
         private GmRenderer? _renderer;
         private string? _containerSha256;
@@ -1044,6 +1104,8 @@ public static class AudioCommand
         public bool Write(HmiMusicSource source, ushort device, string outputDir, HmiLoopExport loop, bool quiet = false)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            // RunDecode has admitted the existing input before it reaches an actual HMI export.
+            var originalInputPath = Path.GetFullPath(inputPath);
             _songs++;
             Prepare();
             var plan = _renderer is null
@@ -1059,7 +1121,8 @@ public static class AudioCommand
             var loopApplied = false;
             if (choice.MasterVolume <= HmiPlayer.DefaultMasterVolume)
             {
-                loopApplied = WriteHmiMidi(source.Song, device, outputDir, loop, choice.MasterVolume, quiet);
+                loopApplied = WriteHmiMidi(source.Song, device, outputDir, loop, choice.MasterVolume, quiet,
+                    path => HmiMusicExport.RefuseInputReplacement(originalInputPath, path), cancellationToken);
             }
             else if (!quiet)
             {
@@ -1073,7 +1136,8 @@ public static class AudioCommand
                 return loopApplied;
             }
 
-            var export = HmiMusicExport.WriteGeneralMidi(source, plan, renderer, outputDir, true, cancellationToken);
+            var export = HmiMusicExport.WriteGeneralMidi(source, plan, renderer, outputDir, true,
+                path => HmiMusicExport.RefuseInputReplacement(originalInputPath, path), cancellationToken);
             var request = plan.Request;
             _renders++;
             if (export.Rendering.OnItsDevice is false)
@@ -1131,12 +1195,13 @@ public static class AudioCommand
         ///     count a song without a global loop cannot take is noted by <see cref="Write" />). Returns whether the
         ///     loop choice applied (the play stopped at the song's global loop end), which a quiet batch counts for its
         ///     passes label. The file is the one the Assets pane's Export MIDI writes
-        ///     (<see cref="HmiMusicExport.WriteMidi" />).
+        ///     (<see cref="HmiMusicExport.WriteMidi(HmiFile, ushort, int, HmiLoopExport, string, bool, CancellationToken)" />).
         /// </summary>
         private static bool WriteHmiMidi(HmiFile song, ushort device, string outputDir, HmiLoopExport loop,
-            int masterVolume, bool quiet = false)
+            int masterVolume, bool quiet, Action<string> validateOutput, CancellationToken cancellationToken)
         {
-            var export = HmiMusicExport.WriteMidi(song, device, masterVolume, loop, outputDir, true);
+            var export = HmiMusicExport.WriteMidi(song, device, masterVolume, loop, outputDir, true, validateOutput,
+                cancellationToken);
             var path = export.Path;
             var conversion = export.Conversion;
             var selection = conversion.Selection;
