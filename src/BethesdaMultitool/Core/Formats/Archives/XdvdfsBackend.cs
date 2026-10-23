@@ -88,9 +88,25 @@ internal sealed class XdvdfsBackend : IArchiveBackend
         }
     }
 
+    /// <summary>
+    ///     Reads an entry into one array of its size. The size field is 32 bits and an XGD image holds several GiB,
+    ///     so <see cref="XdvdfsVolume" />'s extent check alone admits a size no array holds (above
+    ///     <see cref="Array.MaxLength" />). Such a size is refused up front with <see cref="IOException" />, as
+    ///     <c>DiscImageBackend.Extract</c> refuses one for ISO 9660; until 2026-10-22 the array creation failed instead
+    ///     (an OutOfMemoryException, an OverflowException past int.MaxValue). <see cref="ExtractToDiskAsync" /> streams
+    ///     such an entry. No corpus entry is that large: the largest, the Fallout 3 Xbox 360 disc's
+    ///     <c>Data/Fallout - MenuVoices.bsa</c>, is 1,695,098,713 bytes (TestOutput/bos-disc-extract-memory-20261022).
+    /// </summary>
     public byte[] Extract(ArchiveEntry entry)
     {
         var record = RecordOf(entry);
+        if (record.Size > Array.MaxLength)
+        {
+            throw new IOException(
+                $"XDVDFS entry '{record.FullPath}' is {record.Size} bytes, more than one array holds; " +
+                "extract it to disk.");
+        }
+
         var bytes = new byte[record.Size];
         if (record.Size == 0)
         {

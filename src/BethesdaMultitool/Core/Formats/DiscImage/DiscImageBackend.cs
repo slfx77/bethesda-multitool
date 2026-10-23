@@ -82,11 +82,19 @@ internal sealed class DiscImageBackend : IArchiveBackend
         return list;
     }
 
+    /// <summary>
+    ///     Extracts an entry into one array. The stream starts at the entry's size (<see cref="ExtractCapacity" />),
+    ///     so an extraction that fills it exactly hands that buffer back with no second copy; only one that outgrows
+    ///     it (a raw-sector file reread as 2,336-byte sectors) is copied out as before. Through the unsized stream
+    ///     this replaces, the PS2 Brotherhood of Steel disc's MOVIES.CLP (1,101,510,656 bytes) peaked near 3.0 GiB
+    ///     (a 2 GiB buffer doubled from 1 GiB, then the copy) and SFX.CLP (682,031,104) near 1.6 GiB; each is now
+    ///     one array of its size. A file whose extent runs past the image is refused before anything is allocated.
+    /// </summary>
     public byte[] Extract(ArchiveEntry entry)
     {
-        using var output = new MemoryStream();
+        using var output = new MemoryStream(ExtractCapacity(entry));
         ExtractTo(entry, output);
-        return output.ToArray();
+        return output.Length == output.Capacity ? output.GetBuffer() : output.ToArray();
     }
 
     /// <summary>
@@ -97,13 +105,16 @@ internal sealed class DiscImageBackend : IArchiveBackend
     ///     decodes only the sectors holding them. Anything else is extracted whole into memory: a
     ///     CD audio track (a WAV built on the fly), and a file of a raw-sector image, because
     ///     <see cref="Extract" /> rereads such a file as 2,336-byte sectors when it finds a Form2
-    ///     sector anywhere in it, which only a whole read can know.
+    ///     sector anywhere in it, which only a whole read can know. A file whose extent runs past
+    ///     the image (<see cref="DiscFileEntry.ExtentPastImage" />) is refused here too, rather than
+    ///     windowed up to the first sector that is not there.
     /// </summary>
     public Stream OpenRead(ArchiveEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
         if (entry.Record is DiscFileEntry file && !_source.HasRawSectors)
         {
+            RefuseIfPastImage(file);
             return new DiscImageFileStream(this, file);
         }
 
@@ -172,6 +183,12 @@ internal sealed class DiscImageBackend : IArchiveBackend
         if (!overwrite && File.Exists(target))
         {
             return false;
+        }
+
+        if (entry.Record is DiscFileEntry file)
+        {
+            // Refused before the target is created, so no empty or partial file is left behind.
+            RefuseIfPastImage(file);
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -304,6 +321,54 @@ internal sealed class DiscImageBackend : IArchiveBackend
         {
             source?.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>
+    ///     The bytes <see cref="Extract" /> starts its stream with: a file's size, which the filesystem checked against
+    ///     the image (a file whose extent runs past it is refused here, before anything is allocated) and which is
+    ///     bounded again by the bytes the image holds from the file's first sector on; an audio track's WAV length,
+    ///     header included, which its track region bounds. A size that no array can hold is refused rather than grown
+    ///     toward <see cref="Array.MaxLength" /> and failed at the end.
+    /// </summary>
+    private int ExtractCapacity(ArchiveEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        long bytes;
+        switch (entry.Record)
+        {
+            case DiscFileEntry file:
+                RefuseIfPastImage(file);
+                bytes = Math.Min(file.Size, Math.Max(0, _source.SectorCount - file.ExtentLba) * SectorSize);
+                break;
+            case DiscTrackRegion:
+                bytes = entry.Size;
+                break;
+            default:
+                // ExtractTo names the unrecognized record.
+                return 0;
+        }
+
+        if (bytes > Array.MaxLength)
+        {
+            throw new IOException(
+                $"'{entry.FullPath}' is {bytes} bytes, more than one array holds; extract it to disk.");
+        }
+
+        return (int)bytes;
+    }
+
+    /// <summary>
+    ///     Refuses a file whose extent runs past the image (<see cref="DiscFileEntry.ExtentPastImage" />): the bytes
+    ///     past the image's last sector do not exist, so none of the file is read and nothing is allocated for it.
+    /// </summary>
+    private void RefuseIfPastImage(DiscFileEntry file)
+    {
+        if (file.ExtentPastImage)
+        {
+            throw new InvalidDataException(
+                $"'{file.FullPath}' declares {file.Size} bytes from sector {file.ExtentLba}, past the image's " +
+                $"{_source.SectorCount} sectors; it is not read.");
         }
     }
 

@@ -10,12 +10,34 @@ namespace BethesdaMultitool.Core.Formats.DiscImage;
 ///     ISO9660 reader. Prefers the Joliet supplementary descriptor when present (PC discs with
 ///     long names); otherwise uses the primary descriptor with <c>;1</c> version suffixes
 ///     stripped.
+///     <para>
+///         Every extent is checked against the image, the sector source's
+///         <see cref="IDiscSectorSource.SectorCount" /> (a CD's tracks stacked from LBA 0): a directory whose
+///         extent runs past it refuses the walk, and a file whose extent does is listed with
+///         <see cref="DiscFileEntry.ExtentPastImage" /> set, which the backend refuses to read. An extent that ends
+///         exactly on the last sector is inside: the six Oblivion PSP UMDs end their last file there. A directory is
+///         read whole into one buffer, so it is also refused above <see cref="MaxDirectoryBytes" />: on a disc of
+///         several GiB the image alone would let a malformed size become a buffer of up to 2 GiB. Both refusals come
+///         before the buffer is allocated. A file's size is bounded by the image only, since one whose extent fits
+///         cannot be told from a real file of that size (see <see cref="DiscFileEntry.ExtentPastImage" />).
+///         Measured 2026-10-22 over the 41 ISO 9660 volumes of the corpus's CHD images (35,371 files): no file is
+///         flagged and no directory runs past its image (TestOutput/bos-disc-extract-memory-20261022).
+///     </para>
 /// </summary>
 internal static class Iso9660FileSystem
 {
     private const int SectorSize = 2048;
     private const int MinimumDirectoryRecordSize = 34;
     private const int MaxDepth = 32;
+
+    /// <summary>
+    ///     The most bytes one directory is read into. ISO 9660 sets no limit below its 32-bit size field, so this is
+    ///     this reader's bound, not a rule of the format; 16 MiB holds about 98,000 Joliet records of 64-character
+    ///     names. Measured 2026-10-22 over 104 ISO 9660 volumes (the corpus's CHD images, the shared media's and the
+    ///     DOSBox raw BINs), the largest directory is 329,728 bytes, the TES Construction Set discs'
+    ///     <c>Data Files/Textures</c> (TestOutput/bos-disc-extract-memory-20261022).
+    /// </summary>
+    private const long MaxDirectoryBytes = 16L * 1024 * 1024;
 
     public static bool HasVolumeDescriptor(IDiscSectorSource source, long sessionLba = 0)
     {
@@ -133,6 +155,26 @@ internal static class Iso9660FileSystem
         }
 
         var sectors = (extentSize + SectorSize - 1) / SectorSize;
+
+        // The directory is read whole into one buffer, so its extent and its size are checked before the buffer is
+        // allocated: a malformed size (a 32-bit field) used to become the allocation and only then fail, on the first
+        // sector past the image, or past Array.MaxLength at the array creation itself (an OutOfMemoryException, an
+        // OverflowException past int.MaxValue). The image alone does not bound it: inside an image of several GiB a
+        // size up to 2 GiB would still become the buffer.
+        if (sectors > 0 && !ExtentFits(extentLba, sectors, source.SectorCount))
+        {
+            throw new InvalidDataException(
+                $"ISO9660 directory '{Describe(directory)}' declares {extentSize} bytes from sector {extentLba}, " +
+                $"past the image's {source.SectorCount} sectors.");
+        }
+
+        if (extentSize > MaxDirectoryBytes)
+        {
+            throw new InvalidDataException(
+                $"ISO9660 directory '{Describe(directory)}' declares {extentSize} bytes, more than the " +
+                $"{MaxDirectoryBytes}-byte bound on one directory.");
+        }
+
         var data = new byte[sectors * SectorSize];
         for (long i = 0; i < sectors; i++)
         {
@@ -188,7 +230,14 @@ internal static class Iso9660FileSystem
             var childSize = BinaryPrimitives.ReadUInt32LittleEndian(record[10..]);
             var isDirectory = (record[25] & 0x02) != 0;
 
-            var entry = new DiscFileEntry(directory, name, childLba, childSize, isDirectory);
+            var entry = new DiscFileEntry(directory, name, childLba, childSize, isDirectory)
+            {
+                // Listed either way, so the census stays whole; the backend refuses to read a flagged file. The size
+                // is widened before the rounding: in 32 bits, uint.MaxValue + 2,047 wraps to 2,046 and would fit.
+                ExtentPastImage = !isDirectory && childSize > 0 &&
+                                  !ExtentFits(childLba, ((long)childSize + SectorSize - 1) / SectorSize,
+                                      source.SectorCount)
+            };
             if (isDirectory)
             {
                 WalkDirectory(source, childLba, childSize, entry.FullPath, joliet, entries, depth + 1);
@@ -198,6 +247,22 @@ internal static class Iso9660FileSystem
                 entries.Add(entry);
             }
         }
+    }
+
+    /// <summary>
+    ///     Whether <paramref name="sectors" /> sectors from <paramref name="lba" /> lie inside an image of
+    ///     <paramref name="imageSectors" /> sectors. Both come from 32-bit fields, so neither is negative; the end is
+    ///     compared without being summed.
+    /// </summary>
+    private static bool ExtentFits(long lba, long sectors, long imageSectors)
+    {
+        return lba <= imageSectors && sectors <= imageSectors - lba;
+    }
+
+    /// <summary>A directory's path as a refusal names it: the root has none, so it is <c>(root)</c>.</summary>
+    private static string Describe(string directory)
+    {
+        return directory.Length == 0 ? "(root)" : directory;
     }
 
     private static string DecodeName(ReadOnlySpan<byte> raw, bool joliet)

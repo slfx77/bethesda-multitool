@@ -41,4 +41,15 @@ internal sealed record DiscFileEntry(
     bool IsDirectory)
 {
     public string FullPath => Directory.Length == 0 ? Name : $"{Directory}/{Name}";
+
+    /// <summary>
+    ///     True when the file's extent, <see cref="ExtentLba" /> plus the sectors <see cref="Size" /> needs, runs past
+    ///     the last sector of the image it was listed from; <see cref="Iso9660FileSystem" /> sets it. The file stays
+    ///     listed at its declared size, and <see cref="DiscImageBackend" /> refuses to read it, by name, before reading
+    ///     or allocating anything: its bytes past the image do not exist, so a read could only fail at the first
+    ///     sector that is not there. A size whose extent fits the image cannot be told from a real file of that size,
+    ///     so it is read as one: one array of that size, which <c>DiscImageBackend.Extract</c> refuses only above
+    ///     <see cref="Array.MaxLength" />. An empty file reads no sector and is never flagged.
+    /// </summary>
+    public bool ExtentPastImage { get; init; }
 }
