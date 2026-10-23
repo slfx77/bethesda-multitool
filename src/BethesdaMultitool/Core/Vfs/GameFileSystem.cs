@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 
@@ -28,6 +29,15 @@ public static class GameFileSystem
     ///     lookup that hits an early layer never opens the later ones; a layer that fails to open
     ///     is treated as empty rather than failing the whole mount. Pass a
     ///     <paramref name="registry" /> to share handles (and their parses) across mounts.
+    ///     <para>
+    ///         A folder whose top level mounts no archive falls back to the list its build's
+    ///         <c>Oblivion.ini</c> names (<see cref="ConsoleArchiveList" />): the Xbox 360 Oblivion disc keeps
+    ///         its archives one folder below <c>data</c> and <c>Data2</c>, so it mounts the six the list
+    ///         names, in list order, and logs each entry it skips. With loose files it also mounts, after the
+    ///         folder's own and before the archives, the loose tree of each folder the ini pairs with it
+    ///         (<see cref="ConsoleArchiveList.AlternateDataFolders" />, <c>Data2</c> on the disc, Inferred). A
+    ///         folder without that ini mounts as before.
+    ///     </para>
     /// </summary>
     /// <param name="dataDirectory">The Data directory (loose root and archive location).</param>
     /// <param name="includeLooseFiles">Mount the loose tree as the highest-priority layer.</param>
@@ -43,10 +53,16 @@ public static class GameFileSystem
             layers.Add(new LooseFileSystem(dataDirectory));
         }
 
+        var firstArchiveLayer = layers.Count;
         AddArchives(layers, dataDirectory, "*.bsa", registry);
         if (includeBa2)
         {
             AddArchives(layers, dataDirectory, "*.ba2", registry);
+        }
+
+        if (layers.Count == firstArchiveLayer)
+        {
+            AddListedArchives(layers, dataDirectory, includeLooseFiles, registry);
         }
 
         return new LayeredGameFileSystem(layers);
@@ -183,6 +199,47 @@ public static class GameFileSystem
             // Lazy: no parse until the layer is first touched. A corrupt/locked archive logs on
             // first touch and behaves as empty, so resolution falls through to later layers
             // (mirrors DataFolderIndex's tolerance, moved from mount time to first access).
+            layers.Add(ArchiveFileSystem.CreateLazy(path, registry));
+        }
+    }
+
+    /// <summary>
+    ///     Mounts, lazily and in list order, the archives the build's <c>Oblivion.ini</c> names for a Data folder
+    ///     whose top level mounted none (<see cref="ConsoleArchiveList" />), after the loose trees of the folders the
+    ///     ini pairs with it when <paramref name="includeLooseFiles" /> is set. Each skipped entry is logged: as a
+    ///     warning for a list that names <c>D:\</c> paths, at Debug for one that names none (a PC ini beside a PC
+    ///     folder). Nothing happens when no ini is found beside the folder.
+    /// </summary>
+    private static void AddListedArchives(
+        List<IGameFileSystem> layers, string dataDirectory, bool includeLooseFiles, ArchiveHandleRegistry? registry)
+    {
+        if (ConsoleArchiveList.TryRead(dataDirectory) is not { } listed)
+        {
+            return;
+        }
+
+        foreach (var diagnostic in listed.Diagnostics)
+        {
+            if (listed.NamesDiscPaths)
+            {
+                Logger.Instance.Warn("Vfs: {0}: {1}", listed.IniPath, diagnostic);
+            }
+            else
+            {
+                Logger.Instance.Debug("Vfs: {0}: {1}", listed.IniPath, diagnostic);
+            }
+        }
+
+        if (includeLooseFiles)
+        {
+            foreach (var folder in listed.AlternateDataFolders)
+            {
+                layers.Add(new LooseFileSystem(folder));
+            }
+        }
+
+        foreach (var path in listed.Archives)
+        {
             layers.Add(ArchiveFileSystem.CreateLazy(path, registry));
         }
     }

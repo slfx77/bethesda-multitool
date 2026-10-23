@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Bsa.Ba2;
 using BethesdaMultitool.Core.Formats.Bsa.Extraction;
 using BethesdaMultitool.Core.Formats.Bsa.Models;
+using BethesdaMultitool.Core.Utils;
 using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
@@ -69,7 +70,10 @@ internal sealed record Ba2AssetSource : AssetSource
 ///     its leases on the shared handles).
 ///     Loose files take priority over BSA entries (mirrors FNV's runtime override rules).
 ///     BSAs are scanned in alphabetical filename order; later entries with the same
-///     normalized path are ignored.
+///     normalized path are ignored. A folder with no top-level BSA indexes the archives its
+///     build's <c>Oblivion.ini</c> names instead, in list order (<see cref="ConsoleArchiveList" />:
+///     the Xbox 360 Oblivion disc keeps them one folder below <c>data</c> and <c>Data2</c>), after
+///     the loose files of the folders that ini pairs with it (<c>Data2</c>, Inferred).
 /// </summary>
 internal sealed class DataFolderIndex : IDisposable
 {
@@ -199,11 +203,23 @@ internal sealed class DataFolderIndex : IDisposable
         // (e.g. "Fallout 3 goty" → "Fallout 3 goty\Data") or an Xbox 360 disc layout.
         var effectiveDataFolderPath = ResolveDataPathOrSelf(DataFolderPath);
 
-        // 1) Loose files (highest priority within this folder)
+        // An Xbox 360 Oblivion Data folder holds no BSA at its top level; Oblivion.ini beside it names its archives
+        // and the folders it pairs with it (ConsoleArchiveList). Read once here, only for a folder with no top-level
+        // BSA; handed the disc root, ResolveDataPathOrSelf has already read it once to settle on data.
+        var listed = DirectoryHasAnyBsa(effectiveDataFolderPath)
+            ? null
+            : ConsoleArchiveList.TryRead(effectiveDataFolderPath);
+
+        // 1) Loose files (highest priority within this folder), then those of the folders the ini pairs with it
+        // (Data2 on the Oblivion disc, Inferred), first write wins.
         IndexLooseFiles(effectiveDataFolderPath);
+        foreach (var alternate in listed?.AlternateDataFolders ?? [])
+        {
+            IndexLooseFiles(alternate);
+        }
 
         // 2) BSAs in alphabetical order (mirrors FNV's SArchiveList convention)
-        IndexBsas(effectiveDataFolderPath);
+        IndexBsas(effectiveDataFolderPath, listed);
 
         // 3) BA2s (FO4/76) when requested.
         if (indexBa2)
@@ -301,7 +317,12 @@ internal sealed class DataFolderIndex : IDisposable
             }
         }
 
-        return rootPath;
+        // Xbox 360 Oblivion disc layout: <root>\data holds no BSA either; Oblivion.ini at the root names the archives
+        // one folder below it (ConsoleArchiveList), so its Data folder is the loose root IndexBsas reads the list for.
+        var consoleData = HostPath.ResolveDirectory(rootPath, "Data");
+        return Directory.Exists(consoleData) && ConsoleArchiveList.TryRead(consoleData) is { Archives.Count: > 0 }
+            ? consoleData
+            : rootPath;
     }
 
     private static bool DirectoryHasAnyBsa(string path)
@@ -443,7 +464,7 @@ internal sealed class DataFolderIndex : IDisposable
         }
     }
 
-    private void IndexBsas(string dataRoot)
+    private void IndexBsas(string dataRoot, ConsoleArchiveList? listed)
     {
         string[] bsaPaths;
         try
@@ -456,6 +477,13 @@ internal sealed class DataFolderIndex : IDisposable
         }
 
         Array.Sort(bsaPaths, StringComparer.OrdinalIgnoreCase);
+
+        // No BSA at the top level: an Xbox 360 Oblivion Data folder, whose archives sit one folder below it and are
+        // named only by Oblivion.ini's sArchiveList (ConsoleArchiveList). Indexed in list order, first write wins.
+        if (bsaPaths.Length == 0 && listed is not null)
+        {
+            bsaPaths = [.. listed.Archives];
+        }
 
         foreach (var bsaPath in bsaPaths)
         {

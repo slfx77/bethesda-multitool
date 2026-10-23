@@ -22,11 +22,15 @@ internal static class AssetSourceDiscovery
             cancellationToken.ThrowIfCancellationRequested();
             if (!seen.Add(path)) continue;
             var discovery = BsaDiscovery.DiscoverInDirectory(path);
-            // Discovery can descend from an install root into Data; loose paths use the same root.
-            var effective = discovery.MeshesBsaPaths.Concat(discovery.TexturesBsaPaths)
-                .Select(Path.GetDirectoryName).FirstOrDefault() ?? path;
+            // Discovery can descend from an install root into Data, or mount the archives an Xbox 360 Oblivion.ini
+            // names one folder below Data (whose directory is no loose root); loose paths use the folder it settled on,
+            // then the folders that ini pairs with it (Data2, Inferred).
+            var effective = discovery.DataDirectory ?? path;
             if (includeLooseFiles && Directory.Exists(effective))
                 loose.Add(new(effective, AssetMountKind.LooseDirectory, role, origin));
+            if (includeLooseFiles)
+                loose.AddRange(discovery.AlternateDataDirectories
+                    .Select(alternate => new AssetMount(alternate, AssetMountKind.LooseDirectory, role, origin)));
             mesh.AddRange(discovery.MeshesBsaPaths.Select(p => new AssetMount(p, AssetMountKind.Archive, role, origin)));
             texture.AddRange(discovery.TexturesBsaPaths.Select(p => new AssetMount(p, AssetMountKind.Archive, role, origin)));
         }

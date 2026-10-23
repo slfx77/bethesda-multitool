@@ -4,6 +4,8 @@ using System.Text;
 using BethesdaMultitool.Core.Formats.Bsa.Ba2;
 using BethesdaMultitool.Core.Formats.Bsa.Models;
 using BethesdaMultitool.Core.Formats.Bsa.Parsing;
+using BethesdaMultitool.Core.Utils;
+using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 
@@ -13,6 +15,15 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 ///     than by filename, so a mod that packs everything into one <c>&lt;Mod&gt; - Main.bsa</c> (which
 ///     matches neither <c>*Meshes*.bsa</c> nor <c>*Texture*.bsa</c>) is still found and contributes to
 ///     both the mesh set and the texture set.
+///     <para>
+///         A directory with no archive at its top level and no <c>Data</c> child below it falls back to
+///         the list its build's <c>Oblivion.ini</c> names (<see cref="ConsoleArchiveList" />), in list order:
+///         the Xbox 360 Oblivion disc keeps its archives one folder below <c>data</c> and <c>Data2</c>.
+///         <see cref="BsaDiscoveryResult.DataDirectory" /> names the folder discovery settled on, which a
+///         caller mounting loose files uses as the loose root, and
+///         <see cref="BsaDiscoveryResult.AlternateDataDirectories" /> the folders that ini pairs with it
+///         (<c>Data2</c>, Inferred), whose loose files come next.
+///     </para>
 /// </summary>
 internal static class BsaDiscovery
 {
@@ -79,6 +90,7 @@ internal static class BsaDiscovery
         var allBa2Paths = Directory.GetFiles(dir, "*.ba2")
             .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+        IReadOnlyList<string> alternateDataDirectories = [];
         if (allBsaPaths.Length == 0 && allBa2Paths.Length == 0)
         {
             // A game-install ROOT is a natural directory to hand this API (asset-donor dirs get
@@ -87,10 +99,22 @@ internal static class BsaDiscovery
             // archives degrades every render that depended on the donor with no individual image
             // looking obviously wrong — the FO3 and FNV-final corpus donors shipped exactly this
             // way and contributed nothing.
-            var dataDir = Path.Combine(dir, "Data");
-            return Directory.Exists(dataDir)
-                ? DiscoverInDirectoryCore(dataDir, knownArchive)
-                : BsaDiscoveryResult.Empty;
+            var dataDir = HostPath.ResolveDirectory(dir, "Data");
+            if (Directory.Exists(dataDir))
+            {
+                return DiscoverInDirectoryCore(dataDir, knownArchive);
+            }
+
+            // The Xbox 360 Oblivion disc: data\ holds no archive either, and Oblivion.ini beside it
+            // names six (data\Meshes\Oblivion - Meshes.bsa ..), mounted in list order (Inferred: the
+            // game mounts what the list names; its xex is not read).
+            if (ConsoleArchiveList.TryRead(dir) is not { Archives.Count: > 0 } listed)
+            {
+                return BsaDiscoveryResult.Empty;
+            }
+
+            allBsaPaths = [.. listed.Archives];
+            alternateDataDirectories = listed.AlternateDataFolders;
         }
 
         var identity = allBsaPaths
@@ -114,7 +138,7 @@ internal static class BsaDiscovery
                 return cachedResult;
             }
 
-            var result = ClassifyArchives(allBsaPaths, allBa2Paths, knownArchive);
+            var result = ClassifyArchives(dir, alternateDataDirectories, allBsaPaths, allBa2Paths, knownArchive);
             cacheSlot.Identity = identity;
             cacheSlot.Result = result;
             return result;
@@ -122,6 +146,8 @@ internal static class BsaDiscovery
     }
 
     private static BsaDiscoveryResult ClassifyArchives(
+        string dataDirectory,
+        IReadOnlyList<string> alternateDataDirectories,
         IReadOnlyList<string> bsaPaths,
         IReadOnlyList<string> ba2Paths,
         KnownArchiveClassification? knownArchive)
@@ -170,7 +196,11 @@ internal static class BsaDiscovery
             return BsaDiscoveryResult.Empty;
         }
 
-        return new BsaDiscoveryResult(meshes.ToArray(), textures.ToArray(), true);
+        return new BsaDiscoveryResult(meshes.ToArray(), textures.ToArray(), true)
+        {
+            DataDirectory = dataDirectory,
+            AlternateDataDirectories = [.. alternateDataDirectories]
+        };
     }
 
     private static bool TryGetKnownClassification(
