@@ -325,7 +325,16 @@ internal static class SubrecordCellAndMiscSchemas
         // WATER SCHEMAS (WATR)
         // ========================================================================
 
-        // DNAM - WATR (196 bytes)
+        // DNAM - WATR (196 bytes). The two simulator starting sizes take the engine's names (Read): the
+        // 2010-8-22 FNV MemDebug PDB's WaterShaderData (Core/Formats/Esm/Runtime/pdb_layouts.json) names the
+        // float at +72 fRainSize and the one at +92 fDisplacementSize, after fRainForce/Velocity/Falloff/
+        // Dampener at +56..+68 and fDisplacementForce/Velocity/Falloff/Dampener at +76..+88: Oblivion's order,
+        // a rain block then a displacement block. xEdit (wbDefinitionsFNV/FO3) labels them the other way,
+        // 'Displacement Simulator - Starting Size' at +72 and 'Rain Simulator - Starting Size' at +92, and BMT
+        // followed xEdit until 2026-10-22. Measured agreement: Oblivion.esm's rain size is 0.01 (16 of 17) and
+        // its displacement size 0.05 (17 of 17); FalloutNV.esm's +72 is 0.01 on 52 of 78 and +92 0.05 on 71 of
+        // 78. Labels only: every offset and type is unchanged, so the converter and the round trip through
+        // SchemaDictionarySerializer are byte-identical.
         schemas[new SubrecordSchemaRegistry.SchemaKey("DNAM", "WATR", 196)] = new SubrecordSchema(
             F.Float("Unknown1"), F.Float("Unknown2"), F.Float("Unknown3"), F.Float("Unknown4"),
             F.Float("SunPower"), F.Float("ReflectivityAmount"), F.Float("FresnelAmount"),
@@ -334,8 +343,8 @@ internal static class SubrecordCellAndMiscSchemas
             F.UInt32("ShallowColor"), F.UInt32("DeepColor"), F.UInt32("ReflectionColor"),
             F.Padding(4),
             F.Float("RainForce"), F.Float("RainVelocity"), F.Float("RainFalloff"), F.Float("RainDampner"),
-            F.Float("DisplacementStartingSize"), F.Float("DisplacementForce"), F.Float("DisplacementVelocity"),
-            F.Float("DisplacementFalloff"), F.Float("DisplacementDampner"), F.Float("RainStartingSize"),
+            F.Float("RainStartingSize"), F.Float("DisplacementForce"), F.Float("DisplacementVelocity"),
+            F.Float("DisplacementFalloff"), F.Float("DisplacementDampner"), F.Float("DisplacementStartingSize"),
             F.Float("NoiseScale"), F.Float("NoiseLayer1WindDir"), F.Float("NoiseLayer2WindDir"),
             F.Float("NoiseLayer3WindDir"), F.Float("NoiseLayer1WindSpeed"), F.Float("NoiseLayer2WindSpeed"),
             F.Float("NoiseLayer3WindSpeed"), F.Float("DepthFalloffStart"), F.Float("DepthFalloffEnd"),
@@ -351,6 +360,7 @@ internal static class SubrecordCellAndMiscSchemas
         // Shared 184-byte water-visual body: the 196-byte DNAM minus the 3 trailing Noise-Layer
         // Amplitude-Scale floats (xEdit marks those wbEmpty in the legacy form). Used by the two
         // PC-side-only variants below (Xbox master is always DATA=2 + DNAM=196 -> conversion no-ops).
+        // Its starting sizes carry the engine's names, as the 196-byte schema above explains.
         static SubrecordField[] WaterVisualBody()
         {
             return
@@ -362,8 +372,8 @@ internal static class SubrecordCellAndMiscSchemas
                 F.UInt32("ShallowColor"), F.UInt32("DeepColor"), F.UInt32("ReflectionColor"),
                 F.Padding(4),
                 F.Float("RainForce"), F.Float("RainVelocity"), F.Float("RainFalloff"), F.Float("RainDampner"),
-                F.Float("DisplacementStartingSize"), F.Float("DisplacementForce"), F.Float("DisplacementVelocity"),
-                F.Float("DisplacementFalloff"), F.Float("DisplacementDampner"), F.Float("RainStartingSize"),
+                F.Float("RainStartingSize"), F.Float("DisplacementForce"), F.Float("DisplacementVelocity"),
+                F.Float("DisplacementFalloff"), F.Float("DisplacementDampner"), F.Float("DisplacementStartingSize"),
                 F.Float("NoiseScale"), F.Float("NoiseLayer1WindDir"), F.Float("NoiseLayer2WindDir"),
                 F.Float("NoiseLayer3WindDir"), F.Float("NoiseLayer1WindSpeed"), F.Float("NoiseLayer2WindSpeed"),
                 F.Float("NoiseLayer3WindSpeed"), F.Float("DepthFalloffStart"), F.Float("DepthFalloffEnd"),
