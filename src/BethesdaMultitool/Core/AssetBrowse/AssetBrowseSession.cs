@@ -233,12 +233,13 @@ public sealed class AssetBrowseSession : IDisposable
 
     /// <summary>
     ///     Builds the session's tree, with the content sniff (<see cref="AssetTreeBuilder.HeadReader" />) when the caller
-    ///     asks for it, so a nameless archive entry is named by what it holds: the DDS, NetImmerse and XnGine mesh entries
-    ///     of Morrowind's Xbox BSA and Daggerfall's ARCH3D.BSA, and the sounds of an XnGine <c>.SND</c> bank. Only
-    ///     Explore's opening asks (<see cref="BethesdaBrowseSource.Open" />): the sniff reads every nameless BSA entry
-    ///     whole (Morrowind's 2002 Xbox BSA 206,403,826 bytes, the GOTY Xbox BSA 289,569,765), which a caller that never
-    ///     reads a node's kind (the CLI's <c>assets list</c>, <c>mesh info --entry</c>, the scene and census paths) must
-    ///     not pay.
+    ///     asks for it, so a nameless archive entry is named by what it holds: the XnGine mesh entries of Daggerfall's
+    ///     numbered ARCH3D.BSA and the sounds of an XnGine <c>.SND</c> bank. Only Explore's opening asks
+    ///     (<see cref="BethesdaBrowseSource.Open" />): the sniff reads every nameless BSA entry whole (ARCH3D.BSA
+    ///     27,061,520 bytes over 10,251 records), which a caller that never reads a node's kind (the CLI's
+    ///     <c>assets list</c>, <c>mesh info --entry</c>, the scene and census paths) must not pay. Morrowind's Xbox
+    ///     BSAs (206,403,826 and 289,569,765 bytes, which the sniff read whole until 2026-10-22) list under names with
+    ///     an extension, so it reads none of them.
     /// </summary>
     private static AssetBrowseSession Create(IGameFileSystem fs, string sourcePath, GameProfile? profile,
         bool sniffContent, CancellationToken cancellationToken)

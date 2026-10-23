@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Bsa.Extraction;
 using BethesdaMultitool.Core.Formats.Bsa.Models;
@@ -15,7 +16,7 @@ namespace BethesdaMultitool.Core.Formats.Bsa.Parsing;
 ///     { uint32 size, uint32 offset } x fileCount   ; offset is relative to the data section
 ///     uint32 nameOffset x fileCount                ; offset into the names block
 ///     byte[] names                                 ; concatenated NUL-terminated full paths
-///     { uint64 } x fileCount                        ; hash table (unused here)
+///     { uint64 } x fileCount                        ; hash table (read for the nameless variant only)
 ///     byte[] data                                   ; file data, UNCOMPRESSED
 ///     </code>
 ///     Files are uncompressed and names are full backslash paths (e.g. <c>meshes\x\foo.nif</c>).
@@ -29,20 +30,43 @@ namespace BethesdaMultitool.Core.Formats.Bsa.Parsing;
 ///         there is no name-offset table and no name block, the hash table follows the records at
 ///         <c>12 + 8n</c>, and the data starts at <c>12 + hashOffset + 8n = 12 + 16n</c>, the PC formula. An
 ///         entry is then known only by its 64-bit path hash, stored as two dwords (first dword high), and lists
-///         as <c>unknown_{hash:X16}</c> (<see cref="BsaFileRecord.FullPath" />). Measured 2026-10-14: the sorted
+///         as <c>unknown_{hash:X16}</c> plus the extension its payload implies (<see cref="BsaFileRecord.FullPath" />,
+///         below). Measured 2026-10-14: the sorted
 ///         data ranges start at 0, leave no gap or overlap and end exactly at EOF on both archives, while data
 ///         read from <c>12 + hashOffset</c> (the near miss) misses EOF by 87,632 and 108,424 bytes; the hash
 ///         table is strictly ascending; and record i owns hash i, because the 10,925 (2002) and 10,937 (Game of the
 ///         Year) hashes the PC Morrowind.bsa also stores name a <c>.nif</c>/<c>.kf</c> there exactly where the Xbox
 ///         payload opens <c>NetImmerse</c> and a texture where it opens <c>DDS</c>, every one of them. A PC archive
-///         stores <c>12n</c> plus its names, never <c>8n</c>, so the two cannot be confused. Resolving a path
-///         against these hashes (the engine's own lookup) is a later step: nothing here names an entry.
+///         stores <c>12n</c> plus its names, never <c>8n</c>, so the two cannot be confused.
+///     </para>
+///     <para>
+///         Nothing here names a nameless entry. Each one's listing name gets the extension its payload's magic implies
+///         (<see cref="BsaFileRecord.PayloadExtension" />): <c>.dds</c> for <c>DDS </c>; for a NetImmerse file
+///         <c>.kf</c> when its first block is a <c>NiSequenceStreamHelper</c>, else <c>.nif</c>. Measured 2026-10-22:
+///         every payload is one of the three (2002: 5,696 .nif, 97 .kf, 5,161 .dds; Game of the Year: 7,158, 162,
+///         6,233), and on every hash the PC Morrowind, Tribunal and Bloodmoon archives also store, the PC name's
+///         extension agrees (10,925 of 10,925; 13,519 of 13,519); the near miss, every NetImmerse payload a .nif,
+///         mislabels the 97 and 161 shared .kf files. A path resolves by its hash (<see cref="Tes3BsaHash" />, as
+///         the game's lookup does, in <see cref="Index.ArchiveHandle" />), and the listing names come from the build
+///         around the archive (<see cref="Naming.Tes3ArchiveNamer" />).
+///     </para>
+///     <para>
+///         Typing costs one seek and one read of at most 96 bytes per entry, in data order (10,954 and 13,553 on the
+///         retail archives, about 1.0 and 1.3 MB read; timed in the package receipt). A reader that wants only the
+///         header passes <c>typePayloads: false</c> (<see cref="BsaParser.TryReadHeader" /> does), and its nameless
+///         entries then carry no <see cref="BsaFileRecord.PayloadExtension" /> and list as <c>unknown_{hash:X16}</c>.
 ///     </para>
 /// </summary>
 public static class MorrowindBsaParser
 {
     /// <summary>The version dword that stands in for a magic string in Morrowind archives.</summary>
     public const uint MorrowindVersion = 0x00000100;
+
+    /// <summary>
+    ///     How much of a nameless entry's payload is read to type it: the 40-byte NetImmerse header line, the version
+    ///     and block-count dwords and a first block type of up to 44 characters.
+    /// </summary>
+    private const int PayloadHeadLength = 96;
 
     /// <summary>Parse a Morrowind BSA from a file path.</summary>
     public static BsaArchive Parse(string filePath)
@@ -53,9 +77,11 @@ public static class MorrowindBsaParser
     }
 
     /// <summary>
-    ///     Parse a Morrowind BSA from a reader positioned at the start of the archive.
+    ///     Parse a Morrowind BSA from a reader positioned at the start of the archive. With
+    ///     <paramref name="typePayloads" /> false a nameless archive's payloads are not read, so its entries carry no
+    ///     <see cref="BsaFileRecord.PayloadExtension" /> (for a caller that wants only the header).
     /// </summary>
-    public static BsaArchive Parse(BinaryReader reader, string filePath = "")
+    public static BsaArchive Parse(BinaryReader reader, string filePath = "", bool typePayloads = true)
     {
         var version = reader.ReadUInt32();
         if (version != MorrowindVersion)
@@ -81,7 +107,7 @@ public static class MorrowindBsaParser
 
         if (fileCount > 0 && hashOffset == 8L * fileCount)
         {
-            return ParseNameless(reader, filePath, hashOffset, sizes, offsets);
+            return ParseNameless(reader, filePath, hashOffset, sizes, offsets, typePayloads);
         }
 
         var nameOffsets = new uint[fileCount];
@@ -180,7 +206,7 @@ public static class MorrowindBsaParser
     ///     leaves the file, since nothing else in the format can check the layout.
     /// </summary>
     private static BsaArchive ParseNameless(
-        BinaryReader reader, string filePath, uint hashOffset, uint[] sizes, uint[] offsets)
+        BinaryReader reader, string filePath, uint hashOffset, uint[] sizes, uint[] offsets, bool typePayloads)
     {
         var fileCount = (uint)sizes.Length;
         var hashes = new ulong[fileCount];
@@ -198,7 +224,6 @@ public static class MorrowindBsaParser
 
         var dataStart = 12L + hashOffset + 8L * fileCount;
         var length = reader.BaseStream.Length;
-        var folder = new BsaFolderRecord { NameHash = 0, FileCount = fileCount, Offset = 0, Name = string.Empty };
         for (var i = 0; i < hashes.Length; i++)
         {
             var end = dataStart + offsets[i] + sizes[i];
@@ -207,14 +232,20 @@ public static class MorrowindBsaParser
                 throw new InvalidDataException(
                     $"Corrupt nameless Morrowind BSA: record {i} ends at {end}, past the {length}-byte file.");
             }
+        }
 
+        var extensions = typePayloads ? ReadPayloadExtensions(reader.BaseStream, dataStart, sizes, offsets) : null;
+        var folder = new BsaFolderRecord { NameHash = 0, FileCount = fileCount, Offset = 0, Name = string.Empty };
+        for (var i = 0; i < hashes.Length; i++)
+        {
             folder.Files.Add(new BsaFileRecord
             {
                 NameHash = hashes[i],
                 RawSize = sizes[i],
                 Offset = (uint)(dataStart + offsets[i]),
                 Name = null,
-                Folder = folder
+                Folder = folder,
+                PayloadExtension = extensions?[i]
             });
         }
 
@@ -240,6 +271,58 @@ public static class MorrowindBsaParser
             Folders = [folder],
             FilePath = filePath
         };
+    }
+
+    /// <summary>
+    ///     The extension each nameless entry's payload implies (<see cref="PayloadExtensionOf" />), read from the first
+    ///     <see cref="PayloadHeadLength" /> bytes of every payload in data order, so the reads run forward.
+    /// </summary>
+    private static string[] ReadPayloadExtensions(Stream stream, long dataStart, uint[] sizes, uint[] offsets)
+    {
+        var extensions = new string[sizes.Length];
+        var head = new byte[PayloadHeadLength];
+        foreach (var i in Enumerable.Range(0, sizes.Length).OrderBy(index => offsets[index]))
+        {
+            var length = (int)Math.Min(sizes[i], PayloadHeadLength);
+            stream.Position = dataStart + offsets[i];
+            stream.ReadExactly(head, 0, length);
+            extensions[i] = PayloadExtensionOf(head.AsSpan(0, length));
+        }
+
+        return extensions;
+    }
+
+    /// <summary>
+    ///     <c>.dds</c> for a payload opening <c>DDS </c>; for a NetImmerse file (<c>NetImmerse File Format</c>, the
+    ///     header line, the u32 version and the u32 block count, then the first block's type as a u32 length and its
+    ///     characters) <c>.kf</c> when that type is <c>NiSequenceStreamHelper</c>, the root of every TES3 .kf, else
+    ///     <c>.nif</c>; empty for anything else.
+    /// </summary>
+    private static string PayloadExtensionOf(ReadOnlySpan<byte> head)
+    {
+        if (head.StartsWith("DDS "u8))
+        {
+            return ".dds";
+        }
+
+        if (!head.StartsWith("NetImmerse File Format"u8))
+        {
+            return string.Empty;
+        }
+
+        var lineEnd = head.IndexOf((byte)'\n');
+        var typeStart = lineEnd + 1 + 8 + 4;
+        if (lineEnd < 0 || typeStart > head.Length)
+        {
+            return ".nif";
+        }
+
+        var typeLength = BinaryPrimitives.ReadUInt32LittleEndian(head[(lineEnd + 9)..]);
+        var keyframeRoot = "NiSequenceStreamHelper"u8;
+        return typeLength == keyframeRoot.Length && typeStart + keyframeRoot.Length <= head.Length &&
+               head.Slice(typeStart, keyframeRoot.Length).SequenceEqual(keyframeRoot)
+            ? ".kf"
+            : ".nif";
     }
 
     private static string ReadCString(byte[] buffer, int offset)

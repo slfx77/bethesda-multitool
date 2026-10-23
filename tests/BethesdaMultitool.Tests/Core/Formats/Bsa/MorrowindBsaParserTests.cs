@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
+using BethesdaMultitool.Core.Formats.Bsa.Models;
 using BethesdaMultitool.Core.Formats.Bsa.Parsing;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
@@ -43,8 +44,9 @@ public sealed class MorrowindBsaParserTests : IDisposable
 
     /// <summary>
     ///     A nameless archive: (size, data offset) records, then the (high, low) hash dwords, then <paramref name="data" />.
+    ///     Shared with the hash-lookup and naming tests (<see cref="Tes3ArchiveNamerTests" />).
     /// </summary>
-    private static byte[] Nameless((uint Size, uint Offset)[] records, (uint High, uint Low)[] hashes, byte[] data)
+    internal static byte[] Nameless((uint Size, uint Offset)[] records, (uint High, uint Low)[] hashes, byte[] data)
     {
         var count = records.Length;
         var bytes = new byte[12 + 16 * count + data.Length];
@@ -98,6 +100,11 @@ public sealed class MorrowindBsaParserTests : IDisposable
         Assert.NotNull(second);
         Assert.Equal("DDS b", Encoding.ASCII.GetString(reader.Extract(second)));
 
+        // Its payload opens "DDS ", so it lists with .dds (BsaFileRecord.PayloadExtension); the extension-less form
+        // above is the stored identity it listed under before, and still finds it.
+        Assert.Equal("unknown_0000000200000000.dds", Assert.IsType<BsaFileRecord>(second.Record).FullPath);
+        Assert.Same(second.Record, reader.FindEntry("unknown_0000000200000000.dds")?.Record);
+
         var third = reader.FindEntry("unknown_0000000200000001");
         Assert.NotNull(third);
         Assert.Equal(3L, third.Size);
@@ -125,6 +132,93 @@ public sealed class MorrowindBsaParserTests : IDisposable
         using var tooLong = new MemoryStream(Nameless(overlong, sorted, data));
         var overlongError = Assert.Throws<InvalidDataException>(() => BsaParser.Parse(tooLong));
         Assert.Contains("past the 77-byte file", overlongError.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     A nameless entry lists with the extension its payload's magic implies: a NetImmerse file whose first block
+    ///     is a NiSequenceStreamHelper is a .kf, any other NetImmerse file (one too short to show its first block
+    ///     included) a .nif, "DDS " a .dds, anything else none. Near miss: typing every NetImmerse payload .nif lists
+    ///     the .kf as a .nif (97 of 2002's and 161 of Game of the Year's shared .kf files).
+    /// </summary>
+    [Fact]
+    public void EachNamelessEntryListsWithTheExtensionItsPayloadImplies()
+    {
+        byte[][] payloads =
+        [
+            NetImmerse("NiNode"),
+            NetImmerse("NiSequenceStreamHelper"),
+            "NetImmerse File Format, Version 4.0.0.2\n"u8.ToArray(),
+            "DDS |\0\0\0"u8.ToArray(),
+            "NIF?"u8.ToArray()
+        ];
+        var records = new (uint Size, uint Offset)[payloads.Length];
+        var hashes = new (uint High, uint Low)[payloads.Length];
+        var offset = 0u;
+        for (var i = 0; i < payloads.Length; i++)
+        {
+            records[i] = ((uint)payloads[i].Length, offset);
+            hashes[i] = ((uint)i + 1, 0);
+            offset += (uint)payloads[i].Length;
+        }
+
+        var data = payloads.SelectMany(static payload => payload).ToArray();
+        using var reader = ArchiveReader.Open(WriteTemp(Nameless(records, hashes, data)));
+
+        var archive = reader.Bsa;
+        Assert.NotNull(archive);
+        Assert.Equal(
+        [
+            "unknown_0000000100000000.nif", "unknown_0000000200000000.kf", "unknown_0000000300000000.nif",
+            "unknown_0000000400000000.dds", "unknown_0000000500000000"
+        ], archive.AllFiles.Select(static file => file.FullPath));
+        Assert.Equal([".nif", ".kf", ".nif", ".dds", string.Empty],
+            archive.AllFiles.Select(static file => file.PayloadExtension ?? "(null)"));
+    }
+
+    /// <summary>
+    ///     A reader that wants only the header skips the payload typing: <c>typePayloads: false</c>, which
+    ///     <see cref="BsaParser.TryReadHeader" /> passes, leaves every nameless entry without a
+    ///     <see cref="BsaFileRecord.PayloadExtension" /> (listing as <c>unknown_</c> and the hash alone), while the
+    ///     default parse types them. Near miss: typing on every parse reads 96 bytes of every payload for a header.
+    /// </summary>
+    [Fact]
+    public void AHeaderOnlyParseLeavesThePayloadsUntyped()
+    {
+        (uint, uint)[] records = [(5, 0)];
+        (uint, uint)[] hashes = [(0x00000002, 0x00000000)];
+        var path = WriteTemp(Nameless(records, hashes, "DDS b"u8.ToArray()));
+
+        var header = BsaParser.TryReadHeader(path);
+        using var stream = File.OpenRead(path);
+        using var binary = new BinaryReader(stream, Encoding.ASCII, true);
+        var untyped = MorrowindBsaParser.Parse(binary, path, typePayloads: false).AllFiles.Single();
+        var typed = MorrowindBsaParser.Parse(path).AllFiles.Single();
+
+        Assert.NotNull(header);
+        Assert.True(header.IsNameless);
+        Assert.Null(untyped.PayloadExtension);
+        Assert.Equal("unknown_0000000200000000", untyped.FullPath);
+        Assert.Equal(".dds", typed.PayloadExtension);
+    }
+
+    /// <summary>
+    ///     A NetImmerse 4.0.0.2 file holding one block of <paramref name="type" />: the header line, the version and
+    ///     block-count dwords, the type's length and characters, then <paramref name="body" /> (four zero bytes when
+    ///     null).
+    /// </summary>
+    internal static byte[] NetImmerse(string type, byte[]? body = null)
+    {
+        var bytes = new List<byte>("NetImmerse File Format, Version 4.0.0.2\n"u8.ToArray());
+        var number = new byte[4];
+        foreach (var value in new[] { 0x04000002u, 1u, (uint)type.Length })
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(number, value);
+            bytes.AddRange(number);
+        }
+
+        bytes.AddRange(Encoding.ASCII.GetBytes(type));
+        bytes.AddRange(body ?? [0, 0, 0, 0]);
+        return bytes.ToArray();
     }
 
     /// <summary>
@@ -199,8 +293,9 @@ public sealed class MorrowindXboxBsaRetailTests
         Assert.Equal(payloadBytes, records.Sum(r => (long)r.Size));
 
         // PC entry 0, meshes\m\probe_journeyman_01.nif, is Xbox entry 0 too: 6,196 bytes on the Xbox (6,276 on PC).
+        // The record stays nameless; its stored identity carries the extension its payload implies.
         var probe = records.Single(r => r.NameHash == 0x00020336BB500695UL);
-        Assert.Equal("unknown_00020336BB500695", probe.FullPath);
+        Assert.Equal("unknown_00020336BB500695.nif", probe.FullPath);
         Assert.Equal(6_196u, probe.Size);
         Assert.Equal(@"meshes\m\probe_journeyman_01.nif", pcNames[probe.NameHash]);
 

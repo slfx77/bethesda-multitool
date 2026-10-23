@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Bsa.Ba2;
@@ -264,10 +265,16 @@ internal static class BsaDiscovery
     /// <summary>
     ///     Classifies an archive by its header <see cref="BsaFileFlags" /> (cheap, header-only read).
     ///     Falls back to inspecting top-level folder names only when the flags are unset (some
-    ///     hand-built archives ship with <see cref="BsaFileFlags.None" />).
+    ///     hand-built archives ship with <see cref="BsaFileFlags.None" />). A Morrowind archive, whose
+    ///     header carries no content flags, is parsed once instead (<see cref="ClassifyMorrowind" />).
     /// </summary>
     private static (bool Meshes, bool Textures) ClassifyContent(string bsaPath)
     {
+        if (IsMorrowindArchive(bsaPath))
+        {
+            return ClassifyMorrowind(bsaPath);
+        }
+
         var header = BsaParser.TryReadHeader(bsaPath);
         if (header is null)
         {
@@ -285,35 +292,89 @@ internal static class BsaDiscovery
         // BSA sets). A full parse is acceptable here because this path is rare.
         try
         {
-            var archive = BsaParser.Parse(bsaPath);
-            foreach (var folder in archive.Folders)
-            {
-                if (folder.Name is not { } name)
-                {
-                    continue;
-                }
-
-                if (name.StartsWith("meshes", StringComparison.OrdinalIgnoreCase))
-                {
-                    hasMeshes = true;
-                }
-                else if (name.StartsWith("textures", StringComparison.OrdinalIgnoreCase))
-                {
-                    hasTextures = true;
-                }
-
-                if (hasMeshes && hasTextures)
-                {
-                    break;
-                }
-            }
+            return ClassifyByFolderNames(BsaParser.Parse(bsaPath));
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException)
         {
             // Unreadable/corrupt archive — leave unclassified.
+            return (false, false);
+        }
+    }
+
+    /// <summary>
+    ///     Meshes when a folder name starts with <c>meshes</c>, textures when one starts with <c>textures</c>.
+    /// </summary>
+    private static (bool Meshes, bool Textures) ClassifyByFolderNames(BsaArchive archive)
+    {
+        var hasMeshes = false;
+        var hasTextures = false;
+        foreach (var folder in archive.Folders)
+        {
+            if (folder.Name is not { } name)
+            {
+                continue;
+            }
+
+            if (name.StartsWith("meshes", StringComparison.OrdinalIgnoreCase))
+            {
+                hasMeshes = true;
+            }
+            else if (name.StartsWith("textures", StringComparison.OrdinalIgnoreCase))
+            {
+                hasTextures = true;
+            }
+
+            if (hasMeshes && hasTextures)
+            {
+                break;
+            }
         }
 
         return (hasMeshes, hasTextures);
+    }
+
+    /// <summary>Whether the file opens with the version dword that stands in for a Morrowind archive's magic.</summary>
+    private static bool IsMorrowindArchive(string bsaPath)
+    {
+        try
+        {
+            using var stream = File.OpenRead(bsaPath);
+            Span<byte> first = stackalloc byte[4];
+            return stream.ReadAtLeast(first, first.Length, false) == first.Length &&
+                   BinaryPrimitives.ReadUInt32LittleEndian(first) == MorrowindBsaParser.MorrowindVersion;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    ///     A Morrowind archive, parsed once (it used to be parsed twice, for the header and then for the folder
+    ///     names): a nameless Xbox archive (<see cref="BsaHeader.IsNameless" />), which has no folder names, by the
+    ///     extension its payloads imply (<see cref="BsaFileRecord.PayloadExtension" />: <c>.nif</c> or <c>.kf</c>
+    ///     meshes, <c>.dds</c> textures); any other by its folder names, as before. Retail: both Xbox archives hold
+    ///     both (2002: 5,793 NIF and KF payloads, 5,161 DDS; Game of the Year 7,320 and 6,233).
+    /// </summary>
+    private static (bool Meshes, bool Textures) ClassifyMorrowind(string bsaPath)
+    {
+        try
+        {
+            var archive = MorrowindBsaParser.Parse(bsaPath);
+            if (!archive.Header.IsNameless)
+            {
+                return ClassifyByFolderNames(archive);
+            }
+
+            var files = archive.AllFiles.ToArray();
+            return (files.Any(static file => file.PayloadExtension is ".nif" or ".kf"),
+                files.Any(static file => file.PayloadExtension == ".dds"));
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            // Unreadable or corrupt archive: leave unclassified.
+            return (false, false);
+        }
     }
 
     /// <summary>

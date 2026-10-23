@@ -24,7 +24,13 @@ public static class AssetTreeBuilder
     /// <summary>
     ///     The largest entry the content sniff reads. The file system has no ranged read, so a head costs its whole
     ///     entry (<see cref="IGameFileSystem.TryReadAllBytesBounded" />); a larger nameless entry keeps its Raw kind
-    ///     unread. Retail's largest sniffed entry is a Morrowind Xbox texture of 2,151,645 bytes.
+    ///     unread. Measured over every BSA of the corpus builds (console-morrowind-xbox-names-20261022,
+    ///     receipts/out/listing_kinds.txt), the largest entry listed without an extension is 262,188 bytes, a TGA no
+    ///     signature names in the 2011-2-15 New Vegas Xbox 360 prototype's HonestHearts - Main.bsa; in a final build it
+    ///     is the Daggerfall ARCH3D.BSA mesh listed as 451 (its id), 81,394 bytes. Until the Morrowind Xbox archives
+    ///     listed their entries under names with an extension (2026-10-22) the sniff read all of theirs, the largest a
+    ///     2,151,645-byte NetImmerse KeyFrame (<c>.kf</c>) file, not a texture. Kept at 4 MiB: it still bounds the read
+    ///     for any nameless entry, and no listed one comes near it.
     /// </summary>
     internal const long MaximumSniffEntryBytes = 4L * 1024 * 1024;
 
@@ -44,8 +50,10 @@ public static class AssetTreeBuilder
     /// <param name="headReader">
     ///     The content sniff's reader (a listed entry to its leading bytes; <see cref="HeadReader" /> builds the one the
     ///     browser uses), or null to classify by name alone and read nothing. With a reader, a leaf whose name has no
-    ///     extension is named by its source and content (<see cref="ClassifyNameless" />): Morrowind's Xbox BSA lists every
-    ///     entry by hash and XnGine's BSAs list theirs by number, so no name says what they hold.
+    ///     extension is named by its source and content (<see cref="ClassifyNameless" />): XnGine's numbered BSAs list
+    ///     their entries by number, so no name says what they hold. Morrowind's Xbox BSA, which stores only hashes,
+    ///     lists its entries under names with an extension (derived from the build, else the hash and the extension
+    ///     the payload implies), so the sniff reads none of them.
     /// </param>
     /// <param name="cancellationToken">Observed before every head the sniff reads.</param>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was signaled during the sniff.</exception>
@@ -121,8 +129,9 @@ public static class AssetTreeBuilder
     ///     The kind of a leaf whose name has no extension, from where it lives and what it holds. Only the containers
     ///     that list entries without names are asked, so nothing else is read: an XnGine sound bank (<c>.SND</c>:
     ///     Daggerfall's DAGGER.SND, whose records carry no magic, and Battlespire's SPIRE.SND, RIFF WAVEs) is audio by
-    ///     its archive; an entry of a BSA (Morrowind's nameless Xbox BSA, Daggerfall's numbered ARCH3D.BSA) is named by
-    ///     its first bytes (<see cref="SniffKind" />). Any other nameless leaf stays Raw.
+    ///     its archive; an entry of a BSA (Daggerfall's numbered ARCH3D.BSA, and the few entries other BSAs list
+    ///     without an extension) is named by its first bytes (<see cref="SniffKind" />). Any other nameless leaf stays
+    ///     Raw.
     /// </summary>
     /// <param name="entry">The listed entry: its virtual path and the label of the layer that lists it.</param>
     /// <param name="headReader">The content sniff's reader.</param>
@@ -147,14 +156,15 @@ public static class AssetTreeBuilder
     }
 
     /// <summary>
-    ///     The kind an entry's first bytes name, or null for none: a DDS (<c>DDS </c>; Morrowind's Xbox BSA holds 5,161,
-    ///     laid out as on PC) is a texture; a NetImmerse or Gamebryo file (<c>NetImmerse File Format</c>,
-    ///     <c>Gamebryo File Format</c>) is a model, except a NetImmerse 4.0.0.2 KeyFrame file, whose first block is
-    ///     <c>NiSequenceStreamHelper</c>: that is a <c>.kf</c> animation, unclassified as a named <c>.kf</c> is (Raw).
-    ///     Morrowind's PC Morrowind.bsa, whose entries are named, settles the rule: 97 of its 97 <c>.kf</c> open so and
-    ///     none of its 5,798 <c>.nif</c>; the 2002 Xbox BSA holds 97 such heads among 5,793 NetImmerse entries, the GOTY
-    ///     Xbox BSA 162 among 7,320. An XnGine mesh (<c>v2.</c> and a digit; Daggerfall's ARCH3D.BSA holds v2.7 10,109, v2.6
-    ///     134, v2.5 8) is a model; a RIFF WAVE is audio.
+    ///     The kind an entry's first bytes name, or null for none: a DDS (<c>DDS </c>) is a texture; a NetImmerse or
+    ///     Gamebryo file (<c>NetImmerse File Format</c>, <c>Gamebryo File Format</c>) is a model, except a NetImmerse
+    ///     4.0.0.2 KeyFrame file, whose first block is <c>NiSequenceStreamHelper</c>: that is a <c>.kf</c> animation,
+    ///     unclassified as a named <c>.kf</c> is (Raw). Morrowind's PC Morrowind.bsa, whose entries are named, settles
+    ///     the rule: 97 of its 97 <c>.kf</c> open so and none of its 5,798 <c>.nif</c>; the 2002 Xbox BSA holds 97
+    ///     such heads among 5,793 NetImmerse entries, the GOTY Xbox BSA 162 among 7,320. The same rule gives a nameless
+    ///     Morrowind Xbox entry the extension it lists under (<c>BsaFileRecord.PayloadExtension</c>), so those entries
+    ///     reach this tree named and are never sniffed. An XnGine mesh (<c>v2.</c> and a digit; Daggerfall's ARCH3D.BSA
+    ///     holds v2.7 10,109, v2.6 134, v2.5 8) is a model; a RIFF WAVE is audio.
     /// </summary>
     /// <param name="head">The entry's leading bytes, at least <see cref="SniffHeadBytes" /> when it has them.</param>
     /// <returns>The kind, or null.</returns>

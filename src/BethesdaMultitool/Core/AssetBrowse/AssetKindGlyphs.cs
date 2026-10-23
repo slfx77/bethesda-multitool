@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///     and a folder have no glyph of their own here: their tile shows the Shared tile's default artwork glyph.
 ///     <para>
 ///         Every listed kind has its own glyph. Until 2026-10-21 a model shared "Page" (U+E7C3) with unclassified files,
-///         so a mesh the tree's content sniff names (a Daggerfall ARCH3D record, a Morrowind Xbox NetImmerse entry) looked
+///         so a mesh (a Daggerfall ARCH3D record the tree's content sniff names, a Morrowind Xbox .nif entry) looked
 ///         unchanged; a model now shows the cube U+F158, which Segoe Fluent Icons and Segoe MDL2 Assets both draw as an
 ///         isometric cube (TestOutput/thumbnails-wave1-20261021/receipts/font_glyph_ascii.py renders both).
 ///     </para>
