@@ -970,12 +970,23 @@ internal sealed class NifModelMaterialReader
         }
         else if (map.FilterMode == 6)
         {
-            build.Assume("FILTER_ANISOTROPIC read as trilinear; the anisotropy has no typed carrier");
+            build.Assume("FILTER_ANISOTROPIC intent is retained with its trilinear/linear filter pair; anisotropic rendering is not yet qualified and appearance loss has no established bound");
+            if (map.MaxAnisotropy == 0)
+            {
+                build.Assume("Max Anisotropy 0 has no established positive-cap meaning; the raw word is retained and the requested numerical maximum remains unspecified");
+            }
+            else if (map.MaxAnisotropy is null)
+            {
+                build.Assume("FILTER_ANISOTROPIC supplies no authored numerical maximum; no display-policy cap is inferred as source data");
+            }
         }
 
         var (u, v) = wrap ?? (SceneTextureWrap.Repeat, SceneTextureWrap.Repeat);
         var (min, mag) = filter ?? (SceneTextureFilter.Automatic, SceneTextureFilter.Automatic);
-        return Sampler(new SceneSampler(u, v, min, mag));
+        return Sampler(new SceneSampler(u, v, min, mag)
+        {
+            Anisotropy = NifModelRenderStateMapping.Anisotropy(map)
+        });
     }
 
     private static SceneTextureLayerRole MapRole(string slot)

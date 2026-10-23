@@ -142,8 +142,8 @@ internal static class NifModelRenderStateMapping
     }
 
     /// <summary>
-    ///     A TexFilterMode (nif.xml:4108-4139) as minification and magnification filters. Anisotropic filtering has no
-    ///     typed carrier: it is read as trilinear and the raw mode stays in native state.
+    ///     A TexFilterMode (nif.xml:4108-4139) as minification and magnification filters. Mode 6 retains the trilinear/linear
+    ///     filter pair; its separate typed intent comes from <see cref="Anisotropy" /> and the raw mode stays in native state.
     /// </summary>
     public static (SceneTextureFilter Min, SceneTextureFilter Mag)? Filter(long mode)
     {
@@ -158,6 +158,23 @@ internal static class NifModelRenderStateMapping
             6 => (SceneTextureFilter.LinearMipmapLinear, SceneTextureFilter.Linear),
             _ => null
         };
+    }
+
+    /// <summary>
+    ///     Retains mode 6 intent without inventing a cap from display policy. An absent word or explicit zero has no
+    ///     established positive cap; the view's native JSON separately retains that distinction.
+    /// </summary>
+    /// <param name="map">The original map, including its optional raw 20.5.0.4+ maximum word.</param>
+    /// <returns>A request only for FILTER_ANISOTROPIC, with any positive authored maximum unchanged.</returns>
+    public static SceneTextureAnisotropy? Anisotropy(NifTextureMapView map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        if (map.FilterMode != 6)
+        {
+            return null;
+        }
+
+        return new SceneTextureAnisotropy(map.MaxAnisotropy is > 0 ? map.MaxAnisotropy.Value : null);
     }
 
     /// <summary>A SourceVertexMode: 0 ignore, 1 emissive, 2 ambient and diffuse.</summary>
