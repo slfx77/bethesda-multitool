@@ -1,9 +1,0 @@
-# P89: palette review and archive boundary survey
-
-The eight-file palette candidate passes independent source review `87f66eacfe02645ef27e9ce2ee94d834c481da57f1a724ca4c4c15723ec11750`. All current preimages/imports and Shared kernel bytes match. It remains unapplied; deliberate Shared23f adoption, consumer builds/tests and layering acceptance are pending. Checked arithmetic and null-receiver behavior changes remain explicit. [One null-receiver fixture is staged](codex-p89-null-receiver-20261017.md) and unexecuted; RGBA overflow has source review only.
-
-The archive survey preserves the preferred public `ArchiveReader` dispatch name. Current manual inspection finds six lower-tier opener classes, including PSP disc packs, plus Arena in-memory and indirect generator/quest paths. `ArchiveReader.ExtractBounded` also directly names dispatch-tier `XnGineBsaBackend`; the existing policy does not allow that edge. Repair must preserve before-allocation limits, disc windows and disposal ownership.
-
-The syntax scan recorded 238 direct opening references in125 files. Its parser reported errors in62 recorded files; counts are provisional and no migration edit list or semantic layering pass is inferred. The four parser checks passed as part of `8ff48c/0`. Full details and source hashes are in the preserved survey README/data. No application source, pin, build, runtime or policy change occurred.
-
-Evidence `docs/validation/evidence/bmt-p89-boundary-review-20261017.zip`; SHA256 `0ed56b349f9248e681e381bdc6dee3a84eb10a46abb9f52c4395b1ac3be98085`, 33856 bytes, 7 files plus inventory, complete readback. Next: settle R6, stage one coherent archive inversion and palette qualification, independently review it, then run inventory/layering/ratchet/default-suite gates and coordinate qualified allowance removal with Shared.

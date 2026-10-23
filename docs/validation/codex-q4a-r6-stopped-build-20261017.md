@@ -1,9 +1,0 @@
-# R6 portable build stopped by memory watchdog
-
-The Full isolated node-one portable build ended at `5ec4e5/1`, child exit -1, after available physical memory fell to 0.402 GiB, below its unchanged 0.5 GiB emergency floor. Admission had measured 3.541 GiB physical and 44.460 GiB commit headroom. Across 195 samples, commit headroom stayed at or above 38.698 GiB and sampled tree private memory peaked at 2.910 GiB. Compilation did not finish, so there are no final warning/error totals or qualified producer.
-
-HEAD `a2ecd0701cf6d197e664161d6b35e0cc1321d9af` / exact Shared `8a72ce177b087e3de5b90d95fc0e5a29fac032cf`. The post-stop complete 11,629-input source check passed at `f7af7e/0`, byte-identical to the prior applied-source check, snapshot `97bdb637fd92a942037d57efc56779510315f45b8ac4f717a45c49551a984835`. The original process is absent, the lease is released, and a separate `b6e8db/0` observation found all four recorded process IDs absent. No arbitrary descendant-closure claim is made.
-
-Application cases executed/succeeded/skipped/failed: **0/0/0/0**. All 63 required cases, producer/PDB/deployment verification and Windows qualification remain pending. Original R5 failures and both UID/diagnostic timeouts stay separate. The heavy window is released; no BMT heavy job or desktop operation is queued. A separate same-source retry needs fresh output directories and stricter 6 GiB physical admission with every existing Full, source, producer, result and watchdog predicate retained.
-
-Build receipt SHA256 `2b9eec4acfc309a17acc0a4c94acca546ae4a84ce4ac85c5e725f8546aab7289`. Preserved logs, results, journal and post-stop checks: `docs/validation/evidence/bmt-q4a-r6-stopped-build-20261017.zip`, SHA256 `1707954cd2cbee1aa1269059ccfdf77f19b3133a874385824686d191adb19632`, 63476 bytes / 9 files plus inventory; all bytes read back. Existing failed output and frozen package remain untouched.
