@@ -19,7 +19,7 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 internal sealed class NifTextureMapView
 {
     private NifTextureMapView(string slot, int source, ushort? flags, uint? legacyClamp, uint? legacyFilter,
-        uint? legacyUvSet)
+        uint? legacyUvSet, ushort? maxAnisotropy)
     {
         Slot = slot;
         Source = source;
@@ -27,6 +27,7 @@ internal sealed class NifTextureMapView
         LegacyClampMode = legacyClamp;
         LegacyFilterMode = legacyFilter;
         LegacyUvSet = legacyUvSet;
+        MaxAnisotropy = maxAnisotropy;
     }
 
     /// <summary>The map's slot name in NiTexturingProperty (Base, Dark, Detail, Gloss, Glow, Bump Map, Normal, ...).</summary>
@@ -46,6 +47,9 @@ internal sealed class NifTextureMapView
 
     /// <summary>The separately stored pre-20.1 UV set, retaining all 32 bits.</summary>
     public uint? LegacyUvSet { get; }
+
+    /// <summary>The raw optional 20.5.0.4+ word, including zero whose cap semantics are unresolved.</summary>
+    public ushort? MaxAnisotropy { get; }
 
     /// <summary>Texture Index (bits 0-7): the texture-coordinate set.</summary>
     public long UvSet => LegacyUvSet is { } value ? value : Flags!.Value & 0xFF;
@@ -85,13 +89,16 @@ internal sealed class NifTextureMapView
         var filter = legacy ? (uint?)NifModelPropertyFields.Integer(block, map, "Filter Mode").RawBits : null;
         var uvSet = legacy ? (uint?)NifModelPropertyFields.Integer(block, map, "UV Set").RawBits : null;
         var source = NifModelPropertyFields.Ref(block, map, "Source");
+        var maxAnisotropy = map.Contains("Max Anisotropy")
+            ? (ushort?)NifModelPropertyFields.Integer(block, map, "Max Anisotropy").RawBits
+            : null;
         var hasTransform = NifModelPropertyFields.OptionalInteger(map, "Has Texture Transform") is { RawBits: not 0 };
         if (!hasTransform)
         {
-            return new NifTextureMapView(slot, source, flags, clamp, filter, uvSet);
+            return new NifTextureMapView(slot, source, flags, clamp, filter, uvSet, maxAnisotropy);
         }
 
-        return new NifTextureMapView(slot, source, flags, clamp, filter, uvSet)
+        return new NifTextureMapView(slot, source, flags, clamp, filter, uvSet, maxAnisotropy)
         {
             HasTransform = true,
             Translation = NifModelPropertyFields.TexCoord(block, map, "Translation"),
@@ -113,6 +120,7 @@ internal sealed class NifTextureMapView
             ["fieldLayout"] = LegacyUvSet.HasValue ? "separate uint fields through 20.0.0.5" : "TexturingMapFlags",
             ["uvSet"] = UvSet,
             ["filterMode"] = FilterMode,
+            ["maxAnisotropy"] = MaxAnisotropy is { } maximum ? JsonValue.Create((int)maximum) : null,
             ["clampMode"] = ClampMode,
             ["hasTextureTransform"] = HasTransform
         };
