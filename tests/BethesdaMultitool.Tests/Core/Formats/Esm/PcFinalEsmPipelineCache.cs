@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Analysis.FileAnalysis;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Esm;
 
@@ -46,7 +47,11 @@ internal static class PcFinalEsmPipelineCache
         }
     }
 
-    private static PipelineResult Build(string filePath)
+    /// <summary>
+    ///     Runs the pipeline once, uncached. <see cref="GetOrBuild" /> memoizes this; the synthetic
+    ///     <c>PcFinalEsmPipelineCacheTests</c> call it directly so a small plugin never seeds the process-wide memo.
+    /// </summary>
+    internal static PipelineResult Build(string filePath)
     {
         var fileData = File.ReadAllBytes(filePath);
         var isBigEndian = EsmParser.IsBigEndian(fileData);
@@ -57,6 +62,13 @@ internal static class PcFinalEsmPipelineCache
 
         var scanResult = EsmDataExtractor.ConvertToScanResult(
             parsedRecords, isBigEndian, cellToWorldspace, landToWorldspace, cellToRefr, topicToInfo, landToCell);
+
+        // Resolve the game as production does: EsmFileAnalyzer sets EsmRecordScanResult.Game from
+        // GameDetector.DetectFromBytes. ConvertToScanResult leaves it Unknown, and RecordParserContext's fallback
+        // (DetectGameFromTes4) looks for a TES4 entry that EnumerateRecordsWithGrups never emits (it starts after the
+        // file header), so the parse ran as Unknown and skipped every FO3/FNV-gated branch. Since 5b2843470 that
+        // includes the 196-byte WATR DNAM, and WaterAppearance.FromWaterRecord returned null for every retail water.
+        scanResult.Game = GameDetector.DetectFromBytes(fileData, Path.GetFileName(filePath)).Game;
 
         EsmDataExtractor.ExtractRefrRecordsFromParsed(scanResult, parsedRecords, isBigEndian);
 
