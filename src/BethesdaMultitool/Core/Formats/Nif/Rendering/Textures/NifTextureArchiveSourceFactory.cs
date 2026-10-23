@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Bsa.Ba2;
 using BethesdaMultitool.Core.Formats.Bsa.Extraction;
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Bsa.Models;
 using BethesdaMultitool.Core.Vfs;
 
@@ -98,7 +99,11 @@ internal static class NifTextureArchiveSourceFactory
         return new Ba2TextureArchiveSource(extractor, BuildBa2Index(extractor), extractor);
     }
 
-    private static Dictionary<string, BsaFileRecord> BuildBsaIndex(BsaExtractor extractor)
+    /// <summary>
+    ///     The private open's path index, the same shape as <see cref="ArchiveHandle.GetBsaFileIndex" />: a nameless
+    ///     Morrowind Xbox archive's resolves any request by its TES3 hash (<see cref="Tes3HashLookupIndex" />).
+    /// </summary>
+    private static IReadOnlyDictionary<string, BsaFileRecord> BuildBsaIndex(BsaExtractor extractor)
     {
         var fileIndex = new Dictionary<string, BsaFileRecord>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in extractor.Archive.AllFiles)
@@ -112,7 +117,9 @@ internal static class NifTextureArchiveSourceFactory
             fileIndex[path.Replace('/', '\\')] = file;
         }
 
-        return fileIndex;
+        return extractor.Archive.Header.IsNameless
+            ? new Tes3HashLookupIndex(fileIndex, extractor.Archive.AllFiles)
+            : fileIndex;
     }
 
     private static Dictionary<string, Ba2FileRecord> BuildBa2Index(Ba2Extractor extractor)

@@ -453,15 +453,19 @@ public sealed class ThumbnailCoverageRetailTests
     }
 
     /// <summary>
-    ///     Morrowind's Xbox BSA lists every entry by hash. Opened as Explore opens it (with the content sniff), the sniff
-    ///     names 5,161 of its 10,954 entries textures (DDS) and 5,696 models (NetImmerse), and leaves the 97 NetImmerse
-    ///     KeyFrame files (first block NiSequenceStreamHelper) unclassified as a named <c>.kf</c> is; every texture decodes
-    ///     on the pane's route, and the first 50 on the gallery's persistent route. Near misses: the tree before the sniff
-    ///     (and a tree opened without it, as the CLI opens one), where all 10,954 are Raw, and the header-line sniff that
-    ///     called the 97 KeyFrame files models.
+    ///     Morrowind's Xbox BSA stores only each path's TES3 hash, and its entries list under the names the build
+    ///     around it gives them, else as <c>unknown_</c>, the hash and the extension the payload implies
+    ///     (Tes3ArchiveNamer, BsaFileRecord.PayloadExtension). So every one of the 2002 archive's 10,954 leaves has an
+    ///     extension and is classified by it, with no head read: 5,161 textures (<c>.dds</c>), 5,696 models
+    ///     (<c>.nif</c>) and the 97 NetImmerse KeyFrame files (<c>.kf</c>) unclassified (Raw), the kinds the content
+    ///     sniff gave them before. Opened as Explore opens it (with the sniff) and as the CLI does (without), the trees
+    ///     agree leaf for leaf; every texture decodes on the pane's route, and the first 50 on the gallery's persistent
+    ///     route. The counts are the package mirror's (console-morrowind-xbox-names-20261022,
+    ///     receipts/out/listing_kinds.txt). Near misses: the hash-only listing, whose 10,954 leaves had no extension
+    ///     and were all Raw unless sniffed; a <c>.kf</c> listed as a <c>.nif</c>, which counts 97 more models.
     /// </summary>
     [Fact]
-    public void MorrowindXboxNamelessEntries_AreNamedByTheirContent()
+    public void MorrowindXboxEntries_ListWithAnExtensionAndAreClassifiedByIt()
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var bsa = RealAssetPaths.SampleFile(MorrowindXboxBsa);
@@ -470,8 +474,10 @@ public sealed class ThumbnailCoverageRetailTests
         using var session = AssetBrowseSession.OpenArchive(bsa, sniffContent: true, TestContext.Current.CancellationToken);
         using var unsniffed = AssetBrowseSession.OpenArchive(bsa,
             cancellationToken: TestContext.Current.CancellationToken);
-        var nameless = Leaves(session.Root).Where(node => Path.GetExtension(node.Name).Length == 0).ToArray();
-        var textures = nameless.Where(node => node.Kind == AssetNodeKind.Texture).ToArray();
+        var leaves = Leaves(session.Root).ToArray();
+        var textures = leaves.Where(node => node.Kind == AssetNodeKind.Texture).ToArray();
+        var models = leaves.Where(node => node.Kind == AssetNodeKind.Model).ToArray();
+        var unclassified = leaves.Where(node => node.Kind == AssetNodeKind.Raw).ToArray();
         var undecoded = textures.Where(node => AssetImageDecoding.TryDecodeFrames(session, node) is not { Count: 1 })
             .Select(node => node.VirtualPath)
             .ToArray();
@@ -493,13 +499,17 @@ public sealed class ThumbnailCoverageRetailTests
             Directory.Delete(cache, true);
         }
 
-        Assert.Equal(10_954, nameless.Length);
+        Assert.Equal(10_954, leaves.Length);
+        Assert.DoesNotContain(leaves, node => Path.GetExtension(node.Name).Length == 0);
         Assert.Equal(5_161, textures.Length);
-        Assert.Equal(5_696, nameless.Count(node => node.Kind == AssetNodeKind.Model));
-        Assert.Equal(97, nameless.Count(node => node.Kind == AssetNodeKind.Raw));
+        Assert.All(textures, node => Assert.Equal(".dds", Path.GetExtension(node.Name)));
+        Assert.Equal(5_696, models.Length);
+        Assert.All(models, node => Assert.Equal(".nif", Path.GetExtension(node.Name)));
+        Assert.Equal(97, unclassified.Length);
+        Assert.All(unclassified, node => Assert.Equal(".kf", Path.GetExtension(node.Name)));
         Assert.Empty(undecoded);
-        Assert.All(Leaves(unsniffed.Root).Where(node => Path.GetExtension(node.Name).Length == 0),
-            node => Assert.Equal(AssetNodeKind.Raw, node.Kind));
+        Assert.Equal(leaves.Select(node => (node.VirtualPath, node.Kind)),
+            Leaves(unsniffed.Root).Select(node => (node.VirtualPath, node.Kind)));
     }
 
     /// <summary>

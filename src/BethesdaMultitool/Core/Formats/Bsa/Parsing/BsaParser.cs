@@ -213,8 +213,9 @@ public static class BsaParser
             if (firstWord == MorrowindBsaParser.MorrowindVersion)
             {
                 // Full parse is needed to populate the Morrowind header (folder/file counts come from
-                // the body, not a fixed header), but it's cheap relative to the rest of the pipeline.
-                return MorrowindBsaParser.Parse(reader, filePath).Header;
+                // the body, not a fixed header), but it's cheap relative to the rest of the pipeline. A
+                // nameless archive's payloads are not typed for a header (one seek per entry saved).
+                return MorrowindBsaParser.Parse(reader, filePath, typePayloads: false).Header;
             }
 
             return ReadHeaderCore(reader);

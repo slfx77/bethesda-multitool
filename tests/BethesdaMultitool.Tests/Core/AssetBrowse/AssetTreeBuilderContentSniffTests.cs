@@ -11,10 +11,11 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 
 /// <summary>
 ///     The tree's content sniff (<see cref="AssetTreeBuilder" />'s head reader): a nameless entry of a BSA is named by its
-///     first bytes, a nameless entry of an XnGine .SND bank is audio by its archive, and nothing else is read. Morrowind's
-///     Xbox BSA lists its 5,161 DDS and 5,793 NetImmerse entries by hash and Daggerfall's ARCH3D.BSA its 10,251 meshes by
-///     number, so no name can say what they hold. The sniff reads the listed copy only, survives an entry that throws,
-///     and stops when its opening is canceled.
+///     first bytes, a nameless entry of an XnGine .SND bank is audio by its archive, and nothing else is read.
+///     Daggerfall's ARCH3D.BSA lists its 10,251 meshes by number, so no name can say what they hold. The fixtures keep
+///     the shape the sniff was written for, an <c>unknown_</c> hash name in a Morrowind.bsa layer, though Morrowind's
+///     Xbox BSA itself now lists under names with an extension and is never sniffed. The sniff reads the listed copy
+///     only, survives an entry that throws, and stops when its opening is canceled.
 /// </summary>
 public sealed class AssetTreeBuilderContentSniffTests
 {
@@ -47,8 +48,8 @@ public sealed class AssetTreeBuilderContentSniffTests
     /// <summary>
     ///     The gallery's real route for a sniffed texture is the persistent tile (the Assets pane always passes its
     ///     producer): a nameless DDS entry is decoded there, stored under its hash-named path, and the next render is a hit.
-    ///     Near miss: a producer whose guard still tests the .dds or .ddx name, which throws for every nameless texture (the
-    ///     5,161 of Morrowind's Xbox BSA would all show the failure marker).
+    ///     Near miss: a producer whose guard still tests the .dds or .ddx name, which throws for every nameless texture
+    ///     (each would show the failure marker).
     /// </summary>
     [Fact]
     public void NamelessDdsEntry_IsStoredOnThePersistentRoute()

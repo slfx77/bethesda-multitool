@@ -186,6 +186,14 @@ public sealed class ArchiveHandle : IDisposable
     }
 
     /// <summary>
+    ///     True for a nameless Morrowind Xbox archive (<see cref="BsaHeader.IsNameless" />), which stores no paths:
+    ///     every lookup below resolves a request by its TES3 path hash (<see cref="Tes3HashLookupIndex" />), as the
+    ///     game's does, and never builds the listing (its names come from the build around the archive, which
+    ///     <see cref="BsaBackend" /> derives on the first listing).
+    /// </summary>
+    private bool IsNameless => Bsa?.Header.IsNameless == true;
+
+    /// <summary>
     ///     Reads a file by its full virtual path (case-insensitive, accepts <c>/</c> or <c>\</c>), or
     ///     null when absent. Builds a path index on first use for O(1) lookups. Thread-safe.
     /// </summary>
@@ -215,12 +223,27 @@ public sealed class ArchiveHandle : IDisposable
     /// </summary>
     public ArchiveEntry? FindEntry(string fullPath)
     {
-        return _byPath.Value.TryGetValue(Normalize(fullPath), out var entry) ? entry : null;
+        var normalized = Normalize(fullPath);
+        if (IsNameless)
+        {
+            // The entry found by hash carries the request as its path: the archive stores none of its own.
+            return GetBsaFileIndex().TryGetValue(normalized, out var record)
+                ? BsaBackend.ToEntry(record, normalized, Bsa!.Header.DefaultCompressed)
+                : null;
+        }
+
+        return _byPath.Value.TryGetValue(normalized, out var entry) ? entry : null;
     }
 
     /// <summary>All physical same-path entries; no first/last-record priority is inferred.</summary>
     internal IReadOnlyList<PhysicalArchiveEntry> FindPhysicalEntries(string path)
     {
+        if (IsNameless)
+        {
+            // Stored hashes ascend strictly, so a request reaches at most one entry.
+            return FindEntry(path) is { } entry ? [new PhysicalArchiveEntry(entry, 0)] : [];
+        }
+
         var key = Normalize(path);
         var index = _physicalEntries.Value;
         if (index.Duplicates.TryGetValue(key, out var multiple)) return multiple;
@@ -292,7 +315,7 @@ public sealed class ArchiveHandle : IDisposable
         return map;
     }
 
-    private Dictionary<string, BsaFileRecord> BuildBsaFileIndex()
+    private IReadOnlyDictionary<string, BsaFileRecord> BuildBsaFileIndex()
     {
         var extractor = AsBsaExtractor
                         ?? throw new InvalidOperationException("The archive is not a BSA.");
@@ -307,7 +330,9 @@ public sealed class ArchiveHandle : IDisposable
             }
         }
 
-        return map;
+        return extractor.Archive.Header.IsNameless
+            ? new Tes3HashLookupIndex(map, extractor.Archive.AllFiles)
+            : map;
     }
 
     private Dictionary<string, Ba2FileRecord> BuildBa2FileIndex()

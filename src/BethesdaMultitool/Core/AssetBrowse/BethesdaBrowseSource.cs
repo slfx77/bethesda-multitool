@@ -57,8 +57,9 @@ internal sealed class BethesdaBrowseSource : IAssetSource, IClassicContainerFact
 
     /// <summary>
     ///     Builds the asset tree over the existing loose/archive precedence policy, with the content sniff
-    ///     (<see cref="AssetTreeBuilder.HeadReader" />) when asked, which names a nameless BSA entry by its first bytes, as
-    ///     the 5,161 DDS and 5,793 NetImmerse entries of Morrowind's 2002 Xbox Data Files are.
+    ///     (<see cref="AssetTreeBuilder.HeadReader" />) when asked, which names a BSA entry listed without an extension
+    ///     by its first bytes. Morrowind's Xbox Data Files no longer need it: their nameless archive lists its 5,161
+    ///     DDS and 5,793 NetImmerse entries (2002) under names with an extension.
     /// </summary>
     private static AssetBrowseSession OpenDataDirectory(string directory, bool sniffContent,
         CancellationToken cancellationToken)

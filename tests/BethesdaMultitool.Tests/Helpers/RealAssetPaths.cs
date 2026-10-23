@@ -799,6 +799,28 @@ internal static class RealAssetPaths
         {
             return SampleDirectory(@"Builds\The Elder Scrolls IV - Oblivion (2006-2-13, X360 - Final)");
         }
+
+        /// <summary>
+        ///     The Morrowind Xbox retail build (2002-5-18), the disc's tree: <c>Morrowind.xbe</c>, <c>Default.xbe</c>
+        ///     and <c>Morrowind.ini</c> at the root, then <c>Data Files\Morrowind.esm</c> and the nameless
+        ///     <c>Data Files\Morrowind.bsa</c> (10,954 entries known only by their TES3 path hash). Resolves only where
+        ///     the corpus is staged (<see cref="SampleDirectory" />).
+        /// </summary>
+        public static string? MorrowindXboxBuild()
+        {
+            return SampleDirectory(@"Builds\The Elder Scrolls III - Morrowind (2002-5-18, Xbox - Final)");
+        }
+
+        /// <summary>
+        ///     The Morrowind Game of the Year Xbox build (2003-10-21): the same layout as
+        ///     <see cref="MorrowindXboxBuild" /> (its executable spelled <c>morrowind.xbe</c>), with Tribunal and
+        ///     Bloodmoon merged into the one master and a nameless archive of 13,553 entries.
+        /// </summary>
+        public static string? MorrowindXboxGotyBuild()
+        {
+            return SampleDirectory(
+                @"Builds\The Elder Scrolls III - Morrowind - Game of the Year Edition (2003-10-21, Xbox - Final)");
+        }
     }
 
     /// <summary>

@@ -279,11 +279,13 @@ public sealed class ArchiveFileSystem : IGameFileSystem
     /// <summary>
     ///     Walks the parsed BSA/BA2 records directly. Calling ArchiveReader.ListFiles here would
     ///     first allocate a format-neutral snapshot for every archive entry, defeating a bounded
-    ///     prefix consumer that stops after a small UI discovery page.
+    ///     prefix consumer that stops after a small UI discovery page. A nameless Morrowind Xbox
+    ///     archive is the exception: its records store no paths, and the names it lists under are
+    ///     the backend's (derived from the build around it), so it walks the backend listing.
     /// </summary>
     private IEnumerable<GameFileEntry> EnumerateArchiveEntries(ArchiveHandle reader)
     {
-        if (reader.Bsa is { } bsa)
+        if (reader.Bsa is { Header.IsNameless: false } bsa)
         {
             foreach (var file in bsa.AllFiles)
             {
