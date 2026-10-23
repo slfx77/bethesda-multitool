@@ -2,10 +2,12 @@ using System.CommandLine;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Media.Audio.Dialogue;
 using BethesdaMultitool.Core.Semantic;
+using Slfx77.Multitool.Core.Operations;
 
 namespace BethesdaMultitool.CLI.Commands.Dialogue;
 
@@ -48,33 +50,67 @@ internal static class DialogueAudioCatalogCommand
                             info.Responses.Select(response => new AudioCatalogResponse(response.ResponseNumber, response.Text)).ToArray()));
                     }
                 }
-                await using var assets = BethesdaBrowseSource.Open(ExploreSourcePlanner.Create(result.GetValue(source)!, token));
-                var rows = DialogueAudioCatalog.Build(assets.Session.FileSystem.EnumerateFiles("sound/voice/"),
-                    records, supplied, token);
-                if (outputPath == null)
-                {
-                    if (outputFormat == "csv") Console.Out.Write(ToCsv(rows));
-                    else WriteJson(Console.OpenStandardOutput(), rows);
-                }
-                else
-                {
-                    var full = Path.GetFullPath(outputPath);
-                    Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-                    using var file = new FileStream(full, FileMode.CreateNew, FileAccess.Write);
-                    if (outputFormat == "csv")
+                BethesdaBrowseSource? assets = null;
+                return await AssetExportWorkflow.RunAsync(() =>
+                    assets = BethesdaBrowseSource.Open(ExploreSourcePlanner.Create(result.GetValue(source)!, token)),
+                    async captureFailure =>
                     {
-                        using var writer = new StreamWriter(file);
-                        await writer.WriteAsync(ToCsv(rows).AsMemory(), token);
-                    }
-                    else WriteJson(file, rows);
-                }
-                return 0;
+                        var rows = DialogueAudioCatalog.Build(assets!.Session.FileSystem.EnumerateFiles("sound/voice/"),
+                            records, supplied, token);
+                        if (outputPath == null)
+                        {
+                            if (outputFormat == "csv") Console.Out.Write(ToCsv(rows));
+                            else WriteJson(Console.OpenStandardOutput(), rows);
+                        }
+                        else
+                        {
+                            await PublishFileAsync(Path.GetFullPath(outputPath), outputFormat, rows,
+                                captureFailure, token);
+                        }
+                        return 0;
+                    }, token);
             }
-            catch (OperationCanceledException) { return 130; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            catch (OperationCanceledException ex) when (ex.Data[AssetExportWorkflow.RetirementDataKey] is null) { return 130; }
+            catch (Exception ex) when (ex.Data[AssetExportWorkflow.RetirementDataKey] is null &&
+                ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             { Console.Error.WriteLine(ex.Message); return 1; }
         });
+        AssetExportCommandRetirement.Retain(command, settledCancellationExitCode: 130);
         return command;
+    }
+
+    /// <summary>Publishes one complete catalog through Shared without changing its CSV or JSON representation.</summary>
+    /// <param name="destination">The final caller-planned path; an existing destination is never replaced.</param>
+    /// <param name="format">The existing admitted format, csv or json.</param>
+    /// <param name="rows">The completed source-bound catalog, retaining match order and orphan records.</param>
+    /// <param name="captureFailure">Retains failed output cleanup before the exact browse source retires.</param>
+    /// <param name="cancellationToken">Cancels generation and the last Shared prepublication boundary.</param>
+    /// <returns>Completion after the unique stage closes and the complete file moves into place.</returns>
+    /// <exception cref="IOException">Generation or no-overwrite publication fails.</exception>
+    /// <exception cref="OperationCanceledException">Cancellation is observed before publication.</exception>
+    internal static async Task PublishFileAsync(string destination, string format, IReadOnlyList<AudioCatalogRow> rows,
+        Action<Exception> captureFailure, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(captureFailure);
+        try
+        {
+            await StagedStreamExport.WriteGeneratedAsync(destination, async (stream, token) =>
+            {
+                if (format == "csv")
+                {
+                    await using var writer = new StreamWriter(stream, new UTF8Encoding(false, true), 1024, leaveOpen: true);
+                    await writer.WriteAsync(ToCsv(rows).AsMemory(), token).ConfigureAwait(false);
+                    await writer.FlushAsync(token).ConfigureAwait(false);
+                }
+                else WriteJson(stream, rows);
+            }, StagedStreamPublicationPolicy.Move, overwrite: false,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception failure)
+        {
+            captureFailure(failure);
+            throw;
+        }
     }
 
     internal static string ToCsv(IReadOnlyList<AudioCatalogRow> rows)
