@@ -17,6 +17,11 @@ namespace BethesdaMultitool.Core.Formats.Audio;
 ///         before they reach a player, so naming the output after the input would be wrong in
 ///         exactly the cases the conversion made right.
 ///     </para>
+///     <para>
+///         ASF (Windows Media Audio) is named <c>.wma</c>: under a <c>.wav</c> name Media Foundation hands it to the WAVE
+///         handler, which refuses it (0xC00D36C4), and under <c>.wma</c> it decodes. Measured on Morrowind Title.wma, one of
+///         the Morrowind Xbox discs' 18 music tracks: 5,036,032 frames (114.196 s).
+///     </para>
 /// </summary>
 public static class AudioContainerFormat
 {
@@ -32,6 +37,12 @@ public static class AudioContainerFormat
         if (HasTag(data, 0, "RIFF"))
         {
             return ".wav";
+        }
+
+        // An Advanced Systems Format file opens with its header object's GUID (AsfAudioHeader.HeaderObjectId).
+        if (AsfAudioHeader.IsAsf(data))
+        {
+            return ".wma";
         }
 
         if (HasTag(data, 0, "OggS"))

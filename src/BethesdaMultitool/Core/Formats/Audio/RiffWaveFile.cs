@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using Slfx77.Multitool.Media.Audio;
 
 namespace BethesdaMultitool.Core.Formats.Audio;
 
@@ -26,6 +27,11 @@ namespace BethesdaMultitool.Core.Formats.Audio;
 ///         less a 44-byte header, which counts those chunks as audio: 519.408 s in all where the data chunks hold
 ///         517.510 s, the figure the Battlespire board records.
 ///     </para>
+///     <para>
+///         Xbox IMA ADPCM (format 0x0069, the Morrowind Xbox discs' effects and voices) is decoded, never passed through:
+///         <see cref="IsXboxAdpcm" /> sends it to <see cref="XboxAdpcmWave" />, Shared's decoder, before this reader is
+///         asked, and <see cref="Parse" /> refuses it like any other compressed format.
+///     </para>
 /// </summary>
 internal sealed class RiffWaveFile
 {
@@ -34,6 +40,9 @@ internal sealed class RiffWaveFile
 
     /// <summary>The PCM format tag; anything else here is compressed and not passthrough-able.</summary>
     public const int PcmFormatTag = 1;
+
+    /// <summary>The Xbox IMA ADPCM format tag, Shared's <see cref="XboxImaAdpcm.FormatTag" />: decoded, not passed through.</summary>
+    public const int XboxAdpcmFormatTag = XboxImaAdpcm.FormatTag;
 
     private RiffWaveFile(string name, Layout layout, uint declaredLength, byte[] riff)
     {
@@ -87,6 +96,16 @@ internal sealed class RiffWaveFile
         return bytes.Length >= 12
                && bytes[..4].SequenceEqual("RIFF"u8)
                && bytes.Slice(8, 4).SequenceEqual("WAVE"u8);
+    }
+
+    /// <summary>
+    ///     True when the bytes are RIFF/WAVE and their first <c>fmt </c> chunk declares Xbox IMA ADPCM: the route
+    ///     <c>audio decode</c>, <c>audio info</c> and the Assets pane take to <see cref="XboxAdpcmWave" /> before they ask
+    ///     <see cref="Parse" />. Bytes whose first fmt chunk cannot be reached are not claimed.
+    /// </summary>
+    public static bool IsXboxAdpcm(ReadOnlySpan<byte> bytes)
+    {
+        return IsRiffWave(bytes) && FirstFormatTag(bytes) == XboxAdpcmFormatTag;
     }
 
     /// <summary>Reads the format and data chunks and normalises the declared length.</summary>
@@ -169,6 +188,25 @@ internal sealed class RiffWaveFile
 
         return new Layout(format.FormatTag, format.Channels, format.SampleRate, format.BlockAlign, format.BitsPerSample,
             dataLength ?? 0, tags);
+    }
+
+    /// <summary>The format tag of the first <c>fmt </c> chunk, walking as <see cref="ReadLayout" /> does; null without one.</summary>
+    private static int? FirstFormatTag(ReadOnlySpan<byte> bytes)
+    {
+        long position = 12;
+        while (position + 8 <= bytes.Length)
+        {
+            var at = (int)position;
+            var length = BinaryPrimitives.ReadUInt32LittleEndian(bytes[(at + 4)..]);
+            if (bytes.Slice(at, 4).SequenceEqual("fmt "u8))
+            {
+                return at + 10 <= bytes.Length ? BinaryPrimitives.ReadUInt16LittleEndian(bytes[(at + 8)..]) : null;
+            }
+
+            position = at + 8 + length + (length & 1);
+        }
+
+        return null;
     }
 
     /// <summary>What the chunk walk read: the <c>fmt </c> fields, the data chunk's length and every chunk's tag.</summary>

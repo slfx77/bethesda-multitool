@@ -331,8 +331,8 @@ public static class AssetTreeBuilder
             // HUGE is Shadowkey's models.huge.
             "nif" or "glb" or "gltf" or "3d" or "3dc" or "huge" => AssetNodeKind.Model,
             // .SND is a numbered XnGine BSA of samples (DAGGER.SND, SPIRE.SND); HMI/XMI/MID are
-            // sequenced music.
-            "wav" or "mp3" or "ogg" or "xma" or "voc" or "acm" or "snd" or "hmi" or "xmi" or "mid"
+            // sequenced music; WMA is the Morrowind Xbox discs' music (ASF, which Media Foundation plays).
+            "wav" or "mp3" or "ogg" or "xma" or "voc" or "acm" or "snd" or "hmi" or "xmi" or "mid" or "wma"
                 => AssetNodeKind.Audio,
             // BK2 is Bink 2, which this build lists but cannot decode: its tile states so (AssetThumbnailSource).
             "bik" or "mve" or "flc" or "vid" or "smk" or "cel" or "bk2" => AssetNodeKind.Video,

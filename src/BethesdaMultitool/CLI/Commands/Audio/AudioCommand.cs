@@ -16,7 +16,11 @@ namespace BethesdaMultitool.CLI.Commands.Audio;
 ///     <c>audio</c> command group — decodes the classic games' audio containers to standard files.
 ///     Creative Voice (<c>.VOC</c>), Interplay ACM, Daggerfall's <c>DAGGER.SND</c> and Redguard's
 ///     <c>MAIN.SFX</c> to WAV, XMIDI (<c>.XMI</c>/<c>.XFM</c>) and Daggerfall's HMI songs (<c>.HMI</c>,
-///     MIDI.BSA) to standard MIDI; a RIFF/WAVE sound (Battlespire's SPIRE.SND) passes through as it is. <c>info</c>
+///     MIDI.BSA) to standard MIDI; a RIFF/WAVE sound (Battlespire's SPIRE.SND) passes through as it is, and one in
+///     Xbox IMA ADPCM (the Morrowind Xbox discs' effects and voices) decodes to 16-bit PCM through Shared's decoder
+///     (<see cref="XboxAdpcmWave" />); an AIFF sound (<see cref="AiffFile" />) converts to WAV. A Windows Media Audio
+///     file (ASF, the Morrowind Xbox music) is reported by <c>info</c> and refused by <c>decode</c>: the cross-platform
+///     CLI has no WMA decoder. <c>info</c>
 ///     reports each format through the same reader <c>decode</c> converts it with. An HMI song also renders on the
 ///     General MIDI device with <c>--render gm</c> (<see cref="HmiMusicExport" />: <c>&lt;stem&gt;.gm.wav</c> and its
 ///     receipt <c>&lt;stem&gt;.render.json</c>), at the master volume <c>--master-volume</c> names.
@@ -48,7 +52,7 @@ public static class AudioCommand
         var inputArg = new Argument<string>("input")
         {
             Description =
-                "A .VOC, .ACM, .WAV, .XMI, .XFM or .HMI file, DAGGER.SND, MAIN.SFX, ENGLISH.RTX, or an archive (BSA, Fallout DAT, ...) when --entry or --all is given"
+                "A .VOC, .ACM, .WAV (PCM, Xbox ADPCM or AIFF), .XMI, .XFM or .HMI file, DAGGER.SND, MAIN.SFX, ENGLISH.RTX, or an archive (BSA, Fallout DAT, ...) when --entry or --all is given"
         };
         var entryOption = new Option<string?>("--entry", "-e")
         {
@@ -120,7 +124,7 @@ public static class AudioCommand
         var inputArg = new Argument<string>("input")
         {
             Description =
-                "A .VOC, .ACM, .WAV, .XMI, .XFM or .HMI file, DAGGER.SND, MAIN.SFX, ENGLISH.RTX, or an archive with --entry"
+                "A .VOC, .ACM, .WAV (PCM, Xbox ADPCM or AIFF), .WMA, .XMI, .XFM or .HMI file, DAGGER.SND, MAIN.SFX, ENGLISH.RTX, or an archive with --entry"
         };
         var entryOption = new Option<string?>("--entry", "-e")
         {
@@ -291,9 +295,12 @@ public static class AudioCommand
                 return;
             }
 
+            // Every route below writes <stem>.wav, which is the input itself when -o names the input's folder.
+            RefuseOverwritingInput(input, outputDir);
+
             if (RiffWaveFile.IsRiffWave(bytes))
             {
-                WriteRiff(RiffWaveFile.Parse(bytes, Path.GetFileName(input)), outputDir);
+                WriteWave(bytes, Path.GetFileName(input), outputDir);
                 return;
             }
 
@@ -303,7 +310,7 @@ public static class AudioCommand
                 return;
             }
 
-            WriteWav(VocFile.Parse(bytes, Path.GetFileName(input)), outputDir);
+            WriteAiffOrVoc(bytes, Path.GetFileName(input), outputDir);
             return;
         }
 
@@ -331,7 +338,7 @@ public static class AudioCommand
 
             if (RiffWaveFile.IsRiffWave(bytes))
             {
-                WriteRiff(RiffWaveFile.Parse(bytes, logicalName), outputDir);
+                WriteWave(bytes, logicalName, outputDir);
                 return;
             }
 
@@ -348,7 +355,7 @@ public static class AudioCommand
                 return;
             }
 
-            WriteWav(VocFile.Parse(bytes, logicalName), outputDir);
+            WriteAiffOrVoc(bytes, logicalName, outputDir);
             return;
         }
 
@@ -387,7 +394,16 @@ public static class AudioCommand
             }
 
             var isRiff = RiffWaveFile.IsRiffWave(bytes);
-            if (!isVoc && !isXmidi && !isRiff && !isAcm && !isHmi)
+            var isAiff = AiffFile.IsAiff(bytes);
+            if (AsfAudioHeader.IsAsf(bytes))
+            {
+                AnsiConsole.MarkupLine("  [yellow]skipped[/] {0}: Windows Media Audio (ASF); the CLI decodes no WMA",
+                    Markup.Escape(entry.Name));
+                skipped++;
+                continue;
+            }
+
+            if (!isVoc && !isXmidi && !isRiff && !isAcm && !isHmi && !isAiff)
             {
                 continue;
             }
@@ -431,7 +447,11 @@ public static class AudioCommand
                 }
                 else if (isRiff)
                 {
-                    WriteRiff(RiffWaveFile.Parse(bytes, entry.Name), outputDir, true);
+                    WriteWave(bytes, entry.Name, outputDir, true);
+                }
+                else if (isAiff)
+                {
+                    WriteAiff(AiffFile.Parse(bytes, entry.Name), outputDir, true);
                 }
                 else
                 {
@@ -616,13 +636,7 @@ public static class AudioCommand
     /// </summary>
     private static void WriteRiff(RiffWaveFile wave, string outputDir, bool quiet = false)
     {
-        var stem = Path.GetFileNameWithoutExtension(wave.Name);
-        if (string.IsNullOrEmpty(stem))
-        {
-            stem = wave.Name;
-        }
-
-        var path = Path.Combine(outputDir, stem + ".wav");
+        var path = Path.Combine(outputDir, OutputStem(wave.Name) + ".wav");
         File.WriteAllBytes(path, wave.Riff);
         if (!quiet)
         {
@@ -630,6 +644,105 @@ public static class AudioCommand
                 "[green]Wrote[/] {0} [grey]({1} Hz, {2}-bit, {3} ch, {4:F2}s)[/]",
                 Markup.Escape(path), wave.SampleRate, wave.BitsPerSample, wave.Channels, wave.DurationSeconds);
         }
+    }
+
+    /// <summary>
+    ///     A sound's output stem: its name without the extension, or the whole name when that leaves nothing, as for a
+    ///     numbered archive entry.
+    /// </summary>
+    private static string OutputStem(string name)
+    {
+        var stem = Path.GetFileNameWithoutExtension(name);
+        return string.IsNullOrEmpty(stem) ? name : stem;
+    }
+
+    /// <summary>
+    ///     Refuses a single-file decode whose WAV would replace its own input: with <c>-o</c> naming the input's folder, a
+    ///     .wav input (an Xbox ADPCM or AIFF sound, or a PCM one passed through) would be overwritten by its conversion.
+    ///     Full paths are compared, ignoring case on Windows, whose file system does.
+    /// </summary>
+    private static void RefuseOverwritingInput(string input, string outputDir)
+    {
+        var source = Path.GetFullPath(input);
+        var target = Path.GetFullPath(Path.Combine(outputDir, OutputStem(Path.GetFileName(input)) + ".wav"));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (string.Equals(source, target, comparison))
+        {
+            throw new InvalidOperationException(
+                $"Decoding '{source}' into its own folder would overwrite it with '{target}'; choose another --output.");
+        }
+    }
+
+    /// <summary>
+    ///     Writes a RIFF/WAVE sound: Xbox IMA ADPCM decoded to 16-bit PCM through Shared's decoder
+    ///     (<see cref="XboxAdpcmWave" />), anything else through <see cref="RiffWaveFile" />, which passes PCM through and
+    ///     refuses other compressed formats.
+    /// </summary>
+    private static void WriteWave(byte[] bytes, string name, string outputDir, bool quiet = false)
+    {
+        if (RiffWaveFile.IsXboxAdpcm(bytes))
+        {
+            WriteXboxAdpcm(XboxAdpcmWave.Read(bytes, name), outputDir, quiet);
+            return;
+        }
+
+        WriteRiff(RiffWaveFile.Parse(bytes, name), outputDir, quiet);
+    }
+
+    /// <summary>
+    ///     Decodes an Xbox IMA ADPCM sound to a 16-bit PCM WAV at its own rate and channel count, named as a passed-through
+    ///     RIFF is: whole blocks of 64 frames, a declared data length longer than the file holds read as what it holds.
+    /// </summary>
+    private static void WriteXboxAdpcm(XboxAdpcmWave wave, string outputDir, bool quiet = false)
+    {
+        var path = Path.Combine(outputDir, OutputStem(wave.Name) + ".wav");
+        File.WriteAllBytes(path, wave.DecodeToPcmWave());
+        if (!quiet)
+        {
+            AnsiConsole.MarkupLine(
+                "[green]Wrote[/] {0} [grey](Xbox IMA ADPCM decoded: {1} Hz, 16-bit, {2} ch, {3} frames, {4:F2}s)[/]",
+                Markup.Escape(path), wave.SampleRate, wave.Channels,
+                wave.FrameCount.ToString("N0", CultureInfo.InvariantCulture), wave.DurationSeconds);
+        }
+    }
+
+    /// <summary>
+    ///     Converts an AIFF sound to a PCM WAV: big-endian samples reversed, 8-bit made unsigned, the rate rounded to whole
+    ///     hertz (<see cref="AiffFile" />). The stem is the source's, so Morrowind Xbox's runl2.wav stays runl2.wav.
+    /// </summary>
+    private static void WriteAiff(AiffFile aiff, string outputDir, bool quiet = false)
+    {
+        var path = Path.Combine(outputDir, OutputStem(aiff.Name) + ".wav");
+        WavWriter.SavePcm(aiff.Samples, aiff.SampleRate, aiff.BitsPerSample, aiff.Channels, path);
+        if (!quiet)
+        {
+            AnsiConsole.MarkupLine(
+                "[green]Wrote[/] {0} [grey](AIFF converted: {1} Hz, {2}-bit, {3} ch, {4:F2}s)[/]",
+                Markup.Escape(path), aiff.SampleRate, aiff.BitsPerSample, aiff.Channels, aiff.DurationSeconds);
+        }
+    }
+
+    /// <summary>
+    ///     The last content routes of a single-file decode, in order: AIFF converts to a PCM WAV; Windows Media Audio
+    ///     (ASF) is refused by name, since the cross-platform CLI has no WMA decoder; anything else is read as a Creative
+    ///     Voice File.
+    /// </summary>
+    private static void WriteAiffOrVoc(byte[] bytes, string name, string outputDir)
+    {
+        if (AiffFile.IsAiff(bytes))
+        {
+            WriteAiff(AiffFile.Parse(bytes, name), outputDir);
+            return;
+        }
+
+        if (AsfAudioHeader.IsAsf(bytes))
+        {
+            throw new NotSupportedException(
+                $"'{name}' is Windows Media Audio (ASF): the cross-platform CLI decodes no WMA. 'audio info' reports it, " +
+                "and the Assets pane plays it through Windows Media Foundation.");
+        }
+
+        WriteWav(VocFile.Parse(bytes, name), outputDir);
     }
 
     /// <summary>
@@ -658,6 +771,107 @@ public static class AudioCommand
             ? present.ToString("N0", culture)
             : string.Create(culture, $"{wave.DeclaredLength:N0} declared, {present:N0} present (decode writes {present:N0})"));
         AnsiConsole.Write(table);
+    }
+
+    /// <summary>
+    ///     Reports an Xbox IMA ADPCM sound through the reader <c>audio decode</c> decodes it with
+    ///     (<see cref="XboxAdpcmWave" />, Shared's): its format, the data it declares beside the data it holds (46 sounds
+    ///     on the 2002 Morrowind Xbox disc and 57 on the GOTY disc declare more), its whole blocks, frames and duration.
+    /// </summary>
+    private static void ShowXboxAdpcm(XboxAdpcmWave wave)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var container = wave.Container;
+        AnsiConsole.MarkupLine("[bold cyan]{0}[/] [grey]RIFF/WAVE, Xbox IMA ADPCM (decode writes a 16-bit PCM .wav)[/]",
+            Markup.Escape(wave.Name));
+
+        var table = new Table { Border = TableBorder.Rounded };
+        table.AddColumn("Property");
+        table.AddColumn("Value");
+        table.AddRow("Format",
+            string.Create(culture, $"Xbox IMA ADPCM (0x{container.FormatTag:X4}), {container.BitsPerSample}-bit"));
+        table.AddRow("Sample rate", $"{wave.SampleRate.ToString(culture)} Hz");
+        table.AddRow("Channels", wave.Channels.ToString(culture));
+        table.AddRow("Block",
+            string.Create(culture, $"{container.BlockAlign} bytes, {XboxAdpcmWave.FramesPerBlock} frames"));
+        table.AddRow("Data bytes", container.IsDataTruncated
+            ? string.Create(culture, $"{container.DataLength:N0} present, {container.DeclaredDataLength:N0} declared")
+            : container.DataLength.ToString("N0", culture));
+        table.AddRow("Blocks", wave.DroppedPartialBlockBytes == 0
+            ? wave.BlockCount.ToString("N0", culture)
+            : string.Create(culture, $"{wave.BlockCount:N0}, then {wave.DroppedPartialBlockBytes:N0} byte(s) not decoded"));
+        table.AddRow("Frames", wave.FrameCount.ToString("N0", culture));
+        table.AddRow("Duration", $"{wave.DurationSeconds.ToString("F3", culture)} s");
+        AnsiConsole.Write(table);
+    }
+
+    /// <summary>
+    ///     Reports an AIFF sound through the reader <c>audio decode</c> converts it with (<see cref="AiffFile" />): the
+    ///     COMM fields as stored beside what the WAV gets, the frames the sound chunk holds, the duration and the chunks.
+    /// </summary>
+    private static void ShowAiff(AiffFile aiff)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        AnsiConsole.MarkupLine("[bold cyan]{0}[/] [grey]AIFF (decode writes a PCM .wav)[/]", Markup.Escape(aiff.Name));
+
+        var table = new Table { Border = TableBorder.Rounded };
+        table.AddColumn("Property");
+        table.AddColumn("Value");
+        table.AddRow("Sample rate", double.IsInteger(aiff.DeclaredSampleRate)
+            ? $"{aiff.SampleRate.ToString(culture)} Hz"
+            : string.Create(culture, $"{aiff.SampleRate} Hz ({aiff.DeclaredSampleRate:R} Hz stored)"));
+        table.AddRow("Bit depth", aiff.DeclaredBitsPerSample == aiff.BitsPerSample
+            ? $"{aiff.BitsPerSample.ToString(culture)}-bit"
+            : string.Create(culture, $"{aiff.DeclaredBitsPerSample}-bit in {aiff.BitsPerSample}-bit samples"));
+        table.AddRow("Channels", aiff.Channels.ToString(culture));
+        table.AddRow("Frames", aiff.FrameCount == aiff.DeclaredFrameCount
+            ? aiff.FrameCount.ToString("N0", culture)
+            : string.Create(culture, $"{aiff.FrameCount:N0} held, {aiff.DeclaredFrameCount:N0} declared"));
+        table.AddRow("Duration", $"{aiff.DurationSeconds.ToString("F3", culture)} s");
+        table.AddRow("Chunks", Markup.Escape(string.Join(", ", aiff.ChunkTags.Select(static tag => tag.TrimEnd()))));
+        AnsiConsole.Write(table);
+    }
+
+    /// <summary>
+    ///     Reports a Windows Media Audio (ASF) file: its audio stream's format as the header declares it and the duration
+    ///     Shared reads (<see cref="AsfAudioHeader" />). <c>audio decode</c> refuses it, as the cross-platform CLI has no
+    ///     WMA decoder; the Assets pane plays it through Windows Media Foundation.
+    /// </summary>
+    private static void ShowAsf(AsfAudioHeader asf)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        AnsiConsole.MarkupLine(
+            "[bold cyan]{0}[/] [grey]ASF, Windows Media Audio (the Assets pane plays it; decode does not)[/]",
+            Markup.Escape(asf.Name));
+
+        var table = new Table { Border = TableBorder.Rounded };
+        table.AddColumn("Property");
+        table.AddColumn("Value");
+        table.AddRow("Codec", DescribeAsfCodec(asf.FormatTag));
+        table.AddRow("Sample rate", $"{asf.SampleRate.ToString(culture)} Hz");
+        table.AddRow("Channels", asf.Channels.ToString(culture));
+        table.AddRow("Bit rate", string.Create(culture, $"{asf.BitRate:N0} bit/s"));
+        table.AddRow("Block align", asf.BlockAlign.ToString(culture));
+        table.AddRow("Bits per sample", asf.BitsPerSample.ToString(culture));
+        table.AddRow("Duration", asf.DurationSeconds is { } seconds
+            ? $"{seconds.ToString("F3", culture)} s (play duration less preroll)"
+            : "not declared");
+        table.AddRow("File bytes", asf.TotalLength.ToString("N0", culture));
+        AnsiConsole.Write(table);
+    }
+
+    /// <summary>A WAVEFORMATEX tag of the Windows Media Audio family by name, with the tag in hex.</summary>
+    private static string DescribeAsfCodec(int tag)
+    {
+        var name = tag switch
+        {
+            0x0160 => "WMA version 1",
+            0x0161 => "WMA version 2",
+            0x0162 => "WMA Pro",
+            0x0163 => "WMA Lossless",
+            _ => "Format"
+        };
+        return string.Create(CultureInfo.InvariantCulture, $"{name} (0x{tag:X4})");
     }
 
     /// <summary>
@@ -1297,7 +1511,14 @@ public static class AudioCommand
             return;
         }
 
-        // RIFF/WAVE in the order decode routes it: Battlespire's SPIRE.SND numbers its 370 entries, so content decides.
+        // RIFF/WAVE in the order decode routes it: Battlespire's SPIRE.SND numbers its 370 entries, so content decides,
+        // and an Xbox ADPCM sound reports through the reader that decodes it.
+        if (RiffWaveFile.IsXboxAdpcm(bytes))
+        {
+            ShowXboxAdpcm(XboxAdpcmWave.Read(bytes, name));
+            return;
+        }
+
         if (RiffWaveFile.IsRiffWave(bytes))
         {
             ShowRiff(RiffWaveFile.Parse(bytes, name));
@@ -1313,6 +1534,20 @@ public static class AudioCommand
         if (TryOpenBosBank(bytes, name, out var bosBank))
         {
             ShowBosBank(bosBank);
+            return;
+        }
+
+        // Before the VOC reader, which would call both "not a Creative Voice File": Morrowind Xbox's AIFF footstep is
+        // named .wav, and its music is WMA.
+        if (AiffFile.IsAiff(bytes))
+        {
+            ShowAiff(AiffFile.Parse(bytes, name));
+            return;
+        }
+
+        if (AsfAudioHeader.IsAsf(bytes))
+        {
+            ShowAsf(AsfAudioHeader.Read(bytes, name));
             return;
         }
 
