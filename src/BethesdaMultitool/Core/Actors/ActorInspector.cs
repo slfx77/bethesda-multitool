@@ -91,6 +91,7 @@ internal sealed class ActorInspector
         var effective = EffectiveStatistics(groups, creature);
         ActorInspection Enrich(ActorInspection inspection) => inspection with
         {
+            Inventory = WithInventoryProvenance(inspection.Inventory, cancellationToken),
             Game = _records.Game,
             TemplateChain = groups.SelectMany(g => g.Chain).DistinctBy(h => h.FormId).ToArray(),
             TemplateGroups = groups,
@@ -133,6 +134,32 @@ internal sealed class ActorInspector
                 sourceActor == formId ? "Authored" : "Inherited", item, [], rows, ref notice);
         }
         return Enrich(new ActorInspection(formId, name, creature ? "CREA" : "NPC_", statistics, rows, notice));
+    }
+
+    /// <summary>Copies bounded inventory rows with source-supplied plugin identities, without changing their selection.</summary>
+    /// <param name="inventory">The completed authored or seeded rows, in their original order.</param>
+    /// <param name="cancellationToken">Cancellation observed before each row and its identity lookups.</param>
+    /// <returns>The empty original or a bounded row snapshot with nullable defining and winning plugin names.</returns>
+    /// <remarks>A winning resolver's absence or null result never falls back to the FormID's defining plugin.
+    /// Explicit resolver evidence remains usable for a partial capture; without it, captured ownership stays unknown.</remarks>
+    /// <exception cref="OperationCanceledException">The caller canceled before provenance publication.</exception>
+    private IReadOnlyList<ActorInventoryEntry> WithInventoryProvenance(IReadOnlyList<ActorInventoryEntry> inventory,
+        CancellationToken cancellationToken)
+    {
+        if (inventory.Count == 0) return inventory;
+        var result = new ActorInventoryEntry[inventory.Count];
+        for (var index = 0; index < inventory.Count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var row = inventory[index];
+            result[index] = row with
+            {
+                SourceActorPlugin = _identity.ResolveWinningPlugin?.Invoke(row.SourceActor),
+                ItemDefiningPlugin = _identity.Owner(row.ItemFormId),
+                ItemWinningPlugin = _identity.ResolveWinningPlugin?.Invoke(row.ItemFormId)
+            };
+        }
+        return result;
     }
 
     /// <summary>Collects local NPC declarations without replacing them with inherited values.</summary>

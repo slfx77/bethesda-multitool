@@ -57,6 +57,9 @@ internal static class ActorInspectionJsonWriter
             writer.WriteString("name", row.Name);
             writer.WriteNumber("count", row.Count);
             writer.WriteNumber("sourceActor", row.SourceActor);
+            if (row.SourceActorPlugin is { } sourcePlugin) writer.WriteString("sourceActorPlugin", sourcePlugin);
+            if (row.ItemDefiningPlugin is { } definingPlugin) writer.WriteString("itemDefiningPlugin", definingPlugin);
+            if (row.ItemWinningPlugin is { } winningPlugin) writer.WriteString("itemWinningPlugin", winningPlugin);
             writer.WriteNumber("depth", row.Depth);
             writer.WriteString("status", row.Status);
             if (row.RequiredLevel is { } required) writer.WriteNumber("requiredLevel", required);

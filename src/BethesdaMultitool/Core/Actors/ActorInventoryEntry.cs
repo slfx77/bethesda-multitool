@@ -7,4 +7,13 @@ internal sealed record ActorInventoryEntry(uint ItemFormId, string Name, long Co
 {
     /// <summary>Validated snapshot chance used by seeded generation, including an authored global override.</summary>
     internal float? ResolvedChanceNone { get; init; }
+
+    /// <summary>The exact winning plugin of the actor or template declaring this stack, when resolved.</summary>
+    internal string? SourceActorPlugin { get; init; }
+
+    /// <summary>The plugin owning the item FormID, independent of later record overrides.</summary>
+    internal string? ItemDefiningPlugin { get; init; }
+
+    /// <summary>The exact winning item-record plugin; absent lookup evidence remains unknown.</summary>
+    internal string? ItemWinningPlugin { get; init; }
 }

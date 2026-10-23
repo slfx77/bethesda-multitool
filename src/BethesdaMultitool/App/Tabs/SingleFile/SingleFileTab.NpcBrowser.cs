@@ -187,7 +187,7 @@ public sealed partial class SingleFileTab
                 return;
             }
         }
-        if (_session.EffectiveRecords is { } records) _actorInspector = new Core.Actors.ActorInspector(records);
+        if (_session.EffectiveRecords is { } records) { _actorInspector = CreateActorInspector(records); }
 
         if (!isDmp && (!_session.HasEsmRecords || _session.FilePath == null))
         {

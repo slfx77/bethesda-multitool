@@ -1,3 +1,6 @@
+using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Semantic.LoadOrder;
+
 namespace BethesdaMultitool.Core.Actors;
 
 /// <summary>Caller-supplied identity context; file-local and merged FormIDs must never be conflated.</summary>
@@ -9,6 +12,28 @@ internal sealed record ActorSourceIdentity
     internal Func<uint, string?>? ResolveDefiningPlugin { get; init; }
     internal Func<uint, string?>? ResolveWinningPlugin { get; init; }
     internal Func<uint, string?>? ResolveMissingReason { get; init; }
+
+    /// <summary>Uses the same physical-winner index as the selected typed record collection.</summary>
+    /// <param name="selected">The completed selected view whose records the inspector receives.</param>
+    /// <returns>Independent defining and winning callbacks, without file-local owner guesses.</returns>
+    internal static ActorSourceIdentity FromSelectedView(LoadOrderSelectionView selected) => new()
+    {
+        ResolveDefiningPlugin = selected.Order.GetOwner,
+        ResolveWinningPlugin = id => selected.Index.Records.GetValueOrDefault(id)?.Winner.Plugin
+    };
+
+    /// <summary>Adds a standalone plugin's actual source only for physically present record IDs.</summary>
+    /// <param name="sourceScan">Headers retained from that same plugin parse, not a capture or another source.</param>
+    /// <returns>This identity with a membership-bound callback; partial captures and missing evidence stay unchanged.</returns>
+    /// <remarks>Defining ownership remains independent. An explicit existing winner callback takes precedence.</remarks>
+    internal ActorSourceIdentity WithPluginRecordSource(EsmRecordScanResult? sourceScan)
+    {
+        if (IsPartialCapture || ResolveWinningPlugin is not null || sourceScan is null ||
+            PrimaryFileName is not { } sourceName) { return this; }
+        var recordIds = sourceScan.MainRecords.Where(record => record.FormId != 0)
+            .Select(record => record.FormId).ToHashSet();
+        return this with { ResolveWinningPlugin = id => recordIds.Contains(id) ? sourceName : null };
+    }
 
     /// <summary>Resolves file-local ownership unless a merged load-order callback was supplied.</summary>
     internal string? Owner(uint formId)

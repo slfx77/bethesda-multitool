@@ -105,7 +105,7 @@ internal static class EsmActorDetailsCommand
                     PrimaryFileName = Path.GetFileName(sourcePath),
                     IsPartialCapture = partial,
                     Masters = masters.Select(name => new ActorMasterStatus(name, false)).ToArray()
-                }, formId);
+                }.WithPluginRecordSource(loaded.RawResult.EsmRecords), formId);
 
                 async Task<int> Emit(RecordCollection records, ActorSourceIdentity identity, uint selected,
                     Action<Utf8JsonWriter>? context = null)
