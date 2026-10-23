@@ -569,13 +569,19 @@ public sealed class FnvTerrainNormalMapRetailTests(
     SampleFileFixture samples,
     ITestOutputHelper output)
 {
-    // 5,523 → 6,022 (2026-08-17): the parser's cell passes used to REPLACE cells[i] with `with`-
-    // clones (terrain attach, enrichment, dedup) while other views/maps kept the pre-clone
-    // instances, silently dropping ~499 cells' attached LandVisualData from the surviving graph.
-    // Those passes now mutate in place, so every LAND-bearing tile keeps its authored layers —
-    // the LTEX/normal-path pins below are unchanged, and the missing-list assert stays empty,
-    // i.e. the extra cells resolve through the same authored LTEX set.
-    private const int ExpectedLandCellCount = 6_022;
+    // 5,523 unique tiles (5,535 records: the harness keeps the 12 worldspace persistent containers at their XCLC (0,0),
+    // which production's PersistentCellContainerFormIds drops). Since BMT cycle 29 (2026-10-22) the harness parses with
+    // Game New Vegas, as production does. The 6,022 pinned from 2026-08-19 came from the Game Unknown harness running
+    // the TES4-era WNAM terrain inheritance (CellLinkageHandler.InheritTerrainFromParentWorldspaces), which gave 499
+    // LAND-less tiles in FreesideWorld, FreesideFortWorld, FreesideNorthWorld, GamorrahWorld, BoulderCityWorld and
+    // GreenhouseWorld01 WastelandNV's terrain. The engine loads a child worldspace's land from its parent only when
+    // WRLD PNAM bit 0 (PU_LAND) is set (TESObjectLAND::SetCell and TESWorldSpace::FindLandDataInFile, read in the X360
+    // 2010-8-22 MemDebug build), and every New Vegas child stores 0x0004: the control below pins that
+    // (TestOutput/fnv-terrain-499-20261022). The LTEX and normal-path pins are unchanged.
+    private const int ExpectedLandCellCount = 5_523;
+
+    /// <summary>New Vegas worldspaces with a WNAM parent in FalloutNV.esm (TestOutput/fnv-terrain-499-20261022).</summary>
+    private const int ExpectedChildWorldspaceCount = 10;
     private const int ExpectedLandUsedLtexCount = 81;
     private const int ExpectedDistinctNormalPathCount = 57;
 
@@ -586,6 +592,15 @@ public sealed class FnvTerrainNormalMapRetailTests(
         Assert.SkipWhen(samples.PcFinalEsm is null, "PC final FalloutNV.esm not available");
 
         var collection = PcFinalEsmPipelineCache.GetOrBuild(samples.PcFinalEsm!).Collection;
+
+        // The land count holds only while no child worldspace sets PNAM bit 0 (PU_LAND, "Use Land Data"): with it set,
+        // the engine loads that child's land from its parent and these tiles would show the parent's terrain.
+        var childWorldspaces = collection.Worldspaces
+            .Where(static world => world.ParentWorldspaceFormId is not null)
+            .ToArray();
+        Assert.Equal(ExpectedChildWorldspaceCount, childWorldspaces.Length);
+        Assert.All(childWorldspaces, static world => Assert.Equal(0, (world.ParentUseFlags ?? 0) & 1));
+
         var landCellRecords = collection.Cells
             .Where(cell =>
                 !cell.IsInterior &&

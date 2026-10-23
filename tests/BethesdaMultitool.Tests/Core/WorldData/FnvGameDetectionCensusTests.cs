@@ -4,6 +4,7 @@ using System.Text;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Coverage;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.FileAnalysis;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Games;
@@ -14,31 +15,44 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.WorldData;
 
 /// <summary>
-///     The census that gates the Fallout New Vegas game-detection fix.
+///     The census of the Fallout New Vegas game resolution behind the retail water parse.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Retail <c>FalloutNV.esm</c> begins with the bytes <c>TES4</c>, but the record scan finds no TES4 main
-///         record, so <c>RecordParserContext.DetectGameFromTes4</c> returns <see cref="BethesdaGame.Unknown" />
-///         and every game-gated branch in the parse is inert. Two water tests fail as a direct result.
+///         Retail <c>FalloutNV.esm</c> begins with the bytes <c>TES4</c>, but
+///         <c>EsmParser.EnumerateRecordsWithGrups</c> starts after that file header and never emits it, so a scan
+///         built from it holds no TES4 record and <c>RecordParserContext.DetectGameFromTes4</c> returns
+///         <see cref="BethesdaGame.Unknown" />. A scan that does not set <c>EsmRecordScanResult.Game</c> itself
+///         parses with every game-gated branch inert. Production never does that: <c>EsmFileAnalyzer</c> sets the
+///         game from <c>GameDetector.DetectFromBytes</c>.
 ///     </para>
 ///     <para>
-///         The prepared fix reads the game from the file's own leading bytes. It is deliberately unapplied,
-///         because turning <c>Game</c> from Unknown to FalloutNV re-arms <b>every</b> game-gated branch in a
-///         parse of this size, not only the water ones. This census is what makes that safe to reason about: it
-///         parses the same file twice, once as the scan resolves it and once with the game forced, and compares
-///         the whole record collection rather than the fields the fix is aimed at.
+///         <see cref="PcFinalEsmPipelineCache" /> used to be such a scan. Its water records all parsed, but the
+///         196-byte WATR DNAM case has been gated on Fallout 3 or New Vegas since 5b2843470, so their
+///         VisualProperties were null and <see cref="WaterAppearance.FromWaterRecord" /> returned null: the two
+///         FnvWaterTypeRetailTests appearance failures. The harness now sets the game from the file bytes, as
+///         production does.
 ///     </para>
 ///     <para>
-///         No production seam was added for this. <c>EsmRecordScanResult.Game</c> is already settable and already
-///         takes priority over detection, so forcing it exercises exactly the state the fix would produce without
-///         editing detection to find out.
+///         The census parses the file twice, once with the game the scan resolves on its own (Unknown) and once
+///         with it forced to New Vegas, the state production and the harness reach. It compares 22 collection
+///         counts, every cell's water form id and how many waters carry visual data. No production seam is needed:
+///         <c>EsmRecordScanResult.Game</c> is settable and takes priority over detection.
 ///     </para>
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", BucketBTestGuard.Category)]
 public sealed class FnvGameDetectionCensusTests(SampleFileFixture samples)
 {
+    /// <summary>
+    ///     The waters FnvWaterTypeRetailTests names: its cells' XCWT and its worldspaces' NAM2 targets.
+    /// </summary>
+    private static readonly (string Name, uint FormId)[] NamedWaters =
+    [
+        ("NVCleanWater", 0x001009CA), ("Potomac", 0x00030009),
+        ("DefaultWater", 0x00000018), ("Dlc03TbCleanWater", 0x000E2C29)
+    ];
+
     /// <summary>Parses the file once, optionally forcing the game the scan would otherwise leave Unknown.</summary>
     private static (BethesdaGame Resolved, RecordCollection Collection) Parse(string filePath, BethesdaGame? force)
     {
@@ -71,7 +85,7 @@ public sealed class FnvGameDetectionCensusTests(SampleFileFixture samples)
         return (scanResult.Game, parser.ParseAll());
     }
 
-    /// <summary>Every cell's water selection, keyed by form id, as the fix's intended blast radius.</summary>
+    /// <summary>Every cell's water selection (its XCWT form id), keyed by the cell's form id.</summary>
     private static ImmutableSortedDictionary<uint, string> WaterRows(RecordCollection collection)
     {
         return collection.Cells
@@ -120,8 +134,9 @@ public sealed class FnvGameDetectionCensusTests(SampleFileFixture samples)
         var natural = Parse(samples.PcFinalEsm!, force: null);
         var forced = Parse(samples.PcFinalEsm!, force: BethesdaGame.FalloutNewVegas);
 
-        // The premise the whole fix rests on. If the scan ever starts resolving the game on its own, this
-        // census is measuring nothing and must be revisited rather than quietly kept.
+        // Parse builds its scan as the harness did before it set the game itself, so detection alone decides:
+        // Unknown. That is what makes the natural parse the control. If detection ever resolves the game on its
+        // own, this census is measuring nothing and must be revisited rather than quietly kept.
         Assert.Equal(BethesdaGame.Unknown, natural.Resolved);
         Assert.Equal(BethesdaGame.FalloutNewVegas, forced.Resolved);
 
@@ -144,31 +159,51 @@ public sealed class FnvGameDetectionCensusTests(SampleFileFixture samples)
             .Where(formId => waterBefore[formId] != waterAfter[formId])
             .ToArray();
 
+        // What the game flag changes for water is its visual data, not which water a cell names. Every WATR DNAM
+        // case is game-gated, so the Unknown parse decodes none; New Vegas decodes the 69 records with a 196-byte
+        // DNAM. The other 9 author a 186-byte DATA (8) or LamplightWater's 184-byte DNAM, forms no WATR case reads
+        // in either state: reading them would move 69 to 78 here. None of the 78 is lava, so no visual data means
+        // no appearance.
+        var visualBefore = natural.Collection.Water.Count(static water => water.VisualProperties is not null);
+        var visualAfter = forced.Collection.Water.Count(static water => water.VisualProperties is not null);
+        var appearancesBefore = natural.Collection.Water.Count(
+            static water => WaterAppearance.FromWaterRecord(water) is not null);
+        var appearancesAfter = forced.Collection.Water.Count(
+            static water => WaterAppearance.FromWaterRecord(water) is not null);
+
         var summary = new StringBuilder()
             .AppendLine($"cells {waterBefore.Count}, water selections changed {changed.Length}")
             .AppendLine($"collections compared {before.Count}, moved {moved.Length}")
             .AppendLine($"water records natural={before["Water"]} forced={after["Water"]}")
             .AppendLine($"cells with a water form id: natural="
                 + waterBefore.Count(row => row.Value != "none")
-                + " forced=" + waterAfter.Count(row => row.Value != "none"));
+                + " forced=" + waterAfter.Count(row => row.Value != "none"))
+            .AppendLine($"waters with visual data: natural={visualBefore} forced={visualAfter}; "
+                + $"appearances: natural={appearancesBefore} forced={appearancesAfter}");
         TestContext.Current.TestOutputHelper?.WriteLine(summary.ToString());
 
-        // Recorded as the measured state rather than asserted as a target: today the two parses agree on
-        // every cell's water selection, which says the water defect is resolved downstream of the parse
-        // rather than by the game flag alone. Asserting it keeps that from changing unnoticed.
+        // Recorded as the measured state: the two parses agree on every cell's water selection (no game gate sits
+        // on CELL XCWT), and the water visual data is exactly what the game flag moves. Asserting both keeps either
+        // from changing unnoticed.
         Assert.Empty(changed);
+        Assert.Equal(0, visualBefore);
+        Assert.Equal(69, visualAfter);
+        Assert.Equal(0, appearancesBefore);
+        Assert.Equal(69, appearancesAfter);
     }
 
     [Fact]
-    public void TheWaterFailureIsAMissingRecordNotAMissingGameFlag()
+    public void EveryCellCitedWaterIdIsParsedAndTheHarnessDecodesTheNamedWaters()
     {
         BucketBTestGuard.SkipUnlessEnabled();
         Assert.SkipWhen(samples.PcFinalEsm is null, "PC final FalloutNV.esm not available");
 
-        // The two failing water cases assert that WaterAppearance.FromWaterRecord returns a value, and
-        // that method returns null for exactly one reason: its argument is null. So the question is not
-        // whether the game flag is set, it is whether the water record the cell names was parsed at all.
-        const uint nvCleanWater = 0x001009CA;
+        // WaterAppearance.FromWaterRecord returns null for a null record, and also for a record whose
+        // VisualProperties carry no colors (unless it is lava). The two FnvWaterTypeRetailTests appearance failures
+        // were the second kind: every water id a cell cites is a parsed record, but the harness parsed with Game
+        // Unknown, and the 196-byte DNAM case is game-gated since 5b2843470, so those records carried no visual
+        // data. This case pins both halves on the harness: the cited records parse, and the named waters now carry
+        // their DNAM.
         var collection = PcFinalEsmPipelineCache.GetOrBuild(samples.PcFinalEsm!).Collection;
         var parsed = collection.Water.Select(static water => water.FormId).ToHashSet();
 
@@ -186,23 +221,27 @@ public sealed class FnvGameDetectionCensusTests(SampleFileFixture samples)
             TestContext.Current.TestOutputHelper?.WriteLine($"  missing {formId:X8}");
         }
 
-        // Recorded as measurement. Whichever way this lands, it tells us where the defect is: a cited
-        // water id that was never parsed is a reader gap, and it is not something a game flag repairs.
-        TestContext.Current.TestOutputHelper?.WriteLine(
-            $"NVCleanWater 001009CA parsed: {parsed.Contains(nvCleanWater)}");
-        // The two failing cases resolve to these. If either is absent the resolver hands back a null
-        // Water and FromWaterRecord returns null, which is exactly the observed failure.
-        foreach (var (name, formId) in new[]
-                 {
-                     ("NVCleanWater", 0x001009CAu), ("Potomac", 0x00030009u),
-                     ("DefaultWater", 0x00000018u), ("Dlc03TbCleanWater", 0x000E2C29u)
-                 })
+        TestContext.Current.TestOutputHelper?.WriteLine($"harness game: {collection.Game}");
+        foreach (var (name, formId) in NamedWaters)
         {
+            var water = collection.Water.Find(record => record.FormId == formId);
             TestContext.Current.TestOutputHelper?.WriteLine(
-                $"  {name} {formId:X8} parsed: {parsed.Contains(formId)}");
+                $"  {name} {formId:X8} parsed: {water is not null}; "
+                + $"visual data: {water?.VisualProperties is not null}");
         }
 
+        // Measured on the retail master: 78 waters parsed, 22 distinct ids cited, none of them missing. A cited id
+        // that never parsed would be a reader gap, which no game flag repairs.
         Assert.True(citedByCells.Count > 0, "No cell cites a water record at all.");
+        Assert.Empty(missing);
+
+        // The near miss is the harness before it resolved the game: all four parsed, none with visual data.
+        foreach (var (name, formId) in NamedWaters)
+        {
+            var water = Assert.Single(collection.Water, record => record.FormId == formId);
+            Assert.True(water.VisualProperties is not null,
+                $"{name} {formId:X8} carries no decoded DNAM; the harness parsed with Game {collection.Game}.");
+        }
     }
 
     [Fact]
@@ -211,7 +250,9 @@ public sealed class FnvGameDetectionCensusTests(SampleFileFixture samples)
         BucketBTestGuard.SkipUnlessEnabled();
         Assert.SkipWhen(samples.PcFinalEsm is null, "PC final FalloutNV.esm not available");
 
-        // This is the entire root cause in one assertion: the bytes say TES4, the scan does not.
+        // Why detection alone cannot resolve the game for a scan built from EnumerateRecordsWithGrups: the bytes
+        // say TES4, the scan does not, so RecordParserContext.DetectGameFromTes4 finds no TES4 record and returns
+        // Unknown.
         var head = new byte[4];
         using (var stream = File.OpenRead(samples.PcFinalEsm!))
         {
@@ -220,7 +261,14 @@ public sealed class FnvGameDetectionCensusTests(SampleFileFixture samples)
 
         Assert.Equal("TES4", Encoding.ASCII.GetString(head));
 
-        var scan = PcFinalEsmPipelineCache.GetOrBuild(samples.PcFinalEsm!).ScanResult;
+        var pipeline = PcFinalEsmPipelineCache.GetOrBuild(samples.PcFinalEsm);
+        var scan = pipeline.ScanResult;
         Assert.DoesNotContain(scan.MainRecords, record => record.RecordType == "TES4");
+
+        // So the harness resolves the game from the file bytes itself, as EsmFileAnalyzer does. The near miss is
+        // the harness before it did: both of these were Unknown, and every FO3/FNV-gated branch of the parse was
+        // skipped.
+        Assert.Equal(BethesdaGame.FalloutNewVegas, scan.Game);
+        Assert.Equal(BethesdaGame.FalloutNewVegas, pipeline.Collection.Game);
     }
 }
