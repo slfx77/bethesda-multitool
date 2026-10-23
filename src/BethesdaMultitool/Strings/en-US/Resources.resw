@@ -942,6 +942,10 @@
   <data name="ActorInventory_LevelRequired" xml:space="preserve"><value>Enter a preview level to see eligible leveled-list candidates.</value></data>
   <data name="ActorInventory_Count" xml:space="preserve"><value>Count: {0}</value></data>
   <data name="ActorInventory_Source" xml:space="preserve"><value>Actor source: {0}</value></data>
+  <data name="ActorInventory_SourcePlugin" xml:space="preserve"><value>Actor/template source plugin: {0}</value></data>
+  <data name="ActorInventory_ItemDefiningPlugin" xml:space="preserve"><value>Item defining plugin: {0}</value></data>
+  <data name="ActorInventory_ItemWinningPlugin" xml:space="preserve"><value>Item winning plugin: {0}</value></data>
+  <data name="ActorInventory_UnknownProvenance" xml:space="preserve"><value>Unavailable</value></data>
   <data name="ActorInventory_Level" xml:space="preserve"><value>Required level: {0}</value></data>
   <data name="ActorInventory_Chance" xml:space="preserve"><value>Chance none: {0}%</value></data>
   <data name="ActorInventory_Flags" xml:space="preserve"><value>List flags: {0}</value></data>

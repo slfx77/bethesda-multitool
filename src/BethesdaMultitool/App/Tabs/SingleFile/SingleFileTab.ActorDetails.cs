@@ -1,4 +1,6 @@
 using BethesdaMultitool.Core.Actors;
+using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
@@ -14,11 +16,40 @@ public sealed partial class SingleFileTab
     private ActorInspection? _actorGeneratedInspection;
     private ActorInspection? _actorDisplayedInspection;
 
+    /// <summary>Binds an actor inspector to the exact selected view or standalone plugin parse supplying its records.</summary>
+    /// <param name="records">The current session collection; mismatched snapshots receive no source claims.</param>
+    /// <returns>An inspector with explicit evidence, preserving unknown provenance for captures.</returns>
+    private ActorInspector CreateActorInspector(RecordCollection records)
+    {
+        ActorSourceIdentity identity;
+        if (_session.FileType == AnalysisFileType.EsmFile && _session.LoadOrder.SelectedView is { } selected &&
+            ReferenceEquals(records, selected.Records))
+        {
+            identity = ActorSourceIdentity.FromSelectedView(selected);
+        }
+        else
+        {
+            identity = new ActorSourceIdentity
+            {
+                IsPartialCapture = _session.FileType == AnalysisFileType.Minidump,
+                // The GUI parse snapshot does not retain a standalone plugin's master list.
+                ResolveDefiningPlugin = static _ => null
+            };
+            if (_session.FileType == AnalysisFileType.EsmFile && ReferenceEquals(records, _session.SemanticResult) &&
+                _session.FilePath is { } sourcePath)
+            {
+                identity = (identity with { PrimaryFileName = Path.GetFileName(sourcePath) })
+                    .WithPluginRecordSource(_session.AnalysisResult?.EsmRecords);
+            }
+        }
+        return new ActorInspector(records, identity);
+    }
+
     /// <summary>Publishes parsed actor rows when the selected source has no usable mesh archives.</summary>
     private void PopulateActorsWithoutMeshes()
     {
         if (_session.EffectiveRecords is not { } records || (records.Npcs.Count == 0 && records.Creatures.Count == 0)) return;
-        _actorInspector ??= new ActorInspector(records);
+        _actorInspector ??= CreateActorInspector(records);
         var actors = records.Npcs.Select(npc => new NpcListItem(npc.FormId, npc.EditorId, npc.FullName,
                 (npc.Stats?.Flags & 1) == 1, npc.Race))
             .Concat(records.Creatures.Select(creature => new NpcListItem(creature.FormId, creature.EditorId,
@@ -205,6 +236,12 @@ public sealed partial class SingleFileTab
         if (entry.GlobalFormId is { } global) parts.Add(Strings.GetFormat("ActorInventory_Global", $"0x{global:X8}"));
         if (entry.OwnerFormId is { } owner) parts.Add(Strings.GetFormat("ActorInventory_Owner", $"0x{owner:X8}"));
         if (entry.ItemCondition is { } condition) parts.Add(Strings.GetFormat("ActorInventory_Condition", condition));
+        parts.Add(Strings.GetFormat("ActorInventory_SourcePlugin",
+            entry.SourceActorPlugin ?? Strings.Get("ActorInventory_UnknownProvenance")));
+        parts.Add(Strings.GetFormat("ActorInventory_ItemDefiningPlugin",
+            entry.ItemDefiningPlugin ?? Strings.Get("ActorInventory_UnknownProvenance")));
+        parts.Add(Strings.GetFormat("ActorInventory_ItemWinningPlugin",
+            entry.ItemWinningPlugin ?? Strings.Get("ActorInventory_UnknownProvenance")));
         return new ActorInventoryRow(entry.ItemFormId, title, string.Join(" | ", parts));
     }
 

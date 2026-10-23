@@ -1,8 +1,12 @@
+using System.Text.Json;
 using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Formats.Esm.Subrecords;
+using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Semantic.LoadOrder;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Actors;
@@ -104,6 +108,239 @@ public sealed class ActorInspectorTests
         var detail = inspector.Inspect(1, false, 1, cancellationToken: TestContext.Current.CancellationToken)!;
         Assert.Equal(2048, detail.Inventory.Count);
         Assert.Equal("Truncated", detail.InventoryNotice);
+    }
+
+    /// <summary>Explicit resolver evidence survives authored/seeded rows, including partial captures, without changing stored inventory.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Inventory_PreservesIndependentPluginProvenance(bool seeded, bool partialCapture)
+    {
+        var (records, template) = ProvenanceRecords();
+        var identity = new ActorSourceIdentity
+        {
+            IsPartialCapture = partialCapture,
+            ResolveDefiningPlugin = static id => id == 0x900 ? "Base.esm" : null,
+            ResolveWinningPlugin = static id => id switch
+            {
+                0x02000801 => "Actors.esp",
+                0x900 => "Items.esp",
+                _ => null
+            }
+        };
+        var detail = new ActorInspector(records, identity).Inspect(0x01000800, false, 5,
+            seed: seeded ? 7u : null, cancellationToken: TestContext.Current.CancellationToken)!;
+        var row = Assert.Single(detail.Inventory);
+        Assert.Equal(0x900u, row.ItemFormId);
+        Assert.Equal(3, row.Count);
+        Assert.Equal(0x02000801u, row.SourceActor);
+        Assert.Equal("Actors.esp", row.SourceActorPlugin);
+        Assert.Equal("Base.esm", row.ItemDefiningPlugin);
+        Assert.Equal("Items.esp", row.ItemWinningPlugin);
+        Assert.Equal(partialCapture, detail.IsPartialCapture);
+        Assert.Equal(new InventoryItem(0x900, 3) { OwnerFormId = 0x901, ItemCondition = 0.5f },
+            Assert.Single(template.Inventory));
+        Assert.Empty(records.Npcs[0].Inventory);
+        if (seeded)
+        {
+            Assert.Equal(7u, detail.Generation!.Seed);
+            Assert.Equal((ushort)5, detail.Generation.Level);
+            Assert.Equal(new InventoryItem(0x900, 3) { OwnerFormId = 0x901, ItemCondition = 0.5f },
+                Assert.Single(detail.Generation.Items));
+        }
+        else Assert.Null(detail.Generation);
+        using var json = InspectionJson(detail);
+        var value = Assert.Single(json.RootElement.GetProperty("inventory").EnumerateArray());
+        Assert.Equal("Actors.esp", value.GetProperty("sourceActorPlugin").GetString());
+        Assert.Equal("Base.esm", value.GetProperty("itemDefiningPlugin").GetString());
+        Assert.Equal("Items.esp", value.GetProperty("itemWinningPlugin").GetString());
+        Assert.Equal(0x900u, value.GetProperty("formId").GetUInt32());
+        Assert.Equal(3, value.GetProperty("count").GetInt64());
+    }
+
+    /// <summary>Known defining ownership does not fabricate an absent or explicitly unresolved winning source.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Inventory_MissingWinningResolverOrResultStaysUnknown(bool seeded, bool hasWinningResolver)
+    {
+        var (records, _) = ProvenanceRecords();
+        Func<uint, string?>? winner = null;
+        if (hasWinningResolver) winner = static _ => null;
+        var identity = new ActorSourceIdentity
+        {
+            ResolveDefiningPlugin = static id => id == 0x900 ? "Base.esm" : null,
+            ResolveWinningPlugin = winner
+        };
+        var detail = new ActorInspector(records, identity).Inspect(0x01000800, false, 5,
+            seed: seeded ? 7u : null, cancellationToken: TestContext.Current.CancellationToken)!;
+        var row = Assert.Single(detail.Inventory);
+        Assert.Null(row.SourceActorPlugin);
+        Assert.Equal("Base.esm", row.ItemDefiningPlugin);
+        Assert.Null(row.ItemWinningPlugin);
+        using var json = InspectionJson(detail);
+        var value = Assert.Single(json.RootElement.GetProperty("inventory").EnumerateArray());
+        Assert.False(value.TryGetProperty("sourceActorPlugin", out _));
+        Assert.Equal("Base.esm", value.GetProperty("itemDefiningPlugin").GetString());
+        Assert.False(value.TryGetProperty("itemWinningPlugin", out _));
+        Assert.Equal(3, value.GetProperty("count").GetInt64());
+    }
+
+    /// <summary>Neither a missing identity nor a capture filename/master list certifies plugin provenance.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Inventory_MissingOrPartialIdentityKeepsAllPluginsUnknown(bool seeded, bool partialCapture)
+    {
+        var (records, _) = ProvenanceRecords();
+        var identity = new ActorSourceIdentity();
+        if (partialCapture)
+        {
+            identity = new ActorSourceIdentity
+            {
+                IsPartialCapture = true,
+                PrimaryFileName = "capture.dmp",
+                Masters = [new("LooksLikeAPlugin.esm", true)]
+            };
+        }
+        var detail = new ActorInspector(records, identity).Inspect(0x01000800, false, 5,
+            seed: seeded ? 7u : null, cancellationToken: TestContext.Current.CancellationToken)!;
+        var row = Assert.Single(detail.Inventory);
+        Assert.Null(row.SourceActorPlugin);
+        Assert.Null(row.ItemDefiningPlugin);
+        Assert.Null(row.ItemWinningPlugin);
+        Assert.Equal(partialCapture, detail.IsPartialCapture);
+        using var json = InspectionJson(detail);
+        var value = Assert.Single(json.RootElement.GetProperty("inventory").EnumerateArray());
+        Assert.False(value.TryGetProperty("sourceActorPlugin", out _));
+        Assert.False(value.TryGetProperty("itemDefiningPlugin", out _));
+        Assert.False(value.TryGetProperty("itemWinningPlugin", out _));
+        Assert.Equal(0x02000801u, value.GetProperty("sourceActor").GetUInt32());
+        Assert.Equal(3, value.GetProperty("count").GetInt64());
+    }
+
+    /// <summary>A selected-view merge keeps defining and winning sources independent of file-local IDs.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Inventory_SelectedViewUsesPhysicalWinnerWithoutChangingSourceRecords(bool seeded)
+    {
+        var order = PluginLoadOrder.Create(["Base.esm", "Actors.esp", "Items.esp"], false,
+            path => path == "Base.esm" ? [] : ["Base.esm"]);
+        var baseRecords = new RecordCollection
+        {
+            Game = BethesdaGame.FalloutNewVegas,
+            MiscItems = [new MiscItemRecord { FormId = 0x900, FullName = "Original item" }]
+        };
+        var template = new NpcRecord
+        {
+            FormId = 0x01000801,
+            Inventory = [new InventoryItem(0x900, 3) { OwnerFormId = 0x901, ItemCondition = 0.5f }]
+        };
+        var actorRecords = new RecordCollection
+        {
+            Game = BethesdaGame.FalloutNewVegas,
+            Npcs = [new NpcRecord { FormId = 0x01000800, Template = template.FormId, Stats = Stats(0x100) }, template]
+        };
+        var itemRecords = new RecordCollection
+        {
+            Game = BethesdaGame.FalloutNewVegas,
+            MiscItems = [new MiscItemRecord { FormId = 0x900, FullName = "Overridden item" }]
+        };
+        var view = LoadOrderSelectionView.FromParsedSources(order,
+        [
+            (order.Entries[0], baseRecords, new EsmRecordScanResult
+            { MainRecords = [new("MISC", 0, 0, 0x900, 24, false)] }),
+            (order.Entries[1], actorRecords, new EsmRecordScanResult
+            { MainRecords = [new("NPC_", 0, 0, 0x01000800, 24, false), new("NPC_", 0, 0, 0x01000801, 48, false)] }),
+            (order.Entries[2], itemRecords, new EsmRecordScanResult
+            { MainRecords = [new("MISC", 0, 0, 0x900, 24, false)] })
+        ]);
+        var detail = new ActorInspector(view.Records, ActorSourceIdentity.FromSelectedView(view))
+            .Inspect(0x01000800, false, 5, seed: seeded ? 7u : null,
+                cancellationToken: TestContext.Current.CancellationToken)!;
+        var row = Assert.Single(detail.Inventory);
+        Assert.Equal(0x900u, row.ItemFormId);
+        Assert.Equal(3, row.Count);
+        Assert.Equal(0x01000801u, row.SourceActor);
+        Assert.Equal("Actors.esp", row.SourceActorPlugin);
+        Assert.Equal("Base.esm", row.ItemDefiningPlugin);
+        Assert.Equal("Items.esp", row.ItemWinningPlugin);
+        Assert.Equal("Overridden item", Assert.Single(view.Records.MiscItems).FullName);
+        Assert.Equal("Original item", Assert.Single(baseRecords.MiscItems).FullName);
+        Assert.Equal(new InventoryItem(0x900, 3) { OwnerFormId = 0x901, ItemCondition = 0.5f },
+            Assert.Single(template.Inventory));
+        Assert.Equal(0x01000801u, actorRecords.Npcs[0].Template);
+        using var json = InspectionJson(detail);
+        var value = Assert.Single(json.RootElement.GetProperty("inventory").EnumerateArray());
+        Assert.Equal("Actors.esp", value.GetProperty("sourceActorPlugin").GetString());
+        Assert.Equal("Base.esm", value.GetProperty("itemDefiningPlugin").GetString());
+        Assert.Equal("Items.esp", value.GetProperty("itemWinningPlugin").GetString());
+    }
+
+    /// <summary>A standalone override names its physical source only for IDs in that plugin scan.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Inventory_StandaloneSourceRequiresPhysicalMembership(bool itemPresent)
+    {
+        var (records, _) = ProvenanceRecords();
+        var scan = new EsmRecordScanResult
+        {
+            MainRecords = [new("NPC_", 0, 0, 0x01000800, 24, false), new("NPC_", 0, 0, 0x02000801, 48, false)]
+        };
+        if (itemPresent) { scan.MainRecords.Add(new("MISC", 0, 0, 0x900, 72, false)); }
+        var identity = new ActorSourceIdentity
+        {
+            PrimaryFileName = "Override.esp",
+            Masters = [new("Base.esm", false), new("Actors.esm", false)]
+        }.WithPluginRecordSource(scan);
+        var detail = new ActorInspector(records, identity).Inspect(0x01000800, false, 5,
+            cancellationToken: TestContext.Current.CancellationToken)!;
+        var row = Assert.Single(detail.Inventory);
+        Assert.Equal("Override.esp", row.SourceActorPlugin);
+        Assert.Equal("Base.esm", row.ItemDefiningPlugin);
+        Assert.Equal(itemPresent ? "Override.esp" : null, row.ItemWinningPlugin);
+        Assert.Null(identity.ResolveWinningPlugin!(0xA00));
+        using var json = InspectionJson(detail);
+        var value = Assert.Single(json.RootElement.GetProperty("inventory").EnumerateArray());
+        Assert.Equal(itemPresent, value.TryGetProperty("itemWinningPlugin", out _));
+        var capture = identity with { IsPartialCapture = true, ResolveWinningPlugin = null };
+        Assert.Null(capture.WithPluginRecordSource(scan).ResolveWinningPlugin);
+    }
+
+    /// <summary>Creates one inherited stack whose actor, defining item and winning item plugins can differ.</summary>
+    /// <returns>A tiny semantic callback-boundary snapshot and its unchanged authored template inventory.</returns>
+    private static (RecordCollection Records, NpcRecord Template) ProvenanceRecords()
+    {
+        var template = new NpcRecord
+        {
+            FormId = 0x02000801,
+            Inventory = [new InventoryItem(0x900, 3) { OwnerFormId = 0x901, ItemCondition = 0.5f }]
+        };
+        var records = new RecordCollection
+        {
+            Game = BethesdaGame.FalloutNewVegas,
+            Npcs = [new NpcRecord { FormId = 0x01000800, Template = template.FormId, Stats = Stats(0x100) }, template],
+            MiscItems = [new MiscItemRecord { FormId = 0x900 }]
+        };
+        return (records, template);
+    }
+
+    /// <summary>Returns the production JSON projection; the caller owns and disposes the parsed document.</summary>
+    /// <param name="detail">The independently inspected authored or seeded inventory.</param>
+    /// <returns>A parsed copy of the small synthetic output, independent of the disposed temporary stream.</returns>
+    private static JsonDocument InspectionJson(ActorInspection detail)
+    {
+        using var stream = new MemoryStream();
+        ActorInspectionJsonWriter.Write(stream, detail, "synthetic.esm", 5);
+        return JsonDocument.Parse(stream.ToArray());
     }
 
     /// <summary>Creates a three-tier inventory with explicit chance and global metadata.</summary>
