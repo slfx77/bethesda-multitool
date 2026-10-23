@@ -88,33 +88,40 @@ internal static class AssetsCommand
         {
             try
             {
-                using var session = Open(result.GetValue(source)!);
-                var selection = new Slfx77.Multitool.Core.Browsing.AssetSelection(session.SourcePath, StringComparer.OrdinalIgnoreCase);
-                var explicitPaths = result.GetValue(paths) ?? [];
-                foreach (var path in explicitPaths) { selection.SetSelected(path, true); }
-                if (result.GetValue(directory) is { } folder) { selection.SetSelected(folder, true); }
-                foreach (var path in result.GetValue(exclude) ?? []) { selection.SetSelected(path, false); }
-                var selected = session.FileSystem.EnumerateFiles().Where(entry => selection.IsSelected(entry.Path))
-                    .Where(entry => !result.GetValue(convert) || entry.Path.EndsWith(".ddx", StringComparison.OrdinalIgnoreCase))
-                    .Select(entry => entry.Path)
-                    .Concat(explicitPaths.Where(selection.IsSelected)).ToArray();
-                if (selected.Length == 0)
-                {
-                    Console.Error.WriteLine("Select files with --path or a subtree with --directory (use . for the source root).");
-                    return 2;
-                }
-                var results = await AssetExportService.ExportAsync(session.FileSystem, selected, result.GetValue(output)!,
-                    result.GetValue(convert) ? AssetExportMode.DdxToDds : AssetExportMode.Original,
-                    result.GetValue(overwrite), cancellationToken: token);
-                foreach (var item in results)
-                {
-                    if (item.Success) { Console.WriteLine(item.OutputPath); }
-                    else { Console.Error.WriteLine($"{item.VirtualPath}: {item.Error}"); }
-                }
-                return results.All(item => item.Success) ? 0 : 1;
+                BethesdaBrowseSource? ownedSource = null;
+                return await AssetExportWorkflow.RunAsync(() =>
+                    ownedSource = BethesdaBrowseSource.Open(ExploreSourcePlanner.Create(result.GetValue(source)!)),
+                    async captureFailure =>
+                    {
+                        var session = ownedSource!.Session;
+                        var selection = new Slfx77.Multitool.Core.Browsing.AssetSelection(session.SourcePath, StringComparer.OrdinalIgnoreCase);
+                        var explicitPaths = result.GetValue(paths) ?? [];
+                        foreach (var path in explicitPaths) { selection.SetSelected(path, true); }
+                        if (result.GetValue(directory) is { } folder) { selection.SetSelected(folder, true); }
+                        foreach (var path in result.GetValue(exclude) ?? []) { selection.SetSelected(path, false); }
+                        var selected = session.FileSystem.EnumerateFiles().Where(entry => selection.IsSelected(entry.Path))
+                            .Where(entry => !result.GetValue(convert) || entry.Path.EndsWith(".ddx", StringComparison.OrdinalIgnoreCase))
+                            .Select(entry => entry.Path)
+                            .Concat(explicitPaths.Where(selection.IsSelected)).ToArray();
+                        if (selected.Length == 0)
+                        {
+                            Console.Error.WriteLine("Select files with --path or a subtree with --directory (use . for the source root).");
+                            return 2;
+                        }
+                        var results = await AssetExportService.ExportRetainedAsync(session.FileSystem, selected, result.GetValue(output)!,
+                            result.GetValue(convert) ? AssetExportMode.DdxToDds : AssetExportMode.Original,
+                            result.GetValue(overwrite), progress: null, expectedProvenance: null, captureFailure,
+                            cancellationToken: token);
+                        foreach (var item in results)
+                        {
+                            if (item.Success) { Console.WriteLine(item.OutputPath); }
+                            else { Console.Error.WriteLine($"{item.VirtualPath}: {item.Error}"); }
+                        }
+                        return results.All(item => item.Success) ? 0 : 1;
+                    }, token);
             }
-            catch (OperationCanceledException) { return 130; }
-            catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            catch (OperationCanceledException exception) when (exception.Data[AssetExportWorkflow.RetirementDataKey] is null) { return 130; }
+            catch (Exception exception) when (AssetExportWorkflow.IsOrdinaryFailure(exception))
             {
                 Console.Error.WriteLine(exception.Message);
                 return 1;

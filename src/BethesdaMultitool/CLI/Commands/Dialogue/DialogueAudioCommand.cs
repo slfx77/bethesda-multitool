@@ -39,40 +39,45 @@ internal static class DialogueAudioCommand
                 if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) { text = text[2..]; }
                 if (!uint.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var formId))
                 { throw new ArgumentException("--info must be an unsigned hexadecimal FormID."); }
-                await using var assets = BethesdaBrowseSource.Open(ExploreSourcePlanner.Create(result.GetValue(source)!, token));
-                var filesystem = assets.Session.FileSystem;
-                var index = DialogueAudioIndex.Create(filesystem.EnumerateFiles("sound/voice/"), token);
-                var identity = new DialogueAudioIdentity(result.GetValue(plugin)!, formId, result.GetValue(response),
-                    result.GetValue(voice), result.GetValue(provenance));
-                var resolution = index.Resolve(identity);
-                IReadOnlyList<AssetExportResult> exports = [];
-                if (result.GetValue(output) is { } directory && resolution.State == DialogueAudioMatchState.Resolved)
-                {
-                    exports = await AssetExportService.ExportAsync(filesystem, [resolution.Candidates[0].Audio.Path],
-                        directory, AssetExportMode.Original, result.GetValue(overwrite),
-                        expectedProvenance: new Dictionary<string, string>
+                BethesdaBrowseSource? assets = null;
+                return await AssetExportWorkflow.RunAsync(() =>
+                    assets = BethesdaBrowseSource.Open(ExploreSourcePlanner.Create(result.GetValue(source)!, token)),
+                    async captureFailure =>
+                    {
+                        var filesystem = assets!.Session.FileSystem;
+                        var index = DialogueAudioIndex.Create(filesystem.EnumerateFiles("sound/voice/"), token);
+                        var identity = new DialogueAudioIdentity(result.GetValue(plugin)!, formId, result.GetValue(response),
+                            result.GetValue(voice), result.GetValue(provenance));
+                        var resolution = index.Resolve(identity);
+                        IReadOnlyList<AssetExportResult> exports = [];
+                        if (result.GetValue(output) is { } directory && resolution.State == DialogueAudioMatchState.Resolved)
                         {
-                            [resolution.Candidates[0].Audio.Path] = resolution.Candidates[0].Audio.Source
-                        }, cancellationToken: token);
-                }
-                if (result.GetValue(json)) { WriteJson(resolution, exports); }
-                else
-                {
-                    Console.WriteLine(resolution.State.ToString().ToLowerInvariant());
-                    foreach (var candidate in resolution.Candidates)
-                        Console.WriteLine($"{candidate.VoiceType}\t{candidate.Audio.Path}\t{candidate.Audio.Source}");
-                    foreach (var export in exports)
-                        Console.WriteLine(export.Success ? export.OutputPath : export.Error);
-                }
-                return resolution.State switch
-                {
-                    DialogueAudioMatchState.Missing => 3,
-                    DialogueAudioMatchState.Ambiguous => 4,
-                    _ => exports.All(item => item.Success) ? 0 : 1
-                };
+                            exports = await AssetExportService.ExportRetainedAsync(filesystem, [resolution.Candidates[0].Audio.Path],
+                                directory, AssetExportMode.Original, result.GetValue(overwrite), progress: null,
+                                expectedProvenance: new Dictionary<string, string>
+                                {
+                                    [resolution.Candidates[0].Audio.Path] = resolution.Candidates[0].Audio.Source
+                                }, captureFailure: captureFailure, cancellationToken: token);
+                        }
+                        if (result.GetValue(json)) { WriteJson(resolution, exports); }
+                        else
+                        {
+                            Console.WriteLine(resolution.State.ToString().ToLowerInvariant());
+                            foreach (var candidate in resolution.Candidates)
+                                Console.WriteLine($"{candidate.VoiceType}\t{candidate.Audio.Path}\t{candidate.Audio.Source}");
+                            foreach (var export in exports)
+                                Console.WriteLine(export.Success ? export.OutputPath : export.Error);
+                        }
+                        return resolution.State switch
+                        {
+                            DialogueAudioMatchState.Missing => 3,
+                            DialogueAudioMatchState.Ambiguous => 4,
+                            _ => exports.All(item => item.Success) ? 0 : 1
+                        };
+                    }, token);
             }
-            catch (OperationCanceledException) { return 130; }
-            catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            catch (OperationCanceledException exception) when (exception.Data[AssetExportWorkflow.RetirementDataKey] is null) { return 130; }
+            catch (Exception exception) when (AssetExportWorkflow.IsOrdinaryFailure(exception))
             { Console.Error.WriteLine(exception.Message); return 1; }
         });
         return command;

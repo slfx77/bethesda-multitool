@@ -30,10 +30,12 @@ public sealed partial class AssetBrowserTab
     /// The native movie preview's flag is false until its own DisposeAsync succeeds (unlike the Shadowkey flag, which
     /// defaults to true), so this must only ever be read after the tab's DisposeAsync. The Maps world viewer's flag is
     /// false from its host's creation until the host and its 3D presenter have retired. The actor tile loader (plan slice
-    /// A9) publishes bitmaps to this gallery's tiles as the file loader does, so it must have drained too.</remarks>
+    /// A9) publishes bitmaps to this gallery's tiles as the file loader does, so it must have drained too.
+    /// The independent export action must also have drained and retired its output-before-source prerequisites.</remarks>
     internal bool WindowResourcesRetired => NativeResourcesRetired && _loader is null && _actorTiles is null &&
                                             _actorTilesRetirement.IsCompletedSuccessfully &&
-                                            _flic.NativeResourcesRetired && _worldMaps.NativeResourcesRetired;
+                                            _flic.NativeResourcesRetired && _worldMaps.NativeResourcesRetired &&
+                                            _assetExportRetirement.IsCompletedSuccessfully;
 
     /// <summary>Connects retained native controls once using the window's existing localization owner.</summary>
     /// <param name="localization">The borrowed window controller, retained through gallery shutdown.</param>
