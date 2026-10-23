@@ -146,7 +146,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     private readonly ID3D12PipelineState _shadowDepthPso;
     // Per-worldspace LAND grid resolution. Defaults to 33×33 (Fallout/Oblivion/Skyrim + runtime DMP);
     // a Morrowind worldspace load bumps this to 65×65. The shared index buffer + scratch arrays are
-    // rebuilt in LoadData when the grid size changes, and DrawCell issues _indexCount per cell.
+    // rebuilt in LoadData when the grid size changes, and DrawCell draws each cell's visible share of _indexCount.
     private int _gridSize = TerrainConstants.LandGridSize;
     private TerrainTriangleTopology _triangleTopology = TerrainTriangleTopology.FixedSouthEastNorthWest;
     private int _indexCount = TerrainMeshBuilder.IndexCount;
@@ -695,6 +695,11 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 continue;
             }
 
+            if (LandQuadrants.AllHidden(entry.HiddenQuadrants))
+            {
+                continue; // the engine culls every quad node of this LAND, so none casts a shadow (Inferred)
+            }
+
             // Slot 1 stays unbound: this PSO's zero-quad vertex shader declares no layer weights.
             // The cascades redraw the caster ring several times a frame, so the weights this pass
             // used to fetch and discard were the largest single piece of wasted IA bandwidth here.
@@ -703,7 +708,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             // No per-draw CB: b1 carries the PS's texture indices and this PSO has no PS — skipping
             // it saves one ring allocation per cell per cascade (the old streaming path's real ring
             // pressure) and keeps LastStats untouched.
-            cmd.DrawIndexedInstanced((uint)_indexCount, 1, 0, 0, 0);
+            DrawVisibleQuadrants(cmd, entry);
             drawn++;
         }
 
@@ -761,6 +766,11 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 continue;
             }
 
+            if (LandQuadrants.AllHidden(entry.HiddenQuadrants))
+            {
+                continue; // nothing of this LAND is drawn, so nothing of it reflects (Inferred)
+            }
+
             if (!_ringBuffer.TryAllocate(
                     _recorder.FrameIndex, PerDrawByteSize, out var perDrawAlloc, GpuRingBuffer12.CbAlignment))
             {
@@ -789,7 +799,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             cmd.IASetVertexBuffers(0, entry.VertexView());
             cmd.IASetVertexBuffers(1, entry.BlendWeightView());
             BindCellGrid(cmd, entry);
-            cmd.DrawIndexedInstanced((uint)_indexCount, 1, 0, 0, 0);
+            DrawVisibleQuadrants(cmd, entry);
             drawn++;
         }
 
@@ -1065,6 +1075,10 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             var entry = GetOrUploadMesh(vc.Key, vc.Cell, ref uploadBudget);
             if (entry is null) return;
 
+            // Built and resident like any cell (the engine loads its LAND and builds its collision), but the
+            // engine culls every quad node of it, so nothing is drawn.
+            if (LandQuadrants.AllHidden(entry.HiddenQuadrants)) return;
+
             // Deliberately AFTER GetOrUploadMesh: every cylinder-admitted cell keeps exactly the
             // same build/upload/cache-recency behavior. This rejects only the main color/depth draw;
             // RenderShadowDepth and RenderMirror retain their own cylinder semantics.
@@ -1141,8 +1155,9 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
 
     /// <summary>
     ///     Engine-accurate per-cell draw: binds the cell's diffuse and FNV normal bindless indices
-    ///     (resolved once at mesh-build time via <see cref="CellTerrainTextureSet" />) and issues a
-    ///     single DrawIndexedInstanced for the full 33×33 mesh. The per-vertex blend weights
+    ///     (resolved once at mesh-build time via <see cref="CellTerrainTextureSet" />) and draws the cell's
+    ///     visible quadrants (<see cref="DrawVisibleQuadrants" />): one DrawIndexedInstanced over the full
+    ///     mesh when none is hidden. The per-vertex blend weights
     ///     bound at vertex slot 1 carry all per-cell variation, so the prior 4-quadrant
     ///     sub-draws + per-quadrant constant buffer are gone.
     /// </summary>
@@ -1169,13 +1184,29 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         }
         cmd.SetGraphicsRootConstantBufferView(GpuRootSignature12.Slots.PerDrawCbv, perDrawAlloc.GpuAddress);
 
-        cmd.DrawIndexedInstanced(
-            indexCountPerInstance: (uint)_indexCount,
-            instanceCount: 1,
-            startIndexLocation: 0,
-            baseVertexLocation: 0,
-            startInstanceLocation: 0);
+        DrawVisibleQuadrants(cmd, entry);
         LastStats.TerrainQuadrantDraws++;  // stat name kept; now = one draw per cell
+    }
+
+    /// <summary>
+    ///     Draws <paramref name="entry" />'s visible LAND quadrants. The shared index buffer holds the four
+    ///     quadrants as contiguous ranges in quadrant order (TerrainMeshBuilder), so a hidden quadrant
+    ///     (<see cref="CachedCellMesh12.HiddenQuadrants" />) is a gap in the drawn ranges, as the engine culls
+    ///     that quad's node: one call for a cell with nothing hidden, at most two otherwise.
+    /// </summary>
+    private void DrawVisibleQuadrants(ID3D12GraphicsCommandList cmd, CachedCellMesh12 entry)
+    {
+        var ranges = LandQuadrants.VisibleIndexRanges(
+            entry.HiddenQuadrants, _indexCount, out var first, out var second);
+        if (ranges > 0)
+        {
+            cmd.DrawIndexedInstanced((uint)first.Count, 1, (uint)first.Start, 0, 0);
+        }
+
+        if (ranges > 1)
+        {
+            cmd.DrawIndexedInstanced((uint)second.Count, 1, (uint)second.Start, 0, 0);
+        }
     }
 
     private CachedCellMesh12? GetOrUploadMesh((int gx, int gy) key, CellRecord cell, ref int uploadBudget)
@@ -1538,6 +1569,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 BlendQuadCount = cpu.BlendQuadCount,
                 TextureIndices = textureIndices,
                 NormalTextureEntries = normalTextureEntries,
+                HiddenQuadrants = cpu.HiddenQuadrants,
             };
             _meshCache.Complete(candidate, entry);
             success = true;
@@ -1617,6 +1649,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 BlendQuadCount = blendQuadCount,
                 TextureIndices = textureIndices,
                 NormalTextureEntries = normalTextureEntries,
+                HiddenQuadrants = cell.HiddenLandQuadrants,
             };
             _meshCache.Complete(candidate, entry);
             success = true;

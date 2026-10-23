@@ -1,6 +1,7 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
+using BethesdaMultitool.Core.Formats.Esm.Terrain;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Walk;
@@ -162,6 +163,34 @@ public sealed class TerrainRaycasterTests
             $"expected adjacent-float drift: collision={collisionT}, terrain={terrainT}");
         Assert.False(TerrainRaycaster.IsHitBehindTerrain(collisionT, terrainT));
         Assert.True(TerrainRaycaster.IsHitBehindTerrain(terrainT + 1f, terrainT));
+    }
+
+    [Fact]
+    public void RaycastNearest_HiddenQuadrantOccludesNothing()
+    {
+        // A hidden quadrant (CellRecord.HiddenLandQuadrants) draws no terrain, so picking sees through it while
+        // the rest of the cell still occludes (near miss: raycasting the whole heightfield).
+        var cell = FlatCell(33, 125f);
+        cell.HiddenLandQuadrants = 0x1; // south-west
+        var cache = new WorldRenderCache();
+
+        Assert.False(TerrainRaycaster.RaycastNearest(
+            cell, new Vector3(1000f, 1000f, 1000f), -Vector3.UnitZ, out _, cache));
+        Assert.False(TerrainRaycaster.RaycastNearest(
+            cell, new Vector3(1000f, 1000f, 1000f), -Vector3.UnitZ, out _));
+        Assert.True(TerrainRaycaster.RaycastNearest(
+            cell, new Vector3(3000f, 3000f, 1000f), -Vector3.UnitZ, out var t, cache));
+        Assert.InRange(t, 874.999f, 875.001f);
+    }
+
+    [Fact]
+    public void RaycastNearest_EveryQuadrantHiddenMisses()
+    {
+        var cell = FlatCell(33, 125f);
+        cell.HiddenLandQuadrants = LandQuadrants.All;
+
+        Assert.False(TerrainRaycaster.RaycastNearest(
+            cell, new Vector3(2048f, 2048f, 1000f), -Vector3.UnitZ, out _, new WorldRenderCache()));
     }
 
     private static CellRecord FlatCell(int gridSize, float height, float cellSize = 4096f)

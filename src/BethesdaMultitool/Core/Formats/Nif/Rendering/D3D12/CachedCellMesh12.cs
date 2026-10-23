@@ -58,6 +58,13 @@ internal sealed class CachedCellMesh12
     /// </summary>
     public required int BlendQuadCount { get; init; }
 
+    /// <summary>
+    ///     The cell's hidden LAND quadrants (<c>CellRecord.HiddenLandQuadrants</c>) when it was built. Every pass
+    ///     draws only the other quadrants' index ranges (<c>LandQuadrants.VisibleIndexRanges</c>), as the engine
+    ///     culls those quad nodes, and skips the cell when all four are hidden.
+    /// </summary>
+    public byte HiddenQuadrants { get; init; }
+
     public required TerrainTextureIndices TextureIndices { get; init; }
 
     /// <summary>

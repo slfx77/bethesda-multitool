@@ -4,7 +4,9 @@ using BethesdaMultitool.Core.Formats.Esm.Inspection;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
+using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Semantic.LoadOrder;
 
@@ -231,10 +233,26 @@ internal sealed class LoadOrderSelectionView
                 Heightmap = terrain?.Heightmap,
                 CapturedLandHeightmap = null,
                 LandVisualData = terrain?.VisualData,
+                // Reset to the winning LAND; a plugin parse may have set an own LAND aside or hidden quadrants,
+                // and the land rules below set both again from the selected records.
+                OwnLandHeightmap = null,
+                OwnLandVisualData = null,
+                HiddenLandQuadrants = 0,
                 RuntimeTerrainMesh = null
             };
         }
         Records.RelinkWorldspaceCells();
+        // The reset above draws each cell's winning LAND. In Fallout 3, New Vegas and Skyrim a WRLD PNAM bit 0
+        // child then holds its source worldspace's winning LAND in every exterior cell, and every exterior cell takes
+        // its hidden quadrants from the selected references and CELL records
+        // (CellLinkageHandler.InheritTerrainFromParentWorldspaces). The engine searches the source worldspace's
+        // files from the last; taking each LAND record's winner matches that (Inferred) except where a later plugin
+        // adds a second LAND identity to a source cell, which this view leaves without terrain. The TES4-era WNAM
+        // rule is not applied in this view.
+        if (Records.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim)
+        {
+            CellLinkageHandler.InheritTerrainFromParentWorldspaces(Records.Worldspaces, Records.Game);
+        }
         foreach (var recordList in RecordCollectionRecordLists.All)
         {
             recordList.ForEachFormId(Records, recordFormId => IncludedFormIds.Add(recordFormId));

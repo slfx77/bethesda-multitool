@@ -1,0 +1,412 @@
+using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Esm.Models.World;
+using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
+using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Formats.Esm.Terrain;
+using BethesdaMultitool.Core.Games;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.Semantic.LoadOrder;
+
+/// <summary>
+///     A load order folded with <c>RecordCollection.MergeWith</c> (the World Map for Skyrim, and for a memory dump
+///     over its Load Order) merges plugins each parsed alone, so each applied the Fallout 3 / New Vegas / Skyrim WRLD
+///     PNAM bit 0 rule and the engine's land cull to itself only.
+///     <c>CellLinkageHandler.ApplyParentLandRulesToMergedRecords</c> applies them again over the merged records
+///     (TestOutput/pnam-parent-terrain-20261022, round 4).
+/// </summary>
+public sealed class MergedParentLandTests
+{
+    private const uint Tamriel = 0x3C;
+    private const uint Whiterun = 0x1A26F;
+    private const ushort WhiterunFlags = 0x007F; // WhiterunWorld's PNAM: bit 0 set
+    private const uint TamrielCellAtChildGrid = 0x800; // (6, -3)
+    private const uint TamrielCellAtEmptyGrid = 0x801; // (5, -3)
+    private const uint DlcTamrielCell = 0x03000800; // (20, 20), far from the child
+    private const uint WhiterunPersistentCell = 0x1A270;
+    private const uint OverriddenChildCell = 0x1A277; // (6, -3)
+    private const uint MasterOnlyChildCell = 0x1A278; // (5, -3)
+    private const uint MasterReference = 0x900;
+    private const uint DlcPersistentReference = 0x03000950;
+
+    private const uint Wasteland = 0x3C;
+    private const uint Megaton = 0xA74;
+    private const ushort MegatonFlags = 0xFFC5; // Fallout 3's MegatonWorld: bits 0, 2 and 6-15 set
+    private const ushort MegatonFlagsWithoutBitZero = 0xFFC4;
+    private const uint WastelandCell = 0x810; // (1, 1)
+    private const uint WastelandCellEast = 0x811; // (2, 1)
+    private const uint ChildCell = 0x820; // (1, 1)
+    private const uint ChildCellEast = 0x821; // (2, 1)
+    private const uint ChildReference = 0x920;
+
+    private const uint StripWorld = 0x13B308;
+    private const uint StripCell = 0x13B362; // TheStripWorldNew (4,2): XCLC byte 8 = 0x04 in FalloutNV.esm
+    private const uint StripReference = 0x930;
+
+    [Fact]
+    public void DlcChildCellOverride_DrawsTheMastersSourceLandAndTheMergedReferences()
+    {
+        // HearthFires-shaped: the DLC carries Tamriel (DNAM -27000) and WhiterunWorld (PNAM bit 0) but no Tamriel LAND
+        // at the child's grid, overrides the child CELL with no LAND, no reference and XCLC byte 8 = 0x04, and adds a
+        // persistent reference keyed to an empty master cell. Parsed alone, the DLC holds the flat default at -27000
+        // (VHGT offset -3375), hidden whole, and the fold keeps it (control: round 3's World Map). The engine searches
+        // Tamriel's files from the last for a LAND at the grid and finds the master's; the master's REFR keeps the
+        // overridden cell drawn but for its north-west quadrant, and the DLC's persistent reference draws the other.
+        var masterLand = Heightmap(10f, TamrielCellAtChildGrid);
+        var masterVisualData = VisualData(TamrielCellAtChildGrid);
+        var masterLandAtEmptyGrid = Heightmap(20f, TamrielCellAtEmptyGrid);
+        var masterVisualDataAtEmptyGrid = VisualData(TamrielCellAtEmptyGrid);
+        var master = Parsed(BethesdaGame.Skyrim,
+            World(Tamriel, null, null, -27000f,
+                WithVisualData(GridCell(TamrielCellAtChildGrid, Tamriel, 6, -3, masterLand), masterVisualData),
+                WithVisualData(GridCell(TamrielCellAtEmptyGrid, Tamriel, 5, -3, masterLandAtEmptyGrid),
+                    masterVisualDataAtEmptyGrid)),
+            World(Whiterun, Tamriel, WhiterunFlags, null,
+                PersistentCell(WhiterunPersistentCell, Whiterun),
+                GridCell(OverriddenChildCell, Whiterun, 6, -3, reference: MasterReference),
+                GridCell(MasterOnlyChildCell, Whiterun, 5, -3)));
+        var dlc = Parsed(BethesdaGame.Skyrim,
+            World(Tamriel, null, null, -27000f,
+                GridCell(DlcTamrielCell, Tamriel, 20, 20, Heightmap(40f, DlcTamrielCell))),
+            World(Whiterun, Tamriel, WhiterunFlags, null,
+                PersistentCell(WhiterunPersistentCell, Whiterun, Reference(DlcPersistentReference, 5, -3)),
+                GridCell(OverriddenChildCell, Whiterun, 6, -3, hideFlags: 0x04)));
+        var masterOnlyParsed = Cell(master, MasterOnlyChildCell);
+        var dlcOverrideParsed = Cell(dlc, OverriddenChildCell);
+
+        var merged = master.MergeWith(dlc);
+        merged.RelinkWorldspaceCells();
+        Assert.Equal(-3375f, Cell(merged, OverriddenChildCell).Heightmap?.HeightOffset);
+        Assert.Equal(LandQuadrants.All, Cell(merged, OverriddenChildCell).HiddenLandQuadrants);
+
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(merged);
+
+        var overridden = Cell(merged, OverriddenChildCell);
+        Assert.Same(masterLand, overridden.Heightmap);
+        Assert.Same(masterVisualData, overridden.LandVisualData);
+        // Neither the DLC's flat default nor the source visual data the master's parse drew, which the merge keeps
+        // beside it, is a LAND of the cell (near miss: keeping drawn visual data without the provenance test files
+        // the source's as the cell's own).
+        Assert.Null(overridden.OwnLandHeightmap);
+        Assert.Null(overridden.OwnLandVisualData);
+        Assert.Equal(0x04, overridden.HiddenLandQuadrants);
+        var masterOnly = Cell(merged, MasterOnlyChildCell);
+        Assert.Same(masterLandAtEmptyGrid, masterOnly.Heightmap);
+        Assert.Same(masterVisualDataAtEmptyGrid, masterOnly.LandVisualData);
+        Assert.Null(masterOnly.OwnLandVisualData);
+        Assert.Equal(0, masterOnly.HiddenLandQuadrants);
+        var whiterun = Assert.Single(merged.Worldspaces, static world => world.FormId == Whiterun);
+        Assert.Contains(whiterun.Cells, cell => ReferenceEquals(cell, masterOnly));
+
+        // Each plugin's parse is left as it was, the master-only cell the merge shared with it included.
+        Assert.NotSame(masterOnlyParsed, masterOnly);
+        Assert.Equal(LandQuadrants.All, masterOnlyParsed.HiddenLandQuadrants);
+        Assert.Equal(-3375f, dlcOverrideParsed.Heightmap?.HeightOffset);
+        Assert.Equal(LandQuadrants.All, dlcOverrideParsed.HiddenLandQuadrants);
+    }
+
+    [Fact]
+    public void OverrideParsedWithoutTheParentWorld_SetsItsOwnLandAsideOnceMerged()
+    {
+        // A plugin that overrides a child cell without the parent WRLD cannot remap it alone (GetParentWorld finds no
+        // parent), so its parse drew the cell's own LAND. Merged, the child remaps: its own LAND, stamped with the
+        // cell's FormID, moves aside and the parent's is drawn (near miss: dropping every drawn component of a
+        // remapped cell, which loses the own LAND). The plugin sits at an identity slot, as its parse leaves it: the
+        // TES4 load-order rebaser clones a plugin at any other slot and copies no provenance stamp, so that plugin's
+        // own LAND is not kept in OwnLand* (a stated approximation; 0 retail cells).
+        var parentLand = Heightmap(5f, WastelandCell);
+        var ownLand = Heightmap(500f, ChildCell);
+        var master = Parsed(BethesdaGame.Fallout3,
+            World(Wasteland, null, null, null, GridCell(WastelandCell, Wasteland, 1, 1, parentLand)),
+            World(Megaton, Wasteland, MegatonFlags, null,
+                GridCell(ChildCell, Megaton, 1, 1, reference: ChildReference)));
+        var plugin = Parsed(BethesdaGame.Fallout3,
+            World(Megaton, Wasteland, MegatonFlags, null,
+                GridCell(ChildCell, Megaton, 1, 1, ownLand, reference: ChildReference)));
+        Assert.Same(ownLand, Cell(plugin, ChildCell).Heightmap);
+
+        var merged = master.MergeWith(plugin);
+        merged.RelinkWorldspaceCells();
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(merged);
+
+        var cell = Cell(merged, ChildCell);
+        Assert.Same(parentLand, cell.Heightmap);
+        Assert.Same(ownLand, cell.OwnLandHeightmap);
+        Assert.Equal(0, cell.HiddenLandQuadrants);
+    }
+
+    [Fact]
+    public void LaterWorldRecordClearingBitZero_DrawsTheCellsOwnLandAgain()
+    {
+        // The master's parse drew the parent's LAND and set the cell's own aside; a later WRLD override without bit 0
+        // stops the remap, so the cell draws its own LAND and nothing culls it for an empty list (near miss: keeping
+        // the master's parent terrain and its empty-list cull). The east twin's own LAND is visual data only, set
+        // aside the same way, and is drawn again too (near miss: drawing OwnLand* back only when it holds heights).
+        var ownLand = Heightmap(500f, ChildCell);
+        var ownVisualDataOnly = VisualData(ChildCellEast);
+        var master = Parsed(BethesdaGame.Fallout3,
+            World(Wasteland, null, null, null,
+                GridCell(WastelandCell, Wasteland, 1, 1, Heightmap(5f, WastelandCell)),
+                GridCell(WastelandCellEast, Wasteland, 2, 1, Heightmap(6f, WastelandCellEast))),
+            World(Megaton, Wasteland, MegatonFlags, null,
+                GridCell(ChildCell, Megaton, 1, 1, ownLand),
+                WithVisualData(GridCell(ChildCellEast, Megaton, 2, 1), ownVisualDataOnly)));
+        Assert.Same(ownLand, Cell(master, ChildCell).OwnLandHeightmap);
+        Assert.Same(ownVisualDataOnly, Cell(master, ChildCellEast).OwnLandVisualData);
+        var plugin = Parsed(BethesdaGame.Fallout3, World(Megaton, Wasteland, MegatonFlagsWithoutBitZero, null));
+
+        var merged = master.MergeWith(plugin);
+        merged.RelinkWorldspaceCells();
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(merged);
+
+        var cell = Cell(merged, ChildCell);
+        Assert.Same(ownLand, cell.Heightmap);
+        Assert.Null(cell.OwnLandHeightmap);
+        Assert.Equal(0, cell.HiddenLandQuadrants);
+        var twin = Cell(merged, ChildCellEast);
+        Assert.Same(ownVisualDataOnly, twin.LandVisualData);
+        Assert.Null(twin.OwnLandVisualData);
+    }
+
+    [Fact]
+    public void PluginOverrideWithoutXclcByteEight_HidesNothingWhateverItsMasterStored()
+    {
+        // TESObjectCELL::Load's DATA case re-creates the exterior data with byte 8 = 0 before XCLC fills it
+        // (CreateCellData: Fallout 3 0x00741A20, New Vegas 0x823802E8), so an override whose 8-byte XCLC has no byte
+        // 8 hides nothing though its master hid south-east (near miss: taking the master's byte, as a dump cell
+        // does). The master's LAND survives the override, which ships none.
+        var master = Parsed(BethesdaGame.Fallout3,
+            World(Wasteland, null, null, null,
+                GridCell(WastelandCell, Wasteland, 1, 1, Heightmap(5f, WastelandCell), hideFlags: 0x02)));
+        var plugin = Parsed(BethesdaGame.Fallout3,
+            World(Wasteland, null, null, null, GridCell(WastelandCell, Wasteland, 1, 1)));
+
+        var merged = master.MergeWith(plugin);
+        merged.RelinkWorldspaceCells();
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(merged);
+
+        Assert.Equal(0, Cell(merged, WastelandCell).HiddenLandQuadrants);
+        Assert.Equal(5f, Cell(merged, WastelandCell).Heightmap?.HeightOffset);
+    }
+
+    [Fact]
+    public void DumpCellWithoutXclcByteEight_TakesTheLoadOrdersByte()
+    {
+        // BMT reads no XCLC byte 8 from a memory dump, so merged over the Load Order a dump of TheStripWorldNew (4,2)
+        // drew the north-west quadrant FalloutNV.esm hides. Given the Load Order's records the helper takes their
+        // byte; the dump's own terrain stays. Control: without them it is the plugin-only reading, which hides none.
+        var loadOrder = Parsed(BethesdaGame.FalloutNewVegas,
+            World(StripWorld, null, null, null,
+                GridCell(StripCell, StripWorld, 4, 2, Heightmap(5f, StripCell), 0x04, StripReference)));
+        var dump = Parsed(BethesdaGame.FalloutNewVegas,
+            World(StripWorld, null, null, null,
+                GridCell(StripCell, StripWorld, 4, 2, Heightmap(6f, StripCell), reference: StripReference)));
+
+        var withRecords = loadOrder.MergeWith(dump);
+        withRecords.RelinkWorldspaceCells();
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(withRecords, loadOrder);
+        var withoutRecords = loadOrder.MergeWith(dump);
+        withoutRecords.RelinkWorldspaceCells();
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(withoutRecords);
+
+        Assert.Equal(0x04, Cell(withRecords, StripCell).HiddenLandQuadrants);
+        Assert.Equal(6f, Cell(withRecords, StripCell).Heightmap?.HeightOffset);
+        Assert.Equal(0, Cell(withoutRecords, StripCell).HiddenLandQuadrants);
+    }
+
+    [Fact]
+    public void DumpPreviewMasterTerrainOff_PreservesCapturedTerrainAndLeavesTheMissingCellEmpty()
+    {
+        var (master, dump, merged) = DumpTerrainPreview(useMasterTerrain: false);
+        var captured = Cell(dump, ChildCell);
+        var mergedBefore = Cell(merged, ChildCell);
+        Assert.Null(Cell(merged, ChildCellEast).Heightmap);
+
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(merged, master, preserveEffectiveTerrain: true);
+
+        var cell = Cell(merged, ChildCell);
+        Assert.NotSame(mergedBefore, cell);
+        Assert.Same(captured.Heightmap, cell.Heightmap);
+        Assert.Same(captured.LandVisualData, cell.LandVisualData);
+        Assert.Same(captured.CapturedLandHeightmap, cell.CapturedLandHeightmap);
+        Assert.Null(cell.OwnLandHeightmap);
+        Assert.Null(cell.OwnLandVisualData);
+        Assert.Null(Cell(merged, ChildCellEast).Heightmap);
+        Assert.Null(Cell(merged, ChildCellEast).LandVisualData);
+        Assert.Equal(0x04, cell.HiddenLandQuadrants);
+        Assert.Equal(0x02, Cell(merged, ChildCellEast).HiddenLandQuadrants);
+        Assert.Equal(LandQuadrants.All, captured.HiddenLandQuadrants);
+        Assert.Null(Cell(dump, ChildCellEast).Heightmap);
+    }
+
+    [Fact]
+    public void DumpPreviewMasterTerrainOn_PreservesCapturedFieldsAndTheSelectedMasterHoleFill()
+    {
+        var (master, dump, merged) = DumpTerrainPreview(useMasterTerrain: true);
+        var captured = Cell(dump, ChildCell);
+        var selectedFallback = Cell(merged, ChildCellEast);
+        Assert.Same(Cell(master, ChildCellEast).Heightmap, selectedFallback.Heightmap);
+        Assert.Same(Cell(master, ChildCellEast).LandVisualData!.VertexColors,
+            selectedFallback.LandVisualData!.VertexColors);
+
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(merged, master, preserveEffectiveTerrain: true);
+
+        var cell = Cell(merged, ChildCell);
+        Assert.Same(captured.Heightmap, cell.Heightmap);
+        Assert.Same(captured.LandVisualData!.VertexColors, cell.LandVisualData!.VertexColors);
+        Assert.Same(captured.CapturedLandHeightmap, cell.CapturedLandHeightmap);
+        Assert.Null(cell.OwnLandHeightmap);
+        Assert.Same(selectedFallback.Heightmap, Cell(merged, ChildCellEast).Heightmap);
+        Assert.Same(selectedFallback.LandVisualData, Cell(merged, ChildCellEast).LandVisualData);
+        Assert.Null(Cell(merged, ChildCellEast).OwnLandHeightmap);
+        Assert.Equal(0x04, cell.HiddenLandQuadrants);
+        Assert.Equal(0x02, Cell(merged, ChildCellEast).HiddenLandQuadrants);
+        Assert.Equal(LandQuadrants.All, captured.HiddenLandQuadrants);
+        Assert.Null(Cell(dump, ChildCellEast).Heightmap);
+    }
+
+    [Fact]
+    public void OtherGamesAreLeftAsMerged()
+    {
+        // The TES4-era rule runs per plugin only; the helper copies and resets nothing outside the three games.
+        var oblivion = Parsed(BethesdaGame.Oblivion,
+            World(Wasteland, null, null, null, GridCell(WastelandCell, Wasteland, 1, 1, Heightmap(5f, WastelandCell))));
+        var merged = oblivion.MergeWith(Parsed(BethesdaGame.Oblivion, World(Megaton, Wasteland, MegatonFlags, null)));
+        merged.RelinkWorldspaceCells();
+        var before = Assert.Single(merged.Cells);
+
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(merged);
+
+        Assert.Same(before, Assert.Single(merged.Cells));
+    }
+
+    /// <summary>A dump with one captured child and one LAND hole, plus both source-world cells captured.</summary>
+    private static (RecordCollection Master, RecordCollection Dump, RecordCollection Merged) DumpTerrainPreview(
+        bool useMasterTerrain)
+    {
+        var master = Parsed(BethesdaGame.Fallout3,
+            World(Wasteland, null, null, null,
+                WithVisualData(GridCell(WastelandCell, Wasteland, 1, 1, Heightmap(5f, WastelandCell)),
+                    VisualData(WastelandCell)),
+                WithVisualData(GridCell(WastelandCellEast, Wasteland, 2, 1, Heightmap(6f, WastelandCellEast)),
+                    VisualData(WastelandCellEast))),
+            World(Megaton, Wasteland, MegatonFlags, null,
+                GridCell(ChildCell, Megaton, 1, 1, hideFlags: 0x04, reference: ChildReference),
+                GridCell(ChildCellEast, Megaton, 2, 1, hideFlags: 0x02, reference: ChildReference + 1)));
+        var captured = GridCell(ChildCell, Megaton, 1, 1, Heightmap(500f, ChildCell),
+            reference: ChildReference) with
+        {
+            LandVisualData = new LandVisualData
+            {
+                VertexColors = Enumerable.Repeat((byte)7, 3267).ToArray(), Source = VisualDataSource.Runtime,
+                SourceParentCellFormId = ChildCell
+            },
+            CapturedLandHeightmap = Heightmap(400f, ChildCell),
+            HiddenLandQuadrants = LandQuadrants.All
+        };
+        var worlds = new List<WorldspaceRecord>
+        {
+            // Different captured source heights make re-running plugin remapping a discriminating failure.
+            World(Wasteland, null, null, null,
+                GridCell(WastelandCell, Wasteland, 1, 1, Heightmap(10f, WastelandCell)),
+                GridCell(WastelandCellEast, Wasteland, 2, 1, Heightmap(11f, WastelandCellEast))),
+            World(Megaton, Wasteland, MegatonFlags, null,
+                captured, GridCell(ChildCellEast, Megaton, 2, 1, reference: ChildReference + 1))
+        };
+        var dump = new RecordCollection
+        {
+            Game = BethesdaGame.Fallout3, Worldspaces = worlds, Cells = [.. worlds.SelectMany(world => world.Cells)]
+        };
+        var merged = master.MergeWith(dump, carryBaseTerrainIntoCells: useMasterTerrain);
+        if (useMasterTerrain)
+        {
+            var enriched = EsmLandEnricher.EnrichCellsWithMasterEsmLandFallback(merged.Cells, master.Cells);
+            for (var i = 0; i < merged.Cells.Count; i++)
+            {
+                merged.Cells[i] = enriched[i];
+            }
+        }
+        merged.RelinkWorldspaceCells();
+        return (master, dump, merged);
+    }
+
+    private static LandHeightmap Heightmap(float offset, uint landCell)
+    {
+        return new LandHeightmap
+        {
+            HeightOffset = offset, HeightDeltas = new sbyte[1089], SourceParentCellFormId = landCell
+        };
+    }
+
+    private static LandVisualData VisualData(uint landCell)
+    {
+        return new LandVisualData { VertexColors = new byte[3267], SourceParentCellFormId = landCell };
+    }
+
+    private static PlacedReference Reference(uint formId, int gridX, int gridY)
+    {
+        return new PlacedReference
+        {
+            FormId = formId, BaseFormId = 0x7, X = gridX * 4096f + 100f, Y = gridY * 4096f + 100f
+        };
+    }
+
+    private static CellRecord GridCell(uint formId, uint world, int gridX, int gridY, LandHeightmap? heightmap = null,
+        byte? hideFlags = null, uint? reference = null)
+    {
+        var cell = new CellRecord
+        {
+            FormId = formId, WorldspaceFormId = world, GridX = gridX, GridY = gridY, Heightmap = heightmap,
+            LandHideFlags = hideFlags
+        };
+        if (reference is { } referenceFormId)
+        {
+            cell.PlacedObjects.Add(Reference(referenceFormId, gridX, gridY));
+        }
+
+        return cell;
+    }
+
+    private static CellRecord WithVisualData(CellRecord cell, LandVisualData visualData)
+    {
+        cell.LandVisualData = visualData;
+        return cell;
+    }
+
+    private static CellRecord PersistentCell(uint formId, uint world, params PlacedReference[] references)
+    {
+        var cell = new CellRecord { FormId = formId, WorldspaceFormId = world, IsPersistentCell = true };
+        cell.PlacedObjects.AddRange(references);
+        return cell;
+    }
+
+    private static WorldspaceRecord World(uint formId, uint? parent, ushort? parentUseFlags, float? defaultLandHeight,
+        params CellRecord[] cells)
+    {
+        return new WorldspaceRecord
+        {
+            FormId = formId,
+            ParentWorldspaceFormId = parent,
+            ParentUseFlags = parentUseFlags,
+            DefaultLandHeight = defaultLandHeight,
+            Cells = [.. cells]
+        };
+    }
+
+    /// <summary>One plugin's parse: its cells linked to its worldspaces, then the land rules over it alone.</summary>
+    private static RecordCollection Parsed(BethesdaGame game, params WorldspaceRecord[] worldspaces)
+    {
+        List<WorldspaceRecord> worlds = [.. worldspaces];
+        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worlds, game);
+        return new RecordCollection
+        {
+            Game = game, Worldspaces = worlds, Cells = [.. worlds.SelectMany(static world => world.Cells)]
+        };
+    }
+
+    private static CellRecord Cell(RecordCollection records, uint formId)
+    {
+        return Assert.Single(records.Cells, cell => cell.FormId == formId);
+    }
+}

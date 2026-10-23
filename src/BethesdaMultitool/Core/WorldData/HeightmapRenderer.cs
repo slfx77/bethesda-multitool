@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Esm.Export.Heightmap;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Esm.Terrain;
 using BethesdaMultitool.Core.WorldData;
 
 namespace BethesdaMultitool;
@@ -61,6 +62,12 @@ internal static class HeightmapRenderer
             {
                 for (var x = 0; x < HmGridSize; x++)
                 {
+                    // A hidden quadrant draws no terrain (CellRecord.HiddenLandQuadrants).
+                    if (LandQuadrants.IsVertexHidden(terrain.HiddenQuadrants, x, y, HmGridSize))
+                    {
+                        continue;
+                    }
+
                     var h = terrain.HeightAt(x, y);
                     if (h < globalMin)
                     {
@@ -99,6 +106,11 @@ internal static class HeightmapRenderer
             {
                 for (var px = 0; px < HmGridSize; px++)
                 {
+                    if (LandQuadrants.IsPixelHidden(terrain.HiddenQuadrants, px, py, HmGridSize))
+                    {
+                        continue; // left as a gap: no height, no water
+                    }
+
                     var height = terrain.HeightAt(px, HmGridSize - 1 - py);
                     var normalized = (height - globalMin) / globalRange;
                     var gray = (byte)(Math.Clamp(normalized, 0f, 1f) * 255);
@@ -119,11 +131,16 @@ internal static class HeightmapRenderer
         }
 
         BlurWaterMask(waterMask, imgW, imgH);
+        ClearHiddenWater(cells, waterMask, imgW, minX, maxY);
 
         return (grayscale, waterMask, imgW, imgH, minX, maxY);
     }
 
-    /// <summary>The shared physical-cell admission/order for aggregate water masks and their palettes.</summary>
+    /// <summary>
+    ///     The shared physical-cell admission/order for aggregate water masks and their palettes: cells with
+    ///     terrain the engine draws, so a cell whose four LAND quadrants are all hidden
+    ///     (<c>CellRecord.HiddenLandQuadrants</c>) is left out, as a cell without LAND is.
+    /// </summary>
     internal static List<(CellRecord Cell, DecodedTerrainCell Terrain)> GetTerrainCells(
         IEnumerable<CellRecord> source, WorldRenderCache? cache = null)
     {
@@ -132,9 +149,38 @@ internal static class HeightmapRenderer
         {
             if (!cell.GridX.HasValue || !cell.GridY.HasValue) continue;
             var terrain = cache?.GetTerrain(cell) ?? DecodedTerrainCell.Decode(cell);
-            if (terrain.HasTerrain) cells.Add((cell, terrain));
+            if (terrain.HasTerrain && !LandQuadrants.AllHidden(terrain.HiddenQuadrants)) cells.Add((cell, terrain));
         }
         return cells;
+    }
+
+    /// <summary>
+    ///     Clears the blurred water mask over each cell's hidden LAND quadrants: the blur spreads water a pixel
+    ///     into them, and a hidden quadrant draws no terrain for water to lie on.
+    /// </summary>
+    private static void ClearHiddenWater(
+        List<(CellRecord Cell, DecodedTerrainCell Terrain)> cells, byte[] waterMask, int imgW, int minX, int maxY)
+    {
+        foreach (var (cell, terrain) in cells)
+        {
+            if (terrain.HiddenQuadrants == 0)
+            {
+                continue;
+            }
+
+            var originX = (cell.GridX.GetValueOrDefault() - minX) * HmGridSize;
+            var originY = (maxY - cell.GridY.GetValueOrDefault()) * HmGridSize;
+            for (var py = 0; py < HmGridSize; py++)
+            {
+                for (var px = 0; px < HmGridSize; px++)
+                {
+                    if (LandQuadrants.IsPixelHidden(terrain.HiddenQuadrants, px, py, HmGridSize))
+                    {
+                        waterMask[(originY + py) * imgW + originX + px] = 0;
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>

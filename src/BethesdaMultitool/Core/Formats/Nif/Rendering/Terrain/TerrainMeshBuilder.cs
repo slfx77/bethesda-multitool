@@ -366,8 +366,8 @@ internal static class TerrainMeshBuilder
         // Four quadrant ranges, in order 0=SW, 1=SE, 2=NW, 3=NE. Each quadrant emits (mid×mid) quads,
         // each quad = 2 CCW triangles (mid = (n-1)/2). Vertices on the center cross (i=mid or j=mid)
         // are NOT duplicated — adjacent quadrant ranges both reference the shared vertex indices, so
-        // the seam is geometrically watertight. Since the renderer now issues a single DrawIndexed
-        // over the whole buffer, the quadrant grouping is cosmetic, but it keeps N=33 byte-identical.
+        // the seam is geometrically watertight. The grouping is load-bearing: the renderer draws one range
+        // per run of visible quadrants (LandQuadrants.VisibleIndexRanges), a hidden quadrant being a gap.
         var mid = (n - 1) / 2;
         var k = 0;
         for (var q = 0; q < 4; q++)

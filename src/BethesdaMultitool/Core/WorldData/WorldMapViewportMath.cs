@@ -1,5 +1,6 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Esm.Terrain;
 
 namespace BethesdaMultitool.Core.WorldData;
 
@@ -33,13 +34,16 @@ internal static class WorldMapViewportMath
     /// <summary>
     ///     Structural terrain test — cheap (no LAND decode), unlike
     ///     <c>DecodedTerrainCell.HasTerrain</c>, which the heightmap builder uses per cell. Both answer
-    ///     the same question; this one is the form a whole-worldspace bounds pass can afford.
+    ///     the same question; this one is the form a whole-worldspace bounds pass can afford. A cell whose four
+    ///     LAND quadrants the engine hides (<c>CellRecord.HiddenLandQuadrants</c>) draws no terrain, so it has
+    ///     none here, though it holds the heights the engine loads.
     /// </summary>
     internal static bool HasTerrainData(CellRecord cell)
     {
-        return cell.Heightmap is not null ||
-               cell.LandVisualData?.HasAny == true ||
-               cell.RuntimeTerrainMesh is not null;
+        return !LandQuadrants.AllHidden(cell.HiddenLandQuadrants) &&
+               (cell.Heightmap is not null ||
+                cell.LandVisualData?.HasAny == true ||
+                cell.RuntimeTerrainMesh is not null);
     }
 
     /// <summary>

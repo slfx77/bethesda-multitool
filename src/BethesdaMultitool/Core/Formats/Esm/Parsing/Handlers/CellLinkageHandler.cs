@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
+using BethesdaMultitool.Core.Formats.Esm.Terrain;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
@@ -19,6 +20,21 @@ internal static class CellLinkageHandler
     private const string SourceAmbiguousBounds = "AmbiguousBounds";
     private const string SourceFragmentRun = "FragmentRun";
     private const string SourceRuntimeCellMap = "RuntimeCellMap";
+
+    /// <summary>TESWorldSpace::PARENT_USE_FLAG PU_LAND: WRLD PNAM bit 0, "Use Land Data".</summary>
+    private const ushort ParentUseLandFlag = 0x0001;
+
+    /// <summary>Skyrim WRLD DATA 0x10, "No Landscape": TESWorldSpace::GetNoLand (0x005546EA) tests it.</summary>
+    private const byte SkyrimNoLandscapeFlag = 0x10;
+
+    /// <summary>
+    ///     A worldspace's default land height without a DNAM: TESWorldSpace::InitializeData's -2048.0 (New Vegas
+    ///     0x823C4598, Fallout 3 0x007C7B0F, Skyrim 0x00551144).
+    /// </summary>
+    private const float EngineDefaultLandHeight = -2048f;
+
+    /// <summary>Below this magnitude an int holds a persistent reference's truncated coordinate.</summary>
+    private const float MaxKeyableCoordinate = 2.0e9f;
 
     /// <summary>
     ///     DMP fallback: infer worldspace membership for exterior cells by testing grid coordinates
@@ -450,23 +466,43 @@ internal static class CellLinkageHandler
     }
 
     /// <summary>
-    ///     TES4-era child worldspaces inherit PARENT terrain per cell: retail city worlds carry cells
-    ///     with no LAND at all (AnvilWorld's late 0x000CA4xx ring) and 579 pre-release relic LANDs
-    ///     the engine ignores (uncompressed + layer-less — skipped at attach time by
-    ///     <c>CellRecordHandler</c>), yet in-game those cells render the parent worldspace's textured
-    ///     terrain (user-verified in-game A/B at AnvilWorld (-45,-8), 2026-07-21; ICMarketDistrict
-    ///     flora planted at parent heights, 2026-07-22). Mirror that: any child-worldspace exterior cell
-    ///     without an attached heightmap borrows the WNAM ancestor's same-grid cell heightmap and
-    ///     visual data by reference. Runs after <see cref="LinkCellsToWorldspaces" />; the shared
-    ///     heightmap keeps its parent-cell provenance stamp, so the converter's captured-terrain
-    ///     policies (which check <c>SourceParentCellFormId</c>) are unaffected.
+    ///     Child worldspaces that draw terrain they do not own, and the parts of a cell's terrain the engine does not
+    ///     draw, per game. Runs after <see cref="LinkCellsToWorldspaces" />.
+    ///     <para>
+    ///         Fallout 3, New Vegas and Skyrim follow WRLD PNAM bit 0 (PU_LAND, "Use Land Data"): every exterior
+    ///         cell of such a child holds its source worldspace's same-grid LAND (the parent, or further up while
+    ///         each worldspace has bit 0 and a parent), its own LAND included, or the engine's flat default where that
+    ///         worldspace has no LAND heights there (read in all three executables; see
+    ///         <see cref="ApplyParentLandRules" />). The same pass sets <see cref="CellRecord.HiddenLandQuadrants" />
+    ///         for every exterior cell of those games. The load-order view applies both again over the selected
+    ///         records (<c>LoadOrderSelectionView</c>), and <see cref="ApplyParentLandRulesToMergedRecords" /> over a
+    ///         fold of plugins parsed one at a time.
+    ///     </para>
+    ///     <para>
+    ///         TES4-era child worldspaces inherit PARENT terrain per cell: retail city worlds carry cells
+    ///         with no LAND at all (AnvilWorld's late 0x000CA4xx ring) and 579 pre-release relic LANDs
+    ///         the engine ignores (uncompressed and layer-less, skipped at attach time by
+    ///         <c>CellRecordHandler</c>), yet in-game those cells render the parent worldspace's textured
+    ///         terrain (user-verified in-game A/B at AnvilWorld (-45,-8), 2026-07-21; ICMarketDistrict
+    ///         flora planted at parent heights, 2026-07-22). Mirror that: any child-worldspace exterior cell
+    ///         without an attached heightmap borrows the WNAM ancestor's same-grid cell heightmap and
+    ///         visual data by reference. The shared heightmap keeps its parent-cell provenance stamp, so the
+    ///         converter's captured-terrain policies (which check <c>SourceParentCellFormId</c>) are unaffected.
+    ///     </para>
+    ///     Fallout 4 and later are left as parsed: their parent-land rule is unread.
     /// </summary>
     internal static void InheritTerrainFromParentWorldspaces(
         List<WorldspaceRecord> worldspaces, BethesdaGame game)
     {
+        if (game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim)
+        {
+            ApplyParentLandRules(worldspaces, game);
+            return;
+        }
+
         if (GameProfiles.For(game).HasWorldspaceDefaultWaterHeight)
         {
-            return; // FO3+ worldspaces author their own terrain contract; TES4-era only.
+            return; // Fallout 4 and later: the engine's parent-land rule is unread there.
         }
 
         var byFormId = new Dictionary<uint, WorldspaceRecord>(worldspaces.Count);
@@ -539,6 +575,529 @@ internal static class CellLinkageHandler
             Logger.Instance.Debug(
                 $"  [Semantic] Inherited parent-worldspace terrain for {inheritedCells} child-worldspace cells");
         }
+    }
+
+    /// <summary>
+    ///     Applies the Fallout 3, New Vegas and Skyrim land rules (<see cref="InheritTerrainFromParentWorldspaces" />)
+    ///     again over <paramref name="merged" />, a <see cref="RecordCollection.MergeWith" /> fold of plugins parsed
+    ///     one at a time, as <c>LoadOrderSelectionView</c> applies them over its selected records. Each parse applied
+    ///     them to its own plugin, and MergeCellPair keeps the overriding cell's terrain and mask: a DLC that overrides
+    ///     a child cell but carries no source LAND at its grid held CreateLandscape's flat default where the engine,
+    ///     searching the source worldspace's files from the last, draws the master's LAND, and a mask from the DLC's
+    ///     references alone (Skyrim.esm with Update, Dawnguard, HearthFires and Dragonborn: 20 child cells at
+    ///     z -27,000, 8 of them drawn, and 3 hiding quadrants the engine draws).
+    ///     <para>
+    ///         Each gridded exterior cell is copied, since the merge shares the cells no later plugin overrides with
+    ///         that plugin's parse. The copy draws its own LAND, sets none aside and hides no quadrant; the rules then
+    ///         run over the merged worldspaces, relinked to the copies. A cell's own LAND is the one its parse set
+    ///         aside, else what it draws; in a worldspace the merged records remap, a drawn component counts as its
+    ///         own only while its provenance stamp names the cell, as a source cell's LAND, the flat default and
+    ///         anything the TES4 load-order rebaser cloned (it copies no stamp) do not. MergeCellPair keeps the
+    ///         overriding cell's own LAND only, so a master's own LAND under a later plugin's CELL stays out of
+    ///         <see cref="CellRecord.OwnLandHeightmap" /> (7 Skyrim and 2 Fallout 3 child cells with the official
+    ///         DLCs; nothing draws it). Nor is the own LAND of a plugin the rebaser cloned kept when that plugin's
+    ///         parse drew it, having no parent WRLD to remap with (0 retail cells). A cell some plugin remapped
+    ///         without an own LAND keeps that plugin's terrain if a later WRLD record clears PNAM bit 0 (no retail
+    ///         plugin changes a world's bit 0 or WNAM).
+    ///     </para>
+    ///     <para>
+    ///         <paramref name="landHideFlagSource" /> serves a memory dump merged over its Load Order: BMT reads no
+    ///         XCLC byte 8 from a dump, so a merged cell without <see cref="CellRecord.LandHideFlags" /> takes the
+    ///         same-FormID plugin cell's (Inferred: the engine loaded it from that record). Plugins alone pass null:
+    ///         TESObjectCELL::Load's DATA case re-creates the exterior data with its hide flags 0 (CreateCellData, New
+    ///         Vegas 0x823802E8 called at 0x823889A0, Fallout 3 0x00741A20 called at 0x007485F6, Skyrim 0x00513690
+    ///         called at 0x005122F2) before XCLC fills it, so an override whose XCLC has no byte 8 hides nothing,
+    ///         whatever its master stored.
+    ///     </para>
+    ///     Writes <paramref name="merged" />'s cell and worldspace lists in place, so <paramref name="merged" /> must
+    ///     be a MergeWith product, whose lists are its own. Other games are left as merged.
+    /// </summary>
+    /// <param name="merged">The viewer-local merge whose LAND rules are recomputed.</param>
+    /// <param name="landHideFlagSource">Optional plugin records supplying a dump's absent XCLC hide byte.</param>
+    /// <param name="preserveEffectiveTerrain">
+    ///     A dump's preview has already selected its captured geometry and optional master hole-fill. Keep that
+    ///     effective terrain and its own/captured provenance unchanged; only recompute hide flags and culling.
+    /// </param>
+    internal static void ApplyParentLandRulesToMergedRecords(RecordCollection merged,
+        RecordCollection? landHideFlagSource = null, bool preserveEffectiveTerrain = false)
+    {
+        if (merged.Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim))
+        {
+            return;
+        }
+
+        var byFormId = new Dictionary<uint, WorldspaceRecord>(merged.Worldspaces.Count);
+        foreach (var ws in merged.Worldspaces)
+        {
+            byFormId.TryAdd(ws.FormId, ws);
+        }
+
+        var remappedWorlds = new HashSet<uint>();
+        foreach (var ws in merged.Worldspaces)
+        {
+            if (FindParentLandSource(ws, byFormId) is not null)
+            {
+                remappedWorlds.Add(ws.FormId);
+            }
+        }
+
+        var recordHideFlags = LandHideFlagsByCell(landHideFlagSource);
+        for (var i = 0; i < merged.Cells.Count; i++)
+        {
+            var cell = merged.Cells[i];
+            if (IsGridCell(cell))
+            {
+                var remapped = cell.WorldspaceFormId is { } worldId && remappedWorlds.Contains(worldId);
+                var hideFlags = LandHideFlagsOf(cell, recordHideFlags);
+                merged.Cells[i] = preserveEffectiveTerrain
+                    ? cell with { LandHideFlags = hideFlags, HiddenLandQuadrants = 0 }
+                    : WithOwnLandDrawn(cell, remapped, hideFlags);
+            }
+        }
+
+        merged.RelinkWorldspaceCells();
+        ApplyParentLandRules(merged.Worldspaces, merged.Game, preserveEffectiveTerrain);
+    }
+
+    /// <summary>
+    ///     A copy of <paramref name="cell" /> that draws its own LAND, sets none aside and hides no quadrant (see
+    ///     <see cref="ApplyParentLandRulesToMergedRecords" />).
+    /// </summary>
+    private static CellRecord WithOwnLandDrawn(CellRecord cell, bool remappedWorld, byte? landHideFlags)
+    {
+        var heightmap = cell.Heightmap;
+        var visualData = cell.LandVisualData;
+        if (cell.OwnLandHeightmap is not null || cell.OwnLandVisualData is not null)
+        {
+            heightmap = cell.OwnLandHeightmap;
+            visualData = cell.OwnLandVisualData;
+        }
+        else if (remappedWorld)
+        {
+            heightmap = heightmap?.SourceParentCellFormId == cell.FormId ? heightmap : null;
+            visualData = visualData?.SourceParentCellFormId == cell.FormId ? visualData : null;
+        }
+
+        return cell with
+        {
+            Heightmap = heightmap,
+            LandVisualData = visualData,
+            OwnLandHeightmap = null,
+            OwnLandVisualData = null,
+            HiddenLandQuadrants = 0,
+            LandHideFlags = landHideFlags
+        };
+    }
+
+    /// <summary>XCLC byte 8 of each cell of <paramref name="records" /> that stores one, by FormID.</summary>
+    private static Dictionary<uint, byte>? LandHideFlagsByCell(RecordCollection? records)
+    {
+        if (records is null)
+        {
+            return null;
+        }
+
+        var byCell = new Dictionary<uint, byte>();
+        foreach (var cell in records.Cells)
+        {
+            if (cell.LandHideFlags is { } flags)
+            {
+                byCell.TryAdd(cell.FormId, flags);
+            }
+        }
+
+        return byCell;
+    }
+
+    /// <summary>
+    ///     <paramref name="cell" />'s own XCLC byte 8, else the one <paramref name="recordHideFlags" /> holds for its
+    ///     FormID.
+    /// </summary>
+    private static byte? LandHideFlagsOf(CellRecord cell, Dictionary<uint, byte>? recordHideFlags)
+    {
+        if (cell.LandHideFlags is not null || recordHideFlags is null)
+        {
+            return cell.LandHideFlags;
+        }
+
+        return recordHideFlags.TryGetValue(cell.FormId, out var flags) ? flags : null;
+    }
+
+    /// <summary>
+    ///     Fallout 3, New Vegas and Skyrim: what a cell's LAND loads and which of its four quadrants the engine draws,
+    ///     read in the New Vegas X360 MemDebug build (PDB), Skyrim's TESV.exe (.map) and the 2021 Fallout 3 PC build
+    ///     (the same code shapes, unnamed).
+    ///     <para>
+    ///         TESObjectLAND::SetCell (New Vegas 0x82371DB8, Skyrim 0x00506610, Fallout 3 0x00728550) sets a LAND's
+    ///         0x400 flag when its cell's worldspace has a parent AND PNAM bit 0
+    ///         (TESWorldSpace::GetParentWorld(PU_LAND)), for every LAND: TESObjectCELL::GetLand creates one for a
+    ///         LAND-less exterior cell. With the flag, TESObjectLAND::Load reads none of the record's VHGT, VNML, VCLR,
+    ///         BTXT, ATXT or VTXT. LoadVertices runs CreateLandscape, a flat grid at the default land height
+    ///         (<see cref="FlatGridHeight" />), then LoadVerticesIntoArrays reads all of them, and the DATA flags that
+    ///         gate them, from the LAND that
+    ///         TESWorldSpace::FindLandDataInFile finds at the cell's grid in the worldspace
+    ///         <see cref="FindParentLandSource" /> names. When that finds none, LoadVerticesIntoArrays returns before
+    ///         reading any record (New Vegas 0x8237877C, Skyrim 0x00507CEE, Fallout 3 0x0072643E) and the flat grid
+    ///         stays. TESObjectLAND::Attach3D then builds all four quads and the cell's collision from those arrays.
+    ///     </para>
+    ///     <para>
+    ///         Last, Attach3D culls quad q (New Vegas 0x8237804C..0x823780EC; Fallout 3 0x0071ED91..0x0071EDE4;
+    ///         Skyrim TESObjectLAND::ShouldQuadBeCulled 0x005096A0) when the LAND is remapped and the cell's reference
+    ///         list is empty (<see cref="ReferenceLists" />), or when TESObjectCELL::GetHideLand(q) holds: XCLC byte 8
+    ///         bit q (<see cref="CellRecord.LandHideFlags" />), and in Skyrim also the cell's own worldspace's WRLD
+    ///         DATA 0x10. Emulated from the three executables over every input combination with no disagreement
+    ///         (TestOutput/pnam-terrain-review-20261022/round3/verify-cull).
+    ///     </para>
+    ///     So every exterior cell of a PNAM bit 0 child holds its source's same-grid heights and visual data, by
+    ///     reference as the TES4 rule shares them (each keeps its parent-cell provenance stamp), or a flat default
+    ///     heightmap with no visual data where the source has no LAND there (no retail master has such a cell); a
+    ///     cell's own values move to <see cref="CellRecord.OwnLandHeightmap" /> and
+    ///     <see cref="CellRecord.OwnLandVisualData" /> either way. Every exterior cell of these games gets its
+    ///     <see cref="CellRecord.HiddenLandQuadrants" />.
+    /// </summary>
+    private static void ApplyParentLandRules(List<WorldspaceRecord> worldspaces, BethesdaGame game,
+        bool preserveEffectiveTerrain = false)
+    {
+        var byFormId = new Dictionary<uint, WorldspaceRecord>(worldspaces.Count);
+        foreach (var ws in worldspaces)
+        {
+            byFormId.TryAdd(ws.FormId, ws);
+        }
+
+        var sourceGridCache = new Dictionary<uint, Dictionary<(int, int), CellRecord>>();
+        var tally = new LandRuleTally();
+        foreach (var ws in worldspaces)
+        {
+            if (ws.Cells.Count == 0)
+            {
+                continue;
+            }
+
+            var noLandscape = game == BethesdaGame.Skyrim &&
+                              (ws.Flags.GetValueOrDefault() & SkyrimNoLandscapeFlag) != 0;
+            if (FindParentLandSource(ws, byFormId) is not { } source)
+            {
+                // The LAND is not remapped: only GetHideLand culls.
+                foreach (var cell in ws.Cells)
+                {
+                    if (IsGridCell(cell))
+                    {
+                        SetHiddenQuadrants(cell, noLandscape ? LandQuadrants.All : HideFlagsOf(cell), tally);
+                    }
+                }
+
+                continue;
+            }
+
+            if (!sourceGridCache.TryGetValue(source.FormId, out var sourceByGrid))
+            {
+                sourceByGrid = LandCellsByGrid(source);
+                sourceGridCache[source.FormId] = sourceByGrid;
+            }
+
+            ApplySourceLand(ws, source, sourceByGrid, game, noLandscape, tally, preserveEffectiveTerrain);
+        }
+
+        if (tally.DrawnFromSource + tally.DrawnDefault + tally.AllHidden + tally.PartlyHidden > 0)
+        {
+            Logger.Instance.Debug(
+                $"  [Semantic] {tally.DrawnFromSource} child-worldspace cells hold their source worldspace's LAND " +
+                $"and {tally.DrawnDefault} the engine's flat default (WRLD PNAM bit 0), {tally.OwnLandKept} own " +
+                $"LAND(s) kept beside them; terrain hidden in {tally.AllHidden} cell(s), partly in " +
+                $"{tally.PartlyHidden}");
+        }
+    }
+
+    /// <summary>
+    ///     The remapped cells of <paramref name="world" />: each takes what its LAND loads from
+    ///     <paramref name="source" /> (<see cref="DrawSourceLand" />) and hides all four quadrants when its reference
+    ///     list is empty, else its hide flags (all four for Skyrim's WRLD DATA 0x10). A dump preview preserves its
+    ///     already-selected effective terrain instead of loading the source LAND again; culling still applies.
+    /// </summary>
+    private static void ApplySourceLand(WorldspaceRecord world, WorldspaceRecord source,
+        Dictionary<(int, int), CellRecord> sourceByGrid, BethesdaGame game, bool noLandscape, LandRuleTally tally,
+        bool preserveEffectiveTerrain)
+    {
+        var (ownerCells, persistentGrids) = ReferenceLists(world, game);
+        var flatHeight = FlatGridHeight(world, source, game);
+        foreach (var cell in world.Cells)
+        {
+            if (!IsGridCell(cell))
+            {
+                continue;
+            }
+
+            var grid = (cell.GridX.GetValueOrDefault(), cell.GridY.GetValueOrDefault());
+            if (!preserveEffectiveTerrain)
+            {
+                var sourceCell = sourceByGrid.GetValueOrDefault(grid);
+                if (DrawSourceLand(cell, sourceCell, flatHeight))
+                {
+                    tally.OwnLandKept++;
+                }
+
+                if (sourceCell?.Heightmap is null)
+                {
+                    tally.DrawnDefault++;
+                }
+                else
+                {
+                    tally.DrawnFromSource++;
+                }
+            }
+
+            var hasReferences = ownerCells.Contains(cell.FormId) || persistentGrids.Contains(grid);
+            SetHiddenQuadrants(cell, (noLandscape || !hasReferences) ? LandQuadrants.All : HideFlagsOf(cell), tally);
+        }
+    }
+
+    private static bool IsGridCell(CellRecord cell)
+    {
+        return !cell.IsInterior && !cell.IsPersistentCell && cell.GridX.HasValue && cell.GridY.HasValue;
+    }
+
+    /// <summary>
+    ///     XCLC byte 8's quadrant bits: GetHideLand tests 1 &lt;&lt; q for q 0 to 3, so bits 4 to 7 are unused.
+    /// </summary>
+    private static byte HideFlagsOf(CellRecord cell)
+    {
+        return (byte)(cell.LandHideFlags.GetValueOrDefault() & LandQuadrants.All);
+    }
+
+    private static void SetHiddenQuadrants(CellRecord cell, byte hidden, LandRuleTally tally)
+    {
+        cell.HiddenLandQuadrants = hidden;
+        if (LandQuadrants.AllHidden(hidden))
+        {
+            tally.AllHidden++;
+        }
+        else if (hidden != 0)
+        {
+            tally.PartlyHidden++;
+        }
+    }
+
+    /// <summary>
+    ///     Points <paramref name="cell" /> at what its LAND loads: <paramref name="sourceCell" />'s heights and visual
+    ///     data, or CreateLandscape's flat grid at <paramref name="flatHeight" /> where the source has no LAND heights
+    ///     at the grid (no LAND: LoadVerticesIntoArrays returns at once; a LAND without VHGT: Inferred, VHGT being the
+    ///     only height LoadVerticesIntoArrays writes). The cell's own values move aside first. A cell that already
+    ///     holds that pair is left alone, so a second pass never overwrites the own LAND. Returns whether the own LAND
+    ///     moved aside.
+    /// </summary>
+    private static bool DrawSourceLand(CellRecord cell, CellRecord? sourceCell, float flatHeight)
+    {
+        var drawnHeightmap = sourceCell?.Heightmap ?? EngineDefaultLand(cell.Heightmap, flatHeight);
+        var drawnVisualData = sourceCell?.LandVisualData;
+        if (ReferenceEquals(cell.Heightmap, drawnHeightmap) && ReferenceEquals(cell.LandVisualData, drawnVisualData))
+        {
+            return false; // already drawn from the source, or the flat default and nothing of its own
+        }
+
+        var movedAside = cell.Heightmap is not null || cell.LandVisualData is not null;
+        if (movedAside)
+        {
+            cell.OwnLandHeightmap = cell.Heightmap;
+            cell.OwnLandVisualData = cell.LandVisualData;
+        }
+
+        cell.Heightmap = drawnHeightmap;
+        cell.LandVisualData = drawnVisualData;
+        return movedAside;
+    }
+
+    /// <summary>Counts for the debug line <see cref="ApplyParentLandRules" /> logs.</summary>
+    private sealed class LandRuleTally
+    {
+        public int DrawnFromSource { get; set; }
+        public int DrawnDefault { get; set; }
+        public int OwnLandKept { get; set; }
+        public int AllHidden { get; set; }
+        public int PartlyHidden { get; set; }
+    }
+
+    /// <summary>
+    ///     CreateLandscape's flat grid as BMT holds heights: VHGT offset = height / 8 with every delta 0, so each of
+    ///     the 1,089 vertices sits at <paramref name="defaultLandHeight" />. It carries no provenance stamp, so the
+    ///     dmp-to-esm planner never emits it as the cell's LAND. <paramref name="current" /> is returned when it
+    ///     already is that grid, which keeps the pass idempotent.
+    /// </summary>
+    private static LandHeightmap EngineDefaultLand(LandHeightmap? current, float defaultLandHeight)
+    {
+        var offset = defaultLandHeight / 8f;
+        if (current is { SourceParentCellFormId: null, ExactHeights: null } &&
+            BitConverter.SingleToInt32Bits(current.HeightOffset) == BitConverter.SingleToInt32Bits(offset) &&
+            current.HeightDeltas.Length == TerrainConstants.LandVertexCount &&
+            Array.TrueForAll(current.HeightDeltas, static delta => delta == 0))
+        {
+            return current;
+        }
+
+        return new LandHeightmap { HeightOffset = offset, HeightDeltas = new sbyte[TerrainConstants.LandVertexCount] };
+    }
+
+    /// <summary>
+    ///     The height CreateLandscape gives a remapped cell's flat grid. Fallout 3 and New Vegas read the cell's own
+    ///     worldspace (TESWorldSpace::GetDefaultLandHeight: Fallout 3 0x007CA400 reads +0xC8, New Vegas 0x823BF578
+    ///     +0xD0); Skyrim's (0x005544F0) recurses into GetParentWorld(PU_LAND) while there is one, which is the chain
+    ///     <see cref="FindParentLandSource" /> walks, so it reads <paramref name="source" />. Either is the DNAM
+    ///     default land height, or TESWorldSpace::InitializeData's -2048.0 without a DNAM (all Read).
+    /// </summary>
+    private static float FlatGridHeight(WorldspaceRecord world, WorldspaceRecord source, BethesdaGame game)
+    {
+        var owner = game == BethesdaGame.Skyrim ? source : world;
+        return owner.DefaultLandHeight ?? EngineDefaultLandHeight;
+    }
+
+    /// <summary>
+    ///     The reference lists the engine has filled when a remapped world's cell attaches its LAND, both loaders
+    ///     filling them before LoadVertices (Read): each cell's own temporary and persistent children
+    ///     (TESObjectCELL::LoadTempDataFromFile, TESDataHandler::ConstructObject, TESObjectCELL::AddReference) and the
+    ///     world's persistent references keyed to its grid by position (TESWorldSpace::AssignPersistentRefsToCell,
+    ///     <see cref="TryGetPersistentGrid" />). Initially disabled references count; nothing filters them.
+    ///     <para>
+    ///         A reference that BMT's persistent-reference redistribution moved names its container in
+    ///         <c>OriginCellFormId</c>: one from the world's persistent cell is keyed by its own position, wherever
+    ///         BMT placed it, and any other counts for the cell it was loaded under. A cell's PlacedObjects holds the
+    ///         four record types BMT parses (REFR, ACHR, ACRE, PGRE) and every one of them, deleted or not: Skyrim adds
+    ///         a deleted temporary child that has a NAME, Fallout 3 and New Vegas add none (their REFR Load fails), and
+    ///         Skyrim also skips a deleted or Full-LOD persistent reference. BMT drops neither (a stated
+    ///         approximation; 0 deleted references and 0 cells changed by Full-LOD in the retail bit 0 children,
+    ///         Measured).
+    ///     </para>
+    ///     <para>
+    ///         Three more stated approximations, none of which changes a retail cell (Measured over Skyrim.esm and
+    ///         Fallout3.esm with their official DLCs, TestOutput/pnam-terrain-review-20261022/round4): the engine also
+    ///         lists placed projectiles and hazards (New Vegas TESObjectCELL::LoadTempDataFromFile takes form types
+    ///         0x3A to 0x40, Skyrim's cell-child test 0x3F to 0x48), which BMT does not parse (167 PHZD in Skyrim's
+    ///         bit 0 children, none in Fallout 3's); BMT also maps a cell's type 10 child group, which
+    ///         LoadTempDataFromFile never reads (0 retail groups); and AddReference adds nothing for a NAME naming no
+    ///         loaded form, which BMT keeps (0 retail references).
+    ///     </para>
+    /// </summary>
+    private static (HashSet<uint> OwnerCells, HashSet<(int, int)> PersistentGrids) ReferenceLists(
+        WorldspaceRecord world, BethesdaGame game)
+    {
+        var cellsByFormId = new Dictionary<uint, CellRecord>(world.Cells.Count);
+        foreach (var cell in world.Cells)
+        {
+            cellsByFormId.TryAdd(cell.FormId, cell);
+        }
+
+        var ownerCells = new HashSet<uint>();
+        var persistentGrids = new HashSet<(int, int)>();
+        foreach (var cell in world.Cells)
+        {
+            foreach (var reference in cell.PlacedObjects)
+            {
+                var origin = reference.OriginCellFormId is { } originId &&
+                             cellsByFormId.TryGetValue(originId, out var originCell)
+                    ? originCell
+                    : cell;
+                if (!origin.IsPersistentCell)
+                {
+                    ownerCells.Add(origin.FormId);
+                }
+                else if (TryGetPersistentGrid(reference, game, out var grid))
+                {
+                    persistentGrids.Add(grid);
+                }
+            }
+        }
+
+        return (ownerCells, persistentGrids);
+    }
+
+    /// <summary>
+    ///     The grid a worldspace keys a persistent reference to: (int)x &gt;&gt; 12, (int)y &gt;&gt; 12
+    ///     (TESWorldSpace::GetKeyForWorldCoord and TESObjectCELL::IsPointInCellExterior, Read). New Vegas (0x823BF710,
+    ///     fctiwz) and Skyrim (0x00554D40, __ftol2) truncate toward zero; Fallout 3 (0x007CAF70) converts with the x87
+    ///     fistp, which rounds by the control word: round half to even, the x87 default (Assumed). False for a
+    ///     coordinate no int holds, NaN included.
+    /// </summary>
+    private static bool TryGetPersistentGrid(PlacedReference reference, BethesdaGame game, out (int, int) grid)
+    {
+        if (MathF.Abs(reference.X) < MaxKeyableCoordinate && MathF.Abs(reference.Y) < MaxKeyableCoordinate)
+        {
+            grid = (PersistentGridOf(reference.X, game), PersistentGridOf(reference.Y, game));
+            return true;
+        }
+
+        grid = default;
+        return false;
+    }
+
+    private static int PersistentGridOf(float coordinate, BethesdaGame game)
+    {
+        var whole = game == BethesdaGame.Fallout3
+            ? (int)MathF.Round(coordinate, MidpointRounding.ToEven)
+            : (int)coordinate;
+        return whole >> 12;
+    }
+
+    /// <summary>
+    ///     The exterior cells of <paramref name="world" /> that carry LAND data, by grid: the first one with heights,
+    ///     else the first with visual data only. FindCellInFile finds one cell per grid in a file; no retail master
+    ///     repeats a grid in Wasteland or Tamriel.
+    /// </summary>
+    private static Dictionary<(int, int), CellRecord> LandCellsByGrid(WorldspaceRecord world)
+    {
+        var byGrid = new Dictionary<(int, int), CellRecord>();
+        foreach (var cell in world.Cells)
+        {
+            if (cell.IsInterior || cell.IsPersistentCell || cell.GridX is not { } gx || cell.GridY is not { } gy ||
+                (cell.Heightmap is null && cell.LandVisualData is null))
+            {
+                continue;
+            }
+
+            if (!byGrid.TryGetValue((gx, gy), out var kept) || (kept.Heightmap is null && cell.Heightmap is not null))
+            {
+                byGrid[(gx, gy)] = cell;
+            }
+        }
+
+        return byGrid;
+    }
+
+    /// <summary>
+    ///     The worldspace whose LAND a cell of <paramref name="world" /> draws, or null when it draws its own. Null
+    ///     unless <paramref name="world" /> has PNAM bit 0 and a parent (SetCell); then, as
+    ///     TESWorldSpace::FindLandDataInFile recurses (New Vegas 0x823C3248, Skyrim 0x00554150, Fallout 3 0x007CA0D0),
+    ///     it steps to the parent while the current worldspace also has bit 0 and a parent, and stops at the first one
+    ///     that does not, whose own cells are searched even when it has none at the grid. A WNAM cycle, which the
+    ///     engine would never leave, gives null.
+    /// </summary>
+    private static WorldspaceRecord? FindParentLandSource(
+        WorldspaceRecord world, Dictionary<uint, WorldspaceRecord> byFormId)
+    {
+        var visited = new HashSet<uint> { world.FormId };
+        var current = world;
+        while (GetParentLandWorld(current, byFormId) is { } parent)
+        {
+            if (!visited.Add(parent.FormId))
+            {
+                return null;
+            }
+
+            current = parent;
+        }
+
+        return ReferenceEquals(current, world) ? null : current;
+    }
+
+    /// <summary>
+    ///     TESWorldSpace::GetParentWorld(PU_LAND) (New Vegas 0x823BF668, Skyrim 0x00554790, Fallout 3 0x007CB820): the
+    ///     WNAM parent when PNAM bit 0 is set and the parent resolves, else null.
+    /// </summary>
+    private static WorldspaceRecord? GetParentLandWorld(
+        WorldspaceRecord world, Dictionary<uint, WorldspaceRecord> byFormId)
+    {
+        return (world.ParentUseFlags.GetValueOrDefault() & ParentUseLandFlag) != 0 &&
+               world.ParentWorldspaceFormId is { } parentId &&
+               byFormId.TryGetValue(parentId, out var parent)
+            ? parent
+            : null;
     }
 
     /// <summary>

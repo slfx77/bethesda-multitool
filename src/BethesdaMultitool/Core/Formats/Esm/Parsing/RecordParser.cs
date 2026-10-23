@@ -548,8 +548,9 @@ public sealed class RecordParser
 
         WorldRecordHandler.EnsureWorldspacesForCells(cells, worldspaces, _context);
         WorldRecordHandler.LinkCellsToWorldspaces(cells, worldspaces);
-        // TES4-era: child-worldspace cells without a usable LAND (missing or pre-release relic)
-        // render the PARENT worldspace's terrain in-engine — mirror it after linkage.
+        // Child-worldspace cells that draw another worldspace's terrain in-engine (Fallout 3, New Vegas and Skyrim:
+        // WRLD PNAM bit 0, the source worldspace's LAND or the engine's flat default; TES4-era: a missing or
+        // pre-release relic LAND), and the LAND quadrants the engine culls: mirror both after linkage.
         CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, _context.Game);
         // Packages/leveled-lists are discarded by the bridge merge and only feed SpawnPositionResolver,
         // which resolves >0 solely from a runtime DMP (these are ESM loads → SpawnResolved 0). Skip both.

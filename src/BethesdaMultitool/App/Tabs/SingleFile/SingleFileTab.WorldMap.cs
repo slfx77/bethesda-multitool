@@ -12,6 +12,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
+using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Core.WorldData;
@@ -227,6 +228,13 @@ public sealed partial class SingleFileTab
 
                         records.RelinkWorldspaceCells().ResolvePlacedModels();
                     }
+
+                    // Each plugin was parsed alone, so a cell holds its overriding plugin's PNAM bit 0 terrain and
+                    // hidden-quadrant mask: apply the Fallout 3 / New Vegas / Skyrim land rules again over the merged
+                    // records, as the load-order view does. A dump cell has no XCLC byte 8; it takes the Load Order's.
+                    CellLinkageHandler.ApplyParentLandRulesToMergedRecords(records,
+                        isEsmFile ? null : loadOrderRecords,
+                        preserveEffectiveTerrain: !isEsmFile && !isSaveFile);
                 }
 
                 var world = WorldMapOverlayBuilder.BuildFromRecords(records, filePath);

@@ -137,6 +137,16 @@ internal static class CellCaptureUnioner
                                         .FirstOrDefault(v => v is not null),
             LandVisualData = primary.LandVisualData ??
                              captures.Select(c => c.LandVisualData).FirstOrDefault(v => v is not null),
+            // A WRLD PNAM bit 0 child cell keeps its own LAND beside the drawn one (CellRecord.OwnLandHeightmap);
+            // union it like the drawn terrain so a primary that drew its parent's cannot hide a capture's own.
+            OwnLandHeightmap = primary.OwnLandHeightmap ??
+                               captures.Select(c => c.OwnLandHeightmap).FirstOrDefault(v => v is not null),
+            OwnLandVisualData = primary.OwnLandVisualData ??
+                                captures.Select(c => c.OwnLandVisualData).FirstOrDefault(v => v is not null),
+            // XCLC byte 8 is record data the planner writes back (CellEncoder). HiddenLandQuadrants is a draw rule
+            // the planner never reads, so it stays the primary's.
+            LandHideFlags = primary.LandHideFlags ??
+                            captures.Select(c => c.LandHideFlags).FirstOrDefault(v => v.HasValue),
             RuntimeTerrainMesh = primary.RuntimeTerrainMesh ??
                                  captures.Select(c => c.RuntimeTerrainMesh).FirstOrDefault(v => v is not null),
             HasPersistentObjects = captures.Any(c => c.HasPersistentObjects),

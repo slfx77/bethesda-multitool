@@ -6,6 +6,7 @@ using Windows.Foundation;
 using Windows.UI;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
+using BethesdaMultitool.Core.Formats.Esm.Terrain;
 using BethesdaMultitool.Core.WorldData;
 
 namespace BethesdaMultitool;
@@ -16,6 +17,9 @@ namespace BethesdaMultitool;
 internal static class WorldMapCellDetailRenderer
 {
     private const int HmGridSize = 33;
+
+    /// <summary>A hidden LAND quadrant's pixels in a cell bitmap: transparent, no terrain drawn.</summary>
+    private static readonly byte[] HiddenAsTransparent = [0, 0, 0, 0];
 
     internal static void DrawCellDetail(
         CanvasDrawingSession ds,
@@ -137,6 +141,12 @@ internal static class WorldMapCellDetailRenderer
         System.Numerics.Vector3? hillshadeLightDir = null,
         float hillshadeZScale = WorldMapHillshadeRenderer.DefaultZScale)
     {
+        // A hidden LAND quadrant (CellRecord.HiddenLandQuadrants) draws no terrain here either.
+        if (LandQuadrants.AllHidden(cell.HiddenLandQuadrants))
+        {
+            return null;
+        }
+
         if (layer != WorldMapLayer.Heightmap)
         {
             var layerPixels = layer switch
@@ -160,6 +170,8 @@ internal static class WorldMapCellDetailRenderer
             // Match the heightmap path's alpha so the cell grid border remains visible.
             for (var i = 3; i < layerPixels.Length; i += 4) layerPixels[i] = 200;
             var dim = (int)Math.Sqrt(layerPixels.Length / 4d);
+            LandQuadrants.FillHiddenPixels(layerPixels, dim, 0, 0, dim, cell.HiddenLandQuadrants,
+                HiddenAsTransparent);
             return CanvasBitmap.CreateFromBytes(
                 canvas, layerPixels, dim, dim,
                 Windows.Graphics.DirectX.DirectXPixelFormat.R8G8B8A8UIntNormalized);
@@ -177,6 +189,7 @@ internal static class WorldMapCellDetailRenderer
         {
             for (var x = 0; x < HmGridSize; x++)
             {
+                if (LandQuadrants.IsVertexHidden(cell.HiddenLandQuadrants, x, y, HmGridSize)) continue;
                 var h = terrain.HeightAt(x, y);
                 if (h < minH) minH = h;
                 if (h > maxH) maxH = h;
@@ -214,6 +227,8 @@ internal static class WorldMapCellDetailRenderer
 
         var pixels = HeightmapRenderer.ApplyTintAndWater(grayscale, waterMask, HmGridSize, HmGridSize,
             colorScheme, showWater, alpha: 200);
+        LandQuadrants.FillHiddenPixels(pixels, HmGridSize, 0, 0, HmGridSize, cell.HiddenLandQuadrants,
+            HiddenAsTransparent);
 
         return CanvasBitmap.CreateFromBytes(
             canvas, pixels, HmGridSize, HmGridSize,

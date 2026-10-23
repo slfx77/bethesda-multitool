@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Esm.Export.Heightmap;
 using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Formats.Esm.Export;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Esm.Terrain;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Orchestration;
 using BethesdaMultitool.Core.WorldData;
@@ -26,6 +27,16 @@ internal static class WorldMapLayerRenderer
 
     /// <summary>Cells lacking the layer's source data render in this neutral gray.</summary>
     private const byte MissingR = 40, MissingG = 40, MissingB = 45;
+
+    /// <summary>
+    ///     What a hidden LAND quadrant (<c>CellRecord.HiddenLandQuadrants</c>) becomes, the engine drawing no
+    ///     terrain there: an aggregate's no-terrain gray, the hillshade's black, or a transparent per-cell tile.
+    /// </summary>
+    private static readonly byte[] HiddenAsMissing = [MissingR, MissingG, MissingB, 255];
+
+    private static readonly byte[] HiddenAsBlack = [0, 0, 0, 255];
+
+    private static readonly byte[] HiddenAsTransparent = [0, 0, 0, 0];
 
     /// <summary>
     ///     Minimum px/cell for the aggregate — even a huge worldspace keeps at least this much
@@ -90,6 +101,11 @@ internal static class WorldMapLayerRenderer
 
         foreach (var cell in EnumerateCellsWithGrid(cellSource))
         {
+            if (LandQuadrants.AllHidden(cell.HiddenLandQuadrants))
+            {
+                continue; // outside the terrain extent: the engine draws none of it
+            }
+
             var imgCellX = cell.GridX!.Value - minX;
             var imgCellY = maxY - cell.GridY!.Value;
 
@@ -98,6 +114,8 @@ internal static class WorldMapLayerRenderer
             if (vc is not null)
             {
                 WorldMapCellBlitter.BlitVertexColorsToCell(rgba, width, vc, imgCellX, imgCellY);
+                LandQuadrants.FillHiddenPixels(rgba, width, imgCellX * HmGridSize, imgCellY * HmGridSize,
+                    HmGridSize, cell.HiddenLandQuadrants, HiddenAsMissing);
                 continue;
             }
 
@@ -108,6 +126,8 @@ internal static class WorldMapLayerRenderer
             if (terrain.HasTerrain)
             {
                 WorldMapCellBlitter.FillCellWhite(rgba, width, imgCellX, imgCellY);
+                LandQuadrants.FillHiddenPixels(rgba, width, imgCellX * HmGridSize, imgCellY * HmGridSize,
+                    HmGridSize, cell.HiddenLandQuadrants, HiddenAsMissing);
             }
         }
 
@@ -127,12 +147,19 @@ internal static class WorldMapLayerRenderer
 
         foreach (var cell in EnumerateCellsWithGrid(cellSource))
         {
+            if (LandQuadrants.AllHidden(cell.HiddenLandQuadrants)) continue;
             var winners = cache?.GetTextureWinners(cell) ?? BuildWinnersFallback(cell);
             if (winners == null) continue;
 
             var imgCellX = cell.GridX!.Value - minX;
             var imgCellY = maxY - cell.GridY!.Value;
             WorldMapCellBlitter.BlitTerrainRegionsToCell(rgba, width, winners, imgCellX, imgCellY);
+            if (imgCellX >= 0 && imgCellY >= 0 && (imgCellX + 1) * HmGridSize <= width &&
+                (imgCellY + 1) * HmGridSize <= height)
+            {
+                LandQuadrants.FillHiddenPixels(rgba, width, imgCellX * HmGridSize, imgCellY * HmGridSize,
+                    HmGridSize, cell.HiddenLandQuadrants, HiddenAsMissing);
+            }
         }
 
         if (showWater) WorldMapWaterRenderer.OverlayWater(rgba, waterMask, width, height);
@@ -207,9 +234,11 @@ internal static class WorldMapLayerRenderer
                     var imgCellX = cell.GridX!.Value - minX;
                     var imgCellY = maxY - cell.GridY!.Value;
                     if (imgCellX < 0 || imgCellY < 0 || imgCellX >= gridW || imgCellY >= gridH) return;
+                    if (LandQuadrants.AllHidden(cell.HiddenLandQuadrants)) return;
                     var bytes = WorldMapTextureBlitter.RenderTerrainTextureCellOverview(
                         cell, palette, defaultWaterHeight, showWater, cache, ppc, cellByGrid, waterPalette, shading);
                     if (bytes is null) return;
+                    LandQuadrants.FillHiddenPixels(bytes, ppc, 0, 0, ppc, cell.HiddenLandQuadrants, HiddenAsMissing);
                     WorldMapCellBlitter.BlitCellRgbaBlock(rgba, width, bytes, ppc, imgCellX * ppc, imgCellY * ppc);
                 }
                 catch (Exception ex)
@@ -251,9 +280,12 @@ internal static class WorldMapLayerRenderer
         var result = new Dictionary<(int gx, int gy), byte[]>();
         foreach (var cell in EnumerateCellsWithGrid(cellSource))
         {
+            if (LandQuadrants.AllHidden(cell.HiddenLandQuadrants)) continue;
             var bytes = WorldMapTextureBlitter.RenderTerrainTextureCellOverview(
                 cell, palette, defaultWaterHeight, showWater, cache, pixelsPerCell, cellByGrid, waterPalette, shading);
             if (bytes is null) continue;
+            LandQuadrants.FillHiddenPixels(bytes, pixelsPerCell, 0, 0, pixelsPerCell, cell.HiddenLandQuadrants,
+                HiddenAsTransparent);
             result[(cell.GridX!.Value, cell.GridY!.Value)] = bytes;
         }
 
@@ -333,11 +365,15 @@ internal static class WorldMapLayerRenderer
                             // water tile is built UNCONDITIONALLY (regardless of the incoming showWater)
                             // so toggling water on later is a pure redraw — no re-stream. The
                             // draw-time toggle decides whether the cached water layer is painted.
-                            var bytes = WorldMapTextureBlitter.RenderTerrainTextureCellOverview(
-                                cell, palette, defaultWaterHeight, showWater: false, cache, pixelsPerCell, cellByGrid,
-                                waterPalette, shading);
+                            var bytes = LandQuadrants.AllHidden(cell.HiddenLandQuadrants)
+                                ? null
+                                : WorldMapTextureBlitter.RenderTerrainTextureCellOverview(
+                                    cell, palette, defaultWaterHeight, showWater: false, cache, pixelsPerCell,
+                                    cellByGrid, waterPalette, shading);
                             if (bytes is not null)
                             {
+                                LandQuadrants.FillHiddenPixels(bytes, pixelsPerCell, 0, 0, pixelsPerCell,
+                                    cell.HiddenLandQuadrants, HiddenAsTransparent);
                                 var water = BuildCellWaterTile(
                                     cell, defaultWaterHeight, pixelsPerCell, cache, cellByGrid, waterPalette);
                                 channel.Writer.TryWrite(new TerrainTextureCellResult(
@@ -432,9 +468,13 @@ internal static class WorldMapLayerRenderer
             var gx = cell.GridX!.Value;
             var gy = cell.GridY!.Value;
 
-            var cell33 = RenderCellForLayer(layer, cell, globalMin, globalRange,
-                             defaultWaterHeight, showWater, scheme, cache, cellByGrid, lightDir, zScale)
+            var cell33 = (LandQuadrants.AllHidden(cell.HiddenLandQuadrants)
+                             ? null
+                             : RenderCellForLayer(layer, cell, globalMin, globalRange,
+                                 defaultWaterHeight, showWater, scheme, cache, cellByGrid, lightDir, zScale))
                          ?? RenderMissingCell(cell, defaultWaterHeight, showWater, cache);
+            LandQuadrants.FillHiddenPixels(cell33, HmGridSize, 0, 0, HmGridSize, cell.HiddenLandQuadrants,
+                HiddenAsMissing);
             var cellPixels = ppc == HmGridSize ? cell33 : WorldMapCellBlitter.DownsampleCell(cell33, HmGridSize, ppc);
 
             var tileGx = FloorDiv(gx, tileCellSpan);
@@ -470,6 +510,7 @@ internal static class WorldMapLayerRenderer
             {
                 for (var x = 0; x < HmGridSize; x++)
                 {
+                    if (LandQuadrants.IsVertexHidden(terrain.HiddenQuadrants, x, y, HmGridSize)) continue;
                     var h = terrain.HeightAt(x, y);
                     if (h < globalMin) globalMin = h;
                     if (h > globalMax) globalMax = h;
@@ -638,7 +679,7 @@ internal static class WorldMapLayerRenderer
             }
 
             var terrain = cache?.GetTerrain(cell) ?? DecodedTerrainCell.Decode(cell);
-            if (terrain.HasTerrain)
+            if (terrain.HasTerrain && !LandQuadrants.AllHidden(terrain.HiddenQuadrants))
             {
                 cells.Add((cell, terrain));
             }
@@ -671,6 +712,8 @@ internal static class WorldMapLayerRenderer
             var imgCellY = maxY - cell.GridY!.Value;
 
             var cellShade = RenderCellHillshadeBordered(cell, terrain, cellByGrid, cache, lightDir, zScale);
+            LandQuadrants.FillHiddenPixels(cellShade, HmGridSize, 0, 0, HmGridSize, terrain.HiddenQuadrants,
+                HiddenAsBlack);
             WorldMapCellBlitter.BlitCellRgbaBlock(
                 rgba, width, cellShade, HmGridSize, imgCellX * HmGridSize, imgCellY * HmGridSize);
 
@@ -681,6 +724,7 @@ internal static class WorldMapLayerRenderer
             {
                 for (var px = 0; px < HmGridSize; px++)
                 {
+                    if (LandQuadrants.IsPixelHidden(terrain.HiddenQuadrants, px, py, HmGridSize)) continue;
                     if (terrain.HeightAt(px, HmGridSize - 1 - py) >= waterH.Value) continue;
                     var imgX = imgCellX * HmGridSize + px;
                     var imgY = imgCellY * HmGridSize + py;

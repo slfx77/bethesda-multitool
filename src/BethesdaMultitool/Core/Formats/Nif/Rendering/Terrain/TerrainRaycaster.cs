@@ -79,6 +79,10 @@ internal static class TerrainRaycaster
             return false;
         }
 
+        // A hidden quadrant (CellRecord.HiddenLandQuadrants) is not drawn, so it occludes nothing either.
+        var hidden = cell.HiddenLandQuadrants;
+        if (LandQuadrants.AllHidden(hidden)) return false;
+
         var best = maxDistance;
         var hit = false;
         var topology = cache is null
@@ -90,6 +94,11 @@ internal static class TerrainRaycaster
             var y1 = y0 + spacing;
             for (var x = 0; x < gridSize - 1; x++)
             {
+                if (hidden != 0 && LandQuadrants.IsHidden(hidden, LandQuadrants.OfSquare(x, y, gridSize)))
+                {
+                    continue;
+                }
+
                 var x0 = originX + x * spacing;
                 var x1 = x0 + spacing;
                 var z00 = HeightAt(x, y);
