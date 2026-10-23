@@ -100,4 +100,34 @@ public class AudioContainerFormatTests
     {
         Assert.Equal(".wav", AudioContainerFormat.ExtensionFor([0, 0, 0, 0, (byte)'f', (byte)'t']));
     }
+
+    /// <summary>
+    ///     ASF (Windows Media Audio) is named <c>.wma</c>: Media Foundation refuses it under <c>.wav</c> (0xC00D36C4) and
+    ///     decodes it under <c>.wma</c>, as the Morrowind Xbox discs' 18 music tracks need. The near miss of the data
+    ///     object's GUID, which differs from the header object's in its first byte only, stays <c>.wav</c>.
+    /// </summary>
+    [Fact]
+    public void AsfHeaderObjectIsWma()
+    {
+        var asf = ConsoleAudioFixtures.Asf();
+        var dataObject = ConsoleAudioFixtures.AsfHeaderId();
+        dataObject[0] = 0x36;
+
+        Assert.Equal(".wma", AudioContainerFormat.ExtensionFor(asf));
+        Assert.Equal(".wma", AudioContainerFormat.ExtensionFor(ConsoleAudioFixtures.AsfHeaderId()));
+        Assert.Equal(".wav", AudioContainerFormat.ExtensionFor(dataObject));
+    }
+
+    /// <summary>
+    ///     The name follows the container, not the codec: a RIFF/WAVE whose fmt chunk names WMA version 2 (0x0161) stays
+    ///     <c>.wav</c>, and so does an Xbox ADPCM WAVE, which the asset browser converts before it is named.
+    /// </summary>
+    [Fact]
+    public void RiffStaysWavWhateverItsFormatTag()
+    {
+        Assert.Equal(".wav", AudioContainerFormat.ExtensionFor(
+            ConsoleAudioFixtures.XboxWave(1, ConsoleAudioFixtures.MonoBlock(), formatTag: 0x0161)));
+        Assert.Equal(".wav", AudioContainerFormat.ExtensionFor(
+            ConsoleAudioFixtures.XboxWave(1, ConsoleAudioFixtures.MonoBlock())));
+    }
 }

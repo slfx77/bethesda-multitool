@@ -778,6 +778,39 @@ audio info <file> [-e <entry>]             # Sample rate, depth, duration, loop/
 #   RIFF/WAVE (Battlespire SPIRE.SND by NUMBER, a loose .WAV): `audio decode` passes it through (RIFF length
 #   corrected); `audio info` prints format, data bytes, frames, duration, chunks and declared vs present RIFF length.
 #   ⚠ The duration is the DATA chunk's (345 of SPIRE.SND's 370 entries carry LIST after it), not the file less 44.
+#   Morrowind Xbox sounds (2002 and GOTY discs; effects and voices loose at the disc root, music in Data Files\Music;
+#   Track I packages 9 and 10, 2026-10-22). None is in the nameless Morrowind.bsa (DDS and NetImmerse only).
+#   ⚑ Effects and voices are .wav in XBOX IMA ADPCM (WAVE format 0x0069): 5,870 of the 2002 disc's 5,872 RIFF files and
+#     7,151 of the GOTY's 7,153 (the other two, Media\choose.wav and move.wav, are PCM); mono but Dagoth\Hit_DU016/017
+#     (stereo, dual mono). DECODED BY SHARED, never by BMT (Shared bab1bf0b): XboxAdpcmWave calls
+#     WaveContainerReader.ReadXboxAdpcmAsync(allowShortDataChunk: true), then XboxImaAdpcmAudioSource's constructor,
+#     which judges the block geometry and wants a whole block (its FrameCount, CompleteDataBytes and
+#     DroppedPartialBlockBytes are the ones kept; its refusal comes back with the file named), then
+#     XboxImaAdpcm.ValidateHeaders and DecodeBlocks. One path for `audio decode` (a 16-bit PCM .wav of the same stem),
+#     `audio info` and the Assets pane (converted as a VOC is: Media Foundation opens the tag and has no decoder,
+#     0xC00D5212). Layout: 36 bytes a channel a block (int16 sample, u8 step index <= 88, u8 0, then 32 bytes LOW nibble
+#     first; stereo interleaves 4-byte words after both headers); 64 frames = the header sample + 63 nibbles; the 64th
+#     nibble is 0 on all 5,216,342 / 6,323,594 channel blocks. ⚠ 46 / 57 files declare more data than they hold (whole
+#     blocks): Shared's strict reader refuses exactly those, so the route opts in to the short-data compatibility.
+#     Control, envrn\cave_wind.wav against its PC twin: 135,104 samples, best lag 0 of -4..4 at the start and the end (r
+#     0.99997 / 0.99998 in 4,096-sample windows). ⛔ "r > 0.99 at lag 0" does NOT discriminate: 64 nibbles after an
+#     unused header still score 0.996 there (best lag 1); the PC IMA reading (65 a block) drifts (r 0.21 / 0.05).
+#     Shared's difference ((2n+1) x step) >> 3 equals ffmpeg's adpcm_ima_xbox sample for sample; shift-and-add tracks
+#     the PC twin 0.02 dB better on cave_wind and is not taken (Open).
+#   ⚠ A single-file `audio decode` whose WAV would land on its own input (-o naming the input's folder; full paths
+#     compared, case ignored on Windows) is refused with exit 1 before anything is written: the conversion would replace
+#     the original ADPCM or AIFF file.
+#   ⚑ FOOT\dirtFOOT\runl2.wav (both discs) is AIFF named .wav (AiffFile: COMM/SSND, 80-bit extended rate, big-endian
+#     signed samples; 1 ch, 12,722 frames, 16-bit, 44,100 Hz). Its 22,050 Hz PC twin matches every second sample at lag
+#     0 with r 0.99884; read little-endian, r is 0.041 at lag 0 (0.050 at its best lag, 16). Converted for decode, info
+#     and the pane (Media Foundation opens no AIFF under any name, 0xC00D36C4); AIFF routes BEFORE the VOC reader.
+#     AIFF-C is refused.
+#   ⚑ The 18 music tracks are WMA version 2 in ASF (0x0161, stereo, 44,100 Hz, 96,000 / 128,000 / 160,000 bit/s on 6 /
+#     11 / 1): AudioContainerFormat names ASF bytes .wma (under .wav Media Foundation refuses them, 0xC00D36C4), the
+#     tree lists .wma as audio and the pane passes it through; `audio info` reports the stream (AsfAudioHeader: the
+#     WAVEFORMATEX from the header, duration and length from Shared's AsfAudioContainerReader; Morrowind Title.wma
+#     114.380 s, which Media Foundation decodes to 5,036,032 frames). `audio decode` refuses WMA by name (the
+#     cross-platform CLI has no WMA decoder), and `--all` names a WMA entry and counts it as skipped.
 #   Redguard ENGLISH.RTX: -e is a 4-CHAR TAG (e.g. zbza), --all writes every voiced line as
 #   rtx_NNNN_tag.wav (tag punctuation replaced). Same 27-byte PCM header as MAIN.SFX per line.
 #   Redguard sound/MAIN.SFX: -e is a 0-BASED INDEX (the bank stores no names), --all writes every

@@ -35,11 +35,19 @@ internal readonly record struct PlayableAudio(byte[] Riff, int SampleRate, int B
 ///         sound, so <see cref="AssetMusicSource" /> classifies it by the device FALL.EXE's tables give it and renders a
 ///         General MIDI song on the General MIDI renderer (slice S2), and the pane says why an FM song does not play.
 ///     </para>
+///     <para>
+///         The Morrowind Xbox discs name three kinds of sound the platform player cannot open on its own. Their effects
+///         and voices are .wav files in Xbox IMA ADPCM, which Media Foundation opens but has no decoder for (0xC00D5212):
+///         decoded here through Shared's decoder (<see cref="XboxAdpcmWave" />). One footstep, FOOT\dirtFOOT\runl2.wav, is
+///         AIFF, which Media Foundation opens under no name (0xC00D36C4): converted here (<see cref="AiffFile" />). Both
+///         are found by their bytes, whatever the name says. Their music is WMA (<c>.wma</c>), which passes through and
+///         plays once the prepared file is named for its ASF bytes (<see cref="AudioContainerFormat" />).
+///     </para>
 /// </summary>
 internal static class AssetAudioSource
 {
     /// <summary>Containers the platform player opens directly, so no conversion is needed.</summary>
-    private static readonly string[] PassThroughExtensions = [".wav", ".mp3", ".ogg", ".flac", ".m4a"];
+    private static readonly string[] PassThroughExtensions = [".wav", ".mp3", ".ogg", ".flac", ".m4a", ".wma"];
 
     /// <summary>
     ///     True when this build can hand the node's bytes to a player: a sound it converts or passes through, or a
@@ -106,6 +114,27 @@ internal static class AssetAudioSource
                     pcm.SampleRate,
                     16,
                     pcm.Channels);
+            }
+
+            if (RiffWaveFile.IsXboxAdpcm(bytes))
+            {
+                var wave = XboxAdpcmWave.Read(bytes, node.Name, cancellationToken);
+                return new PlayableAudio(wave.DecodeToPcmWave(cancellationToken), wave.SampleRate, 16, wave.Channels);
+            }
+
+            if (AiffFile.IsAiff(bytes))
+            {
+                var aiff = AiffFile.Parse(bytes, node.Name);
+                if (aiff.FrameCount == 0)
+                {
+                    return null;
+                }
+
+                return new PlayableAudio(
+                    WavWriter.BuildPcm(aiff.Samples, aiff.SampleRate, aiff.BitsPerSample, aiff.Channels),
+                    aiff.SampleRate,
+                    aiff.BitsPerSample,
+                    aiff.Channels);
             }
 
             if (!Path.GetExtension(node.Name).Equals(".voc", StringComparison.OrdinalIgnoreCase))
