@@ -11,10 +11,12 @@ namespace BethesdaMultitool.Tests.Core.Formats.Papyrus;
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class PexFallout76RetailArchiveTests
 {
+    // Pinned to the Steam install of build 26054086 (appmanifest_1151340.acf LastUpdated 2026-10-21 01:05:56 UTC;
+    // the archive is 16,518,910 bytes). A Fallout 76 update changes both values: re-pin them from the file.
     private const string ExpectedSha256 =
-        "55EB81033476842FB7C528E072F5FDCB3D09C5E594845540059018CA3DF183CD";
+        "496984D781204B01747E53F7DA8B1DA2DB84787CE13844265A2372D4642B33A8";
 
-    private const int ExpectedScriptCount = 7_194;
+    private const int ExpectedScriptCount = 7_234;
 
     [Fact]
     public void MiscClientArchive_StructurallyParsesAndProducesAnnotatedDecompilerOutput()

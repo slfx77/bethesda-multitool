@@ -56,11 +56,13 @@ public class OblivionHavokCollisionIntegrationTests
         Assert.True(soup.HasValue, "TES4 packed collision must decode (no visual-mesh fallback).");
         Assert.True(soup.Value.Triangles.Length >= 3);
 
-        // Rigid export parts carry world-baked positions in the same treatRootsAsIdentity frame as
-        // the collision soup, so the two AABBs are directly comparable.
+        // Since b900c3a09 (2026-09-02) a rigid export part keeps its shape-local positions and its node carries the
+        // shape's world transform, computed by the same NifSceneGraphWalker.ComputeWorldTransforms the collision soup
+        // is built in, so bake each part's node world transform before comparing the two AABBs. Read raw, the ring
+        // wall's two shapes (translated 2,112.5 along Y and 304.3 along Z) sit 2,134 units from their collision cage.
         var scene = NifExportSceneBuilder.Build(nifData, nif, RingWallPath);
         Assert.NotNull(scene);
-        var (visualMin, visualMax) = Bounds(scene.MeshParts.SelectMany(ExtractPositions));
+        var (visualMin, visualMax) = Bounds(WorldPositions(scene));
         var (collisionMin, collisionMax) = Bounds(soup.Value.Positions);
 
         var visualSize = visualMax - visualMin;
@@ -77,12 +79,16 @@ public class OblivionHavokCollisionIntegrationTests
             $"(visual max axis {visualMaxAxis:F1}).");
     }
 
-    private static IEnumerable<Vector3> ExtractPositions(GlbMeshPart part)
+    private static IEnumerable<Vector3> WorldPositions(GlbScene scene)
     {
-        var positions = part.Submesh.Positions;
-        for (var i = 0; i + 2 < positions.Length; i += 3)
+        foreach (var part in scene.MeshParts)
         {
-            yield return new Vector3(positions[i], positions[i + 1], positions[i + 2]);
+            var world = part.NodeIndex is int nodeIndex ? scene.Nodes[nodeIndex].WorldTransform : Matrix4x4.Identity;
+            var positions = part.Submesh.Positions;
+            for (var i = 0; i + 2 < positions.Length; i += 3)
+            {
+                yield return Vector3.Transform(new Vector3(positions[i], positions[i + 1], positions[i + 2]), world);
+            }
         }
     }
 
