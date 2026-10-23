@@ -180,6 +180,91 @@ public class SchemaDrivenEncoderTests
         Assert.Equal(0x111u, BinaryPrimitives.ReadUInt32LittleEndian(gnam.AsSpan(0, 4)));
     }
 
+    // The 196-byte DNAM tail (fHeightUVScale0..2, then fAmplitude0..2) the WATR legacy-form cases expect.
+    private static readonly float[] LegacyDataLoadedTail = [100f, 100f, 100f, 1f, 0.5f, 0.25f];
+    private static readonly float[] StoredUvScalesZeroAmplitudes = [64f, 64f, 64f, 0f, 0f, 0f];
+
+    [Fact]
+    public void WatrEncoder_EncodeNew_LegacyDataFormWritesWhatTheEngineLoads()
+    {
+        // TESWaterForm::Load (tools/GhidraProject/water_rendering_decompiled.txt:5422-5444) reads the legacy
+        // 186-byte DATA into its 196-byte shader data, then sets the UV scales to 100, the amplitude scales to
+        // 1.0/0.5/0.25 and the damage to 0. The converted record must read in the game as the original did.
+        var stored = ClassicVisualFields(ClassicWaterLoadRule.LegacyData186);
+        var encoded = WatrEncoder.EncodeNew(OldWater(stored));
+
+        var dnam = Assert.Single(encoded.Subrecords, s => s.Signature == "DNAM").Bytes;
+        Assert.Equal(196, dnam.Length);
+        Assert.Equal(0x00_30_20_10u, BinaryPrimitives.ReadUInt32LittleEndian(dnam.AsSpan(40, 4)));
+        Assert.Equal(LegacyDataLoadedTail, FloatsAt(dnam, 172, 6));
+        var data = Assert.Single(encoded.Subrecords, s => s.Signature == "DATA").Bytes;
+        Assert.Equal((ushort)0, BinaryPrimitives.ReadUInt16LittleEndian(data));
+
+        // The stored dictionary keeps its own values.
+        Assert.Equal(64f, stored["NoiseLayer1UVScale"]);
+        Assert.DoesNotContain("NoiseLayer1AmpScale", stored.Keys);
+
+        // Near miss: the same fields without the form fact encode as before, byte for byte the schema
+        // serializer's zero fill (amplitudes 0) with the stored UV scales and damage.
+        var unnamed = new Dictionary<string, object?>(stored);
+        Assert.True(unnamed.Remove(ClassicWaterLoadRule.FormKey));
+        var plain = WatrEncoder.EncodeNew(OldWater(unnamed));
+        var plainDnam = Assert.Single(plain.Subrecords, s => s.Signature == "DNAM").Bytes;
+        var schema = SubrecordSchemaRegistry.GetSchema("DNAM", "WATR", 196);
+        Assert.NotNull(schema);
+        Assert.Equal(SchemaDictionarySerializer.Serialize(schema, unnamed), plainDnam);
+        Assert.Equal(StoredUvScalesZeroAmplitudes, FloatsAt(plainDnam, 172, 6));
+        var plainData = Assert.Single(plain.Subrecords, s => s.Signature == "DATA").Bytes;
+        Assert.Equal((ushort)5, BinaryPrimitives.ReadUInt16LittleEndian(plainData));
+    }
+
+    [Fact]
+    public void WatrEncoder_EncodeNew_ShortDnamFormKeepsItsUvScalesAndDamage()
+    {
+        // The 184-byte DNAM: the engine reads it into the same struct with a 196-byte cap, so the amplitude
+        // scales keep their prior values, 0 in the record's Xbox 360 twins (Inferred). Near miss: the DATA rule
+        // would write 100 over the stored UV scales and zero the damage.
+        var encoded = WatrEncoder.EncodeNew(OldWater(ClassicVisualFields(ClassicWaterLoadRule.Dnam184)));
+
+        var dnam = Assert.Single(encoded.Subrecords, s => s.Signature == "DNAM").Bytes;
+        Assert.Equal(StoredUvScalesZeroAmplitudes, FloatsAt(dnam, 172, 6));
+        Assert.NotEqual(LegacyDataLoadedTail, FloatsAt(dnam, 172, 6));
+        var data = Assert.Single(encoded.Subrecords, s => s.Signature == "DATA").Bytes;
+        Assert.Equal((ushort)5, BinaryPrimitives.ReadUInt16LittleEndian(data));
+    }
+
+    private static Dictionary<string, object?> ClassicVisualFields(string form)
+    {
+        return new Dictionary<string, object?>
+        {
+            ["ShallowColor"] = 0x00_30_20_10u,
+            ["NoiseLayer1UVScale"] = 64f,
+            ["NoiseLayer2UVScale"] = 64f,
+            ["NoiseLayer3UVScale"] = 64f,
+            [ClassicWaterLoadRule.FormKey] = form
+        };
+    }
+
+    private static WaterRecord OldWater(Dictionary<string, object?> visualProperties)
+    {
+        return new WaterRecord
+        {
+            FormId = 0x3701, EditorId = "OldWater", Damage = 5, VisualProperties = visualProperties
+        };
+    }
+
+    private static float[] FloatsAt(byte[] bytes, int offset, int count)
+    {
+        var values = new float[count];
+        for (var i = 0; i < count; i++)
+        {
+            var start = offset + i * sizeof(float);
+            values[i] = BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(start, sizeof(float)));
+        }
+
+        return values;
+    }
+
     // ====================================================================================
     // WthrEncoder
     // ====================================================================================
