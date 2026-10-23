@@ -1,55 +1,43 @@
-# Build outputs
+# Build outputs. bin/ and obj/ match at any depth: every .NET project, tool and C++ bridge builds into them.
 bin/
 obj/
-out/
+build/
+publish/
+artifacts/
+*.csproj.lscache
+*.nupkg
 
-# Reports
-reports/
-
-# Default output directory of EsmAnalyzer's terrain export commands (heightmap analysis
-# JSON + missing-cell lists). Generated per run against whatever corpus is to hand.
-worldmap_export/
-
-# MSYS/Cygwin crash artifacts
-*.stackdump
-
-# IDE
+# IDE and local agent state
 .vs/
 .vscode/
-*.suo
 *.user
-*.userosscache
-*.sln.docstates
 .claude/
+.sonarqube/
 
-# Build artifacts
-build/
-*.csproj.lscache
-
-# Accidental files
-nul
-mid3k.txt
-parse_ulysses.py
-
-# NuGet
-packages/
-*.nupkg
-*.nuget.props
-*.nuget.targets
-
-# Test results
+# Test, coverage and tool output
 TestResults/
 *.trx
-*.runsettings
+*.cobertura.xml
+TestOutput/
+# The directory rule above does not cover an archive of it, which is how a stray
+# TestOutput.zip ended up staged for commit.
+TestOutput*.zip
+# Default -o of the main CLI (anchored so it can't match PascalCase source folders like
+# src/.../Esm/Plugin/Output/) and of EsmAnalyzer's terrain export commands.
+/output/
+worldmap_export/
 
-# Coverage output (anchored to repo root so it never matches the tracked
-# source directory src/BethesdaMultitool/Core/Coverage/).
-/coverage/
-*.coverage
-*.coveragexml
-
-# Logs
+# Logs, temporary files and crash dumps
 *.log
+*.tmp
+*.stackdump
+# A Git Bash redirect to "nul" on Windows creates a real file with that name.
+nul
+
+# Python
+.venv/
+__pycache__/
+*.pyc
 
 # The General MIDI bank (GeneralUser GS, 32 MB, third-party) is committed once, with its author's LICENSE.txt and
 # README.md, at data/GeneralUser-GS/ (owner decision 2026-10-22), and builds copy it into their output folders only.
@@ -60,338 +48,75 @@ TestResults/
 !/data/GeneralUser-GS/GeneralUser-GS.sf2
 /src/BethesdaMultitool/GeneralUser-GS/
 
-# Native dependencies (add to repo if needed)
-xcompress64.dll
-XnaNative.dll
+# Local corpus and session scratch
+Sample/
+scratchpad/
 
-# Output directories (the generic ones are anchored to repo root so they can't
-# match PascalCase source folders like src/.../Esm/Plugin/Output/).
-test_output/
-/output/
-TestOutput/
-# The directory rule above does not cover an archive of it, which is how a stray
-# TestOutput.zip ended up staged for commit.
-TestOutput*.zip
-publish/
-artifacts/
+# docs/: working notes stay local. Only documentation of value to the public is committed: the format write-ups,
+# the docs README.md links, and the two files tests read.
+docs/*
+!docs/formats/
+!docs/PDB_Runtime_Structures.md
+!docs/PDB_Script_Bytecode_Format.md
+!docs/Xbox_360_DDX_Format.md
+!docs/Xbox_360_ESM_Format.md
+!docs/shared-explore-adoption.md
+!docs/fnv_basic_sls_shader_disassembly.txt
+!docs/repack-baseline-2026-09-12.json
 
-# Tools folder - ignore most but allow specific tools
+# tools/: ignore everything, then allow the tracked tool projects and scripts.
 tools/*
-!tools/owner_review/
-tools/owner_review/__pycache__/
-!tools/disasm_shader.py
-!tools/run_decompile_speedtree_pc.py
-!tools/extract_script_functions.py
-!tools/extract_fo3_condition_functions.py
-!tools/extract_tes4_script_functions.py
-!tools/extract_fo4_script_functions.py
-!tools/extract_skyrim_condition_functions.py
-!tools/extract_fo76_condition_functions.py
-!tools/extract_starfield_condition_functions.py
-!tools/compare_tes4_condition_functions.py
-!tools/Shared/
-tools/Shared/bin/
-tools/Shared/obj/
-!tools/NifAnalyzer/
-tools/NifAnalyzer/bin/
-tools/NifAnalyzer/obj/
-!tools/TextureAnalyzer/
-tools/TextureAnalyzer/bin/
-tools/TextureAnalyzer/obj/
-!tools/EsmAnalyzer/
-tools/EsmAnalyzer/bin/
-tools/EsmAnalyzer/obj/
-!tools/corpus/
-!tools/MinidumpAnalyzer/
-tools/MinidumpAnalyzer/bin/
-tools/MinidumpAnalyzer/obj/
-!tools/BsaAnalyzer/
-tools/BsaAnalyzer/bin/
-tools/BsaAnalyzer/obj/
-!tools/ShaderProbe/
-tools/ShaderProbe/bin/
-tools/ShaderProbe/obj/
 !tools/EgtAnalyzer/
-tools/EgtAnalyzer/bin/
-tools/EgtAnalyzer/obj/
-!tools/PdbAnalyzer/
-tools/PdbAnalyzer/bin/
-tools/PdbAnalyzer/obj/
-!tools/TerrainAnalyzer/
-tools/TerrainAnalyzer/bin/
-tools/TerrainAnalyzer/obj/
-!tools/RttiScanner/
-tools/RttiScanner/bin/
-tools/RttiScanner/obj/
-!tools/SignatureScanner/
-tools/SignatureScanner/bin/
-tools/SignatureScanner/obj/
+!tools/EsmAnalyzer/
 !tools/EsmSchemaGen/
-tools/EsmSchemaGen/bin/
-tools/EsmSchemaGen/obj/
 !tools/EsmSchemaGen.Tests/
-tools/EsmSchemaGen.Tests/bin/
-tools/EsmSchemaGen.Tests/obj/
-
-# Authored PC runtime bridge and isolation probe; dependency downloads stay local.
+!tools/NifAnalyzer/
 !tools/NvseRuntimeBridge/
-tools/NvseRuntimeBridge/*
-!tools/NvseRuntimeBridge/NvseRuntimeBridge.cpp
-!tools/NvseRuntimeBridge/NvseRuntimeApi.h
-!tools/NvseRuntimeBridge/NvseRuntimeCommandHooks.inl
-!tools/NvseRuntimeBridge/NvseRuntimeCommandLocation.inl
-!tools/NvseRuntimeBridge/NvseRuntimeCombatLease.inl
-!tools/NvseRuntimeBridge/NvseRuntimeCombatObservation.inl
-!tools/NvseRuntimeBridge/RuntimeCombatObservationTests.inl
-!tools/NvseRuntimeBridge/NvseRuntimeGameSettings.inl
-!tools/NvseRuntimeBridge/NvseRuntimeConditions.inl
-!tools/NvseRuntimeBridge/NvseRuntimeConditionPatch.inl
-!tools/NvseRuntimeBridge/RuntimeGameSettingTests.inl
-!tools/NvseRuntimeBridge/RuntimeConditionPilot.h
-!tools/NvseRuntimeBridge/RuntimeConditionPilotProfile.h
-!tools/NvseRuntimeBridge/RuntimeConditionPilotTests.cpp
-!tools/NvseRuntimeBridge/RuntimeConditionPilotTests.vcxproj
-!tools/NvseRuntimeBridge/RuntimeConditionPatch.h
-!tools/NvseRuntimeBridge/RuntimeConditionPatchTests.inl
-!tools/NvseRuntimeBridge/NvseRuntimeBridge.vcxproj
-!tools/NvseRuntimeBridge/RuntimeIsolationPreflight.cpp
-!tools/NvseRuntimeBridge/RuntimeIsolationPreflight.vcxproj
-!tools/NvseRuntimeBridge/RuntimeCommandHookTests.cpp
-!tools/NvseRuntimeBridge/RuntimeCommandHookTests.vcxproj
-!tools/NvseRuntimeBridge/dllmain.c
-!tools/NvseRuntimeBridge/exports.def
-!tools/NvseRuntimeBridge/README.md
-!tools/NvseRuntimeBridge/reference/
+!tools/PdbAnalyzer/
+!tools/RttiScanner/
+!tools/ShaderProbe/
+!tools/Shared/
+!tools/SignatureScanner/
+!tools/TerrainAnalyzer/
+!tools/TextureAnalyzer/
+!tools/XeniaRuntimeBridge/
+!tools/owner_review/
+!tools/validation/
+!tools/compare_tes4_condition_functions.py
+!tools/disasm_shader.py
+!tools/extract_*_functions.py
+!tools/run_decompile_speedtree_pc.py
+!tools/Run-DmpCorpus.ps1
+!tools/Verify-DmpCorpus.ps1
+
+# NVSE runtime bridge: the downloaded SDK and isolation sources stay local; only their pinned source lists are tracked.
 tools/NvseRuntimeBridge/reference/*
 !tools/NvseRuntimeBridge/reference/sources.json
-!tools/NvseRuntimeBridge/isolation-reference/
 tools/NvseRuntimeBridge/isolation-reference/*
 !tools/NvseRuntimeBridge/isolation-reference/v0.5.7.2/
 tools/NvseRuntimeBridge/isolation-reference/v0.5.7.2/*
 !tools/NvseRuntimeBridge/isolation-reference/v0.5.7.2/sources.json
 
-# Authored Xenia observation adapter; upstream checkout and SDK stay in artifacts.
-!tools/XeniaRuntimeBridge/
-tools/XeniaRuntimeBridge/*
-!tools/XeniaRuntimeBridge/README.md
-!tools/XeniaRuntimeBridge/prepare.py
-!tools/XeniaRuntimeBridge/protocol-smoke.py
-!tools/XeniaRuntimeBridge/condition-smoke.py
-!tools/XeniaRuntimeBridge/guest-identity-tests.cc
-!tools/XeniaRuntimeBridge/guest-namespace-tests.cc
-!tools/XeniaRuntimeBridge/guest-actor-tests.cc
-!tools/XeniaRuntimeBridge/pending-write-tests.cc
-!tools/XeniaRuntimeBridge/RuntimeGamepadModel.h
-!tools/XeniaRuntimeBridge/RuntimeGamepadModelTests.cpp
-!tools/XeniaRuntimeBridge/RuntimeGamepadModelTests.vcxproj
-!tools/XeniaRuntimeBridge/RuntimeGamepadControlTests.cpp
-!tools/XeniaRuntimeBridge/RuntimeGamepadControlTests.vcxproj
-!tools/XeniaRuntimeBridge/RuntimeGuestRunTests.cpp
-!tools/XeniaRuntimeBridge/RuntimeGuestRunTests.vcxproj
-!tools/XeniaRuntimeBridge/launch-isolated.ps1
-!tools/XeniaRuntimeBridge/overlay/
-tools/XeniaRuntimeBridge/overlay/*
-!tools/XeniaRuntimeBridge/overlay/runtime_bridge.cc
-!tools/XeniaRuntimeBridge/overlay/runtime_bridge.h
-!tools/XeniaRuntimeBridge/overlay/runtime_profiles.h
-!tools/XeniaRuntimeBridge/overlay/runtime_guest_identity.h
-!tools/XeniaRuntimeBridge/overlay/runtime_guest_namespace.h
-!tools/XeniaRuntimeBridge/overlay/runtime_pending_write.h
-!tools/XeniaRuntimeBridge/overlay/runtime_actor_profiles.h
-!tools/XeniaRuntimeBridge/overlay/runtime_guest_actor.h
-!tools/XeniaRuntimeBridge/overlay/runtime_gamepad_control.h
-!tools/XeniaRuntimeBridge/overlay/runtime_gamepad_driver.h
-!tools/XeniaRuntimeBridge/overlay/runtime_gamepad_driver.cc
-!tools/XeniaRuntimeBridge/overlay/runtime_guest_run.h
-!tools/XeniaRuntimeBridge/overlay/runtime_guest_run_io.h
-!tools/NvseRuntimeBridge/NvseRuntimePluginIdentity.inl
-!tools/NvseRuntimeBridge/NvseRuntimeQuest.inl
-!tools/NvseRuntimeBridge/NvseRuntimeScriptTrace.inl
-!tools/NvseRuntimeBridge/NvseRuntimeMessageProbe.inl
-!tools/NvseRuntimeBridge/NvseRuntimeActor.inl
-!tools/NvseRuntimeBridge/NvseRuntimeCalibration.inl
-!tools/NvseRuntimeBridge/NvseRuntimeBaseOverride.inl
-!tools/NvseRuntimeBridge/NvseRuntimeOperations.inl
-!tools/NvseRuntimeBridge/NvseRuntimeMembership.inl
-!tools/NvseRuntimeBridge/NvseRuntimeReferenceHooks.inl
-!tools/NvseRuntimeBridge/NvseRuntimeMenu.inl
-
 # tools/scripts: allow-listed per script. Only scripts useful to the wider modding
 # community belong here — corpus-specific audits and repo dev tooling stay untracked.
 !tools/scripts/
 tools/scripts/*
-!tools/scripts/esm_asset_path_audit.py
-!tools/scripts/esm_bsa_crosscheck.py
 !tools/scripts/build.ps1
 !tools/scripts/coverage.ps1
 !tools/scripts/test-runtime-bridges.ps1
+!tools/scripts/Compare-RendererProfiles.ps1
+!tools/scripts/Invoke-ClassicCaptureGate.ps1
+!tools/scripts/esm_asset_path_audit.py
+!tools/scripts/esm_bsa_crosscheck.py
 # NIF feature probe + per-version cover tool (design docs/design/model-document-design-20260923.md §7.1):
 # a hand-written NIF reader and a set-cover planner any NIF tooling author can reuse.
-!tools/scripts/nif_feature_probe.py
-!tools/scripts/nif_curve_eval.py
-!tools/scripts/nif_cover.py
-!tools/scripts/nif_cover.README.md
-!tools/scripts/nif_cover_expectations.py
-!tools/scripts/nif_cover_k1.py
-!tools/scripts/nif_cover_k2.py
+!tools/scripts/nif_*
 !tools/scripts/selfcheck_nif_k2.py
-# Battlespire BS6 scene oracle (cut-2 slice S1): an independent level walker computing every placement's world
-# matrix from POSI, ANGS and LFIL, with the negated, 360-per-turn and X-before-Y controls.
-!tools/scripts/bs6_scene_oracle.py
-# Daggerfall RDB block and dungeon scene oracle (cut-2 slice S3): an independent block and dungeon walker computing
-# every placement's world matrix, with the rotation-multiplied, Z-grid-not-negated, mirror-omitted, Y-rotation-unnegated
-# and placement-mirrored controls, and its synthetic self-check.
-!tools/scripts/daggerfall_scene_oracle.py
-!tools/scripts/selfcheck_daggerfall_scene_oracle.py
+# Battlespire BS6 and Daggerfall RDB scene oracles (cut-2 slices S1 and S3): independent level and block walkers
+# computing every placement's world matrix, with their controls and synthetic self-check.
+!tools/scripts/*_scene_oracle.py
+# Model gate harnesses (gates 1a, 1c and 2) and the Redguard format receipts the reader docs and Bucket-B pins cite.
 !tools/scripts/gate1a/
 !tools/scripts/gate1c/
-!tools/scripts/gate1a/**
-!tools/scripts/gate1c/**
-# Redguard format receipts: independent byte-layout readers over a retail install that the Redguard
-# reader docs and the Bucket-B pins cite (placeholder census, segment headers, the catacomb control,
-# the RG.EXE placement-matrix port and the pitch-and-roll control).
 !tools/scripts/gate2/
-tools/scripts/gate2/*
-!tools/scripts/gate2/starfield_mesh_probe.py
-!tools/scripts/gate2/starfield_mesh_cover.py
-!tools/scripts/gate2/shadowkey_probe.py
-!tools/scripts/gate2/shadowkey_cover.py
-# Gate-2 harnesses (cut 2, design section 7.2): the Shadowkey and Starfield .mesh production drivers, hop A
-# (each reader's independent oracle over the cover tools above), hop S (the gate scope) and their self-checks;
-# hops B, C and E are gate 1a's, imported unchanged.
-!tools/scripts/gate2/gate2_common.py
-!tools/scripts/gate2/gate2_hop_b_images.py
-!tools/scripts/gate2/gate2_hop_ce_synthetic.py
-!tools/scripts/gate2/gate2_paths.py
-!tools/scripts/gate2/gate2_produce_common.ps1
-!tools/scripts/gate2/produce_gate2_mesh.ps1
-!tools/scripts/gate2/run_gate2_mesh.py
-!tools/scripts/gate2/selfcheck_fake_bmt.py
-!tools/scripts/gate2/selfcheck_gate2_runner.py
-!tools/scripts/gate2/selfcheck_target_scope.py
-!tools/scripts/gate2/target_scope.py
-!tools/scripts/gate2/selfcheck_target_animation.py
-!tools/scripts/gate2/target_animation.py
-!tools/scripts/gate2/selfcheck_produce_gate2.ps1
-!tools/scripts/gate2/selfcheck_source_snapshot_producer.ps1
-!tools/scripts/gate2/selfcheck_shadowkey_gate2.py
-!tools/scripts/gate2/selfcheck_starfield_gate2.py
-!tools/scripts/gate2/shadowkey_gate2.py
-!tools/scripts/gate2/shadowkey_gate2_resolve.py
-!tools/scripts/gate2/shadowkey_gate2_synthetic.py
-!tools/scripts/gate2/shadowkey_hop_a.py
-!tools/scripts/gate2/shadowkey_produce_gate2.ps1
-!tools/scripts/gate2/starfield_gate2_resolve.py
-!tools/scripts/gate2/starfield_gate2_synthetic.py
-!tools/scripts/gate2/starfield_hop_a.py
 !tools/scripts/redguard/
-tools/scripts/redguard/*
-!tools/scripts/redguard/rob_placeholder_census.py
-!tools/scripts/redguard/segment_header_vs_mesh.py
-!tools/scripts/redguard/rgdata.py
-!tools/scripts/redguard/control.py
-!tools/scripts/redguard/placement_rotation.py
-!tools/scripts/redguard/multiaxis_control.py
-# Redguard RGM scene source oracle (cut-2 slice S2): an independent bounded placement walker over the map bytes
-# that the Redguard scene reader's Bucket-B pins cite, and its synthetic self-check.
-!tools/scripts/redguard/scene_source_oracle.py
-!tools/scripts/redguard/selfcheck_scene_source.py
-
-# Reproducible GLB export-render comparison; captures remain under TestOutput.
-!tools/validation/
-tools/validation/*
-!tools/validation/compare_glb_renders.py
-
-# Python remnants (if any)
-.venv/
-__pycache__/
-*.pyc
-
-# Input directories
-Sample/
-!tools/NvseRuntimeBridge/NvseRuntimeGeneralCommands.inl
-!tools/NvseRuntimeBridge/RuntimeConditionModel.h
-!tools/NvseRuntimeBridge/RuntimeConditionModelTests.cpp
-!tools/NvseRuntimeBridge/RuntimeConditionModelTests.vcxproj
-
-# SonarQube
-.sonarqube/
-
-# Ghidra reverse-engineering projects
-GhidraProject/
-
-# Reference copies (not part of the project)
-DDXConvVanilla/
-FalloutNV/
-microsoft-pdb/
-NVSE/
-Xbox360MemoryCarverCLI/
-nifskope/
-TES5Edit/
-xEdit 4.1.5p/
-yUI-NVSE/
-*.cobertura.xml
-issues.xml
-xEdit_error.txt
-
-# Research notes and archived probe artifacts
-docs/facegen_egt_residual_investigation.md
-docs/facegen_testoutput_research_index.md
-docs/facegen_head_rendering_current_status.md
-docs/facegen_head_rendering_function_map.md
-docs/facegen_head_rendering_pipeline.md
-# Relocated under docs/ (was research/facegen_research_artifacts/). Ignore the whole
-# research + backlog note trees; curated docs live directly under docs/ and stay tracked.
-docs/research/
-docs/backlog/
-
-# Session scratch dumps (retail probes, capture builds, diagnose scripts) — never source.
-scratchpad/
-
-# Private corpus profiles live in the sibling CorpusTool/profiles directory.
-/tools/corpus/corpus.json
-!tools/NvseRuntimeBridge/RuntimeConditionFrame.h
-!tools/NvseRuntimeBridge/NvseRuntimeConditionFrames.inl
-!tools/NvseRuntimeBridge/RuntimeConditionFrameTests.inl
-!tools/NvseRuntimeBridge/RuntimeQuestCondition.h
-!tools/NvseRuntimeBridge/RuntimeQuestConditionTests.inl
-!tools/NvseRuntimeBridge/NvseRuntimeScriptLocals.inl
-!tools/NvseRuntimeBridge/RuntimeScriptLocalTests.inl
-!tools/NvseRuntimeBridge/NvseRuntimeDispatchFingerprint.inl
-!tools/NvseRuntimeBridge/RuntimeDispatchFingerprintTests.inl
-
-!/tools/NvseRuntimeBridge/NvseRuntimeScriptLocalSdk.inl
-!/tools/NvseRuntimeBridge/RuntimeScriptLocalSdkTests.inl
-
-!/tools/NvseRuntimeBridge/NvseRuntimeNotifications.inl
-!/tools/NvseRuntimeBridge/RuntimeNotificationTests.inl
-
-!/tools/NvseRuntimeBridge/NvseRuntimeWeaponCritical.inl
-!/tools/NvseRuntimeBridge/RuntimeWeaponCriticalTests.inl
-
-!/tools/NvseRuntimeBridge/NvseRuntimeCreatureScaling.inl
-!/tools/NvseRuntimeBridge/RuntimeCreatureScalingTests.inl
-
-!/tools/NvseRuntimeBridge/RuntimeDamageInvocation.h
-!/tools/NvseRuntimeBridge/NvseRuntimeDamageInvocation.inl
-!/tools/NvseRuntimeBridge/RuntimeDamageInvocationProfile.inl
-!/tools/NvseRuntimeBridge/RuntimeDamageInvocationTests.inl
-!/tools/NvseRuntimeBridge/RuntimeCriticalInvocation.h
-!/tools/NvseRuntimeBridge/NvseRuntimeCriticalInvocation.inl
-!/tools/NvseRuntimeBridge/RuntimeCriticalInvocationProfile.h
-!/tools/NvseRuntimeBridge/RuntimeCriticalInvocationTests.inl
-
-!/tools/NvseRuntimeBridge/NvseRuntimeLive.inl
-!/tools/NvseRuntimeBridge/RuntimeLiveJson.h
-!/tools/NvseRuntimeBridge/RuntimeLiveInput.h
-!/tools/NvseRuntimeBridge/RuntimeLiveInput.cpp
-!/tools/NvseRuntimeBridge/RuntimeLiveInputModel.h
-!/tools/NvseRuntimeBridge/RuntimeLiveInputTests.cpp
-!/tools/NvseRuntimeBridge/RuntimeLiveInputTests.vcxproj
-!/tools/NvseRuntimeBridge/RuntimeLiveTests.inl
-!/tools/NvseRuntimeBridge/examples/
-!/tools/NvseRuntimeBridge/examples/**
-
-# Keep generated Python caches ignored after the runtime example allowlist.
-__pycache__/
-*.pyc
