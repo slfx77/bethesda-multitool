@@ -37,16 +37,21 @@ public sealed class BosXboxAssetRetailTests
         return iso;
     }
 
-    /// <summary>Every <c>.clp</c> under the Xbox tree that the container reader accepts.</summary>
-    private static IEnumerable<(string Path, byte[] Bytes, BosClumpFile Clump)> XboxClumps(string resx)
+    /// <summary>
+    ///     Every <c>.clp</c> under the Xbox tree that the container reader accepts, opened from disk (header, tables
+    ///     and page 0; <c>BosClumpFile.TryOpen</c> applies <c>TryParse</c>'s gates) for the caller to read one section
+    ///     at a time with <c>BosClumpFile.ReadSection</c>, so sfx.clp (670,697,472 bytes) is never held whole. Each
+    ///     stream is disposed when the enumeration moves past its clump.
+    /// </summary>
+    private static IEnumerable<(string Path, FileStream Stream, BosClumpFile Clump)> XboxClumps(string resx)
     {
         foreach (var path in Directory.EnumerateFiles(resx, "*.clp", SearchOption.AllDirectories)
                      .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
         {
-            var bytes = File.ReadAllBytes(path);
-            if (BosClumpFile.TryParse(bytes, Path.GetFileName(path), out var clump, out _))
+            using var stream = File.OpenRead(path);
+            if (BosClumpFile.TryOpen(stream, Path.GetFileName(path), out var clump, out _))
             {
-                yield return (path, bytes, clump);
+                yield return (path, stream, clump);
             }
         }
     }
@@ -87,13 +92,13 @@ public sealed class BosXboxAssetRetailTests
         int[] rivalHeaderLengths = [16, 24, 32, 48, 64, 128];
         var rivalHeaderHits = new int[rivalHeaderLengths.Length];
 
-        foreach (var (path, bytes, clump) in XboxClumps(resx))
+        foreach (var (path, stream, clump) in XboxClumps(resx))
         {
             clumps++;
             var here = 0;
             foreach (var section in clump.Sections)
             {
-                var span = bytes.AsSpan(section.Offset, section.Size);
+                ReadOnlySpan<byte> span = BosClumpFile.ReadSection(stream, section);
                 sections++;
 
                 // The rival lengths and the flag census are measured on EVERY section, so a rival
@@ -197,11 +202,12 @@ public sealed class BosXboxAssetRetailTests
                 // The mechanism claim above is pinned rather than merely asserted in prose: these
                 // literals were measured off the disc, and they would break if the placeholder
                 // moved, changed size, or stopped being caught by the LENGTH gate.
-                var placeholder = clump.Sections.Single(s => !BosXboxTexture.IsTexture(bytes.AsSpan(s.Offset, s.Size)));
+                var placeholder =
+                    clump.Sections.Single(s => !BosXboxTexture.IsTexture(BosClumpFile.ReadSection(stream, s)));
                 Assert.Equal(0xB3D41265u, placeholder.Tag);
                 Assert.Equal(1080, placeholder.Size);
                 Assert.Equal(BosXboxTexture.StandardDataOffset + BosXboxTexture.PaletteLength, placeholder.Size);
-                var placeholderSpan = bytes.AsSpan(placeholder.Offset, placeholder.Size);
+                ReadOnlySpan<byte> placeholderSpan = BosClumpFile.ReadSection(stream, placeholder);
                 Assert.Equal(0, BinaryPrimitives.ReadUInt16LittleEndian(placeholderSpan));
                 Assert.Equal(0, BinaryPrimitives.ReadUInt16LittleEndian(placeholderSpan[2..]));
                 Assert.Equal(0x4014u, BinaryPrimitives.ReadUInt32LittleEndian(placeholderSpan[4..]));
@@ -245,11 +251,11 @@ public sealed class BosXboxAssetRetailTests
         var rates = new SortedDictionary<int, int>();
         var proToolsRawRates = new List<(string File, uint Tag, uint RawRate, uint RawLength)>();
 
-        foreach (var (path, bytes, clump) in XboxClumps(resx))
+        foreach (var (path, stream, clump) in XboxClumps(resx))
         {
             foreach (var section in clump.Sections)
             {
-                var span = bytes.AsSpan(section.Offset, section.Size);
+                ReadOnlySpan<byte> span = BosClumpFile.ReadSection(stream, section);
                 if (!BosXboxSound.IsSound(span))
                 {
                     continue;
@@ -352,11 +358,11 @@ public sealed class BosXboxAssetRetailTests
         var iso = RequirePs2Iso();
 
         var xbox = new Dictionary<uint, BosXboxTexture>();
-        foreach (var (path, bytes, clump) in XboxClumps(resx))
+        foreach (var (path, stream, clump) in XboxClumps(resx))
         {
             foreach (var section in clump.Sections)
             {
-                var span = bytes.AsSpan(section.Offset, section.Size);
+                ReadOnlySpan<byte> span = BosClumpFile.ReadSection(stream, section);
                 if (BosXboxTexture.IsTexture(span) && !xbox.ContainsKey(section.Tag))
                 {
                     xbox[section.Tag] = BosXboxTexture.Parse(span, $"{Path.GetFileName(path)}#{section.Tag:X8}");
@@ -375,8 +381,11 @@ public sealed class BosXboxAssetRetailTests
                      .Where(e => e.Name.EndsWith(".CLP", StringComparison.OrdinalIgnoreCase))
                      .OrderBy(e => e.FullPath, StringComparer.OrdinalIgnoreCase))
         {
-            var bytes = disc.ReadFile(entry.FullPath);
-            if (bytes is null || !BosClumpFile.TryParse(bytes, entry.Name, out var clump, out _))
+            // Streamed: each PS2 clump opens through the disc image's window over the file, and only the
+            // sections whose tag an Xbox texture carries are read. Every clump used to be extracted whole:
+            // 3,050,381,312 bytes over the 227, MOVIES.CLP's 1,101,510,656 through a buffer near 3.0 GiB.
+            using var stream = disc.Backend.OpenRead(entry);
+            if (!BosClumpFile.TryOpen(stream, entry.Name, out var clump, out _))
             {
                 continue;
             }
@@ -388,7 +397,7 @@ public sealed class BosXboxAssetRetailTests
                     continue;
                 }
 
-                var span = bytes.AsSpan(section.Offset, section.Size);
+                ReadOnlySpan<byte> span = BosClumpFile.ReadSection(stream, section);
                 if (!BosTexture.IsTexture(span) ||
                     !BosTexture.TryParse(span, $"{entry.Name}#{section.Tag:X8}", out var theirs, out _))
                 {

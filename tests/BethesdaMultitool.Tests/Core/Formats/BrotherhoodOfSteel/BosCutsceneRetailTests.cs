@@ -79,16 +79,18 @@ public sealed class BosCutsceneRetailTests
 
         Assert.Equal(29, loose.Count);
 
-        var xbox = File.ReadAllBytes(Path.Combine(resx, "sfx.clp"));
+        // Both clumps are read a section at a time (BosClumpFile.Open, then ReadSection), never whole: the Xbox one
+        // from disk (670,697,472 bytes) and the PS2 one through the disc image's window over the file
+        // (682,031,104 bytes, which the unsized extraction took to a peak near 1.6 GiB).
+        using var xbox = File.OpenRead(Path.Combine(resx, "sfx.clp"));
         using var disc = ArchiveReader.Open(iso);
         var entry = disc.ListFiles().Single(e => string.Equals(e.Name, "SFX.CLP", StringComparison.OrdinalIgnoreCase));
-        var ps2 = disc.ReadFile(entry.FullPath);
-        Assert.NotNull(ps2);
+        using var ps2 = disc.Backend.OpenRead(entry);
 
-        foreach (var (label, clumpBytes, expectedSections) in
-                 new[] { ("Xbox sfx.clp", xbox, 3170), ("PS2 SFX.CLP", ps2, 3178) })
+        foreach (var (label, stream, expectedSections) in
+                 new (string, Stream, int)[] { ("Xbox sfx.clp", xbox, 3170), ("PS2 SFX.CLP", ps2, 3178) })
         {
-            var clump = BosClumpFile.Parse(clumpBytes, label);
+            var clump = BosClumpFile.Open(stream, label);
             Assert.Equal(expectedSections, clump.Sections.Count);
 
             // ⚑ The key is the LOWERCASED file name: 29 of 29 resolve that way and 8 of 29 with the
@@ -98,7 +100,7 @@ public sealed class BosCutsceneRetailTests
             {
                 Assert.True(clump.TryFind(name.ToLowerInvariant(), out var section),
                     $"{label} has no section for {name}");
-                if (BosClumpFile.Read(clumpBytes, section).SequenceEqual(bytes))
+                if (BosClumpFile.ReadSection(stream, section).AsSpan().SequenceEqual(bytes))
                 {
                     identical++;
                 }
@@ -108,7 +110,7 @@ public sealed class BosCutsceneRetailTests
 
             // ⛔ THE CONTROL: of the clump's thousands of sections, exactly the 29 tile as a
             // cutscene, so the gate is not admitting arbitrary bytes.
-            var tiling = clump.Sections.Count(s => BosCutscene.IsCutscene(BosClumpFile.Read(clumpBytes, s)));
+            var tiling = clump.Sections.Count(s => BosCutscene.IsCutscene(BosClumpFile.ReadSection(stream, s)));
             Assert.Equal(29, tiling);
         }
     }

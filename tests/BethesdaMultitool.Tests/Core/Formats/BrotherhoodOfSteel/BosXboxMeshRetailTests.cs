@@ -47,17 +47,22 @@ public sealed class BosXboxMeshRetailTests
         return resx;
     }
 
-    /// <summary>Walks one clump and hands back every section that parses as a mesh, with its tag.</summary>
+    /// <summary>
+    ///     Walks one clump and hands back every section that parses as a mesh, with its tag. The clump is read from
+    ///     disk a section at a time (<c>BosClumpFile.Open</c>, then <c>ReadSection</c>), so sfx.clp (670,697,472 bytes)
+    ///     is never held whole: in cycle 29's Bucket-B run of this namespace (bb-sweep-formats-bos-r2), seven of this
+    ///     class's tests failed with OutOfMemoryException at the whole-file read, right after the PS2 twins test.
+    /// </summary>
     private static List<(uint Tag, BosXboxMesh Mesh)> Meshes(string resx, string relative, out int sectionCount)
     {
-        var bytes = File.ReadAllBytes(Path.Combine(resx, relative));
-        var clump = BosClumpFile.Parse(bytes, relative);
+        using var stream = File.OpenRead(Path.Combine(resx, relative));
+        var clump = BosClumpFile.Open(stream, relative);
         sectionCount = clump.Sections.Count;
 
         var meshes = new List<(uint, BosXboxMesh)>();
         foreach (var section in clump.Sections)
         {
-            var payload = BosClumpFile.Read(bytes, section);
+            var payload = BosClumpFile.ReadSection(stream, section);
             if (BosXboxMesh.TryParse(payload, $"{relative}#{section.Tag:X8}", out var mesh, out _))
             {
                 meshes.Add((section.Tag, mesh));
@@ -594,8 +599,10 @@ public sealed class BosXboxMeshRetailTests
                 continue;
             }
 
-            var bytes = disc.ReadFile(entry.FullPath);
-            if (bytes is null || !BosClumpFile.TryParse(bytes, entry.Name, out var clump, out _))
+            // Streamed: the clump opens through the disc image's window over the file and each section is read
+            // alone, so SFX.CLP (682,031,104 bytes, 3,178 sections, the largest 11,296,768) is never held whole.
+            using var stream = disc.Backend.OpenRead(entry);
+            if (!BosClumpFile.TryOpen(stream, entry.Name, out var clump, out _))
             {
                 continue;
             }
@@ -604,7 +611,7 @@ public sealed class BosXboxMeshRetailTests
             foreach (var section in clump.Sections)
             {
                 sections++;
-                if (BosXboxMesh.IsMesh(BosClumpFile.Read(bytes, section)))
+                if (BosXboxMesh.IsMesh(BosClumpFile.ReadSection(stream, section)))
                 {
                     meshes++;
                 }

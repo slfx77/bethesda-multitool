@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.DiscImage;
 using BethesdaMultitool.Core.Formats.DiscImage.Chd;
 using Xunit;
@@ -133,6 +134,36 @@ public sealed class ChdFileTests
         Assert.Equal(RawSectorSource.RawSectorSize, source.ReadRawSector(16, raw));
         Assert.True(raw.AsSpan(0, 12).SequenceEqual(CdSectorEcc.SyncPattern));
         Assert.True(CdSectorEcc.Verify(raw));
+    }
+
+    /// <summary>
+    ///     ⚑ A CD-shaped CHD's image is its track frames stacked from LBA 0: here the 64 sectors these fixtures cut
+    ///     from a real disc (volume <c>SCOOBY 2</c>). Its Joliet tree, ten directories in sectors 33 to 42, lists all
+    ///     52 files, and every one starts at sector 43 or later and ends past sector 64 (measured by
+    ///     TestOutput/bos-disc-extract-memory-20261022/receipts). Each stays listed at its declared size, is flagged,
+    ///     and is refused by name before a sector is read; until 2026-10-22 <c>Autorun.exe</c> read its 21 sectors
+    ///     inside the image and then failed on LBA 64, through the sector source, with a message naming no file.
+    ///     ⚠ The message's <c>64 sectors</c> is what pins the CD source's sector count: every file ends at sector 117
+    ///     or later, so counting the container's logical bytes in 2,048-byte sectors (76) would flag the same 52.
+    /// </summary>
+    /// <param name="fixture">The same 64 sectors under one CD codec.</param>
+    [Theory]
+    [InlineData("cd64_cdzl.chd")]
+    [InlineData("cd64_cdlz.chd")]
+    [InlineData("cd64_cdfl.chd")]
+    public void ATruncatedCdImageListsEveryFileAndRefusesToReadThem(string fixture)
+    {
+        using var reader = ArchiveReader.Open(Fixture(fixture));
+
+        Assert.Equal("CD image (CHD)", reader.FormatName);
+        var files = reader.ListFiles();
+        Assert.Equal(52, files.Count);
+        Assert.All(files, e => Assert.True(Assert.IsType<DiscFileEntry>(e.Record).ExtentPastImage, e.FullPath));
+        var autorun = files.Single(e => e.FullPath == "Autorun.exe");
+        Assert.Equal(151_552, autorun.Size);
+        var error = Assert.Throws<InvalidDataException>(() => reader.Extract(autorun));
+        Assert.Contains("Autorun.exe", error.Message, StringComparison.Ordinal);
+        Assert.Contains("64 sectors", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

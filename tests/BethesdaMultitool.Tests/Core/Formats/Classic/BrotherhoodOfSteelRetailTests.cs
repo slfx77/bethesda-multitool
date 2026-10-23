@@ -171,7 +171,8 @@ public sealed class BrotherhoodOfSteelRetailTests
         // +8 × unit, its CRC-32 is +12, and exactly ONE unit — 4096 for the streaming loader, 256
         // for the resident one — reproduces it. Then the populated slots must equal +16 and the
         // sections must chain from page 1 to exactly the page count. Measured 2026-09-07 over all
-        // 227 shipped .CLP; every gate is inside TryParse, so parsing every file is the check.
+        // 227 shipped .CLP; every gate is inside TryOpen (TryParse's gates, in the same order and with
+        // the same messages), so opening every file is the check.
         var iso = RequireIso();
         using var disc = ArchiveReader.Open(iso);
 
@@ -189,10 +190,11 @@ public sealed class BrotherhoodOfSteelRetailTests
         BosClumpFile? barT = null;
         foreach (var entry in clumps)
         {
-            var bytes = disc.ReadFile(entry.FullPath);
-            Assert.NotNull(bytes);
-
-            if (!BosClumpFile.TryParse(bytes, entry.Name, out var clump, out var error))
+            // Streamed: TryOpen reads the 0x18-byte header, each candidate table and page 0 through the
+            // image's window over the file, 1,427,960 bytes over all 227 where reading them whole took
+            // 3,050,381,312 (MOVIES.CLP alone is 1,101,510,656; TestOutput/bos-disc-extract-memory-20261022).
+            using var stream = disc.Backend.OpenRead(entry);
+            if (!BosClumpFile.TryOpen(stream, entry.Name, out var clump, out var error))
             {
                 failures.Add(error);
                 continue;
@@ -498,8 +500,11 @@ public sealed class BrotherhoodOfSteelRetailTests
         BosTexture? slayer = null;
         foreach (var entry in clumps)
         {
-            var bytes = disc.ReadFile(entry.FullPath)!;
-            var clump = BosClumpFile.Parse(bytes, entry.Name);
+            // Streamed: the clump opens from its header, tables and page 0, then each section is read
+            // alone, so the largest array held is one section (193,812,480 bytes, in MOVIES.CLP) and
+            // never a whole clump (MOVIES.CLP is 1,101,510,656).
+            using var stream = disc.Backend.OpenRead(entry);
+            var clump = BosClumpFile.Open(stream, entry.Name);
 
             // The streamed <display>.tex of a _T clump is a PACK indexed by the level's .lmp, not a
             // single texture: the key resolves on 54/54 and the shape probe rejects all of them.
@@ -509,18 +514,25 @@ public sealed class BrotherhoodOfSteelRetailTests
                 if (clump.TryFind(stem + ".tex", out var pack))
                 {
                     streamedPacks++;
-                    if (BosTexture.IsTexture(BosClumpFile.Read(bytes, pack)))
+                    if (BosTexture.IsTexture(BosClumpFile.ReadSection(stream, pack)))
                     {
                         packsThatAreSingleTextures++;
                     }
                 }
             }
 
-            foreach (var section in BosTexture.FindTextureSections(bytes, clump))
+            // BosTexture.FindTextureSections is exactly this filter (IsTexture over each section's
+            // bytes), here applied to one section read at a time instead of to the whole clump.
+            foreach (var section in clump.Sections)
             {
+                var payload = BosClumpFile.ReadSection(stream, section);
+                if (!BosTexture.IsTexture(payload))
+                {
+                    continue;
+                }
+
                 var name = BosKnownAssetNames.NameOrTag(section.Tag);
-                if (!BosTexture.TryParse(BosClumpFile.Read(bytes, section), $"{entry.Name}:{name}", out var texture,
-                        out var error))
+                if (!BosTexture.TryParse(payload, $"{entry.Name}:{name}", out var texture, out var error))
                 {
                     failures.Add(error);
                     continue;

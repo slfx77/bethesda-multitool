@@ -126,6 +126,35 @@ public sealed class XdvdfsArchiveTests : IDisposable
         Encoding.ASCII.GetBytes(name).CopyTo(image, at + 14);
     }
 
+    /// <summary>
+    ///     <paramref name="image" /> as the first hunks of an uncompressed, DVD-shaped CHD v5 of
+    ///     <paramref name="logicalBytes" /> bytes: 64 KiB hunks of 2,048-byte units and no metadata, the map at 124
+    ///     holding one big-endian hunk number per hunk, the image's own hunks stored after the map, and every later
+    ///     entry 0, the sparse sentinel that reads as zeros.
+    /// </summary>
+    private static byte[] ToSparseChd(byte[] image, long logicalBytes)
+    {
+        const int hunk = 64 * 1024;
+        var hunks = (int)((logicalBytes + hunk - 1) / hunk);
+        var stored = (image.Length + hunk - 1) / hunk;
+        var first = (124 + 4 * hunks + hunk - 1) / hunk;
+        var file = new byte[(first + stored) * hunk];
+        "MComprHD"u8.CopyTo(file);
+        BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(8), 124);
+        BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(12), 5);
+        BinaryPrimitives.WriteUInt64BigEndian(file.AsSpan(32), (ulong)logicalBytes);
+        BinaryPrimitives.WriteUInt64BigEndian(file.AsSpan(40), 124);
+        BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(56), hunk);
+        BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(60), SectorSize);
+        for (var i = 0; i < stored; i++)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(124 + 4 * i), (uint)(first + i));
+            image.AsSpan(i * hunk, Math.Min(hunk, image.Length - i * hunk)).CopyTo(file.AsSpan((first + i) * hunk));
+        }
+
+        return file;
+    }
+
     [Fact]
     public void TheProbeChainMountsAnXdvdfsImageAndFlattensItsNestedDirectories()
     {
@@ -324,6 +353,59 @@ public sealed class XdvdfsArchiveTests : IDisposable
 
         var path = WriteTemp(image);
         Assert.False(XdvdfsBackend.TryProbe(path));
+    }
+
+    /// <summary>
+    ///     A FILE whose extent runs past the image refuses the volume: <see cref="XdvdfsVolume.Read" /> checks every
+    ///     entry's extent against the image as it walks, so <c>XdvdfsBackend.Extract</c>, which allocates an entry's
+    ///     size, only ever sees extents inside the image. Pinned on 2026-10-22 beside the ISO 9660 extent check
+    ///     (<c>DiscImageExtentTests</c>); the guard predates it, so this passes on the code it was written against and
+    ///     fails only if the guard goes.
+    /// </summary>
+    [Fact]
+    public void AFileExtentPastTheEndOfTheImageRefusesTheVolume()
+    {
+        var image = BuildImage();
+
+        // BAR.ddf is 30 bytes in the image's last sector; declare uint.MaxValue bytes instead, the 4 GiB a
+        // malformed size field reaches. The entry keeps its name and place, so the table still tiles.
+        WriteEntry(image, BarSector, 0, 0, 0, BarDdfSector, uint.MaxValue, 0x20, "BAR.ddf");
+
+        var path = WriteTemp(image);
+        Assert.True(XdvdfsBackend.TryProbe(path));
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var error = Assert.Throws<InvalidDataException>(() => XdvdfsVolume.Read(stream));
+        Assert.Contains("'resx/c1/BAR/BAR.ddf'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("outside the", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     An entry inside the image whose size no array holds is refused with <see cref="IOException" /> before the
+    ///     array is created, as the ISO 9660 extraction refuses one: the size field is 32 bits and an XGD image holds
+    ///     several GiB, so <see cref="XdvdfsVolume.Read" />'s extent check admits it. The image is an uncompressed,
+    ///     DVD-shaped CHD whose map leaves every hunk past the volume sparse (a 0 entry reads as zeros), so a logical
+    ///     image just over 2 GiB fits in a 320 KiB file, and BAR.ddf declares 2 GiB from its sector. Until 2026-10-22
+    ///     <c>Extract</c> failed creating the array, as an OverflowException (2 GiB is past int.MaxValue). No corpus
+    ///     entry comes close: the largest XDVDFS file of the corpus is 1,695,098,713 bytes (the Fallout 3 Xbox 360
+    ///     disc's MenuVoices BSA).
+    /// </summary>
+    [Fact]
+    public void AnEntryNoArrayHoldsIsRefusedBeforeTheArrayIsCreated()
+    {
+        const uint size = 0x8000_0000;
+        var image = BuildImage();
+        WriteEntry(image, BarSector, 0, 0, 0, BarDdfSector, size, 0x20, "BAR.ddf");
+        var path = WriteTemp(ToSparseChd(image, BarDdfSector * SectorSize + size), ".chd");
+
+        using var reader = ArchiveReader.Open(path);
+        Assert.Equal("XDVDFS (Xbox disc)", reader.FormatName);
+        var entry = reader.FindEntry("resx/c1/BAR/BAR.ddf");
+        Assert.NotNull(entry);
+        Assert.Equal(size, entry.Size);
+
+        var error = Assert.Throws<IOException>(() => reader.Extract(entry));
+        Assert.Contains("'resx/c1/BAR/BAR.ddf'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("extract it to disk", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
