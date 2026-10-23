@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.Globalization;
 using System.Text.Json;
+using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Media.Audio.Dialogue;
 
@@ -80,6 +81,7 @@ internal static class DialogueAudioCommand
             catch (Exception exception) when (AssetExportWorkflow.IsOrdinaryFailure(exception))
             { Console.Error.WriteLine(exception.Message); return 1; }
         });
+        AssetExportCommandRetirement.Retain(command);
         return command;
     }
 
