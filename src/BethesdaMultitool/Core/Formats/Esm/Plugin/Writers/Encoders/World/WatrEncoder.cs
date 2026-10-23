@@ -10,6 +10,9 @@ namespace BethesdaMultitool.Core.Formats.Esm.Plugin.Writers.Encoders.World;
 ///     fopdoc canonical order:
 ///     EDID, FULL?, NNAM?(noise texture), ANAM(1B opacity), FNAM(byte array flags),
 ///     SNAM?(sound FormID), DATA(2B damage), DNAM(196B visuals), GNAM(12B related).
+///     A record read from an older FO3/FNV visual form (the 186-byte DATA or the 184-byte DNAM) is
+///     written as TESWaterForm::Load leaves it (<see cref="ClassicWaterLoadRule" />), so the converted
+///     196-byte DNAM and damage read in the game as the original record did.
 /// </summary>
 public sealed class WatrEncoder : IRecordEncoder
 {
@@ -51,7 +54,8 @@ public sealed class WatrEncoder : IRecordEncoder
         }
 
         var dataBytes = new byte[2];
-        SubrecordEncoder.WriteUInt16(dataBytes, 0, watr.Damage);
+        SubrecordEncoder.WriteUInt16(dataBytes, 0,
+            ClassicWaterLoadRule.EngineDamage(watr.Damage, watr.VisualProperties));
         subs.Add(new EncodedSubrecord("DATA", dataBytes));
 
         if (watr.VisualProperties is not null)
@@ -60,7 +64,8 @@ public sealed class WatrEncoder : IRecordEncoder
             if (dnamSchema is not null)
             {
                 subs.Add(new EncodedSubrecord("DNAM",
-                    SchemaDictionarySerializer.Serialize(dnamSchema, watr.VisualProperties)));
+                    SchemaDictionarySerializer.Serialize(dnamSchema,
+                        ClassicWaterLoadRule.WithEngineLoadValues(watr.VisualProperties))));
             }
         }
 

@@ -317,7 +317,9 @@ public sealed record WaterAppearance(
     ///     when neither ShallowColor nor DeepColor is present (or both are zero), unless a typed
     ///     FO76 payload establishes that an authored black base color is genuinely present.
     ///     Starfield's typed optical payload does not author those endpoints and therefore does not
-    ///     create an appearance by itself.
+    ///     create an appearance by itself. An FO3/FNV record stored in an older WATR form (the 186-byte
+    ///     DATA or the 184-byte DNAM) draws with what TESWaterForm::Load leaves in the engine's shader
+    ///     data (<see cref="ClassicWaterLoadRule" />); the dictionary itself is not changed.
     /// </summary>
     public static WaterAppearance? FromVisualProperties(
         IReadOnlyDictionary<string, object?>? props, string? noiseTexture,
@@ -354,7 +356,8 @@ public sealed record WaterAppearance(
         var s = shallow ?? deep!.Value;
         var d = deep ?? shallow!.Value;
         var r = reflection ?? s;
-        return new WaterAppearance(s, d, r, noiseTexture, ExtractSurface(props, fallout76),
+        var loaded = ClassicWaterLoadRule.WithEngineLoadValues(props);
+        return new WaterAppearance(s, d, r, noiseTexture, ExtractSurface(loaded, fallout76),
             DarkSilt: ExtractColor(props, "DarkSiltColor"), NormalTextures: normalTextures,
             LightSilt: ExtractColor(props, "LightSiltColor"),
             Underwater: ExtractColor(props, "UnderwaterColor"),
@@ -420,12 +423,13 @@ public sealed record WaterAppearance(
             RainForce: ExtractFloat(props, "RainForce", def.RainForce),
             RainVelocity: ExtractFloat(props, "RainVelocity", def.RainVelocity),
             RainFalloff: ExtractFloat(props, "RainFalloff", def.RainFalloff),
-            RainDampener: ExtractFloat(props, "RainDampener", def.RainDampener),
+            RainDampener: ExtractAliasedFloat(props, "RainDampener", "RainDampner", def.RainDampener),
             RainStartingSize: ExtractFloat(props, "RainStartingSize", def.RainStartingSize),
             DisplacementForce: ExtractFloat(props, "DisplacementForce", def.DisplacementForce),
             DisplacementVelocity: ExtractFloat(props, "DisplacementVelocity", def.DisplacementVelocity),
             DisplacementFalloff: ExtractFloat(props, "DisplacementFalloff", def.DisplacementFalloff),
-            DisplacementDampener: ExtractFloat(props, "DisplacementDampener", def.DisplacementDampener),
+            DisplacementDampener: ExtractAliasedFloat(
+                props, "DisplacementDampener", "DisplacementDampner", def.DisplacementDampener),
             DisplacementStartingSize: ExtractFloat(props, "DisplacementStartingSize", def.DisplacementStartingSize),
             AboveWaterFogAmount: ExtractFloat(props, "AboveWaterFogAmount", def.AboveWaterFogAmount),
             UnderwaterFogAmount: ExtractAliasedFloat(
@@ -537,20 +541,23 @@ public sealed record WaterAppearance(
     }
 
     /// <summary>
-    ///     Reads one of the two case-sensitive schema spellings used for underwater fog. The
-    ///     Creation spelling is authoritative when both keys are present; a present-but-invalid
-    ///     authoritative value falls back instead of silently borrowing the classic alias and
-    ///     hiding malformed input.
+    ///     Reads one of two case-sensitive schema spellings of one field: the underwater fog trio
+    ///     (Creation "Underwater", classic "UnderWater") and the rain and displacement dampeners (the
+    ///     engine's own "Dampener", as WaterShaderData's fRainDampener in the FNV PDB and the Oblivion
+    ///     and Creation readers spell it, and xEdit's "Dampner", which the FO3/FNV WATR schema keeps).
+    ///     The primary spelling is authoritative when both keys are present; a present-but-invalid
+    ///     authoritative value falls back instead of silently borrowing the alias and hiding malformed
+    ///     input.
     /// </summary>
     private static float ExtractAliasedFloat(
         IReadOnlyDictionary<string, object?> props,
-        string creationKey,
-        string classicKey,
+        string primaryKey,
+        string aliasKey,
         float fallback)
     {
-        return props.ContainsKey(creationKey)
-            ? ExtractFloat(props, creationKey, fallback)
-            : ExtractFloat(props, classicKey, fallback);
+        return props.ContainsKey(primaryKey)
+            ? ExtractFloat(props, primaryKey, fallback)
+            : ExtractFloat(props, aliasKey, fallback);
     }
 
     private static bool HasAuthoredClassicRefractionInputs(

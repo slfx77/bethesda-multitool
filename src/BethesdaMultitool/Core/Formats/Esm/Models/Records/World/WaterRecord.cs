@@ -53,7 +53,13 @@ public record WaterRecord : IReflectedEsmModel
     /// <summary>Damage per second (DATA subrecord, 2 bytes).</summary>
     public ushort Damage { get; init; }
 
-    /// <summary>Visual properties from DNAM subrecord (196 bytes, parsed via schema).</summary>
+    /// <summary>
+    ///     Visual properties as stored, keyed by field name. FO3/FNV: the DNAM (196 or 184 bytes) or the legacy
+    ///     186-byte DATA, parsed via schema; an older form is named under
+    ///     <see cref="ClassicWaterLoadRule.FormKey" /> ("ClassicVisualDataForm"), and the values the engine
+    ///     loads from it are <see cref="ClassicWaterLoadRule.WithEngineLoadValues" />'s, never written back here.
+    ///     Other games' readers fill the same shared keys from their own layouts.
+    /// </summary>
     public Dictionary<string, object?>? VisualProperties { get; init; }
 
     /// <summary>Related water data from GNAM subrecord.</summary>

@@ -159,11 +159,10 @@ public sealed class FnvGameDetectionCensusTests(SampleFileFixture samples)
             .Where(formId => waterBefore[formId] != waterAfter[formId])
             .ToArray();
 
-        // What the game flag changes for water is its visual data, not which water a cell names. Every WATR DNAM
-        // case is game-gated, so the Unknown parse decodes none; New Vegas decodes the 69 records with a 196-byte
-        // DNAM. The other 9 author a 186-byte DATA (8) or LamplightWater's 184-byte DNAM, forms no WATR case reads
-        // in either state: reading them would move 69 to 78 here. None of the 78 is lava, so no visual data means
-        // no appearance.
+        // What the game flag changes for water is its visual data, not which water a cell names. Every FO3/FNV
+        // WATR visual-data case is game-gated, so the Unknown parse decodes none; New Vegas decodes all 78: 69
+        // with a 196-byte DNAM, 8 with the legacy 186-byte DATA and LamplightWater with its 184-byte DNAM. None of
+        // the 78 is lava, so an appearance needs visual data.
         var visualBefore = natural.Collection.Water.Count(static water => water.VisualProperties is not null);
         var visualAfter = forced.Collection.Water.Count(static water => water.VisualProperties is not null);
         var appearancesBefore = natural.Collection.Water.Count(
@@ -187,9 +186,44 @@ public sealed class FnvGameDetectionCensusTests(SampleFileFixture samples)
         // from changing unnoticed.
         Assert.Empty(changed);
         Assert.Equal(0, visualBefore);
-        Assert.Equal(69, visualAfter);
+        Assert.Equal(78, visualAfter);
         Assert.Equal(0, appearancesBefore);
-        Assert.Equal(69, appearancesAfter);
+        Assert.Equal(78, appearancesAfter);
+
+        // The older forms decode at the DNAM's offsets. Expected values are the stored bytes, equal to each
+        // record's DNAM twin in the Xbox 360 master; a read four bytes off takes FogFar's or the neighboring
+        // color's bytes. MegatonWaterPlantWater 00033D19 (legacy DATA) is the older-form water a cell cites
+        // (00081D1F).
+        var megaton = Assert.Single(forced.Collection.Water, static water => water.FormId == 0x00033D19);
+        var megatonVisual = megaton.VisualProperties;
+        Assert.NotNull(megatonVisual);
+        Assert.Equal(0x0010131Bu, megatonVisual["ShallowColor"]);
+        Assert.Equal(0x00070A0Au, megatonVisual["DeepColor"]);
+        Assert.Equal(0x00212E25u, megatonVisual["ReflectionColor"]);
+        Assert.Equal(275f, megatonVisual["FogFar"]);
+        Assert.DoesNotContain("NoiseLayer1AmpScale", megatonVisual.Keys);
+        Assert.Equal(ClassicWaterLoadRule.LegacyData186, megatonVisual[ClassicWaterLoadRule.FormKey]);
+        // Drawn as TESWaterForm::Load leaves the legacy DATA: UV scales 100, amplitude scales 1.0, 0.5, 0.25.
+        var megatonSurface = Assert.IsType<WaterAppearance>(WaterAppearance.FromWaterRecord(megaton)).Surface;
+        Assert.Equal(100f, megatonSurface.Layer1.UvScale);
+        Assert.Equal(1f, megatonSurface.Layer1.AmpScale);
+        Assert.Equal(0.5f, megatonSurface.Layer2.AmpScale);
+        Assert.Equal(0.25f, megatonSurface.Layer3.AmpScale);
+
+        var lamplight = Assert.Single(forced.Collection.Water, static water => water.FormId == 0x0002E318);
+        var lamplightVisual = lamplight.VisualProperties;
+        Assert.NotNull(lamplightVisual);
+        Assert.Equal(0x00001A0Au, lamplightVisual["ShallowColor"]);
+        Assert.Equal(0x0007090Au, lamplightVisual["DeepColor"]);
+        Assert.Equal(0x003B3B3Bu, lamplightVisual["ReflectionColor"]);
+        Assert.Equal(768f, lamplightVisual["FogFar"]);
+        Assert.DoesNotContain("NoiseLayer1AmpScale", lamplightVisual.Keys);
+        Assert.Equal(ClassicWaterLoadRule.Dnam184, lamplightVisual[ClassicWaterLoadRule.FormKey]);
+        // Drawn with its stored UV scales and the zero amplitudes its Xbox 360 twins store.
+        var lamplightSurface = Assert.IsType<WaterAppearance>(WaterAppearance.FromWaterRecord(lamplight)).Surface;
+        Assert.Equal(100f, lamplightSurface.Layer1.UvScale);
+        Assert.Equal(0f, lamplightSurface.Layer1.AmpScale);
+        Assert.Equal(0f, lamplightSurface.Layer3.AmpScale);
     }
 
     [Fact]

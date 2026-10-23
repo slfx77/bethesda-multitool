@@ -405,6 +405,29 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
 
                     break;
                 }
+                // FO3/FNV legacy visual data. xEdit (wbDefinitionsFNV/FO3) gives WATR 'Visual Data' as a union of
+                // the DNAM struct and this DATA: the DNAM's first 184 bytes (no Noise Layer Amplitude Scales), then
+                // a U16 'Damage (Old Format)'. 8 of 78 FalloutNV.esm and 11 of 53 Fallout3.esm waters carry only
+                // this form (MegatonWaterPlantWater 00033D19, which a cell cites, among them); byte-verified
+                // 2026-10-22: all 44 fields equal the record's 196-byte DNAM twin in the Xbox 360 masters at the
+                // same offsets. VisualProperties keeps the stored fields (DamageOldFormat included, no amplitude
+                // scales) and names the form; ClassicWaterLoadRule supplies what TESWaterForm::Load leaves (UV
+                // scales 100, amplitude scales 1.0/0.5/0.25, damage 0) to the drawn water and to a converted DNAM:
+                // Read in FNV's Load; Fallout 3 Inferred from it and Measured in its Xbox 360 twins (the 11 legacy
+                // DATA twins store 100/1.0/0.5/0.25, LamplightWater's twin 0/0/0). Damage stays the 2-byte DATA's.
+                // Both forms in one record: the later subrecord wins, as in the engine's chunk loop (no retail
+                // record carries both).
+                case "DATA" when Context.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas &&
+                                 sub.DataLength == 186:
+                {
+                    if (SubrecordSchemaView.TryRead("DATA", "WATR", subData, record.IsBigEndian) is { } v)
+                    {
+                        visualProps = v.Raw;
+                        visualProps[ClassicWaterLoadRule.FormKey] = ClassicWaterLoadRule.LegacyData186;
+                    }
+
+                    break;
+                }
                 // Starfield WATR DNAM (xEdit wbDefinitionsSF1): exact 152-byte little-endian CE2
                 // optical/displacement/noise payload. It does not contain classic shallow/deep
                 // surface colors, so retain it only as typed authored data; rendering policy remains
@@ -474,13 +497,22 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
                 // The 196-byte schema is the classic FO3/FNV layout. Game-gate it so an unknown
                 // future FO76/Starfield payload with the same size cannot silently fall through to
                 // a physically unrelated decoder after failing its own exact layout gate above.
+                // The 184-byte DNAM is the same struct without its three trailing Noise Layer Amplitude
+                // Scales (xEdit: optional from that element on). LamplightWater 0002E318 is the one retail
+                // instance, in FalloutNV.esm and Fallout3.esm alike. VisualProperties keeps the stored fields
+                // and names the form, so ClassicWaterLoadRule can supply the amplitude scales the engine keeps
+                // (0, 0, 0 in the record's Xbox 360 twins). A 196-byte DNAM is stored as it was, with no form key.
                 case "DNAM" when
                     Context.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas &&
-                    sub.DataLength == 196:
+                    sub.DataLength is 196 or 184:
                 {
                     if (SubrecordSchemaView.TryRead("DNAM", "WATR", subData, record.IsBigEndian) is { } v)
                     {
                         visualProps = v.Raw;
+                        if (sub.DataLength == 184)
+                        {
+                            visualProps[ClassicWaterLoadRule.FormKey] = ClassicWaterLoadRule.Dnam184;
+                        }
                     }
 
                     break;
