@@ -701,6 +701,39 @@ audio info <file> [-e <entry>]             # Sample rate, depth, duration, loop/
 #   render within 1.3 dB of D's own (V-LOOP-GM); ONE song reaches the 256-voice limit, GDNGN11 (its sustain pedal holds
 #   161 notes; the next peaks at 154); the run of 2026-10-22 measured capture D sections -0.53 to +0.32 dB (song80
 #   +0.015 dB), capture C -2.54 to +0.41 dB, passes 2 to 4 -0.53 to +0.59 dB.
+#   ⚑⚑ FM CORE (S3 + S4, 2026-10-22, package TestOutput/music-s3s4-fm-core-20261022): NEW FILES ONLY, NOT WIRED (no
+#   CLI, GUI or render calls them until the wiring package after S2). Core/Media/Opl/Ymfm = a C# port of ymfm 81aec25's
+#   YM3812 (BSD-3, Aaron Giles; each file keeps the notice and lists its changes): Ym3812 Reset/Write/ReadStatus/
+#   SampleRate/Generate(Span<short>), one mono sample per 72 input clocks, ymfm's rshift 1, clip 32,767 and YM3014
+#   round trip; a write lands at the NEXT sample. ⚠ 3,579,545 / 72 = 49,715.903 Hz: SampleRate returns ymfm's
+#   TRUNCATED 49,715, 18 ppm off, so pace and resample with clock / 72.0, never with that integer. ⚠ Rhythm-mode OUTPUT
+#   is REFUSED at the next sample (0xBD bit 5; NotSupportedException), its key-on bookkeeping and noise LFSR kept; the
+#   OPN/OPM/OPLL/OPQ/OPL3 paths are not ported. Literal tables pinned by SHA-256 (FmTablesTests); 24 checks carried
+#   from the prototype (15 rules, each with its near miss, and 9 goldens rendered by an independent ymfm model, their
+#   xorshift32 streams pinned first).
+#   Core/Media/Music: HmiOpl2Driver = BMT's ORIGINAL model of fmmidi.com (HMIMDRV.386 entry A002; rules D1-D14 = the
+#   verified report's 1.1-1.13, TestOutput/re-batch-20261022/fm-driver-rules): HmiPlayback.Messages in (sorted by tick,
+#   phase, order, sub; the Init phase to Boot, ONCE per driver), OplWrite(tick, index in tick, register, value, cause,
+#   voice) out (boot writes at tick -1), HmiOpl2DriverLog counting every rule capture E never checked by name (A1 first
+#   song [Assumed], A2 read and not validated, A3 ignored). The tables, initial state and banks come from the INSTALL,
+#   never the repo: HmiDriverImage (container walk, SHA-256 a64e69c5...; the LAST A002 entry, an [Assumed] loader rule),
+#   AdlibBank (MELODIC 7638fe6d..., DRUM b37a3d9c...; fn4's in-place conversion, UNMASKED, records 0-124; ⚠ 125/126
+#   stay RAW, 127 is the file's 128th record); HmiOpl2DriverInstall.Load refuses a missing DAGGER, a missing file and
+#   two case variants of one name.
+#   ⚠ D7 kill slots 16-21 share bytes with voices 0-5's F-low shadow: LAST WRITER WINS. ⚠ CC 121 on channel c <= 8 sets
+#   VOICE c's velocity to 127. ⚠ The drum modulator follows channel 9's MELODIC program; drum pitch = DRUM.BNK name
+#   byte 2. ⚠ Bend flags are never cleared (steal order); the up-bend recomputes d from the new base. ⚠ V > 64 is
+#   refused (the note-on and CC 7 TL forms differ there; no data byte <= 128 reaches it).
+#   OplWriteTiming = the game's timer lattice: divisor 0x1234DC / 140 = 8,522, 16.16 step 56,173, song tick n at timer
+#   tick ceil((65,536 n - a0) / 56,173), write k at + k w; a0 17,096 and w 33.47 us (25-38 us admitted) are capture E's
+#   [Measured]; the 140 Hz registrant and w on hardware [Open]. ⚠ 213 writes fit one timer period: from 215 in one tick
+#   the last writes land after the next serviced tick's first and the times go BACKWARD; what the game does there is
+#   [Open] (fn0's busy discard, report 1.12?), so nothing serializes them and MeasureOverruns counts the pairs for the
+#   receipt (FMOVER_S none; 15FM, 29FM, FGOOD, FM_SUNNY of the 59 FM songs; 10 of the 131 songs on A002).
+#   Bucket-B HmiOpl2DriverRetailTests pin FMOVER_S's 157,536 raw writes (passes:5; master 127 = master 128) at
+#   e18feda3... and once (31,524) at ac817f28..., and all 59 FM-class songs once (message and write counts and SHA-256,
+#   overrun pairs, largest burst; the emulated driver's census agrees on 59 of 59), recomputed from the validated
+#   prototype. Not here (the wiring package): FmRenderer, the windowed-sinc resampler, receipts.
 #   RIFF/WAVE (Battlespire SPIRE.SND by NUMBER, a loose .WAV): `audio decode` passes it through (RIFF length
 #   corrected); `audio info` prints format, data bytes, frames, duration, chunks and declared vs present RIFF length.
 #   ⚠ The duration is the DATA chunk's (345 of SPIRE.SND's 370 entries carry LIST after it), not the file less 44.
