@@ -1,0 +1,245 @@
+{
+  "schema": "bmt-dialogue-catalog-publication-qualification-v2",
+  "status": "SCOPED_CODE_INTEGRATION_ACCEPTED",
+  "recordedUtc": "2026-10-23T18:21:24.410128+00:00",
+  "scope": "Four-file catalog publication and opt-in existing command-owner cancellation policy; scoped code integration only.",
+  "compiledSourceEpoch": {
+    "headAtFreeze": "54345ddb785aee8bfd5f3c2a44bc1fc74c749c6e",
+    "recordedAndWorkingShared": "8647b296d90e1f022026b6c94dcc35140080f30f",
+    "currentSourceHashes": {
+      "src/BethesdaMultitool/CLI/Commands/Dialogue/DialogueAudioCatalogCommand.cs": "377da1a7a9bccf5120011f64633bba6c73ccdf74cccbf7324246bb0713199e52",
+      "src/BethesdaMultitool/CLI/Shared/AssetExportCommandRetirement.cs": "10dcc0c18c4d6f641ce19e6513a3f554167b549586187f93b96e5b02294b239e",
+      "tests/BethesdaMultitool.Tests/CLI/DialogueAudioCatalogPublicationTests.cs": "1ba53bcf9792d05e8000451fe7b4852591c53f8962467b786539600624fa7c7a",
+      "tests/BethesdaMultitool.Tests/CLI/Shared/AssetExportCommandRetirementTests.cs": "175449ea7a7ffe940337e0ae88af49480c965d29181c151321018298d00dcd90"
+    },
+    "runtimeCommit": "3c117102901354bc3ce74fbea1ba4a46e51f8d37",
+    "composition": "Retained successful R1 portable/Windows production plus current R2 Tests/PDB/deployments and22/11 passing cases. Delivery binds unchanged qualified working source bytes to the four-file runtime commit; no rebuild for Git."
+  },
+  "inputs": {
+    "originalDraftAndSourceHistory": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\documentation-drafts-r1\\dialogue-catalog-publication-qualification-20261023.json",
+      "sha256": "438b211c6323a7e7f1b21328ce29839d980d697c800679290bb81ca911a1fdf8"
+    },
+    "currentTestsSourcePlan": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\plan.tests-source-sealed-r2.json",
+      "sha256": "539e11be6b67058f538316ce176286308bb20c712143fed5b3c4f5702721c68f"
+    },
+    "combinedTestRepairApplication": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\analyzer-test-repair-r2\\application.json",
+      "sha256": "c9b1d51e9be07c7387e7ab529dd244c0e5d39c254be6a16c9db844d97f0aae22"
+    },
+    "currentControlsReview": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\controls-tests-r2\\independent-final-review-awe-delta-review.json",
+      "sha256": "f987e81b481854e3c703ffbcba6da19080ba87de9f200059d2fa9f484ba6cc29"
+    },
+    "runtimeDelivery": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\delivery-r2.json",
+      "sha256": "d1b4a9f57967731252a66dcda9593650a9aab82e344df65b03763ae2c00ad6e2"
+    }
+  },
+  "plannedGate": {
+    "completedR1": "Three app-only Full builds; historical case gate20Pass/2Fail retained below.",
+    "completedR2": "Only Tests Full refs=false/current source/PDB/normal deployment and same22cases11methods.",
+    "R2productionRebuilds": 0,
+    "cases": 22,
+    "methods": 11,
+    "newR2Cases": 0,
+    "newR2Methods": 0,
+    "repeat105or197orSharedSuites": false,
+    "retainedCurrentR1ProducerFiles": 100
+  },
+  "actual": {
+    "currentComposedCodeIntegrationAccepted": true,
+    "rawConsumerQualified": false,
+    "runtimeCommit": "3c117102901354bc3ce74fbea1ba4a46e51f8d37",
+    "exactSharedGitlink": "8647b296d90e1f022026b6c94dcc35140080f30f",
+    "performanceAccepted": false
+  },
+  "testMeaning": {
+    "literalBytes": "Independent JSON/CSV literals remain byte-level oracles. Only JSON literals normalize to documented JsonWriterOptions.NewLine default Environment.NewLine; unchanged CSV LF header/platform row policy and strict malformed-surrogate refusal remain.",
+    "actualCommand": "Create/Parse/Invoke default invocation tests exercise success, existing-file refusal, stdout success and settled cancellation. Stdout bytes are NOT captured or asserted.",
+    "pendingOwner": "A test-only forwarder records the exact delivered linked command token; a pending owner throws unmarked matching OCE, remains default exit1/no new admission, then later drain precedes admission.",
+    "failureFixtureLimit": "Declared retryable output owner tests the projection/source-last boundary, not a physical disk or file-close fault."
+  },
+  "rejectedSourceProposals": [
+    {
+      "patchSha256": "f038698ea811b564e9b80258e7a1ed7b591b0c73af1ea5f48f8c526f60ce2bd3",
+      "reason": "Permissive CSV UTF-8 changed strict original behavior."
+    },
+    {
+      "patchSha256": "023b5d8c7980e59d3829df69d26cf544c287d18332306dcd7cf4df45d08ce37c",
+      "reason": "Retained pre-admission cancellation would default-normalize to1 rather than existing130."
+    },
+    {
+      "patchSha256": "8326e8327bfba4c0172e60f033929b339955e8defaa04a0c0cf30ccb850f2a6b",
+      "reason": "Local wrapper could not prove a still-pending owner table empty from exception markers alone."
+    }
+  ],
+  "historicalFlags": "Rejected proposals remain unexecuted source history. R1 raw passed/consumerQualified/safeToRelease=false, tests{}, absent aggregate counts,20/2 XML and three test warnings remain unchanged. R2 passes22/11 with scoped code integration accepted; raw consumerQualified remains false and wider acceptance stays open.",
+  "acceptance": {
+    "wholeConsumer": false,
+    "stdoutByteCompatibility": false,
+    "physicalCloseFault": false,
+    "realDialogueOrListening": false,
+    "gainOrLoudness": false,
+    "GUIOrFidelity": false,
+    "qualityMilestoneOrRelease": false
+  },
+  "preservation": "All39 qualified working source/guidance hashes remained exact through runtime commit3c117102; index empty afterward. R2 owners/readers/logs/leases and matching own HOLD returned normally18:17:08UTC. No Shared source/pin or unrelated guidance changed; no active SDK/native/GUI owner remains.",
+  "actualR1": {
+    "qualification": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\actual-r1\\qualification.json",
+      "sha256": "928c089e250d0bf8f38fb9bbf5f8d9d2245a9515ee8632f16fb5dd95f510e7a8"
+    },
+    "builds": [
+      {
+        "target": "bmt-portable",
+        "warnings": 546,
+        "errors": 0,
+        "seconds": 409.6405642000027,
+        "log": {
+          "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\actual-r1\\bmt-portable.log",
+          "sha256": "21151320f20e98911898b8a043edbb5cd6869a31a6222e2217d8f4109b6c22e9"
+        }
+      },
+      {
+        "target": "bmt-tests",
+        "warnings": 1997,
+        "errors": 0,
+        "seconds": 240.22113980003633,
+        "log": {
+          "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\actual-r1\\bmt-tests.log",
+          "sha256": "8363fb5d56137429a03e58483f56c604d2e2cd05ca52157a6c3baec96e48250c"
+        }
+      },
+      {
+        "target": "bmt-windows",
+        "warnings": 759,
+        "errors": 0,
+        "seconds": 528.5822052999865,
+        "log": {
+          "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\actual-r1\\bmt-windows.log",
+          "sha256": "4ea68fa44c4f4c8b0252839a11670059e0ab3331ee9390a2251b91e1bd70de7b"
+        }
+      }
+    ],
+    "rawPassed": false,
+    "rawConsumerQualified": false,
+    "rawSafeToRelease": false,
+    "rawTests": {},
+    "aggregateCasesAbsent": true,
+    "aggregateMethodsAbsent": true,
+    "rawFailure": "RuntimeError('dialogue-catalog-cases did not close successfully')",
+    "changedTestWarnings": [
+      {
+        "code": "S6966",
+        "file": "DialogueAudioCatalogPublicationTests.cs",
+        "line": 101
+      },
+      {
+        "code": "S2681",
+        "file": "DialogueAudioCatalogPublicationTests.cs",
+        "line": 142
+      },
+      {
+        "code": "S6966",
+        "file": "AssetExportCommandRetirementTests.cs",
+        "line": 89
+      }
+    ],
+    "rawDiagnosticRowsRetainedInQualification": true,
+    "xml": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\actual-r1\\dialogue-catalog\\bmt-dialogue-catalog-adoption.xml",
+      "sha256": "ab9b00efca2f0902b05cfc3903d239b0ebd3d07f927a2c48a8cfb6de96351db2"
+    },
+    "xmlCases": 22,
+    "xmlMethods": 11,
+    "pass": 20,
+    "fail": 2,
+    "skip": 0,
+    "failures": "Only json variants of CompleteOutputPreservesLiteralBytes and ActualCommandPublishesEmptyCatalogAndPreservesSettledOutcomes; expected byte10 versus actual13,10 at position1.",
+    "ownerReturn": {
+      "returnedUtc": "2026-10-23T17:59:34.6427924+00:00",
+      "separateSafeReturn": true,
+      "matchingHoldRemoved": true,
+      "timeoutKillOrCleanupFailure": false,
+      "limit": "Separate resource retirement facts; raw qualification safeToRelease=false is unchanged.",
+      "receiptSet": "inputs.currentTestsSourcePlan.r1Return: casesResult, testAdmission, supervisor and activation; immutable hashes retained there."
+    }
+  },
+  "actualR2": {
+    "status": "PASSED_SCOPED_CODE_INTEGRATION",
+    "startedUtc": "2026-10-23T18:11:49.8782357+00:00",
+    "expiresUtc": "2026-10-23T18:31:38.8630880+00:00",
+    "executionPlan": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\activation-tests-r2\\plan.execution.json",
+      "sha256": "2020a4a362225998afaf07774bcbc38c438df1fdda6e02315ca871c8ced75803"
+    },
+    "grant": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\activation-tests-r2\\root-grant.json",
+      "sha256": "4a1c70b5167c9ea10f895629e81145c2b8f0a042a00eb0563cd6ec2979f5c45e"
+    },
+    "rootStart": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\activation-tests-r2\\start.json",
+      "sha256": "ed36d839a00ab2c4516cac88c8f68d3c6ceb21bf3e7a9fb5bc4697d25023fde4"
+    },
+    "qualification": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\actual-tests-r2\\qualification.json",
+      "sha256": "b4f65de0c05241ca5b21828618661395b7184e283845798e9ca49e05eb9284fe"
+    },
+    "passed": true,
+    "scopedCodeIntegrationAccepted": true,
+    "warnings": 1994,
+    "errors": 0,
+    "changedHunkDiagnostics": {
+      "bmt-tests": []
+    },
+    "PdbBindings": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\actual-tests-r2\\bmt-tests-binding.json",
+      "sha256": "5858701b8b931a2e225dbf6cc970d54d5092a491cf614113a6d5bc75e839a6a9"
+    },
+    "deployedComparisons": 20,
+    "xmlCases": 22,
+    "xmlMethods": 11,
+    "pass": 22,
+    "fail": 0,
+    "allOwnersReturned": true,
+    "HOLDremoved": true,
+    "timedOut": false,
+    "killedOwnedTree": false,
+    "cleanupFailures": [],
+    "supervisor": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\supervisor-tests-r2\\result.json",
+      "sha256": "aaaad35b87ab627f987ed2a31a2eb52195ae7b5d1b14a9c59d022b422a5ddfda"
+    },
+    "activation": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\activation-tests-r2\\result.json",
+      "sha256": "65fa5317131b517e2295f794db203c095f095da231d499600583b1a641fc5228"
+    },
+    "rawConsumerQualified": false,
+    "safeToRelease": true,
+    "xml": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\actual-tests-r2\\dialogue-catalog\\bmt-dialogue-catalog-adoption.xml",
+      "sha256": "3eca26b9f8940dc86de0609c054341a09a7d2bad7c779b6bc7a50730eb4df979"
+    },
+    "skip": 0,
+    "finishedUtc": "2026-10-23T18:17:08.1512186+00:00",
+    "buildSeconds": 257.4712273000041,
+    "bindingSeconds": 42.61965749994852,
+    "casePhaseSeconds": 7.484595000045374
+  },
+  "executionCounts": {
+    "actualCaseExecutions": 44,
+    "historicalR1Pass": 20,
+    "historicalR1Fail": 2,
+    "freshR2Pass": 22,
+    "freshR2Fail": 0,
+    "distinctCurrentCases": 22,
+    "distinctMethods": 11,
+    "currentDistinctCasesAllPass": true,
+    "totalPassedExecutions": 42,
+    "totalFailedExecutions": 2,
+    "skippedExecutions": 0,
+    "limit": "All44executions are not a passing count: the original two R1 JSON literal failures remain historical."
+  }
+}

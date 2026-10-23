@@ -1,0 +1,108 @@
+{
+  "schema": "bmt-dialogue-catalog-publication-cost-v2",
+  "status": "SCOPED_CODE_INTEGRATION_ACCEPTED_RUNTIME_COST_UNMEASURED",
+  "scopePaths": [
+    "src/BethesdaMultitool/CLI/Commands/Dialogue/DialogueAudioCatalogCommand.cs",
+    "tests/BethesdaMultitool.Tests/CLI/DialogueAudioCatalogPublicationTests.cs",
+    "src/BethesdaMultitool/CLI/Shared/AssetExportCommandRetirement.cs",
+    "tests/BethesdaMultitool.Tests/CLI/Shared/AssetExportCommandRetirementTests.cs"
+  ],
+  "requirementTraceability": [
+    {
+      "source": "C:/dev/Multitool/Feedback/BMT-NMT-AMT_Notes.txt:25-32",
+      "requirement": "Applicable dialogue/audio conversion and export use common interfaces and one publication path."
+    },
+    {
+      "source": "C:/dev/Multitool/Multitool.Shared/docs/application-migration-workflows.md",
+      "requirement": "Bethesda dialogue identity remains an application adapter while original/media output and retirement use the existing Shared route."
+    }
+  ],
+  "callables": [
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Dialogue/DialogueAudioCatalogCommand.cs",
+      "name": "Create",
+      "change": "Use existing source-last workflow and command holder; opt catalog into existing exit130 only with actual owner-table proof. Existing plugin loading/catalog joins and stdout route are unchanged.",
+      "time": "Adds fixed workflow/command glue around existing source and serialization work; cleanup remains dependent on admitted owners and I/O.",
+      "memory": "Existing detached rows, plugin matches and serializers retained; no source payload copy."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Dialogue/DialogueAudioCatalogCommand.cs",
+      "name": "PublishFileAsync",
+      "change": "Generate once into Shared owned sibling stage, strict UTF-8/no BOM for CSV, close before no-overwrite Move; capture original output failure before source retirement.",
+      "time": "O(B) serialization/write for B report bytes, plus normal filesystem close/Move/cleanup; no generation replay during explicit retirement.",
+      "memory": "JSON remains streaming. CSV retains existing whole StringBuilder/string plus bounded1024-character StreamWriter buffering; no new whole-report encoded byte array.",
+      "disk": "One owned sibling stage up to report size; unrelated stale partials and independent destinations are preserved."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Shared/AssetExportCommandRetirement.cs",
+      "name": "Retain",
+      "change": "Optional settledCancellationExitCode defaults null. No change to one-argument caller behavior or existing dictionary/retry order; map only when pending table is empty, command token matches and is canceled, and declared workflow/output owner is absent.",
+      "time": "Existing pending.Keys snapshot and serial retry O(P) for P retained owners, plus their cleanup. Optional fast policy gates are constant; existing Shared marker projection costs depend on declared exception/owner graph and is cached where an owner exists. No payload work.",
+      "memory": "Existing reference-keyed owner table and O(P) key snapshot remain; fixed new optional policy/try-filter state, no parallel wrapper or background retry."
+    }
+  ],
+  "measurement": {
+    "wallSeconds": null,
+    "allocationBytes": null,
+    "peakWorkingSet": null,
+    "diskBytes": null,
+    "operationalBuildDurations": [
+      {
+        "target": "bmt-portable",
+        "warnings": 546,
+        "errors": 0,
+        "seconds": 409.6405642000027
+      },
+      {
+        "target": "bmt-tests",
+        "warnings": 1997,
+        "errors": 0,
+        "seconds": 240.22113980003633
+      },
+      {
+        "target": "bmt-windows",
+        "warnings": 759,
+        "errors": 0,
+        "seconds": 528.5822052999865
+      }
+    ],
+    "performanceAcceptance": false,
+    "R2TestsBuildSeconds": 257.4712273000041,
+    "R2CasesSeconds": 7.484595000045374,
+    "measurementLimit": "Build wall times are operational qualification cost, not runtime throughput/allocation/performance acceptance.",
+    "R2BindingSeconds": 42.61965749994852,
+    "R2BuildWarnings": 1994,
+    "R2BuildErrors": 0,
+    "R2ChangedHunkFindings": 0,
+    "caseExecutions": {
+      "R1": 22,
+      "R2": 22,
+      "total": 44,
+      "historicalFailures": 2,
+      "currentDistinctPassing": 22
+    }
+  },
+  "provenance": {
+    "originalCostDraft": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\documentation-drafts-r1\\dialogue-catalog-publication-cost-20261023.json",
+      "sha256": "1cdc316c6d84097cf5c80f9cee3f3608fd6fd5bbdff62e8730fb93c1249a2e5a"
+    },
+    "qualification": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\docs\\validation\\dialogue-catalog-publication-20261023.json",
+      "sha256": "d1ca982b6667bbad5ac345188184e83c5d581c25de69f0c3af580b86205e05f0"
+    },
+    "runtimeDelivery": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\dialogue-audio-catalog-publication-20261023\\delivery-r2.json",
+      "sha256": "d1b4a9f57967731252a66dcda9593650a9aab82e344df65b03763ae2c00ad6e2"
+    }
+  },
+  "limits": [
+    "Scoped code integration accepted: retained R1 production546/759warnings0errors plus R2 Tests1994warnings0errors/currentPDB/normal deployment and22Pass0Fail0Skip; zero changed-hunk findings. Raw consumerQualified remains false.",
+    "R1 historical Tests1997warnings, three new test warnings and20Pass/twoJSONnewline-oracleFail remain in immutable receipts.44actualcase executions include those two failures; the22currentdistinct cases all pass R2.",
+    "Operational build/binding/test times are qualification costs, not measured report throughput, allocation/peak memory, disk-close performance or whole-BMT callable acceptance. Static changed-glue O(B)/O(P) bounds remain above.",
+    "JSON expectations use independent literals and platform newline; production serializers and CSV LF-header/platform-row policy remain unchanged. Stdout bytes are not asserted.",
+    "Declared pending owners test projection/source-last retirement, not physical disk/file-close faults. Real voices/plugins/listening/loudness/LIP/actor synchronization, report-scale measurements and whole-consumer fidelity/GUI/quality/platform/release remain open."
+  ],
+  "sourceHashes": "Exact four committed/current qualified working source hashes are bound by the companion qualification and runtime delivery receipt.",
+  "runtimeCommit": "3c117102901354bc3ce74fbea1ba4a46e51f8d37"
+}
