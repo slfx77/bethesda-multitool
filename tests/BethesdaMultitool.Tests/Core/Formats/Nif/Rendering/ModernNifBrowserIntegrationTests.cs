@@ -50,11 +50,15 @@ public sealed class ModernNifBrowserIntegrationTests(ITestOutputHelper output)
         var dataDir = RealAssetPaths.SteamGameDirectory("Starfield", "Data");
         Assert.SkipUnless(dataDir is not null, RealAssetPaths.SkipMessage("Starfield Data folder"));
 
+        // The catwalk pins complete external geometry and the constant-lerp bake, not sibling resolution: of the
+        // LOD-0 blobs of its seven BSGeometry shapes the only one absent from Meshes01.ba2 belongs to EditorMarker:9
+        // (geometries\decfc6759d77d8adb666\70b50d5a70a08c90bed6.mesh, in Meshes02 and MeshesPatch), a shape the scene
+        // walker drops (NifBlockParsers.IsEditorHelperShape), so every blob it loads resolves from the opened archive.
+        // The helmet below is the sibling fixture: its LOD-0 blob e3d4fa501b135f015ef8 is in Meshes02.ba2 only.
         AssertMeshViewerGlb(
             Path.Combine(dataDir, "Starfield - Meshes01.ba2"),
             @"meshes\architecture\catwalks\industrial\walks\catindwalksm2waya01.nif",
             "starfield-industrial-catwalk",
-            true,
             true,
             true,
             true);
