@@ -58,6 +58,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     public AssetBrowserTab()
     {
         InitializeComponent();
+        _assetExports = AssetExportWorkflow.Create(() => _exportCancellation?.Cancel(), ReportAssetExportFailure);
         _worldMaps = new ClassicWorldMapPane(WorldViewerSlot);
         _mapCommand = new AssetMapCommand(_worldMaps, () => CurrentAssetSelection, () => _sourceSnapshot, ShowLevel2D,
             RaiseMapViewRequested);
@@ -982,7 +983,12 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         NativeAudioPreview.VolumeChanged -= NativeAudioPreview_VolumeChanged;
         _flic.Failed -= FlicPreview_Failed;
         _worldMaps.CatalogChanged -= WorldMaps_CatalogChanged;
-        try { if (_exportCancellation is { } cancellation) await cancellation.CancelAsync(); }
+        // Drain the admitted picker, song or selected export before its original source can close.
+        try
+        {
+            _assetExportRetirement = _assetExports.DisposeAsync().AsTask();
+            await _assetExportRetirement;
+        }
         catch (Exception failure) { failures.Add(failure); }
         // This drain is independent of native retirement: a failed native clear still cancels thumbnail work.
         try { await RetireGalleryLoaderAsync(); }

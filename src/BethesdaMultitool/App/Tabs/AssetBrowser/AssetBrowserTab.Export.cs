@@ -5,6 +5,8 @@ using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Browsing;
+using Slfx77.Multitool.Core.Media;
+using Slfx77.Multitool.Core.Workflows;
 
 namespace BethesdaMultitool;
 
@@ -12,6 +14,8 @@ namespace BethesdaMultitool;
 public sealed partial class AssetBrowserTab
 {
     private CancellationTokenSource? _exportCancellation;
+    private readonly RetainedWorkflowOperation _assetExports;
+    private Task _assetExportRetirement = Task.CompletedTask;
 
     /// <summary>Updates feedback and its layout together, including before the text box is realized.</summary>
     /// <param name="message">The current result, progress, or failure; empty text removes the feedback row.</param>
@@ -71,19 +75,11 @@ public sealed partial class AssetBrowserTab
     /// <param name="wave">The render, else the .mid.</param>
     private async Task ExportSongAsync(bool wave)
     {
-        if (_exportCancellation is not null || _musicSong is not { } song)
-        {
-            return;
-        }
-
+        if (_exportCancellation is not null || _musicSong is not { } song) { return; }
         var loop = song.HasLoop ? AssetMusicSource.LoopFromCount(MusicLoopPasses.Value) : HmiLoopExport.Once;
         var overwrite = AssetExportOverwrite.IsChecked == true;
-        using var cancellation = new CancellationTokenSource();
-        _exportCancellation = cancellation;
-        ExtractSelectedButton.IsEnabled = ConvertSelectedDdxButton.IsEnabled = false;
-        CancelAssetExportButton.IsEnabled = true;
-        UpdateMusicExportButtons();
-        try
+        var snapshot = _sourceSnapshot;
+        await RunAssetExportAsync(() => MediaInputLease.Own(snapshot?.AcquireLease()), async (_, token) =>
         {
             var output = await PickFolderAsync();
             if (output is null || _disposed)
@@ -95,7 +91,7 @@ public sealed partial class AssetBrowserTab
             if (loop.Passes > 1)
             {
                 var most = await Task.Run(() => HmiMusicExport.MostPasses(song.Source.Song, HmiFile.DefaultDevice,
-                    HmiPlayer.DefaultMasterVolume, format), cancellation.Token);
+                    HmiPlayer.DefaultMasterVolume, format), token);
                 if (loop.Passes > most)
                 {
                     if (!_disposed)
@@ -113,7 +109,7 @@ public sealed partial class AssetBrowserTab
                 var request = new HmiRenderRequest(HmiFile.DefaultDevice, HmiPlayer.DefaultMasterVolume, loop,
                     MusicSampleFormat.Pcm16);
                 var render = await Task.Run(() => HmiMusicExport.WriteGeneralMidi(song.Source, request,
-                    ShippedGmRenderer.Get(), output, overwrite, cancellation.Token), cancellation.Token);
+                    ShippedGmRenderer.Get(), output, overwrite, token), token);
                 if (!_disposed)
                 {
                     SetLocalizedAssetExportStatus("AssetMusic_WroteWav", render.WavePath,
@@ -123,55 +119,24 @@ public sealed partial class AssetBrowserTab
             else
             {
                 var midi = await Task.Run(() => HmiMusicExport.WriteMidi(song.Source.Song, HmiFile.DefaultDevice,
-                    HmiPlayer.DefaultMasterVolume, loop, output, overwrite), cancellation.Token);
+                    HmiPlayer.DefaultMasterVolume, loop, output, overwrite), token);
                 if (!_disposed)
                 {
                     SetLocalizedAssetExportStatus("AssetMusic_WroteMidi", midi.Path);
                 }
             }
-        }
-        catch (OperationCanceledException)
-        {
-            if (!_disposed)
-            {
-                SetLocalizedAssetExportStatus("AssetExport_Canceled");
-            }
-        }
-        catch (Exception exception)
-        {
-            if (!_disposed)
-            {
-                SetAssetExportStatus(exception.Message);
-            }
-        }
-        finally
-        {
-            _exportCancellation = null;
-            if (!_disposed)
-            {
-                ExtractSelectedButton.IsEnabled = ConvertSelectedDdxButton.IsEnabled = true;
-                CancelAssetExportButton.IsEnabled = false;
-                UpdateMusicExportButtons();
-            }
-        }
+        });
     }
 
     /// <summary>Retains the source and selected identities through picking and conversion.</summary>
     private async Task ExportSelectedAsync(AssetExportMode mode)
     {
-        if (_exportCancellation is not null || CurrentAssetSelection is not { } selection) return;
+        if (_exportCancellation is not null || CurrentAssetSelection is not { } selection) { return; }
         var snapshot = selection.Checks.Snapshot;
         var source = selection.Session;
-        BrowserLease? lease = null;
-        using var cancellation = new CancellationTokenSource();
-        _exportCancellation = cancellation;
-        ExtractSelectedButton.IsEnabled = ConvertSelectedDdxButton.IsEnabled = false;
-        CancelAssetExportButton.IsEnabled = true;
-        UpdateMusicExportButtons();
         var overwrite = AssetExportOverwrite.IsChecked == true;
-        try
+        await RunAssetExportAsync(() => MediaInputLease.Own(snapshot.AcquireLease()), async (captureFailure, token) =>
         {
-            lease = snapshot.AcquireLease();
             var paths = selection.CaptureSelected(snapshot).Select(node => node.VirtualPath)
                 .Where(path => mode != AssetExportMode.DdxToDds || path.EndsWith(".ddx", StringComparison.OrdinalIgnoreCase))
                 .ToArray();
@@ -203,20 +168,48 @@ public sealed partial class AssetBrowserTab
                     strings => strings.Format("AssetExport_Progress", completedCount, failedCount, sourceLabel) + errorText);
                 AssetExportStatus.Visibility = Visibility.Visible;
             });
-            await AssetExportService.ExportAsync(filesystem, paths, output, mode, overwrite, progress,
-                cancellationToken: cancellation.Token);
-        }
-        catch (OperationCanceledException)
+            await AssetExportService.ExportRetainedAsync(filesystem, paths, output, mode, overwrite, progress,
+                expectedProvenance: null, captureFailure: captureFailure, cancellationToken: token);
+        });
+    }
+
+    /// <summary>Retains one complete picker, processing and status action under the shared export owner.</summary>
+    /// <param name="acquireSource">Captures the admitted original source before the picker can yield.</param>
+    /// <param name="action">Application conversion and status policy with its original failure receiver and token.</param>
+    /// <returns>Completion after the action drains; failed output prerequisites retain their original source lease.</returns>
+    private async Task RunAssetExportAsync(Func<MediaInputLease> acquireSource,
+        Func<Action<Exception>, CancellationToken, Task> action)
+    {
+        if (_disposed || _exportCancellation is not null) { return; }
+        using var cancellation = new CancellationTokenSource();
+        _exportCancellation = cancellation;
+        ExtractSelectedButton.IsEnabled = ConvertSelectedDdxButton.IsEnabled = false;
+        CancelAssetExportButton.IsEnabled = true;
+        UpdateMusicExportButtons();
+        try
         {
-            if (!_disposed) { SetLocalizedAssetExportStatus("AssetExport_Canceled"); }
+            await _assetExports.RunAsync(acquireSource, async () =>
+            {
+                var captureFailure = _assetExports.CaptureInputFailure();
+                try { await action(captureFailure, cancellation.Token); }
+                catch (OperationCanceledException error)
+                {
+                    captureFailure(error);
+                    if (!_disposed) { SetLocalizedAssetExportStatus("AssetExport_Canceled"); }
+                }
+                catch (Exception error)
+                {
+                    captureFailure(error);
+                    if (!_disposed) { SetAssetExportStatus(error.Message); }
+                }
+            });
         }
-        catch (Exception exception)
+        catch (Exception error)
         {
-            if (!_disposed) { SetAssetExportStatus(exception.Message); }
+            ReportAssetExportFailure(error);
         }
         finally
         {
-            if (lease is not null) { await lease.DisposeAsync(); }
             _exportCancellation = null;
             if (!_disposed)
             {
@@ -225,5 +218,13 @@ public sealed partial class AssetBrowserTab
                 UpdateMusicExportButtons();
             }
         }
+    }
+
+    /// <summary>Preserves raw failure presentation while retaining diagnostics after the surface closes.</summary>
+    /// <param name="failure">The original action, cleanup or source-release error.</param>
+    private void ReportAssetExportFailure(Exception failure)
+    {
+        if (!_disposed) { SetAssetExportStatus(failure.Message); }
+        else { BethesdaMultitool.Core.Diagnostics.Logger.Instance.Warn("[AssetBrowser] Export retirement failed: {0}", failure); }
     }
 }

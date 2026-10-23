@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Ddx;
 using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Assets;
+using Slfx77.Multitool.Core.Operations;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
@@ -19,11 +20,52 @@ public static class AssetExportService
     /// <param name="expectedProvenance">Optional captured source layers that must supply the selected payloads.</param>
     /// <param name="cancellationToken">Cancels between reads and before publishing an output.</param>
     /// <returns>Per-item results. Cancellation throws while preserving already published files.</returns>
+    /// <remarks>Unretired output cleanup is never reduced to display text: the thrown original failure retains its
+    /// exact Shared staging owner. Retire it before releasing the borrowed source.</remarks>
     public static Task<IReadOnlyList<AssetExportResult>> ExportAsync(IGameFileSystem source,
         IEnumerable<string> selectedPaths, string outputDirectory, AssetExportMode mode,
         bool overwrite = false, IProgress<AssetExportResult>? progress = null,
         IReadOnlyDictionary<string, string>? expectedProvenance = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        ExportCoreAsync(source, selectedPaths, outputDirectory, mode, overwrite, progress, expectedProvenance, null,
+            cancellationToken);
+
+    /// <summary>Exports through the same public policy while retaining original staging failures for its admitted owner.</summary>
+    /// <param name="source">The exact borrowed filesystem retained by the workflow.</param>
+    /// <param name="selectedPaths">The captured original paths, deduplicated in caller order.</param>
+    /// <param name="outputDirectory">The selected destination root.</param>
+    /// <param name="mode">Original extraction or DDX conversion.</param>
+    /// <param name="overwrite">Whether complete output may replace an existing file.</param>
+    /// <param name="progress">Per-item completion observations.</param>
+    /// <param name="expectedProvenance">Optional exact original source layers.</param>
+    /// <param name="captureFailure">The failure receiver captured before processing can leave the owning context.</param>
+    /// <param name="cancellationToken">The independent export token.</param>
+    /// <returns>Unchanged ordered results after complete output publication or per-item failure.</returns>
+    internal static Task<IReadOnlyList<AssetExportResult>> ExportRetainedAsync(IGameFileSystem source,
+        IEnumerable<string> selectedPaths, string outputDirectory, AssetExportMode mode, bool overwrite,
+        IProgress<AssetExportResult>? progress, IReadOnlyDictionary<string, string>? expectedProvenance,
+        Action<Exception> captureFailure, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(captureFailure);
+        return ExportCoreAsync(source, selectedPaths, outputDirectory, mode, overwrite, progress, expectedProvenance,
+            captureFailure, cancellationToken);
+    }
+
+    /// <summary>Executes the shared GUI/CLI policy without taking ownership of its source.</summary>
+    /// <param name="source">The borrowed filesystem.</param>
+    /// <param name="selectedPaths">Original selected paths.</param>
+    /// <param name="outputDirectory">Destination root.</param>
+    /// <param name="mode">Original or DDX output.</param>
+    /// <param name="overwrite">Existing-output policy.</param>
+    /// <param name="progress">Completed-item observer.</param>
+    /// <param name="expectedProvenance">Optional expected source layers.</param>
+    /// <param name="captureFailure">Optional retained output-failure receiver.</param>
+    /// <param name="cancellationToken">The independent job token.</param>
+    /// <returns>Ordered results, retaining earlier published files on cancellation.</returns>
+    private static Task<IReadOnlyList<AssetExportResult>> ExportCoreAsync(IGameFileSystem source,
+        IEnumerable<string> selectedPaths, string outputDirectory, AssetExportMode mode, bool overwrite,
+        IProgress<AssetExportResult>? progress, IReadOnlyDictionary<string, string>? expectedProvenance,
+        Action<Exception>? captureFailure, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(selectedPaths);
@@ -33,7 +75,7 @@ public static class AssetExportService
         var provenance = expectedProvenance?.ToDictionary(pair => AssetPath.Normalize(pair.Key), pair => pair.Value,
             StringComparer.OrdinalIgnoreCase);
         var outputRoot = Path.GetFullPath(outputDirectory);
-        return Task.Run<IReadOnlyList<AssetExportResult>>(() =>
+        return Task.Run<IReadOnlyList<AssetExportResult>>(async () =>
         {
             var results = new List<AssetExportResult>();
             var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -41,7 +83,6 @@ public static class AssetExportService
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 string? destination = null;
-                string? temporary = null;
                 AssetExportResult result;
                 try
                 {
@@ -81,24 +122,24 @@ public static class AssetExportService
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                     // Recheck existing path components after directory creation.
                     destination = ResolveDestination(outputRoot, outputRelative);
-                    temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                    using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    {
-                        stream.Write(data);
-                        stream.Flush();
-                    }
-                    cancellationToken.ThrowIfCancellationRequested();
-                    File.Move(temporary, destination, overwrite);
-                    temporary = null;
+                    await StagedStreamExport.WriteGeneratedAsync(destination,
+                        (stream, token) => stream.WriteAsync(data, token).AsTask(),
+                        StagedStreamPublicationPolicy.Move, overwrite,
+                        validateBeforePublish: () =>
+                        {
+                            _ = ResolveDestination(outputRoot, outputRelative);
+                            ThrowIfInputReplacement(read.Entry, normalized, destination);
+                        }, cancellationToken: cancellationToken).ConfigureAwait(false);
                     result = new AssetExportResult(path, destination, true, null);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
+                    if (captureFailure is null && StagedStreamExport.GetOutputRetirement(exception) is not null)
+                    {
+                        throw; // A legacy caller must receive the actual retryable owner, never just its display text.
+                    }
+                    captureFailure?.Invoke(exception);
                     result = new AssetExportResult(path, destination, false, exception.Message);
-                }
-                finally
-                {
-                    if (temporary is not null && File.Exists(temporary)) { File.Delete(temporary); }
                 }
                 results.Add(result);
                 progress?.Report(result);
