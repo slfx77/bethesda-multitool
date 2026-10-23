@@ -13,7 +13,20 @@ namespace BethesdaMultitool.Core.Formats.Esm.Subrecords;
 ///     </c>
 ///     ): a <c>u32</c> count, then per entry a length-prefixed
 ///     3D name (<c>u32 length</c> + ASCII bytes), a <c>u32</c> TXST FormID, and an <c>s32</c>
-///     3D index. Integers are read with the record's endianness (Xbox 360 ESM is big-endian).
+///     3D index. <c>MO2S</c> to <c>MO5S</c> and <c>DMDS</c> share the layout.
+///     <para>
+///         Byte order: only the count follows the record. On an Xbox 360 master (Fallout 3, New Vegas, Skyrim) the
+///         count is big-endian while every entry field (name length, FormID, index) stays little-endian, as on PC.
+///         Measured 2026-10-22 over the whole family against each master's PC twin: the count is big-endian on 2,492
+///         of 2,492 Skyrim, 532 of 532 New Vegas and 328 of 328 Fallout 3 subrecords, and that reading tiles every one
+///         of them exactly, while an all-big-endian or an all-little-endian reading tiles none. The Xbox 360 converter
+///         swaps only the count for the same reason (SubrecordSchemaRegistry: MODS, MO2S, MO3S, MO4S).
+///     </para>
+///     <para>
+///         Entries come back in STORED order. The Fallout 3 and New Vegas Xbox 360 masters store many lists in the
+///         reverse of the PC order (the same entries reversed in 140 of 328 Fallout 3 and 300 of 532 New Vegas
+///         subrecords; Skyrim keeps the PC order), and nothing here reorders them: a reader keeps the source's values.
+///     </para>
 ///     <para>
 ///         Defensive against truncation: parsing stops early and returns whatever entries fully
 ///         decoded rather than throwing, matching the tolerant style of the typed handlers.
@@ -24,6 +37,10 @@ public static class AlternateTextureParser
     /// <summary>
     ///     Parses a <c>MODS</c> payload. Returns an empty list for empty / malformed / count-zero data.
     /// </summary>
+    /// <param name="mods">The subrecord payload.</param>
+    /// <param name="isBigEndian">
+    ///     Whether the record is big-endian (an Xbox 360 master). It decides the count's byte order only.
+    /// </param>
     public static List<AlternateTextureEntry> Parse(ReadOnlySpan<byte> mods, bool isBigEndian)
     {
         var result = new List<AlternateTextureEntry>();
@@ -32,18 +49,20 @@ public static class AlternateTextureParser
             return result;
         }
 
-        var count = ReadUInt32(mods, isBigEndian);
+        var count = isBigEndian
+            ? BinaryPrimitives.ReadUInt32BigEndian(mods)
+            : BinaryPrimitives.ReadUInt32LittleEndian(mods);
         var pos = 4;
 
         for (var i = 0; i < count; i++)
         {
-            // Length-prefixed 3D name.
+            // Length-prefixed 3D name. Every entry field is little-endian, whatever the record's byte order.
             if (pos + 4 > mods.Length)
             {
                 break;
             }
 
-            var nameLen = (int)ReadUInt32(mods[pos..], isBigEndian);
+            var nameLen = BinaryPrimitives.ReadInt32LittleEndian(mods[pos..]);
             pos += 4;
 
             // Guard against a corrupt length that would over-read the payload (or the trailing
@@ -57,10 +76,10 @@ public static class AlternateTextureParser
             var name = Encoding.ASCII.GetString(mods.Slice(pos, nameLen)).TrimEnd('\0');
             pos += nameLen;
 
-            var txstFormId = ReadUInt32(mods[pos..], isBigEndian);
+            var txstFormId = BinaryPrimitives.ReadUInt32LittleEndian(mods[pos..]);
             pos += 4;
 
-            var index = unchecked((int)ReadUInt32(mods[pos..], isBigEndian));
+            var index = BinaryPrimitives.ReadInt32LittleEndian(mods[pos..]);
             pos += 4;
 
             if (!string.IsNullOrEmpty(name))
@@ -70,12 +89,5 @@ public static class AlternateTextureParser
         }
 
         return result;
-    }
-
-    private static uint ReadUInt32(ReadOnlySpan<byte> span, bool isBigEndian)
-    {
-        return isBigEndian
-            ? BinaryPrimitives.ReadUInt32BigEndian(span)
-            : BinaryPrimitives.ReadUInt32LittleEndian(span);
     }
 }

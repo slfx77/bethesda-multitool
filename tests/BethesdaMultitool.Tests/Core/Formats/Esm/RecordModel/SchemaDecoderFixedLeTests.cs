@@ -1,8 +1,10 @@
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Schema;
+using BethesdaMultitool.Core.Formats.Esm.RecordModel;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Generated;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Schema;
+using BethesdaMultitool.Core.Games;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Esm.RecordModel;
@@ -15,7 +17,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.RecordModel;
 ///     decoder consults it live via <see cref="SubrecordSchemaRegistry.GetFixedLeLayout" /> so a big-endian
 ///     decode reads exactly those fields little-endian instead of byte-swapping them. These tests pin the
 ///     helper, the decoder mechanism (over EVERY registered fixed-LE field), and the alignment of the
-///     generated FO3/FNV schemas with the conversion schema.
+///     generated FO3/FNV schemas with the conversion schema. The overlay is scoped by game: Skyrim reads its own
+///     measured fields (<see cref="SkyrimFixedLeFields" />), never the New Vegas offsets.
 /// </summary>
 public class SchemaDecoderFixedLeTests
 {
@@ -26,7 +29,7 @@ public class SchemaDecoderFixedLeTests
     [Fact]
     public void GetFixedLeLayout_QustIndx_MarksOffset0LittleEndian()
     {
-        var map = SubrecordSchemaRegistry.GetFixedLeLayout("INDX", "QUST", 2);
+        var map = SubrecordSchemaRegistry.GetFixedLeLayout(BethesdaGame.FalloutNewVegas, "INDX", "QUST", 2);
 
         Assert.NotNull(map);
         Assert.Equal(LeFieldKind.LittleEndian, map[0]);
@@ -35,7 +38,7 @@ public class SchemaDecoderFixedLeTests
     [Fact]
     public void GetFixedLeLayout_RgdlData_MarksOffset0WordSwapped()
     {
-        var map = SubrecordSchemaRegistry.GetFixedLeLayout("DATA", "RGDL", 14);
+        var map = SubrecordSchemaRegistry.GetFixedLeLayout(BethesdaGame.FalloutNewVegas, "DATA", "RGDL", 14);
 
         Assert.NotNull(map);
         Assert.Equal(LeFieldKind.WordSwapped, map[0]);
@@ -46,7 +49,7 @@ public class SchemaDecoderFixedLeTests
     {
         // BPND is registered with a null record type — it must resolve under its real parent (BPTD) via
         // the length key, and it carries several fixed-LE FormID/count fields.
-        var map = SubrecordSchemaRegistry.GetFixedLeLayout("BPND", "BPTD", 84);
+        var map = SubrecordSchemaRegistry.GetFixedLeLayout(BethesdaGame.FalloutNewVegas, "BPND", "BPTD", 84);
 
         Assert.NotNull(map);
         Assert.NotEmpty(map);
@@ -56,14 +59,14 @@ public class SchemaDecoderFixedLeTests
     public void GetFixedLeLayout_NonFixedLeSubrecord_ReturnsNull()
     {
         // EDID is a plain string subrecord with no fixed-LE fields anywhere.
-        Assert.Null(SubrecordSchemaRegistry.GetFixedLeLayout("EDID", "WEAP", 8));
+        Assert.Null(SubrecordSchemaRegistry.GetFixedLeLayout(BethesdaGame.FalloutNewVegas, "EDID", "WEAP", 8));
     }
 
     [Fact]
     public void GetFixedLeLayout_IsCached_ReturnsSameReference()
     {
-        var a = SubrecordSchemaRegistry.GetFixedLeLayout("INDX", "QUST", 2);
-        var b = SubrecordSchemaRegistry.GetFixedLeLayout("INDX", "QUST", 2);
+        var a = SubrecordSchemaRegistry.GetFixedLeLayout(BethesdaGame.FalloutNewVegas, "INDX", "QUST", 2);
+        var b = SubrecordSchemaRegistry.GetFixedLeLayout(BethesdaGame.FalloutNewVegas, "INDX", "QUST", 2);
 
         Assert.Same(a, b);
     }
@@ -153,8 +156,204 @@ public class SchemaDecoderFixedLeTests
     }
 
     // ---------------------------------------------------------------------------------------------
+    // Game scope: Fallout 3 and New Vegas read the conversion schema, Skyrim its own measured fields
+    // ---------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void GetFixedLeLayout_Fallout3AndUnknown_ReadTheUnchangedNewVegasOverlay()
+    {
+        // The control: scoping by game leaves the Fallout overlay exactly as it was, for every registered field.
+        var verified = 0;
+        foreach (var f in SubrecordSchemaRegistry.EnumerateFixedLeFields())
+        {
+            if (f.DataLength is not { } length || length <= 0)
+            {
+                continue;
+            }
+
+            var recordType = f.RecordType ?? "TEST";
+            var newVegas = SubrecordSchemaRegistry.GetFixedLeLayout(
+                BethesdaGame.FalloutNewVegas, f.Signature, recordType, length);
+
+            Assert.NotNull(newVegas);
+            Assert.Equal(f.Kind, newVegas[f.Offset]);
+            Assert.Same(newVegas,
+                SubrecordSchemaRegistry.GetFixedLeLayout(BethesdaGame.Fallout3, f.Signature, recordType, length));
+            Assert.Same(newVegas,
+                SubrecordSchemaRegistry.GetFixedLeLayout(BethesdaGame.Unknown, f.Signature, recordType, length));
+            verified++;
+        }
+
+        Assert.True(verified >= 10, $"expected to exercise the full fixed-LE set, only ran {verified}");
+    }
+
+    [Theory]
+    [InlineData(BethesdaGame.Morrowind)]
+    [InlineData(BethesdaGame.Oblivion)]
+    [InlineData(BethesdaGame.Fallout4)]
+    [InlineData(BethesdaGame.Fallout76)]
+    [InlineData(BethesdaGame.Starfield)]
+    public void GetFixedLeLayout_GamesWithoutAnOverlay_ReturnNull(BethesdaGame game)
+    {
+        // New Vegas marks QUST INDX; a game outside the scope never takes its offsets.
+        Assert.NotNull(SubrecordSchemaRegistry.GetFixedLeLayout(BethesdaGame.FalloutNewVegas, "INDX", "QUST", 2));
+        Assert.Null(SubrecordSchemaRegistry.GetFixedLeLayout(game, "INDX", "QUST", 2));
+    }
+
+    [Fact]
+    public void GetFixedLeLayout_Skyrim_MarksOnlyItsMeasuredFields()
+    {
+        // ADDN DNAM: the Flags u16 at +2 alone (New Vegas also marks the cap at +0, which Skyrim leaves undecided).
+        var addonNode = SubrecordSchemaRegistry.GetFixedLeLayout(BethesdaGame.Skyrim, "DNAM", "ADDN", 4);
+        Assert.NotNull(addonNode);
+        var addonFlags = Assert.Single(addonNode);
+        Assert.Equal(2, addonFlags.Key);
+        Assert.Equal(LeFieldKind.LittleEndian, addonFlags.Value);
+        var newVegasAddonNode =
+            SubrecordSchemaRegistry.GetFixedLeLayout(BethesdaGame.FalloutNewVegas, "DNAM", "ADDN", 4);
+        Assert.NotNull(newVegasAddonNode);
+        Assert.Equal(2, newVegasAddonNode.Count);
+
+        // BPTD BPND: the two impact data set FormIDs (+68, +72) and none of New Vegas's six debris fields.
+        var bodyPart = SubrecordSchemaRegistry.GetFixedLeLayout(BethesdaGame.Skyrim, "BPND", "BPTD", 84);
+        Assert.NotNull(bodyPart);
+        Assert.Equal(2, bodyPart.Count);
+        Assert.Equal(LeFieldKind.LittleEndian, bodyPart[68]);
+        Assert.Equal(LeFieldKind.LittleEndian, bodyPart[72]);
+
+        // WEAP DNAM (100 bytes): Flags at +12, not the +36 New Vegas's length-agnostic key would put on On Hit.
+        var weaponData = SubrecordSchemaRegistry.GetFixedLeLayout(BethesdaGame.Skyrim, "DNAM", "WEAP", 100);
+        Assert.NotNull(weaponData);
+        Assert.Equal(12, Assert.Single(weaponData).Key);
+        var newVegasWeaponData =
+            SubrecordSchemaRegistry.GetFixedLeLayout(BethesdaGame.FalloutNewVegas, "DNAM", "WEAP", 100);
+        Assert.NotNull(newVegasWeaponData);
+        Assert.Contains(36, newVegasWeaponData.Keys);
+
+        // WEAP CRDT: nothing, where New Vegas marks the Effect FormID at +12.
+        Assert.Null(SubrecordSchemaRegistry.GetFixedLeLayout(BethesdaGame.Skyrim, "CRDT", "WEAP", 16));
+        Assert.NotNull(SubrecordSchemaRegistry.GetFixedLeLayout(BethesdaGame.FalloutNewVegas, "CRDT", "WEAP", 16));
+    }
+
+    [Fact]
+    public void SkyrimFields_AgreeWithTheGeneratedSkyrimSchema()
+    {
+        // Each measured field must start a field of its own width in the generated Skyrim schema, or the overlay
+        // would force the wrong bytes little-endian.
+        var notAligned = SkyrimFixedLeFields.Fields
+            .Where(f => Classify(SkyrimSchema.Records, f) != Alignment.Aligned)
+            .Select(f => $"{f.RecordType}/{f.Signature}@{f.Offset} (w{f.Width}, {f.FieldName})")
+            .ToList();
+
+        Assert.Empty(notAligned);
+        Assert.Equal(4, SkyrimFixedLeFields.Fields.Length);
+    }
+
+    [Fact]
+    public void Decoder_SkyrimWeaponData_ReadsFlagsLittleEndianAndOnHitInTheRecordsOrder()
+    {
+        // A Skyrim Xbox 360 WEAP DNAM: Flags (+12) little-endian, as on 1,377 of 1,377 retail weapons; On Hit (+36)
+        // and Flags2 (+40) big-endian like the record (Flags2 on 1,354 of 1,354; On Hit is zero on every retail
+        // weapon and follows its neighbors).
+        var dnam = new byte[100];
+        BinaryPrimitives.WriteUInt16LittleEndian(dnam.AsSpan(12), 0x0040);
+        BinaryPrimitives.WriteUInt32BigEndian(dnam.AsSpan(36), 2);
+        BinaryPrimitives.WriteUInt32BigEndian(dnam.AsSpan(40), 0x0201);
+
+        var skyrim = DecodeSkyrimSubrecord("WEAP", "DNAM", dnam, BethesdaGame.Skyrim);
+
+        Assert.Equal(0x0040L, IntegerAt(skyrim, "Flags"));
+        Assert.Equal(2L, IntegerAt(skyrim, "On Hit"));
+        Assert.Equal(0x0201L, IntegerAt(skyrim, "Flags2"));
+
+        // The near miss: the same bytes under New Vegas's overlay, which Skyrim took before the overlay was scoped.
+        var newVegas = DecodeSkyrimSubrecord("WEAP", "DNAM", dnam, BethesdaGame.FalloutNewVegas);
+
+        Assert.Equal(0x4000L, IntegerAt(newVegas, "Flags"));
+        Assert.Equal(0x02000000L, IntegerAt(newVegas, "On Hit"));
+    }
+
+    [Fact]
+    public void Decoder_SkyrimAddonNodeData_ReadsTheFlagsLittleEndian()
+    {
+        // ADDN DNAM as the Skyrim Xbox 360 master stores it: cap 0 (every retail node), Flags 1 little-endian (84 of
+        // the 89 retail nodes).
+        byte[] dnam = [0x00, 0x00, 0x01, 0x00];
+
+        Assert.Equal(1L, IntegerAt(DecodeSkyrimSubrecord("ADDN", "DNAM", dnam, BethesdaGame.Skyrim), "Flags"));
+
+        // The near miss: no overlay (a game outside the scope reads the record's byte order throughout).
+        Assert.Equal(0x0100L, IntegerAt(DecodeSkyrimSubrecord("ADDN", "DNAM", dnam, BethesdaGame.Oblivion), "Flags"));
+    }
+
+    [Fact]
+    public void Decoder_SkyrimBodyPartNode_ReadsTheImpactDataSetsLittleEndian()
+    {
+        // BPTD BPND as the Skyrim Xbox 360 master stores it: both impact data set FormIDs little-endian, the value
+        // all 12 retail non-zero ones hold (0x0001F82A); its floats big-endian.
+        var bpnd = new byte[84];
+        BinaryPrimitives.WriteUInt32BigEndian(bpnd.AsSpan(0), 0x3F800000);
+        BinaryPrimitives.WriteUInt32LittleEndian(bpnd.AsSpan(68), 0x0001F82A);
+        BinaryPrimitives.WriteUInt32LittleEndian(bpnd.AsSpan(72), 0x0001F82A);
+
+        var skyrim = DecodeSkyrimSubrecord("BPTD", "BPND", bpnd, BethesdaGame.Skyrim);
+
+        Assert.Equal(0x0001F82Au, FormIdAt(skyrim, "Severable - Impact DataSet"));
+        Assert.Equal(0x0001F82Au, FormIdAt(skyrim, "Explodable - Impact DataSet"));
+
+        // The near miss: no overlay reads them byte-swapped.
+        var none = DecodeSkyrimSubrecord("BPTD", "BPND", bpnd, BethesdaGame.Oblivion);
+
+        Assert.Equal(0x2AF80100u, FormIdAt(none, "Severable - Impact DataSet"));
+    }
+
+    // ---------------------------------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------------------------------
+
+    /// <summary>
+    ///     Decodes one big-endian subrecord through the generated Skyrim schema's record definition, as a record of
+    ///     <paramref name="game" />, and returns the node the subrecord decoded to.
+    /// </summary>
+    private static DecodedNode DecodeSkyrimSubrecord(string record, string signature, byte[] payload,
+        BethesdaGame game)
+    {
+        var schema = EsmSchemas.IndexForGame(BethesdaGame.Skyrim);
+        Assert.NotNull(schema);
+
+        var tree = SchemaRecordDecoder.Decode(schema[record], [new RawSubrecord(signature, payload)], true, game: game);
+        var node = FindSigned(tree, signature);
+        Assert.NotNull(node);
+        return node;
+    }
+
+    private static DecodedNode? FindSigned(IEnumerable<DecodedNode> nodes, string signature)
+    {
+        foreach (var node in nodes)
+        {
+            if (node.Signature == signature && !node.IsRaw)
+            {
+                return node;
+            }
+
+            if (FindSigned(node.Children, signature) is { } nested)
+            {
+                return nested;
+            }
+        }
+
+        return null;
+    }
+
+    private static long IntegerAt(DecodedNode subrecord, string label)
+    {
+        return Assert.IsType<long>(Assert.Single(subrecord.Children, child => child.Label == label).RawValue);
+    }
+
+    private static uint? FormIdAt(DecodedNode subrecord, string label)
+    {
+        return Assert.Single(subrecord.Children, child => child.Label == label).FormId;
+    }
 
     private static uint SampleValue(SubrecordFieldType type)
     {

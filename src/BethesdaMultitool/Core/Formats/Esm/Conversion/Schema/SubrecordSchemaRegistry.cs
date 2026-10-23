@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using BethesdaMultitool.Core.Games;
 using F = BethesdaMultitool.Core.Formats.Esm.Conversion.Schema.SubrecordField;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Conversion.Schema;
@@ -110,21 +111,47 @@ public static class SubrecordSchemaRegistry
     }
 
     /// <summary>
-    ///     Byte offsets within a subrecord whose fields are stored little-endian even on big-endian
-    ///     Xbox 360 — the hybrid-endianness cases this conversion schema already models. A big-endian
-    ///     schema decoder consults this map to skip its default byte-swap for exactly those fields,
-    ///     keeping the fixed-LE knowledge in one place (here) rather than duplicating it into the read
-    ///     authorities. Returns <c>null</c> when the resolved schema has no fixed-LE field (the common
-    ///     case), so the caller does nothing. Results are static, so they are cached per key.
+    ///     Byte offsets within a subrecord whose fields <paramref name="game" />'s Xbox 360 master stores
+    ///     little-endian inside an otherwise big-endian record. A big-endian schema decoder consults this map to
+    ///     skip its default byte-swap for exactly those fields, keeping the fixed-LE knowledge in one place
+    ///     rather than duplicating it into the read authorities. Each console build wrote its own, so the
+    ///     overlay is scoped by game:
+    ///     <list type="bullet">
+    ///         <item>
+    ///             Fallout 3 and New Vegas: the hybrid-endianness cases this conversion schema models. Measured
+    ///             2026-10-22 against both masters' PC twins: no field the 14 registrations mark reads big-endian,
+    ///             and every one retail decides is little-endian (word-swapped for RGDL DATA) unless the two
+    ///             builds hold different values there. <see cref="BethesdaGame.Unknown" /> resolves to
+    ///             <see cref="GameProfiles.DefaultGame" />, as the condition display does (Assumed: a master's
+    ///             game is detected by its name, and a memory dump is pinned to New Vegas).
+    ///         </item>
+    ///         <item>
+    ///             Skyrim: its own measured fields (<see cref="SkyrimFixedLeFields" />), never this schema's.
+    ///             Applied to Skyrim, the New Vegas offsets read WEAP DNAM's On Hit (+36) and CRDT's Effect
+    ///             (+12) little-endian and left WEAP DNAM's Flags (+12), which Skyrim stores little-endian,
+    ///             byte-swapped.
+    ///         </item>
+    ///         <item>Every other game: null. Their masters are little-endian, so no decoder asks.</item>
+    ///     </list>
+    ///     Returns <c>null</c> when the subrecord has no fixed-LE field (the common case), so the caller does
+    ///     nothing. Results are static, so they are cached per key.
     /// </summary>
+    /// <param name="game">The record's game.</param>
     /// <param name="signature">Subrecord signature (e.g. "DATA", "INDX", "BPND").</param>
     /// <param name="recordType">Parent record signature (e.g. "RGDL", "QUST", "BPTD").</param>
     /// <param name="dataLength">The framed subrecord's byte length (selects a length-specific variant).</param>
     public static IReadOnlyDictionary<int, LeFieldKind>? GetFixedLeLayout(
-        string signature, string recordType, int dataLength)
+        BethesdaGame game, string signature, string recordType, int dataLength)
     {
-        return _fixedLeLayoutCache.GetOrAdd((signature, recordType, dataLength),
-            static key => ComputeFixedLeLayout(key.Signature, key.RecordType, key.DataLength));
+        var effectiveGame = game == BethesdaGame.Unknown ? GameProfiles.DefaultGame : game;
+        return effectiveGame switch
+        {
+            BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas => _fixedLeLayoutCache.GetOrAdd(
+                (signature, recordType, dataLength),
+                static key => ComputeFixedLeLayout(key.Signature, key.RecordType, key.DataLength)),
+            BethesdaGame.Skyrim => SkyrimFixedLeFields.GetLayout(signature, recordType, dataLength),
+            _ => null
+        };
     }
 
     private static Dictionary<int, LeFieldKind>? ComputeFixedLeLayout(
@@ -168,9 +195,10 @@ public static class SubrecordSchemaRegistry
     }
 
     /// <summary>
-    ///     Enumerates every registered subrecord field that is stored little-endian on big-endian Xbox 360
-    ///     — the authoritative list the decode-time overlay derives from. Used by the read authorities and
-    ///     by the drift-guard test that pins the generated schemas to this one source of truth.
+    ///     Enumerates every registered subrecord field that the Fallout 3 and New Vegas Xbox 360 masters store
+    ///     little-endian: the list their decode-time overlay derives from (Skyrim's is
+    ///     <see cref="SkyrimFixedLeFields.Fields" />). Used by the read authorities and by the drift-guard test
+    ///     that pins the generated Fallout 3 and New Vegas schemas to this one source of truth.
     /// </summary>
     public static IEnumerable<FixedLeFieldInfo> EnumerateFixedLeFields()
     {

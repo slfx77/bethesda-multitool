@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Subrecords;
 using Xunit;
 
@@ -9,21 +10,41 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.Parsing;
 ///     Wire-format tests for the <c>MODS</c> ("Alternate Textures") subrecord decoder — the most
 ///     byte-sensitive piece of the alternate-texture feature. Grounded in the confirmed real record:
 ///     FNV STAT "…AtomicWranglerTall" carries <c>MODS</c> mapping shape <c>BB04:13</c> → TXST
-///     <c>0x0016A885</c> → index 1.
+///     <c>0x0016A885</c> → index 1. On an Xbox 360 master only the count is big-endian; the entries stay
+///     little-endian (measured 2026-10-22 on the Skyrim, New Vegas and Fallout 3 masters against their PC twins).
 /// </summary>
 public sealed class AlternateTextureParserTests
 {
-    private static byte[] BuildMods(bool bigEndian, params (string Shape, uint Txst, int Index)[] entries)
+    private const string Beard = "BeardMustacheCurly:0";
+
+    /// <summary>
+    ///     A payload in the measured layout: the count in the record's byte order, every entry field little-endian.
+    /// </summary>
+    private static byte[] BuildMods(bool bigEndianRecord, params (string Shape, uint Txst, int Index)[] entries)
+    {
+        return Build(bigEndianRecord, false, entries);
+    }
+
+    /// <summary>
+    ///     The near miss: every field big-endian, the reading the parser used on Xbox 360 before 2026-10-22.
+    /// </summary>
+    private static byte[] BuildAllBigEndian(params (string Shape, uint Txst, int Index)[] entries)
+    {
+        return Build(true, true, entries);
+    }
+
+    private static byte[] Build(
+        bool countBigEndian, bool entriesBigEndian, (string Shape, uint Txst, int Index)[] entries)
     {
         var buffer = new List<byte>();
-        AppendUInt32(buffer, (uint)entries.Length, bigEndian);
+        AppendUInt32(buffer, (uint)entries.Length, countBigEndian);
         foreach (var (shape, txst, index) in entries)
         {
             var nameBytes = Encoding.ASCII.GetBytes(shape);
-            AppendUInt32(buffer, (uint)nameBytes.Length, bigEndian);
+            AppendUInt32(buffer, (uint)nameBytes.Length, entriesBigEndian);
             buffer.AddRange(nameBytes);
-            AppendUInt32(buffer, txst, bigEndian);
-            AppendUInt32(buffer, unchecked((uint)index), bigEndian);
+            AppendUInt32(buffer, txst, entriesBigEndian);
+            AppendUInt32(buffer, unchecked((uint)index), entriesBigEndian);
         }
 
         return buffer.ToArray();
@@ -46,7 +67,7 @@ public sealed class AlternateTextureParserTests
 
     [Theory]
     [InlineData(false)] // PC little-endian
-    [InlineData(true)] // Xbox 360 big-endian
+    [InlineData(true)] // Xbox 360: big-endian count, little-endian entries
     public void Parse_DecodesTheAtomicWranglerBillboardEntry(bool bigEndian)
     {
         var mods = BuildMods(bigEndian, ("BB04:13", 0x0016A885u, 1));
@@ -77,6 +98,61 @@ public sealed class AlternateTextureParserTests
         Assert.Equal("BB04:13", entry.ShapeName);
         Assert.Equal(0x0016A885u, entry.TextureSetFormId);
         Assert.Equal(1, entry.Index);
+    }
+
+    [Fact]
+    public void Parse_Xbox360Bytes_DecodeTheSkyrimBlackreachOreActivator()
+    {
+        // ACTI 0x0010FC10 on the Skyrim Xbox 360 master, byte for byte: a big-endian count of 1, then the entry
+        // exactly as the PC twin stores it. Read all big-endian, the name length would be 0x15000000 and the list
+        // would come back empty.
+        byte[] mods =
+        [
+            0x00, 0x00, 0x00, 0x01,
+            0x15, 0x00, 0x00, 0x00,
+            .. Encoding.ASCII.GetBytes("MineOreBlackreach02:3"),
+            0x93, 0x92, 0x0A, 0x00,
+            0x01, 0x00, 0x00, 0x00
+        ];
+
+        var entry = Assert.Single(AlternateTextureParser.Parse(mods, true));
+
+        Assert.Equal("MineOreBlackreach02:3", entry.ShapeName);
+        Assert.Equal(0x000A9293u, entry.TextureSetFormId);
+        Assert.Equal(1, entry.Index);
+    }
+
+    [Fact]
+    public void Parse_AllBigEndianPayload_OnABigEndianRecord_ReturnsEmpty()
+    {
+        // The near miss: an all-big-endian payload. Its name length read little-endian is 0x07000000, past the
+        // payload, so nothing decodes; a parser that read the entries in the record's byte order would return one.
+        var mods = BuildAllBigEndian(("BB04:13", 0x0016A885u, 1));
+
+        Assert.Empty(AlternateTextureParser.Parse(mods, true));
+    }
+
+    [Fact]
+    public void Parse_NewVegasXbox360List_KeepsTheStoredOrder()
+    {
+        // HDPT 0x000BCBEF on the New Vegas Xbox 360 master, byte for byte. The PC master stores the same two entries
+        // the other way round (0x0009F927 first); the parser returns the source's order and never reorders it.
+        var name = Encoding.ASCII.GetBytes(Beard);
+        byte[] mods =
+        [
+            0x00, 0x00, 0x00, 0x02,
+            0x14, 0x00, 0x00, 0x00, .. name, 0x25, 0xF9, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x14, 0x00, 0x00, 0x00, .. name, 0x27, 0xF9, 0x09, 0x00, 0xFF, 0xFF, 0xFF, 0xFF
+        ];
+        AlternateTextureEntry[] stored =
+        [
+            new(Beard, 0x0009F925, 0),
+            new(Beard, 0x0009F927, -1)
+        ];
+
+        var entries = AlternateTextureParser.Parse(mods, true);
+
+        Assert.Equal(stored, entries.ToArray());
     }
 
     [Fact]
