@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Audio;
 using Xunit;
 using static BethesdaMultitool.Tests.Core.Formats.Audio.ConsoleAudioFixtures;
@@ -40,6 +41,66 @@ public sealed class AsfAudioHeaderTests
         var asf = AsfAudioHeader.Read(Asf(otherStreamFirst: true), "two.wma", TestContext.Current.CancellationToken);
 
         Assert.Equal((0x0161, 2, 44_100L), (asf.FormatTag, asf.Channels, asf.SampleRate));
+    }
+
+    /// <summary>Unsigned non-PCM declarations retain their full range without claiming decoder availability.</summary>
+    [Fact]
+    public void Read_PreservesUnsignedFieldsAndZeroSampleWidth()
+    {
+        var bytes = Asf();
+        const int audioObject = 30 + 104;
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(audioObject + 72), 0x8081);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(audioObject + 78), ushort.MaxValue);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(audioObject + 80), ushort.MaxValue);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(audioObject + 82), uint.MaxValue);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(audioObject + 86), uint.MaxValue);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(audioObject + 90), ushort.MaxValue);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(audioObject + 92), 0);
+
+        var asf = AsfAudioHeader.Read(bytes, "unsigned.wma", TestContext.Current.CancellationToken);
+
+        Assert.Equal(((int)ushort.MaxValue, (int)ushort.MaxValue), (asf.FormatTag, asf.Channels));
+        Assert.Equal(((long)uint.MaxValue, (long)uint.MaxValue), (asf.SampleRate, asf.AverageBytesPerSecond));
+        Assert.Equal((long)uint.MaxValue * 8, asf.BitRate);
+        Assert.Equal(((int)ushort.MaxValue, 0), (asf.BlockAlign, asf.BitsPerSample));
+        Assert.Equal(bytes.LongLength, asf.TotalLength);
+    }
+
+    /// <summary>The first audio declaration wins over a duplicate identity and leaves private extension bytes opaque.</summary>
+    [Fact]
+    public void Read_FirstAudioDeclarationWinsWithOpaqueCodecExtension()
+    {
+        var bytes = Asf(otherStreamFirst: true);
+        const int firstAudioOffset = 30 + 104 + 78;
+        const int audioObjectBytes = 96;
+        var first = bytes.AsSpan(firstAudioOffset, audioObjectBytes).ToArray();
+        var later = first.ToArray();
+        BinaryPrimitives.WriteUInt64LittleEndian(first.AsSpan(16), audioObjectBytes + 4);
+        BinaryPrimitives.WriteUInt32LittleEndian(first.AsSpan(64), 22);
+        BinaryPrimitives.WriteUInt16LittleEndian(first.AsSpan(72), 0x8009);
+        BinaryPrimitives.WriteUInt16LittleEndian(first.AsSpan(94), 4);
+        BinaryPrimitives.WriteUInt16LittleEndian(later.AsSpan(72), 9);
+        BinaryPrimitives.WriteUInt16LittleEndian(later.AsSpan(78), 0x0160);
+        BinaryPrimitives.WriteUInt16LittleEndian(later.AsSpan(80), 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(later.AsSpan(82), 22_050);
+        BinaryPrimitives.WriteUInt32LittleEndian(later.AsSpan(86), 4_000);
+        BinaryPrimitives.WriteUInt16LittleEndian(later.AsSpan(90), 1_024);
+        BinaryPrimitives.WriteUInt16LittleEndian(later.AsSpan(92), 0);
+        byte[] extended =
+        [
+            .. bytes.AsSpan(0, firstAudioOffset), .. first, 0xCC, 0xDD, 0xEE, 0xFF, .. later,
+            .. bytes.AsSpan(firstAudioOffset + audioObjectBytes)
+        ];
+        BinaryPrimitives.WriteUInt64LittleEndian(extended.AsSpan(16), firstAudioOffset + 2 * audioObjectBytes + 4);
+        BinaryPrimitives.WriteUInt32LittleEndian(extended.AsSpan(24), 4);
+
+        var asf = AsfAudioHeader.Read(extended, "two-audio.wma", TestContext.Current.CancellationToken);
+
+        Assert.Equal((0x0161, 2, 44_100L), (asf.FormatTag, asf.Channels, asf.SampleRate));
+        Assert.Equal((16_000L, 128_000L), (asf.AverageBytesPerSecond, asf.BitRate));
+        Assert.Equal((5_945, 16), (asf.BlockAlign, asf.BitsPerSample));
+        Assert.Equal(114.38, asf.DurationSeconds.GetValueOrDefault(), 9);
+        Assert.Equal(extended.LongLength, asf.TotalLength);
     }
 
     /// <summary>
