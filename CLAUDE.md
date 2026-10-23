@@ -226,6 +226,19 @@ esm cell npc-trace <file> <id>  # Trace NPC from FormID to cell
 #   (BoS block below) gate the probe; entries are the known asset name or `#XXXXXXXX` (a repeated tag's second
 #   section `~1`; quote a `#` name in PowerShell and POSIX shells); `mesh info|convert --entry '#TAG'` reads a type-1
 #   section. ⚠ A .clp inside a mounted disc image does not expand in the GUI tree (archive-backed leaves are refused).
+#   Oblivion X360 (2006-2-13): NO archive at the root, in data\ or in Data2\. The ten BSAs sit ONE FOLDER DOWN
+#     (data\Meshes\Oblivion - Meshes.bsa .. Data2\Voices Dialogue\Oblivion - Voices Dialogue.bsa), and Oblivion.ini
+#     beside data\ names six ([Archive] sArchiveList, line 540: absolute D:\ paths, D:\data2 for Data2; Inferred to be
+#     the six the game mounts, the xex's reader is not read). Since 2026-10-22 (ConsoleArchiveList) a Data folder whose
+#     top level mounts no archive reads that list (its own Oblivion.ini, else its parent's; D:\ = the ini's directory,
+#     each segment matched ignoring case and kept as spelled on disk): GameFileSystem.OpenDataFolder (list order; skips
+#     logged as warnings only for a list naming D:\ paths), BsaDiscovery (DataDirectory = data\, the loose root) and
+#     DataFolderIndex. The four Data2 twins of data's archives (SHA-256 equal) stay unmounted. List order, first wins,
+#     is Assumed; the six overlap only in 6,694 voice paths, byte-identical. bUseArchives (539) is not read (Assumed).
+#     Data2's LOOSE files mount after data's (AlternateDataFolders, Inferred): the [General] cache lists pair Data\x
+#     with Data2\x (lines 5-6), and [General] names two movies only Data2\Video holds (CreditsMenu.bik line 59,
+#     OblivionIntro.bik line 62). Data first is Assumed; the 29 loose paths both hold are byte-identical, and Data2
+#     alone adds four movies. No ini, or a top-level archive: as before.
 #   Morrowind Xbox BSA (2002 and GOTY): NAMELESS. When hashOffset == 8 x fileCount (87,632 = 8 x 10,954; GOTY
 #     108,424 = 8 x 13,553; a PC TES3 BSA has 12n + names there), the 8n hash table follows the records and data starts
 #     at 12 + 16n; entries list as unknown_<hash> under one root, a non-ascending table or a record past EOF refused.

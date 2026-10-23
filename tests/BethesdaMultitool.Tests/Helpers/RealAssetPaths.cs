@@ -787,6 +787,18 @@ internal static class RealAssetPaths
         {
             return DiscMedia("Fallout - New Vegas (2010-8-22, X360 - Final)", "Fallout - New Vegas (USA, Europe).iso");
         }
+
+        /// <summary>
+        ///     The Oblivion Xbox 360 retail build (2006-2-13), the disc's game partition: <c>default.xex</c>,
+        ///     <c>Oblivion.ini</c> and two Data folders, <c>data</c> and <c>Data2</c>, whose ten BSAs sit one folder
+        ///     below them (<c>data\Meshes\Oblivion - Meshes.bsa</c>); the ini's <c>[Archive] sArchiveList</c> names six
+        ///     of them (those the game mounts, Inferred). Never a Steam install, so it resolves only where the corpus
+        ///     is staged (through <see cref="SampleDirectory" />, like the builds above).
+        /// </summary>
+        public static string? OblivionX360Build()
+        {
+            return SampleDirectory(@"Builds\The Elder Scrolls IV - Oblivion (2006-2-13, X360 - Final)");
+        }
     }
 
     /// <summary>
