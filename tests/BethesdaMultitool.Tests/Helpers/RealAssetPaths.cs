@@ -821,6 +821,28 @@ internal static class RealAssetPaths
             return SampleDirectory(
                 @"Builds\The Elder Scrolls III - Morrowind - Game of the Year Edition (2003-10-21, Xbox - Final)");
         }
+
+        /// <summary>
+        ///     The Skyrim Xbox 360 retail master (2011-9-27): <c>extracted\Data\Skyrim.esm</c> in its build, big-endian
+        ///     ("4SET", signatures stored reversed), 356,830,925 bytes. Its PC twin is the 2011-10-6 Steam Disc build's
+        ///     <c>Game\Data\Skyrim.esm</c>. Resolves only where the corpus is staged (<see cref="SampleFile" />).
+        /// </summary>
+        public static string? SkyrimX360Master()
+        {
+            return SampleFile(
+                @"Builds\The Elder Scrolls V - Skyrim (2011-9-27, X360 - Final)\extracted\Data\Skyrim.esm");
+        }
+
+        /// <summary>
+        ///     The Fallout 3 Xbox 360 retail master (2008-8-22): <c>Data\Fallout3.esm</c> in its build, big-endian,
+        ///     291,648,826 bytes. Its PC twin is the 2008-9-26 PC build's <c>Game\Data\Fallout3.esm</c>. Resolves only
+        ///     where the corpus is staged (<see cref="SampleFile" />). The New Vegas Xbox 360 master is
+        ///     <see cref="NewVegasBuilds.X360Final2010" />.
+        /// </summary>
+        public static string? Fallout3X360Master()
+        {
+            return SampleFile(@"Builds\Fallout 3 (2008-8-22, X360 - Final)\Data\Fallout3.esm");
+        }
     }
 
     /// <summary>

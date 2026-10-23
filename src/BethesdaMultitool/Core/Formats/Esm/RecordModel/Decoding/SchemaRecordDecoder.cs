@@ -380,12 +380,13 @@ public static class SchemaRecordDecoder
     {
         var label = member.Name is { Length: > 0 } name ? name : sig;
 
-        // For a big-endian (Xbox 360) record, ask the conversion schema — the single source of Xbox
-        // fixed-LE truth — which byte offsets in THIS subrecord are stored little-endian even on Xbox, so
-        // the reads below can skip the byte-swap for exactly those fields. Null (the common case) means no
-        // override; on a PC/LE record we never even ask, so the decode is byte-identical to before.
+        // For a big-endian (Xbox 360) record, ask which byte offsets in THIS subrecord the record's game stores
+        // little-endian even on Xbox (scoped by game: the conversion schema for Fallout 3 and New Vegas, Skyrim's
+        // own measured fields for Skyrim), so the reads below can skip the byte-swap for exactly those fields.
+        // Null (the common case) means no override; on a PC/LE record we never even ask, so the decode is
+        // byte-identical to before.
         var leMap = ctx.BigEndian
-            ? SubrecordSchemaRegistry.GetFixedLeLayout(sig, ctx.RecordSignature, data.Length)
+            ? SubrecordSchemaRegistry.GetFixedLeLayout(ctx.Game, sig, ctx.RecordSignature, data.Length)
             : null;
 
         switch (member)
@@ -1312,8 +1313,8 @@ public static class SchemaRecordDecoder
         public ushort? FormVersion { get; } = formVersion;
 
         /// <summary>
-        ///     The top-level record signature (e.g. "WEAP", "RGDL"), used to resolve the conversion
-        ///     schema's per-subrecord fixed-LE layout for big-endian records.
+        ///     The top-level record signature (e.g. "WEAP", "RGDL"), used with <see cref="Game" /> to resolve
+        ///     the per-subrecord fixed-LE layout for big-endian records.
         /// </summary>
         public string RecordSignature { get; } = recordSignature;
 
