@@ -545,6 +545,87 @@ Bink and RAD Game Tools are trademarks of Epic Games / RAD Game Tools. This proj
 affiliated with, endorsed by, or licensed by them.
 
 ================================================================================
+ymfm (Aaron Giles) - YM3812 (OPL2) FM synthesis, ported to C#
+================================================================================
+
+Source: https://github.com/aaronsgiles/ymfm (commit 81aec25ccbb98f4873a255f7551ac4dadac59b4a)
+License: BSD-3-Clause
+
+Ported to C#, the YM3812 (OPL2) path only, and modified; every ported file keeps the notice
+below and lists its modifications:
+
+  - src/BethesdaMultitool/Core/Media/Opl/Ymfm/ (YmfmMath, YmfmOutput, YmfmInterface,
+    IYmfmEngineCallbacks, EnvelopeState, KeyonType, OpDataCache, FmRegisterConstants,
+    FmTables, FmOperator, FmChannel, FmEngine, OplRegisters, Ym3812): ymfm.h, ymfm_fm.h,
+    ymfm_fm.ipp, ymfm_opl.h and ymfm_opl.cpp restricted to the YM3812. The OPN, OPM, OPLL,
+    OPQ and OPL3 paths are not ported; rhythm-mode output is refused rather than ported.
+  - tests/BethesdaMultitool.Tests/Core/Media/Opl/Ymfm/ restate ymfm's rules and pin hashes of
+    its tables and of outputs an independent model of it rendered.
+
+The name of the copyright holder is not used to endorse or promote this project.
+
+BSD 3-Clause License
+
+Copyright (c) 2021, Aaron Giles
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+HMI OPL2 driver model (fmmidi.com) - ORIGINAL WORK, NO THIRD-PARTY CODE
+================================================================================
+
+src/BethesdaMultitool/Core/Media/Music/HmiOpl2Driver.cs, with HmiDriverImage.cs, AdlibBank.cs
+and OplWriteTiming.cs beside it, is an original model of fmmidi.com, the FM (OPL2) MIDI driver
+inside Daggerfall's HMIMDRV.386. It was written from:
+
+  * our own reading of the driver: a disassembly by recursive descent of the image in the
+    user's install, and our own emulation of it, both run as behaviour oracles only, under
+    TestOutput, never shipped;
+  * capture E, a DOSBox-X register log (DRO) of Daggerfall playing FMOVER_S, the oracle the
+    model is validated against (DOSBox-X, GPL, was run as a separate program only);
+  * libADLMIDI's model of HMI's volume arithmetic (commit 9c2c093,
+    src/models/model_hmi_sos.c, its "HMI SOS volume formula"), read as a cross-check only; no
+    code was taken from it. That file's header and src/models/LICENSE.txt are MIT (Copyright
+    (c) 2025-2026 Vitaly Novichkov); libADLMIDI as a whole is GPL-3.
+
+No driver code was transliterated. The driver's numeric tables, its initial state and the
+MELODIC.BNK and DRUM.BNK instrument banks are read at run time from the user's install, behind
+SHA-256 allowlists, and are not stored in this repository. The tests hold digests of them and a
+few values measured from them, not their bytes: the container's length and fmmidi.com's entry
+(offset 0x5C, 0x318C bytes), the initial state (the bend switch 1; per channel program 0, bend
+64, bend flag 0, range 2, volume 127, sustain 0), the numbers of the 16 melodic and 7 drum
+records whose connection bit is set, and the pitch byte (81) of two drum name entries. The
+synthetic tests' slot table equals the driver's because both are the OPL2 hardware's operator
+layout; the tests derive it from ymfm's operator map.
+
+Daggerfall and the Sound Operating System belong to their respective owners. This project is
+not affiliated with, endorsed by, or licensed by them.
+
+================================================================================
 kaitai_struct_formats game/fallout_dat.ksy - Fallout DAT structure reference
 ================================================================================
 
