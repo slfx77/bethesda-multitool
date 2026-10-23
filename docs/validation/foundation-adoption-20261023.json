@@ -1,0 +1,413 @@
+{
+  "schemaVersion": 1,
+  "status": "SCOPED_MANAGED_CONSUMER_QUALIFIED",
+  "recordedUtc": "2026-10-23T14:40:09.841983+00:00",
+  "runtimeCommit": "c994a2709cc57aff7bb87a615314f7ea5f2c1083",
+  "exactSharedCommit": "4821b836a68d686455f34cc1e48e5a06d060213f",
+  "sourceDelivery": [
+    {
+      "group": "land",
+      "commit": "cf25683a40db079b47f8f840261f9604bafa46f1",
+      "paths": [
+        "src/BethesdaMap2DProfiler/Map2DProfilerDataLoader.cs",
+        "src/BethesdaMultitool/App/Controls/WorldMap/Rendering/WorldMapCellDetailRenderer.cs",
+        "src/BethesdaMultitool/App/Controls/WorldMap/Rendering/WorldMapLayerRenderer.cs",
+        "src/BethesdaMultitool/App/Helpers/World/WorldMapCellPropertyBuilder.cs",
+        "src/BethesdaMultitool/App/Tabs/SingleFile/SingleFileTab.WorldMap.cs",
+        "src/BethesdaMultitool/Core/Formats/Esm/Models/Records/World/CellRecord.cs",
+        "src/BethesdaMultitool/Core/Formats/Esm/Parsing/Handlers/CellLinkageHandler.cs",
+        "src/BethesdaMultitool/Core/Formats/Esm/Parsing/Handlers/CellRecordHandler.cs",
+        "src/BethesdaMultitool/Core/Formats/Esm/Parsing/RecordParser.cs",
+        "src/BethesdaMultitool/Core/Formats/Esm/Planner/Cells/CellLandPlanner.cs",
+        "src/BethesdaMultitool/Core/Formats/Esm/Plugin/Cell/CellCaptureUnioner.cs",
+        "src/BethesdaMultitool/Core/Formats/Esm/Plugin/Writers/Encoders/World/CellEncoder.cs",
+        "src/BethesdaMultitool/Core/Formats/Esm/Terrain/LandQuadrants.cs",
+        "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/BuiltCellCpuData.cs",
+        "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/CachedCellMesh12.cs",
+        "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/TerrainCellCpuBuilder.cs",
+        "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/TerrainRenderer12.cs",
+        "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Terrain/TerrainMeshBuilder.cs",
+        "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Terrain/TerrainRaycaster.cs",
+        "src/BethesdaMultitool/Core/Semantic/LoadOrder/LoadOrderSelectionView.cs",
+        "src/BethesdaMultitool/Core/WorldData/HeightmapRenderer.cs",
+        "src/BethesdaMultitool/Core/WorldData/WorldMapViewportMath.cs",
+        "src/BethesdaMultitool/Core/WorldData/WorldRenderCache.cs",
+        "src/BethesdaRendererProfiler/RendererProfilerDataLoader.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Esm/Parsing/CellXclcGridParsingTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Esm/Planner/Cells/CellLandPlannerOwnLandTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Esm/Plugin/CellCaptureUnionerOwnLandTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Esm/Plugin/CellEncoderExteriorTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Terrain/LandQuadrantsTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Terrain/TerrainRaycasterTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Parsers/PnamParentLandInheritanceTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Parsers/PnamParentLandRetailTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Semantic/LoadOrder/LoadOrderParentLandTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Semantic/LoadOrder/MergedParentLandTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/WorldData/HiddenLandQuadrantMapTests.cs",
+        "tests/BethesdaMultitool.Tests/Helpers/EsmTestFileBuilder.cs"
+      ]
+    },
+    {
+      "group": "disc",
+      "commit": "dcefac4a6c772c81dbd887414cbe5dc89ba86e5d",
+      "paths": [
+        "src/BethesdaMultitool/Core/Formats/Archives/XdvdfsBackend.cs",
+        "src/BethesdaMultitool/Core/Formats/DiscImage/DiscImageBackend.cs",
+        "src/BethesdaMultitool/Core/Formats/DiscImage/DiscImageRecords.cs",
+        "src/BethesdaMultitool/Core/Formats/DiscImage/Iso9660FileSystem.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Archives/XdvdfsArchiveTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/BrotherhoodOfSteel/BosCutsceneRetailTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/BrotherhoodOfSteel/BosXboxAssetRetailTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/BrotherhoodOfSteel/BosXboxMeshRetailTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Classic/BrotherhoodOfSteelRetailTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/DiscImage/ChdFileTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/DiscImage/DiscImageExtentTests.cs"
+      ]
+    },
+    {
+      "group": "nif-and-shared-pin",
+      "commit": "885b48d2e8d2c8f9ef8c47364062511a0f86badd",
+      "paths": [
+        "src/BethesdaMultitool/Core/Modeling/Nif/NifModelMaterialReader.cs",
+        "src/BethesdaMultitool/Core/Modeling/Nif/NifModelRenderStateMapping.cs",
+        "src/BethesdaMultitool/Core/Modeling/Nif/NifTextureMapView.cs",
+        "tests/BethesdaMultitool.Tests/Core/Modeling/Nif/NifSamplerAnisotropyTests.cs",
+        "shared/Multitool.Shared"
+      ]
+    },
+    {
+      "group": "asset-export",
+      "commit": "d16d93f77b1acc34f28f30e5af202d5f7a3c9cca",
+      "paths": [
+        "src/BethesdaMultitool/Core/AssetBrowse/AssetExportService.cs",
+        "src/BethesdaMultitool/Core/AssetBrowse/AssetExportWorkflow.cs",
+        "src/BethesdaMultitool/App/Tabs/AssetBrowser/AssetBrowserTab.Export.cs",
+        "src/BethesdaMultitool/App/Tabs/AssetBrowser/AssetBrowserTab.xaml.cs",
+        "src/BethesdaMultitool/App/Tabs/AssetBrowser/AssetBrowserTab.Gallery.cs",
+        "src/BethesdaMultitool/CLI/Commands/Assets/AssetsCommand.cs",
+        "src/BethesdaMultitool/CLI/Commands/Dialogue/DialogueAudioCommand.cs",
+        "tests/BethesdaMultitool.Tests/Core/AssetBrowse/AssetExportWorkflowTests.cs"
+      ]
+    },
+    {
+      "group": "asf",
+      "commit": "c994a2709cc57aff7bb87a615314f7ea5f2c1083",
+      "paths": [
+        "src/BethesdaMultitool/Core/Formats/Audio/AsfAudioHeader.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Audio/AsfAudioHeaderTests.cs"
+      ]
+    }
+  ],
+  "scope": {
+    "runtimeAndTestPaths": 61,
+    "preservedGuidancePaths": 3,
+    "buildTargets": 5,
+    "casesPassed": 197,
+    "methods": 155,
+    "casesFailed": 0,
+    "casesSkipped": 0
+  },
+  "builds": [
+    {
+      "target": "bmt-portable",
+      "warnings": 547,
+      "errors": 0,
+      "compilerElapsed": "00:05:59.84",
+      "phaseSeconds": 361.4785346999997,
+      "changedHunkDiagnostics": []
+    },
+    {
+      "target": "bmt-tests",
+      "warnings": 1991,
+      "errors": 0,
+      "compilerElapsed": "00:04:26.27",
+      "phaseSeconds": 267.7896635000361,
+      "changedHunkDiagnostics": []
+    },
+    {
+      "target": "bmt-windows",
+      "warnings": 859,
+      "errors": 0,
+      "compilerElapsed": "00:08:35.31",
+      "phaseSeconds": 516.8784973999718,
+      "changedHunkDiagnostics": []
+    },
+    {
+      "target": "bethesdamap2dprofiler",
+      "warnings": 16,
+      "errors": 0,
+      "compilerElapsed": "00:00:10.65",
+      "phaseSeconds": 12.173795100068673,
+      "changedHunkDiagnostics": []
+    },
+    {
+      "target": "bethesdarendererprofiler",
+      "warnings": 17,
+      "errors": 0,
+      "compilerElapsed": "00:00:13.15",
+      "phaseSeconds": 14.687785999965854,
+      "changedHunkDiagnostics": []
+    }
+  ],
+  "tests": {
+    "nif": {
+      "cases": 18,
+      "methods": 10,
+      "xml": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\foundation-adoption-20261023\\actual-r2\\nif\\bmt-nif-adoption.xml",
+      "sha256": "b7177e34b87335a93c181ccf2dd5fec55de3dd67e2541c7f989f2ff583c52a7a",
+      "methodCases": {
+        "BethesdaMultitool.Tests.Core.Modeling.Nif.NifModelMaterialReaderTests.IdenticalKeys_ShareOneMaterial": 1,
+        "BethesdaMultitool.Tests.Core.Modeling.Nif.NifModelMaterialReaderTests.Texturing_ApplyModeMapsAndTransform": 3,
+        "BethesdaMultitool.Tests.Core.Modeling.Nif.NifModelMaterialReaderTests.PerPixelLighting_TextureSetSlotsBecomeLayers": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export.NifGlbExportTests.NativePreference_NeverConsultsAdmissionOrTheSharedBuild": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export.NifGlbExportTests.StaticTexturedScene_TakesTheNormalizedRouteWhenAdmitted": 2,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export.NifGlbExportTests.ProductionAdmissionTable_AdmitsNoFamily": 1,
+        "BethesdaMultitool.Tests.Core.Modeling.Nif.NifSamplerAnisotropyTests.OptionalWordRetainsRawValueAndPositiveCap": 6,
+        "BethesdaMultitool.Tests.Core.Modeling.Nif.NifSamplerAnisotropyTests.OlderFilterSixRetainsUnknownMaximumAndUnqualifiedRendering": 1,
+        "BethesdaMultitool.Tests.Core.Modeling.Nif.NifSamplerAnisotropyTests.OtherFilterRetainsWordWithoutInventingIntent": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export.NifNeutralSceneAdapterTests.TheDocumentSatisfiesTheSharedValidator": 1
+      }
+    },
+    "land": {
+      "cases": 110,
+      "methods": 91,
+      "xml": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\foundation-adoption-20261023\\actual-r2\\land\\bmt-land-adoption.xml",
+      "sha256": "c1dd3c0351d2229a40d63f78fadd592191b6b824c221951e651f311d829c0b85",
+      "methodCases": {
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain.LandQuadrantsTests.IsPixelHidden_ReadsTileRowsFromTheNorthEdge": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain.LandQuadrantsTests.VisibleIndexRanges_DrawExactlyTheVisibleQuadrantsOfTheSharedIndexBuffer": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain.LandQuadrantsTests.VisibleIndexRanges_SplitAtMostIntoTwoRuns": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain.LandQuadrantsTests.Describe_NamesTheHiddenQuadrants": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain.LandQuadrantsTests.ClearHiddenPixels_ZeroesOnlyHiddenMaskEntries": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain.LandQuadrantsTests.FillHiddenPixels_PaintsOnlyTheHiddenQuadrant": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain.LandQuadrantsTests.IsVertexHidden_SharesTheMiddleRowAndColumnBetweenQuadrants": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Plugin.CellCaptureUnionerOwnLandTests.Union_KeepsASecondaryCapturesOwnLandBesideThePrimarysDrawnTerrain": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Plugin.CellCaptureUnionerOwnLandTests.Union_PrefersThePrimarysOwnLand": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Plugin.CellCaptureUnionerOwnLandTests.Union_TakesASecondaryCapturesLandHideFlags": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Parsing.CellXclcGridParsingTests.ExteriorCell_ReadsGridFromXclc_RegardlessOfTrailingFlagsField": 2,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Parsing.CellXclcGridParsingTests.ExteriorCell_ReadsXclcByte8AsTheLandHideFlags": 2,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain.TerrainRaycasterTests.RaycastNearest_UsesSameQuadDiagonalAsTerrainMeshBuilder": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain.TerrainRaycasterTests.RaycastNearest_FnvCacheUsesRecoveredCheckerboardAndOtherProfilesStayFixed": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain.TerrainRaycasterTests.RaycastNearest_RespectsMaximumDistance": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain.TerrainRaycasterTests.RaycastNearest_RayPointingAwayFromCellMissesFootprint": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain.TerrainRaycasterTests.RaycastNearest_Cached33GridKeepsRendererFixed128Spacing": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain.TerrainRaycasterTests.RaycastNearest_HiddenQuadrantOccludesNothing": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain.TerrainRaycasterTests.RaycastNearest_VerticalRayHitsCachedFlatTerrain": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain.TerrainRaycasterTests.RaycastNearest_EveryQuadrantHiddenMisses": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain.TerrainRaycasterTests.RaycastNearest_VerticalRayFromBelowMissesCulledUnderside": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain.TerrainRaycasterTests.IsHitBehindTerrain_TransformedContactNear100kAllowsUlpDrift": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain.TerrainRaycasterTests.RaycastNearest_PreservesNative65GridAndCellSize": 1,
+        "BethesdaMultitool.Tests.Core.WorldData.HiddenLandQuadrantMapTests.ComputeHeightmapData_LeavesAFullyHiddenCellOutOfTheTerrainExtent": 1,
+        "BethesdaMultitool.Tests.Core.WorldData.HiddenLandQuadrantMapTests.Framing_SkipsACellWhoseQuadrantsAreAllHidden": 1,
+        "BethesdaMultitool.Tests.Core.WorldData.HiddenLandQuadrantMapTests.ComputeHeightmapData_ClearsTheBlurredWaterOverAHiddenQuadrant": 1,
+        "BethesdaMultitool.Tests.Core.WorldData.HiddenLandQuadrantMapTests.ComputeHeightmapData_LeavesHiddenQuadrantPixelsBlankAndDry": 1,
+        "BethesdaMultitool.Tests.Core.WorldData.HiddenLandQuadrantMapTests.WaterMasks_AreDryOverHiddenQuadrants": 1,
+        "BethesdaMultitool.Tests.Core.Semantic.LoadOrder.LoadOrderParentLandTests.Selected_view_output_for_oblivion_is_unchanged": 1,
+        "BethesdaMultitool.Tests.Core.Semantic.LoadOrder.LoadOrderParentLandTests.Selected_view_draws_a_use_land_data_childs_cells_from_its_parent": 3,
+        "BethesdaMultitool.Tests.Core.Semantic.LoadOrder.LoadOrderParentLandTests.Selected_view_keeps_a_child_without_bit_zero_on_its_own_land": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Models.RecordCollectionCellMergeTests.MergeWith_TerrainCarryDisabled_OverridesOwnTerrainSurvives": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Models.RecordCollectionCellMergeTests.MergeWith_TerrainCarryDisabled_OverrideKeepsOnlyItsOwnTerrain": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.Tes4ParentTerrainInheritanceTests.AttachTerrainData_UnknownGameNeverDropsLands": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.Tes4ParentTerrainInheritanceTests.InheritTerrain_ChildCellBorrowsParentSameGridTerrain": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.Tes4ParentTerrainInheritanceTests.InheritTerrain_WalksWnamChainAndGuardsCycles": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.Tes4ParentTerrainInheritanceTests.AttachTerrainData_Fo3FamilyKeepsVtexLands": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.Tes4ParentTerrainInheritanceTests.AttachTerrainData_Fo3FamilyKeepsUncompressedLayerLessLands": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.Tes4ParentTerrainInheritanceTests.AttachTerrainData_Tes4CompressedLayerLessLandStillAttaches": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.Tes4ParentTerrainInheritanceTests.InheritTerrain_Fo3FamilyIsUntouched": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.Tes4ParentTerrainInheritanceTests.AttachTerrainData_Tes4VtexOnlyRelicLandIsSkipped": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.Tes4ParentTerrainInheritanceTests.AttachTerrainData_Tes4UntexturedUncompressedRelicIsSkipped": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Planner.Cells.CellLandPlannerOwnLandTests.LandlessCellDrawingTheParentsLand_EmitsNoLand": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Planner.Cells.CellLandPlannerOwnLandTests.OwnLandSetAside_EmitsTheOwnHeightsAndVisualData": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Planner.Cells.CellLandPlannerOwnLandTests.OwnLandWithoutVisualData_EmitsNoneRatherThanTheParents": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Planner.Cells.CellLandPlannerOwnLandTests.EngineFlatDefault_IsNeverEmittedAsTheCellsLand": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.UseLandData_LandlessChildCellHoldsTheParentsSameGridLand": 3,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.HideFlags_HideTheirQuadrantsInEveryWorld": 3,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.NoLandscapeWorldHidesEveryQuadrantInSkyrimOnly": 4,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.WithoutBitZero_ChildCellsKeepWhatTheyHaveAndDrawIt": 3,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.UseLandData_ChainPassesThroughParentsThatAlsoSetBitZero": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.UseLandData_InteriorAndPersistentCellsAreNotGridTerrain": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.UseLandData_SourceWithoutLandAtTheGridHoldsTheEngineFlatDefault": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.UseLandData_ChainStopsAtTheFirstParentWithoutBitZero": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.UseLandData_RunningTwiceKeepsTheOwnLandAndTheMask": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.UseLandData_PersistentReferenceCountsAtTheGridItsPositionKeys": 3,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.UseLandData_IsUnreadPastSkyrim": 3,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.UseLandData_OwnLandCellDrawsTheParentsLandAndKeepsItsOwnBesideIt": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.UseLandData_PersistentReferenceKeyTruncatesTowardZero": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.UseLandData_UnresolvedParentOrCycleLeavesCellsUntouched": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.UseLandData_VisualOnlyOwnLandMovesAside": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.UseLandData_FlatDefaultHeightIsTheChildsOwnOrInSkyrimTheSources": 3,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.Tes4RuleIgnoresParentUseFlags": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.UseLandData_SourceLandWithoutHeightsHoldsTheFlatDefaultUnderItsVisualData": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.UseLandData_ParentWithoutVisualDataLeavesTheChildDrawingNone": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.UseLandData_MovedReferencesCountWhereTheEngineAddsThem": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.UseLandData_ChainGapIsNotSkipped": 1,
+        "BethesdaMultitool.Tests.Core.Parsers.PnamParentLandInheritanceTests.UseLandData_InitiallyDisabledReferencesCount": 1,
+        "BethesdaMultitool.Tests.Core.Semantic.LoadOrder.MergedParentLandTests.OtherGamesAreLeftAsMerged": 1,
+        "BethesdaMultitool.Tests.Core.Semantic.LoadOrder.MergedParentLandTests.DumpPreviewMasterTerrainOff_PreservesCapturedTerrainAndLeavesTheMissingCellEmpty": 1,
+        "BethesdaMultitool.Tests.Core.Semantic.LoadOrder.MergedParentLandTests.LaterWorldRecordClearingBitZero_DrawsTheCellsOwnLandAgain": 1,
+        "BethesdaMultitool.Tests.Core.Semantic.LoadOrder.MergedParentLandTests.DumpPreviewMasterTerrainOn_PreservesCapturedFieldsAndTheSelectedMasterHoleFill": 1,
+        "BethesdaMultitool.Tests.Core.Semantic.LoadOrder.MergedParentLandTests.PluginOverrideWithoutXclcByteEight_HidesNothingWhateverItsMasterStored": 1,
+        "BethesdaMultitool.Tests.Core.Semantic.LoadOrder.MergedParentLandTests.DlcChildCellOverride_DrawsTheMastersSourceLandAndTheMergedReferences": 1,
+        "BethesdaMultitool.Tests.Core.Semantic.LoadOrder.MergedParentLandTests.OverrideParsedWithoutTheParentWorld_SetsItsOwnLandAsideOnceMerged": 1,
+        "BethesdaMultitool.Tests.Core.Semantic.LoadOrder.MergedParentLandTests.DumpCellWithoutXclcByteEight_TakesTheLoadOrdersByte": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Plugin.CellEncoderExteriorTests.Encode_ExteriorCell_EmitsXclcWithGridCoords": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Plugin.CellEncoderExteriorTests.Encode_ExteriorCell_KeepsTheXclcLandHideFlags": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Plugin.CellEncoderExteriorTests.Encode_InteriorCell_OmitsXclc": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Plugin.CellEncoderExteriorTests.Encode_ExteriorCell_KeepsInteriorBitClear": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Plugin.CellEncoderExteriorTests.Encode_CanonicalOrder_EdidBeforeFullBeforeDataBeforeXclc": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Plugin.CellEncoderExteriorTests.Encode_ExteriorCell_MissingGridCoords_StillEmitsXclcWithZeroCoordsAndWarning": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Planner.Cells.CellLandPlannerTests.Mismatched_Captured_Heightmap_Falls_Back_To_Exact_Runtime_Mesh": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Planner.Cells.CellLandPlannerTests.Complete_Runtime_Mesh_Without_Base_Height_Provenance_Fails_Closed": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Planner.Cells.CellLandPlannerTests.Mismatched_Runtime_Mesh_Does_Not_Contribute_Vertex_Colors": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Planner.Cells.CellLandPlannerTests.Complete_Runtime_Mesh_Preserves_Enriched_Absolute_Base_Height": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Planner.Cells.CellLandPlannerTests.GridMatched_Runtime_Mesh_With_Different_Parent_Is_Rejected": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Planner.Cells.CellLandPlannerTests.DmpNew_Exterior_Prefers_Captured_Heightmap": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Planner.Cells.CellLandPlannerTests.Captured_Vhgt_Wins_When_Runtime_Mesh_Is_Partial": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Planner.Cells.CellLandPlannerTests.GridMatched_Captured_Heightmap_With_Different_Parent_Is_Rejected": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Records.EsmLandEnricherMasterTerrainTests.DumpFieldsWin_MasterFillsOnlyTheHoles": 1
+      }
+    },
+    "disc": {
+      "cases": 46,
+      "methods": 33,
+      "xml": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\foundation-adoption-20261023\\actual-r2\\disc\\bmt-disc-adoption.xml",
+      "sha256": "922c418154bf7d9a268e3cbf7c4d7cc89cdeebb6c9e7bb7bbb3c87066e113d18",
+      "methodCases": {
+        "BethesdaMultitool.Tests.Core.Formats.DiscImage.DiscImageExtentTests.AFileRunningPastTheImageIsListedAtItsDeclaredSizeAndRefusedBeforeAnyRead": 3,
+        "BethesdaMultitool.Tests.Core.Formats.DiscImage.DiscImageExtentTests.AnExtentEndingOnTheLastSectorAndAnEmptyFileReadAsBefore": 3,
+        "BethesdaMultitool.Tests.Core.Formats.DiscImage.DiscImageExtentTests.ADirectoryRunningPastTheImageRefusesTheOpen": 2,
+        "BethesdaMultitool.Tests.Core.Formats.DiscImage.DiscImageExtentTests.AnExtractionAllocatesTheFileOnce": 2,
+        "BethesdaMultitool.Tests.Core.Formats.DiscImage.DiscImageExtentTests.AFileHoldingAForm2SectorStillExtractsAsItsSectorTails": 1,
+        "BethesdaMultitool.Tests.Core.Formats.DiscImage.DiscImageExtentTests.ADirectoryOverTheBoundRefusesTheOpenAndOneAtItIsRead": 1,
+        "BethesdaMultitool.Tests.Core.Formats.DiscImage.DiscImageExtentTests.ARefusedFileLeavesNothingOnDisk": 1,
+        "BethesdaMultitool.Tests.Core.Formats.DiscImage.ChdFileTests.EveryRawCodecReproducesTheInputAndTheHeaderHash": 4,
+        "BethesdaMultitool.Tests.Core.Formats.DiscImage.ChdFileTests.EveryCdCodecReproducesTheSectorsWithTheirEccRegenerated": 3,
+        "BethesdaMultitool.Tests.Core.Formats.DiscImage.ChdFileTests.ATruncatedCdImageListsEveryFileAndRefusesToReadThem": 3,
+        "BethesdaMultitool.Tests.Core.Formats.DiscImage.ChdFileTests.ArchiveProbeClaimsACdShapedChd": 1,
+        "BethesdaMultitool.Tests.Core.Formats.DiscImage.ChdFileTests.CdSectorSourceServesTheIso9660DescriptorFromRawSectors": 1,
+        "BethesdaMultitool.Tests.Core.Formats.DiscImage.ChdFileTests.ChdStreamReadsAcrossHunkBoundariesAndSeeks": 1,
+        "BethesdaMultitool.Tests.Core.Formats.DiscImage.ChdFileTests.FlacCodecDecodesAudioShapedDataThroughTheByteOrderMarker": 1,
+        "BethesdaMultitool.Tests.Core.Formats.DiscImage.ChdFileTests.ACorruptedHunkIsRefusedByItsCrc": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Archives.XdvdfsArchiveTests.TheFolderCensusKeepsDirectoriesThatHoldNoFile": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Archives.XdvdfsArchiveTests.ATreeOffTheXgd3BaseOrMissingItsTrailingMagicIsNotFound": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Archives.XdvdfsArchiveTests.TheTreeAtTheXgd3RedumpBaseMountsThroughTheProbeChain": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Archives.XdvdfsArchiveTests.ADescriptorMissingItsTrailingMagicIsNotClaimed": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Archives.XdvdfsArchiveTests.ARootExtentPastTheEndOfTheImageIsNotClaimed": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Archives.XdvdfsArchiveTests.APlainIso9660ImageIsLeftToTheDiscImageBackend": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Archives.XdvdfsArchiveTests.TheDirectoryTablesAreAccountedForByteForByte": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Archives.XdvdfsArchiveTests.TheSameTreeAtTheXgd1BaseStillMountsAtXgd1": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Archives.XdvdfsArchiveTests.TheProbeIsGatedOnTheDiscImageExtensions": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Archives.XdvdfsArchiveTests.TheProbeChainMountsAnXdvdfsImageAndFlattensItsNestedDirectories": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Archives.XdvdfsArchiveTests.AFileExtentPastTheEndOfTheImageRefusesTheVolume": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Archives.XdvdfsArchiveTests.AnEntryNoArrayHoldsIsRefusedBeforeTheArrayIsCreated": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Archives.XdvdfsArchiveTests.AZeroByteInAnAlignmentPadIsNotAcceptedAsFiller": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Archives.XdvdfsArchiveTests.ATreeNestedPastTheDepthBoundIsRefusedRatherThanTruncated": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Archives.XdvdfsArchiveTests.AnXgd3VolumeReadsTheSameTreeOffsetByItsBase": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Archives.XdvdfsArchiveTests.AnEntryExtractsTheBytesAtItsSectorExtent": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Archives.XdvdfsArchiveTests.AnEntryTheTreeNeverLinksToBreaksTheTilingGate": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Archives.XdvdfsArchiveTests.TwoDirectoriesSharingOneTableAreRefusedRatherThanCountedOnce": 1
+      }
+    },
+    "export": {
+      "cases": 15,
+      "methods": 13,
+      "xml": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\foundation-adoption-20261023\\actual-r2\\export\\bmt-export-adoption.xml",
+      "sha256": "dd9d29ef2de16fb6c4418f35493e5fc04069893c0c12465eb6296dec37674a92",
+      "methodCases": {
+        "BethesdaMultitool.Tests.Core.AssetBrowse.AssetExportServiceTests.ActualReadProvenanceCannotBeReplacedAndLaterItemsStillExport": 2,
+        "BethesdaMultitool.Tests.Core.AssetBrowse.AssetExportServiceTests.PublicationFailureCleansTemporaryFileAndContinues": 1,
+        "BethesdaMultitool.Tests.Core.AssetBrowse.AssetExportServiceTests.CancellationDuringReadPreservesOutputAndPublishesNothing": 1,
+        "BethesdaMultitool.Tests.Core.AssetBrowse.AssetExportServiceTests.DoesNotRelabelPayloadFromDifferentProvenance": 1,
+        "BethesdaMultitool.Tests.Core.AssetBrowse.AssetExportServiceTests.RefusesTraversalInputReplacementAndUnrequestedOverwrite": 1,
+        "BethesdaMultitool.Tests.Core.AssetBrowse.AssetExportServiceTests.PreservesPathsDeduplicatesAndContinuesAfterItemFailure": 1,
+        "BethesdaMultitool.Tests.Core.AssetBrowse.AssetExportServiceTests.CorruptTextureDoesNotPublishOutput": 1,
+        "BethesdaMultitool.Tests.Core.AssetBrowse.AssetExportServiceTests.CancellationAfterSuccessRetainsCompletedOutput": 1,
+        "BethesdaMultitool.Tests.Core.AssetBrowse.AssetExportWorkflowTests.FailedOutputRetainsSourceAndOriginalErrorUntilExplicitRetry": 2,
+        "BethesdaMultitool.Tests.Core.AssetBrowse.AssetExportWorkflowTests.ActionAndSourceCleanupKeepBothOriginalErrors": 1,
+        "BethesdaMultitool.Tests.Core.AssetBrowse.AssetExportWorkflowTests.RetirementDrainsTheWholeAdmittedAction": 1,
+        "BethesdaMultitool.Tests.Core.AssetBrowse.AssetExportWorkflowTests.SuccessfulExportRetiresOriginalSourceAfterPublication": 1,
+        "BethesdaMultitool.Tests.Core.AssetBrowse.AssetExportWorkflowTests.CancellationRemainsCancellationAfterSourceRetirement": 1
+      }
+    },
+    "asf": {
+      "cases": 8,
+      "methods": 8,
+      "xml": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\foundation-adoption-20261023\\actual-r2\\asf\\bmt-asf-adoption.xml",
+      "sha256": "2d0a8559b645bd99dde6145019c1c1b38009e7604003365e9704b19be9cbf0c7",
+      "methodCases": {
+        "BethesdaMultitool.Tests.Core.Formats.Audio.AsfAudioHeaderTests.Read_PreservesUnsignedFieldsAndZeroSampleWidth": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Audio.AsfAudioHeaderTests.IsAsf_TakesOnlyTheHeaderObjectGuid": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Audio.AsfAudioHeaderTests.Read_SkipsAStreamOfAnotherType": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Audio.AsfAudioHeaderTests.Read_FirstAudioDeclarationWinsWithOpaqueCodecExtension": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Audio.AsfAudioHeaderTests.Read_ReportsTheAudioStreamAndTheDuration": 1,
+        "BethesdaMultitool.Tests.Core.Formats.Audio.AsfAudioHeaderTests.Read_BytesSharedDoesNotAdmit_AreRefused": 1,
+        "BethesdaMultitool.Tests.CLI.Commands.Audio.AudioConsoleFormatsCommandTests.Decode_ArchiveEntriesAndBatch_DecodeXboxAdpcmAndAiff": 1,
+        "BethesdaMultitool.Tests.CLI.Commands.Audio.AudioConsoleFormatsCommandTests.InfoAndDecode_Wma_ReportsTheStreamAndRefusesToDecode": 1
+      }
+    }
+  },
+  "binding": {
+    "producerRows": 51,
+    "distinctProducerPairs": 23,
+    "deploymentRecords": 106,
+    "allMandatorySourcePdbChecksPassed": true,
+    "mandatoryPriAndShaderPackChecksPassed": true,
+    "allThreePacksIdentical": true
+  },
+  "ownership": {
+    "terminal": true,
+    "logsDrained": true,
+    "timedOut": false,
+    "killedOwnedTree": false,
+    "cleanupFailures": [],
+    "matchingHoldRemoved": true,
+    "rootThread": 19,
+    "finishedUtc": "2026-10-23T14:35:32.8966461+00:00"
+  },
+  "evidence": {
+    "actualQualification": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\foundation-adoption-20261023\\actual-r2\\qualification.json",
+      "sha256": "ba856778b299c12ec92d55353e4801bfaeea4dee3563b60b034567fa4d5a520a"
+    },
+    "independentReview": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\foundation-adoption-20261023\\r2-consumer-qualification-review.json",
+      "sha256": "20ef9b56244e719145a8612b089d48ee7e26a2e203f48d3ad5010ecc4eeb0ef2"
+    },
+    "supervisor": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\foundation-adoption-20261023\\supervisor-r2\\result.json",
+      "sha256": "b5756ca429719da75b702124eac5deb58c5a96aae8db8d1b1610855255a7f598"
+    },
+    "activation": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\foundation-adoption-20261023\\activation-r2\\result.json",
+      "sha256": "793a3d4e78f7225b56db41deea7ba53ae3a56a42d05c57fbc9b5398274381b6b"
+    },
+    "sourceFreeze": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\foundation-adoption-20261023\\controls-r2\\source-freeze.json",
+      "sha256": "662400310f49f64a158007b5171fe65ea6d41350f3aaa2a8ed39f29ab32718ca"
+    },
+    "runtimeDelivery": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\foundation-adoption-20261023\\runtime-delivery-r2.json",
+      "sha256": "044c2b7a4edf209fbaa6e997caf619711cd134cc7fc53c3a2bb122ea7b195937"
+    },
+    "originalR1FailureReconciliation": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\foundation-adoption-20261023\\r1-retirement-reconciliation.json",
+      "sha256": "b7511e0bd381a24ebcf05d4a15c115e46951ad1a8cfb9bb616f0e4b4930c7cf9"
+    }
+  },
+  "historicalR1": {
+    "passed": false,
+    "windowsIncomplete": true,
+    "focusedCasesExecuted": 0,
+    "laterSourceChangesInvalidateOldAppProducts": true,
+    "originalFailureAndMissingRecordsPreserved": true
+  },
+  "limits": [
+    "Only the completed source stack matches this combined qualification; intermediate commits were not independently built.",
+    "Selected portable cases and current Windows builds do not establish whole-application or release readiness.",
+    "No GUI, native pixel, retail corpus, audible comparison, export appearance, platform publish or performance benchmark executed.",
+    "Existing repository-wide warning, callable, dependency, licensing and rollout obligations remain open."
+  ],
+  "applicationComplete": false,
+  "releaseReady": false,
+  "publicOperations": false
+}

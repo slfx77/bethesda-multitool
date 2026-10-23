@@ -1,0 +1,175 @@
+{
+  "schemaVersion": 1,
+  "status": "SCOPED_CONSUMER_QUALIFIED_NO_PERFORMANCE_BENCHMARK",
+  "recordedUtc": "2026-10-23T14:40:09.841983+00:00",
+  "sourceAuthority": {
+    "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\foundation-adoption-20261023\\controls-r2\\source-freeze.json",
+    "sha256": "662400310f49f64a158007b5171fe65ea6d41350f3aaa2a8ed39f29ab32718ca"
+  },
+  "sourceRepair": {
+    "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\foundation-adoption-20261023\\r2-source-repair.json",
+    "sha256": "22257abfbd00daeb97c2bb266983c0167978aa3c8fe9164d13acd13a89e8427b"
+  },
+  "exactSharedTarget": "4821b836a68d686455f34cc1e48e5a06d060213f",
+  "callableCensusComplete": false,
+  "qualityMilestoneClosed": false,
+  "scope": "Five delivered groups only; no whole-BMT cost/allocation/performance claim.",
+  "records": [
+    {
+      "group": "asf",
+      "callables": [
+        "AsfAudioHeader.Read",
+        "AsfAudioHeader constructor"
+      ],
+      "change": "Project six literal fields from FirstAudioStream; remove second object walk, six rereads and two private GUID declarations.",
+      "time": "O(1) projection after unchanged admission; removes extra O(k) objects-before-first-audio walk.",
+      "space": "Fixed metadata, no new payload copy. Existing byte[] input remains fully retained; not end-to-end streaming.",
+      "policy": "Keep MemoryStream/synchronous bridge, unsigned widths, IsAsf, WMA refusal and opaque private extensions.",
+      "evidence": {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\foundation-adoption-20261023\\asf-first-audio-adapter-proposal.json",
+        "sha256": "ae9885286214cbc52b4a2fbcfe60794fc246325869d9c8a45923db88fed8cd71"
+      }
+    },
+    {
+      "group": "asset-export",
+      "callables": [
+        "AssetExportService.ExportCoreAsync",
+        "AssetExportWorkflow.Create",
+        "AssetExportWorkflow.RunAsync",
+        "AssetExportWorkflow.IsOrdinaryFailure",
+        "GUI export/shutdown and CLI wrappers"
+      ],
+      "change": "Reuse Shared staging/retained workflow; failed-output prerequisites retire before original source, and retry does not replay processing.",
+      "time": "Fixed bridge setup/transfer per action; item enumeration, copying, conversion and aggregate traversal remain input-dependent. No global constant-time claim.",
+      "space": "No extra source payload copy. Staging and unsettled output/source owners remain retained until cleanup succeeds; failure storage is explicit.",
+      "policy": "Preserve original/aggregate errors, successful earlier outputs, cancellation and CLI exit/JSON behavior.",
+      "evidence": {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\bmt-asset-export-shared-20261023\\source-inventory.json",
+        "sha256": "c76e846a4425baeede60fc4c41b0ecf6d1e005b10cc6a547d310dab318c69a82"
+      }
+    },
+    {
+      "group": "land",
+      "callables": [
+        "CellLinkageHandler.ApplyParentLandRules",
+        "SingleFileTab world-map merge caller",
+        "Map2DProfilerDataLoader merge caller",
+        "RendererProfilerDataLoader merge caller"
+      ],
+      "change": "Preserve selected captured/master-hole-fill terrain references while recomputing existing viewer hide/cull; default plugin policy remains false.",
+      "time": "Adds a branch within the existing pass, no additional enrichment pass. Wider inherited traversal/render/picking costs need their own callable records.",
+      "space": "Narrow repair adds no terrain-array/material/heightmap copy; existing viewer clones/caches/storage remain.",
+      "policy": "OFF leaves missing cells empty; ON fills selected holes. Own/effective provenance stays distinct. Synthetic tests are not actual DMP visuals.",
+      "evidence": {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\bmt-dump-terrain-preservation-20261023.json",
+        "sha256": "e1c05ee85085483fa51eef20853843c06848035909f4d7e3106afc9fda5778a5"
+      }
+    },
+    {
+      "group": "nif-and-shared-pin",
+      "callables": [
+        "NifModelRenderStateMapping.Anisotropy",
+        "NifModelMaterialReader existing sampler construction",
+        "NifTextureMapView optional maximum decoding"
+      ],
+      "change": "Carry optional intent/raw maximum in existing descriptors. R2 uses an early guard instead of nested conditional.",
+      "time": "Fixed per-map metadata work; existing material/texture enumeration remains input-dependent.",
+      "space": "Small scalar/nullable metadata, no texture resampling or payload duplication. GPU costs belong to separate Shared renderer contracts.",
+      "policy": "Unknown provenance does not invent a maximum or broaden production export admission.",
+      "afterMappingSha256": "89738cb1296e56d0ec0fe898a5ff595e588dd4982729c539f6b0fd4717295822",
+      "evidence": {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\bmt-foundation-reconcile-20261023.json",
+        "sha256": "c7d1a38553d6d45ff21c2bad2a1519b5152e197d0f1b6805074f0c353e1c14cb"
+      }
+    },
+    {
+      "group": "disc",
+      "callables": [
+        "DiscImageBackend extent/extraction",
+        "Iso9660FileSystem directory bounds",
+        "XdvdfsBackend volume/tree admission"
+      ],
+      "change": "Preserve inherited bounded extent/allocation corrections; no replacement parser/framework from this task.",
+      "time": "No global bound newly claimed; exact tree/hunk/extent work remains subject to scoped inherited callable review.",
+      "space": "Requested-file, directory and decoded-hunk state remain explicit; synthetic extent/allocation tests are not a retail performance measurement.",
+      "policy": "Keep declared extent refusals and partial-success behavior.",
+      "evidence": {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\bmt-foundation-reconcile-20261023.json",
+        "sha256": "c7d1a38553d6d45ff21c2bad2a1519b5152e197d0f1b6805074f0c353e1c14cb"
+      }
+    }
+  ],
+  "historicalWarningDebt": {
+    "receipt": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\foundation-adoption-20261023\\r1-partial-qualification.json",
+      "sha256": "ccfb5dc47b5a483d69050944e12122ce760f9ffce421c26df172112281e93f1d"
+    },
+    "portableWarnings": 1086,
+    "portableErrors": 0,
+    "testsBuildWarnings": 1991,
+    "testsBuildErrors": 0,
+    "changedHunkBeforeR2": "NIF:173:42 S3358 compiled6e2324f9; source repair alone cannot clear its result.",
+    "r2CurrentWarningCounts": {
+      "bmt-portable": 547,
+      "bmt-tests": 1991,
+      "bmt-windows": 859,
+      "bethesdamap2dprofiler": 16,
+      "bethesdarendererprofiler": 17
+    },
+    "r2ChangedHunkDiagnostics": {
+      "bmt-portable": [],
+      "bmt-tests": [],
+      "bmt-windows": [],
+      "bethesdamap2dprofiler": [],
+      "bethesdarendererprofiler": []
+    },
+    "repositoryWideRemediationClosed": false
+  },
+  "measurements": {
+    "r2BuildPhaseSeconds": {
+      "bmt-portable": 361.4785346999997,
+      "bmt-tests": 267.7896635000361,
+      "bmt-windows": 516.8784973999718,
+      "bethesdamap2dprofiler": 12.173795100068673,
+      "bethesdarendererprofiler": 14.687785999965854
+    },
+    "r2BindingPhaseSeconds": {
+      "bmt-portable": 74.58168320008554,
+      "bmt-tests": 44.03730630001519,
+      "bmt-windows": 12.481144600082189,
+      "bethesdamap2dprofiler": 1.1761020000558347,
+      "bethesdarendererprofiler": 0.8796030000085011
+    },
+    "r2TestPhaseSeconds": {
+      "nif": 9.83070549997501,
+      "land": 7.957938999985345,
+      "disc": 7.3243503998965025,
+      "export": 7.0493934999685735,
+      "asf": 7.096508199931122
+    },
+    "r2WholeOwnerSeconds": 1395.5587708998937,
+    "peakPhysicalBytes": null,
+    "peakCommitBytes": null,
+    "allocationBytes": null,
+    "outputBytes": null,
+    "benchmarkPerformedByThisTask": false
+  },
+  "qualification": {
+    "status": "SCOPED_MANAGED_CONSUMER_PASSED",
+    "plannedTargets": 5,
+    "plannedCases": 197,
+    "plannedMethods": 155,
+    "actualCasesPassed": 197,
+    "actualCasesFailed": 0,
+    "actualCasesSkipped": 0,
+    "actualResultReceipt": "C:\\dev\\Multitool\\BethesdaMultitool\\docs\\validation\\foundation-adoption-20261023.json",
+    "actualResultReceiptSha256": "274e6e85906334ed6884606e22e0ae68502288d36ed4f545a0c665966ffca3e2",
+    "ownersReturned": true,
+    "consumerQualified": true,
+    "limits": [
+      "No GUI/native/corpus/platform/release acceptance",
+      "Existing component receipts are references, not new executions",
+      "No complete callable/graph/duplication/license census"
+    ]
+  }
+}
