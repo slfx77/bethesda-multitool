@@ -111,6 +111,7 @@ public sealed class RenderableSubmeshClonerTests
         nameof(RenderableSubmesh.HasAuthoredOblivionHairLayerInputs),
         nameof(RenderableSubmesh.OblivionHairLayerDiffusePath),
         nameof(RenderableSubmesh.OblivionHairLayerTexturePath),
+        nameof(RenderableSubmesh.OriginalSkyrimSkin),
         nameof(RenderableSubmesh.IsFaceGen),
         nameof(RenderableSubmesh.SubsurfaceColor),
         nameof(RenderableSubmesh.AnimatedEmissiveColor),

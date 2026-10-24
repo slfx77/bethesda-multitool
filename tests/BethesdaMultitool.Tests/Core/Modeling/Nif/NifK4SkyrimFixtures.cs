@@ -126,6 +126,33 @@ internal static class NifK4SkyrimFixtures
         return builder.Build();
     }
 
+    /// <summary>Rigid Prn source with noncommuting authored root/shape transforms and scale.</summary>
+    public static byte[] RigidShieldScene(bool parentMetadata = true, uint rootFlags = 0x0E)
+    {
+        var builder = new NifTestFileBuilder(false, 83, 12);
+        var root = builder.AddString("ShieldSource");
+        var shape = builder.AddString("ShieldSurface");
+        var parent = builder.AddString("Prn");
+        var target = builder.AddString("AuthoredParentDecoy"); // Engine's shield branch selects literal Shield.
+        builder.AddBlock("NiNode", w =>
+        {
+            NifTestBlockLayouts.ObjectNet(w, root, parentMetadata ? [5] : []);
+            w.U32(rootFlags).F32s(3, 4, 5).F32s(0, -1, 0, 1, 0, 0, 0, 0, 1).F32(2).Ref(-1);
+            NifTestBlockLayouts.NodeTail(w, [1]);
+        });
+        builder.AddBlock("NiTriShape", w =>
+        {
+            NifTestBlockLayouts.ObjectNet(w, shape);
+            w.U32(0x0E).F32s(1, 2, 3).F32s(1, 0, 0, 0, 0, -1, 0, 1, 0).F32(1).Ref(-1);
+            w.Ref(2).Ref(-1).U32(0).I32(-1).Bool(false).Ref(3).Ref(-1);
+        });
+        builder.AddBlock("NiTriShapeData", w => TriangleData(w, true, false));
+        builder.AddBlock("BSLightingShaderProperty", w => Lighting(w, new NifK4Lighting(), 4));
+        builder.AddBlock("BSShaderTextureSet", w => NifTestBlockLayouts.TextureSet(w, new NifK4Lighting().Slots));
+        builder.AddBlock("NiStringExtraData", w => w.StringIndex(parent).StringIndex(target));
+        return builder.Build();
+    }
+
     /// <summary>
     ///     A terrain-style segmented shape: 0 NiNode "Root" [1]; 1 BSSegmentedTriShape named <paramref name="shapeName" />
     ///     (data 2, no shader, no alpha, one segment over the triangle); 2 NiTriShapeData. Retail .btr segmented shapes link

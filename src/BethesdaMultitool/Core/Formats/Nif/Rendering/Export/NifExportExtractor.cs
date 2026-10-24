@@ -21,7 +21,8 @@ internal static class NifExportExtractor
         Dictionary<string, NifAnimationParser.AnimPoseOverride>? animOverrides = null,
         string? filterShapeName = null,
         float[]? preSkinMorphDeltas = null,
-        NifPreSkinMorphTarget? preSkinMorphTarget = null)
+        NifPreSkinMorphTarget? preSkinMorphTarget = null,
+        bool preserveDismemberPartitions = false)
     {
         preSkinMorphTarget?.ValidateSource(data, preSkinMorphDeltas);
         var nodeChildren = new Dictionary<int, List<int>>();
@@ -36,7 +37,8 @@ internal static class NifExportExtractor
             nodeChildren,
             shapeDataMap,
             shapePropertyMap,
-            shapeSkinInstanceMap);
+            shapeSkinInstanceMap,
+            preserveDismemberPartitions);
         var treeAnimationShapes = NifSceneGraphWalker.CollectTreeAnimationShapes(nif, nodeChildren);
 
         RemoveHiddenShapes(data, nif, shapeDataMap, shapePropertyMap, shapeSkinInstanceMap);

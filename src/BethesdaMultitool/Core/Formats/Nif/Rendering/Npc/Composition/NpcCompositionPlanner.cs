@@ -409,14 +409,10 @@ internal static class NpcCompositionPlanner
 
         if (npc.Game == BethesdaGame.Skyrim)
         {
-            if (npc.SkinParts.Any(part => (part.BipedFlags & coveredSlots) != 0 &&
-                                          (part.BipedFlags & coveredSlots) != part.BipedFlags))
-            {
-                throw new NotSupportedException("Skyrim skin armature is only partly covered by clothing; partition selection is unresolved.");
-            }
-
-            return npc.SkinParts.Where(part => (part.BipedFlags & coveredSlots) == 0)
-                .Select(part => new NpcBodyMeshPlan { MeshPath = part.MeshPath, RenderOrder = 0 })
+            // Keep the actual source for each skin armature. Clothing hides individual
+            // BSDismember partitions through the occupied model table, not whole ARMA masks.
+            return npc.SkinParts
+                .Select(part => new NpcBodyMeshPlan { MeshPath = part.MeshPath, SkyrimSource = part, RenderOrder = 0 })
                 .ToArray();
         }
 

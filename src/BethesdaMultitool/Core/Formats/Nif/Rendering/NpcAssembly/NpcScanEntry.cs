@@ -1,3 +1,4 @@
+using System.Numerics;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
@@ -13,6 +14,7 @@ internal sealed class NpcScanEntry
     public uint? SkinFormId { get; init; }
     public uint? DefaultOutfitFormId { get; init; }
     public float? Weight { get; init; }
+    public Vector3? BodyTint { get; init; }
     public bool IsFemale { get; init; }
     public uint? HairFormId { get; init; }
     public uint? EyesFormId { get; init; }

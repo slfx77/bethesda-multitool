@@ -103,3 +103,52 @@ Landed with cut-2 K4 and K4b (cycle 11): the Skyrim LE key (20.2.0.7, user 12, B
 ## 7. Open
 
 The vertex-shader map of FindLoadedTechniqueID (the 220 lighting vertex-shader ids in `shaders001.fxp`); MakeValidForRendering's Vertex_Colors-against-data comparison; the NIF tangent/bitangent mapping to the vertex declaration (`CreateVertexDecls` 0x00E58B00); the Blood formula in full; the effect DetermineTechniqueID (the 8 spriggan drawables); whether the retail build's code matches the symbol build's; every rule at the SE key (SkyrimSE.exe). Shared carriers that would make the approximated and uncarried rows exact: a view-angle opacity curve (smoothstep), emission in the light sum, normal-map space, a vertex-channel-weighted tint, an overlay tint, an environment term with its lighting rule, LOD index ranges.
+
+## 8. Original NPC composition and the native skin route (2026-10-24)
+
+These rules are read from the timestamp-matched symbol executable above, not inferred from a
+successful render or asserted as retail-version/Skyrim SE equivalence. The bounded actor path
+uses the selected original plugin/FormID, its sex-specific RACE skeleton, actual ARMA model and
+TXST owners, and baked NPC FaceGen NIF. It does not regenerate the face from a base-head TRI.
+
+- **Effective sex:** `TESObjectARMA::GetBipedTESModel` `004E4DC0` and `GetBipedModel` `004E4E00`
+  fall back from an empty female model to the authored male model only. `AddToBiped` `004E4BF0`
+  selects the corresponding effective-sex material too. An absent male model does not borrow female.
+- **Weight endpoints:** `BipedAnim::LoadBipedParts` `0049C8E0` loads the authored `_0`/`_1` pair.
+  Exact normalized 0 clones the lower source (`0049D5B4`); exact 1 clones the upper
+  (`0049D5E4`). Interior weights call `BSBodyMorph::CreateBody` `00C89DF0` with `1-weight`.
+  BMT prepares the two exact endpoints and requires the companion; interior interpolation remains refused.
+- **Partitions:** `SetBipedPart` `0049BFE0` establishes the occupied model per biped slot using
+  the effective-sex ARMA priorities/model count. `HideShowSkinParts` `0049EB30` maps 130–161
+  and 230–261 to 30–61. Only occupied models are loaded; their own-slot shortcut already has
+  the selected model identity. Visibility follows the occupied model's case-insensitive path identity,
+  not subtraction of an ARMO mask from an entire skin mesh. BMT preserves original triangle order
+  and winding and requires the partition groups to cover the source mesh exactly. The existing
+  FO3/FNV gore policy remains the default outside this original-LE actor extraction.
+- **Shield:** `AttachToParent` `00499710` first requires authored `Prn` metadata, then selects
+  the literal `Shield` node for the shield ARMO branch (`004998F9`). `NiNode::AttachChild`
+  `00C2AB40` changes the parent without rewriting local TRS; ordinary world propagation
+  `00C31950` composes local and parent rotation, translation and scale. BMT retains source-local
+  vertices and a live attachment node. It adds no guessed forearm offset or compensating scale;
+  the alternate parent-transform flag `0x200` remains refused. `NiAVObject::LoadBinary`
+  `00C2B852–00C2B864` reads these four serialized flag bytes directly into runtime `+0x98`,
+  which `00C3195E` tests; this is not an inferred friendly flag name.
+- **Body tint:** `TESNPC::Load` `005E7421–005E74F3` truncates QNAM float ×255 into stored RGB
+  bytes. `CalculateBodyTintColor` `005F16E0`, called without tint regeneration by the biped
+  material path, extracts those bytes with stored Float32 `1/255` (`005F1A30`). Fixed Lydia's
+  original QNAM bytes `d0ce4e3fcfcd4d3fcecc4c3f` give 206/205/204. This is distinct from hair tint.
+- **Textures and shader:** `DoAdjustSkinComplexion` `004A15D0` applies the selected biped TXST
+  only to Facegen/FacegenRGBTint shader shapes, converting flag10 to flag21 when required.
+  `BGSTextureSet::GetTextureFilename` `0056B380` maps shader slots to TX file slots
+  `[00,01,03,04,05,02,06,07]`. Lydia's `3EDE7`/`3EDE9` have diffuse TX00, model-space normal TX01,
+  skin/SSS TX03 and specular TX07, DNAM `6`. BMT's typed native material carries these separately
+  from generic tint and FO4 specular semantics. It uses the section-2 skin overlay and model-space
+  `(R,B,G)` normal decode, plus the recovered directional soft-light and specular terms. The local
+  shader/PSO route uses the existing consumer-owned compilation/pipeline lifetime; Shared is unchanged.
+
+The actor source/synthetic/native qualification gates are separate from the engine reads. Original
+Lydia is selected by NPC `000A2C8E` (`HousecarlWhiterun`) in the pinned installed original master;
+a voice type or FUZ filename is not actor identity. Generic Skyrim `ActorInspector`, original-Skyrim
+speech/clock binding, interior-weight interpolation and other unprepared material/attachment profiles
+are not enabled by this native viewer path. The generic Shared model exporter still has the earlier
+carrier limitations; this local native route does not establish whole-game rendering parity.

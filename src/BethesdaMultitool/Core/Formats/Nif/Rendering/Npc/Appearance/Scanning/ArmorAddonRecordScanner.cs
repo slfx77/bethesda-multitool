@@ -32,6 +32,7 @@ internal static class ArmorAddonRecordScanner
         uint bipedFlags = 0;
         uint? raceFormId = null;
         var additionalRaces = new List<uint>();
+        byte malePriority = 0, femalePriority = 0, maleModelCount = 0, femaleModelCount = 0;
         var maleWeightSlider = false;
         var femaleWeightSlider = false;
         uint? maleTextureSet = null;
@@ -53,6 +54,10 @@ internal static class ArmorAddonRecordScanner
                     raceFormId = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
                     break;
                 case "DNAM" when game == BethesdaGame.Skyrim && subrecord.Data.Length >= 4:
+                    malePriority = subrecord.Data[0];
+                    femalePriority = subrecord.Data[1];
+                    maleModelCount = subrecord.Data[2];
+                    femaleModelCount = subrecord.Data[3];
                     maleWeightSlider = (subrecord.Data[2] & 2) != 0;
                     femaleWeightSlider = (subrecord.Data[3] & 2) != 0;
                     break;
@@ -108,6 +113,10 @@ internal static class ArmorAddonRecordScanner
             FemaleModelPath = femaleModel,
             RaceFormId = raceFormId,
             AdditionalRaceFormIds = additionalRaces.AsReadOnly(),
+            MalePriority = malePriority,
+            FemalePriority = femalePriority,
+            MaleModelCount = maleModelCount,
+            FemaleModelCount = femaleModelCount,
             MaleWeightSlider = maleWeightSlider,
             FemaleWeightSlider = femaleWeightSlider,
             MaleTextureSetFormId = maleTextureSet,

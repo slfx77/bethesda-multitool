@@ -86,6 +86,11 @@ internal sealed class CachedSubmesh12
     /// </summary>
     public GpuTextureCache12.Entry? SpecularMap { get; init; }
 
+    // Separate from FO4 specular and gradient roles. Acquired by the same mesh resource owner.
+    public OriginalSkyrimSkinMaterial? OriginalSkyrimSkin { get; init; }
+    public GpuTextureCache12.Entry? OriginalSkyrimSubsurface { get; init; }
+    public GpuTextureCache12.Entry? OriginalSkyrimSpecular { get; init; }
+
     /// <summary>TES4 actor SM3 hair LayerMap; a named, mutually-exclusive TexIndices.z arm.</summary>
     public GpuTextureCache12.Entry? OblivionHairLayer { get; init; }
 
@@ -356,6 +361,8 @@ internal sealed class CachedSubmesh12
     public bool TexturesReady => Diffuse.IsReady && Normal.IsReady &&
                                   SpecularMap is not { IsReady: false } && GradientMap is not { IsReady: false } &&
                                   OblivionHairLayer is not { IsReady: false } &&
+                                  OriginalSkyrimSubsurface is not { IsReady: false } &&
+                                  OriginalSkyrimSpecular is not { IsReady: false } &&
                                   Lighting30GlowMap is not { IsReady: false } &&
                                   BgsmGlowMap is not { IsReady: false } &&
                                   EnvMap is not { IsReady: false } &&

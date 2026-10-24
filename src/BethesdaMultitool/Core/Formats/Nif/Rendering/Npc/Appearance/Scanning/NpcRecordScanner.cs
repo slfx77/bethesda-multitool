@@ -1,3 +1,4 @@
+using System.Numerics;
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Models;
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Processing;
 using BethesdaMultitool.Core.Formats.Esm.Models;
@@ -35,6 +36,7 @@ internal static class NpcRecordScanner
         uint? skinFormId = null;
         uint? defaultOutfitFormId = null;
         float? weight = null;
+        Vector3? bodyTint = null;
         uint? hairFormId = null;
         uint? eyesFormId = null;
         uint? hairColor = null;
@@ -76,6 +78,11 @@ internal static class NpcRecordScanner
                     break;
                 case "NAM7" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
                     weight = BinaryUtils.ReadFloat(subrecord.Data, 0, bigEndian);
+                    break;
+                case "QNAM" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 12:
+                    bodyTint = new Vector3(BinaryUtils.ReadFloat(subrecord.Data, 0, bigEndian),
+                        BinaryUtils.ReadFloat(subrecord.Data, 4, bigEndian),
+                        BinaryUtils.ReadFloat(subrecord.Data, 8, bigEndian));
                     break;
                 case "HNAM" when subrecord.Data.Length == 4:
                     hairFormId = BinaryUtils.ReadUInt32(
@@ -193,6 +200,7 @@ internal static class NpcRecordScanner
             SkinFormId = skinFormId,
             DefaultOutfitFormId = defaultOutfitFormId,
             Weight = weight,
+            BodyTint = bodyTint,
             HairFormId = hairFormId,
             EyesFormId = eyesFormId,
             IsFemale = isFemale,

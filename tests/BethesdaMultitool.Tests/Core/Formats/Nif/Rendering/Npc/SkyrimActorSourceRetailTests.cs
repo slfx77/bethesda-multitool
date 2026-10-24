@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
@@ -11,14 +12,14 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 
 /// <summary>
 ///     A fixed original-Skyrim NPC selected independently by the existing CLI before preparation.
-///     This verifies authored source references and required refusal, not a rendered actor or morph binding.
+///     This verifies authored sources through full native-viewer preparation, not GPU pixels or speech binding.
 /// </summary>
 [Trait("Category", BucketBTestGuard.Category)]
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class SkyrimActorSourceRetailTests
 {
     [Fact]
-    public async Task SelectedLydiaRetainsOriginalSourcesAndRefusesUnpreparedFullActor()
+    public async Task SelectedLydiaRetainsOriginalSourcesAndPreparesTheCompleteNativeViewerActor()
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var token = TestContext.Current.CancellationToken;
@@ -79,17 +80,41 @@ public sealed class SkyrimActorSourceRetailTests
         Assert.Collection(appearance.EquippedItems,
             boots => AssertOutfit(boots, 0x13951, 0x179AD, 0x80, @"meshes\Armor\Steel\F\Boots_1.nif"),
             torso => AssertOutfit(torso, 0x13952, 0x179AE, 0x04, @"meshes\Armor\Steel\F\CuirassLight_1.nif"),
-            hands => AssertOutfit(hands, 0x13953, 0x179AF, 0x08, @"meshes\Armor\Steel\F\Gauntlets_1.nif"));
-        Assert.Contains(appearance.SourcePreparationIssues, issue => issue.Contains("weight interpolation", StringComparison.Ordinal));
-        Assert.Contains(appearance.SourcePreparationIssues, issue => issue.Contains("texture override", StringComparison.Ordinal));
-        Assert.Contains(appearance.SourcePreparationIssues, issue => issue.Contains("selected sex", StringComparison.Ordinal));
+            hands => AssertOutfit(hands, 0x13953, 0x179AF, 0x08, @"meshes\Armor\Steel\F\Gauntlets_1.nif"),
+            shield => AssertOutfit(shield, 0x13955, 0x22964, 0x200, @"meshes\Armor\Steel\Shield.nif", "MaleModelPath"));
+        Assert.Equal(new Vector3(0.8078432083129883f, 0.803921639919281f, 0.8000000715255737f), appearance.BodyTint);
+        Assert.Empty(appearance.SourcePreparationIssues);
         Assert.DoesNotContain(appearance.SourcePreparationIssues, issue => issue.Contains("overlapping armor", StringComparison.Ordinal));
         Assert.DoesNotContain(appearance.SourcePreparationIssues, issue => issue.Contains("unambiguous Face", StringComparison.Ordinal));
         using var service = NpcBrowserService.TryCreateFromResolver(resolver, master!, archives,
             cancellationToken: token);
         Assert.NotNull(service);
-        Assert.Throws<NotSupportedException>(() => service.BuildViewerScene(lydia,
-            headOnly: false, noEquip: false, noWeapon: true, cancellationToken: token));
+        var viewer = service.BuildViewerScene(lydia, headOnly: false, noEquip: false, noWeapon: true,
+            cancellationToken: token);
+        Assert.NotNull(viewer);
+        Assert.Contains(viewer.MeshParts, part => string.Equals(part.Submesh.SourceNifPath, appearance.FaceGenNifPath,
+            StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(viewer.MeshParts, part => part.Submesh.SourceNifPath?.EndsWith(@"F\CuirassLight_1.nif",
+            StringComparison.OrdinalIgnoreCase) == true);
+        Assert.Contains(viewer.MeshParts, part => part.Submesh.SourceNifPath?.EndsWith(@"F\Boots_1.nif",
+            StringComparison.OrdinalIgnoreCase) == true);
+        Assert.Contains(viewer.MeshParts, part => part.Submesh.SourceNifPath?.EndsWith(@"F\Gauntlets_1.nif",
+            StringComparison.OrdinalIgnoreCase) == true);
+        var shieldParts = viewer.MeshParts.Where(part => part.Submesh.SourceNifPath?.EndsWith(
+            @"Steel\Shield.nif", StringComparison.OrdinalIgnoreCase) == true).ToArray();
+        Assert.NotEmpty(shieldParts);
+        Assert.All(shieldParts, rigidShield =>
+        {
+            Assert.Null(rigidShield.Skin);
+            Assert.NotNull(rigidShield.NodeIndex);
+            var attachment = viewer.Nodes[rigidShield.NodeIndex.Value];
+            Assert.NotNull(attachment.ParentIndex);
+            Assert.Equal("SHIELD", viewer.Nodes[attachment.ParentIndex.Value].LookupName);
+        });
+        Assert.Contains(viewer.MeshParts, part => part.Submesh.OriginalSkyrimSkin is { ModelSpaceNormals: true } skin &&
+            skin.TintColor == new Vector3(0.8078432083129883f, 0.803921639919281f, 0.8000000715255737f) &&
+            skin.SpecularTexturePath.EndsWith("_S.dds", StringComparison.OrdinalIgnoreCase));
+        Assert.All(viewer.MeshParts, part => Assert.NotEmpty(part.Submesh.Triangles));
     }
 
     private static void AssertSkin(NpcAppearance appearance, uint addon, string path)
@@ -102,13 +127,13 @@ public sealed class SkyrimActorSourceRetailTests
         Assert.Equal("FemaleModelPath", owner.Field);
     }
 
-    private static void AssertOutfit(EquippedItem part, uint armor, uint addon, uint slots, string path)
+    private static void AssertOutfit(EquippedItem part, uint armor, uint addon, uint slots, string path, string field = "FemaleModelPath")
     {
         Assert.Equal(path, part.MeshPath);
         Assert.Equal(slots, part.BipedFlags);
         var owner = Assert.Single(part.AssetOwners);
         Assert.Equal(armor, owner.ArmorFormId);
         Assert.Equal(addon, owner.AddonFormId);
-        Assert.Equal("FemaleModelPath", owner.Field);
+        Assert.Equal(field, owner.Field);
     }
 }

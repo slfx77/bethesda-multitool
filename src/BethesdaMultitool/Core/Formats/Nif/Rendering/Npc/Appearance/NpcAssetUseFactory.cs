@@ -138,6 +138,24 @@ internal static class NpcAssetUseFactory
             }
             else graph.Add(Owner(source.ArmorFormId, "ARMO"), "equipment-mesh", source.Field, item.MeshPath, "record-field", [armor]);
         }
+        foreach (var item in npc.SkinParts.Concat(npc.EquippedItems ?? []))
+        {
+            if (item.SkyrimArmature is not { } armature) continue;
+            var addonOwner = Owner(armature.AddonFormId, "ARMA");
+            if (armature.RequiredCompanionPath is { } companion)
+                Add(addonOwner, "weight-companion", armature.EffectiveFemale ? "FemaleModelPath" : "MaleModelPath",
+                    companion, "authored-weight-endpoint-convention");
+            if (armature.TextureSet is not { } textures) continue;
+            var selection = graph.Add(addonOwner, "skin-texture-set", armature.EffectiveFemale ? "NAM1" : "NAM0",
+                null, "record-reference", [actor]);
+            var textureOwner = Owner(textures.FormId, "TXST");
+            Add(textureOwner, "skin-diffuse", "TX00", NpcAppearancePathDeriver.AsTexturePath(textures.DiffuseTexture), "record-field", selection);
+            Add(textureOwner, "skin-normal", "TX01", NpcAppearancePathDeriver.AsTexturePath(textures.NormalTexture), "record-field", selection);
+            Add(textureOwner, "skin-subsurface", "TX03", NpcAppearancePathDeriver.AsTexturePath(textures.GlowTexture), "record-field", selection);
+            Add(textureOwner, "skin-specular", "TX07", NpcAppearancePathDeriver.AsTexturePath(textures.Texture07), "record-field", selection);
+        }
+        if (npc.Game == BethesdaGame.Skyrim && npc.BodyTint is not null)
+            graph.Add(npcOwner, "body-tint", "QNAM", null, "record-data", [actor]);
         if (npc.WeaponVisual is { } weapon)
         {
             Add(Owner(weapon.WeaponFormId, "WEAP"), "weapon", "ModelPath", weapon.MeshPath, "appearance-selection", actor);

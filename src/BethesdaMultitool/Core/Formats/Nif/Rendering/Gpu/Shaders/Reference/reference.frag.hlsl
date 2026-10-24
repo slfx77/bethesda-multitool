@@ -765,11 +765,25 @@ float4 main(PSInput input) : SV_Target
         vertexRgb = 1.0;
     }
 
+    bool originalSkyrimSkin = (MaterialTextureFlags(input.vTextureState.z) & (1u << 20u)) != 0u;
+    bool originalSkyrimModelNormal = originalSkyrimSkin &&
+        (MaterialTextureFlags(input.vTextureState.z) & (1u << 21u)) != 0u;
+
     // BGEM effect tint (fo76utils getDiffuseColor_Effect): rgb ×= baseColor × baseColorScale.
     // (1,1,1) for every non-effect material, so this is a no-op outside effect shapes. Without it
     // (and the falloff below) crossed-plane mist blobs rendered full-white on every plane and
     // additively clipped whole scenes.
-    sample.rgb *= input.vEffectTint.rgb;
+    if (originalSkyrimSkin)
+    {
+        // Original TESV FacegenRGBTint p405 family: overlay, then the literal shader RGB scale.
+        float3 d = sample.rgb;
+        sample.rgb = (d * d + 2.0 * d * input.vEffectTint.rgb * (1.0 - d)) *
+            float3(1.01171875, 0.99609375, 1.01171875);
+    }
+    else
+    {
+        sample.rgb *= input.vEffectTint.rgb;
+    }
 
     bool fnvActiveAdtBase = UsesFnvActiveAdtBaseLighting(input.vTextureState.z);
     bool fnvActiveAdtBaseVertexColor = UsesFnvActiveAdtBaseVertexColor(input.vTextureState.z);
@@ -890,7 +904,14 @@ float4 main(PSInput input) : SV_Target
         float4 normalSample = SampleMaterialNormal(
             input.vTexIndices.y, materialUv, input.vTextureState.z);
         float3 mapN;
-        if (input.vTextureState.x > 0.5)
+        if (originalSkyrimModelNormal)
+        {
+            mapN = normalSample.xzy * 2.0 - 1.0;
+            normalMapAlpha = normalSample.a;
+            specMask = SampleMaterialTexture(
+                input.vTexIndices.z, materialUv, input.vTextureState.z).r;
+        }
+        else if (input.vTextureState.x > 0.5)
         {
             float2 xy = input.vTextureState.x > 1.5
                 ? normalSample.rg
@@ -930,7 +951,10 @@ float4 main(PSInput input) : SV_Target
         // tangent/bitangent basis. Green is flipped only when exporting these maps to glTF/OpenGL.
         // The active SLS2000 branch above has no bump-strength constant; this scale belongs only to
         // the viewer's remaining combined-material route.
-        mapN.xy *= input.vRenderState.z;
+        if (!originalSkyrimSkin)
+        {
+            mapN.xy *= input.vRenderState.z;
+        }
 
         // Only perturb when there's a usable tangent basis. SpeedTree bark carries a normal map but NO
         // tangents (the tube generator emits none), so vTangent is zero — normalize(0) = NaN, which
@@ -938,7 +962,15 @@ float4 main(PSInput input) : SV_Target
         // the bark. With a degenerate tangent, fall back to the geometric normal (flat bark, no bump).
         float tLenSq = dot(input.vTangent, input.vTangent);
         float bLenSq = dot(input.vBitangent, input.vBitangent);
-        if (tLenSq > 1e-6 && bLenSq > 1e-6)
+        if (originalSkyrimModelNormal)
+        {
+            // N/T/B carry posed model Z/X/Y, NOT a UV tangent frame. Preserve the complete
+            // weighted linear basis; normalize only the combined sampled model direction.
+            normal = normalize(mapN.x * input.vTangent + mapN.y * input.vBitangent +
+                mapN.z * input.vWorldNormal);
+            if (flipTangentBasis) normal = -normal;
+        }
+        else if (tLenSq > 1e-6 && bLenSq > 1e-6)
         {
             float3 T = input.vTangent * rsqrt(tLenSq);
             float3 B = input.vBitangent * rsqrt(bLenSq);
@@ -1046,6 +1078,18 @@ float4 main(PSInput input) : SV_Target
                 normal, input.vWorldPos, input.Position.xy, sunShadow,
                 hasLighting30Glow ? 0.0 : emission,
                 hdrActive);
+            if (originalSkyrimSkin && input.vEffectFalloff.y > 0.5 && uSunColorLighting.w >= 0.5)
+            {
+                // Original pa00c07 Sss: positive difference of two cubic smoothsteps, added
+                // to the ordinary directional Lambert term before diffuse/VC multiplication.
+                float d = dot(normal, uSunDirIntensity.xyz);
+                float a = saturate(d);
+                float u = saturate((d + input.vEffectFalloff.x) / (1.0 + input.vEffectFalloff.x));
+                float soft = saturate(u * u * (3.0 - 2.0 * u) - a * a * (3.0 - 2.0 * a));
+                float3 subsurface = SampleMaterialTexture(
+                    input.vTexIndices.w, materialUv, input.vTextureState.z).rgb;
+                shade += uSunColorLighting.rgb * (soft * sunShadow) * subsurface;
+            }
         }
         if (hasLighting30Glow)
         {
@@ -1081,19 +1125,21 @@ float4 main(PSInput input) : SV_Target
     {
         float3 V = normalize(uCameraPosFogPower.xyz - input.vWorldPos);
         float3 H = normalize(uSunDirIntensity.xyz + V);
-        float specTerm = pow(saturate(dot(normal, H)), max(input.vSpecular.w, 1.0));
+        float exponent = originalSkyrimSkin ? input.vSpecular.w : max(input.vSpecular.w, 1.0);
+        float specTerm = pow(saturate(dot(normal, H)), exponent);
         float spec = specMask * specTerm * input.vSpecularLodFade;
         // SLS2047 soft ramp: below N·L 0.2, scale by (N·L + 0.5) (→ 0 by N·L −0.5); full above.
         float ndotl = dot(normal, uSunDirIntensity.xyz);
-        if (ndotl <= 0.2) spec *= max(ndotl + 0.5, 0.0);
+        if (!originalSkyrimSkin && ndotl <= 0.2) spec *= max(ndotl + 0.5, 0.0);
         // Specular is pure sun light, so the sun shadow gates it too (×1.0 when shadows are off).
-        lit += uSunColorLighting.rgb * (spec * uSunDirIntensity.w * sunShadow);
+        lit += uSunColorLighting.rgb * (spec * uSunDirIntensity.w * sunShadow) *
+            (originalSkyrimSkin ? input.vSpecular.rgb : 1.0.xxx);
         // Firefly bound: pre-HDR the 8-bit target clamped every MSAA SAMPLE to 1 before the resolve
         // averaged it; the float target lost that, so sub-pixel spec glints on distant silhouettes
         // rode through at full magnitude (the "hot pixels at a distance" regression). Restore the
         // per-sample ceiling exactly where the aliasing lives — this block is gated non-emissive
         // (vRenderState.w <= 0.5), so authored HDR glow (neon/goo) is untouched.
-        lit = min(lit, 1.0);
+        if (!originalSkyrimSkin) lit = min(lit, 1.0);
     }
 
     // FO3/FNV classic PP-lighting environment pass — recovered retail SLS2057 equation:

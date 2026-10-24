@@ -122,6 +122,9 @@ internal sealed class RenderableSubmesh
     /// <summary>Normal map texture path resolved from shader properties (slot 1).</summary>
     public string? NormalMapTexturePath { get; set; }
 
+    /// <summary>Original-TESV actor skin only; null retains every existing material route.</summary>
+    public OriginalSkyrimSkinMaterial? OriginalSkyrimSkin { get; set; }
+
     /// <summary>
     ///     FO4/FO76 specular map path (<c>_s.dds</c>: R = per-texel specular mask) from the BGSM
     ///     material (slot 6 on FO4, slot 8 reflectance on FO76). Null for games whose mask rides the

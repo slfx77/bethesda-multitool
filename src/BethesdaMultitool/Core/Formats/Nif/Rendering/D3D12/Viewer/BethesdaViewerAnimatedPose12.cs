@@ -100,11 +100,13 @@ internal sealed class BethesdaViewerAnimatedPose12
                 source.Submesh.Vertices,
                 source.Skin,
                 source.NativeSemantics.TintColor,
-                source.Submesh.StarfieldMaterialColor.IsVertexLerp || source.NativeSemantics.IsFaceGen,
+                source.Submesh.StarfieldMaterialColor.IsVertexLerp || source.NativeSemantics.IsFaceGen ||
+                source.Submesh.OriginalSkyrimSkin is not null,
                 scene.Nodes.Count,
                 morphsByPart.GetValueOrDefault(partIndex),
                 source.Submesh.Indices,
-                speech?.Bindings.GetValueOrDefault(partIndex));
+                speech?.Bindings.GetValueOrDefault(partIndex),
+                source.Submesh.OriginalSkyrimSkin?.ModelSpaceNormals == true);
             parts.Add(scratch);
             _verticesByPart[partIndex] = scratch.WorkingVertices;
             _supportedParts[partIndex] = true;
@@ -300,6 +302,7 @@ internal sealed class BethesdaViewerAnimatedPose12
         private readonly float[] _morphWeights;
         private readonly (float R, float G, float B)? _tint;
         private readonly bool _preserveRawVertexColor;
+        private readonly bool _modelBasis;
 
         internal PartScratch(
             int meshPartIndex,
@@ -312,7 +315,8 @@ internal sealed class BethesdaViewerAnimatedPose12
             int nodeCount,
             NifGeometryMorphData? morph,
             ushort[] indices,
-            ActorSpeechGeometryBinding? speech)
+            ActorSpeechGeometryBinding? speech,
+            bool modelBasis)
         {
             MeshPartIndex = meshPartIndex;
             _nodeIndex = nodeIndex;
@@ -320,6 +324,7 @@ internal sealed class BethesdaViewerAnimatedPose12
             _sourceVertices = sourceVertices;
             _tint = tint;
             _preserveRawVertexColor = preserveRawVertexColor;
+            _modelBasis = modelBasis;
             WorkingVertices = new GpuMeshUploader.GpuVertex[sourceVertices.Length];
             _skin = skin is null ? null : new BethesdaViewerSkinPose12(skin, sourceVertices, nodeCount);
             _morph = morph;
@@ -349,9 +354,13 @@ internal sealed class BethesdaViewerAnimatedPose12
             {
                 _speech.Apply(speechFrame, WorkingVertices);
             }
+            if (_modelBasis)
+            {
+                BethesdaViewerOriginalSkyrimSkin12.SetModelBasis(WorkingVertices);
+            }
             if (_skin is not null)
             {
-                _skin.Pose(nodeWorlds, WorkingVertices);
+                _skin.Pose(nodeWorlds, WorkingVertices, _modelBasis);
             }
             else
             {
@@ -364,7 +373,8 @@ internal sealed class BethesdaViewerAnimatedPose12
 
                 BethesdaViewerScenePoseMaterializer12.TransformRigid(
                     WorkingVertices,
-                    nodeWorlds[nodeIndex]);
+                    nodeWorlds[nodeIndex],
+                    _modelBasis);
             }
 
             BethesdaViewerScenePoseMaterializer12.ApplyNativeTint(

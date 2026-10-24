@@ -12,6 +12,7 @@ internal sealed class EquippedItem
     public bool IsPowerArmor { get; init; }
     public EquipmentAttachmentMode AttachmentMode { get; init; }
     public string MeshPath { get; init; } = "";
+    internal OriginalSkyrimArmature? SkyrimArmature { get; init; }
     internal List<EquipmentAssetOwner> AssetOwners { get; } = [];
 
     /// <summary>

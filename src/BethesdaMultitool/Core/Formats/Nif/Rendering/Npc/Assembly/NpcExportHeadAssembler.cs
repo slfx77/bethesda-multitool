@@ -42,7 +42,7 @@ internal static class NpcExportHeadAssembler
             }
 
             NpcExportSceneBuilder.AddOriginalSkyrimSkinnedNif(scene, headPlan.FaceGenNifPath, meshArchives,
-                nodeIndicesByBoneName);
+                nodeIndicesByBoneName, bodyTint: npc.BodyTint);
             return;
         }
 

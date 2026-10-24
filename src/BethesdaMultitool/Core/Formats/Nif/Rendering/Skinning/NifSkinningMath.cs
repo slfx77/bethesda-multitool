@@ -127,10 +127,11 @@ internal static class NifSkinningMath
     internal static float[] ApplySkinningNormals(
         float[] normals,
         (int BoneIdx, float Weight)[][] perVertexInfluences,
-        Matrix4x4[] boneSkinMatrices)
+        Matrix4x4[] boneSkinMatrices,
+        bool normalizeResults = true)
     {
         var result = new float[normals.Length];
-        ApplySkinningNormals(normals, perVertexInfluences, boneSkinMatrices, result);
+        ApplySkinningNormals(normals, perVertexInfluences, boneSkinMatrices, result, normalizeResults);
         return result;
     }
 
@@ -138,7 +139,8 @@ internal static class NifSkinningMath
         ReadOnlySpan<float> normals,
         (int BoneIdx, float Weight)[][] perVertexInfluences,
         ReadOnlySpan<Matrix4x4> boneSkinMatrices,
-        Span<float> result)
+        Span<float> result,
+        bool normalizeResults = true)
     {
         if (result.Length < normals.Length)
         {
@@ -169,7 +171,7 @@ internal static class NifSkinningMath
             }
 
             var length = destination.Length();
-            if (length > 0.001f)
+            if (normalizeResults && length > 0.001f)
             {
                 destination /= length;
             }
@@ -222,11 +224,12 @@ internal static class NifSkinningMath
     internal static float[] ApplySkinningNormalsDqs(
         float[] normals,
         (int BoneIdx, float Weight)[][] perVertexInfluences,
-        Matrix4x4[] boneSkinMatrices)
+        Matrix4x4[] boneSkinMatrices,
+        bool normalizeResults = true)
     {
         var result = new float[normals.Length];
         var boneDualQuaternions = BuildDualQuaternions(boneSkinMatrices);
-        ApplySkinningNormalsDqs(normals, perVertexInfluences, boneDualQuaternions, result);
+        ApplySkinningNormalsDqs(normals, perVertexInfluences, boneDualQuaternions, result, normalizeResults);
         return result;
     }
 
@@ -234,7 +237,8 @@ internal static class NifSkinningMath
         ReadOnlySpan<float> normals,
         (int BoneIdx, float Weight)[][] perVertexInfluences,
         ReadOnlySpan<DualQuaternion> boneDualQuaternions,
-        Span<float> result)
+        Span<float> result,
+        bool normalizeResults = true)
     {
         if (result.Length < normals.Length)
         {
@@ -255,7 +259,7 @@ internal static class NifSkinningMath
             var blended = BlendDualQuaternions(influences, boneDualQuaternions);
             var destination = blended.RotateVector(ReadVector3(normals, vertexIndex));
             var length = destination.Length();
-            if (length > 0.001f)
+            if (normalizeResults && length > 0.001f)
             {
                 destination /= length;
             }

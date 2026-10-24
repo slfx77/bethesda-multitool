@@ -36,14 +36,15 @@ internal static class ReferenceSubmeshDecoder12
     {
         ArgumentNullException.ThrowIfNull(submesh);
 
-        var diffusePath = options.DiffuseTexturePath;
-        var normalPath = options.NormalMapTexturePath;
+        var skinMaterial = submesh.OriginalSkyrimSkin;
+        var diffusePath = skinMaterial?.DiffuseTexturePath ?? options.DiffuseTexturePath;
+        var normalPath = skinMaterial?.NormalTexturePath ?? options.NormalMapTexturePath;
         var alphaState = NifAlphaClassifier.Classify(submesh, null);
         var alphaRenderMode = alphaState.RenderMode == NifAlphaRenderMode.AlphaToCoverage
             ? NifAlphaRenderMode.Blend
             : alphaState.RenderMode;
-        var hasBump = submesh.Tangents != null &&
-                      submesh.Bitangents != null &&
+        var hasBump = (skinMaterial?.ModelSpaceNormals == true ||
+                       submesh.Tangents != null && submesh.Bitangents != null) &&
                       !string.IsNullOrEmpty(normalPath);
 
         var specularColor = new Vector3(
@@ -177,6 +178,7 @@ internal static class ReferenceSubmeshDecoder12
             UsesOblivionOrdinarySpecularPolicy:
             OblivionOrdinarySpecularPolicy.IsEligible(submesh, diffusePath, normalPath),
             OblivionHairLayerTexturePath:
-            OblivionHairLayerPolicy.ResolveTexturePath(submesh, diffusePath));
+            OblivionHairLayerPolicy.ResolveTexturePath(submesh, diffusePath),
+            OriginalSkyrimSkin: skinMaterial);
     }
 }

@@ -13,6 +13,9 @@ internal sealed class NifShaderTextureMetadata
     public uint? ShaderFlags2 { get; init; }
     public float? EnvMapScale { get; init; }
 
+    /// <summary>Strict original-TESV (BS83) inline lighting, before any actor TXST override.</summary>
+    public Materials.OriginalSkyrimLightingParameters? OriginalSkyrimLighting { get; init; }
+
     /// <summary>
     ///     Raw FO3/FNV <c>BSShaderPPLightingProperty</c> parallax-occlusion tail. These values are
     ///     retained for inspection/POM work only; PC-final simple parallax does not consume them.

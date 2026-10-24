@@ -39,7 +39,7 @@ internal static class NpcAppearanceIndexBuilder
         foreach (var record in records)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!IsAppearanceRecord(record.Signature))
+            if (!IsAppearanceRecord(record.Signature, index.Game))
             {
                 continue;
             }
@@ -94,7 +94,7 @@ internal static class NpcAppearanceIndexBuilder
         foreach (var analyzedRecord in analyzedRecords)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!IsAppearanceRecord(analyzedRecord.RecordType) ||
+            if (!IsAppearanceRecord(analyzedRecord.RecordType, index.Game) ||
                 !TryReadLocalRecord(
                     esmAccessor,
                     esmLength,
@@ -193,12 +193,13 @@ internal static class NpcAppearanceIndexBuilder
             : PluginFormat.Fnv;
     }
 
-    internal static bool IsAppearanceRecord(string signature)
+    internal static bool IsAppearanceRecord(string signature, BethesdaGame game = BethesdaGame.Unknown)
     {
         return signature is
             "NPC_" or "CREA" or "RACE" or "HAIR" or "EYES" or "HDPT" or
             "ARMO" or "CLOT" or "ARMA" or "WEAP" or "PACK" or "IDLE" or
-            "FLST" or "LVLI" or "LVLN" or "CSTY" or "OTFT";
+            "FLST" or "LVLI" or "LVLN" or "CSTY" or "OTFT" ||
+            (game == BethesdaGame.Skyrim && signature == "TXST");
     }
 
     private static void ProcessRecord(
@@ -237,6 +238,10 @@ internal static class NpcAppearanceIndexBuilder
             case "ARMA":
                 AddIfPresent(index.ArmorAddons, record.FormId,
                     ArmorAddonRecordScanner.Process(esmData, bigEndian, record, index.Game));
+                break;
+            case "TXST" when index.Game == BethesdaGame.Skyrim:
+                AddIfPresent(index.TextureSets, record.FormId,
+                    TextureSetRecordScanner.Process(esmData, bigEndian, record));
                 break;
             case "OTFT" when index.Game == BethesdaGame.Skyrim:
                 AddIfPresent(index.Outfits, record.FormId,

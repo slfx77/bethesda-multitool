@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
@@ -50,6 +51,7 @@ internal sealed class NpcAppearanceIndex
         new();
 
     public Dictionary<uint, List<uint>> Outfits { get; } = new();
+    public Dictionary<uint, TextureSetRecord> TextureSets { get; } = new();
 
     public Dictionary<uint, WeapScanEntry> Weapons { get; } =
         new();

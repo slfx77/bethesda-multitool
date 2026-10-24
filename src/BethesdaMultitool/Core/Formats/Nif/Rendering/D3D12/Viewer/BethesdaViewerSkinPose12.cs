@@ -63,7 +63,8 @@ internal sealed class BethesdaViewerSkinPose12
 
     internal void Pose(
         ReadOnlySpan<Matrix4x4> nodeWorlds,
-        Span<GpuMeshUploader.GpuVertex> vertices)
+        Span<GpuMeshUploader.GpuVertex> vertices,
+        bool modelBasis = false)
     {
         if (vertices.Length * 3 != _localPositions.Length)
         {
@@ -88,22 +89,22 @@ internal sealed class BethesdaViewerSkinPose12
             NifSkinningMath.ApplySkinningPositionsDqs(
                 _localPositions, _influences, _dualQuaternions, _posedPositions);
             NifSkinningMath.ApplySkinningNormalsDqs(
-                _localNormals, _influences, _dualQuaternions, _posedNormals);
+                _localNormals, _influences, _dualQuaternions, _posedNormals, normalizeResults: !modelBasis);
             NifSkinningMath.ApplySkinningNormalsDqs(
-                _localTangents, _influences, _dualQuaternions, _posedTangents);
+                _localTangents, _influences, _dualQuaternions, _posedTangents, normalizeResults: !modelBasis);
             NifSkinningMath.ApplySkinningNormalsDqs(
-                _localBitangents, _influences, _dualQuaternions, _posedBitangents);
+                _localBitangents, _influences, _dualQuaternions, _posedBitangents, normalizeResults: !modelBasis);
         }
         else
         {
             NifSkinningMath.ApplySkinningPositions(
                 _localPositions, _influences, _skinMatrices, _posedPositions);
             NifSkinningMath.ApplySkinningNormals(
-                _localNormals, _influences, _skinMatrices, _posedNormals);
+                _localNormals, _influences, _skinMatrices, _posedNormals, normalizeResults: !modelBasis);
             NifSkinningMath.ApplySkinningNormals(
-                _localTangents, _influences, _skinMatrices, _posedTangents);
+                _localTangents, _influences, _skinMatrices, _posedTangents, normalizeResults: !modelBasis);
             NifSkinningMath.ApplySkinningNormals(
-                _localBitangents, _influences, _skinMatrices, _posedBitangents);
+                _localBitangents, _influences, _skinMatrices, _posedBitangents, normalizeResults: !modelBasis);
         }
 
         for (var vertexIndex = 0; vertexIndex < vertices.Length; vertexIndex++)

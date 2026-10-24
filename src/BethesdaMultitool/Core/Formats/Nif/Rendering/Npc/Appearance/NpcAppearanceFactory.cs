@@ -297,6 +297,7 @@ internal sealed class NpcAppearanceFactory
             SkinFormId = npc.SkinFormId is > 0 ? npc.SkinFormId : race?.SkinFormId,
             DefaultOutfitFormId = npc.DefaultOutfitFormId,
             Weight = npc.Weight,
+            BodyTint = npc.BodyTint,
             SkinParts = skinParts,
             HairColor = npc.HairColor,
             HairLength = npc.HairLength,
