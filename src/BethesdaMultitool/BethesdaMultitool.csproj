@@ -181,6 +181,15 @@
     <EmbeddedResource Include="Assets\MapMarkers\*.png" />
   </ItemGroup>
 
+  <!-- Keep exact Microsoft package texts readable beside Windows outputs and single-file publishes. -->
+  <ItemGroup Condition="$(TargetFramework.Contains('windows'))">
+    <None Include="../../LICENSES/nuget/**/*"
+          Link="LICENSES/nuget/%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest"
+          ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
   <!-- Keep distribution notices readable beside both CLI and GUI single-file publishes. -->
   <ItemGroup>
     <None Include="../../LICENSE" Link="LICENSE" TargetPath="LICENSE"
