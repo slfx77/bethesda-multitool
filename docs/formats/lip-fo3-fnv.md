@@ -1,8 +1,10 @@
-# Fallout 3 / New Vegas LIP inspection
+# Fallout 3 / New Vegas and original Skyrim LIP inspection
 
 `lip inspect voice.lip --json --samples` decodes the verified revision-one,
-compressed, little-endian profile. Without `--samples`, JSON contains metadata
-and track identities; without `--json`, the command prints a short text report.
+compressed, little-endian profiles: Fallout 3/New Vegas flags `0x01` and original
+Skyrim flags `0x0D` with sixteen stored phonemes. Without `--samples`, JSON
+contains metadata and track identities; without either output option, the
+command prints a short text report. `--samples` also implies JSON output.
 Malformed or unsupported inputs return a nonzero exit code and a diagnostic on
 stderr. The inspector never writes a game file.
 
@@ -14,16 +16,19 @@ snapshot and compare the returned path, source and size with the catalog;
 replacing the source closes the dialog. Only one frame's UI rows are created,
 so long files do not produce a control for every sample.
 
-This is a source-weight timeline. It retains signed values and values above one,
-and gives each row a time relative to the first sample at 30 Hz. It does not
-apply an actor's facial morphs, engine interpolation, head modifier settings,
-or audio synchronization. FO4, Skyrim, big-endian, uncompressed and legacy
-headerless variants are not claimed by this implementation.
+Inspection produces a source-weight timeline. It retains signed values and
+values above one, and gives each row a time relative to the first sample at
+30 Hz. The inspector does not apply an actor's facial morphs, engine
+interpolation, head modifier settings or audio synchronization. Decoding the
+original Skyrim profile does not establish its actor/morph binding or Special
+Edition compatibility. FO4, big-endian, uncompressed and legacy headerless
+variants are not claimed by this decoder.
 
 ## Verified layout
 
-The 12-byte header contains little-endian uint32 revision, declared size, and
-flags. The accepted values are revision `1` and flags `1` (compressed). The
+The 12-byte file header contains little-endian uint32 revision, declared size,
+and flags. The accepted revision is `1`; supported flags are `0x01` and `0x0D`.
+Both profiles use the same compressed byte grammar. The
 remaining bytes form a byte stream: a nonzero byte is literal; a zero byte is
 followed by a little-endian uint16 count of zero bytes. Runs may end inside a
 float. In particular, `00 11 00` means **seventeen zero bytes**, not a float
@@ -31,12 +36,18 @@ marker or a curve tag. Compression starts at byte 12, including the frame
 count and starting-frame fields.
 
 The expanded body begins with a uint32 frame count and an int32 starting frame.
-Each row then contains sixteen phoneme float32 values and seventeen modifier
-float32 values, all little endian. All 19,405 inspected files satisfy:
+For flags `0x0D`, a uint32 stored phoneme count follows at body offset 8; this
+decoder accepts exactly sixteen. That count is header data, not the first
+weight. Original Skyrim frame counts must be between one and one million,
+subject also to the 64 MiB expanded-size limit. Each row contains sixteen
+phoneme float32 values and seventeen modifier float32 values, all little endian.
+The 19,405 inspected FO3/FNV files use the first shape; the pinned original
+Skyrim witness below uses the second:
 
 ```text
-expanded body bytes = 8 + frameCount * 33 * 4
-declared size       = expanded body bytes + 16
+FO3/FNV expanded body bytes          =  8 + frameCount * 33 * 4
+Original Skyrim expanded body bytes  = 12 + frameCount * 33 * 4
+Declared size, either profile        = expanded body bytes + 16
 ```
 
 The declared size is not the compressed file length or a time quantity. Its
@@ -82,8 +93,8 @@ frame is separately used to derive a reset delay, capped at 0.2 seconds in
 that routine. The raw signed starting frame is therefore preserved, and
 reported relative sample times deliberately do not assert an audio origin.
 One example has 124 rows while its OGG lasts 2.618958 seconds; deriving the
-frame rate from audio duration would be wrong. Actual actor playback and
-retargeting remain separate work.
+frame rate from audio duration would be wrong. Actor playback and retargeting
+have separate application contracts; raw inspection does not establish them.
 
 Private research input hashes (SHA-256; assets and disassembly are not tracked):
 
@@ -108,12 +119,42 @@ code. Applying those identities to FO3 is an inference from its matching stored
 layout; this pass did not independently inspect a FO3 engine symbol set.
 
 The shared repository's dependency-free `tools/validation/lip/inspect_corpus.py` reproduces the
-independent byte decoder from explicit `--root`, `--directory` and `--output`
+FO3/FNV independent byte decoder from explicit `--root`, `--directory` and `--output`
 arguments. It skips linked directories and files and reports rejected inputs
 as failures. Its generated manifest includes every input hash. Set
 `BMT_LIP_CORPUS_ROOT` and semicolon-separated `BMT_LIP_CORPUS_MANIFESTS` to run
 `LipCorpusTests.MatchesIndependentManifest` against those exact files; absent
 explicit inputs are reported as a skip, never a successful corpus check.
+
+## Original Skyrim evidence and scope
+
+The matching original Skyrim `TESV.exe` and map identify `LoadFromStream`
+at `0x004BB7C0`, `Scatter` at `0x004BBB20`, `Decompress` at `0x004BBE70` and
+`ApplyToNode` at `0x004BBF60`. The loader and scatter path establish the
+conditional stored phoneme count and seventeen modifiers for flags `0x0D`;
+the apply path uses float32 `1/30` seconds. This is evidence for that original
+engine image, not an inferred Special Edition profile or a head-bone transform.
+
+| Original Skyrim input | SHA-256 |
+| --- | --- |
+| `TESV.exe`, 20807680 bytes | `311e71737b597ddc02a8d26d83bb5b0b2896c9041a69f580e1b4de875c4bb8bd` |
+| Matching map | `fed7f0b964ea752fe677f4c413c37c97b5cad21541755c69c701a66423b288b2` |
+| Original FUZ voice witness | `704cdd1ce8c86e621d41772ba2cfda3019c620ec55177df52046c42360e471ba` |
+| Its embedded LIP, 5140 bytes | `49420e013ca9c56a43b0880892cc1e05ccd3b5e8a9f4ccabec73f36740a368fa` |
+
+The witness is
+`sound\voice\skyrim.esm\malecommoneraccented\dgintimidatequest__0003ff66_1.fuz`
+in the original `Skyrim - Voices.bsa`. Independent byte expansion found revision
+`1`, flags `0x0D`, declared size `17980`, 136 rows, starting frame `-4` and stored
+phoneme count `16`. Its expanded extent is exactly `17964 = 12 + 136 * 132`, so
+the declared-size-minus-sixteen relationship holds for this witness too.
+The existing opt-in
+[`OriginalSkyrimLipMatchesIndependentGridWitness` test](../../tests/BethesdaMultitool.Tests/Core/Media/Audio/Fuz/FuzReaderRetailTests.cs)
+pins these values and source hashes. It does not establish a complete Skyrim
+corpus census, native codec playback or actor binding. Synthetic decoder tests
+cover the literal count boundary, signed weights, malformed counts and extents,
+truncation, trailing bytes, cancellation and inspection flags without retail
+inputs. Those fixture contracts do not replace platform or actor acceptance.
 
 ## Complexity and verification
 
@@ -129,7 +170,7 @@ identities, signed/above-one values, truncation, trailing bytes, malformed
 runs, allocation bounds, row counts, non-finite values, unsupported profiles,
 encoded-length accounting, cancellation and JSON stream ownership.
 
-The September 9 validation run passed eleven synthetic tests plus the explicit
+The historical September 9 FO3/FNV validation run passed eleven synthetic tests plus the explicit
 19,405-file C# differential corpus test (12 passed, zero failed or skipped).
 The portable and combined Windows app builds passed with zero warnings or errors. Process-scoped
 UI Automation verified the real FNV companion's 124 rows, 33 tracks, 30 Hz,
