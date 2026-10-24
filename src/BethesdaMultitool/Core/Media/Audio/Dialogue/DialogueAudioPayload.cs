@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Media.Audio.Fuz;
+using BethesdaMultitool.Core.Media.Audio.Lip;
 using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.Core.Media.Audio.Dialogue;
@@ -17,6 +18,25 @@ internal sealed class DialogueAudioPayload
 
     /// <summary>The original container identity and undecoded embedded LIP, when the selected entry is a FUZ.</summary>
     internal FuzDocument? Container { get; }
+
+    /// <summary>Decodes the LIP belonging to this exact prepared FUZ without rereading a companion or replacing audio.</summary>
+    /// <remarks>An absent or unsupported grid leaves the original audio usable; cancellation is never normalized.</remarks>
+    internal (LipTimeline? Timeline, string? Error) ReadEmbeddedLip(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (Container is not { HasLip: true } container)
+        {
+            return (null, null);
+        }
+        try
+        {
+            return (LipDecoder.Decode(container.Lip.Span, cancellationToken), null);
+        }
+        catch (Exception exception) when (exception is InvalidDataException or NotSupportedException)
+        {
+            return (null, exception.Message);
+        }
+    }
 
     /// <summary>Recognizes the container by the selected catalog path, never by a coincidental embedded RIFF.</summary>
     internal static bool IsFuz(string path) =>

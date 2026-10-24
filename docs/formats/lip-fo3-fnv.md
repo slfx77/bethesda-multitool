@@ -131,9 +131,35 @@ explicit inputs are reported as a skip, never a successful corpus check.
 The matching original Skyrim `TESV.exe` and map identify `LoadFromStream`
 at `0x004BB7C0`, `Scatter` at `0x004BBB20`, `Decompress` at `0x004BBE70` and
 `ApplyToNode` at `0x004BBF60`. The loader and scatter path establish the
-conditional stored phoneme count and seventeen modifiers for flags `0x0D`;
-the apply path uses float32 `1/30` seconds. This is evidence for that original
-engine image, not an inferred Special Edition profile or a head-bone transform.
+conditional stored phoneme count and seventeen modifiers for flags `0x0D`.
+These are independent reads of that original image, not an inference from New
+Vegas, a Special Edition profile or a head-bone transform.
+
+`GetStartingDelay` (`0x004BC120`) rounds the negative integer start divided by
+30 at the final float32 store: `q = float32(max(-s, 0) / 30)`. It does not
+multiply by an already rounded float32 `1/30`; for `s = -3`, the original lead
+has bits `0x3DCCCCCD`, while the legacy preview policy produces `0x3DCCCCCE`.
+For the admitted finite, nonnegative, source-resolved `fSpeechDelay` value `d`,
+`SpeakSoundFunction` (`0x007BA5B4`) keeps the sum until the millisecond product
+is stored: `A = trunc(float32((float64(q) + float64(d)) * 1000)) / 1000` seconds.
+The queue time relative to the first decoded audio sample is `position + A`;
+this does not measure device latency or substitute a default for `d`.
+
+`ApplyToNode` clears the old queues and elapsed time. A positive initial
+neutral transition `r = min(q, float32(0.2))` retains current weights while
+moving toward neutral; otherwise current values are cleared. Each source row
+then receives a float32 `1/30`-second duration, and both traced voice callers
+request a float32 `0.2`-second neutral tail. `UpdateKeyframes` (`0x0063BBC0`)
+stores elapsed updates as float32, consumes a head only when elapsed time is
+strictly greater than its duration, and repeatedly blends from the current
+weights toward the remaining target. Exact equality retains that head at full
+weight; it does not advance to the next target.
+
+[`LipSpeechSchedule.CreateOriginalSkyrim`](../../src/BethesdaMultitool/Core/Media/Audio/Lip/LipSpeechSchedule.cs)
+uses this explicit policy with the existing cursor. The default creation policy
+retains the FO3/FNV preview behavior. Replay starts from neutral at a declared
+cadence; cross-utterance state, bit-identical x87/frame timing, native audio
+acceptance, live actor admission and head-transform binding remain separate.
 
 | Original Skyrim input | SHA-256 |
 | --- | --- |

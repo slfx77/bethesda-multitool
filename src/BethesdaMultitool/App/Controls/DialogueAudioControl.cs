@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Media.Audio.Dialogue;
+using BethesdaMultitool.Core.Media.Audio.Lip;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -251,6 +252,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         if (_disposed) return;
         var generation = ++_generation;
         RetireSpeech();
+        ClearEmbeddedSpeech();
         _inspectLip.IsEnabled = _matches.SelectedItem is ComboBoxItem { Tag: DialogueAudioCandidate };
         if (_snapshot is not { } snapshot ||
             _matches.SelectedItem is not ComboBoxItem { Tag: DialogueAudioCandidate candidate })
@@ -293,6 +295,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     /// <param name="generation">The candidate generation allowed to publish status.</param>
     private async Task PrepareAudioAsync(BrowserSnapshot snapshot, DialogueAudioCandidate candidate, int generation)
     {
+        (LipTimeline? Timeline, string? Error) embeddedLip = default;
         try
         {
             await _nativeSession.ReplaceAsync(async cancellationToken =>
@@ -301,7 +304,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
                 try
                 {
                     var source = (BethesdaBrowseSource)snapshot.Source;
-                    var payload = await Task.Run(() =>
+                    var prepared = await Task.Run(() =>
                     {
                         var read = source.Session.FileSystem.TryReadAllBytesBounded(candidate.Audio.Path,
                             DialogueAudioPayload.ReadLimit(candidate.Audio.Path))
@@ -312,14 +315,17 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
                         {
                             throw new InvalidDataException(Strings.Get("DialogueAudio_ProvenanceChanged"));
                         }
-                        // A FUZ is validated before any codec sees it. Its embedded Skyrim LIP stays undecoded.
-                        return DialogueAudioPayload.Create(candidate.Audio, read, cancellationToken);
+                        // Decode only this same validated FUZ's embedded grid. An unsupported grid must not
+                        // turn otherwise valid audio into a playback failure or select an external companion.
+                        var payload = DialogueAudioPayload.Create(candidate.Audio, read, cancellationToken);
+                        return (Payload: payload, Lip: payload.ReadEmbeddedLip(cancellationToken));
                     }, cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
+                    embeddedLip = prepared.Lip;
                     // Entry.Size can be the stored compressed BSA size, not the expanded payload length.
                     var retained = lease;
                     lease = null;
-                    return await AudioPreviewInput.CreateAsync(payload.Audio, Path.GetFileName(candidate.Audio.Path),
+                    return await AudioPreviewInput.CreateAsync(prepared.Payload.Audio, Path.GetFileName(candidate.Audio.Path),
                         convertedPcm: false, retained, cancellationToken);
                 }
                 finally
@@ -331,8 +337,12 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
                 }
             }, autoPlay: false, cancellationToken: snapshot.CancellationToken);
             if (generation == _generation && !_disposed && ReferenceEquals(snapshot, _snapshot) &&
+                !snapshot.CancellationToken.IsCancellationRequested &&
                 _nativeSession.Player is not null && _audioFailureGeneration != generation)
             {
+                _preparedEmbeddedLip = embeddedLip.Timeline;
+                _preparedEmbeddedLipError = embeddedLip.Error;
+                _preparedEmbeddedLipGeneration = generation;
                 RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, candidate.Audio.Source);
                 StartSpeechPreparation(snapshot, candidate, generation);
             }
@@ -353,6 +363,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     /// <summary>Detaches obsolete playback immediately and observes asynchronous input cleanup.</summary>
     private async Task ClearAudioAsync()
     {
+        ClearEmbeddedSpeech();
         RetireSpeech();
         try { await _nativeSession.ClearAsync(); }
         catch (Exception exception) { Logger.Instance.Warn("[DialogueAudio] Cleanup failed: {0}", exception); }
@@ -420,6 +431,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     {
         _disposed = true;
         _generation++;
+        ClearEmbeddedSpeech();
         ClearSpeechContext();
         _matches.SelectionChanged -= Match_Changed;
         _nativeSession.Failed -= Player_Failed;

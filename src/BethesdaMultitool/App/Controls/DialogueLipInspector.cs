@@ -45,8 +45,9 @@ internal static class DialogueLipInspector
                     {
                         throw new InvalidDataException(Strings.Get("DialogueLip_ProvenanceChanged"));
                     }
-                    var container = DialogueAudioPayload.Create(candidate.Audio, read, cancellationToken).Container!;
-                    var lip = DecodeEmbeddedLip(container, cancellationToken);
+                    var payload = DialogueAudioPayload.Create(candidate.Audio, read, cancellationToken);
+                    var container = payload.Container!;
+                    var lip = payload.ReadEmbeddedLip(cancellationToken);
                     return (Container: container, LipHash: Convert.ToHexString(SHA256.HashData(container.Lip.Span)),
                         Timeline: lip.Timeline, Error: lip.Error);
                 }, cancellationToken);
@@ -106,24 +107,6 @@ internal static class DialogueLipInspector
         using var registration = cancellationToken.Register(() => dialog.DispatcherQueue.TryEnqueue(() => dialog.Hide()));
         cancellationToken.ThrowIfCancellationRequested();
         await dialog.ShowAsync();
-    }
-
-    /// <summary>Decodes only a supported grid on the worker while retaining the container identity on refusal.</summary>
-    private static (LipTimeline? Timeline, string? Error) DecodeEmbeddedLip(FuzDocument container,
-        CancellationToken cancellationToken)
-    {
-        if (!container.HasLip)
-        {
-            return (null, null);
-        }
-        try
-        {
-            return (LipDecoder.Decode(container.Lip.Span, cancellationToken), null);
-        }
-        catch (Exception exception) when (exception is InvalidDataException or NotSupportedException)
-        {
-            return (null, exception.Message);
-        }
     }
 
     /// <summary>Reports the exact embedded payload identity and the remaining actor/alignment limitation.</summary>

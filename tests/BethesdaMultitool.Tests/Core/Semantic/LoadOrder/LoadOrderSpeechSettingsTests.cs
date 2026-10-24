@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.FaceGen.Tri;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Media.Audio.Lip;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
 using BethesdaMultitool.Tests.Core.Actors.Dialogue;
@@ -117,6 +118,41 @@ public sealed class LoadOrderSpeechSettingsTests
         Assert.Null(result.Value);
         Assert.Null(result.Winner);
         Assert.Equal(order.Entries[1].Path, result.Candidates[^1].SourceName);
+    }
+
+    /// <summary>The actual selected-source preparation chooses TESV arithmetic and the winning original GMST.</summary>
+    [Fact]
+    public void OriginalSkyrimPreparationSelectsTheProvenClockRatherThanTheLegacyPolicy()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var order = Order();
+        var delay = BitConverter.Int32BitsToSingle(0x3BB9AF6C);
+        var master = Records(0f) with { Game = BethesdaGame.Skyrim };
+        var plugin = Records(delay) with { Game = BethesdaGame.Skyrim };
+        var view = LoadOrderSelectionView.FromParsedSources(order,
+            [(order.Entries[0], master, Scan()), (order.Entries[1], plugin, Scan())]);
+        Assert.Equal(BethesdaGame.Skyrim, view.Records.Game);
+        Assert.True(view.HasCompleteGameSettingSources);
+        var values = new float[33];
+        values[0] = 1f;
+        var timeline = new LipTimeline(160, 28, 1, -1, values, 0x0D);
+        // This existing diagnostic rig isolates timing; it is not an original-Skyrim actor admission witness.
+        var rig = ActorSpeechRig.Create([SpeechRigFixture.Head()], FaceGenMorphNamePolicy.ExactSource, token);
+        var playback = ActorSpeechPlayback.Prepare(31, view, timeline, rig, 30, token);
+        var legacy = new ActorSpeechPlayback(31, timeline, playback.SpeechDelay, rig, 30, token);
+        var frame = playback.Sample(31, TimeSpan.Zero, token);
+        var oldFrame = legacy.Sample(31, TimeSpan.Zero, token);
+
+        Assert.Equal(order.Entries[1].Path, playback.SpeechDelay.Winner!.SourceName);
+        Assert.Equal(delay, playback.SpeechDelay.Value);
+        Assert.Single(playback.SpeechDelay.Overridden);
+        // TESV 39ms minus its 1/30 neutral lead gives a 0.17 first-row fraction; legacy 38ms gives 0.14.
+        Assert.InRange(frame.Weights.Span[0], 0.169999f, 0.170001f);
+        Assert.InRange(oldFrame.Weights.Span[0], 0.139999f, 0.140001f);
+        Assert.Equal(31L, frame.SourceGeneration);
+        Assert.Equal(frame.Weights.ToArray(), playback.Sample(31, TimeSpan.Zero, token).Weights.ToArray());
+        Assert.Throws<InvalidOperationException>(() => playback.Sample(32, TimeSpan.Zero, token));
+        Assert.Equal(SpeechRigFixture.HeadRest, playback.Reset(31, token).GetPose(ActorSpeechPartKind.Head).ToArray());
     }
 
     private static PluginLoadOrder Order() => PluginLoadOrder.Create(["Master.esm", "Plugin.esp"], false,

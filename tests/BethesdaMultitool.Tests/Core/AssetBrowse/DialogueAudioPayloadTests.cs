@@ -114,6 +114,63 @@ public sealed class DialogueAudioPayloadTests
         Assert.Equal(canceled, failure.CancellationToken);
     }
 
+    /// <summary>The exact prepared container supplies both audio and decoded source weights, even after caller bytes change.</summary>
+    [Fact]
+    public void EmbeddedTimelineComesFromTheSamePreparedFuz()
+    {
+        // The independently verified flags-0x0D literal: one row, start -4, Aah=1, HeadYaw=-0.125.
+        byte[] lip = [1, 0, 0, 0, 160, 0, 0, 0, 13, 0, 0, 0,
+            1, 0, 3, 0, 252, 255, 255, 255, 16, 0, 5, 0, 128, 63, 0, 127, 0, 190];
+        var bytes = FuzFixture.Compose(1, (uint)lip.Length, lip, FuzFixture.MinimalAudio());
+        var selected = Entry("topic_00001234_1.fuz", "original.bsa", bytes.Length);
+        var payload = DialogueAudioPayload.Create(selected, new GameFileReadResult(selected, bytes),
+            TestContext.Current.CancellationToken);
+        Array.Clear(bytes);
+        var decoded = payload.ReadEmbeddedLip(TestContext.Current.CancellationToken);
+        Assert.Null(decoded.Error);
+        var timeline = Assert.IsType<BethesdaMultitool.Core.Media.Audio.Lip.LipTimeline>(decoded.Timeline);
+        Assert.Equal(13u, timeline.Flags);
+        Assert.Equal(-4, timeline.StartingFrame);
+        Assert.Equal(1, timeline.FrameCount);
+        Assert.Equal(1f, timeline.GetValue(0, 0));
+        Assert.Equal(-0.125f, timeline.GetValue(0, 32));
+        Assert.Equal(lip, payload.Container!.Lip.ToArray());
+        Assert.Equal(FuzFixture.MinimalAudio(), payload.Audio.ToArray());
+    }
+
+    /// <summary>An absent or unsupported embedded grid never invalidates the independently prepared original audio.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MissingOrUnsupportedGridPreservesAudioWithoutInventingWeights(bool malformed)
+    {
+        byte[] lip = malformed ? [1, 0, 0, 0] : [];
+        var bytes = FuzFixture.Compose(1, (uint)lip.Length, lip, FuzFixture.MinimalAudio());
+        var selected = Entry("topic_00001234_1.fuz", "original.bsa", bytes.Length);
+        var payload = DialogueAudioPayload.Create(selected, new GameFileReadResult(selected, bytes),
+            TestContext.Current.CancellationToken);
+        var decoded = payload.ReadEmbeddedLip(TestContext.Current.CancellationToken);
+
+        Assert.Null(decoded.Timeline);
+        Assert.Equal(malformed, !string.IsNullOrWhiteSpace(decoded.Error));
+        Assert.Equal(FuzFixture.MinimalAudio(), payload.Audio.ToArray());
+        Assert.Equal(lip, payload.Container!.Lip.ToArray());
+    }
+
+    /// <summary>Cancellation keeps its exact identity instead of becoming a codec or unsupported-grid result.</summary>
+    [Fact]
+    public void EmbeddedTimelineCancellationIsNotNormalized()
+    {
+        var bytes = FuzFixture.Minimal();
+        var selected = Entry("topic_00001234_1.fuz", "original.bsa", bytes.Length);
+        var payload = DialogueAudioPayload.Create(selected, new GameFileReadResult(selected, bytes),
+            TestContext.Current.CancellationToken);
+        var canceled = new CancellationToken(true);
+        var error = Assert.Throws<OperationCanceledException>(() => payload.ReadEmbeddedLip(canceled));
+        Assert.Equal(canceled, error.CancellationToken);
+        Assert.Equal(FuzFixture.MinimalAudio(), payload.Audio.ToArray());
+    }
+
     private static GameFileEntry Entry(string file, string source, long size) =>
         new($"sound/voice/skyrim.esm/Male/{file}", size, source);
 }
