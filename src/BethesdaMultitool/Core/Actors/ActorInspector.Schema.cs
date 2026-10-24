@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Presentation;
 using BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
+using BethesdaMultitool.Core.Formats.Esm.RecordModel.Schema;
 using BethesdaMultitool.Core.Games;
 using static BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles.DecodedTreeReader;
 
@@ -194,12 +195,29 @@ internal sealed partial class ActorInspector
         AddInteger("SkyrimHealthOffset", acbs, "Health Offset");
         AddInteger("SkyrimMagickaOffset", acbs, "Magicka Offset");
         AddInteger("SkyrimStaminaOffset", acbs, "Stamina Offset");
-        // Dynamic DNAM arrays may leave the tail opaque. Only real typed children can supply these values.
+        // Only real typed children supply values. A truncated array/tail never becomes a default statistic.
         var dnam = TopBySignature(tree, "DNAM");
+        AddSkills("SkyrimSkill_", "Skill Values");
+        AddSkills("SkyrimSkillOffset_", "Skill Offsets");
         AddInteger("SkyrimHealth", dnam, "Health");
         AddInteger("SkyrimMagicka", dnam, "Magicka");
         AddInteger("SkyrimStamina", dnam, "Stamina");
+        AddInteger("SkyrimGearedWeapons", dnam, "Geared up weapons");
+        if (Float(ChildByLabel(dnam, "Far away model distance")) is { } distance && float.IsFinite(distance))
+            statistics.Add(new ActorStatistic("SkyrimFarModelDistance", distance.ToString("R", CultureInfo.InvariantCulture)));
         return;
+
+        void AddSkills(string keyPrefix, string label)
+        {
+            var children = ChildByLabel(dnam, label)?.Children;
+            if (children is null) return;
+            for (var index = 0; index < Math.Min(SkyrimNpcSchema.SkillNames.Count, children.Count); index++)
+            {
+                token.ThrowIfCancellationRequested();
+                if (Int(children[index]) is { } number && number is >= 0 and <= byte.MaxValue)
+                    statistics.Add(new ActorStatistic(keyPrefix + SkyrimNpcSchema.SkillNames[index], number.ToString(CultureInfo.InvariantCulture)));
+            }
+        }
 
         void AddInteger(string key, DecodedNode? parent, string label)
         {

@@ -1532,7 +1532,7 @@ Creature type: {3}</value></data>
   <data name="DialogueLip_FuzEmpty" xml:space="preserve"><value>This FUZ contains no LIP data. Its audio remains available to the installed Windows codecs.</value></data>
   <data name="DialogueLip_FuzReadFailed" xml:space="preserve"><value>FUZ inspection failed: {0}</value></data>
   <data name="DialogueSpeech_SkyrimUnsupported" xml:space="preserve"><value>Speaking-actor preview is not supported for this game and audio format. FUZ audio uses the installed Windows codecs; its embedded LIP can be inspected separately.</value></data>
-  <data name="ActorInventory_SkyrimAuthoredOnly" xml:space="preserve"><value>Authored Skyrim fields and inventory only. Template inheritance, evaluated levels, opaque skill/stat tails and seeded inventory are not evaluated here.</value></data>
+  <data name="ActorInventory_SkyrimAuthoredOnly" xml:space="preserve"><value>Authored Skyrim fields and inventory only. Template inheritance, evaluated levels, runtime statistics and seeded inventory are not evaluated here.</value></data>
   <data name="ActorInventory_SchemaUnavailable" xml:space="preserve"><value>The selected actor has no decoded schema fields. Its header identity is available; statistics and inventory are unknown.</value></data>
   <data name="ActorInventory_SchemaNamespaceUnavailable" xml:space="preserve"><value>The selected actor's source-local references could not be mapped safely. Its header identity is available; semantic details are withheld.</value></data>
   <data name="ActorInventory_SchemaFieldsIncomplete" xml:space="preserve"><value>Some authored fields are incomplete and omitted. Remaining rows are authored Skyrim declarations; no template or runtime values have been inferred.</value></data>
@@ -1553,4 +1553,42 @@ Creature type: {3}</value></data>
   <data name="ActorStat_SkyrimHealth" xml:space="preserve"><value>Authored DNAM health</value></data>
   <data name="ActorStat_SkyrimMagicka" xml:space="preserve"><value>Authored DNAM magicka</value></data>
   <data name="ActorStat_SkyrimStamina" xml:space="preserve"><value>Authored DNAM stamina</value></data>
+  <data name="ActorStat_SkyrimSkill_OneHanded" xml:space="preserve"><value>One-handed skill (authored)</value></data>
+  <data name="ActorStat_SkyrimSkillOffset_OneHanded" xml:space="preserve"><value>One-handed skill offset (stored unsigned)</value></data>
+  <data name="ActorStat_SkyrimSkill_TwoHanded" xml:space="preserve"><value>Two-handed skill (authored)</value></data>
+  <data name="ActorStat_SkyrimSkillOffset_TwoHanded" xml:space="preserve"><value>Two-handed skill offset (stored unsigned)</value></data>
+  <data name="ActorStat_SkyrimSkill_Marksman" xml:space="preserve"><value>Marksman skill (authored)</value></data>
+  <data name="ActorStat_SkyrimSkillOffset_Marksman" xml:space="preserve"><value>Marksman skill offset (stored unsigned)</value></data>
+  <data name="ActorStat_SkyrimSkill_Block" xml:space="preserve"><value>Block skill (authored)</value></data>
+  <data name="ActorStat_SkyrimSkillOffset_Block" xml:space="preserve"><value>Block skill offset (stored unsigned)</value></data>
+  <data name="ActorStat_SkyrimSkill_Smithing" xml:space="preserve"><value>Smithing skill (authored)</value></data>
+  <data name="ActorStat_SkyrimSkillOffset_Smithing" xml:space="preserve"><value>Smithing skill offset (stored unsigned)</value></data>
+  <data name="ActorStat_SkyrimSkill_HeavyArmor" xml:space="preserve"><value>Heavy armor skill (authored)</value></data>
+  <data name="ActorStat_SkyrimSkillOffset_HeavyArmor" xml:space="preserve"><value>Heavy armor skill offset (stored unsigned)</value></data>
+  <data name="ActorStat_SkyrimSkill_LightArmor" xml:space="preserve"><value>Light armor skill (authored)</value></data>
+  <data name="ActorStat_SkyrimSkillOffset_LightArmor" xml:space="preserve"><value>Light armor skill offset (stored unsigned)</value></data>
+  <data name="ActorStat_SkyrimSkill_Pickpocket" xml:space="preserve"><value>Pickpocket skill (authored)</value></data>
+  <data name="ActorStat_SkyrimSkillOffset_Pickpocket" xml:space="preserve"><value>Pickpocket skill offset (stored unsigned)</value></data>
+  <data name="ActorStat_SkyrimSkill_Lockpicking" xml:space="preserve"><value>Lockpicking skill (authored)</value></data>
+  <data name="ActorStat_SkyrimSkillOffset_Lockpicking" xml:space="preserve"><value>Lockpicking skill offset (stored unsigned)</value></data>
+  <data name="ActorStat_SkyrimSkill_Sneak" xml:space="preserve"><value>Sneak skill (authored)</value></data>
+  <data name="ActorStat_SkyrimSkillOffset_Sneak" xml:space="preserve"><value>Sneak skill offset (stored unsigned)</value></data>
+  <data name="ActorStat_SkyrimSkill_Alchemy" xml:space="preserve"><value>Alchemy skill (authored)</value></data>
+  <data name="ActorStat_SkyrimSkillOffset_Alchemy" xml:space="preserve"><value>Alchemy skill offset (stored unsigned)</value></data>
+  <data name="ActorStat_SkyrimSkill_Speechcraft" xml:space="preserve"><value>Speechcraft skill (authored)</value></data>
+  <data name="ActorStat_SkyrimSkillOffset_Speechcraft" xml:space="preserve"><value>Speechcraft skill offset (stored unsigned)</value></data>
+  <data name="ActorStat_SkyrimSkill_Alteration" xml:space="preserve"><value>Alteration skill (authored)</value></data>
+  <data name="ActorStat_SkyrimSkillOffset_Alteration" xml:space="preserve"><value>Alteration skill offset (stored unsigned)</value></data>
+  <data name="ActorStat_SkyrimSkill_Conjuration" xml:space="preserve"><value>Conjuration skill (authored)</value></data>
+  <data name="ActorStat_SkyrimSkillOffset_Conjuration" xml:space="preserve"><value>Conjuration skill offset (stored unsigned)</value></data>
+  <data name="ActorStat_SkyrimSkill_Destruction" xml:space="preserve"><value>Destruction skill (authored)</value></data>
+  <data name="ActorStat_SkyrimSkillOffset_Destruction" xml:space="preserve"><value>Destruction skill offset (stored unsigned)</value></data>
+  <data name="ActorStat_SkyrimSkill_Illusion" xml:space="preserve"><value>Illusion skill (authored)</value></data>
+  <data name="ActorStat_SkyrimSkillOffset_Illusion" xml:space="preserve"><value>Illusion skill offset (stored unsigned)</value></data>
+  <data name="ActorStat_SkyrimSkill_Restoration" xml:space="preserve"><value>Restoration skill (authored)</value></data>
+  <data name="ActorStat_SkyrimSkillOffset_Restoration" xml:space="preserve"><value>Restoration skill offset (stored unsigned)</value></data>
+  <data name="ActorStat_SkyrimSkill_Enchanting" xml:space="preserve"><value>Enchanting skill (authored)</value></data>
+  <data name="ActorStat_SkyrimSkillOffset_Enchanting" xml:space="preserve"><value>Enchanting skill offset (stored unsigned)</value></data>
+  <data name="ActorStat_SkyrimFarModelDistance" xml:space="preserve"><value>Authored far-away model distance</value></data>
+  <data name="ActorStat_SkyrimGearedWeapons" xml:space="preserve"><value>Authored geared-up weapons</value></data>
 </root>
