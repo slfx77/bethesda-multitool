@@ -202,6 +202,26 @@ nonzero head-transform track cause refusal. FO3/FNV admission remains unchanged.
 The original male-commoner FUZ witness does not establish Lydia's female voice;
 matching-source native playback and replacement/seek acceptance remain open.
 
+### Original Skyrim head binding limits
+
+In the same original TESV image, `TESNPC::AttachHead` obtains the fixed head
+name at `0x005EDD81` and resolves it with `BSUtilities::GetObjectByName`.
+The fixed-string constructor at `0x004A52EC` initializes that slot from the
+literal `NPC Head [Head]` at `0x013913A0`. This establishes the NIF attachment
+name; it does not establish the active speech controller's head-bone index.
+
+The controller pose at `+0x54` is constructed from the scene-graph skeleton
+at `0x00EDBEC8`. `GetSGPoseLocalSpace` converts the original NIF local transforms
+at `0x00EDC26C`, writes them into that pose, and synchronizes model space at
+`0x00EDC2AE`. `NI2HK` (`0x00EE14D0`) converts the rotation matrix to a quaternion,
+copies its X/Y/Z/W components and normalizes; it performs no rotational axis
+swap. `DoLookAtIK` multiplies the current model-space head quaternion by the
+stored speech offset at `0x00ED9789`, propagates the changed pose, and resets
+the offset. The bounded call/write inspection did not establish how the active
+head index at controller `+0x148` is initialized. The attachment name and pose
+basis therefore do not admit head tracks; nonzero head-transform refusal stays
+in force until that runtime binding is proved.
+
 ## Complexity and verification
 
 For C compressed bytes and D expanded bytes, decode takes O(C + D) time and
