@@ -53,7 +53,7 @@ internal sealed partial class ActorInspector
         if (seed.HasValue && playerLevel is null or 0)
             throw new ArgumentException("Seeded inventory requires an explicit nonzero preview level.", nameof(playerLevel));
         if (!creature && _schemaNpcs.TryGetValue(formId, out var schemaNpc))
-            return InspectSchemaNpc(schemaNpc, seed, cancellationToken);
+            return InspectSchemaNpc(schemaNpc, playerLevel, seed, cancellationToken);
         List<ActorStatistic> statistics;
         var sourceActor = formId;
         string? notice = null;

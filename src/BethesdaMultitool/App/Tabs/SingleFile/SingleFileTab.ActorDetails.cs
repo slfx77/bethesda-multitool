@@ -19,8 +19,21 @@ public sealed partial class SingleFileTab
     private ActorInspector? _actorDisplayedInspector;
     private CancellationTokenSource? _actorDetailCts;
     private long _actorDetailGeneration;
-    private uint? _actorDetailRequestedFormId;
-    private ActorInspector? _actorDetailRequestedInspector;
+    private SchemaActorDetailRequest? _actorDetailRequest;
+    private SchemaActorDetailRequest? _actorDisplayedRequest;
+    private SchemaActorDetailRequest? _actorSchemaPreviewIntent;
+
+    private sealed record SchemaActorDetailRequest(uint FormId, ActorInspector Inspector,
+        RecordCollection Records, ushort? Level, uint? Seed);
+
+    private bool IsActorInventoryGenerationPending => _actorDetailRequest?.Seed is not null &&
+        _actorDetailCts is { IsCancellationRequested: false };
+
+    private bool HasActorInventoryPreviewIntent => _actorSchemaPreviewIntent is not null || _actorGeneratedInspection is not null;
+
+    // A refused tool preview must not silently export or compose an authored outfit instead.
+    private bool IsActorInventoryPreviewBlocked => IsActorInventoryGenerationPending ||
+        (_actorSchemaPreviewIntent is not null && _actorGeneratedInspection?.Generation is null);
 
     /// <summary>Binds an actor inspector to the exact selected view or standalone plugin parse supplying its records.</summary>
     /// <param name="records">The current session collection; mismatched snapshots receive no source claims.</param>
@@ -85,9 +98,33 @@ public sealed partial class SingleFileTab
         var npc = NpcListView.SelectedItem as NpcListItem;
         if (npc is { IsCreature: false } && _actorInspector?.IsSchemaNpc(npc.FormId) == true)
         {
-            ClearActorInventoryGeneration();
-            if (oldGeneration is not null) ClearActorInventoryScene();
-            UpdateSchemaActorDetails(npc);
+            var exactLevel = ValidActorPreviewLevel(level);
+            var intent = _actorSchemaPreviewIntent;
+            var keepIntent = intent is not null && intent.FormId == npc.FormId &&
+                ReferenceEquals(intent.Inspector, _actorInspector) && ReferenceEquals(intent.Records, _session.EffectiveRecords);
+            if (keepIntent && exactLevel is null)
+            {
+                // Editing the level pauses this applied preview; it must not choose authored equipment.
+                CancelActorDetails();
+                _actorSchemaPreviewIntent = intent! with { Level = null };
+                _actorGeneratedInspector = null;
+                _actorGeneratedInspection = null;
+                _actorDisplayedInspector = null;
+                _actorDisplayedInspection = null;
+                ClearActorInventoryScene();
+                ApplyActorDetailsText(null);
+                RuntimeLocalization.SetText(ActorInventoryNotice, "ActorInventory_LevelRequired");
+                if (ActorInventoryModeText is not null)
+                    RuntimeLocalization.SetText(ActorInventoryModeText, "ActorInventory_ModeSkyrimPreviewLevelRequired");
+                RefreshNpcInteractionState();
+                return;
+            }
+            if (!keepIntent && HasActorInventoryPreviewIntent)
+            {
+                ClearActorInventoryGeneration();
+                ClearActorInventoryScene();
+            }
+            UpdateSchemaActorDetails(npc, exactLevel, keepIntent ? intent!.Seed : null);
             return;
         }
         CancelActorDetails();
@@ -109,52 +146,73 @@ public sealed partial class SingleFileTab
         ApplyActorDetailsText(detail);
     }
 
-    /// <summary>Decodes only the selected schema actor, tracked until the session can safely release its source.</summary>
-    private void UpdateSchemaActorDetails(NpcListItem npc)
+    /// <summary>Reads or generates one captured schema request, tracked until source reads and publication finish.</summary>
+    private void UpdateSchemaActorDetails(NpcListItem npc, ushort? level, uint? seed)
     {
         if (_npcViewerDisposed || _actorInspector is not { } inspector || _session.EffectiveRecords is not { } records) return;
-        if (ReferenceEquals(_actorDisplayedInspector, inspector) && _actorDisplayedInspection?.FormId == npc.FormId)
+        var request = new SchemaActorDetailRequest(npc.FormId, inspector, records, level, seed);
+        if (SameSchemaRequest(_actorDisplayedRequest, request) && ReferenceEquals(_actorDisplayedInspector, inspector) &&
+            _actorDisplayedInspection?.FormId == npc.FormId)
         {
             ApplyActorDetailsText(_actorDisplayedInspection);
             return;
         }
-        if (_actorDetailRequestedFormId == npc.FormId && ReferenceEquals(_actorDetailRequestedInspector, inspector) &&
+        if (SameSchemaRequest(_actorDetailRequest, request) &&
             _actorDetailCts is { IsCancellationRequested: false }) return;
+        var clearScene = seed.HasValue || HasActorInventoryPreviewIntent;
         CancelActorDetails();
+        _actorGeneratedInspector = null;
+        _actorGeneratedInspection = null;
+        _actorSchemaPreviewIntent = seed.HasValue ? request : null;
         var generation = _actorDetailGeneration;
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_tasks.Token);
         _actorDetailCts = cancellation;
-        _actorDetailRequestedFormId = npc.FormId;
-        _actorDetailRequestedInspector = inspector;
+        _actorDetailRequest = request;
         _actorDisplayedInspection = null;
         _actorDisplayedInspector = null;
+        if (clearScene) ClearActorInventoryScene();
         ApplyActorDetailsText(null);
-        RuntimeLocalization.SetText(ActorInventoryNotice, "ActorInventory_SchemaLoading");
+        RuntimeLocalization.SetText(ActorInventoryNotice, seed.HasValue ? "ActorInventory_SkyrimPreviewLoading" : "ActorInventory_SchemaLoading");
+        if (seed.HasValue && ActorInventoryModeText is not null)
+            RuntimeLocalization.SetText(ActorInventoryModeText, "ActorInventory_ModeSkyrimPreviewPending");
+        RefreshNpcInteractionState();
         _tasks.Post("actor-details-" + generation, async _ =>
         {
             try
             {
-                var detail = await Task.Run(() => inspector.Inspect(npc.FormId, false,
+                var detail = await Task.Run(() => inspector.Inspect(npc.FormId, false, level, seed,
                     cancellationToken: cancellation.Token), cancellation.Token);
                 if (!IsCurrent()) return;
+                // Publication and renderer options retain this same result; composition never draws again.
+                _actorGeneratedInspector = detail?.Generation is not null ? inspector : null;
+                _actorGeneratedInspection = detail?.Generation is not null ? detail : null;
                 _actorDisplayedInspector = inspector;
                 _actorDisplayedInspection = detail;
+                _actorDisplayedRequest = request;
+                _actorDetailCts = null;
+                _actorDetailRequest = null;
                 ApplyActorDetailsText(detail);
+                RefreshNpcInteractionState();
+                if (seed.HasValue && detail?.Generation is not null)
+                    await ReloadNpcAfterRenderOptionChangeAsync();
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
             catch (Exception exception)
             {
                 if (!IsCurrent()) return;
                 Core.Diagnostics.Logger.Instance.Warn("Selected actor details could not be read: {0}", exception.Message);
-                RuntimeLocalization.SetText(ActorInventoryNotice, "ActorInventory_SchemaReadFailed", exception.Message);
+                RuntimeLocalization.SetText(ActorInventoryNotice,
+                    seed.HasValue ? "ActorInventory_GenerationFailed" : "ActorInventory_SchemaReadFailed", exception.Message);
+                if (seed.HasValue && ActorInventoryModeText is not null)
+                    RuntimeLocalization.SetText(ActorInventoryModeText, "ActorInventory_ModeSkyrimPreviewUnavailable");
             }
             finally
             {
                 if (ReferenceEquals(_actorDetailCts, cancellation))
                 {
                     _actorDetailCts = null;
-                    _actorDetailRequestedFormId = null;
-                    _actorDetailRequestedInspector = null;
+                    _actorDetailRequest = null;
+                    if (!_npcViewerDisposed) RefreshNpcInteractionState();
                 }
                 cancellation.Dispose();
             }
@@ -166,14 +224,22 @@ public sealed partial class SingleFileTab
         });
     }
 
+    private static bool SameSchemaRequest(SchemaActorDetailRequest? left, SchemaActorDetailRequest right) =>
+        left is not null && left.FormId == right.FormId && left.Level == right.Level && left.Seed == right.Seed &&
+        ReferenceEquals(left.Inspector, right.Inspector) && ReferenceEquals(left.Records, right.Records);
+
+    private static ushort? ValidActorPreviewLevel(double level) =>
+        double.IsFinite(level) && level is >= 1 and <= ushort.MaxValue && Math.Truncate(level).Equals(level)
+            ? (ushort)level : null;
+
     /// <summary>Invalidates publication immediately; the tracked worker disposes its token after source reads return.</summary>
     private void CancelActorDetails()
     {
         unchecked { _actorDetailGeneration++; }
         var cancellation = _actorDetailCts;
         _actorDetailCts = null;
-        _actorDetailRequestedFormId = null;
-        _actorDetailRequestedInspector = null;
+        _actorDetailRequest = null;
+        _actorDisplayedRequest = null;
         cancellation?.Cancel();
     }
 
@@ -195,8 +261,13 @@ public sealed partial class SingleFileTab
         }
         if (ActorInventoryModeText is not null)
         {
-            if (detail?.Generation is { } generation)
+            if (detail?.Generation is { DefaultOutfitItems: { } outfit } skyrimGeneration)
+                RuntimeLocalization.SetText(ActorInventoryModeText, "ActorInventory_ModeSkyrimGenerated", skyrimGeneration.Seed,
+                    skyrimGeneration.Level, skyrimGeneration.Items.Count, outfit.Count);
+            else if (detail?.Generation is { } generation)
                 RuntimeLocalization.SetText(ActorInventoryModeText, "ActorInventory_ModeGenerated", generation.Seed, generation.Level, generation.Items.Count);
+            else if (detail is not null && _actorSchemaPreviewIntent is not null)
+                RuntimeLocalization.SetText(ActorInventoryModeText, "ActorInventory_ModeSkyrimPreviewUnavailable");
             else RuntimeLocalization.SetText(ActorInventoryModeText,
                 detail?.SchemaDetails is not null || detail?.TemplateSemantics == "SkyrimAuthoredOnly"
                     ? "ActorInventory_ModeSkyrimAuthored" : "ActorInventory_ModeAuthored");
@@ -236,6 +307,9 @@ public sealed partial class SingleFileTab
             rows.Add(new KeyValuePair<string, string>(Strings.Get("ActorDetails_WinningPlugin"),
                 detail.WinningPlugin ?? Strings.Get("ActorInventory_UnknownProvenance")));
         }
+        if (detail?.Generation is { DefaultOutfitItems: not null } generated)
+            rows.Add(new KeyValuePair<string, string>(Strings.Get("ActorInventory_DefaultOutfit"),
+                generated.DefaultOutfitFormId is { } outfit ? $"0x{outfit:X8}" : Strings.Get("ActorInventory_NoDefaultOutfit")));
         if (_npcViewerScene is { } scene && NpcListView.SelectedItem is NpcListItem selected &&
             scene.AssetUses.Nodes.Any(n => (n.Component is "actor" or "creature") &&
                 (n.Owner?.LoadOrderFormId ?? n.Owner?.FileLocalFormId) == selected.FormId))
@@ -249,14 +323,16 @@ public sealed partial class SingleFileTab
     /// <summary>Allows synthetic equipment only for parsed plugin NPCs; DMP runtime equipment stays independent.</summary>
     /// <returns>Whether the current selected record supports a generated inventory preview.</returns>
     private bool CanGenerateActorInventory() => _actorInspector is not null &&
+        !IsActorInventoryGenerationPending &&
         _session.FileType == Core.Analysis.AnalysisFileType.EsmFile &&
-        NpcListView?.SelectedItem is NpcListItem { IsCreature: false } selected && !_actorInspector.IsSchemaNpc(selected.FormId);
+        NpcListView?.SelectedItem is NpcListItem { IsCreature: false };
 
     /// <summary>Releases a retained generated result when the actor/source changes or authored mode is requested.</summary>
     private void ClearActorInventoryGeneration()
     {
         _actorGeneratedInspector = null;
         _actorGeneratedInspection = null;
+        _actorSchemaPreviewIntent = null;
     }
 
     /// <summary>Applies one explicit seed and reloads selected equipment from that exact concrete inventory.</summary>
@@ -275,6 +351,11 @@ public sealed partial class SingleFileTab
         if (!double.IsFinite(rawSeed) || rawSeed < 0 || rawSeed > uint.MaxValue || !Math.Truncate(rawSeed).Equals(rawSeed))
         {
             RuntimeLocalization.Set(ActorInventoryNotice, TextBlock.TextProperty, "ActorInventory_SeedRequired");
+            return;
+        }
+        if (_actorInspector!.IsSchemaNpc(npc.FormId))
+        {
+            UpdateSchemaActorDetails(npc, (ushort)rawLevel, (uint)rawSeed);
             return;
         }
         try
@@ -303,6 +384,7 @@ public sealed partial class SingleFileTab
     /// <param name="args">The routed activation event.</param>
     private async void ActorInventoryAuthored_Click(object sender, RoutedEventArgs args)
     {
+        CancelActorDetails();
         ClearActorInventoryGeneration();
         ClearActorInventoryScene();
         UpdateActorDetails();
@@ -313,6 +395,8 @@ public sealed partial class SingleFileTab
     /// <summary>Removes equipment from the preceding inventory while its replacement is being composed.</summary>
     private void ClearActorInventoryScene()
     {
+        CancelNpcRenderOptionDebounce();
+        _npcViewerLoadCts?.Cancel();
         _npcViewerScene = null;
         NpcSceneViewer.ClearScene();
         RefreshActorDetailsText();
@@ -339,6 +423,7 @@ public sealed partial class SingleFileTab
             Strings.GetFormat("ActorInventory_Count", entry.Count),
             Strings.GetFormat("ActorInventory_Source", $"0x{entry.SourceActor:X8}")
         };
+        if (entry.DeclarationGroup is { } group) parts.Add(Strings.Get("ActorInventory_DeclarationGroup_" + group));
         if (entry.RequiredLevel is { } level) parts.Add(Strings.GetFormat("ActorInventory_Level", level));
         if (entry.ChanceNone is { } chance) parts.Add(Strings.GetFormat("ActorInventory_Chance", chance));
         if (entry.ResolvedChanceNone is { } resolvedChance) parts.Add(Strings.GetFormat("ActorInventory_ResolvedChance", resolvedChance));

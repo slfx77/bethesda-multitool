@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BethesdaMultitool.Core.Formats.Esm.Models;
 
 namespace BethesdaMultitool.Core.Actors;
 
@@ -91,6 +92,7 @@ internal static class ActorInspectionJsonWriter
         if (row.OwnershipRequiredRank is { } rank) writer.WriteNumber("ownershipRequiredRank", rank);
         if (row.DeclaredGlobalValue is { } value) writer.WriteNumber("declaredGlobalValue", value);
         if (row.GlobalWinningPlugin is { } globalPlugin) writer.WriteString("globalWinningPlugin", globalPlugin);
+        if (row.DeclarationGroup is { } group) writer.WriteString("declarationGroup", group);
         if (row.InspectionIssues.Count == 0) return;
         writer.WriteStartArray("inspectionIssues");
         foreach (var issue in row.InspectionIssues) writer.WriteStringValue(issue);
@@ -183,8 +185,21 @@ internal static class ActorInspectionJsonWriter
         writer.WriteStartArray("assumptions");
         foreach (var assumption in ActorInventoryGeneration.Assumptions) writer.WriteStringValue(assumption);
         writer.WriteEndArray();
-        writer.WriteStartArray("items");
-        foreach (var item in generation.Items)
+        WriteItems(writer, "items", generation.Items);
+        if (generation.DefaultOutfitItems is { } outfit)
+        {
+            writer.WriteString("sourcePolicy", "skyrim-authored-inventory-default-outfit-v1");
+            if (generation.SourceActorFormId is { } actor) writer.WriteNumber("sourceActorFormId", actor);
+            if (generation.DefaultOutfitFormId is { } id) writer.WriteNumber("defaultOutfitFormId", id);
+            WriteItems(writer, "defaultOutfitItems", outfit);
+        }
+        writer.WriteEndObject();
+    }
+
+    private static void WriteItems(Utf8JsonWriter writer, string name, IReadOnlyList<InventoryItem> items)
+    {
+        writer.WriteStartArray(name);
+        foreach (var item in items)
         {
             writer.WriteStartObject();
             writer.WriteNumber("formId", item.ItemFormId);
@@ -195,6 +210,5 @@ internal static class ActorInspectionJsonWriter
             writer.WriteEndObject();
         }
         writer.WriteEndArray();
-        writer.WriteEndObject();
     }
 }

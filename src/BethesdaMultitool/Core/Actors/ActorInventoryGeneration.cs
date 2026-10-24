@@ -13,6 +13,13 @@ internal sealed record ActorInventoryGeneration(uint Seed, ushort Level,
     /// <summary>Distinct incomplete-branch reasons in encounter order, including limit exhaustion.</summary>
     internal IReadOnlyList<string> Notices { get; init; } = Array.Empty<string>();
 
+    /// <summary>Nonnull only for the source-bound Skyrim policy. Empty means no generated outfit, never authored fallback.</summary>
+    internal IReadOnlyList<InventoryItem>? DefaultOutfitItems { get; init; }
+    /// <summary>The exact mapped DOFT reference when available; missing or unproved references remain null with any refusal retained.</summary>
+    internal uint? DefaultOutfitFormId { get; init; }
+    /// <summary>The selected Skyrim actor identity; caller-owned source/generation gates still guard the snapshot lifetime.</summary>
+    internal uint? SourceActorFormId { get; init; }
+
     /// <summary>Identifies draw encoding, traversal order, and the documented generation policy.</summary>
     internal const string Algorithm = "inventory-preview-sha256-v1";
 

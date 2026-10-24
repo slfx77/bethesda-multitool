@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
@@ -40,6 +41,17 @@ internal static class SkyrimNpcSourceResolver
             return null;
         }
 
+        return ResolveOutfitArmor(index, npc, armorIds, issues);
+    }
+
+    /// <summary>Displays only the retained tool-preview outfit, one copy per positive-count concrete ARMO identity.</summary>
+    internal static List<EquippedItem> ResolveGeneratedOutfit(NpcAppearanceIndex index, NpcScanEntry npc,
+        IReadOnlyList<InventoryItem> outfit, List<string> issues) =>
+        ResolveOutfitArmor(index, npc, outfit.Where(item => item.Count > 0).Select(item => item.ItemFormId).Distinct(), issues);
+
+    private static List<EquippedItem> ResolveOutfitArmor(NpcAppearanceIndex index, NpcScanEntry npc,
+        IEnumerable<uint> armorIds, List<string> issues)
+    {
         var items = new List<EquippedItem>();
         uint covered = 0;
         foreach (var armorId in armorIds)
