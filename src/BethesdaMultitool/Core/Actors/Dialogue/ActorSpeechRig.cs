@@ -39,9 +39,10 @@ public sealed class ActorSpeechRig
     private readonly ActorSpeechPartKind[][] _carriers;
 
     /// <summary>Takes ownership of the bound parts and precomputes which parts carry each channel.</summary>
-    private ActorSpeechRig(FaceGenMorphNamePolicy policy, ActorSpeechPart[] parts)
+    private ActorSpeechRig(FaceGenMorphNamePolicy policy, ActorSpeechPart[] parts, bool usesBakedNeutral = false)
     {
         Policy = policy;
+        UsesBakedNeutral = usesBakedNeutral;
         _parts = parts;
         _carriers = new ActorSpeechPartKind[ChannelCount][];
         for (var channel = 0; channel < ChannelCount; channel++)
@@ -65,6 +66,9 @@ public sealed class ActorSpeechRig
 
     /// <summary>The naming policy every part's channels were resolved under.</summary>
     public FaceGenMorphNamePolicy Policy { get; }
+
+    /// <summary>The strict original Skyrim source branch keeps baked rest and original dismember partitions.</summary>
+    internal bool UsesBakedNeutral { get; }
 
     /// <summary>Every supplied part in the caller's order, bound or not.</summary>
     public IReadOnlyList<ActorSpeechPart> Parts => _parts;
@@ -97,6 +101,23 @@ public sealed class ActorSpeechRig
         }
 
         return new ActorSpeechRig(policy, parts);
+    }
+
+    /// <summary>Binds only the original Skyrim baked face's differential channels. Statistical records remain
+    /// inspectable but cannot drive an actor without an explicitly proved shaped V+K domain.</summary>
+    /// <remarks>Matched original TESV restores cached current-local V at 0064487D before expression updates;
+    /// 00647FD5/0064813D-006481A3 add weight * scale * signed-int16 to that geometry. This binding does not
+    /// establish other HDPT carriers, statistical actor transport, skin timing or a native voice clock.</remarks>
+    internal static ActorSpeechRig CreateBakedFace(ActorSpeechPartSource source, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (source.Kind != ActorSpeechPartKind.Head || source.Shape is not null)
+        {
+            throw new ArgumentException("A baked face binding requires the head source without additional FaceGen displacements.", nameof(source));
+        }
+        return new ActorSpeechRig(FaceGenMorphNamePolicy.ExactSource,
+            [BindPart(source, FaceGenMorphNamePolicy.ExactSource, cancellationToken, bakedNeutral: true)], usesBakedNeutral: true);
     }
 
     /// <summary>Returns the bound parts on which a channel drives a morph, in the caller's part order.</summary>
@@ -177,7 +198,7 @@ public sealed class ActorSpeechRig
 
     /// <summary>Reads the TRI, resolves its channels, then proves the geometry block and fixes the rest pose.</summary>
     private static ActorSpeechPart BindPart(ActorSpeechPartSource source, FaceGenMorphNamePolicy policy,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool bakedNeutral = false)
     {
         var nifSha = Convert.ToHexString(SHA256.HashData(source.NifBytes.Span));
         var triSha = Convert.ToHexString(SHA256.HashData(source.TriBytes.Span));
@@ -192,7 +213,7 @@ public sealed class ActorSpeechRig
                 nifSha, triSha, null, [], [], [], []);
         }
 
-        var channels = ResolveChannels(document, policy);
+        var channels = ResolveChannels(document, policy, bakedNeutral);
         var undriven = UndrivenMorphs(document, channels);
         var domainLength = document.Header.VertexCount + document.Header.StatisticalVertexCount;
         if (source.Shape is { } shape && shape.Displacements.Length != domainLength)
@@ -214,10 +235,12 @@ public sealed class ActorSpeechRig
                 nifSha, triSha, document, [], [], channels, undriven);
         }
 
-        if (nif is null || nif.IsBigEndian)
+        if (nif is null || nif.IsBigEndian || (bakedNeutral &&
+            (nif.BinaryVersion != 0x14020007 || nif.UserVersion != 12 || nif.BsVersion != 83)))
         {
             return Unbound(source, ActorSpeechPartStatus.Unreadable, nif is null
                     ? "The NIF is not a supported NIF."
+                    : bakedNeutral ? "The baked face is not the supported original Skyrim LE NIF profile."
                     : "The NIF is big-endian; the binding accepts only little-endian source geometry.",
                 nifSha, triSha, document, [], [], channels, undriven);
         }
@@ -281,7 +304,8 @@ public sealed class ActorSpeechRig
             $"Block {binding.GeometryBlockIndex} is the only one of {tried.Length} tried that carries the TRI's exact topology.");
         return new ActorSpeechPart(source.Kind, ActorSpeechPartStatus.Bound, bound, source.NifLocator, nifSha,
             source.TriLocator, triSha, document, binding, matching, tried, channels, undriven,
-            source.Shape?.Provenance, rest, offsets);
+            bakedNeutral ? "Original baked NIF neutral; differential expression channels only; statistical actor domain unproved."
+                : source.Shape?.Provenance, rest, offsets);
     }
 
     /// <summary>
@@ -344,7 +368,8 @@ public sealed class ActorSpeechRig
     }
 
     /// <summary>Resolves the 30 facial channels under the policy and marks the three head transform tracks unsupported.</summary>
-    private static ActorSpeechChannelBinding[] ResolveChannels(TriDocument document, FaceGenMorphNamePolicy policy)
+    private static ActorSpeechChannelBinding[] ResolveChannels(TriDocument document, FaceGenMorphNamePolicy policy,
+        bool bakedNeutral = false)
     {
         var rows = new ActorSpeechChannelBinding[ChannelCount];
         for (var channel = 0; channel < rows.Length; channel++)
@@ -365,9 +390,18 @@ public sealed class ActorSpeechRig
                 FaceGenMorphNameStatus.Ambiguous => ActorSpeechChannelStatus.Ambiguous,
                 _ => ActorSpeechChannelStatus.Missing
             };
+            var unsupportedStatistical = bakedNeutral && resolution.Morph is { Kind: TriMorphKind.Statistical } &&
+                status == ActorSpeechChannelStatus.Mapped;
+            if (unsupportedStatistical)
+            {
+                status = ActorSpeechChannelStatus.StatisticalDomainUnsupported;
+            }
             TriMorphReference[] candidates = [.. resolution.CanonicalCandidates, .. resolution.CompatibilityCandidates];
-            rows[channel] = new ActorSpeechChannelBinding(channel, name, status, resolution.Morph,
-                resolution.UsedEeCompatibility, candidates, resolution.Conflicts.ToArray(), resolution.Reason);
+            rows[channel] = new ActorSpeechChannelBinding(channel, name, status,
+                unsupportedStatistical ? null : resolution.Morph, resolution.UsedEeCompatibility, candidates,
+                resolution.Conflicts.ToArray(), unsupportedStatistical
+                    ? "The baked actor has no proved statistical V+K reference domain; this channel is not applied."
+                    : resolution.Reason);
         }
 
         return rows;

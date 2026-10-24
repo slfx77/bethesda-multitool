@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Actors.Dialogue;
 
@@ -33,6 +34,10 @@ internal static class ActorSpeechPartPlanner
     internal static ActorSpeechPartPlan Plan(NpcAppearance appearance)
     {
         ArgumentNullException.ThrowIfNull(appearance);
+        if (appearance.Game == BethesdaGame.Skyrim)
+        {
+            return PlanOriginalSkyrim(appearance);
+        }
         (ActorSpeechPartKind Kind, string? Nif)[] parts =
         [
             (ActorSpeechPartKind.Head, appearance.BaseHeadNifPath),
@@ -79,6 +84,49 @@ internal static class ActorSpeechPartPlanner
         }
 
         return new ActorSpeechPartPlan(requests.ToArray(), absent.ToArray(), others.ToArray());
+    }
+
+    /// <summary>Uses the authored Face HDPT expression reference and the actual baked NPC source. Other HDPT
+    /// targets remain outside this bounded face binding rather than being assigned Fallout part names.</summary>
+    private static ActorSpeechPartPlan PlanOriginalSkyrim(NpcAppearance appearance)
+    {
+        if (string.IsNullOrWhiteSpace(appearance.FaceGenNifPath) || appearance.BaseHeadPartFormId is not { } faceId)
+        {
+            throw new NotSupportedException("Original Skyrim speech binding requires the selected baked NPC NIF and Face HDPT identity.");
+        }
+        var faces = appearance.HeadParts.Where(part => part.FormId == faceId).ToArray();
+        if (faces.Length != 1 || faces[0].Definition.PartType != SkyrimHeadPartType.Face ||
+            faces[0].Definition.HasMalformedMorphReferences || !HasExactOwner(faces[0], faceId))
+        {
+            throw new NotSupportedException("Original Skyrim speech binding requires one well-formed selected Face HDPT.");
+        }
+        var expressions = faces[0].Definition.Morphs.Where(morph => morph.Type == 1).ToArray();
+        var tri = expressions.Length == 1 ? NpcAppearancePathDeriver.AsMeshPath(expressions[0].Path) : null;
+        if (string.IsNullOrWhiteSpace(tri))
+        {
+            throw new NotSupportedException("Original Skyrim Face HDPT requires one authored expression TRI; no filename is substituted.");
+        }
+        return new ActorSpeechPartPlan([new(ActorSpeechPartKind.Head, appearance.FaceGenNifPath, tri)],
+            [],
+            appearance.HeadParts.Where(part => part.FormId != faceId && !string.IsNullOrWhiteSpace(part.MeshPath))
+                .Select(part => part.MeshPath!).ToArray());
+    }
+
+    /// <summary>Matches the resolver's actual identity namespace without inventing a standalone load order.</summary>
+    private static bool HasExactOwner(NpcHeadPartSource face, uint id)
+    {
+        var owner = face.Owner;
+        if (owner.Signature != "HDPT" || string.IsNullOrWhiteSpace(owner.FilePath) ||
+            string.IsNullOrWhiteSpace(owner.Plugin) || owner.RecordOffset is not >= 0)
+        {
+            return false;
+        }
+        return owner.Status switch
+        {
+            "Selected" => owner.LoadOrderFormId == id,
+            "StoredBytes" or "MappedRecord" => owner.LoadOrderFormId is null && owner.FileLocalFormId == id,
+            _ => false
+        };
     }
 
     /// <summary>The composition's own head TRI: the appearance's BaseHeadTriPath as given, or null when it names none.</summary>

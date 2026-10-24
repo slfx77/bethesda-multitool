@@ -16,5 +16,8 @@ public enum ActorSpeechChannelStatus
     ///     One of the three head transform tracks (HeadPitch, HeadRoll, HeadYaw). They are not morph channels, so
     ///     they are never routed through a morph naming policy, and this rig does not apply them.
     /// </summary>
-    HeadTransformUnsupported
+    HeadTransformUnsupported,
+
+    /// <summary>The selected statistical morph requires an actor-shaped V+K domain that this baked binding has not proved.</summary>
+    StatisticalDomainUnsupported
 }

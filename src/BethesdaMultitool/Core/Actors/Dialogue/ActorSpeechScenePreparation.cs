@@ -107,7 +107,9 @@ internal sealed class ActorSpeechScenePreparation
             issues.Add("No attached destination carries facial channels " + string.Join(", ", missingCarriers) + ".");
         }
         scene.SourceNotes.AddRange(issues.Select(issue => "Speech preparation: " + issue));
-        scene.SourceNotes.Add("Speech head-transform tracks 30-32 are retained but not applied; FaceGen coefficient basis is unverified.");
+        scene.SourceNotes.Add(rig.UsesBakedNeutral
+            ? "Original Skyrim baked neutral is preserved; other HDPT targets, head-transform tracks 30-32 and native speech clock remain gated."
+            : "Speech head-transform tracks 30-32 are retained but not applied; FaceGen coefficient basis is unverified.");
         cancellationToken.ThrowIfCancellationRequested();
         return new ActorSpeechScenePreparation(scene, rig, sourceGeneration, bindings, issues);
     }

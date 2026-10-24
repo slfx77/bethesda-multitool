@@ -83,7 +83,8 @@ internal sealed class ActorSpeechGeometryBinding
         var nif = NifParser.Parse(nifBytes) ?? throw new InvalidDataException("Speech destination source is not a NIF.");
         var children = new Dictionary<int, List<int>>();
         var geometry = new Dictionary<int, int>();
-        NifSceneGraphWalker.ClassifyBlocks(nifBytes, nif, children, geometry);
+        NifSceneGraphWalker.ClassifyBlocks(nifBytes, nif, children, geometry,
+            preserveDismemberPartitions: rig.UsesBakedNeutral);
         if (!geometry.TryGetValue(shapeBlockIndex, out var dataBlock) || dataBlock != binding.GeometryBlockIndex)
         {
             throw new InvalidDataException("Speech destination shape does not own the bound geometry-data block.");
