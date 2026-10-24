@@ -15,10 +15,10 @@ public sealed partial class SingleFileTab
     /// <summary>Shares the window source without transferring its ownership to the record pane.</summary>
     internal void AttachDialogueAudioSource(BrowserSnapshot snapshot) => DialogueAudioPanel.SetSource(snapshot);
 
-    /// <summary>Adds response-specific audio controls for the currently supported Fallout games.</summary>
+    /// <summary>Adds original response-specific audio controls for Fallout and Skyrim voice sources.</summary>
     private UIElement? BuildDialogueAudioControls(DialogueRecord info)
     {
-        if (_session.EffectiveRecords?.Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas) ||
+        if (_session.EffectiveRecords?.Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim) ||
             info.Responses.Count == 0) return null;
         var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         for (var index = 0; index < info.Responses.Count; index++)

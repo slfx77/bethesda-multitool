@@ -301,20 +301,25 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
                 try
                 {
                     var source = (BethesdaBrowseSource)snapshot.Source;
-                    var payload = await Task.Run(() => source.Session.FileSystem.TryReadAllBytesBounded(
-                        candidate.Audio.Path, 64L * 1024 * 1024)
-                        ?? throw new InvalidDataException(Strings.Get("DialogueAudio_ReadFailed")), cancellationToken);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (!string.Equals(payload.Entry.Source, candidate.Audio.Source, StringComparison.Ordinal) ||
-                        !string.Equals(payload.Entry.Path.Replace('\\', '/'), candidate.Audio.Path.Replace('\\', '/'),
-                            StringComparison.OrdinalIgnoreCase) || payload.Entry.Size != candidate.Audio.Size)
+                    var payload = await Task.Run(() =>
                     {
-                        throw new InvalidDataException(Strings.Get("DialogueAudio_ProvenanceChanged"));
-                    }
+                        var read = source.Session.FileSystem.TryReadAllBytesBounded(candidate.Audio.Path,
+                            DialogueAudioPayload.ReadLimit(candidate.Audio.Path))
+                            ?? throw new InvalidDataException(Strings.Get(DialogueAudioPayload.IsFuz(candidate.Audio.Path)
+                                ? "DialogueAudio_FuzReadFailed" : "DialogueAudio_ReadFailed"));
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (!DialogueAudioPayload.MatchesSource(candidate.Audio, read))
+                        {
+                            throw new InvalidDataException(Strings.Get("DialogueAudio_ProvenanceChanged"));
+                        }
+                        // A FUZ is validated before any codec sees it. Its embedded Skyrim LIP stays undecoded.
+                        return DialogueAudioPayload.Create(candidate.Audio, read, cancellationToken);
+                    }, cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
                     // Entry.Size can be the stored compressed BSA size, not the expanded payload length.
                     var retained = lease;
                     lease = null;
-                    return await AudioPreviewInput.CreateAsync(payload.Data, Path.GetFileName(candidate.Audio.Path),
+                    return await AudioPreviewInput.CreateAsync(payload.Audio, Path.GetFileName(candidate.Audio.Path),
                         convertedPcm: false, retained, cancellationToken);
                 }
                 finally

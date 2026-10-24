@@ -69,7 +69,9 @@ public sealed partial class DialogueAudioControl
                               !string.IsNullOrEmpty(primaryPath);
         if (!_speakers.IsEnabled)
         {
-            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_SelectionRequired");
+            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty,
+                selection?.Records.Game == BethesdaGame.Skyrim
+                    ? "DialogueSpeech_SkyrimUnsupported" : "DialogueSpeech_SelectionRequired");
             return;
         }
 
@@ -95,6 +97,11 @@ public sealed partial class DialogueAudioControl
     private void StartSpeechPreparation(BrowserSnapshot snapshot, DialogueAudioCandidate candidate, int generation)
     {
         RetireSpeech();
+        if (DialogueAudioPayload.IsFuz(candidate.Audio.Path))
+        {
+            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_SkyrimUnsupported");
+            return;
+        }
         if (_speechSelection is not { } selection || _speechPrimaryPath is not { } primaryPath ||
             _speakers.SelectedItem is not DialogueSpeakerOption speaker) return;
         if (candidate.LipCompanions.Count != 1)

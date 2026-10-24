@@ -1,5 +1,7 @@
+using System.Security.Cryptography;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Media.Audio.Dialogue;
+using BethesdaMultitool.Core.Media.Audio.Fuz;
 using BethesdaMultitool.Core.Media.Audio.Lip;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Localization;
@@ -27,6 +29,32 @@ internal static class DialogueLipInspector
         if (snapshot.Source is not BethesdaBrowseSource source)
         {
             body.Children.Add(Label("DialogueLip_SourceUnavailable"));
+        }
+        else if (DialogueAudioPayload.IsFuz(candidate.Audio.Path))
+        {
+            body.Children.Add(Label("DialogueLip_FuzSource", candidate.Audio.Path, candidate.Audio.Source));
+            try
+            {
+                var inspected = await Task.Run(() =>
+                {
+                    var read = source.Session.FileSystem.TryReadAllBytesBounded(candidate.Audio.Path,
+                        DialogueAudioPayload.ReadLimit(candidate.Audio.Path))
+                        ?? throw new InvalidDataException(Strings.Get("DialogueAudio_FuzReadFailed"));
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!DialogueAudioPayload.MatchesSource(candidate.Audio, read))
+                    {
+                        throw new InvalidDataException(Strings.Get("DialogueLip_ProvenanceChanged"));
+                    }
+                    var container = DialogueAudioPayload.Create(candidate.Audio, read, cancellationToken).Container!;
+                    return (Container: container, LipHash: Convert.ToHexString(SHA256.HashData(container.Lip.Span)));
+                }, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                AddFuzMetadata(body, inspected.Container, inspected.LipHash);
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException or ArgumentException)
+            {
+                body.Children.Add(Label("DialogueLip_FuzReadFailed", exception.Message));
+            }
         }
         else if (candidate.LipCompanions.Count == 0)
         {
@@ -59,7 +87,8 @@ internal static class DialogueLipInspector
             XamlRoot = root,
             Content = new ScrollViewer { Content = body, MaxHeight = 620, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }
         };
-        RuntimeLocalization.Set(dialog, ContentDialog.TitleProperty, "DialogueLip_Title");
+        RuntimeLocalization.Set(dialog, ContentDialog.TitleProperty,
+            DialogueAudioPayload.IsFuz(candidate.Audio.Path) ? "DialogueLip_FuzTitle" : "DialogueLip_Title");
         RuntimeLocalization.Set(dialog, ContentDialog.CloseButtonTextProperty, "DialogueLip_Close");
         AutomationProperties.SetAutomationId(dialog, "DialogueLip.Dialog");
         // Retirement may occur off the UI thread. Queue closure so a replaced source cannot leave stale inspection open.
@@ -67,6 +96,15 @@ internal static class DialogueLipInspector
         using var registration = cancellationToken.Register(() => dialog.DispatcherQueue.TryEnqueue(() => dialog.Hide()));
         cancellationToken.ThrowIfCancellationRequested();
         await dialog.ShowAsync();
+    }
+
+    /// <summary>Reports the exact embedded payload identity without interpreting Skyrim bytes as a Fallout grid.</summary>
+    private static void AddFuzMetadata(StackPanel body, FuzDocument container, string lipHash)
+    {
+        body.Children.Add(Label("DialogueLip_FuzMetadata", container.Version, container.LipOffset,
+            container.LipLength, container.AudioOffset, container.AudioLength, container.AudioFormType,
+            container.SourceHash, lipHash));
+        body.Children.Add(Label(container.HasLip ? "DialogueLip_SkyrimUnsupported" : "DialogueLip_FuzEmpty"));
     }
 
     /// <summary>Checks the catalog identity and bounded bytes before decoding; the caller retains the source lease.</summary>
