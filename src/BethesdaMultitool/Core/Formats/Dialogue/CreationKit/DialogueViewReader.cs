@@ -7,7 +7,7 @@ using System.Xml.Linq;
 namespace BethesdaMultitool.Core.Formats.Dialogue.CreationKit;
 
 /// <summary>Reads optional Creation Kit DialogueViews sidecars without modifying plugin records.</summary>
-public static class DialogueViewReader
+public static partial class DialogueViewReader
 {
     private const long MaximumDocumentCharacters = 16 * 1024 * 1024;
     private const int MaximumDocuments = 4096;
@@ -19,10 +19,17 @@ public static class DialogueViewReader
     /// <param name="input">The XML stream, retained by the caller.</param>
     /// <param name="source">The file or archive-entry identity for diagnostics.</param>
     /// <returns>The diagram, including uninterpreted original XML and unresolved links.</returns>
-    public static DialogueViewDocument Read(Stream input, string source)
+    public static DialogueViewDocument Read(Stream input, string source) => Read(input, source, CancellationToken.None);
+
+    /// <summary>Reads one bounded diagram, observing cancellation without owning the input stream.</summary>
+    /// <param name="input">The caller-owned XML stream.</param><param name="source">Its diagnostic identity.</param>
+    /// <param name="cancellationToken">Cancels before reading and between parsed nodes and cells.</param>
+    /// <returns>The captured diagram, independent of later pathname replacements.</returns>
+    public static DialogueViewDocument Read(Stream input, string source, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
+        cancellationToken.ThrowIfCancellationRequested();
         using var reader = XmlReader.Create(input, new XmlReaderSettings
         {
             DtdProcessing = DtdProcessing.Prohibit,
@@ -39,8 +46,12 @@ public static class DialogueViewReader
 
         var nodes = new List<DialogueViewNode>();
         var nodeIds = new HashSet<string>(StringComparer.Ordinal);
+        var properties = Child(root, "Properties");
+        var brushes = ReadBrushes(root);
+        var tableCellCount = 0;
         foreach (var element in Child(root, "Nodes")?.Elements() ?? [])
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (element.Name.LocalName != "Node") { continue; }
             var id = RequiredId(element);
             if (!nodeIds.Add(id)) { throw new InvalidDataException($"Duplicate diagram node ID: {id}"); }
@@ -50,14 +61,25 @@ public static class DialogueViewReader
             var text = string.Join(Environment.NewLine, element.Descendants()
                 .Where(item => item.Name.LocalName is "Text" or "Caption")
                 .Select(item => item.Value).Where(value => !string.IsNullOrWhiteSpace(value)));
+            var bounds = ParseBounds(Child(element, "Bounds")?.Value);
+            var table = ReadTable(element, properties, brushes, root.Attribute("Version")?.Value ?? string.Empty, cancellationToken);
+            tableCellCount += table?.Cells.Count ?? 0;
+            if (tableCellCount > 16384) { throw new InvalidDataException("Too many dialogue-view table cells."); }
+            if (table is not null)
+            {
+                var width = bounds is not null && root.Attribute("Version")?.Value == "12" && table.Columns.All(column => column.Style == "0")
+                    ? bounds.Width : table.Columns.Sum(column => column.Width);
+                _ = table.PlaceCells(width);
+            }
             nodes.Add(new DialogueViewNode(id, element.Attribute("Class")?.Value ?? string.Empty,
-                text, tooltip, ParseBounds(Child(element, "Bounds")?.Value), formIds));
+                text, tooltip, bounds, formIds) { Table = table });
         }
 
         var links = new List<DialogueViewLink>();
         var linkIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var element in Child(root, "Links")?.Elements() ?? [])
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (element.Name.LocalName != "Link") { continue; }
             var id = RequiredId(element);
             if (!linkIds.Add(id)) { throw new InvalidDataException($"Duplicate diagram link ID: {id}"); }
@@ -67,6 +89,7 @@ public static class DialogueViewReader
                     .Select(point => point.Value).ToArray() ?? []));
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         return new DialogueViewDocument(source, root.Attribute("Version")?.Value ?? string.Empty,
             nodes, links, document.ToString(SaveOptions.DisableFormatting));
     }
@@ -93,7 +116,7 @@ public static class DialogueViewReader
                 cancellationToken.ThrowIfCancellationRequested();
                 using var stream = File.OpenRead(file);
                 collectionBytes = CheckCollectionSize(collectionBytes, stream.Length);
-                results.Add(Read(stream, file));
+                results.Add(Read(stream, file, cancellationToken));
             }
         }
         else if (Path.GetExtension(path).Equals(".zip", StringComparison.OrdinalIgnoreCase))
@@ -108,14 +131,14 @@ public static class DialogueViewReader
                 if (entry.Length > MaximumDocumentCharacters * 4) { throw new InvalidDataException("Dialogue-view entry exceeds the size limit."); }
                 collectionBytes = CheckCollectionSize(collectionBytes, entry.Length);
                 using var stream = entry.Open();
-                results.Add(Read(stream, path + "!/" + entry.FullName));
+                results.Add(Read(stream, path + "!/" + entry.FullName, cancellationToken));
             }
         }
         else
         {
             cancellationToken.ThrowIfCancellationRequested();
             using var stream = File.OpenRead(path);
-            results.Add(Read(stream, path));
+            results.Add(Read(stream, path, cancellationToken));
         }
 
         cancellationToken.ThrowIfCancellationRequested();

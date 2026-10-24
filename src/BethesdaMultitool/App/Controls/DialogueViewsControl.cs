@@ -13,7 +13,7 @@ using WinRT.Interop;
 namespace BethesdaMultitool;
 
 /// <summary>Displays optional Creation Kit diagrams separately from plugin-derived dialogue.</summary>
-public sealed class DialogueViewsControl : UserControl
+public sealed partial class DialogueViewsControl : UserControl
 {
     private readonly ComboBox _documents = new() { MinWidth = 180, MaxWidth = 440, DisplayMemberPath = "Source" };
     private readonly Canvas _canvas = new();
@@ -79,28 +79,42 @@ public sealed class DialogueViewsControl : UserControl
     /// <summary>Loads a selected XML or ZIP sidecar without navigating native pickers from automation.</summary>
     private async void Open_Click(object sender, RoutedEventArgs args)
     {
+        var generation = _generation;
         try
         {
             var picker = new FileOpenPicker();
             picker.FileTypeFilter.Add(".xml");
             picker.FileTypeFilter.Add(".zip");
             InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(FalloutApp.Current.MainWindow));
-            if (await picker.PickSingleFileAsync() is { } file) { await LoadPathAsync(file.Path); }
+            if (await picker.PickSingleFileAsync() is { } file && generation == _generation)
+            {
+                await LoadPathAsync(file.Path);
+            }
         }
-        catch (Exception exception) { _status.Text = exception.Message; }
+        catch (Exception exception)
+        {
+            if (generation == _generation) { _status.Text = exception.Message; }
+        }
     }
 
     /// <summary>Loads a selected sidecar folder while preserving the opened plugin.</summary>
     private async void Folder_Click(object sender, RoutedEventArgs args)
     {
+        var generation = _generation;
         try
         {
             var picker = new FolderPicker();
             picker.FileTypeFilter.Add("*");
             InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(FalloutApp.Current.MainWindow));
-            if (await picker.PickSingleFolderAsync() is { } folder) { await LoadPathAsync(folder.Path); }
+            if (await picker.PickSingleFolderAsync() is { } folder && generation == _generation)
+            {
+                await LoadPathAsync(folder.Path);
+            }
         }
-        catch (Exception exception) { _status.Text = exception.Message; }
+        catch (Exception exception)
+        {
+            if (generation == _generation) { _status.Text = exception.Message; }
+        }
     }
 
     /// <summary>Loads diagrams off the UI thread and discards results from an obsolete source.</summary>
@@ -126,6 +140,10 @@ public sealed class DialogueViewsControl : UserControl
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
             // Superseded/reset loads finish without publishing their obsolete result.
+        }
+        catch (Exception exception)
+        {
+            if (generation == _generation) { _status.Text = exception.Message; }
         }
         finally
         {
@@ -171,6 +189,10 @@ public sealed class DialogueViewsControl : UserControl
         var missingLinks = document.Links.Count(link => link.OriginId is null || link.DestinationId is null ||
             !knownIds.Contains(link.OriginId) || !knownIds.Contains(link.DestinationId));
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueViews_DiagramSummary", document.Nodes.Count, document.Links.Count, missingLinks);
+        if (document.Nodes.Any(node => node.Table is not null))
+        {
+            RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueViews_TableSummary", document.Nodes.Count, document.Links.Count, missingLinks);
+        }
         var linkIndex = 0;
         foreach (var link in document.Links)
         {
@@ -194,6 +216,15 @@ public sealed class DialogueViewsControl : UserControl
         var index = 0;
         foreach (var node in document.Nodes)
         {
+            if (node.Table is { } table && table.SupportsNativeLayout(bounds[index]))
+            {
+                var tableView = CreateTableView(node, table, bounds[index], scale, document);
+                Canvas.SetLeft(tableView, (bounds[index].X - minX) * scale + 16);
+                Canvas.SetTop(tableView, (bounds[index].Y - minY) * scale + 16);
+                _canvas.Children.Add(tableView);
+                index++;
+                continue;
+            }
             var panel = new StackPanel { Spacing = 4 };
             panel.Children.Add(new TextBlock { Text = node.Text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
             foreach (var formId in node.FormIds)
