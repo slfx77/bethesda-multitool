@@ -225,7 +225,7 @@
           "DDXConv": "[1.0.0, )",
           "Magick.NET-Q16-AnyCPU": "[14.14.0, )",
           "MeltySynth": "[2.4.1, )",
-          "Microsoft.Graphics.Win2D": "[1.4.0, )",
+          "Microsoft.Graphics.Win2D": "[1.4.0-multitool.source.x64.20261024.2, 1.4.0-multitool.source.x64.20261024.2]",
           "Microsoft.Web.WebView2": "[1.0.3967.48, )",
           "Microsoft.Windows.SDK.BuildTools": "[10.0.26100.4654, )",
           "Microsoft.WindowsAppSDK": "[2.4.0, )",
@@ -285,7 +285,7 @@
         "type": "Project",
         "dependencies": {
           "CommunityToolkit.WinUI.Controls.Sizers": "[8.2.251219, )",
-          "Microsoft.Graphics.Win2D": "[1.4.0, )",
+          "Microsoft.Graphics.Win2D": "[1.4.0-multitool.source.x64.20261024.2, 1.4.0-multitool.source.x64.20261024.2]",
           "Microsoft.WindowsAppSDK": "[2.4.0, )",
           "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
           "Slfx77.Multitool.Media": "[0.1.0-preview.20260910.1, )"
@@ -365,9 +365,9 @@
       },
       "Microsoft.Graphics.Win2D": {
         "type": "CentralTransitive",
-        "requested": "[1.4.0, )",
-        "resolved": "1.4.0",
-        "contentHash": "/04yyf3xEOxeBK+SXxGB6OYLjXBVuujcLQF04mREcRcBT59IMI+oDbXOZZG2c/mJL8kKFC8r3wqz6MyA6IP3oA==",
+        "requested": "[1.4.0-multitool.source.x64.20261024.2, 1.4.0-multitool.source.x64.20261024.2]",
+        "resolved": "1.4.0-multitool.source.x64.20261024.2",
+        "contentHash": "Gh86RJXCiMDp+1K5ChcPXE9TJfW97viL/dnondwWBm3m2g8HWN/Pjr7fwJJo9zQld52CGB1O3U3p2pIJd8bN2g==",
         "dependencies": {
           "Microsoft.WindowsAppSDK.WinUI": "1.8.260204000"
         }
@@ -478,9 +478,9 @@
       },
       "Microsoft.Graphics.Win2D": {
         "type": "CentralTransitive",
-        "requested": "[1.4.0, )",
-        "resolved": "1.4.0",
-        "contentHash": "/04yyf3xEOxeBK+SXxGB6OYLjXBVuujcLQF04mREcRcBT59IMI+oDbXOZZG2c/mJL8kKFC8r3wqz6MyA6IP3oA==",
+        "requested": "[1.4.0-multitool.source.x64.20261024.2, 1.4.0-multitool.source.x64.20261024.2]",
+        "resolved": "1.4.0-multitool.source.x64.20261024.2",
+        "contentHash": "Gh86RJXCiMDp+1K5ChcPXE9TJfW97viL/dnondwWBm3m2g8HWN/Pjr7fwJJo9zQld52CGB1O3U3p2pIJd8bN2g==",
         "dependencies": {
           "Microsoft.WindowsAppSDK.WinUI": "1.8.260204000"
         }

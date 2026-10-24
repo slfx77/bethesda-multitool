@@ -71,14 +71,14 @@ public static partial class DialogueViewReader
         var font = Child(node, "Font") ?? (properties is null ? null : Child(properties, "Font"));
         var unit = font is null ? string.Empty : Child(font, "Unit")?.Value ?? string.Empty;
         if (unit != "0") { unknown.Add("FontUnit=" + unit); }
-        if (font is not null && Child(font, "Strikeout")?.Value == "True") { unknown.Add("FontStrikeout"); }
         return new DialogueViewTable(Child(node, "Caption")?.Value ?? string.Empty,
             Dimension(Child(node, "CaptionHeight")?.Value), rowHeights, savedColumns, parsedCells,
             TextStyle(Child(node, "CaptionFormat"), Color(Child(node, "CaptionColor")?.Value, unknown) ?? foreground,
                 ResolveBrush(Child(node, "CaptionBackBrush"), brushes, unknown) ?? tableBrush, unknown),
             new DialogueViewFont(font is null ? string.Empty : Child(font, "Name")?.Value ?? string.Empty,
                 font is null ? 14 : Dimension(Child(font, "Size")?.Value, positive: true),
-                IsTrue(font, "Bold"), IsTrue(font, "Italic"), IsTrue(font, "Underline"), unit),
+                IsTrue(font, "Bold"), IsTrue(font, "Italic"), IsTrue(font, "Underline"), unit)
+            { Strikeout = IsTrue(font, "Strikeout") },
             IsTrue(node, "EnableStyledText"), unknown.Order(StringComparer.Ordinal).ToArray());
     }
 

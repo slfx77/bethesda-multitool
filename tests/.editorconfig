@@ -8,15 +8,13 @@ root = true
 [*.cs]
 indent_size = 4
 
-# S125 misfires on explanatory comments containing code-like tokens (PascalCase identifiers, trailing
-# semicolons, math notation). Same rationale as src/.editorconfig — keep it visible in the IDE as a
-# suggestion so real dead code still surfaces, but not as a build warning.
-dotnet_diagnostic.S125.severity = suggestion
+# Former S125 coverage remains a source-review obligation: distinguish abandoned
+# implementation from explanatory math, semicolons and identifier references.
+# See shared/Multitool.Shared/docs/analyzer-profiles.md.
 
 # CA1305: test assertions format strings for human-readable failure messages; the formatting culture
 # is irrelevant in tests. Mirrors the src suppression (Spectre.Console invariant formatting).
 dotnet_diagnostic.CA1305.severity = none
 
-# S1215: tests deliberately call GC.Collect to force eviction/finalization when exercising caches,
+# Former S1215 disposition: tests deliberately call GC.Collect to force eviction/finalization when exercising caches,
 # weak references, and the resource registry — a legitimate testing technique, not a production smell.
-dotnet_diagnostic.S1215.severity = none

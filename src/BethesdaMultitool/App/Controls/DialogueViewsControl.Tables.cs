@@ -82,7 +82,8 @@ public sealed partial class DialogueViewsControl
             {
                 Text = run.Text, FontWeight = run.Bold || table.Font.Bold ? FontWeights.Bold : FontWeights.Normal,
                 FontStyle = run.Italic || table.Font.Italic ? FontStyle.Italic : FontStyle.Normal,
-                TextDecorations = run.Underline || table.Font.Underline ? TextDecorations.Underline : TextDecorations.None
+                TextDecorations = (run.Underline || table.Font.Underline ? TextDecorations.Underline : TextDecorations.None) |
+                                  (table.Font.Strikeout ? TextDecorations.Strikethrough : TextDecorations.None)
             });
         }
         var width = bounds.Width * scale;
