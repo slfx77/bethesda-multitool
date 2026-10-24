@@ -70,7 +70,7 @@ internal static class DialogueLipInspector
     }
 
     /// <summary>Checks the catalog identity and bounded bytes before decoding; the caller retains the source lease.</summary>
-    private static LipTimeline ReadTimeline(BethesdaBrowseSource source, GameFileEntry companion, CancellationToken token)
+    internal static LipTimeline ReadTimeline(BethesdaBrowseSource source, GameFileEntry companion, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (companion.Size < 0 || companion.Size > LipDecoder.MaximumEncodedBytes)
@@ -80,8 +80,9 @@ internal static class DialogueLipInspector
         token.ThrowIfCancellationRequested();
         if (!string.Equals(read.Entry.Source, companion.Source, StringComparison.Ordinal) ||
             !string.Equals(read.Entry.Path.Replace('\\', '/'), companion.Path.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase) ||
-            read.Entry.Size != companion.Size || read.Data.LongLength != companion.Size)
+            read.Entry.Size != companion.Size)
             throw new InvalidDataException(Strings.Get("DialogueLip_ProvenanceChanged"));
+        // BSA catalog sizes can describe compressed storage. The bounded reader limits expanded bytes.
         return LipDecoder.Decode(read.Data, token);
     }
 

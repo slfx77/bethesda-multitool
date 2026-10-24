@@ -149,6 +149,8 @@ public sealed partial class BethesdaSceneViewerControl : UserControl, IDisposabl
         var traceCameraBefore = TraceCameraState();
         var traceSceneBefore = TraceSceneState();
 
+        DetachSpeechPlayback();
+
         unchecked
         {
             _animationKfLoadGeneration++;
@@ -233,6 +235,7 @@ public sealed partial class BethesdaSceneViewerControl : UserControl, IDisposabl
             return;
         }
         _disposed = true;
+        _speechAttachment = null;
         unchecked
         {
             _animationKfLoadGeneration++;

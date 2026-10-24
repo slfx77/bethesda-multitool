@@ -1,5 +1,6 @@
 using System.Numerics;
 using BethesdaMultitool.CLI.Rendering.Npc;
+using BethesdaMultitool.Core.Actors.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
@@ -23,7 +24,8 @@ internal static class NpcExportHeadAssembler
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
         NpcCompositionCaches compositionCaches,
-        Dictionary<string, int>? nodeIndicesByBoneName)
+        Dictionary<string, int>? nodeIndicesByBoneName,
+        ActorSpeechSceneCapture? speechCapture = null)
     {
         var npc = plan.Appearance;
         var headPlan = plan.Head;
@@ -102,7 +104,8 @@ internal static class NpcExportHeadAssembler
             usedBaseRaceMesh,
             headPlan.EffectiveEarTexturePath,
             headPlan.AttachmentBoneTransforms,
-            headPlan.BonelessAttachmentTransform);
+            headPlan.BonelessAttachmentTransform,
+            speechCapture);
         if (plan.Options.IncludeHair)
         {
             AddHair(
@@ -134,7 +137,8 @@ internal static class NpcExportHeadAssembler
             compositionCaches.EgmFiles,
             usedBaseRaceMesh,
             headPlan.AttachmentBoneTransforms,
-            headPlan.BonelessAttachmentTransform);
+            headPlan.BonelessAttachmentTransform,
+            speechCapture);
         AddHeadEquipment(
             scene,
             npc,
@@ -384,7 +388,8 @@ internal static class NpcExportHeadAssembler
         bool usedBaseRaceMesh,
         string? effectiveEarTexturePath,
         Dictionary<string, Matrix4x4>? attachmentBoneTransforms,
-        Matrix4x4? bonelessAttachmentTransform)
+        Matrix4x4? bonelessAttachmentTransform,
+        ActorSpeechSceneCapture? speechCapture = null)
     {
         foreach (var facePartPath in new[]
                  {
@@ -411,6 +416,8 @@ internal static class NpcExportHeadAssembler
             {
                 continue;
             }
+
+            List<Matrix4x4>? appliedTransforms = speechCapture is null ? null : [];
 
             if (usedBaseRaceMesh &&
                 (npc.FaceGenSymmetricCoeffs != null || npc.FaceGenAsymmetricCoeffs != null))
@@ -454,7 +461,8 @@ internal static class NpcExportHeadAssembler
                     headBone,
                     bonelessAttachmentTransform,
                     facePartPath,
-                    NpcRenderHelpers.HeadAttachmentRootPolicy.CompensateRotatedRoot);
+                    NpcRenderHelpers.HeadAttachmentRootPolicy.CompensateRotatedRoot,
+                    appliedTransforms is null ? null : appliedTransforms.Add);
             }
 
             WeldSubmeshSeams(partModel);
@@ -477,6 +485,8 @@ internal static class NpcExportHeadAssembler
                 }
             }
 
+            speechCapture?.CaptureRigid(facePartPath, partRaw.Value.Data, partRaw.Value.Info, partModel,
+                appliedTransforms!);
             NpcExportSceneBuilder.AddRigidModel(scene, facePartPath, partModel);
         }
     }
@@ -554,7 +564,8 @@ internal static class NpcExportHeadAssembler
         Dictionary<string, EgmRenderSource> egmCache,
         bool usedBaseRaceMesh,
         Dictionary<string, Matrix4x4>? attachmentBoneTransforms,
-        Matrix4x4? bonelessAttachmentTransform)
+        Matrix4x4? bonelessAttachmentTransform,
+        ActorSpeechSceneCapture? speechCapture = null)
     {
         var eyeAttachmentTransform = bonelessAttachmentTransform;
         if (eyeAttachmentTransform == null &&
@@ -583,6 +594,8 @@ internal static class NpcExportHeadAssembler
                 continue;
             }
 
+            List<Matrix4x4>? appliedTransforms = speechCapture is null ? null : [];
+
             var reviewedEye = BethesdaViewerOblivionEyePolicy.IsReviewedSource(npc.Game, eyeRaw.Value.Data);
             foreach (var submesh in eyeModel.Submeshes)
             {
@@ -594,6 +607,7 @@ internal static class NpcExportHeadAssembler
                     out var rootCompensation))
             {
                 NpcRenderHelpers.TransformModel(eyeModel, rootCompensation);
+                appliedTransforms?.Add(rootCompensation);
             }
 
             if (usedBaseRaceMesh &&
@@ -611,6 +625,7 @@ internal static class NpcExportHeadAssembler
             if (eyeAttachmentTransform.HasValue)
             {
                 NpcRenderHelpers.TransformModel(eyeModel, eyeAttachmentTransform.Value);
+                appliedTransforms?.Add(eyeAttachmentTransform.Value);
             }
 
             if (npc.EyeTexturePath != null)
@@ -622,6 +637,8 @@ internal static class NpcExportHeadAssembler
             }
 
             WeldSubmeshSeams(eyeModel);
+            speechCapture?.CaptureRigid(eyePath, eyeRaw.Value.Data, eyeRaw.Value.Info, eyeModel,
+                appliedTransforms!);
             NpcExportSceneBuilder.AddRigidModel(scene, eyePath, eyeModel);
         }
     }

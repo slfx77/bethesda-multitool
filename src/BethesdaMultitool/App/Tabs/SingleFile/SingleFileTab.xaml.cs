@@ -125,6 +125,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     {
         var selected = SubTabView.SelectedItem;
         NpcSceneViewer.SetPresentationActive(ReferenceEquals(selected, NpcBrowserTab));
+        DialogueAudioPanel.SetPresentationActive(ReferenceEquals(selected, DialogueViewerTab));
         _actorGallery?.SetPresentationActive(ReferenceEquals(selected, NpcBrowserTab));
         if (e.AddedItems.Count == 0 || _pipelinePhase != AnalysisPipelinePhase.Idle) return;
 
@@ -216,6 +217,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         NpcSceneViewer.RenderStateChanged += NpcSceneViewer_RenderStateChanged;
         NpcSceneViewer.AttachRenderSession(new BethesdaViewerRenderSession12());
         NpcSceneViewer.SetPresentationActive(ReferenceEquals(SubTabView.SelectedItem, NpcBrowserTab));
+        DialogueAudioPanel.SetPresentationActive(ReferenceEquals(SubTabView.SelectedItem, DialogueViewerTab));
         WorldMapControl.BeforeNavigate += WorldMap_BeforeNavigate;
         // World-map right panel: seed the Settings and Export tabs with the default (2D) viewer's
         // panels and select Settings (SelectorBar has no XAML default-selection attribute).
@@ -377,6 +379,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         // a CompositionTarget frame while _isPresentationActive is still false.
         var actorsSelected = ReferenceEquals(item, NpcBrowserTab);
         NpcSceneViewer.SetPresentationActive(actorsSelected);
+        DialogueAudioPanel.SetPresentationActive(ReferenceEquals(item, DialogueViewerTab));
         _actorGallery?.SetPresentationActive(actorsSelected);
         if (actorsSelected)
         {

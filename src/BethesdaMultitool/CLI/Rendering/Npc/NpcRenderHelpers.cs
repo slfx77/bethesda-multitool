@@ -181,7 +181,8 @@ internal static class NpcRenderHelpers
         Matrix4x4 targetHeadTransform,
         Matrix4x4? bonelessAttachmentTransform = null,
         string? attachmentLabel = null,
-        HeadAttachmentRootPolicy rootPolicy = HeadAttachmentRootPolicy.PreserveAuthoredBasis)
+        HeadAttachmentRootPolicy rootPolicy = HeadAttachmentRootPolicy.PreserveAuthoredBasis,
+        Action<Matrix4x4>? captureAppliedTransform = null)
     {
         var nifBones = NifGeometryExtractor.ExtractNamedBoneTransforms(nifData, nifInfo);
         var correctionResult = GetHeadAttachmentCorrection(
@@ -209,6 +210,7 @@ internal static class NpcRenderHelpers
             correctionResult.Correction.M43,
             correctionResult.RootDeterminant);
         TransformModel(model, correctionResult.Correction);
+        captureAppliedTransform?.Invoke(correctionResult.Correction);
 
         if (model.Submeshes.Count > 0)
         {

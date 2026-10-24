@@ -78,6 +78,7 @@ public sealed partial class SingleFileTab
             case LoadOrderDialogAction.ClearAll:
                 _pendingLoadOrderEntries = null;
                 _pendingSubtitleCsvPath = null;
+                DialogueAudioPanel.ResetResponse();
                 _session.LoadOrder.Dispose();
                 await OnLoadOrderChanged();
                 return;
@@ -90,6 +91,7 @@ public sealed partial class SingleFileTab
         {
             _pendingLoadOrderEntries = null;
             _pendingSubtitleCsvPath = null;
+            DialogueAudioPanel.ResetResponse();
             _session.LoadOrder.Dispose();
             await OnLoadOrderChanged();
             return;
@@ -101,6 +103,7 @@ public sealed partial class SingleFileTab
             workflowStatus?.SetStatus("Loading load order data...");
             AnalysisProgressBar.IsIndeterminate = true;
 
+            DialogueAudioPanel.ResetResponse();
             await LoadOrderDialogService.ApplyAsync(
                 _session.LoadOrder,
                 dialogResult.Entries,
@@ -214,6 +217,7 @@ public sealed partial class SingleFileTab
 
     private async Task OnLoadOrderChanged()
     {
+        DialogueAudioPanel.ResetResponse();
         // Retire old-source publishers before clearing their UI and starting the new selection.
         await _tasks.CancelAllAndDrainAsync();
         await CancelNpcViewerLoadAndDrainAsync();

@@ -52,6 +52,7 @@ public sealed partial class SingleFileTab
         var origin = LoadOrderAudioOrigin.Resolve(info, _session.LoadOrder.SelectedView?.Index,
             _session.FilePath, _session.IsEsmFile);
         await DialogueAudioPanel.ShowResponseAsync(origin.InfoFormId, number,
-            origin.RecordPath, origin.UsePluginHeader, voice);
+            origin.RecordPath, origin.UsePluginHeader, voice, _session.LoadOrder.SelectedView,
+            _session.FilePath, _session.NpcBsaDirectory, info.SpeakerFormId);
     }
 }

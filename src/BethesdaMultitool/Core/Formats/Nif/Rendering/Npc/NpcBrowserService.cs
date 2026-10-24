@@ -28,7 +28,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 ///     GUI-facing service wrapping the NPC render/export pipelines.
 ///     No Spectre.Console dependency — suitable for WinUI 3 consumption.
 /// </summary>
-internal sealed class NpcBrowserService : IDisposable
+internal sealed partial class NpcBrowserService : IDisposable
 {
     private static readonly Logger Log = Logger.Instance;
 

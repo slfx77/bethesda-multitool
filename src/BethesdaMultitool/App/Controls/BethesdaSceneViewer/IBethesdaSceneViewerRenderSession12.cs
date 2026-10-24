@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Actors.Dialogue;
 using Vortice.Direct3D12;
 
 namespace BethesdaMultitool;
@@ -90,6 +91,13 @@ internal interface IBethesdaSceneViewerRenderSession12 : IDisposable
 
     /// <summary>Seeks in seconds relative to the selected clip's authored start.</summary>
     void SeekAnimation(float timeSeconds);
+
+    /// <summary>Attaches source-bound facial speech to this exact scene; the caller retains the native audio/source owners.</summary>
+    void AttachSpeechPlayback(BethesdaViewerScene expectedScene, ActorSpeechPlayback playback,
+        IReadOnlyDictionary<int, ActorSpeechGeometryBinding> bindings, Func<TimeSpan?> audioPosition);
+
+    /// <summary>Removes speech and restores the authored/body-clip pose without changing the body transport clock.</summary>
+    void DetachSpeechPlayback();
 
     /// <summary>Records real Bethesda scene passes into the host's current command list.</summary>
     void Render(in BethesdaSceneViewerFrame12 frame);

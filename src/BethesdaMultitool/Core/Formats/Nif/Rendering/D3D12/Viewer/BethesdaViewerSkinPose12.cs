@@ -1,0 +1,177 @@
+using System.Numerics;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Skinning;
+
+namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.Viewer;
+
+/// <summary>The existing dynamic DQS/LBS skin scratch, consuming the current pre-skin streams on every pose.</summary>
+internal sealed class BethesdaViewerSkinPose12
+{
+    private readonly float[] _localBitangents;
+    private readonly float[] _localNormals;
+    private readonly float[] _localPositions;
+    private readonly float[] _localTangents;
+    private readonly NifSkinningMath.DualQuaternion[] _dualQuaternions;
+    private readonly (int BoneIdx, float Weight)[][] _influences;
+    private readonly Matrix4x4[] _inverseBindMatrices;
+    private readonly int[] _jointNodeIndices;
+    private readonly float[] _posedBitangents;
+    private readonly float[] _posedNormals;
+    private readonly float[] _posedPositions;
+    private readonly float[] _posedTangents;
+    private readonly Matrix4x4[] _skinMatrices;
+
+    internal BethesdaViewerSkinPose12(
+        DecodedBethesdaViewerSkinBinding12 skin,
+        GpuMeshUploader.GpuVertex[] vertices,
+        int nodeCount)
+    {
+        if (skin.JointNodeIndices.Length == 0 ||
+            skin.JointNodeIndices.Length != skin.InverseBindMatrices.Length)
+        {
+            throw new InvalidDataException("Animation skin has inconsistent joint/inverse-bind counts.");
+        }
+
+        if (skin.PerVertexInfluences.Length != vertices.Length)
+        {
+            throw new InvalidDataException("Animation skin influence count does not match its vertices.");
+        }
+
+        _jointNodeIndices = skin.JointNodeIndices;
+        _inverseBindMatrices = skin.InverseBindMatrices;
+        foreach (var nodeIndex in _jointNodeIndices)
+        {
+            if ((uint)nodeIndex >= (uint)nodeCount)
+            {
+                throw new InvalidDataException($"Animation skin addresses invalid joint node {nodeIndex}.");
+            }
+        }
+
+        _influences = FilterInfluences(skin.PerVertexInfluences, _jointNodeIndices.Length);
+        _skinMatrices = new Matrix4x4[_jointNodeIndices.Length];
+        _dualQuaternions = new NifSkinningMath.DualQuaternion[_jointNodeIndices.Length];
+        var streamLength = vertices.Length * 3;
+        _localPositions = new float[streamLength];
+        _localNormals = new float[streamLength];
+        _localTangents = new float[streamLength];
+        _localBitangents = new float[streamLength];
+        _posedPositions = new float[streamLength];
+        _posedNormals = new float[streamLength];
+        _posedTangents = new float[streamLength];
+        _posedBitangents = new float[streamLength];
+    }
+
+    internal void Pose(
+        ReadOnlySpan<Matrix4x4> nodeWorlds,
+        Span<GpuMeshUploader.GpuVertex> vertices)
+    {
+        if (vertices.Length * 3 != _localPositions.Length)
+        {
+            throw new InvalidDataException("Animated skin vertex domain changed after preparation.");
+        }
+        for (var vertexIndex = 0; vertexIndex < vertices.Length; vertexIndex++)
+        {
+            Write(_localPositions, vertexIndex, vertices[vertexIndex].Position);
+            Write(_localNormals, vertexIndex, vertices[vertexIndex].Normal);
+            Write(_localTangents, vertexIndex, vertices[vertexIndex].Tangent);
+            Write(_localBitangents, vertexIndex, vertices[vertexIndex].Bitangent);
+        }
+        for (var jointIndex = 0; jointIndex < _jointNodeIndices.Length; jointIndex++)
+        {
+            _skinMatrices[jointIndex] =
+                _inverseBindMatrices[jointIndex] * nodeWorlds[_jointNodeIndices[jointIndex]];
+        }
+
+        if (NifSkinningMath.AnalyzeDualQuaternionCompatibility(_skinMatrices).CanUse)
+        {
+            NifSkinningMath.BuildDualQuaternions(_skinMatrices, _dualQuaternions);
+            NifSkinningMath.ApplySkinningPositionsDqs(
+                _localPositions, _influences, _dualQuaternions, _posedPositions);
+            NifSkinningMath.ApplySkinningNormalsDqs(
+                _localNormals, _influences, _dualQuaternions, _posedNormals);
+            NifSkinningMath.ApplySkinningNormalsDqs(
+                _localTangents, _influences, _dualQuaternions, _posedTangents);
+            NifSkinningMath.ApplySkinningNormalsDqs(
+                _localBitangents, _influences, _dualQuaternions, _posedBitangents);
+        }
+        else
+        {
+            NifSkinningMath.ApplySkinningPositions(
+                _localPositions, _influences, _skinMatrices, _posedPositions);
+            NifSkinningMath.ApplySkinningNormals(
+                _localNormals, _influences, _skinMatrices, _posedNormals);
+            NifSkinningMath.ApplySkinningNormals(
+                _localTangents, _influences, _skinMatrices, _posedTangents);
+            NifSkinningMath.ApplySkinningNormals(
+                _localBitangents, _influences, _skinMatrices, _posedBitangents);
+        }
+
+        for (var vertexIndex = 0; vertexIndex < vertices.Length; vertexIndex++)
+        {
+            var position = Read(_posedPositions, vertexIndex);
+            var normal = Read(_posedNormals, vertexIndex);
+            var tangent = Read(_posedTangents, vertexIndex);
+            var bitangent = Read(_posedBitangents, vertexIndex);
+            if (!IsFinite(position) || !IsFinite(normal) ||
+                !IsFinite(tangent) || !IsFinite(bitangent))
+            {
+                throw new InvalidDataException(
+                    $"Animated vertex {vertexIndex} produced a non-finite pose.");
+            }
+
+            vertices[vertexIndex].Position = position;
+            vertices[vertexIndex].Normal = normal;
+            vertices[vertexIndex].Tangent = tangent;
+            vertices[vertexIndex].Bitangent = bitangent;
+        }
+    }
+
+    private static (int BoneIdx, float Weight)[][] FilterInfluences(
+        (int BoneIdx, float Weight)[][] source,
+        int jointCount)
+    {
+        var result = new (int BoneIdx, float Weight)[source.Length][];
+        for (var vertexIndex = 0; vertexIndex < source.Length; vertexIndex++)
+        {
+            var positive = new List<(int BoneIdx, float Weight)>(source[vertexIndex].Length);
+            foreach (var influence in source[vertexIndex])
+            {
+                if ((uint)influence.BoneIdx >= (uint)jointCount ||
+                    !float.IsFinite(influence.Weight) ||
+                    influence.Weight < 0f)
+                {
+                    throw new InvalidDataException(
+                        $"Animated vertex {vertexIndex} has an invalid bone influence.");
+                }
+
+                if (influence.Weight > 0f)
+                {
+                    positive.Add(influence);
+                }
+            }
+
+            result[vertexIndex] = positive.ToArray();
+        }
+
+        return result;
+    }
+
+    private static void Write(float[] stream, int vertexIndex, Vector3 value)
+    {
+        var offset = vertexIndex * 3;
+        stream[offset] = value.X;
+        stream[offset + 1] = value.Y;
+        stream[offset + 2] = value.Z;
+    }
+
+    private static Vector3 Read(float[] stream, int vertexIndex)
+    {
+        var offset = vertexIndex * 3;
+        return new Vector3(stream[offset], stream[offset + 1], stream[offset + 2]);
+    }
+
+    private static bool IsFinite(Vector3 value)
+    {
+        return float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
+    }
+}

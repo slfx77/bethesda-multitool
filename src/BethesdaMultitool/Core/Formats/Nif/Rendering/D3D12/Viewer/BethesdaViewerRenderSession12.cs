@@ -2,6 +2,7 @@
 using Slfx77.Multitool.Core.Lifetime;
 using System.Diagnostics;
 using System.Numerics;
+using BethesdaMultitool.Core.Actors.Dialogue;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Nif;
@@ -59,6 +60,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     private ReferencePipelineFactory12? _pipelines;
     private BethesdaViewerStaticRenderer12? _staticRenderer;
     private BethesdaViewerAnimatedPose12? _animatedPose;
+    private BethesdaViewerSpeechPose12? _speech;
     private SkyGeometryRenderer12? _skyGeometry;
     private WaterRenderer12? _waterRenderer;
     private AtmosphereState.Resolved _rawSkyAtmosphere;
@@ -90,6 +92,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         _state == BethesdaSceneViewerRenderState.Ready &&
         (_waterRenderer is not null ||
          _rawSkyRequiresContinuousFrames ||
+         _speech?.IsAttached == true ||
          (_animationPlaying && _animatedPose?.HasAnimatedGeometry == true) ||
          _staticRenderer?.RequiresContinuousFrames == true ||
          !TexturesSettled);
@@ -150,6 +153,9 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         {
             return;
         }
+
+        _speech?.Detach();
+        _speech = null;
 
         PublishState(
             BethesdaSceneViewerRenderState.Initializing,
@@ -249,6 +255,30 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             timeSeconds);
     }
 
+    public void AttachSpeechPlayback(BethesdaViewerScene expectedScene, ActorSpeechPlayback playback,
+        IReadOnlyDictionary<int, ActorSpeechGeometryBinding> bindings, Func<TimeSpan?> audioPosition)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!ReferenceEquals(expectedScene, _scene) || _decodedScene is null)
+        {
+            throw new InvalidOperationException("Speech preparation belongs to a different native scene.");
+        }
+        var speech = new BethesdaViewerSpeechPose12(_decodedScene, playback, bindings, audioPosition);
+        var animator = _mesh is null ? null : new BethesdaViewerAnimatedPose12(_decodedScene, _mesh, SelectedClip, speech);
+        _speech?.Detach();
+        ClearAnimatedVertexBufferViews();
+        _speech = speech;
+        _animatedPose = animator;
+    }
+
+    public void DetachSpeechPlayback()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _speech?.Detach();
+        _speech = null;
+        ConfigureAnimationPlayer();
+    }
+
     public void Render(in BethesdaSceneViewerFrame12 frame)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -284,6 +314,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             frame.FrameIndex,
             frame.Graphics.RingBuffer,
             frame.Camera.Position);
+        var speechFrame = SampleSpeechFrame();
         if (_animatedPose is { } animatedPose)
         {
             try
@@ -292,7 +323,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                     frame.FrameIndex,
                     frame.Graphics.RingBuffer,
                     _animationClockSeconds,
-                    enabled: true);
+                    enabled: true,
+                    speechFrame: speechFrame);
                 if (!animationUploaded)
                 {
                     _animationUploadFallbackCount++;
@@ -313,9 +345,21 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                 // valid material scene after it has already reached Ready.
                 ClearAnimatedVertexBufferViews();
                 _animatedPose = null;
-                _animationPlaying = false;
+                var failedSpeech = _speech is not null;
+                _speech?.Detach();
+                _speech = null;
+                if (failedSpeech)
+                {
+                    ConfigureAnimationPlayer();
+                }
+                else
+                {
+                    _animationPlaying = false;
+                }
                 var warning =
-                    $"Animation clip '{animatedPose.Clip.Name}' was disabled after a pose error: {ex.Message}";
+                    failedSpeech
+                        ? $"Speech playback was detached after a pose error: {ex.Message}"
+                        : $"Animation clip '{animatedPose.Clip?.Name}' was disabled after a pose error: {ex.Message}";
                 Log.Warn("BethesdaSceneViewer: {0}", warning);
                 PublishState(
                     BethesdaSceneViewerRenderState.Ready,
@@ -459,6 +503,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     {
         if (_disposed && _graphics is null && !_retiredSceneResources.HasPending) { return; }
         _disposed = true;
+        _speech?.Detach();
+        _speech = null;
         ReleaseGpuScene(waitForIdle: true);
         _scene = null;
         _decodedScene = null;
@@ -709,12 +755,45 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             ? _decodedScene.AnimationClips[_selectedAnimationClipIndex]
             : null;
 
+    /// <summary>Retires a stale audio opening without allowing a later provider revival to animate another source.</summary>
+    private ActorSpeechFrame? SampleSpeechFrame()
+    {
+        if (_speech is not { } speech)
+        {
+            return null;
+        }
+        try
+        {
+            if (speech.TrySample(out var frame))
+            {
+                return frame;
+            }
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException and not StackOverflowException)
+        {
+            PublishSpeechWarning(failure.Message);
+        }
+        speech.Detach();
+        _speech = null;
+        ConfigureAnimationPlayer();
+        return null;
+    }
+
+    private void PublishSpeechWarning(string reason)
+    {
+        var warning = $"Speech playback was detached: {reason}";
+        Log.Warn("BethesdaSceneViewer: {0}", warning);
+        PublishState(BethesdaSceneViewerRenderState.Ready,
+            string.IsNullOrWhiteSpace(_statusMessage) ? warning : $"{_statusMessage} {warning}");
+    }
+
     private void ConfigureAnimationPlayer()
     {
         ClearAnimatedVertexBufferViews();
         _animatedPose = null;
         _animationUploadFallbackCount = 0;
-        if (_decodedScene is null || _mesh is null || SelectedClip is not { } clip)
+        var clip = SelectedClip;
+        if (_decodedScene is null || _mesh is null || (clip is null && _speech is null))
         {
             _animationPlaying = false;
             return;
@@ -722,14 +801,14 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
 
         try
         {
-            if (clip.MorphWeightTracks.Length > 0)
+            if (clip is { MorphWeightTracks.Length: > 0 })
             {
                 Log.Warn(
                     "BethesdaSceneViewer: clip '{0}' retains {1} morph-weight track(s), but sampled-weight tracks have no authored geometry binding.",
                     clip.Name,
                     clip.MorphWeightTracks.Length);
             }
-            var animatedPose = new BethesdaViewerAnimatedPose12(_decodedScene, _mesh, clip);
+            var animatedPose = new BethesdaViewerAnimatedPose12(_decodedScene, _mesh, clip, _speech);
             if (!animatedPose.HasAnimatedGeometry)
             {
                 _animationPlaying = false;
@@ -737,7 +816,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             }
 
             _animatedPose = animatedPose;
-            if (clip.GeometryMorphTracks is { Length: > 0 } geometryMorphs)
+            if (clip?.GeometryMorphTracks is { Length: > 0 } geometryMorphs)
             {
                 Log.Info("BethesdaSceneViewer: clip '{0}' evaluates {1} authored relative geometry morph track(s).",
                     clip.Name, geometryMorphs.Length);
@@ -747,10 +826,18 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                                    not StackOverflowException and
                                    not OperationCanceledException)
         {
+            if (_speech is not null)
+            {
+                _speech.Detach();
+                _speech = null;
+                ConfigureAnimationPlayer();
+                PublishSpeechWarning(ex.Message);
+                return;
+            }
             _animationPlaying = false;
             Log.Warn(
                 "BethesdaSceneViewer: animation clip '{0}' was disabled: {1}",
-                clip.Name,
+                clip?.Name ?? "Speech",
                 ex.Message);
         }
     }

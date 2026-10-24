@@ -15,20 +15,50 @@ internal sealed class ActorSpeechGeometryBinding
 {
     private readonly ActorSpeechRig _rig;
     private readonly int[] _destinationToSource;
+    private readonly ActorSpeechRigidProjection? _rigidProjection;
 
     private ActorSpeechGeometryBinding(ActorSpeechRig rig, long sourceGeneration, ActorSpeechPartKind kind, int shapeBlockIndex,
-        int[] destinationToSource)
+        int[] destinationToSource, ActorSpeechRigidProjection? rigidProjection = null)
     {
         _rig = rig;
         SourceGeneration = sourceGeneration;
         Kind = kind;
         ShapeBlockIndex = shapeBlockIndex;
         _destinationToSource = destinationToSource;
+        _rigidProjection = rigidProjection;
     }
 
     internal ActorSpeechPartKind Kind { get; }
     internal int ShapeBlockIndex { get; }
     internal long SourceGeneration { get; }
+
+    /// <summary>Rejects playback prepared for another actor or another source opening.</summary>
+    internal void ValidatePlayback(ActorSpeechPlayback playback)
+    {
+        ArgumentNullException.ThrowIfNull(playback);
+        if (!ReferenceEquals(playback.Rig, _rig) || playback.SourceGeneration != SourceGeneration)
+        {
+            throw new InvalidOperationException("Speech playback belongs to another actor rig or source preparation.");
+        }
+    }
+
+    /// <summary>Rechecks the actual renderer destination before attaching it, without accepting a count-only match.</summary>
+    internal void ValidateDestination(ReadOnlySpan<Vector3> rest, ReadOnlySpan<int> triangles,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_rigidProjection is not null)
+        {
+            if (!_rigidProjection.MatchesDestination(rest, triangles))
+            {
+                throw new InvalidDataException("Speech destination differs from the captured actor assembly.");
+            }
+            return;
+        }
+        var part = _rig.Parts.Single(candidate => candidate.Kind == Kind);
+        part.Binding!.ValidateDestination(rest, triangles, _destinationToSource, part.RestPose.Span,
+            cancellationToken);
+    }
 
     /// <summary>Checks original NIF identity, shape-to-data ownership, mapped rest pose and complete oriented topology.</summary>
     internal static ActorSpeechGeometryBinding Create(ActorSpeechRig rig, long sourceGeneration, ActorSpeechPartKind kind, byte[] nifBytes,
@@ -64,6 +94,26 @@ internal sealed class ActorSpeechGeometryBinding
         return new ActorSpeechGeometryBinding(rig, sourceGeneration, kind, shapeBlockIndex, destinationToSource.ToArray());
     }
 
+    /// <summary>Binds the identity vertex domain retained by the actual legacy rigid-part extraction, with its
+    /// captured neutral and authored skin/attachment matrices. No coordinate fitting or name-only match is used.</summary>
+    internal static ActorSpeechGeometryBinding CreateCapturedRigid(ActorSpeechRig rig, long sourceGeneration,
+        ActorSpeechPartSource source, ActorSpeechRigidProjection projection, ReadOnlySpan<Vector3> destinationRest,
+        ReadOnlySpan<int> destinationTriangles, CancellationToken cancellationToken = default)
+    {
+        var part = rig.Parts.Single(candidate => candidate.Kind == source.Kind);
+        var map = Enumerable.Range(0, part.RestPose.Length).ToArray();
+        _ = Create(rig, sourceGeneration, source.Kind, source.NifArray, source.NifLocator,
+            projection.ShapeBlockIndex, part.RestPose.Span, destinationTriangles, map, cancellationToken);
+        if (!string.Equals(projection.NifHash, part.NifSha256, StringComparison.Ordinal) ||
+            projection.DataBlockIndex != part.GeometryBlockIndex ||
+            !projection.MatchesDestination(destinationRest, destinationTriangles))
+        {
+            throw new InvalidDataException("Rigid speech destination was not captured from the bound source assembly.");
+        }
+        return new ActorSpeechGeometryBinding(rig, sourceGeneration, source.Kind, projection.ShapeBlockIndex, map,
+            projection);
+    }
+
     /// <summary>Maps an owned frame from the exact same rig into fresh destination positions, including duplicate fan-out.</summary>
     internal Vector3[] GetPose(ActorSpeechFrame frame, CancellationToken cancellationToken = default)
     {
@@ -74,6 +124,11 @@ internal sealed class ActorSpeechGeometryBinding
             throw new InvalidOperationException("Speech frame belongs to a different actor rig or source preparation.");
         }
         var source = frame.GetPose(Kind).Span;
+        if (_rigidProjection is not null)
+        {
+            var part = _rig.Parts.Single(candidate => candidate.Kind == Kind);
+            return _rigidProjection.GetPose(source, part.RestPose.Span, cancellationToken);
+        }
         var result = new Vector3[_destinationToSource.Length];
         for (var vertex = 0; vertex < result.Length; vertex++)
         {
