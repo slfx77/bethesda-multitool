@@ -346,6 +346,22 @@ public sealed partial class SingleFileTab
         if (entry.GlobalFormId is { } global) parts.Add(Strings.GetFormat("ActorInventory_Global", $"0x{global:X8}"));
         if (entry.OwnerFormId is { } owner) parts.Add(Strings.GetFormat("ActorInventory_Owner", $"0x{owner:X8}"));
         if (entry.ItemCondition is { } condition) parts.Add(Strings.GetFormat("ActorInventory_Condition", condition));
+        if (entry.DeclaringRecordFormId is { } declaring)
+        {
+            parts.Add(Strings.GetFormat("ActorInventory_DeclaringRecord", $"0x{declaring:X8}",
+                entry.DeclaringRecordPlugin ?? Strings.Get("ActorInventory_UnknownProvenance")));
+        }
+        if (entry.OwnershipRawValue is { } rawOwnership)
+            parts.Add(Strings.GetFormat("ActorInventory_OwnershipRaw", $"0x{rawOwnership:X8}"));
+        if (entry.OwnerFormId is null && entry.OwnershipRawOwnerFormId is { } rawOwner)
+            parts.Add(Strings.GetFormat("ActorInventory_UnmappedOwner", $"0x{rawOwner:X8}"));
+        if (entry.OwnershipGlobalFormId is { } ownershipGlobal)
+            parts.Add(Strings.GetFormat("ActorInventory_OwnershipGlobal", $"0x{ownershipGlobal:X8}"));
+        if (entry.OwnershipRequiredRank is { } rank) parts.Add(Strings.GetFormat("ActorInventory_OwnershipRank", rank));
+        if (entry.DeclaredGlobalValue is { } globalValue)
+            parts.Add(Strings.GetFormat("ActorInventory_DeclaredGlobal", globalValue,
+                entry.GlobalWinningPlugin ?? Strings.Get("ActorInventory_UnknownProvenance")));
+        foreach (var issue in entry.InspectionIssues) parts.Add(Strings.Get("ActorInventory_" + issue));
         parts.Add(Strings.GetFormat("ActorInventory_SourcePlugin",
             entry.SourceActorPlugin ?? Strings.Get("ActorInventory_UnknownProvenance")));
         parts.Add(Strings.GetFormat("ActorInventory_ItemDefiningPlugin",

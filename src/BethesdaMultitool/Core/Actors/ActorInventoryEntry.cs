@@ -16,4 +16,22 @@ internal sealed record ActorInventoryEntry(uint ItemFormId, string Name, long Co
 
     /// <summary>The exact winning item-record plugin; absent lookup evidence remains unknown.</summary>
     internal string? ItemWinningPlugin { get; init; }
+
+    /// <summary>The immediate declaring Skyrim NPC or LVLI, independent of the root actor.</summary>
+    internal uint? DeclaringRecordFormId { get; init; }
+    internal string? DeclaringRecordPlugin { get; init; }
+
+    /// <summary>A source-inspection limitation; no roll, inheritance or count multiplication is implied.</summary>
+    internal IReadOnlyList<string> InspectionIssues { get; init; } = [];
+
+    /// <summary>The untouched four COED union bytes; the arm remains unknown until the owner type is proved.</summary>
+    internal uint? OwnershipRawOwnerFormId { get; init; }
+    internal uint? OwnershipRawValue { get; init; }
+    internal uint? OwnershipConditionBits { get; init; }
+    internal uint? OwnershipGlobalFormId { get; init; }
+    internal int? OwnershipRequiredRank { get; init; }
+
+    /// <summary>The finite, authored GLOB value and its winning source; never a resolved runtime chance.</summary>
+    internal float? DeclaredGlobalValue { get; init; }
+    internal string? GlobalWinningPlugin { get; init; }
 }
