@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Media.Audio.Lip;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
 
@@ -26,6 +27,13 @@ internal sealed class ActorSpeechPlayback
     /// <exception cref="InvalidOperationException">No effective speech-delay setting is available.</exception>
     internal ActorSpeechPlayback(long sourceGeneration, LipTimeline timeline, SpeechDelayResolution speechDelay,
         ActorSpeechRig rig, int updatesPerSecond, CancellationToken cancellationToken = default)
+        : this(sourceGeneration, timeline, speechDelay, rig, updatesPerSecond, false, cancellationToken)
+    {
+    }
+
+    /// <summary>Selects only timing arithmetic; actor/carrier and live-renderer admission remain the caller's responsibility.</summary>
+    private ActorSpeechPlayback(long sourceGeneration, LipTimeline timeline, SpeechDelayResolution speechDelay,
+        ActorSpeechRig rig, int updatesPerSecond, bool originalSkyrim, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(timeline);
         ArgumentNullException.ThrowIfNull(speechDelay);
@@ -39,7 +47,10 @@ internal sealed class ActorSpeechPlayback
         SourceGeneration = sourceGeneration;
         SpeechDelay = speechDelay;
         _rig = rig;
-        _cursor = new LipSpeechCursor(LipSpeechSchedule.Create(timeline, delay, cancellationToken), updatesPerSecond);
+        var schedule = originalSkyrim
+            ? LipSpeechSchedule.CreateOriginalSkyrim(timeline, delay, cancellationToken)
+            : LipSpeechSchedule.Create(timeline, delay, cancellationToken);
+        _cursor = new LipSpeechCursor(schedule, updatesPerSecond);
     }
 
     /// <summary>The exact source generation this playback was prepared for.</summary>
@@ -60,7 +71,7 @@ internal sealed class ActorSpeechPlayback
     {
         ArgumentNullException.ThrowIfNull(selectedSources);
         return new ActorSpeechPlayback(sourceGeneration, timeline, selectedSources.ResolveSpeechDelay(cancellationToken),
-            rig, updatesPerSecond, cancellationToken);
+            rig, updatesPerSecond, selectedSources.Records.Game == BethesdaGame.Skyrim, cancellationToken);
     }
 
     /// <summary>Samples the actor at the native audio clock without accumulating deformation between frames.</summary>

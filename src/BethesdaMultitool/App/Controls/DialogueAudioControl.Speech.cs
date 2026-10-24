@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.FaceGen.Tri;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Media.Audio.Dialogue;
+using BethesdaMultitool.Core.Media.Audio.Lip;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
@@ -42,6 +43,9 @@ public sealed partial class DialogueAudioControl
     private long _speechEpoch;
     private long _speechExpansionCallback;
     private bool _speechPresentationActive;
+    private LipTimeline? _preparedEmbeddedLip;
+    private string? _preparedEmbeddedLipError;
+    private int _preparedEmbeddedLipGeneration = -1;
 
     /// <summary>Adds a virtualized speaker selector and a lazily created native actor surface.</summary>
     private void InitializeSpeechControls(StackPanel body)
@@ -99,7 +103,14 @@ public sealed partial class DialogueAudioControl
         RetireSpeech();
         if (DialogueAudioPayload.IsFuz(candidate.Audio.Path))
         {
-            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_SkyrimUnsupported");
+            if (_preparedEmbeddedLipGeneration == generation && _preparedEmbeddedLipError is { } error)
+            {
+                RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueLip_ReadFailed", error);
+            }
+            else
+            {
+                RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_SkyrimUnsupported");
+            }
             return;
         }
         if (_speechSelection is not { } selection || _speechPrimaryPath is not { } primaryPath ||
@@ -132,8 +143,14 @@ public sealed partial class DialogueAudioControl
             _speechRetirements.Dispose();
             await using var lease = snapshot.AcquireLease();
             var source = (BethesdaBrowseSource)snapshot.Source;
-            var timeline = await Task.Run(() => DialogueLipInspector.ReadTimeline(source,
-                candidate.LipCompanions[0], token), token);
+            // This branch cannot admit live Skyrim yet. When its carrier gate is qualified, the only FUZ
+            // timeline offered here is the one decoded alongside this generation's retained audio input.
+            var timeline = DialogueAudioPayload.IsFuz(candidate.Audio.Path)
+                ? _preparedEmbeddedLipGeneration == generation && _preparedEmbeddedLip is { } embedded
+                    ? embedded
+                    : throw new InvalidOperationException(Strings.Get("DialogueLip_Missing"))
+                : await Task.Run(() => DialogueLipInspector.ReadTimeline(source,
+                    candidate.LipCompanions[0], token), token);
             var assets = await Task.Run(() => AssetSourceDiscovery.Discover(
                 dataDirectory is null ? primaryPath : Path.Combine(dataDirectory, Path.GetFileName(primaryPath)),
                 selection.Order.Entries.Select(entry => entry.Path), includeLooseFiles: true,
@@ -212,6 +229,14 @@ public sealed partial class DialogueAudioControl
         !_disposed && generation == _generation && epoch == _speechEpoch &&
         _audioFailureGeneration != generation && ReferenceEquals(snapshot, _snapshot) &&
         !snapshot.CancellationToken.IsCancellationRequested;
+
+    /// <summary>Drops only decoded FUZ metadata when its audio candidate/source is retired, not when the actor changes.</summary>
+    private void ClearEmbeddedSpeech()
+    {
+        _preparedEmbeddedLip = null;
+        _preparedEmbeddedLipError = null;
+        _preparedEmbeddedLipGeneration = -1;
+    }
 
     /// <summary>Detaches deformation before retiring the voice input or replacing the source.</summary>
     private void RetireSpeech()

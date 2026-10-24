@@ -2,10 +2,10 @@ using System.Globalization;
 
 namespace BethesdaMultitool.Core.Media.Audio.Lip;
 
-/// <summary>The New Vegas speech keyframe queue for one decoded LIP grid and one explicit fSpeechDelay value.</summary>
+/// <summary>A speech-preview queue with explicit New Vegas or original Skyrim timing and source settings.</summary>
 /// <remarks>
 ///     <para>
-///         Follows Shared docs/m5-lip-clock-binding.md:56-81. For the signed source start s, the setting d and the
+///         The legacy creation policy follows Shared docs/m5-lip-clock-binding.md:56-81. For signed start s, setting d and
 ///         single-precision dt = 1/30: q = max(-s, 0) * dt; r = min(q, 0.2); A = trunc_float32((q + d) * 1000) / 1000;
 ///         queue time = decoded audio position + A; row j's target endpoint is r + (j + 1) * dt - A seconds of
 ///         decoded audio. The queue holds an r-second neutral transition, one dt keyframe per row and a 0.2-second
@@ -16,7 +16,8 @@ namespace BethesdaMultitool.Core.Media.Audio.Lip;
 ///         its duration (MergeMorphDataFrom slot 0x1C, not the speed-limited UpdateToTarget), and a head whose
 ///         duration has elapsed is consumed. The result therefore depends on the update cadence, so a sample is
 ///         defined by an explicit cadence and a replay from neutral. Float rounding, FMA and hardware audio latency
-///         are not claimed bit-exact, and nothing here maps channels to geometry. <see cref="EvaluateByReplay" /> is
+///         are not claimed bit-exact, and nothing here maps channels to geometry. Original Skyrim retains its own
+///         lead rounding and strict queue boundary through <see cref="CreateOriginalSkyrim" />. <see cref="EvaluateByReplay" /> is
 ///         the full-replay reference for the cursor optimization, not an independent engine oracle.
 ///     </para>
 ///     <para>
@@ -49,10 +50,11 @@ public sealed class LipSpeechSchedule
 
     private readonly double[] _durations;
     private readonly float[] _targets;
+    private readonly bool _originalSkyrim;
 
     /// <summary>Takes ownership of the copied keyframe arrays; the first duration is r and the row count is implied.</summary>
     private LipSpeechSchedule(int startingFrame, float speechDelaySeconds, float leadInSeconds,
-        int audioDelayMilliseconds, double[] durations, float[] targets)
+        int audioDelayMilliseconds, double[] durations, float[] targets, bool originalSkyrim)
     {
         StartingFrame = startingFrame;
         RowCount = durations.Length - 2;
@@ -62,6 +64,7 @@ public sealed class LipSpeechSchedule
         AudioDelayMilliseconds = audioDelayMilliseconds;
         _durations = durations;
         _targets = targets;
+        _originalSkyrim = originalSkyrim;
         var total = 0d;
         foreach (var duration in durations)
         {
@@ -83,7 +86,7 @@ public sealed class LipSpeechSchedule
     /// <summary>The explicit effective fSpeechDelay setting, d, in seconds.</summary>
     public float SpeechDelaySeconds { get; }
 
-    /// <summary>The single-precision lead q = max(-s, 0) * dt, in seconds.</summary>
+    /// <summary>The selected policy's single-precision lead q, in seconds.</summary>
     public float LeadInSeconds { get; }
 
     /// <summary>The initial neutral transition r = min(q, 0.2), in seconds.</summary>
@@ -110,7 +113,31 @@ public sealed class LipSpeechSchedule
     /// <exception cref="ArgumentOutOfRangeException">The delay is not finite.</exception>
     /// <exception cref="NotSupportedException">The finite delay is negative or the source is outside the verified preview profile.</exception>
     public static LipSpeechSchedule Create(LipTimeline timeline, float speechDelaySeconds,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        CreateCore(timeline, speechDelaySeconds, false, cancellationToken);
+
+    /// <summary>Creates the independently traced original Skyrim voice-file speech queue.</summary>
+    /// <remarks>
+    ///     Original TESV GetStartingDelay (004BC120) rounds the integer lead divided by 30 only at the end.
+    ///     SpeakSoundFunction (007BA5B4) retains the lead-plus-GMST sum until the millisecond product is rounded.
+    ///     UpdateKeyframes (0063BBC0) retains a head at exact duration and repeatedly merges from current values.
+    ///     The existing cursor supplies an explicit preview cadence; this does not qualify audio buffering,
+    ///     cross-utterance blending, head-bone transforms, or live actor binding.
+    /// </remarks>
+    /// <param name="timeline">The verified revision-one, flags-0x0D original Skyrim grid.</param>
+    /// <param name="speechDelaySeconds">The explicitly resolved source fSpeechDelay, without a default.</param>
+    /// <param name="cancellationToken">Cancels admission and copying.</param>
+    /// <returns>An immutable schedule for the existing speech cursor.</returns>
+    /// <exception cref="ArgumentNullException">The timeline is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The delay is not finite.</exception>
+    /// <exception cref="NotSupportedException">The source or delay is outside the verified preview profile.</exception>
+    public static LipSpeechSchedule CreateOriginalSkyrim(LipTimeline timeline, float speechDelaySeconds,
+        CancellationToken cancellationToken = default) =>
+        CreateCore(timeline, speechDelaySeconds, true, cancellationToken);
+
+    /// <summary>Shares source admission and queue ownership while retaining the selected timing arithmetic.</summary>
+    private static LipSpeechSchedule CreateCore(LipTimeline timeline, float speechDelaySeconds, bool originalSkyrim,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(timeline);
         cancellationToken.ThrowIfCancellationRequested();
@@ -124,6 +151,12 @@ public sealed class LipSpeechSchedule
         {
             throw new NotSupportedException(
                 "A negative fSpeechDelay remains valid source information but is unsupported by the speech preview schedule; it is not clamped or replaced.");
+        }
+
+        if (originalSkyrim && (timeline.Flags != 0x0D || timeline.FrameCount == 0))
+        {
+            throw new NotSupportedException(
+                "Original Skyrim speech scheduling requires a nonempty verified flags-0x0D grid.");
         }
 
         var channels = ChannelCount;
@@ -156,9 +189,14 @@ public sealed class LipSpeechSchedule
         }
 
         var leadFrames = timeline.StartingFrame < 0 ? -(long)timeline.StartingFrame : 0L;
-        var leadIn = (float)((float)leadFrames * RowDurationSeconds);
+        // TESV divides the integer lead before its final Float32 store; retain the legacy multiplication separately.
+        var leadIn = originalSkyrim
+            ? (float)(leadFrames / 30d)
+            : (float)((float)leadFrames * RowDurationSeconds);
         var initialTransition = MathF.Min(leadIn, MaximumInitialTransitionSeconds);
-        var scaled = (float)((float)(leadIn + speechDelaySeconds) * 1000f);
+        var scaled = originalSkyrim
+            ? (float)(((double)leadIn + speechDelaySeconds) * 1000d)
+            : (float)((float)(leadIn + speechDelaySeconds) * 1000f);
         if (scaled >= 2147483648f)
         {
             throw new NotSupportedException("The LIP lead and fSpeechDelay exceed the audio delay's millisecond range.");
@@ -174,7 +212,7 @@ public sealed class LipSpeechSchedule
         durations[rows + 1] = NeutralTailSeconds;
         cancellationToken.ThrowIfCancellationRequested();
         return new LipSpeechSchedule(timeline.StartingFrame, speechDelaySeconds, leadIn, (int)scaled, durations,
-            targets);
+            targets, originalSkyrim);
     }
 
     /// <summary>Returns row j's target endpoint, r + (j + 1) * dt - A, in seconds of decoded audio.</summary>
@@ -281,9 +319,9 @@ public sealed class LipSpeechSchedule
     }
 
     /// <summary>
-    ///     Applies one update of <paramref name="seconds" />: heads whose duration has elapsed are consumed (their
-    ///     targets become current), then the current weights move toward the remaining head by its accumulated
-    ///     elapsed time over its duration.
+    ///     Applies one update of <paramref name="seconds" />: completed heads become current, then the current
+    ///     weights move toward the remaining head by its accumulated elapsed time over its duration. The original
+    ///     Skyrim policy retains the head at exact equality and consumes it only after that boundary.
     /// </summary>
     internal void Advance(ref int head, ref double headElapsed, Span<float> current, double seconds)
     {
@@ -293,10 +331,18 @@ public sealed class LipSpeechSchedule
         }
 
         var channels = ChannelCount;
-        headElapsed += seconds;
-        while (head < _durations.Length && headElapsed >= _durations[head])
+        headElapsed = _originalSkyrim
+            ? (float)((float)headElapsed + (float)seconds)
+            : headElapsed + seconds;
+        // The logical zero-length initial neutral is absent from the native queue and is skipped immediately.
+        while (head < _durations.Length &&
+               (_durations[head] == 0d || (_originalSkyrim
+                   ? headElapsed > _durations[head]
+                   : headElapsed >= _durations[head])))
         {
-            headElapsed -= _durations[head];
+            headElapsed = _originalSkyrim
+                ? (float)((float)headElapsed - (float)_durations[head])
+                : headElapsed - _durations[head];
             _targets.AsSpan(head * channels, channels).CopyTo(current);
             head++;
         }
@@ -311,7 +357,15 @@ public sealed class LipSpeechSchedule
         var target = _targets.AsSpan(head * channels, channels);
         for (var channel = 0; channel < channels; channel++)
         {
-            current[channel] += (target[channel] - current[channel]) * fraction;
+            if (_originalSkyrim)
+            {
+                // The native merge keeps each product until its final Float32 quantity store.
+                current[channel] = (float)(current[channel] * (1d - fraction) + target[channel] * (double)fraction);
+            }
+            else
+            {
+                current[channel] += (target[channel] - current[channel]) * fraction;
+            }
         }
     }
 }
