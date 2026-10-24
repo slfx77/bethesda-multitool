@@ -154,6 +154,40 @@ controller XYZW at `+0xD0..+0xDC`. `DoLookAtIK` (`0x82B20418`) obtains the
 current head through `hkaPose::accessBoneModelSpace` (`0x82B900A0`) using
 that `+0x154` index and consumes the stored offset quaternion.
 
+In this same image, `Scatter` (`0x8231DF60`, length `0x200`) multiplies each
+stored head row before queue ingestion by `fDialogueHeadPitchExaggeration:Audio`,
+`fDialogueHeadRollExaggeration:Audio` and `fDialogueHeadYawExaggeration:Audio`.
+Their setting objects are at `0x83227A28`, `0x83227A34` and `0x83227A40`;
+each initialized Float32 value is `2.0`. The exact PDB symbols type them as
+`SettingT<INISettingCollection>`, not plugin GMST. Original INI capture and an
+explicitly labelled engine-default profile are different provenance; the
+ordered `fSpeechDelay` GMST inventory cannot silently substitute for either.
+
+`GetModifierValuesAsRotation` (`0x8247C4D0`, length `0x174`) replaces positive
+`FLT_MAX` with zero, clamps each current head modifier to `[-pi/2,+pi/2]`,
+and calls `NiQuaternion::FromEulerAnglesXYZ` (`0x82E47190`, length `0x1B4`)
+with arguments `(Yaw, Roll, Pitch)`. That exact implementation uses half-angles
+`a=-Yaw/2`, `b=Roll/2`, `c=-Pitch/2` and writes WXYZ as follows (`ca=cos(a)`,
+`sa=sin(a)`, and likewise for b/c):
+
+```text
+w = ca*cb*cc + sa*sb*sc
+x = sa*cb*cc - ca*sb*sc
+y = ca*sb*cc + sa*cb*sc
+z = ca*cb*sc - sa*sb*cc
+```
+
+The minus signs and axis order must not be replaced with a generic
+`CreateFromYawPitchRoll` call. Source-range SHA-256 values are
+`ebcce5b5ff91526a580a6b676e580472eb9ed4ebde6cf8c40a00112051251870`
+for Scatter,
+`e60ec5b0f5f7af0f98a4bf5c5505c2ee55e301525fa743e7ecd657646a0b12e8`
+for the modifier consumer and
+`e24a36982f223f41aa29fb707304c5c5fed6fca6295520b670e525ddd8701196`
+for the Euler conversion. These are matched Xenon facts; the PC counterpart
+has not been proved, so generic New Vegas game identification alone cannot
+authorize this native profile.
+
 The 88-byte composition block `0x82B204B8-0x82B20510` loads speech offset
 `S = controller[+0xD0]` and the current head model-space quaternion `P`.
 Its four `vpermwi128` instructions have immediates `0x63`, `0x87`, `0x87`,
