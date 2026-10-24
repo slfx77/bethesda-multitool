@@ -1050,6 +1050,9 @@
   <data name="DialogueViews_DiagramSummary" xml:space="preserve">
     <value>{0} nodes; {1} links; {2} links have missing diagram endpoints.</value>
   </data>
+  <data name="DialogueViews_TableSummary" xml:space="preserve">
+    <value>{0} nodes; {1} links; {2} links have missing diagram endpoints. Supported tables show authored cells, spans and geometry. Some legacy layouts and styling are not reproduced; unsupported properties remain in the original XML. Use a table's context menu for record references.</value>
+  </data>
   <data name="DialogueAudio_Matches" xml:space="preserve">
     <value>Matching voice sources</value>
   </data>
