@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Actors.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Records;
@@ -5,16 +6,92 @@ using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.FaceGen.Tri;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Actors.Dialogue;
 
-/// <summary>One opt-in installed FNV actor through the real selected service, without a native device or output copy.</summary>
+/// <summary>Fixed installed FNV/Skyrim actors through selected source preparation, without a native device or output copy.</summary>
 [Trait("Category", BucketBTestGuard.Category)]
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class ActorSpeechScenePreparationRetailTests
 {
+    [Fact]
+    public async Task SelectedLydiaBindsOriginalExpressionTriToBakedFaceWithoutEnablingLiveSpeech()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var token = TestContext.Current.CancellationToken;
+        var master = RealAssetPaths.Masters.Skyrim();
+        Assert.SkipWhen(master is null, RealAssetPaths.SkipMessage("Installed original Skyrim.esm"));
+        Assert.Equal(249371467L, new FileInfo(master!).Length);
+        await using (var stream = File.OpenRead(master!))
+        {
+            Assert.Equal("bc84992ac392672ae38dfa400307baef1e5c84d7c19aea3a7caf552916a5b6ed",
+                Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, token)));
+        }
+        var archives = BsaDiscovery.Discover(master!);
+        Assert.SkipWhen(!archives.HasMeshes, RealAssetPaths.SkipMessage("Installed original Skyrim meshes archive"));
+        var loaded = await RealAssetEsmCache.LoadAsync(master!, token);
+        Assert.NotNull(loaded.Accessor);
+        var scan = Assert.IsType<EsmRecordScanResult>(loaded.RawResult.EsmRecords);
+        var resolver = NpcAppearanceResolver.Build(new MmfMemoryAccessor(loaded.Accessor), loaded.RawResult.FileSize,
+            scan.MainRecords, scan.BigEndianRecords > 0, scan.Game, cancellationToken: token);
+        resolver.DescribeSingleSource(master!);
+        const uint lydia = 0x000A2C8E;
+        var appearance = Assert.IsType<NpcAppearance>(resolver.ResolveHeadOnly(lydia, "Skyrim.esm"));
+        Assert.Equal("HousecarlWhiterun", appearance.EditorId);
+        var face = Assert.Single(appearance.HeadParts, part => part.FormId == 0x51623);
+        Assert.Equal(SkyrimHeadPartType.Face, face.Definition.PartType);
+        Assert.Equal("Skyrim.esm", face.Owner.Plugin);
+        Assert.Equal(0x51623u, face.Owner.FileLocalFormId);
+        Assert.Equal(@"meshes\Actors\Character\Character Assets\FemaleHead.tri",
+            NpcAppearancePathDeriver.AsMeshPath(Assert.Single(face.Definition.Morphs, morph => morph.Type == 1).Path));
+        using var service = NpcBrowserService.TryCreateFromResolver(resolver, master!, archives, cancellationToken: token);
+        Assert.NotNull(service);
+        var prepared = Assert.IsType<ActorSpeechScenePreparation>(service.BuildSkyrimSpeechBinding(lydia, 97, token));
+        var head = Assert.Single(prepared.Rig.Parts);
+        Assert.Equal(ActorSpeechPartStatus.Bound, head.Status);
+        Assert.Same(FaceGenMorphNamePolicy.ExactSource, prepared.Rig.Policy);
+        // Independently inspected original archive entry, bedc8b99 CLI archive inspect; no runtime-derived oracle.
+        var header = head.Document!.Header;
+        Assert.Equal(996, header.VertexCount);
+        Assert.Equal(1706, header.TriangleCount);
+        Assert.Equal(996, header.TextureCoordinateCount);
+        Assert.Equal(1u, header.ExtensionFlags);
+        Assert.Equal(44, header.DifferentialMorphCount);
+        Assert.Equal(0, header.StatisticalMorphCount);
+        Assert.Equal(0, header.StatisticalVertexCount);
+        Assert.EndsWith(@"::meshes\actors\character\facegendata\facegeom\Skyrim.esm\000A2C8E.nif",
+            head.NifLocator, StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith(@"::meshes\Actors\Character\Character Assets\FemaleHead.tri",
+            head.TriLocator, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(prepared.Scene.AssetUses.Nodes, node => node.Component == "head-morph" &&
+            node.Owner is { Signature: "HDPT", FileLocalFormId: 0x51623 } && node.Field == "NAM0=1/NAM1");
+        var attached = Assert.Single(prepared.Bindings);
+        Assert.Equal(ActorSpeechPartKind.Head, attached.Value.Kind);
+        var rest = ActorSpeechScenePreparation.Positions(prepared.Scene.MeshParts[attached.Key].Submesh.Positions);
+        var neutral = prepared.Rig.EvaluateForSource(new float[33], 97, token);
+        Assert.Equal(rest, attached.Value.GetPose(neutral, token));
+        var driven = head.Channels.First(channel => channel.Status == ActorSpeechChannelStatus.Mapped &&
+            channel.Morph is { Kind: TriMorphKind.Differential } morph &&
+            head.Document!.DifferentialMorphs[morph.Index].Scale != 0f &&
+            head.Document.DifferentialMorphs[morph.Index].PackedDeltas.ToArray().Any(value => value != 0));
+        var weights = new float[33];
+        weights[driven.ChannelIndex] = .5f;
+        var pose = attached.Value.GetPose(prepared.Rig.EvaluateForSource(weights, 97, token), token);
+        Assert.False(rest.AsSpan().SequenceEqual(pose), "The selected original differential channel produced no facial displacement.");
+        Assert.All(pose, point => Assert.True(float.IsFinite(point.X) && float.IsFinite(point.Y) && float.IsFinite(point.Z)));
+        Assert.Contains(prepared.Scene.MeshParts, part => part.Submesh.SourceNifPath?.EndsWith(@"F\CuirassLight_1.nif",
+            StringComparison.OrdinalIgnoreCase) == true);
+        Assert.Contains(prepared.Scene.MeshParts, part => part.Submesh.SourceNifPath?.EndsWith(@"Steel\Shield.nif",
+            StringComparison.OrdinalIgnoreCase) == true);
+        Assert.True(prepared.Scene.MeshParts.Count > prepared.Bindings.Count);
+        Assert.Contains(prepared.Issues, issue => issue.Contains("native voice clock remain gated", StringComparison.Ordinal));
+        Assert.Throws<NotSupportedException>(() => service.BuildSpeechViewerScene(lydia, 97,
+            FaceGenMorphNamePolicy.ExactSource, cancellationToken: token));
+    }
+
     [Fact]
     public async Task SelectedBooneRetainsFullActorAndBindsHeadMouthAndBothEyes()
     {

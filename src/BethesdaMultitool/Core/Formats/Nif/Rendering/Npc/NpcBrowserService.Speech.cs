@@ -20,14 +20,28 @@ internal sealed partial class NpcBrowserService
     /// captures exact source-bound speech destinations. Preparation owns no archive lease or audio clock.</summary>
     internal ActorSpeechScenePreparation? BuildSpeechViewerScene(uint npcFormId, long sourceGeneration,
         FaceGenMorphNamePolicy policy, ushort? previewPlayerLevel = null, ActorInventoryGeneration? generation = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        BuildSpeechScene(npcFormId, sourceGeneration, policy, previewPlayerLevel, generation, false, cancellationToken);
+
+    /// <summary>Prepares exact original Skyrim baked-face/TRI source binding on the complete actor. This does not
+    /// enable live Skyrim speech, other HDPT facial targets, head motion or an unverified audio-clock policy.</summary>
+    internal ActorSpeechScenePreparation? BuildSkyrimSpeechBinding(uint npcFormId, long sourceGeneration,
+        CancellationToken cancellationToken = default) =>
+        BuildSpeechScene(npcFormId, sourceGeneration, FaceGenMorphNamePolicy.ExactSource, null, null, true, cancellationToken);
+
+    private ActorSpeechScenePreparation? BuildSpeechScene(uint npcFormId, long sourceGeneration,
+        FaceGenMorphNamePolicy policy, ushort? previewPlayerLevel, ActorInventoryGeneration? generation,
+        bool skyrimSourceBinding, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(policy);
         using var operation = _operationGate.Enter();
         cancellationToken.ThrowIfCancellationRequested();
-        if (_game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas) || _dmpAppearances is not null)
+        if ((skyrimSourceBinding ? _game != BethesdaGame.Skyrim
+                : _game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas)) || _dmpAppearances is not null)
         {
-            throw new NotSupportedException("Live actor speech preparation requires selected FO3/FNV plugin sources.");
+            throw new NotSupportedException(skyrimSourceBinding
+                ? "Baked expression source binding requires selected original Skyrim plugin sources."
+                : "Live actor speech preparation requires selected FO3/FNV plugin sources.");
         }
         // A speech preparation captures this generation's complete shape inputs, including legacy archive services
         // whose ordinary preview path keeps parsed plans warm across actors.
@@ -44,7 +58,10 @@ internal sealed partial class NpcBrowserService
         }
         try
         {
-            var options = new NpcCompositionOptions { HeadOnly = false, IncludeEquipment = true, IncludeWeapon = true };
+            var options = new NpcCompositionOptions
+            {
+                HeadOnly = false, IncludeEquipment = true, IncludeWeapon = !skyrimSourceBinding
+            };
             var plan = NpcCompositionPlanner.CreatePlan(appearance, _meshArchives, _textureResolver,
                 _compositionCaches, options);
             cancellationToken.ThrowIfCancellationRequested();
@@ -58,7 +75,13 @@ internal sealed partial class NpcBrowserService
             }
             var issues = new List<string>();
             var sources = LoadSpeechSources(appearance, plan, issues, cancellationToken);
-            var rig = ActorSpeechRig.Create(sources.Select(source => source.Source).ToArray(), policy, cancellationToken);
+            if (skyrimSourceBinding && sources.Count != 1)
+            {
+                throw new NotSupportedException("The selected original Skyrim baked face/TRI sources are unavailable: " +
+                    string.Join("; ", issues));
+            }
+            var rig = skyrimSourceBinding ? ActorSpeechRig.CreateBakedFace(sources[0].Source, cancellationToken)
+                : ActorSpeechRig.Create(sources.Select(source => source.Source).ToArray(), policy, cancellationToken);
             var scene = BethesdaViewerSceneGlbAdapter.FromGlbScene(export,
                 BuildNpcSourceLabel(appearance, generation), BethesdaViewerScenePurpose.NpcAppearance,
                 game: _game, textureSourcePaths: _textureSourcePaths);
@@ -94,6 +117,15 @@ internal sealed partial class NpcBrowserService
                     out var tri, out var triArchive, out var triPath))
             {
                 issues.Add($"{request.Kind}: the selected original NIF/TRI source is unavailable.");
+                continue;
+            }
+            if (appearance.Game == BethesdaGame.Skyrim)
+            {
+                // The neutral is already baked. Do not apply EGM or reconstruct FaceGen from a base mesh.
+                result.Add(new ActorSpeechSceneSource(request.NifPath,
+                    new ActorSpeechPartSource(request.Kind, nif, nifArchive + "::" + nifPath,
+                        tri, triArchive + "::" + triPath), request.TriPath));
+                issues.Add("Original Skyrim binding covers the selected Face HDPT only; other facial targets and native voice clock remain gated.");
                 continue;
             }
             var document = TriReader.Read(tri, cancellationToken);

@@ -134,7 +134,7 @@ public sealed class SkyrimActorCompositionTests
         }]
     };
 
-    private sealed class ActorFiles : IDisposable
+    internal sealed class ActorFiles : IDisposable
     {
         internal string Directory { get; } = Path.Combine(Path.GetTempPath(), "bmt-skyrim-source-" + Guid.NewGuid().ToString("N"));
 
