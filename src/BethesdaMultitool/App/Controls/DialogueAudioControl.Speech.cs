@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.FaceGen.Tri;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Media.Audio.Dialogue;
 using BethesdaMultitool.Core.Media.Audio.Lip;
@@ -41,6 +42,11 @@ public sealed partial class DialogueAudioControl
     private readonly RetiredResourceDisposal _speechRetirements = new();
     private BethesdaSceneViewerControl? _speechViewer;
     private long _speechEpoch;
+    private long _speechContextEpoch;
+    private CancellationTokenSource? _speechContextRequest;
+    private Task<NpcAppearanceResolver>? _speechResolver;
+    private uint? _speechDeclaredSpeaker;
+    private DialogueAudioIdentity? _speechInfoIdentity;
     private long _speechExpansionCallback;
     private bool _speechPresentationActive;
     private LipTimeline? _preparedEmbeddedLip;
@@ -66,10 +72,18 @@ public sealed partial class DialogueAudioControl
     private void SetSpeechContext(LoadOrderSelectionView? selection, string? primaryPath,
         string? dataDirectory, uint? speakerFormId)
     {
+        var previousRequest = _speechContextRequest;
+        _speechContextRequest = null;
+        previousRequest?.Cancel();
+        _speechResolver = null;
+        _speechInfoIdentity = null;
+        _speakers.ItemsSource = null;
         _speechSelection = selection;
         _speechPrimaryPath = primaryPath;
         _speechDataDirectory = dataDirectory;
-        _speakers.IsEnabled = selection?.Records.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas &&
+        _speechDeclaredSpeaker = speakerFormId is > 0 ? speakerFormId : null;
+        var contextEpoch = ++_speechContextEpoch;
+        _speakers.IsEnabled = selection?.Records.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim &&
                               !string.IsNullOrEmpty(primaryPath);
         if (!_speakers.IsEnabled)
         {
@@ -79,13 +93,61 @@ public sealed partial class DialogueAudioControl
             return;
         }
 
-        var speakers = selection!.Records.Npcs.Select(npc => new DialogueSpeakerOption(npc.FormId,
+        if (selection!.Records.Game == BethesdaGame.Skyrim)
+        {
+            _speakers.IsEnabled = false;
+            if (_snapshot is not { } snapshot) return;
+            var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, snapshot.CancellationToken);
+            _speechContextRequest = request;
+            var resolverTask = TrackMetadataAsync(async () =>
+            {
+                await using var lease = snapshot.AcquireLease();
+                return await Task.Run(() => NpcAppearanceResolver.Build(selection.Order, selection.Index, request.Token), request.Token);
+            });
+            _speechResolver = resolverTask;
+            _ = TrackSourceWorkAsync(() => PublishSkyrimSpeakersAsync(resolverTask, selection, snapshot,
+                contextEpoch, speakerFormId, request));
+            return;
+        }
+        var speakers = selection.Records.Npcs.Select(npc => new DialogueSpeakerOption(npc.FormId,
                 $"{npc.FullName ?? npc.EditorId ?? Strings.Get("DialogueSpeech_Unnamed")} [{npc.FormId:X8}]"))
             .OrderBy(speaker => speaker.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToArray();
         _speakers.ItemsSource = speakers;
         // Voice type alone never identifies a speaker. A record's explicit speaker may seed the selection.
         _speakers.SelectedItem = speakers.FirstOrDefault(speaker => speaker.FormId == speakerFormId);
         RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_ChooseSpeaker");
+    }
+
+    /// <summary>Publishes the existing typed appearance inventory under the same source lease and context.</summary>
+    private async Task PublishSkyrimSpeakersAsync(Task<NpcAppearanceResolver> resolverTask,
+        LoadOrderSelectionView selection, BrowserSnapshot snapshot, long contextEpoch, uint? selectedSpeaker,
+        CancellationTokenSource request)
+    {
+        try
+        {
+            var resolver = await resolverTask;
+            request.Token.ThrowIfCancellationRequested();
+            if (_disposed || contextEpoch != _speechContextEpoch || !ReferenceEquals(selection, _speechSelection) ||
+                !ReferenceEquals(snapshot, _snapshot)) return;
+            var speakers = resolver.GetAllNpcs().Select(pair => new DialogueSpeakerOption(pair.Key,
+                    $"{pair.Value.FullName ?? pair.Value.EditorId ?? Strings.Get("DialogueSpeech_Unnamed")} [{pair.Key:X8}]"))
+                .OrderBy(speaker => speaker.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToArray();
+            _speakers.ItemsSource = speakers;
+            _speakers.IsEnabled = true;
+            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_ChooseSpeaker");
+            _speakers.SelectedItem = speakers.FirstOrDefault(speaker => speaker.FormId == selectedSpeaker);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception exception)
+        {
+            if (!_disposed && contextEpoch == _speechContextEpoch && ReferenceEquals(snapshot, _snapshot))
+                RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_Failed", exception.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(_speechContextRequest, request)) _speechContextRequest = null;
+            request.Dispose();
+        }
     }
 
     /// <summary>Changes only facial preparation; selecting another actor does not restart the audio.</summary>
@@ -101,21 +163,21 @@ public sealed partial class DialogueAudioControl
     private void StartSpeechPreparation(BrowserSnapshot snapshot, DialogueAudioCandidate candidate, int generation)
     {
         RetireSpeech();
-        if (DialogueAudioPayload.IsFuz(candidate.Audio.Path))
+        var isFuz = DialogueAudioPayload.IsFuz(candidate.Audio.Path);
+        var embeddedTimeline = _preparedEmbeddedLipGeneration == generation ? _preparedEmbeddedLip : null;
+        if (isFuz && _preparedEmbeddedLipGeneration == generation && _preparedEmbeddedLipError is { } error)
         {
-            if (_preparedEmbeddedLipGeneration == generation && _preparedEmbeddedLipError is { } error)
-            {
-                RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueLip_ReadFailed", error);
-            }
-            else
-            {
-                RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_SkyrimUnsupported");
-            }
+            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueLip_ReadFailed", error);
+            return;
+        }
+        if (isFuz && embeddedTimeline is null)
+        {
+            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueLip_FuzEmpty");
             return;
         }
         if (_speechSelection is not { } selection || _speechPrimaryPath is not { } primaryPath ||
             _speakers.SelectedItem is not DialogueSpeakerOption speaker) return;
-        if (candidate.LipCompanions.Count != 1)
+        if (!isFuz && candidate.LipCompanions.Count != 1)
         {
             RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty,
                 candidate.LipCompanions.Count == 0 ? "DialogueLip_Missing" : "DialogueLip_Ambiguous",
@@ -128,13 +190,15 @@ public sealed partial class DialogueAudioControl
         var epoch = _speechEpoch;
         RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_Preparing");
         _ = TrackSourceWorkAsync(() => PrepareSpeechAsync(snapshot, candidate, generation, epoch,
-            selection, primaryPath, _speechDataDirectory, speaker.FormId, request));
+            selection, primaryPath, _speechDataDirectory, speaker.FormId, _speechDeclaredSpeaker,
+            _speechInfoIdentity, _speechResolver, embeddedTimeline, request));
     }
 
     /// <summary>Reads under a source lease and composes the selected actor through the ordinary NPC pipeline.</summary>
     private async Task PrepareSpeechAsync(BrowserSnapshot snapshot, DialogueAudioCandidate candidate,
         int generation, long epoch, LoadOrderSelectionView selection, string primaryPath,
-        string? dataDirectory, uint speakerFormId, CancellationTokenSource request)
+        string? dataDirectory, uint speakerFormId, uint? declaredSpeaker, DialogueAudioIdentity? responseIdentity,
+        Task<NpcAppearanceResolver>? resolverTask, LipTimeline? embeddedTimeline, CancellationTokenSource request)
     {
         var token = request.Token;
         NpcBrowserService? service = null;
@@ -143,26 +207,40 @@ public sealed partial class DialogueAudioControl
             _speechRetirements.Dispose();
             await using var lease = snapshot.AcquireLease();
             var source = (BethesdaBrowseSource)snapshot.Source;
-            // This branch cannot admit live Skyrim yet. When its carrier gate is qualified, the only FUZ
-            // timeline offered here is the one decoded alongside this generation's retained audio input.
+            var originalSkyrim = selection.Records.Game == BethesdaGame.Skyrim;
+            var resolver = originalSkyrim && resolverTask is not null ? await resolverTask : null;
+            if (DialogueAudioPayload.IsFuz(candidate.Audio.Path) != originalSkyrim)
+                throw new NotSupportedException(Strings.Get("DialogueSpeech_SkyrimUnsupported"));
+            if (originalSkyrim)
+            {
+                if (resolver is null || responseIdentity is null)
+                    throw new NotSupportedException(Strings.Get("DialogueSpeech_SelectionRequired"));
+                ActorSpeechScenePreparation.ValidateOriginalSkyrimVoice(candidate, responseIdentity, speakerFormId,
+                    declaredSpeaker, resolver.GetOriginalSkyrimSpeechVoice(speakerFormId, selection));
+            }
             var timeline = DialogueAudioPayload.IsFuz(candidate.Audio.Path)
-                ? _preparedEmbeddedLipGeneration == generation && _preparedEmbeddedLip is { } embedded
-                    ? embedded
-                    : throw new InvalidOperationException(Strings.Get("DialogueLip_Missing"))
+                ? embeddedTimeline ?? throw new InvalidOperationException(Strings.Get("DialogueLip_FuzEmpty"))
                 : await Task.Run(() => DialogueLipInspector.ReadTimeline(source,
                     candidate.LipCompanions[0], token), token);
             var assets = await Task.Run(() => AssetSourceDiscovery.Discover(
                 dataDirectory is null ? primaryPath : Path.Combine(dataDirectory, Path.GetFileName(primaryPath)),
                 selection.Order.Entries.Select(entry => entry.Path), includeLooseFiles: true,
                 cancellationToken: token), token);
-            service = await NpcBrowserWorkflowService.CreateFromSelectedViewAsync(
-                selection, primaryPath, assets, cancellationToken: token)
-                ?? throw new InvalidOperationException(Strings.Get("DialogueSpeech_NoActorSource"));
+            service = originalSkyrim
+                ? await Task.Run(() => NpcBrowserService.TryCreateFromResolver(resolver!, primaryPath, assets,
+                    cancellationToken: token), token)
+                : await NpcBrowserWorkflowService.CreateFromSelectedViewAsync(
+                    selection, primaryPath, assets, cancellationToken: token);
+            if (service is null) throw new InvalidOperationException(Strings.Get("DialogueSpeech_NoActorSource"));
             var prepared = await Task.Run(() => service.BuildSpeechViewerScene(speakerFormId, epoch,
                 FaceGenMorphNamePolicy.Fallout3NewVegasEeCompatibility, cancellationToken: token), token)
                 ?? throw new InvalidOperationException(Strings.Get("DialogueSpeech_NoActorSource"));
-            var playback = await Task.Run(() => ActorSpeechPlayback.Prepare(epoch, selection, timeline, prepared.Rig,
-                SpeechPreviewUpdatesPerSecond, token), token);
+            var playback = await Task.Run(() =>
+            {
+                if (originalSkyrim) prepared.ValidateOriginalSkyrimTimeline(timeline, token);
+                return ActorSpeechPlayback.Prepare(epoch, selection, timeline, prepared.Rig,
+                    SpeechPreviewUpdatesPerSecond, token);
+            }, token);
             token.ThrowIfCancellationRequested();
             if (!IsSpeechCurrent(snapshot, generation, epoch)) return;
 
@@ -254,6 +332,13 @@ public sealed partial class DialogueAudioControl
     private void ClearSpeechContext()
     {
         RetireSpeech();
+        _speechContextEpoch++;
+        var contextRequest = _speechContextRequest;
+        _speechContextRequest = null;
+        contextRequest?.Cancel(); // The tracked publisher owns disposal after its source reader returns.
+        _speechResolver = null;
+        _speechInfoIdentity = null;
+        _speechDeclaredSpeaker = null;
         _speechSelection = null;
         _speechPrimaryPath = null;
         _speechDataDirectory = null;

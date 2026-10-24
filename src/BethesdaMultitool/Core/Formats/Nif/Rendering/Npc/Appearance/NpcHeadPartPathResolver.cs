@@ -41,19 +41,25 @@ internal sealed class NpcHeadPartPathResolver
         List<uint>? headPartFormIds,
         NpcAppearanceIndex index,
         string pluginName,
-        List<string> issues)
+        List<string> issues,
+        IReadOnlyList<uint>? defaultHeadPartFormIds = null)
     {
         var sources = new List<NpcHeadPartSource>();
         var seen = new HashSet<uint>();
         var ancestors = new HashSet<uint>();
         foreach (var id in headPartFormIds ?? [])
         {
-            Visit(id);
+            Visit(id, required: true);
+        }
+
+        foreach (var id in defaultHeadPartFormIds ?? [])
+        {
+            Visit(id, required: false);
         }
 
         return sources.AsReadOnly();
 
-        void Visit(uint id)
+        void Visit(uint id, bool required)
         {
             if (ancestors.Count >= 128)
             {
@@ -85,7 +91,7 @@ internal sealed class NpcHeadPartPathResolver
             }
 
             sources.Add(new NpcHeadPartSource(id, owner, part,
-                NpcAppearancePathDeriver.AsMeshPath(part.ModelPath)));
+                NpcAppearancePathDeriver.AsMeshPath(part.ModelPath)) { IsRaceDefaultOnly = !required });
             if (part.HasMalformedMorphReferences)
             {
                 issues.Add($"HDPT {id:X8} has unpaired or malformed NAM0/NAM1 references.");
@@ -94,7 +100,7 @@ internal sealed class NpcHeadPartPathResolver
             ancestors.Add(id);
             foreach (var extra in part.ExtraPartFormIds)
             {
-                Visit(extra);
+                Visit(extra, required);
             }
 
             ancestors.Remove(id);

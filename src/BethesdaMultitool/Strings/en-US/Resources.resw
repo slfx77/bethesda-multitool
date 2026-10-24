@@ -1514,7 +1514,7 @@ Creature type: {3}</value></data>
   <data name="MusicRecord_Heading" xml:space="preserve"><value>Song preview</value></data>
   <data name="DialogueSpeech_Speaker" xml:space="preserve"><value>Speaker preview</value></data>
   <data name="DialogueSpeech_ChooseSpeaker" xml:space="preserve"><value>Choose the actor to preview with this response.</value></data>
-  <data name="DialogueSpeech_SelectionRequired" xml:space="preserve"><value>Choose the original Fallout 3 or New Vegas plugins in Load Order to preview the speaking actor. Audio remains available.</value></data>
+  <data name="DialogueSpeech_SelectionRequired" xml:space="preserve"><value>Choose the original game plugins in Load Order to preview the speaking actor. Audio remains available.</value></data>
   <data name="DialogueSpeech_Unnamed" xml:space="preserve"><value>Unnamed actor</value></data>
   <data name="DialogueSpeech_Preparing" xml:space="preserve"><value>Preparing the speaker and original facial animation…</value></data>
   <data name="DialogueSpeech_NoActorSource" xml:space="preserve"><value>The selected sources do not provide this actor's meshes and appearance.</value></data>
@@ -1528,5 +1528,5 @@ Creature type: {3}</value></data>
   <data name="DialogueLip_SkyrimUnsupported" xml:space="preserve"><value>Skyrim actor animation and audio alignment are not yet supported. Any decoded values are raw source weights, not an actor pose or audio-aligned samples.</value></data>
   <data name="DialogueLip_FuzEmpty" xml:space="preserve"><value>This FUZ contains no LIP data. Its audio remains available to the installed Windows codecs.</value></data>
   <data name="DialogueLip_FuzReadFailed" xml:space="preserve"><value>FUZ inspection failed: {0}</value></data>
-  <data name="DialogueSpeech_SkyrimUnsupported" xml:space="preserve"><value>Skyrim facial animation is not yet supported. FUZ audio uses the installed Windows codecs; its embedded LIP can be inspected separately.</value></data>
+  <data name="DialogueSpeech_SkyrimUnsupported" xml:space="preserve"><value>Speaking-actor preview is not supported for this game and audio format. FUZ audio uses the installed Windows codecs; its embedded LIP can be inspected separately.</value></data>
 </root>

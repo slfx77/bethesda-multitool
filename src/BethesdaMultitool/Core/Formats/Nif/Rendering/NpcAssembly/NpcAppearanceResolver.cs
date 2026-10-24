@@ -34,6 +34,25 @@ internal sealed class NpcAppearanceResolver
 
     internal IReadOnlyDictionary<uint, LoadOrderRecordVersion> Sources => _index.Sources;
 
+    /// <summary>Requires the selected physical NPC and its authored VTCK winner; a voice directory never chooses an actor.</summary>
+    internal string GetOriginalSkyrimSpeechVoice(uint npcFormId, LoadOrderSelectionView selection)
+    {
+        if (_index.Game != BethesdaGame.Skyrim || selection.Records.Game != BethesdaGame.Skyrim ||
+            !_index.Npcs.TryGetValue(npcFormId, out var npc) || npc.TemplateFormId is > 0 ||
+            npc.VoiceTypeFormId is not { } voice || !_index.Sources.TryGetValue(npcFormId, out var source) ||
+            !selection.Index.Records.TryGetValue(npcFormId, out var actorIdentity) ||
+            actorIdentity.DeletedByWinner || actorIdentity.TypeConflict || actorIdentity.HasAmbiguousWinningRecords ||
+            actorIdentity.Winner.Signature != "NPC_" || actorIdentity.Winner.Offset != source.Offset ||
+            !string.Equals(actorIdentity.Winner.FilePath, source.FilePath, StringComparison.OrdinalIgnoreCase) ||
+            !selection.Index.Records.TryGetValue(voice, out var voiceIdentity) || voiceIdentity.DeletedByWinner ||
+            voiceIdentity.TypeConflict || voiceIdentity.HasAmbiguousWinningRecords || voiceIdentity.Winner.Signature != "VTYP" ||
+            !selection.Records.FormIdToEditorId.TryGetValue(voice, out var editorId) || string.IsNullOrWhiteSpace(editorId))
+        {
+            throw new NotSupportedException("The selected original Skyrim actor has no unambiguous source-bound voice type.");
+        }
+        return editorId;
+    }
+
     /// <summary>Names the single input already supplied by the caller; selected multi-plugin identities stay intact.</summary>
     internal void DescribeSingleSource(string sourcePath)
     {

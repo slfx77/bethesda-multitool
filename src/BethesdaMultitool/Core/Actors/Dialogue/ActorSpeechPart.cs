@@ -18,8 +18,9 @@ public sealed class ActorSpeechPart
         string nifLocator, string nifSha256, string triLocator, string triSha256, TriDocument? document,
         TriGeometryBinding? binding, IReadOnlyList<int> matchingBlocks, IReadOnlyList<int> triedBlocks,
         IReadOnlyList<ActorSpeechChannelBinding> channels, IReadOnlyList<string> undrivenMorphs, string? shapeProvenance,
-        Vector3[] rest, Vector3[]? restOffsets)
+        Vector3[] rest, Vector3[]? restOffsets, ActorSpeechPartSource source)
     {
+        Source = source;
         Kind = kind;
         Status = status;
         Reason = reason;
@@ -91,6 +92,9 @@ public sealed class ActorSpeechPart
 
     /// <summary>The binding used for evaluation, when bound.</summary>
     internal TriGeometryBinding? Binding { get; }
+
+    /// <summary>The exact immutable source opening supplied to this rig, including its authored record when present.</summary>
+    internal ActorSpeechPartSource Source { get; }
 
     /// <summary>Evaluates the part's pre-skin pose for the selected weights, adding any shape displacements.</summary>
     internal Vector3[] Evaluate(ReadOnlySpan<TriMorphWeight> weights, CancellationToken cancellationToken)

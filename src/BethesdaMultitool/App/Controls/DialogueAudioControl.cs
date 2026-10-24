@@ -135,6 +135,8 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
                     _lifetime.Token)) : null;
             if (generation != _generation || _disposed) return;
             _plugin.Text = plugin ?? string.Empty;
+            _speechInfoIdentity = string.IsNullOrEmpty(plugin) ? null
+                : new DialogueAudioIdentity(plugin, originalInfo, response, voiceType);
             if (string.IsNullOrEmpty(plugin))
             {
                 RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_PluginRequired");

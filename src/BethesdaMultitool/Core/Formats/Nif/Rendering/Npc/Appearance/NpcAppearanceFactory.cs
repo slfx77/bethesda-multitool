@@ -64,8 +64,8 @@ internal sealed class NpcAppearanceFactory
         if (_index.Game == BethesdaGame.Skyrim)
         {
             defaultHeadParts = (npc.IsFemale ? race?.FemaleHeadParts : race?.MaleHeadParts) ?? [];
-            var roots = (npc.HeadPartFormIds ?? []).Concat(defaultHeadParts.Select(part => part.FormId)).ToList();
-            headParts = _headPartPathResolver.ResolveSources(roots, _index, pluginName, sourceIssues);
+            headParts = _headPartPathResolver.ResolveSources(npc.HeadPartFormIds, _index, pluginName, sourceIssues,
+                defaultHeadParts.Select(part => part.FormId).ToArray());
             if (race?.HasMalformedHeadPartReferences == true)
             {
                 sourceIssues.Add("Skyrim RACE has malformed indexed head-part references.");

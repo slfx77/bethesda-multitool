@@ -6,6 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 internal sealed class HdptScanEntry
 {
     public string? EditorId { get; init; }
+    public bool HasNonAsciiEditorId { get; init; }
     public string? ModelPath { get; init; }
     public SkyrimHeadPartType? PartType { get; init; }
     public IReadOnlyList<uint> ExtraPartFormIds { get; init; } = [];

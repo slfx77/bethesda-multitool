@@ -23,8 +23,8 @@ internal sealed partial class NpcBrowserService
         CancellationToken cancellationToken = default) =>
         BuildSpeechScene(npcFormId, sourceGeneration, policy, previewPlayerLevel, generation, false, cancellationToken);
 
-    /// <summary>Prepares exact original Skyrim baked-face/TRI source binding on the complete actor. This does not
-    /// enable live Skyrim speech, other HDPT facial targets, head motion or an unverified audio-clock policy.</summary>
+    /// <summary>Prepares original Skyrim authored expression children on the complete baked actor.
+    /// A caller must still admit the exact response's complete timeline before live attachment.</summary>
     internal ActorSpeechScenePreparation? BuildSkyrimSpeechBinding(uint npcFormId, long sourceGeneration,
         CancellationToken cancellationToken = default) =>
         BuildSpeechScene(npcFormId, sourceGeneration, FaceGenMorphNamePolicy.ExactSource, null, null, true, cancellationToken);
@@ -37,11 +37,11 @@ internal sealed partial class NpcBrowserService
         using var operation = _operationGate.Enter();
         cancellationToken.ThrowIfCancellationRequested();
         if ((skyrimSourceBinding ? _game != BethesdaGame.Skyrim
-                : _game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas)) || _dmpAppearances is not null)
+                : _game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim)) || _dmpAppearances is not null)
         {
             throw new NotSupportedException(skyrimSourceBinding
                 ? "Baked expression source binding requires selected original Skyrim plugin sources."
-                : "Live actor speech preparation requires selected FO3/FNV plugin sources.");
+                : "Actor speech preparation requires selected supported plugin sources.");
         }
         // A speech preparation captures this generation's complete shape inputs, including legacy archive services
         // whose ordinary preview path keeps parsed plans warm across actors.
@@ -60,7 +60,7 @@ internal sealed partial class NpcBrowserService
         {
             var options = new NpcCompositionOptions
             {
-                HeadOnly = false, IncludeEquipment = true, IncludeWeapon = !skyrimSourceBinding
+                HeadOnly = false, IncludeEquipment = true, IncludeWeapon = _game != BethesdaGame.Skyrim
             };
             var plan = NpcCompositionPlanner.CreatePlan(appearance, _meshArchives, _textureResolver,
                 _compositionCaches, options);
@@ -75,12 +75,13 @@ internal sealed partial class NpcBrowserService
             }
             var issues = new List<string>();
             var sources = LoadSpeechSources(appearance, plan, issues, cancellationToken);
-            if (skyrimSourceBinding && sources.Count != 1)
+            if (_game == BethesdaGame.Skyrim && !sources.Any(source => source.Source.Kind == ActorSpeechPartKind.Head))
             {
                 throw new NotSupportedException("The selected original Skyrim baked face/TRI sources are unavailable: " +
                     string.Join("; ", issues));
             }
-            var rig = skyrimSourceBinding ? ActorSpeechRig.CreateBakedFace(sources[0].Source, cancellationToken)
+            var rig = _game == BethesdaGame.Skyrim
+                ? ActorSpeechRig.CreateBakedParts(sources.Select(source => source.Source).ToArray(), cancellationToken)
                 : ActorSpeechRig.Create(sources.Select(source => source.Source).ToArray(), policy, cancellationToken);
             var scene = BethesdaViewerSceneGlbAdapter.FromGlbScene(export,
                 BuildNpcSourceLabel(appearance, generation), BethesdaViewerScenePurpose.NpcAppearance,
@@ -107,6 +108,8 @@ internal sealed partial class NpcBrowserService
         var result = new List<ActorSpeechSceneSource>();
         var partPlan = ActorSpeechPartPlanner.Plan(appearance);
         issues.AddRange(partPlan.Absent.Select(kind => $"{kind}: the selected appearance names no mesh."));
+        if (appearance.Game == BethesdaGame.Skyrim)
+            return LoadOriginalSkyrimSpeechSources(partPlan, issues, cancellationToken);
         foreach (var request in partPlan.Requests)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -117,15 +120,6 @@ internal sealed partial class NpcBrowserService
                     out var tri, out var triArchive, out var triPath))
             {
                 issues.Add($"{request.Kind}: the selected original NIF/TRI source is unavailable.");
-                continue;
-            }
-            if (appearance.Game == BethesdaGame.Skyrim)
-            {
-                // The neutral is already baked. Do not apply EGM or reconstruct FaceGen from a base mesh.
-                result.Add(new ActorSpeechSceneSource(request.NifPath,
-                    new ActorSpeechPartSource(request.Kind, nif, nifArchive + "::" + nifPath,
-                        tri, triArchive + "::" + triPath), request.TriPath));
-                issues.Add("Original Skyrim binding covers the selected Face HDPT only; other facial targets and native voice clock remain gated.");
                 continue;
             }
             var document = TriReader.Read(tri, cancellationToken);
@@ -160,6 +154,43 @@ internal sealed partial class NpcBrowserService
             }
             var source = new ActorSpeechPartSource(request.Kind, nif, nifArchive + "::" + nifPath,
                 tri, triArchive + "::" + triPath, shape: shape);
+            result.Add(new ActorSpeechSceneSource(request.NifPath, source, request.TriPath));
+        }
+        return result;
+    }
+
+    /// <summary>Reads one bounded baked actor and only the expression TRIs of its actual authored children.</summary>
+    private List<ActorSpeechSceneSource> LoadOriginalSkyrimSpeechSources(ActorSpeechPartPlan plan,
+        List<string> issues, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (plan.Requests.Count == 0 || plan.Requests.Count > ActorSpeechRig.MaximumAuthoredParts)
+            throw new NotSupportedException("Original Skyrim expression carriers exceed the supported source-count limit.");
+        var bakedNifPath = plan.Requests[0].NifPath;
+        if (!_meshArchives.TryExtractFileBounded(bakedNifPath, TriNifBinding.MaximumNifBytes,
+                out var baked, out var bakedArchive, out var bakedPath))
+            throw new NotSupportedException("The selected original baked actor NIF is unavailable.");
+        var parsed = BethesdaMultitool.Core.Formats.Nif.Parser.NifParser.Parse(baked);
+        long retainedBytes = ActorSpeechRig.ChargeAuthoredBytes(0, baked.Length);
+        var result = new List<ActorSpeechSceneSource>();
+        foreach (var request in plan.Requests)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var authored = request.HeadPart ?? throw new NotSupportedException("The expression carrier has no selected HDPT owner.");
+            if (!ActorSpeechScenePreparation.SamePath(request.NifPath, bakedNifPath))
+                throw new NotSupportedException("Expression carriers do not belong to the same selected baked actor.");
+            var geometry = ActorSpeechPartPlanner.ResolveBakedCarrier(request, baked, cancellationToken, parsed);
+            if (geometry is null)
+            {
+                issues.Add($"HDPT {authored.FormId:X8}: retained RACE default has no active baked EDID child.");
+                continue;
+            }
+            if (!_meshArchives.TryExtractFileBounded(request.TriPath!, TriReader.MaximumEncodedBytes,
+                    out var expression, out var expressionArchive, out var expressionPath))
+                throw new NotSupportedException($"Declared expression HDPT {authored.FormId:X8} lacks an exact owner, baked child or authored role-1 TRI.");
+            retainedBytes = ActorSpeechRig.ChargeAuthoredBytes(retainedBytes, expression.Length);
+            var source = ActorSpeechPartSource.CreateAuthoredBaked(request.Kind, baked, bakedArchive + "::" + bakedPath,
+                expression, expressionArchive + "::" + expressionPath, authored, geometry.Value.Shape, geometry.Value.Data);
             result.Add(new ActorSpeechSceneSource(request.NifPath, source, request.TriPath));
         }
         return result;

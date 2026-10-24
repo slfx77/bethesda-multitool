@@ -8,4 +8,8 @@ namespace BethesdaMultitool.Core.Actors.Dialogue;
 ///     loader takes it, and null when the appearance names none (the part then has no TRI to bind); for every other part
 ///     it is the .tri beside the NIF.
 /// </param>
-public sealed record ActorSpeechPartRequest(ActorSpeechPartKind Kind, string NifPath, string? TriPath);
+public sealed record ActorSpeechPartRequest(ActorSpeechPartKind Kind, string NifPath, string? TriPath)
+{
+    /// <summary>The exact authored record whose EDID selects an existing baked child; null for legacy part plans.</summary>
+    internal BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly.NpcHeadPartSource? HeadPart { get; init; }
+}

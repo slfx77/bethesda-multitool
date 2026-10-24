@@ -10,4 +10,8 @@ internal sealed record NpcHeadPartSource(
     uint FormId,
     AssetRecordOwner Owner,
     HdptScanEntry Definition,
-    string? MeshPath);
+    string? MeshPath)
+{
+    /// <summary>Retained RACE references are not active merely because they are available as defaults.</summary>
+    internal bool IsRaceDefaultOnly { get; init; }
+}

@@ -50,7 +50,7 @@ public sealed class ActorSpeechScenePreparationRetailTests
         using var service = NpcBrowserService.TryCreateFromResolver(resolver, master!, archives, cancellationToken: token);
         Assert.NotNull(service);
         var prepared = Assert.IsType<ActorSpeechScenePreparation>(service.BuildSkyrimSpeechBinding(lydia, 97, token));
-        var head = Assert.Single(prepared.Rig.Parts);
+        var head = Assert.Single(prepared.Rig.Parts, part => part.Kind == ActorSpeechPartKind.Head);
         Assert.Equal(ActorSpeechPartStatus.Bound, head.Status);
         Assert.Same(FaceGenMorphNamePolicy.ExactSource, prepared.Rig.Policy);
         // Independently inspected original archive entry, bedc8b99 CLI archive inspect; no runtime-derived oracle.
@@ -68,7 +68,7 @@ public sealed class ActorSpeechScenePreparationRetailTests
             head.TriLocator, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(prepared.Scene.AssetUses.Nodes, node => node.Component == "head-morph" &&
             node.Owner is { Signature: "HDPT", FileLocalFormId: 0x51623 } && node.Field == "NAM0=1/NAM1");
-        var attached = Assert.Single(prepared.Bindings);
+        var attached = Assert.Single(prepared.Bindings, pair => pair.Value.Kind == ActorSpeechPartKind.Head);
         Assert.Equal(ActorSpeechPartKind.Head, attached.Value.Kind);
         var rest = ActorSpeechScenePreparation.Positions(prepared.Scene.MeshParts[attached.Key].Submesh.Positions);
         var neutral = prepared.Rig.EvaluateForSource(new float[33], 97, token);
@@ -87,9 +87,19 @@ public sealed class ActorSpeechScenePreparationRetailTests
         Assert.Contains(prepared.Scene.MeshParts, part => part.Submesh.SourceNifPath?.EndsWith(@"Steel\Shield.nif",
             StringComparison.OrdinalIgnoreCase) == true);
         Assert.True(prepared.Scene.MeshParts.Count > prepared.Bindings.Count);
-        Assert.Contains(prepared.Issues, issue => issue.Contains("native voice clock remain gated", StringComparison.Ordinal));
-        Assert.Throws<NotSupportedException>(() => service.BuildSpeechViewerScene(lydia, 97,
-            FaceGenMorphNamePolicy.ExactSource, cancellationToken: token));
+        Assert.Equal(0x13ADDu, resolver.GetAllNpcs()[lydia].VoiceTypeFormId); // Original NPC VTCK, independently shown before this slice.
+        foreach (var carrier in prepared.Rig.Parts)
+        {
+            var record = Assert.IsType<NpcHeadPartSource>(carrier.Source.HeadPart);
+            Assert.Equal(ActorSpeechPartStatus.Bound, carrier.Status);
+            var destination = Assert.Single(prepared.Bindings, pair => ReferenceEquals(pair.Value.Part, carrier));
+            Assert.Equal(record.Definition.EditorId, prepared.Scene.MeshParts[destination.Key].Submesh.ShapeName);
+        }
+        // The existing pinned male-commoner FUZ is not Lydia's voice; source binding cannot qualify that live join.
+        var male = new BethesdaMultitool.Core.Media.Audio.Dialogue.DialogueAudioCandidate("Skyrim.esm", "MaleCommonerAccented",
+            0x3FF66, 1, new BethesdaMultitool.Core.Vfs.GameFileEntry("sound/voice/skyrim.esm/MaleCommonerAccented/topic_0003FF66_1.fuz", 1, "original-voices"), []);
+        Assert.Throws<NotSupportedException>(() => ActorSpeechScenePreparation.ValidateOriginalSkyrimVoice(male,
+            new("Skyrim.esm", 0x3FF66, 1), lydia, lydia, "FemaleEvenToned"));
     }
 
     [Fact]

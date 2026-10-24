@@ -22,5 +22,8 @@ public enum ActorSpeechPartKind
     EyeLeft,
 
     /// <summary>The right eye (EyeRightHuman).</summary>
-    EyeRight
+    EyeRight,
+
+    /// <summary>An original Skyrim HDPT carrier, identified by its exact authored source rather than a Fallout role.</summary>
+    AuthoredHeadPart
 }

@@ -26,6 +26,7 @@ internal static class HeadPartRecordScanner
 
         var subrecords = EsmRecordParser.ParseSubrecords(recordData, bigEndian);
         string? editorId = null;
+        var nonAsciiEditorId = false;
         string? modelPath = null;
         SkyrimHeadPartType? partType = null;
         var extraParts = new List<uint>();
@@ -44,6 +45,7 @@ internal static class HeadPartRecordScanner
             switch (subrecord.Signature)
             {
                 case "EDID":
+                    nonAsciiEditorId = subrecord.Data.TakeWhile(value => value != 0).Any(value => value > 0x7F);
                     editorId = EsmRecordParser.GetSubrecordString(subrecord);
                     break;
                 case "MODL":
@@ -80,6 +82,7 @@ internal static class HeadPartRecordScanner
         return new HdptScanEntry
         {
             EditorId = editorId,
+            HasNonAsciiEditorId = nonAsciiEditorId,
             ModelPath = modelPath,
             PartType = partType,
             ExtraPartFormIds = extraParts.AsReadOnly(),

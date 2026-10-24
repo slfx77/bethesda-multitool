@@ -182,6 +182,26 @@ cover the literal count boundary, signed weights, malformed counts and extents,
 truncation, trailing bytes, cancellation and inspection flags without retail
 inputs. Those fixture contracts do not replace platform or actor acceptance.
 
+### Original Skyrim actor admission
+
+Original TESV's `PrepareHeadPart` calls `BGSHeadPart::GetFormEditorID`
+(`0x005C9820`, stored EDID string at `+0x94`) before looking up the existing
+baked child at `0x005ED60A`. The adapter uses the literal ASCII HDPT EDID,
+physical selected record owner, authored role-1 expression TRI, exact reachable
+shape-to-data block and complete oriented topology. Several authored carriers
+may share a generic kind; their poses and destinations retain separate immutable
+part identities. RACE defaults with no matching baked child stay inactive.
+No base FaceGen shape is applied a second time.
+
+The dialogue path conditionally admits the same prepared FUZ's embedded timeline
+only for the selected INFO/response and explicitly selected NPC's authored VTCK
+voice type. It validates every timeline row and every active mapped carrier
+before attachment. Nonzero unsupported facial mappings, ambiguous/statistical
+mappings without a proved actor domain, missing declared carriers, and any
+nonzero head-transform track cause refusal. FO3/FNV admission remains unchanged.
+The original male-commoner FUZ witness does not establish Lydia's female voice;
+matching-source native playback and replacement/seek acceptance remain open.
+
 ## Complexity and verification
 
 For C compressed bytes and D expanded bytes, decode takes O(C + D) time and

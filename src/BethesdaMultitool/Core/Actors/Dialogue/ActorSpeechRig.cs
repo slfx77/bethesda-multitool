@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.FaceGen.Tri;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Media.Audio.Lip;
 
 namespace BethesdaMultitool.Core.Actors.Dialogue;
@@ -35,8 +36,13 @@ public sealed class ActorSpeechRig
     /// <summary>The bound on geometry-data blocks tried when proving a unique topology match.</summary>
     public const int MaximumGeometryCandidates = 64;
 
+    /// <summary>Bounds the authored-carrier path before allocating its part or pose arrays.</summary>
+    internal const int MaximumAuthoredParts = 64;
+    internal const long MaximumAuthoredSourceBytes = 128L * 1024 * 1024;
+
     private readonly ActorSpeechPart[] _parts;
     private readonly ActorSpeechPartKind[][] _carriers;
+    private readonly ActorSpeechPart[][] _carrierParts;
 
     /// <summary>Takes ownership of the bound parts and precomputes which parts carry each channel.</summary>
     private ActorSpeechRig(FaceGenMorphNamePolicy policy, ActorSpeechPart[] parts, bool usesBakedNeutral = false)
@@ -45,19 +51,21 @@ public sealed class ActorSpeechRig
         UsesBakedNeutral = usesBakedNeutral;
         _parts = parts;
         _carriers = new ActorSpeechPartKind[ChannelCount][];
+        _carrierParts = new ActorSpeechPart[ChannelCount][];
         for (var channel = 0; channel < ChannelCount; channel++)
         {
-            var carriers = new List<ActorSpeechPartKind>();
+            var carriers = new List<ActorSpeechPart>();
             foreach (var part in parts)
             {
                 if (part.Status == ActorSpeechPartStatus.Bound &&
                     part.Channels[channel].Status == ActorSpeechChannelStatus.Mapped)
                 {
-                    carriers.Add(part.Kind);
+                    carriers.Add(part);
                 }
             }
 
-            _carriers[channel] = carriers.ToArray();
+            _carrierParts[channel] = carriers.ToArray();
+            _carriers[channel] = carriers.Select(part => part.Kind).ToArray();
         }
     }
 
@@ -120,6 +128,58 @@ public sealed class ActorSpeechRig
             [BindPart(source, FaceGenMorphNamePolicy.ExactSource, cancellationToken, bakedNeutral: true)], usesBakedNeutral: true);
     }
 
+    /// <summary>Binds each actual authored child independently, including several carriers without Fallout roles.</summary>
+    internal static ActorSpeechRig CreateBakedParts(IReadOnlyList<ActorSpeechPartSource> sources,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (sources.Count > MaximumAuthoredParts)
+            throw new NotSupportedException("Original Skyrim expression carriers exceed the supported source-count limit.");
+        long bytes = 0;
+        var nifs = new HashSet<byte[]>(ReferenceEqualityComparer.Instance);
+        for (var index = 0; index < sources.Count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var source = sources[index] ?? throw new ArgumentException("An authored source cannot be null.", nameof(sources));
+            if (nifs.Add(source.NifArray)) bytes = ChargeAuthoredBytes(bytes, source.NifBytes.Length);
+            bytes = ChargeAuthoredBytes(bytes, source.TriBytes.Length);
+        }
+        var shapes = new HashSet<int>();
+        var parts = new ActorSpeechPart[sources.Count];
+        for (var index = 0; index < sources.Count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var source = sources[index];
+            var authored = source.HeadPart ?? throw new ArgumentException("An authored carrier requires its exact HDPT owner.", nameof(sources));
+            if (source.Shape is not null || source.Kind is not (ActorSpeechPartKind.Head or ActorSpeechPartKind.AuthoredHeadPart) ||
+                source.Kind == ActorSpeechPartKind.Head && authored.Definition.PartType != SkyrimHeadPartType.Face ||
+                !ActorSpeechPartPlanner.HasExactOwner(authored, authored.FormId) ||
+                authored.Definition.HasNonAsciiEditorId || authored.Definition.HasMalformedMorphReferences ||
+                source.ShapeBlockIndex is not { } shape || source.GeometryBlockIndex is not { } data ||
+                !shapes.Add(shape) || FindSourceGeometry(source) != (shape, data))
+            {
+                throw new NotSupportedException("An authored carrier has an ambiguous owner, child or geometry-data identity.");
+            }
+            parts[index] = BindPart(source, FaceGenMorphNamePolicy.ExactSource, cancellationToken, bakedNeutral: true);
+        }
+        return new ActorSpeechRig(FaceGenMorphNamePolicy.ExactSource, parts, usesBakedNeutral: true);
+
+        (int Shape, int Data)? FindSourceGeometry(ActorSpeechPartSource source) =>
+            ActorSpeechPartSource.FindBakedGeometry(source.NifArray, source.HeadPart!.Definition.EditorId, cancellationToken);
+    }
+
+    /// <summary>Admits a new retained source before its defensive copy or decoded arrays are allocated.</summary>
+    internal static long ChargeAuthoredBytes(long retainedBytes, int additionalBytes)
+    {
+        if (retainedBytes < 0 || additionalBytes < 0 || retainedBytes > MaximumAuthoredSourceBytes - additionalBytes)
+            throw new NotSupportedException("Original Skyrim expression sources exceed their aggregate retained-byte limit.");
+        return retainedBytes + additionalBytes;
+    }
+
+    /// <summary>Retains exact carrier identities; a generic kind never authorizes choosing one of several HDPTs.</summary>
+    internal IReadOnlyList<ActorSpeechPart> GetCarrierParts(int channel) => _carrierParts[channel];
+
     /// <summary>Returns the bound parts on which a channel drives a morph, in the caller's part order.</summary>
     /// <param name="channel">A LIP track index, 0 to 32.</param>
     /// <returns>The carrying parts; empty for a head transform track or a channel no bound part maps.</returns>
@@ -162,7 +222,7 @@ public sealed class ActorSpeechRig
             }
         }
 
-        var poses = new Dictionary<ActorSpeechPartKind, Vector3[]>();
+        var poses = new Dictionary<ActorSpeechPart, Vector3[]>();
         var selected = new List<TriMorphWeight>(FacialChannelCount);
         foreach (var part in _parts)
         {
@@ -181,7 +241,7 @@ public sealed class ActorSpeechRig
                 }
             }
 
-            poses[part.Kind] = part.Evaluate(selected.ToArray(), cancellationToken);
+            poses.Add(part, part.Evaluate(selected.ToArray(), cancellationToken));
         }
 
         var unapplied = new List<int>();
@@ -305,7 +365,7 @@ public sealed class ActorSpeechRig
         return new ActorSpeechPart(source.Kind, ActorSpeechPartStatus.Bound, bound, source.NifLocator, nifSha,
             source.TriLocator, triSha, document, binding, matching, tried, channels, undriven,
             bakedNeutral ? "Original baked NIF neutral; differential expression channels only; statistical actor domain unproved."
-                : source.Shape?.Provenance, rest, offsets);
+                : source.Shape?.Provenance, rest, offsets, source);
     }
 
     /// <summary>
@@ -444,5 +504,5 @@ public sealed class ActorSpeechRig
         string nifSha, string triSha, TriDocument? document, int[] matching, int[] tried,
         ActorSpeechChannelBinding[] channels, string[] undriven) =>
         new(source.Kind, status, reason, source.NifLocator, nifSha, source.TriLocator, triSha, document, null, matching,
-            tried, channels, undriven, source.Shape?.Provenance, [], null);
+            tried, channels, undriven, source.Shape?.Provenance, [], null, source);
 }

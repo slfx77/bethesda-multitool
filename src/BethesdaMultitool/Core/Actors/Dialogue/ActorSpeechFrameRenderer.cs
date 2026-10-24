@@ -95,6 +95,7 @@ internal static class ActorSpeechFrameRenderer
         ArgumentNullException.ThrowIfNull(rig);
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(view);
+        if (!ReferenceEquals(frame.Rig, rig)) throw new ArgumentException("The frame belongs to another immutable actor rig.", nameof(frame));
         ValidateSize(view.Width, nameof(view));
         ValidateSize(view.Height, nameof(view));
         var pixels = new byte[view.Width * view.Height * 4];
@@ -111,13 +112,13 @@ internal static class ActorSpeechFrameRenderer
         foreach (var part in rig.Parts)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (part.Status != ActorSpeechPartStatus.Bound || !frame.TryGetPose(part.Kind, out var pose))
+            if (part.Status != ActorSpeechPartStatus.Bound)
             {
                 continue;
             }
 
             var color = BaseColor(part.Kind);
-            var vertices = pose.Span;
+            var vertices = frame.GetPose(part).Span;
             var triangles = part.Triangles.Span;
             for (var offset = 0; offset + 2 < triangles.Length; offset += 3)
             {
