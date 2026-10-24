@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Presentation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
@@ -15,6 +16,11 @@ public sealed partial class SingleFileTab
     private ActorInspector? _actorGeneratedInspector;
     private ActorInspection? _actorGeneratedInspection;
     private ActorInspection? _actorDisplayedInspection;
+    private ActorInspector? _actorDisplayedInspector;
+    private CancellationTokenSource? _actorDetailCts;
+    private long _actorDetailGeneration;
+    private uint? _actorDetailRequestedFormId;
+    private ActorInspector? _actorDetailRequestedInspector;
 
     /// <summary>Binds an actor inspector to the exact selected view or standalone plugin parse supplying its records.</summary>
     /// <param name="records">The current session collection; mismatched snapshots receive no source claims.</param>
@@ -48,12 +54,15 @@ public sealed partial class SingleFileTab
     /// <summary>Publishes parsed actor rows when the selected source has no usable mesh archives.</summary>
     private void PopulateActorsWithoutMeshes()
     {
-        if (_session.EffectiveRecords is not { } records || (records.Npcs.Count == 0 && records.Creatures.Count == 0)) return;
+        if (_session.EffectiveRecords is not { } records) return;
         _actorInspector ??= CreateActorInspector(records);
+        if (records.Npcs.Count == 0 && records.Creatures.Count == 0 && _actorInspector.SchemaNpcs.Count == 0) return;
         var actors = records.Npcs.Select(npc => new NpcListItem(npc.FormId, npc.EditorId, npc.FullName,
                 (npc.Stats?.Flags & 1) == 1, npc.Race))
             .Concat(records.Creatures.Select(creature => new NpcListItem(creature.FormId, creature.EditorId,
-                creature.FullName, creature.ModelPath, creature.CreatureTypeName))).ToList();
+                creature.FullName, creature.ModelPath, creature.CreatureTypeName)))
+            .Concat(_actorInspector.SchemaNpcs.Select(npc => new NpcListItem(npc.FormId, npc.EditorId, npc.FullName)))
+            .DistinctBy(npc => npc.FormId).ToList();
         ApplyNpcListState(_npcBrowser.LoadList(actors, NpcNamedOnlyCheckBox.IsChecked == true,
             NpcSearchBox.Text, NpcShowEditorIdCheckBox.IsChecked == true));
         UpdateNpcActorKindPresentation(_npcBrowser.ActorKind);
@@ -74,6 +83,14 @@ public sealed partial class SingleFileTab
         var level = NpcPreviewPlayerLevelNumberBox.Value;
         ushort? previewLevel = double.IsFinite(level) ? (ushort)Math.Clamp(level, 1, ushort.MaxValue) : null;
         var npc = NpcListView.SelectedItem as NpcListItem;
+        if (npc is { IsCreature: false } && _actorInspector?.IsSchemaNpc(npc.FormId) == true)
+        {
+            ClearActorInventoryGeneration();
+            if (oldGeneration is not null) ClearActorInventoryScene();
+            UpdateSchemaActorDetails(npc);
+            return;
+        }
+        CancelActorDetails();
         if (!CanGenerateActorInventory() || previewLevel is null || !Math.Truncate(level).Equals(level) ||
             !ReferenceEquals(_actorGeneratedInspector, _actorInspector) ||
             _actorGeneratedInspection?.FormId != npc?.FormId)
@@ -88,7 +105,76 @@ public sealed partial class SingleFileTab
         if (detail is null && npc is not null) detail = _actorInspector?.Inspect(npc.FormId, npc.IsCreature, previewLevel);
         if (!ReferenceEquals(oldGeneration, _actorGeneratedInspection?.Generation)) ClearActorInventoryScene();
         _actorDisplayedInspection = detail;
+        _actorDisplayedInspector = _actorInspector;
         ApplyActorDetailsText(detail);
+    }
+
+    /// <summary>Decodes only the selected schema actor, tracked until the session can safely release its source.</summary>
+    private void UpdateSchemaActorDetails(NpcListItem npc)
+    {
+        if (_npcViewerDisposed || _actorInspector is not { } inspector || _session.EffectiveRecords is not { } records) return;
+        if (ReferenceEquals(_actorDisplayedInspector, inspector) && _actorDisplayedInspection?.FormId == npc.FormId)
+        {
+            ApplyActorDetailsText(_actorDisplayedInspection);
+            return;
+        }
+        if (_actorDetailRequestedFormId == npc.FormId && ReferenceEquals(_actorDetailRequestedInspector, inspector) &&
+            _actorDetailCts is { IsCancellationRequested: false }) return;
+        CancelActorDetails();
+        var generation = _actorDetailGeneration;
+        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_tasks.Token);
+        _actorDetailCts = cancellation;
+        _actorDetailRequestedFormId = npc.FormId;
+        _actorDetailRequestedInspector = inspector;
+        _actorDisplayedInspection = null;
+        _actorDisplayedInspector = null;
+        ApplyActorDetailsText(null);
+        RuntimeLocalization.SetText(ActorInventoryNotice, "ActorInventory_SchemaLoading");
+        _tasks.Post("actor-details-" + generation, async _ =>
+        {
+            try
+            {
+                var detail = await Task.Run(() => inspector.Inspect(npc.FormId, false,
+                    cancellationToken: cancellation.Token), cancellation.Token);
+                if (!IsCurrent()) return;
+                _actorDisplayedInspector = inspector;
+                _actorDisplayedInspection = detail;
+                ApplyActorDetailsText(detail);
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+            catch (Exception exception)
+            {
+                if (!IsCurrent()) return;
+                Core.Diagnostics.Logger.Instance.Warn("Selected actor details could not be read: {0}", exception.Message);
+                RuntimeLocalization.SetText(ActorInventoryNotice, "ActorInventory_SchemaReadFailed", exception.Message);
+            }
+            finally
+            {
+                if (ReferenceEquals(_actorDetailCts, cancellation))
+                {
+                    _actorDetailCts = null;
+                    _actorDetailRequestedFormId = null;
+                    _actorDetailRequestedInspector = null;
+                }
+                cancellation.Dispose();
+            }
+
+            bool IsCurrent() => !cancellation.IsCancellationRequested && !_npcViewerDisposed &&
+                generation == _actorDetailGeneration && ReferenceEquals(inspector, _actorInspector) &&
+                ReferenceEquals(records, _session.EffectiveRecords) &&
+                NpcListView.SelectedItem is NpcListItem { IsCreature: false } selected && selected.FormId == npc.FormId;
+        });
+    }
+
+    /// <summary>Invalidates publication immediately; the tracked worker disposes its token after source reads return.</summary>
+    private void CancelActorDetails()
+    {
+        unchecked { _actorDetailGeneration++; }
+        var cancellation = _actorDetailCts;
+        _actorDetailCts = null;
+        _actorDetailRequestedFormId = null;
+        _actorDetailRequestedInspector = null;
+        cancellation?.Cancel();
     }
 
     /// <summary>Formats a captured inspection without generating equipment or touching the scene.</summary>
@@ -111,7 +197,9 @@ public sealed partial class SingleFileTab
         {
             if (detail?.Generation is { } generation)
                 RuntimeLocalization.SetText(ActorInventoryModeText, "ActorInventory_ModeGenerated", generation.Seed, generation.Level, generation.Items.Count);
-            else RuntimeLocalization.SetText(ActorInventoryModeText, "ActorInventory_ModeAuthored");
+            else RuntimeLocalization.SetText(ActorInventoryModeText,
+                detail?.SchemaDetails is not null || detail?.TemplateSemantics == "SkyrimAuthoredOnly"
+                    ? "ActorInventory_ModeSkyrimAuthored" : "ActorInventory_ModeAuthored");
         }
     }
 
@@ -125,22 +213,44 @@ public sealed partial class SingleFileTab
 
     private List<KeyValuePair<string, string>> ActorStatisticRows(ActorInspection? detail)
     {
-        var rows = detail?.Statistics.Select(statistic =>
+        var rows = detail?.Statistics.Where(statistic => detail?.SchemaDetails is null || !statistic.Key.StartsWith("Schema.", StringComparison.Ordinal))
+            .Select(statistic =>
             new KeyValuePair<string, string>(Strings.Get("ActorStat_" + statistic.Key),
                 statistic.Reference is { } reference ? $"{statistic.Value} (0x{reference:X8})" : statistic.Value)).ToList() ?? [];
+        if (detail?.SchemaDetails is { } model)
+        {
+            foreach (var section in model.Sections)
+            foreach (var entry in section.Entries)
+            {
+                var label = Strings.GetFormat("ActorDetails_SchemaField", section.Title, entry.Label);
+                if (entry.Kind == RecordDetailEntryKind.List)
+                    rows.AddRange((entry.Items ?? []).Select(item => new KeyValuePair<string, string>(label,
+                        ReferenceValue(item.Label + (item.Value.Length == 0 ? string.Empty : " " + item.Value), item.LinkedFormId))));
+                else rows.Add(new KeyValuePair<string, string>(label, ReferenceValue(entry.Value ?? string.Empty, entry.LinkedFormId)));
+            }
+        }
+        if (detail?.TemplateSemantics == "SkyrimAuthoredOnly")
+        {
+            rows.Add(new KeyValuePair<string, string>(Strings.Get("ActorDetails_DefiningPlugin"),
+                detail.DefiningPlugin ?? Strings.Get("ActorInventory_UnknownProvenance")));
+            rows.Add(new KeyValuePair<string, string>(Strings.Get("ActorDetails_WinningPlugin"),
+                detail.WinningPlugin ?? Strings.Get("ActorInventory_UnknownProvenance")));
+        }
         if (_npcViewerScene is { } scene && NpcListView.SelectedItem is NpcListItem selected &&
             scene.AssetUses.Nodes.Any(n => (n.Component is "actor" or "creature") &&
                 (n.Owner?.LoadOrderFormId ?? n.Owner?.FileLocalFormId) == selected.FormId))
             rows.AddRange(Core.Assets.AssetUseInspection.Rows(scene.AssetUses, scene.AssetReadReceipts)
                 .Select(row => new KeyValuePair<string, string>(Strings.GetFormat("ActorAssets_Use", row.Key), row.Value)));
         return rows;
+
+        static string ReferenceValue(string value, uint? reference) => reference is { } id ? $"{value} (0x{id:X8})" : value;
     }
 
     /// <summary>Allows synthetic equipment only for parsed plugin NPCs; DMP runtime equipment stays independent.</summary>
     /// <returns>Whether the current selected record supports a generated inventory preview.</returns>
     private bool CanGenerateActorInventory() => _actorInspector is not null &&
         _session.FileType == Core.Analysis.AnalysisFileType.EsmFile &&
-        NpcListView?.SelectedItem is NpcListItem { IsCreature: false };
+        NpcListView?.SelectedItem is NpcListItem { IsCreature: false } selected && !_actorInspector.IsSchemaNpc(selected.FormId);
 
     /// <summary>Releases a retained generated result when the actor/source changes or authored mode is requested.</summary>
     private void ClearActorInventoryGeneration()

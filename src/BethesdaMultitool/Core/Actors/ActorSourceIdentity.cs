@@ -12,6 +12,8 @@ internal sealed record ActorSourceIdentity
     internal Func<uint, string?>? ResolveDefiningPlugin { get; init; }
     internal Func<uint, string?>? ResolveWinningPlugin { get; init; }
     internal Func<uint, string?>? ResolveMissingReason { get; init; }
+    /// <summary>Maps an opaque schema reference through the selected actor's exact winning source; null refuses an unproved namespace.</summary>
+    internal Func<uint, uint, uint?>? MapSchemaReference { get; init; }
 
     /// <summary>Uses the same physical-winner index as the selected typed record collection.</summary>
     /// <param name="selected">The completed selected view whose records the inspector receives.</param>
@@ -19,7 +21,15 @@ internal sealed record ActorSourceIdentity
     internal static ActorSourceIdentity FromSelectedView(LoadOrderSelectionView selected) => new()
     {
         ResolveDefiningPlugin = selected.Order.GetOwner,
-        ResolveWinningPlugin = id => selected.Index.Records.GetValueOrDefault(id)?.Winner.Plugin
+        ResolveWinningPlugin = id => selected.Index.Records.GetValueOrDefault(id)?.Winner.Plugin,
+        MapSchemaReference = (actorId, fileLocalId) =>
+        {
+            if (!selected.Index.Records.TryGetValue(actorId, out var actor) || actor.DeletedByWinner ||
+                actor.TypeConflict || actor.HasAmbiguousWinningRecords || actor.Winner.WasClamped ||
+                actor.Winner.Signature != "NPC_") return null;
+            var mapped = selected.Order.Map(actor.Winner.FilePath, fileLocalId);
+            return mapped.WasClamped ? null : mapped.LoadOrderFormId;
+        }
     };
 
     /// <summary>Adds a standalone plugin's actual source only for physically present record IDs.</summary>

@@ -9,7 +9,7 @@ using BethesdaMultitool.Core.Games;
 namespace BethesdaMultitool.Core.Actors;
 
 /// <summary>Indexes parsed actor data without requiring meshes, graphics devices, or game archives.</summary>
-internal sealed class ActorInspector
+internal sealed partial class ActorInspector
 {
     private const int MaximumDepth = 16;
     private const int MaximumRows = 2048;
@@ -35,6 +35,7 @@ internal sealed class ActorInspector
         foreach (var npc in records.Npcs) _npcs[npc.FormId] = npc;
         foreach (var creature in records.Creatures) _creatures[creature.FormId] = creature;
         foreach (var list in records.LeveledLists) _lists[list.FormId] = list;
+        IndexSchemaNpcs(records);
     }
 
     /// <summary>Reads an actor's authored statistics and bounded inventory candidate tree.</summary>
@@ -51,6 +52,8 @@ internal sealed class ActorInspector
         cancellationToken.ThrowIfCancellationRequested();
         if (seed.HasValue && playerLevel is null or 0)
             throw new ArgumentException("Seeded inventory requires an explicit nonzero preview level.", nameof(playerLevel));
+        if (!creature && _schemaNpcs.TryGetValue(formId, out var schemaNpc))
+            return InspectSchemaNpc(schemaNpc, seed, cancellationToken);
         List<ActorStatistic> statistics;
         var sourceActor = formId;
         string? notice = null;
