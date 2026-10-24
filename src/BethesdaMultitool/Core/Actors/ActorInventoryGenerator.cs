@@ -23,6 +23,10 @@ internal sealed class ActorInventoryGenerator
     private readonly uint _source;
     private readonly ushort _level;
     private readonly uint _seed;
+    private readonly IReadOnlyDictionary<uint, string>? _unsupportedLists;
+    private readonly IReadOnlyDictionary<LeveledEntry, ActorInventoryEntry>? _declarationMetadata;
+    private IReadOnlyDictionary<InventoryItem, ActorInventoryEntry>? _rootMetadata;
+    private string? _group;
     private bool _generated;
     private int _work;
     private string? _notice;
@@ -36,8 +40,12 @@ internal sealed class ActorInventoryGenerator
     /// <param name="level">Explicit nonzero preview level.</param>
     /// <param name="seed">Repeatable unsigned seed.</param>
     /// <param name="cancellation">Cancels before each recursive visit, list scan and roll.</param>
+    /// <param name="unsupportedLists">Optional captured source refusals, checked before rolling the affected list.</param>
+    /// <param name="declarationMetadata">Optional exact per-entry provenance, keyed by the same captured entry instances.</param>
     internal ActorInventoryGenerator(RecordCollection records, IReadOnlyDictionary<uint, LeveledListRecord> lists,
-        ActorInventoryIndex index, uint actor, uint source, ushort level, uint seed, CancellationToken cancellation)
+        ActorInventoryIndex index, uint actor, uint source, ushort level, uint seed, CancellationToken cancellation,
+        IReadOnlyDictionary<uint, string>? unsupportedLists = null,
+        IReadOnlyDictionary<LeveledEntry, ActorInventoryEntry>? declarationMetadata = null)
     {
         cancellation.ThrowIfCancellationRequested();
         ArgumentOutOfRangeException.ThrowIfZero(level);
@@ -50,27 +58,57 @@ internal sealed class ActorInventoryGenerator
         _random = new ActorInventoryRandom(seed);
         _cancellation = cancellation;
         _index = index;
+        _unsupportedLists = unsupportedLists;
+        _declarationMetadata = declarationMetadata;
     }
 
     /// <summary>Processes authored entries once in order and returns their concrete output and visible trace.</summary>
     /// <param name="inventory">Source inventory declarations including parent ownership.</param>
     /// <param name="initialNotice">Unresolved template notice from the inspector, if present.</param>
+    /// <param name="defaultOutfit">Optional separate Skyrim outfit roots; nonnull selects the two-role tool policy.</param>
+    /// <param name="defaultOutfitFormId">The captured DOFT identity, never a fallback or inferred outfit.</param>
+    /// <param name="rootMetadata">Optional exact source/ownership metadata for these root item instances.</param>
+    /// <param name="outfitNotice">An unresolved outfit reason that preserves successful inventory output.</param>
     /// <returns>Trace rows, exact concrete inventory, and the first unresolved/truncation notice.</returns>
     /// <exception cref="InvalidOperationException">This single-use generator was already run.</exception>
     internal (IReadOnlyList<ActorInventoryEntry> Rows, ActorInventoryGeneration Generation, string? Notice)
-        Generate(IReadOnlyList<InventoryItem> inventory, string? initialNotice)
+        Generate(IReadOnlyList<InventoryItem> inventory, string? initialNotice,
+            IReadOnlyList<InventoryItem>? defaultOutfit = null, uint? defaultOutfitFormId = null,
+            IReadOnlyDictionary<InventoryItem, ActorInventoryEntry>? rootMetadata = null, string? outfitNotice = null)
     {
         if (_generated) throw new InvalidOperationException("An inventory generator can run only once.");
         _generated = true;
         _notice = initialNotice;
+        _rootMetadata = rootMetadata;
+        _group = defaultOutfit is null ? null : "Inventory";
         if (initialNotice is not null) _notices.Add(initialNotice);
         foreach (var item in inventory)
         {
             if (!SpendWork()) break;
-            Expand(item.ItemFormId, item.Count, item, 0, null, false);
+            Expand(item.ItemFormId, item.Count, item, 0, null, false, RootMetadata(item));
         }
-        return (_rows.AsReadOnly(), new ActorInventoryGeneration(_seed, _level, _items.AsReadOnly(), _notice is null)
-            { Notices = _notices.AsReadOnly() }, _notice);
+        IReadOnlyList<InventoryItem> inventoryItems = _items.AsReadOnly();
+        IReadOnlyList<InventoryItem>? outfitItems = null;
+        if (defaultOutfit is not null)
+        {
+            inventoryItems = Array.AsReadOnly(_items.ToArray());
+            _items.Clear();
+            _group = "DefaultOutfit";
+            if (outfitNotice is not null) MarkIncomplete(outfitNotice);
+            foreach (var item in defaultOutfit)
+            {
+                if (!SpendWork()) break;
+                Expand(item.ItemFormId, item.Count, item, 0, null, false, RootMetadata(item));
+            }
+            outfitItems = Array.AsReadOnly(_items.ToArray());
+        }
+        return (_rows.AsReadOnly(), new ActorInventoryGeneration(_seed, _level, inventoryItems, _notice is null)
+        {
+            Notices = _notices.AsReadOnly(), DefaultOutfitItems = outfitItems,
+            DefaultOutfitFormId = defaultOutfitFormId, SourceActorFormId = defaultOutfit is null ? null : _actor
+        }, _notice);
+
+        ActorInventoryEntry? RootMetadata(InventoryItem item) => _rootMetadata?.GetValueOrDefault(item);
     }
 
     /// <summary>Expands one declaration; limits and missing records remain visible without fabricating an item.</summary>
@@ -80,7 +118,8 @@ internal sealed class ActorInventoryGenerator
     /// <param name="depth">Current nesting depth, bounded before further recursion.</param>
     /// <param name="requiredLevel">Authored level of the selected entry, if this is a child.</param>
     /// <param name="generated">Whether a leveled choice produced this item.</param>
-    private void Expand(uint id, long count, InventoryItem owner, int depth, ushort? requiredLevel, bool generated)
+    private void Expand(uint id, long count, InventoryItem owner, int depth, ushort? requiredLevel, bool generated,
+        ActorInventoryEntry? metadata = null)
     {
         if (!SpendWork()) return;
         _lists.TryGetValue(id, out var list);
@@ -88,12 +127,18 @@ internal sealed class ActorInventoryGenerator
         var status = _source == _actor ? "Authored" : "Inherited";
         if (generated) status = "Generated";
         if (list is not null) status = "Leveled";
-        _rows.Add(new ActorInventoryEntry(id, Name(id), count, _source, depth, status,
-            requiredLevel, list?.ChanceNone, list?.Flags, list?.GlobalFormId, owner.OwnerFormId, owner.ItemCondition));
+        var row = metadata ?? new ActorInventoryEntry(id, Name(id), count, _source, depth, status);
+        _rows.Add(row with { ItemFormId = id, Name = Name(id), Count = count, SourceActor = _source, Depth = depth,
+            Status = status, RequiredLevel = requiredLevel, ChanceNone = list?.ChanceNone, Flags = list?.Flags,
+            GlobalFormId = list?.GlobalFormId, OwnerFormId = metadata?.OwnerFormId ?? owner.OwnerFormId,
+            ItemCondition = metadata?.ItemCondition ?? owner.ItemCondition, DeclarationGroup = _group });
         if (count <= 0) { Fail(rowIndex, "InvalidCount"); return; }
+        if (_unsupportedLists?.TryGetValue(id, out var refusal) == true) { Fail(rowIndex, refusal); return; }
+        if (metadata?.InspectionIssues.Count > 0) { Fail(rowIndex, "SkyrimPreviewOwnershipUnsupported"); return; }
         if (list is null)
         {
             if (!_index.Contains(id)) { Fail(rowIndex, "Unresolved"); return; }
+            if (_group == "DefaultOutfit" && !_index.ContainsArmor(id)) { Fail(rowIndex, "SkyrimPreviewOutfitUnsupported"); return; }
             if (count > int.MaxValue) { Fail(rowIndex, "CountOverflow"); return; }
             _items.Add(owner with { ItemFormId = id, Count = (int)count });
             return;
@@ -160,7 +205,8 @@ internal sealed class ActorInventoryGenerator
     private void ExpandEntry(LeveledEntry entry, long multiplier, InventoryItem owner, int depth, int parentRow)
     {
         if (multiplier > long.MaxValue / entry.Count) { Fail(parentRow, "CountOverflow"); return; }
-        Expand(entry.FormId, multiplier * entry.Count, owner, depth + 1, entry.Level, true);
+        Expand(entry.FormId, multiplier * entry.Count, owner, depth + 1, entry.Level, true,
+            _declarationMetadata?.GetValueOrDefault(entry));
     }
 
     /// <summary>Enforces the total visit/scan/roll and trace-row budgets and observes cancellation.</summary>

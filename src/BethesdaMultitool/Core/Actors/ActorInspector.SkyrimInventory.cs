@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: 0BSD
 using System.Buffers.Binary;
+using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
 using static BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles.DecodedTreeReader;
@@ -10,11 +12,19 @@ internal sealed partial class ActorInspector
 {
     /// <summary>Snapshots authored declarations only; level, multiplicity and chance never select or roll an entry.</summary>
     private IReadOnlyList<ActorInventoryEntry> ReadSkyrimInventory(GenericEsmRecord npc,
-        IReadOnlyList<DecodedNode> tree, ref string notice, CancellationToken token)
+        IReadOnlyList<DecodedNode> tree, ref string notice, CancellationToken token, uint? seed, ushort? level,
+        out ActorInventoryGeneration? generation)
     {
         var reader = new SkyrimInventoryReader(this, npc.FormId, token);
         var rows = reader.Read(npc, tree);
+        generation = null;
+        if (seed is { } value)
+        {
+            var preview = reader.Preview(npc, value, level!.Value);
+            if (preview is { } captured) { rows = captured.Rows; generation = captured.Generation; }
+        }
         if (reader.Notice is { } issue) notice = issue;
+        else if (generation is not null) notice = "SkyrimPreviewPolicy";
         var result = rows.ToArray();
         for (var index = 0; index < result.Length; index++)
         {
@@ -36,15 +46,124 @@ internal sealed partial class ActorInspector
         private readonly List<ActorInventoryEntry> _rows = [];
         private readonly HashSet<uint> _ancestors = [];
         private readonly Dictionary<uint, ListSnapshot> _lists = [];
+        private IReadOnlyList<DecodedNode> _rootFields = [];
+        private IReadOnlyList<Declaration> _inventory = [];
         private int _work;
         internal string? Notice { get; private set; }
 
         internal IReadOnlyList<ActorInventoryEntry> Read(GenericEsmRecord npc, IReadOnlyList<DecodedNode> tree)
         {
-            foreach (var declaration in Declarations(npc, Fields(tree), "CNTO"))
+            _rootFields = Fields(tree);
+            _inventory = Declarations(npc, _rootFields, "CNTO").ToArray();
+            foreach (var declaration in _inventory)
                 Expand(declaration, 0);
             token.ThrowIfCancellationRequested();
             return _rows;
+        }
+
+        /// <summary>Projects this captured declaration graph into the existing BMT policy, never Skyrim runtime state.</summary>
+        internal (IReadOnlyList<ActorInventoryEntry> Rows, ActorInventoryGeneration Generation)? Preview(
+            GenericEsmRecord npc, uint seed, ushort level)
+        {
+            token.ThrowIfCancellationRequested();
+            var templates = _rootFields.Where(node => node.Signature == "TPLT").ToArray();
+            var acbs = _rootFields.Where(node => node.Signature == "ACBS").ToArray();
+            if (templates.Length > 1 || templates.Any(node => node.RawValue is not uint id || id != 0) ||
+                acbs.Length != 1 || Int(ChildByLabel(acbs[0], "Template Flags")) != 0)
+            { Notice = "SkyrimPreviewTemplatesUnsupported"; return null; }
+            if (inspector._identity.IsPartialCapture || Map(npc.FormId, 0) is null)
+            { Notice = "SchemaNamespaceUnavailable"; return null; }
+            var outfit = Outfit(out var outfitId, out var outfitNotice);
+            foreach (var declaration in outfit) Expand(declaration, 0);
+            if (Notice == "Truncated") { Notice = "SkyrimPreviewIncomplete"; return null; }
+            var lists = new Dictionary<uint, LeveledListRecord>();
+            var globals = new Dictionary<uint, float>();
+            var refusals = new Dictionary<uint, string>();
+            var entryMetadata = new Dictionary<LeveledEntry, ActorInventoryEntry>(ReferenceEqualityComparer.Instance);
+            foreach (var (id, snapshot) in _lists)
+            {
+                token.ThrowIfCancellationRequested();
+                var entries = new List<LeveledEntry>();
+                foreach (var declaration in snapshot.Entries)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var entry = new LeveledEntry(declaration.Level!.Value, declaration.Item, (ushort)declaration.Count);
+                    entries.Add(entry);
+                    entryMetadata.Add(entry, Metadata(declaration));
+                }
+                lists.Add(id, new LeveledListRecord { FormId = id, ChanceNone = snapshot.Chance ?? 0,
+                    Flags = snapshot.Flags ?? 0, GlobalFormId = snapshot.Global, Entries = entries });
+                if (snapshot.Global is { } global && snapshot.GlobalValue is { } value) globals[global] = value;
+                if (snapshot.Issues.Count != 0) refusals[id] = "SkyrimPreviewIncomplete";
+                if (snapshot.Flags is { } flags && (flags & ~7) != 0) refusals[id] = "UnsupportedFlags";
+                // Existing policy keeps parent ownership. TESV entry-COED precedence is not claimed by that policy.
+                if (snapshot.Entries.Any(entry => entry.Ownership is not null))
+                    refusals[id] = "SkyrimPreviewOwnershipUnsupported";
+            }
+            var rootMetadata = new Dictionary<InventoryItem, ActorInventoryEntry>(ReferenceEqualityComparer.Instance);
+            var inventory = Items(_inventory);
+            var outfitItems = Items(outfit);
+            var index = new ActorInventoryIndex(inspector._records, token, globals);
+            var generator = new ActorInventoryGenerator(inspector._records, lists, index, actor, actor, level, seed,
+                token, refusals, entryMetadata);
+            var generated = generator.Generate(inventory, Notice, outfitItems, outfitId, rootMetadata, outfitNotice);
+            Notice = generated.Notice;
+            return (generated.Rows, generated.Generation);
+
+            IReadOnlyList<InventoryItem> Items(IReadOnlyList<Declaration> declarations)
+            {
+                var result = new List<InventoryItem>();
+                foreach (var declaration in declarations)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var metadata = Metadata(declaration);
+                    var item = new InventoryItem(declaration.Item, (int)declaration.Count)
+                    {
+                        OwnerFormId = metadata.OwnerFormId, ItemCondition = metadata.ItemCondition,
+                        GlobalOrRank = metadata.OwnershipGlobalFormId ?? metadata.OwnershipRawValue
+                    };
+                    result.Add(item);
+                    rootMetadata.Add(item, metadata);
+                }
+                return result;
+            }
+        }
+
+        private ActorInventoryEntry Metadata(Declaration declaration)
+        {
+            var row = Ownership(new ActorInventoryEntry(declaration.Item, inspector.Name(declaration.Item), declaration.Count,
+                actor, 0, "Authored", declaration.Level) { DeclaringRecordFormId = declaration.Record.FormId }, declaration);
+            return !_lists.TryGetValue(declaration.Item, out var list) ? row : row with
+            {
+                DeclaredGlobalValue = list.GlobalValue, GlobalWinningPlugin = list.GlobalPlugin,
+                InspectionIssues = row.InspectionIssues.Concat(list.Issues).Distinct(StringComparer.Ordinal).ToArray()
+            };
+        }
+
+        private IReadOnlyList<Declaration> Outfit(out uint? id, out string? refusal)
+        {
+            id = null;
+            refusal = null;
+            var references = _rootFields.Where(node => node.Signature == "DOFT").ToArray();
+            if (references.Length == 0) return [];
+            if (references.Length != 1 || references[0].RawValue is not uint local || (id = Map(actor, local)) is null)
+            { refusal = "SkyrimPreviewOutfitUnsupported"; return []; }
+            if (id == 0) return [];
+            if (!inspector._schemaInventoryRecords.TryGetValue(id.Value, out var outfit) || outfit.RecordType != "OTFT" ||
+                Map(id.Value, 0) is null)
+            { refusal = "SkyrimPreviewOutfitUnsupported"; return []; }
+            var tree = outfit.DecodedTree;
+            if (tree is null) { refusal = "SkyrimPreviewOutfitUnsupported"; return []; }
+            var fields = Fields(tree);
+            var result = new List<Declaration>();
+            foreach (var field in fields.Where(node => node.Signature == "INAM"))
+            {
+                if (!Spend()) break;
+                if (field.RawValue is not uint item || Map(outfit.FormId, item) is not { } mapped)
+                { refusal = "SkyrimPreviewOutfitUnsupported"; continue; }
+                result.Add(new Declaration(mapped, 1, null, outfit, null));
+            }
+            return result;
         }
 
         private bool Spend()

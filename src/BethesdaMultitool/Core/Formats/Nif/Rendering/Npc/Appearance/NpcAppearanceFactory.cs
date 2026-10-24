@@ -201,11 +201,17 @@ internal sealed class NpcAppearanceFactory
         var hair = ResolveHair(npc.HairFormId);
         var eyeTexturePath = ResolveEyeTexture(
             ResolveEffectiveEyesFormId(npc.EyesFormId, race, headModelPath), race);
-        var inventoryItems = generation is null
+        var invalidSkyrimPreview = _index.Game == BethesdaGame.Skyrim && generation is not null &&
+            (generation.DefaultOutfitItems is null || generation.SourceActorFormId != formId || npc.TemplateFormId is > 0 ||
+                (generation.DefaultOutfitFormId ?? 0) != (npc.DefaultOutfitFormId ?? 0));
+        if (invalidSkyrimPreview) sourceIssues.Add("The Skyrim tool preview does not match this actor and its authored default outfit; generated equipment is withheld.");
+        List<InventoryItem>? inventoryItems = invalidSkyrimPreview ? [] : generation is null
             ? _inventoryResolver.ResolveInventoryItems(npc)
             : generation.Items.ToList();
-        var equippedItems = _index.Game == BethesdaGame.Skyrim
-            ? SkyrimNpcSourceResolver.ResolveOutfit(_index, npc, sourceIssues)
+        List<EquippedItem>? equippedItems = _index.Game == BethesdaGame.Skyrim
+            ? invalidSkyrimPreview ? [] : generation?.DefaultOutfitItems is { } outfit
+                ? SkyrimNpcSourceResolver.ResolveGeneratedOutfit(_index, npc, outfit, sourceIssues)
+                : SkyrimNpcSourceResolver.ResolveOutfit(_index, npc, sourceIssues)
             : _equipmentResolver.Resolve(inventoryItems, npc.IsFemale,
                 concreteInventoryOnly: generation is not null);
         var skinParts = _index.Game == BethesdaGame.Skyrim

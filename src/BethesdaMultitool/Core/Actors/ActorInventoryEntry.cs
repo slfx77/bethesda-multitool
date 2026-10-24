@@ -34,4 +34,7 @@ internal sealed record ActorInventoryEntry(uint ItemFormId, string Name, long Co
     /// <summary>The finite, authored GLOB value and its winning source; never a resolved runtime chance.</summary>
     internal float? DeclaredGlobalValue { get; init; }
     internal string? GlobalWinningPlugin { get; init; }
+
+    /// <summary>Optional Skyrim preview role: Inventory or DefaultOutfit. These outputs are never interchangeable.</summary>
+    internal string? DeclarationGroup { get; init; }
 }

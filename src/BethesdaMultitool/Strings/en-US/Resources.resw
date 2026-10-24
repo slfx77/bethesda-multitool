@@ -1088,12 +1088,12 @@
   <data name="ActorInventory_Generate.Content" xml:space="preserve"><value>Generate preview</value></data>
   <data name="ActorInventory_AuthoredButton.Content" xml:space="preserve"><value>Show authored inventory</value></data>
   <data name="ActorInventory_Assumptions.Header" xml:space="preserve"><value>Inventory rules</value></data>
-  <data name="ActorInventory_AssumptionsText.Text" xml:space="preserve"><value>Lists use the entered level and authored tiers; Use All ignores level. Chance uses parsed globals. Seed and entry order make results repeatable. Ownership: parent record. No actor scaling, scripts, live randomness, entry ownership overrides or game-setting cutoffs. Equipment: modeled items. Batch export: Authored only.</value></data>
+  <data name="ActorInventory_AssumptionsText.Text" xml:space="preserve"><value>Lists use the entered level and authored tiers; Use All ignores level. Chance uses parsed globals. Seed and entry order make results repeatable. The active preview policy controls ownership and outfit handling. No actor scaling, scripts, game randomness, live equipment decisions or game-setting cutoffs. Batch export: Authored only.</value></data>
   <data name="ActorInventory_ModeAuthored" xml:space="preserve"><value>Inventory declarations and eligible leveled candidates. Select Generate preview to apply an explicit seed.</value></data>
   <data name="ActorInventory_ModeGenerated" xml:space="preserve"><value>Generated seed {0}, preview level {1}: {2} concrete item stacks.</value></data>
   <data name="ActorInventory_SeedRequired" xml:space="preserve"><value>Enter a whole-number seed from 0 through 4294967295.</value></data>
   <data name="ActorInventory_GenerationFailed" xml:space="preserve"><value>Inventory generation failed: {0}</value></data>
-  <data name="ActorInventory_BatchUnavailable" xml:space="preserve"><value>Show authored inventory before a batch export. This generated result belongs to the selected actor.</value></data>
+  <data name="ActorInventory_BatchUnavailable" xml:space="preserve"><value>Show authored inventory before a batch export. This preview applies only to the selected actor.</value></data>
   <data name="ActorInventory_Generated" xml:space="preserve"><value>Generated preview item</value></data>
   <data name="ActorInventory_Leveled" xml:space="preserve"><value>Leveled declaration</value></data>
   <data name="ActorInventory_Unresolved" xml:space="preserve"><value>Missing or unsupported item record</value></data>
@@ -1533,6 +1533,20 @@ Creature type: {3}</value></data>
   <data name="DialogueLip_FuzReadFailed" xml:space="preserve"><value>FUZ inspection failed: {0}</value></data>
   <data name="DialogueSpeech_SkyrimUnsupported" xml:space="preserve"><value>Speaking-actor preview is not supported for this game and audio format. FUZ audio uses the installed Windows codecs; its embedded LIP can be inspected separately.</value></data>
   <data name="ActorInventory_SkyrimAuthoredOnly" xml:space="preserve"><value>Authored Skyrim fields and nested inventory declarations only. List entries retain their individual counts and levels; none are selected or rolled. Template inheritance, evaluated levels, runtime statistics and seeded inventory are not evaluated here.</value></data>
+  <data name="ActorInventory_SkyrimPreviewLoading" xml:space="preserve"><value>Preparing the BMT inventory and default outfit preview for the selected source…</value></data>
+  <data name="ActorInventory_ModeSkyrimPreviewPending" xml:space="preserve"><value>Preparing a Skyrim BMT tool preview…</value></data>
+  <data name="ActorInventory_ModeSkyrimPreviewLevelRequired" xml:space="preserve"><value>The BMT tool preview is paused until a valid whole-number level is supplied. Show authored returns to authored mode.</value></data>
+  <data name="ActorInventory_ModeSkyrimPreviewUnavailable" xml:space="preserve"><value>The BMT tool preview is unavailable. Show authored to restore the authored preview and file actions.</value></data>
+  <data name="ActorInventory_ModeSkyrimGenerated" xml:space="preserve"><value>BMT tool preview, seed {0}, explicit level {1}: {2} inventory stacks and {3} default outfit stacks. Game randomness, template inheritance and live equipment decisions are not reproduced.</value></data>
+  <data name="ActorInventory_SkyrimPreviewPolicy" xml:space="preserve"><value>BMT tool policy: inventory and default outfit share one seeded draw sequence. Rendered armor uses one copy per positive-count concrete outfit item. This is not the game's random state or equipment decision.</value></data>
+  <data name="ActorInventory_DeclarationGroup_Inventory" xml:space="preserve"><value>Inventory declaration</value></data>
+  <data name="ActorInventory_DeclarationGroup_DefaultOutfit" xml:space="preserve"><value>Default outfit declaration</value></data>
+  <data name="ActorInventory_DefaultOutfit" xml:space="preserve"><value>Default outfit (BMT tool preview)</value></data>
+  <data name="ActorInventory_NoDefaultOutfit" xml:space="preserve"><value>No authored default outfit</value></data>
+  <data name="ActorInventory_SkyrimPreviewTemplatesUnsupported" xml:space="preserve"><value>The BMT tool preview does not evaluate this NPC's template inheritance. Show authored to return to the source declarations and preview.</value></data>
+  <data name="ActorInventory_SkyrimPreviewIncomplete" xml:space="preserve"><value>Some inventory or default outfit declarations could not be prepared for the BMT tool preview. Missing items are not inferred. Show authored to return to the source declarations and preview.</value></data>
+  <data name="ActorInventory_SkyrimPreviewOwnershipUnsupported" xml:space="preserve"><value>The BMT tool preview does not evaluate these ownership overrides. Show authored to return to the source declarations and preview.</value></data>
+  <data name="ActorInventory_SkyrimPreviewOutfitUnsupported" xml:space="preserve"><value>The default outfit could not be prepared under the BMT tool preview policy. Show authored to return to the source declarations and preview.</value></data>
   <data name="ActorInventory_DeclaredCandidate" xml:space="preserve"><value>Authored list entry (not selected or rolled)</value></data>
   <data name="ActorInventory_DeclaringRecord" xml:space="preserve"><value>Declared by: {0} ({1})</value></data>
   <data name="ActorInventory_OwnershipRaw" xml:space="preserve"><value>Stored owner global/rank bits: {0}</value></data>

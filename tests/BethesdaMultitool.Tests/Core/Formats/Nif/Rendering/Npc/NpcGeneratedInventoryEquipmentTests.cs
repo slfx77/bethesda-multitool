@@ -130,6 +130,92 @@ public sealed class NpcGeneratedInventoryEquipmentTests
         Assert.Equal(WeaponList, npc.InventoryItems![0].ItemFormId);
     }
 
+    [Fact]
+    public void SkyrimOutfitIsIndependentOfInventoryArmorAndReusedWithoutRerolling()
+    {
+        var index = CreateSkyrimIndex();
+        var factory = new NpcAppearanceFactory(index);
+        var generation = new ActorInventoryGeneration(7, 1,
+            [new InventoryItem(LowWeapon, 1), new InventoryItem(StaticArmor, 1)], true)
+        {
+            SourceActorFormId = ActorId, DefaultOutfitFormId = 60,
+            DefaultOutfitItems = [new InventoryItem(GeneratedArmor, 3), new InventoryItem(GeneratedArmor, 2)]
+        };
+        var first = factory.Build(ActorId, index.Npcs[ActorId], "Skyrim.esm", generation: generation);
+        var repeated = factory.Build(ActorId, index.Npcs[ActorId], "Skyrim.esm", generation: generation);
+        var authored = factory.Build(ActorId, index.Npcs[ActorId], "Skyrim.esm");
+
+        Assert.Equal("meshes/armor/generated.nif", Assert.Single(first.EquippedItems!).MeshPath.Replace('\\', '/'));
+        Assert.Equal(Assert.Single(first.EquippedItems!).MeshPath, Assert.Single(repeated.EquippedItems!).MeshPath);
+        Assert.Equal("meshes/armor/static.nif", Assert.Single(authored.EquippedItems!).MeshPath.Replace('\\', '/'));
+        Assert.Equal(LowWeapon, first.WeaponVisual?.WeaponFormId);
+        Assert.Equal(WeaponVisualSourceKind.GeneratedPreviewInventory, first.WeaponVisual?.SourceKind);
+        Assert.Equal(3, generation.DefaultOutfitItems[0].Count);
+        Assert.Equal(2, generation.DefaultOutfitItems[1].Count);
+        Assert.Equal(StaticArmor, generation.Items[1].ItemFormId); // CNTO armor was never substituted for OTFT.
+        Assert.Equal(StaticArmor, Assert.Single(index.Outfits[60]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SkyrimEmptyOutfitNeverFallsBackEvenWhenGenerationIsIncomplete(bool complete)
+    {
+        var index = CreateSkyrimIndex();
+        var generation = new ActorInventoryGeneration(7, 1, [new InventoryItem(LowWeapon, 1)], complete)
+        { SourceActorFormId = ActorId, DefaultOutfitFormId = 60, DefaultOutfitItems = [] };
+        var appearance = new NpcAppearanceFactory(index).Build(ActorId, index.Npcs[ActorId], "Skyrim.esm", generation: generation);
+
+        Assert.Empty(appearance.EquippedItems!);
+        Assert.Equal(LowWeapon, appearance.WeaponVisual?.WeaponFormId);
+        Assert.Equal(StaticArmor, Assert.Single(index.Outfits[60]));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SkyrimWrongActorOrOutfitCannotPublishEquipmentFromAnUnrelatedGeneration(bool wrongActor)
+    {
+        var index = CreateSkyrimIndex();
+        var generation = new ActorInventoryGeneration(7, 1, [new InventoryItem(LowWeapon, 1)], true)
+        {
+            SourceActorFormId = wrongActor ? 2u : ActorId,
+            DefaultOutfitFormId = wrongActor ? 60u : 61u,
+            DefaultOutfitItems = [new InventoryItem(GeneratedArmor, 1)]
+        };
+        var appearance = new NpcAppearanceFactory(index).Build(ActorId, index.Npcs[ActorId], "Skyrim.esm", generation: generation);
+
+        Assert.Empty(appearance.EquippedItems!);
+        Assert.Null(appearance.WeaponVisual?.WeaponFormId);
+        Assert.Equal(WeaponVisualSourceKind.OmittedUnresolved, appearance.WeaponVisual?.SourceKind);
+        Assert.Contains(appearance.SourcePreparationIssues, issue => issue.Contains("tool preview", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SkyrimGenericGenerationWithoutASeparateOutfitCannotFallBackToAuthoredArmor()
+    {
+        var index = CreateSkyrimIndex();
+        var appearance = new NpcAppearanceFactory(index).Build(ActorId, index.Npcs[ActorId], "Skyrim.esm",
+            generation: new ActorInventoryGeneration(7, 1, [new InventoryItem(GeneratedArmor, 1)], true));
+
+        Assert.Empty(appearance.EquippedItems!);
+        Assert.Null(appearance.WeaponVisual?.WeaponFormId);
+        Assert.Equal(WeaponVisualSourceKind.OmittedUnresolved, appearance.WeaponVisual?.SourceKind);
+    }
+
+    private static NpcAppearanceIndex CreateSkyrimIndex()
+    {
+        var index = CreateIndex(BethesdaGame.Skyrim);
+        index.Npcs[ActorId] = new NpcScanEntry { RaceFormId = 70, DefaultOutfitFormId = 60,
+            InventoryItems = [new InventoryItem(HighWeapon, 1)] };
+        index.Outfits[60] = [StaticArmor];
+        index.Armors[GeneratedArmor] = new ArmoScanEntry { BipedFlags = 4, AddonFormIds = [100] };
+        index.Armors[StaticArmor] = new ArmoScanEntry { BipedFlags = 4, AddonFormIds = [101] };
+        index.ArmorAddons[100] = new ArmaAddonScanEntry { RaceFormId = 70, BipedFlags = 4, MaleModelPath = "armor/generated.nif" };
+        index.ArmorAddons[101] = new ArmaAddonScanEntry { RaceFormId = 70, BipedFlags = 4, MaleModelPath = "armor/static.nif" };
+        return index;
+    }
+
     /// <summary>Creates authored lists with a stronger ungenerated weapon and different static armor to expose accidental fallback.</summary>
     private static NpcAppearanceIndex CreateIndex(BethesdaGame game)
     {

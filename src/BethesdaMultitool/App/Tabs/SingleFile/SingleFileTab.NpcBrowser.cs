@@ -656,6 +656,7 @@ public sealed partial class SingleFileTab
             !_npcFileOperationInProgress;
         var actorFileActionsAvailable =
             interactionAvailable && _npcBrowserService is not null &&
+            !IsActorInventoryPreviewBlocked &&
             _npcRenderOptionDebounce is null &&
             _npcViewerLoadTask is not { IsCompleted: false };
         var npcBatchSelectionAvailable =
@@ -687,7 +688,7 @@ public sealed partial class SingleFileTab
         {
             ActorInventoryGenerateButton.IsEnabled = interactionAvailable && CanGenerateActorInventory();
             ActorInventorySeedNumberBox.IsEnabled = ActorInventoryGenerateButton.IsEnabled;
-            ActorInventoryAuthoredButton.IsEnabled = interactionAvailable && _actorGeneratedInspection is not null;
+            ActorInventoryAuthoredButton.IsEnabled = interactionAvailable && HasActorInventoryPreviewIntent;
         }
 
         var softwareRenderAvailable = actorFileActionsAvailable && _npcSelectionState.CanRenderPng;
@@ -720,6 +721,7 @@ public sealed partial class SingleFileTab
     private bool TryBeginNpcFileOperation()
     {
         if (_npcFileOperationInProgress ||
+            IsActorInventoryPreviewBlocked ||
             _npcBatchCts is not null ||
             _npcRenderOptionDebounce is not null ||
             _npcViewerLoadTask is { IsCompleted: false })
@@ -747,7 +749,7 @@ public sealed partial class SingleFileTab
         await CancelNpcViewerLoadAndDrainAsync();
         // Selection can change while the preceding build observes cancellation. Do not spend a
         // complete second composition on the superseded row before the latest request can start.
-        if (!IsCurrentNpcSelection(npc)) return;
+        if (!IsCurrentNpcSelection(npc) || IsActorInventoryPreviewBlocked) return;
 
         var service = _npcBrowserService;
         if (service == null) return;
@@ -918,13 +920,14 @@ public sealed partial class SingleFileTab
     {
         UpdateActorDetails();
         RefreshNpcInteractionState();
-        await ReloadNpcAfterRenderOptionChangeAsync();
+        if (!IsActorInventoryPreviewBlocked) await ReloadNpcAfterRenderOptionChangeAsync();
     }
 
     private async Task ReloadNpcAfterRenderOptionChangeAsync()
     {
         if (NpcListView.SelectedItem is not NpcListItem npc ||
             _npcBrowserService == null ||
+            IsActorInventoryPreviewBlocked ||
             !IsActorInCurrentFamily(npc))
         {
             return;
@@ -1095,7 +1098,7 @@ public sealed partial class SingleFileTab
 
     private async void NpcBatchExportGlb_Click(object sender, RoutedEventArgs e)
     {
-        if (_actorGeneratedInspection is not null)
+        if (HasActorInventoryPreviewIntent)
         {
             RuntimeLocalization.SetText(NpcBatchStatusText, "ActorInventory_BatchUnavailable");
             return;
@@ -1126,7 +1129,7 @@ public sealed partial class SingleFileTab
 
     private async void NpcBatchRenderPng_Click(object sender, RoutedEventArgs e)
     {
-        if (_actorGeneratedInspection is not null)
+        if (HasActorInventoryPreviewIntent)
         {
             RuntimeLocalization.SetText(NpcBatchStatusText, "ActorInventory_BatchUnavailable");
             return;
@@ -1230,7 +1233,7 @@ public sealed partial class SingleFileTab
     {
         var npcBatchAvailable = enabled &&
                                 _npcBrowserService is not null &&
-                                _actorGeneratedInspection is null &&
+                                !HasActorInventoryPreviewIntent &&
                                 _npcBrowser.ActorKind == NpcActorKind.Npc;
         NpcBatchExportGlbButton.IsEnabled = npcBatchAvailable;
         NpcBatchRenderPngButton.IsEnabled = npcBatchAvailable;
@@ -1499,6 +1502,7 @@ public sealed partial class SingleFileTab
         CancellationToken cancellationToken)
     {
         return !cancellationToken.IsCancellationRequested &&
+               !IsActorInventoryPreviewBlocked &&
                generation == _npcViewerLoadGeneration &&
                ReferenceEquals(service, _npcBrowserService) &&
                NpcListView.SelectedItem is NpcListItem selected &&

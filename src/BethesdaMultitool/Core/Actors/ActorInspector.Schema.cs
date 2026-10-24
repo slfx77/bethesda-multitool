@@ -32,16 +32,16 @@ internal sealed partial class ActorInspector
         }
     }
 
-    private ActorInspection InspectSchemaNpc(GenericEsmRecord npc, uint? seed, CancellationToken token)
+    private ActorInspection InspectSchemaNpc(GenericEsmRecord npc, ushort? previewLevel, uint? seed, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (seed.HasValue) throw new NotSupportedException("Skyrim schema inspection does not evaluate seeded inventory or template inheritance.");
         var tree = npc.DecodedTree;
         token.ThrowIfCancellationRequested();
         var inventory = new List<ActorInventoryEntry>();
         var notice = tree is { Count: > 0 } ? "SkyrimAuthoredOnly" : "SchemaUnavailable";
         RecordDetailModel? details = null;
         var statistics = new List<ActorStatistic>();
+        ActorInventoryGeneration? generation = null;
         if (tree is { Count: > 0 })
         {
             var profileTree = CaptureProfileReferences(tree, npc.FormId, token, out var incompleteFields);
@@ -73,14 +73,15 @@ internal sealed partial class ActorInspector
                 }
             }
             AddAuthoredSkyrimStatistics(statistics, tree, token);
-            inventory.AddRange(ReadSkyrimInventory(npc, tree, ref notice, token));
+            inventory.AddRange(ReadSkyrimInventory(npc, tree, ref notice, token, seed, previewLevel, out generation));
         }
         var result = new ActorInspection(npc.FormId, npc.FullName ?? npc.EditorId ?? Name(npc.FormId), "NPC_",
             statistics, WithInventoryProvenance(inventory, token), notice)
         {
             Game = BethesdaGame.Skyrim, SchemaDetails = details, TemplateSemantics = "SkyrimAuthoredOnly",
             Masters = _identity.Masters, IsPartialCapture = _identity.IsPartialCapture,
-            DefiningPlugin = _identity.Owner(npc.FormId), WinningPlugin = _identity.ResolveWinningPlugin?.Invoke(npc.FormId)
+            DefiningPlugin = _identity.Owner(npc.FormId), WinningPlugin = _identity.ResolveWinningPlugin?.Invoke(npc.FormId),
+            Generation = generation
         };
         token.ThrowIfCancellationRequested();
         return result;

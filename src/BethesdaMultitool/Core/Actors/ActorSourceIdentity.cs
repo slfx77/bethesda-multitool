@@ -26,7 +26,7 @@ internal sealed record ActorSourceIdentity
         {
             if (!selected.Index.Records.TryGetValue(actorId, out var actor) || actor.DeletedByWinner ||
                 actor.TypeConflict || actor.HasAmbiguousWinningRecords || actor.Winner.WasClamped ||
-                actor.Winner.Signature is not ("NPC_" or "LVLI" or "GLOB" or "FACT")) return null;
+                actor.Winner.Signature is not ("NPC_" or "LVLI" or "GLOB" or "FACT" or "OTFT")) return null;
             var mapped = selected.Order.Map(actor.Winner.FilePath, fileLocalId);
             return mapped.WasClamped ? null : mapped.LoadOrderFormId;
         }
