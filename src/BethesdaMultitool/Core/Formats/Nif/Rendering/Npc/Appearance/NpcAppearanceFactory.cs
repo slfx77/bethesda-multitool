@@ -70,7 +70,7 @@ internal sealed class NpcAppearanceFactory
             {
                 sourceIssues.Add("Skyrim RACE has malformed indexed head-part references.");
             }
-            if (npc.TemplateFormId is > 0)
+            if (npc.TemplateFormId is > 0 && (npc.TemplateFlags & ~0x0102) != 0)
             {
                 sourceIssues.Add("Skyrim NPC appearance template inheritance is not prepared.");
             }
@@ -201,17 +201,26 @@ internal sealed class NpcAppearanceFactory
         var hair = ResolveHair(npc.HairFormId);
         var eyeTexturePath = ResolveEyeTexture(
             ResolveEffectiveEyesFormId(npc.EyesFormId, race, headModelPath), race);
+        var inventorySourceActor = formId;
+        var skyrimInventorySource = _index.Game == BethesdaGame.Skyrim
+            ? SkyrimNpcSourceResolver.ResolveInventorySource(_index, formId, npc, sourceIssues, out inventorySourceActor) : null;
         var invalidSkyrimPreview = _index.Game == BethesdaGame.Skyrim && generation is not null &&
-            (generation.DefaultOutfitItems is null || generation.SourceActorFormId != formId || npc.TemplateFormId is > 0 ||
-                (generation.DefaultOutfitFormId ?? 0) != (npc.DefaultOutfitFormId ?? 0));
-        if (invalidSkyrimPreview) sourceIssues.Add("The Skyrim tool preview does not match this actor and its authored default outfit; generated equipment is withheld.");
+            (generation.DefaultOutfitItems is null || generation.SourceActorFormId != formId || skyrimInventorySource is null ||
+                (generation.InventorySourceActorFormId ?? formId) != inventorySourceActor ||
+                generation.SourceActorVersion != _index.Sources.GetValueOrDefault(formId) ||
+                generation.InventorySourceVersion != _index.Sources.GetValueOrDefault(inventorySourceActor) ||
+                (generation.DefaultOutfitFormId ?? 0) != (skyrimInventorySource.DefaultOutfitFormId ?? 0) ||
+                npc.TemplateFormId is > 0 && (npc.TemplateFlags & ~0x0102) != 0);
+        if (invalidSkyrimPreview) sourceIssues.Add("The Skyrim tool preview does not match this actor and its resolved inventory/default-outfit source; generated equipment is withheld.");
         List<InventoryItem>? inventoryItems = invalidSkyrimPreview ? [] : generation is null
-            ? _inventoryResolver.ResolveInventoryItems(npc)
+            ? _index.Game == BethesdaGame.Skyrim ? skyrimInventorySource?.InventoryItems ?? [] : _inventoryResolver.ResolveInventoryItems(npc)
             : generation.Items.ToList();
         List<EquippedItem>? equippedItems = _index.Game == BethesdaGame.Skyrim
             ? invalidSkyrimPreview ? [] : generation?.DefaultOutfitItems is { } outfit
                 ? SkyrimNpcSourceResolver.ResolveGeneratedOutfit(_index, npc, outfit, sourceIssues)
-                : SkyrimNpcSourceResolver.ResolveOutfit(_index, npc, sourceIssues)
+                : skyrimInventorySource is null ? [] : SkyrimNpcSourceResolver.ResolveOutfit(_index, npc, sourceIssues,
+                    skyrimInventorySource.DefaultOutfitFormId, useEffectiveOutfit: true,
+                    effectiveInventory: skyrimInventorySource.InventoryItems)
             : _equipmentResolver.Resolve(inventoryItems, npc.IsFemale,
                 concreteInventoryOnly: generation is not null);
         var skinParts = _index.Game == BethesdaGame.Skyrim
@@ -301,7 +310,7 @@ internal sealed class NpcAppearanceFactory
             DefaultHeadParts = defaultHeadParts,
             SourcePreparationIssues = sourceIssues.AsReadOnly(),
             SkinFormId = npc.SkinFormId is > 0 ? npc.SkinFormId : race?.SkinFormId,
-            DefaultOutfitFormId = npc.DefaultOutfitFormId,
+            DefaultOutfitFormId = _index.Game == BethesdaGame.Skyrim ? skyrimInventorySource?.DefaultOutfitFormId : npc.DefaultOutfitFormId,
             Weight = npc.Weight,
             BodyTint = npc.BodyTint,
             SkinParts = skinParts,

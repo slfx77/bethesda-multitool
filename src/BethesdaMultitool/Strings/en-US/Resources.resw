@@ -1619,4 +1619,24 @@ Creature type: {3}</value></data>
   <data name="ActorStat_SkyrimSkillOffset_Enchanting" xml:space="preserve"><value>Enchanting skill offset (stored unsigned)</value></data>
   <data name="ActorStat_SkyrimFarModelDistance" xml:space="preserve"><value>Authored far-away model distance</value></data>
   <data name="ActorStat_SkyrimGearedWeapons" xml:space="preserve"><value>Authored geared-up weapons</value></data>
+  <data name="ActorInventory_ModeSkyrimTemplates" xml:space="preserve"><value>Original Skyrim direct-NPC statistics and inventory groups, with their source records. Runtime statistics and game random selection remain unevaluated.</value></data>
+  <data name="ActorInventory_SkyrimDirectNpcTemplates" xml:space="preserve"><value>Direct NPC templates supply the displayed statistics and inventory groups. Authored DNAM health, magicka and stamina remain separate; preview draws use the labelled BMT policy.</value></data>
+  <data name="ActorInventory_SkyrimTemplateGroupsUnsupported" xml:space="preserve"><value>This template chain requests other Skyrim groups that BMT has not implemented. Its known groups remain inspectable; generated equipment is withheld.</value></data>
+  <data name="ActorInventory_SkyrimLeveledTemplateUnsupported" xml:space="preserve"><value>This Skyrim template requires a leveled actor selection. BMT has not chosen an actor or applied a default-actor fallback.</value></data>
+  <data name="ActorInventory_SkyrimTemplateMalformed" xml:space="preserve"><value>The Skyrim template reference is duplicated or malformed; the affected group cannot be established.</value></data>
+  <data name="ActorInventory_TemplateFlagsMissing" xml:space="preserve"><value>The template configuration is incomplete; BMT cannot establish the required group inputs.</value></data>
+  <data name="ActorInventory_TemplateMissing" xml:space="preserve"><value>The referenced template is not available in the selected source.</value></data>
+  <data name="ActorInventory_TemplateWrongType" xml:space="preserve"><value>The template is not an available direct NPC. BMT has not substituted another actor.</value></data>
+  <data name="ActorInventory_MasterNotLoaded" xml:space="preserve"><value>The referenced template master is not loaded.</value></data>
+  <data name="ActorInventory_NotInCapture" xml:space="preserve"><value>The template cannot be established from this partial capture.</value></data>
+  <data name="ActorDetails_TemplateGroup_UseStats" xml:space="preserve"><value>Statistics group</value></data>
+  <data name="ActorDetails_TemplateGroup_UseInventory" xml:space="preserve"><value>Inventory group</value></data>
+  <data name="ActorDetails_TemplateValue" xml:space="preserve"><value>{0} — {1}, {2}; source {3} ({4})</value></data>
+  <data name="ActorStat_SkyrimClass" xml:space="preserve"><value>Class (copied group input)</value></data>
+  <data name="ActorStat_SkyrimAutoCalc" xml:space="preserve"><value>Auto-calculate flag (copied group input)</value></data>
+  <data name="ActorStat_SkyrimSpeedMult" xml:space="preserve"><value>Speed multiplier (copied group input)</value></data>
+  <data name="ActorStat_SkyrimBleedoutOverride" xml:space="preserve"><value>Stored bleedout override</value></data>
+  <data name="ActorStat_SkyrimBleedoutOverrideEnabled" xml:space="preserve"><value>Bleedout override enabled</value></data>
+  <data name="ActorStat_SkyrimDefaultOutfit" xml:space="preserve"><value>Default outfit (inventory group)</value></data>
+  <data name="ActorStat_SkyrimSleepOutfit" xml:space="preserve"><value>Sleep outfit (inventory group)</value></data>
 </root>

@@ -146,16 +146,24 @@ public sealed class SkyrimInventoryGenerationTests
     public void TemplateDependentOrUnprovedActorStateCannotEnableASeededPreview(bool templateReference)
     {
         var flags = new byte[24];
-        if (!templateReference) flags[18] = 1;
-        var fields = new List<RawSubrecord> { new("ACBS", flags), Cnto(0x911, 2) };
+        if (templateReference) flags[19] = 1; // Use Inventory requires the missing direct parent.
+        var fields = new List<RawSubrecord> { new("ACBS", templateReference ? flags : flags[..18]), Cnto(0x911, 2) };
         if (templateReference) fields.Add(new("TPLT", U32(0x850)));
         var records = Collection(Record("NPC_", Actor, fields.ToArray()), Item("MISC", 0x911));
         var result = Preview(new ActorInspector(records));
 
         Assert.Null(result.Generation);
-        Assert.Equal("SkyrimPreviewTemplatesUnsupported", result.InventoryNotice);
-        Assert.Equal(0x911u, Assert.Single(result.Inventory).ItemFormId);
-        Assert.Empty(result.TemplateGroups);
+        Assert.Equal(templateReference ? "TemplateMissing" : "TemplateFlagsMissing", result.InventoryNotice);
+        if (templateReference)
+        {
+            Assert.Empty(result.Inventory); // Discarded child CNTO must not become an effective fallback.
+            Assert.False(Assert.Single(result.TemplateGroups, group => group.Group == ActorTemplateGroup.UseInventory).IsResolved);
+        }
+        else
+        {
+            Assert.Equal(0x911u, Assert.Single(result.Inventory).ItemFormId);
+            Assert.Empty(result.TemplateGroups);
+        }
     }
 
     [Fact]

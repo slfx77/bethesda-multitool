@@ -208,7 +208,7 @@ public sealed class SkyrimActorInspectorTests
         Assert.Null(detail.Generation);
         var refused = new ActorInspector(records).Inspect(ActorId, false, 10, 1, TestContext.Current.CancellationToken)!;
         Assert.Null(refused.Generation);
-        Assert.Equal("SkyrimPreviewTemplatesUnsupported", refused.InventoryNotice);
+        Assert.Equal("TemplateFlagsMissing", refused.InventoryNotice);
         bytes[46] = 0xC0;
         bytes[47] = 0x7F; // Independent quiet-NaN control, with the two low bytes already zero.
         var nonfinite = Inspect(Collection(Npc(new RawSubrecord("DNAM", bytes))));
@@ -280,7 +280,7 @@ public sealed class SkyrimActorInspectorTests
         var inspector = new ActorInspector(records);
         var refused = inspector.Inspect(ActorId, false, 5, 7, TestContext.Current.CancellationToken)!;
         Assert.Null(refused.Generation);
-        Assert.Equal("SkyrimPreviewTemplatesUnsupported", refused.InventoryNotice);
+        Assert.Equal("TemplateFlagsMissing", refused.InventoryNotice);
         using var canceled = new CancellationTokenSource();
         canceled.Cancel();
         Assert.Throws<OperationCanceledException>(() => inspector.Inspect(ActorId, false,

@@ -1,9 +1,15 @@
+using System.Buffers.Binary;
 using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.Esm.RecordModel;
+using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
+using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Semantic.LoadOrder;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
@@ -201,6 +207,109 @@ public sealed class NpcGeneratedInventoryEquipmentTests
         Assert.Empty(appearance.EquippedItems!);
         Assert.Null(appearance.WeaponVisual?.WeaponFormId);
         Assert.Equal(WeaponVisualSourceKind.OmittedUnresolved, appearance.WeaponVisual?.SourceKind);
+    }
+
+    [Fact]
+    public void SkyrimTemplateCaptureDrivesStaticAndGeneratedEquipmentWithoutReroll()
+    {
+        var (index, generation) = SkyrimInheritanceFixture(empty: false);
+        var factory = new NpcAppearanceFactory(index);
+        var first = factory.Build(ActorId, index.Npcs[ActorId], "Actors.esp", generation: generation);
+        var repeated = factory.Build(ActorId, index.Npcs[ActorId], "Actors.esp", generation: generation);
+        var authored = factory.Build(ActorId, index.Npcs[ActorId], "Actors.esp");
+
+        Assert.Equal(TemplateId, generation.InventorySourceActorFormId);
+        Assert.Equal(index.Sources[ActorId], generation.SourceActorVersion);
+        Assert.Equal(index.Sources[TemplateId], generation.InventorySourceVersion);
+        Assert.Equal(LowWeapon, Assert.Single(generation.Items).ItemFormId);
+        Assert.Equal(GeneratedArmor, Assert.Single(generation.DefaultOutfitItems!).ItemFormId);
+        Assert.Equal("meshes/armor/generated.nif", Assert.Single(first.EquippedItems!).MeshPath.Replace('\\', '/'));
+        Assert.Equal(Assert.Single(first.EquippedItems!).MeshPath, Assert.Single(repeated.EquippedItems!).MeshPath);
+        Assert.Equal(Assert.Single(first.EquippedItems!).MeshPath, Assert.Single(authored.EquippedItems!).MeshPath);
+        Assert.Equal(LowWeapon, first.WeaponVisual?.WeaponFormId);
+        Assert.Equal(LowWeapon, authored.WeaponVisual?.WeaponFormId);
+        Assert.Equal(WeaponVisualSourceKind.GeneratedPreviewInventory, first.WeaponVisual?.SourceKind);
+        Assert.Equal(60u, index.Npcs[ActorId].DefaultOutfitFormId); // Discarded local DOFT stays untouched.
+    }
+
+    [Fact]
+    public void SkyrimInheritedEmptyOutfitAndContainerNeverUseDiscardedChildArmor()
+    {
+        var (index, generation) = SkyrimInheritanceFixture(empty: true);
+        var factory = new NpcAppearanceFactory(index);
+        var first = factory.Build(ActorId, index.Npcs[ActorId], "Actors.esp", generation: generation);
+        var authored = factory.Build(ActorId, index.Npcs[ActorId], "Actors.esp");
+
+        Assert.Empty(generation.Items);
+        Assert.Empty(generation.DefaultOutfitItems!);
+        Assert.Equal(0u, generation.DefaultOutfitFormId);
+        Assert.Empty(first.EquippedItems!);
+        Assert.True(authored.EquippedItems is null or { Count: 0 });
+        Assert.Null(first.WeaponVisual?.WeaponFormId);
+        Assert.Null(authored.WeaponVisual?.WeaponFormId);
+        Assert.DoesNotContain(authored.SourcePreparationIssues,
+            issue => issue.Contains("inventory armor", StringComparison.Ordinal));
+        Assert.Equal(StaticArmor, index.Npcs[ActorId].InventoryItems![1].ItemFormId);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SkyrimCapturedGroupRejectsOtherSourceActorOrSameIdDifferentPhysicalWinner(bool wrongActor)
+    {
+        var (index, generation) = SkyrimInheritanceFixture(empty: false);
+        var mismatched = wrongActor ? generation with { InventorySourceActorFormId = TemplateId + 1 }
+            : generation with { InventorySourceVersion = generation.InventorySourceVersion! with { Offset = 0x90 } };
+        var appearance = new NpcAppearanceFactory(index).Build(ActorId, index.Npcs[ActorId], "Actors.esp", generation: mismatched);
+
+        Assert.Empty(appearance.EquippedItems!);
+        Assert.Null(appearance.WeaponVisual?.WeaponFormId);
+        Assert.Equal(WeaponVisualSourceKind.OmittedUnresolved, appearance.WeaponVisual?.SourceKind);
+        Assert.Contains(appearance.SourcePreparationIssues,
+            issue => issue.Contains("tool preview", StringComparison.Ordinal));
+        Assert.Equal(TemplateId, generation.InventorySourceVersion!.LoadOrderFormId);
+    }
+
+    private static (NpcAppearanceIndex Index, ActorInventoryGeneration Generation) SkyrimInheritanceFixture(bool empty)
+    {
+        var index = CreateSkyrimIndex();
+        index.Npcs[ActorId] = new NpcScanEntry { RaceFormId = 70, DefaultOutfitFormId = 60,
+            TemplateFormId = TemplateId, TemplateFlags = 0x100,
+            InventoryItems = [new InventoryItem(HighWeapon, 1), new InventoryItem(StaticArmor, 1)] };
+        index.Npcs[TemplateId] = new NpcScanEntry { RaceFormId = 999, IsFemale = true,
+            DefaultOutfitFormId = empty ? 0u : 61u,
+            InventoryItems = empty ? new List<InventoryItem>() : new List<InventoryItem> { new(LowWeapon, 2) } };
+        index.Outfits[61] = [GeneratedArmor];
+        index.ArmorAddons[100] = new ArmaAddonScanEntry { RaceFormId = 70, BipedFlags = 4,
+            MaleModelPath = "armor/generated.nif", FemaleModelPath = "armor/wrong-parent-female.nif" };
+        index.Sources[ActorId] = new("Actors.esp", "Actors.esp", ActorId, ActorId, "NPC_", null, 0, 0x18);
+        index.Sources[TemplateId] = new("Parents.esp", "Parents.esp", TemplateId, TemplateId, "NPC_", null, 0, 0x40);
+        var configuration = new byte[24];
+        BinaryPrimitives.WriteUInt16LittleEndian(configuration.AsSpan(18), 0x100);
+        var parentFields = new List<RawSubrecord> { new("ACBS", new byte[24]), new("DOFT", U32(empty ? 0u : 61u)) };
+        if (!empty) parentFields.Add(new("CNTO", [.. U32(LowWeapon), .. U32(2)]));
+        var records = new RecordCollection { Game = BethesdaGame.Skyrim, GenericRecords =
+        [
+            Record("NPC_", ActorId, new RawSubrecord("ACBS", configuration), new RawSubrecord("TPLT", U32(TemplateId)),
+                new RawSubrecord("CNTO", [.. U32(HighWeapon), .. U32(1)]), new RawSubrecord("DOFT", U32(60))),
+            Record("NPC_", TemplateId, parentFields.ToArray()), Record("OTFT", 61, new RawSubrecord("INAM", U32(GeneratedArmor))),
+            new() { RecordType = "WEAP", FormId = LowWeapon }, new() { RecordType = "ARMO", FormId = GeneratedArmor }
+        ] };
+        var identity = new ActorSourceIdentity
+        {
+            MapSchemaReference = static (_, local) => local,
+            ResolveWinningRecord = id => index.Sources.GetValueOrDefault(id),
+            ResolveWinningPlugin = id => index.Sources.GetValueOrDefault(id)?.Plugin
+        };
+        var generation = new ActorInspector(records, identity).Inspect(ActorId, false, 1, 7,
+            TestContext.Current.CancellationToken)!.Generation!;
+        Assert.True(generation.Complete);
+        return (index, generation);
+
+        static GenericEsmRecord Record(string type, uint id, params RawSubrecord[] fields) => new()
+        { RecordType = type, FormId = id, DecodedTree = SchemaRecordDecoder.Decode(EsmSchemas.IndexForGame(BethesdaGame.Skyrim)![type], fields, game: BethesdaGame.Skyrim) };
+        static byte[] U32(uint value)
+        { var bytes = new byte[4]; BinaryPrimitives.WriteUInt32LittleEndian(bytes, value); return bytes; }
     }
 
     private static NpcAppearanceIndex CreateSkyrimIndex()

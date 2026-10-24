@@ -269,6 +269,7 @@ public sealed partial class SingleFileTab
             else if (detail is not null && _actorSchemaPreviewIntent is not null)
                 RuntimeLocalization.SetText(ActorInventoryModeText, "ActorInventory_ModeSkyrimPreviewUnavailable");
             else RuntimeLocalization.SetText(ActorInventoryModeText,
+                detail?.TemplateSemantics == "SkyrimDirectNpcTemplates" ? "ActorInventory_ModeSkyrimTemplates" :
                 detail?.SchemaDetails is not null || detail?.TemplateSemantics == "SkyrimAuthoredOnly"
                     ? "ActorInventory_ModeSkyrimAuthored" : "ActorInventory_ModeAuthored");
         }
@@ -300,12 +301,24 @@ public sealed partial class SingleFileTab
                 else rows.Add(new KeyValuePair<string, string>(label, ReferenceValue(entry.Value ?? string.Empty, entry.LinkedFormId)));
             }
         }
-        if (detail?.TemplateSemantics == "SkyrimAuthoredOnly")
+        if (detail?.TemplateSemantics is "SkyrimAuthoredOnly" or "SkyrimDirectNpcTemplates")
         {
             rows.Add(new KeyValuePair<string, string>(Strings.Get("ActorDetails_DefiningPlugin"),
                 detail.DefiningPlugin ?? Strings.Get("ActorInventory_UnknownProvenance")));
             rows.Add(new KeyValuePair<string, string>(Strings.Get("ActorDetails_WinningPlugin"),
                 detail.WinningPlugin ?? Strings.Get("ActorInventory_UnknownProvenance")));
+        }
+        if (detail?.TemplateSemantics == "SkyrimDirectNpcTemplates")
+        {
+            foreach (var group in detail.TemplateGroups)
+                rows.Add(new KeyValuePair<string, string>(Strings.Get("ActorDetails_TemplateGroup_" + group.Group),
+                    Strings.Get("ActorInventory_" + group.Status)));
+            foreach (var statistic in detail.EffectiveStatistics)
+                rows.Add(new KeyValuePair<string, string>(Strings.Get("ActorStat_" + statistic.Key),
+                    Strings.GetFormat("ActorDetails_TemplateValue", ReferenceValue(statistic.Value ?? Strings.Get("ActorInventory_UnknownProvenance"), statistic.Reference),
+                        Strings.Get("ActorDetails_TemplateGroup_" + statistic.Group), Strings.Get("ActorInventory_" + statistic.Provenance),
+                        statistic.SourceActor is { } source ? $"0x{source:X8}" : Strings.Get("ActorInventory_UnknownProvenance"),
+                        statistic.SourcePlugin ?? Strings.Get("ActorInventory_UnknownProvenance"))));
         }
         if (detail?.Generation is { DefaultOutfitItems: not null } generated)
             rows.Add(new KeyValuePair<string, string>(Strings.Get("ActorInventory_DefaultOutfit"),

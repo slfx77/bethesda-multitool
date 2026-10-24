@@ -42,6 +42,7 @@ internal sealed partial class ActorInspector
         RecordDetailModel? details = null;
         var statistics = new List<ActorStatistic>();
         ActorInventoryGeneration? generation = null;
+        SkyrimTemplateSelection? templates = null;
         if (tree is { Count: > 0 })
         {
             var profileTree = CaptureProfileReferences(tree, npc.FormId, token, out var incompleteFields);
@@ -73,12 +74,18 @@ internal sealed partial class ActorInspector
                 }
             }
             AddAuthoredSkyrimStatistics(statistics, tree, token);
-            inventory.AddRange(ReadSkyrimInventory(npc, tree, ref notice, token, seed, previewLevel, out generation));
+            templates = ResolveSkyrimTemplates(npc, tree, token);
+            inventory.AddRange(ReadSkyrimInventory(npc, templates, ref notice, token, seed, previewLevel, out generation));
         }
         var result = new ActorInspection(npc.FormId, npc.FullName ?? npc.EditorId ?? Name(npc.FormId), "NPC_",
             statistics, WithInventoryProvenance(inventory, token), notice)
         {
-            Game = BethesdaGame.Skyrim, SchemaDetails = details, TemplateSemantics = "SkyrimAuthoredOnly",
+            Game = BethesdaGame.Skyrim, SchemaDetails = details,
+            TemplateSemantics = templates?.HasDeclarations == true ? "SkyrimDirectNpcTemplates" : "SkyrimAuthoredOnly",
+            TemplateGroups = templates?.HasDeclarations == true ? [templates.Stats, templates.Inventory] : [],
+            TemplateChain = templates?.HasDeclarations == true
+                ? templates.Stats.Chain.Concat(templates.Inventory.Chain).DistinctBy(hop => hop.FormId).ToArray() : [],
+            EffectiveStatistics = templates?.HasDeclarations == true ? SkyrimEffectiveStatistics(templates, token) : [],
             Masters = _identity.Masters, IsPartialCapture = _identity.IsPartialCapture,
             DefiningPlugin = _identity.Owner(npc.FormId), WinningPlugin = _identity.ResolveWinningPlugin?.Invoke(npc.FormId),
             Generation = generation
@@ -123,7 +130,13 @@ internal sealed partial class ActorInspector
             if (map is not null && node.FormId is { } localId)
             {
                 var mapped = map(actorId, localId);
-                if (mapped is null) valid = false;
+                // A bad template edge must not erase independent authored/group fields. Its graph
+                // resolver carries the failed edge explicitly and prevents generated equipment.
+                if (mapped is null)
+                {
+                    if (node.Signature == "TPLT") incomplete = true;
+                    else valid = false;
+                }
                 captured = node with { RawValue = mapped, FormId = mapped };
             }
             var children = node.Children;

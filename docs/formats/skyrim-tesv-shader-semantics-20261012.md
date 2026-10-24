@@ -152,3 +152,92 @@ a voice type or FUZ filename is not actor identity. Generic Skyrim `ActorInspect
 speech/clock binding, interior-weight interpolation and other unprepared material/attachment profiles
 are not enabled by this native viewer path. The generic Shared model exporter still has the earlier
 carrier limitations; this local native route does not establish whole-game rendering parity.
+
+
+## 9. Direct-NPC template groups (2026-10-24) [READ]
+
+This section is a static read of the original-Skyrim symbol build, not a Fallout
+inheritance rule transferred to Skyrim. Its exact inputs are:
+
+- `Sample/DebugSymbols/The Elder Scrolls V - Skyrim (PC)/TESV.exe`: 20,807,680 bytes,
+  SHA-256 `311e71737b597ddc02a8d26d83bb5b0b2896c9041a69f580e1b4de875c4bb8bd`;
+  PE machine `0x014C`, image base `0x00400000`, COFF timestamp `0x51E657AD`.
+- The adjacent `TESV.map`: 41,662,359 bytes,
+  SHA-256 `fed7f0b964ea752fe677f4c413c37c97b5cad21541755c69c701a66423b288b2`.
+
+The map names `TESNPC::CopyFromTemplateForm(TESActorBase*)` at `0x005EAC70`.
+The complete function ends at `0x005EB5B9` (RVA `0x001EAC70`, file offset
+`0x001EA070`, 2,378 bytes; range SHA-256
+`59defe56f4d127695a10d1779968a0909e7a0ce4431542855f602d391300bab4`).
+Addresses below are virtual addresses in this exact image; all offsets are hexadecimal.
+The method's receiver is the `TESActorBaseData` component at `NPC + 0x20`.
+
+### Dispatch and parent order
+
+`GetTemplateUseFlag` at `0x00470F10..0x00470F53` computes `1 << index` and tests
+that bit against the U16 at component `+0x16`. Thus index 1 means Use Stats
+`0x0002`, and index 8 means Use Inventory `0x0100`; the argument is not a mask.
+If both the stored template and explicit argument are null, `CopyFromTemplateForm`
+returns before processing the flags (`0x005EAC7C..0x005EAC8B`).
+
+For a concrete parent, `0x005EACF2..0x005EAD25` checks its stored template and
+`QCopiedTemplate()` (internal bit 15), and calls the parent's virtual
+`CopyFromTemplateForm` before the child's group copies. Completion sets that copied
+bit at `0x005EB5AC..0x005EB5B1`. This supports resolving each proved group through
+a direct NPC chain to the first actor that does not request that group.
+The engine also has explicit-actor, leveled-template and default-NPC dispatch
+(`0x005EACAF..0x005EACF0`); an inspection tool's refusal of those unimplemented
+branches is not a claim that the engine refuses them. The read does not establish
+a safe engine policy for malformed cycles.
+
+### Use Inventory: replacement, including empty outfits
+
+The branch `0x005EAD8C..0x005EADF7` tests index 8. It calls
+`TESContainer::CopyComponent` at `0x00473EA0..0x00473FA4`, which calls
+`FreeObjectList` (`0x00473B30..0x00473BD3`) before cloning the parent's entries.
+It replaces the child's container; it does not merge leftover child CNTO items.
+`ContainerObject::Copy` (`0x004739C0..0x00473A63`) preserves count and item, and
+copies nondefault extra data through `ContainerItemExtra::Copy`
+(`0x00410D90..0x00410DC2`, three U32 stores). The copy builds its runtime pointer
+array in reverse source-array order. Authored file/display order is therefore a
+separate inspection contract, not a proved engine draw or random-selection order.
+
+The same branch unconditionally copies both outfit pointers and the geared count:
+
+| Source accessor/field | Read | Destination in NPC |
+|---|---|---|
+| `QDefaultOutfit`, `0x009C47C0..0x009C47D3` | NPC `+0x13C` | component `+0x11C` = NPC `+0x13C` (DOFT) |
+| `QSleepOutfit`, `0x004B7470..0x004B7483` | NPC `+0x140` | component `+0x120` = NPC `+0x140` (SOFT) |
+| `QGearedUpWeapons`, `0x005EA890..0x005EA8A3` | byte at NPC `+0x151` | component `+0x131` = NPC `+0x151` |
+
+Zero outfit pointers and an empty source container clear the corresponding child
+values. There is no local-outfit fallback in this branch. These copies do not prove
+runtime equipment scoring, equip conflicts or game RNG; a labelled BMT seeded
+preview remains its own tool policy.
+
+### Use Stats: exact copied fields and limits
+
+The branch `0x005EB15F..0x005EB2F7` tests index 1 and copies:
+
+- Class (CNAM), stored level, Matches-PC-Level (`ACBS` flag `0x80`), calculation
+  minimum/maximum, speed multiplier, signed stamina/magicka/health offsets.
+- Both 18-byte skill arrays, via the copies at `0x005EB240..0x005EB278`, from
+  NPC `+0xE0` and `+0xF2`. Their identity is independently tied to the DNAM loader
+  `0x005E718C`, `NPC_DATA::operator=(NPC_DATA_PERSIST)` at `0x005E55A0`, and
+  `GetActorValue`'s skill-index path at `0x005EE0CD..0x005EE11D`. The latter adds
+  the offset array only when AutoCalc is false.
+- AutoCalc: after copying Matches-PC-Level, `0x005EB27B..0x005EB2C8` sets
+  `AutoCalc = MatchesPCLevel ? true : parent.IsAutoCalc()`. The TESNPC primary
+  vtable at `0x013C15DC` has slots `+0xF0`/`+0xF4` pointing to
+  `IsAutoCalc` (`0x005DE310`) and `SetAutoCalc` (`0x005DE360`), which read/write
+  ACBS flag `0x10`.
+- Bleedout-override flag `0x40000` and its stored U16 value, through
+  `0x005EB2CA..0x005EB2F7`; accessors are `0x005EB680`/`0x005EB6A0` and
+  `0x005EB6D0`/`0x005EB6F0`.
+
+This branch does **not** copy DNAM's U16 health/magicka/stamina tail. Inherited
+ACBS offsets and skill inputs must not be presented as computed runtime HMS.
+The bounded read does not establish level scaling, auto-calculation formulas,
+other template groups, LVLN spawn selection, default-NPC reconstruction, SSE
+behavior or equivalence to the different SteamStub-encrypted retail image.
+Product implementation and application acceptance remain separate from this read.

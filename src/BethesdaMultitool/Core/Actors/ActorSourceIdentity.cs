@@ -12,6 +12,8 @@ internal sealed record ActorSourceIdentity
     internal Func<uint, string?>? ResolveDefiningPlugin { get; init; }
     internal Func<uint, string?>? ResolveWinningPlugin { get; init; }
     internal Func<uint, string?>? ResolveMissingReason { get; init; }
+    /// <summary>The exact selected physical winner, when a merged source view is available.</summary>
+    internal Func<uint, LoadOrderRecordVersion?>? ResolveWinningRecord { get; init; }
     /// <summary>Maps an opaque actor/inventory schema reference through its declaring record's exact winning source; null refuses an unproved namespace.</summary>
     internal Func<uint, uint, uint?>? MapSchemaReference { get; init; }
 
@@ -22,6 +24,9 @@ internal sealed record ActorSourceIdentity
     {
         ResolveDefiningPlugin = selected.Order.GetOwner,
         ResolveWinningPlugin = id => selected.Index.Records.GetValueOrDefault(id)?.Winner.Plugin,
+        ResolveWinningRecord = id => selected.Index.Records.TryGetValue(id, out var record) &&
+            !record.DeletedByWinner && !record.TypeConflict && !record.HasAmbiguousWinningRecords &&
+            !record.Winner.WasClamped ? record.Winner : null,
         MapSchemaReference = (actorId, fileLocalId) =>
         {
             if (!selected.Index.Records.TryGetValue(actorId, out var actor) || actor.DeletedByWinner ||
