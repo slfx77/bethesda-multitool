@@ -2024,6 +2024,12 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                             MaterialTexturePathResolver.BuildStarfieldOpacityMapRequest(
                                 starfieldMaterialPath)))
                         : null;
+                var originalSkyrimSubsurface = sub.OriginalSkyrimSkin is { } originalSkin
+                    ? resources.AcquireTexture(() => ResolveTexture(originalSkin.SubsurfaceTexturePath))
+                    : null;
+                var originalSkyrimSpecular = sub.OriginalSkyrimSkin is { } originalSpecularSkin
+                    ? resources.AcquireTexture(() => ResolveTexture(originalSpecularSkin.SpecularTexturePath))
+                    : null;
                 var specularMap = !string.IsNullOrEmpty(sub.SpecularMapTexturePath)
                     ? resources.AcquireTexture(() => ResolveTexture(sub.SpecularMapTexturePath!))
                     : null;
@@ -2132,6 +2138,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     StarfieldOpacity = starfieldOpacity,
                     HasDerivedStarfieldNormal = normalBinding.IsDerived,
                     SpecularMap = specularMap,
+                    OriginalSkyrimSkin = sub.OriginalSkyrimSkin,
+                    OriginalSkyrimSubsurface = originalSkyrimSubsurface,
+                    OriginalSkyrimSpecular = originalSkyrimSpecular,
                     OblivionHairLayer = oblivionHairLayer,
                     GradientMap = gradientMap,
                     Lighting30GlowMap = lighting30GlowMap,

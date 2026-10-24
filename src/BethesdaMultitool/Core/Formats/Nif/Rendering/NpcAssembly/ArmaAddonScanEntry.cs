@@ -11,6 +11,10 @@ internal sealed class ArmaAddonScanEntry
     public string? FemaleModelPath { get; init; }
     public uint? RaceFormId { get; init; }
     public IReadOnlyList<uint> AdditionalRaceFormIds { get; init; } = [];
+    public byte MalePriority { get; init; }
+    public byte FemalePriority { get; init; }
+    public byte MaleModelCount { get; init; }
+    public byte FemaleModelCount { get; init; }
     public bool MaleWeightSlider { get; init; }
     public bool FemaleWeightSlider { get; init; }
     public uint? MaleTextureSetFormId { get; init; }

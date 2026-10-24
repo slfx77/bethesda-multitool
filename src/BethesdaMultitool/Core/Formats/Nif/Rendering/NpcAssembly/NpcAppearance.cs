@@ -1,3 +1,4 @@
+using System.Numerics;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
@@ -63,6 +64,7 @@ internal sealed class NpcAppearance
     public uint? SkinFormId { get; init; }
     public uint? DefaultOutfitFormId { get; init; }
     public float? Weight { get; init; }
+    public Vector3? BodyTint { get; init; }
     public IReadOnlyList<EquippedItem> SkinParts { get; init; } = [];
 
     // Hair color tint (packed 0x00BBGGRR from HCLR subrecord)
@@ -139,6 +141,7 @@ internal sealed class NpcAppearance
             SkinFormId = SkinFormId,
             DefaultOutfitFormId = DefaultOutfitFormId,
             Weight = Weight,
+            BodyTint = BodyTint,
             SkinParts = SkinParts,
             HairColor = HairColor,
             HairLength = HairLength,

@@ -25,7 +25,7 @@ internal static class NpcAppearanceSelection
             result.SourceHashes[entry.Path] = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
             var records = scan.ScanResult.MainRecords.Where(record =>
             {
-                if (!NpcAppearanceIndexBuilder.IsAppearanceRecord(record.RecordType)) return false;
+                if (!NpcAppearanceIndexBuilder.IsAppearanceRecord(record.RecordType, game)) return false;
                 var id = order.Map(entry.Path, record.FormId).LoadOrderFormId;
                 return selection.Records.TryGetValue(id, out var identity) &&
                     !identity.DeletedByWinner && !identity.TypeConflict && !identity.HasAmbiguousWinningRecords &&
@@ -57,6 +57,7 @@ internal static class NpcAppearanceSelection
         foreach (var (id, value) in source.Armors) target.Armors[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.ArmorAddons) target.ArmorAddons[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.Outfits) target.Outfits[map(id)] = value.Select(map).ToList();
+        foreach (var (id, value) in source.TextureSets) target.TextureSets[map(id)] = value with { FormId = map(id) };
         foreach (var (id, value) in source.Weapons) target.Weapons[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.Packages) target.Packages[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.Idles) target.Idles[map(id)] = Rebase(value, map);
@@ -92,6 +93,7 @@ internal static class NpcAppearanceSelection
         SkinFormId = MapOptional(value.SkinFormId, map),
         DefaultOutfitFormId = MapOptional(value.DefaultOutfitFormId, map),
         Weight = value.Weight,
+        BodyTint = value.BodyTint,
         IsFemale = value.IsFemale,
         HairFormId = MapOptional(value.HairFormId, map),
         EyesFormId = MapOptional(value.EyesFormId, map),
@@ -220,6 +222,10 @@ internal static class NpcAppearanceSelection
         FemaleModelPath = value.FemaleModelPath,
         RaceFormId = MapOptional(value.RaceFormId, map),
         AdditionalRaceFormIds = value.AdditionalRaceFormIds.Select(map).ToArray(),
+        MalePriority = value.MalePriority,
+        FemalePriority = value.FemalePriority,
+        MaleModelCount = value.MaleModelCount,
+        FemaleModelCount = value.FemaleModelCount,
         MaleWeightSlider = value.MaleWeightSlider,
         FemaleWeightSlider = value.FemaleWeightSlider,
         MaleTextureSetFormId = MapOptional(value.MaleTextureSetFormId, map),

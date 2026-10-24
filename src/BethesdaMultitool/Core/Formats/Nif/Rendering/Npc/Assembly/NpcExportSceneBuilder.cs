@@ -139,29 +139,46 @@ internal static class NpcExportSceneBuilder
         GlbScene scene,
         string nifPath,
         MeshArchiveSet meshArchives,
-        Dictionary<string, int> nodeIndicesByBoneName)
+        Dictionary<string, int> nodeIndicesByBoneName,
+        EquippedItem? source = null,
+        OriginalSkyrimBipedState? biped = null,
+        Vector3? bodyTint = null)
     {
+        // LoadBipedParts loads occupied models only. At an admitted model's own slot,
+        // HideShowSkinParts' own-slot shortcut already has the same model identity.
+        if (source is not null && biped is not null && !biped.IsModelSelected(source))
+        {
+            return;
+        }
         var raw = NpcMeshHelpers.LoadNifRawFromBsa(nifPath, meshArchives)
             ?? throw new InvalidDataException($"Required Skyrim actor source is unavailable: {nifPath}");
-        if (raw.Info.IsBigEndian || raw.Info.BinaryVersion != 0x14020007 ||
-            raw.Info.UserVersion != 12 || raw.Info.BsVersion != 83)
+        ValidateOriginalSkyrimSource(raw.Info, nifPath);
+        if (source?.SkyrimArmature?.RequiredCompanionPath is { } companion)
         {
-            throw new NotSupportedException($"Actor source is not the supported original Skyrim LE NIF profile: {nifPath}");
+            // LoadBipedParts loads both authored endpoints before cloning either exact endpoint.
+            var other = NpcMeshHelpers.LoadNifRawFromBsa(companion, meshArchives)
+                ?? throw new InvalidDataException($"Required Skyrim weight companion is unavailable: {companion}");
+            ValidateOriginalSkyrimSource(other.Info, companion);
         }
-
-        var extracted = NifExportExtractor.Extract(raw.Data, raw.Info);
+        var extracted = NifExportExtractor.Extract(raw.Data, raw.Info, preserveDismemberPartitions: true);
         if (extracted.MeshParts.Count == 0)
         {
             throw new InvalidDataException($"Required Skyrim actor source has no supported geometry: {nifPath}");
         }
 
+        if (source is not null && extracted.MeshParts.All(part => part.Skin is null))
+        {
+            OriginalSkyrimShieldAttachment.Add(scene, raw.Data, raw.Info, extracted, nifPath,
+                source, nodeIndicesByBoneName);
+            return;
+        }
+        var visible = new List<NifExportExtractor.ExtractedMeshPart>();
         foreach (var part in extracted.MeshParts)
         {
             if (part.Skin is null)
             {
                 throw new NotSupportedException($"Skyrim actor part has no explicit skin binding: {nifPath} / {part.Name}");
             }
-
             foreach (var bone in part.Skin.BoneNames)
             {
                 if (!nodeIndicesByBoneName.ContainsKey(bone))
@@ -169,11 +186,37 @@ internal static class NpcExportSceneBuilder
                     throw new NotSupportedException($"Skyrim actor part references missing skeleton joint '{bone}': {nifPath}");
                 }
             }
+            IReadOnlyList<OriginalSkyrimBipedState.PartitionSelection> selections = source is not null && biped is not null
+                ? biped.SelectPartitions(raw.Data, raw.Info, part.Submesh, source)
+                : [new OriginalSkyrimBipedState.PartitionSelection(part.Submesh.Triangles, source?.SkyrimArmature?.TextureSet)];
+            foreach (var selection in selections)
+            {
+                if (selection.Triangles.Length == 0)
+                {
+                    continue;
+                }
+                var selectedPart = new NifExportExtractor.ExtractedMeshPart
+                {
+                    Name = part.Name, Skin = part.Skin,
+                    ShapeLocalTransform = part.ShapeLocalTransform, ShapeWorldTransform = part.ShapeWorldTransform,
+                    ParentNodeBlockIndex = part.ParentNodeBlockIndex,
+                    Submesh = RenderableSubmeshCloner.DeepCloneWithTriangles(part.Submesh, selection.Triangles)
+                };
+                OriginalSkyrimSkinMaterialPolicy.Apply(selectedPart.Submesh, selection.TextureSet, bodyTint);
+                visible.Add(selectedPart);
+            }
         }
-
-        foreach (var part in extracted.MeshParts)
+        foreach (var part in visible)
         {
             AddSkinnedPart(scene, part, nodeIndicesByBoneName, nifPath);
+        }
+    }
+
+    private static void ValidateOriginalSkyrimSource(BethesdaMultitool.Core.Formats.Nif.Parser.NifInfo info, string path)
+    {
+        if (info.IsBigEndian || info.BinaryVersion != 0x14020007 || info.UserVersion != 12 || info.BsVersion != 83)
+        {
+            throw new NotSupportedException($"Actor source is not the supported original Skyrim LE NIF profile: {path}");
         }
     }
 

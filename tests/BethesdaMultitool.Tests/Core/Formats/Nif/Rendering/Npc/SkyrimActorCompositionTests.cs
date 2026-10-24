@@ -96,15 +96,17 @@ public sealed class SkyrimActorCompositionTests
     }
 
     [Fact]
-    public void PartiallyCoveredSkinCannotSilentlyDropUncoveredBodyGeometry()
+    public void PartiallyCoveredSkinRetainsItsSourceUntilExactPartitionSelection()
     {
         var appearance = new NpcAppearance
         {
             Game = BethesdaGame.Skyrim,
             SkinParts = [new EquippedItem { BipedFlags = 0x0C, MeshPath = "meshes/body-and-hands.nif" }]
         };
-        Assert.Throws<NotSupportedException>(() => NpcCompositionPlanner.BuildBodyParts(appearance,
+        var planned = Assert.Single(NpcCompositionPlanner.BuildBodyParts(appearance,
             new NpcCompositionOptions(), 0x04, null, null));
+        Assert.Equal("meshes/body-and-hands.nif", planned.MeshPath);
+        Assert.Same(appearance.SkinParts[0], planned.SkyrimSource);
     }
 
     private static NpcAppearance Appearance() => new()
@@ -118,8 +120,18 @@ public sealed class SkyrimActorCompositionTests
         HeadPartNifPaths = ["meshes/base-decoy.nif"],
         FaceGenSymmetricCoeffs = [1000],
         FaceGenTextureCoeffs = [1000],
-        SkinParts = [new EquippedItem { BipedFlags = 0x08, MeshPath = "meshes/body.nif" }],
-        EquippedItems = [new EquippedItem { BipedFlags = 0x04, MeshPath = "meshes/clothing.nif" }]
+        SkinParts = [new EquippedItem
+        {
+            BipedFlags = 0x08, MeshPath = "meshes/body.nif",
+            SkyrimArmature = new OriginalSkyrimArmature(1, 2, 0x08, 0, 1,
+                "meshes/body.nif", null, true, false, null)
+        }],
+        EquippedItems = [new EquippedItem
+        {
+            BipedFlags = 0x04, MeshPath = "meshes/clothing.nif",
+            SkyrimArmature = new OriginalSkyrimArmature(3, 4, 0x04, 1, 1,
+                "meshes/clothing.nif", null, false, false, null)
+        }]
     };
 
     private sealed class ActorFiles : IDisposable
@@ -130,7 +142,7 @@ public sealed class SkyrimActorCompositionTests
         {
             System.IO.Directory.CreateDirectory(Path.Combine(Directory, "meshes"));
             Write("skeleton.nif", NifK4SkyrimFixtures.SkinnedScene());
-            Write("body.nif", NifK4SkyrimFixtures.SkinnedScene());
+            Write("body.nif", NifK4SkyrimFixtures.SkinnedScene(133)); // Original TESV alias, not FO3 gore.
             Write("clothing.nif", NifK4SkyrimFixtures.SkinnedScene());
             Write("baked.nif", NifK4SkyrimFixtures.SkinnedScene());
             Write("base-decoy.nif", NifK4SkyrimFixtures.Scene());

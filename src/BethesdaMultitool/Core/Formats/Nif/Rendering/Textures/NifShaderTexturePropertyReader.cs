@@ -50,6 +50,7 @@ internal static class NifShaderTexturePropertyReader
                     PropertyType = propBlock.TypeName,
                     ShaderFlags = lsFlags1,
                     ShaderFlags2 = lsFlags2,
+                    OriginalSkyrimLighting = ReadOriginalSkyrimLighting(data, nif, propBlock),
                     UvOffset = uvOffset,
                     UvScale = uvScale,
                     TextureSlots = slots,
@@ -437,6 +438,37 @@ internal static class NifShaderTexturePropertyReader
 
         flags1 = BinaryUtils.ReadUInt32(data, pos, nif.IsBigEndian);
         flags2 = BinaryUtils.ReadUInt32(data, pos + 4, nif.IsBigEndian);
+    }
+
+    private static Materials.OriginalSkyrimLightingParameters? ReadOriginalSkyrimLighting(
+        byte[] data, NifInfo nif, BlockInfo propBlock)
+    {
+        if (nif.BsVersion != 83 || nif.IsBigEndian)
+        {
+            return null;
+        }
+        var pos = propBlock.DataOffset + 4; // BS83 Shader Type, then NiObjectNET.
+        var end = propBlock.DataOffset + propBlock.Size;
+        if (!NifBinaryCursor.SkipNiObjectNET(data, ref pos, end, false) || pos > end - 80)
+        {
+            return null;
+        }
+        // nif.xml BSLightingShaderProperty: flags/UV(24), texture(4), emission(16),
+        // clamp/alpha/refraction(12), gloss(4), specular RGB/strength(16), LE1(4).
+        var gloss = BinaryUtils.ReadFloat(data, pos + 56, false);
+        var color = new System.Numerics.Vector3(
+            BinaryUtils.ReadFloat(data, pos + 60, false),
+            BinaryUtils.ReadFloat(data, pos + 64, false),
+            BinaryUtils.ReadFloat(data, pos + 68, false));
+        var strength = BinaryUtils.ReadFloat(data, pos + 72, false);
+        var rolloff = BinaryUtils.ReadFloat(data, pos + 76, false);
+        if (!float.IsFinite(gloss) ||
+            !float.IsFinite(color.X) || !float.IsFinite(color.Y) || !float.IsFinite(color.Z) ||
+            !float.IsFinite(strength) || strength < 0f || !float.IsFinite(rolloff) || rolloff < 0f)
+        {
+            return null;
+        }
+        return new Materials.OriginalSkyrimLightingParameters(gloss, color, strength, rolloff);
     }
 
     private static List<string?> ReadBsLightingShaderTextureSlots(

@@ -296,6 +296,36 @@ internal static class NifSkinPartitionParser
         return allTriangles.Count == 0 ? null : [.. allTriangles];
     }
 
+    /// <summary>Retains each authored partition's mesh-domain faces for actor visibility selection.</summary>
+    internal static ushort[][]? ExtractTrianglePartitions(byte[] data, int offset, int size,
+        bool isBigEndian, uint bsVersion)
+    {
+        if (size < 4 || offset < 0 || size > data.Length - offset)
+        {
+            return null;
+        }
+        var reader = new TriangleReader
+        {
+            Data = data, Pos = offset, End = offset + size, IsBigEndian = isBigEndian
+        };
+        var count = reader.ReadUInt32();
+        if (count == 0 || count > 1000)
+        {
+            return null;
+        }
+        var result = new ushort[(int)count][];
+        for (var index = 0; index < result.Length; index++)
+        {
+            var triangles = new List<ushort>();
+            if (!TryExtractPartitionTriangles(ref reader, triangles, bsVersion))
+            {
+                return null;
+            }
+            result[index] = [.. triangles];
+        }
+        return result;
+    }
+
     /// <summary>
     ///     Extracts triangles from a single partition.
     /// </summary>

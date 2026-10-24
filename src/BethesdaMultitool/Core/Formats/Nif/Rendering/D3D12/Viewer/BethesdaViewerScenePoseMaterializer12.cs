@@ -72,9 +72,14 @@ internal static class BethesdaViewerScenePoseMaterializer12
             try
             {
                 var vertices = (GpuMeshUploader.GpuVertex[])submesh.Vertices.Clone();
+                var modelBasis = submesh.OriginalSkyrimSkin?.ModelSpaceNormals == true;
                 if (part.Skin is { } skin)
                 {
-                    if (SkinCurrentPose(scene, partIndex, part.Name, skin, vertices))
+                    if (modelBasis)
+                    {
+                        BethesdaViewerOriginalSkyrimSkin12.SetModelBasis(vertices);
+                    }
+                    if (SkinCurrentPose(scene, partIndex, part.Name, skin, vertices, modelBasis))
                     {
                         linearSkinningFallbackPartCount++;
                     }
@@ -101,14 +106,18 @@ internal static class BethesdaViewerScenePoseMaterializer12
                         }
                     }
 
-                    TransformRigid(vertices, world);
+                    if (modelBasis)
+                    {
+                        BethesdaViewerOriginalSkyrimSkin12.SetModelBasis(vertices);
+                    }
+                    TransformRigid(vertices, world, modelBasis);
                 }
 
                 ApplyNativeTint(
                     vertices,
                     part.NativeSemantics.TintColor,
                     submesh.StarfieldMaterialColor.IsVertexLerp ||
-                    part.NativeSemantics.IsFaceGen);
+                    part.NativeSemantics.IsFaceGen || submesh.OriginalSkyrimSkin is not null);
                 verticesByPart[partIndex] = vertices;
                 supported[partIndex] = true;
                 if (submesh.ParticleRuntime is not null)
@@ -305,7 +314,8 @@ internal static class BethesdaViewerScenePoseMaterializer12
         int partIndex,
         string partName,
         DecodedBethesdaViewerSkinBinding12 skin,
-        Span<GpuMeshUploader.GpuVertex> vertices)
+        Span<GpuMeshUploader.GpuVertex> vertices,
+        bool modelBasis = false)
     {
         if (skin.JointNodeIndices.Length == 0 ||
             skin.JointNodeIndices.Length != skin.InverseBindMatrices.Length)
@@ -404,19 +414,19 @@ internal static class BethesdaViewerScenePoseMaterializer12
                 positions, effectiveInfluences, skinMatrices);
         var posedNormals = useDualQuaternionSkinning
             ? NifSkinningMath.ApplySkinningNormalsDqs(
-                normals, effectiveInfluences, skinMatrices)
+                normals, effectiveInfluences, skinMatrices, normalizeResults: !modelBasis)
             : NifSkinningMath.ApplySkinningNormals(
-                normals, effectiveInfluences, skinMatrices);
+                normals, effectiveInfluences, skinMatrices, normalizeResults: !modelBasis);
         var posedTangents = useDualQuaternionSkinning
             ? NifSkinningMath.ApplySkinningNormalsDqs(
-                tangents, effectiveInfluences, skinMatrices)
+                tangents, effectiveInfluences, skinMatrices, normalizeResults: !modelBasis)
             : NifSkinningMath.ApplySkinningNormals(
-                tangents, effectiveInfluences, skinMatrices);
+                tangents, effectiveInfluences, skinMatrices, normalizeResults: !modelBasis);
         var posedBitangents = useDualQuaternionSkinning
             ? NifSkinningMath.ApplySkinningNormalsDqs(
-                bitangents, effectiveInfluences, skinMatrices)
+                bitangents, effectiveInfluences, skinMatrices, normalizeResults: !modelBasis)
             : NifSkinningMath.ApplySkinningNormals(
-                bitangents, effectiveInfluences, skinMatrices);
+                bitangents, effectiveInfluences, skinMatrices, normalizeResults: !modelBasis);
 
         for (var vertexIndex = 0; vertexIndex < vertices.Length; vertexIndex++)
         {
@@ -454,7 +464,8 @@ internal static class BethesdaViewerScenePoseMaterializer12
 
     internal static void TransformRigid(
         Span<GpuMeshUploader.GpuVertex> vertices,
-        Matrix4x4 world)
+        Matrix4x4 world,
+        bool modelBasis = false)
     {
         // Preserve the exact authored N/T/B payload on the overwhelmingly common identity path.
         // SpeedTree and classic basic-bump shaders intentionally encode data in vector magnitude.
@@ -467,9 +478,15 @@ internal static class BethesdaViewerScenePoseMaterializer12
         {
             var vertex = vertices[index];
             vertex.Position = Vector3.Transform(vertex.Position, world);
-            vertex.Normal = TransformDirectionPreservingMagnitude(vertex.Normal, world);
-            vertex.Tangent = TransformDirectionPreservingMagnitude(vertex.Tangent, world);
-            vertex.Bitangent = TransformDirectionPreservingMagnitude(vertex.Bitangent, world);
+            vertex.Normal = modelBasis
+                ? Vector3.TransformNormal(vertex.Normal, world)
+                : TransformDirectionPreservingMagnitude(vertex.Normal, world);
+            vertex.Tangent = modelBasis
+                ? Vector3.TransformNormal(vertex.Tangent, world)
+                : TransformDirectionPreservingMagnitude(vertex.Tangent, world);
+            vertex.Bitangent = modelBasis
+                ? Vector3.TransformNormal(vertex.Bitangent, world)
+                : TransformDirectionPreservingMagnitude(vertex.Bitangent, world);
             if (!IsFinite(vertex.Position) ||
                 !IsFinite(vertex.Normal) ||
                 !IsFinite(vertex.Tangent) ||

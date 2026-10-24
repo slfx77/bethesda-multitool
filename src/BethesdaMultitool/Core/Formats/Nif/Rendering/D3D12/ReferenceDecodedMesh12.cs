@@ -192,4 +192,6 @@ internal sealed record DecodedSubmesh12(
     // Strict TES4 source/composition eligibility; the normal's live format is read at draw time.
     bool UsesOblivionOrdinarySpecularPolicy = false,
     // Strict TES4 actor Hair only; positive resident LayerMap is sampled independently of BaseMap.
-    string? OblivionHairLayerTexturePath = null);
+    string? OblivionHairLayerTexturePath = null,
+    // Actor-composed original TESV only; deliberately not persisted as an ordinary archive mesh.
+    OriginalSkyrimSkinMaterial? OriginalSkyrimSkin = null);

@@ -65,7 +65,8 @@ internal static class NifSceneGraphWalker
     internal static void ClassifyBlocks(byte[] data, NifInfo nif,
         Dictionary<int, List<int>> nodeChildren, Dictionary<int, int> shapeDataMap,
         Dictionary<int, List<int>>? shapePropertyMap = null,
-        Dictionary<int, int>? shapeSkinInstanceMap = null)
+        Dictionary<int, int>? shapeSkinInstanceMap = null,
+        bool preserveDismemberPartitions = false)
     {
         var be = nif.IsBigEndian;
 
@@ -173,7 +174,7 @@ internal static class NifSceneGraphWalker
                     nif.Blocks[skinRef].TypeName == "BSDismemberSkinInstance")
                 {
                     var bodyParts = NifBlockParsers.ParseDismemberPartitions(data, nif.Blocks[skinRef], be);
-                    if (NifBlockParsers.IsDismemberGoreShape(bodyParts))
+                    if (!preserveDismemberPartitions && NifBlockParsers.IsDismemberGoreShape(bodyParts))
                     {
                         continue;
                     }

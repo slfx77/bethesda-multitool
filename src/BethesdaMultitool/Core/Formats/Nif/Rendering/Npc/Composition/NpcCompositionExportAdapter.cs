@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assets;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
@@ -129,12 +130,16 @@ internal static class NpcCompositionExportAdapter
         }
 
         var scene = skeletonContext.Scene;
+        var skyrimBiped = plan.Appearance.Game == BethesdaGame.Skyrim
+            ? new OriginalSkyrimBipedState(plan.BodyParts.Select(part => part.SkyrimSource)
+                .OfType<EquippedItem>().Concat(plan.BodyEquipment))
+            : null;
         foreach (var bodyPart in plan.BodyParts)
         {
             if (plan.Appearance.Game == BethesdaGame.Skyrim)
             {
                 NpcExportSceneBuilder.AddOriginalSkyrimSkinnedNif(scene, bodyPart.MeshPath, meshArchives,
-                    skeletonContext.NodeIndicesByBoneName);
+                    skeletonContext.NodeIndicesByBoneName, bodyPart.SkyrimSource, skyrimBiped, plan.Appearance.BodyTint);
                 continue;
             }
 
@@ -162,7 +167,7 @@ internal static class NpcCompositionExportAdapter
             foreach (var equipment in plan.BodyEquipment)
             {
                 NpcExportSceneBuilder.AddOriginalSkyrimSkinnedNif(scene, equipment.MeshPath, meshArchives,
-                    skeletonContext.NodeIndicesByBoneName);
+                    skeletonContext.NodeIndicesByBoneName, equipment, skyrimBiped, plan.Appearance.BodyTint);
             }
 
             if (plan.Options.IncludeWeapon && plan.Appearance.WeaponVisual is { IsVisible: true })

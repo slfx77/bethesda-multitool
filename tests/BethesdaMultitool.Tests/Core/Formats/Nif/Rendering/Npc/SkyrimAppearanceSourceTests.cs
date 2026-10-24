@@ -243,12 +243,12 @@ public sealed class SkyrimAppearanceSourceTests
         Assert.Equal(chestAddon, chestOwner.AddonFormId);
     }
 
-    /// <summary>An opposite-sex armature and ARMO world model cannot supply a missing selected-sex biped.</summary>
+    /// <summary>Only the verified female-to-male ARMA fallback is admitted; male does not borrow female/world models.</summary>
     /// <param name="female">The sex whose explicit armature path is absent.</param>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void MissingSelectedSexBodyDoesNotUseOppositeSexOrWorldModel(bool female)
+    public void MissingModelUsesOnlyTheAuthoredFemaleToMaleFallback(bool female)
     {
         const uint outfitId = 0x01000B00;
         const uint addonId = 0x01000C00;
@@ -257,11 +257,22 @@ public sealed class SkyrimAppearanceSourceTests
             Armor(SkinId, 1, "BODT", [addonId]),
             Addon(addonId, RaceId, 1, female ? "other-sex.nif" : null, female ? null : "other-sex.nif"));
         var appearance = new NpcAppearanceFactory(index).Build(NpcId, index.Npcs[NpcId], "Skyrim.esm");
-        Assert.Empty(appearance.SkinParts);
         Assert.NotNull(appearance.EquippedItems);
-        Assert.Empty(appearance.EquippedItems);
-        Assert.Contains(appearance.SourcePreparationIssues,
-            issue => issue.Contains("selected sex", StringComparison.OrdinalIgnoreCase));
+        if (female)
+        {
+            Assert.Equal(@"meshes\other-sex.nif", Assert.Single(appearance.SkinParts).MeshPath);
+            Assert.Equal(@"meshes\other-sex.nif", Assert.Single(appearance.EquippedItems).MeshPath);
+            Assert.Equal("MaleModelPath", Assert.Single(appearance.EquippedItems[0].AssetOwners).Field);
+            Assert.DoesNotContain(appearance.SourcePreparationIssues,
+                issue => issue.Contains("selected sex", StringComparison.OrdinalIgnoreCase));
+        }
+        else
+        {
+            Assert.Empty(appearance.SkinParts);
+            Assert.Empty(appearance.EquippedItems);
+            Assert.Contains(appearance.SourcePreparationIssues,
+                issue => issue.Contains("selected sex", StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     /// <summary>Authored template, weight-slider and texture overrides remain explicit unresolved source obligations.</summary>

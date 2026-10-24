@@ -33,6 +33,12 @@ public record TextureSetRecord : IReflectedEsmModel
     /// <summary>Environment/cube map texture path (TX05).</summary>
     public string? EnvironmentMapTexture { get; init; }
 
+    /// <summary>Authored TX06 path; its shader meaning is game/material specific.</summary>
+    public string? Texture06 { get; init; }
+
+    /// <summary>Authored TX07 path (original Skyrim model-space-normal specular map).</summary>
+    public string? Texture07 { get; init; }
+
     /// <summary>
     ///     Decal data (DODT subrecord, 36 bytes). Present on TXSTs that emit decals — blood
     ///     splatter, bullet impacts, weather-driven decals, etc. Pure terrain texture sets

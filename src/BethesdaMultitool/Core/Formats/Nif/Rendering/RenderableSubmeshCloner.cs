@@ -35,9 +35,18 @@ internal static class RenderableSubmeshCloner
         return CloneCore(geometry, renderState);
     }
 
+    /// <summary>Owns a selected index domain without mutating source geometry or skin vertex order.</summary>
+    internal static RenderableSubmesh DeepCloneWithTriangles(RenderableSubmesh source, ushort[] triangles)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(triangles);
+        return CloneCore(source, source, triangles);
+    }
+
     private static RenderableSubmesh CloneCore(
         RenderableSubmesh geometry,
-        RenderableSubmesh renderState)
+        RenderableSubmesh renderState,
+        ushort[]? triangles = null)
     {
         return new RenderableSubmesh
         {
@@ -46,7 +55,7 @@ internal static class RenderableSubmeshCloner
             Positions = (float[])geometry.Positions.Clone(),
             LocalBounds = geometry.LocalBounds,
             OblivionEyeBounds = geometry.OblivionEyeBounds,
-            Triangles = (ushort[])geometry.Triangles.Clone(),
+            Triangles = (ushort[])(triangles ?? geometry.Triangles).Clone(),
             Normals = geometry.Normals is null ? null : (float[])geometry.Normals.Clone(),
             UVs = geometry.UVs is null ? null : (float[])geometry.UVs.Clone(),
             VertexColors = geometry.VertexColors is null ? null : (byte[])geometry.VertexColors.Clone(),
@@ -115,6 +124,7 @@ internal static class RenderableSubmeshCloner
             EnvMapScale = renderState.EnvMapScale,
             RenderOrder = renderState.RenderOrder,
             TintColor = renderState.TintColor,
+            OriginalSkyrimSkin = renderState.OriginalSkyrimSkin,
             UsesClassicHairMaterial = renderState.UsesClassicHairMaterial,
             HasAuthoredOblivionHairLayerInputs = geometry.HasAuthoredOblivionHairLayerInputs &&
                                                  renderState.HasAuthoredOblivionHairLayerInputs,

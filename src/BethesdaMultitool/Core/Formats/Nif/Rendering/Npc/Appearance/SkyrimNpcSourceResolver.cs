@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 
 /// <summary>
 ///     Resolves only explicit Skyrim NPC/RACE skin and direct default-outfit references. It does
-///     not choose leveled outfits, template winners, alternate weight meshes or compatible races.
+///     not choose leveled outfits, template winners, interior weights or compatible races.
 /// </summary>
 internal static class SkyrimNpcSourceResolver
 {
@@ -93,22 +93,48 @@ internal static class SkyrimNpcSourceResolver
                 continue;
             }
 
-            if ((npc.IsFemale ? addon.FemaleTextureSetFormId : addon.MaleTextureSetFormId) is > 0 ||
-                (npc.IsFemale ? addon.FemaleAlternateTextures : addon.MaleAlternateTextures))
-            {
-                issues.Add($"Skyrim ARMA {addonId:X8} requires an unresolved authored texture override.");
-            }
-
-            if (npc.IsFemale ? addon.FemaleWeightSlider : addon.MaleWeightSlider)
-            {
-                issues.Add($"Skyrim ARMA {addonId:X8} requires weight interpolation ({npc.Weight}); alternate mesh binding is unresolved.");
-            }
-
-            var mesh = npc.IsFemale ? addon.FemaleModelPath : addon.MaleModelPath;
+            // TESObjectARMA::GetBipedTESModel (original TESV 004E4DC0) falls back
+            // only from an empty female model to the authored male model. Its material follows
+            // that effective sex too; do not use the missing female material with a male mesh.
+            var effectiveFemale = npc.IsFemale && !string.IsNullOrWhiteSpace(addon.FemaleModelPath);
+            var mesh = effectiveFemale ? addon.FemaleModelPath : addon.MaleModelPath;
             if (string.IsNullOrWhiteSpace(mesh))
             {
                 issues.Add($"Skyrim ARMA {addonId:X8} has no authored model for the selected sex.");
                 continue;
+            }
+
+            if (effectiveFemale ? addon.FemaleAlternateTextures : addon.MaleAlternateTextures)
+            {
+                issues.Add($"Skyrim ARMA {addonId:X8} has unresolved per-shape alternate textures.");
+            }
+
+            var textureSetId = effectiveFemale ? addon.FemaleTextureSetFormId : addon.MaleTextureSetFormId;
+            var textureSet = textureSetId is > 0 ? index.TextureSets.GetValueOrDefault(textureSetId.Value) : null;
+            if (textureSetId is > 0 && textureSet is null)
+            {
+                issues.Add($"Skyrim ARMA {addonId:X8} references an unavailable texture set TXST {textureSetId:X8}.");
+            }
+
+            var authoredMesh = NpcAppearancePathDeriver.AsMeshPath(mesh)!;
+            var selectedMesh = authoredMesh;
+            string? companion = null;
+            var modelCount = effectiveFemale ? addon.FemaleModelCount : addon.MaleModelCount;
+            var weightSlider = effectiveFemale ? addon.FemaleWeightSlider : addon.MaleWeightSlider;
+            if (modelCount > 1 || weightSlider)
+            {
+                if (npc.Weight is not (0f or 100f) || authoredMesh.Length < 6 ||
+                    authoredMesh[^6] != '_' || authoredMesh[^5] is not ('0' or '1') ||
+                    !authoredMesh.EndsWith(".nif", StringComparison.OrdinalIgnoreCase))
+                {
+                    issues.Add($"Skyrim ARMA {addonId:X8} requires weight interpolation ({npc.Weight}); only authored endpoint pairs are prepared.");
+                }
+                else
+                {
+                    var prefix = authoredMesh[..^5];
+                    selectedMesh = prefix + (npc.Weight == 100f ? "1" : "0") + authoredMesh[^4..];
+                    companion = prefix + (npc.Weight == 100f ? "0" : "1") + authoredMesh[^4..];
+                }
             }
 
             var item = new EquippedItem
@@ -116,11 +142,14 @@ internal static class SkyrimNpcSourceResolver
                 // Worn selection is ARMO's slot mask; ARMA's larger partition mask describes
                 // source skin coverage and must not create false conflicts between outfit items.
                 BipedFlags = skin ? addon.BipedFlags : armor.BipedFlags,
-                MeshPath = NpcAppearancePathDeriver.AsMeshPath(mesh)!,
-                AttachmentMode = EquipmentAttachmentMode.None
+                MeshPath = selectedMesh,
+                AttachmentMode = EquipmentAttachmentMode.None,
+                SkyrimArmature = new OriginalSkyrimArmature(armorId, addonId, addon.BipedFlags,
+                    effectiveFemale ? addon.FemalePriority : addon.MalePriority, modelCount,
+                    authoredMesh, companion, skin, effectiveFemale, textureSet)
             };
             item.AssetOwners.Add(new EquipmentAssetOwner(armorId, addonId,
-                npc.IsFemale ? "FemaleModelPath" : "MaleModelPath", armorId));
+                effectiveFemale ? "FemaleModelPath" : "MaleModelPath", armorId));
             parts.Add(item);
         }
 
