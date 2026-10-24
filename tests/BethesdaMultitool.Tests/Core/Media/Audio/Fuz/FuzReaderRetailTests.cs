@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.Bsa.Extraction;
 using BethesdaMultitool.Core.Media.Audio.Fuz;
+using BethesdaMultitool.Core.Media.Audio.Lip;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -25,6 +26,58 @@ public sealed class FuzReaderRetailTests
 
     /// <summary>Requires the repository's explicit real-asset test opt-in.</summary>
     public FuzReaderRetailTests() => BucketBTestGuard.SkipUnlessEnabled();
+
+    /// <summary>Checks one already pinned original Skyrim line against a literal independent byte/grid witness.</summary>
+    /// <remarks>
+    ///     TESV.exe/map SHA 311e7173/fed7f0b9: LoadFromStream 004BB7C0, Scatter 004BBB20 and indexed channel
+    ///     names 0064B2E0/0064B310. A read-only Python byte expansion measured 17964 bytes (12 + 136*132),
+    ///     SHA 0b661f1fd6f848f5b94bb02eeec6a9eb52a273cbb5f5bfae7277aa75636c7c4f.
+    ///     This checks source decoding only, not SSE engine parity, actor morph mapping or audio synchronization.
+    /// </remarks>
+    [Fact]
+    public void OriginalSkyrimLipMatchesIndependentGridWitness()
+    {
+        var archive = RealAssetPaths.SteamGameFile(Legendary, LegendaryVoices,
+            @"Sample\Builds\The Elder Scrolls V - Skyrim (2026-6-16, Steam - Final)\Data\Skyrim - Voices.bsa");
+        Assert.SkipUnless(archive is not null, RealAssetPaths.SkipMessage("Original Skyrim - Voices.bsa"));
+        byte[] original;
+        using (var extractor = new BsaExtractor(archive))
+        {
+            var entry = extractor.Archive.FindFile(
+                @"sound\voice\skyrim.esm\malecommoneraccented\dgintimidatequest__0003ff66_1.fuz");
+            Assert.NotNull(entry);
+            original = extractor.ExtractFile(entry);
+        }
+        Assert.Equal(26080, original.Length);
+        Assert.Equal("704cdd1ce8c86e621d41772ba2cfda3019c620ec55177df52046c42360e471ba",
+            Convert.ToHexStringLower(SHA256.HashData(original)));
+        var container = FuzReader.Read(original, TestContext.Current.CancellationToken);
+        Assert.Equal(5140, container.LipLength);
+        Assert.Equal("49420e013ca9c56a43b0880892cc1e05ccd3b5e8a9f4ccabec73f36740a368fa",
+            Convert.ToHexStringLower(SHA256.HashData(container.Lip.Span)));
+        var timeline = LipDecoder.Decode(container.Lip.Span, TestContext.Current.CancellationToken);
+        Assert.Equal(13u, timeline.Flags);
+        Assert.Equal(17980u, timeline.DeclaredSize);
+        Assert.Equal(5140, timeline.EncodedSize);
+        Assert.Equal(136, timeline.FrameCount);
+        Assert.Equal(-4, timeline.StartingFrame);
+        Assert.Equal(0x3977C773, BitConverter.SingleToInt32Bits(timeline.GetValue(0, 0)));
+        Assert.Equal(0x39F7C773, BitConverter.SingleToInt32Bits(timeline.GetValue(0, 5)));
+        Assert.Equal(0x39D1D8C6, BitConverter.SingleToInt32Bits(timeline.GetValue(0, 8)));
+        Assert.Equal(4.5, timeline.GetRelativeTimeSeconds(135));
+        var nonzero = 0;
+        for (var row = 0; row < timeline.FrameCount; row++)
+        {
+            foreach (var track in LipTimeline.Tracks)
+            {
+                if (timeline.GetValue(row, track.Index) != 0f)
+                {
+                    nonzero++;
+                }
+            }
+        }
+        Assert.Equal(804, nonzero);
+    }
 
     /// <summary>
     ///     Each sampled member splits into the LIP and audio byte ranges the scan hashed. The rows are every member the
