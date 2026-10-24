@@ -81,7 +81,7 @@ public static class EsmDisplayHelpers
     public static void RenderHexDumpPanel(byte[] data, int maxBytes = 128, string title = "Hex Dump")
     {
         var displayData = data.Length > maxBytes ? data.Take(maxBytes).ToArray() : data;
-        var panel = new Panel(EsmHelpers.HexDump(displayData, maxBytes))
+        var panel = new Panel(new Text(EsmHelpers.HexDump(displayData, maxBytes)))
             .Border(BoxBorder.Rounded)
             .BorderColor(Color.Grey)
             .Header(title);
