@@ -126,6 +126,79 @@ as failures. Its generated manifest includes every input hash. Set
 `LipCorpusTests.MatchesIndependentManifest` against those exact files; absent
 explicit inputs are reported as a skip, never a successful corpus check.
 
+## New Vegas head-target consumer boundary
+
+The matching August 22, 2010 Xbox 360 MemDebug image and PDB establish the
+head target separately from the July codec evidence above. The PE CodeView and
+PDB identity agree: GUID `97dea974-924d-46fa-84f0-8907fb7a1384`, age `1`.
+The image is PowerPC (`0x01F2`); PDB section 4 maps to `.text` at `0x82250000`.
+
+`Actor::CreateRagdollInstance` (`0x826CC148`, length `0x828`) calls
+`BGSBodyPartData::BuildIKPartList` at `0x826CC3EC`. That helper
+(`0x82423290-0x824232F0`) includes body parts with HasIKData flag bit 1.
+The actor loop tests headtracking flag bit 5 at `0x826CC4CC-0x826CC4D8`, then
+passes that part's `+0x14` string to `InitLookIK` at `0x826CC510`. The exact
+PDB `BGSBodyPart` field list (`0x187C7`) names this field `IKStartNodeName`;
+`BGSBodyPart::Load` recognizes literal `BPNI` and assigns the same field at
+`0x82422334-0x8242237C`. Thus the target is the selected authored BPTD/BPNI
+node, not a fixed head label or a guess from the mesh name.
+
+`InitLookIK` (`0x82B23770`) calls `InitBoneParams` (`0x82B1E338`) with role 1.
+The latter resolves the supplied name through `hkaSkeletonUtils::findBoneWithName`
+(`0x82B92AA0`) and stores its index at controller `+0x104 + 0x50*role`, hence
+`+0x154` for the head. `Actor::UpdateRagdollAnimState`
+(`0x826C47A0`, length `0x600`) invokes animation virtual slot `+0x9C` at
+`0x826C4CA4`; its table entry at `0x82065A48` points to the symbol-proved
+`GetModifierValuesAsRotation` (`0x8247C4D0`). It copies returned WXYZ into
+controller XYZW at `+0xD0..+0xDC`. `DoLookAtIK` (`0x82B20418`) obtains the
+current head through `hkaPose::accessBoneModelSpace` (`0x82B900A0`) using
+that `+0x154` index and consumes the stored offset quaternion.
+
+The 88-byte composition block `0x82B204B8-0x82B20510` loads speech offset
+`S = controller[+0xD0]` and the current head model-space quaternion `P`.
+Its four `vpermwi128` instructions have immediates `0x63`, `0x87`, `0x87`,
+`0x63`, selecting YZXW/ZXYW lanes. At `0x82B20508`, `vrlimi128` has mask
+`1`, rotation `0`: it replaces only W. Expanding the actual instructions gives
+Hamilton product `P * S`, expressed in XYZW lanes as:
+
+```text
+result.xyz = P.w*S.xyz + S.w*P.xyz + cross(P.xyz, S.xyz)
+result.w   = P.w*S.w - dot(P.xyz, S.xyz)
+```
+
+The ordinary vector multiply-add at `0x82B20500` forms the first vector sum;
+the destination-reusing `vmaddfp128` at `0x82B20504` adds `P*S.w`. The final
+store at `0x82B2050C` replaces only that head pose's quaternion. Translation
+and scale lanes are not written by this block. The following
+`0x82B20510-0x82B207FC` code walks the pose's parent-index/flag arrays,
+updates dependent pose entries and clears cached pose-state flags; this is
+not an instruction to rotate an isolated rendered head mesh while leaving
+its skeleton descendants unchanged. The base `P` is obtained after any
+preceding `BoneTrack` call in this routine, not from a constant rest rotation.
+
+The missing local Ghidra operands were resolved using primary Xenia source,
+revision `95a5c3ee250f80c3b9d139658649d9ffb6db3eec`:
+[`VX128_P` / `VX128_4` bit fields](https://github.com/xenia-project/xenia/blob/95a5c3ee250f80c3b9d139658649d9ffb6db3eec/src/xenia/cpu/ppc/ppc_instr.h)
+and [instruction semantics](https://github.com/xenia-project/xenia/blob/95a5c3ee250f80c3b9d139658649d9ffb6db3eec/src/xenia/cpu/ppc/ppc_emit_altivec.cc).
+The exact fetched source SHA-256 values are
+`3e55256543874c53745a130a29cc551252cc51326738d1e275d1abc64d6312bf` and
+`da7584e000f2965a49c8ccbc2e6989da7afc54dca2979fedf327415305dde943`,
+respectively. No decoder source or proprietary payload was imported.
+
+This establishes the matched FNV target and model-space quaternion product,
+not bit-exact VMX rounding, live viewer integration, gesture binding, FO3
+consumer equivalence or TESV node-composition transfer. A native adapter must
+resolve the authored source-qualified bone and compose over the current
+animation pose, propagate descendants, and preserve retirement and reset
+semantics before enabling head channels.
+
+| Private input or byte range | SHA-256 |
+| --- | --- |
+| August 22 MemDebug `Fallout_Release_MemDebug.exe`, 20815360 bytes | `ff2188b9dc168d49a765d01cb8ed0376ac06b5cce0846b6c521cf8923cdd2312` |
+| Matching `Fallout_Release_MemDebug.pdb`, 104729600 bytes | `d7564dc593ef7fa442ee3aca9212f913df4901cbe69691c130a9008538db2721` |
+| `Actor::UpdateRagdollAnimState`, VA `0x826C47A0`, `0x600` bytes | `9357c36ec830d9b0785582b529b5441ff4daba0c20912dd9733384f147c96fca` |
+| Composition block, VA `0x82B204B8`, `0x58` bytes, file offset `0xB154B8` | `d655fd566770e2903a59e09ab00660a893c5d42cd6fe1e6802209674833e7a41` |
+
 ## Original Skyrim evidence and scope
 
 The matching original Skyrim `TESV.exe` and map identify `LoadFromStream`
