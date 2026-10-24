@@ -14,6 +14,8 @@ insert_final_newline = true
 
 # Microsoft .NET properties
 csharp_prefer_braces = true:none
+# Preserve the existing application brace-style disposition over the Shared baseline.
+dotnet_diagnostic.IDE0011.severity = none
 
 # ReSharper properties
 resharper_apply_on_completion = true
@@ -29,21 +31,20 @@ dotnet_diagnostic.ca1305.severity = none
 # Suppress CA1720: Domain-specific identifiers (UInt8, Int32, Float) are intentional ESM field type names
 dotnet_diagnostic.ca1720.severity = none
 
-# Suppress CA1711/S2344: [Flags] enums with "Flags" suffix are intentional
+# Suppress CA1711 (formerly also S2344): [Flags] enums with "Flags" suffix are intentional
 dotnet_diagnostic.CA1711.severity = none
-dotnet_diagnostic.S2344.severity = none
 
-# Suppress LINQ suggestions: explicit loops are preferred in performance-sensitive code
-dotnet_diagnostic.S3267.severity = none  # Loop should be simplified using LINQ
-dotnet_diagnostic.S1155.severity = none  # Use .Any() instead of .Count()
-dotnet_diagnostic.S6608.severity = none  # Use indexing instead of First()/Last()
+# Explicit loops remain preferred in performance-sensitive code. Former S3267,
+# S1155 and S6608 findings retain that source-review disposition; do not rewrite
+# loops solely to satisfy a different analyzer heuristic.
 
 # Code quality — these are inherent to binary format parsing (large switch statements,
 # many record types, orchestrator classes referencing dozens of handlers).
 # Kept as suggestions so they remain visible in IDE but don't pollute build output.
-dotnet_diagnostic.S3776.severity = suggestion   # Cognitive complexity — irreducible in binary parsers
+# Cognitive/nesting review (formerly S3776) remains separate from CA1502.
+# CA1506 is a coupling review input, not a claim of identical S1200 coverage.
 dotnet_diagnostic.CA1502.severity = suggestion  # Cyclomatic complexity — large switch statements
-dotnet_diagnostic.S1200.severity = suggestion   # Class coupling — orchestrators legitimately reference many types
+dotnet_diagnostic.CA1506.severity = suggestion   # Class coupling — orchestrators legitimately reference many types
 dotnet_diagnostic.IDE0060.severity = suggestion # Unused parameters — project uses _ discard convention
 
 # Unused code detection (enable as warnings)
@@ -57,13 +58,10 @@ dotnet_diagnostic.ca1823.severity = warning # Unused private field
 # fields to properties risks silent struct copies on hot paths. Classes are still flagged.
 dotnet_code_quality.CA1051.exclude_structs = true
 
-# S125 (commented-out code) misfires on explanatory prose containing code-like tokens — math
-# notation such as (V1-V0) x (V2-V0), trailing semicolons, '*'-bulleted lists, and PascalCase
-# identifiers that name real symbols. The rule can't tell a comment that mentions an identifier
-# from commented-out code; every current hit is a genuine comment. Kept as a suggestion (visible
-# in the IDE so real dead code still surfaces) rather than a build warning, matching the
-# heuristic-rule handling above.
-dotnet_diagnostic.S125.severity = suggestion
+# Former S125 coverage is retained in source review: preserve explanatory math,
+# semicolons, bulleted prose and real identifier references; remove abandoned
+# implementation where found. No replacement diagnostic proves this obligation.
+# See shared/Multitool.Shared/docs/analyzer-profiles.md.
 
 # XAML files
 [*.xaml]

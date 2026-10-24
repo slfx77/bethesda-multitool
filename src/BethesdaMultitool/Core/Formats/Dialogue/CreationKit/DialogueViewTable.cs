@@ -95,7 +95,11 @@ public sealed record DialogueViewCell(string Text, int RowSpan, int ColumnSpan, 
 public sealed record DialogueViewTextStyle(int Alignment, int LineAlignment, uint? Foreground, uint? Background, string Format);
 
 /// <summary>The inherited authored font. Unit is retained rather than silently converted.</summary>
-public sealed record DialogueViewFont(string Name, double Size, bool Bold, bool Italic, bool Underline, string Unit);
+public sealed record DialogueViewFont(string Name, double Size, bool Bold, bool Italic, bool Underline, string Unit)
+{
+    /// <summary>The explicit authored strikeout flag; absent flags retain the legacy unstruck default.</summary>
+    public bool Strikeout { get; init; }
+}
 
 /// <summary>A visible cell rectangle in the node's original coordinate system.</summary>
 public sealed record DialogueViewCellPlacement(int Index, int Row, int Column, int RowSpan, int ColumnSpan, DialogueViewBounds Bounds);

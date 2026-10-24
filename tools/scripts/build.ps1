@@ -5,6 +5,8 @@ Bethesda retains its tests-only and isolated defaults; Full includes its GUI tar
 AnalyzerProfile defaults to Development; pack/publish require Full. SkipAnalyzers selects Fast.
 CompilerParallel controls compiler/analyzer concurrency; omitted preserves the compiler default.
 Property accepts MSBuild properties without the -p: prefix. DryRun is observational.
+Windows admission uses current commit headroom; an explicit physical floor remains available.
+Other hosts use physical memory.
 #>
 [CmdletBinding(PositionalBinding = $false)]
 param(
@@ -18,7 +20,8 @@ param(
     [int]$MaxNodes = 0,
     [int]$MaxConcurrentBuilds = 2,
     [double]$CompilerHeapCapGB = 0,
-    [double]$MinFreeGB = 4,
+    [double]$MinFreeGB = $(if ($IsWindows) { 0 } else { 4 }),
+    [double]$MinCommitHeadroomGB = 4,
     [switch]$Full,
     [switch]$Isolated,
     [switch]$Shared,
@@ -33,7 +36,7 @@ $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $taskModule = Join-Path $taskRoot 'shared/Multitool.Shared/tools/scripts/Multitool.Build.psm1'
 if (-not (Test-Path -LiteralPath $taskModule)) {
-    throw 'The pinned Foundation build coordinator is missing. Authenticate with access to the private Multitool.Shared repository and run git submodule update --init --recursive. See README.md, Build from Source.'
+    throw 'The pinned shared build coordinator is missing. Initialize the recorded submodule before building.'
 }
 Import-Module $taskModule -Force
 $taskProfile = if (Test-Path -LiteralPath (Join-Path $taskRoot 'src/BethesdaMultitool/BethesdaMultitool.csproj')) { 'Bethesda' }

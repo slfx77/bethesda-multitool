@@ -60,6 +60,47 @@ public sealed class DialogueViewTableTests
         Assert.True(stream.CanRead);
     }
 
+    /// <summary>An explicit variant of the original global font reaches every table without losing unknown style evidence.</summary>
+    [Fact]
+    public void GlobalStrikeoutIsInheritedWithoutChangingOtherAuthoredStyles()
+    {
+        var xml = Encoding.UTF8.GetString(OriginalBytes());
+        var original = Read(xml);
+        var struck = Read(xml.Replace("<Strikeout>False</Strikeout>", "<Strikeout>True</Strikeout>", StringComparison.Ordinal));
+        var originalTables = original.Nodes.Where(node => node.Table is not null).Select(node => node.Table!).ToArray();
+        var struckTables = struck.Nodes.Where(node => node.Table is not null).Select(node => node.Table!).ToArray();
+        Assert.Equal(8, struckTables.Length);
+        for (var index = 0; index < struckTables.Length; index++)
+        {
+            Assert.False(originalTables[index].Font.Strikeout);
+            Assert.Equal(originalTables[index].Font with { Strikeout = true }, struckTables[index].Font);
+            Assert.Equal(originalTables[index].UninterpretedStyles, struckTables[index].UninterpretedStyles);
+            Assert.Equal(originalTables[index].Cells, struckTables[index].Cells);
+        }
+        Assert.Contains("CellFrameStyle=2", struckTables[0].UninterpretedStyles);
+        Assert.Contains("TextFormat.XValue=16", struckTables[0].UninterpretedStyles);
+    }
+
+    /// <summary>A local font can clear inherited strikeout while preserving its independent underline flag and legacy constructor.</summary>
+    [Fact]
+    public void LocalFontCanClearGlobalStrikeoutAndKeepUnderline()
+    {
+        var xml = Simple.Replace("<Nodes>", """
+            <Properties><Font><Name>Arial</Name><Size>12</Size><Unit>0</Unit><Strikeout>True</Strikeout></Font></Properties><Nodes>
+            """, StringComparison.Ordinal);
+        var inherited = Read(xml).Nodes[0].Table!;
+        Assert.True(inherited.Font.Strikeout);
+        Assert.False(inherited.Font.Underline);
+        var local = Read(xml.Replace("<Caption>Header</Caption>", """
+            <Caption>Header</Caption><Font><Name>Arial</Name><Size>12</Size><Unit>0</Unit><Underline>True</Underline><Strikeout>False</Strikeout></Font>
+            """, StringComparison.Ordinal)).Nodes[0].Table!;
+        Assert.Equal(new DialogueViewFont("Arial", 12, false, false, true, "0"), local.Font);
+        Assert.False(local.Font.Strikeout);
+        Assert.True(local.Font.Underline);
+        Assert.Equal("left", local.Cells[0].Text);
+        Assert.Empty(local.UninterpretedStyles);
+    }
+
     /// <summary>The real sidecar follows the same folder/ZIP production routes without extraction or content flattening.</summary>
     [Theory]
     [InlineData(false)]
