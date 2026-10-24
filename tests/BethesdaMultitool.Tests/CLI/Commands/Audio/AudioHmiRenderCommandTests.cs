@@ -166,7 +166,7 @@ public sealed class AudioHmiRenderCommandTests
     [InlineData("--render gm --loop stream", "stream applies to the .mid only; a render plays once (the default) or passes:K.")]
     [InlineData("--render gm --loop markers", "markers applies to XMIDI songs only; a render plays once (the default) or passes:K.")]
     [InlineData("--float", "--float applies to a render: pass --render gm.")]
-    [InlineData("--render fm", "'fm' is not a render: none (the default, the .mid only) or gm (the General MIDI device).")]
+    [InlineData("--render opl3", "'opl3' is not a render: none (the default, the .mid only), auto, gm or fm.")]
     [InlineData("--master-volume 128", "--master-volume 128 renders only: the engine then sends data bytes of 128")]
     [InlineData("--render gm --master-volume 129", "--master-volume takes 0 to 128")]
     [InlineData("--render gm --device A002", "--render gm plays what a General MIDI driver receives: --device A002 is not one")]

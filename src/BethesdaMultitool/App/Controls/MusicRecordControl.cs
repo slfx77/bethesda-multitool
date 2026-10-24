@@ -198,10 +198,10 @@ public sealed class MusicRecordControl : UserControl, IDisposable, IAsyncDisposa
                 try
                 {
                     var rendered = await Task.Run(
-                        () => AssetMusicSource.RenderPreview(song, ShippedGmRenderer.Get(), cancellationToken),
+                        () => AssetMusicSource.RenderPlaybackPreview(song, ShippedGmRenderer.Get, cancellationToken),
                         cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
-                    shown = AssetMusicSource.StatusOf(rendered);
+                    shown = rendered.Status;
                     var retained = lease;
                     lease = null;
                     return await AudioPreviewInput.CreateAsync(rendered.Audio.Riff, song.Name, true, retained,

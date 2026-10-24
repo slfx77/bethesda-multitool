@@ -21,10 +21,16 @@ internal sealed record AssetMusicSong(HmiMusicSource Source, DaggerfallSongDevic
     public bool HasLoop => Source.Song.LoopEndTick is not null;
 
     /// <summary>
-    ///     Whether the preview plays it: a General MIDI song or one FALL.EXE does not name. An FM song waits for the FM
-    ///     renderer (slice S5) and is never played on the General MIDI synthesizer.
+    ///     Whether its own device can preview it: FM requires the captured, allowlisted source-install data and never
+    ///     falls back to the General MIDI synthesizer; the other classes use the existing General MIDI path.
     /// </summary>
-    public bool CanPreview => Device.Class != DaggerfallSongDeviceClass.Fm;
+    public bool CanPreview => Device.Class != DaggerfallSongDeviceClass.Fm || FmInstall is not null;
+
+    /// <summary>Original allowlisted install data captured from this song's physical source, never another install.</summary>
+    public HmiOpl2DriverInstall? FmInstall { get; init; }
+
+    /// <summary>A named source-data refusal; MIDI remains available without the FM installation.</summary>
+    public string? FmUnavailableReason { get; init; }
 }
 
 /// <summary>A song's General MIDI preview: the playable RIFF and what was rendered.</summary>
@@ -34,6 +40,9 @@ internal sealed record AssetMusicSong(HmiMusicSource Source, DaggerfallSongDevic
 /// <param name="Renderer">The renderer that made it.</param>
 internal sealed record AssetMusicPreview(PlayableAudio Audio, AssetMusicSong Song, HmiGmPreview Render,
     GmRendererDescription Renderer);
+
+/// <summary>Either device class's playable PCM plus status, with no UI or session ownership.</summary>
+internal sealed record AssetMusicPlaybackPreview(PlayableAudio Audio, AssetMusicStatus Status);
 
 /// <summary>
 ///     What a song preview's status line states (<see cref="AssetMusicSource.StatusLine" />), kept apart from the
@@ -68,8 +77,8 @@ internal sealed record AssetMusicStatus(
 ///     same as the CLI's (the archive's file name, the entry and the archive's SHA-256, or the loose song's file name);
 ///     a General MIDI song, or one FALL.EXE does not name, previews as its General MIDI render
 ///     (<see cref="HmiMusicExport.RenderPreview" />: A000, master volume 127, once through, 16-bit PCM for the
-///     converted-PCM route), and an FM song is refused by name until the FM renderer exists (owner decision D3: C1-A,
-///     each song on its own device class). The status line names the device class, the synthesizer at its one fixed
+///     converted-PCM route). An FM song uses the captured original A002 driver/banks and the bounded YM3812 render,
+///     or is refused by name when that source data is unavailable (each song on its own device class). The status line names the device class, the synthesizer at its one fixed
 ///     level, the bank, the game's master volume, the span, the peak, the clipped samples, the player's volume (owner
 ///     decision D3: C9-A, 80 % when the player starts) and that nothing is normalized. This class's own texts are
 ///     resource-keyed (<see cref="ResourceKeys" />; Strings/en-US/Resources.resw), names and numbers raw; a refusal
@@ -96,7 +105,7 @@ internal static class AssetMusicSource
     /// <summary>Every resource key the song preview and its exports use, so a test can hold the resources to them.</summary>
     internal static IReadOnlyList<string> ResourceKeys { get; } =
     [
-        Key("Status"), Key("ClassGeneralMidi"), Key("ClassUnclassified"), Key("SiteRead"), Key("SiteInferred"),
+        Key("Status"), Key("ClassGeneralMidi"), Key("ClassFm"), Key("ClassUnclassified"), Key("SiteRead"), Key("SiteInferred"),
         Key("SpanOnce"), Key("SpanToEnd"), Key("Peak"), Key("Silent"), Key("FmRefused"), Key("Rendering"),
         Key("NoLoop"), Key("WroteMidi"), Key("WroteWav"), Key("TooManyPasses"), Key("WavUnavailable"),
         "MusicRecord_Heading"
@@ -151,7 +160,42 @@ internal static class AssetMusicSource
             ? HmiMusicSource.FromBytes(read.Data, name, Path.GetFileName(layer), read.Entry.Path,
                 ContainerSha256(layer))
             : HmiMusicSource.FromBytes(read.Data, name, name, null, null);
-        return new AssetMusicSong(music, DaggerfallSongDevices.Classify(name));
+        var song = new AssetMusicSong(music, DaggerfallSongDevices.Classify(name));
+        if (song.Device.Class == DaggerfallSongDeviceClass.Fm)
+        {
+            try
+            {
+                if (!Path.IsPathFullyQualified(layer))
+                    throw new NotSupportedException("The song's physical source path is unavailable for FM install data.");
+                song = song with { FmInstall = HmiOpl2DriverInstall.LoadForSource(layer, cancellationToken) };
+            }
+            catch (Exception exception) when (exception is IOException or NotSupportedException)
+            {
+                song = song with { FmUnavailableReason = exception.Message };
+            }
+        }
+        return song;
+    }
+
+    /// <summary>Renders each admitted song on its own device, lazily loading the GM bank only for GM playback.</summary>
+    public static AssetMusicPlaybackPreview RenderPlaybackPreview(AssetMusicSong song, Func<GmRenderer> loadGeneralMidi,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(song);
+        ArgumentNullException.ThrowIfNull(loadGeneralMidi);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (song.Device.Class != DaggerfallSongDeviceClass.Fm)
+        {
+            var preview = RenderPreview(song, loadGeneralMidi(), cancellationToken);
+            return new AssetMusicPlaybackPreview(preview.Audio, StatusOf(preview));
+        }
+        var renderer = new FmRenderer(song.FmInstall ?? throw new NotSupportedException(
+            song.FmUnavailableReason ?? "The song's original FM driver data is unavailable."));
+        var fm = HmiMusicExport.RenderFmPreview(song.Source.Song, renderer, cancellationToken);
+        return new AssetMusicPlaybackPreview(new PlayableAudio(fm.Riff, FmRenderer.DefaultRate, 16, 2),
+            new AssetMusicStatus(song.Device, "ymfm YM3812 81aec25", 0, "MELODIC.BNK + DRUM.BNK",
+                HmiPlayer.DefaultMasterVolume, fm.Plan.Playback.LoopApplied, fm.Render.SongSeconds,
+                fm.Render.TailSeconds, fm.Render.PeakDbfs, fm.ClippedSamples));
     }
 
     /// <summary>Renders the preview of a song <see cref="AssetMusicSong.CanPreview" /> admits.</summary>
@@ -165,7 +209,7 @@ internal static class AssetMusicSource
     {
         ArgumentNullException.ThrowIfNull(song);
         ArgumentNullException.ThrowIfNull(renderer);
-        if (!song.CanPreview)
+        if (song.Device.Class == DaggerfallSongDeviceClass.Fm)
         {
             throw new InvalidOperationException(song.Name + " is an FM song; its preview waits for the FM renderer.");
         }
@@ -214,7 +258,7 @@ internal static class AssetMusicSource
         ArgumentNullException.ThrowIfNull(song);
         ArgumentNullException.ThrowIfNull(strings);
         return strings.Format(Key("FmRefused"), Site(song.Device, strings),
-            string.Join(", ", song.Device.Counterparts));
+            string.Join(", ", song.Device.Counterparts), song.FmUnavailableReason ?? string.Empty);
     }
 
     /// <summary>Why a song's exports take no loop count: it has no loop point.</summary>
@@ -240,9 +284,12 @@ internal static class AssetMusicSource
     /// <summary>The device class as the status line names it.</summary>
     private static string ClassPhrase(DaggerfallSongDevice device, IStringCatalog strings)
     {
-        return device.Class == DaggerfallSongDeviceClass.GeneralMidi
-            ? strings.Format(Key("ClassGeneralMidi"), Site(device, strings))
-            : strings.GetString(Key("ClassUnclassified"));
+        return device.Class switch
+        {
+            DaggerfallSongDeviceClass.GeneralMidi => strings.Format(Key("ClassGeneralMidi"), Site(device, strings)),
+            DaggerfallSongDeviceClass.Fm => strings.Format(Key("ClassFm"), Site(device, strings)),
+            _ => strings.GetString(Key("ClassUnclassified"))
+        };
     }
 
     /// <summary>The first place FALL.EXE names the song, and whether that reading is read or inferred.</summary>

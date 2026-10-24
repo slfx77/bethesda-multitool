@@ -40,16 +40,18 @@ public static class AudioCommand
     ///     beside the executable (<see cref="GeneralMidiBank.LoadShipped()" />), or a test's synthetic bank. It is loaded
     ///     once per command, when the first song renders.
     /// </summary>
-    internal static Command Create(Func<GeneralMidiBank> loadBank)
+    internal static Command Create(Func<GeneralMidiBank> loadBank,
+        Func<string, CancellationToken, HmiOpl2DriverInstall>? loadFm = null)
     {
         ArgumentNullException.ThrowIfNull(loadBank);
         var command = new Command("audio", "Decode classic-game audio to standard formats");
-        command.Subcommands.Add(CreateDecodeCommand(loadBank));
+        command.Subcommands.Add(CreateDecodeCommand(loadBank, loadFm ?? HmiOpl2DriverInstall.LoadForSource));
         command.Subcommands.Add(CreateInfoCommand());
         return command;
     }
 
-    private static Command CreateDecodeCommand(Func<GeneralMidiBank> loadBank)
+    private static Command CreateDecodeCommand(Func<GeneralMidiBank> loadBank,
+        Func<string, CancellationToken, HmiOpl2DriverInstall> loadFm)
     {
         var command = new Command("decode", "Decode an audio file (or a whole archive) to WAV or MIDI");
         var inputArg = new Argument<string>("input")
@@ -81,17 +83,21 @@ public static class AudioCommand
         var renderOption = new Option<string?>("--render")
         {
             Description =
-                "HMI songs: also render each song as audio. gm: the General MIDI device, MeltySynth 2.4.1 playing the GeneralUser GS 2.0.3 BETA bank that ships beside BethesdaMultitool (never downloaded), written as <stem>.gm.wav with its receipt <stem>.render.json, from the music-start state, once through by default (--loop passes:K for more; stream is the .mid's only), at one fixed level, never normalized; an FM song renders on General MIDI only when asked, and says it is not the game's device for it. none (default): the .mid only"
+                "HMI songs: auto chooses each song's FM or General MIDI class; gm uses the shipped GeneralUser GS bank through MeltySynth; fm uses the verified A002 OPL2 driver data from this input's own DAGGER installation through ymfm YM3812. Writes <stem>.gm.wav or <stem>.fm.wav and <stem>.render.json, once through by default (--loop passes:K for more), at one fixed level, never normalized. Explicit gm preserves FM-on-GM labeling. none (default): the .mid only"
         };
         var floatOption = new Option<bool>("--float")
         {
             Description =
-                "With --render gm: write the WAV as 32-bit float, nothing clipped, instead of 16-bit PCM (rounded, clipped samples counted)"
+                "With an HMI audio render: write 32-bit float without clipping instead of 16-bit PCM (rounded, clipped samples counted)"
+        };
+        var rateOption = new Option<string?>("--rate")
+        {
+            Description = "HMI renders: 44100 (default), or native for FM chip samples labelled 49716 Hz; native is not a General MIDI rate"
         };
         var masterVolumeOption = new Option<int?>("--master-volume")
         {
             Description =
-                "HMI songs: FALL.EXE's music master volume, 0 to 128 (default 127, what the music starts at). 128 is what loading a save whose music slider was never moved applies: the engine then sends data bytes of 128, which a General MIDI device drops and a .mid cannot hold, so 128 needs --render gm and writes no .mid"
+                "HMI songs: FALL.EXE's music master volume, 0 to 128 (default 127). 128 is the loaded-save state: its data bytes cannot be held by a .mid, so it requires an audio render and writes no .mid"
         };
 
         command.Arguments.Add(inputArg);
@@ -102,12 +108,13 @@ public static class AudioCommand
         command.Options.Add(loopOption);
         command.Options.Add(renderOption);
         command.Options.Add(floatOption);
+        command.Options.Add(rateOption);
         command.Options.Add(masterVolumeOption);
         command.SetAction((parseResult, cancellationToken) => Guarded(async () =>
         {
             var exports = new HmiExports(HmiRenderChoice.Parse(parseResult.GetValue(renderOption),
-                parseResult.GetValue(floatOption), parseResult.GetValue(masterVolumeOption)), loadBank,
-                parseResult.GetValue(inputArg)!, cancellationToken);
+                parseResult.GetValue(floatOption), parseResult.GetValue(masterVolumeOption), parseResult.GetValue(rateOption)), loadBank,
+                loadFm, parseResult.GetValue(deviceOption) is not null, parseResult.GetValue(inputArg)!, cancellationToken);
             var source = new DecodeSourceOwner();
             await AssetExportWorkflow.RunAsync(() => source, captureFailure =>
             {
@@ -465,10 +472,11 @@ public static class AudioCommand
                     // error, which used to end the batch at that song.
                     var music = HmiMusicSource.FromBytes(bytes, entry.Name, Path.GetFileName(input), entry.FullPath,
                         exports.ContainerSha256(input));
-                    if (music.Song.Select(device).Tracks.Count == 0)
+                    var songDevice = exports.DeviceFor(music.Song, device);
+                    if (music.Song.Select(songDevice).Tracks.Count == 0)
                     {
                         AnsiConsole.MarkupLine("  [yellow]skipped[/] {0}: no track plays on device {1:X4}",
-                            Markup.Escape(entry.Name), device);
+                            Markup.Escape(entry.Name), songDevice);
                         skipped++;
                         continue;
                     }
@@ -955,22 +963,34 @@ public static class AudioCommand
     /// <param name="Format">The WAV's sample format (<c>--float</c>).</param>
     /// <param name="MasterVolume">FALL.EXE's music master volume (<c>--master-volume</c>, 127 by default).</param>
     /// <param name="Explicit">Whether any of the three was given.</param>
-    private sealed record HmiRenderChoice(bool Render, MusicSampleFormat Format, int MasterVolume, bool Explicit)
+    private sealed record HmiRenderChoice(string Mode, MusicSampleFormat Format, int MasterVolume, bool NativeRate, bool Explicit)
     {
+        public bool Render => Mode != "none";
         /// <summary>Why a render refuses XMIDI's <c>--loop markers</c>.</summary>
         private const string MarkersRefusal =
             "markers applies to XMIDI songs only; a render plays once (the default) or passes:K.";
 
         /// <summary>Parses the three options, refusing what cannot be written before anything is.</summary>
-        public static HmiRenderChoice Parse(string? render, bool asFloat, int? masterVolume)
+        public static HmiRenderChoice Parse(string? render, bool asFloat, int? masterVolume, string? rate)
         {
-            var renders = render?.ToLowerInvariant() switch
+            var mode = render?.ToLowerInvariant() switch
             {
-                null or "none" => false,
-                "gm" => true,
+                null or "none" => "none",
+                "gm" => "gm",
+                "fm" => "fm",
+                "auto" => "auto",
                 _ => throw new InvalidOperationException(
-                    $"'{render}' is not a render: none (the default, the .mid only) or gm (the General MIDI device).")
+                    $"'{render}' is not a render: none (the default, the .mid only), auto, gm or fm.")
             };
+            var renders = mode != "none";
+            var native = rate?.ToLowerInvariant() switch
+            {
+                null or "44100" => false,
+                "native" => true,
+                _ => throw new InvalidOperationException("--rate takes 44100 (the default) or native (FM only).")
+            };
+            if (rate is not null && !renders) throw new InvalidOperationException("--rate applies to HMI audio renders only.");
+            if (native && mode == "gm") throw new InvalidOperationException("--rate native applies to FM renders only; General MIDI uses 44100 Hz.");
             if (asFloat && !renders)
             {
                 throw new InvalidOperationException("--float applies to a render: pass --render gm.");
@@ -989,8 +1009,8 @@ public static class AudioCommand
                     "--master-volume 128 renders only: the engine then sends data bytes of 128, which a .mid cannot hold; pass --render gm (no .mid is written).");
             }
 
-            return new HmiRenderChoice(renders, asFloat ? MusicSampleFormat.Float32 : MusicSampleFormat.Pcm16, master,
-                render is not null || asFloat || masterVolume is not null);
+            return new HmiRenderChoice(mode, asFloat ? MusicSampleFormat.Float32 : MusicSampleFormat.Pcm16, master, native,
+                render is not null || asFloat || masterVolume is not null || rate is not null);
         }
 
         /// <summary>
@@ -1015,7 +1035,7 @@ public static class AudioCommand
                 throw new InvalidOperationException(MarkersRefusal);
             }
 
-            if (!HmiMusicExport.IsGeneralMidiDevice(device))
+            if (Mode == "gm" && !HmiMusicExport.IsGeneralMidiDevice(device))
             {
                 throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
                     $"--render gm plays what a General MIDI driver receives: --device {device:X4} is not one (A000, A001 or A008)."));
@@ -1055,6 +1075,7 @@ public static class AudioCommand
     ///     batch's summary. Unrelated old fixed-name partial files are never opened or deleted.
     /// </summary>
     private sealed class HmiExports(HmiRenderChoice choice, Func<GeneralMidiBank> loadBank,
+        Func<string, CancellationToken, HmiOpl2DriverInstall> loadFm, bool explicitDevice,
         string inputPath, CancellationToken cancellationToken)
     {
         private GmRenderer? _renderer;
@@ -1062,6 +1083,18 @@ public static class AudioCommand
         private int _songs;
         private int _renders;
         private int _fmOnGeneralMidi;
+        private int _fmRenders;
+        private FmRenderer? _fmRenderer;
+
+        /// <summary>Uses the same per-song device for batch admission and actual playback; explicit IDs are preserved.</summary>
+        public ushort DeviceFor(HmiFile song, ushort requested)
+        {
+            if (!choice.Render || explicitDevice) return requested;
+            return UsesFm(song) ? (ushort)HmiDriverImage.FmDeviceId : HmiFile.DefaultDevice;
+        }
+
+        private bool UsesFm(HmiFile song) => choice.Mode == "fm" || choice.Mode == "auto" &&
+            DaggerfallSongDevices.Classify(song.Name).Class == DaggerfallSongDeviceClass.Fm;
 
         /// <summary>
         ///     The HMI loop choice of the run's <c>--loop</c>, the render's checks first
@@ -1077,7 +1110,7 @@ public static class AudioCommand
         /// <summary>Loads the bank now when the run renders, so a missing bank is refused before anything is written.</summary>
         public void Prepare()
         {
-            if (choice.Render)
+            if (choice.Mode == "gm")
             {
                 _renderer ??= new MeltySynthGmRenderer(loadBank());
             }
@@ -1107,7 +1140,36 @@ public static class AudioCommand
             // RunDecode has admitted the existing input before it reaches an actual HMI export.
             var originalInputPath = Path.GetFullPath(inputPath);
             _songs++;
+            var fm = UsesFm(source.Song);
+            device = DeviceFor(source.Song, device);
+            if (fm)
+            {
+                _fmRenderer ??= new FmRenderer(loadFm(originalInputPath, cancellationToken));
+                var fmPlan = HmiMusicExport.PlanFm(source.Song,
+                    new HmiRenderRequest(device, choice.MasterVolume, loop, choice.Format), _fmRenderer,
+                    choice.NativeRate, cancellationToken);
+                if (quiet && loop.Mode == HmiLoopMode.Passes && fmPlan.Selection.Loop is null)
+                    AnsiConsole.MarkupLine("  [yellow]{0}[/]: {1}", Markup.Escape(source.Song.Name),
+                        Markup.Escape(DescribeNoLoop(loop)));
+                if (choice.MasterVolume <= HmiPlayer.DefaultMasterVolume)
+                    WriteHmiMidi(source.Song, device, outputDir, loop, choice.MasterVolume, quiet,
+                        path => HmiMusicExport.RefuseInputReplacement(originalInputPath, path), cancellationToken);
+                else if (!quiet) AnsiConsole.MarkupLine("  [yellow]{0}[/]: no .mid at master volume 128 (a MIDI file cannot hold its data bytes of 128)",
+                    Markup.Escape(source.Song.Name));
+                var fmExport = HmiMusicExport.WriteFm(source, fmPlan, _fmRenderer, outputDir, true,
+                    path => HmiMusicExport.RefuseInputReplacement(originalInputPath, path), cancellationToken);
+                _fmRenders++;
+                if (!quiet) AnsiConsole.MarkupLine("[green]Wrote[/] {0}  [grey]ymfm YM3812, chip level 1.0; game master {1}; {2} Hz dual mono; not normalized; receipt {3}[/]",
+                    Markup.Escape(fmExport.WavePath), choice.MasterVolume, fmExport.Render.SampleRate,
+                    Markup.Escape(Path.GetFileName(fmExport.ReceiptPath)));
+                if (!quiet && HmiMusicExport.LoopNote(loop, fmPlan.Selection) is { } loopNote)
+                    AnsiConsole.MarkupLine("  [grey]{0}[/]", Markup.Escape(loopNote));
+                return fmPlan.Playback.LoopApplied;
+            }
+            if (choice.Render && choice.NativeRate)
+                throw new InvalidOperationException("--rate native applies to FM renders only; General MIDI uses 44100 Hz.");
             Prepare();
+            if (choice.Render) _renderer ??= new MeltySynthGmRenderer(loadBank());
             var plan = _renderer is null
                 ? null
                 : HmiMusicExport.Plan(source.Song,
@@ -1157,6 +1219,7 @@ public static class AudioCommand
         /// <summary>A batch's render summary, after its songs.</summary>
         public void ReportBatch()
         {
+            if (_fmRenders != 0) AnsiConsole.MarkupLine("  [green]Rendered {0} HMI song(s) on FM OPL2[/] (ymfm YM3812, chip level 1.0; not normalized)", _fmRenders);
             if (_renders == 0 || _renderer is not { } renderer)
             {
                 return;

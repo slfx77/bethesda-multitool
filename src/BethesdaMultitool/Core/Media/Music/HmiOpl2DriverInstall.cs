@@ -12,13 +12,15 @@ namespace BethesdaMultitool.Core.Media.Music;
 /// <param name="Drum">DRUM.BNK, the second.</param>
 internal sealed record HmiOpl2DriverInstall(HmiDriverImage Image, AdlibBank Melodic, AdlibBank Drum)
 {
+    /// <summary>Original container identity only after its actual bytes passed the production allowlist.</summary>
+    public string? DriverContainerSha256 { get; init; }
     /// <summary>
     ///     Reads the three files from <paramref name="daggerDirectory" /> (<see cref="SelectInstallFile" /> matches
     ///     each name), refusing a missing directory (<see cref="DirectoryNotFoundException" />), a missing file (<see
     ///     cref="FileNotFoundException" />), a name two files match (<see cref="IOException" />) and any file whose
     ///     SHA-256 is not allowlisted (<see cref="NotSupportedException" />).
     /// </summary>
-    public static HmiOpl2DriverInstall Load(string daggerDirectory)
+    public static HmiOpl2DriverInstall Load(string daggerDirectory, CancellationToken cancellationToken = default)
     {
         if (!Directory.Exists(daggerDirectory))
         {
@@ -26,12 +28,35 @@ internal sealed record HmiOpl2DriverInstall(HmiDriverImage Image, AdlibBank Melo
         }
 
         var files = Directory.GetFiles(daggerDirectory);
-        var image = HmiDriverImage.FromInstallFile(ReadInstallFile(files, daggerDirectory, HmiDriverImage.FileName));
-        var melodic = AdlibBank.FromInstallFile(ReadInstallFile(files, daggerDirectory, AdlibBank.MelodicFileName),
+        cancellationToken.ThrowIfCancellationRequested();
+        var image = HmiDriverImage.FromInstallFile(ReadInstallFile(files, daggerDirectory, HmiDriverImage.FileName, cancellationToken));
+        var melodic = AdlibBank.FromInstallFile(ReadInstallFile(files, daggerDirectory, AdlibBank.MelodicFileName, cancellationToken),
             AdlibBank.MelodicFileName);
-        var drum = AdlibBank.FromInstallFile(ReadInstallFile(files, daggerDirectory, AdlibBank.DrumFileName),
+        var drum = AdlibBank.FromInstallFile(ReadInstallFile(files, daggerDirectory, AdlibBank.DrumFileName, cancellationToken),
             AdlibBank.DrumFileName);
-        return new HmiOpl2DriverInstall(image, melodic, drum);
+        return new HmiOpl2DriverInstall(image, melodic, drum) { DriverContainerSha256 = HmiDriverImage.InstallSha256 };
+    }
+
+    /// <summary>
+    /// Resolves only the original source's own DAGGER directory: a DAGGER root, its ARENA2 directory/song/archive,
+    /// or a game root with a direct DAGGER/DF/DAGGER child. Never searches another installed game or a global cache.
+    /// </summary>
+    public static HmiOpl2DriverInstall LoadForSource(string sourcePath, CancellationToken cancellationToken = default)
+    {
+        return Load(DirectoryForSource(sourcePath), cancellationToken);
+    }
+
+    /// <summary>The bounded source-relative location, independently testable without copyrighted driver bytes.</summary>
+    internal static string DirectoryForSource(string sourcePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
+        var fullPath = Path.GetFullPath(sourcePath);
+        var root = Directory.Exists(fullPath) ? fullPath : Path.GetDirectoryName(fullPath)!;
+        if (string.Equals(Path.GetFileName(root), "ARENA2", StringComparison.OrdinalIgnoreCase))
+            root = Path.GetDirectoryName(root)!;
+        if (Directory.Exists(Path.Combine(root, "DAGGER"))) root = Path.Combine(root, "DAGGER");
+        else if (Directory.Exists(Path.Combine(root, "DF", "DAGGER"))) root = Path.Combine(root, "DF", "DAGGER");
+        return root;
     }
 
     /// <summary>
@@ -63,8 +88,16 @@ internal sealed record HmiOpl2DriverInstall(HmiDriverImage Image, AdlibBank Melo
         return HmiOpl2Driver.Play(Image, Melodic, Drum, messages);
     }
 
-    private static byte[] ReadInstallFile(string[] files, string directory, string name)
+    private static byte[] ReadInstallFile(string[] files, string directory, string name, CancellationToken token)
     {
-        return File.ReadAllBytes(SelectInstallFile(files, directory, name));
+        token.ThrowIfCancellationRequested();
+        using var stream = File.OpenRead(SelectInstallFile(files, directory, name));
+        if (stream.Length > 1024 * 1024)
+            throw new NotSupportedException($"{name} exceeds the bounded FM install-data size (1 MiB).");
+        var bytes = new byte[checked((int)stream.Length)];
+        stream.ReadExactly(bytes);
+        if (stream.ReadByte() != -1) throw new IOException($"{name} changed length while its FM data was read.");
+        token.ThrowIfCancellationRequested();
+        return bytes;
     }
 }

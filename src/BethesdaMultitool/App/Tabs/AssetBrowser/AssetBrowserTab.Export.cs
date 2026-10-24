@@ -95,7 +95,7 @@ public sealed partial class AssetBrowserTab
             }
 
             MusicSampleFormat? format = wave ? MusicSampleFormat.Pcm16 : null;
-            if (loop.Passes > 1)
+            if (loop.Passes > 1 && song.Device.Class != DaggerfallSongDeviceClass.Fm)
             {
                 var most = await Task.Run(() => HmiMusicExport.MostPasses(song.Source.Song, HmiFile.DefaultDevice,
                     HmiPlayer.DefaultMasterVolume, format), token);
@@ -113,6 +113,21 @@ public sealed partial class AssetBrowserTab
             if (wave)
             {
                 SetLocalizedAssetExportStatus("AssetMusic_Rendering", song.Name);
+                if (song.Device.Class == DaggerfallSongDeviceClass.Fm)
+                {
+                    var fm = await Task.Run(() =>
+                    {
+                        var renderer = new FmRenderer(song.FmInstall ?? throw new NotSupportedException(
+                            song.FmUnavailableReason ?? "The song's original FM driver data is unavailable."));
+                        var fmRequest = new HmiRenderRequest((ushort)HmiDriverImage.FmDeviceId,
+                            HmiPlayer.DefaultMasterVolume, loop, MusicSampleFormat.Pcm16);
+                        var plan = HmiMusicExport.PlanFm(song.Source.Song, fmRequest, renderer, cancellationToken: token);
+                        return HmiMusicExport.WriteFm(song.Source, plan, renderer, output, overwrite, ValidateOutput, token);
+                    }, token);
+                    if (!_disposed) SetLocalizedAssetExportStatus("AssetMusic_WroteWav", fm.WavePath,
+                        Path.GetFileName(fm.ReceiptPath));
+                    return;
+                }
                 var request = new HmiRenderRequest(HmiFile.DefaultDevice, HmiPlayer.DefaultMasterVolume, loop,
                     MusicSampleFormat.Pcm16);
                 var render = await Task.Run(() => HmiMusicExport.WriteGeneralMidi(song.Source, request,
@@ -125,7 +140,9 @@ public sealed partial class AssetBrowserTab
             }
             else
             {
-                var midi = await Task.Run(() => HmiMusicExport.WriteMidi(song.Source.Song, HmiFile.DefaultDevice,
+                var device = song.Device.Class == DaggerfallSongDeviceClass.Fm
+                    ? (ushort)HmiDriverImage.FmDeviceId : HmiFile.DefaultDevice;
+                var midi = await Task.Run(() => HmiMusicExport.WriteMidi(song.Source.Song, device,
                     HmiPlayer.DefaultMasterVolume, loop, output, overwrite, ValidateOutput, token), token);
                 if (!_disposed)
                 {
