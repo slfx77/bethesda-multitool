@@ -313,3 +313,39 @@ OVERSNOW 9,849, not 31,002); 102,621 note-ons played; 100 notes in 42 songs rele
 velocities changed; no markers. passes:2: 130 jumps, 100 notes cut at the jumps, 678 restore messages, 104 notes
 released at the second stop; the jumps send 100 releases, 518 program changes and 160 pitch
 bends; the seam drops 9 events in 9 songs from pass 2 (lower tracks' events on the FE 15's tick).
+
+## OPL2 playback and export (source candidate, 2026-10-24)
+
+The FM application path now connects the existing HMI player, source-bound A002 driver model and ymfm YM3812 port.
+`audio decode <song-or-archive> --render auto` chooses the song's recorded device class; `fm` explicitly uses A002,
+`gm` retains the existing General MIDI behavior and calibration, and `none` remains the default MIDI-only export.
+An explicit `--device` is preserved and checked, including in archive batches. OPL3/A009 is not substituted with OPL2.
+FM writes `<stem>.fm.wav` and `<stem>.render.json`; `--float`, `--master-volume` and `--loop passes:K` apply.
+Master 128 writes no MIDI, and a song without a global loop still plays to its end without an invented repetition.
+
+FM reads `HMIMDRV.386`, `MELODIC.BNK` and `DRUM.BNK` only from that input's own source-relative DAGGER directory.
+The existing exact allowlists admit their captured bytes; nothing is downloaded, embedded, or borrowed from another
+installation. Assets and DMUS records retain those captured data with the selected song and reuse the existing
+leased native media session. Missing or unrecognized driver data gives a named FM refusal; MIDI remains available.
+FM never silently falls back to General MIDI.
+
+The default output is 44,100 Hz dual mono, using a bounded 64-tap Blackman-windowed sinc with the lower Nyquist
+cutoff. Filter coefficients have unity DC gain; this is not loudness normalization. Input positions use the exact
+3,579,545/72 clock ratio, not ymfm's truncated 49,715 label. `--rate native` bypasses resampling and labels the original
+chip samples 49,716 Hz in RIFF; the receipt retains the exact modeled chip rate and this integer-label distinction.
+The fixed scale is the chip's own 1.0, following the later recorded owner ruling in
+`TestOutput/music-s3s4-fm-core-20261022/NOTES.md:4–7`; no DOSBox mixer gain or per-song level adjustment is applied.
+
+Write pacing follows the already recorded capture-E PIT lattice and per-write cost (`OplWriteTiming`), with
+nonpositive-time writes before the first chip sample and subsequent writes rounded upward to a chip sample, at
+least one sample apart. Bursts longer than one timer period or overlapping the next burst are refused: the engine's
+busy-driver behavior is unproved. The original driver log, burst/write counts, exact input hashes, rate, clipping and
+level measurements are recorded. The render retains only bounded chip/filter history and streams exports through
+the existing sibling-stage publication and retirement path. Preview RIFF materialization is limited to fifteen
+minutes; it does not claim constant-memory playback.
+
+The source candidate still requires compilation, the focused synthetic regressions, original-driver/audio V2/V3
+comparison and listening/native-session acceptance. The older prototype's limited capture comparison is separate
+evidence, not qualification of these new C# rendering and application paths. Real-hardware timing, OPL3, rhythm
+output and the unsupported busy-driver cases remain outside this profile. The resolved FM-versus-GM arrangement
+and volume explanation is unchanged.

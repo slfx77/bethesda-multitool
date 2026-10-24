@@ -141,6 +141,8 @@ internal sealed class HmiOpl2Driver
     private int _loads;
     private AdlibBank? _melodic;
     private long _tick = long.MinValue;
+    private CancellationToken _cancellationToken;
+    private int _maximumWrites = int.MaxValue;
 
     /// <summary>A fresh driver (D1): the image's initial state, nothing loaded, nothing written.</summary>
     public HmiOpl2Driver(HmiDriverImage image, AdlibBank melodic, AdlibBank drum)
@@ -192,14 +194,31 @@ internal sealed class HmiOpl2Driver
     ///     order, sub; stable), the Init phase's to <see cref="Boot" />, the rest to <see cref="Send" />. Returns the
     ///     driver, whose <see cref="Writes" /> and <see cref="Log" /> hold the result.
     /// </summary>
+    /// <param name="image">Captured driver data.</param>
+    /// <param name="melodic">Captured melodic bank.</param>
+    /// <param name="drum">Captured drum bank.</param>
+    /// <param name="messages">Bounded HMI output including its Init phase.</param>
+    /// <param name="cancellationToken">Checked before sorting and on every dispatched message/register write.</param>
+    /// <param name="maximumWrites">Maximum retained register writes; legacy callers retain their existing default.</param>
+    /// <returns>The same completed driver model whose writes and rule log describe the render.</returns>
     public static HmiOpl2Driver Play(HmiDriverImage image, AdlibBank melodic, AdlibBank drum,
-        IReadOnlyList<HmiPlayedMessage> messages)
+        IReadOnlyList<HmiPlayedMessage> messages, CancellationToken cancellationToken = default,
+        int maximumWrites = int.MaxValue)
     {
+        ArgumentNullException.ThrowIfNull(messages);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumWrites);
+        cancellationToken.ThrowIfCancellationRequested();
         var ordered = messages.OrderBy(static m => (m.Tick, m.Phase, m.Order, m.Sub)).ToList();
-        var driver = new HmiOpl2Driver(image, melodic, drum);
+        var driver = new HmiOpl2Driver(image, melodic, drum)
+        {
+            _cancellationToken = cancellationToken,
+            _maximumWrites = maximumWrites
+        };
+        cancellationToken.ThrowIfCancellationRequested();
         driver.Boot(ordered.Where(static m => m.Phase == HmiPlayer.InitPhase).ToList());
         foreach (var message in ordered.Where(static m => m.Phase != HmiPlayer.InitPhase))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             driver.Send(message.Tick, message.Bytes);
         }
 
@@ -310,6 +329,11 @@ internal sealed class HmiOpl2Driver
 
     private void Write(int register, int value, OplWriteCause cause, int voice)
     {
+        _cancellationToken.ThrowIfCancellationRequested();
+        if (_writes.Count >= _maximumWrites)
+        {
+            throw new NotSupportedException($"The FM render exceeds its {_maximumWrites} register-write limit.");
+        }
         _writes.Add(new OplWrite(_tick, _indexInTick, (byte)register, (byte)value, cause, voice));
         _indexInTick++;
     }

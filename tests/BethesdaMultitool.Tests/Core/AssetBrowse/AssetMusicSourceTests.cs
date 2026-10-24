@@ -168,10 +168,12 @@ public sealed class AssetMusicSourceTests
         var song = Read("FMOVER_S.HMI", HmiMidiConverterTests.Vector());
 
         Assert.Throws<InvalidOperationException>(() => Preview(song));
-        Assert.Equal(
-            "FM render not available yet: this song is written for the FM chip (FALL.EXE table A slot 93). On General " +
-            "MIDI the game plays OVERSNOW.HMI, SNOWING.HMI in its place; Export MIDI writes this song's notes.",
-            AssetMusicSource.FmRefusal(song, Strings));
+        var refusal = AssetMusicSource.FmRefusal(song, Strings);
+        Assert.StartsWith("FM playback unavailable: ", refusal, StringComparison.Ordinal);
+        Assert.Contains("HMIMDRV.386", refusal, StringComparison.Ordinal);
+        Assert.Contains("FM chip (FALL.EXE table A slot 93)", refusal, StringComparison.Ordinal);
+        Assert.EndsWith("Its General MIDI counterpart is OVERSNOW.HMI, SNOWING.HMI; Export MIDI still writes this song's notes.",
+            refusal, StringComparison.Ordinal);
     }
 
     /// <summary>A song without a loop point takes no loop count, and says why.</summary>
@@ -210,9 +212,9 @@ public sealed class AssetMusicSourceTests
     {
         var arguments = new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            ["AssetMusic_Status"] = 9, ["AssetMusic_ClassGeneralMidi"] = 1, ["AssetMusic_ClassUnclassified"] = 0,
+            ["AssetMusic_Status"] = 9, ["AssetMusic_ClassGeneralMidi"] = 1, ["AssetMusic_ClassFm"] = 1, ["AssetMusic_ClassUnclassified"] = 0,
             ["AssetMusic_SiteRead"] = 1, ["AssetMusic_SiteInferred"] = 1, ["AssetMusic_SpanOnce"] = 2,
-            ["AssetMusic_SpanToEnd"] = 2, ["AssetMusic_Peak"] = 1, ["AssetMusic_Silent"] = 0, ["AssetMusic_FmRefused"] = 2,
+            ["AssetMusic_SpanToEnd"] = 2, ["AssetMusic_Peak"] = 1, ["AssetMusic_Silent"] = 0, ["AssetMusic_FmRefused"] = 3,
             ["AssetMusic_Rendering"] = 1, ["AssetMusic_NoLoop"] = 1, ["AssetMusic_WroteMidi"] = 1,
             ["AssetMusic_WroteWav"] = 2, ["AssetMusic_TooManyPasses"] = 2, ["AssetMusic_WavUnavailable"] = 0,
             ["MusicRecord_Heading"] = 0

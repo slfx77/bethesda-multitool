@@ -118,7 +118,7 @@ internal sealed record HmiGmPreview(byte[] Riff, HmiGmRendering Rendering, long 
 ///     only when asked, and its receipt says General MIDI is not the game's device for it. Files are
 ///     <c>&lt;stem&gt;.mid</c>, <c>&lt;stem&gt;.gm.wav</c> and <c>&lt;stem&gt;.render.json</c>.
 /// </summary>
-internal static class HmiMusicExport
+internal static partial class HmiMusicExport
 {
     /// <summary>The render's suffix.</summary>
     public const string WaveSuffix = ".gm.wav";

@@ -10,4 +10,5 @@ namespace BethesdaMultitool.Core.Media.Music;
 /// </summary>
 [JsonSourceGenerationOptions(WriteIndented = true, NewLine = "\n", PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(MusicRenderReceipt))]
+[JsonSerializable(typeof(FmMusicRenderReceipt))]
 internal sealed partial class MusicRenderReceiptJsonContext : JsonSerializerContext;

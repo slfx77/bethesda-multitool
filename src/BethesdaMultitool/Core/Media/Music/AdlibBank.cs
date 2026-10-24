@@ -98,6 +98,7 @@ internal sealed class AdlibBank
         uint recordsOffset)
     {
         _file = file;
+        Sha256 = Convert.ToHexStringLower(SHA256.HashData(file));
         _records = records;
         DeclaredRecords = declaredRecords;
         HeaderCount = headerCount;
@@ -112,6 +113,9 @@ internal sealed class AdlibBank
     ///     The header's second count at +10 (127 in both shipped banks; the driver's conversion does not read it).
     /// </summary>
     public int HeaderCount { get; }
+
+    /// <summary>SHA-256 of the original bank bytes, before the driver's in-memory field conversion.</summary>
+    public string Sha256 { get; }
 
     /// <summary>The name list's offset.</summary>
     public uint NamesOffset { get; }
