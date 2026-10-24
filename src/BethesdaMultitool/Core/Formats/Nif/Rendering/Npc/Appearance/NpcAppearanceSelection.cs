@@ -56,6 +56,7 @@ internal static class NpcAppearanceSelection
         foreach (var (id, value) in source.HeadParts) target.HeadParts[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.Armors) target.Armors[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.ArmorAddons) target.ArmorAddons[map(id)] = Rebase(value, map);
+        foreach (var (id, value) in source.Outfits) target.Outfits[map(id)] = value.Select(map).ToList();
         foreach (var (id, value) in source.Weapons) target.Weapons[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.Packages) target.Packages[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.Idles) target.Idles[map(id)] = Rebase(value, map);
@@ -88,6 +89,9 @@ internal static class NpcAppearanceSelection
         EditorId = value.EditorId,
         FullName = value.FullName,
         RaceFormId = MapOptional(value.RaceFormId, map),
+        SkinFormId = MapOptional(value.SkinFormId, map),
+        DefaultOutfitFormId = MapOptional(value.DefaultOutfitFormId, map),
+        Weight = value.Weight,
         IsFemale = value.IsFemale,
         HairFormId = MapOptional(value.HairFormId, map),
         EyesFormId = MapOptional(value.EyesFormId, map),
@@ -109,7 +113,13 @@ internal static class NpcAppearanceSelection
     private static RaceScanEntry Rebase(RaceScanEntry value, Func<uint, uint> map) => new()
     {
         EditorId = value.EditorId,
+        MaleSkeletonModelPath = value.MaleSkeletonModelPath,
+        FemaleSkeletonModelPath = value.FemaleSkeletonModelPath,
+        SkinFormId = MapOptional(value.SkinFormId, map),
         OlderRaceFormId = MapOptional(value.OlderRaceFormId, map),
+        MaleHeadParts = value.MaleHeadParts.Select(part => part with { FormId = map(part.FormId) }).ToArray(),
+        FemaleHeadParts = value.FemaleHeadParts.Select(part => part with { FormId = map(part.FormId) }).ToArray(),
+        HasMalformedHeadPartReferences = value.HasMalformedHeadPartReferences,
         YoungerRaceFormId = MapOptional(value.YoungerRaceFormId, map),
         DefaultEyesFormId = MapOptional(value.DefaultEyesFormId, map),
         MaleHeadModelPath = value.MaleHeadModelPath,
@@ -181,6 +191,10 @@ internal static class NpcAppearanceSelection
     {
         EditorId = value.EditorId,
         ModelPath = value.ModelPath,
+        PartType = value.PartType,
+        ExtraPartFormIds = value.ExtraPartFormIds.Select(map).ToArray(),
+        Morphs = value.Morphs,
+        HasMalformedMorphReferences = value.HasMalformedMorphReferences,
     };
 
     private static ArmoScanEntry Rebase(ArmoScanEntry value, Func<uint, uint> map) => new()
@@ -194,6 +208,8 @@ internal static class NpcAppearanceSelection
         MaleBipedModelPath = value.MaleBipedModelPath,
         FemaleBipedModelPath = value.FemaleBipedModelPath,
         BipedModelListFormId = MapOptional(value.BipedModelListFormId, map),
+        AddonFormIds = value.AddonFormIds.Select(map).ToArray(),
+        TemplateArmorFormId = MapOptional(value.TemplateArmorFormId, map),
     };
 
     private static ArmaAddonScanEntry Rebase(ArmaAddonScanEntry value, Func<uint, uint> map) => new()
@@ -202,6 +218,14 @@ internal static class NpcAppearanceSelection
         BipedFlags = value.BipedFlags,
         MaleModelPath = value.MaleModelPath,
         FemaleModelPath = value.FemaleModelPath,
+        RaceFormId = MapOptional(value.RaceFormId, map),
+        AdditionalRaceFormIds = value.AdditionalRaceFormIds.Select(map).ToArray(),
+        MaleWeightSlider = value.MaleWeightSlider,
+        FemaleWeightSlider = value.FemaleWeightSlider,
+        MaleTextureSetFormId = MapOptional(value.MaleTextureSetFormId, map),
+        FemaleTextureSetFormId = MapOptional(value.FemaleTextureSetFormId, map),
+        MaleAlternateTextures = value.MaleAlternateTextures,
+        FemaleAlternateTextures = value.FemaleAlternateTextures,
     };
 
     private static WeapScanEntry Rebase(WeapScanEntry value, Func<uint, uint> map) => new()

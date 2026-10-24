@@ -1,0 +1,533 @@
+using System.Buffers.Binary;
+using System.Text;
+using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Runtime;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Tests.Helpers;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
+
+/// <summary>Literal Skyrim appearance references read through the analyzed-record scanner and selected factory.</summary>
+public sealed class SkyrimAppearanceSourceTests
+{
+    private const uint NpcId = 0x01000800;
+    private const uint RaceId = 0x01000801;
+    private const uint FaceId = 0x01000900;
+    private const uint HairId = 0x01000901;
+    private const uint BrowId = 0x01000902;
+    private const uint EyeId = 0x01000903;
+    private const uint SkinId = 0x01000A00;
+
+    /// <summary>PNAM and ordered morph roles, rather than filenames or a last NAM1, select the original head sources.</summary>
+    [Fact]
+    public void AnalyzedHeadPartsRetainTypedOrderExtrasMorphsAndPhysicalRecordIdentity()
+    {
+        var face = Record("HDPT", FaceId,
+            ("MODL", Text(@"actors\character\object.nif")), ("PNAM", UInt32(1)),
+            ("HNAM", UInt32(BrowId)), ("HNAM", UInt32(EyeId)),
+            ("NAM0", UInt32(0)), ("NAM1", Text(@"morphs\race.tri")),
+            ("NAM0", UInt32(2)), ("NAM1", Text(@"morphs\chargen-a.tri")),
+            ("NAM0", UInt32(99)), ("NAM1", Text(@"morphs\future.tri")),
+            ("NAM0", UInt32(1)), ("NAM1", Text(@"morphs\expression.tri")),
+            ("NAM0", UInt32(2)), ("NAM1", Text(@"morphs\chargen-b.tri")));
+        var index = Scan(BethesdaGame.Skyrim,
+            Npc(false, HairId, FaceId), Race(@"skeletons\male.nif", @"skeletons\female.nif"),
+            HeadPart(HairId, 3, @"actors\character\face-decoy.nif"), face,
+            HeadPart(BrowId, 6, @"parts\brow.nif"), HeadPart(EyeId, 2, @"parts\eye.nif"));
+        var definition = index.HeadParts[FaceId];
+        Assert.Equal(SkyrimHeadPartType.Face, definition.PartType);
+        Assert.Equal([BrowId, EyeId], definition.ExtraPartFormIds);
+        Assert.False(definition.HasMalformedMorphReferences);
+        Assert.Equal(new HeadPartMorphReference[]
+        {
+            new(0, @"morphs\race.tri"), new(2, @"morphs\chargen-a.tri"),
+            new(99, @"morphs\future.tri"), new(1, @"morphs\expression.tri"),
+            new(2, @"morphs\chargen-b.tri")
+        }, definition.Morphs);
+
+        var appearance = new NpcAppearanceFactory(index).Build(NpcId, index.Npcs[NpcId], "Skyrim.esm");
+        Assert.Equal(@"meshes\actors\character\object.nif", appearance.BaseHeadNifPath);
+        Assert.Equal(@"meshes\morphs\expression.tri", appearance.BaseHeadTriPath);
+        Assert.Equal(@"meshes\actors\character\facegendata\facegeom\Skyrim.esm\01000800.nif",
+            appearance.FaceGenNifPath);
+        Assert.Equal(new[] { HairId, FaceId, BrowId, EyeId }, appearance.HeadParts.Select(part => part.FormId));
+        foreach (var part in appearance.HeadParts)
+        {
+            Assert.Equal(index.HeadParts[part.FormId].PartType, part.Definition.PartType);
+            Assert.Equal(index.HeadParts[part.FormId].ModelPath, part.Definition.ModelPath);
+            Assert.Equal("MappedRecord", part.Owner.Status);
+            Assert.Equal("HDPT", part.Owner.Signature);
+            Assert.Equal(part.FormId, part.Owner.FileLocalFormId);
+        }
+        Assert.Equal(@"meshes\parts\eye.nif", appearance.HeadParts[^1].MeshPath);
+
+        var olderGame = Scan(BethesdaGame.FalloutNewVegas, face).HeadParts[FaceId];
+        Assert.Null(olderGame.PartType);
+        Assert.Empty(olderGame.ExtraPartFormIds);
+        Assert.Empty(olderGame.Morphs);
+    }
+
+    /// <summary>Broken pair boundaries remain explicit and cannot become a guessed expression source.</summary>
+    /// <param name="scenario">The independent malformed subrecord arrangement.</param>
+    [Theory]
+    [InlineData("orphan")]
+    [InlineData("trailing")]
+    [InlineData("overwritten")]
+    [InlineData("short")]
+    public void MalformedMorphPairBoundariesStayObservable(string scenario)
+    {
+        (string sig, byte[] data)[] fields = scenario switch
+        {
+            "orphan" => [("NAM1", Text("orphan.tri"))],
+            "trailing" => [("NAM0", UInt32(1))],
+            "overwritten" => [("NAM0", UInt32(0)), ("NAM0", UInt32(1)), ("NAM1", Text("expression.tri"))],
+            "short" => [("NAM0", new byte[3]), ("NAM1", Text("invalid.tri"))],
+            _ => throw new InvalidOperationException("Unknown fixture arrangement.")
+        };
+        var part = Scan(BethesdaGame.Skyrim, Record("HDPT", FaceId, fields)).HeadParts[FaceId];
+        Assert.True(part.HasMalformedMorphReferences);
+        if (scenario == "overwritten")
+        {
+            Assert.Equal(new HeadPartMorphReference(1, "expression.tri"), Assert.Single(part.Morphs));
+        }
+        else
+        {
+            Assert.Empty(part.Morphs);
+        }
+    }
+
+    /// <summary>Only the selected sex's authored ANAM is admitted; the other sex and FO3 defaults cannot fill a gap.</summary>
+    /// <param name="female">The NPC's authored ACBS sex bit.</param>
+    /// <param name="selectedPresent">Whether that sex has an authored skeleton path.</param>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void SelectedSexSkeletonUsesAuthoredAnamWithoutCrossGameFallback(bool female, bool selectedPresent)
+    {
+        var male = female || selectedPresent ? @"custom\male-only.nif" : null;
+        var femalePath = !female || selectedPresent ? @"custom\female-only.nif" : null;
+        var index = Scan(BethesdaGame.Skyrim, Npc(female), Race(male, femalePath));
+        Assert.Equal(male, index.Races[RaceId].MaleSkeletonModelPath);
+        Assert.Equal(femalePath, index.Races[RaceId].FemaleSkeletonModelPath);
+        var appearance = new NpcAppearanceFactory(index).Build(NpcId, index.Npcs[NpcId], "Skyrim.esm");
+        if (selectedPresent)
+        {
+            Assert.Equal(female ? @"meshes\custom\female-only.nif" : @"meshes\custom\male-only.nif",
+                appearance.SkeletonNifPath);
+        }
+        else
+        {
+            Assert.Null(appearance.SkeletonNifPath);
+            Assert.Contains(appearance.SourcePreparationIssues,
+                issue => issue.Contains("skeleton", StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    /// <summary>Selected load-order rebasing changes references, never role numbers, morph ordering or original source objects.</summary>
+    [Fact]
+    public void SelectionRebasesExtraHeadPartsAndRaceSkinWithoutChangingDefinitions()
+    {
+        var original = Scan(BethesdaGame.Skyrim, Npc(false, FaceId), Race("male.nif", "female.nif"),
+            Record("HDPT", FaceId, ("PNAM", UInt32(1)), ("HNAM", UInt32(EyeId)),
+                ("HNAM", UInt32(BrowId)), ("NAM0", UInt32(99)), ("NAM1", Text("unknown-role.tri"))),
+            HeadPart(EyeId, 2, "eye.nif"), HeadPart(BrowId, 6, "brow.nif"));
+        var selected = new NpcAppearanceIndex { Game = BethesdaGame.Skyrim };
+        NpcAppearanceSelection.Append(selected, original,
+            id => (id >> 24) == 1 ? id + 0x02000000 : id);
+
+        Assert.Equal(0x03000801u, selected.Npcs[0x03000800].RaceFormId);
+        Assert.Equal(0x03000900u, Assert.Single(selected.Npcs[0x03000800].HeadPartFormIds!));
+        Assert.Equal(0x03000A00u, selected.Races[0x03000801].SkinFormId);
+        var head = selected.HeadParts[0x03000900];
+        Assert.Equal(SkyrimHeadPartType.Face, head.PartType);
+        Assert.Equal(new uint[] { 0x03000903, 0x03000902 }, head.ExtraPartFormIds);
+        Assert.Equal(new HeadPartMorphReference(99, "unknown-role.tri"), Assert.Single(head.Morphs));
+        Assert.Equal("male.nif", selected.Races[0x03000801].MaleSkeletonModelPath);
+        Assert.Equal("female.nif", selected.Races[0x03000801].FemaleSkeletonModelPath);
+        Assert.Equal(SkinId, original.Races[RaceId].SkinFormId);
+        Assert.Equal(new[] { EyeId, BrowId }, original.HeadParts[FaceId].ExtraPartFormIds);
+    }
+
+    /// <summary>Multiple authored Face records remain a reported ambiguity, rather than choosing by root order or name.</summary>
+    [Fact]
+    public void MultipleAuthoredFacesDoNotInventOneHeadOrExpressionTri()
+    {
+        var index = Scan(BethesdaGame.Skyrim, Npc(false, FaceId, HairId), Race("male.nif", "female.nif"),
+            HeadPart(FaceId, 1, "first.nif"), HeadPart(HairId, 1, "second.nif"));
+        var appearance = new NpcAppearanceFactory(index).Build(NpcId, index.Npcs[NpcId], "Skyrim.esm");
+        Assert.Null(appearance.BaseHeadNifPath);
+        Assert.Null(appearance.BaseHeadTriPath);
+        Assert.Equal(new[] { FaceId, HairId }, appearance.HeadParts.Select(part => part.FormId));
+        Assert.Contains(appearance.SourcePreparationIssues,
+            issue => issue.Contains("face", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Explicit skins and packed outfits retain armature order, race membership, selected sex and source IDs.</summary>
+    /// <param name="female">The selected NPC sex.</param>
+    /// <param name="npcSkinOverride">Whether NPC WNAM replaces the RACE WNAM skin.</param>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void BodyReferencesUseExactArmaturesAndPackedOutfitOrder(bool female, bool npcSkinOverride)
+    {
+        const uint overrideSkin = 0x01000A01;
+        const uint outfitId = 0x01000B00;
+        const uint chestArmor = 0x01000B01;
+        const uint bootsArmor = 0x01000B02;
+        const uint skinA = 0x01000C00;
+        const uint skinB = 0x01000C01;
+        const uint wrongRace = 0x01000C02;
+        const uint overrideAddon = 0x01000C03;
+        const uint chestAddon = 0x01000C04;
+        const uint bootsAddon = 0x01000C05;
+        const uint otherRace = 0x01000802;
+        var index = Scan(BethesdaGame.Skyrim,
+            BodyNpc(female, npcSkinOverride ? overrideSkin : null, outfitId), Race("male.nif", "female.nif"),
+            Record("OTFT", outfitId, ("INAM", Packed(bootsArmor, chestArmor))),
+            Armor(SkinId, 3, "BODT", [skinB, wrongRace, skinA]),
+            Armor(overrideSkin, 4, "BOD2", [overrideAddon]),
+            Armor(chestArmor, 0x40, "BODT", [chestAddon]),
+            Armor(bootsArmor, 0x80, "BOD2", [bootsAddon]),
+            Addon(skinA, RaceId, 1, "skin-a-m.nif", "skin-a-f.nif"),
+            Addon(skinB, otherRace, 2, "skin-b-m.nif", "skin-b-f.nif", [0x01000803, RaceId]),
+            Addon(wrongRace, otherRace, 0x1000, "wrong-race-m.nif", "wrong-race-f.nif"),
+            Addon(overrideAddon, RaceId, 4, "override-m.nif", "override-f.nif"),
+            Addon(chestAddon, RaceId, 0x40, "chest-m.nif", "chest-f.nif"),
+            Addon(bootsAddon, RaceId, 0x80, "boots-m.nif", "boots-f.nif"));
+        var npc = index.Npcs[NpcId];
+        Assert.Equal(npcSkinOverride ? overrideSkin : (uint?)null, npc.SkinFormId);
+        Assert.Equal(outfitId, npc.DefaultOutfitFormId);
+        Assert.Equal(37.5f, npc.Weight);
+        Assert.Equal(SkinId, index.Races[RaceId].SkinFormId);
+        Assert.Equal(new[] { bootsArmor, chestArmor }, index.Outfits[outfitId]);
+        Assert.Equal(new[] { skinB, wrongRace, skinA }, index.Armors[SkinId].AddonFormIds);
+        Assert.Equal(3u, index.Armors[SkinId].BipedFlags);
+        Assert.Equal(0x80u, index.Armors[bootsArmor].BipedFlags);
+        Assert.Null(index.Armors[SkinId].MaleBipedModelPath);
+        Assert.Null(index.Armors[SkinId].FemaleBipedModelPath);
+        Assert.Equal(new uint[] { 0x01000803, RaceId }, index.ArmorAddons[skinB].AdditionalRaceFormIds);
+
+        var appearance = new NpcAppearanceFactory(index).Build(NpcId, npc, "Skyrim.esm");
+        Assert.Equal(npcSkinOverride ? overrideSkin : SkinId, appearance.SkinFormId);
+        Assert.Equal(outfitId, appearance.DefaultOutfitFormId);
+        Assert.Equal(37.5f, appearance.Weight);
+        var suffix = female ? "f.nif" : "m.nif";
+        var expectedSkin = npcSkinOverride
+            ? new[] { "meshes\\override-" + suffix }
+            : new[] { "meshes\\skin-b-" + suffix, "meshes\\skin-a-" + suffix };
+        Assert.Equal(expectedSkin, appearance.SkinParts.Select(part => part.MeshPath));
+        var expectedAddons = npcSkinOverride ? new[] { overrideAddon } : new[] { skinB, skinA };
+        for (var i = 0; i < expectedAddons.Length; i++)
+        {
+            var owner = Assert.Single(appearance.SkinParts[i].AssetOwners);
+            Assert.Equal(npcSkinOverride ? overrideSkin : SkinId, owner.ArmorFormId);
+            Assert.Equal(expectedAddons[i], owner.AddonFormId);
+            Assert.Equal(female ? "FemaleModelPath" : "MaleModelPath", owner.Field);
+        }
+        var outfit = appearance.EquippedItems;
+        Assert.NotNull(outfit);
+        Assert.Equal(new[] { "meshes\\boots-" + suffix, "meshes\\chest-" + suffix },
+            outfit.Select(part => part.MeshPath));
+        var bootsOwner = Assert.Single(outfit[0].AssetOwners);
+        var chestOwner = Assert.Single(outfit[1].AssetOwners);
+        Assert.Equal(bootsArmor, bootsOwner.ArmorFormId);
+        Assert.Equal(bootsAddon, bootsOwner.AddonFormId);
+        Assert.Equal(chestArmor, chestOwner.ArmorFormId);
+        Assert.Equal(chestAddon, chestOwner.AddonFormId);
+    }
+
+    /// <summary>An opposite-sex armature and ARMO world model cannot supply a missing selected-sex biped.</summary>
+    /// <param name="female">The sex whose explicit armature path is absent.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MissingSelectedSexBodyDoesNotUseOppositeSexOrWorldModel(bool female)
+    {
+        const uint outfitId = 0x01000B00;
+        const uint addonId = 0x01000C00;
+        var index = Scan(BethesdaGame.Skyrim, BodyNpc(female, null, outfitId), Race("male.nif", "female.nif"),
+            Record("OTFT", outfitId, ("INAM", UInt32(SkinId))),
+            Armor(SkinId, 1, "BODT", [addonId]),
+            Addon(addonId, RaceId, 1, female ? "other-sex.nif" : null, female ? null : "other-sex.nif"));
+        var appearance = new NpcAppearanceFactory(index).Build(NpcId, index.Npcs[NpcId], "Skyrim.esm");
+        Assert.Empty(appearance.SkinParts);
+        Assert.NotNull(appearance.EquippedItems);
+        Assert.Empty(appearance.EquippedItems);
+        Assert.Contains(appearance.SourcePreparationIssues,
+            issue => issue.Contains("selected sex", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Authored template, weight-slider and texture overrides remain explicit unresolved source obligations.</summary>
+    /// <param name="scenario">The raw source feature not yet prepared for full actor composition.</param>
+    /// <param name="female">The selected sex for DNAM and texture-set fields.</param>
+    [Theory]
+    [InlineData("template", false)]
+    [InlineData("slider", false)]
+    [InlineData("slider", true)]
+    [InlineData("texture", true)]
+    public void UnpreparedBodySourceFeaturesRemainReported(string scenario, bool female)
+    {
+        const uint outfitId = 0x01000B00;
+        const uint addonId = 0x01000C00;
+        const uint unknown = 0x01000F00;
+        var dnam = new byte[12]; // Skyrim ARMA priorities, male/female weight flags, sound and adjustment.
+        if (scenario == "slider")
+        {
+            dnam[female ? 3 : 2] = 2;
+        }
+        var extraNpc = scenario == "template"
+            ? new[] { ("TPLT", UInt32(unknown)) }
+            : Array.Empty<(string, byte[])>();
+        var index = Scan(BethesdaGame.Skyrim,
+            BodyNpc(female, null, outfitId, extraNpc), Race("male.nif", "female.nif"),
+            Record("OTFT", outfitId, ("INAM", UInt32(SkinId))),
+            Armor(SkinId, 1, "BOD2", [addonId], scenario == "template" ? unknown : null),
+            Addon(addonId, RaceId, 1, "body-m.nif", "body-f.nif", dnam: dnam,
+                femaleTexture: scenario == "texture" ? unknown : null));
+        var addon = index.ArmorAddons[addonId];
+        Assert.Equal(scenario == "slider" && !female, addon.MaleWeightSlider);
+        Assert.Equal(scenario == "slider" && female, addon.FemaleWeightSlider);
+        if (scenario == "texture")
+        {
+            Assert.Equal(unknown, addon.FemaleTextureSetFormId);
+            Assert.Null(addon.MaleTextureSetFormId);
+        }
+        var appearance = new NpcAppearanceFactory(index).Build(NpcId, index.Npcs[NpcId], "Skyrim.esm");
+        var obligation = scenario == "slider" ? "weight" : scenario;
+        Assert.Contains(appearance.SourcePreparationIssues,
+            issue => issue.Contains(obligation, StringComparison.OrdinalIgnoreCase));
+        if (scenario == "template")
+        {
+            Assert.Empty(appearance.SkinParts);
+            Assert.Contains(appearance.SourcePreparationIssues,
+                issue => issue.Contains("NPC", StringComparison.Ordinal) && issue.Contains("template", StringComparison.Ordinal));
+            Assert.Contains(appearance.SourcePreparationIssues,
+                issue => issue.Contains("ARMO", StringComparison.Ordinal) && issue.Contains("template", StringComparison.Ordinal));
+        }
+        else
+        {
+            Assert.Single(appearance.SkinParts);
+        }
+    }
+
+    /// <summary>Selected-sex RACE defaults retain raw indices while typed Face references and explicit NPC precedence select the source.</summary>
+    [Fact]
+    public void IndexedRaceDefaultsRetainSexOrderAndExplicitNpcFacePrecedence()
+    {
+        const uint femaleFace = 0x01000910;
+        const uint maleFace = 0x01000911;
+        var race = Record("RACE", RaceId,
+            ("MNAM", []), ("ANAM", Text("male.nif")),
+            ("FNAM", []), ("ANAM", Text("female.nif")),
+            ("NAM0", []),
+            ("MNAM", []), ("INDX", UInt32(29)), ("HEAD", UInt32(HairId)),
+            ("INDX", UInt32(3)), ("HEAD", UInt32(maleFace)),
+            ("FNAM", []), ("INDX", UInt32(51)), ("HEAD", UInt32(EyeId)),
+            ("INDX", UInt32(8)), ("HEAD", UInt32(femaleFace)), ("NAM1", []));
+        byte[][] sources =
+        [
+            race,
+            Record("HDPT", femaleFace, ("PNAM", UInt32(1)), ("MODL", Text("default-female.nif")),
+                ("NAM0", UInt32(1)), ("NAM1", Text("default-female.tri"))),
+            HeadPart(maleFace, 1, "default-male.nif"),
+            HeadPart(HairId, 3, "male-hair.nif"), HeadPart(EyeId, 2, "female-eyes.nif"),
+            HeadPart(BrowId, 5, "npc-marks.nif"),
+            Record("HDPT", FaceId, ("PNAM", UInt32(1)), ("MODL", Text("explicit-face.nif")),
+                ("NAM0", UInt32(1)), ("NAM1", Text("explicit-face.tri")))
+        ];
+        var index = Scan(BethesdaGame.Skyrim, [Npc(true, BrowId), .. sources]);
+        RaceHeadPartReference[] maleDefaults = [new(29, HairId), new(3, maleFace)];
+        RaceHeadPartReference[] femaleDefaults = [new(51, EyeId), new(8, femaleFace)];
+        Assert.Equal(maleDefaults, index.Races[RaceId].MaleHeadParts);
+        Assert.Equal(femaleDefaults, index.Races[RaceId].FemaleHeadParts);
+        Assert.False(index.Races[RaceId].HasMalformedHeadPartReferences);
+        Assert.Equal("male.nif", index.Races[RaceId].MaleSkeletonModelPath);
+        Assert.Equal("female.nif", index.Races[RaceId].FemaleSkeletonModelPath);
+
+        var appearance = new NpcAppearanceFactory(index).Build(NpcId, index.Npcs[NpcId], "Skyrim.esm");
+        Assert.Equal(femaleFace, appearance.BaseHeadPartFormId);
+        Assert.Equal(@"meshes\default-female.nif", appearance.BaseHeadNifPath);
+        Assert.Equal(@"meshes\default-female.tri", appearance.BaseHeadTriPath);
+        Assert.Equal(femaleDefaults, appearance.DefaultHeadParts);
+        Assert.Equal(new[] { BrowId, EyeId, femaleFace }, appearance.HeadParts.Select(part => part.FormId));
+        foreach (var part in appearance.HeadParts)
+        {
+            Assert.Equal(part.FormId, part.Owner.FileLocalFormId);
+            Assert.Equal("HDPT", part.Owner.Signature);
+        }
+
+        var explicitIndex = Scan(BethesdaGame.Skyrim, [Npc(true, FaceId, BrowId), .. sources]);
+        var explicitAppearance = new NpcAppearanceFactory(explicitIndex)
+            .Build(NpcId, explicitIndex.Npcs[NpcId], "Skyrim.esm");
+        Assert.Equal(FaceId, explicitAppearance.BaseHeadPartFormId);
+        Assert.Equal(@"meshes\explicit-face.nif", explicitAppearance.BaseHeadNifPath);
+        Assert.Equal(@"meshes\explicit-face.tri", explicitAppearance.BaseHeadTriPath);
+        Assert.Equal(femaleDefaults, explicitAppearance.DefaultHeadParts);
+        Assert.Equal(new[] { FaceId, BrowId, EyeId, femaleFace },
+            explicitAppearance.HeadParts.Select(part => part.FormId));
+
+        var selected = new NpcAppearanceIndex { Game = BethesdaGame.Skyrim };
+        NpcAppearanceSelection.Append(selected, index,
+            id => (id >> 24) == 1 ? id + 0x02000000 : id);
+        Assert.Equal(new RaceHeadPartReference[] { new(29, 0x03000901), new(3, 0x03000911) },
+            selected.Races[0x03000801].MaleHeadParts);
+        Assert.Equal(new RaceHeadPartReference[] { new(51, 0x03000903), new(8, 0x03000910) },
+            selected.Races[0x03000801].FemaleHeadParts);
+        Assert.Equal(femaleDefaults, index.Races[RaceId].FemaleHeadParts);
+
+        for (var direction = 0; direction < 2; direction++)
+        {
+            var from = direction == 0 ? "MNAM" : "FNAM";
+            var to = direction == 0 ? "FNAM" : "MNAM";
+            var malformed = Scan(BethesdaGame.Skyrim, Record("RACE", RaceId,
+                ("NAM0", []), (from, []), ("INDX", UInt32(7)), (to, []), ("HEAD", UInt32(femaleFace))))
+                .Races[RaceId];
+            Assert.True(malformed.HasMalformedHeadPartReferences);
+            Assert.Empty(malformed.MaleHeadParts);
+            Assert.Empty(malformed.FemaleHeadParts);
+        }
+    }
+
+    /// <summary>Uses literal records and retained offsets through the real analyzed-index source path.</summary>
+    private static NpcAppearanceIndex Scan(BethesdaGame game, params byte[][] records)
+    {
+        var descriptors = new List<DetectedMainRecord>();
+        var offset = 0;
+        foreach (var record in records)
+        {
+            descriptors.Add(new DetectedMainRecord(Encoding.ASCII.GetString(record, 0, 4),
+                BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(4)), 0,
+                BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(12)), offset, false) { HeaderSize = 24 });
+            offset += record.Length;
+        }
+
+        var bytes = records.SelectMany(record => record).ToArray();
+        return NpcAppearanceIndexBuilder.Build(new ByteArrayMemoryAccessor(bytes), bytes.LongLength,
+            descriptors, false, game, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    private static byte[] Npc(bool female, params uint[] headParts)
+    {
+        var fields = new List<(string sig, byte[] data)>
+        {
+            ("EDID", Text("AuthoredActor")), ("RNAM", UInt32(RaceId)), ("ACBS", UInt32(female ? 1u : 0u))
+        };
+        fields.AddRange(headParts.Select(id => ("PNAM", UInt32(id))));
+        return Record("NPC_", NpcId, fields.ToArray());
+    }
+
+    private static byte[] Race(string? male, string? female)
+    {
+        var fields = new List<(string sig, byte[] data)>
+        {
+            ("EDID", Text("AuthoredRace")), ("WNAM", UInt32(SkinId)),
+            ("ANAM", Text("unmarked-decoy.nif")), ("MNAM", [])
+        };
+        if (male != null)
+        {
+            fields.Add(("ANAM", Text(male)));
+        }
+        fields.Add(("FNAM", []));
+        if (female != null)
+        {
+            fields.Add(("ANAM", Text(female)));
+        }
+        fields.Add(("MODL", Text("not-a-skeleton.nif")));
+        return Record("RACE", RaceId, fields.ToArray());
+    }
+
+    private static byte[] BodyNpc(bool female, uint? skin, uint outfit,
+        params (string sig, byte[] data)[] extra)
+    {
+        var fields = new List<(string sig, byte[] data)>
+        {
+            ("EDID", Text("BodyActor")), ("RNAM", UInt32(RaceId)), ("ACBS", UInt32(female ? 1u : 0u)),
+            ("DOFT", UInt32(outfit)), ("NAM7", Float32(37.5f))
+        };
+        if (skin.HasValue)
+        {
+            fields.Add(("WNAM", UInt32(skin.Value)));
+        }
+        fields.AddRange(extra);
+        return Record("NPC_", NpcId, fields.ToArray());
+    }
+
+    private static byte[] Armor(uint id, uint flags, string biped, uint[] addons, uint? template = null)
+    {
+        var fields = new List<(string sig, byte[] data)>
+        {
+            (biped, Biped(flags, biped)), ("MOD2", Text("world-decoy.nif"))
+        };
+        fields.AddRange(addons.Select(addon => ("MODL", UInt32(addon))));
+        if (template.HasValue)
+        {
+            fields.Add(("TNAM", UInt32(template.Value)));
+        }
+        return Record("ARMO", id, fields.ToArray());
+    }
+
+    private static byte[] Addon(uint id, uint race, uint flags, string? male, string? female,
+        uint[]? additionalRaces = null, byte[]? dnam = null, uint? femaleTexture = null)
+    {
+        var fields = new List<(string sig, byte[] data)>
+        {
+            ("BOD2", Biped(flags, "BOD2")), ("RNAM", UInt32(race))
+        };
+        if (male != null)
+        {
+            fields.Add(("MOD2", Text(male)));
+        }
+        if (female != null)
+        {
+            fields.Add(("MOD3", Text(female)));
+        }
+        fields.AddRange((additionalRaces ?? []).Select(additional => ("MODL", UInt32(additional))));
+        if (dnam != null)
+        {
+            fields.Add(("DNAM", dnam));
+        }
+        if (femaleTexture.HasValue)
+        {
+            fields.Add(("NAM1", UInt32(femaleTexture.Value)));
+        }
+        return Record("ARMA", id, fields.ToArray());
+    }
+
+    private static byte[] Biped(uint flags, string signature)
+    {
+        var bytes = new byte[signature == "BODT" ? 12 : 8];
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes, flags);
+        return bytes;
+    }
+
+    private static byte[] Packed(params uint[] ids) => ids.SelectMany(UInt32).ToArray();
+
+    private static byte[] Float32(float value)
+    {
+        var bytes = new byte[4];
+        BinaryPrimitives.WriteSingleLittleEndian(bytes, value);
+        return bytes;
+    }
+
+    private static byte[] HeadPart(uint id, uint type, string model) => Record("HDPT", id,
+        ("MODL", Text(model)), ("PNAM", UInt32(type)));
+
+    private static byte[] Record(string signature, uint id, params (string sig, byte[] data)[] fields) =>
+        EsmTestRecordBuilder.BuildRecordWithSubrecordsLE(signature, id, fields);
+
+    private static byte[] Text(string value) => EsmTestRecordBuilder.NullTermString(value);
+
+    private static byte[] UInt32(uint value)
+    {
+        var bytes = new byte[4];
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes, value);
+        return bytes;
+    }
+}

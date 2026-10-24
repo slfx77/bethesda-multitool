@@ -58,10 +58,62 @@ internal sealed class NpcAppearanceFactory
         var assetPlugin = assetOrigin?.Plugin ?? pluginName;
         var assetFormId = assetOrigin?.FileLocalFormId ?? formId;
         var race = ResolveRace(npc.RaceFormId);
+        var sourceIssues = new List<string>();
+        IReadOnlyList<NpcHeadPartSource> headParts = [];
+        IReadOnlyList<RaceHeadPartReference> defaultHeadParts = [];
+        if (_index.Game == BethesdaGame.Skyrim)
+        {
+            defaultHeadParts = (npc.IsFemale ? race?.FemaleHeadParts : race?.MaleHeadParts) ?? [];
+            var roots = (npc.HeadPartFormIds ?? []).Concat(defaultHeadParts.Select(part => part.FormId)).ToList();
+            headParts = _headPartPathResolver.ResolveSources(roots, _index, pluginName, sourceIssues);
+            if (race?.HasMalformedHeadPartReferences == true)
+            {
+                sourceIssues.Add("Skyrim RACE has malformed indexed head-part references.");
+            }
+            if (npc.TemplateFormId is > 0)
+            {
+                sourceIssues.Add("Skyrim NPC appearance template inheritance is not prepared.");
+            }
+        }
+
         var headModelPath = SelectGenderValue(
             npc.IsFemale,
             race?.MaleHeadModelPath,
             race?.FemaleHeadModelPath);
+        string? authoredHeadTriPath = null;
+        uint? baseHeadPartFormId = null;
+        if (_index.Game == BethesdaGame.Skyrim)
+        {
+            var explicitFaces = headParts.Where(part => npc.HeadPartFormIds?.Contains(part.FormId) == true &&
+                part.Definition.PartType == SkyrimHeadPartType.Face).ToArray();
+            var faces = explicitFaces.Length > 0 ? explicitFaces : headParts.Where(part =>
+                defaultHeadParts.Any(reference => reference.FormId == part.FormId) &&
+                part.Definition.PartType == SkyrimHeadPartType.Face).ToArray();
+            if (faces.Length == 1)
+            {
+                baseHeadPartFormId = faces[0].FormId;
+                headModelPath = faces[0].Definition.ModelPath;
+                if (string.IsNullOrWhiteSpace(headModelPath))
+                {
+                    sourceIssues.Add("Skyrim Face HDPT has no authored base model.");
+                }
+
+                var expressionMorphs = faces[0].Definition.Morphs.Where(morph => morph.Type == 1).ToArray();
+                if (expressionMorphs.Length == 1)
+                {
+                    authoredHeadTriPath = NpcAppearancePathDeriver.AsMeshPath(expressionMorphs[0].Path);
+                }
+                else
+                {
+                    sourceIssues.Add("Skyrim Face HDPT must have one explicit expression TRI reference.");
+                }
+            }
+            else
+            {
+                headModelPath = null;
+                sourceIssues.Add("Skyrim NPC must reference one unambiguous Face HDPT.");
+            }
+        }
         var headTexturePath = SelectGenderValue(
             npc.IsFemale,
             race?.MaleHeadTexturePath,
@@ -152,10 +204,13 @@ internal sealed class NpcAppearanceFactory
         var inventoryItems = generation is null
             ? _inventoryResolver.ResolveInventoryItems(npc)
             : generation.Items.ToList();
-        var equippedItems = _equipmentResolver.Resolve(
-            inventoryItems,
-            npc.IsFemale,
-            concreteInventoryOnly: generation is not null);
+        var equippedItems = _index.Game == BethesdaGame.Skyrim
+            ? SkyrimNpcSourceResolver.ResolveOutfit(_index, npc, sourceIssues)
+            : _equipmentResolver.Resolve(inventoryItems, npc.IsFemale,
+                concreteInventoryOnly: generation is not null);
+        var skinParts = _index.Game == BethesdaGame.Skyrim
+            ? SkyrimNpcSourceResolver.ResolveSkin(_index, npc, race, sourceIssues)
+            : [];
         var weaponVisual = _weaponResolver.Resolve(
             npc,
             inventoryItems,
@@ -195,6 +250,11 @@ internal sealed class NpcAppearanceFactory
 
         var baseHeadNifPath = NpcAppearancePathDeriver.AsMeshPath(headModelPath);
         var tailNifPath = NpcAppearancePathDeriver.AsMeshPath(tailPath);
+        var skeletonNifPath = ResolveSkeletonNifPath(tailNifPath, race, npc.IsFemale);
+        if (_index.Game == BethesdaGame.Skyrim && skeletonNifPath is null)
+        {
+            sourceIssues.Add("Skyrim RACE has no authored skeleton for the selected sex.");
+        }
 
         var appearance = new NpcAppearance
         {
@@ -204,11 +264,14 @@ internal sealed class NpcAppearanceFactory
             FullName = npc.FullName,
             IsFemale = npc.IsFemale,
             BaseHeadNifPath = baseHeadNifPath,
-            BaseHeadTriPath = NpcAppearancePathDeriver.DeriveHeadTriPath(baseHeadNifPath),
+            BaseHeadTriPath = _index.Game == BethesdaGame.Skyrim
+                ? authoredHeadTriPath
+                : NpcAppearancePathDeriver.DeriveHeadTriPath(baseHeadNifPath),
             HeadDiffuseOverride = headTexturePath,
             FaceGenNifPath = NpcAppearancePathDeriver.BuildFaceGenNifPath(
                 assetPlugin,
-                assetFormId),
+                assetFormId,
+                _index.Game),
             AuthoredFaceGenMap0Path = NpcAppearancePathDeriver.BuildAuthoredFaceGenMap0Path(
                 _index.Game,
                 assetPlugin,
@@ -224,7 +287,17 @@ internal sealed class NpcAppearanceFactory
             LowerTeethNifPath = NpcAppearancePathDeriver.AsMeshPath(lowerTeethModelPath),
             UpperTeethNifPath = NpcAppearancePathDeriver.AsMeshPath(upperTeethModelPath),
             TongueNifPath = NpcAppearancePathDeriver.AsMeshPath(tongueModelPath),
-            HeadPartNifPaths = _headPartPathResolver.Resolve(npc.HeadPartFormIds),
+            HeadPartNifPaths = _index.Game == BethesdaGame.Skyrim
+                ? headParts.Where(part => part.MeshPath is not null).Select(part => part.MeshPath!).ToList()
+                : _headPartPathResolver.Resolve(npc.HeadPartFormIds),
+            HeadParts = headParts,
+            BaseHeadPartFormId = baseHeadPartFormId,
+            DefaultHeadParts = defaultHeadParts,
+            SourcePreparationIssues = sourceIssues.AsReadOnly(),
+            SkinFormId = npc.SkinFormId is > 0 ? npc.SkinFormId : race?.SkinFormId,
+            DefaultOutfitFormId = npc.DefaultOutfitFormId,
+            Weight = npc.Weight,
+            SkinParts = skinParts,
             HairColor = npc.HairColor,
             HairLength = npc.HairLength,
             FaceGenSymmetricCoeffs = symmetricCoefficients,
@@ -246,10 +319,10 @@ internal sealed class NpcAppearanceFactory
             HandTexturePath = handTexturePath,
             FootTexturePath = NpcAppearancePathDeriver.AsTexturePath(footTexturePath),
             TailTexturePath = NpcAppearancePathDeriver.AsTexturePath(tailTexturePath),
-            SkeletonNifPath = ResolveSkeletonNifPath(tailNifPath),
-            BodyEgtPath = bodyEgtPaths.BodyEgt,
-            LeftHandEgtPath = bodyEgtPaths.LeftHandEgt,
-            RightHandEgtPath = bodyEgtPaths.RightHandEgt
+            SkeletonNifPath = skeletonNifPath,
+            BodyEgtPath = _index.Game == BethesdaGame.Skyrim ? null : bodyEgtPaths.BodyEgt,
+            LeftHandEgtPath = _index.Game == BethesdaGame.Skyrim ? null : bodyEgtPaths.LeftHandEgt,
+            RightHandEgtPath = _index.Game == BethesdaGame.Skyrim ? null : bodyEgtPaths.RightHandEgt
         };
         var effectiveEyes = ResolveEffectiveEyesFormId(npc.EyesFormId, race, headModelPath) ?? race?.DefaultEyesFormId;
         appearance.AssetUses = NpcAssetUseFactory.Build(_index, appearance, pluginName, npc.RaceFormId,
@@ -501,8 +574,18 @@ internal sealed class NpcAppearanceFactory
         return appearance;
     }
 
-    private string ResolveSkeletonNifPath(string? tailNifPath)
+    private string? ResolveSkeletonNifPath(string? tailNifPath, RaceScanEntry? race = null, bool isFemale = false)
     {
+        if (_index.Game == BethesdaGame.Skyrim)
+        {
+            var authoredSkeleton = isFemale
+                ? race?.FemaleSkeletonModelPath
+                : race?.MaleSkeletonModelPath;
+            return string.IsNullOrWhiteSpace(authoredSkeleton)
+                ? null
+                : NpcAppearancePathDeriver.AsMeshPath(authoredSkeleton);
+        }
+
         // TES4 ships race tails as external NiSkin meshes bound to Bip01 Tail01..Tail08.
         // Those bones exist only in skeletonbeast.nif; the ordinary humanoid skeleton cannot
         // attach or deform an otherwise correctly resolved Argonian/Khajiit tail.

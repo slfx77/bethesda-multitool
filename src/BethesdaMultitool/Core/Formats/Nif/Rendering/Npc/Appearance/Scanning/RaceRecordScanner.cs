@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Models;
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Processing;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
@@ -14,7 +15,8 @@ internal static class RaceRecordScanner
     internal static RaceScanEntry? Process(
         byte[] esmData,
         bool bigEndian,
-        AnalyzerRecordInfo record)
+        AnalyzerRecordInfo record,
+        BethesdaGame game = BethesdaGame.Unknown)
     {
         var recordData = NpcRecordDataReader.ReadRecordData(
             esmData,
@@ -34,6 +36,17 @@ internal static class RaceRecordScanner
         var usesTes4HeadPartLayout = record.RecordHeaderSize == 20;
         var subrecords = EsmRecordParser.ParseSubrecords(recordData, bigEndian);
         string? editorId = null;
+        string? maleSkeleton = null;
+        string? femaleSkeleton = null;
+        uint? skinFormId = null;
+        bool? skeletonIsMale = null;
+        var inSkeletonFields = true;
+        var inSkyrimHeadData = false;
+        bool? headIsMale = null;
+        uint? headIndex = null;
+        var maleHeadParts = new List<RaceHeadPartReference>();
+        var femaleHeadParts = new List<RaceHeadPartReference>();
+        var malformedHeadParts = false;
         var inMaleSection = true;
         var inHeadPartsSection = false;
         var inBodyPartsSection = false;
@@ -99,6 +112,77 @@ internal static class RaceRecordScanner
             {
                 case "EDID":
                     editorId = EsmRecordParser.GetSubrecordString(subrecord);
+                    break;
+                case "MNAM" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 0:
+                    if (inSkyrimHeadData)
+                    {
+                        malformedHeadParts |= headIndex.HasValue;
+                        headIndex = null;
+                        headIsMale = true;
+                    }
+                    else if (inSkeletonFields)
+                    {
+                        skeletonIsMale = true;
+                    }
+
+                    break;
+                case "FNAM" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 0:
+                    if (inSkyrimHeadData)
+                    {
+                        malformedHeadParts |= headIndex.HasValue;
+                        headIndex = null;
+                        headIsMale = false;
+                    }
+                    else if (inSkeletonFields)
+                    {
+                        skeletonIsMale = false;
+                    }
+
+                    break;
+                case "ANAM" when game == BethesdaGame.Skyrim && inSkeletonFields && skeletonIsMale.HasValue:
+                    if (skeletonIsMale.Value)
+                    {
+                        maleSkeleton = EsmRecordParser.GetSubrecordString(subrecord);
+                    }
+                    else
+                    {
+                        femaleSkeleton = EsmRecordParser.GetSubrecordString(subrecord);
+                    }
+
+                    skeletonIsMale = null;
+                    break;
+                case "WNAM" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
+                    skinFormId = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
+                    break;
+                case "NAM0" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 0:
+                    inSkeletonFields = false;
+                    malformedHeadParts |= headIndex.HasValue;
+                    inSkyrimHeadData = true;
+                    headIsMale = null;
+                    headIndex = null;
+                    break;
+                case "NAM1" or "NAM2" or "NAM3" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 0:
+                    inSkeletonFields = false;
+                    inSkyrimHeadData = false;
+                    malformedHeadParts |= headIndex.HasValue;
+                    headIndex = null;
+                    break;
+                case "INDX" when game == BethesdaGame.Skyrim && inSkyrimHeadData:
+                    malformedHeadParts |= headIndex.HasValue || subrecord.Data.Length != 4;
+                    headIndex = subrecord.Data.Length == 4 ? BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian) : null;
+                    break;
+                case "HEAD" when game == BethesdaGame.Skyrim && inSkyrimHeadData:
+                    if (headIsMale.HasValue && headIndex is { } slot && subrecord.Data.Length == 4)
+                    {
+                        var reference = new RaceHeadPartReference(slot, BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian));
+                        (headIsMale.Value ? maleHeadParts : femaleHeadParts).Add(reference);
+                    }
+                    else
+                    {
+                        malformedHeadParts = true;
+                    }
+
+                    headIndex = null;
                     break;
                 case "NAM0" when subrecord.Data.Length == 0:
                     inHeadPartsSection = true;
@@ -367,6 +451,12 @@ internal static class RaceRecordScanner
         return new RaceScanEntry
         {
             EditorId = editorId,
+            MaleSkeletonModelPath = maleSkeleton,
+            FemaleSkeletonModelPath = femaleSkeleton,
+            SkinFormId = skinFormId,
+            MaleHeadParts = maleHeadParts.AsReadOnly(),
+            FemaleHeadParts = femaleHeadParts.AsReadOnly(),
+            HasMalformedHeadPartReferences = malformedHeadParts || headIndex.HasValue,
             OlderRaceFormId = olderRaceFormId,
             YoungerRaceFormId = youngerRaceFormId,
             DefaultEyesFormId = defaultEyesFormId,

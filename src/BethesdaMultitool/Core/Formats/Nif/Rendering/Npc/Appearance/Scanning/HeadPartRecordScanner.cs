@@ -1,6 +1,8 @@
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Models;
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Processing;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
 
@@ -10,7 +12,8 @@ internal static class HeadPartRecordScanner
     internal static HdptScanEntry? Process(
         byte[] esmData,
         bool bigEndian,
-        AnalyzerRecordInfo record)
+        AnalyzerRecordInfo record,
+        BethesdaGame game = BethesdaGame.Unknown)
     {
         var recordData = NpcRecordDataReader.ReadRecordData(
             esmData,
@@ -24,9 +27,20 @@ internal static class HeadPartRecordScanner
         var subrecords = EsmRecordParser.ParseSubrecords(recordData, bigEndian);
         string? editorId = null;
         string? modelPath = null;
+        SkyrimHeadPartType? partType = null;
+        var extraParts = new List<uint>();
+        var morphs = new List<HeadPartMorphReference>();
+        uint? pendingMorphType = null;
+        var malformedMorphs = false;
 
         foreach (var subrecord in subrecords)
         {
+            if (pendingMorphType.HasValue && subrecord.Signature is not ("NAM0" or "NAM1"))
+            {
+                malformedMorphs = true;
+                pendingMorphType = null;
+            }
+
             switch (subrecord.Signature)
             {
                 case "EDID":
@@ -35,13 +49,42 @@ internal static class HeadPartRecordScanner
                 case "MODL":
                     modelPath = EsmRecordParser.GetSubrecordString(subrecord);
                     break;
+                case "PNAM" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
+                    partType = (SkyrimHeadPartType)BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
+                    break;
+                case "HNAM" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
+                    extraParts.Add(BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian));
+                    break;
+                case "NAM0" when game == BethesdaGame.Skyrim:
+                    malformedMorphs |= pendingMorphType.HasValue || subrecord.Data.Length != 4;
+                    pendingMorphType = subrecord.Data.Length == 4
+                        ? BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian)
+                        : null;
+                    break;
+                case "NAM1" when game == BethesdaGame.Skyrim:
+                    var path = EsmRecordParser.GetSubrecordString(subrecord);
+                    if (pendingMorphType is { } morphType && !string.IsNullOrWhiteSpace(path))
+                    {
+                        morphs.Add(new HeadPartMorphReference(morphType, path));
+                    }
+                    else
+                    {
+                        malformedMorphs = true;
+                    }
+
+                    pendingMorphType = null;
+                    break;
             }
         }
 
         return new HdptScanEntry
         {
             EditorId = editorId,
-            ModelPath = modelPath
+            ModelPath = modelPath,
+            PartType = partType,
+            ExtraPartFormIds = extraParts.AsReadOnly(),
+            Morphs = morphs.AsReadOnly(),
+            HasMalformedMorphReferences = malformedMorphs || pendingMorphType.HasValue
         };
     }
 }

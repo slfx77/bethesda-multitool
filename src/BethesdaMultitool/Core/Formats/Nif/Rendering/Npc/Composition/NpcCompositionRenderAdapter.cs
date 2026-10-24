@@ -1,5 +1,6 @@
 using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 
@@ -18,6 +19,11 @@ internal static class NpcCompositionRenderAdapter
         ArgumentNullException.ThrowIfNull(textureResolver);
         ArgumentNullException.ThrowIfNull(compositionCaches);
         ArgumentNullException.ThrowIfNull(renderModelCache);
+
+        if (plan.Appearance.Game == BethesdaGame.Skyrim)
+        {
+            throw new NotSupportedException("Original Skyrim actors require source-bound full scene composition; the sprite renderer is not prepared for this profile.");
+        }
 
         return plan.Options.HeadOnly
             ? NpcHeadBuilder.BuildFromPlan(plan, meshArchives, textureResolver, compositionCaches, renderModelCache)

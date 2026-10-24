@@ -10,6 +10,9 @@ internal sealed class NpcScanEntry
     public string? EditorId { get; init; }
     public string? FullName { get; init; }
     public uint? RaceFormId { get; init; }
+    public uint? SkinFormId { get; init; }
+    public uint? DefaultOutfitFormId { get; init; }
+    public float? Weight { get; init; }
     public bool IsFemale { get; init; }
     public uint? HairFormId { get; init; }
     public uint? EyesFormId { get; init; }

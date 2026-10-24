@@ -49,6 +49,8 @@ internal sealed class NpcAppearanceIndex
     public Dictionary<uint, ArmaAddonScanEntry> ArmorAddons { get; } =
         new();
 
+    public Dictionary<uint, List<uint>> Outfits { get; } = new();
+
     public Dictionary<uint, WeapScanEntry> Weapons { get; } =
         new();
 

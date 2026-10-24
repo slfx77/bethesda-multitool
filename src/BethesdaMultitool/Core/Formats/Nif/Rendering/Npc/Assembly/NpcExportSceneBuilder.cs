@@ -130,6 +130,53 @@ internal static class NpcExportSceneBuilder
         });
     }
 
+    /// <summary>
+    ///     Adds original Skyrim LE source geometry through the existing skin assembler. Every
+    ///     joint must bind explicitly; absent skin/geometry never falls back to a guessed head
+    ///     attachment. The baked FaceGen rest and material streams are not regenerated.
+    /// </summary>
+    internal static void AddOriginalSkyrimSkinnedNif(
+        GlbScene scene,
+        string nifPath,
+        MeshArchiveSet meshArchives,
+        Dictionary<string, int> nodeIndicesByBoneName)
+    {
+        var raw = NpcMeshHelpers.LoadNifRawFromBsa(nifPath, meshArchives)
+            ?? throw new InvalidDataException($"Required Skyrim actor source is unavailable: {nifPath}");
+        if (raw.Info.IsBigEndian || raw.Info.BinaryVersion != 0x14020007 ||
+            raw.Info.UserVersion != 12 || raw.Info.BsVersion != 83)
+        {
+            throw new NotSupportedException($"Actor source is not the supported original Skyrim LE NIF profile: {nifPath}");
+        }
+
+        var extracted = NifExportExtractor.Extract(raw.Data, raw.Info);
+        if (extracted.MeshParts.Count == 0)
+        {
+            throw new InvalidDataException($"Required Skyrim actor source has no supported geometry: {nifPath}");
+        }
+
+        foreach (var part in extracted.MeshParts)
+        {
+            if (part.Skin is null)
+            {
+                throw new NotSupportedException($"Skyrim actor part has no explicit skin binding: {nifPath} / {part.Name}");
+            }
+
+            foreach (var bone in part.Skin.BoneNames)
+            {
+                if (!nodeIndicesByBoneName.ContainsKey(bone))
+                {
+                    throw new NotSupportedException($"Skyrim actor part references missing skeleton joint '{bone}': {nifPath}");
+                }
+            }
+        }
+
+        foreach (var part in extracted.MeshParts)
+        {
+            AddSkinnedPart(scene, part, nodeIndicesByBoneName, nifPath);
+        }
+    }
+
     internal static void AddExtractedRigidPart(
         GlbScene scene,
         NifExportExtractor.ExtractedMeshPart part,

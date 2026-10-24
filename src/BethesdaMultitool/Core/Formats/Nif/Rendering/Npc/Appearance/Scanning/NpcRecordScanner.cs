@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.Formats.Esm.Conversion.Models;
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Processing;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
@@ -15,7 +16,8 @@ internal static class NpcRecordScanner
     internal static NpcScanEntry? Process(
         byte[] esmData,
         bool bigEndian,
-        AnalyzerRecordInfo record)
+        AnalyzerRecordInfo record,
+        BethesdaGame game = BethesdaGame.Unknown)
     {
         var recordData = NpcRecordDataReader.ReadRecordData(
             esmData,
@@ -30,6 +32,9 @@ internal static class NpcRecordScanner
         string? editorId = null;
         string? fullName = null;
         uint? raceFormId = null;
+        uint? skinFormId = null;
+        uint? defaultOutfitFormId = null;
+        float? weight = null;
         uint? hairFormId = null;
         uint? eyesFormId = null;
         uint? hairColor = null;
@@ -62,6 +67,15 @@ internal static class NpcRecordScanner
                         subrecord.Data,
                         0,
                         bigEndian);
+                    break;
+                case "WNAM" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
+                    skinFormId = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
+                    break;
+                case "DOFT" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
+                    defaultOutfitFormId = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
+                    break;
+                case "NAM7" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
+                    weight = BinaryUtils.ReadFloat(subrecord.Data, 0, bigEndian);
                     break;
                 case "HNAM" when subrecord.Data.Length == 4:
                     hairFormId = BinaryUtils.ReadUInt32(
@@ -176,6 +190,9 @@ internal static class NpcRecordScanner
             EditorId = editorId,
             FullName = fullName,
             RaceFormId = raceFormId,
+            SkinFormId = skinFormId,
+            DefaultOutfitFormId = defaultOutfitFormId,
+            Weight = weight,
             HairFormId = hairFormId,
             EyesFormId = eyesFormId,
             IsFemale = isFemale,
