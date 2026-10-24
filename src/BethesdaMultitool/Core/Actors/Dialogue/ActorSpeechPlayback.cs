@@ -45,6 +45,9 @@ internal sealed class ActorSpeechPlayback
     /// <summary>The exact source generation this playback was prepared for.</summary>
     internal long SourceGeneration { get; }
 
+    /// <summary>The immutable actor rig that every attached destination must have proved.</summary>
+    internal ActorSpeechRig Rig => _rig;
+
     /// <summary>The effective setting and all overridden candidates, unchanged.</summary>
     internal SpeechDelayResolution SpeechDelay { get; }
 

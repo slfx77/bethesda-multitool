@@ -1,4 +1,5 @@
 using BethesdaMultitool.CLI.Rendering.Npc;
+using BethesdaMultitool.Core.Actors.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
@@ -13,7 +14,8 @@ internal static class NpcCompositionExportAdapter
         NpcCompositionPlan plan,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        NpcCompositionCaches compositionCaches)
+        NpcCompositionCaches compositionCaches,
+        ActorSpeechSceneCapture? speechCapture = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(meshArchives);
@@ -22,7 +24,7 @@ internal static class NpcCompositionExportAdapter
 
         var scene = plan.Options.HeadOnly
             ? BuildHeadOnlyScene(plan, meshArchives, textureResolver, compositionCaches)
-            : BuildFullBodyScene(plan, meshArchives, textureResolver, compositionCaches);
+            : BuildFullBodyScene(plan, meshArchives, textureResolver, compositionCaches, speechCapture);
         if (scene is not null)
         {
             scene.AssetUses = BethesdaMultitool.Core.Formats.Nif.Rendering.Scene.SceneAssetUses.WithMeshes(
@@ -111,7 +113,8 @@ internal static class NpcCompositionExportAdapter
         NpcCompositionPlan plan,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        NpcCompositionCaches compositionCaches)
+        NpcCompositionCaches compositionCaches,
+        ActorSpeechSceneCapture? speechCapture)
     {
         var skeletonContext = CreateSkeletonContext(plan, meshArchives);
         if (skeletonContext == null)
@@ -149,7 +152,8 @@ internal static class NpcCompositionExportAdapter
             meshArchives,
             textureResolver,
             compositionCaches,
-            skeletonContext.NodeIndicesByBoneName);
+            skeletonContext.NodeIndicesByBoneName,
+            speechCapture);
         return scene.MeshParts.Count > 0 ? scene : null;
     }
 

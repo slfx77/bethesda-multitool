@@ -1,9 +1,9 @@
 #if WINDOWS_GUI
 using System.Numerics;
+using BethesdaMultitool.Core.Actors.Dialogue;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
-using BethesdaMultitool.Core.Formats.Nif.Rendering.Skinning;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using Vortice.Direct3D12;
 
@@ -16,7 +16,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.Viewer;
 /// </summary>
 internal sealed class BethesdaViewerAnimatedPose12
 {
-    private readonly BethesdaViewerAnimationPoseEvaluator _evaluator;
+    private readonly BethesdaViewerAnimationPoseEvaluator? _evaluator;
     private readonly CachedNifMesh12 _mesh;
     private readonly Matrix4x4[] _nodeWorlds;
     private readonly uint[] _partByteOffsets;
@@ -29,25 +29,36 @@ internal sealed class BethesdaViewerAnimatedPose12
     internal BethesdaViewerAnimatedPose12(
         DecodedBethesdaViewerScene12 scene,
         CachedNifMesh12 mesh,
-        BethesdaViewerAnimationClip clip)
+        BethesdaViewerAnimationClip? clip,
+        BethesdaViewerSpeechPose12? speech = null)
     {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(mesh);
-        ArgumentNullException.ThrowIfNull(clip);
 
         _scene = scene;
         _mesh = mesh;
-        _nodeWorlds = new Matrix4x4[scene.Nodes.Count];
-        _evaluator = new BethesdaViewerAnimationPoseEvaluator(
+        _nodeWorlds = scene.Nodes.Select(static node => node.WorldTransform).ToArray();
+        _evaluator = clip is null ? null : new BethesdaViewerAnimationPoseEvaluator(
             scene.Nodes.Select(static node => node.LocalTransform).ToArray(),
             scene.Nodes.Select(static node => node.ParentIndex).ToArray(),
             clip);
 
-        var affectedNodes = ResolveAffectedNodes(scene, clip);
+        var affectedNodes = clip is null ? new bool[scene.Nodes.Count] : ResolveAffectedNodes(scene, clip);
         var affectedParts = ResolveAffectedParts(scene, affectedNodes);
-        var morphsByPart = (clip.GeometryMorphTracks ?? [])
+        var morphsByPart = (clip?.GeometryMorphTracks ?? [])
             .ToDictionary(static track => track.MeshPartIndex, static track => track.Morph);
         foreach (var partIndex in morphsByPart.Keys) affectedParts[partIndex] = true;
+        if (speech is not null)
+        {
+            foreach (var partIndex in speech.Bindings.Keys)
+            {
+                if (morphsByPart.ContainsKey(partIndex))
+                {
+                    throw new InvalidDataException("Speech and an authored geometry morph cannot both replace the same part.");
+                }
+                affectedParts[partIndex] = true;
+            }
+        }
         ExpandBoundaryClosure(scene, affectedParts);
 
         var cachedBySource = new CachedSubmesh12?[scene.MeshParts.Count];
@@ -89,15 +100,21 @@ internal sealed class BethesdaViewerAnimatedPose12
                 source.Submesh.Vertices,
                 source.Skin,
                 source.NativeSemantics.TintColor,
-                source.Submesh.StarfieldMaterialColor.IsVertexLerp,
+                source.Submesh.StarfieldMaterialColor.IsVertexLerp || source.NativeSemantics.IsFaceGen,
                 scene.Nodes.Count,
-                morphsByPart.GetValueOrDefault(partIndex));
+                morphsByPart.GetValueOrDefault(partIndex),
+                source.Submesh.Indices,
+                speech?.Bindings.GetValueOrDefault(partIndex));
             parts.Add(scratch);
             _verticesByPart[partIndex] = scratch.WorkingVertices;
             _supportedParts[partIndex] = true;
         }
 
         _parts = parts.ToArray();
+        if (speech is not null && speech.Bindings.Keys.Any(part => !_supportedParts[part]))
+        {
+            throw new InvalidDataException("A speech destination has no supported dynamic native material route.");
+        }
         _partByteOffsets = new uint[_parts.Length];
         var uploadBytes = 0u;
         for (var index = 0; index < _parts.Length; index++)
@@ -109,7 +126,7 @@ internal sealed class BethesdaViewerAnimatedPose12
         _totalUploadBytes = uploadBytes;
     }
 
-    internal BethesdaViewerAnimationClip Clip => _evaluator.Clip;
+    internal BethesdaViewerAnimationClip? Clip => _evaluator?.Clip;
 
     internal bool HasAnimatedGeometry => _parts.Length > 0;
 
@@ -122,7 +139,8 @@ internal sealed class BethesdaViewerAnimatedPose12
         int frameIndex,
         GpuRingBuffer12 ring,
         float clockSeconds,
-        bool enabled)
+        bool enabled,
+        ActorSpeechFrame? speechFrame = null)
     {
         foreach (var cached in _mesh.Submeshes)
         {
@@ -134,10 +152,10 @@ internal sealed class BethesdaViewerAnimatedPose12
             return false;
         }
 
-        _evaluator.EvaluateNodeWorlds(clockSeconds, _nodeWorlds);
+        _evaluator?.EvaluateNodeWorlds(clockSeconds, _nodeWorlds);
         foreach (var part in _parts)
         {
-            part.Pose(_nodeWorlds, clockSeconds);
+            part.Pose(_nodeWorlds, clockSeconds, speechFrame);
         }
 
         BethesdaViewerScenePoseMaterializer12.ApplyBoundaryStitchGroups(
@@ -276,8 +294,9 @@ internal sealed class BethesdaViewerAnimatedPose12
     {
         private readonly int? _nodeIndex;
         private readonly GpuMeshUploader.GpuVertex[] _sourceVertices;
-        private readonly SkinScratch? _skin;
+        private readonly BethesdaViewerSkinPose12? _skin;
         private readonly NifGeometryMorphData? _morph;
+        private readonly BethesdaViewerSpeechPartPose12? _speech;
         private readonly float[] _morphWeights;
         private readonly (float R, float G, float B)? _tint;
         private readonly bool _preserveRawVertexColor;
@@ -291,7 +310,9 @@ internal sealed class BethesdaViewerAnimatedPose12
             (float R, float G, float B)? tint,
             bool preserveRawVertexColor,
             int nodeCount,
-            NifGeometryMorphData? morph)
+            NifGeometryMorphData? morph,
+            ushort[] indices,
+            ActorSpeechGeometryBinding? speech)
         {
             MeshPartIndex = meshPartIndex;
             _nodeIndex = nodeIndex;
@@ -300,8 +321,9 @@ internal sealed class BethesdaViewerAnimatedPose12
             _tint = tint;
             _preserveRawVertexColor = preserveRawVertexColor;
             WorkingVertices = new GpuMeshUploader.GpuVertex[sourceVertices.Length];
-            _skin = skin is null ? null : new SkinScratch(skin, sourceVertices, nodeCount);
+            _skin = skin is null ? null : new BethesdaViewerSkinPose12(skin, sourceVertices, nodeCount);
             _morph = morph;
+            _speech = speech is null ? null : new BethesdaViewerSpeechPartPose12(sourceVertices, indices, speech);
             _morphWeights = morph is null ? [] : new float[morph.Targets.Length];
             if (morph is not null && (skin is not null ||
                 !BethesdaViewerGeometryMorphPolicy.MatchesBase(morph, sourceVertices)))
@@ -316,12 +338,16 @@ internal sealed class BethesdaViewerAnimatedPose12
 
         internal GpuMeshUploader.GpuVertex[] WorkingVertices { get; }
 
-        internal void Pose(ReadOnlySpan<Matrix4x4> nodeWorlds, float clockSeconds)
+        internal void Pose(ReadOnlySpan<Matrix4x4> nodeWorlds, float clockSeconds, ActorSpeechFrame? speechFrame)
         {
             _sourceVertices.AsSpan().CopyTo(WorkingVertices);
             if (_morph is not null)
             {
                 BethesdaViewerGeometryMorphPolicy.Pose(_morph, clockSeconds, WorkingVertices, _morphWeights);
+            }
+            if (_speech is not null && speechFrame is not null)
+            {
+                _speech.Apply(speechFrame, WorkingVertices);
             }
             if (_skin is not null)
             {
@@ -365,171 +391,6 @@ internal sealed class BethesdaViewerAnimatedPose12
         }
     }
 
-    private sealed class SkinScratch
-    {
-        private readonly float[] _baseBitangents;
-        private readonly float[] _baseNormals;
-        private readonly float[] _basePositions;
-        private readonly float[] _baseTangents;
-        private readonly NifSkinningMath.DualQuaternion[] _dualQuaternions;
-        private readonly (int BoneIdx, float Weight)[][] _influences;
-        private readonly Matrix4x4[] _inverseBindMatrices;
-        private readonly int[] _jointNodeIndices;
-        private readonly float[] _posedBitangents;
-        private readonly float[] _posedNormals;
-        private readonly float[] _posedPositions;
-        private readonly float[] _posedTangents;
-        private readonly Matrix4x4[] _skinMatrices;
 
-        internal SkinScratch(
-            DecodedBethesdaViewerSkinBinding12 skin,
-            GpuMeshUploader.GpuVertex[] vertices,
-            int nodeCount)
-        {
-            if (skin.JointNodeIndices.Length == 0 ||
-                skin.JointNodeIndices.Length != skin.InverseBindMatrices.Length)
-            {
-                throw new InvalidDataException("Animation skin has inconsistent joint/inverse-bind counts.");
-            }
-
-            if (skin.PerVertexInfluences.Length != vertices.Length)
-            {
-                throw new InvalidDataException("Animation skin influence count does not match its vertices.");
-            }
-
-            _jointNodeIndices = skin.JointNodeIndices;
-            _inverseBindMatrices = skin.InverseBindMatrices;
-            foreach (var nodeIndex in _jointNodeIndices)
-            {
-                if ((uint)nodeIndex >= (uint)nodeCount)
-                {
-                    throw new InvalidDataException($"Animation skin addresses invalid joint node {nodeIndex}.");
-                }
-            }
-
-            _influences = FilterInfluences(skin.PerVertexInfluences, _jointNodeIndices.Length);
-            _skinMatrices = new Matrix4x4[_jointNodeIndices.Length];
-            _dualQuaternions = new NifSkinningMath.DualQuaternion[_jointNodeIndices.Length];
-            var streamLength = vertices.Length * 3;
-            _basePositions = new float[streamLength];
-            _baseNormals = new float[streamLength];
-            _baseTangents = new float[streamLength];
-            _baseBitangents = new float[streamLength];
-            _posedPositions = new float[streamLength];
-            _posedNormals = new float[streamLength];
-            _posedTangents = new float[streamLength];
-            _posedBitangents = new float[streamLength];
-            for (var vertexIndex = 0; vertexIndex < vertices.Length; vertexIndex++)
-            {
-                Write(_basePositions, vertexIndex, vertices[vertexIndex].Position);
-                Write(_baseNormals, vertexIndex, vertices[vertexIndex].Normal);
-                Write(_baseTangents, vertexIndex, vertices[vertexIndex].Tangent);
-                Write(_baseBitangents, vertexIndex, vertices[vertexIndex].Bitangent);
-            }
-        }
-
-        internal void Pose(
-            ReadOnlySpan<Matrix4x4> nodeWorlds,
-            Span<GpuMeshUploader.GpuVertex> vertices)
-        {
-            for (var jointIndex = 0; jointIndex < _jointNodeIndices.Length; jointIndex++)
-            {
-                _skinMatrices[jointIndex] =
-                    _inverseBindMatrices[jointIndex] * nodeWorlds[_jointNodeIndices[jointIndex]];
-            }
-
-            if (NifSkinningMath.AnalyzeDualQuaternionCompatibility(_skinMatrices).CanUse)
-            {
-                NifSkinningMath.BuildDualQuaternions(_skinMatrices, _dualQuaternions);
-                NifSkinningMath.ApplySkinningPositionsDqs(
-                    _basePositions, _influences, _dualQuaternions, _posedPositions);
-                NifSkinningMath.ApplySkinningNormalsDqs(
-                    _baseNormals, _influences, _dualQuaternions, _posedNormals);
-                NifSkinningMath.ApplySkinningNormalsDqs(
-                    _baseTangents, _influences, _dualQuaternions, _posedTangents);
-                NifSkinningMath.ApplySkinningNormalsDqs(
-                    _baseBitangents, _influences, _dualQuaternions, _posedBitangents);
-            }
-            else
-            {
-                NifSkinningMath.ApplySkinningPositions(
-                    _basePositions, _influences, _skinMatrices, _posedPositions);
-                NifSkinningMath.ApplySkinningNormals(
-                    _baseNormals, _influences, _skinMatrices, _posedNormals);
-                NifSkinningMath.ApplySkinningNormals(
-                    _baseTangents, _influences, _skinMatrices, _posedTangents);
-                NifSkinningMath.ApplySkinningNormals(
-                    _baseBitangents, _influences, _skinMatrices, _posedBitangents);
-            }
-
-            for (var vertexIndex = 0; vertexIndex < vertices.Length; vertexIndex++)
-            {
-                var position = Read(_posedPositions, vertexIndex);
-                var normal = Read(_posedNormals, vertexIndex);
-                var tangent = Read(_posedTangents, vertexIndex);
-                var bitangent = Read(_posedBitangents, vertexIndex);
-                if (!IsFinite(position) || !IsFinite(normal) ||
-                    !IsFinite(tangent) || !IsFinite(bitangent))
-                {
-                    throw new InvalidDataException(
-                        $"Animated vertex {vertexIndex} produced a non-finite pose.");
-                }
-
-                vertices[vertexIndex].Position = position;
-                vertices[vertexIndex].Normal = normal;
-                vertices[vertexIndex].Tangent = tangent;
-                vertices[vertexIndex].Bitangent = bitangent;
-            }
-        }
-
-        private static (int BoneIdx, float Weight)[][] FilterInfluences(
-            (int BoneIdx, float Weight)[][] source,
-            int jointCount)
-        {
-            var result = new (int BoneIdx, float Weight)[source.Length][];
-            for (var vertexIndex = 0; vertexIndex < source.Length; vertexIndex++)
-            {
-                var positive = new List<(int BoneIdx, float Weight)>(source[vertexIndex].Length);
-                foreach (var influence in source[vertexIndex])
-                {
-                    if ((uint)influence.BoneIdx >= (uint)jointCount ||
-                        !float.IsFinite(influence.Weight) ||
-                        influence.Weight < 0f)
-                    {
-                        throw new InvalidDataException(
-                            $"Animated vertex {vertexIndex} has an invalid bone influence.");
-                    }
-
-                    if (influence.Weight > 0f)
-                    {
-                        positive.Add(influence);
-                    }
-                }
-
-                result[vertexIndex] = positive.ToArray();
-            }
-
-            return result;
-        }
-
-        private static void Write(float[] stream, int vertexIndex, Vector3 value)
-        {
-            var offset = vertexIndex * 3;
-            stream[offset] = value.X;
-            stream[offset + 1] = value.Y;
-            stream[offset + 2] = value.Z;
-        }
-
-        private static Vector3 Read(float[] stream, int vertexIndex)
-        {
-            var offset = vertexIndex * 3;
-            return new Vector3(stream[offset], stream[offset + 1], stream[offset + 2]);
-        }
-
-        private static bool IsFinite(Vector3 value)
-        {
-            return float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
-        }
-    }
 }
 #endif

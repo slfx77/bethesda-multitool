@@ -1512,4 +1512,13 @@ Creature type: {3}</value></data>
   <data name="AssetMusic_TooManyPasses" xml:space="preserve"><value>Up to {0:N0} loop passes fit an export of {1}; choose fewer.</value></data>
   <data name="AssetMusic_WavUnavailable" xml:space="preserve"><value>FM render not available yet; Export MIDI writes this song's notes.</value></data>
   <data name="MusicRecord_Heading" xml:space="preserve"><value>Song preview</value></data>
+  <data name="DialogueSpeech_Speaker" xml:space="preserve"><value>Speaker preview</value></data>
+  <data name="DialogueSpeech_ChooseSpeaker" xml:space="preserve"><value>Choose the actor to preview with this response.</value></data>
+  <data name="DialogueSpeech_SelectionRequired" xml:space="preserve"><value>Choose the original Fallout 3 or New Vegas plugins in Load Order to preview the speaking actor. Audio remains available.</value></data>
+  <data name="DialogueSpeech_Unnamed" xml:space="preserve"><value>Unnamed actor</value></data>
+  <data name="DialogueSpeech_Preparing" xml:space="preserve"><value>Preparing the speaker and original facial animation…</value></data>
+  <data name="DialogueSpeech_NoActorSource" xml:space="preserve"><value>The selected sources do not provide this actor's meshes and appearance.</value></data>
+  <data name="DialogueSpeech_Ready" xml:space="preserve"><value>Facial preview follows the audio controls ({0} updates/s; original speech delay {1:F3} s). LIP head-motion tracks are not yet applied.&#10;{2}</value></data>
+  <data name="DialogueSpeech_Failed" xml:space="preserve"><value>Actor preview unavailable: {0}</value></data>
+  <data name="DialogueSpeech_CleanupFailed" xml:space="preserve"><value>Actor source cleanup is still pending: {0}</value></data>
 </root>

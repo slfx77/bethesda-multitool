@@ -83,6 +83,7 @@ public sealed partial class BethesdaSceneViewerControl
             _renderSession.Initialize(_graphicsLease.Context);
             _sessionInitialized = true;
             _renderSession.SetScene(_scene);
+            ApplyPendingSpeechAttachment();
         }
         catch (Exception ex)
         {

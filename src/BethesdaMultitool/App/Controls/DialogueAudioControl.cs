@@ -12,7 +12,7 @@ using DialoguePluginIdentity = BethesdaMultitool.Core.Formats.Esm.Parsing.Dialog
 namespace BethesdaMultitool;
 
 /// <summary>Resolves and plays original Fallout voice responses from the current Explore snapshot.</summary>
-public sealed class DialogueAudioControl : UserControl, IDisposable, IAsyncDisposable
+public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAsyncDisposable
 {
     private readonly TextBlock _identityText = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
@@ -72,13 +72,17 @@ public sealed class DialogueAudioControl : UserControl, IDisposable, IAsyncDispo
         body.Children.Add(identity);
         body.Children.Add(_matches);
         body.Children.Add(_preview);
+        InitializeSpeechControls(body);
         body.Children.Add(_inspectLip);
         body.Children.Add(_status);
         _expander = new Expander
         {
-            Content = body,
+            Content = new ScrollViewer { Content = body, MaxHeight = 440,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled },
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
+        _speechExpansionCallback = _expander.RegisterPropertyChangedCallback(Expander.IsExpandedProperty,
+            (_, _) => UpdateSpeechPresentation());
         RuntimeLocalization.Set(_expander, Expander.HeaderProperty, "DialogueAudio_Title");
         Content = _expander;
         Visibility = Visibility.Collapsed;
@@ -101,6 +105,7 @@ public sealed class DialogueAudioControl : UserControl, IDisposable, IAsyncDispo
         _generation++;
         _ = ClearAudioAsync();
         _identity = null;
+        ClearSpeechContext();
         _matches.Items.Clear();
         _inspectLip.IsEnabled = false;
         Visibility = Visibility.Collapsed;
@@ -108,10 +113,13 @@ public sealed class DialogueAudioControl : UserControl, IDisposable, IAsyncDispo
 
     /// <summary>Shows a selected original response and uses a complete plugin header to resolve its owner when possible.</summary>
     internal async Task ShowResponseAsync(uint originalInfo, byte response, string? recordPath,
-        bool usePluginHeader, string? voiceType)
+        bool usePluginHeader, string? voiceType,
+        Core.Semantic.LoadOrder.LoadOrderSelectionView? selectedSources = null,
+        string? primaryPath = null, string? configuredDataDirectory = null, uint? speakerFormId = null)
     {
         if (_disposed) return;
         ResetResponse();
+        SetSpeechContext(selectedSources, primaryPath, configuredDataDirectory, speakerFormId);
         var generation = _generation;
         Visibility = Visibility.Visible;
         _expander.IsExpanded = true;
@@ -154,6 +162,7 @@ public sealed class DialogueAudioControl : UserControl, IDisposable, IAsyncDispo
         _matches.Items.Clear();
         // Every explicit lookup retires the prior candidate, including invalid input.
         var generation = ++_generation;
+        RetireSpeech();
         if (_snapshot is null)
         {
             RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_SourceRequired");
@@ -241,6 +250,7 @@ public sealed class DialogueAudioControl : UserControl, IDisposable, IAsyncDispo
     {
         if (_disposed) return;
         var generation = ++_generation;
+        RetireSpeech();
         _inspectLip.IsEnabled = _matches.SelectedItem is ComboBoxItem { Tag: DialogueAudioCandidate };
         if (_snapshot is not { } snapshot ||
             _matches.SelectedItem is not ComboBoxItem { Tag: DialogueAudioCandidate candidate })
@@ -319,6 +329,7 @@ public sealed class DialogueAudioControl : UserControl, IDisposable, IAsyncDispo
                 _nativeSession.Player is not null && _audioFailureGeneration != generation)
             {
                 RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, candidate.Audio.Source);
+                StartSpeechPreparation(snapshot, candidate, generation);
             }
         }
         catch (OperationCanceledException)
@@ -337,6 +348,7 @@ public sealed class DialogueAudioControl : UserControl, IDisposable, IAsyncDispo
     /// <summary>Detaches obsolete playback immediately and observes asynchronous input cleanup.</summary>
     private async Task ClearAudioAsync()
     {
+        RetireSpeech();
         try { await _nativeSession.ClearAsync(); }
         catch (Exception exception) { Logger.Instance.Warn("[DialogueAudio] Cleanup failed: {0}", exception); }
     }
@@ -356,6 +368,7 @@ public sealed class DialogueAudioControl : UserControl, IDisposable, IAsyncDispo
     {
         if (_disposed) return;
         _audioFailureGeneration = _generation;
+        RetireSpeech();
         RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, message);
     }
 
@@ -402,6 +415,7 @@ public sealed class DialogueAudioControl : UserControl, IDisposable, IAsyncDispo
     {
         _disposed = true;
         _generation++;
+        ClearSpeechContext();
         _matches.SelectionChanged -= Match_Changed;
         _nativeSession.Failed -= Player_Failed;
         _snapshot = null;
@@ -418,6 +432,8 @@ public sealed class DialogueAudioControl : UserControl, IDisposable, IAsyncDispo
         }
         catch (Exception exception) { (failures ??= []).Add(exception); }
         try { _preview.Dispose(); }
+        catch (Exception exception) { (failures ??= []).Add(exception); }
+        try { DisposeSpeechControls(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
         _lifetime.Dispose();
         if (failures is { Count: > 0 })
