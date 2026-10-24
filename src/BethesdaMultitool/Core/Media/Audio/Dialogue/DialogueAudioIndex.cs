@@ -69,7 +69,9 @@ public sealed class DialogueAudioIndex
                 index.Add(key, candidates);
             }
             var stem = Path.ChangeExtension(AssetPath.Normalize(candidate.Audio.Path), null);
-            candidates.Add(candidate with { LipCompanions = lips.TryGetValue(stem, out var companions) ? companions.ToArray() : [] });
+            // FUZ owns its embedded LIP. An unrelated external companion must not replace that payload.
+            candidates.Add(candidate with { LipCompanions = !DialogueAudioPayload.IsFuz(candidate.Audio.Path) &&
+                lips.TryGetValue(stem, out var companions) ? companions.ToArray() : [] });
         }
         return new DialogueAudioIndex(index);
     }
@@ -93,10 +95,11 @@ public sealed class DialogueAudioIndex
             .ThenBy(candidate => candidate.Audio.Source, StringComparer.Ordinal).ToArray() ?? []);
     }
 
-    /// <summary>Recognizes Fallout voice audio filenames independently of whether their codec can be played.</summary>
+    /// <summary>Recognizes Fallout audio and Skyrim FUZ filenames independently of installed codec support.</summary>
     internal static bool IsAudioExtension(string extension)
         => extension.Equals(".wav", StringComparison.OrdinalIgnoreCase) || extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase) ||
-           extension.Equals(".ogg", StringComparison.OrdinalIgnoreCase) || extension.Equals(".xma", StringComparison.OrdinalIgnoreCase);
+           extension.Equals(".ogg", StringComparison.OrdinalIgnoreCase) || extension.Equals(".xma", StringComparison.OrdinalIgnoreCase) ||
+           extension.Equals(".fuz", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Uses the plugin-local 24-bit identity, matching the existing engine voice path builder.</summary>
     private static string Key(string plugin, uint formId, byte response)

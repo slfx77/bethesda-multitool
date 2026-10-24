@@ -1521,4 +1521,12 @@ Creature type: {3}</value></data>
   <data name="DialogueSpeech_Ready" xml:space="preserve"><value>Facial preview follows the audio controls ({0} updates/s; original speech delay {1:F3} s). LIP head-motion tracks are not yet applied.&#10;{2}</value></data>
   <data name="DialogueSpeech_Failed" xml:space="preserve"><value>Actor preview unavailable: {0}</value></data>
   <data name="DialogueSpeech_CleanupFailed" xml:space="preserve"><value>Actor source cleanup is still pending: {0}</value></data>
+  <data name="DialogueAudio_FuzReadFailed" xml:space="preserve"><value>FUZ is unreadable or exceeds the 16 MiB container limit.</value></data>
+  <data name="DialogueLip_FuzTitle" xml:space="preserve"><value>Embedded Skyrim LIP</value></data>
+  <data name="DialogueLip_FuzSource" xml:space="preserve"><value>FUZ: {0}&#10;Provenance: {1}</value></data>
+  <data name="DialogueLip_FuzMetadata" xml:space="preserve"><value>FUZ version {0}&#10;LIP: offset {1}, {2} bytes&#10;Audio: offset {3}, {4} bytes, RIFF {5}&#10;Container SHA-256: {6}&#10;Embedded LIP SHA-256: {7}</value></data>
+  <data name="DialogueLip_SkyrimUnsupported" xml:space="preserve"><value>The embedded Skyrim LIP is preserved without decoding. Facial animation and its timing are not yet supported.</value></data>
+  <data name="DialogueLip_FuzEmpty" xml:space="preserve"><value>This FUZ contains no LIP data. Its audio remains available to the installed Windows codecs.</value></data>
+  <data name="DialogueLip_FuzReadFailed" xml:space="preserve"><value>FUZ inspection failed: {0}</value></data>
+  <data name="DialogueSpeech_SkyrimUnsupported" xml:space="preserve"><value>Skyrim facial animation is not yet supported. FUZ audio uses the installed Windows codecs; its embedded LIP can be inspected separately.</value></data>
 </root>
