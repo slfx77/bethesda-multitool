@@ -10,7 +10,7 @@ internal static class LipCommand
     /// <summary>Builds the standalone LIP inspection command.</summary>
     public static Command Create()
     {
-        var root = new Command("lip", "Inspect Fallout 3/New Vegas facial animation samples");
+        var root = new Command("lip", "Inspect supported Fallout 3/New Vegas and original Skyrim facial samples");
         var inspect = new Command("inspect", "Decode a revision-one compressed little-endian LIP file");
         var input = new Argument<string>("input") { Description = "Complete .lip file path" };
         var json = new Option<bool>("--json") { Description = "Write machine-readable JSON to stdout" };

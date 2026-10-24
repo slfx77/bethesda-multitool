@@ -4,9 +4,9 @@ namespace BethesdaMultitool.Core.Media.Audio.Fuz;
 /// <remarks>
 ///     <para>
 ///         The container is a 12-byte header ("FUZE", a version word, the LIP length), the LIP bytes, then the audio
-///         stream to the end of the file. Neither payload is decoded here: the Skyrim LIP layout is not established
-///         (it is not the Fallout 3/New Vegas revision-one grid), and the audio is kept as the exact RIFF stream for a
-///         separate playback adapter.
+///         stream to the end of the file. Neither payload is decoded here: the bounded LIP decoder separately admits
+///         the verified original Skyrim profile, and the audio is kept as the exact RIFF stream for a separate
+///         playback adapter. A decoded grid does not establish Skyrim actor/morph binding or audio alignment.
 ///     </para>
 ///     <para>
 ///         Both payloads are copies of the source bytes, so the document never aliases a caller's buffer.

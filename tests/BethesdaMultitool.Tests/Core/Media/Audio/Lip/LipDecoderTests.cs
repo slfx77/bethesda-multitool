@@ -31,6 +31,7 @@ public sealed class LipDecoderTests
         BinaryPrimitives.WriteSingleLittleEndian(body.AsSpan(8 + 33 * 4), BitConverter.Int32BitsToSingle(0x3BD9B000));
         var file = Encode(body);
         var timeline = LipDecoder.Decode(file, TestContext.Current.CancellationToken);
+        Assert.Equal(1u, timeline.Flags);
         Assert.Equal(2, timeline.FrameCount);
         Assert.Equal(-5, timeline.StartingFrame);
         Assert.Equal(1.25f, timeline.GetValue(0, 0));
@@ -52,13 +53,89 @@ public sealed class LipDecoderTests
     [InlineData(2, 1)]
     [InlineData(1, 0)]
     [InlineData(1, 3)]
-    [InlineData(1, 13)]
+    [InlineData(1, 9)]
     public void RejectsUnsupportedRevisionOrFlags(uint revision, uint flags)
     {
         var data = Encode(CreateBody(1, 0));
         BinaryPrimitives.WriteUInt32LittleEndian(data, revision);
         BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(8), flags);
         Assert.Throws<NotSupportedException>(() => LipDecoder.Decode(data, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>Pins the stored count/header offset with literal bytes, independently of the fixture encoder.</summary>
+    [Fact]
+    public void SkyrimLiteralRetainsStoredCountWeightsAndInspectionFlags()
+    {
+        // One row: Aah=1, HeadYaw=-0.125, all other source weights zero. The count word is not a sample.
+        byte[] file = [1, 0, 0, 0, 160, 0, 0, 0, 13, 0, 0, 0,
+            1, 0, 3, 0, 252, 255, 255, 255, 16, 0, 5, 0, 128, 63, 0, 127, 0, 190];
+        var timeline = LipDecoder.Decode(file, TestContext.Current.CancellationToken);
+        Assert.Equal(13u, timeline.Flags);
+        Assert.Equal(160u, timeline.DeclaredSize);
+        Assert.Equal(1, timeline.FrameCount);
+        Assert.Equal(-4, timeline.StartingFrame);
+        Assert.Equal(1f, timeline.GetValue(0, 0));
+        Assert.Equal(0f, timeline.GetValue(0, 1));
+        Assert.Equal(-0.125f, timeline.GetValue(0, 32));
+        Assert.Equal(file.Length, new LipFormat().Parse(file)!.EstimatedSize);
+        using var output = new MemoryStream();
+        LipCommand.WriteJson(output, timeline, true, TestContext.Current.CancellationToken);
+        Assert.True(output.CanWrite);
+        using var document = JsonDocument.Parse(output.ToArray());
+        Assert.Equal(13, document.RootElement.GetProperty("flags").GetInt32());
+        Assert.Equal(-0.125f, document.RootElement.GetProperty("samples")[0].GetProperty("values")[32].GetSingle());
+    }
+
+    /// <summary>Does not infer a new channel layout from an unverified stored phoneme count.</summary>
+    [Theory]
+    [InlineData(0u)]
+    [InlineData(15u)]
+    [InlineData(17u)]
+    [InlineData(uint.MaxValue)]
+    public void SkyrimRejectsUnverifiedStoredPhonemeCounts(uint count)
+    {
+        var body = CreateSkyrimBody(1, -4);
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(8), count);
+        var file = Encode(body, 13);
+        Assert.Throws<NotSupportedException>(() => LipDecoder.Decode(file, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>Applies the same strict allocation, row-extent and finite-value rules to the extra-header profile.</summary>
+    [Theory]
+    [InlineData("missing-count")]
+    [InlineData("empty")]
+    [InlineData("row-extent")]
+    [InlineData("nonfinite")]
+    [InlineData("declared-limit")]
+    public void SkyrimRejectsMalformedExpandedGrids(string mutation)
+    {
+        var body = CreateSkyrimBody(1, -4);
+        switch (mutation)
+        {
+            case "missing-count": body = body[..8]; break;
+            case "empty": BinaryPrimitives.WriteUInt32LittleEndian(body, 0); break;
+            case "row-extent": BinaryPrimitives.WriteUInt32LittleEndian(body, 2); break;
+            case "nonfinite": BinaryPrimitives.WriteSingleLittleEndian(body.AsSpan(12), float.PositiveInfinity); break;
+        }
+        var file = Encode(body, 13);
+        if (mutation == "declared-limit")
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(4), LipDecoder.MaximumDecodedBytes + 17u);
+        }
+        Assert.Throws<InvalidDataException>(() => LipDecoder.Decode(file, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>Requires a complete compressed source and no surplus bytes for the Skyrim profile too.</summary>
+    [Fact]
+    public void SkyrimRejectsEveryTruncationAndTrailingBytes()
+    {
+        var file = Encode(CreateSkyrimBody(1, -4), 13);
+        for (var size = 0; size < file.Length; size++)
+        {
+            var truncated = file[..size];
+            Assert.Throws<InvalidDataException>(() => LipDecoder.Decode(truncated, TestContext.Current.CancellationToken));
+        }
+        Assert.Throws<InvalidDataException>(() => LipDecoder.Decode([.. file, 42], TestContext.Current.CancellationToken));
     }
 
     /// <summary>Detects every truncation of a valid file, zero runs and surplus payload bytes.</summary>
@@ -94,13 +171,16 @@ public sealed class LipDecoderTests
     }
 
     /// <summary>Ensures cancellation prevents decode and JSON output rather than returning partial success.</summary>
-    [Fact]
-    public void CancellationIsObserved()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CancellationIsObserved(bool skyrim)
     {
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        var file = Encode(CreateBody(1, 0));
-        Assert.Throws<OperationCanceledException>(() => LipDecoder.Decode(file, cancellation.Token));
+        var file = skyrim ? Encode(CreateSkyrimBody(1, 0), 13) : Encode(CreateBody(1, 0));
+        var error = Assert.Throws<OperationCanceledException>(() => LipDecoder.Decode(file, cancellation.Token));
+        Assert.Equal(cancellation.Token, error.CancellationToken);
         using var output = new MemoryStream();
         Assert.Throws<OperationCanceledException>(() => LipCommand.WriteJson(output, LipDecoder.Decode(file, TestContext.Current.CancellationToken), true, cancellation.Token));
     }
@@ -139,14 +219,24 @@ public sealed class LipDecoderTests
         return result;
     }
 
+    /// <summary>Creates the independently verified twelve-byte Skyrim header before its source weights.</summary>
+    private static byte[] CreateSkyrimBody(int frames, int start)
+    {
+        var result = new byte[12 + frames * 132];
+        BinaryPrimitives.WriteInt32LittleEndian(result, frames);
+        BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(4), start);
+        BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(8), 16);
+        return result;
+    }
+
     /// <summary>Encodes independent synthetic fixtures by grouping bytes, without float-specific marker assumptions.</summary>
-    private static byte[] Encode(byte[] body)
+    private static byte[] Encode(byte[] body, uint flags = 1)
     {
         var output = new List<byte>(body.Length + 12);
         var header = new byte[12];
         BinaryPrimitives.WriteUInt32LittleEndian(header, 1);
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4), body.Length + 16);
-        BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(8), 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(8), flags);
         output.AddRange(header);
         for (var position = 0; position < body.Length;)
         {

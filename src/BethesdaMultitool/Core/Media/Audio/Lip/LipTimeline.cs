@@ -2,7 +2,7 @@ using System.Collections.ObjectModel;
 
 namespace BethesdaMultitool.Core.Media.Audio.Lip;
 
-/// <summary>A source track in the Fallout 3/New Vegas revision-one facial sample grid.</summary>
+/// <summary>A source track in the verified Fallout 3/New Vegas and original Skyrim facial sample grids.</summary>
 public sealed record LipTrack(int Index, string Group, string Name);
 
 /// <summary>Decoded source weights, before engine settings, interpolation or actor-specific morph application.</summary>
@@ -11,19 +11,21 @@ public sealed class LipTimeline
     private readonly float[] _samples;
 
     /// <summary>Owns a validated sample array produced by the decoder.</summary>
-    internal LipTimeline(uint declaredSize, int encodedSize, int frameCount, int startingFrame, float[] samples)
+    internal LipTimeline(uint declaredSize, int encodedSize, int frameCount, int startingFrame, float[] samples,
+        uint flags = 1)
     {
         DeclaredSize = declaredSize;
         EncodedSize = encodedSize;
         FrameCount = frameCount;
         StartingFrame = startingFrame;
         _samples = samples;
+        Flags = flags;
     }
 
     /// <summary>The supported on-disk revision.</summary>
     public uint Revision { get; } = 1;
-    /// <summary>The supported on-disk flags: byte zero-run compression, little endian.</summary>
-    public uint Flags { get; } = 1;
+    /// <summary>The original profile flags: 1 for FO3/FNV, or 0x0D for the verified sixteen-phoneme Skyrim grid.</summary>
+    public uint Flags { get; }
     /// <summary>The original size field; this is neither compressed file length nor duration.</summary>
     public uint DeclaredSize { get; }
     /// <summary>The complete encoded file length.</summary>
@@ -32,7 +34,7 @@ public sealed class LipTimeline
     public int FrameCount { get; }
     /// <summary>The signed starting-frame field, retained without guessing an audio alignment.</summary>
     public int StartingFrame { get; }
-    /// <summary>The frame rate used by the verified New Vegas engine's facial keyframe submission.</summary>
+    /// <summary>The frame rate used by the independently verified New Vegas and original Skyrim keyframe submission.</summary>
     public int FramesPerSecond { get; } = 30;
     /// <summary>Source-order tracks: sixteen phonemes followed by seventeen modifiers.</summary>
     public static IReadOnlyList<LipTrack> Tracks { get; } = CreateTracks();
@@ -55,7 +57,7 @@ public sealed class LipTimeline
         return frameIndex / (double)FramesPerSecond;
     }
 
-    /// <summary>Creates track identities verified from the New Vegas PDB enums and loader ordering.</summary>
+    /// <summary>Creates identities verified from New Vegas PDB enums and original Skyrim's indexed name tables.</summary>
     private static ReadOnlyCollection<LipTrack> CreateTracks()
     {
         string[] phonemes = ["Aah", "BigAah", "BMP", "ChJSh", "DST", "Eee", "Eh", "FV", "I", "K", "N", "Oh", "OohQ", "R", "Th", "W"];

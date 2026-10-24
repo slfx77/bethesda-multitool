@@ -46,10 +46,20 @@ internal static class DialogueLipInspector
                         throw new InvalidDataException(Strings.Get("DialogueLip_ProvenanceChanged"));
                     }
                     var container = DialogueAudioPayload.Create(candidate.Audio, read, cancellationToken).Container!;
-                    return (Container: container, LipHash: Convert.ToHexString(SHA256.HashData(container.Lip.Span)));
+                    var lip = DecodeEmbeddedLip(container, cancellationToken);
+                    return (Container: container, LipHash: Convert.ToHexString(SHA256.HashData(container.Lip.Span)),
+                        Timeline: lip.Timeline, Error: lip.Error);
                 }, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 AddFuzMetadata(body, inspected.Container, inspected.LipHash);
+                if (inspected.Timeline is { } timeline)
+                {
+                    AddTimeline(body, timeline);
+                }
+                else if (inspected.Error is { } message)
+                {
+                    body.Children.Add(Label("DialogueLip_ReadFailed", message));
+                }
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException or ArgumentException)
             {
@@ -98,7 +108,25 @@ internal static class DialogueLipInspector
         await dialog.ShowAsync();
     }
 
-    /// <summary>Reports the exact embedded payload identity without interpreting Skyrim bytes as a Fallout grid.</summary>
+    /// <summary>Decodes only a supported grid on the worker while retaining the container identity on refusal.</summary>
+    private static (LipTimeline? Timeline, string? Error) DecodeEmbeddedLip(FuzDocument container,
+        CancellationToken cancellationToken)
+    {
+        if (!container.HasLip)
+        {
+            return (null, null);
+        }
+        try
+        {
+            return (LipDecoder.Decode(container.Lip.Span, cancellationToken), null);
+        }
+        catch (Exception exception) when (exception is InvalidDataException or NotSupportedException)
+        {
+            return (null, exception.Message);
+        }
+    }
+
+    /// <summary>Reports the exact embedded payload identity and the remaining actor/alignment limitation.</summary>
     private static void AddFuzMetadata(StackPanel body, FuzDocument container, string lipHash)
     {
         body.Children.Add(Label("DialogueLip_FuzMetadata", container.Version, container.LipOffset,
@@ -129,7 +157,7 @@ internal static class DialogueLipInspector
     {
         var metadata = Label("DialogueLip_Metadata", timeline.FrameCount,
             LipTimeline.Tracks.Count, timeline.FramesPerSecond, timeline.StartingFrame,
-            timeline.EncodedSize, timeline.DeclaredSize);
+            timeline.EncodedSize, timeline.DeclaredSize, timeline.Flags);
         AutomationProperties.SetAutomationId(metadata, "DialogueLip.Metadata");
         body.Children.Add(metadata);
         body.Children.Add(Label("DialogueLip_RawWeights"));
