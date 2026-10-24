@@ -2,11 +2,13 @@ using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Inspection;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Media.Audio.Lip;
 
 namespace BethesdaMultitool.Core.Semantic.LoadOrder;
 
@@ -20,6 +22,8 @@ internal sealed class LoadOrderSelectionView
     private readonly Dictionary<uint, Dictionary<uint, PlacedReference>> _placements = [];
     private readonly List<SelectedLandComponent> _terrain = [];
     private readonly Lazy<FormIdResolver> _resolver;
+    private readonly List<GameSettingSource> _gameSettingSources = [];
+    private bool _gameSettingEvidenceValid = true;
 
     private LoadOrderSelectionView(PluginLoadOrder order, LoadOrderRecordIndex index)
     {
@@ -30,6 +34,7 @@ internal sealed class LoadOrderSelectionView
         Order = order;
         Index = index;
         _resolver = new(() => Records.CreateResolver());
+        GameSettingSources = _gameSettingSources.AsReadOnly();
     }
 
     internal PluginLoadOrder Order { get; }
@@ -39,6 +44,22 @@ internal sealed class LoadOrderSelectionView
     internal HashSet<uint> IncludedFormIds { get; } = [];
     internal IReadOnlyList<SelectedLandComponent> TerrainComponents => _terrain;
     internal List<PlacementOccurrence> PhysicalPlacements { get; } = [];
+    /// <summary>Original, unmerged GMST inventories in the supplied source order, before winner filtering/rebasing.</summary>
+    internal IReadOnlyList<GameSettingSource> GameSettingSources { get; }
+    /// <summary>Every loaded source and physical GMST has an unambiguous typed counterpart; missing masters refuse playback.</summary>
+    internal bool HasCompleteGameSettingSources => _gameSettingEvidenceValid && Order.MissingMasters.Count == 0 &&
+        _gameSettingSources.Count == Order.Entries.Count;
+
+    /// <summary>Resolves speech timing only from the complete original inventories, never the merged display records.</summary>
+    internal SpeechDelayResolution ResolveSpeechDelay(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!HasCompleteGameSettingSources)
+        {
+            throw new InvalidOperationException("Speech timing requires every ordered original plugin's complete GMST inventory.");
+        }
+        return SpeechDelayResolver.Resolve(GameSettingSources, cancellationToken);
+    }
     internal IEnumerable<(uint CellFormId, PlacedReference Reference)> PlacementComponents =>
         _placements.SelectMany(c => c.Value.Values.Select(r => (c.Key, r)));
 
@@ -60,6 +81,7 @@ internal sealed class LoadOrderSelectionView
         var view = new LoadOrderSelectionView(order, index);
         foreach (var source in sources)
         {
+            view.CaptureGameSettings(source.Entry, source.Records, source.Scan);
             view.Append(source.Entry, LoadOrderChildEvidence.WithPhysicalPlacements(source.Records, source.Scan),
                 LoadOrderChildEvidence.ReadPlacementParents(source.Records, source.Scan));
             view._terrain.AddRange(LoadOrderChildEvidence.ReadTerrain(source.Records, source.Scan, order, source.Entry, index));
@@ -87,6 +109,7 @@ internal sealed class LoadOrderSelectionView
                     PlacementQuery.Read(loaded, cancellationToken: cancellationToken)));
             }
             var records = LoadOrderChildEvidence.WithPhysicalPlacements(loaded, cancellationToken);
+            view.CaptureGameSettings(entry, loaded.Records, loaded.RawResult.EsmRecords);
             view._terrain.AddRange(LoadOrderChildEvidence.ReadTerrain(loaded, order, entry, view.Index));
             view.Append(entry, records, LoadOrderChildEvidence.ReadPlacementParents(loaded.Records, loaded.RawResult.EsmRecords));
         }
@@ -100,7 +123,11 @@ internal sealed class LoadOrderSelectionView
         IEnumerable<SelectedLandComponent>? terrain = null)
     {
         var view = new LoadOrderSelectionView(order, index);
-        foreach (var (entry, records) in sources) { view.Append(entry, records); }
+        foreach (var (entry, records) in sources)
+        {
+            view.CaptureGameSettings(entry, records, null);
+            view.Append(entry, records);
+        }
         if (terrain != null) { view._terrain.AddRange(terrain.Where(t => view.IsWinner(t.FormId, t.Plugin))); }
         view.Complete();
         return view;
@@ -119,6 +146,22 @@ internal sealed class LoadOrderSelectionView
         return Index.Records.TryGetValue(id, out var identity) &&
                !identity.HasAmbiguousWinningRecords && !identity.TypeConflict && !identity.DeletedByWinner &&
                identity.Winner.Plugin.Equals(plugin, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Copies originals while physical headers can still prove that no GMST was lost in parsing or selection.</summary>
+    private void CaptureGameSettings(PluginLoadOrderEntry entry, RecordCollection records, EsmRecordScanResult? scan)
+    {
+        var position = _gameSettingSources.Count;
+        var expected = position < Order.Entries.Count ? Order.Entries[position] : null;
+        var headers = scan?.MainRecords.Where(header => header.RecordType == "GMST").ToArray();
+        var physical = headers?.Select(header => (header.Offset, header.FormId, header.IsBigEndian)).Order().ToArray();
+        var parsed = records.GameSettings.Select(setting => (setting.Offset, setting.FormId, setting.IsBigEndian)).Order().ToArray();
+        _gameSettingEvidenceValid &= expected == entry && physical is not null &&
+            physical.AsSpan().SequenceEqual(parsed) &&
+            headers!.All(header => (header.Flags & 0x20u) == 0) &&
+            records.GameSettings.All(setting => !string.IsNullOrWhiteSpace(setting.EditorId)) &&
+            physical.Distinct().Count() == physical.Length;
+        _gameSettingSources.Add(new GameSettingSource(entry.Path, records.GameSettings));
     }
 
     private void Append(PluginLoadOrderEntry entry, RecordCollection source,

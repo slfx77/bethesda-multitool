@@ -1,0 +1,98 @@
+using BethesdaMultitool.Core.Media.Audio.Lip;
+using BethesdaMultitool.Core.Semantic.LoadOrder;
+
+namespace BethesdaMultitool.Core.Actors.Dialogue;
+
+/// <summary>Evaluates one prepared actor from its original voice's decoded audio position.</summary>
+/// <remarks>
+///     This object has no clock and never advances time itself. The native transport supplies positions, including
+///     repeated positions while paused and discontinuities after seeking. Source replacement requires a new instance.
+///     The caller owns the source leases, exact scene binding and publication of the resulting pre-skin poses.
+///     One owner must serialize Sample and Reset calls: the cursor and scratch weights are mutable and not thread-safe.
+/// </remarks>
+internal sealed class ActorSpeechPlayback
+{
+    private readonly LipSpeechCursor _cursor;
+    private readonly ActorSpeechRig _rig;
+    private readonly float[] _weights = new float[LipSpeechSchedule.ChannelCount];
+
+    /// <summary>Prepares the existing deterministic queue using an explicitly resolved source setting.</summary>
+    /// <param name="sourceGeneration">The source opening allowed to consume this preparation.</param>
+    /// <param name="timeline">The selected response's original, decoded LIP.</param>
+    /// <param name="speechDelay">Resolution from complete, explicitly ordered original plugin inventories.</param>
+    /// <param name="rig">The actor-shaped, topology-verified face parts.</param>
+    /// <param name="updatesPerSecond">The explicit preview replay cadence.</param>
+    /// <param name="cancellationToken">Cancels preparation before a usable instance is returned.</param>
+    /// <exception cref="InvalidOperationException">No effective speech-delay setting is available.</exception>
+    internal ActorSpeechPlayback(long sourceGeneration, LipTimeline timeline, SpeechDelayResolution speechDelay,
+        ActorSpeechRig rig, int updatesPerSecond, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(timeline);
+        ArgumentNullException.ThrowIfNull(speechDelay);
+        ArgumentNullException.ThrowIfNull(rig);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (speechDelay.Value is not { } delay)
+        {
+            throw new InvalidOperationException(speechDelay.Reason);
+        }
+
+        SourceGeneration = sourceGeneration;
+        SpeechDelay = speechDelay;
+        _rig = rig;
+        _cursor = new LipSpeechCursor(LipSpeechSchedule.Create(timeline, delay, cancellationToken), updatesPerSecond);
+    }
+
+    /// <summary>The exact source generation this playback was prepared for.</summary>
+    internal long SourceGeneration { get; }
+
+    /// <summary>The effective setting and all overridden candidates, unchanged.</summary>
+    internal SpeechDelayResolution SpeechDelay { get; }
+
+    /// <summary>The complete replay steps retained by the existing cursor, excluding fractional transport samples.</summary>
+    internal long CompletedSteps => _cursor.CompletedSteps;
+
+    /// <summary>Uses the original captured settings of the same explicit source selection as the actor/dialogue view.</summary>
+    internal static ActorSpeechPlayback Prepare(long sourceGeneration, LoadOrderSelectionView selectedSources,
+        LipTimeline timeline, ActorSpeechRig rig, int updatesPerSecond, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(selectedSources);
+        return new ActorSpeechPlayback(sourceGeneration, timeline, selectedSources.ResolveSpeechDelay(cancellationToken),
+            rig, updatesPerSecond, cancellationToken);
+    }
+
+    /// <summary>Samples the actor at the native audio clock without accumulating deformation between frames.</summary>
+    /// <param name="sourceGeneration">The still-current source opening.</param>
+    /// <param name="audioPosition">Time since the first decoded audio sample, never a wall-clock estimate.</param>
+    /// <param name="cancellationToken">Cancels queue replay or geometry evaluation.</param>
+    /// <returns>Owned per-part pre-skin poses and explicit unsupported channel information.</returns>
+    /// <exception cref="InvalidOperationException">The source has been replaced.</exception>
+    internal ActorSpeechFrame Sample(long sourceGeneration, TimeSpan audioPosition,
+        CancellationToken cancellationToken = default)
+    {
+        VerifySource(sourceGeneration, cancellationToken);
+        _cursor.Evaluate(audioPosition.TotalSeconds, _weights, cancellationToken);
+        return _rig.EvaluateForSource(_weights, SourceGeneration, cancellationToken);
+    }
+
+    /// <summary>Restores the actor's original shaped rest pose and resets deterministic seek history.</summary>
+    /// <param name="sourceGeneration">The still-current source opening.</param>
+    /// <param name="cancellationToken">Cancels before a reset is accepted.</param>
+    /// <returns>The exact bound rest poses; this does not alter the live actor's equipment or body pose.</returns>
+    internal ActorSpeechFrame Reset(long sourceGeneration, CancellationToken cancellationToken = default)
+    {
+        VerifySource(sourceGeneration, cancellationToken);
+        _cursor.Reset();
+        Array.Clear(_weights);
+        return _rig.EvaluateForSource(_weights, SourceGeneration, cancellationToken);
+    }
+
+    /// <summary>Rejects stale or canceled work before it can mutate this source's cursor.</summary>
+    private void VerifySource(long sourceGeneration, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (sourceGeneration != SourceGeneration)
+        {
+            throw new InvalidOperationException("The dialogue speech source has been replaced.");
+        }
+    }
+}

@@ -116,6 +116,15 @@ public sealed class ActorSpeechRig
     /// <returns>The poses, the copied weights and the channels that were not applied.</returns>
     /// <exception cref="ArgumentException">The sample is too short or holds a non-finite weight.</exception>
     public ActorSpeechFrame Evaluate(ReadOnlySpan<float> weights, CancellationToken cancellationToken = default)
+        => EvaluateCore(weights, null, cancellationToken);
+
+    /// <summary>Evaluates a prepared source's frame without treating standalone diagnostic samples as publishable.</summary>
+    internal ActorSpeechFrame EvaluateForSource(ReadOnlySpan<float> weights, long sourceGeneration,
+        CancellationToken cancellationToken) => EvaluateCore(weights, sourceGeneration, cancellationToken);
+
+    /// <summary>Owns the evaluated arrays and their exact immutable rig/source provenance.</summary>
+    private ActorSpeechFrame EvaluateCore(ReadOnlySpan<float> weights, long? sourceGeneration,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (weights.Length < ChannelCount)
@@ -163,7 +172,7 @@ public sealed class ActorSpeechRig
             }
         }
 
-        return new ActorSpeechFrame(sample, poses, unapplied.ToArray());
+        return new ActorSpeechFrame(this, sample, poses, unapplied.ToArray(), sourceGeneration);
     }
 
     /// <summary>Reads the TRI, resolves its channels, then proves the geometry block and fixes the rest pose.</summary>

@@ -9,13 +9,21 @@ public sealed class ActorSpeechFrame
     private readonly Dictionary<ActorSpeechPartKind, Vector3[]> _poses;
 
     /// <summary>Takes ownership of the evaluated arrays.</summary>
-    internal ActorSpeechFrame(float[] weights, Dictionary<ActorSpeechPartKind, Vector3[]> poses,
-        IReadOnlyList<int> unappliedChannels)
+    internal ActorSpeechFrame(ActorSpeechRig rig, float[] weights, Dictionary<ActorSpeechPartKind, Vector3[]> poses,
+        IReadOnlyList<int> unappliedChannels, long? sourceGeneration)
     {
+        Rig = rig;
+        SourceGeneration = sourceGeneration;
         _weights = weights;
         _poses = poses;
         UnappliedChannels = unappliedChannels;
     }
+
+    /// <summary>The exact immutable rig that evaluated this frame; part names alone cannot authorize a scene update.</summary>
+    internal ActorSpeechRig Rig { get; }
+
+    /// <summary>The prepared source opening, or null for a standalone diagnostic rig evaluation.</summary>
+    internal long? SourceGeneration { get; }
 
     /// <summary>The 33 input weights in LIP track order, copied.</summary>
     public ReadOnlyMemory<float> Weights => _weights;

@@ -105,6 +105,43 @@ public sealed class TriGeometryBinding
             _rest, _referenceDomain, destinationToSource.ToArray(), Topology);
     }
 
+    /// <summary>Proves an explicitly mapped destination's shaped rest coordinates and complete oriented source topology.</summary>
+    /// <remarks>Exact coordinate equality is structural identity, not a tolerance-based shape approximation.</remarks>
+    internal void ValidateDestination(ReadOnlySpan<Vector3> destinationRest, ReadOnlySpan<int> destinationTriangles,
+        ReadOnlySpan<int> destinationToSource, ReadOnlySpan<Vector3> sourceRest, CancellationToken cancellationToken)
+    {
+        _ = WithDestinationMap(destinationToSource, cancellationToken);
+        if (destinationRest.Length != destinationToSource.Length || sourceRest.Length != _rest.Length)
+        {
+            throw new InvalidDataException("Speech destination does not carry the complete mapped rest domain.");
+        }
+        for (var vertex = 0; vertex < destinationRest.Length; vertex++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (destinationRest[vertex] != sourceRest[destinationToSource[vertex]])
+            {
+                throw new InvalidDataException("Speech destination differs from the exact actor-shaped rest pose.");
+            }
+        }
+        var mappedTriangles = new int[destinationTriangles.Length];
+        for (var index = 0; index < mappedTriangles.Length; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var destination = destinationTriangles[index];
+            if ((uint)destination >= (uint)destinationToSource.Length)
+            {
+                throw new InvalidDataException("Speech destination triangle references an invalid vertex.");
+            }
+            mappedTriangles[index] = destinationToSource[destination];
+        }
+        var actual = FacetKeys(mappedTriangles, _rest.Length, cancellationToken, out _);
+        var expected = FacetKeys(Document.Triangles.Span, _rest.Length, cancellationToken, out _);
+        if (!actual.AsSpan().SequenceEqual(expected))
+        {
+            throw new InvalidDataException("Speech destination changes the source's indexed, oriented topology.");
+        }
+    }
+
     /// <summary>Evaluates a fresh neutral pose using explicitly selected finite diagnostic weights, including signed weights.</summary>
     /// <remarks>Weights are not the engine's admission policy. Statistical deltas use target minus base in the explicit reference domain.</remarks>
     public Vector3[] Evaluate(ReadOnlySpan<TriMorphWeight> weights, CancellationToken cancellationToken = default)
