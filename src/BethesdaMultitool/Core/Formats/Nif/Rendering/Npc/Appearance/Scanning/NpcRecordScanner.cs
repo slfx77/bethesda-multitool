@@ -33,6 +33,7 @@ internal static class NpcRecordScanner
         string? editorId = null;
         string? fullName = null;
         uint? raceFormId = null;
+        uint? voiceTypeFormId = null;
         uint? skinFormId = null;
         uint? defaultOutfitFormId = null;
         float? weight = null;
@@ -69,6 +70,9 @@ internal static class NpcRecordScanner
                         subrecord.Data,
                         0,
                         bigEndian);
+                    break;
+                case "VTCK" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
+                    voiceTypeFormId = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
                     break;
                 case "WNAM" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
                     skinFormId = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
@@ -197,6 +201,7 @@ internal static class NpcRecordScanner
             EditorId = editorId,
             FullName = fullName,
             RaceFormId = raceFormId,
+            VoiceTypeFormId = voiceTypeFormId,
             SkinFormId = skinFormId,
             DefaultOutfitFormId = defaultOutfitFormId,
             Weight = weight,

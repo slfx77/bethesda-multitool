@@ -90,6 +90,7 @@ internal static class NpcAppearanceSelection
         EditorId = value.EditorId,
         FullName = value.FullName,
         RaceFormId = MapOptional(value.RaceFormId, map),
+        VoiceTypeFormId = MapOptional(value.VoiceTypeFormId, map),
         SkinFormId = MapOptional(value.SkinFormId, map),
         DefaultOutfitFormId = MapOptional(value.DefaultOutfitFormId, map),
         Weight = value.Weight,
@@ -192,6 +193,7 @@ internal static class NpcAppearanceSelection
     private static HdptScanEntry Rebase(HdptScanEntry value, Func<uint, uint> map) => new()
     {
         EditorId = value.EditorId,
+        HasNonAsciiEditorId = value.HasNonAsciiEditorId,
         ModelPath = value.ModelPath,
         PartType = value.PartType,
         ExtraPartFormIds = value.ExtraPartFormIds.Select(map).ToArray(),

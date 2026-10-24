@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Media.Audio.Lip;
+using BethesdaMultitool.Core.Media.Audio.Dialogue;
 
 namespace BethesdaMultitool.Core.Actors.Dialogue;
 
@@ -16,8 +18,7 @@ internal sealed class ActorSpeechScenePreparation
         Bindings = new ReadOnlyDictionary<int, ActorSpeechGeometryBinding>(bindings);
         Issues = Array.AsReadOnly(issues.ToArray());
         UnsupportedFacialChannels = Array.AsReadOnly(Enumerable.Range(0, ActorSpeechRig.FacialChannelCount)
-            .Where(channel => !bindings.Values.Any(binding => rig.GetCarriers(channel).Contains(binding.Kind)))
-            .ToArray());
+            .Where(channel => !CarriesCompleteChannel(channel)).ToArray());
     }
 
     internal BethesdaViewerScene Scene { get; }
@@ -38,7 +39,7 @@ internal sealed class ActorSpeechScenePreparation
         foreach (var source in sources)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var part = rig.Parts.Single(candidate => candidate.Kind == source.Source.Kind);
+            var part = rig.Parts.Single(candidate => ReferenceEquals(candidate.Source, source.Source));
             if (part.Status != ActorSpeechPartStatus.Bound)
             {
                 issues.Add($"{part.Kind}: {part.Reason}");
@@ -76,7 +77,7 @@ internal sealed class ActorSpeechScenePreparation
                         // Legacy extraction retains the original geometry vertex domain. The validator proves its
                         // complete oriented topology and every shaped rest coordinate before accepting this map.
                         var map = Enumerable.Range(0, rest.Length).ToArray();
-                        binding = ActorSpeechGeometryBinding.Create(rig, sourceGeneration, part.Kind,
+                        binding = ActorSpeechGeometryBinding.Create(rig, sourceGeneration, part,
                             source.Source.NifArray, source.Source.NifLocator, mesh.SourceBlockIndex,
                             rest, triangles, map, cancellationToken);
                     }
@@ -100,7 +101,8 @@ internal sealed class ActorSpeechScenePreparation
                                             string.Join("; ", issues));
         }
         var missingCarriers = Enumerable.Range(0, ActorSpeechRig.FacialChannelCount)
-            .Where(channel => !bindings.Values.Any(binding => rig.GetCarriers(channel).Contains(binding.Kind)))
+            .Where(channel => rig.GetCarrierParts(channel).Count == 0 || rig.GetCarrierParts(channel)
+                .Any(part => !bindings.Values.Any(binding => ReferenceEquals(binding.Part, part))))
             .ToArray();
         if (missingCarriers.Length > 0)
         {
@@ -108,11 +110,63 @@ internal sealed class ActorSpeechScenePreparation
         }
         scene.SourceNotes.AddRange(issues.Select(issue => "Speech preparation: " + issue));
         scene.SourceNotes.Add(rig.UsesBakedNeutral
-            ? "Original Skyrim baked neutral is preserved; other HDPT targets, head-transform tracks 30-32 and native speech clock remain gated."
+            ? "Original Skyrim authored EDID carriers preserve baked neutral; nonzero unsupported facial or head-transform tracks require refusal before playback."
             : "Speech head-transform tracks 30-32 are retained but not applied; FaceGen coefficient basis is unverified.");
         cancellationToken.ThrowIfCancellationRequested();
         return new ActorSpeechScenePreparation(scene, rig, sourceGeneration, bindings, issues);
     }
+
+    /// <summary>Checks every decoded row, not just the first audible sample, before any Skyrim scene is attached.</summary>
+    internal void ValidateOriginalSkyrimTimeline(LipTimeline timeline, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(timeline);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!Rig.UsesBakedNeutral || timeline.Flags != 0x0D || timeline.FrameCount <= 0)
+        {
+            throw new NotSupportedException("Original Skyrim playback requires its complete supported source timeline and baked actor rig.");
+        }
+        if (Rig.Parts.Any(part => part.Status != ActorSpeechPartStatus.Bound ||
+                !Bindings.Values.Any(binding => ReferenceEquals(binding.Part, part))))
+        {
+            throw new NotSupportedException("A declared active HDPT expression carrier has no exact attached destination.");
+        }
+        for (var row = 0; row < timeline.FrameCount; row++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            for (var channel = 0; channel < ActorSpeechRig.ChannelCount; channel++)
+            {
+                var weight = timeline.GetValue(row, channel);
+                if (!float.IsFinite(weight)) throw new InvalidDataException("The source timeline has a nonfinite weight.");
+                if (weight == 0f) continue;
+                if (channel >= ActorSpeechRig.FacialChannelCount || !CarriesCompleteChannel(channel))
+                {
+                    throw new NotSupportedException($"Original Skyrim timeline row {row} track {LipTimeline.Tracks[channel].Name} has no complete supported actor binding.");
+                }
+            }
+        }
+    }
+
+    /// <summary>Joins a selected INFO response to this explicit speaker; matching a voice bucket alone is insufficient.</summary>
+    internal static void ValidateOriginalSkyrimVoice(DialogueAudioCandidate candidate, DialogueAudioIdentity response,
+        uint selectedSpeaker, uint? declaredSpeaker, string actorVoiceType)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        ArgumentNullException.ThrowIfNull(response);
+        if (!DialogueAudioPayload.IsFuz(candidate.Audio.Path) || string.IsNullOrWhiteSpace(response.Plugin) ||
+            !string.Equals(candidate.Plugin, response.Plugin, StringComparison.OrdinalIgnoreCase) ||
+            (candidate.OriginalInfoFormId & 0x00FFFFFF) != (response.OriginalInfoFormId & 0x00FFFFFF) ||
+            candidate.ResponseNumber != response.ResponseNumber || declaredSpeaker is { } speaker && speaker != selectedSpeaker ||
+            string.IsNullOrWhiteSpace(actorVoiceType) ||
+            !string.Equals(candidate.VoiceType, actorVoiceType, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new NotSupportedException("The selected FUZ response does not belong to the selected INFO/speaker voice identity.");
+        }
+    }
+
+    private bool CarriesCompleteChannel(int channel) => Rig.GetCarrierParts(channel).Count > 0 &&
+        Rig.Parts.All(part => part.Status == ActorSpeechPartStatus.Bound &&
+            part.Channels[channel].Status is ActorSpeechChannelStatus.Mapped or ActorSpeechChannelStatus.Missing) &&
+        Rig.GetCarrierParts(channel).All(part => Bindings.Values.Any(binding => ReferenceEquals(binding.Part, part)));
 
     internal static Vector3[] Positions(ReadOnlySpan<float> positions)
     {

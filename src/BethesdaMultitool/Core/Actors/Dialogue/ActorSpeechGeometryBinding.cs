@@ -17,18 +17,19 @@ internal sealed class ActorSpeechGeometryBinding
     private readonly int[] _destinationToSource;
     private readonly ActorSpeechRigidProjection? _rigidProjection;
 
-    private ActorSpeechGeometryBinding(ActorSpeechRig rig, long sourceGeneration, ActorSpeechPartKind kind, int shapeBlockIndex,
+    private ActorSpeechGeometryBinding(ActorSpeechRig rig, long sourceGeneration, ActorSpeechPart part, int shapeBlockIndex,
         int[] destinationToSource, ActorSpeechRigidProjection? rigidProjection = null)
     {
         _rig = rig;
         SourceGeneration = sourceGeneration;
-        Kind = kind;
+        Part = part;
         ShapeBlockIndex = shapeBlockIndex;
         _destinationToSource = destinationToSource;
         _rigidProjection = rigidProjection;
     }
 
-    internal ActorSpeechPartKind Kind { get; }
+    internal ActorSpeechPart Part { get; }
+    internal ActorSpeechPartKind Kind => Part.Kind;
     internal int ShapeBlockIndex { get; }
     internal long SourceGeneration { get; }
 
@@ -55,7 +56,7 @@ internal sealed class ActorSpeechGeometryBinding
             }
             return;
         }
-        var part = _rig.Parts.Single(candidate => candidate.Kind == Kind);
+        var part = Part;
         part.Binding!.ValidateDestination(rest, triangles, _destinationToSource, part.RestPose.Span,
             cancellationToken);
     }
@@ -70,9 +71,27 @@ internal sealed class ActorSpeechGeometryBinding
         ArgumentNullException.ThrowIfNull(nifBytes);
         cancellationToken.ThrowIfCancellationRequested();
         var part = rig.Parts.SingleOrDefault(candidate => candidate.Kind == kind);
-        if (part?.Binding is not { } binding)
+        if (part is null) throw new InvalidOperationException("The actor has no bound speech part of the requested kind.");
+        return Create(rig, sourceGeneration, part, nifBytes, nifLocator, shapeBlockIndex, destinationRest,
+            destinationTriangles, destinationToSource, cancellationToken);
+    }
+
+    /// <summary>Uses the exact rig carrier when several authored head parts share the same generic kind.</summary>
+    internal static ActorSpeechGeometryBinding Create(ActorSpeechRig rig, long sourceGeneration, ActorSpeechPart part,
+        byte[] nifBytes, string nifLocator, int shapeBlockIndex, ReadOnlySpan<Vector3> destinationRest,
+        ReadOnlySpan<int> destinationTriangles, ReadOnlySpan<int> destinationToSource,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(rig);
+        ArgumentNullException.ThrowIfNull(nifBytes);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!rig.Parts.Contains(part) || part.Binding is not { } binding)
         {
-            throw new InvalidOperationException("The actor has no bound speech part of the requested kind.");
+            throw new InvalidOperationException("The requested immutable carrier is not bound in this rig.");
+        }
+        if (part.Source.ShapeBlockIndex is { } selectedShape && selectedShape != shapeBlockIndex)
+        {
+            throw new InvalidDataException("Speech destination is not the HDPT's exact authored-name child.");
         }
         if (nifBytes.Length > TriNifBinding.MaximumNifBytes ||
             !string.Equals(nifLocator, part.NifLocator, StringComparison.Ordinal) ||
@@ -92,7 +111,7 @@ internal sealed class ActorSpeechGeometryBinding
         binding.ValidateDestination(destinationRest, destinationTriangles, destinationToSource, part.RestPose.Span,
             cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        return new ActorSpeechGeometryBinding(rig, sourceGeneration, kind, shapeBlockIndex, destinationToSource.ToArray());
+        return new ActorSpeechGeometryBinding(rig, sourceGeneration, part, shapeBlockIndex, destinationToSource.ToArray());
     }
 
     /// <summary>Binds the identity vertex domain retained by the actual legacy rigid-part extraction, with its
@@ -101,9 +120,9 @@ internal sealed class ActorSpeechGeometryBinding
         ActorSpeechPartSource source, ActorSpeechRigidProjection projection, ReadOnlySpan<Vector3> destinationRest,
         ReadOnlySpan<int> destinationTriangles, CancellationToken cancellationToken = default)
     {
-        var part = rig.Parts.Single(candidate => candidate.Kind == source.Kind);
+        var part = rig.Parts.Single(candidate => ReferenceEquals(candidate.Source, source));
         var map = Enumerable.Range(0, part.RestPose.Length).ToArray();
-        _ = Create(rig, sourceGeneration, source.Kind, source.NifArray, source.NifLocator,
+        _ = Create(rig, sourceGeneration, part, source.NifArray, source.NifLocator,
             projection.ShapeBlockIndex, part.RestPose.Span, destinationTriangles, map, cancellationToken);
         if (!string.Equals(projection.NifHash, part.NifSha256, StringComparison.Ordinal) ||
             projection.DataBlockIndex != part.GeometryBlockIndex ||
@@ -111,7 +130,7 @@ internal sealed class ActorSpeechGeometryBinding
         {
             throw new InvalidDataException("Rigid speech destination was not captured from the bound source assembly.");
         }
-        return new ActorSpeechGeometryBinding(rig, sourceGeneration, source.Kind, projection.ShapeBlockIndex, map,
+        return new ActorSpeechGeometryBinding(rig, sourceGeneration, part, projection.ShapeBlockIndex, map,
             projection);
     }
 
@@ -124,10 +143,10 @@ internal sealed class ActorSpeechGeometryBinding
         {
             throw new InvalidOperationException("Speech frame belongs to a different actor rig or source preparation.");
         }
-        var source = frame.GetPose(Kind).Span;
+        var source = frame.GetPose(Part).Span;
         if (_rigidProjection is not null)
         {
-            var part = _rig.Parts.Single(candidate => candidate.Kind == Kind);
+            var part = Part;
             return _rigidProjection.GetPose(source, part.RestPose.Span, cancellationToken);
         }
         var result = new Vector3[_destinationToSource.Length];

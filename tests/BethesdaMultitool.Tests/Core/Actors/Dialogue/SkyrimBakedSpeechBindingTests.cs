@@ -215,8 +215,8 @@ public sealed class SkyrimBakedSpeechBindingTests
 
     /// <summary>Literal FRTRI003 wire data: V differs from baked neutral; Aah uses packed differential deltas.
     /// K is deliberately retained, with an irrelevant or speech-mapped statistical record.</summary>
-    private static byte[] ExpressionTri(bool speechStatistical = false, bool reverseWinding = false, bool extraVertex = false,
-        bool conflictingStatistical = false)
+    internal static byte[] ExpressionTri(bool speechStatistical = false, bool reverseWinding = false, bool extraVertex = false,
+        bool conflictingStatistical = false, float scale = .25f)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.ASCII, leaveOpen: true);
@@ -230,7 +230,7 @@ public sealed class SkyrimBakedSpeechBindingTests
         if (extraVertex) { writer.Write(9f); writer.Write(9f); writer.Write(9f); }
         writer.Write(5f); writer.Write(6f); writer.Write(7f); // K, not a baked actor-shaped target.
         writer.Write(0); writer.Write(reverseWinding ? 2 : 1); writer.Write(reverseWinding ? 1 : 2);
-        Label("Aah"); writer.Write(.25f);
+        Label("Aah"); writer.Write(scale);
         short[] delta = [2, -4, 6, 0, 0, 0, 0, 0, 0];
         foreach (var value in delta) { writer.Write(value); }
         if (extraVertex) { writer.Write((short)0); writer.Write((short)0); writer.Write((short)0); }
