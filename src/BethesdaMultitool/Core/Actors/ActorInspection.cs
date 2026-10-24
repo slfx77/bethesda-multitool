@@ -30,4 +30,11 @@ internal sealed record ActorInspection(uint FormId, string Name, string Kind,
 
     /// <summary>The game-specific interpretation used for the additional template fields.</summary>
     internal string TemplateSemantics { get; init; } = "FO3/FNV";
+
+    /// <summary>The selected schema NPC's captured presentation, never a borrowed lazy tree or renderer owner.</summary>
+    internal BethesdaMultitool.Core.Formats.Esm.Presentation.RecordDetailModel? SchemaDetails { get; init; }
+
+    /// <summary>Independent defining and physical winning identities; unavailable evidence remains null.</summary>
+    internal string? DefiningPlugin { get; init; }
+    internal string? WinningPlugin { get; init; }
 }

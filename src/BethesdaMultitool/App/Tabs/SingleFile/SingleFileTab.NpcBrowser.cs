@@ -1681,6 +1681,7 @@ public sealed partial class SingleFileTab
     {
         if (_npcViewerDisposed) return;
         _npcViewerDisposed = true;
+        CancelActorDetails();
 
         unchecked
         {
@@ -1712,8 +1713,10 @@ public sealed partial class SingleFileTab
 
     private void ResetNpcBrowser()
     {
+        CancelActorDetails();
         _actorInspector = null;
         _actorDisplayedInspection = null;
+        _actorDisplayedInspector = null;
         ClearActorInventoryGeneration();
         _npcBatchCts?.Cancel();
         _npcBatchCts?.Dispose();

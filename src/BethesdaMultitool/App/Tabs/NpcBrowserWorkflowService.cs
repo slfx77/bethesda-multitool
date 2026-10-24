@@ -201,6 +201,9 @@ internal static class NpcBrowserWorkflowService
                    $"Model: {npc.ModelPath ?? "(none)"}";
         }
 
+        if (!npc.HasKnownSex)
+            return $"FormID: 0x{npc.FormId:X8}\nEditor ID: {npc.EditorId ?? "(none)"}";
+
         return $"FormID: 0x{npc.FormId:X8}\n" +
                $"Editor ID: {npc.EditorId ?? "(none)"}\n" +
                $"Gender: {(npc.IsFemale ? "Female" : "Male")}";

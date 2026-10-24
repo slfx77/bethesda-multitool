@@ -1532,4 +1532,25 @@ Creature type: {3}</value></data>
   <data name="DialogueLip_FuzEmpty" xml:space="preserve"><value>This FUZ contains no LIP data. Its audio remains available to the installed Windows codecs.</value></data>
   <data name="DialogueLip_FuzReadFailed" xml:space="preserve"><value>FUZ inspection failed: {0}</value></data>
   <data name="DialogueSpeech_SkyrimUnsupported" xml:space="preserve"><value>Speaking-actor preview is not supported for this game and audio format. FUZ audio uses the installed Windows codecs; its embedded LIP can be inspected separately.</value></data>
+  <data name="ActorInventory_SkyrimAuthoredOnly" xml:space="preserve"><value>Authored Skyrim fields and inventory only. Template inheritance, evaluated levels, opaque skill/stat tails and seeded inventory are not evaluated here.</value></data>
+  <data name="ActorInventory_SchemaUnavailable" xml:space="preserve"><value>The selected actor has no decoded schema fields. Its header identity is available; statistics and inventory are unknown.</value></data>
+  <data name="ActorInventory_SchemaNamespaceUnavailable" xml:space="preserve"><value>The selected actor's source-local references could not be mapped safely. Its header identity is available; semantic details are withheld.</value></data>
+  <data name="ActorInventory_SchemaFieldsIncomplete" xml:space="preserve"><value>Some authored fields are incomplete and omitted. Remaining rows are authored Skyrim declarations; no template or runtime values have been inferred.</value></data>
+  <data name="ActorInventory_SchemaInventoryIncomplete" xml:space="preserve"><value>Some authored inventory declarations are incomplete or cannot be mapped to the selected source namespace. They are omitted; other rows remain authored declarations.</value></data>
+  <data name="ActorInventory_SchemaLoading" xml:space="preserve"><value>Reading the selected actor's authored fields…</value></data>
+  <data name="ActorInventory_SchemaReadFailed" xml:space="preserve"><value>The selected actor's details could not be read: {0}</value></data>
+  <data name="ActorInventory_ModeSkyrimAuthored" xml:space="preserve"><value>Skyrim authored declarations; no template resolution, level evaluation or random generation.</value></data>
+  <data name="ActorDetails_SchemaField" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="ActorDetails_DefiningPlugin" xml:space="preserve"><value>Defining plugin</value></data>
+  <data name="ActorDetails_WinningPlugin" xml:space="preserve"><value>Winning plugin</value></data>
+  <data name="ActorStat_SkyrimStoredLevel" xml:space="preserve"><value>Stored level field (unevaluated)</value></data>
+  <data name="ActorStat_SkyrimStoredLevelMultEncoding" xml:space="preserve"><value>Stored player-level multiplier encoding (unevaluated)</value></data>
+  <data name="ActorStat_SkyrimCalcMin" xml:space="preserve"><value>Authored calculation minimum level</value></data>
+  <data name="ActorStat_SkyrimCalcMax" xml:space="preserve"><value>Authored calculation maximum level</value></data>
+  <data name="ActorStat_SkyrimHealthOffset" xml:space="preserve"><value>Authored health offset</value></data>
+  <data name="ActorStat_SkyrimMagickaOffset" xml:space="preserve"><value>Authored magicka offset</value></data>
+  <data name="ActorStat_SkyrimStaminaOffset" xml:space="preserve"><value>Authored stamina offset</value></data>
+  <data name="ActorStat_SkyrimHealth" xml:space="preserve"><value>Authored DNAM health</value></data>
+  <data name="ActorStat_SkyrimMagicka" xml:space="preserve"><value>Authored DNAM magicka</value></data>
+  <data name="ActorStat_SkyrimStamina" xml:space="preserve"><value>Authored DNAM stamina</value></data>
 </root>

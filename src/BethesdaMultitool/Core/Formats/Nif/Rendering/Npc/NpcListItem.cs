@@ -16,7 +16,16 @@ internal sealed class NpcListItem : INotifyPropertyChanged
         EditorId = editorId;
         FullName = fullName;
         IsFemale = isFemale;
+        HasKnownSex = true;
         RaceFormId = raceFormId;
+    }
+
+    /// <summary>Creates a source header row without decoding its actor semantics or inventing a sex.</summary>
+    public NpcListItem(uint formId, string? editorId, string? fullName)
+    {
+        FormId = formId;
+        EditorId = editorId;
+        FullName = fullName;
     }
 
     public NpcListItem(uint formId, string? editorId, string? fullName, string? modelPath, string creatureTypeName)
@@ -36,6 +45,9 @@ internal sealed class NpcListItem : INotifyPropertyChanged
     public string? FullName { get; }
 
     public bool IsFemale { get; }
+
+    /// <summary>Whether the row's source actually supplied the sex used by its header presentation.</summary>
+    public bool HasKnownSex { get; }
 
     public uint? RaceFormId { get; }
 
