@@ -12,6 +12,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
 using BethesdaMultitool.Tests.Helpers;
+using BethesdaMultitool.Tests.Core.Formats.Esm.RecordModel;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Actors;
@@ -165,18 +166,53 @@ public sealed class SkyrimActorInspectorTests
     }
 
     [Fact]
-    public void ActualDnam_OpaqueDynamicTailDoesNotBecomeObservedHealthMagickaOrStamina()
+    public void ActualDnam_TruncatedSkillsDoNotBecomeObservedTailStatistics()
     {
         var npc = Npc(new RawSubrecord("DNAM", [1, 2, 3, 4, 5, 6, 7, 8]));
         var dnam = Assert.Single(npc.DecodedTree!, node => node.Signature == "DNAM");
-        var tail = Assert.Single(dnam.Children);
-        Assert.Equal("Skill Values", tail.Label);
-        Assert.True(tail.IsRaw);
-        Assert.Equal(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }, Assert.IsType<byte[]>(tail.RawValue));
+        var skills = Assert.Single(dnam.Children);
+        Assert.Equal("Skill Values", skills.Label);
+        Assert.False(skills.IsRaw);
+        Assert.Equal(new long[] { 1, 2, 3, 4, 5, 6, 7, 8 }, skills.Children.Select(node => Assert.IsType<long>(node.RawValue)));
 
         var detail = Inspect(Collection(npc));
         Assert.DoesNotContain(detail.Statistics, value => value.Key is "SkyrimHealth" or "SkyrimMagicka" or "SkyrimStamina"
             or "BaseHealth" or "Health");
+        Assert.Equal("1", Statistic(detail, "SkyrimSkill_OneHanded").Value);
+        Assert.Equal("8", Statistic(detail, "SkyrimSkill_Pickpocket").Value);
+        Assert.DoesNotContain(detail.Statistics, value => value.Key == "SkyrimSkill_Lockpicking" ||
+            value.Key.StartsWith("SkyrimSkillOffset_", StringComparison.Ordinal));
+    }
+
+    /// <summary>Actual schema values reach the visible authored rows, preserving both unsigned arrays and typed zeros.</summary>
+    [Fact]
+    public void ActualDnam_ExposesBothSkillArraysAndTypedTailWithoutRuntimeCalculations()
+    {
+        var bytes = SkyrimNpcStatisticsSchemaTests.LiteralDnam();
+        var records = Collection(Npc(new RawSubrecord("DNAM", bytes)));
+        var detail = Inspect(records);
+        string[] names = ["OneHanded", "TwoHanded", "Marksman", "Block", "Smithing", "HeavyArmor", "LightArmor", "Pickpocket",
+            "Lockpicking", "Sneak", "Alchemy", "Speechcraft", "Alteration", "Conjuration", "Destruction", "Illusion", "Restoration", "Enchanting"];
+        string[] values = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "255"];
+        string[] offsets = ["255", "254", "253", "252", "251", "250", "249", "248", "247", "246", "245", "244", "243", "242", "241", "240", "239", "238"];
+        Assert.Equal(values, names.Select(name => Statistic(detail, "SkyrimSkill_" + name).Value));
+        Assert.Equal(offsets, names.Select(name => Statistic(detail, "SkyrimSkillOffset_" + name).Value));
+        Assert.Equal(18, detail.Statistics.Count(value => value.Key.StartsWith("SkyrimSkill_", StringComparison.Ordinal)));
+        Assert.Equal(18, detail.Statistics.Count(value => value.Key.StartsWith("SkyrimSkillOffset_", StringComparison.Ordinal)));
+        Assert.Equal("4660", Statistic(detail, "SkyrimHealth").Value);
+        Assert.Equal("0", Statistic(detail, "SkyrimMagicka").Value);
+        Assert.Equal("65535", Statistic(detail, "SkyrimStamina").Value);
+        Assert.Equal("1.25", Statistic(detail, "SkyrimFarModelDistance").Value);
+        Assert.Equal("3", Statistic(detail, "SkyrimGearedWeapons").Value);
+        Assert.Empty(detail.EffectiveStatistics);
+        Assert.Null(detail.Generation);
+        Assert.Throws<NotSupportedException>(() => new ActorInspector(records).Inspect(ActorId, false, 10, 1,
+            TestContext.Current.CancellationToken));
+        bytes[46] = 0xC0;
+        bytes[47] = 0x7F; // Independent quiet-NaN control, with the two low bytes already zero.
+        var nonfinite = Inspect(Collection(Npc(new RawSubrecord("DNAM", bytes))));
+        Assert.DoesNotContain(nonfinite.Statistics, value => value.Key == "SkyrimFarModelDistance");
+        Assert.Equal("4660", Statistic(nonfinite, "SkyrimHealth").Value);
     }
 
     [Fact]

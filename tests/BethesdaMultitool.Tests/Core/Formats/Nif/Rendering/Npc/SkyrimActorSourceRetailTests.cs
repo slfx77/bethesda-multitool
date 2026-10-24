@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Security.Cryptography;
+using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
@@ -39,14 +40,26 @@ public sealed class SkyrimActorSourceRetailTests
         var scan = Assert.IsType<EsmRecordScanResult>(loaded.RawResult.EsmRecords);
         Assert.Equal(BethesdaGame.Skyrim, scan.Game);
         const uint lydia = 0x000A2C8E;
-        // The generic semantic actor collection is not a Skyrim actor-inspection witness.
-        // Pin the selected original record independently of that unsupported projection.
+        // Pin the selected physical record independently before checking its authored schema projection.
         var original = Assert.Single(scan.MainRecords, record => record.FormId == lydia && record.RecordType == "NPC_");
         Assert.Equal(10526042L, original.Offset);
         Assert.Equal(24, original.HeaderSize);
         Assert.Equal(606u, original.DataSize);
         Assert.True(original.IsCompressed);
         Assert.False(original.IsBigEndian);
+        var authored = new ActorInspector(loaded.Records).Inspect(lydia, false, cancellationToken: token);
+        Assert.NotNull(authored);
+        Assert.Equal("158", Assert.Single(authored.Statistics, statistic => statistic.Key == "SkyrimHealth").Value);
+        Assert.Equal("50", Assert.Single(authored.Statistics, statistic => statistic.Key == "SkyrimMagicka").Value);
+        Assert.Equal("67", Assert.Single(authored.Statistics, statistic => statistic.Key == "SkyrimStamina").Value);
+        string[] expectedSkills = ["31", "29", "22", "27", "20", "26", "20", "15", "15", "15", "15", "20", "15", "15", "15", "15", "15", "15"];
+        Assert.Equal(expectedSkills, authored.Statistics.Where(statistic => statistic.Key.StartsWith("SkyrimSkill_", StringComparison.Ordinal))
+            .Select(statistic => statistic.Value));
+        var offsets = authored.Statistics.Where(statistic => statistic.Key.StartsWith("SkyrimSkillOffset_", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(18, offsets.Length);
+        Assert.All(offsets, statistic => Assert.Equal("0", statistic.Value));
+        Assert.Empty(authored.EffectiveStatistics);
+        Assert.Null(authored.Generation);
         var resolver = NpcAppearanceResolver.Build(new MmfMemoryAccessor(loaded.Accessor),
             loaded.RawResult.FileSize, scan.MainRecords, scan.BigEndianRecords > 0, scan.Game,
             cancellationToken: token);
