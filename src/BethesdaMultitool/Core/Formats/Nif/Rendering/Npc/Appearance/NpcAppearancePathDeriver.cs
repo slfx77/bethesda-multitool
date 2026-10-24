@@ -19,9 +19,13 @@ internal static class NpcAppearancePathDeriver
         return relativePath != null ? "textures\\" + relativePath : null;
     }
 
-    internal static string BuildFaceGenNifPath(string pluginName, uint formId)
+    internal static string BuildFaceGenNifPath(
+        string pluginName,
+        uint formId,
+        BethesdaGame game = BethesdaGame.Unknown)
     {
-        return $"meshes\\characters\\facegendata\\facegeom\\{pluginName}\\{formId:X8}.nif";
+        var actorRoot = game == BethesdaGame.Skyrim ? @"actors\character" : "characters";
+        return $"meshes\\{actorRoot}\\facegendata\\facegeom\\{pluginName}\\{formId:X8}.nif";
     }
 
     /// <summary>

@@ -14,6 +14,8 @@ internal sealed class ArmoScanEntry
     public string? MaleBipedModelPath { get; init; }
     public string? FemaleBipedModelPath { get; init; }
     public uint? BipedModelListFormId { get; init; }
+    public IReadOnlyList<uint> AddonFormIds { get; init; } = [];
+    public uint? TemplateArmorFormId { get; init; }
 
     public bool IsPowerArmor => (GeneralFlags & 0x20) != 0;
 }

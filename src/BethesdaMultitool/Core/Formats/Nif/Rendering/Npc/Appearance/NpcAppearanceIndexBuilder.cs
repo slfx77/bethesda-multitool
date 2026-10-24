@@ -198,7 +198,7 @@ internal static class NpcAppearanceIndexBuilder
         return signature is
             "NPC_" or "CREA" or "RACE" or "HAIR" or "EYES" or "HDPT" or
             "ARMO" or "CLOT" or "ARMA" or "WEAP" or "PACK" or "IDLE" or
-            "FLST" or "LVLI" or "LVLN" or "CSTY";
+            "FLST" or "LVLI" or "LVLN" or "CSTY" or "OTFT";
     }
 
     private static void ProcessRecord(
@@ -210,14 +210,14 @@ internal static class NpcAppearanceIndexBuilder
         switch (record.Signature)
         {
             case "NPC_":
-                AddIfPresent(index.Npcs, record.FormId, NpcRecordScanner.Process(esmData, bigEndian, record));
+                AddIfPresent(index.Npcs, record.FormId, NpcRecordScanner.Process(esmData, bigEndian, record, index.Game));
                 break;
             case "CREA":
                 AddIfPresent(index.Creatures, record.FormId,
                     CreatureRecordScanner.Process(esmData, bigEndian, record));
                 break;
             case "RACE":
-                AddIfPresent(index.Races, record.FormId, RaceRecordScanner.Process(esmData, bigEndian, record));
+                AddIfPresent(index.Races, record.FormId, RaceRecordScanner.Process(esmData, bigEndian, record, index.Game));
                 break;
             case "HAIR":
                 AddIfPresent(index.Hairs, record.FormId, HairRecordScanner.Process(esmData, bigEndian, record));
@@ -227,7 +227,7 @@ internal static class NpcAppearanceIndexBuilder
                 break;
             case "HDPT":
                 AddIfPresent(index.HeadParts, record.FormId,
-                    HeadPartRecordScanner.Process(esmData, bigEndian, record));
+                    HeadPartRecordScanner.Process(esmData, bigEndian, record, index.Game));
                 break;
             case "ARMO":
             case "CLOT":
@@ -236,7 +236,11 @@ internal static class NpcAppearanceIndexBuilder
                 break;
             case "ARMA":
                 AddIfPresent(index.ArmorAddons, record.FormId,
-                    ArmorAddonRecordScanner.Process(esmData, bigEndian, record));
+                    ArmorAddonRecordScanner.Process(esmData, bigEndian, record, index.Game));
+                break;
+            case "OTFT" when index.Game == BethesdaGame.Skyrim:
+                AddIfPresent(index.Outfits, record.FormId,
+                    FormListRecordScanner.Process(esmData, bigEndian, record, "INAM"));
                 break;
             case "WEAP":
                 AddIfPresent(index.Weapons, record.FormId,

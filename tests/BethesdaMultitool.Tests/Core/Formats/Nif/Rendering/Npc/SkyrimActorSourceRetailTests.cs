@@ -1,0 +1,114 @@
+using System.Security.Cryptography;
+using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Formats.Esm.Runtime;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Tests.Helpers;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
+
+/// <summary>
+///     A fixed original-Skyrim NPC selected independently by the existing CLI before preparation.
+///     This verifies authored source references and required refusal, not a rendered actor or morph binding.
+/// </summary>
+[Trait("Category", BucketBTestGuard.Category)]
+[Collection(SequentialIntegrationGroup.Name)]
+public sealed class SkyrimActorSourceRetailTests
+{
+    [Fact]
+    public async Task SelectedLydiaRetainsOriginalSourcesAndRefusesUnpreparedFullActor()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var token = TestContext.Current.CancellationToken;
+        var master = RealAssetPaths.Masters.Skyrim();
+        Assert.SkipWhen(master is null, RealAssetPaths.SkipMessage("Installed original Skyrim.esm"));
+        Assert.Equal(249371467L, new FileInfo(master!).Length);
+        await using (var stream = File.OpenRead(master!))
+        {
+            Assert.Equal("bc84992ac392672ae38dfa400307baef1e5c84d7c19aea3a7caf552916a5b6ed",
+                Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, token)));
+        }
+
+        var archives = BsaDiscovery.Discover(master!);
+        Assert.SkipWhen(!archives.HasMeshes, RealAssetPaths.SkipMessage("Installed original Skyrim meshes archive"));
+        var loaded = await RealAssetEsmCache.LoadAsync(master!, token);
+        Assert.NotNull(loaded.Accessor);
+        var scan = Assert.IsType<EsmRecordScanResult>(loaded.RawResult.EsmRecords);
+        Assert.Equal(BethesdaGame.Skyrim, scan.Game);
+        const uint lydia = 0x000A2C8E;
+        // The generic semantic actor collection is not a Skyrim actor-inspection witness.
+        // Pin the selected original record independently of that unsupported projection.
+        var original = Assert.Single(scan.MainRecords, record => record.FormId == lydia && record.RecordType == "NPC_");
+        Assert.Equal(10526042L, original.Offset);
+        Assert.Equal(24, original.HeaderSize);
+        Assert.Equal(606u, original.DataSize);
+        Assert.True(original.IsCompressed);
+        Assert.False(original.IsBigEndian);
+        var resolver = NpcAppearanceResolver.Build(new MmfMemoryAccessor(loaded.Accessor),
+            loaded.RawResult.FileSize, scan.MainRecords, scan.BigEndianRecords > 0, scan.Game,
+            cancellationToken: token);
+        resolver.DescribeSingleSource(master!);
+        var appearance = Assert.IsType<NpcAppearance>(resolver.ResolveHeadOnly(lydia, "Skyrim.esm"));
+        Assert.Equal("HousecarlWhiterun", appearance.EditorId);
+        Assert.True(appearance.IsFemale);
+        Assert.Equal(100f, appearance.Weight);
+        Assert.Equal(0x00000D64u, appearance.SkinFormId);
+        Assert.Equal(0x000FF7E9u, appearance.DefaultOutfitFormId);
+        Assert.Equal(@"meshes\actors\Character\Character Assets Female\skeleton_female.nif", appearance.SkeletonNifPath);
+        Assert.Equal(0x00051623u, appearance.BaseHeadPartFormId);
+        Assert.Equal(@"meshes\Actors\Character\Character Assets\FemaleHead.nif", appearance.BaseHeadNifPath);
+        Assert.Equal(@"meshes\Actors\Character\Character Assets\FemaleHead.tri", appearance.BaseHeadTriPath);
+        Assert.Equal(@"meshes\actors\character\facegendata\facegeom\Skyrim.esm\000A2C8E.nif", appearance.FaceGenNifPath);
+        RaceHeadPartReference[] expectedDefaults =
+        [new(0, 0x51176), new(1, 0x51623), new(2, 0x5150F), new(3, 0x51548), new(4, 0xE4D7C)];
+        Assert.Equal(expectedDefaults, appearance.DefaultHeadParts);
+        var face = Assert.Single(appearance.HeadParts, part => part.FormId == 0x51623);
+        Assert.Equal("Skyrim.esm", face.Owner.Plugin);
+        Assert.Equal(0x51623u, face.Owner.FileLocalFormId);
+        Assert.Equal(Path.GetFullPath(master!), face.Owner.FilePath);
+        Assert.Equal("MappedRecord", face.Owner.Status);
+        Assert.Equal(SkyrimHeadPartType.Face, face.Definition.PartType);
+        Assert.Contains(appearance.AssetUses.Nodes, node => node.Component == "skeleton" &&
+            node.Owner is { Signature: "RACE", FileLocalFormId: 0x13746 } && node.Relation == "record-field");
+        AssertSkin(appearance, 0xD67, @"meshes\Actors\Character\Character Assets\FemaleBody_1.nif");
+        AssertSkin(appearance, 0xD6C, @"meshes\Actors\Character\Character Assets\FemaleHands_1.nif");
+        AssertSkin(appearance, 0xD6E, @"meshes\Actors\Character\Character Assets\FemaleFeet_1.nif");
+        Assert.NotNull(appearance.EquippedItems);
+        Assert.Collection(appearance.EquippedItems,
+            boots => AssertOutfit(boots, 0x13951, 0x179AD, 0x80, @"meshes\Armor\Steel\F\Boots_1.nif"),
+            torso => AssertOutfit(torso, 0x13952, 0x179AE, 0x04, @"meshes\Armor\Steel\F\CuirassLight_1.nif"),
+            hands => AssertOutfit(hands, 0x13953, 0x179AF, 0x08, @"meshes\Armor\Steel\F\Gauntlets_1.nif"));
+        Assert.Contains(appearance.SourcePreparationIssues, issue => issue.Contains("weight interpolation", StringComparison.Ordinal));
+        Assert.Contains(appearance.SourcePreparationIssues, issue => issue.Contains("texture override", StringComparison.Ordinal));
+        Assert.Contains(appearance.SourcePreparationIssues, issue => issue.Contains("selected sex", StringComparison.Ordinal));
+        Assert.DoesNotContain(appearance.SourcePreparationIssues, issue => issue.Contains("overlapping armor", StringComparison.Ordinal));
+        Assert.DoesNotContain(appearance.SourcePreparationIssues, issue => issue.Contains("unambiguous Face", StringComparison.Ordinal));
+        using var service = NpcBrowserService.TryCreateFromResolver(resolver, master!, archives,
+            cancellationToken: token);
+        Assert.NotNull(service);
+        Assert.Throws<NotSupportedException>(() => service.BuildViewerScene(lydia,
+            headOnly: false, noEquip: false, noWeapon: true, cancellationToken: token));
+    }
+
+    private static void AssertSkin(NpcAppearance appearance, uint addon, string path)
+    {
+        var part = Assert.Single(appearance.SkinParts,
+            item => item.AssetOwners.Any(owner => owner.AddonFormId == addon));
+        Assert.Equal(path, part.MeshPath);
+        var owner = Assert.Single(part.AssetOwners);
+        Assert.Equal(0xD64u, owner.ArmorFormId);
+        Assert.Equal("FemaleModelPath", owner.Field);
+    }
+
+    private static void AssertOutfit(EquippedItem part, uint armor, uint addon, uint slots, string path)
+    {
+        Assert.Equal(path, part.MeshPath);
+        Assert.Equal(slots, part.BipedFlags);
+        var owner = Assert.Single(part.AssetOwners);
+        Assert.Equal(armor, owner.ArmorFormId);
+        Assert.Equal(addon, owner.AddonFormId);
+        Assert.Equal("FemaleModelPath", owner.Field);
+    }
+}

@@ -1,0 +1,143 @@
+using BethesdaMultitool.Core.Assets;
+using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
+using BethesdaMultitool.Core.Formats.Nif.Rendering;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Tests.Core.Modeling.Nif;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
+
+/// <summary>Original-LE source geometry composed with a body, clothing and baked FaceGen through the real full-actor path.</summary>
+public sealed class SkyrimActorCompositionTests
+{
+    [Fact]
+    public void FullActorUsesBakedFaceOnceAndKeepsOriginalRestSkinAndMaterial()
+    {
+        using var files = new ActorFiles();
+        using var meshes = MeshArchiveSet.Open(AssetSourcePlan.FromPaths([files.Directory]));
+        using var textures = new NifTextureResolver();
+        var caches = new NpcCompositionCaches();
+        var plan = NpcCompositionPlanner.CreatePlan(Appearance(), meshes, textures, caches,
+            new NpcCompositionOptions { IncludeWeapon = false });
+        Assert.False(plan.Options.HeadOnly);
+        Assert.Null(plan.Head.HeadPreSkinMorphDeltas);
+        Assert.Null(plan.Head.HeadPreSkinMorphTarget);
+        Assert.Empty(caches.EgmFiles);
+        Assert.Empty(caches.EgtFiles);
+        var scene = NpcCompositionExportAdapter.BuildNpc(plan, meshes, textures, caches);
+        Assert.NotNull(scene);
+        Assert.Collection(scene.MeshParts,
+            body => Assert.Equal("meshes/body.nif", body.Submesh.SourceNifPath),
+            clothing => Assert.Equal("meshes/clothing.nif", clothing.Submesh.SourceNifPath),
+            face => Assert.Equal("meshes/baked.nif", face.Submesh.SourceNifPath));
+        var baked = scene.MeshParts[2];
+        float[] expectedRest = [0, 0, 0, 2, 0, 0, 0, 3, 0];
+        ushort[] expectedTriangles = [0, 1, 2];
+        Assert.Equal(expectedRest, baked.Submesh.Positions);
+        Assert.Equal(expectedTriangles, baked.Submesh.Triangles);
+        Assert.Equal(2, baked.Submesh.SourceBlockIndex);
+        Assert.Equal(@"textures\k4\base.dds", baked.Submesh.DiffuseTexturePath);
+        Assert.NotNull(baked.Skin);
+        var joint = Assert.Single(baked.Skin.JointNodeIndices);
+        Assert.Equal("Bone_1", scene.Nodes[joint].Name);
+        Assert.Equal(1, scene.Nodes[joint].SourceBlockIndex);
+        Assert.Equal(-1f, Assert.Single(baked.Skin.InverseBindMatrices).M43);
+        Assert.All(baked.Skin.PerVertexInfluences, influences => Assert.Single(influences));
+        Assert.DoesNotContain(scene.MeshParts, part => part.Submesh.SourceNifPath == "meshes/base-decoy.nif");
+        Assert.Throws<NotSupportedException>(() => NpcCompositionRenderAdapter.BuildNpc(plan, meshes,
+            textures, caches, new NpcRenderModelCache()));
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("rigid")]
+    [InlineData("joint")]
+    [InlineData("profile")]
+    public void MissingOrUnboundOriginalSourceCannotReturnAPartialActor(string scenario)
+    {
+        using var files = new ActorFiles();
+        switch (scenario)
+        {
+            case "missing":
+                File.Delete(Path.Combine(files.Directory, "meshes", "baked.nif"));
+                break;
+            case "rigid":
+                files.Write("baked.nif", NifK4SkyrimFixtures.Scene());
+                break;
+            case "joint":
+                files.Write("skeleton.nif", NifK4SkyrimFixtures.SceneAtUserVersion(12));
+                break;
+            case "profile":
+                files.Write("baked.nif", NifK4SkyrimFixtures.SceneAtUserVersion(11));
+                break;
+            default:
+                throw new InvalidOperationException("Unknown original source control.");
+        }
+
+        using var meshes = MeshArchiveSet.Open(AssetSourcePlan.FromPaths([files.Directory]));
+        using var textures = new NifTextureResolver();
+        var caches = new NpcCompositionCaches();
+        var plan = NpcCompositionPlanner.CreatePlan(Appearance(), meshes, textures, caches,
+            new NpcCompositionOptions { IncludeWeapon = false });
+        var error = Record.Exception(() => NpcCompositionExportAdapter.BuildNpc(plan, meshes, textures, caches));
+        if (scenario == "missing")
+        {
+            var missing = Assert.IsType<InvalidDataException>(error);
+            Assert.Contains("baked.nif", missing.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            var unsupported = Assert.IsType<NotSupportedException>(error);
+            var keyword = scenario switch { "joint" => "joint", "rigid" => "skin", _ => "profile" };
+            Assert.Contains(keyword, unsupported.Message, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public void PartiallyCoveredSkinCannotSilentlyDropUncoveredBodyGeometry()
+    {
+        var appearance = new NpcAppearance
+        {
+            Game = BethesdaGame.Skyrim,
+            SkinParts = [new EquippedItem { BipedFlags = 0x0C, MeshPath = "meshes/body-and-hands.nif" }]
+        };
+        Assert.Throws<NotSupportedException>(() => NpcCompositionPlanner.BuildBodyParts(appearance,
+            new NpcCompositionOptions(), 0x04, null, null));
+    }
+
+    private static NpcAppearance Appearance() => new()
+    {
+        Game = BethesdaGame.Skyrim,
+        NpcFormId = 0x800,
+        SkeletonNifPath = "meshes/skeleton.nif",
+        FaceGenNifPath = "meshes/baked.nif",
+        BaseHeadNifPath = "meshes/base-decoy.nif",
+        BaseHeadTriPath = "meshes/not-an-authored-expression.tri",
+        HeadPartNifPaths = ["meshes/base-decoy.nif"],
+        FaceGenSymmetricCoeffs = [1000],
+        FaceGenTextureCoeffs = [1000],
+        SkinParts = [new EquippedItem { BipedFlags = 0x08, MeshPath = "meshes/body.nif" }],
+        EquippedItems = [new EquippedItem { BipedFlags = 0x04, MeshPath = "meshes/clothing.nif" }]
+    };
+
+    private sealed class ActorFiles : IDisposable
+    {
+        internal string Directory { get; } = Path.Combine(Path.GetTempPath(), "bmt-skyrim-source-" + Guid.NewGuid().ToString("N"));
+
+        internal ActorFiles()
+        {
+            System.IO.Directory.CreateDirectory(Path.Combine(Directory, "meshes"));
+            Write("skeleton.nif", NifK4SkyrimFixtures.SkinnedScene());
+            Write("body.nif", NifK4SkyrimFixtures.SkinnedScene());
+            Write("clothing.nif", NifK4SkyrimFixtures.SkinnedScene());
+            Write("baked.nif", NifK4SkyrimFixtures.SkinnedScene());
+            Write("base-decoy.nif", NifK4SkyrimFixtures.Scene());
+        }
+
+        internal void Write(string name, byte[] bytes) => File.WriteAllBytes(Path.Combine(Directory, "meshes", name), bytes);
+
+        public void Dispose() => System.IO.Directory.Delete(Directory, recursive: true);
+    }
+}

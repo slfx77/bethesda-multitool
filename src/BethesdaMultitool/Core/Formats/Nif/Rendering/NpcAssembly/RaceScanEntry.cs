@@ -6,6 +6,12 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 internal sealed class RaceScanEntry
 {
     public string? EditorId { get; init; }
+    public string? MaleSkeletonModelPath { get; init; }
+    public string? FemaleSkeletonModelPath { get; init; }
+    public uint? SkinFormId { get; init; }
+    public IReadOnlyList<RaceHeadPartReference> MaleHeadParts { get; init; } = [];
+    public IReadOnlyList<RaceHeadPartReference> FemaleHeadParts { get; init; } = [];
+    public bool HasMalformedHeadPartReferences { get; init; }
     public uint? OlderRaceFormId { get; init; }
     public uint? YoungerRaceFormId { get; init; }
     public uint? DefaultEyesFormId { get; init; }
@@ -63,3 +69,6 @@ internal sealed class RaceScanEntry
     public string? MaleTailTexturePath { get; init; }
     public string? FemaleTailTexturePath { get; init; }
 }
+
+/// <summary>An authored Skyrim RACE INDX/HEAD pair; the index is retained without assigning a guessed part kind.</summary>
+internal sealed record RaceHeadPartReference(uint Index, uint FormId);

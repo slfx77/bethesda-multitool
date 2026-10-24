@@ -45,6 +45,7 @@ internal static class NpcCompositionPlanner
 
         var bodyTextures = NpcBodyTextureSet.FromAppearance(npc);
         if (!options.HeadOnly &&
+            npc.Game != BethesdaGame.Skyrim &&
             options.ApplyEgt &&
             npc.FaceGenTextureCoeffs != null)
         {
@@ -140,7 +141,7 @@ internal static class NpcCompositionPlanner
             cached = LoadSkeletonPlan(
                 npc.SkeletonNifPath,
                 meshArchives,
-                options.BindPose,
+                options.BindPose || npc.Game == BethesdaGame.Skyrim,
                 bodyPoseKfPath);
             caches.SkeletonPlans[cacheKey] = cached;
         }
@@ -233,6 +234,18 @@ internal static class NpcCompositionPlanner
         Dictionary<string, Matrix4x4>? attachmentBoneTransforms,
         Matrix4x4? bonelessAttachmentTransform)
     {
+        if (npc.Game == BethesdaGame.Skyrim)
+        {
+            // The original FaceGen file is already shaped and textured. Applying the FO3 EGM/EGT
+            // route or re-emitting its HDPT base meshes would deform or duplicate that content.
+            return new NpcHeadCompositionPlan
+            {
+                BaseHeadNifPath = npc.BaseHeadNifPath,
+                FaceGenNifPath = npc.FaceGenNifPath,
+                HeadPartNifPaths = npc.HeadPartNifPaths ?? []
+            };
+        }
+
         float[]? headPreSkinMorphDeltas = null;
         if (options.ApplyEgm &&
             npc.BaseHeadNifPath != null &&
@@ -394,6 +407,19 @@ internal static class NpcCompositionPlanner
             return Array.Empty<NpcBodyMeshPlan>();
         }
 
+        if (npc.Game == BethesdaGame.Skyrim)
+        {
+            if (npc.SkinParts.Any(part => (part.BipedFlags & coveredSlots) != 0 &&
+                                          (part.BipedFlags & coveredSlots) != part.BipedFlags))
+            {
+                throw new NotSupportedException("Skyrim skin armature is only partly covered by clothing; partition selection is unresolved.");
+            }
+
+            return npc.SkinParts.Where(part => (part.BipedFlags & coveredSlots) == 0)
+                .Select(part => new NpcBodyMeshPlan { MeshPath = part.MeshPath, RenderOrder = 0 })
+                .ToArray();
+        }
+
         var parts = new List<NpcBodyMeshPlan>(7);
         if ((coveredSlots & 0x04) == 0 &&
             npc.UpperBodyNifPath != null)
@@ -486,6 +512,13 @@ internal static class NpcCompositionPlanner
         if (!options.IncludeEquipment || npc.EquippedItems == null)
         {
             return Array.Empty<EquippedItem>();
+        }
+
+        if (npc.Game == BethesdaGame.Skyrim)
+        {
+            // All authored Skyrim armatures are handled as skinned parts, including helmets.
+            // FO3's head-slot mask and Bip01 attachment heuristics are not Skyrim bindings.
+            return npc.EquippedItems.ToArray();
         }
 
         var suppressedEquipmentSlots = 0u;

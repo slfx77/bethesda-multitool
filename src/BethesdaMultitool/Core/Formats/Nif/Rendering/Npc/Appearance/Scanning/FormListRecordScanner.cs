@@ -10,7 +10,8 @@ internal static class FormListRecordScanner
     internal static List<uint>? Process(
         byte[] esmData,
         bool bigEndian,
-        AnalyzerRecordInfo record)
+        AnalyzerRecordInfo record,
+        string memberSignature = "LNAM")
     {
         var recordData = NpcRecordDataReader.ReadRecordData(
             esmData,
@@ -26,21 +27,27 @@ internal static class FormListRecordScanner
 
         foreach (var subrecord in subrecords)
         {
-            if (subrecord.Signature != "LNAM" || subrecord.Data.Length != 4)
+            if (memberSignature == "INAM" && subrecord.Signature == "INAM" && subrecord.Data.Length % 4 != 0)
+            {
+                return null;
+            }
+
+            if (subrecord.Signature != memberSignature || subrecord.Data.Length % 4 != 0 ||
+                (memberSignature == "LNAM" && subrecord.Data.Length != 4))
             {
                 continue;
             }
 
-            var formId = BinaryUtils.ReadUInt32(
-                subrecord.Data,
-                0,
-                bigEndian);
-            if (formId != 0)
+            for (var offset = 0; offset < subrecord.Data.Length; offset += 4)
             {
-                formIds.Add(formId);
+                var formId = BinaryUtils.ReadUInt32(subrecord.Data, offset, bigEndian);
+                if (formId != 0)
+                {
+                    formIds.Add(formId);
+                }
             }
         }
 
-        return formIds.Count > 0 ? formIds : null;
+        return formIds.Count > 0 || memberSignature == "INAM" ? formIds : null;
     }
 }

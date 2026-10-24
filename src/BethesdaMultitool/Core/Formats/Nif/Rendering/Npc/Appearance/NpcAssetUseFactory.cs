@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 
@@ -24,12 +25,22 @@ internal static class NpcAssetUseFactory
         string? Add(AssetRecordOwner? owner, string component, string field, string? path,
             string relation = "record-field", params string[] parents) => path is null ? null :
             graph.Add(owner, component, field, path, relation, parents.Length == 0 ? [actor] : parents);
-        var head = Add(race, "head", gender + "HeadModelPath", npc.BaseHeadNifPath, "record-field", raceLink);
+        var skyrimFace = npc.HeadParts.FirstOrDefault(part => part.FormId == npc.BaseHeadPartFormId);
+        var head = skyrimFace is null
+            ? Add(race, "head", gender + "HeadModelPath", npc.BaseHeadNifPath, "record-field", raceLink)
+            : Add(skyrimFace.Owner, "head", "MODL", npc.BaseHeadNifPath, "record-field", actor);
         if (head is not null)
         {
-            Add(null, "head-morph", "BaseHeadTriPath", npc.BaseHeadTriPath, "bmt-path-derivation", head);
-            Add(null, "head-morph", "EGM", Path.ChangeExtension(npc.BaseHeadNifPath, ".egm"), "bmt-path-derivation", head);
-            Add(null, "head-texture-morph", "EGT", Path.ChangeExtension(npc.BaseHeadNifPath, ".egt"), "bmt-path-derivation", head);
+            if (npc.Game == BethesdaGame.Skyrim)
+            {
+                Add(skyrimFace?.Owner, "head-morph", "NAM0=1/NAM1", npc.BaseHeadTriPath, "record-field", head);
+            }
+            else
+            {
+                Add(null, "head-morph", "BaseHeadTriPath", npc.BaseHeadTriPath, "bmt-path-derivation", head);
+                Add(null, "head-morph", "EGM", Path.ChangeExtension(npc.BaseHeadNifPath, ".egm"), "bmt-path-derivation", head);
+                Add(null, "head-texture-morph", "EGT", Path.ChangeExtension(npc.BaseHeadNifPath, ".egt"), "bmt-path-derivation", head);
+            }
         }
         Add(race, "head-texture", gender + "HeadTexturePath", npc.HeadDiffuseOverride, "record-field", raceLink);
         Add(npcOwner, "facegen", "FormId/Plugin", npc.FaceGenNifPath, "facegen-path-convention");
@@ -58,24 +69,69 @@ internal static class NpcAssetUseFactory
         var authoredHands = npc.IsFemale ? raceRecord?.FemaleHandTexturePath : raceRecord?.MaleHandTexturePath;
         Add(race, "hand-texture", gender + (authoredHands is null ? "BodyTexturePath" : "HandTexturePath"),
             npc.HandTexturePath, authoredHands is null ? "bmt-path-derivation" : "record-field", raceLink);
-        Add(null, "skeleton", "SkeletonNifPath", npc.SkeletonNifPath, "renderer-default", actor);
+        if (npc.Game == BethesdaGame.Skyrim)
+        {
+            Add(race, "skeleton", gender + "SkeletonModelPath", npc.SkeletonNifPath, "record-field", raceLink);
+        }
+        else
+        {
+            Add(null, "skeleton", "SkeletonNifPath", npc.SkeletonNifPath, "renderer-default", actor);
+        }
         foreach (var (component, path) in new[] { ("body-morph", npc.BodyEgtPath), ("hand-left-morph", npc.LeftHandEgtPath), ("hand-right-morph", npc.RightHandEgtPath) })
             Add(null, component, "EGT", path, "bmt-path-derivation", head ?? raceLink);
         var headLink = graph.Add(npcOwner, "head-parts", "HeadPartFormIds", null, "record-reference", [actor]);
-        foreach (var id in headParts ?? [])
+        foreach (var reference in npc.DefaultHeadParts)
+        {
+            graph.Add(race, "default-head-part", $"{gender} INDX={reference.Index}/HEAD", null,
+                "record-reference", [raceLink]);
+        }
+        foreach (var id in npc.Game == BethesdaGame.Skyrim ? npc.HeadParts.Select(part => part.FormId) : headParts ?? [])
         {
             index.HeadParts.TryGetValue(id, out var part);
             graph.Add(Owner(id, "HDPT"), "head-part", "ModelPath", NpcAppearancePathDeriver.AsMeshPath(part?.ModelPath), "record-field", [headLink]);
+            if (npc.Game == BethesdaGame.Skyrim && part is not null)
+            {
+                foreach (var morph in part.Morphs)
+                {
+                    graph.Add(Owner(id, "HDPT"), "head-part-morph", $"NAM0={morph.Type}/NAM1",
+                        NpcAppearancePathDeriver.AsMeshPath(morph.Path), "record-field", [headLink]);
+                }
+            }
+        }
+        foreach (var item in npc.SkinParts)
+        {
+            foreach (var source in item.AssetOwners)
+            {
+                var skinOwner = index.Npcs.TryGetValue(npc.NpcFormId, out var selectedNpc) && selectedNpc.SkinFormId is > 0
+                    ? npcOwner : race;
+                var link = graph.Add(skinOwner, "skin", "WNAM", null, "record-reference", [actor, raceLink]);
+                var armor = graph.Add(Owner(source.ArmorFormId, "ARMO"), "skin-armature", "MODL", null,
+                    "record-reference", [link]);
+                if (source.AddonFormId is { } addon)
+                {
+                    graph.Add(Owner(addon, "ARMA"), "skin-mesh", source.Field, item.MeshPath, "record-field", [armor]);
+                }
+            }
         }
         foreach (var item in npc.EquippedItems ?? [])
         foreach (var source in item.AssetOwners)
         {
             var inventory = source.InventoryFormId is { } inventoryId && inventoryId != source.ArmorFormId
                 ? graph.Add(Owner(inventoryId, "LVLI"), "inventory-selection", "Items", null, "preview-leveled-selection", [actor]) : actor;
-            var armor = graph.Add(Owner(source.ArmorFormId, "ARMO"), "equipment", "selected-inventory-item", null, "appearance-selection", [inventory]);
+            if (npc.Game == BethesdaGame.Skyrim)
+            {
+                var outfit = graph.Add(npcOwner, "default-outfit", "DOFT", null, "record-reference", [actor]);
+                inventory = graph.Add(Owner(npc.DefaultOutfitFormId, "OTFT"), "outfit-items", "INAM", null,
+                    "record-reference", [outfit]);
+            }
+
+            var armor = graph.Add(Owner(source.ArmorFormId, "ARMO"), "equipment",
+                npc.Game == BethesdaGame.Skyrim ? "selected-default-outfit-item" : "selected-inventory-item",
+                null, "appearance-selection", [inventory]);
             if (source.AddonFormId is { } addon)
             {
-                var list = graph.Add(Owner(source.ArmorFormId, "ARMO"), "equipment-addon", "BipedModelListFormId", null, "record-reference", [armor]);
+                var list = graph.Add(Owner(source.ArmorFormId, "ARMO"), "equipment-addon",
+                    npc.Game == BethesdaGame.Skyrim ? "MODL" : "BipedModelListFormId", null, "record-reference", [armor]);
                 var entries = source.FormListId is { } listId
                     ? graph.Add(Owner(listId, "FLST"), "equipment-addon-list", "FormIds", null, "record-reference", [list]) : list;
                 graph.Add(Owner(addon, "ARMA"), "equipment-mesh", source.Field, item.MeshPath, "record-field", [entries]);

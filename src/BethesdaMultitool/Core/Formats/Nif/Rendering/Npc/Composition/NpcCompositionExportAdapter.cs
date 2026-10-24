@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assets;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 
@@ -21,6 +22,11 @@ internal static class NpcCompositionExportAdapter
         ArgumentNullException.ThrowIfNull(meshArchives);
         ArgumentNullException.ThrowIfNull(textureResolver);
         ArgumentNullException.ThrowIfNull(compositionCaches);
+
+        if (plan.Appearance.Game == BethesdaGame.Skyrim && plan.Appearance.SourcePreparationIssues.Count > 0)
+        {
+            throw new NotSupportedException(string.Join(" ", plan.Appearance.SourcePreparationIssues));
+        }
 
         var scene = plan.Options.HeadOnly
             ? BuildHeadOnlyScene(plan, meshArchives, textureResolver, compositionCaches)
@@ -125,6 +131,13 @@ internal static class NpcCompositionExportAdapter
         var scene = skeletonContext.Scene;
         foreach (var bodyPart in plan.BodyParts)
         {
+            if (plan.Appearance.Game == BethesdaGame.Skyrim)
+            {
+                NpcExportSceneBuilder.AddOriginalSkyrimSkinnedNif(scene, bodyPart.MeshPath, meshArchives,
+                    skeletonContext.NodeIndicesByBoneName);
+                continue;
+            }
+
             NpcExportSceneBuilder.AddSkinnedNif(
                 scene,
                 bodyPart.MeshPath,
@@ -144,8 +157,24 @@ internal static class NpcCompositionExportAdapter
                 });
         }
 
-        NpcExportBodyAssembler.AddBodyEquipment(scene, plan, meshArchives, textureResolver, skeletonContext);
-        NpcExportBodyAssembler.AddWeapon(scene, plan, meshArchives, textureResolver, skeletonContext);
+        if (plan.Appearance.Game == BethesdaGame.Skyrim)
+        {
+            foreach (var equipment in plan.BodyEquipment)
+            {
+                NpcExportSceneBuilder.AddOriginalSkyrimSkinnedNif(scene, equipment.MeshPath, meshArchives,
+                    skeletonContext.NodeIndicesByBoneName);
+            }
+
+            if (plan.Options.IncludeWeapon && plan.Appearance.WeaponVisual is { IsVisible: true })
+            {
+                throw new NotSupportedException("Skyrim weapon attachment is not prepared for this actor.");
+            }
+        }
+        else
+        {
+            NpcExportBodyAssembler.AddBodyEquipment(scene, plan, meshArchives, textureResolver, skeletonContext);
+            NpcExportBodyAssembler.AddWeapon(scene, plan, meshArchives, textureResolver, skeletonContext);
+        }
         NpcExportHeadAssembler.AddHeadContent(
             scene,
             plan,
@@ -215,6 +244,11 @@ internal static class NpcCompositionExportAdapter
             return null;
         }
 
+        if (plan.Appearance.Game == BethesdaGame.Skyrim && plan.Options.AnimOverride is not null)
+        {
+            throw new NotSupportedException("Skyrim actor preparation uses the authored skeleton bind pose; KF overrides are not supported.");
+        }
+
         if (plan.Skeleton.BodySkinningBones == null)
         {
             return null;
@@ -224,6 +258,13 @@ internal static class NpcCompositionExportAdapter
         if (skeletonRaw == null)
         {
             return null;
+        }
+
+        if (plan.Appearance.Game == BethesdaGame.Skyrim &&
+            (skeletonRaw.Value.Info.IsBigEndian || skeletonRaw.Value.Info.BinaryVersion != 0x14020007 ||
+             skeletonRaw.Value.Info.UserVersion != 12 || skeletonRaw.Value.Info.BsVersion != 83))
+        {
+            throw new NotSupportedException("Actor skeleton is not the supported original Skyrim LE NIF profile.");
         }
 
         var extractedSkeleton = NifExportExtractor.Extract(

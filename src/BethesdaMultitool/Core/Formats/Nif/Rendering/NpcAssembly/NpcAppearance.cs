@@ -56,6 +56,14 @@ internal sealed class NpcAppearance
 
     // Head parts (eyebrows, beards, NPC HDPT attachments, etc.)
     public List<string>? HeadPartNifPaths { get; init; }
+    public IReadOnlyList<NpcHeadPartSource> HeadParts { get; init; } = [];
+    public uint? BaseHeadPartFormId { get; init; }
+    public IReadOnlyList<RaceHeadPartReference> DefaultHeadParts { get; init; } = [];
+    public IReadOnlyList<string> SourcePreparationIssues { get; init; } = [];
+    public uint? SkinFormId { get; init; }
+    public uint? DefaultOutfitFormId { get; init; }
+    public float? Weight { get; init; }
+    public IReadOnlyList<EquippedItem> SkinParts { get; init; } = [];
 
     // Hair color tint (packed 0x00BBGGRR from HCLR subrecord)
     public uint? HairColor { get; init; }
@@ -124,6 +132,14 @@ internal sealed class NpcAppearance
             UpperTeethNifPath = UpperTeethNifPath,
             TongueNifPath = TongueNifPath,
             HeadPartNifPaths = HeadPartNifPaths,
+            HeadParts = HeadParts,
+            BaseHeadPartFormId = BaseHeadPartFormId,
+            DefaultHeadParts = DefaultHeadParts,
+            SourcePreparationIssues = SourcePreparationIssues,
+            SkinFormId = SkinFormId,
+            DefaultOutfitFormId = DefaultOutfitFormId,
+            Weight = Weight,
+            SkinParts = SkinParts,
             HairColor = HairColor,
             HairLength = HairLength,
             EquippedItems = EquippedItems,

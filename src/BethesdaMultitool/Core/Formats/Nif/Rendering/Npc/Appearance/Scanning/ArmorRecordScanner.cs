@@ -35,6 +35,8 @@ internal static class ArmorRecordScanner
         ushort baseArmorRating = 0;
         uint baseValue = 0;
         uint? bipedModelListFormId = null;
+        var addonFormIds = new List<uint>();
+        uint? templateArmorFormId = null;
         var isClothing = record.Signature == "CLOT";
 
         foreach (var subrecord in subrecords)
@@ -44,10 +46,19 @@ internal static class ArmorRecordScanner
                 case "EDID":
                     editorId = EsmRecordParser.GetSubrecordString(subrecord);
                     break;
-                case "MODL":
+                case "MODL" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
+                    addonFormIds.Add(BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian));
+                    break;
+                case "TNAM" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
+                    templateArmorFormId = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
+                    break;
+                case "BODT" or "BOD2" when game == BethesdaGame.Skyrim && subrecord.Data.Length >= 4:
+                    bipedFlags = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
+                    break;
+                case "MODL" when game != BethesdaGame.Skyrim:
                     maleBipedModel = EsmRecordParser.GetSubrecordString(subrecord);
                     break;
-                case "MOD3":
+                case "MOD3" when game != BethesdaGame.Skyrim:
                     femaleBipedModel = EsmRecordParser.GetSubrecordString(subrecord);
                     break;
                 case "BMDT" when game == BethesdaGame.Oblivion && subrecord.Data.Length >= 3:
@@ -99,7 +110,8 @@ internal static class ArmorRecordScanner
         }
 
         if (bipedFlags == 0 ||
-            (maleBipedModel == null && femaleBipedModel == null && !bipedModelListFormId.HasValue))
+            (maleBipedModel == null && femaleBipedModel == null && !bipedModelListFormId.HasValue &&
+             addonFormIds.Count == 0 && !templateArmorFormId.HasValue))
         {
             return null;
         }
@@ -114,7 +126,9 @@ internal static class ArmorRecordScanner
             GeneralFlags = generalFlags,
             MaleBipedModelPath = maleBipedModel,
             FemaleBipedModelPath = femaleBipedModel,
-            BipedModelListFormId = bipedModelListFormId
+            BipedModelListFormId = bipedModelListFormId,
+            AddonFormIds = addonFormIds.AsReadOnly(),
+            TemplateArmorFormId = templateArmorFormId
         };
     }
 }
