@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models;
@@ -15,6 +14,7 @@ namespace BethesdaMultitool.Core.Actors;
 internal sealed partial class ActorInspector
 {
     private readonly Dictionary<uint, GenericEsmRecord> _schemaNpcs = [];
+    private readonly Dictionary<uint, GenericEsmRecord> _schemaInventoryRecords = [];
 
     /// <summary>Header-only identities for assetless browsing; enumerating these never requests a decoded tree.</summary>
     internal IReadOnlyCollection<GenericEsmRecord> SchemaNpcs => _schemaNpcs.Values;
@@ -28,6 +28,7 @@ internal sealed partial class ActorInspector
         foreach (var record in records.GenericRecords)
         {
             if (record.RecordType == "NPC_") _schemaNpcs[record.FormId] = record;
+            _schemaInventoryRecords[record.FormId] = record;
         }
     }
 
@@ -72,18 +73,7 @@ internal sealed partial class ActorInspector
                 }
             }
             AddAuthoredSkyrimStatistics(statistics, tree, token);
-            foreach (var node in AllTopBySignature(tree, "CNTO"))
-            {
-                token.ThrowIfCancellationRequested();
-                if (inventory.Count == MaximumRows) { notice = "Truncated"; break; }
-                var bytes = Bytes(node);
-                if (bytes is not { Length: >= 8 }) { notice = "SchemaInventoryIncomplete"; continue; }
-                var localId = npc.IsBigEndian ? BinaryPrimitives.ReadUInt32BigEndian(bytes) : BinaryPrimitives.ReadUInt32LittleEndian(bytes);
-                var mappedId = _identity.MapSchemaReference is { } map ? map(npc.FormId, localId) : localId;
-                if (mappedId is not { } id) { notice = "SchemaInventoryIncomplete"; continue; }
-                var count = npc.IsBigEndian ? BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(4)) : BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4));
-                inventory.Add(new ActorInventoryEntry(id, Name(id), count, npc.FormId, 0, "Authored"));
-            }
+            inventory.AddRange(ReadSkyrimInventory(npc, tree, ref notice, token));
         }
         var result = new ActorInspection(npc.FormId, npc.FullName ?? npc.EditorId ?? Name(npc.FormId), "NPC_",
             statistics, WithInventoryProvenance(inventory, token), notice)

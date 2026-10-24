@@ -36,7 +36,8 @@ internal static class ActorInspectionJsonWriter
             writer.WriteEndArray();
         }
         writeStatistics?.Invoke(writer);
-        writer.WriteString("inventoryMode", actor.Generation is null ? "authored-and-eligible-candidates" : "seeded-preview");
+        writer.WriteString("inventoryMode", actor.Generation is not null ? "seeded-preview"
+            : actor.TemplateSemantics == "SkyrimAuthoredOnly" ? "authored-declarations" : "authored-and-eligible-candidates");
         if (playerLevel is { } level) writer.WriteNumber("playerLevel", level);
         if (actor.InventoryNotice is { } notice) writer.WriteString("inventoryNotice", notice);
         writer.WriteStartArray("statistics");
@@ -69,12 +70,31 @@ internal static class ActorInspectionJsonWriter
             if (row.GlobalFormId is { } global) writer.WriteNumber("globalFormId", global);
             if (row.OwnerFormId is { } owner) writer.WriteNumber("ownerFormId", owner);
             if (row.ItemCondition is { } condition && float.IsFinite(condition)) writer.WriteNumber("condition", condition);
+            WriteDeclarationData(writer, row);
             writer.WriteEndObject();
         }
         writer.WriteEndArray();
         WriteTemplateData(writer, actor);
         if (actor.Generation is { } generation) WriteGeneration(writer, generation);
         writer.WriteEndObject();
+    }
+
+    /// <summary>Adds source-bound Skyrim inspection evidence only when present, leaving legacy row fields unchanged.</summary>
+    private static void WriteDeclarationData(Utf8JsonWriter writer, ActorInventoryEntry row)
+    {
+        if (row.DeclaringRecordFormId is { } declaring) writer.WriteNumber("declaringRecordFormId", declaring);
+        if (row.DeclaringRecordPlugin is { } plugin) writer.WriteString("declaringRecordPlugin", plugin);
+        if (row.OwnershipRawOwnerFormId is { } owner) writer.WriteNumber("ownershipRawOwnerFormId", owner);
+        if (row.OwnershipRawValue is { } raw) writer.WriteNumber("ownershipRawValue", raw);
+        if (row.OwnershipConditionBits is { } bits) writer.WriteNumber("ownershipConditionBits", bits);
+        if (row.OwnershipGlobalFormId is { } global) writer.WriteNumber("ownershipGlobalFormId", global);
+        if (row.OwnershipRequiredRank is { } rank) writer.WriteNumber("ownershipRequiredRank", rank);
+        if (row.DeclaredGlobalValue is { } value) writer.WriteNumber("declaredGlobalValue", value);
+        if (row.GlobalWinningPlugin is { } globalPlugin) writer.WriteString("globalWinningPlugin", globalPlugin);
+        if (row.InspectionIssues.Count == 0) return;
+        writer.WriteStartArray("inspectionIssues");
+        foreach (var issue in row.InspectionIssues) writer.WriteStringValue(issue);
+        writer.WriteEndArray();
     }
 
     /// <summary>Writes static inheritance evidence without implying spawn-time calculations.</summary>

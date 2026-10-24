@@ -1532,9 +1532,23 @@ Creature type: {3}</value></data>
   <data name="DialogueLip_FuzEmpty" xml:space="preserve"><value>This FUZ contains no LIP data. Its audio remains available to the installed Windows codecs.</value></data>
   <data name="DialogueLip_FuzReadFailed" xml:space="preserve"><value>FUZ inspection failed: {0}</value></data>
   <data name="DialogueSpeech_SkyrimUnsupported" xml:space="preserve"><value>Speaking-actor preview is not supported for this game and audio format. FUZ audio uses the installed Windows codecs; its embedded LIP can be inspected separately.</value></data>
-  <data name="ActorInventory_SkyrimAuthoredOnly" xml:space="preserve"><value>Authored Skyrim fields and inventory only. Template inheritance, evaluated levels, runtime statistics and seeded inventory are not evaluated here.</value></data>
+  <data name="ActorInventory_SkyrimAuthoredOnly" xml:space="preserve"><value>Authored Skyrim fields and nested inventory declarations only. List entries retain their individual counts and levels; none are selected or rolled. Template inheritance, evaluated levels, runtime statistics and seeded inventory are not evaluated here.</value></data>
+  <data name="ActorInventory_DeclaredCandidate" xml:space="preserve"><value>Authored list entry (not selected or rolled)</value></data>
+  <data name="ActorInventory_DeclaringRecord" xml:space="preserve"><value>Declared by: {0} ({1})</value></data>
+  <data name="ActorInventory_OwnershipRaw" xml:space="preserve"><value>Stored owner global/rank bits: {0}</value></data>
+  <data name="ActorInventory_UnmappedOwner" xml:space="preserve"><value>Unmapped file-local owner: {0}</value></data>
+  <data name="ActorInventory_OwnershipGlobal" xml:space="preserve"><value>Ownership global: {0}</value></data>
+  <data name="ActorInventory_OwnershipRank" xml:space="preserve"><value>Required owner rank: {0}</value></data>
+  <data name="ActorInventory_DeclaredGlobal" xml:space="preserve"><value>Stored chance-global value: {0} ({1}); not runtime-evaluated</value></data>
+  <data name="ActorInventory_SchemaInventoryPartial" xml:space="preserve"><value>Some nested inventory evidence is incomplete. See the affected rows; other entries remain authored declarations, not generated equipment.</value></data>
+  <data name="ActorInventory_SchemaRecordMissing" xml:space="preserve"><value>The referenced record is unavailable in this selected source.</value></data>
+  <data name="ActorInventory_SchemaListMalformed" xml:space="preserve"><value>List metadata, entry fields or the declared entry count are missing, duplicated or inconsistent.</value></data>
+  <data name="ActorInventory_SchemaListFlagsUnsupported" xml:space="preserve"><value>Unknown list flags are retained; no selection behavior is inferred.</value></data>
+  <data name="ActorInventory_SchemaOwnershipMalformed" xml:space="preserve"><value>Ownership metadata is malformed or has no immediately preceding inventory entry.</value></data>
+  <data name="ActorInventory_SchemaOwnershipUnresolved" xml:space="preserve"><value>The owner type is unavailable; the stored global/rank bits remain uninterpreted.</value></data>
+  <data name="ActorInventory_SchemaGlobalMalformed" xml:space="preserve"><value>The chance-global record has missing, duplicate or unsupported typed data.</value></data>
   <data name="ActorInventory_SchemaUnavailable" xml:space="preserve"><value>The selected actor has no decoded schema fields. Its header identity is available; statistics and inventory are unknown.</value></data>
-  <data name="ActorInventory_SchemaNamespaceUnavailable" xml:space="preserve"><value>The selected actor's source-local references could not be mapped safely. Its header identity is available; semantic details are withheld.</value></data>
+  <data name="ActorInventory_SchemaNamespaceUnavailable" xml:space="preserve"><value>A source-local reference could not be mapped through its exact selected source. The affected semantic details are withheld; no plugin owner is guessed.</value></data>
   <data name="ActorInventory_SchemaFieldsIncomplete" xml:space="preserve"><value>Some authored fields are incomplete and omitted. Remaining rows are authored Skyrim declarations; no template or runtime values have been inferred.</value></data>
   <data name="ActorInventory_SchemaInventoryIncomplete" xml:space="preserve"><value>Some authored inventory declarations are incomplete or cannot be mapped to the selected source namespace. They are omitted; other rows remain authored declarations.</value></data>
   <data name="ActorInventory_SchemaLoading" xml:space="preserve"><value>Reading the selected actor's authored fields…</value></data>
