@@ -38,7 +38,8 @@ internal static class ActorInspectionJsonWriter
         }
         writeStatistics?.Invoke(writer);
         writer.WriteString("inventoryMode", actor.Generation is not null ? "seeded-preview"
-            : actor.TemplateSemantics == "SkyrimAuthoredOnly" ? "authored-declarations" : "authored-and-eligible-candidates");
+            : actor.TemplateSemantics == "SkyrimAuthoredOnly" ? "authored-declarations"
+            : actor.TemplateSemantics == "SkyrimDirectNpcTemplates" ? "direct-npc-template-declarations" : "authored-and-eligible-candidates");
         if (playerLevel is { } level) writer.WriteNumber("playerLevel", level);
         if (actor.InventoryNotice is { } notice) writer.WriteString("inventoryNotice", notice);
         writer.WriteStartArray("statistics");
@@ -190,6 +191,7 @@ internal static class ActorInspectionJsonWriter
         {
             writer.WriteString("sourcePolicy", "skyrim-authored-inventory-default-outfit-v1");
             if (generation.SourceActorFormId is { } actor) writer.WriteNumber("sourceActorFormId", actor);
+            if (generation.InventorySourceActorFormId is { } inventorySource) writer.WriteNumber("inventorySourceActorFormId", inventorySource);
             if (generation.DefaultOutfitFormId is { } id) writer.WriteNumber("defaultOutfitFormId", id);
             WriteItems(writer, "defaultOutfitItems", outfit);
         }

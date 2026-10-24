@@ -9,6 +9,30 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 /// </summary>
 internal static class SkyrimNpcSourceResolver
 {
+    /// <summary>Resolves only the proved original-TESV inventory group; no leveled/default actor is chosen.</summary>
+    /// <param name="index">Appearance records from one retained source selection.</param>
+    /// <param name="actorId">The selected root's mapped identity.</param>
+    /// <param name="npc">The selected root; its traits remain the composition inputs.</param>
+    /// <param name="issues">Explicit tool limitations, without implying an engine refusal.</param>
+    /// <param name="sourceActor">The concrete inventory supplier when established, otherwise the unresolved identity.</param>
+    internal static NpcScanEntry? ResolveInventorySource(NpcAppearanceIndex index, uint actorId, NpcScanEntry npc,
+        List<string> issues, out uint sourceActor)
+    {
+        sourceActor = actorId;
+        var seen = new HashSet<uint>();
+        while (true)
+        {
+            if (!seen.Add(sourceActor) || seen.Count > 16)
+            { issues.Add("BMT cannot resolve this Skyrim inventory template cycle or depth."); return null; }
+            // A null template returns before group tests in TESNPC::CopyFromTemplateForm.
+            if (npc.TemplateFormId is not > 0 || (npc.TemplateFlags & 0x100) == 0) return npc;
+            sourceActor = npc.TemplateFormId.Value;
+            if (!index.Npcs.TryGetValue(sourceActor, out var parent))
+            { issues.Add("BMT supports only available direct NPC inventory templates; leveled/default dispatch remains unsupported."); return null; }
+            npc = parent;
+        }
+    }
+
     internal static IReadOnlyList<EquippedItem> ResolveSkin(
         NpcAppearanceIndex index, NpcScanEntry npc, RaceScanEntry? race, List<string> issues)
     {
@@ -22,12 +46,22 @@ internal static class SkyrimNpcSourceResolver
         return ResolveArmor(index, npc, skinId.Value, issues, skin: true);
     }
 
+    /// <summary>Resolves the retained default outfit while using the selected actor's sex and race for armor composition.</summary>
+    /// <param name="index">The current source-qualified appearance snapshot.</param>
+    /// <param name="npc">The selected actor, whose traits are not substituted by inventory inheritance.</param>
+    /// <param name="issues">Explicit unavailable or unsupported preparation details.</param>
+    /// <param name="defaultOutfit">The effective inventory group's DOFT, including an empty/null replacement.</param>
+    /// <param name="useEffectiveOutfit">Whether the supplied group decision replaces the local DOFT.</param>
+    /// <param name="effectiveInventory">The same group's container, used only to report unresolved worn inventory armor.</param>
     internal static List<EquippedItem>? ResolveOutfit(
-        NpcAppearanceIndex index, NpcScanEntry npc, List<string> issues)
+        NpcAppearanceIndex index, NpcScanEntry npc, List<string> issues, uint? defaultOutfit = null,
+        bool useEffectiveOutfit = false, IReadOnlyList<InventoryItem>? effectiveInventory = null)
     {
-        if (npc.DefaultOutfitFormId is not > 0)
+        var outfitId = useEffectiveOutfit ? defaultOutfit : npc.DefaultOutfitFormId;
+        if (outfitId is not > 0)
         {
-            if (npc.InventoryItems?.Any(item => index.Armors.ContainsKey(item.ItemFormId)) == true)
+            var inventory = useEffectiveOutfit ? effectiveInventory : npc.InventoryItems;
+            if (inventory?.Any(item => index.Armors.ContainsKey(item.ItemFormId)) == true)
             {
                 issues.Add("Skyrim inventory armor has no explicit default outfit; worn selection is unresolved.");
             }
@@ -35,9 +69,9 @@ internal static class SkyrimNpcSourceResolver
             return null;
         }
 
-        if (!index.Outfits.TryGetValue(npc.DefaultOutfitFormId.Value, out var armorIds))
+        if (!index.Outfits.TryGetValue(outfitId.Value, out var armorIds))
         {
-            issues.Add($"Skyrim default outfit {npc.DefaultOutfitFormId:X8} is unavailable.");
+            issues.Add($"Skyrim default outfit {outfitId:X8} is unavailable.");
             return null;
         }
 

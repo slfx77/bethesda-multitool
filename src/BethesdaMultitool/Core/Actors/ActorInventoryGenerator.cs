@@ -105,7 +105,8 @@ internal sealed class ActorInventoryGenerator
         return (_rows.AsReadOnly(), new ActorInventoryGeneration(_seed, _level, inventoryItems, _notice is null)
         {
             Notices = _notices.AsReadOnly(), DefaultOutfitItems = outfitItems,
-            DefaultOutfitFormId = defaultOutfitFormId, SourceActorFormId = defaultOutfit is null ? null : _actor
+            DefaultOutfitFormId = defaultOutfitFormId, SourceActorFormId = defaultOutfit is null ? null : _actor,
+            InventorySourceActorFormId = defaultOutfit is null ? null : _source
         }, _notice);
 
         ActorInventoryEntry? RootMetadata(InventoryItem item) => _rootMetadata?.GetValueOrDefault(item);

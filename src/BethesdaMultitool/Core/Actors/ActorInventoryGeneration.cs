@@ -19,6 +19,12 @@ internal sealed record ActorInventoryGeneration(uint Seed, ushort Level,
     internal uint? DefaultOutfitFormId { get; init; }
     /// <summary>The selected Skyrim actor identity; caller-owned source/generation gates still guard the snapshot lifetime.</summary>
     internal uint? SourceActorFormId { get; init; }
+    /// <summary>The concrete NPC supplying the proved inventory group; distinct from the selected root actor.</summary>
+    internal uint? InventorySourceActorFormId { get; init; }
+    /// <summary>Exact selected physical root winner; null for a standalone source without that selection metadata.</summary>
+    internal BethesdaMultitool.Core.Semantic.LoadOrder.LoadOrderRecordVersion? SourceActorVersion { get; init; }
+    /// <summary>Exact selected physical inventory-group winner from the same captured source view.</summary>
+    internal BethesdaMultitool.Core.Semantic.LoadOrder.LoadOrderRecordVersion? InventorySourceVersion { get; init; }
 
     /// <summary>Identifies draw encoding, traversal order, and the documented generation policy.</summary>
     internal const string Algorithm = "inventory-preview-sha256-v1";

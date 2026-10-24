@@ -10,21 +10,24 @@ namespace BethesdaMultitool.Core.Actors;
 
 internal sealed partial class ActorInspector
 {
-    /// <summary>Snapshots authored declarations only; level, multiplicity and chance never select or roll an entry.</summary>
+    /// <summary>Snapshots declarations from the proved inventory group; only explicit preview selects or rolls entries.</summary>
     private IReadOnlyList<ActorInventoryEntry> ReadSkyrimInventory(GenericEsmRecord npc,
-        IReadOnlyList<DecodedNode> tree, ref string notice, CancellationToken token, uint? seed, ushort? level,
+        SkyrimTemplateSelection templates, ref string notice, CancellationToken token, uint? seed, ushort? level,
         out ActorInventoryGeneration? generation)
     {
-        var reader = new SkyrimInventoryReader(this, npc.FormId, token);
-        var rows = reader.Read(npc, tree);
         generation = null;
+        if (templates.InventorySource is not { } source)
+        { notice = templates.Inventory.Status; return []; }
+        var reader = new SkyrimInventoryReader(this, npc.FormId, source.Record.FormId, token);
+        var rows = reader.Read(source.Record, source.Tree);
         if (seed is { } value)
         {
-            var preview = reader.Preview(npc, value, level!.Value);
+            var preview = reader.Preview(npc, templates.PreviewNotice, value, level!.Value);
             if (preview is { } captured) { rows = captured.Rows; generation = captured.Generation; }
         }
         if (reader.Notice is { } issue) notice = issue;
         else if (generation is not null) notice = "SkyrimPreviewPolicy";
+        else if (templates.HasDeclarations) notice = templates.PreviewNotice ?? "SkyrimDirectNpcTemplates";
         var result = rows.ToArray();
         for (var index = 0; index < result.Length; index++)
         {
@@ -40,7 +43,7 @@ internal sealed partial class ActorInspector
     }
 
     /// <summary>One inspection's bounded walk and decoded-list cache, borrowing only the caller-retained source snapshot.</summary>
-    private sealed class SkyrimInventoryReader(ActorInspector inspector, uint actor, CancellationToken token)
+    private sealed class SkyrimInventoryReader(ActorInspector inspector, uint actor, uint sourceActor, CancellationToken token)
     {
         private const int MaximumWork = 65536;
         private readonly List<ActorInventoryEntry> _rows = [];
@@ -63,14 +66,10 @@ internal sealed partial class ActorInspector
 
         /// <summary>Projects this captured declaration graph into the existing BMT policy, never Skyrim runtime state.</summary>
         internal (IReadOnlyList<ActorInventoryEntry> Rows, ActorInventoryGeneration Generation)? Preview(
-            GenericEsmRecord npc, uint seed, ushort level)
+            GenericEsmRecord npc, string? templateNotice, uint seed, ushort level)
         {
             token.ThrowIfCancellationRequested();
-            var templates = _rootFields.Where(node => node.Signature == "TPLT").ToArray();
-            var acbs = _rootFields.Where(node => node.Signature == "ACBS").ToArray();
-            if (templates.Length > 1 || templates.Any(node => node.RawValue is not uint id || id != 0) ||
-                acbs.Length != 1 || Int(ChildByLabel(acbs[0], "Template Flags")) != 0)
-            { Notice = "SkyrimPreviewTemplatesUnsupported"; return null; }
+            if (templateNotice is not null) { Notice = templateNotice; return null; }
             if (inspector._identity.IsPartialCapture || Map(npc.FormId, 0) is null)
             { Notice = "SchemaNamespaceUnavailable"; return null; }
             var outfit = Outfit(out var outfitId, out var outfitNotice);
@@ -104,11 +103,15 @@ internal sealed partial class ActorInspector
             var inventory = Items(_inventory);
             var outfitItems = Items(outfit);
             var index = new ActorInventoryIndex(inspector._records, token, globals);
-            var generator = new ActorInventoryGenerator(inspector._records, lists, index, actor, actor, level, seed,
+            var generator = new ActorInventoryGenerator(inspector._records, lists, index, actor, sourceActor, level, seed,
                 token, refusals, entryMetadata);
             var generated = generator.Generate(inventory, Notice, outfitItems, outfitId, rootMetadata, outfitNotice);
             Notice = generated.Notice;
-            return (generated.Rows, generated.Generation);
+            return (generated.Rows, generated.Generation with
+            {
+                SourceActorVersion = inspector._identity.ResolveWinningRecord?.Invoke(actor),
+                InventorySourceVersion = inspector._identity.ResolveWinningRecord?.Invoke(sourceActor)
+            });
 
             IReadOnlyList<InventoryItem> Items(IReadOnlyList<Declaration> declarations)
             {
@@ -132,7 +135,8 @@ internal sealed partial class ActorInspector
         private ActorInventoryEntry Metadata(Declaration declaration)
         {
             var row = Ownership(new ActorInventoryEntry(declaration.Item, inspector.Name(declaration.Item), declaration.Count,
-                actor, 0, "Authored", declaration.Level) { DeclaringRecordFormId = declaration.Record.FormId }, declaration);
+                sourceActor, 0, actor == sourceActor ? "Authored" : "Inherited", declaration.Level)
+                { DeclaringRecordFormId = declaration.Record.FormId }, declaration);
             return !_lists.TryGetValue(declaration.Item, out var list) ? row : row with
             {
                 DeclaredGlobalValue = list.GlobalValue, GlobalWinningPlugin = list.GlobalPlugin,
@@ -146,7 +150,7 @@ internal sealed partial class ActorInspector
             refusal = null;
             var references = _rootFields.Where(node => node.Signature == "DOFT").ToArray();
             if (references.Length == 0) return [];
-            if (references.Length != 1 || references[0].RawValue is not uint local || (id = Map(actor, local)) is null)
+            if (references.Length != 1 || references[0].RawValue is not uint local || (id = Map(sourceActor, local)) is null)
             { refusal = "SkyrimPreviewOutfitUnsupported"; return []; }
             if (id == 0) return [];
             if (!inspector._schemaInventoryRecords.TryGetValue(id.Value, out var outfit) || outfit.RecordType != "OTFT" ||
@@ -243,7 +247,7 @@ internal sealed partial class ActorInspector
             if (_rows.Count == MaximumRows) { Notice = "Truncated"; return; }
             var rowIndex = _rows.Count;
             var row = new ActorInventoryEntry(declaration.Item, inspector.Name(declaration.Item), declaration.Count,
-                actor, depth, depth == 0 ? "Authored" : "DeclaredCandidate", declaration.Level)
+                sourceActor, depth, depth == 0 ? actor == sourceActor ? "Authored" : "Inherited" : "DeclaredCandidate", declaration.Level)
             {
                 DeclaringRecordFormId = declaration.Record.FormId
             };
