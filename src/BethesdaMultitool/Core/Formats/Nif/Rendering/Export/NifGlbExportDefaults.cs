@@ -5,8 +5,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 ///     change to this table and nothing else.
 /// </summary>
 /// <remarks>
-///     Every call site is <see cref="NifGlbWriterPreference.Native" /> until an owner ruling admits it. There is no
-///     option or environment override: a flip is an edit here that the owner then tests.
+///     Explicit GUI exports consult the production family admission table under <see cref="NifGlbWriterPreference.Auto" />.
+///     CLI routes retain their native default. There is no option or environment override for this table.
 ///     <see cref="NifGlbExportCallSite.ViewerCompatibilityPreview" /> is pinned: its row must stay native, and a
 ///     test holds every pinned row to that.
 /// </remarks>
@@ -16,7 +16,7 @@ internal static class NifGlbExportDefaults
     private static readonly Dictionary<NifGlbExportCallSite, NifGlbWriterPreference> Table = new()
     {
         [NifGlbExportCallSite.CliExportNif] = NifGlbWriterPreference.Native,
-        [NifGlbExportCallSite.GuiNifViewerExport] = NifGlbWriterPreference.Native,
+        [NifGlbExportCallSite.GuiNifViewerExport] = NifGlbWriterPreference.Auto,
         [NifGlbExportCallSite.CliExportSpt] = NifGlbWriterPreference.Native,
         [NifGlbExportCallSite.ViewerCompatibilityPreview] = NifGlbWriterPreference.Native
     };

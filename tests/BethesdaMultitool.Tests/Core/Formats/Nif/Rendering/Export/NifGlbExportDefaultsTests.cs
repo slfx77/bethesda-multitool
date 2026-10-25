@@ -4,8 +4,8 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export;
 
 /// <summary>
-///     Pins the per-call-site flip table for this round: no production call site has been admitted to the normalized
-///     writer, and the WebView compatibility preview can never be moved off the native writer.
+///     Pins explicit GUI exports to family-gated Auto routing, while CLI and WebView compatibility routes
+///     retain the native writer.
 /// </summary>
 public sealed class NifGlbExportDefaultsTests
 {
@@ -30,14 +30,18 @@ public sealed class NifGlbExportDefaultsTests
             Enum.GetNames<NifGlbExportCallSite>());
     }
 
-    /// <summary>No call site is admitted in this round, so every row is Native.</summary>
+    /// <summary>Only an explicit GUI export consults normalized family admission.</summary>
     [Theory]
     [MemberData(nameof(CallSites))]
-    public void EveryCallSiteDefaultsToTheNativeWriter(string callSiteName)
+    public void OnlyExplicitGuiExportDefaultsToAuto(string callSiteName)
     {
         var callSite = Enum.Parse<NifGlbExportCallSite>(callSiteName);
 
-        Assert.Equal(NifGlbWriterPreference.Native, NifGlbExportDefaults.For(callSite));
+        Assert.Equal(
+            callSite == NifGlbExportCallSite.GuiNifViewerExport
+                ? NifGlbWriterPreference.Auto
+                : NifGlbWriterPreference.Native,
+            NifGlbExportDefaults.For(callSite));
     }
 
     /// <summary>Only the WebView compatibility preview is pinned to the native writer.</summary>
@@ -51,7 +55,7 @@ public sealed class NifGlbExportDefaultsTests
     }
 
     /// <summary>
-    ///     A pinned call site's row is Native. Unlike the all-Native test above, this one must keep passing after
+    ///     A pinned call site's row is Native. Unlike the defaults test above, this one must keep passing after
     ///     other call sites are flipped, because nothing else stops the compatibility preview from following them.
     /// </summary>
     [Theory]

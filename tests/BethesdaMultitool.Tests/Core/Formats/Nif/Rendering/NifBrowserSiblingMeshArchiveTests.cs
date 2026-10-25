@@ -13,8 +13,10 @@ public sealed class NifBrowserSiblingMeshArchiveTests
     private const string PrimaryMeshPath = @"geometries\primary\triangle.mesh";
     private const string SiblingMeshPath = @"geometries\sibling\triangle.mesh";
 
-    [Fact]
-    public void CreateFromBsa_CrossArchiveStarfieldGeometry_ResolvesEveryReferenceOpenedFirst()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CreateFromBsa_CrossArchiveStarfieldGeometry_ResolvesEveryReferenceOpenedFirst(bool explicitExport)
     {
         var tempRoot = Directory.CreateTempSubdirectory("nifbrowser_crossarchive_").FullName;
         try
@@ -52,7 +54,9 @@ public sealed class NifBrowserSiblingMeshArchiveTests
             var nifData = service.ReadNifData(NifPath);
             Assert.NotNull(nifData);
 
-            var build = service.BuildGlbWithDiagnostics(nifData, NifPath);
+            var build = explicitExport
+                ? service.BuildExportGlbWithDiagnostics(nifData, NifPath, TestContext.Current.CancellationToken)
+                : service.BuildGlbWithDiagnostics(nifData, NifPath);
 
             Assert.NotNull(build.GlbBytes);
             Assert.Equal(2, build.ExternalGeometry.ReferencedCount);
@@ -87,8 +91,10 @@ public sealed class NifBrowserSiblingMeshArchiveTests
         }
     }
 
-    [Fact]
-    public void BuildGlbWithDiagnostics_PartialExternalGeometry_IsNotReportedComplete()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BuildGlbWithDiagnostics_PartialExternalGeometry_IsNotReportedComplete(bool explicitExport)
     {
         var tempRoot = Directory.CreateTempSubdirectory("nifbrowser_partialgeometry_").FullName;
         try
@@ -104,7 +110,9 @@ public sealed class NifBrowserSiblingMeshArchiveTests
             var nifData = service.ReadNifData(NifPath);
             Assert.NotNull(nifData);
 
-            var build = service.BuildGlbWithDiagnostics(nifData, NifPath);
+            var build = explicitExport
+                ? service.BuildExportGlbWithDiagnostics(nifData, NifPath, TestContext.Current.CancellationToken)
+                : service.BuildGlbWithDiagnostics(nifData, NifPath);
 
             // One valid part still produces a reloadable GLB. Completeness therefore must be pinned
             // independently instead of treating "at least one primitive" as end-to-end success.
