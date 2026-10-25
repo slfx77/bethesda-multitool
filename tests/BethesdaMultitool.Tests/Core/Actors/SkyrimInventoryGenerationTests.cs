@@ -192,6 +192,74 @@ public sealed class SkyrimInventoryGenerationTests
         Assert.Equal("DefaultOutfit", Assert.Single(result.Inventory).DeclarationGroup);
     }
 
+    /// <summary>One physical original-style INAM retains all four items and their exact source byte offsets.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PackedOutfitRetainsEveryItemAndItsSourceObservation(bool bigEndian)
+    {
+        byte[] packed = bigEndian
+            ? [0x00, 0x01, 0x39, 0x51, 0x00, 0x01, 0x39, 0x52, 0x00, 0x01, 0x39, 0x53, 0x00, 0x01, 0x39, 0x55]
+            : [0x51, 0x39, 0x01, 0x00, 0x52, 0x39, 0x01, 0x00, 0x53, 0x39, 0x01, 0x00, 0x55, 0x39, 0x01, 0x00];
+        var observations = new List<SchemaFormIdObservation>();
+        var outfit = new GenericEsmRecord
+        {
+            RecordType = "OTFT", FormId = 0xA00, IsBigEndian = bigEndian,
+            DecodedTree = SchemaRecordDecoder.Decode(EsmSchemas.IndexForGame(BethesdaGame.Skyrim)!["OTFT"],
+                [new("EDID", "PackedOutfit\0"u8.ToArray()), new("INAM", packed)], bigEndian,
+                game: BethesdaGame.Skyrim, observeFormId: observations.Add)
+        };
+        var result = Preview(new ActorInspector(Collection(Npc(new RawSubrecord("DOFT", U32(0xA00))), outfit,
+            Item("ARMO", 0x13951), Item("ARMO", 0x13952), Item("ARMO", 0x13953), Item("ARMO", 0x13955))));
+
+        Assert.True(result.Generation!.Complete);
+        Assert.NotNull(result.Generation.DefaultOutfitItems);
+        Assert.Equal(new uint[] { 0x13951, 0x13952, 0x13953, 0x13955 },
+            result.Generation.DefaultOutfitItems.Select(item => item.ItemFormId));
+        Assert.All(result.Generation.DefaultOutfitItems, item => Assert.Equal(1, item.Count));
+        Assert.Equal(new uint[] { 0x13951, 0x13952, 0x13953, 0x13955 }, result.Inventory.Select(row => row.ItemFormId));
+        Assert.All(result.Inventory, row =>
+        {
+            Assert.Equal("DefaultOutfit", row.DeclarationGroup);
+            Assert.Equal(0xA00u, row.DeclaringRecordFormId);
+        });
+        Assert.Equal(new uint[] { 0x13951, 0x13952, 0x13953, 0x13955 }, observations.Select(item => item.FormId));
+        Assert.Equal(new[] { 0, 4, 8, 12 }, observations.Select(item => item.FieldOffset));
+        Assert.All(observations, item =>
+        {
+            Assert.Equal("INAM", item.SubrecordSignature);
+            Assert.Equal(1, item.SubrecordOrdinal);
+            Assert.Equal(SchemaFormIdOrigin.TypedField, item.Origin);
+        });
+    }
+
+    /// <summary>Empty or non-word-aligned INAM remains an explicit refusal while an intact sibling is retained.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    [InlineData(5)]
+    [InlineData(17)]
+    public void MalformedPackedOutfitRetainsRawFramingAndMarksGenerationIncomplete(int length)
+    {
+        byte[] packed = [0x51, 0x39, 0x01, 0x00, 0x52, 0x39, 0x01, 0x00,
+            0x53, 0x39, 0x01, 0x00, 0x55, 0x39, 0x01, 0x00];
+        var malformed = new byte[length];
+        packed.AsSpan(0, Math.Min(packed.Length, length)).CopyTo(malformed);
+        var outfit = Record("OTFT", 0xA00, new("INAM", malformed), new("INAM", packed));
+        var result = Preview(new ActorInspector(Collection(Npc(new RawSubrecord("DOFT", U32(0xA00))), outfit,
+            Item("ARMO", 0x13951), Item("ARMO", 0x13952), Item("ARMO", 0x13953), Item("ARMO", 0x13955))));
+
+        var raw = Assert.Single(Flatten(outfit.DecodedTree!), node => node.IsRaw);
+        Assert.Equal("INAM", raw.Signature);
+        Assert.Equal(malformed, Assert.IsType<byte[]>(raw.RawValue));
+        Assert.False(result.Generation!.Complete);
+        Assert.Contains("SkyrimPreviewOutfitUnsupported", result.Generation.Notices);
+        Assert.NotNull(result.Generation.DefaultOutfitItems);
+        Assert.Equal(new uint[] { 0x13951, 0x13952, 0x13953, 0x13955 },
+            result.Generation.DefaultOutfitItems.Select(item => item.ItemFormId));
+        Assert.Equal(4, result.Inventory.Count);
+    }
+
     [Fact]
     public void MalformedOutfitEntryRetainsGoodSiblingsWithoutClaimingACompleteResult()
     {

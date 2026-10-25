@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Actors;
+using BethesdaMultitool.Core.Formats.Esm.Localization;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
@@ -87,13 +88,15 @@ internal sealed class NpcAppearanceResolver
         byte[] esmData,
         bool bigEndian,
         Action<NpcAppearanceIndexBuildTiming>? timingSink,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        LocalizedStringTables? localizedStrings = null)
     {
         var index = NpcAppearanceIndexBuilder.Build(
             esmData,
             bigEndian,
             timingSink,
-            cancellationToken);
+            cancellationToken,
+            localizedStrings);
         return new NpcAppearanceResolver(index);
     }
 
@@ -108,7 +111,8 @@ internal sealed class NpcAppearanceResolver
         bool bigEndian,
         BethesdaGame game,
         Action<NpcAppearanceIndexBuildTiming>? timingSink = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        LocalizedStringTables? localizedStrings = null)
     {
         var index = NpcAppearanceIndexBuilder.Build(
             esmAccessor,
@@ -117,7 +121,8 @@ internal sealed class NpcAppearanceResolver
             bigEndian,
             game,
             timingSink,
-            cancellationToken);
+            cancellationToken,
+            localizedStrings);
         return new NpcAppearanceResolver(index);
     }
 

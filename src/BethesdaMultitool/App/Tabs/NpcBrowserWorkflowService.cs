@@ -261,13 +261,15 @@ internal static class NpcBrowserWorkflowService
                 scene?.MeshParts.Count ?? 0);
             return scene;
         }
-        catch
+        catch (Exception exception)
         {
             timer.Stop();
             Log.Info(
-                "NPC Browser actor-scene assembly failed formId=0x{0:X8} elapsed={1:N2} ms.",
+                "NPC Browser actor-scene assembly failed formId=0x{0:X8} elapsed={1:N2} ms: {2}: {3}",
                 npc.FormId,
-                timer.Elapsed.TotalMilliseconds);
+                timer.Elapsed.TotalMilliseconds,
+                exception.GetType().Name,
+                exception.Message);
             throw;
         }
     }

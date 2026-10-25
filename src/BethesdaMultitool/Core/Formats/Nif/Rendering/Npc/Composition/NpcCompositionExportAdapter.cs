@@ -172,7 +172,9 @@ internal static class NpcCompositionExportAdapter
 
             if (plan.Options.IncludeWeapon && plan.Appearance.WeaponVisual is { IsVisible: true })
             {
-                throw new NotSupportedException("Skyrim weapon attachment is not prepared for this actor.");
+                OriginalSkyrimWeaponAttachment.Add(scene,
+                    plan.Weapon ?? throw new InvalidDataException("Original Skyrim actor has no weapon composition plan."),
+                    meshArchives, skeletonContext.NodeIndicesByBoneName);
             }
         }
         else

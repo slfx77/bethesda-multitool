@@ -12,6 +12,8 @@ internal sealed class WeaponVisual
     public WeaponVisualSourceKind SourceKind { get; init; }
     public bool IsVisible { get; init; }
     public WeaponType WeaponType { get; init; }
+    /// <summary>The original Skyrim subtype, retained separately from Fallout animation categories.</summary>
+    public OriginalSkyrimWeaponType? SkyrimWeaponType { get; init; }
     public WeaponAttachmentMode AttachmentMode { get; init; }
     public string? MeshPath { get; init; }
     public string? HolsterProfileKey { get; init; }

@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
+using BethesdaMultitool.Core.Formats.Esm.Localization;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
@@ -158,7 +159,8 @@ internal sealed partial class NpcBrowserService : IDisposable
                 esmData,
                 bigEndian,
                 timing => LogAppearanceIndexTiming(timing, "whole-file-rescan"),
-                cancellationToken),
+                cancellationToken,
+                LocalizedStringTables.TryLoad(esmPath)),
             esmPath,
             bsaPaths,
             progress,
@@ -196,7 +198,8 @@ internal sealed partial class NpcBrowserService : IDisposable
                 bigEndian,
                 analyzedRecords.Game,
                 timing => LogAppearanceIndexTiming(timing, "analyzed-session-index"),
-                cancellationToken),
+                cancellationToken,
+                LocalizedStringTables.TryLoad(esmPath)),
             esmPath,
             bsaPaths,
             progress,
