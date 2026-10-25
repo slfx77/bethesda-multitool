@@ -32,11 +32,15 @@ internal sealed class LoadOrder : IDisposable
     internal LoadOrderSelectionView? SelectedView => _selectionTask is { IsCompletedSuccessfully: true } ? _selectionTask.Result : null;
 
     /// <summary>Called on the UI thread; parse snapshots are selected once off-thread for every consumer.</summary>
+    /// <remarks>A standalone Skyrim plugin still needs exact selected record and GMST owners for dialogue
+    /// preparation. Fallout retains its existing supplementary-load-order opt-in; native actor profile
+    /// and embedded-timeline admission remain the responsibility of the existing speech preparation.</remarks>
     internal Task<LoadOrderSelectionView?> GetSelectedViewAsync(string? primaryPath, AnalysisFileType primaryType,
         RecordCollection? primaryRecords, EsmRecordScanResult? primaryScan)
     {
         if (primaryType != AnalysisFileType.EsmFile || primaryPath == null || primaryRecords == null ||
-            primaryRecords.Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas) || Entries.Count == 0)
+            primaryRecords.Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim) ||
+            Entries.Count == 0 && primaryRecords.Game != BethesdaGame.Skyrim)
         {
             return Task.FromResult<LoadOrderSelectionView?>(null);
         }
