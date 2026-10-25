@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 
 /// <summary>
 ///     Resolves only explicit Skyrim NPC/RACE skin and direct default-outfit references. It does
-///     not choose leveled outfits, template winners, interior weights or compatible races.
+///     not choose leveled outfits, template winners or compatible races.
 /// </summary>
 internal static class SkyrimNpcSourceResolver
 {
@@ -165,21 +165,27 @@ internal static class SkyrimNpcSourceResolver
             var authoredMesh = NpcAppearancePathDeriver.AsMeshPath(mesh)!;
             var selectedMesh = authoredMesh;
             string? companion = null;
+            float? normalizedWeight = null;
             var modelCount = effectiveFemale ? addon.FemaleModelCount : addon.MaleModelCount;
             var weightSlider = effectiveFemale ? addon.FemaleWeightSlider : addon.MaleWeightSlider;
             if (modelCount > 1 || weightSlider)
             {
-                if (npc.Weight is not (0f or 100f) || authoredMesh.Length < 6 ||
+                if (npc.Weight is not { } weight || !float.IsFinite(weight) || weight < 0f || weight > 100f || authoredMesh.Length < 6 ||
                     authoredMesh[^6] != '_' || authoredMesh[^5] is not ('0' or '1') ||
                     !authoredMesh.EndsWith(".nif", StringComparison.OrdinalIgnoreCase))
                 {
-                    issues.Add($"Skyrim ARMA {addonId:X8} requires weight interpolation ({npc.Weight}); only authored endpoint pairs are prepared.");
+                    issues.Add($"Skyrim ARMA {addonId:X8} requires weight interpolation ({npc.Weight}) with a finite weight from 0 to 100 and an authored _0/_1 model pair.");
                 }
                 else
                 {
                     var prefix = authoredMesh[..^5];
                     selectedMesh = prefix + (npc.Weight == 100f ? "1" : "0") + authoredMesh[^4..];
                     companion = prefix + (npc.Weight == 100f ? "0" : "1") + authoredMesh[^4..];
+                    if (weight is > 0f and < 100f)
+                    {
+                        var normalized = weight / 100f;
+                        normalizedWeight = normalized > 0f ? normalized : null;
+                    }
                 }
             }
 
@@ -192,7 +198,7 @@ internal static class SkyrimNpcSourceResolver
                 AttachmentMode = EquipmentAttachmentMode.None,
                 SkyrimArmature = new OriginalSkyrimArmature(armorId, addonId, addon.BipedFlags,
                     effectiveFemale ? addon.FemalePriority : addon.MalePriority, modelCount,
-                    authoredMesh, companion, skin, effectiveFemale, textureSet)
+                    authoredMesh, companion, skin, effectiveFemale, textureSet, normalizedWeight)
             };
             item.AssetOwners.Add(new EquipmentAssetOwner(armorId, addonId,
                 effectiveFemale ? "FemaleModelPath" : "MaleModelPath", armorId));

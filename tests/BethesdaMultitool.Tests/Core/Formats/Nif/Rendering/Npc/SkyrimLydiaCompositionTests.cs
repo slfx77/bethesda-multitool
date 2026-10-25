@@ -58,10 +58,42 @@ public sealed class SkyrimLydiaCompositionTests
         Assert.Equal(npc.BodyTint, rebased.Npcs[0x01000800].BodyTint);
     }
 
+    /// <summary>Interior weights always retain the low endpoint first, regardless of the authored suffix.</summary>
     [Theory]
-    [InlineData(50f, "body_1.nif")]
+    [InlineData(25f, 0.25f, "body_0.nif")]
+    [InlineData(25f, 0.25f, "body_1.nif")]
+    [InlineData(50f, 0.5f, "body_0.nif")]
+    [InlineData(50f, 0.5f, "body_1.nif")]
+    [InlineData(75f, 0.75f, "body_0.nif")]
+    [InlineData(75f, 0.75f, "body_1.nif")]
+    public void IntermediateWeightSelectsOrderedEndpoints(float weight, float expectedWeight, string model)
+    {
+        var index = new NpcAppearanceIndex { Game = BethesdaGame.Skyrim };
+        index.Armors[1] = new ArmoScanEntry { AddonFormIds = [2], BipedFlags = 4 };
+        index.ArmorAddons[2] = new ArmaAddonScanEntry
+        {
+            RaceFormId = 3, BipedFlags = 4, MaleModelPath = model, MaleModelCount = 2
+        };
+        var issues = new List<string>();
+        var selected = Assert.Single(SkyrimNpcSourceResolver.ResolveSkin(index,
+            new NpcScanEntry { RaceFormId = 3, SkinFormId = 1, Weight = weight }, null, issues));
+        Assert.Empty(issues);
+        Assert.Equal(@"meshes\body_0.nif", selected.MeshPath);
+        var armature = Assert.IsType<OriginalSkyrimArmature>(selected.SkyrimArmature);
+        Assert.Equal(@"meshes\body_1.nif", armature.RequiredCompanionPath);
+        Assert.Equal(expectedWeight, armature.NormalizedWeight);
+        Assert.Equal(@"meshes\" + model, armature.AuthoredModelPath);
+    }
+
+    /// <summary>Invalid weights and a missing endpoint suffix remain explicit source-selection failures.</summary>
+    [Theory]
+    [InlineData(-1f, "body_1.nif")]
+    [InlineData(101f, "body_1.nif")]
+    [InlineData(float.NaN, "body_1.nif")]
+    [InlineData(float.PositiveInfinity, "body_1.nif")]
+    [InlineData(50f, "unpaired.nif")]
     [InlineData(100f, "unpaired.nif")]
-    public void UnprovenWeightSelectionsRemainAnExplicitFailure(float weight, string model)
+    public void InvalidWeightSelectionsRemainAnExplicitFailure(float weight, string model)
     {
         var index = new NpcAppearanceIndex { Game = BethesdaGame.Skyrim };
         index.Armors[1] = new ArmoScanEntry { AddonFormIds = [2], BipedFlags = 4 };
@@ -71,7 +103,7 @@ public sealed class SkyrimLydiaCompositionTests
         };
         var issues = new List<string>();
         SkyrimNpcSourceResolver.ResolveSkin(index, new NpcScanEntry { RaceFormId = 3, SkinFormId = 1, Weight = weight }, null, issues);
-        Assert.Contains(issues, issue => issue.Contains("weight interpolation", StringComparison.Ordinal));
+        Assert.Contains(issues, issue => issue.Contains("weight", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

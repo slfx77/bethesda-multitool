@@ -293,8 +293,10 @@ public sealed class SkyrimAppearanceSourceTests
         {
             dnam[female ? 3 : 2] = 2;
         }
+        var unsupportedTemplateConfiguration = new byte[24];
+        BinaryPrimitives.WriteUInt16LittleEndian(unsupportedTemplateConfiguration.AsSpan(22), 0x0001); // Traits, not the supported Stats/Inventory groups.
         var extraNpc = scenario == "template"
-            ? new[] { ("TPLT", UInt32(unknown)) }
+            ? new[] { ("TPLT", UInt32(unknown)), ("ACBS", unsupportedTemplateConfiguration) }
             : Array.Empty<(string, byte[])>();
         var index = Scan(BethesdaGame.Skyrim,
             BodyNpc(female, null, outfitId, extraNpc), Race("male.nif", "female.nif"),
@@ -316,6 +318,13 @@ public sealed class SkyrimAppearanceSourceTests
             issue => issue.Contains(obligation, StringComparison.OrdinalIgnoreCase));
         if (scenario == "template")
         {
+            Assert.Equal(unknown, index.Npcs[NpcId].TemplateFormId);
+            Assert.Equal((ushort)0x0001, index.Npcs[NpcId].TemplateFlags);
+            Assert.Equal(unknown, index.Armors[SkinId].TemplateArmorFormId);
+            var owner = index.Owner(NpcId, "NPC_");
+            Assert.Equal("MappedRecord", owner.Status);
+            Assert.Equal("NPC_", owner.Signature);
+            Assert.Equal(NpcId, owner.FileLocalFormId);
             Assert.Empty(appearance.SkinParts);
             Assert.Contains(appearance.SourcePreparationIssues,
                 issue => issue.Contains("NPC", StringComparison.Ordinal) && issue.Contains("template", StringComparison.Ordinal));
