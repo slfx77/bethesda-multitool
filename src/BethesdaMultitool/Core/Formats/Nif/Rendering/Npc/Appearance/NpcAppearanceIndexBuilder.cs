@@ -20,7 +20,8 @@ internal static class NpcAppearanceIndexBuilder
         bool bigEndian,
         Action<NpcAppearanceIndexBuildTiming>? timingSink = null,
         CancellationToken cancellationToken = default,
-        LocalizedStringTables? localizedStrings = null)
+        LocalizedStringTables? localizedStrings = null,
+        string? sourcePath = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var format = PluginFormat.Detect(esmData);
@@ -34,7 +35,10 @@ internal static class NpcAppearanceIndexBuilder
             0,
             esmData.LongLength));
 
-        var index = new NpcAppearanceIndex { Game = format.Game };
+        var game = sourcePath is null
+            ? format.Game
+            : GameDetector.DetectFromBytes(esmData, Path.GetFileName(sourcePath)).Game;
+        var index = new NpcAppearanceIndex { Game = game };
         var isLocalized = IsLocalizedPlugin(esmData);
         var sourceHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(esmData));
         var decodeTimer = Stopwatch.StartNew();
