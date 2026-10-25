@@ -90,6 +90,8 @@ internal sealed class CachedSubmesh12
     public OriginalSkyrimSkinMaterial? OriginalSkyrimSkin { get; init; }
     public GpuTextureCache12.Entry? OriginalSkyrimSubsurface { get; init; }
     public GpuTextureCache12.Entry? OriginalSkyrimSpecular { get; init; }
+    public GpuTextureCache12.Entry? OriginalSkyrimFacegenDetail { get; init; }
+    public GpuTextureCache12.Entry? OriginalSkyrimFacegenTint { get; init; }
 
     /// <summary>TES4 actor SM3 hair LayerMap; a named, mutually-exclusive TexIndices.z arm.</summary>
     public GpuTextureCache12.Entry? OblivionHairLayer { get; init; }
@@ -363,6 +365,8 @@ internal sealed class CachedSubmesh12
                                   OblivionHairLayer is not { IsReady: false } &&
                                   OriginalSkyrimSubsurface is not { IsReady: false } &&
                                   OriginalSkyrimSpecular is not { IsReady: false } &&
+                                  OriginalSkyrimFacegenDetail is not { IsReady: false } &&
+                                  OriginalSkyrimFacegenTint is not { IsReady: false } &&
                                   Lighting30GlowMap is not { IsReady: false } &&
                                   BgsmGlowMap is not { IsReady: false } &&
                                   EnvMap is not { IsReady: false } &&

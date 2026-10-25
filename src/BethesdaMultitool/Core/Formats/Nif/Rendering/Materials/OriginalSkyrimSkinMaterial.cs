@@ -3,9 +3,9 @@ using System.Numerics;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 
 /// <summary>
-///     Explicit original-TESV FacegenRGBTint skin inputs after actor texture-set selection.
+///     Explicit original-TESV Facegen or FacegenRGBTint inputs after actor texture-set selection.
 ///     The source adapter admits the engine profile and supplies TX00, TX01, TX03 and TX07
-///     in that order. Tint is the quantized QNAM RGB divided by 255, not a generic mesh tint.
+///     in that order. RGB-tint uses quantized QNAM; baked heads use their authored tint and detail maps.
 /// </summary>
 internal sealed record OriginalSkyrimSkinMaterial(
     string DiffuseTexturePath,
@@ -15,6 +15,15 @@ internal sealed record OriginalSkyrimSkinMaterial(
     Vector3 TintColor,
     bool ModelSpaceNormals)
 {
+    /// <summary>Whether the authored Facegen texture overlay replaces the QNAM RGB-tint operation.</summary>
+    public bool IsFacegenHead { get; init; }
+
+    /// <summary>Authored Facegen slot 3, sampled after the diffuse/tint overlay; null for RGB-tint skin.</summary>
+    public string? DetailTexturePath { get; init; }
+
+    /// <summary>Authored Facegen slot 6, supplying the overlay tint; null for RGB-tint skin.</summary>
+    public string? TintTexturePath { get; init; }
+
     public bool SoftLightingEnabled { get; init; }
     public float SoftLightingRolloff { get; init; }
     public Vector4 Specular { get; init; }

@@ -1,17 +1,20 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Modeling.Nif;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 
-/// <summary>Applies TESV's selected ARMA skin material only to its actual Facegen shader shapes.</summary>
+/// <summary>Applies TESV's selected ARMA skin or authored head material only to its Facegen shader shapes.</summary>
 internal static class OriginalSkyrimSkinMaterialPolicy
 {
     private const uint Facegen = 1u << 10;
     private const uint FacegenRgbTint = 1u << 21;
     private const uint ModelSpaceNormal = 1u << 12;
 
+    /// <summary>Retains authored head textures or applies selected biped textures and quantized QNAM tint.</summary>
+    /// <exception cref="NotSupportedException">A required texture or supported shader parameter is unavailable.</exception>
     internal static void Apply(RenderableSubmesh mesh, TextureSetRecord? textureSet, Vector3? bodyTint)
     {
         var shader = mesh.ShaderMetadata;
@@ -21,11 +24,8 @@ internal static class OriginalSkyrimSkinMaterialPolicy
             return;
         }
         // AdjustSkinComplexion converts Facegen to RGB-tint only for an admitted biped material.
-        // A baked head that already declares RGB-tint keeps its own authored texture set.
-        if (textureSet is null && (shader.ShaderFlags.GetValueOrDefault() & FacegenRgbTint) == 0)
-        {
-            return;
-        }
+        // A baked Facegen head instead retains its tint/detail maps and never consumes QNAM.
+        var facegenHead = textureSet is null && (shader.ShaderFlags.GetValueOrDefault() & FacegenRgbTint) == 0;
         // This bounded native profile implements ordinary directional skin plus optional SSS.
         // Preserve an explicit refusal for additional authored lighting/UV programs.
         if ((shader.ShaderFlags.GetValueOrDefault() & (1u << 23)) != 0 ||
@@ -33,26 +33,27 @@ internal static class OriginalSkyrimSkinMaterialPolicy
         {
             throw new NotSupportedException("Original Skyrim skin uses unprepared projected, anisotropic, rim or back lighting.");
         }
-        var effectiveFlags = (shader.ShaderFlags.GetValueOrDefault() & ~Facegen) | FacegenRgbTint;
+        var effectiveFlags = facegenHead
+            ? shader.ShaderFlags.GetValueOrDefault()
+            : (shader.ShaderFlags.GetValueOrDefault() & ~Facegen) | FacegenRgbTint;
         if (((NifSkyrimShaderTechnique.DetermineBase(effectiveFlags, shader.ShaderFlags2.GetValueOrDefault()) >> 21) & 0x3F) !=
-            NifSkyrimShaderTechnique.FacegenRgbTint)
+            (facegenHead ? NifSkyrimShaderTechnique.Facegen : NifSkyrimShaderTechnique.FacegenRgbTint))
         {
             throw new NotSupportedException("Original Skyrim skin is overridden by another shader family.");
         }
-        var tint = QuantizeBodyTint(bodyTint ??
+        var tint = facegenHead ? Vector3.One : QuantizeBodyTint(bodyTint ??
             throw new NotSupportedException("Original Skyrim skin requires the selected NPC's QNAM body tint."));
         var diffuse = textureSet is null ? shader.GetTextureSlot(0) : textureSet.DiffuseTexture;
         var normal = textureSet is null ? shader.GetTextureSlot(1) : textureSet.NormalTexture;
         var subsurface = textureSet is null ? shader.GetTextureSlot(2) : textureSet.GlowTexture;
         var specular = textureSet is null ? shader.GetTextureSlot(7) : textureSet.Texture07;
-        static string Require(string? value)
+        static string Require(string? value, string role)
         {
             if (string.IsNullOrWhiteSpace(value))
             {
-                throw new NotSupportedException("Original Skyrim skin requires authored diffuse, normal, skin and specular textures.");
+                throw new NotSupportedException($"Original Skyrim skin requires an authored {role} texture.");
             }
-            var path = value.Replace('/', '\\');
-            return path.StartsWith("textures\\", StringComparison.OrdinalIgnoreCase) ? path : "textures\\" + path;
+            return NifTexturePathUtility.Normalize(value);
         }
         var modelSpace = textureSet is null
             ? (shader.ShaderFlags.GetValueOrDefault() & ModelSpaceNormal) != 0
@@ -73,9 +74,12 @@ internal static class OriginalSkyrimSkinMaterialPolicy
         {
             glossiness = 1f;
         }
-        mesh.OriginalSkyrimSkin = new OriginalSkyrimSkinMaterial(Require(diffuse), Require(normal),
-            Require(subsurface), Require(specular), tint, modelSpace)
+        mesh.OriginalSkyrimSkin = new OriginalSkyrimSkinMaterial(Require(diffuse, "diffuse"), Require(normal, "normal"),
+            Require(subsurface, "subsurface"), Require(specular, "specular"), tint, modelSpace)
         {
+            IsFacegenHead = facegenHead,
+            DetailTexturePath = facegenHead ? Require(shader.GetTextureSlot(3), "Facegen detail") : null,
+            TintTexturePath = facegenHead ? Require(shader.GetTextureSlot(6), "Facegen tint") : null,
             SoftLightingEnabled = (flags2 & (1u << 25)) != 0,
             SoftLightingRolloff = lighting.LightingEffect1,
             Specular = new Vector4(lighting.SpecularColor * lighting.SpecularStrength,
