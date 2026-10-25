@@ -2030,6 +2030,12 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                 var originalSkyrimSpecular = sub.OriginalSkyrimSkin is { } originalSpecularSkin
                     ? resources.AcquireTexture(() => ResolveTexture(originalSpecularSkin.SpecularTexturePath))
                     : null;
+                var originalSkyrimFacegenDetail = sub.OriginalSkyrimSkin is { IsFacegenHead: true, DetailTexturePath: { } detailPath }
+                    ? resources.AcquireTexture(() => ResolveTexture(detailPath))
+                    : null;
+                var originalSkyrimFacegenTint = sub.OriginalSkyrimSkin is { IsFacegenHead: true, TintTexturePath: { } tintPath }
+                    ? resources.AcquireTexture(() => ResolveTexture(tintPath))
+                    : null;
                 var specularMap = !string.IsNullOrEmpty(sub.SpecularMapTexturePath)
                     ? resources.AcquireTexture(() => ResolveTexture(sub.SpecularMapTexturePath!))
                     : null;
@@ -2141,6 +2147,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     OriginalSkyrimSkin = sub.OriginalSkyrimSkin,
                     OriginalSkyrimSubsurface = originalSkyrimSubsurface,
                     OriginalSkyrimSpecular = originalSkyrimSpecular,
+                    OriginalSkyrimFacegenDetail = originalSkyrimFacegenDetail,
+                    OriginalSkyrimFacegenTint = originalSkyrimFacegenTint,
                     OblivionHairLayer = oblivionHairLayer,
                     GradientMap = gradientMap,
                     Lighting30GlowMap = lighting30GlowMap,

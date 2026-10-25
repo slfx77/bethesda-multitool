@@ -906,19 +906,13 @@ internal sealed class BethesdaViewerStaticRenderer12
 
         if (submesh.OriginalSkyrimSkin is { } originalSkin)
         {
-            // Named TESV-only union: z=TX07 specular, w=TX03 subsurface, tint=quantized QNAM.
-            // Lighting parameters come from the admitted BS83 inline property, not FO4 material lanes.
-            constants.TexIndices = new TexIndexQuad(submesh.Diffuse.BindlessIndex,
-                submesh.Normal.BindlessIndex,
-                submesh.OriginalSkyrimSpecular?.BindlessIndex ?? _neutralTextureIndex,
-                submesh.OriginalSkyrimSubsurface?.BindlessIndex ?? _neutralTextureIndex);
-            constants.TextureState.Z = (uint)constants.TextureState.Z | (1u << 20) |
-                (originalSkin.ModelSpaceNormals ? 1u << 21 : 0u);
-            constants.TextureState.W = -1f;
-            constants.EffectTint = new Vector4(originalSkin.TintColor, 0f);
-            constants.Specular = originalSkin.Specular;
-            constants.EffectFalloff = new Vector4(originalSkin.SoftLightingRolloff,
-                originalSkin.SoftLightingEnabled ? 1f : 0f, 0f, 0f);
+            BethesdaViewerOriginalSkyrimSkin12.ApplyMaterialConstants(ref constants, originalSkin,
+                new TexIndexQuad(submesh.Diffuse.BindlessIndex,
+                    submesh.Normal.BindlessIndex,
+                    submesh.OriginalSkyrimSpecular?.BindlessIndex ?? _neutralTextureIndex,
+                    submesh.OriginalSkyrimSubsurface?.BindlessIndex ?? _neutralTextureIndex),
+                submesh.OriginalSkyrimFacegenDetail?.BindlessIndex ?? _neutralTextureIndex,
+                submesh.OriginalSkyrimFacegenTint?.BindlessIndex ?? _neutralTextureIndex);
         }
 
         if (eyeBinding is not null && eyeBounds is { } bound)

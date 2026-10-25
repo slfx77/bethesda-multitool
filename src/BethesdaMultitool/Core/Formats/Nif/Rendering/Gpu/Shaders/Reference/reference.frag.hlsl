@@ -318,6 +318,8 @@ bool PassAlphaTest(float alpha, float threshold, float functionId)
 // bit 16 = regular-lighting FO4/FO76 BGSM emission (EffectFalloff.xyz factor, .w glow slot + 1),
 // bit 17 = TREE_ANIM, bit 18 = FO4 bendable-spline wind
 // (vertex alpha is wind displacement data, never pixel coverage)
+// bits 20/21/22 = original TESV skin / model-space normal / authored Facegen head.
+// Facegen head uses EffectFalloff.z/w for detail/tint descriptor indices; x/y retain SSS parameters.
 // (bit 8 is classic parallax).
 uint MaterialTextureFlags(float packedState)
 {
@@ -768,6 +770,8 @@ float4 main(PSInput input) : SV_Target
     bool originalSkyrimSkin = (MaterialTextureFlags(input.vTextureState.z) & (1u << 20u)) != 0u;
     bool originalSkyrimModelNormal = originalSkyrimSkin &&
         (MaterialTextureFlags(input.vTextureState.z) & (1u << 21u)) != 0u;
+    bool originalSkyrimFacegenHead = originalSkyrimSkin &&
+        (MaterialTextureFlags(input.vTextureState.z) & (1u << 22u)) != 0u;
 
     // BGEM effect tint (fo76utils getDiffuseColor_Effect): rgb ×= baseColor × baseColorScale.
     // (1,1,1) for every non-effect material, so this is a no-op outside effect shapes. Without it
@@ -775,10 +779,27 @@ float4 main(PSInput input) : SV_Target
     // additively clipped whole scenes.
     if (originalSkyrimSkin)
     {
-        // Original TESV FacegenRGBTint p405 family: overlay, then the literal shader RGB scale.
         float3 d = sample.rgb;
-        sample.rgb = (d * d + 2.0 * d * input.vEffectTint.rgb * (1.0 - d)) *
-            float3(1.01171875, 0.99609375, 1.01171875);
+        if (originalSkyrimFacegenHead)
+        {
+            // Original p800c07: Facegen0 (slot 6) supplies tint, Facegen1 (slot 3) detail.
+            // Preserve both authored samples; baked FaceGen does not consume actor QNAM.
+            float3 tint = SampleMaterialTexture(
+                (uint)input.vEffectFalloff.w, materialUv, input.vTextureState.z).rgb;
+            float3 detail = SampleMaterialTexture(
+                (uint)input.vEffectFalloff.z, materialUv, input.vTextureState.z).rgb;
+            float3 overlay = d * tint;
+            overlay += overlay;
+            overlay = mad(overlay, -d, overlay);
+            overlay = mad(d, d, overlay);
+            sample.rgb = overlay * ((detail + float3(1.0 / 255.0, 0.0, 1.0 / 255.0)) * 3.984375);
+        }
+        else
+        {
+            // Original FacegenRGBTint overlay, then the literal shader RGB scale.
+            sample.rgb = (d * d + 2.0 * d * input.vEffectTint.rgb * (1.0 - d)) *
+                float3(1.01171875, 0.99609375, 1.01171875);
+        }
     }
     else
     {
