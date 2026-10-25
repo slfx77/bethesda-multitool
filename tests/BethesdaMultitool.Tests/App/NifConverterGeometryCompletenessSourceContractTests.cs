@@ -42,7 +42,7 @@ public sealed class NifConverterGeometryCompletenessSourceContractTests
         var workflow = SourceContract.ReadAppSource("NifConverterWorkflowService.cs");
         var code = SourceContract.ReadAppSource("NifConverterTab.xaml.cs");
 
-        Assert.Contains("service.BuildGlbWithDiagnostics(nifData, nifPath)", workflow,
+        Assert.Contains("service.BuildExportGlbWithDiagnostics(nifData, nifPath, cancellationToken)", workflow,
             StringComparison.Ordinal);
         Assert.Contains("SetNifViewerGeometryWarning(build?.ExternalGeometry.IncompleteWarningMessage);", code,
             StringComparison.Ordinal);

@@ -282,8 +282,8 @@ internal sealed class NifBrowserService : IDisposable
     }
 
     /// <summary>
-    ///     Builds the renderer-neutral scene first, then projects it to GLB for the explicit export
-    ///     and temporary WebView compatibility paths. GLB is deliberately downstream of the viewer
+    ///     Builds the renderer-neutral scene first, then projects it to native GLB for compatibility
+    ///     callers. GLB is deliberately downstream of the viewer
     ///     scene so the native viewer never has to recover Bethesda semantics from glTF extras.
     /// </summary>
     internal NifBrowserGlbBuildResult BuildGlbWithDiagnostics(byte[] nifData, string sourceLabel)
@@ -295,6 +295,66 @@ internal sealed class NifBrowserService : IDisposable
     }
 
     /// <summary>
+    ///     Builds an explicit GUI export through the admitted GLB writer, preserving best-effort
+    ///     external-geometry diagnostics and the native writer for unsupported scenes or families.
+    /// </summary>
+    /// <param name="nifData">The original source bytes, before any endian conversion.</param>
+    /// <param name="sourceLabel">The source path used for scene and model-family resolution.</param>
+    /// <param name="cancellationToken">Cancels before and after assembly and during export planning/encoding.</param>
+    /// <returns>Owned GLB bytes, if a scene was produced, and its original completeness diagnostics.</returns>
+    internal NifBrowserGlbBuildResult BuildExportGlbWithDiagnostics(
+        byte[] nifData,
+        string sourceLabel,
+        CancellationToken cancellationToken = default)
+    {
+        return BuildExportGlbWithDiagnostics(
+            nifData, sourceLabel, NifGlbNormalizedAdmission.IsAdmitted, cancellationToken);
+    }
+
+    /// <summary>Runs the same explicit-export path with the router's existing admission seam.</summary>
+    /// <param name="nifData">The original source bytes, before any endian conversion.</param>
+    /// <param name="sourceLabel">The source path used for scene and model-family resolution.</param>
+    /// <param name="isAdmitted">The family admission predicate; production uses the fixed admission table.</param>
+    /// <param name="cancellationToken">Cancels before and after assembly and during export planning/encoding.</param>
+    /// <returns>Owned GLB bytes and the original completeness diagnostics.</returns>
+    internal NifBrowserGlbBuildResult BuildExportGlbWithDiagnostics(
+        byte[] nifData,
+        string sourceLabel,
+        Func<NifExportFamily, bool, bool> isAdmitted,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(nifData);
+        ArgumentNullException.ThrowIfNull(sourceLabel);
+        ArgumentNullException.ThrowIfNull(isAdmitted);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // The existing parse captures admission identity before endian conversion, without parsing twice.
+        var build = BuildViewerSceneWithDiagnosticsCore(nifData, sourceLabel, out var sourceIdentity);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (build.Scene is null)
+        {
+            return new NifBrowserGlbBuildResult(null, build.ExternalGeometry);
+        }
+
+        var request = new NifGlbExportRequest(
+            Path.GetFileNameWithoutExtension(sourceLabel),
+            sourceIdentity.Family,
+            sourceIdentity.ConvertedFromBigEndian,
+            NifGlbExportDefaults.For(NifGlbExportCallSite.GuiNifViewerExport));
+        var bytes = _textureResolver.Use(textureResolver =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var scene = BethesdaViewerSceneGlbAdapter.ToGlbScene(build.Scene);
+            var plan = NifGlbExport.Plan(scene, textureResolver, request, isAdmitted, cancellationToken);
+            var output = NifGlbExport.WriteToBytes(plan, scene, textureResolver, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            return output;
+        });
+        cancellationToken.ThrowIfCancellationRequested();
+        return new NifBrowserGlbBuildResult(bytes, build.ExternalGeometry);
+    }
+
+    /// <summary>
     ///     Builds the native raw-NIF viewer scene and reports every Starfield external-geometry
     ///     reference. One surviving primitive is not proof that the model is complete: one NIF can
     ///     reference blobs split across multiple <c>Starfield - Meshes*.ba2</c> archives.
@@ -302,6 +362,24 @@ internal sealed class NifBrowserService : IDisposable
     internal NifBrowserViewerSceneBuildResult BuildViewerSceneWithDiagnostics(
         byte[] nifData,
         string sourceLabel,
+        string? sourcePath = null,
+        INifModelFamilyRigInspector? modelFamilyRigInspector = null)
+    {
+        return BuildViewerSceneWithDiagnosticsCore(
+            nifData, sourceLabel, out _, sourcePath, modelFamilyRigInspector);
+    }
+
+    /// <summary>Assembles the native scene and captures only the original source's scalar export identity.</summary>
+    /// <param name="nifData">The original NIF bytes.</param>
+    /// <param name="sourceLabel">The scene label.</param>
+    /// <param name="sourceIdentity">The stream family and endian-conversion state read before conversion.</param>
+    /// <param name="sourcePath">An optional source path for model-family resolution.</param>
+    /// <param name="modelFamilyRigInspector">An optional existing rig-inspection seam.</param>
+    /// <returns>The native scene and its external-geometry completeness diagnostics.</returns>
+    private NifBrowserViewerSceneBuildResult BuildViewerSceneWithDiagnosticsCore(
+        byte[] nifData,
+        string sourceLabel,
+        out (NifExportFamily Family, bool ConvertedFromBigEndian) sourceIdentity,
         string? sourcePath = null,
         INifModelFamilyRigInspector? modelFamilyRigInspector = null)
     {
@@ -554,7 +632,7 @@ internal sealed class NifBrowserService : IDisposable
             externalGeometryDecodeFailures.Add(NormalizeExternalGeometryPath(meshPath) ?? meshPath);
         }
 
-        var (data, nif) = ParseAndConvert(nifData);
+        var (data, nif) = ParseAndConvert(nifData, out sourceIdentity);
         if (nif == null) return Finish(null);
         detectedGame = DetectViewerGame(nif);
 
@@ -1504,9 +1582,26 @@ internal sealed class NifBrowserService : IDisposable
                Directory.Exists(Path.Combine(rootDir, "materials"));
     }
 
+    /// <summary>Parses and converts a source whose caller does not need export admission identity.</summary>
+    /// <param name="nifData">The original source bytes.</param>
+    /// <returns>The unchanged or converted bytes and their parsed block information.</returns>
     private static (byte[] Data, NifInfo? Nif) ParseAndConvert(byte[] nifData)
     {
+        return ParseAndConvert(nifData, out _);
+    }
+
+    /// <summary>Parses once and captures original admission identity before any big-endian conversion.</summary>
+    /// <param name="nifData">The original source bytes.</param>
+    /// <param name="sourceIdentity">Original stream family and whether conversion was required.</param>
+    /// <returns>The unchanged or converted bytes and their parsed block information.</returns>
+    private static (byte[] Data, NifInfo? Nif) ParseAndConvert(
+        byte[] nifData,
+        out (NifExportFamily Family, bool ConvertedFromBigEndian) sourceIdentity)
+    {
         var nif = NifParser.Parse(nifData);
+        sourceIdentity = nif is null
+            ? (NifExportFamily.Unknown, false)
+            : (NifExportFamilies.FromHeader(nif), nif.IsBigEndian);
         if (nif == null) return (nifData, null);
 
         if (nif.IsBigEndian)

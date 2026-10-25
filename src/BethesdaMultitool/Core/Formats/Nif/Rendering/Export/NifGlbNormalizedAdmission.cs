@@ -3,7 +3,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 /// <summary>The production admission data for the normalized NIF GLB writer.</summary>
 /// <remarks>
 ///     A family is admitted only after its corpus parity stratum passes, and an admission is a row added here, never a
-///     code path. The table is empty: no family is admitted, so every production export stays on the native writer.
+///     code path. Oblivion-family little-endian static exports passed the required S4 corpus and Khronos validation
+///     gate on 2026-10-24. Other families and converted big-endian sources retain the native writer.
 ///     Tests admit a family through the admission-predicate overload of <c>NifGlbExport.Plan</c> instead of
 ///     changing this table.
 /// </remarks>
@@ -12,8 +13,11 @@ internal static class NifGlbNormalizedAdmission
     /// <summary>The reason recorded for a scene with a skinned mesh part.</summary>
     public const string SkinnedScopeReason = "A skinned mesh part is outside the normalized static export scope.";
 
-    /// <summary>Admitted (family, converted-from-big-endian) rows. Empty until an owner ruling admits one.</summary>
-    private static readonly HashSet<(NifExportFamily Family, bool ConvertedFromBigEndian)> Admitted = [];
+    /// <summary>Admitted (family, converted-from-big-endian) rows, backed by the required corpus gate.</summary>
+    private static readonly HashSet<(NifExportFamily Family, bool ConvertedFromBigEndian)> Admitted =
+    [
+        (NifExportFamily.Oblivion, false)
+    ];
 
     /// <summary>Whether a family, in the given conversion state, may take the normalized route.</summary>
     /// <param name="family">The source's stream family.</param>

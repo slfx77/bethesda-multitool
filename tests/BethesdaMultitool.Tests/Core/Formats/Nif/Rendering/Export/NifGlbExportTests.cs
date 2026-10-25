@@ -11,7 +11,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export;
 
 /// <summary>
 ///     Exercises the NIF GLB router on synthetic scenes. Admission is data, so tests admit a family through the
-///     predicate overload; the production table stays empty and is pinned as such here.
+///     predicate overload; the production table is separately pinned to its qualified family/conversion rows.
 /// </summary>
 /// <remarks>
 ///     Every byte comparison is against an independently produced artifact: the native writer run on a fresh,
@@ -54,13 +54,14 @@ public sealed class NifGlbExportTests
         Assert.NotEqual(GlbWriter.WriteToBytes(Scene(Surface(Diffuse)), resolver), bytes);
     }
 
-    /// <summary>The production admission table is empty in this round, for both conversion states.</summary>
+    /// <summary>The S4 gate admits only little-endian Oblivion-family sources.</summary>
     [Fact]
-    public void ProductionAdmissionTable_AdmitsNoFamily()
+    public void ProductionAdmissionTable_AdmitsOnlyLittleEndianOblivion()
     {
         foreach (var family in Enum.GetValues<NifExportFamily>())
         {
-            Assert.False(NifGlbNormalizedAdmission.IsAdmitted(family, convertedFromBigEndian: false), family.ToString());
+            Assert.Equal(family == NifExportFamily.Oblivion,
+                NifGlbNormalizedAdmission.IsAdmitted(family, convertedFromBigEndian: false));
             Assert.False(NifGlbNormalizedAdmission.IsAdmitted(family, convertedFromBigEndian: true), family.ToString());
         }
     }

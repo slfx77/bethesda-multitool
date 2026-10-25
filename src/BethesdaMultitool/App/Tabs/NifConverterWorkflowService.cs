@@ -338,7 +338,8 @@ internal static class NifConverterWorkflowService
         var nifData = await Task.Run(() => service.ReadNifData(nifPath), cancellationToken);
         return nifData == null
             ? null
-            : await Task.Run(() => service.BuildGlbWithDiagnostics(nifData, nifPath), cancellationToken);
+            : await Task.Run(
+                () => service.BuildExportGlbWithDiagnostics(nifData, nifPath, cancellationToken), cancellationToken);
     }
 
     internal static async Task<int> RenderPngViewsAsync(

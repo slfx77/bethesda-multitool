@@ -1,7 +1,10 @@
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Core.Models;
+using Slfx77.Multitool.Media.Models;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering;
@@ -99,5 +102,60 @@ public class OblivionNifBrowserTextureIntegrationTests
         // fallback every part came back with a null diffuse and the preview rendered white.
         Assert.Contains(scene.MeshParts,
             p => !string.IsNullOrEmpty(p.Submesh.DiffuseTexturePath));
+    }
+
+    /// <summary>A named S4-passed asset takes the shared writer only through explicit production export.</summary>
+    [Fact]
+    public void S4QualifiedAsset_ExplicitProductionExportUsesSharedBytesAndPreviewStaysNative()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var dataDir = ResolveOblivionDataDir();
+        Assert.SkipUnless(dataDir is not null, "Oblivion Data folder not found.");
+        const string path = @"meshes\dungeons\fortruins\dungeon\decorubble\rfrubblehallschunk02.nif";
+        var token = TestContext.Current.CancellationToken;
+        using var service = NifBrowserService.CreateFromBsa(Path.Combine(dataDir, "Oblivion - Meshes.bsa"));
+        var raw = Assert.IsType<byte[]>(service.ReadNifData(path));
+        var viewer = Assert.IsType<BethesdaViewerScene>(service.BuildViewerSceneWithDiagnostics(raw, path).Scene);
+        using var resolver = new NifTextureResolver(service.TexturePaths);
+        Assert.True(NifNeutralSceneAdapter.TryAdapt(
+            BethesdaViewerSceneGlbAdapter.ToGlbScene(viewer), resolver, Path.GetFileNameWithoutExtension(path),
+            out var neutral, out var reason, token), reason);
+        var expectedShared = GltfExporter.Encode(
+            SceneGltfBuilder.Build(neutral!, GltfExportIntent.Interchange, token), token);
+        var expectedNative = GlbWriter.WriteToBytes(BethesdaViewerSceneGlbAdapter.ToGlbScene(viewer), resolver);
+
+        var actual = service.BuildExportGlbWithDiagnostics(raw, path, token);
+
+        Assert.True(actual.ExternalGeometry.IsComplete);
+        Assert.Equal(expectedShared, actual.GlbBytes);
+        Assert.NotEqual(expectedNative, actual.GlbBytes);
+        Assert.Equal(expectedNative, service.BuildGlbWithDiagnostics(raw, path).GlbBytes);
+    }
+
+    /// <summary>S4's retained skin, invalid-UV and no-scene cases keep their original native behavior.</summary>
+    /// <param name="path">An exact source asset recorded by the S4 acceptance gate.</param>
+    /// <param name="hasScene">Whether the original assembly contains exportable geometry.</param>
+    [Theory]
+    [InlineData(@"meshes\clothes\lowerclass\02\f\pants.nif", true)]
+    [InlineData(@"meshes\clutter\candleskinny04.nif", true)]
+    [InlineData(@"meshes\dungeons\misc\killbox01.nif", false)]
+    public void S4NativeFallbacks_PreserveTheOriginalOutput(string path, bool hasScene)
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var dataDir = ResolveOblivionDataDir();
+        Assert.SkipUnless(dataDir is not null, "Oblivion Data folder not found.");
+        using var service = NifBrowserService.CreateFromBsa(Path.Combine(dataDir, "Oblivion - Meshes.bsa"));
+        var raw = Assert.IsType<byte[]>(service.ReadNifData(path));
+        var viewer = service.BuildViewerSceneWithDiagnostics(raw, path).Scene;
+        Assert.Equal(hasScene, viewer is not null);
+        using var resolver = new NifTextureResolver(service.TexturePaths);
+        var expected = viewer is null
+            ? null
+            : GlbWriter.WriteToBytes(BethesdaViewerSceneGlbAdapter.ToGlbScene(viewer), resolver);
+
+        var actual = service.BuildExportGlbWithDiagnostics(raw, path, TestContext.Current.CancellationToken);
+
+        Assert.True(actual.ExternalGeometry.IsComplete);
+        Assert.Equal(expected, actual.GlbBytes);
     }
 }

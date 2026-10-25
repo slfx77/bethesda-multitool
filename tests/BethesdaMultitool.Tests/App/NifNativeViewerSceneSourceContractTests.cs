@@ -31,7 +31,7 @@ public sealed class NifNativeViewerSceneSourceContractTests
             "ExportViewerSceneToGlb(build.Scene)");
         SourceContract.AssertOrder(
             native,
-            "ParseAndConvert(nifData)",
+            "ParseAndConvert(nifData, out sourceIdentity)",
             "DetectViewerGame(nif)",
             "NifGeometryExtractor.Extract(",
             "return Finish(scene, data, nif)");
