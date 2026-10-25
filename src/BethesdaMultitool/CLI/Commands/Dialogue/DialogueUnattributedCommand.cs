@@ -11,11 +11,11 @@ internal static class DialogueUnattributedCommand
 {
     internal static Command CreateUnattributedCommand()
     {
-        var command = new Command("unattributed", "Analyze dialogue lines with no speaker attribution");
+        var command = new Command("unattributed", CliText.Get("Cli_DialogueUnattributedCommand_CreateUnattributedCommand_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to ESM or DMP file" };
-        var limitOpt = new Option<int?>("--limit") { Description = "Max sample lines to show" };
-        var verboseOpt = new Option<bool>("--verbose") { Description = "Show per-line detail" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_DialogueUnattributedCommand_CreateUnattributedCommand_inputArg_Help") };
+        var limitOpt = new Option<int?>("--limit") { Description = CliText.Get("Cli_DialogueUnattributedCommand_CreateUnattributedCommand_limitOpt_Help") };
+        var verboseOpt = new Option<bool>("--verbose") { Description = CliText.Get("Cli_DialogueUnattributedCommand_CreateUnattributedCommand_verboseOpt_Help") };
 
         command.Arguments.Add(inputArg);
         command.Options.Add(limitOpt);

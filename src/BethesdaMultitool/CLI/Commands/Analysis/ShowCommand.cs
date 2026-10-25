@@ -61,19 +61,17 @@ public static class ShowCommand
 
     public static Command Create()
     {
-        var command = new Command("show", "Inspect a specific record from any supported file");
+        var command = new Command("show", CliText.Get("Cli_ShowCommand_Create_command_Help"));
 
-        var fileArg = new Argument<string>("file") { Description = "ESM, ESP, or DMP file path" };
-        var idArg = new Argument<string>("id") { Description = "FormID (hex, e.g., 0x000F0629) or EditorID (text)" };
+        var fileArg = new Argument<string>("file") { Description = CliText.Get("Cli_ShowCommand_Create_fileArg_Help") };
+        var idArg = new Argument<string>("id") { Description = CliText.Get("Cli_ShowCommand_Create_idArg_Help") };
         var fullOption = new Option<bool>(ShowHelpers.FullTextOptionName, "--no-truncate")
         {
-            Description = "Print long text completely (script source and decompiled text, message and book " +
-                          "text, multi-line record values such as dialogue and terminal scripts) as verbatim " +
-                          "BEGIN/END blocks after the panel: no truncation, no wrapping, TABs and CRLF kept"
+            Description = CliText.Get("Cli_ShowCommand_Create_fullOption_Help")
         };
         var offsetOption = new Option<string?>("--offset")
         {
-            Description = "Select a physical REFR/ACHR/ACRE occurrence by file offset (decimal or 0x hex); with a load order, offset is in the winning plugin"
+            Description = CliText.Get("Cli_ShowCommand_Create_offsetOption_Help")
         };
 
         command.Arguments.Add(fileArg);

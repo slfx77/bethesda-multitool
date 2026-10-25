@@ -9,10 +9,10 @@ internal static class RuntimeLiveCommand
 {
     public static void AddTo(Command root)
     {
-        var live = new Command("live", "Maintain one PC engine connection for console, scripts, input and reset");
+        var live = new Command("live", CliText.Get("Cli_RuntimeLiveCommand_AddTo_live_Help"));
         var pid = new Option<int>("--pid") { Required = true };
         var session = new Option<string>("--session") { Required = true };
-        var log = new Option<string?>("--log") { Description = "New compact NDJSON log (default: artifacts/runtime-live/<session>/<timestamp>.ndjson; maximum 64 MiB)" };
+        var log = new Option<string?>("--log") { Description = CliText.Get("Cli_RuntimeLiveCommand_AddTo_log_Help") };
         live.Options.Add(pid); live.Options.Add(session); live.Options.Add(log);
         live.SetAction(async (parse, token) => await Guard(async () =>
         {
@@ -35,9 +35,9 @@ internal static class RuntimeLiveCommand
         }));
         root.Subcommands.Add(live);
 
-        var launch = new Command("live-launch", "Launch an existing live profile with its reusable installation");
+        var launch = new Command("live-launch", CliText.Get("Cli_RuntimeLiveCommand_AddTo_launch_Help"));
         var profile = new Option<string>("--profile") { Required = true };
-        var bridge = new Option<string?>("--bridge") { Description = "Stage this bridge DLL before launch; otherwise reuse the pinned bridge" };
+        var bridge = new Option<string?>("--bridge") { Description = CliText.Get("Cli_RuntimeLiveCommand_AddTo_bridge_Help") };
         launch.Options.Add(profile); launch.Options.Add(bridge);
         launch.SetAction(async (parse, token) => await Guard(async () =>
         {
@@ -47,10 +47,10 @@ internal static class RuntimeLiveCommand
         }));
         root.Subcommands.Add(launch);
 
-        var send = new Command("send", "Send JSON to a running live session");
+        var send = new Command("send", CliText.Get("Cli_RuntimeLiveCommand_AddTo_send_Help"));
         var destination = new Option<string>("--session") { Required = true };
-        var request = new Option<string>("--request") { Required = true, Description = "JSON request file; .gek file paths are relative to this file" };
-        var wait = new Option<bool>("--wait") { Description = "Print the initial result and wait for a long job's terminal result" };
+        var request = new Option<string>("--request") { Required = true, Description = CliText.Get("Cli_RuntimeLiveCommand_AddTo_request_Help") };
+        var wait = new Option<bool>("--wait") { Description = CliText.Get("Cli_RuntimeLiveCommand_AddTo_wait_Help") };
         send.Options.Add(destination); send.Options.Add(request); send.Options.Add(wait);
         send.SetAction(async (parse, token) => await Guard(async () =>
         {

@@ -39,21 +39,21 @@ public static class PackagesCommand
     public static Command Create()
     {
         var command = new Command("packages",
-            "Report AI packages (PACK records) with decoded types, schedules, and flags");
+            CliText.Get("Cli_PackagesCommand_Create_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to ESM or DMP file" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_PackagesCommand_Create_inputArg_Help") };
         var typeOpt = new Option<string?>("-t", "--type")
-            { Description = "Filter by package type (e.g., Sandbox, Patrol)" };
+            { Description = CliText.Get("Cli_PackagesCommand_Create_typeOpt_Help") };
         var npcOpt = new Option<string?>("--npc")
-            { Description = "Filter to packages used by a specific NPC (editor ID)" };
+            { Description = CliText.Get("Cli_PackagesCommand_Create_npcOpt_Help") };
         var limitOpt = new Option<int>("-l", "--limit")
         {
-            Description = "Limit number of packages shown",
+            Description = CliText.Get("Cli_PackagesCommand_Create_limitOpt_Help"),
             DefaultValueFactory = _ => 50
         };
         var formatOpt = new Option<string>("-f", "--format")
         {
-            Description = "Output format: text, json (json writes one document to stdout; progress goes to stderr)",
+            Description = CliText.Get("Cli_PackagesCommand_Create_formatOpt_Help"),
             DefaultValueFactory = _ => "text"
         };
 

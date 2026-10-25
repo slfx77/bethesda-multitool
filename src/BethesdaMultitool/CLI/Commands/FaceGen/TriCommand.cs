@@ -11,11 +11,11 @@ internal static class TriCommand
     /// <summary>Creates a bounded standalone TRI inspection command with optional complete JSON data.</summary>
     internal static Command Create()
     {
-        var root = new Command("tri", "Inspect documented FaceGen FRTRI003 geometry and both morph families");
-        var inspect = new Command("inspect", "Read a complete little-endian TRI file");
-        var input = new Argument<string>("input") { Description = "Complete .tri file path" };
-        var json = new Option<bool>("--json") { Description = "Write machine-readable metadata to stdout" };
-        var data = new Option<bool>("--data") { Description = "Include all source arrays and packed deltas (implies --json)" };
+        var root = new Command("tri", CliText.Get("Cli_TriCommand_Create_root_Help"));
+        var inspect = new Command("inspect", CliText.Get("Cli_TriCommand_Create_inspect_Help"));
+        var input = new Argument<string>("input") { Description = CliText.Get("Cli_TriCommand_Create_input_Help") };
+        var json = new Option<bool>("--json") { Description = CliText.Get("Cli_TriCommand_Create_json_Help") };
+        var data = new Option<bool>("--data") { Description = CliText.Get("Cli_TriCommand_Create_data_Help") };
         inspect.Arguments.Add(input);
         inspect.Options.Add(json);
         inspect.Options.Add(data);

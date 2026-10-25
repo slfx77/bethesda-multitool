@@ -12,7 +12,7 @@ internal static class AssetsCommand
     /// <returns>The assets command group.</returns>
     internal static Command Create()
     {
-        var root = new Command("assets", "Browse and export folder or archive assets");
+        var root = new Command("assets", CliText.Get("Cli_AssetsCommand_Create_root_Help"));
         root.Subcommands.Add(CreateList());
         root.Subcommands.Add(CreateExport());
         return root;
@@ -21,9 +21,9 @@ internal static class AssetsCommand
     /// <summary>Creates metadata enumeration without decoding payloads.</summary>
     private static Command CreateList()
     {
-        var command = new Command("list", "List source-relative asset paths");
-        var source = new Argument<string>("source") { Description = "Folder, game installation, or archive" };
-        var json = new Option<bool>("--json") { Description = "Write invariant JSON" };
+        var command = new Command("list", CliText.Get("Cli_AssetsCommand_CreateList_command_Help"));
+        var source = new Argument<string>("source") { Description = CliText.Get("Cli_AssetsCommand_CreateList_source_Help") };
+        var json = new Option<bool>("--json") { Description = CliText.Get("Cli_AssetsCommand_CreateList_json_Help") };
         command.Arguments.Add(source);
         command.Options.Add(json);
         command.SetAction((result, token) =>
@@ -70,14 +70,14 @@ internal static class AssetsCommand
     /// <summary>Creates explicit selected extraction or DDX conversion without silently broadening the input.</summary>
     private static Command CreateExport()
     {
-        var command = new Command("export", "Extract selected assets or convert selected DDX textures");
-        var source = new Argument<string>("source") { Description = "Folder, game installation, or archive" };
-        var paths = new Option<string[]>("--path") { Description = "Exact source-relative path; repeat for multiple files", AllowMultipleArgumentsPerToken = true };
-        var directory = new Option<string>("--directory") { Description = "Include files recursively beneath this source-relative folder" };
-        var exclude = new Option<string[]>("--exclude") { Description = "Exclude a selected file or folder; repeat as needed", AllowMultipleArgumentsPerToken = true };
-        var output = new Option<string>("--output", "-o") { Required = true, Description = "Output directory" };
-        var convert = new Option<bool>("--ddx") { Description = "Convert selected DDX textures to DDS" };
-        var overwrite = new Option<bool>("--force") { Description = "Replace existing output files" };
+        var command = new Command("export", CliText.Get("Cli_AssetsCommand_CreateExport_command_Help"));
+        var source = new Argument<string>("source") { Description = CliText.Get("Cli_AssetsCommand_CreateExport_source_Help") };
+        var paths = new Option<string[]>("--path") { Description = CliText.Get("Cli_AssetsCommand_CreateExport_paths_Help"), AllowMultipleArgumentsPerToken = true };
+        var directory = new Option<string>("--directory") { Description = CliText.Get("Cli_AssetsCommand_CreateExport_directory_Help") };
+        var exclude = new Option<string[]>("--exclude") { Description = CliText.Get("Cli_AssetsCommand_CreateExport_exclude_Help"), AllowMultipleArgumentsPerToken = true };
+        var output = new Option<string>("--output", "-o") { Required = true, Description = CliText.Get("Cli_AssetsCommand_CreateExport_output_Help") };
+        var convert = new Option<bool>("--ddx") { Description = CliText.Get("Cli_AssetsCommand_CreateExport_convert_Help") };
+        var overwrite = new Option<bool>("--force") { Description = CliText.Get("Cli_AssetsCommand_CreateExport_overwrite_Help") };
         command.Arguments.Add(source);
         command.Options.Add(paths);
         command.Options.Add(directory);

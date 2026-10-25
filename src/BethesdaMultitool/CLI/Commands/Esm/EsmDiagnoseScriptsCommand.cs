@@ -14,32 +14,31 @@ public static class EsmDiagnoseScriptsCommand
 
     public static Command CreateDiagnoseScriptsCommand()
     {
-        var command = new Command("diagnose-scripts", "Generate targeted dialogue/package script diagnostics");
-        var inputArg = new Argument<string>("esm-input") { Description = "Path to ESM/ESM file" };
+        var command = new Command("diagnose-scripts", CliText.Get("Cli_EsmDiagnoseScriptsCommand_CreateDiagnoseScriptsCommand_command_Help"));
+        var inputArg = new Argument<string>("esm-input") { Description = CliText.Get("Cli_EsmDiagnoseScriptsCommand_CreateDiagnoseScriptsCommand_inputArg_Help") };
         var actorOpt = new Option<string[]>("--actor")
         {
-            Description = "Actor FormID, EditorID fragment, or display-name fragment to diagnose",
+            Description = CliText.Get("Cli_EsmDiagnoseScriptsCommand_CreateDiagnoseScriptsCommand_actorOpt_Help"),
             AllowMultipleArgumentsPerToken = false
         };
         var outputOpt = new Option<string>("--output")
         {
-            Description = "Output directory for targeted diagnostics",
+            Description = CliText.Get("Cli_EsmDiagnoseScriptsCommand_CreateDiagnoseScriptsCommand_outputOpt_Help"),
             DefaultValueFactory = _ => "script_diagnostics"
         };
         var sourceDmpOpt = new Option<string?>("--source-dmp")
         {
             Description =
-                "Optional source DMP used to compare runtime script refs/result scripts against the generated ESM"
+                CliText.Get("Cli_EsmDiagnoseScriptsCommand_CreateDiagnoseScriptsCommand_sourceDmpOpt_Help")
         };
         var pcEsmOpt = new Option<string?>("--pc-esm")
         {
-            Description = "Optional PC FalloutNV.esm used as master label/source fallback for provenance diagnostics"
+            Description = CliText.Get("Cli_EsmDiagnoseScriptsCommand_CreateDiagnoseScriptsCommand_pcEsmOpt_Help")
         };
         var recordOpt = new Option<string[]>("--record")
         {
             Description =
-                "Explicit record FormID to include in diagnostics (hex, repeatable). Without --actor, only the " +
-                "explicit records are diagnosed",
+                CliText.Get("Cli_EsmDiagnoseScriptsCommand_CreateDiagnoseScriptsCommand_recordOpt_Help"),
             AllowMultipleArgumentsPerToken = false
         };
 

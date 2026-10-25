@@ -17,13 +17,13 @@ internal static class EsmTerminalGraphCommand
 {
     internal static Command Create()
     {
-        var command = new Command("terminal-graph", "Traverse structural terminal menu links with full conditions and actions");
-        var input = new Argument<string>("terminal-source") { Description = "ESM/ESP or DMP source" };
-        var root = new Argument<string>("root") { Description = "Hex FormID or unique EditorID; with --load-order, also Plugin.esm:0xID" };
-        var format = new Option<string>("--format", "-f") { DefaultValueFactory = _ => "json", Description = "json (default) or dot" };
-        var depth = new Option<int>("--max-depth") { DefaultValueFactory = _ => 32, Description = "Maximum structural depth, root = 0 (0-1024)" };
-        var count = new Option<int>("--max-nodes") { DefaultValueFactory = _ => 1000, Description = "Maximum inspected terminals (1-10000); boundary links remain" };
-        var output = new Option<string?>("--output", "-o") { Description = "Write a new file instead of stdout" };
+        var command = new Command("terminal-graph", CliText.Get("Cli_EsmTerminalGraphCommand_Create_command_Help"));
+        var input = new Argument<string>("terminal-source") { Description = CliText.Get("Cli_EsmTerminalGraphCommand_Create_input_Help") };
+        var root = new Argument<string>("root") { Description = CliText.Get("Cli_EsmTerminalGraphCommand_Create_root_Help") };
+        var format = new Option<string>("--format", "-f") { DefaultValueFactory = _ => "json", Description = CliText.Get("Cli_EsmTerminalGraphCommand_Create_format_Help") };
+        var depth = new Option<int>("--max-depth") { DefaultValueFactory = _ => 32, Description = CliText.Get("Cli_EsmTerminalGraphCommand_Create_depth_Help") };
+        var count = new Option<int>("--max-nodes") { DefaultValueFactory = _ => 1000, Description = CliText.Get("Cli_EsmTerminalGraphCommand_Create_count_Help") };
+        var output = new Option<string?>("--output", "-o") { Description = CliText.Get("Cli_EsmTerminalGraphCommand_Create_output_Help") };
         var loadOrder = LoadOrderOptions.CreateOption();
         var allowMissing = LoadOrderOptions.CreateAllowMissingMastersOption();
         command.Arguments.Add(input);

@@ -6,14 +6,14 @@ internal static class LoadOrderOptions
 {
     internal static Option<string[]> CreateOption() => new("--load-order")
     {
-        Description = "Explicit ordered Fallout 3/New Vegas plugins, separated by ';' or repeated. Bare filenames resolve beside the input; the input is appended if absent. Bare FormIDs then use load-order slots; Plugin.esm:0xID uses file-local slots.",
+        Description = CliText.Get("Cli_LoadOrderOptions_CreateOption_Description_Help"),
         AllowMultipleArgumentsPerToken = true,
         Arity = ArgumentArity.OneOrMore
     };
 
     internal static Option<bool> CreateAllowMissingMastersOption() => new("--allow-missing-masters")
     {
-        Description = "Reserve distinct slots for missing masters and label them unresolved. Does not infer absent content."
+        Description = CliText.Get("Cli_LoadOrderOptions_CreateAllowMissingMastersOption_Description_Help")
     };
 
     internal static IReadOnlyList<string> ResolvePaths(string focusPath, string[] specs)

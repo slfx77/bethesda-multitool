@@ -17,8 +17,8 @@ internal static class SaveDecodeCommand
     public static Command CreateDecodeCommand()
     {
         var decodeCommand = new Command("decode",
-            "Decode every changed form and report decode coverage statistics");
-        decodeCommand.Arguments.Add(new Argument<string>(InputArgName) { Description = "Path to save file" });
+            CliText.Get("Cli_SaveDecodeCommand_CreateDecodeCommand_decodeCommand_Help"));
+        decodeCommand.Arguments.Add(new Argument<string>(InputArgName) { Description = CliText.Get("Cli_SaveDecodeCommand_CreateDecodeCommand_Description_Help") });
         decodeCommand.SetAction((parseResult, _) =>
         {
             var input = parseResult.GetValue<string>(InputArgName)!;
@@ -233,8 +233,8 @@ internal static class SaveDecodeCommand
 
     public static Command CreateStfsInfoCommand()
     {
-        var stfsInfoCommand = new Command("stfs-info", "Show STFS container structure and extraction diagnostics");
-        stfsInfoCommand.Arguments.Add(new Argument<string>(InputArgName) { Description = "Path to .fxs save file" });
+        var stfsInfoCommand = new Command("stfs-info", CliText.Get("Cli_SaveDecodeCommand_CreateStfsInfoCommand_stfsInfoCommand_Help"));
+        stfsInfoCommand.Arguments.Add(new Argument<string>(InputArgName) { Description = CliText.Get("Cli_SaveDecodeCommand_CreateStfsInfoCommand_Description_Help") });
         stfsInfoCommand.SetAction((parseResult, _) =>
         {
             var input = parseResult.GetValue<string>(InputArgName)!;

@@ -20,53 +20,47 @@ internal static class ClassicWorldNativeCaptureCommand
     internal static Command Create()
     {
         var command = new Command("classic-world",
-            "Capture a classic world's 3D scene (any game --profile names) as a new native PNG and provenance " +
-            "receipt, composed and framed as Explore > Maps shows it (Windows GUI build only).");
+            CliText.Get("Cli_ClassicWorldNativeCaptureCommand_Create_command_Help"));
         var root = new Argument<string>("data-root")
         {
-            Description = "The install root the classic locator detects, any directory up to four levels below " +
-                          "it, or a disc image that is the install (.iso, .xiso or .chd), detected as Explore " +
-                          "detects it; with --profile, the directory or file that game's adapter opens"
+            Description = CliText.Get("Cli_ClassicWorldNativeCaptureCommand_Create_root_Help")
         };
         var entry = new Option<string?>("--entry", "-e")
         {
-            Description = "The catalog entry: its exact id, or a prefix of its name or id; with --list, a filter"
+            Description = CliText.Get("Cli_ClassicWorldNativeCaptureCommand_Create_entry_Help")
         };
         var output = new Option<string?>("--output", "-o")
         {
-            Description = "New PNG destination; the .capture.json receipt is written beside it; never overwrites"
+            Description = CliText.Get("Cli_ClassicWorldNativeCaptureCommand_Create_output_Help")
         };
         var profile = new Option<string?>("--profile")
         {
-            Description = "The game (Arena, Battlespire, Daggerfall, FalloutBrotherhoodOfSteel, OblivionPsp, " +
-                          "Redguard or Shadowkey); default: detected from the data root"
+            Description = CliText.Get("Cli_ClassicWorldNativeCaptureCommand_Create_profile_Help")
         };
         var size = new Option<string>("--size")
         {
             DefaultValueFactory = _ => ClassicWorldNativeCaptureOptions.DefaultSize,
-            Description = "Output WIDTHxHEIGHT, each side 16..4096; default 1920x1080"
+            Description = CliText.Get("Cli_ClassicWorldNativeCaptureCommand_Create_size_Help")
         };
         var pose = new Option<string[]>("--pose")
         {
             Arity = ArgumentArity.OneOrMore,
             AllowMultipleArgumentsPerToken = true,
-            Description = "Explicit camera: x y z yaw pitch (document units; degrees, yaw 0 faces the map's top and " +
-                          "turns right when positive, pitch looks up when positive), also accepted as one " +
-                          "comma-separated value; default: the entry's start pose"
+            Description = CliText.Get("Cli_ClassicWorldNativeCaptureCommand_Create_pose_Help")
         };
         var list = new Option<bool>("--list")
         {
-            Description = "List the catalog's entries (id, views, kind, name, detail), filtered by --entry, instead of capturing"
+            Description = CliText.Get("Cli_ClassicWorldNativeCaptureCommand_Create_list_Help")
         };
         var faithful = new Option<bool>("--faithful")
         {
-            Description = "Present textures point sampled at full resolution, as the viewer's faithful texture filtering does"
+            Description = CliText.Get("Cli_ClassicWorldNativeCaptureCommand_Create_faithful_Help")
         };
         var hideLayer = new Option<string[]>("--hide-layer")
         {
             Arity = ArgumentArity.OneOrMore,
             AllowMultipleArgumentsPerToken = true,
-            Description = "A layer set to turn off, as the viewer's Layers settings do (for example scene.ceilings); repeatable"
+            Description = CliText.Get("Cli_ClassicWorldNativeCaptureCommand_Create_hideLayer_Help")
         };
         command.Arguments.Add(root);
         command.Options.Add(entry);

@@ -18,42 +18,42 @@ internal static class ExportCreatureCommand
 
     public static Command Create()
     {
-        var command = new Command("creature", "Export creature GLBs from BSA + ESM data");
+        var command = new Command("creature", CliText.Get("Cli_ExportCreatureCommand_Create_command_Help"));
 
         var inputArg = new Argument<string>("meshes-archive")
         {
-            Description = "Path to a meshes archive (BSA or BA2)"
+            Description = CliText.Get("Cli_ExportCreatureCommand_Create_inputArg_Help")
         };
         var extraMeshesBsaOption = new Option<string[]?>("--extra-meshes-archive", "--extra-meshes-bsa")
         {
-            Description = "Additional meshes archive(s) — BSA or BA2 — searched as fallback",
+            Description = CliText.Get("Cli_ExportCreatureCommand_Create_extraMeshesBsaOption_Help"),
             AllowMultipleArgumentsPerToken = true
         };
         var esmOption = new Option<string>("--esm")
         {
-            Description = "Path to ESM file",
+            Description = CliText.Get("Cli_ExportCreatureCommand_Create_esmOption_Help"),
             Required = true
         };
         var texturesBsaOption = new Option<string[]?>("--textures-archive", "--textures-bsa")
         {
             Description =
-                "Path to textures archive(s) — BSA or BA2 (auto-detected from the meshes archive directory if omitted)",
+                CliText.Get("Cli_ExportCreatureCommand_Create_texturesBsaOption_Help"),
             AllowMultipleArgumentsPerToken = true
         };
         var outputOption = new Option<string>("-o", "--output")
         {
-            Description = "Output directory for GLBs",
+            Description = CliText.Get("Cli_ExportCreatureCommand_Create_outputOption_Help"),
             Required = true
         };
         var creatureOption = new Option<string[]?>("--creature")
         {
             Description =
-                "Export specific creatures by FormID or EditorID (e.g., --creature 0x00104E38 --creature CrDeathclaw)",
+                CliText.Get("Cli_ExportCreatureCommand_Create_creatureOption_Help"),
             AllowMultipleArgumentsPerToken = true
         };
         var verboseOption = new Option<bool>("-v", "--verbose")
         {
-            Description = "Show debug output"
+            Description = CliText.Get("Cli_ExportCreatureCommand_Create_verboseOption_Help")
         };
 
         command.Arguments.Add(inputArg);

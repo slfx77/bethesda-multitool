@@ -20,14 +20,14 @@ internal static class SaveReportCommand
 
     public static Command CreateHexdumpCommand()
     {
-        var hexdumpCommand = new Command("hexdump", "Hex-dump global data or changed form raw bytes");
-        hexdumpCommand.Arguments.Add(new Argument<string>(InputArgName) { Description = "Path to save file" });
+        var hexdumpCommand = new Command("hexdump", CliText.Get("Cli_SaveReportCommand_CreateHexdumpCommand_hexdumpCommand_Help"));
+        hexdumpCommand.Arguments.Add(new Argument<string>(InputArgName) { Description = CliText.Get("Cli_SaveReportCommand_CreateHexdumpCommand_Description_Help") });
         var globalOpt = new Option<int?>("--global", "-g")
-            { Description = "Global data type ID to dump (e.g., 0 for Misc Stats)" };
+            { Description = CliText.Get("Cli_SaveReportCommand_CreateHexdumpCommand_globalOpt_Help") };
         var formOpt = new Option<string?>("--form")
-            { Description = "Changed form RefID to dump (e.g., 0x000014 for player)" };
+            { Description = CliText.Get("Cli_SaveReportCommand_CreateHexdumpCommand_formOpt_Help") };
         var decodeOpt = new Option<bool>("--decode", "-d")
-            { Description = "Also show decoded fields", DefaultValueFactory = _ => true };
+            { Description = CliText.Get("Cli_SaveReportCommand_CreateHexdumpCommand_decodeOpt_Help"), DefaultValueFactory = _ => true };
         hexdumpCommand.Options.Add(globalOpt);
         hexdumpCommand.Options.Add(formOpt);
         hexdumpCommand.Options.Add(decodeOpt);
@@ -45,11 +45,11 @@ internal static class SaveReportCommand
 
     public static Command CreateReportsCommand()
     {
-        var reportsCommand = new Command("reports", "Generate save file reports (CSV + TXT) for reconciliation");
-        reportsCommand.Arguments.Add(new Argument<string>(InputArgName) { Description = "Path to save file" });
-        var esmOpt = new Option<string?>("--esm") { Description = "ESM/DMP file for name resolution enrichment" };
+        var reportsCommand = new Command("reports", CliText.Get("Cli_SaveReportCommand_CreateReportsCommand_reportsCommand_Help"));
+        reportsCommand.Arguments.Add(new Argument<string>(InputArgName) { Description = CliText.Get("Cli_SaveReportCommand_CreateReportsCommand_Description_Help") });
+        var esmOpt = new Option<string?>("--esm") { Description = CliText.Get("Cli_SaveReportCommand_CreateReportsCommand_esmOpt_Help") };
         var outputOpt = new Option<string?>("-o", "--output")
-            { Description = "Output directory (default: ./save_reports/)" };
+            { Description = CliText.Get("Cli_SaveReportCommand_CreateReportsCommand_outputOpt_Help") };
         reportsCommand.Options.Add(esmOpt);
         reportsCommand.Options.Add(outputOpt);
         reportsCommand.SetAction((parseResult, _) =>

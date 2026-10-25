@@ -15,12 +15,12 @@ internal static class BsaValidateCommand
 {
     public static Command CreateValidateCommand()
     {
-        var command = new Command("validate", "Validate BSA round-trip (extract -> repack -> compare)");
+        var command = new Command("validate", CliText.Get("Cli_BsaValidateCommand_CreateValidateCommand_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to BSA file" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_BsaValidateCommand_CreateValidateCommand_inputArg_Help") };
         var keepTempOption = new Option<bool>("--keep-temp")
-            { Description = "Keep temporary files after validation" };
-        var verboseOption = new Option<bool>("-v", "--verbose") { Description = "Verbose output" };
+            { Description = CliText.Get("Cli_BsaValidateCommand_CreateValidateCommand_keepTempOption_Help") };
+        var verboseOption = new Option<bool>("-v", "--verbose") { Description = CliText.Get("Cli_BsaValidateCommand_CreateValidateCommand_verboseOption_Help") };
 
         command.Arguments.Add(inputArg);
         command.Options.Add(keepTempOption);

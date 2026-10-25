@@ -21,31 +21,31 @@ internal static class ReportParityCommand
     {
         var esmOpt = new Option<string>("--esm")
         {
-            Description = "ESM file to load via the standalone ESM pipeline.",
+            Description = CliText.Get("Cli_ReportParityCommand_Create_esmOpt_Help"),
             Required = true
         };
         var dmpOpt = new Option<string>("--dmp")
         {
-            Description = "DMP file to load via the standalone DMP pipeline.",
+            Description = CliText.Get("Cli_ReportParityCommand_Create_dmpOpt_Help"),
             Required = true
         };
         var outputOpt = new Option<string?>("-o", "--output")
         {
-            Description = "Output directory for parity_report.json."
+            Description = CliText.Get("Cli_ReportParityCommand_Create_outputOpt_Help")
         };
         var formatOpt = new Option<string>("--format")
         {
-            Description = "Output format: text (default), json, or both.",
+            Description = CliText.Get("Cli_ReportParityCommand_Create_formatOpt_Help"),
             DefaultValueFactory = _ => "text"
         };
         var examplesOpt = new Option<int>("--examples")
         {
-            Description = "Concrete (formId, esmValue, dmpValue) tuples retained per gap.",
+            Description = CliText.Get("Cli_ReportParityCommand_Create_examplesOpt_Help"),
             DefaultValueFactory = _ => ParityAuditCore.DefaultExamplesPerField
         };
 
         var command = new Command("parity",
-            "Compare an ESM and DMP from the same build; report per-field gaps in each format.");
+            CliText.Get("Cli_ReportParityCommand_Create_command_Help"));
         command.Options.Add(esmOpt);
         command.Options.Add(dmpOpt);
         command.Options.Add(outputOpt);

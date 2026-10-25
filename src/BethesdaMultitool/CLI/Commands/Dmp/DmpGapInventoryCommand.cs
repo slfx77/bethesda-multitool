@@ -22,40 +22,40 @@ public static class DmpGapInventoryCommand
     {
         var inputArg = new Argument<string>("path")
         {
-            Description = "Path to a .dmp file or directory containing .dmp files"
+            Description = CliText.Get("Cli_DmpGapInventoryCommand_Create_inputArg_Help")
         };
         var outputOpt = new Option<string>("-o", "--output")
         {
-            Description = "Output directory",
+            Description = CliText.Get("Cli_DmpGapInventoryCommand_Create_outputOpt_Help"),
             DefaultValueFactory = _ => Path.Combine("artifacts", "gap-inventory")
         };
         var recursiveOpt = new Option<bool>("-r", "--recursive")
         {
-            Description = "Search input directory recursively"
+            Description = CliText.Get("Cli_DmpGapInventoryCommand_Create_recursiveOpt_Help")
         };
         var topOpt = new Option<int>("--top")
         {
-            Description = "Maximum candidates to write per dump; use 0 for all candidates",
+            Description = CliText.Get("Cli_DmpGapInventoryCommand_Create_topOpt_Help"),
             DefaultValueFactory = _ => DefaultTopPerDump
         };
         var minSizeOpt = new Option<int>("--min-size")
         {
-            Description = "Minimum gap size to scan",
+            Description = CliText.Get("Cli_DmpGapInventoryCommand_Create_minSizeOpt_Help"),
             DefaultValueFactory = _ => 32
         };
         var scanBytesOpt = new Option<int>("--scan-bytes")
         {
-            Description = "Maximum bytes to scan per gap",
+            Description = CliText.Get("Cli_DmpGapInventoryCommand_Create_scanBytesOpt_Help"),
             DefaultValueFactory = _ => DefaultScanBytes
         };
         var fastOpt = new Option<bool>("--fast")
         {
-            Description = "Use lightweight DMP analysis before coverage; faster but less faithful to GUI coverage"
+            Description = CliText.Get("Cli_DmpGapInventoryCommand_Create_fastOpt_Help")
         };
 
         var command = new Command(
             "gap-inventory",
-            "Report validated recoverable data in uncovered DMP regions");
+            CliText.Get("Cli_DmpGapInventoryCommand_Create_command_Help"));
         command.Arguments.Add(inputArg);
         command.Options.Add(outputOpt);
         command.Options.Add(recursiveOpt);

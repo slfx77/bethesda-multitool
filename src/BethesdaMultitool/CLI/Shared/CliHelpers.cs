@@ -27,7 +27,8 @@ internal static class CliHelpers
             return fileType;
         }
 
-        AnsiConsole.MarkupLine("[red]Error:[/] File not found: {0}", Markup.Escape(path));
+        AnsiConsole.MarkupLine($"[red]{Markup.Escape(CliText.Get("Cli_Common_ErrorPrefix"))}[/] " +
+            Markup.Escape(CliText.Format("Cli_Common_FileNotFound", path)));
         return null;
     }
 

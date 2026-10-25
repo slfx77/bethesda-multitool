@@ -15,10 +15,10 @@ internal static class DialogueAudioCatalogCommand
 {
     internal static Command Create()
     {
-        var command = new Command("audio-catalog", "Catalog voice assets, original INFO matches, and orphan audio");
-        var source = new Argument<string>("source") { Description = "Archive or game data directory" };
+        var command = new Command("audio-catalog", CliText.Get("Cli_DialogueAudioCatalogCommand_Create_command_Help"));
+        var source = new Argument<string>("source") { Description = CliText.Get("Cli_DialogueAudioCatalogCommand_Create_source_Help") };
         var plugins = new Option<string[]>("--plugin-file")
-        { Description = "Original ESM/ESP files to join (repeat for multiple files)", AllowMultipleArgumentsPerToken = true };
+        { Description = CliText.Get("Cli_DialogueAudioCatalogCommand_Create_plugins_Help"), AllowMultipleArgumentsPerToken = true };
         var format = new Option<string>("--format") { DefaultValueFactory = _ => "json" };
         var output = new Option<string?>("--output", "-o");
         command.Arguments.Add(source);

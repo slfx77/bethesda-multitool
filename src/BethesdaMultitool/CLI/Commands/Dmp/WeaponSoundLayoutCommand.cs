@@ -21,26 +21,26 @@ internal static class WeaponSoundLayoutCommand
     {
         var dumpArg = new Argument<string>("dump")
         {
-            Description = "Path to the Xbox 360 minidump file"
+            Description = CliText.Get("Cli_WeaponSoundLayoutCommand_Create_dumpArg_Help")
         };
         var formIdOpt = new Option<string>("-f", "--formid")
         {
-            Description = "FormID of the weapon to inspect (hex). Default: 0x0000434F (10mm Pistol)",
+            Description = CliText.Get("Cli_WeaponSoundLayoutCommand_Create_formIdOpt_Help"),
             DefaultValueFactory = _ => "0x0000434F"
         };
         var startOpt = new Option<int>("--start")
         {
-            Description = "Starting struct offset (default 530)",
+            Description = CliText.Get("Cli_WeaponSoundLayoutCommand_Create_startOpt_Help"),
             DefaultValueFactory = _ => 530
         };
         var lengthOpt = new Option<int>("--length")
         {
-            Description = "Number of bytes to dump (default 100)",
+            Description = CliText.Get("Cli_WeaponSoundLayoutCommand_Create_lengthOpt_Help"),
             DefaultValueFactory = _ => 100
         };
 
         var command = new Command("weapon-sound-layout",
-            "Diagnostic: dump the weapon sound block region for a weapon, resolving each pointer to its EditorID");
+            CliText.Get("Cli_WeaponSoundLayoutCommand_Create_command_Help"));
         command.Arguments.Add(dumpArg);
         command.Options.Add(formIdOpt);
         command.Options.Add(startOpt);

@@ -13,10 +13,10 @@ public static class EsmStatsCommand
 {
     public static Command CreateStatsCommand()
     {
-        var command = new Command("stats", "Display record type statistics for an ESM file");
+        var command = new Command("stats", CliText.Get("Cli_EsmStatsCommand_CreateStatsCommand_command_Help"));
 
-        var fileArg = new Argument<string>("file") { Description = "Path to the ESM file" };
-        var outputOption = new Option<string?>("-o", "--output") { Description = "Output results to a markdown file" };
+        var fileArg = new Argument<string>("file") { Description = CliText.Get("Cli_EsmStatsCommand_CreateStatsCommand_fileArg_Help") };
+        var outputOption = new Option<string?>("-o", "--output") { Description = CliText.Get("Cli_EsmStatsCommand_CreateStatsCommand_outputOption_Help") };
 
         command.Arguments.Add(fileArg);
         command.Options.Add(outputOption);

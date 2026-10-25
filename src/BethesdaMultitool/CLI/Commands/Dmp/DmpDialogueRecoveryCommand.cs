@@ -17,12 +17,12 @@ internal static class DmpDialogueRecoveryCommand
 {
     public static Command Create()
     {
-        var command = new Command("dialogue-recovery", "Check selected INFO recovery across captures");
-        var path = new Argument<string>("path") { Description = "A .dmp file or directory of captures" };
-        var ids = new Option<string>("--formids") { Required = true, Description = "Comma-separated INFO FormIDs in hexadecimal" };
-        var output = new Option<string>("-o", "--output") { Required = true, Description = "New or empty output directory; existing evidence is never overwritten" };
-        var recursive = new Option<bool>("-r", "--recursive") { Description = "Include capture subdirectories" };
-        var ownership = new Option<bool>("--ownership") { Description = "Also run string ownership analysis and link candidates (additional analysis cost)" };
+        var command = new Command("dialogue-recovery", CliText.Get("Cli_DmpDialogueRecoveryCommand_Create_command_Help"));
+        var path = new Argument<string>("path") { Description = CliText.Get("Cli_DmpDialogueRecoveryCommand_Create_path_Help") };
+        var ids = new Option<string>("--formids") { Required = true, Description = CliText.Get("Cli_DmpDialogueRecoveryCommand_Create_ids_Help") };
+        var output = new Option<string>("-o", "--output") { Required = true, Description = CliText.Get("Cli_DmpDialogueRecoveryCommand_Create_output_Help") };
+        var recursive = new Option<bool>("-r", "--recursive") { Description = CliText.Get("Cli_DmpDialogueRecoveryCommand_Create_recursive_Help") };
+        var ownership = new Option<bool>("--ownership") { Description = CliText.Get("Cli_DmpDialogueRecoveryCommand_Create_ownership_Help") };
         command.Arguments.Add(path);
         command.Options.Add(ids);
         command.Options.Add(output);

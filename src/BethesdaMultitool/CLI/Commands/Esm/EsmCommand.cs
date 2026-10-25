@@ -23,19 +23,19 @@ public static class EsmCommand
 
     public static Command Create()
     {
-        var command = new Command("esm", "Analyze ESM/ESP plugin files");
+        var command = new Command("esm", CliText.Get("Cli_EsmCommand_Create_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to ESM/ESP file" };
-        var verboseOpt = new Option<bool>("-v", "--verbose") { Description = "Show detailed output" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_EsmCommand_Create_inputArg_Help") };
+        var verboseOpt = new Option<bool>("-v", "--verbose") { Description = CliText.Get("Cli_EsmCommand_Create_verboseOpt_Help") };
         var formatOpt = new Option<string>("-f", "--format")
         {
-            Description = "Output format: text, md, json",
+            Description = CliText.Get("Cli_EsmCommand_Create_formatOpt_Help"),
             DefaultValueFactory = _ => "text"
         };
-        var outputOpt = new Option<string?>("-o", "--output") { Description = "Output file path" };
+        var outputOpt = new Option<string?>("-o", "--output") { Description = CliText.Get("Cli_EsmCommand_Create_outputOpt_Help") };
         var recordTypeOpt = new Option<string?>("-t", "--type")
-            { Description = "Filter by record type (e.g., WEAP, NPC_, CELL)" };
-        var limitOpt = new Option<int?>("-l", "--limit") { Description = "Limit number of records shown" };
+            { Description = CliText.Get("Cli_EsmCommand_Create_recordTypeOpt_Help") };
+        var limitOpt = new Option<int?>("-l", "--limit") { Description = CliText.Get("Cli_EsmCommand_Create_limitOpt_Help") };
 
         command.Arguments.Add(inputArg);
         command.Options.Add(verboseOpt);
@@ -417,7 +417,7 @@ public static class EsmCommand
 
     private static Command CreateCellGroup()
     {
-        var group = new Command("cell", "Cell inspection commands");
+        var group = new Command("cell", CliText.Get("Cli_EsmCommand_CreateCellGroup_group_Help"));
         group.Subcommands.Add(EsmCellCommand.CreateObjectsCommand());
         group.Subcommands.Add(EsmCellCommand.CreateNpcTraceCommand());
         return group;

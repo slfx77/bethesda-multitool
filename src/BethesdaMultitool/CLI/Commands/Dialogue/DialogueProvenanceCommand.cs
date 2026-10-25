@@ -14,11 +14,11 @@ internal static class DialogueProvenanceCommand
     internal static Command CreateProvenanceCommand()
     {
         var command = new Command("provenance",
-            "Trace where a dialogue INFO/DIAL record came from in a memory dump (runtime struct, original ESM bytes, recovered result scripts)");
+            CliText.Get("Cli_DialogueProvenanceCommand_CreateProvenanceCommand_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to memory dump (.dmp) file" };
-        var formIdArg = new Argument<string>("formid") { Description = "INFO or DIAL FormID (hex, e.g. 0x00146E1C)" };
-        var hexOpt = new Option<bool>("--hex") { Description = "Include compact hex dumps for runtime/raw evidence" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_DialogueProvenanceCommand_CreateProvenanceCommand_inputArg_Help") };
+        var formIdArg = new Argument<string>("formid") { Description = CliText.Get("Cli_DialogueProvenanceCommand_CreateProvenanceCommand_formIdArg_Help") };
+        var hexOpt = new Option<bool>("--hex") { Description = CliText.Get("Cli_DialogueProvenanceCommand_CreateProvenanceCommand_hexOpt_Help") };
 
         command.Arguments.Add(inputArg);
         command.Arguments.Add(formIdArg);

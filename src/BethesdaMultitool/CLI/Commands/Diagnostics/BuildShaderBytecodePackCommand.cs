@@ -15,11 +15,11 @@ internal static class BuildShaderBytecodePackCommand
     {
         var outputArgument = new Argument<string>("output")
         {
-            Description = "Destination .dxbcpack sidecar path"
+            Description = CliText.Get("Cli_BuildShaderBytecodePackCommand_Create_outputArgument_Help")
         };
         var command = new Command(
             CommandName,
-            "Compile the authoritative renderer shader inventory into a validated DXBC sidecar");
+            CliText.Get("Cli_BuildShaderBytecodePackCommand_Create_command_Help"));
         command.Arguments.Add(outputArgument);
         command.SetAction(async (parseResult, cancellationToken) =>
         {

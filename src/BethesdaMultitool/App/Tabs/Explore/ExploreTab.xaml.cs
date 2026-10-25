@@ -70,6 +70,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         AssetsBrowser.ActorsRequested += OnAssetActorsRequested;
         DataBrowser.AssetActorSourceChanged += OnAssetActorSourceChanged;
         DataBrowser.ExploreMapSelected += OnDataMapSelected;
+        DataBrowser.ExploreSelectionChanged += OnDataSelectionChanged;
         DataBrowser.BusyChanged += OnDataBusyChanged;
         RegisterPanes();
         WorkspaceShell.NavigationSelectionChanged += OnNavigationSelectionChanged;
@@ -509,6 +510,28 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         WorkspaceShell.SelectedView = maps ? "maps" : "data";
     }
 
+    /// <summary>Updates the record overlay when the user selects the independently usable Dialogue view.</summary>
+    /// <param name="sender">The retained record browser's tab selector.</param>
+    /// <param name="args">The completed selection change.</param>
+    private void OnDataSelectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        // Source loading already hides the overlay; its settlement updates availability below.
+        if (!_disposed && _openCancellation is null && !DataBrowser.IsBusy)
+        {
+            UpdateRecordPlaceholder();
+        }
+    }
+
+    /// <summary>Leaves standalone Dialogue states to their own view while retaining the normal records empty state.</summary>
+    private void UpdateRecordPlaceholder()
+    {
+        if (!_disposed)
+        {
+            RecordPlaceholder.Visibility = _hasRecords || DataBrowser.IsStandaloneDialogueViewSelected
+                ? Visibility.Collapsed : Visibility.Visible;
+        }
+    }
+
     /// <summary>Registers persistent controls once; Shared owns route, variant, and visibility projection.</summary>
     private void RegisterPanes()
     {
@@ -538,7 +561,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     /// </summary>
     private void UpdateAvailability()
     {
-        RecordPlaceholder.Visibility = _hasRecords ? Visibility.Collapsed : Visibility.Visible;
+        UpdateRecordPlaceholder();
         var overrides = new Dictionary<string, ExplorePresentation>(StringComparer.Ordinal);
         var classicMaps = ExploreViewPolicy.UsesClassicMaps(_hasRecords, DataBrowser.SourceType);
         if (classicMaps)
@@ -634,6 +657,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         _questReturn.Clear();
         AssetsBrowser.ActorsRequested -= OnAssetActorsRequested;
         DataBrowser.AssetActorSourceChanged -= OnAssetActorSourceChanged;
+        DataBrowser.ExploreSelectionChanged -= OnDataSelectionChanged;
         List<Exception>? failures = null;
         // A failed pane deactivation callback must not skip the viewer and source retirement below.
         try { WorkspaceShell.SetHostActive(false); }

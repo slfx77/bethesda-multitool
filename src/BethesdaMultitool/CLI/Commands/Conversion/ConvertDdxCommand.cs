@@ -12,27 +12,27 @@ public static class ConvertDdxCommand
     public static Command Create()
     {
         var command = new Command("convert-ddx",
-            "Convert Xbox 360 DDX texture files to DDS format");
+            CliText.Get("Cli_ConvertDdxCommand_Create_command_Help"));
 
         var inputArgument = new Argument<string>("input")
         {
-            Description = "Path to DDX file or directory containing DDX files"
+            Description = CliText.Get("Cli_ConvertDdxCommand_Create_inputArgument_Help")
         };
         var outputOption = new Option<string?>("-o", "--output")
         {
-            Description = "Output directory (default: 'converted_dds' subdirectory)"
+            Description = CliText.Get("Cli_ConvertDdxCommand_Create_outputOption_Help")
         };
         var verboseOption = new Option<bool>("-v", "--verbose")
         {
-            Description = "Enable verbose output"
+            Description = CliText.Get("Cli_ConvertDdxCommand_Create_verboseOption_Help")
         };
         var overwriteOption = new Option<bool>("--overwrite")
         {
-            Description = "Overwrite existing DDS files"
+            Description = CliText.Get("Cli_ConvertDdxCommand_Create_overwriteOption_Help")
         };
         var pcFriendlyOption = new Option<bool>("--pc-friendly", "-pc")
         {
-            Description = "Merge normal + specular maps for PC compatibility",
+            Description = CliText.Get("Cli_ConvertDdxCommand_Create_pcFriendlyOption_Help"),
             DefaultValueFactory = _ => true
         };
 

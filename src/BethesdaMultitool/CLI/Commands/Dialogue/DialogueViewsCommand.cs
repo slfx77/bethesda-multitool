@@ -11,9 +11,9 @@ internal static class DialogueViewsCommand
     /// <returns>The registered command.</returns>
     internal static Command Create()
     {
-        var command = new Command("views", "Inspect Creation Kit DialogueViews XML sidecars");
-        var input = new Argument<string>("input") { Description = "XML file, DialogueViews folder, or Scripts.zip" };
-        var json = new Option<bool>("--json") { Description = "Write invariant JSON including authored layout and unresolved references" };
+        var command = new Command("views", CliText.Get("Cli_DialogueViewsCommand_Create_command_Help"));
+        var input = new Argument<string>("input") { Description = CliText.Get("Cli_DialogueViewsCommand_Create_input_Help") };
+        var json = new Option<bool>("--json") { Description = CliText.Get("Cli_DialogueViewsCommand_Create_json_Help") };
         command.Arguments.Add(input);
         command.Options.Add(json);
         command.SetAction((result, cancellationToken) =>

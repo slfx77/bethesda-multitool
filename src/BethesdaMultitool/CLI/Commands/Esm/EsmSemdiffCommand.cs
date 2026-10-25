@@ -23,40 +23,36 @@ public static class EsmSemdiffCommand
     /// </summary>
     public static Command CreateSemanticDiffCommand()
     {
-        var command = new Command("semdiff", "Semantic diff - shows human-readable field differences (like TES5Edit)");
+        var command = new Command("semdiff", CliText.Get("Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_command_Help"));
 
-        var fileAArg = new Argument<string>("fileA") { Description = "First ESM file" };
-        var fileBArg = new Argument<string>("fileB") { Description = "Second ESM file" };
+        var fileAArg = new Argument<string>("fileA") { Description = CliText.Get("Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_fileAArg_Help") };
+        var fileBArg = new Argument<string>("fileB") { Description = CliText.Get("Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_fileBArg_Help") };
         var formIdOption = new Option<string?>("-f", "--formid")
-            { Description = "Specific FormID to compare (hex, with or without 0x, e.g., 0x0017B37C)" };
+            { Description = CliText.Get("Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_formIdOption_Help") };
         var typeOption = new Option<string?>("-t", "--type")
-            { Description = "Record type to filter (e.g., PROJ, WEAP, NPC_)" };
+            { Description = CliText.Get("Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_typeOption_Help") };
         var limitOption = new Option<int>("-l", "--limit")
         {
-            Description = "Max records to show (default: 10); with --format json, the most records written to " +
-                          "records[] (the summary still counts every record)",
+            Description = CliText.Get("Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_limitOption_Help"),
             DefaultValueFactory = _ => 10
         };
         var showAllOption = new Option<bool>("--all")
-            { Description = "Show all fields, not just differences" };
+            { Description = CliText.Get("Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_showAllOption_Help") };
         var formatOption = new Option<string>("--format")
         {
-            Description = "Output format: table (default) or json (one document on stdout; warnings and " +
-                          "errors on stderr)",
+            Description = CliText.Get("Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_formatOption_Help"),
             DefaultValueFactory = _ => FormatTable
         };
         AcceptValuesIgnoringCase(formatOption, FormatTable, FormatJson);
         var matchOption = new Option<string>("--match")
         {
-            Description = "How records are paired: formid (default; a repeated FormID pairs in file order) or " +
-                          "editorid (signature + EditorID, falling back to signature + FormID)",
+            Description = CliText.Get("Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_matchOption_Help"),
             DefaultValueFactory = _ => MatchFormId
         };
         AcceptValuesIgnoringCase(matchOption, MatchFormId, MatchEditorId);
         var mapOption = new Option<string[]>("--map")
         {
-            Description = "Repeatable: compare FormID A of the first file with FormID B of the second " +
-                          "(hex, e.g., 0x010134AA=0x01011316). Not combinable with -f, -t or --match editorid"
+            Description = CliText.Get("Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_mapOption_Help")
         };
 
         command.Arguments.Add(fileAArg);

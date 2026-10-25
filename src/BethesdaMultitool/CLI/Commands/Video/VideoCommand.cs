@@ -49,7 +49,7 @@ public static class VideoCommand
 
     public static Command Create()
     {
-        var command = new Command("video", "Decode classic-game animations (FLIC, Daggerfall VID, Bink, Smacker, Interplay MVE)");
+        var command = new Command("video", CliText.Get("Cli_VideoCommand_Create_command_Help"));
         command.Subcommands.Add(CreateInfoCommand());
         command.Subcommands.Add(CreateExportCommand());
         return command;
@@ -57,11 +57,11 @@ public static class VideoCommand
 
     private static Command CreateInfoCommand()
     {
-        var command = new Command("info", "Show an animation's geometry, frame count and duration");
-        var inputArg = new Argument<string>("input") { Description = "A .FLC, .CEL, .VID, .BIK, .SMK or .MVE file (every format is detected by content, so Van Buren's Bink-under-.mve and Fallout's Interplay MVE both work)" };
+        var command = new Command("info", CliText.Get("Cli_VideoCommand_CreateInfoCommand_command_Help"));
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_VideoCommand_CreateInfoCommand_inputArg_Help") };
         var entryOption = new Option<string?>("--entry", "-e")
         {
-            Description = "Virtual path of the animation inside an archive input"
+            Description = CliText.Get("Cli_VideoCommand_CreateInfoCommand_entryOption_Help")
         };
         var playerOption = CreatePlayerOption();
         command.Arguments.Add(inputArg);
@@ -79,12 +79,7 @@ public static class VideoCommand
     {
         var option = new Option<string>("--player")
         {
-            Description = "Whose player a FLIC or a Smacker movie follows: auto (default: the player of the game the " +
-                          "input belongs to, so an Arena install's own FLICs take Arena's repeat-pair fill and a Smacker " +
-                          "movie takes Redguard's RG.EXE by its install's SYSTEM.INI or Battlespire's GAME.EXE), format " +
-                          "(the format's own reading: the FLC format, or the Smacker header's Y flag), arena (Arena's " +
-                          "ACD.EXE, FLIC only), redguard (RG.EXE, Smacker only, with the SYSTEM.INI of a Redguard install " +
-                          "the input leads to, else RG.EXE's missing-key default 0) or battlespire (GAME.EXE, Smacker only)",
+            Description = CliText.Get("Cli_VideoCommand_CreatePlayerOption_option_Help"),
             DefaultValueFactory = _ => "auto"
         };
         option.AcceptOnlyFromAmong(PlayerValues);
@@ -96,9 +91,7 @@ public static class VideoCommand
     {
         var option = new Option<string>("--layout")
         {
-            Description = "Which rows a Smacker movie's PNGs hold: display (default: the frames its player shows, " +
-                          "line-doubled or black-line interlaced at the doubled height) or stored (the stored rows, as " +
-                          "an ffmpeg comparison reads them). Every other format has one layout and ignores it",
+            Description = CliText.Get("Cli_VideoCommand_CreateLayoutOption_option_Help"),
             DefaultValueFactory = _ => "display"
         };
         option.AcceptOnlyFromAmong(LayoutValues);
@@ -107,30 +100,30 @@ public static class VideoCommand
 
     private static Command CreateExportCommand()
     {
-        var command = new Command("export", "Render an animation's frames to PNG");
-        var inputArg = new Argument<string>("input") { Description = "A .FLC, .CEL, .VID, .BIK, .SMK or .MVE file (every format is detected by content, so Van Buren's Bink-under-.mve and Fallout's Interplay MVE both work)" };
+        var command = new Command("export", CliText.Get("Cli_VideoCommand_CreateExportCommand_command_Help"));
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_VideoCommand_CreateExportCommand_inputArg_Help") };
         var entryOption = new Option<string?>("--entry", "-e")
         {
-            Description = "Virtual path of the animation inside an archive input"
+            Description = CliText.Get("Cli_VideoCommand_CreateExportCommand_entryOption_Help")
         };
         var outputOption = new Option<string>("--output", "-o")
         {
-            Description = "Output directory for PNG frames",
+            Description = CliText.Get("Cli_VideoCommand_CreateExportCommand_outputOption_Help"),
             DefaultValueFactory = _ => "TestOutput/classic-video"
         };
         var everyOption = new Option<int>("--every")
         {
-            Description = "Write only every Nth frame in the range (default 1 = all)",
+            Description = CliText.Get("Cli_VideoCommand_CreateExportCommand_everyOption_Help"),
             DefaultValueFactory = _ => 1
         };
         var startOption = new Option<int>("--start")
         {
-            Description = "First frame to export (default 0)",
+            Description = CliText.Get("Cli_VideoCommand_CreateExportCommand_startOption_Help"),
             DefaultValueFactory = _ => 0
         };
         var endOption = new Option<int>("--end")
         {
-            Description = "Last frame to export, inclusive (default -1 = to the end)",
+            Description = CliText.Get("Cli_VideoCommand_CreateExportCommand_endOption_Help"),
             DefaultValueFactory = _ => -1
         };
         var playerOption = CreatePlayerOption();

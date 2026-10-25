@@ -23,11 +23,11 @@ internal static class DmpAnalyzeCommand
     public static Command Create()
     {
         var command = new Command("analyze",
-            "Analyze DMP files via the unified semantic pipeline (cells, persistent refs, map markers, worldspaces)");
+            CliText.Get("Cli_DmpAnalyzeCommand_Create_command_Help"));
 
         var pathArg = new Argument<string>("path")
         {
-            Description = "Path to a .dmp file or a directory containing .dmp files"
+            Description = CliText.Get("Cli_DmpAnalyzeCommand_Create_pathArg_Help")
         };
         command.Arguments.Add(pathArg);
 

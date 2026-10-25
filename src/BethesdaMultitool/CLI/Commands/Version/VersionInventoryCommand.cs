@@ -13,16 +13,16 @@ internal static class VersionInventoryCommand
 {
     public static Command Create(string defaultBuildsDir, string defaultDumpsDir)
     {
-        var command = new Command("inventory", "Discover all builds and show timeline");
+        var command = new Command("inventory", CliText.Get("Cli_VersionInventoryCommand_Create_command_Help"));
 
         var buildsOpt = new Option<string>("--builds")
         {
-            Description = "Path to full builds directory",
+            Description = CliText.Get("Cli_VersionInventoryCommand_Create_buildsOpt_Help"),
             DefaultValueFactory = _ => defaultBuildsDir
         };
         var dumpsOpt = new Option<string>("--dumps")
         {
-            Description = "Path to memory dumps directory",
+            Description = CliText.Get("Cli_VersionInventoryCommand_Create_dumpsOpt_Help"),
             DefaultValueFactory = _ => defaultDumpsDir
         };
 

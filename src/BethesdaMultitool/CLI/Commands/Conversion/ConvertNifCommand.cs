@@ -14,27 +14,27 @@ public static class ConvertNifCommand
     public static Command Create()
     {
         var command = new Command("convert-nif",
-            "Convert NIF models from big-endian (console) to little-endian (PC), unpacking geometry");
+            CliText.Get("Cli_ConvertNifCommand_Create_command_Help"));
 
         var inputArgument = new Argument<string>("input")
         {
-            Description = "Path to NIF file or directory containing NIF files"
+            Description = CliText.Get("Cli_ConvertNifCommand_Create_inputArgument_Help")
         };
         var outputOption = new Option<string?>("-o", "--output")
         {
-            Description = "Output directory (default: input directory with '_converted' suffix)"
+            Description = CliText.Get("Cli_ConvertNifCommand_Create_outputOption_Help")
         };
         var recursiveOption = new Option<bool>("-r", "--recursive")
         {
-            Description = "Process directories recursively"
+            Description = CliText.Get("Cli_ConvertNifCommand_Create_recursiveOption_Help")
         };
         var verboseOption = new Option<bool>("-v", "--verbose")
         {
-            Description = "Enable verbose output"
+            Description = CliText.Get("Cli_ConvertNifCommand_Create_verboseOption_Help")
         };
         var overwriteOption = new Option<bool>("--overwrite")
         {
-            Description = "Overwrite existing files"
+            Description = CliText.Get("Cli_ConvertNifCommand_Create_overwriteOption_Help")
         };
 
         command.Arguments.Add(inputArgument);

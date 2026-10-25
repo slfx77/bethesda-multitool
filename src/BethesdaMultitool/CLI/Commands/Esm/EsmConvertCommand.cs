@@ -17,21 +17,21 @@ public static class EsmConvertCommand
     /// </summary>
     public static Command CreateConvertCommand()
     {
-        var inputArg = new Argument<string>("input") { Description = "Path to the Xbox 360 ESM file" };
-        var outputOpt = new Option<string?>("-o", "--output") { Description = "Output path for converted PC ESM file" };
-        var verboseOpt = new Option<bool>("-v", "--verbose") { Description = "Show detailed conversion progress" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_EsmConvertCommand_CreateConvertCommand_inputArg_Help") };
+        var outputOpt = new Option<string?>("-o", "--output") { Description = CliText.Get("Cli_EsmConvertCommand_CreateConvertCommand_outputOpt_Help") };
+        var verboseOpt = new Option<bool>("-v", "--verbose") { Description = CliText.Get("Cli_EsmConvertCommand_CreateConvertCommand_verboseOpt_Help") };
         var skipLandOpt = new Option<string[]>("--skip-land")
         {
-            Description = "Skip LAND records by FormID (hex). Example: --skip-land 0x000E23E0",
+            Description = CliText.Get("Cli_EsmConvertCommand_CreateConvertCommand_skipLandOpt_Help"),
             AllowMultipleArgumentsPerToken = true
         };
         var skipTypeOpt = new Option<string[]>("--skip-type")
         {
-            Description = "Skip record types by signature (e.g., PACK, DIAL). Example: --skip-type PACK",
+            Description = CliText.Get("Cli_EsmConvertCommand_CreateConvertCommand_skipTypeOpt_Help"),
             AllowMultipleArgumentsPerToken = true
         };
 
-        var command = new Command("convert", "Convert Xbox 360 ESM file to PC format");
+        var command = new Command("convert", CliText.Get("Cli_EsmConvertCommand_CreateConvertCommand_command_Help"));
         command.Arguments.Add(inputArg);
         command.Options.Add(outputOpt);
         command.Options.Add(verboseOpt);

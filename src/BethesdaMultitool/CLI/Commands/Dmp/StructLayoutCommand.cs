@@ -33,32 +33,31 @@ internal static class StructLayoutCommand
     public static Command Create()
     {
         var command = new Command("struct-layout",
-            "Diagnostic: dump a runtime struct's slots for one form, resolving each pointer to its FormType + EditorID");
+            CliText.Get("Cli_StructLayoutCommand_Create_command_Help"));
 
-        var dumpArg = new Argument<string>("dump") { Description = "Path to the Xbox 360 minidump file" };
+        var dumpArg = new Argument<string>("dump") { Description = CliText.Get("Cli_StructLayoutCommand_Create_dumpArg_Help") };
         var formIdOpt = new Option<string?>("-f", "--formid")
         {
             Description =
-                "FormID of the record to inspect (hex). Omit to inspect the first --count records of --form-type."
+                CliText.Get("Cli_StructLayoutCommand_Create_formIdOpt_Help")
         };
         var formTypeOpt = new Option<string?>("-t", "--form-type")
         {
-            Description = "FormType byte (hex, e.g. 0x0E) or 4-letter record code (e.g. ASPC). " +
-                          "Required when --formid is omitted; otherwise used to narrow the search."
+            Description = CliText.Get("Cli_StructLayoutCommand_Create_formTypeOpt_Help")
         };
         var countOpt = new Option<int>("--count")
         {
-            Description = "How many records of --form-type to dump when --formid is omitted",
+            Description = CliText.Get("Cli_StructLayoutCommand_Create_countOpt_Help"),
             DefaultValueFactory = _ => 3
         };
         var startOpt = new Option<int>("--start")
         {
-            Description = "Starting struct offset. Default 0 (whole struct).",
+            Description = CliText.Get("Cli_StructLayoutCommand_Create_startOpt_Help"),
             DefaultValueFactory = _ => 0
         };
         var lengthOpt = new Option<int?>("--length")
         {
-            Description = "Bytes to dump. Default: the PDB-declared struct size (plus headroom)."
+            Description = CliText.Get("Cli_StructLayoutCommand_Create_lengthOpt_Help")
         };
 
         command.Arguments.Add(dumpArg);

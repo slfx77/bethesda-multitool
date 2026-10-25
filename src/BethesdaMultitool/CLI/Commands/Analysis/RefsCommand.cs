@@ -11,22 +11,22 @@ public static class RefsCommand
 {
     public static Command Create()
     {
-        var command = new Command("refs", "Find typed incoming/outgoing plugin references with field offsets and coverage limits");
-        var input = new Argument<string>("input") { Description = "Complete Fallout 3/New Vegas ESM/ESP plugin (DMP input is unsupported)" };
-        var target = new Argument<string>("target") { Description = "FormID, EditorID, or Plugin.esm:0xFileLocalID" };
-        var incoming = new Option<bool>("--in") { Description = "Incoming references (default: both directions)" };
-        var outgoing = new Option<bool>("--out") { Description = "Outgoing references (default: both directions)" };
-        var raw = new Option<bool>("--untyped-scan") { Description = "Also list every unexplained inbound 4-byte match separately" };
-        var all = new Option<bool>("--all-versions") { Description = "Include labeled physical evidence from overridden/deleted versions and ambiguous repeated records" };
-        var kind = new Option<string?>("--kind") { Description = "Edge kind, e.g. ai-package, enable-parent, terminal-submenu" };
-        var format = new Option<string>("--format") { DefaultValueFactory = _ => "text", Description = "text or json" };
-        var output = new Option<string?>("-o", "--output") { Description = "Create a new output file; existing files are never overwritten" };
+        var command = new Command("refs", CliText.Get("Cli_RefsCommand_Create_command_Help"));
+        var input = new Argument<string>("input") { Description = CliText.Get("Cli_RefsCommand_Create_input_Help") };
+        var target = new Argument<string>("target") { Description = CliText.Get("Cli_RefsCommand_Create_target_Help") };
+        var incoming = new Option<bool>("--in") { Description = CliText.Get("Cli_RefsCommand_Create_incoming_Help") };
+        var outgoing = new Option<bool>("--out") { Description = CliText.Get("Cli_RefsCommand_Create_outgoing_Help") };
+        var raw = new Option<bool>("--untyped-scan") { Description = CliText.Get("Cli_RefsCommand_Create_raw_Help") };
+        var all = new Option<bool>("--all-versions") { Description = CliText.Get("Cli_RefsCommand_Create_all_Help") };
+        var kind = new Option<string?>("--kind") { Description = CliText.Get("Cli_RefsCommand_Create_kind_Help") };
+        var format = new Option<string>("--format") { DefaultValueFactory = _ => "text", Description = CliText.Get("Cli_RefsCommand_Create_format_Help") };
+        var output = new Option<string?>("-o", "--output") { Description = CliText.Get("Cli_RefsCommand_Create_output_Help") };
         var loadOrder = LoadOrderOptions.CreateOption();
         var allowMissing = LoadOrderOptions.CreateAllowMissingMastersOption();
         var roots = new Option<string[]>("--root")
-        { Description = "Explicit root selector(s) for bounded static typed-reference paths; repeatable, never inferred gameplay entry points", AllowMultipleArgumentsPerToken = true };
-        var maxDepth = new Option<int>("--max-depth") { Description = "Maximum path length for --root (default 3)", DefaultValueFactory = _ => 3 };
-        var maxNodes = new Option<int>("--max-nodes") { Description = "Maximum reached IDs including roots (default 1000)", DefaultValueFactory = _ => 1000 };
+        { Description = CliText.Get("Cli_RefsCommand_Create_roots_Help"), AllowMultipleArgumentsPerToken = true };
+        var maxDepth = new Option<int>("--max-depth") { Description = CliText.Get("Cli_RefsCommand_Create_maxDepth_Help"), DefaultValueFactory = _ => 3 };
+        var maxNodes = new Option<int>("--max-nodes") { Description = CliText.Get("Cli_RefsCommand_Create_maxNodes_Help"), DefaultValueFactory = _ => 1000 };
         command.Arguments.Add(input); command.Arguments.Add(target);
         foreach (var option in new Option[] { incoming, outgoing, raw, all, kind, format, output, loadOrder, allowMissing, roots, maxDepth, maxNodes })
         { command.Options.Add(option); }

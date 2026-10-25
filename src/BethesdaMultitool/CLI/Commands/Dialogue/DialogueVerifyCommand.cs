@@ -12,14 +12,14 @@ internal static class DialogueVerifyCommand
 {
     internal static Command CreateVerifyCommand()
     {
-        var command = new Command("verify", "Compare DMP dialogue against ESM reference");
+        var command = new Command("verify", CliText.Get("Cli_DialogueVerifyCommand_CreateVerifyCommand_command_Help"));
 
-        var dmpArg = new Argument<string>("dmp") { Description = "Path to DMP (memory dump) file" };
-        var esmArg = new Argument<string>("esm") { Description = "Path to ESM reference file" };
+        var dmpArg = new Argument<string>("dmp") { Description = CliText.Get("Cli_DialogueVerifyCommand_CreateVerifyCommand_dmpArg_Help") };
+        var esmArg = new Argument<string>("esm") { Description = CliText.Get("Cli_DialogueVerifyCommand_CreateVerifyCommand_esmArg_Help") };
         var questOpt = new Option<string?>("--quest")
-            { Description = "Filter by quest FormID (hex, e.g. 0x12345)" };
-        var verboseOpt = new Option<bool>("--verbose") { Description = "Show per-topic differences" };
-        var outputOpt = new Option<string?>("-o") { Description = "Export CSV report to path" };
+            { Description = CliText.Get("Cli_DialogueVerifyCommand_CreateVerifyCommand_questOpt_Help") };
+        var verboseOpt = new Option<bool>("--verbose") { Description = CliText.Get("Cli_DialogueVerifyCommand_CreateVerifyCommand_verboseOpt_Help") };
+        var outputOpt = new Option<string?>("-o") { Description = CliText.Get("Cli_DialogueVerifyCommand_CreateVerifyCommand_outputOpt_Help") };
 
         command.Arguments.Add(dmpArg);
         command.Arguments.Add(esmArg);

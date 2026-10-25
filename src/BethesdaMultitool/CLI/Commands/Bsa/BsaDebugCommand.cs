@@ -14,11 +14,11 @@ internal static class BsaDebugCommand
 {
     public static Command CreateCompareCommand()
     {
-        var command = new Command("compare", "Compare two BSA archives in detail (header, hashes, structure)");
+        var command = new Command("compare", CliText.Get("Cli_BsaDebugCommand_CreateCompareCommand_command_Help"));
 
-        var file1Arg = new Argument<string>("file1") { Description = "First BSA file (original)" };
-        var file2Arg = new Argument<string>("file2") { Description = "Second BSA file (to compare)" };
-        var verboseOption = new Option<bool>("-v", "--verbose") { Description = "Show all file hashes" };
+        var file1Arg = new Argument<string>("file1") { Description = CliText.Get("Cli_BsaDebugCommand_CreateCompareCommand_file1Arg_Help") };
+        var file2Arg = new Argument<string>("file2") { Description = CliText.Get("Cli_BsaDebugCommand_CreateCompareCommand_file2Arg_Help") };
+        var verboseOption = new Option<bool>("-v", "--verbose") { Description = CliText.Get("Cli_BsaDebugCommand_CreateCompareCommand_verboseOption_Help") };
 
         command.Arguments.Add(file1Arg);
         command.Arguments.Add(file2Arg);
@@ -38,11 +38,11 @@ internal static class BsaDebugCommand
 
     public static Command CreateRawDumpCommand()
     {
-        var command = new Command("rawdump", "Dump raw bytes at a specific offset in an archive file");
+        var command = new Command("rawdump", CliText.Get("Cli_BsaDebugCommand_CreateRawDumpCommand_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to BSA or BA2 file" };
-        var offsetArg = new Argument<long>("offset") { Description = "File offset (decimal or 0x hex)" };
-        var lengthArg = new Argument<int>("length") { Description = "Number of bytes to dump" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_BsaDebugCommand_CreateRawDumpCommand_inputArg_Help") };
+        var offsetArg = new Argument<long>("offset") { Description = CliText.Get("Cli_BsaDebugCommand_CreateRawDumpCommand_offsetArg_Help") };
+        var lengthArg = new Argument<int>("length") { Description = CliText.Get("Cli_BsaDebugCommand_CreateRawDumpCommand_lengthArg_Help") };
 
         command.Arguments.Add(inputArg);
         command.Arguments.Add(offsetArg);
@@ -62,12 +62,12 @@ internal static class BsaDebugCommand
 
     public static Command CreateFileCompareCommand()
     {
-        var command = new Command("file-compare", "Compare a file in an archive against an extracted copy");
+        var command = new Command("file-compare", CliText.Get("Cli_BsaDebugCommand_CreateFileCompareCommand_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to BSA or BA2 file" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_BsaDebugCommand_CreateFileCompareCommand_inputArg_Help") };
         var filenameArg = new Argument<string>("filename")
-            { Description = "File path within archive (substring match)" };
-        var extractedArg = new Argument<string>("extracted") { Description = "Path to extracted file on disk" };
+            { Description = CliText.Get("Cli_BsaDebugCommand_CreateFileCompareCommand_filenameArg_Help") };
+        var extractedArg = new Argument<string>("extracted") { Description = CliText.Get("Cli_BsaDebugCommand_CreateFileCompareCommand_extractedArg_Help") };
 
         command.Arguments.Add(inputArg);
         command.Arguments.Add(filenameArg);

@@ -13,16 +13,16 @@ internal static class DialogueAudioCommand
     /// <summary>Creates explicit identity options without inferring a plugin from the opened archive name.</summary>
     internal static Command Create()
     {
-        var command = new Command("audio", "Resolve Fallout 3/New Vegas voice audio by original plugin/INFO/response identity");
-        var source = new Argument<string>("source") { Description = "Folder, game data folder, or archive" };
-        var plugin = new Option<string>("--plugin") { Required = true, Description = "Original plugin filename, including extension" };
-        var info = new Option<string>("--info") { Required = true, Description = "Original INFO FormID in hexadecimal" };
-        var response = new Option<byte>("--response") { Required = true, Description = "Original TRDT response number" };
-        var voice = new Option<string?>("--voice") { Description = "Exact voice-type EditorID; omitted leaves all voices visible" };
-        var provenance = new Option<string?>("--provenance") { Description = "Exact source-layer identity from the catalog" };
-        var json = new Option<bool>("--json") { Description = "Write invariant JSON" };
-        var output = new Option<string?>("--output", "-o") { Description = "Extract a uniquely resolved audio entry to this directory" };
-        var overwrite = new Option<bool>("--force") { Description = "Replace existing output files" };
+        var command = new Command("audio", CliText.Get("Cli_DialogueAudioCommand_Create_command_Help"));
+        var source = new Argument<string>("source") { Description = CliText.Get("Cli_DialogueAudioCommand_Create_source_Help") };
+        var plugin = new Option<string>("--plugin") { Required = true, Description = CliText.Get("Cli_DialogueAudioCommand_Create_plugin_Help") };
+        var info = new Option<string>("--info") { Required = true, Description = CliText.Get("Cli_DialogueAudioCommand_Create_info_Help") };
+        var response = new Option<byte>("--response") { Required = true, Description = CliText.Get("Cli_DialogueAudioCommand_Create_response_Help") };
+        var voice = new Option<string?>("--voice") { Description = CliText.Get("Cli_DialogueAudioCommand_Create_voice_Help") };
+        var provenance = new Option<string?>("--provenance") { Description = CliText.Get("Cli_DialogueAudioCommand_Create_provenance_Help") };
+        var json = new Option<bool>("--json") { Description = CliText.Get("Cli_DialogueAudioCommand_Create_json_Help") };
+        var output = new Option<string?>("--output", "-o") { Description = CliText.Get("Cli_DialogueAudioCommand_Create_output_Help") };
+        var overwrite = new Option<bool>("--force") { Description = CliText.Get("Cli_DialogueAudioCommand_Create_overwrite_Help") };
         command.Arguments.Add(source);
         command.Options.Add(plugin);
         command.Options.Add(info);

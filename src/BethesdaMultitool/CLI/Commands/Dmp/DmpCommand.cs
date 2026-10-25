@@ -15,7 +15,7 @@ public static class DmpCommand
     /// </summary>
     public static Command Create()
     {
-        var command = new Command("dmp", "Minidump analysis, diagnostics, and memory inspection");
+        var command = new Command("dmp", CliText.Get("Cli_DmpCommand_Create_command_Help"));
 
         command.Subcommands.Add(CreateModulesCommand());
         command.Subcommands.Add(NpcInventoryCommand.CreateDmpCommand());
@@ -52,14 +52,14 @@ public static class DmpCommand
 
     private static Command CreateModulesCommand()
     {
-        var inputArg = new Argument<string>("dump") { Description = "Path to the Xbox 360 minidump file" };
+        var inputArg = new Argument<string>("dump") { Description = CliText.Get("Cli_DmpCommand_CreateModulesCommand_inputArg_Help") };
         var formatOpt = new Option<string>("-f", "--format")
         {
-            Description = "Output format: text, md, csv",
+            Description = CliText.Get("Cli_DmpCommand_CreateModulesCommand_formatOpt_Help"),
             DefaultValueFactory = _ => "text"
         };
 
-        var command = new Command("modules", "List loaded modules in the minidump");
+        var command = new Command("modules", CliText.Get("Cli_DmpCommand_CreateModulesCommand_command_Help"));
         command.Arguments.Add(inputArg);
         command.Options.Add(formatOpt);
 
@@ -149,9 +149,9 @@ public static class DmpCommand
 
     private static Command CreateRegionsCommand()
     {
-        var inputArg = new Argument<string>("dump") { Description = "Path to the Xbox 360 minidump file" };
+        var inputArg = new Argument<string>("dump") { Description = CliText.Get("Cli_DmpCommand_CreateRegionsCommand_inputArg_Help") };
 
-        var command = new Command("regions", "List memory regions in the minidump");
+        var command = new Command("regions", CliText.Get("Cli_DmpCommand_CreateRegionsCommand_command_Help"));
         command.Arguments.Add(inputArg);
 
         command.SetAction(parseResult =>
@@ -205,10 +205,10 @@ public static class DmpCommand
 
     private static Command CreateVa2OffsetCommand()
     {
-        var inputArg = new Argument<string>("dump") { Description = "Path to the Xbox 360 minidump file" };
-        var vaArg = new Argument<string>("va") { Description = "Virtual address (hex, e.g. 0x82000000)" };
+        var inputArg = new Argument<string>("dump") { Description = CliText.Get("Cli_DmpCommand_CreateVa2OffsetCommand_inputArg_Help") };
+        var vaArg = new Argument<string>("va") { Description = CliText.Get("Cli_DmpCommand_CreateVa2OffsetCommand_vaArg_Help") };
 
-        var command = new Command("va2offset", "Convert a virtual address to file offset");
+        var command = new Command("va2offset", CliText.Get("Cli_DmpCommand_CreateVa2OffsetCommand_command_Help"));
         command.Arguments.Add(inputArg);
         command.Arguments.Add(vaArg);
 
@@ -255,18 +255,18 @@ public static class DmpCommand
 
     private static Command CreateHexDumpCommand()
     {
-        var inputArg = new Argument<string>("dump") { Description = "Path to the Xbox 360 minidump file" };
+        var inputArg = new Argument<string>("dump") { Description = CliText.Get("Cli_DmpCommand_CreateHexDumpCommand_inputArg_Help") };
         var addressArg = new Argument<string>("address")
         {
-            Description = "Address (hex). Prefix with 'va:' for virtual address, otherwise file offset"
+            Description = CliText.Get("Cli_DmpCommand_CreateHexDumpCommand_addressArg_Help")
         };
         var lengthOpt = new Option<int>("-n", "--length")
         {
-            Description = "Number of bytes to dump",
+            Description = CliText.Get("Cli_DmpCommand_CreateHexDumpCommand_lengthOpt_Help"),
             DefaultValueFactory = _ => 256
         };
 
-        var command = new Command("hexdump", "Hex dump memory at an address");
+        var command = new Command("hexdump", CliText.Get("Cli_DmpCommand_CreateHexDumpCommand_command_Help"));
         command.Arguments.Add(inputArg);
         command.Arguments.Add(addressArg);
         command.Options.Add(lengthOpt);

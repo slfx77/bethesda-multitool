@@ -21,18 +21,17 @@ internal static class ActorLedgerCommand
     public static Command Create()
     {
         var command = new Command("actor-ledger",
-            "Read-only DMP vs converted-plugin placed-actor ledger (ACHR/ACRE by base editor ID): " +
-            "which actor bases lost placements in conversion, and where they were captured.");
+            CliText.Get("Cli_ActorLedgerCommand_Create_command_Help"));
 
-        var dmpArg = new Argument<string>("dump") { Description = "Path to the Xbox 360 minidump (.dmp)" };
+        var dmpArg = new Argument<string>("dump") { Description = CliText.Get("Cli_ActorLedgerCommand_Create_dmpArg_Help") };
         var esmOpt = new Option<string>("--esm")
         {
-            Description = "Path to the converted output plugin (.esm) to compare against",
+            Description = CliText.Get("Cli_ActorLedgerCommand_Create_esmOpt_Help"),
             Required = true
         };
         var pcEsmOpt = new Option<string>("--pc-esm")
         {
-            Description = "Optional PC master ESM — improves base/worldspace name resolution for master FormIDs"
+            Description = CliText.Get("Cli_ActorLedgerCommand_Create_pcEsmOpt_Help")
         };
 
         command.Arguments.Add(dmpArg);

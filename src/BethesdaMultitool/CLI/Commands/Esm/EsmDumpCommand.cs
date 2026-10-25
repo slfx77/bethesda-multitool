@@ -16,20 +16,20 @@ public static class EsmDumpCommand
 {
     public static Command CreateDumpCommand()
     {
-        var command = new Command("dump", "Dump records of a specific type");
+        var command = new Command("dump", CliText.Get("Cli_EsmDumpCommand_CreateDumpCommand_command_Help"));
 
-        var fileArg = new Argument<string>("file") { Description = "Path to the ESM file" };
-        var typeArg = new Argument<string>("type") { Description = "Record type to dump (e.g., LAND, NPC_, WEAP)" };
+        var fileArg = new Argument<string>("file") { Description = CliText.Get("Cli_EsmDumpCommand_CreateDumpCommand_fileArg_Help") };
+        var typeArg = new Argument<string>("type") { Description = CliText.Get("Cli_EsmDumpCommand_CreateDumpCommand_typeArg_Help") };
         var limitOption = new Option<int>("-l", "--limit")
-            { Description = "Maximum number of records to dump (0 = unlimited)", DefaultValueFactory = _ => 0 };
-        var hexOption = new Option<bool>("-x", "--hex") { Description = "Show hex dump of record data" };
+            { Description = CliText.Get("Cli_EsmDumpCommand_CreateDumpCommand_limitOption_Help"), DefaultValueFactory = _ => 0 };
+        var hexOption = new Option<bool>("-x", "--hex") { Description = CliText.Get("Cli_EsmDumpCommand_CreateDumpCommand_hexOption_Help") };
         var hexLimitOption = new Option<int>("--hex-limit")
-            { Description = "Decoded payload bytes to display (0 = all)", DefaultValueFactory = _ => 256 };
-        var formIdOption = new Option<string?>("--formid") { Description = "Select hexadecimal FormID" };
-        var offsetOption = new Option<string?>("--offset") { Description = "Select hexadecimal record offset" };
-        var outputOption = new Option<string?>("--output", "-o") { Description = "Write one payload and .json metadata" };
+            { Description = CliText.Get("Cli_EsmDumpCommand_CreateDumpCommand_hexLimitOption_Help"), DefaultValueFactory = _ => 256 };
+        var formIdOption = new Option<string?>("--formid") { Description = CliText.Get("Cli_EsmDumpCommand_CreateDumpCommand_formIdOption_Help") };
+        var offsetOption = new Option<string?>("--offset") { Description = CliText.Get("Cli_EsmDumpCommand_CreateDumpCommand_offsetOption_Help") };
+        var outputOption = new Option<string?>("--output", "-o") { Description = CliText.Get("Cli_EsmDumpCommand_CreateDumpCommand_outputOption_Help") };
         var payloadOption = new Option<string>("--payload")
-            { Description = "Binary payload representation: stored or decoded", DefaultValueFactory = _ => "decoded" };
+            { Description = CliText.Get("Cli_EsmDumpCommand_CreateDumpCommand_payloadOption_Help"), DefaultValueFactory = _ => "decoded" };
 
         command.Arguments.Add(fileArg);
         command.Arguments.Add(typeArg);
@@ -57,15 +57,15 @@ public static class EsmDumpCommand
 
     public static Command CreateTraceCommand()
     {
-        var command = new Command("trace", "Trace record/GRUP structure at a specific offset");
+        var command = new Command("trace", CliText.Get("Cli_EsmDumpCommand_CreateTraceCommand_command_Help"));
 
-        var fileArg = new Argument<string>("file") { Description = "Path to the ESM file" };
+        var fileArg = new Argument<string>("file") { Description = CliText.Get("Cli_EsmDumpCommand_CreateTraceCommand_fileArg_Help") };
         var offsetOption = new Option<string?>("-o", "--offset")
-            { Description = "Starting offset in hex (e.g., 0x1000)" };
-        var stopOption = new Option<string?>("-s", "--stop") { Description = "Stop offset in hex" };
-        var depthOption = new Option<int?>("-d", "--depth") { Description = "Filter to specific nesting depth" };
+            { Description = CliText.Get("Cli_EsmDumpCommand_CreateTraceCommand_offsetOption_Help") };
+        var stopOption = new Option<string?>("-s", "--stop") { Description = CliText.Get("Cli_EsmDumpCommand_CreateTraceCommand_stopOption_Help") };
+        var depthOption = new Option<int?>("-d", "--depth") { Description = CliText.Get("Cli_EsmDumpCommand_CreateTraceCommand_depthOption_Help") };
         var limitOption = new Option<int>("-l", "--limit")
-            { Description = "Maximum number of records to trace (0 = unlimited)", DefaultValueFactory = _ => 0 };
+            { Description = CliText.Get("Cli_EsmDumpCommand_CreateTraceCommand_limitOption_Help"), DefaultValueFactory = _ => 0 };
 
         command.Arguments.Add(fileArg);
         command.Options.Add(offsetOption);

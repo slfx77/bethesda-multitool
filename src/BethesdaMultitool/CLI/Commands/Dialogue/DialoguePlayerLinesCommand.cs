@@ -14,14 +14,14 @@ internal static class DialoguePlayerLinesCommand
     internal static Command CreatePlayerLinesCommand()
     {
         var command = new Command("player-lines",
-            "List the lines the player can say to an NPC (topic prompts + INFO overrides)");
+            CliText.Get("Cli_DialoguePlayerLinesCommand_CreatePlayerLinesCommand_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to ESM or DMP file" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_DialoguePlayerLinesCommand_CreatePlayerLinesCommand_inputArg_Help") };
         var npcArg = new Argument<string>("npc")
-            { Description = "NPC FormID (hex) or partial name (e.g. Ulysses)" };
-        var outputOpt = new Option<string?>("-o", "--output") { Description = "Write plain-text report to file" };
+            { Description = CliText.Get("Cli_DialoguePlayerLinesCommand_CreatePlayerLinesCommand_npcArg_Help") };
+        var outputOpt = new Option<string?>("-o", "--output") { Description = CliText.Get("Cli_DialoguePlayerLinesCommand_CreatePlayerLinesCommand_outputOpt_Help") };
         var includePromptlessOpt = new Option<bool>("--include-promptless")
-            { Description = "Include topics even when no INFO has a player-prompt override" };
+            { Description = CliText.Get("Cli_DialoguePlayerLinesCommand_CreatePlayerLinesCommand_includePromptlessOpt_Help") };
 
         command.Arguments.Add(inputArg);
         command.Arguments.Add(npcArg);

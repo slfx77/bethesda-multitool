@@ -21,20 +21,20 @@ internal static class ProbeShiftsCommand
     public static Command Create()
     {
         var command = new Command("probe-shifts",
-            "Sweep DMP files and capture runtime probe-discovered layout shifts (research command)");
+            CliText.Get("Cli_ProbeShiftsCommand_Create_command_Help"));
 
         var pathArg = new Argument<string>("path")
         {
-            Description = "Path to a .dmp file or a directory containing .dmp files"
+            Description = CliText.Get("Cli_ProbeShiftsCommand_Create_pathArg_Help")
         };
         var csvOpt = new Option<string>("--output", "-o")
         {
-            Description = "Path to write the flat CSV (one row per DMP)",
+            Description = CliText.Get("Cli_ProbeShiftsCommand_Create_csvOpt_Help"),
             DefaultValueFactory = _ => Path.Combine("TestOutput", "probe-shifts.csv")
         };
         var jsonOpt = new Option<string>("--json")
         {
-            Description = "Path to write the nested JSON detail",
+            Description = CliText.Get("Cli_ProbeShiftsCommand_Create_jsonOpt_Help"),
             DefaultValueFactory = _ => Path.Combine("TestOutput", "probe-shifts.json")
         };
 

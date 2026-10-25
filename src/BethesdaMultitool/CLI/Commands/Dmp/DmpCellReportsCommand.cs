@@ -16,15 +16,15 @@ internal static class DmpCellReportsCommand
     public static Command Create()
     {
         var command = new Command("cell-reports",
-            "Generate per-worldspace cell reports for DMP files (each worldspace -> its own file)");
+            CliText.Get("Cli_DmpCellReportsCommand_Create_command_Help"));
 
         var pathArg = new Argument<string>("path")
         {
-            Description = "Path to a .dmp file or a directory containing .dmp files"
+            Description = CliText.Get("Cli_DmpCellReportsCommand_Create_pathArg_Help")
         };
         var outputOpt = new Option<string?>("-o", "--output")
         {
-            Description = "Output directory (default: TestOutput/dmp_cell_reports/)"
+            Description = CliText.Get("Cli_DmpCellReportsCommand_Create_outputOpt_Help")
         };
 
         command.Arguments.Add(pathArg);

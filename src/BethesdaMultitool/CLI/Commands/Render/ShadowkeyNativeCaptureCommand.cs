@@ -10,12 +10,12 @@ internal static class ShadowkeyNativeCaptureCommand
     internal static Command Create()
     {
         var command = new Command("capture-shadowkey-native",
-            "Capture one real Shadowkey pack slot as a new 512x512 native PNG and provenance receipt (Windows GUI build only).");
-        var pack = new Argument<string>("pack") { Description = "Real models.huge path; requires sibling models.idx and models.txt" };
-        var output = new Option<string>("--output", "-o") { Required = true, Description = "New PNG destination; never overwrites" };
-        var slot = new Option<int>("--slot") { Required = true, Description = "Original zero-based pack slot" };
-        var frame = new Option<int>("--frame") { DefaultValueFactory = _ => 0, Description = "Static frame, default 0" };
-        var skin = new Option<int>("--skin") { DefaultValueFactory = _ => 0, Description = "Skin, default 0" };
+            CliText.Get("Cli_ShadowkeyNativeCaptureCommand_Create_command_Help"));
+        var pack = new Argument<string>("pack") { Description = CliText.Get("Cli_ShadowkeyNativeCaptureCommand_Create_pack_Help") };
+        var output = new Option<string>("--output", "-o") { Required = true, Description = CliText.Get("Cli_ShadowkeyNativeCaptureCommand_Create_output_Help") };
+        var slot = new Option<int>("--slot") { Required = true, Description = CliText.Get("Cli_ShadowkeyNativeCaptureCommand_Create_slot_Help") };
+        var frame = new Option<int>("--frame") { DefaultValueFactory = _ => 0, Description = CliText.Get("Cli_ShadowkeyNativeCaptureCommand_Create_frame_Help") };
+        var skin = new Option<int>("--skin") { DefaultValueFactory = _ => 0, Description = CliText.Get("Cli_ShadowkeyNativeCaptureCommand_Create_skin_Help") };
         command.Arguments.Add(pack);
         command.Options.Add(output);
         command.Options.Add(slot);

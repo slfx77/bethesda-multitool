@@ -47,34 +47,34 @@ public static class DmpRecoveryProbeCommand
     {
         var inputArg = new Argument<string>("path")
         {
-            Description = "Path to a .dmp file or directory containing .dmp files"
+            Description = CliText.Get("Cli_DmpRecoveryProbeCommand_Create_inputArg_Help")
         };
         var csvOpt = new Option<string?>("--csv")
         {
-            Description = "Directory to write recovery_probe_bsa.csv / recovery_probe_zlib.csv (omit for console-only)"
+            Description = CliText.Get("Cli_DmpRecoveryProbeCommand_Create_csvOpt_Help")
         };
         var maxZlibStreamsOpt = new Option<int>("--max-zlib-streams")
         {
-            Description = "Maximum zlib candidates to trial-inflate per dump",
+            Description = CliText.Get("Cli_DmpRecoveryProbeCommand_Create_maxZlibStreamsOpt_Help"),
             DefaultValueFactory = _ => 50
         };
         var maxInflateMbOpt = new Option<int>("--max-inflate-mb")
         {
-            Description = "Total inflated-byte budget per dump, in MB (8 MB per-stream cap applies on top)",
+            Description = CliText.Get("Cli_DmpRecoveryProbeCommand_Create_maxInflateMbOpt_Help"),
             DefaultValueFactory = _ => 64
         };
         var recursiveOpt = new Option<bool>("-r", "--recursive")
         {
-            Description = "Search input directory recursively"
+            Description = CliText.Get("Cli_DmpRecoveryProbeCommand_Create_recursiveOpt_Help")
         };
         var fastOpt = new Option<bool>("--fast")
         {
-            Description = "Use lightweight DMP analysis before coverage; faster but less faithful to GUI coverage"
+            Description = CliText.Get("Cli_DmpRecoveryProbeCommand_Create_fastOpt_Help")
         };
 
         var command = new Command(
             "recovery-probe",
-            "Probe uncovered DMP gap regions for walkable BSA tables and trial-inflatable zlib streams");
+            CliText.Get("Cli_DmpRecoveryProbeCommand_Create_command_Help"));
         command.Arguments.Add(inputArg);
         command.Options.Add(csvOpt);
         command.Options.Add(maxZlibStreamsOpt);

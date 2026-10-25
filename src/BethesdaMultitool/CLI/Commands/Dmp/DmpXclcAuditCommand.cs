@@ -33,20 +33,20 @@ public static class DmpXclcAuditCommand
     {
         var inputArg = new Argument<string>("path")
         {
-            Description = "Path to a .dmp file or directory containing .dmp files"
+            Description = CliText.Get("Cli_DmpXclcAuditCommand_Create_inputArg_Help")
         };
         var csvOpt = new Option<string?>("--csv")
         {
-            Description = "Directory to write per-dump CSVs (cells + contested XCLCs) and append a shared summary row"
+            Description = CliText.Get("Cli_DmpXclcAuditCommand_Create_csvOpt_Help")
         };
         var recursiveOpt = new Option<bool>("-r", "--recursive")
         {
-            Description = "Search input directory recursively"
+            Description = CliText.Get("Cli_DmpXclcAuditCommand_Create_recursiveOpt_Help")
         };
 
         var command = new Command(
             "xclc-audit",
-            "Audit the DMP ±200B XCLC-to-CELL grid attachment rule for contested/stolen grids");
+            CliText.Get("Cli_DmpXclcAuditCommand_Create_command_Help"));
         command.Arguments.Add(inputArg);
         command.Options.Add(csvOpt);
         command.Options.Add(recursiveOpt);

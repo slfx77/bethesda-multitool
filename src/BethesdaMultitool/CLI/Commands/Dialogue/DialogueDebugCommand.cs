@@ -16,10 +16,10 @@ internal static class DialogueDebugCommand
     internal static Command CreateDebugCommand()
     {
         var command = new Command("debug",
-            "Show raw dialogue topic-info (TESTopicInfo) bytes from a memory dump (developer offset debugging)");
+            CliText.Get("Cli_DialogueDebugCommand_CreateDebugCommand_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to memory dump (.dmp) file" };
-        var countOpt = new Option<int?>("--count") { Description = "Number of records to dump (default 20)" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_DialogueDebugCommand_CreateDebugCommand_inputArg_Help") };
+        var countOpt = new Option<int?>("--count") { Description = CliText.Get("Cli_DialogueDebugCommand_CreateDebugCommand_countOpt_Help") };
 
         command.Arguments.Add(inputArg);
         command.Options.Add(countOpt);

@@ -80,62 +80,61 @@ internal static class DialogueSpeakCommand
     internal static Command Create()
     {
         var command = new Command("speak",
-            "Sample a LIP's facial channel weights on the documented speech clock and, with face parts, render each sample");
+            CliText.Get("Cli_DialogueSpeakCommand_Create_command_Help"));
         command.Arguments.Add(new Argument<string>("lip")
         {
-            Description = "A .lip file, or the LIP's virtual path inside --source"
+            Description = CliText.Get("Cli_DialogueSpeakCommand_Create_Description_Help")
         });
         command.Options.Add(new Option<string?>("--source")
         {
-            Description = "A folder, game data folder or archive the LIP (and, by default, the parts) resolve in"
+            Description = CliText.Get("Cli_DialogueSpeakCommand_Create_Description_Help_2")
         });
         command.Options.Add(new Option<string?>("--meshes")
         {
-            Description = "A folder, game data folder or archive the parts resolve in; defaults to --source"
+            Description = CliText.Get("Cli_DialogueSpeakCommand_Create_Description_Help_3")
         });
         command.Options.Add(new Option<string[]?>("--part")
         {
-            Description = "A face part as kind=virtual NIF path (kinds: head, mouth, teeth-lower, teeth-upper, tongue, " +
-                          "eye-left, eye-right); the TRI is the .tri beside the NIF. Repeat for more",
+            Description = CliText.Get("Cli_DialogueSpeakCommand_Create_Description_Help_4"),
             AllowMultipleArgumentsPerToken = false
         });
         command.Options.Add(new Option<bool>("--human-parts")
         {
-            Description = "Add the seven Fallout 3/New Vegas human face parts under meshes\\characters\\head"
+            Description = CliText.Get("Cli_DialogueSpeakCommand_Create_Description_Help_5")
         });
         command.Options.Add(new Option<string?>("--speech-delay")
         {
-            Description = "The fSpeechDelay in seconds (invariant decimal); exclusive with --master"
+            Description = CliText.Get("Cli_DialogueSpeakCommand_Create_Description_Help_6")
         });
         command.Options.Add(new Option<string[]?>("--master")
         {
-            Description = "A plugin whose GMSTs resolve fSpeechDelay; repeat in load order. Exclusive with --speech-delay",
+            Description = CliText.Get("Cli_DialogueSpeakCommand_Create_Description_Help_7"),
             AllowMultipleArgumentsPerToken = false
         });
         command.Options.Add(new Option<int?>("--cadence")
         {
-            Description = "Preview updates per second, 1 to 1000 (default 60); recorded in the output"
+            Description = CliText.Get("Cli_DialogueSpeakCommand_Create_Description_Help_8")
         });
         command.Options.Add(new Option<string[]?>("--time")
         {
-            Description = "Sample times in seconds of decoded audio, comma-separated or repeated",
+            Description = CliText.Get("Cli_DialogueSpeakCommand_Create_Description_Help_9"),
             AllowMultipleArgumentsPerToken = false
         });
         command.Options.Add(new Option<string?>("--interval")
         {
-            Description = "Also sample every interval seconds from 0 to the end of the speech queue"
+            Description = CliText.Get("Cli_DialogueSpeakCommand_Create_Description_Help_10")
         });
         command.Options.Add(new Option<string?>("--policy")
         {
-            Description = "Morph naming policy: fallout3-newvegas-ee (default, the documented Ee repair) or exact-source"
+            Description = CliText.Get("Cli_DialogueSpeakCommand_Create_Description_Help_11")
         });
         command.Options.Add(new Option<string?>("--output", "-o")
         {
-            Description = "Directory for speech-frames.json and one PNG per sample; omitted writes the JSON to standard output"
+            Description = CliText.Get("Cli_DialogueSpeakCommand_Create_Description_Help_12")
         });
         command.Options.Add(new Option<int?>("--size")
         {
-            Description = "The square PNG edge in pixels, 32 to 4096 (default 512)"
+            Description = CliText.Get("Cli_DialogueSpeakCommand_Create_Description_Help_13")
         });
         command.SetAction(async (result, cancellationToken) =>
         {

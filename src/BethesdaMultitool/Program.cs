@@ -143,6 +143,7 @@ public static class Program
 
     private static int RunCli(string[] args)
     {
+        using var display = CliText.UsePreferences();
         // Spectre captures Console.Out on its first use. Set its encoding before that writer exists.
         Console.OutputEncoding = Encoding.UTF8;
         var originalArgs = args;
@@ -175,7 +176,7 @@ public static class Program
             AnsiConsole.Write(
                 new FigletText("Bethesda Multitool")
                     .Color(Color.Green));
-            AnsiConsole.MarkupLine("[grey]Analyze and convert assets across Bethesda games - CLI Mode[/]");
+            AnsiConsole.MarkupLine($"[grey]{Markup.Escape(CliText.Get("Cli_Program_Banner"))}[/]");
             AnsiConsole.WriteLine();
         }
 
@@ -331,30 +332,30 @@ public static class Program
     private static RootCommand BuildRootCommand()
     {
         var rootCommand = new RootCommand(
-            "Bethesda Multitool - analyze and convert game assets across Bethesda titles (Morrowind through Starfield)");
+            CliText.Get("Cli_Program_BuildRootCommand_rootCommand_Help"));
 
         var inputArgument = new Argument<string?>("input")
         {
-            Description = "Path to memory dump file (.dmp) or DDX file/directory",
+            Description = CliText.Get("Cli_Program_BuildRootCommand_inputArgument_Help"),
             DefaultValueFactory = _ => null
         };
         var outputOption = new Option<string>("-o", "--output")
         {
-            Description = "Output directory for carved files",
+            Description = CliText.Get("Cli_Program_BuildRootCommand_outputOption_Help"),
             DefaultValueFactory = _ => "output"
         };
         var noGuiOption = new Option<bool>("-n", "--no-gui")
         {
-            Description = "Run in command-line mode without GUI (Windows only)"
+            Description = CliText.Get("Cli_Program_BuildRootCommand_noGuiOption_Help")
         };
         var convertDdxOption = new Option<bool>("--convert-ddx", "--convert")
         {
-            Description = "Enable format conversions (DDX -> DDS textures, XUR -> XUI interfaces)",
+            Description = CliText.Get("Cli_Program_BuildRootCommand_convertDdxOption_Help"),
             DefaultValueFactory = _ => true
         };
         var typesOption = new Option<string[]>("-t", "--types")
         {
-            Description = "File types to extract (e.g., dds ddx xma nif)",
+            Description = CliText.Get("Cli_Program_BuildRootCommand_typesOption_Help"),
 
             // Without this, only the first value after -t binds; the rest become unmatched tokens,
             // which RootCommand rejects outright. The space-separated form this Description
@@ -363,16 +364,16 @@ public static class Program
         };
         var verboseOption = new Option<bool>("-v", "--verbose")
         {
-            Description = "Enable verbose output"
+            Description = CliText.Get("Cli_Program_BuildRootCommand_verboseOption_Help")
         };
         var maxFilesOption = new Option<int>("--max-files")
         {
-            Description = "Maximum files to extract per type",
+            Description = CliText.Get("Cli_Program_BuildRootCommand_maxFilesOption_Help"),
             DefaultValueFactory = _ => 10000
         };
         var pcFriendlyOption = new Option<bool>("--pc-friendly", "-pc")
         {
-            Description = "Enable PC-friendly normal map conversion (merges normal + specular maps)",
+            Description = CliText.Get("Cli_Program_BuildRootCommand_pcFriendlyOption_Help"),
             DefaultValueFactory = _ => true
         };
 
@@ -404,7 +405,8 @@ public static class Program
 
             if (!File.Exists(input) && !Directory.Exists(input))
             {
-                AnsiConsole.MarkupLine($"[red]Error:[/] Input path not found: {input}");
+                AnsiConsole.MarkupLine($"[red]{Markup.Escape(CliText.Get("Cli_Common_ErrorPrefix"))}[/] " +
+                    Markup.Escape(CliText.Format("Cli_Program_InputPathNotFound", input)));
                 return 1;
             }
 
@@ -416,7 +418,7 @@ public static class Program
             }
             catch (Exception ex)
             {
-                AnsiConsole.MarkupLine($"[red]Error:[/] {ex.Message}");
+                AnsiConsole.MarkupLine($"[red]{Markup.Escape(CliText.Get("Cli_Common_ErrorPrefix"))}[/] {Markup.Escape(ex.Message)}");
                 if (verbose)
                 {
                     AnsiConsole.WriteException(ex);

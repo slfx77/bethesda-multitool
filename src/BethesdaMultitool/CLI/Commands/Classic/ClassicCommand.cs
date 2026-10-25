@@ -52,7 +52,7 @@ public static class ClassicCommand
 
     public static Command Create()
     {
-        var command = new Command("classic", "Read classic (pre-Morrowind) game data");
+        var command = new Command("classic", CliText.Get("Cli_ClassicCommand_Create_command_Help"));
         command.Subcommands.Add(CreateTextCommand());
         command.Subcommands.Add(CreateMapCommand());
         command.Subcommands.Add(CreateMeshCommand());
@@ -66,7 +66,7 @@ public static class ClassicCommand
     private static Command CreateLevelCommand()
     {
         var command = new Command("level",
-            "Inspect or assemble classic level files (Battlespire BS6.BSA, Redguard maps\\*.RGM)");
+            CliText.Get("Cli_ClassicCommand_CreateLevelCommand_command_Help"));
         command.Subcommands.Add(CreateLevelInfoCommand());
         command.Subcommands.Add(CreateLevelExportCommand());
         return command;
@@ -74,11 +74,11 @@ public static class ClassicCommand
 
     private static Command CreateLevelInfoCommand()
     {
-        var command = new Command("info", "Summarize the level archive, or one level with --entry");
+        var command = new Command("info", CliText.Get("Cli_ClassicCommand_CreateLevelInfoCommand_command_Help"));
         var inputArg = new Argument<string>("input")
-            { Description = "BS6.BSA, a .BS6 file, or a Battlespire install/GAMEDATA directory" };
+            { Description = CliText.Get("Cli_ClassicCommand_CreateLevelInfoCommand_inputArg_Help") };
         var entryOption = new Option<string?>("--entry", "-e")
-            { Description = "Level name inside the archive (e.g. L8.BS6)" };
+            { Description = CliText.Get("Cli_ClassicCommand_CreateLevelInfoCommand_entryOption_Help") };
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
         command.SetAction((parseResult, _) => Guarded(() =>
@@ -99,22 +99,22 @@ public static class ClassicCommand
 
     private static Command CreateLevelExportCommand()
     {
-        var command = new Command("export", "Assemble one level's placed meshes into a single GLB");
+        var command = new Command("export", CliText.Get("Cli_ClassicCommand_CreateLevelExportCommand_command_Help"));
         var inputArg = new Argument<string>("input")
-            { Description = "BS6.BSA, a .BS6 file, or a Battlespire install/GAMEDATA directory" };
+            { Description = CliText.Get("Cli_ClassicCommand_CreateLevelExportCommand_inputArg_Help") };
         var entryOption = new Option<string?>("--entry", "-e")
-            { Description = "Level name inside the archive (e.g. L8.BS6)" };
+            { Description = CliText.Get("Cli_ClassicCommand_CreateLevelExportCommand_entryOption_Help") };
         var outputOption = new Option<string>("--output", "-o")
         {
-            Description = "Output directory for the GLB",
+            Description = CliText.Get("Cli_ClassicCommand_CreateLevelExportCommand_outputOption_Help"),
             DefaultValueFactory = _ => "TestOutput/classic-levels"
         };
         var pngOption = new Option<bool>("--png")
-            { Description = "Also rasterise a top-down and an oblique PNG preview beside the GLB (Redguard .RGM)" };
+            { Description = CliText.Get("Cli_ClassicCommand_CreateLevelExportCommand_pngOption_Help") };
         var levelOption = new Option<int?>("--level")
-            { Description = "Arena .MIF only: export just this level index (default: every level)" };
+            { Description = CliText.Get("Cli_ClassicCommand_CreateLevelExportCommand_levelOption_Help") };
         var infOption = new Option<string?>("--inf")
-            { Description = "Arena only: texture through this .INF instead of the level's own (or TCN/TWN default)" };
+            { Description = CliText.Get("Cli_ClassicCommand_CreateLevelExportCommand_infOption_Help") };
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
         command.Options.Add(outputOption);
@@ -524,7 +524,7 @@ public static class ClassicCommand
     private static Command CreateDungeonCommand()
     {
         var command = new Command("dungeon",
-            "Inspect or assemble a whole Daggerfall dungeon (many RDB blocks on one grid)");
+            CliText.Get("Cli_ClassicCommand_CreateDungeonCommand_command_Help"));
         command.Subcommands.Add(CreateDungeonInfoCommand());
         command.Subcommands.Add(CreateDungeonExportCommand());
         return command;
@@ -532,11 +532,11 @@ public static class ClassicCommand
 
     private static Command CreateDungeonInfoCommand()
     {
-        var command = new Command("info", "List the dungeons in MAPS.BSA, or one dungeon's block grid with --entry");
-        var inputArg = new Argument<string>("input") { Description = "A Daggerfall install or ARENA2 directory" };
-        var entryOption = new Option<string?>("--entry", "-e") { Description = "Location name (substring match)" };
+        var command = new Command("info", CliText.Get("Cli_ClassicCommand_CreateDungeonInfoCommand_command_Help"));
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_ClassicCommand_CreateDungeonInfoCommand_inputArg_Help") };
+        var entryOption = new Option<string?>("--entry", "-e") { Description = CliText.Get("Cli_ClassicCommand_CreateDungeonInfoCommand_entryOption_Help") };
         var limitOption = new Option<int>("--limit", "-l")
-            { Description = "Rows to list", DefaultValueFactory = _ => 40 };
+            { Description = CliText.Get("Cli_ClassicCommand_CreateDungeonInfoCommand_limitOption_Help"), DefaultValueFactory = _ => 40 };
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
         command.Options.Add(limitOption);
@@ -549,11 +549,11 @@ public static class ClassicCommand
 
     private static Command CreateDungeonExportCommand()
     {
-        var command = new Command("export", "Assemble a whole dungeon into one textured GLB");
-        var inputArg = new Argument<string>("input") { Description = "A Daggerfall install or ARENA2 directory" };
+        var command = new Command("export", CliText.Get("Cli_ClassicCommand_CreateDungeonExportCommand_command_Help"));
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_ClassicCommand_CreateDungeonExportCommand_inputArg_Help") };
         var entryOption = new Option<string>("--entry", "-e")
-            { Description = "Location name (substring match)", Required = true };
-        var outputOption = new Option<string>("--output", "-o") { Description = "Output directory", Required = true };
+            { Description = CliText.Get("Cli_ClassicCommand_CreateDungeonExportCommand_entryOption_Help"), Required = true };
+        var outputOption = new Option<string>("--output", "-o") { Description = CliText.Get("Cli_ClassicCommand_CreateDungeonExportCommand_outputOption_Help"), Required = true };
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
         command.Options.Add(outputOption);
@@ -721,7 +721,7 @@ public static class ClassicCommand
 
     private static Command CreateBlockCommand()
     {
-        var command = new Command("block", "Inspect or render classic world blocks (Daggerfall BLOCKS.BSA RMB/RDB)");
+        var command = new Command("block", CliText.Get("Cli_ClassicCommand_CreateBlockCommand_command_Help"));
         command.Subcommands.Add(CreateBlockInfoCommand());
         command.Subcommands.Add(CreateBlockExportCommand());
         return command;
@@ -729,11 +729,11 @@ public static class ClassicCommand
 
     private static Command CreateBlockInfoCommand()
     {
-        var command = new Command("info", "Summarize the block archive, or one block with --entry");
+        var command = new Command("info", CliText.Get("Cli_ClassicCommand_CreateBlockInfoCommand_command_Help"));
         var inputArg = new Argument<string>("input")
-            { Description = "BLOCKS.BSA, or a Daggerfall install/data directory" };
+            { Description = CliText.Get("Cli_ClassicCommand_CreateBlockInfoCommand_inputArg_Help") };
         var entryOption = new Option<string?>("--entry", "-e")
-            { Description = "Block name (e.g. WALLAA03.RMB, N0000071.RDB)" };
+            { Description = CliText.Get("Cli_ClassicCommand_CreateBlockInfoCommand_entryOption_Help") };
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
         command.SetAction((parseResult, _) => Guarded(() => RunBlockInfo(
@@ -745,27 +745,24 @@ public static class ClassicCommand
     private static Command CreateBlockExportCommand()
     {
         var command = new Command("export",
-            "Render one block's images to PNG (RMB: the automap, in the game's own colors by default, and the ground " +
-            "grid; RDB: the object plan)");
+            CliText.Get("Cli_ClassicCommand_CreateBlockExportCommand_command_Help"));
         var inputArg = new Argument<string>("input")
-            { Description = "BLOCKS.BSA, or a Daggerfall install/data directory" };
-        var entryOption = new Option<string>("--entry", "-e") { Description = "Block name", Required = true };
+            { Description = CliText.Get("Cli_ClassicCommand_CreateBlockExportCommand_inputArg_Help") };
+        var entryOption = new Option<string>("--entry", "-e") { Description = CliText.Get("Cli_ClassicCommand_CreateBlockExportCommand_entryOption_Help"), Required = true };
         var outputOption = new Option<string>("--output", "-o")
         {
-            Description = "Output directory",
+            Description = CliText.Get("Cli_ClassicCommand_CreateBlockExportCommand_outputOption_Help"),
             DefaultValueFactory = _ => "TestOutput/classic-blocks"
         };
         var scaleOption = new Option<int>("--scale")
         {
             Description =
-                "Pixels per automap cell (default 8); ground tiles draw 4x this, dungeon plans are 64x this pixels square",
+                CliText.Get("Cli_ClassicCommand_CreateBlockExportCommand_scaleOption_Help"),
             DefaultValueFactory = _ => 8
         };
         var colorsOption = new Option<string>("--colors")
         {
-            Description = "RMB automap only: automap (the default: FALL.EXE's own town automap colors through the " +
-                          "PAL.RAW beside BLOCKS.BSA, codes 0, 250 and 251 transparent; the hues and the reason when " +
-                          "PAL.RAW cannot be read) or diagnostic (stable hues per code, code 0 dark gray)",
+            Description = CliText.Get("Cli_ClassicCommand_CreateBlockExportCommand_colorsOption_Help"),
             DefaultValueFactory = _ => AutomapColors
         };
         colorsOption.AcceptOnlyFromAmong(AutomapColors, DiagnosticColors);
@@ -1119,7 +1116,7 @@ public static class ClassicCommand
     private static Command CreateMeshCommand()
     {
         var command = new Command("mesh",
-            "Inspect or export classic 3D meshes (Daggerfall ARCH3D.BSA, Battlespire 3D.BSA/3D.BS6/.3D, Van Buren .grp B3D and Granny 2 payloads)");
+            CliText.Get("Cli_ClassicCommand_CreateMeshCommand_command_Help"));
         command.Subcommands.Add(CreateMeshInfoCommand());
         command.Subcommands.Add(CreateMeshExportCommand());
         return command;
@@ -1127,15 +1124,15 @@ public static class ClassicCommand
 
     private static Command CreateMeshInfoCommand()
     {
-        var command = new Command("info", "Summarize a mesh archive, or one mesh with --entry");
+        var command = new Command("info", CliText.Get("Cli_ClassicCommand_CreateMeshInfoCommand_command_Help"));
         var inputArg = new Argument<string>("input")
         {
-            Description = "ARCH3D.BSA / 3D.BSA / 3D.BS6 / a .3D file, or a game install or data directory"
+            Description = CliText.Get("Cli_ClassicCommand_CreateMeshInfoCommand_inputArg_Help")
         };
         var entryOption = new Option<string?>("--entry", "-e")
         {
             Description =
-                "One mesh to describe: a Daggerfall object id, a Battlespire entry name, or a Van Buren .grp entry index / mesh name"
+                CliText.Get("Cli_ClassicCommand_CreateMeshInfoCommand_entryOption_Help")
         };
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
@@ -1148,19 +1145,19 @@ public static class ClassicCommand
     private static Command CreateMeshExportCommand()
     {
         var command = new Command("export",
-            "Export one mesh to GLB (textured when TEXTURE.nnn + ART_PAL.COL sit beside the archive, BSI.BSA beside a Battlespire mesh, or WORLD.INI above a Redguard .ROB)");
+            CliText.Get("Cli_ClassicCommand_CreateMeshExportCommand_command_Help"));
         var inputArg = new Argument<string>("input")
         {
-            Description = "ARCH3D.BSA / 3D.BSA / 3D.BS6 / a .3D file, or a game install or data directory"
+            Description = CliText.Get("Cli_ClassicCommand_CreateMeshExportCommand_inputArg_Help")
         };
         var entryOption = new Option<string?>("--entry", "-e")
         {
             Description =
-                "The mesh to export: a Daggerfall object id, a Battlespire entry name, or a Van Buren .grp entry index / mesh name (omit for a loose .3D file)"
+                CliText.Get("Cli_ClassicCommand_CreateMeshExportCommand_entryOption_Help")
         };
         var outputOption = new Option<string>("--output", "-o")
         {
-            Description = "Output directory for the GLB",
+            Description = CliText.Get("Cli_ClassicCommand_CreateMeshExportCommand_outputOption_Help"),
             DefaultValueFactory = _ => "TestOutput/classic-meshes"
         };
         command.Arguments.Add(inputArg);
@@ -2165,20 +2162,19 @@ public static class ClassicCommand
 
     private static Command CreateExeCommand()
     {
-        var command = new Command("exe", "Unpack a compressed classic game executable (Arena A.EXE)");
-        var inputArg = new Argument<string>("input") { Description = "The packed executable" };
+        var command = new Command("exe", CliText.Get("Cli_ClassicCommand_CreateExeCommand_command_Help"));
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_ClassicCommand_CreateExeCommand_inputArg_Help") };
         var outputOption = new Option<string?>("--output", "-o")
         {
-            Description = "Where to write the output (default: alongside the input, .unpacked.exe, or .rebuilt.exe with --mz)"
+            Description = CliText.Get("Cli_ClassicCommand_CreateExeCommand_outputOption_Help")
         };
         var infoOnlyOption = new Option<bool>("--info")
         {
-            Description = "Report sizes without writing the unpacked image"
+            Description = CliText.Get("Cli_ClassicCommand_CreateExeCommand_infoOnlyOption_Help")
         };
         var mzOption = new Option<bool>("--mz")
         {
-            Description = "Write a standard MZ executable (header, the original relocation table, image) " +
-                          "instead of the raw load image, for disassemblers such as Ghidra's MZ loader"
+            Description = CliText.Get("Cli_ClassicCommand_CreateExeCommand_mzOption_Help")
         };
         command.Arguments.Add(inputArg);
         command.Options.Add(outputOption);
@@ -2273,7 +2269,7 @@ public static class ClassicCommand
 
     private static Command CreateMapCommand()
     {
-        var command = new Command("map", "Inspect or export classic voxel maps (Arena .MIF / .RMD)");
+        var command = new Command("map", CliText.Get("Cli_ClassicCommand_CreateMapCommand_command_Help"));
         command.Subcommands.Add(CreateMapInfoCommand());
         command.Subcommands.Add(CreateMapExportCommand());
         return command;
@@ -2281,11 +2277,11 @@ public static class ClassicCommand
 
     private static Command CreateMapInfoCommand()
     {
-        var command = new Command("info", "Show a map's dimensions, levels and chunk inventory");
-        var inputArg = new Argument<string>("input") { Description = "A .MIF or .RMD file" };
+        var command = new Command("info", CliText.Get("Cli_ClassicCommand_CreateMapInfoCommand_command_Help"));
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_ClassicCommand_CreateMapInfoCommand_inputArg_Help") };
         var entryOption = new Option<string?>("--entry", "-e")
         {
-            Description = "Virtual path of the map inside an archive input"
+            Description = CliText.Get("Cli_ClassicCommand_CreateMapInfoCommand_entryOption_Help")
         };
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
@@ -2298,49 +2294,41 @@ public static class ClassicCommand
     private static Command CreateMapExportCommand()
     {
         var command = new Command("export",
-            "Render a map to PNG: an Arena map's textured top view or the game's own automap (one image per level), " +
-            "or the voxel layers (one image per layer)");
+            CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_command_Help"));
         var inputArg = new Argument<string>("input")
-            { Description = "A .MIF or .RMD file, or an archive with --entry (the ARENA directory with --location)" };
+            { Description = CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_inputArg_Help") };
         var entryOption = new Option<string?>("--entry", "-e")
         {
-            Description = "Virtual path of the map inside an archive input"
+            Description = CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_entryOption_Help")
         };
         var outputOption = new Option<string>("--output", "-o")
         {
-            Description = "Output directory for PNG layers",
+            Description = CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_outputOption_Help"),
             DefaultValueFactory = _ => "TestOutput/classic-maps"
         };
         var scaleOption = new Option<int?>("--scale")
         {
-            Description = "Pixels per voxel. Arena top view: a power of two from 1 to 128, automatic when omitted (up to " +
-                          "64 within 4,096 pixels); 64 is texel-exact for every voxel texture, 128 also for the " +
-                          "world-mapped water and lava (one texel a native unit); Arena game automap: default 3, the " +
-                          "game's cell; every other map and the diagnostic planes: default 4"
+            Description = CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_scaleOption_Help")
         };
         var colorsOption = new Option<string>("--colors")
         {
-            Description = "Arena only: textures (the textured top view, the default when an install is found), " +
-                          "diagnostic (the FLOR, MAP1 and MAP2 planes in hues) or automap (the game's own automap " +
-                          "colors from AUTOMAP.IMG, every cell fully explored, empty cells transparent; needs the install)",
+            Description = CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_colorsOption_Help"),
             DefaultValueFactory = _ => TexturesColors
         };
         colorsOption.AcceptOnlyFromAmong(TexturesColors, DiagnosticColors, AutomapColors);
         var thinWallsOption = new Option<string>("--thin-walls")
         {
-            Description = "Arena top view only: on strokes doors, see-through walls, edges, diagonals and walls over " +
-                          "passages; off writes the pure top view",
+            Description = CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_thinWallsOption_Help"),
             DefaultValueFactory = _ => "on"
         };
         thinWallsOption.AcceptOnlyFromAmong("on", "off");
         var locationOption = new Option<string?>("--location")
         {
-            Description = "Arena: generate a city from the executable's tables instead of reading a map file "
-                          + "(a CITYDATA name, or province:local); the input is the ARENA directory"
+            Description = CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_locationOption_Help")
         };
         var weatherOption = new Option<int>("--weather")
         {
-            Description = "Arena --location only: region weather 0-7 (0 clear), which picks the .INF",
+            Description = CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_weatherOption_Help"),
             DefaultValueFactory = _ => 0
         };
         command.Arguments.Add(inputArg);
@@ -2871,25 +2859,24 @@ public static class ClassicCommand
     {
         var command = new Command(
             "text",
-            "Dump a classic game's authored text (Arena: TEMPLATE.DAT strings + .INF on-screen text; " +
-            "Daggerfall: TEXT.RSC strings + BOOKS + quests; a single .QBN prints its decoded quest program)");
+            CliText.Get("Cli_ClassicCommand_CreateTextCommand_command_Help"));
         var inputArg = new Argument<string>("input")
         {
             Description =
-                "Install/data directory, or a single TEMPLATE.DAT, .INF, TEXT.RSC, BOKnnnnn.TXT, .QRC, .QBN or ENGLISH.RTX file"
+                CliText.Get("Cli_ClassicCommand_CreateTextCommand_inputArg_Help")
         };
         var filterOption = new Option<string?>("--filter", "-f")
         {
-            Description = "Only show entries whose text or name contains this substring (case-insensitive)"
+            Description = CliText.Get("Cli_ClassicCommand_CreateTextCommand_filterOption_Help")
         };
         var sourceOption = new Option<string>("--source", "-s")
         {
-            Description = "Which sources to read: template, inf (Arena), text, books, quests (Daggerfall), or all",
+            Description = CliText.Get("Cli_ClassicCommand_CreateTextCommand_sourceOption_Help"),
             DefaultValueFactory = _ => "all"
         };
         var limitOption = new Option<int>("--limit", "-l")
         {
-            Description = "Maximum entries to print (0 = no limit)",
+            Description = CliText.Get("Cli_ClassicCommand_CreateTextCommand_limitOption_Help"),
             DefaultValueFactory = _ => 0
         };
 

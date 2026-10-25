@@ -23,24 +23,24 @@ public static class EsmGameplayAuditCommand
     public static Command CreateGameplayAuditCommand()
     {
         var command = new Command("audit-gameplay",
-            "Audit a generated ESM against its source DMP and master ESM (cell merges, terrain, map markers, NPC appearance)");
-        var generatedArg = new Argument<string>("generated-esm") { Description = "Generated ESM to audit" };
+            CliText.Get("Cli_EsmGameplayAuditCommand_CreateGameplayAuditCommand_command_Help"));
+        var generatedArg = new Argument<string>("generated-esm") { Description = CliText.Get("Cli_EsmGameplayAuditCommand_CreateGameplayAuditCommand_generatedArg_Help") };
         var sourceDmpOpt = new Option<string>("--source-dmp")
         {
-            Description = "Source DMP used to build the ESM"
+            Description = CliText.Get("Cli_EsmGameplayAuditCommand_CreateGameplayAuditCommand_sourceDmpOpt_Help")
         };
         var pcEsmOpt = new Option<string>("--pc-esm")
         {
-            Description = "PC master ESM used as conversion baseline"
+            Description = CliText.Get("Cli_EsmGameplayAuditCommand_CreateGameplayAuditCommand_pcEsmOpt_Help")
         };
         var outputOpt = new Option<string>("--output")
         {
-            Description = "Output directory",
+            Description = CliText.Get("Cli_EsmGameplayAuditCommand_CreateGameplayAuditCommand_outputOpt_Help"),
             DefaultValueFactory = _ => "gameplay_audit"
         };
         var actorOpt = new Option<string[]>("--actor")
         {
-            Description = "Actor label/FormID to include in appearance audit",
+            Description = CliText.Get("Cli_EsmGameplayAuditCommand_CreateGameplayAuditCommand_actorOpt_Help"),
             AllowMultipleArgumentsPerToken = false
         };
 
