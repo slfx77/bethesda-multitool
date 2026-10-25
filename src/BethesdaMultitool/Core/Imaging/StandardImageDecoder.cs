@@ -108,7 +108,7 @@ internal static class StandardImageDecoder
 
             if (!image.HasAlpha)
             {
-                image.Alpha(AlphaOption.Opaque);
+                image.Alpha(AlphaAction.Opaque);
             }
 
             using var pixels = image.GetPixels();

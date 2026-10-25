@@ -38,8 +38,8 @@
       },
       "Magick.NET.Core": {
         "type": "Transitive",
-        "resolved": "14.14.0",
-        "contentHash": "pACR3w4QmjBkebtYvZwNk0oow8YwEAF4CLfzSrGmPcWsObL8wvt/lOXsrzK9M0cVwYES7jp+bdnHQBTeQgfoIg=="
+        "resolved": "15.0.0",
+        "contentHash": "mP/VovMRuXBX2Rcnn1wWu0Zur6cjsf8IQhmTUCrasEk8cyAtN5sjHE7NxiH88whw8/2mjRvuphKUwj6bAZslpQ=="
       },
       "Microsoft.ApplicationInsights": {
         "type": "Transitive",
@@ -199,7 +199,7 @@
         "dependencies": {
           "BCnEncoder.Net": "[2.2.0, )",
           "DDXConv": "[1.0.0, )",
-          "Magick.NET-Q16-AnyCPU": "[14.14.0, )",
+          "Magick.NET-Q16-AnyCPU": "[15.0.0, )",
           "MeltySynth": "[2.4.1, )",
           "SharpGLTF.Toolkit": "[1.0.6, )",
           "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
@@ -224,7 +224,7 @@
         "type": "Project",
         "dependencies": {
           "BethesdaMultitool": "[1.0.0, )",
-          "Magick.NET-Q16-AnyCPU": "[14.14.0, )",
+          "Magick.NET-Q16-AnyCPU": "[15.0.0, )",
           "Shared": "[1.0.0, )",
           "Spectre.Console": "[0.55.2, )",
           "System.CommandLine": "[2.0.8, )"
@@ -244,6 +244,7 @@
         "dependencies": {
           "BCnEncoder.Net": "[2.2.0, )",
           "CommunityToolkit.HighPerformance": "[8.4.0, )",
+          "Magick.NET-Q16-AnyCPU": "[15.0.0, )",
           "SharpGLTF.Core": "[1.0.6, )",
           "SixLabors.ImageSharp": "[3.1.12, )",
           "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
@@ -289,11 +290,11 @@
       },
       "Magick.NET-Q16-AnyCPU": {
         "type": "CentralTransitive",
-        "requested": "[14.14.0, )",
-        "resolved": "14.14.0",
-        "contentHash": "fj6KqdjMRp58cw0oWtRS5eu+sKqn6ztpLt3UXcioL4AF0r4T9VPBTh9b24EUbhlp5pgETbagLh7/bsDbWjFnwA==",
+        "requested": "[15.0.0, )",
+        "resolved": "15.0.0",
+        "contentHash": "zcwOVCGvx4y+7xV+1Vlp1SMhfL5vc22xf7ahBMZ38xot/1Cmzi6lMZeZLlbjkD73PedRjStDu9v1qX8S0XmKjA==",
         "dependencies": {
-          "Magick.NET.Core": "14.14.0"
+          "Magick.NET.Core": "15.0.0"
         }
       },
       "MeltySynth": {

@@ -287,7 +287,7 @@ internal static class CompareCommand
     internal static (byte[] Pixels, int Width, int Height) LoadPng(string path)
     {
         using var image = new MagickImage(path);
-        image.Alpha(AlphaOption.Set);
+        image.Alpha(AlphaAction.Set);
         using var pixelView = image.GetPixels();
         var pixels = pixelView.ToByteArray(PixelMapping.RGBA)!;
         return (pixels, (int)image.Width, (int)image.Height);
