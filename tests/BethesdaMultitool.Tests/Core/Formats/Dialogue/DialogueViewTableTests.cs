@@ -30,6 +30,10 @@ public sealed class DialogueViewTableTests
         var document = DialogueViewReader.Read(stream, "0200AE2C.xml", TestContext.Current.CancellationToken);
         Assert.Equal(9, document.Nodes.Count);
         Assert.Equal(12, document.Links.Count);
+        Assert.Equal(new[] { "9", "10", "11", "12", "13", "14" },
+            document.Links.Where(link => link.StrokeColorArgb == 0xFF00FF00u).Select(link => link.Id));
+        Assert.Equal(new[] { "15", "16", "17", "18", "19", "20" },
+            document.Links.Where(link => link.StrokeColorArgb == 0xFF000000u).Select(link => link.Id));
         Assert.Equal(8, document.Nodes.Count(node => node.Table is not null));
         var node = Assert.Single(document.Nodes, item => item.Id == "1");
         Assert.Equal(new DialogueViewBounds(-200, 520, 200, 196), node.Bounds);

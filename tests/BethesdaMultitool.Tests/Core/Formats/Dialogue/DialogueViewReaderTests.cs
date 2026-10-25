@@ -34,6 +34,49 @@ public sealed class DialogueViewReaderTests
         Assert.True(stream.CanRead);
     }
 
+    /// <summary>Only exact source ARGB tokens replace the legacy fallback; malformed styling preserves the diagram and raw source.</summary>
+    /// <param name="pen">The original optional pen fragment.</param>
+    /// <param name="expected">The independently specified ARGB value, or null for the unchanged fallback.</param>
+    [Theory]
+    [InlineData("<Pen><Color>#FF00FF00</Color></Pen>", 0xFF00FF00u)]
+    [InlineData("<Pen><Color>#80402010</Color></Pen>", 0x80402010u)]
+    [InlineData("<Pen><Color>#00402010</Color></Pen>", 0x00402010u)]
+    [InlineData("<Pen><Color>#ff1234ab</Color></Pen>", 0xFF1234ABu)]
+    [InlineData("", null)]
+    [InlineData("<Pen/>", null)]
+    [InlineData("<Pen><Color/></Pen>", null)]
+    [InlineData("<Pen><Color>#GG00FF00</Color></Pen>", null)]
+    [InlineData("<Pen><Color>#123456</Color></Pen>", null)]
+    [InlineData("<Pen><Color>FF00FF00</Color></Pen>", null)]
+    [InlineData("<Pen><Color># FF00FF</Color></Pen>", null)]
+    [InlineData("<Pen><Color>#FFFF00FF00</Color></Pen>", null)]
+    public void AuthoredLinkColorPreservesExactArgbOrKeepsTheFallback(string pen, uint? expected)
+    {
+        var xml = Diagram.Replace("<Link Id=\"edge\">", "<Link Id=\"edge\">" + pen, StringComparison.Ordinal);
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var document = DialogueViewReader.Read(stream, "colors.xml", TestContext.Current.CancellationToken);
+        var link = Assert.Single(document.Links);
+        Assert.Equal(expected, link.StrokeColorArgb);
+        Assert.Equal("a", link.OriginId);
+        Assert.Equal("absent", link.DestinationId);
+        Assert.Equal(new[] { "1, 2", "5, 6" }, link.Points);
+        Assert.Single(document.Nodes);
+        var retained = System.Xml.Linq.XDocument.Parse(document.OriginalXml).Descendants("Link").Single().Element("Pen");
+        if (pen.Length == 0) { Assert.Null(retained); }
+        else { Assert.True(System.Xml.Linq.XNode.DeepEquals(System.Xml.Linq.XElement.Parse(pen), retained)); }
+        Assert.True(stream.CanRead);
+    }
+
+    /// <summary>The original positional constructor remains usable and cannot invent a source stroke color.</summary>
+    [Fact]
+    public void ExistingLinkConstructorKeepsTheAbsentColorFallback()
+    {
+        var link = new DialogueViewLink("edge", "a", "b", "label", new[] { "1, 2" });
+        Assert.Null(link.StrokeColorArgb);
+        Assert.Equal("label", link.Text);
+        Assert.Equal(new[] { "1, 2" }, link.Points);
+    }
+
     /// <summary>Rejects invalid structure and dangerous XML declarations.</summary>
     [Theory]
     [InlineData("<root/>")]
