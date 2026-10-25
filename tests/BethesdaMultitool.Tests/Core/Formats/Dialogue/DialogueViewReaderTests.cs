@@ -73,8 +73,144 @@ public sealed class DialogueViewReaderTests
     {
         var link = new DialogueViewLink("edge", "a", "b", "label", new[] { "1, 2" });
         Assert.Null(link.StrokeColorArgb);
+        Assert.Null(link.ZIndex);
         Assert.Equal("label", link.Text);
         Assert.Equal(new[] { "1, 2" }, link.Points);
+    }
+
+    /// <summary>Explicit shape fills retain independent channel values, including zero alpha, without changing source XML.</summary>
+    /// <param name="color">The referenced solid brush's literal color token.</param>
+    /// <param name="expected">The independently specified ARGB channels, or the unchanged fallback.</param>
+    [Theory]
+    [InlineData("#FFF0CC60", 0xFFF0CC60u)]
+    [InlineData("#80402010", 0x80402010u)]
+    [InlineData("#00402010", 0x00402010u)]
+    [InlineData("#ff1234ab", 0xFF1234ABu)]
+    [InlineData("#GG00FF00", null)]
+    [InlineData("#F0CC60", null)]
+    [InlineData("", null)]
+    public void ExplicitSolidShapeFillPreservesArgbAndOriginalXml(string color, uint? expected)
+    {
+        var xml = $"""
+            <Diagram Version="12"><Nodes><Node Id="shape" Class="std:ShapeNode"><Text>Original label</Text>
+            <Bounds>1,2,30,40</Bounds><Transparent>False</Transparent><Brush Id="paint"/></Node></Nodes>
+            <Resources><Brushes><Brush Index="paint" Type="Solid"><Color>{color}</Color></Brush></Brushes></Resources></Diagram>
+            """;
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var document = DialogueViewReader.Read(stream, "fill.xml", TestContext.Current.CancellationToken);
+        var node = Assert.Single(document.Nodes);
+        Assert.Equal(expected, node.ShapeFillColorArgb);
+        Assert.Equal("Original label", node.Text);
+        Assert.Equal(new DialogueViewBounds(1, 2, 30, 40), node.Bounds);
+        Assert.True(System.Xml.Linq.XNode.DeepEquals(System.Xml.Linq.XDocument.Parse(xml),
+            System.Xml.Linq.XDocument.Parse(document.OriginalXml)));
+        Assert.True(stream.CanRead);
+    }
+
+    /// <summary>Unknown classes, transparency and brush references cannot borrow a plausible fill from other source fields.</summary>
+    /// <param name="kind">The original node class.</param><param name="transparency">The explicit transparency fragment.</param>
+    /// <param name="reference">The node's optional brush reference.</param><param name="brushType">The resource's authored brush type.</param>
+    [Theory]
+    [InlineData("std:TableNode", "<Transparent>False</Transparent>", "<Brush Id='paint'/>", "Solid")]
+    [InlineData("custom:Shape", "<Transparent>False</Transparent>", "<Brush Id='paint'/>", "Solid")]
+    [InlineData("std:ShapeNode", "<Transparent>True</Transparent>", "<Brush Id='paint'/>", "Solid")]
+    [InlineData("std:ShapeNode", "", "<Brush Id='paint'/>", "Solid")]
+    [InlineData("std:ShapeNode", "<Transparent>false</Transparent>", "<Brush Id='paint'/>", "Solid")]
+    [InlineData("std:ShapeNode", "<Transparent>False</Transparent>", "", "Solid")]
+    [InlineData("std:ShapeNode", "<Transparent>False</Transparent>", "<Brush Id='missing'/>", "Solid")]
+    [InlineData("std:ShapeNode", "<Transparent>False</Transparent>", "<Brush Id='Paint'/>", "Solid")]
+    [InlineData("std:ShapeNode", "<Transparent>False</Transparent>", "<Brush Id='paint'/>", "Gradient")]
+    public void UnsupportedShapeFillKeepsTheExistingFallback(string kind, string transparency, string reference, string brushType)
+    {
+        var xml = $"""
+            <Diagram Version="12"><Nodes><Node Id="shape" Class="{kind}"><Text>Retained</Text>{transparency}{reference}</Node></Nodes>
+            <Properties><ShapeBrush Id="paint"/></Properties>
+            <Resources><Brushes><Brush Index="paint" Type="{brushType}"><Color>#FFF0CC60</Color></Brush></Brushes></Resources></Diagram>
+            """;
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var document = DialogueViewReader.Read(stream, "unsupported-fill.xml", TestContext.Current.CancellationToken);
+        Assert.Null(Assert.Single(document.Nodes).ShapeFillColorArgb);
+        Assert.True(System.Xml.Linq.XNode.DeepEquals(System.Xml.Linq.XDocument.Parse(xml),
+            System.Xml.Linq.XDocument.Parse(document.OriginalXml)));
+        Assert.True(stream.CanRead);
+    }
+
+    /// <summary>Each node and document resolves only its own explicit resource reference, retaining prior results after replacement.</summary>
+    [Fact]
+    public void ShapeFillReferencesStayLocalToTheirNodeAndDocument()
+    {
+        const string xml = """
+            <Diagram Version="12"><Nodes>
+            <Node Id="a" Class="std:ShapeNode"><Transparent>False</Transparent><Brush Id="paint"/></Node>
+            <Node Id="b" Class="std:ShapeNode"><Transparent>False</Transparent><Brush Id="missing"/></Node>
+            </Nodes><Properties><ShapeBrush Id="paint"/></Properties>
+            <Resources><Brushes><Brush Index="paint" Type="Solid"><Color>#FFF0CC60</Color></Brush></Brushes></Resources></Diagram>
+            """;
+        using var originalStream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var original = DialogueViewReader.Read(originalStream, "same.xml", TestContext.Current.CancellationToken);
+        using var replacementStream = new MemoryStream(Encoding.UTF8.GetBytes(xml.Replace("#FFF0CC60", "#FF1234AB", StringComparison.Ordinal)));
+        var replacement = DialogueViewReader.Read(replacementStream, "same.xml", TestContext.Current.CancellationToken);
+        Assert.Equal(0xFFF0CC60u, original.Nodes[0].ShapeFillColorArgb);
+        Assert.Equal(0xFF1234ABu, replacement.Nodes[0].ShapeFillColorArgb);
+        Assert.Null(original.Nodes[1].ShapeFillColorArgb);
+        Assert.Null(replacement.Nodes[1].ShapeFillColorArgb);
+        Assert.Contains("#FFF0CC60", original.OriginalXml, StringComparison.Ordinal);
+        Assert.True(originalStream.CanRead);
+        Assert.True(replacementStream.CanRead);
+    }
+
+    /// <summary>An unrelated indexed resource cannot impersonate a solid brush.</summary>
+    [Fact]
+    public void ShapeFillRejectsAnIndexedNonBrushResource()
+    {
+        const string xml = """
+            <Diagram><Nodes><Node Id="shape" Class="std:ShapeNode"><Transparent>False</Transparent><Brush Id="paint"/></Node></Nodes>
+            <Resources><Brushes><Unknown Index="paint" Type="Solid"><Color>#FFF0CC60</Color></Unknown></Brushes></Resources></Diagram>
+            """;
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var document = DialogueViewReader.Read(stream, "wrong-resource.xml", TestContext.Current.CancellationToken);
+        Assert.Null(Assert.Single(document.Nodes).ShapeFillColorArgb);
+        Assert.Contains("<Unknown", document.OriginalXml, StringComparison.Ordinal);
+    }
+
+    /// <summary>Nodes and links retain their own explicit stacking values; unsupported tokens keep the existing fallback.</summary>
+    /// <param name="fragment">The optional authored index element.</param>
+    /// <param name="expected">The independent expected integer or null.</param>
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("<ZIndex/>", null)]
+    [InlineData("<ZIndex>9</ZIndex>", 9)]
+    [InlineData("<ZIndex>-3</ZIndex>", -3)]
+    [InlineData("<ZIndex>2147483647</ZIndex>", int.MaxValue)]
+    [InlineData("<ZIndex>-2147483648</ZIndex>", int.MinValue)]
+    [InlineData("<ZIndex>2147483648</ZIndex>", null)]
+    [InlineData("<ZIndex>1,000</ZIndex>", null)]
+    [InlineData("<ZIndex>1.5</ZIndex>", null)]
+    public void AuthoredStackingPreservesIntegerIndicesOrFallback(string fragment, int? expected)
+    {
+        var xml = $"""
+            <Diagram><Nodes><Node Id="not-an-index">{fragment}</Node><Node Id="unindexed"/></Nodes>
+            <Links><Link Id="edge">{fragment}</Link><Link Id="unindexed"/></Links><Properties><ZIndex>999</ZIndex></Properties></Diagram>
+            """;
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var document = DialogueViewReader.Read(stream, "stacking.xml", TestContext.Current.CancellationToken);
+        Assert.Equal(expected, document.Nodes[0].ZIndex);
+        Assert.Equal(expected, document.Links[0].ZIndex);
+        Assert.Null(document.Nodes[1].ZIndex);
+        Assert.Null(document.Links[1].ZIndex);
+        Assert.True(System.Xml.Linq.XNode.DeepEquals(System.Xml.Linq.XDocument.Parse(xml),
+            System.Xml.Linq.XDocument.Parse(document.OriginalXml)));
+        Assert.True(stream.CanRead);
+    }
+
+    /// <summary>The original positional constructor cannot invent an authored shape fill.</summary>
+    [Fact]
+    public void ExistingNodeConstructorKeepsTheAbsentFillFallback()
+    {
+        var node = new DialogueViewNode("shape", "std:ShapeNode", "label", "", null, Array.Empty<uint>());
+        Assert.Null(node.ShapeFillColorArgb);
+        Assert.Null(node.ZIndex);
+        Assert.Equal("label", node.Text);
     }
 
     /// <summary>Rejects invalid structure and dangerous XML declarations.</summary>

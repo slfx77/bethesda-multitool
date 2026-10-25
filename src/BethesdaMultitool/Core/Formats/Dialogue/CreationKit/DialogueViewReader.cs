@@ -72,7 +72,10 @@ public static partial class DialogueViewReader
                 _ = table.PlaceCells(width);
             }
             nodes.Add(new DialogueViewNode(id, element.Attribute("Class")?.Value ?? string.Empty,
-                text, tooltip, bounds, formIds) { Table = table });
+                text, tooltip, bounds, formIds)
+            {
+                Table = table, ShapeFillColorArgb = ReadShapeFillColor(element, brushes), ZIndex = ReadZIndex(element)
+            });
         }
 
         var links = new List<DialogueViewLink>();
@@ -86,13 +89,41 @@ public static partial class DialogueViewReader
             links.Add(new DialogueViewLink(id, Child(element, "Origin")?.Attribute("Id")?.Value,
                 Child(element, "Destination")?.Attribute("Id")?.Value, Child(element, "Text")?.Value ?? string.Empty,
                 Child(element, "Points")?.Elements().Where(point => point.Name.LocalName == "Point")
-                    .Select(point => point.Value).ToArray() ?? []) { StrokeColorArgb = ReadLinkStrokeColor(element) });
+                    .Select(point => point.Value).ToArray() ?? [])
+            {
+                StrokeColorArgb = ReadLinkStrokeColor(element), ZIndex = ReadZIndex(element)
+            });
         }
 
         cancellationToken.ThrowIfCancellationRequested();
         return new DialogueViewDocument(source, root.Attribute("Version")?.Value ?? string.Empty,
             nodes, links, document.ToString(SaveOptions.DisableFormatting));
     }
+
+    /// <summary>Reads the observed nontransparent shape's explicit solid brush without guessing other styling policies.</summary>
+    /// <param name="element">The original node with its own class, transparency and brush reference.</param>
+    /// <param name="brushes">Only the current document's brush resource definitions.</param>
+    /// <returns>The exact authored ARGB value, or null for the existing viewer fallback.</returns>
+    private static uint? ReadShapeFillColor(XElement element, IReadOnlyDictionary<string, XElement> brushes)
+    {
+        if (element.Attribute("Class")?.Value != "std:ShapeNode" || Child(element, "Transparent")?.Value != "False" ||
+            Child(element, "Brush")?.Attribute("Id")?.Value is not { } id || !brushes.TryGetValue(id, out var brush) ||
+            brush.Name.LocalName != "Brush" || brush.Attribute("Type")?.Value != "Solid")
+        {
+            return null;
+        }
+        var color = Child(brush, "Color")?.Value;
+        return color is { Length: 9 } && color[0] == '#' &&
+            uint.TryParse(color.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var argb)
+                ? argb : null;
+    }
+
+    /// <summary>Retains an explicit stacking index without inferring order from identifiers or XML grouping.</summary>
+    /// <param name="element">The node or link whose own optional ZIndex is read.</param>
+    /// <returns>The invariant integer, or null when absent, malformed or outside the supported integer range.</returns>
+    private static int? ReadZIndex(XElement element) =>
+        int.TryParse(Child(element, "ZIndex")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var index)
+            ? index : null;
 
     /// <summary>Reads only an explicit ARGB token; unsupported pen values do not invalidate an otherwise valid diagram.</summary>
     /// <param name="element">The original link element whose optional Pen/Color is inspected.</param>

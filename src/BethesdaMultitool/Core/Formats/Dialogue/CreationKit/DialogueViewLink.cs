@@ -13,4 +13,7 @@ public sealed record DialogueViewLink(string Id, string? OriginId, string? Desti
     /// <remarks>Missing or malformed colors remain null and use the viewer's existing gray fallback.
     /// Their original text remains in the document XML; no historical pen-width or dash-style interpretation is implied.</remarks>
     public uint? StrokeColorArgb { get; init; }
+
+    /// <summary>The authored stacking index shared by the route and its label, or null for the existing order.</summary>
+    public int? ZIndex { get; init; }
 }
