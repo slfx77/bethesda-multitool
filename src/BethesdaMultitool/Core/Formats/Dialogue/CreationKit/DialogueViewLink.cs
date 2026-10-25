@@ -9,6 +9,9 @@ namespace BethesdaMultitool.Core.Formats.Dialogue.CreationKit;
 public sealed record DialogueViewLink(string Id, string? OriginId, string? DestinationId, string Text,
     IReadOnlyList<string> Points)
 {
+    /// <summary>The direct label and explicit font styles; link markup remains literal without a qualified local styling gate.</summary>
+    public DialogueViewLabelText? LabelText { get; init; }
+
     /// <summary>The optional authored Pen/Color in exact #AARRGGBB form, including its alpha channel.</summary>
     /// <remarks>Missing or malformed colors remain null and use the viewer's existing gray fallback.
     /// Their original text remains in the document XML; no historical pen-width or dash-style interpretation is implied.</remarks>

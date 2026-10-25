@@ -1048,7 +1048,7 @@
     <value>This diagram's coordinate span cannot be displayed. The original XML remains available for inspection.</value>
   </data>
   <data name="DialogueViews_DiagramSummary" xml:space="preserve">
-    <value>{0} nodes; {1} links; {2} links have missing diagram endpoints.</value>
+    <value>{0} nodes; {1} links; {2} links have missing diagram endpoints. Labels preserve authored text and supported emphasis; font size, text alignment and some legacy styling may differ from the original.</value>
   </data>
   <data name="DialogueViews_TableSummary" xml:space="preserve">
     <value>{0} nodes; {1} links; {2} links have missing diagram endpoints. Supported tables show authored cells, spans and geometry. Some legacy layouts and styling are not reproduced; unsupported properties remain in the original XML. Use a table's context menu for record references.</value>

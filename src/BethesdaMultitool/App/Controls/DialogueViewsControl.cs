@@ -210,7 +210,8 @@ public sealed partial class DialogueViewsControl : UserControl
             elements.Add((line, link.ZIndex ?? Canvas.GetZIndex(line)));
             if (!string.IsNullOrWhiteSpace(link.Text))
             {
-                var label = new TextBlock { Text = link.Text, IsTextSelectionEnabled = true };
+                var label = new TextBlock { IsTextSelectionEnabled = true };
+                SetLabelText(label, link.LabelText, link.Text);
                 AutomationProperties.SetAutomationId(label, "DialogueViews.LinkLabel." + link.Id);
                 var point = line.Points.Count > 0 ? line.Points[line.Points.Count / 2] : new Windows.Foundation.Point(16, 16);
                 Canvas.SetLeft(label, point.X);
@@ -231,7 +232,8 @@ public sealed partial class DialogueViewsControl : UserControl
                 continue;
             }
             var panel = new StackPanel { Spacing = 4 };
-            var label = new TextBlock { Text = node.Text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+            var label = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+            SetLabelText(label, node.LabelText, node.Text);
             if (node.ShapeTextColorArgb is { } textColor) { label.Foreground = SourceBrush(textColor); }
             panel.Children.Add(label);
             foreach (var formId in node.FormIds)
