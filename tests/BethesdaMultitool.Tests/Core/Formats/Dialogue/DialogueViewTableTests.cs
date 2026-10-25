@@ -33,6 +33,8 @@ public sealed class DialogueViewTableTests
         var backdrop = Assert.Single(document.Nodes, item => item.Id == "0");
         Assert.Equal("std:ShapeNode", backdrop.Kind);
         Assert.Equal(0xFFF0CC60u, backdrop.ShapeFillColorArgb);
+        Assert.Equal(0xFF646464u, backdrop.ShapeStrokeColorArgb);
+        Assert.Equal(0xFF000000u, backdrop.ShapeTextColorArgb);
         Assert.Equal(new DialogueViewBounds(-225, 95, 1578, 1174), backdrop.Bounds);
         Assert.Equal(new int?[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 }, document.Nodes.Select(item => item.ZIndex));
         Assert.Equal(new int?[] { 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 }, document.Links.Select(item => item.ZIndex));
@@ -41,6 +43,11 @@ public sealed class DialogueViewTableTests
         Assert.Equal(new[] { "15", "16", "17", "18", "19", "20" },
             document.Links.Where(link => link.StrokeColorArgb == 0xFF000000u).Select(link => link.Id));
         Assert.Equal(8, document.Nodes.Count(node => node.Table is not null));
+        Assert.All(document.Nodes.Where(node => node.Table is not null), node =>
+        {
+            Assert.Null(node.ShapeStrokeColorArgb);
+            Assert.Null(node.ShapeTextColorArgb);
+        });
         var node = Assert.Single(document.Nodes, item => item.Id == "1");
         Assert.Equal(new DialogueViewBounds(-200, 520, 200, 196), node.Bounds);
         var table = Assert.IsType<DialogueViewTable>(node.Table);
@@ -132,6 +139,8 @@ public sealed class DialogueViewTableTests
             else { File.WriteAllBytes(Path.Combine(directory, "0200AE2C.xml"), OriginalBytes()); }
             var document = Assert.Single(DialogueViewReader.ReadPath(path, TestContext.Current.CancellationToken));
             Assert.Equal(0xFFF0CC60u, document.Nodes.Single(node => node.Id == "0").ShapeFillColorArgb);
+            Assert.Equal(0xFF646464u, document.Nodes.Single(node => node.Id == "0").ShapeStrokeColorArgb);
+            Assert.Equal(0xFF000000u, document.Nodes.Single(node => node.Id == "0").ShapeTextColorArgb);
             Assert.Equal(0, document.Nodes.Single(node => node.Id == "0").ZIndex);
             Assert.Equal(20, document.Links.Single(link => link.Id == "20").ZIndex);
             var table = Assert.IsType<DialogueViewTable>(document.Nodes.Single(node => node.Id == "1").Table);
@@ -155,11 +164,15 @@ public sealed class DialogueViewTableTests
             var second = Assert.Single(DialogueViewReader.ReadPath(path, TestContext.Current.CancellationToken));
             Assert.Equal(9, first.Nodes.Count);
             Assert.Equal(0xFFF0CC60u, first.Nodes.Single(node => node.Id == "0").ShapeFillColorArgb);
+            Assert.Equal(0xFF646464u, first.Nodes.Single(node => node.Id == "0").ShapeStrokeColorArgb);
+            Assert.Equal(0xFF000000u, first.Nodes.Single(node => node.Id == "0").ShapeTextColorArgb);
             Assert.Equal(60, first.Nodes.Single(node => node.Id == "1").Table!.CaptionHeight);
             Assert.Contains("DSilHand_A03AD_Topic01", first.OriginalXml, StringComparison.Ordinal);
             var replacement = Assert.Single(second.Nodes);
             Assert.Equal("table", replacement.Id);
             Assert.Null(replacement.ShapeFillColorArgb);
+            Assert.Null(replacement.ShapeStrokeColorArgb);
+            Assert.Null(replacement.ShapeTextColorArgb);
             Assert.Null(replacement.ZIndex);
             Assert.Equal("Header", replacement.Table!.Caption);
             Assert.Equal(new DialogueViewBounds(10, 10, 90, 15), replacement.Table.PlaceCells(100)[1].Bounds);

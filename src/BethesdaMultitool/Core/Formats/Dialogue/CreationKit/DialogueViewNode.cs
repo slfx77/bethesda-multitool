@@ -18,6 +18,16 @@ public sealed record DialogueViewNode(string Id, string Kind, string Text, strin
     /// viewer fallback. OriginalXml retains every source property; no shape geometry or legacy flags are inferred.</remarks>
     public uint? ShapeFillColorArgb { get; init; }
 
+    /// <summary>The exact ARGB outline from a shape's own explicit pen color.</summary>
+    /// <remarks>Missing or malformed colors and other node classes remain null and use the existing
+    /// viewer fallback. OriginalXml retains pen width and unsupported legacy styling.</remarks>
+    public uint? ShapeStrokeColorArgb { get; init; }
+
+    /// <summary>The exact ARGB foreground from a shape's own explicit text color.</summary>
+    /// <remarks>Missing or malformed colors and other node classes remain null, preserving the viewer's
+    /// inherited foreground. OriginalXml retains unsupported typography and text-format properties.</remarks>
+    public uint? ShapeTextColorArgb { get; init; }
+
     /// <summary>The authored stacking index, or null to preserve the viewer's existing insertion order.</summary>
     public int? ZIndex { get; init; }
 }

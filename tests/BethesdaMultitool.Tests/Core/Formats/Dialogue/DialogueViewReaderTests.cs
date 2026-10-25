@@ -78,6 +78,120 @@ public sealed class DialogueViewReaderTests
         Assert.Equal(new[] { "1, 2" }, link.Points);
     }
 
+    /// <summary>A shape's own pen preserves exact channel bits without requiring a fill or changing the source.</summary>
+    /// <param name="pen">The original optional pen fragment.</param>
+    /// <param name="expected">The independently specified ARGB value, or null for the unchanged fallback.</param>
+    [Theory]
+    [InlineData("<Pen><Color>#FF646464</Color></Pen>", 0xFF646464u)]
+    [InlineData("<Pen><Color>#80402010</Color></Pen>", 0x80402010u)]
+    [InlineData("<Pen><Color>#00402010</Color></Pen>", 0x00402010u)]
+    [InlineData("<Pen><Color>#ff1234ab</Color></Pen>", 0xFF1234ABu)]
+    [InlineData("", null)]
+    [InlineData("<Pen/>", null)]
+    [InlineData("<Pen><Color/></Pen>", null)]
+    [InlineData("<Pen><Color>#GG00FF00</Color></Pen>", null)]
+    [InlineData("<Pen><Color>#123456</Color></Pen>", null)]
+    [InlineData("<Pen><Color>FF646464</Color></Pen>", null)]
+    [InlineData("<Pen><Color># FF6464</Color></Pen>", null)]
+    [InlineData("<Pen><Color>#FFFF646464</Color></Pen>", null)]
+    public void AuthoredShapeOutlinePreservesExactArgbOrKeepsTheFallback(string pen, uint? expected)
+    {
+        var xml = $"""
+            <Diagram Version="12"><Nodes><Node Id="shape" Class="std:ShapeNode"><Text>Original label</Text>
+            <Bounds>1,2,30,40</Bounds><ToolTip>0x01031459</ToolTip>{pen}</Node></Nodes></Diagram>
+            """;
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var document = DialogueViewReader.Read(stream, "outline.xml", TestContext.Current.CancellationToken);
+        var node = Assert.Single(document.Nodes);
+        Assert.Equal(expected, node.ShapeStrokeColorArgb);
+        Assert.Null(node.ShapeFillColorArgb);
+        Assert.Equal("Original label", node.Text);
+        Assert.Equal(new DialogueViewBounds(1, 2, 30, 40), node.Bounds);
+        Assert.Equal(new uint[] { 0x01031459 }, node.FormIds);
+        Assert.True(System.Xml.Linq.XNode.DeepEquals(System.Xml.Linq.XDocument.Parse(xml),
+            System.Xml.Linq.XDocument.Parse(document.OriginalXml)));
+        Assert.True(stream.CanRead);
+    }
+
+    /// <summary>A shape's own text color preserves literal channels or leaves the inherited foreground unchanged.</summary>
+    /// <param name="color">The optional source token; null omits the entire property.</param>
+    /// <param name="expected">The independently specified ARGB value, or null for the unchanged fallback.</param>
+    [Theory]
+    [InlineData("#FF000000", 0xFF000000u)]
+    [InlineData("#80402010", 0x80402010u)]
+    [InlineData("#00402010", 0x00402010u)]
+    [InlineData("#ff1234ab", 0xFF1234ABu)]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("#GG00FF00", null)]
+    [InlineData("#123456", null)]
+    [InlineData("FF000000", null)]
+    public void AuthoredShapeTextColorPreservesExactArgbOrKeepsTheFallback(string? color, uint? expected)
+    {
+        var fragment = color is null ? string.Empty : $"<TextColor>{color}</TextColor>";
+        var xml = $"""
+            <Diagram><Nodes><Node Id="shape" Class="std:ShapeNode"><Text>Original label</Text>{fragment}</Node></Nodes></Diagram>
+            """;
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var document = DialogueViewReader.Read(stream, "text-color.xml", TestContext.Current.CancellationToken);
+        var node = Assert.Single(document.Nodes);
+        Assert.Equal(expected, node.ShapeTextColorArgb);
+        Assert.Null(node.ShapeStrokeColorArgb);
+        Assert.Null(node.ShapeFillColorArgb);
+        Assert.Equal("Original label", node.Text);
+        Assert.True(System.Xml.Linq.XNode.DeepEquals(System.Xml.Linq.XDocument.Parse(xml),
+            System.Xml.Linq.XDocument.Parse(document.OriginalXml)));
+        Assert.True(stream.CanRead);
+    }
+
+    /// <summary>A table or unknown node cannot acquire shape styling from plausible explicit colors.</summary>
+    /// <param name="kind">The unsupported original node class.</param>
+    [Theory]
+    [InlineData("std:TableNode")]
+    [InlineData("custom:Shape")]
+    [InlineData("std:shapenode")]
+    public void OtherNodeClassesKeepTheShapeColorFallback(string kind)
+    {
+        var xml = $"""
+            <Diagram><Nodes><Node Id="other" Class="{kind}"><Text>Retained</Text>
+            <Pen><Color>#FF646464</Color></Pen><TextColor>#FF000000</TextColor></Node></Nodes></Diagram>
+            """;
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var document = DialogueViewReader.Read(stream, "other-node.xml", TestContext.Current.CancellationToken);
+        Assert.Null(Assert.Single(document.Nodes).ShapeStrokeColorArgb);
+        Assert.Null(document.Nodes[0].ShapeTextColorArgb);
+        Assert.Contains("#FF646464", document.OriginalXml, StringComparison.Ordinal);
+    }
+
+    /// <summary>Nested, global and sibling colors cannot supply absent styling, and a later read cannot mutate the first.</summary>
+    [Fact]
+    public void ShapeColorsStayLocalToTheirNodeAndDocument()
+    {
+        const string xml = """
+            <Diagram><Nodes>
+            <Node Id="a" Class="std:ShapeNode"><Pen><Color>#FF646464</Color></Pen><TextColor>#FF000000</TextColor></Node>
+            <Node Id="b" Class="std:ShapeNode"><Unknown><Pen><Color>#FF1234AB</Color></Pen><TextColor>#FF1234AB</TextColor></Unknown></Node>
+            </Nodes><Properties><ShapePen><Color>#FF00FF00</Color></ShapePen><TextColor>#FF00FF00</TextColor></Properties></Diagram>
+            """;
+        using var originalStream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var original = DialogueViewReader.Read(originalStream, "same.xml", TestContext.Current.CancellationToken);
+        using var replacementStream = new MemoryStream(Encoding.UTF8.GetBytes(xml
+            .Replace("#FF646464", "#80402010", StringComparison.Ordinal).Replace("#FF000000", "#00402010", StringComparison.Ordinal)));
+        var replacement = DialogueViewReader.Read(replacementStream, "same.xml", TestContext.Current.CancellationToken);
+        Assert.Equal(0xFF646464u, original.Nodes[0].ShapeStrokeColorArgb);
+        Assert.Equal(0x80402010u, replacement.Nodes[0].ShapeStrokeColorArgb);
+        Assert.Null(original.Nodes[1].ShapeStrokeColorArgb);
+        Assert.Null(replacement.Nodes[1].ShapeStrokeColorArgb);
+        Assert.Equal(0xFF000000u, original.Nodes[0].ShapeTextColorArgb);
+        Assert.Equal(0x00402010u, replacement.Nodes[0].ShapeTextColorArgb);
+        Assert.Null(original.Nodes[1].ShapeTextColorArgb);
+        Assert.Null(replacement.Nodes[1].ShapeTextColorArgb);
+        Assert.Contains("#FF646464", original.OriginalXml, StringComparison.Ordinal);
+        Assert.Contains("#FF000000", original.OriginalXml, StringComparison.Ordinal);
+        Assert.True(originalStream.CanRead);
+        Assert.True(replacementStream.CanRead);
+    }
+
     /// <summary>Explicit shape fills retain independent channel values, including zero alpha, without changing source XML.</summary>
     /// <param name="color">The referenced solid brush's literal color token.</param>
     /// <param name="expected">The independently specified ARGB channels, or the unchanged fallback.</param>
@@ -203,12 +317,14 @@ public sealed class DialogueViewReaderTests
         Assert.True(stream.CanRead);
     }
 
-    /// <summary>The original positional constructor cannot invent an authored shape fill.</summary>
+    /// <summary>The original positional constructor cannot invent authored shape styling.</summary>
     [Fact]
     public void ExistingNodeConstructorKeepsTheAbsentFillFallback()
     {
         var node = new DialogueViewNode("shape", "std:ShapeNode", "label", "", null, Array.Empty<uint>());
         Assert.Null(node.ShapeFillColorArgb);
+        Assert.Null(node.ShapeStrokeColorArgb);
+        Assert.Null(node.ShapeTextColorArgb);
         Assert.Null(node.ZIndex);
         Assert.Equal("label", node.Text);
     }
