@@ -19,6 +19,7 @@ public sealed partial class IniProcessor : IRepackProcessor
         IProgress<RepackerProgress> progress,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var processed = 0;
 
         // Look for Fallout.ini in the source folder (game root, not Data folder)
@@ -60,6 +61,7 @@ public sealed partial class IniProcessor : IRepackProcessor
 
             // Ensure output directory exists
             // Output to game root as Fallout_default.ini (matches PC convention)
+            cancellationToken.ThrowIfCancellationRequested();
             Directory.CreateDirectory(options.OutputFolder);
 
             // Write converted INI as Fallout_default.ini
@@ -101,6 +103,7 @@ public sealed partial class IniProcessor : IRepackProcessor
                 }
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             progress.Report(new RepackerProgress
             {
                 Phase = RepackPhase.Ini,
@@ -115,7 +118,7 @@ public sealed partial class IniProcessor : IRepackProcessor
 
             return processed;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             progress.Report(new RepackerProgress
             {
@@ -163,6 +166,7 @@ public sealed partial class IniProcessor : IRepackProcessor
     private static async Task<string?> UpdateUserIniAsync(List<string> sourceBsaFiles,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var userIniPath = GetUserIniPath();
         var userIniDir = Path.GetDirectoryName(userIniPath);
 

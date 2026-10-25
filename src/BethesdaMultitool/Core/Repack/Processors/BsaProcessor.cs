@@ -29,6 +29,7 @@ public sealed class BsaProcessor : IRepackProcessor
         IProgress<RepackerProgress> progress,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var sourceDataDir = Path.Combine(options.SourceFolder, "Data");
         var outputDataDir = Path.Combine(options.OutputFolder, "Data");
 
@@ -95,7 +96,7 @@ public sealed class BsaProcessor : IRepackProcessor
                     cancellationToken);
                 processed++;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 failed++;
                 progress.Report(new RepackerProgress
@@ -106,6 +107,7 @@ public sealed class BsaProcessor : IRepackProcessor
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         progress.Report(new RepackerProgress
         {
             Phase = RepackPhase.Bsa,
@@ -136,6 +138,7 @@ public sealed class BsaProcessor : IRepackProcessor
             Message = $"{bsaName}: Extracting..."
         });
 
+        cancellationToken.ThrowIfCancellationRequested();
         using var extractor = new BsaExtractor(sourceBsaPath);
         var archive = extractor.Archive;
 
@@ -206,6 +209,7 @@ public sealed class BsaProcessor : IRepackProcessor
         // total in-game silence. FFmpeg absence is now a hard error instead of a silent keep.
         if (xmaFiles.Count > 0)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (!XmaWavConverter.IsAvailable)
             {
                 var error = $"FFmpeg is required to convert the {xmaFiles.Count} XMA audio files in {bsaName}. " +
@@ -231,8 +235,9 @@ public sealed class BsaProcessor : IRepackProcessor
             var looseSongs = new ConcurrentDictionary<int, (string Path, byte[] Data)>();
 
             await ParallelWork.ForEachAsync("bsa-xma-convert", xmaFiles,
-                ConcurrencyPolicy.Fixed(AudioEncodingThreads), async (xmaFile, _) =>
+                ConcurrencyPolicy.Fixed(AudioEncodingThreads), async (xmaFile, workerToken) =>
                 {
+                    workerToken.ThrowIfCancellationRequested();
                     var (index, relativePath, xmaData) = xmaFile;
 
                     // Retail conventions: voice BSAs ship OGG Vorbis dialogue; sound fx are WAV
@@ -248,11 +253,11 @@ public sealed class BsaProcessor : IRepackProcessor
                     // Voice ships as Ogg, songs as MP3 (delivered loose — FNV cannot read MP3
                     // from a BSA), everything else as WAV.
                     static async Task<ConversionResult> ConvertAsync(
-                        byte[] data, bool voice, bool song)
+                        byte[] data, bool voice, bool song, CancellationToken token)
                     {
-                        if (voice) return await XmaOggConverter.ConvertAsync(data);
-                        if (song) return await XmaMp3Converter.ConvertAsync(data);
-                        return await XmaWavConverter.ConvertAsync(data);
+                        if (voice) return await XmaOggConverter.ConvertAsync(data, cancellationToken: token);
+                        if (song) return await XmaMp3Converter.ConvertAsync(data, cancellationToken: token);
+                        return await XmaWavConverter.ConvertAsync(data, token);
                     }
 
                     static string ExtensionFor(bool voice, bool song)
@@ -263,7 +268,8 @@ public sealed class BsaProcessor : IRepackProcessor
 
                     try
                     {
-                        var result = await ConvertAsync(xmaData, isVoice, isSong);
+                        var result = await ConvertAsync(xmaData, isVoice, isSong, workerToken);
+                        workerToken.ThrowIfCancellationRequested();
 
                         if (result is { Success: true, OutputData.Length: > 0 })
                         {
@@ -385,7 +391,7 @@ public sealed class BsaProcessor : IRepackProcessor
                         converted[index] = (relativePath, ddxData);
                     }
                 }
-                catch
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     converted[index] = (relativePath, ddxData);
                 }
@@ -452,9 +458,9 @@ public sealed class BsaProcessor : IRepackProcessor
                             convertedFiles[index] = (relativePath, nifData);
                         }
                     }
-                    catch
+                    catch (Exception ex) when (ex is not OperationCanceledException)
                     {
-                        // Keep original on any error
+                        // Keep original on conversion errors; cancellation must reach the caller.
                         convertedFiles[index] = (relativePath, nifData);
                     }
 
@@ -513,7 +519,7 @@ public sealed class BsaProcessor : IRepackProcessor
             }
         }
 
-        writer.Write(destBsaPath);
+        writer.Write(destBsaPath, cancellationToken);
 
         progress.Report(new RepackerProgress
         {
@@ -560,7 +566,7 @@ public sealed class BsaProcessor : IRepackProcessor
                     specDds = specResult.OutputData;
                 }
             }
-            catch
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Leave specDds null — the merge substitutes neutral gray.
             }

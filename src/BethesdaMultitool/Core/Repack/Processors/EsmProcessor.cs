@@ -18,6 +18,7 @@ public sealed class EsmProcessor(bool isEsp = false) : IRepackProcessor
         IProgress<RepackerProgress> progress,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var sourceDataDir = Path.Combine(options.SourceFolder, "Data");
         var outputDataDir = Path.Combine(options.OutputFolder, "Data");
 
@@ -100,7 +101,7 @@ public sealed class EsmProcessor(bool isEsp = false) : IRepackProcessor
                 await File.WriteAllBytesAsync(destFile, outputData, cancellationToken);
                 processed++;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 failed++;
                 progress.Report(new RepackerProgress
@@ -112,6 +113,7 @@ public sealed class EsmProcessor(bool isEsp = false) : IRepackProcessor
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         progress.Report(new RepackerProgress
         {
             Phase = _phase,
