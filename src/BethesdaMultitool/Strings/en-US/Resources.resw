@@ -1280,7 +1280,7 @@ Race: {3}</value></data>
 FormID: {1}
 Editor ID: {2}
 Creature type: {3}</value></data>
-  <data name="ActorGallery_NoGeometry" xml:space="preserve"><value>No head geometry was composed for this actor.</value></data>
+  <data name="ActorGallery_NoGeometry" xml:space="preserve"><value>No complete actor geometry was composed.</value></data>
   <data name="ActorGallery_NoCreatureGeometry" xml:space="preserve"><value>No geometry was composed for this creature.</value></data>
   <data name="ActorGallery_RenderFailed" xml:space="preserve"><value>The thumbnail could not be composed ({0}). The diagnostic log has the details.</value></data>
   <data name="AssetKind_Actor" xml:space="preserve"><value>Actor</value></data>

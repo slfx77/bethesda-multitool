@@ -7,10 +7,10 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 ///     the camera, the cell and the display scale. Two tiles may share pixels only when every field is equal, so the
 ///     recipe is part of <see cref="ActorThumbnailKey" />.
 ///     <para>
-///         There is deliberately no inventory-generation field. A tile never composes a generated inventory (the producer
-///         always passes a null generation to <see cref="NpcBrowserService.RenderSprite" />), so a key cannot describe one,
-///         and a generated preview can neither produce nor reuse a tile. That is also the first refusal case of the disk
-///         cache that A4 adds: nothing rendered with a generation can reach it.
+///         There is deliberately no inventory-generation field. Tile producers leave the actor service's generation
+///         argument null, so a key cannot describe a generated inventory and a generated preview can neither produce
+///         nor reuse a tile. Native tiles have a separate renderer identity and remain memory-only until all native
+///         texture dependencies can be stated by the persistent cache.
 ///     </para>
 /// </summary>
 internal readonly record struct ActorThumbnailRecipe
@@ -20,6 +20,12 @@ internal readonly record struct ActorThumbnailRecipe
 
     /// <summary>Raised whenever the CPU tile's pixels change for the same inputs.</summary>
     internal const int CpuSpriteRevision = 1;
+
+    /// <summary>The full-actor native viewer capture; never aliases the legacy CPU head-only tile.</summary>
+    internal const string NativeFullActorRenderer = "npc-browser-full-actor/bethesda-viewer-native";
+
+    /// <summary>Complete equipped actor, existing initial pose and whole-scene native camera.</summary>
+    internal const int NativeFullActorRevision = 1;
 
     /// <summary>
     ///     The Actors tab's single-view default azimuth: its PNG export resolves views with this default
@@ -96,7 +102,7 @@ internal readonly record struct ActorThumbnailRecipe
     /// <summary>The camera elevation in degrees.</summary>
     internal float Elevation { get; }
 
-    /// <summary>The tile's longest edge in device pixels, handed to RenderSprite as its sprite size.</summary>
+    /// <summary>The tile's longest edge in device pixels, used as the producer's image dimension.</summary>
     internal int CellPixels { get; }
 
     /// <summary>The display scale the tile is presented at; it does not change the rasterized pixels.</summary>
@@ -121,5 +127,17 @@ internal readonly record struct ActorThumbnailRecipe
             .ResolveViews(ActorsTabDefaultAzimuth)[0];
         return new ActorThumbnailRecipe(CpuSpriteRenderer, CpuSpriteRevision, headOnly: true, noEquip: false,
             noWeapon: false, front.Azimuth, front.Elevation, cellPixels, deviceScale, previewPlayerLevel: null);
+    }
+
+    /// <summary>Frames the complete equipped actor at its supported initial pose, without an inferred portrait crop.</summary>
+    /// <param name="cellPixels">Square native image dimension, between 1 and 4096.</param>
+    /// <param name="deviceScale">The display scale at which the existing gallery presents the pixels.</param>
+    /// <returns>A distinct native recipe retaining Skyrim's authored bind-pose fallback.</returns>
+    internal static ActorThumbnailRecipe ActorsTabFullNative(int cellPixels, double deviceScale)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(cellPixels, 4096);
+        return new ActorThumbnailRecipe(NativeFullActorRenderer, NativeFullActorRevision,
+            headOnly: false, noEquip: false, noWeapon: false, azimuth: 0f, elevation: 0f,
+            cellPixels, deviceScale, previewPlayerLevel: null);
     }
 }

@@ -92,6 +92,10 @@ internal sealed class BethesdaSceneViewerGraphicsContext12 : IDisposable
         }
     }
 
+    /// <summary>Creates an independent stack for one synchronous thumbnail capture on its existing worker thread.</summary>
+    /// <remarks>The caller owns retirement. This context never shares descriptor or recorder state with a live viewer.</remarks>
+    internal static BethesdaSceneViewerGraphicsContext12 CreateIndependent() => Create();
+
     /// <summary>
     ///     Begins an exclusive complete frame on the shared recorder and resets all frame-indexed
     ///     allocators. Dispose the returned recording without submitting to abandon safely.
