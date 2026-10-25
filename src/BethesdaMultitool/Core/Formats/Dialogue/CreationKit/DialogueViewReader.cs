@@ -86,12 +86,24 @@ public static partial class DialogueViewReader
             links.Add(new DialogueViewLink(id, Child(element, "Origin")?.Attribute("Id")?.Value,
                 Child(element, "Destination")?.Attribute("Id")?.Value, Child(element, "Text")?.Value ?? string.Empty,
                 Child(element, "Points")?.Elements().Where(point => point.Name.LocalName == "Point")
-                    .Select(point => point.Value).ToArray() ?? []));
+                    .Select(point => point.Value).ToArray() ?? []) { StrokeColorArgb = ReadLinkStrokeColor(element) });
         }
 
         cancellationToken.ThrowIfCancellationRequested();
         return new DialogueViewDocument(source, root.Attribute("Version")?.Value ?? string.Empty,
             nodes, links, document.ToString(SaveOptions.DisableFormatting));
+    }
+
+    /// <summary>Reads only an explicit ARGB token; unsupported pen values do not invalidate an otherwise valid diagram.</summary>
+    /// <param name="element">The original link element whose optional Pen/Color is inspected.</param>
+    /// <returns>The authored channel bits, or null when the existing fallback must be retained.</returns>
+    private static uint? ReadLinkStrokeColor(XElement element)
+    {
+        var pen = Child(element, "Pen");
+        var color = pen is null ? null : Child(pen, "Color")?.Value;
+        return color is { Length: 9 } && color[0] == '#' &&
+            uint.TryParse(color.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var argb)
+                ? argb : null;
     }
 
     /// <summary>Reads one XML file, a selected folder, or DialogueViews entries in a ZIP sidecar.</summary>

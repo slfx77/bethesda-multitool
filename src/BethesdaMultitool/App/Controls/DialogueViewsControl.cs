@@ -196,7 +196,11 @@ public sealed partial class DialogueViewsControl : UserControl
         var linkIndex = 0;
         foreach (var link in document.Links)
         {
-            var line = new Polyline { Stroke = new SolidColorBrush(Colors.Gray), StrokeThickness = 2 };
+            var line = new Polyline
+            {
+                Stroke = link.StrokeColorArgb is { } argb ? SourceBrush(argb) : new SolidColorBrush(Colors.Gray),
+                StrokeThickness = 2
+            };
             AutomationProperties.SetAutomationId(line, "DialogueViews.Link." + link.Id);
             foreach (var point in routes[linkIndex++])
             {
