@@ -12,4 +12,12 @@ public sealed record DialogueViewNode(string Id, string Kind, string Text, strin
 {
     /// <summary>The interpreted table structure, when explicit rows and columns are present.</summary>
     public DialogueViewTable? Table { get; init; }
+
+    /// <summary>The exact ARGB fill of an explicitly nontransparent shape with a referenced solid brush.</summary>
+    /// <remarks>Missing, malformed, transparent or unsupported shape styling remains null and uses the existing
+    /// viewer fallback. OriginalXml retains every source property; no shape geometry or legacy flags are inferred.</remarks>
+    public uint? ShapeFillColorArgb { get; init; }
+
+    /// <summary>The authored stacking index, or null to preserve the viewer's existing insertion order.</summary>
+    public int? ZIndex { get; init; }
 }

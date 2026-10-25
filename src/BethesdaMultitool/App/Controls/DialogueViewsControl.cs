@@ -193,6 +193,7 @@ public sealed partial class DialogueViewsControl : UserControl
         {
             RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueViews_TableSummary", document.Nodes.Count, document.Links.Count, missingLinks);
         }
+        var elements = new List<(UIElement Element, int Order)>();
         var linkIndex = 0;
         foreach (var link in document.Links)
         {
@@ -206,7 +207,7 @@ public sealed partial class DialogueViewsControl : UserControl
             {
                 line.Points.Add(new Windows.Foundation.Point((point.X - minX) * scale + 16, (point.Y - minY) * scale + 16));
             }
-            _canvas.Children.Add(line);
+            elements.Add((line, link.ZIndex ?? Canvas.GetZIndex(line)));
             if (!string.IsNullOrWhiteSpace(link.Text))
             {
                 var label = new TextBlock { Text = link.Text, IsTextSelectionEnabled = true };
@@ -214,7 +215,7 @@ public sealed partial class DialogueViewsControl : UserControl
                 var point = line.Points.Count > 0 ? line.Points[line.Points.Count / 2] : new Windows.Foundation.Point(16, 16);
                 Canvas.SetLeft(label, point.X);
                 Canvas.SetTop(label, point.Y);
-                _canvas.Children.Add(label);
+                elements.Add((label, link.ZIndex ?? Canvas.GetZIndex(label)));
             }
         }
         var index = 0;
@@ -225,7 +226,7 @@ public sealed partial class DialogueViewsControl : UserControl
                 var tableView = CreateTableView(node, table, bounds[index], scale, document);
                 Canvas.SetLeft(tableView, (bounds[index].X - minX) * scale + 16);
                 Canvas.SetTop(tableView, (bounds[index].Y - minY) * scale + 16);
-                _canvas.Children.Add(tableView);
+                elements.Add((tableView, node.ZIndex ?? Canvas.GetZIndex(tableView)));
                 index++;
                 continue;
             }
@@ -241,15 +242,22 @@ public sealed partial class DialogueViewsControl : UserControl
             {
                 Child = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
                 Padding = new Thickness(8), BorderThickness = new Thickness(1),
-                BorderBrush = new SolidColorBrush(Colors.Gray), Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
+                BorderBrush = new SolidColorBrush(Colors.Gray),
+                Background = node.ShapeFillColorArgb is { } fill ? SourceBrush(fill) : (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
                 Width = bounds[index].Width * scale, Height = bounds[index].Height * scale
             };
             AutomationProperties.SetAutomationId(border, "DialogueViews.Node." + node.Id);
             ToolTipService.SetToolTip(border, node.ToolTip);
             Canvas.SetLeft(border, (bounds[index].X - minX) * scale + 16);
             Canvas.SetTop(border, (bounds[index].Y - minY) * scale + 16);
-            _canvas.Children.Add(border);
+            elements.Add((border, node.ZIndex ?? Canvas.GetZIndex(border)));
             index++;
+        }
+        // Stable insertion preserves authored order and equal-index ties without imposing
+        // Canvas.ZIndex's narrower numeric range on the source document.
+        foreach (var item in elements.OrderBy(item => item.Order))
+        {
+            _canvas.Children.Add(item.Element);
         }
         _scroll.Visibility = Visibility.Visible;
     }
