@@ -1640,4 +1640,18 @@ Creature type: {3}</value></data>
   <data name="ActorStat_SkyrimBleedoutOverrideEnabled" xml:space="preserve"><value>Bleedout override enabled</value></data>
   <data name="ActorStat_SkyrimDefaultOutfit" xml:space="preserve"><value>Default outfit (inventory group)</value></data>
   <data name="ActorStat_SkyrimSleepOutfit" xml:space="preserve"><value>Sleep outfit (inventory group)</value></data>
+  <data name="ContextMenu_Cut" xml:space="preserve"><value>Cut</value></data>
+  <data name="ContextMenu_Copy" xml:space="preserve"><value>Copy</value></data>
+  <data name="ContextMenu_Paste" xml:space="preserve"><value>Paste</value></data>
+  <data name="ContextMenu_SelectAll" xml:space="preserve"><value>Select All</value></data>
+  <data name="Dependency_MissingTitle" xml:space="preserve"><value>{0} - Missing Dependencies</value></data>
+  <data name="Dependency_StatusTitle" xml:space="preserve"><value>{0} - Dependency Status</value></data>
+  <data name="Dependency_MissingOne" xml:space="preserve"><value>A required dependency is not installed. Some features will be unavailable:</value></data>
+  <data name="Dependency_MissingMany" xml:space="preserve"><value>{0} dependencies are not installed. Some features will be unavailable:</value></data>
+  <data name="Dependency_AvailableHeading" xml:space="preserve"><value>Available dependencies:</value></data>
+  <data name="Dependency_None" xml:space="preserve"><value>This tab has no external dependencies. All features are available.</value></data>
+  <data name="Dependency_AllAvailable" xml:space="preserve"><value>All dependencies are installed. All features are available.</value></data>
+  <data name="Dependency_MissingCount" xml:space="preserve"><value>{0} of {1} dependencies are missing.</value></data>
+  <data name="Dependency_Path" xml:space="preserve"><value>Path: {0}</value></data>
+  <data name="Dependency_Download" xml:space="preserve"><value>Download</value></data>
 </root>

@@ -5,6 +5,8 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Slfx77.Multitool.WinUI.Localization;
+using DisplayLocalization = Slfx77.Multitool.WinUI.Localization.Localization;
 
 namespace BethesdaMultitool;
 
@@ -32,16 +34,17 @@ internal static class DependencyDialogHelper
             var missingDeps = result.Missing.ToList();
             var availableDeps = result.Available.ToList();
 
-            var content = CreateDialogContent(missingDeps, availableDeps);
+            var localization = GetLocalization(xamlRoot);
+            var content = CreateDialogContent(missingDeps, availableDeps, localization);
 
             var dialog = new ContentDialog
             {
-                Title = $"{result.TabName} - Missing Dependencies",
                 Content = content,
-                CloseButtonText = "OK",
                 DefaultButton = ContentDialogButton.Close,
                 XamlRoot = xamlRoot
             };
+            localization.Bind(dialog, ContentDialog.TitleProperty, "Dependency_MissingTitle", result.TabName);
+            localization.Bind(dialog, ContentDialog.CloseButtonTextProperty, "Button_OK.Content");
 
             await dialog.ShowAsync();
             return false;
@@ -60,16 +63,17 @@ internal static class DependencyDialogHelper
         await s_dialogLock.WaitAsync();
         try
         {
-            var content = CreateStatusContent(result);
+            var localization = GetLocalization(xamlRoot);
+            var content = CreateStatusContent(result, localization);
 
             var dialog = new ContentDialog
             {
-                Title = $"{result.TabName} - Dependency Status",
                 Content = content,
-                CloseButtonText = "OK",
                 DefaultButton = ContentDialogButton.Close,
                 XamlRoot = xamlRoot
             };
+            localization.Bind(dialog, ContentDialog.TitleProperty, "Dependency_StatusTitle", result.TabName);
+            localization.Bind(dialog, ContentDialog.CloseButtonTextProperty, "Button_OK.Content");
 
             await dialog.ShowAsync();
         }
@@ -79,79 +83,116 @@ internal static class DependencyDialogHelper
         }
     }
 
+    /// <summary>Gets the existing display owner of the window receiving the dialog.</summary>
+    /// <param name="xamlRoot">The dialog's originating window root.</param>
+    /// <returns>The window's localization controller without creating another owner.</returns>
+    /// <exception cref="InvalidOperationException">The root has no localization owner.</exception>
+    private static LocalizationController GetLocalization(XamlRoot xamlRoot)
+        => DisplayLocalization.GetContext(xamlRoot.Content)
+           ?? throw new InvalidOperationException("The dependency dialog requires its window's localization owner.");
+
+    /// <summary>Creates retained missing-dependency rows and live summary captions.</summary>
+    /// <param name="missing">The captured missing dependencies.</param>
+    /// <param name="available">The captured available dependencies.</param>
+    /// <param name="localization">The originating window's display owner.</param>
+    /// <returns>The dialog's content without changing dependency results.</returns>
     private static StackPanel CreateDialogContent(
         List<DependencyStatus> missing,
-        List<DependencyStatus> available)
+        List<DependencyStatus> available,
+        LocalizationController localization)
     {
         var panel = new StackPanel { Spacing = 12 };
 
         // Warning summary
         var warningText = new TextBlock
         {
-            Text = missing.Count == 1
-                ? "A required dependency is not installed. Some features will be unavailable:"
-                : $"{missing.Count} dependencies are not installed. Some features will be unavailable:",
             TextWrapping = TextWrapping.Wrap
         };
+        localization.Bind(warningText, TextBlock.TextProperty,
+            missing.Count == 1 ? "Dependency_MissingOne" : "Dependency_MissingMany", missing.Count);
         panel.Children.Add(warningText);
 
         // Missing dependencies list
-        foreach (var dep in missing) panel.Children.Add(CreateDependencyBlock(dep, true));
+        foreach (var dep in missing)
+        {
+            panel.Children.Add(CreateDependencyBlock(dep, true, localization));
+        }
 
         // Available dependencies (collapsed by default if there are many missing)
         if (available.Count > 0)
         {
-            panel.Children.Add(new TextBlock
+            var availableHeading = new TextBlock
             {
-                Text = "Available dependencies:",
                 Margin = new Thickness(0, 8, 0, 0),
                 FontWeight = FontWeights.SemiBold
-            });
+            };
+            localization.Bind(availableHeading, TextBlock.TextProperty, "Dependency_AvailableHeading");
+            panel.Children.Add(availableHeading);
 
-            foreach (var dep in available) panel.Children.Add(CreateDependencyBlock(dep, false));
+            foreach (var dep in available)
+            {
+                panel.Children.Add(CreateDependencyBlock(dep, false, localization));
+            }
         }
 
         return panel;
     }
 
-    private static StackPanel CreateStatusContent(TabDependencyResult result)
+    /// <summary>Creates live availability captions and unchanged dependency details.</summary>
+    /// <param name="result">The captured dependency check result.</param>
+    /// <param name="localization">The originating window's display owner.</param>
+    /// <returns>The status content without repeating dependency checks.</returns>
+    private static StackPanel CreateStatusContent(TabDependencyResult result, LocalizationController localization)
     {
         var panel = new StackPanel { Spacing = 12 };
 
         if (result.Dependencies.Count == 0)
         {
-            panel.Children.Add(new TextBlock
+            var noDependencies = new TextBlock
             {
-                Text = "This tab has no external dependencies. All features are available.",
                 TextWrapping = TextWrapping.Wrap
-            });
+            };
+            localization.Bind(noDependencies, TextBlock.TextProperty, "Dependency_None");
+            panel.Children.Add(noDependencies);
             return panel;
         }
 
         if (result.AllAvailable)
         {
-            panel.Children.Add(new TextBlock
+            var allAvailable = new TextBlock
             {
-                Text = "All dependencies are installed. All features are available.",
                 TextWrapping = TextWrapping.Wrap
-            });
+            };
+            localization.Bind(allAvailable, TextBlock.TextProperty, "Dependency_AllAvailable");
+            panel.Children.Add(allAvailable);
         }
         else
         {
             var missingCount = result.Missing.Count();
-            panel.Children.Add(new TextBlock
+            var missingSummary = new TextBlock
             {
-                Text = $"{missingCount} of {result.Dependencies.Count} dependencies are missing.",
                 TextWrapping = TextWrapping.Wrap
-            });
+            };
+            localization.Bind(missingSummary, TextBlock.TextProperty, "Dependency_MissingCount",
+                missingCount, result.Dependencies.Count);
+            panel.Children.Add(missingSummary);
         }
 
-        foreach (var dep in result.Dependencies) panel.Children.Add(CreateDependencyBlock(dep, !dep.IsAvailable));
+        foreach (var dep in result.Dependencies)
+        {
+            panel.Children.Add(CreateDependencyBlock(dep, !dep.IsAvailable, localization));
+        }
 
         return panel;
     }
 
-    private static Border CreateDependencyBlock(DependencyStatus dep, bool isMissing)
+    /// <summary>Creates one dependency row with live action/path captions and original source values.</summary>
+    /// <param name="dep">The unchanged dependency details and download destination.</param>
+    /// <param name="isMissing">Whether to show installation details and the download action.</param>
+    /// <param name="localization">The originating window's display owner.</param>
+    /// <returns>The dependency card with its existing download behavior.</returns>
+    private static Border CreateDependencyBlock(DependencyStatus dep, bool isMissing,
+        LocalizationController localization)
     {
         var innerPanel = new StackPanel { Spacing = 4 };
 
@@ -183,26 +224,31 @@ internal static class DependencyDialogHelper
 
         // Path if available
         if (!isMissing && !string.IsNullOrEmpty(dep.Path))
-            innerPanel.Children.Add(new TextBlock
+        {
+            var pathText = new TextBlock
             {
-                Text = $"Path: {dep.Path}",
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(22, 0, 0, 0),
                 FontSize = 11,
                 Opacity = 0.6
-            });
+            };
+            localization.Bind(pathText, TextBlock.TextProperty, "Dependency_Path", dep.Path);
+            innerPanel.Children.Add(pathText);
+        }
 
         // Download link if missing
         if (isMissing && !string.IsNullOrEmpty(dep.DownloadUrl))
         {
             var linkPanel = new StackPanel
-                { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(22, 4, 0, 0) };
+            {
+                Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(22, 4, 0, 0)
+            };
 
             var downloadLink = new HyperlinkButton
             {
-                Content = "Download",
                 Padding = new Thickness(0)
             };
+            localization.Bind(downloadLink, HyperlinkButton.ContentProperty, "Dependency_Download");
             downloadLink.Click += async (_, _) => { await Launcher.LaunchUriAsync(new Uri(dep.DownloadUrl)); };
             linkPanel.Children.Add(downloadLink);
 
