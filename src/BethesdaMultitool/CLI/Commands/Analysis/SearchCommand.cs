@@ -19,7 +19,7 @@ public static class SearchCommand
 {
     public static Command Create()
     {
-        var command = new Command("search", "Search any file for text or hex patterns");
+        var command = new Command("search", CliText.Get("Cli_SearchCommand_Create_command_Help"));
 
         command.Subcommands.Add(CreateTextCommand());
         command.Subcommands.Add(CreateHexCommand());
@@ -29,27 +29,27 @@ public static class SearchCommand
 
     private static Command CreateTextCommand()
     {
-        var command = new Command("text", "Search for ASCII text in any file or directory");
+        var command = new Command("text", CliText.Get("Cli_SearchCommand_CreateTextCommand_command_Help"));
 
-        var targetArg = new Argument<string>("target") { Description = "File or directory path" };
-        var patternArg = new Argument<string>("pattern") { Description = "Text pattern to search for" };
+        var targetArg = new Argument<string>("target") { Description = CliText.Get("Cli_SearchCommand_CreateTextCommand_targetArg_Help") };
+        var patternArg = new Argument<string>("pattern") { Description = CliText.Get("Cli_SearchCommand_CreateTextCommand_patternArg_Help") };
         var contextOpt = new Option<int>("-C", "--context")
         {
-            Description = "Bytes of context around each match",
+            Description = CliText.Get("Cli_SearchCommand_CreateTextCommand_contextOpt_Help"),
             DefaultValueFactory = _ => 64
         };
         var caseInsensitiveOpt = new Option<bool>("-i", "--ignore-case")
         {
-            Description = "Case-insensitive search"
+            Description = CliText.Get("Cli_SearchCommand_CreateTextCommand_caseInsensitiveOpt_Help")
         };
         var limitOpt = new Option<int>("-l", "--limit")
         {
-            Description = "Max matches per file (0 = unlimited)",
+            Description = CliText.Get("Cli_SearchCommand_CreateTextCommand_limitOpt_Help"),
             DefaultValueFactory = _ => 0
         };
         var countOnlyOpt = new Option<bool>("--count-only")
         {
-            Description = "Show only match counts, no hex context"
+            Description = CliText.Get("Cli_SearchCommand_CreateTextCommand_countOnlyOpt_Help")
         };
 
         command.Arguments.Add(targetArg);
@@ -76,26 +76,26 @@ public static class SearchCommand
 
     private static Command CreateHexCommand()
     {
-        var command = new Command("hex", "Search for hex byte pattern in any file or directory");
+        var command = new Command("hex", CliText.Get("Cli_SearchCommand_CreateHexCommand_command_Help"));
 
-        var targetArg = new Argument<string>("target") { Description = "File or directory path" };
+        var targetArg = new Argument<string>("target") { Description = CliText.Get("Cli_SearchCommand_CreateHexCommand_targetArg_Help") };
         var patternArg = new Argument<string>("pattern")
         {
-            Description = "Hex pattern (e.g., \"6B F8 11 00\" or \"6BF81100\")"
+            Description = CliText.Get("Cli_SearchCommand_CreateHexCommand_patternArg_Help")
         };
         var contextOpt = new Option<int>("-C", "--context")
         {
-            Description = "Bytes of context around each match",
+            Description = CliText.Get("Cli_SearchCommand_CreateHexCommand_contextOpt_Help"),
             DefaultValueFactory = _ => 64
         };
         var limitOpt = new Option<int>("-l", "--limit")
         {
-            Description = "Max matches per file (0 = unlimited)",
+            Description = CliText.Get("Cli_SearchCommand_CreateHexCommand_limitOpt_Help"),
             DefaultValueFactory = _ => 0
         };
         var countOnlyOpt = new Option<bool>("--count-only")
         {
-            Description = "Show only match counts, no hex context"
+            Description = CliText.Get("Cli_SearchCommand_CreateHexCommand_countOnlyOpt_Help")
         };
 
         command.Arguments.Add(targetArg);

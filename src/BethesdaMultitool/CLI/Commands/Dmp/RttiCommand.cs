@@ -23,55 +23,53 @@ public static class RttiCommand
 
     public static Command Create()
     {
-        var command = new Command("rtti", "Resolve C++ class names from vtable addresses via MSVC RTTI");
+        var command = new Command("rtti", CliText.Get("Cli_RttiCommand_Create_command_Help"));
 
         var inputArg = new Argument<string>("input")
         {
-            Description = "Path to memory dump file (.dmp)",
+            Description = CliText.Get("Cli_RttiCommand_Create_inputArg_Help"),
             Arity = ArgumentArity.ZeroOrOne
         };
         var addressesArg = new Argument<string[]>("addresses")
         {
-            Description = "Hex vtable virtual addresses (e.g., 0x82041204)",
+            Description = CliText.Get("Cli_RttiCommand_Create_addressesArg_Help"),
             Arity = ArgumentArity.ZeroOrMore
         };
         var scanOpt = new Option<string?>("--scan")
         {
-            Description = "Scan range: 0xSTART-0xEND (find all vtables in range)"
+            Description = CliText.Get("Cli_RttiCommand_Create_scanOpt_Help")
         };
         var strideOpt = new Option<int>("--stride")
         {
-            Description = "Stride for scan mode (bytes between vtable slots)",
+            Description = CliText.Get("Cli_RttiCommand_Create_strideOpt_Help"),
             DefaultValueFactory = _ => 4
         };
         var censusOpt = new Option<bool>("--census")
         {
-            Description = "Full heap census: discover all C++ classes and instance counts"
+            Description = CliText.Get("Cli_RttiCommand_Create_censusOpt_Help")
         };
         var allRegionsOpt = new Option<bool>("--all-regions")
         {
             Description =
-                "Include memory regions outside the 0x40000000-0x50000000 heap window in the census — " +
-                "slower, instance counts include code references"
+                CliText.Get("Cli_RttiCommand_Create_allRegionsOpt_Help")
         };
         var censusForwardOpt = new Option<bool>("--census-forward")
         {
             Description =
-                "Walk the module's own RTTI tables instead of guessing vtables from heap words — " +
-                "finds every class the build has, including ones with no live instance"
+                CliText.Get("Cli_RttiCommand_Create_censusForwardOpt_Help")
         };
         var censusAllOpt = new Option<bool>("--census-all")
         {
-            Description = "Run census across all DMP files in a directory and aggregate results"
+            Description = CliText.Get("Cli_RttiCommand_Create_censusAllOpt_Help")
         };
         var dirOpt = new Option<string>("--dir")
         {
-            Description = "Directory containing DMP files (for --census-all)",
+            Description = CliText.Get("Cli_RttiCommand_Create_dirOpt_Help"),
             DefaultValueFactory = _ => "Sample/MemoryDumps"
         };
         var outputOpt = new Option<string>("--output")
         {
-            Description = "Output path for JSON report (for --census-all)",
+            Description = CliText.Get("Cli_RttiCommand_Create_outputOpt_Help"),
             DefaultValueFactory = _ => "TestOutput/rtti_census_all.json"
         };
 

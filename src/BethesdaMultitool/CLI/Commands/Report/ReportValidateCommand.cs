@@ -21,30 +21,29 @@ internal static class ReportValidateCommand
     {
         var inputArg = new Argument<string>("input")
         {
-            Description = "ESM, ESP, or DMP file to validate"
+            Description = CliText.Get("Cli_ReportValidateCommand_Create_inputArg_Help")
         };
         var outputOpt = new Option<string?>("-o", "--output")
         {
-            Description = "Optional output directory for full violation/unknown-key dumps"
+            Description = CliText.Get("Cli_ReportValidateCommand_Create_outputOpt_Help")
         };
         var formatOpt = new Option<string>("--format")
         {
-            Description = "Output format: text (default), json",
+            Description = CliText.Get("Cli_ReportValidateCommand_Create_formatOpt_Help"),
             DefaultValueFactory = _ => "text"
         };
         var maxOpt = new Option<int>("--max-print")
         {
-            Description = "Max violations and unknown keys to print to console",
+            Description = CliText.Get("Cli_ReportValidateCommand_Create_maxOpt_Help"),
             DefaultValueFactory = _ => 25
         };
         var strictOpt = new Option<bool>("--strict")
         {
-            Description = "Treat unknown keys as failures (exit code 2). " +
-                          "Intended for CI gating once the rule corpus is clean."
+            Description = CliText.Get("Cli_ReportValidateCommand_Create_strictOpt_Help")
         };
 
         var command = new Command("validate",
-            "Check that every reported field value sits inside its declared domain");
+            CliText.Get("Cli_ReportValidateCommand_Create_command_Help"));
         command.Arguments.Add(inputArg);
         command.Options.Add(outputOpt);
         command.Options.Add(formatOpt);

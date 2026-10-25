@@ -25,13 +25,12 @@ internal static class LeveledSpawnCensusCommand
     public static Command Create()
     {
         var command = new Command("leveled-spawn-census",
-            "Read-only feasibility census: how many dropped 0xFF leveled-spawn ACHR/ACRE carry a " +
-            "recoverable ExtraLeveledCreature base pointer (go/no-go for --recover-leveled-spawns).");
+            CliText.Get("Cli_LeveledSpawnCensusCommand_Create_command_Help"));
 
-        var dmpArg = new Argument<string>("dump") { Description = "Path to the Xbox 360 minidump (.dmp) file" };
+        var dmpArg = new Argument<string>("dump") { Description = CliText.Get("Cli_LeveledSpawnCensusCommand_Create_dmpArg_Help") };
         var pcEsmOpt = new Option<string>("--pc-esm")
         {
-            Description = "Path to the reference PC master (FalloutNV.esm). Supplies master NPC_/CREA/LVLN identity."
+            Description = CliText.Get("Cli_LeveledSpawnCensusCommand_Create_pcEsmOpt_Help")
         };
         pcEsmOpt.Required = true;
 

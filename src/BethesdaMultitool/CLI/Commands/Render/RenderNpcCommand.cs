@@ -20,20 +20,20 @@ public static class RenderNpcCommand
     {
         var command = new Command(
             "npc",
-            "Render NPC sprites from BSA + ESM data");
+            CliText.Get("Cli_RenderNpcCommand_Create_command_Help"));
 
         var inputArg = new Argument<string>("meshes-archive")
         {
-            Description = "Path to a meshes archive (BSA or BA2)"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_inputArg_Help")
         };
         var extraMeshesBsaOption = new Option<string[]?>("--extra-meshes-archive", "--extra-meshes-bsa")
         {
-            Description = "Additional meshes archive(s) — BSA or BA2 — searched as fallback for NIF/EGM/EGT assets",
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_extraMeshesBsaOption_Help"),
             AllowMultipleArgumentsPerToken = true
         };
         var esmOption = new Option<string>("--esm")
         {
-            Description = "Path to ESM file",
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_esmOption_Help"),
             Required = true
         };
         var loadOrderOption = LoadOrderOptions.CreateOption();
@@ -41,139 +41,139 @@ public static class RenderNpcCommand
         var texturesBsaOption = new Option<string[]?>("--textures-archive", "--textures-bsa")
         {
             Description =
-                "Path to textures archive(s) — BSA or BA2 (auto-detected from the meshes archive directory if omitted)",
+                CliText.Get("Cli_RenderNpcCommand_Create_texturesBsaOption_Help"),
             AllowMultipleArgumentsPerToken = true
         };
         var outputOption = new Option<string>("-o", "--output")
         {
-            Description = "Output directory for sprites",
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_outputOption_Help"),
             Required = true
         };
         var npcOption = new Option<string[]?>("--npc")
         {
             Description =
-                "Render specific NPCs by FormID or EditorID (e.g., --npc 0x00104C0C --npc CraigBoone)",
+                CliText.Get("Cli_RenderNpcCommand_Create_npcOption_Help"),
             AllowMultipleArgumentsPerToken = true
         };
         var npcFileOption = new Option<string?>("--npc-file")
         {
-            Description = "Path to a text file containing NPC FormIDs or EditorIDs, one per line"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_npcFileOption_Help")
         };
         var sizeOption = new Option<int>("--size")
         {
-            Description = "Sprite size in pixels (longest edge)",
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_sizeOption_Help"),
             DefaultValueFactory = _ => 512
         };
         var verboseOption = new Option<bool>("-v", "--verbose")
         {
-            Description = "Show debug output (bone transforms, EGM details, bounds)"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_verboseOption_Help")
         };
         var dmpOption = new Option<string?>("--dmp")
         {
             Description =
-                "Path to Xbox 360 memory dump (.dmp) — uses DMP-sourced FaceGen coefficients"
+                CliText.Get("Cli_RenderNpcCommand_Create_dmpOption_Help")
         };
         var dmpEquipOption = new Option<bool>("--dmp-equip")
         {
             Description =
-                "With --dmp: equip the actor's worn armor read from the dump's runtime biped slots instead of the base NPC record inventory"
+                CliText.Get("Cli_RenderNpcCommand_Create_dmpEquipOption_Help")
         };
         var exportEgtOption = new Option<bool>("--export-egt")
         {
-            Description = "Export EGT debug textures (native + upscaled deltas) to output dir"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_exportEgtOption_Help")
         };
         var compareRaceTextureFgtsOption = new Option<bool>("--compare-race-fgts")
         {
-            Description = "Render both npc_only and npc_plus_race EGT variants for the selected NPCs"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_compareRaceTextureFgtsOption_Help")
         };
         var noBilinearOption = new Option<bool>("--no-bilinear")
         {
-            Description = "Use nearest-neighbor instead of bilinear for EGT upscaling"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_noBilinearOption_Help")
         };
         var noEgmOption = new Option<bool>("--no-egm")
         {
-            Description = "Skip EGM mesh morphing (debug: isolate texture issues)"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_noEgmOption_Help")
         };
         var noEgtOption = new Option<bool>("--no-egt")
         {
-            Description = "Skip EGT texture morphing (debug: isolate mesh issues)"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_noEgtOption_Help")
         };
         var noBumpOption = new Option<bool>("--no-bump")
         {
-            Description = "Disable normal map / bump mapping"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_noBumpOption_Help")
         };
         var noTexOption = new Option<bool>("--no-tex")
         {
-            Description = "Replace textures with flat white (debug: show lighting only)"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_noTexOption_Help")
         };
         var bumpStrengthOption = new Option<float?>("--bump-strength")
         {
-            Description = "Normal map bump strength (0=flat, 1=full, default 0.5)"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_bumpStrengthOption_Help")
         };
         var headOnlyOption = new Option<bool>("--head-only")
         {
-            Description = "Render head only (legacy mode)"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_headOnlyOption_Help")
         };
         var noEquipOption = new Option<bool>("--no-equip")
         {
-            Description = "Skip equipped armor/accessories, including head-slot gear"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_noEquipOption_Help")
         };
         var noWeaponOption = new Option<bool>("--no-weapon")
         {
-            Description = "Skip weapon rendering"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_noWeaponOption_Help")
         };
         var weaponOption = new Option<bool>("--weapon")
         {
-            Description = "Include weapon geometry in GLB export mode"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_weaponOption_Help")
         };
         var glbOption = new Option<bool>("--glb")
         {
-            Description = "Export GLB instead of rendering PNG sprites"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_glbOption_Help")
         };
         var gpuOption = new Option<bool>("--gpu")
         {
-            Description = "Force GPU rendering (D3D12)"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_gpuOption_Help")
         };
         var cpuOption = new Option<bool>("--cpu")
         {
-            Description = "Force CPU software rendering"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_cpuOption_Help")
         };
         var skeletonOption = new Option<bool>("--skeleton")
         {
-            Description = "Render skeleton bones only (debug visualization)"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_skeletonOption_Help")
         };
         var wireframeOption = new Option<bool>("--wireframe")
         {
-            Description = "Overlay mesh wireframe for geometry debugging (eyes highlighted in cyan)"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_wireframeOption_Help")
         };
         var bindPoseOption = new Option<bool>("--bind-pose")
         {
-            Description = "Use bind pose (T-pose) instead of idle animation"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_bindPoseOption_Help")
         };
         var animOption = new Option<string?>("--anim")
         {
-            Description = "Override animation KF path (e.g. sneakmtidle.kf)"
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_animOption_Help")
         };
         var isoOption = new Option<bool>("--iso")
         {
-            Description = "Render 4 isometric views (NE, NW, SW, SE)",
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_isoOption_Help"),
             DefaultValueFactory = _ => false
         };
         var elevationOption = new Option<float>("--elevation")
         {
             Description =
-                "Camera elevation in degrees from horizontal (default: 30 iso, 0 single-view NPC renders)",
+                CliText.Get("Cli_RenderNpcCommand_Create_elevationOption_Help"),
             DefaultValueFactory = _ => 30f
         };
         var sideOption = new Option<bool>("--side")
         {
             Description =
-                "Render 4 side profile views (front, back, left, right) at 0° elevation",
+                CliText.Get("Cli_RenderNpcCommand_Create_sideOption_Help"),
             DefaultValueFactory = _ => false
         };
         var trimetricOption = new Option<bool>("--trimetric")
         {
-            Description = "Render 4 trimetric axonometric views (unequal axis foreshortening)",
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_trimetricOption_Help"),
             DefaultValueFactory = _ => false
         };
 

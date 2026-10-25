@@ -16,12 +16,12 @@ public static class CoverageCommand
 {
     public static Command Create()
     {
-        var command = new Command("coverage", "Analyze memory dump coverage: recognized data vs unknown gaps");
+        var command = new Command("coverage", CliText.Get("Cli_CoverageCommand_Create_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to memory dump file (.dmp)" };
-        var outputOpt = new Option<string?>("-o", "--output") { Description = "Save report to file" };
-        var verboseOpt = new Option<bool>("-v", "--verbose") { Description = "Show all gaps (not just top 20)" };
-        var pdbOpt = new Option<string?>("--pdb") { Description = "Path to PDB globals file for module data analysis" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_CoverageCommand_Create_inputArg_Help") };
+        var outputOpt = new Option<string?>("-o", "--output") { Description = CliText.Get("Cli_CoverageCommand_Create_outputOpt_Help") };
+        var verboseOpt = new Option<bool>("-v", "--verbose") { Description = CliText.Get("Cli_CoverageCommand_Create_verboseOpt_Help") };
+        var pdbOpt = new Option<string?>("--pdb") { Description = CliText.Get("Cli_CoverageCommand_Create_pdbOpt_Help") };
 
         command.Arguments.Add(inputArg);
         command.Options.Add(outputOpt);

@@ -6,7 +6,7 @@ internal static class ExportCommand
 {
     public static Command Create()
     {
-        var command = new Command("export", "Export NIF models, NPCs, and creatures to GLB/glTF, and scripts to files");
+        var command = new Command("export", CliText.Get("Cli_ExportCommand_Create_command_Help"));
         command.Subcommands.Add(ExportNifCommand.Create());
         command.Subcommands.Add(ExportNpcCommand.Create());
         command.Subcommands.Add(ExportCreatureCommand.Create());

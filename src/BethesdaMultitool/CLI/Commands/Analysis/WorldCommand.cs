@@ -19,7 +19,7 @@ public static class WorldCommand
 {
     public static Command Create()
     {
-        var command = new Command("world", "World map diagnostics");
+        var command = new Command("world", CliText.Get("Cli_WorldCommand_Create_command_Help"));
 
         command.Subcommands.Add(CreateMarkersCommand());
         command.Subcommands.Add(CreateCellCommand());
@@ -33,18 +33,17 @@ public static class WorldCommand
     {
         var command = new Command(
             "heightmap",
-            "Render a worldspace terrain heightmap to a grayscale PNG from parsed cell heights "
-            + "(includes Fallout 76 BTD-injected terrain)");
+            CliText.Get("Cli_WorldCommand_CreateHeightmapCommand_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to ESM file" };
-        var outputOpt = new Option<string>("-o", "--output") { Description = "Output PNG path", Required = true };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_WorldCommand_CreateHeightmapCommand_inputArg_Help") };
+        var outputOpt = new Option<string>("-o", "--output") { Description = CliText.Get("Cli_WorldCommand_CreateHeightmapCommand_outputOpt_Help"), Required = true };
         var worldspaceOpt = new Option<string?>("-w", "--worldspace")
         {
-            Description = "Worldspace editor ID, full name, or FormID (default: the one with the most terrain)"
+            Description = CliText.Get("Cli_WorldCommand_CreateHeightmapCommand_worldspaceOpt_Help")
         };
         var cellPxOpt = new Option<int>("--cell-px")
         {
-            Description = "Pixels rendered per cell, 1..33 (default 8)", DefaultValueFactory = _ => 8
+            Description = CliText.Get("Cli_WorldCommand_CreateHeightmapCommand_cellPxOpt_Help"), DefaultValueFactory = _ => 8
         };
 
         var loadOrderOpt = LoadOrderOptions.CreateOption();
@@ -71,9 +70,9 @@ public static class WorldCommand
 
     private static Command CreateMarkersCommand()
     {
-        var command = new Command("markers", "List map markers and their worldspace assignments");
+        var command = new Command("markers", CliText.Get("Cli_WorldCommand_CreateMarkersCommand_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to ESM file" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_WorldCommand_CreateMarkersCommand_inputArg_Help") };
 
         var loadOrderOpt = LoadOrderOptions.CreateOption();
         var allowMissingOpt = LoadOrderOptions.CreateAllowMissingMastersOption();
@@ -92,13 +91,13 @@ public static class WorldCommand
 
     private static Command CreateCellCommand()
     {
-        var command = new Command("cell", "Show cell data including placed objects");
+        var command = new Command("cell", CliText.Get("Cli_WorldCommand_CreateCellCommand_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to ESM file" };
-        var formIdArg = new Argument<string>("formid") { Description = "Cell FormID (hex, e.g. 0x00012345)" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_WorldCommand_CreateCellCommand_inputArg_Help") };
+        var formIdArg = new Argument<string>("formid") { Description = CliText.Get("Cli_WorldCommand_CreateCellCommand_formIdArg_Help") };
         var exportGlbOpt = new Option<string?>("--export-glb")
         {
-            Description = "Export runtime terrain mesh to glTF Binary (.glb) file"
+            Description = CliText.Get("Cli_WorldCommand_CreateCellCommand_exportGlbOpt_Help")
         };
 
         var loadOrderOpt = LoadOrderOptions.CreateOption();
@@ -511,13 +510,13 @@ public static class WorldCommand
 
     private static Command CreatePersistentCommand()
     {
-        var command = new Command("persistent", "List persistent references (NPCs, doors, quest objects)");
+        var command = new Command("persistent", CliText.Get("Cli_WorldCommand_CreatePersistentCommand_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to ESM file" };
-        var outputOpt = new Option<string?>("-o", "--output") { Description = "Export to CSV file" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_WorldCommand_CreatePersistentCommand_inputArg_Help") };
+        var outputOpt = new Option<string?>("-o", "--output") { Description = CliText.Get("Cli_WorldCommand_CreatePersistentCommand_outputOpt_Help") };
         var typeOpt = new Option<string?>("-t", "--type")
         {
-            Description = "Filter by record type (ACHR, ACRE, REFR)"
+            Description = CliText.Get("Cli_WorldCommand_CreatePersistentCommand_typeOpt_Help")
         };
 
         var loadOrderOpt = LoadOrderOptions.CreateOption();

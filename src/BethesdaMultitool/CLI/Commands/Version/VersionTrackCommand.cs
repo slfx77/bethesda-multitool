@@ -16,7 +16,7 @@ public static class VersionTrackCommand
 
     public static Command Create()
     {
-        var command = new Command("version-track", "Track game data changes across development builds");
+        var command = new Command("version-track", CliText.Get("Cli_VersionTrackCommand_Create_command_Help"));
 
         command.Subcommands.Add(VersionInventoryCommand.Create(DefaultBuildsDir, DefaultDumpsDir));
         command.Subcommands.Add(VersionExtractCommand.Create(DefaultCacheDir));

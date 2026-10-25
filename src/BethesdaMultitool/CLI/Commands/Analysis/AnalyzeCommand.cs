@@ -28,41 +28,41 @@ public static class AnalyzeCommand
 {
     public static Command Create()
     {
-        var command = new Command("analyze", "Analyze memory dump structure and extract metadata");
+        var command = new Command("analyze", CliText.Get("Cli_AnalyzeCommand_Create_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to memory dump file (.dmp)" };
-        var outputOpt = new Option<string?>("-o", "--output") { Description = "Output path for analysis report" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_AnalyzeCommand_Create_inputArg_Help") };
+        var outputOpt = new Option<string?>("-o", "--output") { Description = CliText.Get("Cli_AnalyzeCommand_Create_outputOpt_Help") };
         var formatOpt = new Option<string>("-f", "--format")
         {
-            Description = "Output format: text, md, json",
+            Description = CliText.Get("Cli_AnalyzeCommand_Create_formatOpt_Help"),
             DefaultValueFactory = _ => "text"
         };
         var extractEsmOpt = new Option<string?>("-e", "--extract-esm")
         {
-            Description = "Extract ESM records (EDID, GMST, SCTX, FormIDs) to directory"
+            Description = CliText.Get("Cli_AnalyzeCommand_Create_extractEsmOpt_Help")
         };
         var semanticOpt = new Option<string?>("-s", "--semantic")
         {
-            Description = "Export semantic parse (GECK-style report) to file"
+            Description = CliText.Get("Cli_AnalyzeCommand_Create_semanticOpt_Help")
         };
-        var verboseOpt = new Option<bool>("-v", "--verbose") { Description = "Show detailed progress" };
+        var verboseOpt = new Option<bool>("-v", "--verbose") { Description = CliText.Get("Cli_AnalyzeCommand_Create_verboseOpt_Help") };
         var progressOpt = new Option<string?>("--progress-jsonl")
-        { Description = "Write stage events and timings to a new JSONL file" };
+        { Description = CliText.Get("Cli_AnalyzeCommand_Create_progressOpt_Help") };
         var terrainGlbOpt = new Option<string?>("--terrain-glb")
         {
-            Description = "Export runtime terrain meshes to glTF Binary (.glb) file (requires -s)"
+            Description = CliText.Get("Cli_AnalyzeCommand_Create_terrainGlbOpt_Help")
         };
         var terrainDiagOpt = new Option<bool>("--terrain-diag")
         {
-            Description = "Run terrain mesh data quality diagnostic (requires -e)"
+            Description = CliText.Get("Cli_AnalyzeCommand_Create_terrainDiagOpt_Help")
         };
         var extractMeshesOpt = new Option<string?>("--export-meshes")
         {
-            Description = "Export runtime NIF geometry (NiTriShapeData/NiTriStripsData) to directory"
+            Description = CliText.Get("Cli_AnalyzeCommand_Create_extractMeshesOpt_Help")
         };
         var extractTexturesOpt = new Option<string?>("--export-textures")
         {
-            Description = "Export runtime textures (NiPixelData) as DDS files to directory"
+            Description = CliText.Get("Cli_AnalyzeCommand_Create_extractTexturesOpt_Help")
         };
 
         command.Arguments.Add(inputArg);

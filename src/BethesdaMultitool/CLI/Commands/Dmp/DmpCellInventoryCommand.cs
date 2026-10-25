@@ -43,34 +43,29 @@ internal static class DmpCellInventoryCommand
     public static Command Create()
     {
         var command = new Command("cell-inventory",
-            "Per-DMP markdown inventory of placements grouped by worldspace/cell, filtered to scenery base types (STAT/MSTT/SCOL by default)");
+            CliText.Get("Cli_DmpCellInventoryCommand_Create_command_Help"));
 
         var pathArg = new Argument<string>("path")
         {
-            Description = "Path to a .dmp file or directory of .dmp files"
+            Description = CliText.Get("Cli_DmpCellInventoryCommand_Create_pathArg_Help")
         };
         var outputOpt = new Option<string?>("-o", "--output")
         {
-            Description = "Output directory (default: TestOutput/cell_inventory/)"
+            Description = CliText.Get("Cli_DmpCellInventoryCommand_Create_outputOpt_Help")
         };
         var typesOpt = new Option<string?>("--base-types")
         {
-            Description = "Comma-separated base record types to include (default: STAT,MSTT,SCOL)"
+            Description = CliText.Get("Cli_DmpCellInventoryCommand_Create_typesOpt_Help")
         };
         var pcEsmOpt = new Option<string?>("--pc-esm")
         {
             Description =
-                "Optional path to a reference PC FalloutNV.esm. When supplied, its GRUP " +
-                "hierarchy is used as authoritative CELL metadata (resolves cells " +
-                "the DMP runtime pCellMap doesn't anchor)."
+                CliText.Get("Cli_DmpCellInventoryCommand_Create_pcEsmOpt_Help")
         };
         var authorityOpt = new Option<string?>("--cell-authority")
         {
             Description =
-                "Optional path to corpus-derived CELL metadata authority JSON (built with " +
-                "`dmp build-cell-authority`). Loaded in addition to --pc-esm; covers cells the " +
-                "shipped PC ESM lacks (e.g. cut prototype worldspaces). Defaults to " +
-                "data/cell_worldspace_authority.json next to the executable if it exists."
+                CliText.Get("Cli_DmpCellInventoryCommand_Create_authorityOpt_Help")
         };
 
         command.Arguments.Add(pathArg);

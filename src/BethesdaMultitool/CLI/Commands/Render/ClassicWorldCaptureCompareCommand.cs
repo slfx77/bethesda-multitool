@@ -32,22 +32,18 @@ internal static class ClassicWorldCaptureCompareCommand
     internal static Command Create()
     {
         var command = new Command("classic-world-compare",
-            "Compare a classic world capture (PNG + .capture.json receipt from 'render classic-world') with an accepted " +
-            "one: exit 0 pass (exact or within the stated luma tolerance), 4 fail, 2 refused (different entry, inputs, " +
-            "budgets, display settings, request or adapter; a file that does not match its receipt; or a mirrored " +
-            "control that stays within the tolerance), 1 error, 3 canceled.");
+            CliText.Get("Cli_ClassicWorldCaptureCompareCommand_Create_command_Help"));
         var accepted = new Argument<string>("accepted")
         {
-            Description = "The accepted capture's PNG; its receipt is the PNG's path plus .capture.json"
+            Description = CliText.Get("Cli_ClassicWorldCaptureCompareCommand_Create_accepted_Help")
         };
         var candidate = new Argument<string>("candidate")
         {
-            Description = "The capture to score, in the same form"
+            Description = CliText.Get("Cli_ClassicWorldCaptureCompareCommand_Create_candidate_Help")
         };
         var report = new Option<string?>("--report")
         {
-            Description = "New JSON report destination (schema " + ClassicCaptureComparisonReport.Schema +
-                          "); never overwrites"
+            Description = CliText.Format("Cli_ClassicWorldCaptureCompareCommand_Create_report_Help", ClassicCaptureComparisonReport.Schema)
         };
         command.Arguments.Add(accepted);
         command.Arguments.Add(candidate);

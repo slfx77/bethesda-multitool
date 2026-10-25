@@ -63,52 +63,46 @@ internal static class ExportScriptsCommand
     {
         var command = new Command(
             "scripts",
-            "Export scripts as individual files: plugin SCTX verbatim as <EditorID>.gek, SCDA reconstructions " +
-            "as <EditorID>.decompiled.gek, provenance in scripts.manifest.json");
+            CliText.Get("Cli_ExportScriptsCommand_Create_command_Help"));
 
         var inputArgument = new Argument<string>("input")
         {
-            Description = "ESM/ESP plugin or DMP memory dump"
+            Description = CliText.Get("Cli_ExportScriptsCommand_Create_inputArgument_Help")
         };
         var outputOption = new Option<string>("-o", "--output")
         {
-            Description = "Directory for the script files and scripts.manifest.json (created when missing)",
+            Description = CliText.Get("Cli_ExportScriptsCommand_Create_outputOption_Help"),
             Required = true
         };
         var extensionOption = new Option<string?>("--ext")
         {
-            Description = "Script file extension, with or without the dot (default: .gek for Fallout: New Vegas and " +
-                          "Fallout 3, .txt for other games)"
+            Description = CliText.Get("Cli_ExportScriptsCommand_Create_extensionOption_Help")
         };
         extensionOption.Validators.Add(ValidateExtension);
         var decompiledOption = new Option<string>("--decompiled")
         {
-            Description = "When to write a <stem>.decompiled<ext> reconstruction from SCDA: missing (default; only " +
-                          "for scripts with no source text), all (also beside every source file) or none",
+            Description = CliText.Get("Cli_ExportScriptsCommand_Create_decompiledOption_Help"),
             DefaultValueFactory = _ => DefaultDecompiledPolicy,
             HelpName = "missing|all|none"
         };
         decompiledOption.Validators.Add(ValidateDecompiledPolicy);
         var idOption = new Option<string[]>("--id")
         {
-            Description = "Repeatable: export only this script, as a FormID with 0x prefix (0x00168CFC) or an " +
-                          "exact EditorID (case-insensitive). An id that matches no script is an error",
+            Description = CliText.Get("Cli_ExportScriptsCommand_Create_idOption_Help"),
             HelpName = "0xFormID|EditorID"
         };
         idOption.Validators.Add(ValidateIds);
         var filterOption = new Option<string?>("-f", "--filter")
         {
-            Description = "Export only scripts whose EditorID contains this text (case-insensitive)"
+            Description = CliText.Get("Cli_ExportScriptsCommand_Create_filterOption_Help")
         };
         var overwriteOption = new Option<bool>("--overwrite")
         {
-            Description = "Replace existing files; without it the export fails before writing anything when any " +
-                          "target already exists"
+            Description = CliText.Get("Cli_ExportScriptsCommand_Create_overwriteOption_Help")
         };
         var buildLabelOption = new Option<string?>("--build-label")
         {
-            Description = "Build label recorded in the manifest and in each decompiled file's banner (default: the " +
-                          "Sample/Builds/<build> directory the input sits in, if any)"
+            Description = CliText.Get("Cli_ExportScriptsCommand_Create_buildLabelOption_Help")
         };
 
         command.Arguments.Add(inputArgument);

@@ -13,11 +13,11 @@ internal static class EsmReportsCommand
 {
     internal static Command Create()
     {
-        var command = new Command("reports", "Generate GECK-style reports from a plugin or explicit load order");
-        var input = new Argument<string>("esm-input") { Description = "Path to ESM/ESP file" };
+        var command = new Command("reports", CliText.Get("Cli_EsmReportsCommand_Create_command_Help"));
+        var input = new Argument<string>("esm-input") { Description = CliText.Get("Cli_EsmReportsCommand_Create_input_Help") };
         var output = new Option<string?>("-o", "--output")
         {
-            Description = "Output directory (default: ./esm_reports/); load-order reports require an empty directory"
+            Description = CliText.Get("Cli_EsmReportsCommand_Create_output_Help")
         };
         var loadOrder = LoadOrderOptions.CreateOption();
         var allowMissing = LoadOrderOptions.CreateAllowMissingMastersOption();

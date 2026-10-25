@@ -38,32 +38,31 @@ internal static class MeshCensusCommand
     {
         var input = new Argument<string[]>("input")
         {
-            Description = "Model files, directories of models, or archives (" + BethesdaModelWorkflow.ArchiveKinds +
-                          ") with --all or --entry",
+            Description = CliText.Format("Cli_MeshCensusCommand_Create_input_Help", BethesdaModelWorkflow.ArchiveKinds),
             Arity = ArgumentArity.OneOrMore
         };
         var entry = new Option<string[]?>("--entry", "-e")
         {
-            Description = "An entry path to census inside the one archive input; repeat for more",
+            Description = CliText.Get("Cli_MeshCensusCommand_Create_entry_Help"),
             Arity = ArgumentArity.OneOrMore,
             AllowMultipleArgumentsPerToken = false
         };
-        var all = new Option<bool>("--all") { Description = "Census every entry of every archive input" };
+        var all = new Option<bool>("--all") { Description = CliText.Get("Cli_MeshCensusCommand_Create_all_Help") };
         var json = new Option<bool>("--json")
         {
-            Description = "Write the multitool.mesh-census/1 JSON document instead of the text summary"
+            Description = CliText.Get("Cli_MeshCensusCommand_Create_json_Help")
         };
         var output = new Option<string?>("--output", "-o")
         {
-            Description = "Publish the JSON document to this file (staged, published only when the census completes)"
+            Description = CliText.Get("Cli_MeshCensusCommand_Create_output_Help")
         };
-        var overwrite = new Option<bool>("--overwrite") { Description = "Replace an existing --output file" };
+        var overwrite = new Option<bool>("--overwrite") { Description = CliText.Get("Cli_MeshCensusCommand_Create_overwrite_Help") };
         var game = MeshCommand.CreateGameOption();
         var platform = MeshCommand.CreatePlatformOption();
         var skeleton = MeshCommand.CreateSkeletonOption();
         var dataRoot = MeshCommand.CreateDataRootOption();
         var command = new Command("census",
-            "Census every model of the inputs through every registered reader: keys, block types, tags and a cover");
+            CliText.Get("Cli_MeshCensusCommand_Create_command_Help"));
         command.Arguments.Add(input);
         command.Options.Add(entry);
         command.Options.Add(all);

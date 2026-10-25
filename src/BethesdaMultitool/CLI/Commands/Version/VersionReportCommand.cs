@@ -33,47 +33,47 @@ internal static class VersionReportCommand
 
     public static Command Create(string defaultBuildsDir, string defaultDumpsDir, string defaultCacheDir)
     {
-        var command = new Command("report", "Run full pipeline: discover → extract → coalesce → diff → report");
+        var command = new Command("report", CliText.Get("Cli_VersionReportCommand_Create_command_Help"));
 
         var buildsOpt = new Option<string>("--builds")
         {
-            Description = "Path to full builds directory",
+            Description = CliText.Get("Cli_VersionReportCommand_Create_buildsOpt_Help"),
             DefaultValueFactory = _ => defaultBuildsDir
         };
         var dumpsOpt = new Option<string>("--dumps")
         {
-            Description = "Path to memory dumps directory",
+            Description = CliText.Get("Cli_VersionReportCommand_Create_dumpsOpt_Help"),
             DefaultValueFactory = _ => defaultDumpsDir
         };
         var outputOpt = new Option<string>("--output")
         {
-            Description = "Output directory for reports",
+            Description = CliText.Get("Cli_VersionReportCommand_Create_outputOpt_Help"),
             DefaultValueFactory = _ => "TestOutput/vtrack"
         };
         var formatOpt = new Option<string>("--format")
         {
-            Description = "Output format: md, json, wiki, codeblock, both, or all",
+            Description = CliText.Get("Cli_VersionReportCommand_Create_formatOpt_Help"),
             DefaultValueFactory = _ => "both"
         };
         var baselineOpt = new Option<string?>("--baseline")
         {
-            Description = "Path to baseline ESM for wiki pages (default: auto-detect '360 Final')"
+            Description = CliText.Get("Cli_VersionReportCommand_Create_baselineOpt_Help")
         };
         var cacheDirOpt = new Option<string>("--cache-dir")
         {
-            Description = "Cache directory for snapshots",
+            Description = CliText.Get("Cli_VersionReportCommand_Create_cacheDirOpt_Help"),
             DefaultValueFactory = _ => defaultCacheDir
         };
-        var forceOpt = new Option<bool>("--force") { Description = "Re-extract all (ignore cache)" };
+        var forceOpt = new Option<bool>("--force") { Description = CliText.Get("Cli_VersionReportCommand_Create_forceOpt_Help") };
         var typesOpt = new Option<string[]>("--types")
         {
             Description =
-                "Filter categories: quest,npc,dialogue,weapon,armor,item,script,location,placement,creature,perk,ammo,leveledlist,note,terminal"
+                CliText.Get("Cli_VersionReportCommand_Create_typesOpt_Help")
         };
         var formIdOpt = new Option<string?>("--formid")
-            { Description = "Track specific FormID across all versions (hex, e.g. 0x001547A2)" };
+            { Description = CliText.Get("Cli_VersionReportCommand_Create_formIdOpt_Help") };
         var fo3EsmOpt = new Option<string?>("--fo3-esm")
-            { Description = "Path to Fallout 3 ESM directory for leftover filtering" };
+            { Description = CliText.Get("Cli_VersionReportCommand_Create_fo3EsmOpt_Help") };
 
         command.Options.Add(buildsOpt);
         command.Options.Add(dumpsOpt);

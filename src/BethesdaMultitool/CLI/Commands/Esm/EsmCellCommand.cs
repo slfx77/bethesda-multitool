@@ -29,35 +29,34 @@ public static class EsmCellCommand
     public static Command CreateObjectsCommand()
     {
         var command = new Command("objects",
-            "List placed objects in a cell (enriched with names, categories, persistent overlay)");
+            CliText.Get("Cli_EsmCellCommand_CreateObjectsCommand_command_Help"));
 
-        var fileArg = new Argument<string>("file") { Description = "Path to ESM file" };
+        var fileArg = new Argument<string>("file") { Description = CliText.Get("Cli_EsmCellCommand_CreateObjectsCommand_fileArg_Help") };
         var cellArg = new Argument<string>("cell")
         {
-            Description = "Cell FormID (hex) or name (case-insensitive substring match)"
+            Description = CliText.Get("Cli_EsmCellCommand_CreateObjectsCommand_cellArg_Help")
         };
         var persistentOption = new Option<bool>("-p", "--include-persistent")
         {
-            Description = "Include other persistent refs in the same worldspace " +
-                          "whose positions fall within this cell's grid bounds"
+            Description = CliText.Get("Cli_EsmCellCommand_CreateObjectsCommand_persistentOption_Help")
         };
         var typeOption = new Option<string?>("-t", "--type")
         {
-            Description = "Filter by record type (ACHR, ACRE, REFR)"
+            Description = CliText.Get("Cli_EsmCellCommand_CreateObjectsCommand_typeOption_Help")
         };
         var limitOption = new Option<int>("-l", "--limit")
         {
-            Description = "Maximum rows to display (0 = unlimited)",
+            Description = CliText.Get("Cli_EsmCellCommand_CreateObjectsCommand_limitOption_Help"),
             DefaultValueFactory = _ => 50
         };
 
         var formatOption = new Option<string>("--format")
         {
-            Description = "Output format: table, json, or csv (JSON/CSV preserve full float precision)",
+            Description = CliText.Get("Cli_EsmCellCommand_CreateObjectsCommand_formatOption_Help"),
             DefaultValueFactory = _ => "table"
         };
-        var outputOption = new Option<string?>("--output") { Description = "Write to a new file; existing files are never overwritten" };
-        var offsetOption = new Option<string?>("--offset") { Description = "Select a physical CELL occurrence by decimal or 0x hexadecimal file offset" };
+        var outputOption = new Option<string?>("--output") { Description = CliText.Get("Cli_EsmCellCommand_CreateObjectsCommand_outputOption_Help") };
+        var offsetOption = new Option<string?>("--offset") { Description = CliText.Get("Cli_EsmCellCommand_CreateObjectsCommand_offsetOption_Help") };
         var loadOrderOption = LoadOrderOptions.CreateOption();
         var allowMissingOption = LoadOrderOptions.CreateAllowMissingMastersOption();
         command.Arguments.Add(fileArg);
@@ -91,12 +90,12 @@ public static class EsmCellCommand
     public static Command CreateNpcTraceCommand()
     {
         var command = new Command("npc-trace",
-            "Trace an NPC from base FormID through ACHR placement to cell, position, and visual cell");
+            CliText.Get("Cli_EsmCellCommand_CreateNpcTraceCommand_command_Help"));
 
-        var fileArg = new Argument<string>("file") { Description = "Path to ESM file" };
+        var fileArg = new Argument<string>("file") { Description = CliText.Get("Cli_EsmCellCommand_CreateNpcTraceCommand_fileArg_Help") };
         var formidArg = new Argument<string>("formid")
         {
-            Description = "NPC_ base FormID or ACHR ref FormID (hex)"
+            Description = CliText.Get("Cli_EsmCellCommand_CreateNpcTraceCommand_formidArg_Help")
         };
 
         command.Arguments.Add(fileArg);

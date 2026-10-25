@@ -12,8 +12,7 @@ internal static class MeshLayerOptions
     {
         return new Option<ModelLayerSelection>("--layers")
         {
-            Description = "Layer selection: default (source defaults), all, or comma-separated exact, case-sensitive " +
-                          "layer IDs. IDs retain their order and are not trimmed; blank or duplicate IDs are invalid",
+            Description = CliText.Get("Cli_MeshLayerOptions_Create_Description_Help"),
             HelpName = "default|all|id,...",
             DefaultValueFactory = _ => new ModelLayerSelection(),
             Arity = ArgumentArity.ExactlyOne,

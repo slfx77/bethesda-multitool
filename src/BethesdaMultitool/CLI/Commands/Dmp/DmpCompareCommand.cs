@@ -17,38 +17,37 @@ internal static class DmpCompareCommand
     {
         var inputsArg = new Argument<string[]>("inputs")
         {
-            Description = "One or more .dmp/.esm files or directories containing sources",
+            Description = CliText.Get("Cli_DmpCompareCommand_Create_inputsArg_Help"),
             Arity = ArgumentArity.OneOrMore
         };
         var outputOpt = new Option<string>("-o", "--output")
         {
-            Description = "Output directory for comparison output",
+            Description = CliText.Get("Cli_DmpCompareCommand_Create_outputOpt_Help"),
             Required = true
         };
         var typesOpt = new Option<string?>("--types")
         {
-            Description = "Comma-separated record types to include (e.g., Weapon,NPC,Armor). Default: all"
+            Description = CliText.Get("Cli_DmpCompareCommand_Create_typesOpt_Help")
         };
         var verboseOpt = new Option<bool>("--verbose")
         {
-            Description = "Show detailed progress"
+            Description = CliText.Get("Cli_DmpCompareCommand_Create_verboseOpt_Help")
         };
         var recursiveOpt = new Option<bool>("--recursive")
         {
-            Description = "Recursively search input directories for .dmp and .esm files"
+            Description = CliText.Get("Cli_DmpCompareCommand_Create_recursiveOpt_Help")
         };
         var baseOpt = new Option<string?>("--base")
         {
-            Description = "Directory of ESM files to use as the base build (e.g., Fallout 3 + DLCs). " +
-                          "DLC load order is auto-detected from MAST subrecords."
+            Description = CliText.Get("Cli_DmpCompareCommand_Create_baseOpt_Help")
         };
         var formatOpt = new Option<string?>("--format")
         {
-            Description = "Output format: html (default), json, csv"
+            Description = CliText.Get("Cli_DmpCompareCommand_Create_formatOpt_Help")
         };
 
         var command = new Command("compare",
-            "Cross-build comparison: generates per-record-type HTML pages showing changes across builds");
+            CliText.Get("Cli_DmpCompareCommand_Create_command_Help"));
         command.Arguments.Add(inputsArg);
         command.Options.Add(outputOpt);
         command.Options.Add(typesOpt);

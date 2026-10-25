@@ -15,13 +15,13 @@ internal static class DialogueTreeCommand
 {
     internal static Command CreateTreeCommand()
     {
-        var command = new Command("tree", "Show dialogue tree hierarchy");
+        var command = new Command("tree", CliText.Get("Cli_DialogueTreeCommand_CreateTreeCommand_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to ESM or DMP file" };
-        var limitOpt = new Option<int?>("-l", "--limit") { Description = "Limit number of quests shown" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_DialogueTreeCommand_CreateTreeCommand_inputArg_Help") };
+        var limitOpt = new Option<int?>("-l", "--limit") { Description = CliText.Get("Cli_DialogueTreeCommand_CreateTreeCommand_limitOpt_Help") };
         var questOpt = new Option<string?>("-q", "--quest")
-            { Description = "Filter by quest FormID (hex, e.g. 0x12345)" };
-        var outputOpt = new Option<string?>("-o", "--output") { Description = "Output file path" };
+            { Description = CliText.Get("Cli_DialogueTreeCommand_CreateTreeCommand_questOpt_Help") };
+        var outputOpt = new Option<string?>("-o", "--output") { Description = CliText.Get("Cli_DialogueTreeCommand_CreateTreeCommand_outputOpt_Help") };
 
         var loadOrderOpt = LoadOrderOptions.CreateOption();
         var allowMissingOpt = LoadOrderOptions.CreateAllowMissingMastersOption();
@@ -47,12 +47,12 @@ internal static class DialogueTreeCommand
 
     internal static Command CreateNpcCommand()
     {
-        var command = new Command("npc", "Browse dialogue by NPC");
+        var command = new Command("npc", CliText.Get("Cli_DialogueTreeCommand_CreateNpcCommand_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to ESM or DMP file" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_DialogueTreeCommand_CreateNpcCommand_inputArg_Help") };
         var npcArg = new Argument<string?>("npc")
-            { Description = "NPC FormID (hex) or partial name. Omit for --list.", Arity = ArgumentArity.ZeroOrOne };
-        var listOpt = new Option<bool>("--list") { Description = "List all NPCs with dialogue" };
+            { Description = CliText.Get("Cli_DialogueTreeCommand_CreateNpcCommand_npcArg_Help"), Arity = ArgumentArity.ZeroOrOne };
+        var listOpt = new Option<bool>("--list") { Description = CliText.Get("Cli_DialogueTreeCommand_CreateNpcCommand_listOpt_Help") };
 
         var loadOrderOpt = LoadOrderOptions.CreateOption();
         var allowMissingOpt = LoadOrderOptions.CreateAllowMissingMastersOption();

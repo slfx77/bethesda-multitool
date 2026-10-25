@@ -33,14 +33,14 @@ internal static class MeshDebugCommands
     public static Command CreateValidate()
     {
         var input = new Argument<string>("input") { Description = MeshCommand.SingleInputDescription };
-        var entry = MeshCommand.CreateEntryOption("The model's path inside an archive input");
+        var entry = MeshCommand.CreateEntryOption(CliText.Get("Cli_MeshDebugCommands_CreateEntryOption_Help1"));
         var game = MeshCommand.CreateGameOption();
         var platform = MeshCommand.CreatePlatformOption();
         var skeleton = MeshCommand.CreateSkeletonOption();
         var dataRoot = MeshCommand.CreateDataRootOption();
-        var json = new Option<bool>("--json") { Description = "Write the result with the shared model information JSON schema" };
+        var json = new Option<bool>("--json") { Description = CliText.Get("Cli_MeshDebugCommands_CreateValidate_json_Help") };
         var command = new Command("validate",
-            "Read a model and validate its normalized structure without decoding pixels or planning a writer");
+            CliText.Get("Cli_MeshDebugCommands_CreateValidate_command_Help"));
         command.Arguments.Add(input);
         command.Options.Add(entry);
         command.Options.Add(game);
@@ -60,21 +60,21 @@ internal static class MeshDebugCommands
         var input = new Argument<string>("input") { Description = MeshCommand.SingleInputDescription };
         var format = new Option<string>("--format")
         {
-            Description = "The writer whose every fidelity row is resolved, without writing a model",
+            Description = CliText.Get("Cli_MeshDebugCommands_CreateFidelity_format_Help"),
             Required = true,
             Arity = ArgumentArity.ExactlyOne
         };
         format.AcceptOnlyFromAmong("glb", "blend");
         var scale = MeshCommand.CreateScaleOption();
         var layers = MeshLayerOptions.Create();
-        var entry = MeshCommand.CreateEntryOption("The model's path inside an archive input");
+        var entry = MeshCommand.CreateEntryOption(CliText.Get("Cli_MeshDebugCommands_CreateEntryOption_Help2"));
         var game = MeshCommand.CreateGameOption();
         var platform = MeshCommand.CreatePlatformOption();
         var skeleton = MeshCommand.CreateSkeletonOption();
         var dataRoot = MeshCommand.CreateDataRootOption();
-        var json = new Option<bool>("--json") { Description = "Write the shared model information JSON with every fidelity row" };
+        var json = new Option<bool>("--json") { Description = CliText.Get("Cli_MeshDebugCommands_CreateFidelity_json_Help") };
         var command = new Command("fidelity",
-            "Resolve one writer's complete fidelity through its own preparation, without writing a model or starting a tool");
+            CliText.Get("Cli_MeshDebugCommands_CreateFidelity_command_Help"));
         command.Arguments.Add(input);
         command.Options.Add(format);
         command.Options.Add(scale);
@@ -95,9 +95,9 @@ internal static class MeshDebugCommands
     /// <summary>Creates <c>mesh formats</c>.</summary>
     public static Command CreateFormats()
     {
-        var json = new Option<bool>("--json") { Description = "Write the registered model format catalog as invariant JSON" };
+        var json = new Option<bool>("--json") { Description = CliText.Get("Cli_MeshDebugCommands_CreateFormats_json_Help") };
         var command = new Command("formats",
-            "List the registered model readers and writers, their variants, unit policies and admission rules");
+            CliText.Get("Cli_MeshDebugCommands_CreateFormats_command_Help"));
         command.Options.Add(json);
         command.SetAction((parse, token) => ExecuteFormatsAsync(parse.GetValue(json), Console.Out,
             Console.OpenStandardOutput(), Console.Error, token));
@@ -108,14 +108,14 @@ internal static class MeshDebugCommands
     public static Command CreateDump()
     {
         var input = new Argument<string>("input") { Description = MeshCommand.SingleInputDescription };
-        var entry = MeshCommand.CreateEntryOption("The model's path inside an archive input");
+        var entry = MeshCommand.CreateEntryOption(CliText.Get("Cli_MeshDebugCommands_CreateEntryOption_Help3"));
         var game = MeshCommand.CreateGameOption();
         var platform = MeshCommand.CreatePlatformOption();
         var skeleton = MeshCommand.CreateSkeletonOption();
         var dataRoot = MeshCommand.CreateDataRootOption();
         var purpose = new Option<string>("--purpose")
         {
-            Description = "inspection retains encoded images; conversion may decode images for the source document",
+            Description = CliText.Get("Cli_MeshDebugCommands_CreateDump_purpose_Help"),
             DefaultValueFactory = _ => "inspection",
             Arity = ArgumentArity.ExactlyOne,
             AllowMultipleArgumentsPerToken = false
@@ -123,15 +123,15 @@ internal static class MeshDebugCommands
         purpose.AcceptOnlyFromAmong("inspection", "conversion");
         var native = new Option<bool>("--native")
         {
-            Description = "Include full reader-retained native payloads and raw bytes in the JSON document"
+            Description = CliText.Get("Cli_MeshDebugCommands_CreateDump_native_Help")
         };
         var output = new Option<string?>("--output", "-o")
         {
-            Description = "Write the JSON to this file (staged, published only when complete) instead of standard output"
+            Description = CliText.Get("Cli_MeshDebugCommands_CreateDump_output_Help")
         };
-        var overwrite = new Option<bool>("--overwrite") { Description = "Replace an existing --output file" };
+        var overwrite = new Option<bool>("--overwrite") { Description = CliText.Get("Cli_MeshDebugCommands_CreateDump_overwrite_Help") };
         var command = new Command("dump",
-            "Write the exact source document as shared JSON; inspection is pixel-free, conversion may decode images; no writers run");
+            CliText.Get("Cli_MeshDebugCommands_CreateDump_command_Help"));
         command.Arguments.Add(input);
         command.Options.Add(entry);
         command.Options.Add(game);
@@ -165,8 +165,8 @@ internal static class MeshDebugCommands
     internal static Command CreatePackage(ModelMemoryGate? memory, TextWriter standardOutput, TextWriter error)
     {
         var input = new Argument<string>("input") { Description = MeshCommand.SingleInputDescription };
-        var output = new Argument<string>("output_zip") { Description = "The exact .zip filename of the Blender import package" };
-        var entry = MeshCommand.CreateEntryOption("The model's path inside an archive input");
+        var output = new Argument<string>("output_zip") { Description = CliText.Get("Cli_MeshDebugCommands_CreatePackage_output_Help") };
+        var entry = MeshCommand.CreateEntryOption(CliText.Get("Cli_MeshDebugCommands_CreateEntryOption_Help4"));
         var game = MeshCommand.CreateGameOption();
         var platform = MeshCommand.CreatePlatformOption();
         var skeleton = MeshCommand.CreateSkeletonOption();
@@ -174,16 +174,16 @@ internal static class MeshDebugCommands
         var scale = MeshCommand.CreateScaleOption();
         var overwrite = new Option<bool>("--overwrite")
         {
-            Description = "Replace an existing package and optional source snapshot; without this, existing outputs are preserved"
+            Description = CliText.Get("Cli_MeshDebugCommands_CreatePackage_overwrite_Help")
         };
         var sourceSnapshot = new Option<string?>("--source-snapshot")
         {
-            Description = "Publish original Conversion/Metadata JSON from this same package read; an incomplete pair fails",
+            Description = CliText.Get("Cli_MeshDebugCommands_CreatePackage_sourceSnapshot_Help"),
             Arity = ArgumentArity.ExactlyOne,
             AllowMultipleArgumentsPerToken = false
         };
         var command = new Command("package",
-            "Prepare the Blender import package (manifest, streams, images) without requiring or launching Blender");
+            CliText.Get("Cli_MeshDebugCommands_CreatePackage_command_Help"));
         command.Arguments.Add(input);
         command.Arguments.Add(output);
         command.Options.Add(entry);

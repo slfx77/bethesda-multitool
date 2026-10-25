@@ -78,7 +78,7 @@ internal static class SceneCommand
     /// <returns>The command.</returns>
     public static Command Create()
     {
-        var command = new Command("scene", "Inspect and convert 3D scenes (placed meshes) through the shared model workflow");
+        var command = new Command("scene", CliText.Get("Cli_SceneCommand_Create_command_Help"));
         command.Subcommands.Add(CreateInfo());
         command.Subcommands.Add(CreateConvert());
         return command;
@@ -90,9 +90,7 @@ internal static class SceneCommand
     {
         return new Option<string?>("--game")
         {
-            Description = "The game whose world units apply (battlespire for a BS6 level, bos for a Brotherhood of Steel " +
-                          "level); auto or omitted means the " +
-                          "scene's own game (a classic install the input sits in is detected)"
+            Description = CliText.Get("Cli_SceneCommand_CreateGameOption_Description_Help")
         };
     }
 
@@ -102,8 +100,7 @@ internal static class SceneCommand
     {
         return new Option<string[]?>("--data-root")
         {
-            Description = "A data folder the scene's meshes, textures and palettes resolve from; repeat for more. " +
-                          "Omitted: the classic install the input sits in, then the input's own folder",
+            Description = CliText.Get("Cli_SceneCommand_CreateDataRootOption_Description_Help"),
             Arity = ArgumentArity.OneOrMore,
             AllowMultipleArgumentsPerToken = false
         };
@@ -115,8 +112,7 @@ internal static class SceneCommand
     {
         return new Option<string?>("--layers")
         {
-            Description = "default (the source's default-on layers), all (every layer as its own alternative), or a " +
-                          "comma-separated list of layer ids",
+            Description = CliText.Get("Cli_SceneCommand_CreateLayersOption_Description_Help"),
             HelpName = "default|all|ids",
             Arity = ArgumentArity.ExactlyOne
         };
@@ -128,9 +124,7 @@ internal static class SceneCommand
     {
         return new Option<string[]?>("--include")
         {
-            Description = "Also write these default-off content kinds, comma-separated or repeated: " +
-                          string.Join(", ", SceneLayerKinds.IncludeKinds) +
-                          " (the default-on ceilings stay drawn)",
+            Description = CliText.Format("Cli_SceneCommand_CreateIncludeOption_Description_Help", string.Join(", ", SceneLayerKinds.IncludeKinds)),
             HelpName = "kinds",
             Arity = ArgumentArity.OneOrMore,
             AllowMultipleArgumentsPerToken = false
@@ -316,20 +310,19 @@ internal static class SceneCommand
     {
         var input = new Argument<string>("input")
         {
-            Description = "A scene file (a Battlespire .BS6 level, a Brotherhood of Steel level .DDF), or a container (" +
-                          BethesdaSceneWorkflow.ContainerKinds + ") with --entry"
+            Description = CliText.Format("Cli_SceneCommand_CreateInfo_input_Help", BethesdaSceneWorkflow.ContainerKinds)
         };
         var entry = MeshCommand.CreateEntryOption(
-            "The scene's path inside a container input (for example L8.BS6, or DATA/C1/BAR/BAR.DDF in a disc image)");
+            CliText.Get("Cli_SceneCommand_CreateEntryOption_Help1"));
         var game = CreateGameOption();
         var dataRoot = CreateDataRootOption();
-        var json = new Option<bool>("--json") { Description = "Write the invariant model information JSON" };
+        var json = new Option<bool>("--json") { Description = CliText.Get("Cli_SceneCommand_CreateInfo_json_Help") };
         var verbose = new Option<bool>("--verbose", "-v")
         {
-            Description = "Include source metadata and every writer fidelity row"
+            Description = CliText.Get("Cli_SceneCommand_CreateInfo_verbose_Help")
         };
         var command = new Command("info",
-            "Inspect a scene: dimension, structure, units, textures and each writer's fidelity plan");
+            CliText.Get("Cli_SceneCommand_CreateInfo_command_Help"));
         command.Arguments.Add(input);
         command.Options.Add(entry);
         command.Options.Add(game);
@@ -347,30 +340,29 @@ internal static class SceneCommand
     {
         var input = new Argument<string>("input")
         {
-            Description = "A scene file, a directory of scenes, or a container (" + BethesdaSceneWorkflow.ContainerKinds +
-                          ") with --entry or --all (a disc image takes --entry only)"
+            Description = CliText.Format("Cli_SceneCommand_CreateConvert_input_Help", BethesdaSceneWorkflow.ContainerKinds)
         };
         var output = new Argument<string>("output_path")
         {
-            Description = "An output directory, or an exact file name for one input"
+            Description = CliText.Get("Cli_SceneCommand_CreateConvert_output_Help")
         };
-        var entry = MeshCommand.CreateEntryOption("For a container input, the one scene to convert (or use --all)");
-        var all = new Option<bool>("--all") { Description = "For a container input, convert every scene it holds" };
+        var entry = MeshCommand.CreateEntryOption(CliText.Get("Cli_SceneCommand_CreateEntryOption_Help2"));
+        var all = new Option<bool>("--all") { Description = CliText.Get("Cli_SceneCommand_CreateConvert_all_Help") };
         var game = CreateGameOption();
         var dataRoot = CreateDataRootOption();
-        var format = new Option<string>("--format") { Description = "Output writer", DefaultValueFactory = _ => "glb" };
+        var format = new Option<string>("--format") { Description = CliText.Get("Cli_SceneCommand_CreateConvert_format_Help"), DefaultValueFactory = _ => "glb" };
         format.AcceptOnlyFromAmong(ConvertFormats);
         var scale = MeshCommand.CreateScaleOption();
         var overwrite = new Option<bool>("--overwrite")
         {
-            Description = "Replace existing scene outputs; reports are never overwritten"
+            Description = CliText.Get("Cli_SceneCommand_CreateConvert_overwrite_Help")
         };
         var layers = CreateLayersOption();
         var include = CreateIncludeOption();
         var blender = MeshCommand.CreateBlenderOption();
         var blenderMemory = MeshCommand.CreateBlenderMemoryOption();
         var blenderTimeout = MeshCommand.CreateBlenderTimeoutOption();
-        var command = new Command("convert", "Convert scenes through the shared GLB or Blender writer");
+        var command = new Command("convert", CliText.Get("Cli_SceneCommand_CreateConvert_command_Help"));
         command.Arguments.Add(input);
         command.Arguments.Add(output);
         command.Options.Add(entry);

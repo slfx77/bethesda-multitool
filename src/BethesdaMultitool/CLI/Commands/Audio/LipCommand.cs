@@ -10,11 +10,11 @@ internal static class LipCommand
     /// <summary>Builds the standalone LIP inspection command.</summary>
     public static Command Create()
     {
-        var root = new Command("lip", "Inspect supported Fallout 3/New Vegas and original Skyrim facial samples");
-        var inspect = new Command("inspect", "Decode a revision-one compressed little-endian LIP file");
-        var input = new Argument<string>("input") { Description = "Complete .lip file path" };
-        var json = new Option<bool>("--json") { Description = "Write machine-readable JSON to stdout" };
-        var samples = new Option<bool>("--samples") { Description = "Include every decoded sample in JSON output (implies --json)" };
+        var root = new Command("lip", CliText.Get("Cli_LipCommand_Create_root_Help"));
+        var inspect = new Command("inspect", CliText.Get("Cli_LipCommand_Create_inspect_Help"));
+        var input = new Argument<string>("input") { Description = CliText.Get("Cli_LipCommand_Create_input_Help") };
+        var json = new Option<bool>("--json") { Description = CliText.Get("Cli_LipCommand_Create_json_Help") };
+        var samples = new Option<bool>("--samples") { Description = CliText.Get("Cli_LipCommand_Create_samples_Help") };
         inspect.Arguments.Add(input);
         inspect.Options.Add(json);
         inspect.Options.Add(samples);

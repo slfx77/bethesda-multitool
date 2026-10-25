@@ -32,17 +32,17 @@ internal static class DmpGameTimeCommand
     {
         var inputArg = new Argument<string>("input")
         {
-            Description = "Path to a minidump file or a directory of .dmp files"
+            Description = CliText.Get("Cli_DmpGameTimeCommand_Create_inputArg_Help")
         };
         var formatOpt = new Option<string>("-f", "--format")
         {
-            Description = "Output format: text, csv",
+            Description = CliText.Get("Cli_DmpGameTimeCommand_Create_formatOpt_Help"),
             DefaultValueFactory = _ => "text"
         };
 
         var command = new Command(
             "game-time",
-            "List the in-game date/time captured in each dump's game-clock globals, ordered by build date");
+            CliText.Get("Cli_DmpGameTimeCommand_Create_command_Help"));
         command.Arguments.Add(inputArg);
         command.Options.Add(formatOpt);
         command.SetAction(parseResult =>

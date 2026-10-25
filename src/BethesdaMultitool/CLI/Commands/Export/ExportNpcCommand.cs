@@ -13,96 +13,96 @@ internal static class ExportNpcCommand
     {
         var command = new Command(
             "npc",
-            "Export NPC GLBs from BSA + ESM data");
+            CliText.Get("Cli_ExportNpcCommand_Create_command_Help"));
 
         var inputArg = new Argument<string>("meshes-archive")
         {
-            Description = "Path to a meshes archive (BSA or BA2)"
+            Description = CliText.Get("Cli_ExportNpcCommand_Create_inputArg_Help")
         };
         var extraMeshesBsaOption = new Option<string[]?>("--extra-meshes-archive", "--extra-meshes-bsa")
         {
-            Description = "Additional meshes archive(s) — BSA or BA2 — searched as fallback for NIF/EGM/EGT assets",
+            Description = CliText.Get("Cli_ExportNpcCommand_Create_extraMeshesBsaOption_Help"),
             AllowMultipleArgumentsPerToken = true
         };
         var esmOption = new Option<string>("--esm")
         {
-            Description = "Path to ESM file",
+            Description = CliText.Get("Cli_ExportNpcCommand_Create_esmOption_Help"),
             Required = true
         };
         var texturesBsaOption = new Option<string[]?>("--textures-archive", "--textures-bsa")
         {
             Description =
-                "Path to textures archive(s) — BSA or BA2 (auto-detected from the meshes archive directory if omitted)",
+                CliText.Get("Cli_ExportNpcCommand_Create_texturesBsaOption_Help"),
             AllowMultipleArgumentsPerToken = true
         };
         var outputOption = new Option<string>("-o", "--output")
         {
-            Description = "Output directory for GLBs",
+            Description = CliText.Get("Cli_ExportNpcCommand_Create_outputOption_Help"),
             Required = true
         };
         var npcOption = new Option<string[]?>("--npc")
         {
             Description =
-                "Export specific NPCs by FormID or EditorID (e.g., --npc 0x00104C0C --npc CraigBoone)",
+                CliText.Get("Cli_ExportNpcCommand_Create_npcOption_Help"),
             AllowMultipleArgumentsPerToken = true
         };
         var npcFileOption = new Option<string?>("--npc-file")
         {
-            Description = "Path to a text file containing NPC FormIDs or EditorIDs, one per line"
+            Description = CliText.Get("Cli_ExportNpcCommand_Create_npcFileOption_Help")
         };
         var verboseOption = new Option<bool>("-v", "--verbose")
         {
-            Description = "Show debug output"
+            Description = CliText.Get("Cli_ExportNpcCommand_Create_verboseOption_Help")
         };
         var dmpOption = new Option<string?>("--dmp")
         {
             Description =
-                "Path to Xbox 360 memory dump (.dmp) — uses DMP-sourced FaceGen coefficients"
+                CliText.Get("Cli_ExportNpcCommand_Create_dmpOption_Help")
         };
         var dmpEquipOption = new Option<bool>("--dmp-equip")
         {
             Description =
-                "With --dmp: equip the actor's worn armor read from the dump's runtime biped slots instead of the base NPC record inventory"
+                CliText.Get("Cli_ExportNpcCommand_Create_dmpEquipOption_Help")
         };
         var noEgmOption = new Option<bool>("--no-egm")
         {
-            Description = "Skip EGM mesh morphing"
+            Description = CliText.Get("Cli_ExportNpcCommand_Create_noEgmOption_Help")
         };
         var noEgtOption = new Option<bool>("--no-egt")
         {
-            Description = "Skip EGT texture morphing"
+            Description = CliText.Get("Cli_ExportNpcCommand_Create_noEgtOption_Help")
         };
         var headOnlyOption = new Option<bool>("--head-only")
         {
-            Description = "Export head only"
+            Description = CliText.Get("Cli_ExportNpcCommand_Create_headOnlyOption_Help")
         };
         var noEquipOption = new Option<bool>("--no-equip")
         {
-            Description = "Skip equipped armor/accessories, including head-slot gear"
+            Description = CliText.Get("Cli_ExportNpcCommand_Create_noEquipOption_Help")
         };
         var weaponOption = new Option<bool>("--weapon")
         {
-            Description = "Include weapon geometry"
+            Description = CliText.Get("Cli_ExportNpcCommand_Create_weaponOption_Help")
         };
         var bindPoseOption = new Option<bool>("--bind-pose")
         {
-            Description = "Use bind pose (default unless --anim is specified)"
+            Description = CliText.Get("Cli_ExportNpcCommand_Create_bindPoseOption_Help")
         };
         var animOption = new Option<string?>("--anim")
         {
-            Description = "Override animation KF path (e.g. sneakmtidle.kf)"
+            Description = CliText.Get("Cli_ExportNpcCommand_Create_animOption_Help")
         };
         var noTexturesOption = new Option<bool>("--no-textures")
         {
-            Description = "Export without textures (vertex colors + flat material only)"
+            Description = CliText.Get("Cli_ExportNpcCommand_Create_noTexturesOption_Help")
         };
         var diagnoseNormalsOption = new Option<bool>("--diagnose-normals")
         {
-            Description = "Run normal/winding consistency diagnostic on exported meshes"
+            Description = CliText.Get("Cli_ExportNpcCommand_Create_diagnoseNormalsOption_Help")
         };
         var noHairOption = new Option<bool>("--no-hair")
         {
-            Description = "Skip hair geometry (debugging)"
+            Description = CliText.Get("Cli_ExportNpcCommand_Create_noHairOption_Help")
         };
 
         command.Arguments.Add(inputArg);

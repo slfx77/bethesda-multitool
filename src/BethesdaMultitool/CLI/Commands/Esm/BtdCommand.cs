@@ -14,7 +14,7 @@ public static class BtdCommand
 {
     public static Command Create()
     {
-        var btdCommand = new Command("btd", "Bethesda Terrain Data (.btd) operations (Fallout 76 / Starfield)");
+        var btdCommand = new Command("btd", CliText.Get("Cli_BtdCommand_Create_btdCommand_Help"));
         btdCommand.Subcommands.Add(CreateInfoCommand());
         btdCommand.Subcommands.Add(CreateHeightmapCommand());
         return btdCommand;
@@ -22,10 +22,10 @@ public static class BtdCommand
 
     private static Command CreateInfoCommand()
     {
-        var command = new Command("info", "Display BTD header info and verify height decoding");
-        var inputArg = new Argument<string>("input") { Description = "Path to .btd file" };
+        var command = new Command("info", CliText.Get("Cli_BtdCommand_CreateInfoCommand_command_Help"));
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_BtdCommand_CreateInfoCommand_inputArg_Help") };
         var samplesOption = new Option<int>("--samples")
-            { Description = "Number of cells to cross-check (default 256)", DefaultValueFactory = _ => 256 };
+            { Description = CliText.Get("Cli_BtdCommand_CreateInfoCommand_samplesOption_Help"), DefaultValueFactory = _ => 256 };
         command.Arguments.Add(inputArg);
         command.Options.Add(samplesOption);
         command.SetAction((parseResult, _) =>
@@ -38,13 +38,13 @@ public static class BtdCommand
 
     private static Command CreateHeightmapCommand()
     {
-        var command = new Command("heightmap", "Render the worldspace heightmap to a grayscale PNG");
-        var inputArg = new Argument<string>("input") { Description = "Path to .btd file" };
+        var command = new Command("heightmap", CliText.Get("Cli_BtdCommand_CreateHeightmapCommand_command_Help"));
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_BtdCommand_CreateHeightmapCommand_inputArg_Help") };
         var outputOption = new Option<string>("-o", "--output")
-            { Description = "Output PNG path", Required = true };
+            { Description = CliText.Get("Cli_BtdCommand_CreateHeightmapCommand_outputOption_Help"), Required = true };
         var lodOption = new Option<int>("--lod")
         {
-            Description = "Level of detail 0..4 (0 = full 128px/cell, higher = coarser; default 3)",
+            Description = CliText.Get("Cli_BtdCommand_CreateHeightmapCommand_lodOption_Help"),
             DefaultValueFactory = _ => 3
         };
         command.Arguments.Add(inputArg);

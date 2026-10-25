@@ -10,9 +10,9 @@ internal static class DialogueStatsCommand
 {
     internal static Command CreateStatsCommand()
     {
-        var command = new Command("stats", "Show dialogue parse statistics");
+        var command = new Command("stats", CliText.Get("Cli_DialogueStatsCommand_CreateStatsCommand_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to ESM or DMP file" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_DialogueStatsCommand_CreateStatsCommand_inputArg_Help") };
 
         command.Arguments.Add(inputArg);
 

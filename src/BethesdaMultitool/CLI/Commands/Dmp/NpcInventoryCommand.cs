@@ -14,16 +14,16 @@ internal static class NpcInventoryCommand
     {
         var inputArg = new Argument<string>("dump")
         {
-            Description = "Path to the Xbox 360 minidump file"
+            Description = CliText.Get("Cli_NpcInventoryCommand_CreateDmpCommand_inputArg_Help")
         };
         var formatOpt = new Option<string>("-f", "--format")
         {
-            Description = "Output format: text, csv",
+            Description = CliText.Get("Cli_NpcInventoryCommand_CreateDmpCommand_formatOpt_Help"),
             DefaultValueFactory = _ => "text"
         };
 
         var command = new Command("npcs",
-            "List unique NPC FormIDs found in the runtime objects of a memory dump (DMP)");
+            CliText.Get("Cli_NpcInventoryCommand_CreateDmpCommand_command_Help"));
         command.Arguments.Add(inputArg);
         command.Options.Add(formatOpt);
         command.SetAction(parseResult =>
@@ -40,15 +40,15 @@ internal static class NpcInventoryCommand
     {
         var inputArg = new Argument<string>("input")
         {
-            Description = "Path to the ESM/ESP file"
+            Description = CliText.Get("Cli_NpcInventoryCommand_CreateEsmCommand_inputArg_Help")
         };
         var formatOpt = new Option<string>("-f", "--format")
         {
-            Description = "Output format: text, csv",
+            Description = CliText.Get("Cli_NpcInventoryCommand_CreateEsmCommand_formatOpt_Help"),
             DefaultValueFactory = _ => "text"
         };
 
-        var command = new Command("npcs", "List unique NPC FormIDs present in an ESM/ESP");
+        var command = new Command("npcs", CliText.Get("Cli_NpcInventoryCommand_CreateEsmCommand_command_Help"));
         command.Arguments.Add(inputArg);
         command.Options.Add(formatOpt);
         command.SetAction(parseResult =>

@@ -11,30 +11,30 @@ internal static class ExportNifCommand
 
     public static Command Create()
     {
-        var command = new Command("nif", "Export a NIF model to GLB");
+        var command = new Command("nif", CliText.Get("Cli_ExportNifCommand_Create_command_Help"));
 
         var inputArg = new Argument<string>("path")
         {
-            Description = "Path to a local NIF file"
+            Description = CliText.Get("Cli_ExportNifCommand_Create_inputArg_Help")
         };
         var outputOption = new Option<string>("-o", "--output")
         {
-            Description = "Output .glb file or output directory",
+            Description = CliText.Get("Cli_ExportNifCommand_Create_outputOption_Help"),
             Required = true
         };
         var dataRootOption = new Option<string[]?>("--data-root")
         {
-            Description = "Game Data root(s) used to resolve loose textures (contains textures\\...)",
+            Description = CliText.Get("Cli_ExportNifCommand_Create_dataRootOption_Help"),
             AllowMultipleArgumentsPerToken = true
         };
         var texturesBsaOption = new Option<string[]?>("--textures-archive", "--textures-bsa")
         {
-            Description = "Texture archive(s) — BSA or BA2 — used to resolve embedded material textures",
+            Description = CliText.Get("Cli_ExportNifCommand_Create_texturesBsaOption_Help"),
             AllowMultipleArgumentsPerToken = true
         };
         var verboseOption = new Option<bool>("-v", "--verbose")
         {
-            Description = "Show debug output"
+            Description = CliText.Get("Cli_ExportNifCommand_Create_verboseOption_Help")
         };
 
         command.Arguments.Add(inputArg);

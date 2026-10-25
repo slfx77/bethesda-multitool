@@ -13,9 +13,9 @@ public static class StatsCommand
 {
     public static Command Create()
     {
-        var command = new Command("stats", "Show record type statistics for any supported file");
+        var command = new Command("stats", CliText.Get("Cli_StatsCommand_Create_command_Help"));
 
-        var fileArg = new Argument<string>("file") { Description = "ESM, ESP, or DMP file path" };
+        var fileArg = new Argument<string>("file") { Description = CliText.Get("Cli_StatsCommand_Create_fileArg_Help") };
 
         command.Arguments.Add(fileArg);
 

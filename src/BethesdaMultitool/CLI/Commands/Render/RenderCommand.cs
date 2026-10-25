@@ -15,61 +15,61 @@ public static class RenderCommand
 {
     public static Command Create()
     {
-        var command = new Command("render", "Render NIF models to PNG sprites");
+        var command = new Command("render", CliText.Get("Cli_RenderCommand_Create_command_Help"));
 
         var pathArg = new Argument<string>("path")
-            { Description = "NIF file, directory of NIFs, or archive-relative path (when --archive is provided)" };
+            { Description = CliText.Get("Cli_RenderCommand_Create_pathArg_Help") };
         var bsaOption = new Option<string?>("--archive", "--bsa")
         {
-            Description = "Path to a meshes archive — BSA or BA2 (path argument becomes an archive-relative prefix)"
+            Description = CliText.Get("Cli_RenderCommand_Create_bsaOption_Help")
         };
         var outputOption = new Option<string>("-o", "--output")
-            { Description = "Output directory for sprites", Required = true };
+            { Description = CliText.Get("Cli_RenderCommand_Create_outputOption_Help"), Required = true };
         var ppuOption = new Option<float>("--ppu")
-            { Description = "Pixels per game unit (default: 1.0)", DefaultValueFactory = _ => 1.0f };
+            { Description = CliText.Get("Cli_RenderCommand_Create_ppuOption_Help"), DefaultValueFactory = _ => 1.0f };
         var minSizeOption = new Option<int>("--min-size")
-            { Description = "Minimum sprite dimension (default: 32)", DefaultValueFactory = _ => 32 };
+            { Description = CliText.Get("Cli_RenderCommand_Create_minSizeOption_Help"), DefaultValueFactory = _ => 32 };
         var maxSizeOption = new Option<int>("--max-size")
-            { Description = "Maximum sprite dimension (default: 1024)", DefaultValueFactory = _ => 1024 };
+            { Description = CliText.Get("Cli_RenderCommand_Create_maxSizeOption_Help"), DefaultValueFactory = _ => 1024 };
         var parallelismOption = new Option<int>("-j", "--parallelism")
         {
-            Description = "Max parallel tasks (default: processor count)",
+            Description = CliText.Get("Cli_RenderCommand_Create_parallelismOption_Help"),
             DefaultValueFactory = _ => Environment.ProcessorCount
         };
         var texturesBsaOption = new Option<string[]>("--textures-archive", "--textures-bsa")
         {
             Description =
-                "Path to textures archive(s) — BSA or BA2 — for texture-mapped rendering (can specify multiple)",
+                CliText.Get("Cli_RenderCommand_Create_texturesBsaOption_Help"),
             AllowMultipleArgumentsPerToken = true
         };
         var esmOption = new Option<string?>("--esm")
-            { Description = "ESM file for cross-referencing FormIDs, EditorIDs, and RefIDs" };
+            { Description = CliText.Get("Cli_RenderCommand_Create_esmOption_Help") };
         var isoOption = new Option<bool>("--iso")
         {
-            Description = "Render 4 isometric views (NE, NW, SW, SE) instead of top-down",
+            Description = CliText.Get("Cli_RenderCommand_Create_isoOption_Help"),
             DefaultValueFactory = _ => false
         };
         var elevationOption = new Option<float>("--elevation")
         {
-            Description = "Isometric camera elevation in degrees from horizontal (default: 30)",
+            Description = CliText.Get("Cli_RenderCommand_Create_elevationOption_Help"),
             DefaultValueFactory = _ => 30f
         };
         var sideOption = new Option<bool>("--side")
         {
-            Description = "Render 4 side profile views (front, back, left, right) at 0° elevation",
+            Description = CliText.Get("Cli_RenderCommand_Create_sideOption_Help"),
             DefaultValueFactory = _ => false
         };
         var trimetricOption = new Option<bool>("--trimetric")
         {
-            Description = "Render 4 trimetric axonometric views (unequal axis foreshortening)",
+            Description = CliText.Get("Cli_RenderCommand_Create_trimetricOption_Help"),
             DefaultValueFactory = _ => false
         };
         var sizeOption = new Option<int?>("--size")
-            { Description = "Force all sprites to this size (longest edge), regardless of model scale" };
+            { Description = CliText.Get("Cli_RenderCommand_Create_sizeOption_Help") };
         var gpuOption = new Option<bool>("--gpu")
-            { Description = "Force GPU rendering (D3D12)", DefaultValueFactory = _ => false };
+            { Description = CliText.Get("Cli_RenderCommand_Create_gpuOption_Help"), DefaultValueFactory = _ => false };
         var cpuOption = new Option<bool>("--cpu")
-            { Description = "Force CPU software rendering", DefaultValueFactory = _ => false };
+            { Description = CliText.Get("Cli_RenderCommand_Create_cpuOption_Help"), DefaultValueFactory = _ => false };
 
         command.Arguments.Add(pathArg);
         command.Options.Add(bsaOption);

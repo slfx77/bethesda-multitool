@@ -13,7 +13,7 @@ public static class SpriteCommand
 {
     public static Command Create()
     {
-        var command = new Command("sprite", "Render or inspect classic-game 2D sprites/images (PNG output)");
+        var command = new Command("sprite", CliText.Get("Cli_SpriteCommand_Create_command_Help"));
         command.Subcommands.Add(CreateRenderCommand());
         command.Subcommands.Add(CreateInfoCommand());
         return command;
@@ -29,7 +29,7 @@ public static class SpriteCommand
         return new Option<string>("--game", "-g")
         {
             Description =
-                "Which game's decoders to use: auto (default), arena, daggerfall, battlespire, redguard, stormhold, shadowkey, fallout, tactics or bos",
+                CliText.Get("Cli_SpriteCommand_CreateGameOption_Description_Help"),
             DefaultValueFactory = _ => "auto"
         };
     }
@@ -55,32 +55,27 @@ public static class SpriteCommand
 
     private static Command CreateRenderCommand()
     {
-        var command = new Command("render", "Decode a sprite/image (loose file or archive entry) to PNG frames");
+        var command = new Command("render", CliText.Get("Cli_SpriteCommand_CreateRenderCommand_command_Help"));
         var inputArg = new Argument<string>("input")
         {
-            Description = "Loose image file (IMG/MNU/SET/CIF/DFA, a BoS .tex, a Tactics .zar/.til/.spr), or an " +
-                          "archive when --entry is given (a Brotherhood of Steel .CLP entry inside the disc image " +
-                          "renders every .tex it holds; a Tactics .spr renders every animation unless --animation narrows it)"
+            Description = CliText.Get("Cli_SpriteCommand_CreateRenderCommand_inputArg_Help")
         };
         var entryOption = new Option<string?>("--entry", "-e")
         {
-            Description = "Virtual path of the entry inside the archive input"
+            Description = CliText.Get("Cli_SpriteCommand_CreateRenderCommand_entryOption_Help")
         };
         var outputOption = new Option<string>("--output", "-o")
         {
-            Description = "Output directory for PNG frames",
+            Description = CliText.Get("Cli_SpriteCommand_CreateRenderCommand_outputOption_Help"),
             DefaultValueFactory = _ => "TestOutput/sprites"
         };
         var paletteOption = new Option<string?>("--palette")
         {
-            Description = "Palette source file (COL, raw RGB, or an Arena IMG/MNU with an embedded palette). " +
-                          "Embedded image palettes still win; otherwise this overrides screen/per-frame routing. " +
-                          "Default: automatic screen palette, then PAL.COL beside or inside the source"
+            Description = CliText.Get("Cli_SpriteCommand_CreateRenderCommand_paletteOption_Help")
         };
         var animationOption = new Option<string?>("--animation", "-a")
         {
-            Description = "Fallout Tactics .spr only: render one animation, by 0-based index or name substring " +
-                          "(default: every animation, which can be several hundred frames)"
+            Description = CliText.Get("Cli_SpriteCommand_CreateRenderCommand_animationOption_Help")
         };
         command.Arguments.Add(inputArg);
         var gameOption = CreateGameOption();
@@ -130,11 +125,11 @@ public static class SpriteCommand
 
     private static Command CreateInfoCommand()
     {
-        var command = new Command("info", "Show frame/palette metadata for a sprite/image without writing PNGs");
-        var inputArg = new Argument<string>("input") { Description = "Loose image file or archive (with --entry)" };
+        var command = new Command("info", CliText.Get("Cli_SpriteCommand_CreateInfoCommand_command_Help"));
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_SpriteCommand_CreateInfoCommand_inputArg_Help") };
         var entryOption = new Option<string?>("--entry", "-e")
         {
-            Description = "Virtual path of the entry inside the archive input"
+            Description = CliText.Get("Cli_SpriteCommand_CreateInfoCommand_entryOption_Help")
         };
         command.Arguments.Add(inputArg);
         var gameOption = CreateGameOption();

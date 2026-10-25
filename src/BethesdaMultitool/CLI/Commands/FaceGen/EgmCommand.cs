@@ -27,11 +27,11 @@ internal static class EgmCommand
     /// <returns>A new command tree owned by the caller.</returns>
     internal static Command Create()
     {
-        var root = new Command("egm", "Inspect original FaceGen FREGM002 basis data");
-        var inspect = new Command("inspect", "Read one complete EGM file, little- or big-endian");
-        var input = new Argument<string>("input") { Description = "Complete .egm file path" };
-        var json = new Option<bool>("--json") { Description = "Write source metadata as JSON to stdout" };
-        var data = new Option<bool>("--data") { Description = "Include every original packed XYZ short (implies --json)" };
+        var root = new Command("egm", CliText.Get("Cli_EgmCommand_Create_root_Help"));
+        var inspect = new Command("inspect", CliText.Get("Cli_EgmCommand_Create_inspect_Help"));
+        var input = new Argument<string>("input") { Description = CliText.Get("Cli_EgmCommand_Create_input_Help") };
+        var json = new Option<bool>("--json") { Description = CliText.Get("Cli_EgmCommand_Create_json_Help") };
+        var data = new Option<bool>("--data") { Description = CliText.Get("Cli_EgmCommand_Create_data_Help") };
         inspect.Arguments.Add(input);
         inspect.Options.Add(json);
         inspect.Options.Add(data);

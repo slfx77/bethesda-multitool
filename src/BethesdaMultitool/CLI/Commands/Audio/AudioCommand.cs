@@ -44,7 +44,7 @@ public static class AudioCommand
         Func<string, CancellationToken, HmiOpl2DriverInstall>? loadFm = null)
     {
         ArgumentNullException.ThrowIfNull(loadBank);
-        var command = new Command("audio", "Decode classic-game audio to standard formats");
+        var command = new Command("audio", CliText.Get("Cli_AudioCommand_Create_command_Help"));
         command.Subcommands.Add(CreateDecodeCommand(loadBank, loadFm ?? HmiOpl2DriverInstall.LoadForSource));
         command.Subcommands.Add(CreateInfoCommand());
         return command;
@@ -53,51 +53,51 @@ public static class AudioCommand
     private static Command CreateDecodeCommand(Func<GeneralMidiBank> loadBank,
         Func<string, CancellationToken, HmiOpl2DriverInstall> loadFm)
     {
-        var command = new Command("decode", "Decode an audio file (or a whole archive) to WAV or MIDI");
+        var command = new Command("decode", CliText.Get("Cli_AudioCommand_CreateDecodeCommand_command_Help"));
         var inputArg = new Argument<string>("input")
         {
             Description =
-                "A .VOC, .ACM, .WAV (PCM, Xbox ADPCM or AIFF), .XMI, .XFM or .HMI file, DAGGER.SND, MAIN.SFX, ENGLISH.RTX, or an archive (BSA, Fallout DAT, ...) when --entry or --all is given"
+                CliText.Get("Cli_AudioCommand_CreateDecodeCommand_inputArg_Help")
         };
         var entryOption = new Option<string?>("--entry", "-e")
         {
             Description =
-                "Virtual path of one entry inside the archive input (a sound id for DAGGER.SND, a 0-based index for MAIN.SFX, a 4-char tag for ENGLISH.RTX, e.g. SOUND/MUSIC/01HUB.ACM in a Fallout DAT)"
+                CliText.Get("Cli_AudioCommand_CreateDecodeCommand_entryOption_Help")
         };
         var allOption = new Option<bool>("--all")
         {
-            Description = "Decode every supported audio file in the archive input"
+            Description = CliText.Get("Cli_AudioCommand_CreateDecodeCommand_allOption_Help")
         };
         var outputOption = new Option<string>("--output", "-o")
         {
-            Description = "Output directory",
+            Description = CliText.Get("Cli_AudioCommand_CreateDecodeCommand_outputOption_Help"),
             DefaultValueFactory = _ => "TestOutput/classic-audio"
         };
         var deviceOption = CreateDeviceOption();
         var loopOption = new Option<string?>("--loop")
         {
             Description =
-                "How a looping song is written, as its game's driver plays it (XMIDI: Arena's AIL 2 driver; HMI: FALL.EXE's player). once (default): the intro and one pass, to the first loop end; a song without a loop plays to its end. passes:K: the intro and K passes, K from 1 to 1000 (HMI: jump rules verified against FALL.EXE 1.07 by emulation); each song's output is bounded (1,000,000 messages, 32 MiB of them, 1,000,000 events), so a long song is refused at a large K (an HMI refusal names the most passes that fit). markers (XMIDI only): once, with loopStart/loopEnd markers for a looping player. stream: the stored stream once (XMIDI: FOR/NEXT kept as controllers; HMI: played straight through with loopStart/loopEnd markers, the file BMT wrote before)"
+                CliText.Get("Cli_AudioCommand_CreateDecodeCommand_loopOption_Help")
         };
 
         var renderOption = new Option<string?>("--render")
         {
             Description =
-                "HMI songs: auto chooses each song's FM or General MIDI class; gm uses the shipped GeneralUser GS bank through MeltySynth; fm uses the verified A002 OPL2 driver data from this input's own DAGGER installation through ymfm YM3812. Writes <stem>.gm.wav or <stem>.fm.wav and <stem>.render.json, once through by default (--loop passes:K for more), at one fixed level, never normalized. Explicit gm preserves FM-on-GM labeling. none (default): the .mid only"
+                CliText.Get("Cli_AudioCommand_CreateDecodeCommand_renderOption_Help")
         };
         var floatOption = new Option<bool>("--float")
         {
             Description =
-                "With an HMI audio render: write 32-bit float without clipping instead of 16-bit PCM (rounded, clipped samples counted)"
+                CliText.Get("Cli_AudioCommand_CreateDecodeCommand_floatOption_Help")
         };
         var rateOption = new Option<string?>("--rate")
         {
-            Description = "HMI renders: 44100 (default), or native for FM chip samples labelled 49716 Hz; native is not a General MIDI rate"
+            Description = CliText.Get("Cli_AudioCommand_CreateDecodeCommand_rateOption_Help")
         };
         var masterVolumeOption = new Option<int?>("--master-volume")
         {
             Description =
-                "HMI songs: FALL.EXE's music master volume, 0 to 128 (default 127). 128 is the loaded-save state: its data bytes cannot be held by a .mid, so it requires an audio render and writes no .mid"
+                CliText.Get("Cli_AudioCommand_CreateDecodeCommand_masterVolumeOption_Help")
         };
 
         command.Arguments.Add(inputArg);
@@ -144,16 +144,16 @@ public static class AudioCommand
 
     private static Command CreateInfoCommand()
     {
-        var command = new Command("info", "Show sample rate, depth and duration without writing files");
+        var command = new Command("info", CliText.Get("Cli_AudioCommand_CreateInfoCommand_command_Help"));
         var inputArg = new Argument<string>("input")
         {
             Description =
-                "A .VOC, .ACM, .WAV (PCM, Xbox ADPCM or AIFF), .WMA, .XMI, .XFM or .HMI file, DAGGER.SND, MAIN.SFX, ENGLISH.RTX, or an archive with --entry"
+                CliText.Get("Cli_AudioCommand_CreateInfoCommand_inputArg_Help")
         };
         var entryOption = new Option<string?>("--entry", "-e")
         {
             Description =
-                "Virtual path of the entry inside the archive input (a sound id for DAGGER.SND, a 0-based index for MAIN.SFX)"
+                CliText.Get("Cli_AudioCommand_CreateInfoCommand_entryOption_Help")
         };
         var deviceOption = CreateDeviceOption();
         command.Arguments.Add(inputArg);
@@ -172,7 +172,7 @@ public static class AudioCommand
         return new Option<string?>("--device")
         {
             Description =
-                "HMI songs only: the driver type to play for, in hex as HMISET.CFG names it (default A000, General MIDI; A001 and A008 play the same tracks, A002 and A009 the FM ones; TEST.HMI has device-specific tracks)"
+                CliText.Get("Cli_AudioCommand_CreateDeviceOption_Description_Help")
         };
     }
 

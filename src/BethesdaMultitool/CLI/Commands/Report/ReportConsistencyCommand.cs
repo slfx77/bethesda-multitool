@@ -25,32 +25,29 @@ internal static class ReportConsistencyCommand
     {
         var inputsArg = new Argument<string[]>("inputs")
         {
-            Description = "Two or more ESM/DMP paths. " +
-                          "Optionally prefix each with a label: name=path. " +
-                          "Ignored when --from-html is used."
+            Description = CliText.Get("Cli_ReportConsistencyCommand_Create_inputsArg_Help")
         };
         var fromHtmlOpt = new Option<string?>("--from-html")
         {
-            Description = "Directory containing existing compare_*.html pages " +
-                          "(skip raw ESM/DMP loading; use the embedded JSON blobs)"
+            Description = CliText.Get("Cli_ReportConsistencyCommand_Create_fromHtmlOpt_Help")
         };
         var outputOpt = new Option<string?>("-o", "--output")
         {
-            Description = "Output directory for full pairwise report JSON"
+            Description = CliText.Get("Cli_ReportConsistencyCommand_Create_outputOpt_Help")
         };
         var formatOpt = new Option<string>("--format")
         {
-            Description = "Output format: text (default), json",
+            Description = CliText.Get("Cli_ReportConsistencyCommand_Create_formatOpt_Help"),
             DefaultValueFactory = _ => "text"
         };
         var maxOpt = new Option<int>("--max-print")
         {
-            Description = "Max regressions to print per pair",
+            Description = CliText.Get("Cli_ReportConsistencyCommand_Create_maxOpt_Help"),
             DefaultValueFactory = _ => 20
         };
 
         var command = new Command("consistency",
-            "Compare reports across builds; flag fields that disagree (minus known drift)");
+            CliText.Get("Cli_ReportConsistencyCommand_Create_command_Help"));
         command.Arguments.Add(inputsArg);
         command.Options.Add(fromHtmlOpt);
         command.Options.Add(outputOpt);

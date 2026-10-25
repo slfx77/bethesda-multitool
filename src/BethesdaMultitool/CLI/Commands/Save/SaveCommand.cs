@@ -31,26 +31,26 @@ public static class SaveCommand
 
     public static Command Create()
     {
-        var command = new Command("save", "Inspect Fallout 3/NV save files (.fxs / .fos)");
+        var command = new Command("save", CliText.Get("Cli_SaveCommand_Create_command_Help"));
 
-        var infoCommand = new Command("info", "Show save file header, statistics, and metadata");
-        infoCommand.Arguments.Add(new Argument<string>(InputArgName) { Description = "Path to save file" });
+        var infoCommand = new Command("info", CliText.Get("Cli_SaveCommand_Create_infoCommand_Help"));
+        infoCommand.Arguments.Add(new Argument<string>(InputArgName) { Description = CliText.Get("Cli_SaveCommand_Create_Description_Help") });
         infoCommand.SetAction((parseResult, _) =>
         {
             var input = parseResult.GetValue<string>(InputArgName)!;
             return Task.FromResult(ExecuteInfo(input));
         });
 
-        var changesCommand = new Command("changes", "Show changed form summary");
-        changesCommand.Arguments.Add(new Argument<string>(InputArgName) { Description = "Path to save file" });
+        var changesCommand = new Command("changes", CliText.Get("Cli_SaveCommand_Create_changesCommand_Help"));
+        changesCommand.Arguments.Add(new Argument<string>(InputArgName) { Description = CliText.Get("Cli_SaveCommand_Create_Description_Help_2") });
         var limitOpt = new Option<int>("-l", "--limit")
         {
-            Description = "Max forms to display",
+            Description = CliText.Get("Cli_SaveCommand_Create_limitOpt_Help"),
             DefaultValueFactory = _ => 50
         };
         changesCommand.Options.Add(limitOpt);
         var typeOpt = new Option<string?>("-t", "--type")
-            { Description = "Filter by change type (e.g., ACHR, REFR, QUST)" };
+            { Description = CliText.Get("Cli_SaveCommand_Create_typeOpt_Help") };
         changesCommand.Options.Add(typeOpt);
         changesCommand.SetAction((parseResult, _) =>
         {
@@ -60,25 +60,25 @@ public static class SaveCommand
             return Task.FromResult(ExecuteChanges(input, limit, type));
         });
 
-        var playerCommand = new Command("player", "Show player position and state");
-        playerCommand.Arguments.Add(new Argument<string>(InputArgName) { Description = "Path to save file" });
+        var playerCommand = new Command("player", CliText.Get("Cli_SaveCommand_Create_playerCommand_Help"));
+        playerCommand.Arguments.Add(new Argument<string>(InputArgName) { Description = CliText.Get("Cli_SaveCommand_Create_Description_Help_3") });
         playerCommand.SetAction((parseResult, _) =>
         {
             var input = parseResult.GetValue<string>(InputArgName)!;
             return Task.FromResult(ExecutePlayer(input));
         });
 
-        var batchCommand = new Command("batch", "Parse all save files in a directory");
+        var batchCommand = new Command("batch", CliText.Get("Cli_SaveCommand_Create_batchCommand_Help"));
         batchCommand.Arguments.Add(new Argument<string>(InputArgName)
-            { Description = "Path to directory of .fxs files" });
+            { Description = CliText.Get("Cli_SaveCommand_Create_Description_Help_4") });
         batchCommand.SetAction((parseResult, _) =>
         {
             var input = parseResult.GetValue<string>(InputArgName)!;
             return Task.FromResult(ExecuteBatch(input));
         });
 
-        var statsCommand = new Command("stats", "Show gameplay statistics from Misc Stats (Global Data Type 0)");
-        statsCommand.Arguments.Add(new Argument<string>(InputArgName) { Description = "Path to save file" });
+        var statsCommand = new Command("stats", CliText.Get("Cli_SaveCommand_Create_statsCommand_Help"));
+        statsCommand.Arguments.Add(new Argument<string>(InputArgName) { Description = CliText.Get("Cli_SaveCommand_Create_Description_Help_5") });
         statsCommand.SetAction((parseResult, _) =>
         {
             var input = parseResult.GetValue<string>(InputArgName)!;

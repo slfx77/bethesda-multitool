@@ -9,11 +9,11 @@ public static class EsmCoverageCommand
     public static Command CreateCoverageCommand()
     {
         var command = new Command("coverage",
-            "Report how completely the parser models each record/subrecord type (CSV + Markdown)");
-        var inputArg = new Argument<string>("esm-input") { Description = "Path to ESM/ESM file" };
+            CliText.Get("Cli_EsmCoverageCommand_CreateCoverageCommand_command_Help"));
+        var inputArg = new Argument<string>("esm-input") { Description = CliText.Get("Cli_EsmCoverageCommand_CreateCoverageCommand_inputArg_Help") };
         var outputOpt = new Option<string>("--output")
         {
-            Description = "Output directory for coverage CSV/Markdown reports",
+            Description = CliText.Get("Cli_EsmCoverageCommand_CreateCoverageCommand_outputOpt_Help"),
             DefaultValueFactory = _ => "esm_coverage"
         };
 
@@ -33,14 +33,14 @@ public static class EsmCoverageCommand
 
     private static Command CreateCompareCommand()
     {
-        var command = new Command("compare", "Compare two ESM coverage report directories (baseline vs candidate)");
+        var command = new Command("compare", CliText.Get("Cli_EsmCoverageCommand_CreateCompareCommand_command_Help"));
         var baselineArg = new Argument<string>("baseline-dir")
-            { Description = "Baseline coverage directory, usually vanilla FalloutNV.esm" };
+            { Description = CliText.Get("Cli_EsmCoverageCommand_CreateCompareCommand_baselineArg_Help") };
         var candidateArg = new Argument<string>("candidate-dir")
-            { Description = "Candidate coverage directory, usually generated ESM output" };
+            { Description = CliText.Get("Cli_EsmCoverageCommand_CreateCompareCommand_candidateArg_Help") };
         var outputOpt = new Option<string>("--output")
         {
-            Description = "Output directory for comparison reports",
+            Description = CliText.Get("Cli_EsmCoverageCommand_CreateCompareCommand_outputOpt_Help"),
             DefaultValueFactory = _ => "esm_coverage_compare"
         };
 

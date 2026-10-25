@@ -24,8 +24,8 @@ internal static class MeshCommand
     public const int UsageExitCode = 2;
 
     /// <summary>The input description of the commands that read one model: a loose file, or one archive entry.</summary>
-    internal const string SingleInputDescription =
-        "A model file, or an archive (" + BethesdaModelWorkflow.ArchiveKinds + ") with --entry";
+    internal static string SingleInputDescription =>
+        CliText.Format("Cli_MeshCommand_SingleInputDescription", BethesdaModelWorkflow.ArchiveKinds);
 
     /// <summary>The usage error of a Blender option given with another writer (the GLB writer takes no options).</summary>
     internal const string BlenderOptionsNeedBlend =
@@ -66,7 +66,7 @@ internal static class MeshCommand
     /// <summary>Creates the <c>mesh</c> command group.</summary>
     public static Command Create()
     {
-        var command = new Command("mesh", "Inspect and convert models through the shared model workflow");
+        var command = new Command("mesh", CliText.Get("Cli_MeshCommand_Create_command_Help"));
         command.Subcommands.Add(CreateInfo());
         command.Subcommands.Add(CreateConvert());
         command.Subcommands.Add(MeshDebugCommands.CreateValidate());
@@ -83,14 +83,14 @@ internal static class MeshCommand
     private static Command CreateInfo()
     {
         var input = new Argument<string>("input") { Description = SingleInputDescription };
-        var entry = CreateEntryOption("The model's path inside an archive input");
+        var entry = CreateEntryOption(CliText.Get("Cli_MeshCommand_CreateEntryOption_Help1"));
         var game = CreateGameOption();
         var platform = CreatePlatformOption();
         var skeleton = CreateSkeletonOption();
         var dataRoot = CreateDataRootOption();
-        var json = new Option<bool>("--json") { Description = "Write the invariant model information JSON" };
-        var verbose = new Option<bool>("--verbose", "-v") { Description = "Include source metadata and every writer fidelity row" };
-        var command = new Command("info", "Inspect a model: structure, units, textures and each writer's fidelity plan");
+        var json = new Option<bool>("--json") { Description = CliText.Get("Cli_MeshCommand_CreateInfo_json_Help") };
+        var verbose = new Option<bool>("--verbose", "-v") { Description = CliText.Get("Cli_MeshCommand_CreateInfo_verbose_Help") };
+        var command = new Command("info", CliText.Get("Cli_MeshCommand_CreateInfo_command_Help"));
         command.Arguments.Add(input);
         command.Options.Add(entry);
         command.Options.Add(game);
@@ -111,23 +111,23 @@ internal static class MeshCommand
     {
         var input = new Argument<string>("input")
         {
-            Description = "A model file, a directory of models, or an archive (" + BethesdaModelWorkflow.ArchiveKinds + ")"
+            Description = CliText.Format("Cli_MeshCommand_CreateConvert_input_Help", BethesdaModelWorkflow.ArchiveKinds)
         };
-        var output = new Argument<string>("output_path") { Description = "An output directory, or an exact file name for one input" };
-        var entry = CreateEntryOption("For an archive input, one entry to convert; omit to convert every model in it");
+        var output = new Argument<string>("output_path") { Description = CliText.Get("Cli_MeshCommand_CreateConvert_output_Help") };
+        var entry = CreateEntryOption(CliText.Get("Cli_MeshCommand_CreateEntryOption_Help2"));
         var game = CreateGameOption();
         var platform = CreatePlatformOption();
         var skeleton = CreateSkeletonOption();
         var dataRoot = CreateDataRootOption();
-        var format = new Option<string>("--format") { Description = "Output writer", DefaultValueFactory = _ => "glb" };
+        var format = new Option<string>("--format") { Description = CliText.Get("Cli_MeshCommand_CreateConvert_format_Help"), DefaultValueFactory = _ => "glb" };
         format.AcceptOnlyFromAmong(ConvertFormats);
         var scale = CreateScaleOption();
         var layers = MeshLayerOptions.Create();
-        var overwrite = new Option<bool>("--overwrite") { Description = "Replace existing model outputs; reports are never overwritten" };
+        var overwrite = new Option<bool>("--overwrite") { Description = CliText.Get("Cli_MeshCommand_CreateConvert_overwrite_Help") };
         var blender = CreateBlenderOption();
         var blenderMemory = CreateBlenderMemoryOption();
         var blenderTimeout = CreateBlenderTimeoutOption();
-        var command = new Command("convert", "Convert models through the shared GLB or Blender writer");
+        var command = new Command("convert", CliText.Get("Cli_MeshCommand_CreateConvert_command_Help"));
         command.Arguments.Add(input);
         command.Arguments.Add(output);
         command.Options.Add(entry);
@@ -162,10 +162,7 @@ internal static class MeshCommand
     {
         return new Option<string?>("--blender")
         {
-            Description = string.Create(CultureInfo.InvariantCulture,
-                $"The Blender executable or its installation folder for this run, as a fully qualified path; it " +
-                $"overrides the saved shared setting and discovery, and a path that does not hold Blender " +
-                $"{BlenderToolDescriptor.MinimumVersion.ToString(2)} or later is an error (--format blend only)"),
+            Description = CliText.Format("Cli_MeshCommand_BlenderHelp", BlenderToolDescriptor.MinimumVersion.ToString(2)),
             HelpName = "path",
             Arity = ArgumentArity.ExactlyOne
         };
@@ -181,8 +178,7 @@ internal static class MeshCommand
         var defaults = BethesdaModelWorkflow.BlenderWriterDefaults();
         return new Option<string?>("--blender-memory")
         {
-            Description = "The Blender job's memory ceiling in GiB, a decimal number greater than zero (default " +
-                          defaults[BethesdaModelWorkflow.BlenderMemoryOptionKey] + "; --format blend only)",
+            Description = CliText.Format("Cli_MeshCommand_CreateBlenderMemoryOption_Description_Help", defaults[BethesdaModelWorkflow.BlenderMemoryOptionKey]),
             HelpName = "GiB",
             Arity = ArgumentArity.ExactlyOne
         };
@@ -198,8 +194,7 @@ internal static class MeshCommand
         var defaults = BethesdaModelWorkflow.BlenderWriterDefaults();
         return new Option<string?>("--blender-timeout")
         {
-            Description = "The Blender run's deadline in minutes, a decimal number greater than zero (default " +
-                          defaults[BethesdaModelWorkflow.BlenderTimeoutOptionKey] + "; --format blend only)",
+            Description = CliText.Format("Cli_MeshCommand_CreateBlenderTimeoutOption_Description_Help", defaults[BethesdaModelWorkflow.BlenderTimeoutOptionKey]),
             HelpName = "minutes",
             Arity = ArgumentArity.ExactlyOne
         };
@@ -305,9 +300,7 @@ internal static class MeshCommand
     {
         return new Option<string?>("--game")
         {
-            Description = "The game whose world units apply: fnv, fo3 or a Gamebryo game name for NIF files; daggerfall, " +
-                          "battlespire or redguard for XnGine .3D/.3DC files; auto or omitted means not established " +
-                          "(a classic install the input sits in is then detected)"
+            Description = CliText.Get("Cli_MeshCommand_CreateGameOption_Description_Help")
         };
     }
 
@@ -320,8 +313,7 @@ internal static class MeshCommand
     {
         var option = new Option<string?>("--platform")
         {
-            Description = "The console a big-endian NIF was shipped for (x360 or ps3); it selects the packed " +
-                          "vertex-color byte order. Omitted: x360 assumed, with a diagnostic per packed color stream"
+            Description = CliText.Get("Cli_MeshCommand_CreatePlatformOption_option_Help")
         };
         option.AcceptOnlyFromAmong("x360", "ps3");
         return option;
@@ -337,8 +329,7 @@ internal static class MeshCommand
     {
         return new Option<string?>("--skeleton")
         {
-            Description = "The skeleton.nif file a .kf animation stream binds to, instead of the nearest ancestor " +
-                          "skeleton.nif of the stream's own path; a .nif input ignores it",
+            Description = CliText.Get("Cli_MeshCommand_CreateSkeletonOption_Description_Help"),
             Arity = ArgumentArity.ExactlyOne
         };
     }
@@ -352,9 +343,7 @@ internal static class MeshCommand
     {
         return new Option<string[]?>("--data-root")
         {
-            Description = "A data folder to resolve textures from (loose files over archives); repeat for more. " +
-                          "Omitted: the nearest ancestor of the input holding a textures folder, or for an XnGine " +
-                          ".3D/.3DC input the classic install it sits in and its own folder",
+            Description = CliText.Get("Cli_MeshCommand_CreateDataRootOption_Description_Help"),
             Arity = ArgumentArity.OneOrMore,
             AllowMultipleArgumentsPerToken = false
         };
@@ -365,7 +354,7 @@ internal static class MeshCommand
     {
         return new Option<double>("--scale")
         {
-            Description = "Finite positive multiplier applied after conversion to meters",
+            Description = CliText.Get("Cli_MeshCommand_CreateScaleOption_Description_Help"),
             DefaultValueFactory = _ => 1d,
             Arity = ArgumentArity.ExactlyOne,
             CustomParser = result => ParsePositiveNumber(result, "--scale")

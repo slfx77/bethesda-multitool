@@ -1654,4 +1654,977 @@ Creature type: {3}</value></data>
   <data name="Dependency_MissingCount" xml:space="preserve"><value>{0} of {1} dependencies are missing.</value></data>
   <data name="Dependency_Path" xml:space="preserve"><value>Path: {0}</value></data>
   <data name="Dependency_Download" xml:space="preserve"><value>Download</value></data>
+  <data name="Cli_AnalyzeCommand_Create_command_Help" xml:space="preserve"><value>Analyze memory dump structure and extract metadata</value></data>
+  <data name="Cli_AnalyzeCommand_Create_inputArg_Help" xml:space="preserve"><value>Path to memory dump file (.dmp)</value></data>
+  <data name="Cli_AnalyzeCommand_Create_outputOpt_Help" xml:space="preserve"><value>Output path for analysis report</value></data>
+  <data name="Cli_AnalyzeCommand_Create_formatOpt_Help" xml:space="preserve"><value>Output format: text, md, json</value></data>
+  <data name="Cli_AnalyzeCommand_Create_extractEsmOpt_Help" xml:space="preserve"><value>Extract ESM records (EDID, GMST, SCTX, FormIDs) to directory</value></data>
+  <data name="Cli_AnalyzeCommand_Create_semanticOpt_Help" xml:space="preserve"><value>Export semantic parse (GECK-style report) to file</value></data>
+  <data name="Cli_AnalyzeCommand_Create_verboseOpt_Help" xml:space="preserve"><value>Show detailed progress</value></data>
+  <data name="Cli_AnalyzeCommand_Create_progressOpt_Help" xml:space="preserve"><value>Write stage events and timings to a new JSONL file</value></data>
+  <data name="Cli_AnalyzeCommand_Create_terrainGlbOpt_Help" xml:space="preserve"><value>Export runtime terrain meshes to glTF Binary (.glb) file (requires -s)</value></data>
+  <data name="Cli_AnalyzeCommand_Create_terrainDiagOpt_Help" xml:space="preserve"><value>Run terrain mesh data quality diagnostic (requires -e)</value></data>
+  <data name="Cli_AnalyzeCommand_Create_extractMeshesOpt_Help" xml:space="preserve"><value>Export runtime NIF geometry (NiTriShapeData/NiTriStripsData) to directory</value></data>
+  <data name="Cli_AnalyzeCommand_Create_extractTexturesOpt_Help" xml:space="preserve"><value>Export runtime textures (NiPixelData) as DDS files to directory</value></data>
+  <data name="Cli_DiffCommand_Create_command_Help" xml:space="preserve"><value>Compare records between any two supported files (ESM, DMP, ESP)</value></data>
+  <data name="Cli_DiffCommand_Create_fileAArg_Help" xml:space="preserve"><value>First file (ESM, ESP, or DMP)</value></data>
+  <data name="Cli_DiffCommand_Create_fileBArg_Help" xml:space="preserve"><value>Second file (ESM, ESP, or DMP)</value></data>
+  <data name="Cli_DiffCommand_Create_typeOpt_Help" xml:space="preserve"><value>Record type filter (e.g., NPC_, QUST, DIAL)</value></data>
+  <data name="Cli_DiffCommand_Create_filterOpt_Help" xml:space="preserve"><value>Filter EditorID or DisplayName (case-insensitive contains)</value></data>
+  <data name="Cli_DiffCommand_Create_formIdOpt_Help" xml:space="preserve"><value>Specific FormID to compare (hex, e.g., 0x000F0629)</value></data>
+  <data name="Cli_DiffCommand_Create_limitOpt_Help" xml:space="preserve"><value>Max records to show (default: 20)</value></data>
+  <data name="Cli_ListCommand_Create_command_Help" xml:space="preserve"><value>Browse parsed records from any supported file</value></data>
+  <data name="Cli_ListCommand_Create_fileArg_Help" xml:space="preserve"><value>ESM, ESP, or DMP file path</value></data>
+  <data name="Cli_ListCommand_Create_typeOpt_Help" xml:space="preserve"><value>Record type filter (e.g., NPC_, QUST, DIAL, WEAP, FACT)</value></data>
+  <data name="Cli_ListCommand_Create_filterOpt_Help" xml:space="preserve"><value>Filter EditorID or DisplayName (case-insensitive contains)</value></data>
+  <data name="Cli_ListCommand_Create_limitOpt_Help" xml:space="preserve"><value>Max records to show (default: 50)</value></data>
+  <data name="Cli_RefsCommand_Create_command_Help" xml:space="preserve"><value>Find typed incoming/outgoing plugin references with field offsets and coverage limits</value></data>
+  <data name="Cli_RefsCommand_Create_input_Help" xml:space="preserve"><value>Complete Fallout 3/New Vegas ESM/ESP plugin (DMP input is unsupported)</value></data>
+  <data name="Cli_RefsCommand_Create_target_Help" xml:space="preserve"><value>FormID, EditorID, or Plugin.esm:0xFileLocalID</value></data>
+  <data name="Cli_RefsCommand_Create_incoming_Help" xml:space="preserve"><value>Incoming references (default: both directions)</value></data>
+  <data name="Cli_RefsCommand_Create_outgoing_Help" xml:space="preserve"><value>Outgoing references (default: both directions)</value></data>
+  <data name="Cli_RefsCommand_Create_raw_Help" xml:space="preserve"><value>Also list every unexplained inbound 4-byte match separately</value></data>
+  <data name="Cli_RefsCommand_Create_all_Help" xml:space="preserve"><value>Include labeled physical evidence from overridden/deleted versions and ambiguous repeated records</value></data>
+  <data name="Cli_RefsCommand_Create_kind_Help" xml:space="preserve"><value>Edge kind, e.g. ai-package, enable-parent, terminal-submenu</value></data>
+  <data name="Cli_RefsCommand_Create_format_Help" xml:space="preserve"><value>text or json</value></data>
+  <data name="Cli_RefsCommand_Create_output_Help" xml:space="preserve"><value>Create a new output file; existing files are never overwritten</value></data>
+  <data name="Cli_RefsCommand_Create_roots_Help" xml:space="preserve"><value>Explicit root selector(s) for bounded static typed-reference paths; repeatable, never inferred gameplay entry points</value></data>
+  <data name="Cli_RefsCommand_Create_maxDepth_Help" xml:space="preserve"><value>Maximum path length for --root (default 3)</value></data>
+  <data name="Cli_RefsCommand_Create_maxNodes_Help" xml:space="preserve"><value>Maximum reached IDs including roots (default 1000)</value></data>
+  <data name="Cli_SearchCommand_Create_command_Help" xml:space="preserve"><value>Search any file for text or hex patterns</value></data>
+  <data name="Cli_SearchCommand_CreateTextCommand_command_Help" xml:space="preserve"><value>Search for ASCII text in any file or directory</value></data>
+  <data name="Cli_SearchCommand_CreateTextCommand_targetArg_Help" xml:space="preserve"><value>File or directory path</value></data>
+  <data name="Cli_SearchCommand_CreateTextCommand_patternArg_Help" xml:space="preserve"><value>Text pattern to search for</value></data>
+  <data name="Cli_SearchCommand_CreateTextCommand_contextOpt_Help" xml:space="preserve"><value>Bytes of context around each match</value></data>
+  <data name="Cli_SearchCommand_CreateTextCommand_caseInsensitiveOpt_Help" xml:space="preserve"><value>Case-insensitive search</value></data>
+  <data name="Cli_SearchCommand_CreateTextCommand_limitOpt_Help" xml:space="preserve"><value>Max matches per file (0 = unlimited)</value></data>
+  <data name="Cli_SearchCommand_CreateTextCommand_countOnlyOpt_Help" xml:space="preserve"><value>Show only match counts, no hex context</value></data>
+  <data name="Cli_SearchCommand_CreateHexCommand_command_Help" xml:space="preserve"><value>Search for hex byte pattern in any file or directory</value></data>
+  <data name="Cli_SearchCommand_CreateHexCommand_targetArg_Help" xml:space="preserve"><value>File or directory path</value></data>
+  <data name="Cli_SearchCommand_CreateHexCommand_patternArg_Help" xml:space="preserve"><value>Hex pattern (e.g., "6B F8 11 00" or "6BF81100")</value></data>
+  <data name="Cli_SearchCommand_CreateHexCommand_contextOpt_Help" xml:space="preserve"><value>Bytes of context around each match</value></data>
+  <data name="Cli_SearchCommand_CreateHexCommand_limitOpt_Help" xml:space="preserve"><value>Max matches per file (0 = unlimited)</value></data>
+  <data name="Cli_SearchCommand_CreateHexCommand_countOnlyOpt_Help" xml:space="preserve"><value>Show only match counts, no hex context</value></data>
+  <data name="Cli_ShowCommand_Create_command_Help" xml:space="preserve"><value>Inspect a specific record from any supported file</value></data>
+  <data name="Cli_ShowCommand_Create_fileArg_Help" xml:space="preserve"><value>ESM, ESP, or DMP file path</value></data>
+  <data name="Cli_ShowCommand_Create_idArg_Help" xml:space="preserve"><value>FormID (hex, e.g., 0x000F0629) or EditorID (text)</value></data>
+  <data name="Cli_ShowCommand_Create_fullOption_Help" xml:space="preserve"><value>Print long text completely (script source and decompiled text, message and book text, multi-line record values such as dialogue and terminal scripts) as verbatim BEGIN/END blocks after the panel: no truncation, no wrapping, TABs and CRLF kept</value></data>
+  <data name="Cli_ShowCommand_Create_offsetOption_Help" xml:space="preserve"><value>Select a physical REFR/ACHR/ACRE occurrence by file offset (decimal or 0x hex); with a load order, offset is in the winning plugin</value></data>
+  <data name="Cli_StatsCommand_Create_command_Help" xml:space="preserve"><value>Show record type statistics for any supported file</value></data>
+  <data name="Cli_StatsCommand_Create_fileArg_Help" xml:space="preserve"><value>ESM, ESP, or DMP file path</value></data>
+  <data name="Cli_WorldCommand_Create_command_Help" xml:space="preserve"><value>World map diagnostics</value></data>
+  <data name="Cli_WorldCommand_CreateHeightmapCommand_command_Help" xml:space="preserve"><value>Render a worldspace terrain heightmap to a grayscale PNG from parsed cell heights (includes Fallout 76 BTD-injected terrain)</value></data>
+  <data name="Cli_WorldCommand_CreateHeightmapCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM file</value></data>
+  <data name="Cli_WorldCommand_CreateHeightmapCommand_outputOpt_Help" xml:space="preserve"><value>Output PNG path</value></data>
+  <data name="Cli_WorldCommand_CreateHeightmapCommand_worldspaceOpt_Help" xml:space="preserve"><value>Worldspace editor ID, full name, or FormID (default: the one with the most terrain)</value></data>
+  <data name="Cli_WorldCommand_CreateHeightmapCommand_cellPxOpt_Help" xml:space="preserve"><value>Pixels rendered per cell, 1..33 (default 8)</value></data>
+  <data name="Cli_WorldCommand_CreateMarkersCommand_command_Help" xml:space="preserve"><value>List map markers and their worldspace assignments</value></data>
+  <data name="Cli_WorldCommand_CreateMarkersCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM file</value></data>
+  <data name="Cli_WorldCommand_CreateCellCommand_command_Help" xml:space="preserve"><value>Show cell data including placed objects</value></data>
+  <data name="Cli_WorldCommand_CreateCellCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM file</value></data>
+  <data name="Cli_WorldCommand_CreateCellCommand_formIdArg_Help" xml:space="preserve"><value>Cell FormID (hex, e.g. 0x00012345)</value></data>
+  <data name="Cli_WorldCommand_CreateCellCommand_exportGlbOpt_Help" xml:space="preserve"><value>Export runtime terrain mesh to glTF Binary (.glb) file</value></data>
+  <data name="Cli_WorldCommand_CreatePersistentCommand_command_Help" xml:space="preserve"><value>List persistent references (NPCs, doors, quest objects)</value></data>
+  <data name="Cli_WorldCommand_CreatePersistentCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM file</value></data>
+  <data name="Cli_WorldCommand_CreatePersistentCommand_outputOpt_Help" xml:space="preserve"><value>Export to CSV file</value></data>
+  <data name="Cli_WorldCommand_CreatePersistentCommand_typeOpt_Help" xml:space="preserve"><value>Filter by record type (ACHR, ACRE, REFR)</value></data>
+  <data name="Cli_AssetsCommand_Create_root_Help" xml:space="preserve"><value>Browse and export folder or archive assets</value></data>
+  <data name="Cli_AssetsCommand_CreateList_command_Help" xml:space="preserve"><value>List source-relative asset paths</value></data>
+  <data name="Cli_AssetsCommand_CreateList_source_Help" xml:space="preserve"><value>Folder, game installation, or archive</value></data>
+  <data name="Cli_AssetsCommand_CreateList_json_Help" xml:space="preserve"><value>Write invariant JSON</value></data>
+  <data name="Cli_AssetsCommand_CreateExport_command_Help" xml:space="preserve"><value>Extract selected assets or convert selected DDX textures</value></data>
+  <data name="Cli_AssetsCommand_CreateExport_source_Help" xml:space="preserve"><value>Folder, game installation, or archive</value></data>
+  <data name="Cli_AssetsCommand_CreateExport_paths_Help" xml:space="preserve"><value>Exact source-relative path; repeat for multiple files</value></data>
+  <data name="Cli_AssetsCommand_CreateExport_directory_Help" xml:space="preserve"><value>Include files recursively beneath this source-relative folder</value></data>
+  <data name="Cli_AssetsCommand_CreateExport_exclude_Help" xml:space="preserve"><value>Exclude a selected file or folder; repeat as needed</value></data>
+  <data name="Cli_AssetsCommand_CreateExport_output_Help" xml:space="preserve"><value>Output directory</value></data>
+  <data name="Cli_AssetsCommand_CreateExport_convert_Help" xml:space="preserve"><value>Convert selected DDX textures to DDS</value></data>
+  <data name="Cli_AssetsCommand_CreateExport_overwrite_Help" xml:space="preserve"><value>Replace existing output files</value></data>
+  <data name="Cli_AudioCommand_Create_command_Help" xml:space="preserve"><value>Decode classic-game audio to standard formats</value></data>
+  <data name="Cli_AudioCommand_CreateDecodeCommand_command_Help" xml:space="preserve"><value>Decode an audio file (or a whole archive) to WAV or MIDI</value></data>
+  <data name="Cli_AudioCommand_CreateDecodeCommand_inputArg_Help" xml:space="preserve"><value>A .VOC, .ACM, .WAV (PCM, Xbox ADPCM or AIFF), .XMI, .XFM or .HMI file, DAGGER.SND, MAIN.SFX, ENGLISH.RTX, or an archive (BSA, Fallout DAT, ...) when --entry or --all is given</value></data>
+  <data name="Cli_AudioCommand_CreateDecodeCommand_entryOption_Help" xml:space="preserve"><value>Virtual path of one entry inside the archive input (a sound id for DAGGER.SND, a 0-based index for MAIN.SFX, a 4-char tag for ENGLISH.RTX, e.g. SOUND/MUSIC/01HUB.ACM in a Fallout DAT)</value></data>
+  <data name="Cli_AudioCommand_CreateDecodeCommand_allOption_Help" xml:space="preserve"><value>Decode every supported audio file in the archive input</value></data>
+  <data name="Cli_AudioCommand_CreateDecodeCommand_outputOption_Help" xml:space="preserve"><value>Output directory</value></data>
+  <data name="Cli_AudioCommand_CreateDecodeCommand_loopOption_Help" xml:space="preserve"><value>How a looping song is written, as its game's driver plays it (XMIDI: Arena's AIL 2 driver; HMI: FALL.EXE's player). once (default): the intro and one pass, to the first loop end; a song without a loop plays to its end. passes:K: the intro and K passes, K from 1 to 1000 (HMI: jump rules verified against FALL.EXE 1.07 by emulation); each song's output is bounded (1,000,000 messages, 32 MiB of them, 1,000,000 events), so a long song is refused at a large K (an HMI refusal names the most passes that fit). markers (XMIDI only): once, with loopStart/loopEnd markers for a looping player. stream: the stored stream once (XMIDI: FOR/NEXT kept as controllers; HMI: played straight through with loopStart/loopEnd markers, the file BMT wrote before)</value></data>
+  <data name="Cli_AudioCommand_CreateDecodeCommand_renderOption_Help" xml:space="preserve"><value>HMI songs: auto chooses each song's FM or General MIDI class; gm uses the shipped GeneralUser GS bank through MeltySynth; fm uses the verified A002 OPL2 driver data from this input's own DAGGER installation through ymfm YM3812. Writes &lt;stem&gt;.gm.wav or &lt;stem&gt;.fm.wav and &lt;stem&gt;.render.json, once through by default (--loop passes:K for more), at one fixed level, never normalized. Explicit gm preserves FM-on-GM labeling. none (default): the .mid only</value></data>
+  <data name="Cli_AudioCommand_CreateDecodeCommand_floatOption_Help" xml:space="preserve"><value>With an HMI audio render: write 32-bit float without clipping instead of 16-bit PCM (rounded, clipped samples counted)</value></data>
+  <data name="Cli_AudioCommand_CreateDecodeCommand_rateOption_Help" xml:space="preserve"><value>HMI renders: 44100 (default), or native for FM chip samples labelled 49716 Hz; native is not a General MIDI rate</value></data>
+  <data name="Cli_AudioCommand_CreateDecodeCommand_masterVolumeOption_Help" xml:space="preserve"><value>HMI songs: FALL.EXE's music master volume, 0 to 128 (default 127). 128 is the loaded-save state: its data bytes cannot be held by a .mid, so it requires an audio render and writes no .mid</value></data>
+  <data name="Cli_AudioCommand_CreateInfoCommand_command_Help" xml:space="preserve"><value>Show sample rate, depth and duration without writing files</value></data>
+  <data name="Cli_AudioCommand_CreateInfoCommand_inputArg_Help" xml:space="preserve"><value>A .VOC, .ACM, .WAV (PCM, Xbox ADPCM or AIFF), .WMA, .XMI, .XFM or .HMI file, DAGGER.SND, MAIN.SFX, ENGLISH.RTX, or an archive with --entry</value></data>
+  <data name="Cli_AudioCommand_CreateInfoCommand_entryOption_Help" xml:space="preserve"><value>Virtual path of the entry inside the archive input (a sound id for DAGGER.SND, a 0-based index for MAIN.SFX)</value></data>
+  <data name="Cli_AudioCommand_CreateDeviceOption_Description_Help" xml:space="preserve"><value>HMI songs only: the driver type to play for, in hex as HMISET.CFG names it (default A000, General MIDI; A001 and A008 play the same tracks, A002 and A009 the FM ones; TEST.HMI has device-specific tracks)</value></data>
+  <data name="Cli_LipCommand_Create_root_Help" xml:space="preserve"><value>Inspect supported Fallout 3/New Vegas and original Skyrim facial samples</value></data>
+  <data name="Cli_LipCommand_Create_inspect_Help" xml:space="preserve"><value>Decode a revision-one compressed little-endian LIP file</value></data>
+  <data name="Cli_LipCommand_Create_input_Help" xml:space="preserve"><value>Complete .lip file path</value></data>
+  <data name="Cli_LipCommand_Create_json_Help" xml:space="preserve"><value>Write machine-readable JSON to stdout</value></data>
+  <data name="Cli_LipCommand_Create_samples_Help" xml:space="preserve"><value>Include every decoded sample in JSON output (implies --json)</value></data>
+  <data name="Cli_ArchiveCommand_CreateInfoCommand_command_Help" xml:space="preserve"><value>Display archive information (BSA or BA2)</value></data>
+  <data name="Cli_ArchiveCommand_CreateInfoCommand_inputArg_Help" xml:space="preserve"><value>Path to BSA or BA2 file</value></data>
+  <data name="Cli_ArchiveCommand_CreateListCommand_command_Help" xml:space="preserve"><value>List files in an archive (BSA or BA2)</value></data>
+  <data name="Cli_ArchiveCommand_CreateListCommand_inputArg_Help" xml:space="preserve"><value>Path to BSA or BA2 file</value></data>
+  <data name="Cli_ArchiveCommand_CreateListCommand_filterOption_Help" xml:space="preserve"><value>Filter by extension (e.g., .nif, .dds)</value></data>
+  <data name="Cli_ArchiveCommand_CreateListCommand_folderOption_Help" xml:space="preserve"><value>Filter by folder / path substring</value></data>
+  <data name="Cli_BsaConvertCommand_CreateConvertCommand_command_Help" xml:space="preserve"><value>Convert Xbox 360 BSA to PC format (extract, convert contents, repack)</value></data>
+  <data name="Cli_BsaConvertCommand_CreateConvertCommand_inputArg_Help" xml:space="preserve"><value>Path to Xbox 360 BSA file</value></data>
+  <data name="Cli_BsaConvertCommand_CreateConvertCommand_outputOption_Help" xml:space="preserve"><value>Output BSA file path</value></data>
+  <data name="Cli_BsaConvertCommand_CreateConvertCommand_noDdxOption_Help" xml:space="preserve"><value>Skip DDX-&gt;DDS texture conversion</value></data>
+  <data name="Cli_BsaConvertCommand_CreateConvertCommand_noXmaOption_Help" xml:space="preserve"><value>Skip XMA-&gt;WAV audio conversion</value></data>
+  <data name="Cli_BsaConvertCommand_CreateConvertCommand_noNifOption_Help" xml:space="preserve"><value>Skip NIF endian conversion</value></data>
+  <data name="Cli_BsaConvertCommand_CreateConvertCommand_noCompressOption_Help" xml:space="preserve"><value>Don't compress output BSA</value></data>
+  <data name="Cli_BsaConvertCommand_CreateConvertCommand_verboseOption_Help" xml:space="preserve"><value>Verbose output</value></data>
+  <data name="Cli_BsaDebugCommand_CreateCompareCommand_command_Help" xml:space="preserve"><value>Compare two BSA archives in detail (header, hashes, structure)</value></data>
+  <data name="Cli_BsaDebugCommand_CreateCompareCommand_file1Arg_Help" xml:space="preserve"><value>First BSA file (original)</value></data>
+  <data name="Cli_BsaDebugCommand_CreateCompareCommand_file2Arg_Help" xml:space="preserve"><value>Second BSA file (to compare)</value></data>
+  <data name="Cli_BsaDebugCommand_CreateCompareCommand_verboseOption_Help" xml:space="preserve"><value>Show all file hashes</value></data>
+  <data name="Cli_BsaDebugCommand_CreateRawDumpCommand_command_Help" xml:space="preserve"><value>Dump raw bytes at a specific offset in an archive file</value></data>
+  <data name="Cli_BsaDebugCommand_CreateRawDumpCommand_inputArg_Help" xml:space="preserve"><value>Path to BSA or BA2 file</value></data>
+  <data name="Cli_BsaDebugCommand_CreateRawDumpCommand_offsetArg_Help" xml:space="preserve"><value>File offset (decimal or 0x hex)</value></data>
+  <data name="Cli_BsaDebugCommand_CreateRawDumpCommand_lengthArg_Help" xml:space="preserve"><value>Number of bytes to dump</value></data>
+  <data name="Cli_BsaDebugCommand_CreateFileCompareCommand_command_Help" xml:space="preserve"><value>Compare a file in an archive against an extracted copy</value></data>
+  <data name="Cli_BsaDebugCommand_CreateFileCompareCommand_inputArg_Help" xml:space="preserve"><value>Path to BSA or BA2 file</value></data>
+  <data name="Cli_BsaDebugCommand_CreateFileCompareCommand_filenameArg_Help" xml:space="preserve"><value>File path within archive (substring match)</value></data>
+  <data name="Cli_BsaDebugCommand_CreateFileCompareCommand_extractedArg_Help" xml:space="preserve"><value>Path to extracted file on disk</value></data>
+  <data name="Cli_BsaExtractCommand_CreateExtractCommand_command_Help" xml:space="preserve"><value>Extract files from an archive (BSA or BA2)</value></data>
+  <data name="Cli_BsaExtractCommand_CreateExtractCommand_inputArg_Help" xml:space="preserve"><value>Path to BSA or BA2 file</value></data>
+  <data name="Cli_BsaExtractCommand_CreateExtractCommand_outputOption_Help" xml:space="preserve"><value>Output directory</value></data>
+  <data name="Cli_BsaExtractCommand_CreateExtractCommand_filterOption_Help" xml:space="preserve"><value>Filter by glob pattern (e.g., *.nif, *benny*.nif) or extension (.nif)</value></data>
+  <data name="Cli_BsaExtractCommand_CreateExtractCommand_folderOption_Help" xml:space="preserve"><value>Filter by folder / path substring</value></data>
+  <data name="Cli_BsaExtractCommand_CreateExtractCommand_overwriteOption_Help" xml:space="preserve"><value>Overwrite existing files</value></data>
+  <data name="Cli_BsaExtractCommand_CreateExtractCommand_convertOption_Help" xml:space="preserve"><value>Convert Xbox 360 formats to PC (DDX-&gt;DDS, XMA-&gt;WAV, NIF endian) — BSA only</value></data>
+  <data name="Cli_BsaExtractCommand_CreateExtractCommand_verboseOption_Help" xml:space="preserve"><value>Verbose output</value></data>
+  <data name="Cli_BsaFindCommand_CreateFindCommand_command_Help" xml:space="preserve"><value>Search for files matching a pattern in an archive (BSA or BA2)</value></data>
+  <data name="Cli_BsaFindCommand_CreateFindCommand_inputArg_Help" xml:space="preserve"><value>Path to BSA or BA2 file</value></data>
+  <data name="Cli_BsaFindCommand_CreateFindCommand_patternArg_Help" xml:space="preserve"><value>Search pattern (substring match)</value></data>
+  <data name="Cli_BsaFindCommand_CreateFindCommand_limitOpt_Help" xml:space="preserve"><value>Maximum results to show</value></data>
+  <data name="Cli_BsaFindCommand_CreateInspectCommand_command_Help" xml:space="preserve"><value>Inspect a file's metadata and leading bytes in an archive</value></data>
+  <data name="Cli_BsaFindCommand_CreateInspectCommand_inputArg_Help" xml:space="preserve"><value>Path to BSA or BA2 file</value></data>
+  <data name="Cli_BsaFindCommand_CreateInspectCommand_filenameArg_Help" xml:space="preserve"><value>File path within archive (substring match)</value></data>
+  <data name="Cli_BsaValidateCommand_CreateValidateCommand_command_Help" xml:space="preserve"><value>Validate BSA round-trip (extract -&gt; repack -&gt; compare)</value></data>
+  <data name="Cli_BsaValidateCommand_CreateValidateCommand_inputArg_Help" xml:space="preserve"><value>Path to BSA file</value></data>
+  <data name="Cli_BsaValidateCommand_CreateValidateCommand_keepTempOption_Help" xml:space="preserve"><value>Keep temporary files after validation</value></data>
+  <data name="Cli_BsaValidateCommand_CreateValidateCommand_verboseOption_Help" xml:space="preserve"><value>Verbose output</value></data>
+  <data name="Cli_ClassicCommand_Create_command_Help" xml:space="preserve"><value>Read classic (pre-Morrowind) game data</value></data>
+  <data name="Cli_ClassicCommand_CreateLevelCommand_command_Help" xml:space="preserve"><value>Inspect or assemble classic level files (Battlespire BS6.BSA, Redguard maps\*.RGM)</value></data>
+  <data name="Cli_ClassicCommand_CreateLevelInfoCommand_command_Help" xml:space="preserve"><value>Summarize the level archive, or one level with --entry</value></data>
+  <data name="Cli_ClassicCommand_CreateLevelInfoCommand_inputArg_Help" xml:space="preserve"><value>BS6.BSA, a .BS6 file, or a Battlespire install/GAMEDATA directory</value></data>
+  <data name="Cli_ClassicCommand_CreateLevelInfoCommand_entryOption_Help" xml:space="preserve"><value>Level name inside the archive (e.g. L8.BS6)</value></data>
+  <data name="Cli_ClassicCommand_CreateLevelExportCommand_command_Help" xml:space="preserve"><value>Assemble one level's placed meshes into a single GLB</value></data>
+  <data name="Cli_ClassicCommand_CreateLevelExportCommand_inputArg_Help" xml:space="preserve"><value>BS6.BSA, a .BS6 file, or a Battlespire install/GAMEDATA directory</value></data>
+  <data name="Cli_ClassicCommand_CreateLevelExportCommand_entryOption_Help" xml:space="preserve"><value>Level name inside the archive (e.g. L8.BS6)</value></data>
+  <data name="Cli_ClassicCommand_CreateLevelExportCommand_outputOption_Help" xml:space="preserve"><value>Output directory for the GLB</value></data>
+  <data name="Cli_ClassicCommand_CreateLevelExportCommand_pngOption_Help" xml:space="preserve"><value>Also rasterise a top-down and an oblique PNG preview beside the GLB (Redguard .RGM)</value></data>
+  <data name="Cli_ClassicCommand_CreateLevelExportCommand_levelOption_Help" xml:space="preserve"><value>Arena .MIF only: export just this level index (default: every level)</value></data>
+  <data name="Cli_ClassicCommand_CreateLevelExportCommand_infOption_Help" xml:space="preserve"><value>Arena only: texture through this .INF instead of the level's own (or TCN/TWN default)</value></data>
+  <data name="Cli_ClassicCommand_CreateDungeonCommand_command_Help" xml:space="preserve"><value>Inspect or assemble a whole Daggerfall dungeon (many RDB blocks on one grid)</value></data>
+  <data name="Cli_ClassicCommand_CreateDungeonInfoCommand_command_Help" xml:space="preserve"><value>List the dungeons in MAPS.BSA, or one dungeon's block grid with --entry</value></data>
+  <data name="Cli_ClassicCommand_CreateDungeonInfoCommand_inputArg_Help" xml:space="preserve"><value>A Daggerfall install or ARENA2 directory</value></data>
+  <data name="Cli_ClassicCommand_CreateDungeonInfoCommand_entryOption_Help" xml:space="preserve"><value>Location name (substring match)</value></data>
+  <data name="Cli_ClassicCommand_CreateDungeonInfoCommand_limitOption_Help" xml:space="preserve"><value>Rows to list</value></data>
+  <data name="Cli_ClassicCommand_CreateDungeonExportCommand_command_Help" xml:space="preserve"><value>Assemble a whole dungeon into one textured GLB</value></data>
+  <data name="Cli_ClassicCommand_CreateDungeonExportCommand_inputArg_Help" xml:space="preserve"><value>A Daggerfall install or ARENA2 directory</value></data>
+  <data name="Cli_ClassicCommand_CreateDungeonExportCommand_entryOption_Help" xml:space="preserve"><value>Location name (substring match)</value></data>
+  <data name="Cli_ClassicCommand_CreateDungeonExportCommand_outputOption_Help" xml:space="preserve"><value>Output directory</value></data>
+  <data name="Cli_ClassicCommand_CreateBlockCommand_command_Help" xml:space="preserve"><value>Inspect or render classic world blocks (Daggerfall BLOCKS.BSA RMB/RDB)</value></data>
+  <data name="Cli_ClassicCommand_CreateBlockInfoCommand_command_Help" xml:space="preserve"><value>Summarize the block archive, or one block with --entry</value></data>
+  <data name="Cli_ClassicCommand_CreateBlockInfoCommand_inputArg_Help" xml:space="preserve"><value>BLOCKS.BSA, or a Daggerfall install/data directory</value></data>
+  <data name="Cli_ClassicCommand_CreateBlockInfoCommand_entryOption_Help" xml:space="preserve"><value>Block name (e.g. WALLAA03.RMB, N0000071.RDB)</value></data>
+  <data name="Cli_ClassicCommand_CreateBlockExportCommand_command_Help" xml:space="preserve"><value>Render one block's images to PNG (RMB: the automap, in the game's own colors by default, and the ground grid; RDB: the object plan)</value></data>
+  <data name="Cli_ClassicCommand_CreateBlockExportCommand_inputArg_Help" xml:space="preserve"><value>BLOCKS.BSA, or a Daggerfall install/data directory</value></data>
+  <data name="Cli_ClassicCommand_CreateBlockExportCommand_entryOption_Help" xml:space="preserve"><value>Block name</value></data>
+  <data name="Cli_ClassicCommand_CreateBlockExportCommand_outputOption_Help" xml:space="preserve"><value>Output directory</value></data>
+  <data name="Cli_ClassicCommand_CreateBlockExportCommand_scaleOption_Help" xml:space="preserve"><value>Pixels per automap cell (default 8); ground tiles draw 4x this, dungeon plans are 64x this pixels square</value></data>
+  <data name="Cli_ClassicCommand_CreateBlockExportCommand_colorsOption_Help" xml:space="preserve"><value>RMB automap only: automap (the default: FALL.EXE's own town automap colors through the PAL.RAW beside BLOCKS.BSA, codes 0, 250 and 251 transparent; the hues and the reason when PAL.RAW cannot be read) or diagnostic (stable hues per code, code 0 dark gray)</value></data>
+  <data name="Cli_ClassicCommand_CreateMeshCommand_command_Help" xml:space="preserve"><value>Inspect or export classic 3D meshes (Daggerfall ARCH3D.BSA, Battlespire 3D.BSA/3D.BS6/.3D, Van Buren .grp B3D and Granny 2 payloads)</value></data>
+  <data name="Cli_ClassicCommand_CreateMeshInfoCommand_command_Help" xml:space="preserve"><value>Summarize a mesh archive, or one mesh with --entry</value></data>
+  <data name="Cli_ClassicCommand_CreateMeshInfoCommand_inputArg_Help" xml:space="preserve"><value>ARCH3D.BSA / 3D.BSA / 3D.BS6 / a .3D file, or a game install or data directory</value></data>
+  <data name="Cli_ClassicCommand_CreateMeshInfoCommand_entryOption_Help" xml:space="preserve"><value>One mesh to describe: a Daggerfall object id, a Battlespire entry name, or a Van Buren .grp entry index / mesh name</value></data>
+  <data name="Cli_ClassicCommand_CreateMeshExportCommand_command_Help" xml:space="preserve"><value>Export one mesh to GLB (textured when TEXTURE.nnn + ART_PAL.COL sit beside the archive, BSI.BSA beside a Battlespire mesh, or WORLD.INI above a Redguard .ROB)</value></data>
+  <data name="Cli_ClassicCommand_CreateMeshExportCommand_inputArg_Help" xml:space="preserve"><value>ARCH3D.BSA / 3D.BSA / 3D.BS6 / a .3D file, or a game install or data directory</value></data>
+  <data name="Cli_ClassicCommand_CreateMeshExportCommand_entryOption_Help" xml:space="preserve"><value>The mesh to export: a Daggerfall object id, a Battlespire entry name, or a Van Buren .grp entry index / mesh name (omit for a loose .3D file)</value></data>
+  <data name="Cli_ClassicCommand_CreateMeshExportCommand_outputOption_Help" xml:space="preserve"><value>Output directory for the GLB</value></data>
+  <data name="Cli_ClassicCommand_CreateExeCommand_command_Help" xml:space="preserve"><value>Unpack a compressed classic game executable (Arena A.EXE)</value></data>
+  <data name="Cli_ClassicCommand_CreateExeCommand_inputArg_Help" xml:space="preserve"><value>The packed executable</value></data>
+  <data name="Cli_ClassicCommand_CreateExeCommand_outputOption_Help" xml:space="preserve"><value>Where to write the output (default: alongside the input, .unpacked.exe, or .rebuilt.exe with --mz)</value></data>
+  <data name="Cli_ClassicCommand_CreateExeCommand_infoOnlyOption_Help" xml:space="preserve"><value>Report sizes without writing the unpacked image</value></data>
+  <data name="Cli_ClassicCommand_CreateExeCommand_mzOption_Help" xml:space="preserve"><value>Write a standard MZ executable (header, the original relocation table, image) instead of the raw load image, for disassemblers such as Ghidra's MZ loader</value></data>
+  <data name="Cli_ClassicCommand_CreateMapCommand_command_Help" xml:space="preserve"><value>Inspect or export classic voxel maps (Arena .MIF / .RMD)</value></data>
+  <data name="Cli_ClassicCommand_CreateMapInfoCommand_command_Help" xml:space="preserve"><value>Show a map's dimensions, levels and chunk inventory</value></data>
+  <data name="Cli_ClassicCommand_CreateMapInfoCommand_inputArg_Help" xml:space="preserve"><value>A .MIF or .RMD file</value></data>
+  <data name="Cli_ClassicCommand_CreateMapInfoCommand_entryOption_Help" xml:space="preserve"><value>Virtual path of the map inside an archive input</value></data>
+  <data name="Cli_ClassicCommand_CreateMapExportCommand_command_Help" xml:space="preserve"><value>Render a map to PNG: an Arena map's textured top view or the game's own automap (one image per level), or the voxel layers (one image per layer)</value></data>
+  <data name="Cli_ClassicCommand_CreateMapExportCommand_inputArg_Help" xml:space="preserve"><value>A .MIF or .RMD file, or an archive with --entry (the ARENA directory with --location)</value></data>
+  <data name="Cli_ClassicCommand_CreateMapExportCommand_entryOption_Help" xml:space="preserve"><value>Virtual path of the map inside an archive input</value></data>
+  <data name="Cli_ClassicCommand_CreateMapExportCommand_outputOption_Help" xml:space="preserve"><value>Output directory for PNG layers</value></data>
+  <data name="Cli_ClassicCommand_CreateMapExportCommand_scaleOption_Help" xml:space="preserve"><value>Pixels per voxel. Arena top view: a power of two from 1 to 128, automatic when omitted (up to 64 within 4,096 pixels); 64 is texel-exact for every voxel texture, 128 also for the world-mapped water and lava (one texel a native unit); Arena game automap: default 3, the game's cell; every other map and the diagnostic planes: default 4</value></data>
+  <data name="Cli_ClassicCommand_CreateMapExportCommand_colorsOption_Help" xml:space="preserve"><value>Arena only: textures (the textured top view, the default when an install is found), diagnostic (the FLOR, MAP1 and MAP2 planes in hues) or automap (the game's own automap colors from AUTOMAP.IMG, every cell fully explored, empty cells transparent; needs the install)</value></data>
+  <data name="Cli_ClassicCommand_CreateMapExportCommand_thinWallsOption_Help" xml:space="preserve"><value>Arena top view only: on strokes doors, see-through walls, edges, diagonals and walls over passages; off writes the pure top view</value></data>
+  <data name="Cli_ClassicCommand_CreateMapExportCommand_locationOption_Help" xml:space="preserve"><value>Arena: generate a city from the executable's tables instead of reading a map file (a CITYDATA name, or province:local); the input is the ARENA directory</value></data>
+  <data name="Cli_ClassicCommand_CreateMapExportCommand_weatherOption_Help" xml:space="preserve"><value>Arena --location only: region weather 0-7 (0 clear), which picks the .INF</value></data>
+  <data name="Cli_ClassicCommand_CreateTextCommand_command_Help" xml:space="preserve"><value>Dump a classic game's authored text (Arena: TEMPLATE.DAT strings + .INF on-screen text; Daggerfall: TEXT.RSC strings + BOOKS + quests; a single .QBN prints its decoded quest program)</value></data>
+  <data name="Cli_ClassicCommand_CreateTextCommand_inputArg_Help" xml:space="preserve"><value>Install/data directory, or a single TEMPLATE.DAT, .INF, TEXT.RSC, BOKnnnnn.TXT, .QRC, .QBN or ENGLISH.RTX file</value></data>
+  <data name="Cli_ClassicCommand_CreateTextCommand_filterOption_Help" xml:space="preserve"><value>Only show entries whose text or name contains this substring (case-insensitive)</value></data>
+  <data name="Cli_ClassicCommand_CreateTextCommand_sourceOption_Help" xml:space="preserve"><value>Which sources to read: template, inf (Arena), text, books, quests (Daggerfall), or all</value></data>
+  <data name="Cli_ClassicCommand_CreateTextCommand_limitOption_Help" xml:space="preserve"><value>Maximum entries to print (0 = no limit)</value></data>
+  <data name="Cli_ConvertDdxCommand_Create_command_Help" xml:space="preserve"><value>Convert Xbox 360 DDX texture files to DDS format</value></data>
+  <data name="Cli_ConvertDdxCommand_Create_inputArgument_Help" xml:space="preserve"><value>Path to DDX file or directory containing DDX files</value></data>
+  <data name="Cli_ConvertDdxCommand_Create_outputOption_Help" xml:space="preserve"><value>Output directory (default: 'converted_dds' subdirectory)</value></data>
+  <data name="Cli_ConvertDdxCommand_Create_verboseOption_Help" xml:space="preserve"><value>Enable verbose output</value></data>
+  <data name="Cli_ConvertDdxCommand_Create_overwriteOption_Help" xml:space="preserve"><value>Overwrite existing DDS files</value></data>
+  <data name="Cli_ConvertDdxCommand_Create_pcFriendlyOption_Help" xml:space="preserve"><value>Merge normal + specular maps for PC compatibility</value></data>
+  <data name="Cli_ConvertNifCommand_Create_command_Help" xml:space="preserve"><value>Convert NIF models from big-endian (console) to little-endian (PC), unpacking geometry</value></data>
+  <data name="Cli_ConvertNifCommand_Create_inputArgument_Help" xml:space="preserve"><value>Path to NIF file or directory containing NIF files</value></data>
+  <data name="Cli_ConvertNifCommand_Create_outputOption_Help" xml:space="preserve"><value>Output directory (default: input directory with '_converted' suffix)</value></data>
+  <data name="Cli_ConvertNifCommand_Create_recursiveOption_Help" xml:space="preserve"><value>Process directories recursively</value></data>
+  <data name="Cli_ConvertNifCommand_Create_verboseOption_Help" xml:space="preserve"><value>Enable verbose output</value></data>
+  <data name="Cli_ConvertNifCommand_Create_overwriteOption_Help" xml:space="preserve"><value>Overwrite existing files</value></data>
+  <data name="Cli_BuildShaderBytecodePackCommand_Create_outputArgument_Help" xml:space="preserve"><value>Destination .dxbcpack sidecar path</value></data>
+  <data name="Cli_BuildShaderBytecodePackCommand_Create_command_Help" xml:space="preserve"><value>Compile the authoritative renderer shader inventory into a validated DXBC sidecar</value></data>
+  <data name="Cli_DialogueAudioCatalogCommand_Create_command_Help" xml:space="preserve"><value>Catalog voice assets, original INFO matches, and orphan audio</value></data>
+  <data name="Cli_DialogueAudioCatalogCommand_Create_source_Help" xml:space="preserve"><value>Archive or game data directory</value></data>
+  <data name="Cli_DialogueAudioCatalogCommand_Create_plugins_Help" xml:space="preserve"><value>Original ESM/ESP files to join (repeat for multiple files)</value></data>
+  <data name="Cli_DialogueAudioCommand_Create_command_Help" xml:space="preserve"><value>Resolve Fallout 3/New Vegas voice audio by original plugin/INFO/response identity</value></data>
+  <data name="Cli_DialogueAudioCommand_Create_source_Help" xml:space="preserve"><value>Folder, game data folder, or archive</value></data>
+  <data name="Cli_DialogueAudioCommand_Create_plugin_Help" xml:space="preserve"><value>Original plugin filename, including extension</value></data>
+  <data name="Cli_DialogueAudioCommand_Create_info_Help" xml:space="preserve"><value>Original INFO FormID in hexadecimal</value></data>
+  <data name="Cli_DialogueAudioCommand_Create_response_Help" xml:space="preserve"><value>Original TRDT response number</value></data>
+  <data name="Cli_DialogueAudioCommand_Create_voice_Help" xml:space="preserve"><value>Exact voice-type EditorID; omitted leaves all voices visible</value></data>
+  <data name="Cli_DialogueAudioCommand_Create_provenance_Help" xml:space="preserve"><value>Exact source-layer identity from the catalog</value></data>
+  <data name="Cli_DialogueAudioCommand_Create_json_Help" xml:space="preserve"><value>Write invariant JSON</value></data>
+  <data name="Cli_DialogueAudioCommand_Create_output_Help" xml:space="preserve"><value>Extract a uniquely resolved audio entry to this directory</value></data>
+  <data name="Cli_DialogueAudioCommand_Create_overwrite_Help" xml:space="preserve"><value>Replace existing output files</value></data>
+  <data name="Cli_DialogueCommand_Create_command_Help" xml:space="preserve"><value>Dialogue parsing and diagnostics</value></data>
+  <data name="Cli_DialogueCommand_CreateTopicCommand_command_Help" xml:space="preserve"><value>Show details for a specific dialogue topic and its INFO lines</value></data>
+  <data name="Cli_DialogueCommand_CreateTopicCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
+  <data name="Cli_DialogueCommand_CreateTopicCommand_formIdArg_Help" xml:space="preserve"><value>Topic FormID (hex, e.g. 0x12345)</value></data>
+  <data name="Cli_DialogueDebugCommand_CreateDebugCommand_command_Help" xml:space="preserve"><value>Show raw dialogue topic-info (TESTopicInfo) bytes from a memory dump (developer offset debugging)</value></data>
+  <data name="Cli_DialogueDebugCommand_CreateDebugCommand_inputArg_Help" xml:space="preserve"><value>Path to memory dump (.dmp) file</value></data>
+  <data name="Cli_DialogueDebugCommand_CreateDebugCommand_countOpt_Help" xml:space="preserve"><value>Number of records to dump (default 20)</value></data>
+  <data name="Cli_DialoguePlayerLinesCommand_CreatePlayerLinesCommand_command_Help" xml:space="preserve"><value>List the lines the player can say to an NPC (topic prompts + INFO overrides)</value></data>
+  <data name="Cli_DialoguePlayerLinesCommand_CreatePlayerLinesCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
+  <data name="Cli_DialoguePlayerLinesCommand_CreatePlayerLinesCommand_npcArg_Help" xml:space="preserve"><value>NPC FormID (hex) or partial name (e.g. Ulysses)</value></data>
+  <data name="Cli_DialoguePlayerLinesCommand_CreatePlayerLinesCommand_outputOpt_Help" xml:space="preserve"><value>Write plain-text report to file</value></data>
+  <data name="Cli_DialoguePlayerLinesCommand_CreatePlayerLinesCommand_includePromptlessOpt_Help" xml:space="preserve"><value>Include topics even when no INFO has a player-prompt override</value></data>
+  <data name="Cli_DialogueProvenanceCommand_CreateProvenanceCommand_command_Help" xml:space="preserve"><value>Trace where a dialogue INFO/DIAL record came from in a memory dump (runtime struct, original ESM bytes, recovered result scripts)</value></data>
+  <data name="Cli_DialogueProvenanceCommand_CreateProvenanceCommand_inputArg_Help" xml:space="preserve"><value>Path to memory dump (.dmp) file</value></data>
+  <data name="Cli_DialogueProvenanceCommand_CreateProvenanceCommand_formIdArg_Help" xml:space="preserve"><value>INFO or DIAL FormID (hex, e.g. 0x00146E1C)</value></data>
+  <data name="Cli_DialogueProvenanceCommand_CreateProvenanceCommand_hexOpt_Help" xml:space="preserve"><value>Include compact hex dumps for runtime/raw evidence</value></data>
+  <data name="Cli_DialogueSpeakCommand_Create_command_Help" xml:space="preserve"><value>Sample a LIP's facial channel weights on the documented speech clock and, with face parts, render each sample</value></data>
+  <data name="Cli_DialogueSpeakCommand_Create_Description_Help" xml:space="preserve"><value>A .lip file, or the LIP's virtual path inside --source</value></data>
+  <data name="Cli_DialogueSpeakCommand_Create_Description_Help_2" xml:space="preserve"><value>A folder, game data folder or archive the LIP (and, by default, the parts) resolve in</value></data>
+  <data name="Cli_DialogueSpeakCommand_Create_Description_Help_3" xml:space="preserve"><value>A folder, game data folder or archive the parts resolve in; defaults to --source</value></data>
+  <data name="Cli_DialogueSpeakCommand_Create_Description_Help_4" xml:space="preserve"><value>A face part as kind=virtual NIF path (kinds: head, mouth, teeth-lower, teeth-upper, tongue, eye-left, eye-right); the TRI is the .tri beside the NIF. Repeat for more</value></data>
+  <data name="Cli_DialogueSpeakCommand_Create_Description_Help_5" xml:space="preserve"><value>Add the seven Fallout 3/New Vegas human face parts under meshes\characters\head</value></data>
+  <data name="Cli_DialogueSpeakCommand_Create_Description_Help_6" xml:space="preserve"><value>The fSpeechDelay in seconds (invariant decimal); exclusive with --master</value></data>
+  <data name="Cli_DialogueSpeakCommand_Create_Description_Help_7" xml:space="preserve"><value>A plugin whose GMSTs resolve fSpeechDelay; repeat in load order. Exclusive with --speech-delay</value></data>
+  <data name="Cli_DialogueSpeakCommand_Create_Description_Help_8" xml:space="preserve"><value>Preview updates per second, 1 to 1000 (default 60); recorded in the output</value></data>
+  <data name="Cli_DialogueSpeakCommand_Create_Description_Help_9" xml:space="preserve"><value>Sample times in seconds of decoded audio, comma-separated or repeated</value></data>
+  <data name="Cli_DialogueSpeakCommand_Create_Description_Help_10" xml:space="preserve"><value>Also sample every interval seconds from 0 to the end of the speech queue</value></data>
+  <data name="Cli_DialogueSpeakCommand_Create_Description_Help_11" xml:space="preserve"><value>Morph naming policy: fallout3-newvegas-ee (default, the documented Ee repair) or exact-source</value></data>
+  <data name="Cli_DialogueSpeakCommand_Create_Description_Help_12" xml:space="preserve"><value>Directory for speech-frames.json and one PNG per sample; omitted writes the JSON to standard output</value></data>
+  <data name="Cli_DialogueSpeakCommand_Create_Description_Help_13" xml:space="preserve"><value>The square PNG edge in pixels, 32 to 4096 (default 512)</value></data>
+  <data name="Cli_DialogueStatsCommand_CreateStatsCommand_command_Help" xml:space="preserve"><value>Show dialogue parse statistics</value></data>
+  <data name="Cli_DialogueStatsCommand_CreateStatsCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
+  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_command_Help" xml:space="preserve"><value>Show dialogue tree hierarchy</value></data>
+  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
+  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_limitOpt_Help" xml:space="preserve"><value>Limit number of quests shown</value></data>
+  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_questOpt_Help" xml:space="preserve"><value>Filter by quest FormID (hex, e.g. 0x12345)</value></data>
+  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_outputOpt_Help" xml:space="preserve"><value>Output file path</value></data>
+  <data name="Cli_DialogueTreeCommand_CreateNpcCommand_command_Help" xml:space="preserve"><value>Browse dialogue by NPC</value></data>
+  <data name="Cli_DialogueTreeCommand_CreateNpcCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
+  <data name="Cli_DialogueTreeCommand_CreateNpcCommand_npcArg_Help" xml:space="preserve"><value>NPC FormID (hex) or partial name. Omit for --list.</value></data>
+  <data name="Cli_DialogueTreeCommand_CreateNpcCommand_listOpt_Help" xml:space="preserve"><value>List all NPCs with dialogue</value></data>
+  <data name="Cli_DialogueUnattributedCommand_CreateUnattributedCommand_command_Help" xml:space="preserve"><value>Analyze dialogue lines with no speaker attribution</value></data>
+  <data name="Cli_DialogueUnattributedCommand_CreateUnattributedCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
+  <data name="Cli_DialogueUnattributedCommand_CreateUnattributedCommand_limitOpt_Help" xml:space="preserve"><value>Max sample lines to show</value></data>
+  <data name="Cli_DialogueUnattributedCommand_CreateUnattributedCommand_verboseOpt_Help" xml:space="preserve"><value>Show per-line detail</value></data>
+  <data name="Cli_DialogueVerifyCommand_CreateVerifyCommand_command_Help" xml:space="preserve"><value>Compare DMP dialogue against ESM reference</value></data>
+  <data name="Cli_DialogueVerifyCommand_CreateVerifyCommand_dmpArg_Help" xml:space="preserve"><value>Path to DMP (memory dump) file</value></data>
+  <data name="Cli_DialogueVerifyCommand_CreateVerifyCommand_esmArg_Help" xml:space="preserve"><value>Path to ESM reference file</value></data>
+  <data name="Cli_DialogueVerifyCommand_CreateVerifyCommand_questOpt_Help" xml:space="preserve"><value>Filter by quest FormID (hex, e.g. 0x12345)</value></data>
+  <data name="Cli_DialogueVerifyCommand_CreateVerifyCommand_verboseOpt_Help" xml:space="preserve"><value>Show per-topic differences</value></data>
+  <data name="Cli_DialogueVerifyCommand_CreateVerifyCommand_outputOpt_Help" xml:space="preserve"><value>Export CSV report to path</value></data>
+  <data name="Cli_DialogueViewsCommand_Create_command_Help" xml:space="preserve"><value>Inspect Creation Kit DialogueViews XML sidecars</value></data>
+  <data name="Cli_DialogueViewsCommand_Create_input_Help" xml:space="preserve"><value>XML file, DialogueViews folder, or Scripts.zip</value></data>
+  <data name="Cli_DialogueViewsCommand_Create_json_Help" xml:space="preserve"><value>Write invariant JSON including authored layout and unresolved references</value></data>
+  <data name="Cli_ActorLedgerCommand_Create_command_Help" xml:space="preserve"><value>Read-only DMP vs converted-plugin placed-actor ledger (ACHR/ACRE by base editor ID): which actor bases lost placements in conversion, and where they were captured.</value></data>
+  <data name="Cli_ActorLedgerCommand_Create_dmpArg_Help" xml:space="preserve"><value>Path to the Xbox 360 minidump (.dmp)</value></data>
+  <data name="Cli_ActorLedgerCommand_Create_esmOpt_Help" xml:space="preserve"><value>Path to the converted output plugin (.esm) to compare against</value></data>
+  <data name="Cli_ActorLedgerCommand_Create_pcEsmOpt_Help" xml:space="preserve"><value>Optional PC master ESM — improves base/worldspace name resolution for master FormIDs</value></data>
+  <data name="Cli_AnimationsCommand_Create_command_Help" xml:space="preserve"><value>Discover loaded TESAnimGroup animations in a memory dump</value></data>
+  <data name="Cli_AnimationsCommand_Create_inputArg_Help" xml:space="preserve"><value>Path to memory dump file (.dmp)</value></data>
+  <data name="Cli_BuffersCommand_Create_command_Help" xml:space="preserve"><value>Explore runtime buffers: walk PDB globals, extract strings, scan for signatures</value></data>
+  <data name="Cli_BuffersCommand_Create_inputArg_Help" xml:space="preserve"><value>Path to memory dump file (.dmp)</value></data>
+  <data name="Cli_BuffersCommand_Create_pdbOpt_Help" xml:space="preserve"><value>Path to PDB globals file (enables manager walks)</value></data>
+  <data name="Cli_BuffersCommand_Create_outputOpt_Help" xml:space="preserve"><value>Save report to file</value></data>
+  <data name="Cli_BuffersCommand_Create_verboseOpt_Help" xml:space="preserve"><value>Show extended details</value></data>
+  <data name="Cli_CoverageCommand_Create_command_Help" xml:space="preserve"><value>Analyze memory dump coverage: recognized data vs unknown gaps</value></data>
+  <data name="Cli_CoverageCommand_Create_inputArg_Help" xml:space="preserve"><value>Path to memory dump file (.dmp)</value></data>
+  <data name="Cli_CoverageCommand_Create_outputOpt_Help" xml:space="preserve"><value>Save report to file</value></data>
+  <data name="Cli_CoverageCommand_Create_verboseOpt_Help" xml:space="preserve"><value>Show all gaps (not just top 20)</value></data>
+  <data name="Cli_CoverageCommand_Create_pdbOpt_Help" xml:space="preserve"><value>Path to PDB globals file for module data analysis</value></data>
+  <data name="Cli_DmpAnalyzeCommand_Create_command_Help" xml:space="preserve"><value>Analyze DMP files via the unified semantic pipeline (cells, persistent refs, map markers, worldspaces)</value></data>
+  <data name="Cli_DmpAnalyzeCommand_Create_pathArg_Help" xml:space="preserve"><value>Path to a .dmp file or a directory containing .dmp files</value></data>
+  <data name="Cli_DmpCandidateOverlayCommand_Create_command_Help" xml:space="preserve"><value>Build a VIEW-ONLY overlay ESP that places reviewed dangling-ref candidates into synthetic interior cells (with their dump base/position) so you can inspect the clusters WITH MODELS in the 3D viewer. Load FalloutNV.esm + this ESP via the GUI Load Order.</value></data>
+  <data name="Cli_DmpCandidateOverlayCommand_Create_csvArg_Help" xml:space="preserve"><value>Candidate CSV (highstrong_spatial.csv or corpus_candidates_clean.csv). Header-driven: needs FormID + PredCell columns; uses EDID/PredCellEDID and Spatial columns when present.</value></data>
+  <data name="Cli_DmpCandidateOverlayCommand_Create_dumpsOpt_Help" xml:space="preserve"><value>A .dmp file or a directory of .dmp files to scan for the candidate structs</value></data>
+  <data name="Cli_DmpCandidateOverlayCommand_Create_outOpt_Help" xml:space="preserve"><value>Output overlay ESP path (default: TestOutput/candidate_overlay.esp)</value></data>
+  <data name="Cli_DmpCandidateOverlayCommand_Create_statusFilterOpt_Help" xml:space="preserve"><value>Comma-separated Spatial statuses to include (e.g. OK,FLAG,NO_CLUSTER). Default: all statuses present in the CSV. Ignored if the CSV has no Spatial column.</value></data>
+  <data name="Cli_DmpCandidateOverlayCommand_Create_splitByStatusOpt_Help" xml:space="preserve"><value>Emit a separate synthetic cell per (PredCell, status) so OK / FLAG clusters are browsable apart. Default true; set false to put a PredCell's candidates in one cell.</value></data>
+  <data name="Cli_DmpCandidateOverlayCommand_Create_maxParallelOpt_Help" xml:space="preserve"><value>Max DMPs to scan in parallel</value></data>
+  <data name="Cli_DmpCandidateOverlayCommand_BuildOverlay_options_Help" xml:space="preserve"><value>Candidate cluster overlay — VIEW ONLY, do not ship</value></data>
+  <data name="Cli_DmpCellAuthorityBuildCommand_Create_command_Help" xml:space="preserve"><value>Survey ESMs and DMPs to produce authoritative CELL metadata JSON</value></data>
+  <data name="Cli_DmpCellAuthorityBuildCommand_Create_dmpDirOpt_Help" xml:space="preserve"><value>Directory of .dmp files to include as authority sources (runtime pCellMap).</value></data>
+  <data name="Cli_DmpCellAuthorityBuildCommand_Create_esmOpt_Help" xml:space="preserve"><value>Path to a reference ESM/ESP. Repeat to include multiple builds.</value></data>
+  <data name="Cli_DmpCellAuthorityBuildCommand_Create_outputOpt_Help" xml:space="preserve"><value>Output JSON path (default: data/cell_worldspace_authority.json).</value></data>
+  <data name="Cli_DmpCellInventoryCommand_Create_command_Help" xml:space="preserve"><value>Per-DMP markdown inventory of placements grouped by worldspace/cell, filtered to scenery base types (STAT/MSTT/SCOL by default)</value></data>
+  <data name="Cli_DmpCellInventoryCommand_Create_pathArg_Help" xml:space="preserve"><value>Path to a .dmp file or directory of .dmp files</value></data>
+  <data name="Cli_DmpCellInventoryCommand_Create_outputOpt_Help" xml:space="preserve"><value>Output directory (default: TestOutput/cell_inventory/)</value></data>
+  <data name="Cli_DmpCellInventoryCommand_Create_typesOpt_Help" xml:space="preserve"><value>Comma-separated base record types to include (default: STAT,MSTT,SCOL)</value></data>
+  <data name="Cli_DmpCellInventoryCommand_Create_pcEsmOpt_Help" xml:space="preserve"><value>Optional path to a reference PC FalloutNV.esm. When supplied, its GRUP hierarchy is used as authoritative CELL metadata (resolves cells the DMP runtime pCellMap doesn't anchor).</value></data>
+  <data name="Cli_DmpCellInventoryCommand_Create_authorityOpt_Help" xml:space="preserve"><value>Optional path to corpus-derived CELL metadata authority JSON (built with `dmp build-cell-authority`). Loaded in addition to --pc-esm; covers cells the shipped PC ESM lacks (e.g. cut prototype worldspaces). Defaults to data/cell_worldspace_authority.json next to the executable if it exists.</value></data>
+  <data name="Cli_DmpCellReportsCommand_Create_command_Help" xml:space="preserve"><value>Generate per-worldspace cell reports for DMP files (each worldspace -&gt; its own file)</value></data>
+  <data name="Cli_DmpCellReportsCommand_Create_pathArg_Help" xml:space="preserve"><value>Path to a .dmp file or a directory containing .dmp files</value></data>
+  <data name="Cli_DmpCellReportsCommand_Create_outputOpt_Help" xml:space="preserve"><value>Output directory (default: TestOutput/dmp_cell_reports/)</value></data>
+  <data name="Cli_DmpCommand_Create_command_Help" xml:space="preserve"><value>Minidump analysis, diagnostics, and memory inspection</value></data>
+  <data name="Cli_DmpCommand_CreateModulesCommand_inputArg_Help" xml:space="preserve"><value>Path to the Xbox 360 minidump file</value></data>
+  <data name="Cli_DmpCommand_CreateModulesCommand_formatOpt_Help" xml:space="preserve"><value>Output format: text, md, csv</value></data>
+  <data name="Cli_DmpCommand_CreateModulesCommand_command_Help" xml:space="preserve"><value>List loaded modules in the minidump</value></data>
+  <data name="Cli_DmpCommand_CreateRegionsCommand_inputArg_Help" xml:space="preserve"><value>Path to the Xbox 360 minidump file</value></data>
+  <data name="Cli_DmpCommand_CreateRegionsCommand_command_Help" xml:space="preserve"><value>List memory regions in the minidump</value></data>
+  <data name="Cli_DmpCommand_CreateVa2OffsetCommand_inputArg_Help" xml:space="preserve"><value>Path to the Xbox 360 minidump file</value></data>
+  <data name="Cli_DmpCommand_CreateVa2OffsetCommand_vaArg_Help" xml:space="preserve"><value>Virtual address (hex, e.g. 0x82000000)</value></data>
+  <data name="Cli_DmpCommand_CreateVa2OffsetCommand_command_Help" xml:space="preserve"><value>Convert a virtual address to file offset</value></data>
+  <data name="Cli_DmpCommand_CreateHexDumpCommand_inputArg_Help" xml:space="preserve"><value>Path to the Xbox 360 minidump file</value></data>
+  <data name="Cli_DmpCommand_CreateHexDumpCommand_addressArg_Help" xml:space="preserve"><value>Address (hex). Prefix with 'va:' for virtual address, otherwise file offset</value></data>
+  <data name="Cli_DmpCommand_CreateHexDumpCommand_lengthOpt_Help" xml:space="preserve"><value>Number of bytes to dump</value></data>
+  <data name="Cli_DmpCommand_CreateHexDumpCommand_command_Help" xml:space="preserve"><value>Hex dump memory at an address</value></data>
+  <data name="Cli_DmpCompareCommand_Create_inputsArg_Help" xml:space="preserve"><value>One or more .dmp/.esm files or directories containing sources</value></data>
+  <data name="Cli_DmpCompareCommand_Create_outputOpt_Help" xml:space="preserve"><value>Output directory for comparison output</value></data>
+  <data name="Cli_DmpCompareCommand_Create_typesOpt_Help" xml:space="preserve"><value>Comma-separated record types to include (e.g., Weapon,NPC,Armor). Default: all</value></data>
+  <data name="Cli_DmpCompareCommand_Create_verboseOpt_Help" xml:space="preserve"><value>Show detailed progress</value></data>
+  <data name="Cli_DmpCompareCommand_Create_recursiveOpt_Help" xml:space="preserve"><value>Recursively search input directories for .dmp and .esm files</value></data>
+  <data name="Cli_DmpCompareCommand_Create_baseOpt_Help" xml:space="preserve"><value>Directory of ESM files to use as the base build (e.g., Fallout 3 + DLCs). DLC load order is auto-detected from MAST subrecords.</value></data>
+  <data name="Cli_DmpCompareCommand_Create_formatOpt_Help" xml:space="preserve"><value>Output format: html (default), json, csv</value></data>
+  <data name="Cli_DmpCompareCommand_Create_command_Help" xml:space="preserve"><value>Cross-build comparison: generates per-record-type HTML pages showing changes across builds</value></data>
+  <data name="Cli_DmpDialogueRecoveryCommand_Create_command_Help" xml:space="preserve"><value>Check selected INFO recovery across captures</value></data>
+  <data name="Cli_DmpDialogueRecoveryCommand_Create_path_Help" xml:space="preserve"><value>A .dmp file or directory of captures</value></data>
+  <data name="Cli_DmpDialogueRecoveryCommand_Create_ids_Help" xml:space="preserve"><value>Comma-separated INFO FormIDs in hexadecimal</value></data>
+  <data name="Cli_DmpDialogueRecoveryCommand_Create_output_Help" xml:space="preserve"><value>New or empty output directory; existing evidence is never overwritten</value></data>
+  <data name="Cli_DmpDialogueRecoveryCommand_Create_recursive_Help" xml:space="preserve"><value>Include capture subdirectories</value></data>
+  <data name="Cli_DmpDialogueRecoveryCommand_Create_ownership_Help" xml:space="preserve"><value>Also run string ownership analysis and link candidates (additional analysis cost)</value></data>
+  <data name="Cli_DmpFormTypeCensusCommand_Create_inputArg_Help" xml:space="preserve"><value>Path to a minidump file or a directory of .dmp files</value></data>
+  <data name="Cli_DmpFormTypeCensusCommand_Create_verboseOpt_Help" xml:space="preserve"><value>Show per-DMP detail table</value></data>
+  <data name="Cli_DmpFormTypeCensusCommand_Create_csvOpt_Help" xml:space="preserve"><value>Write the machine-readable corpus audit to this directory: dump_inventory.csv, formtype_by_dump.csv, esm_record_by_dump.csv, mapping_coverage.csv.</value></data>
+  <data name="Cli_DmpFormTypeCensusCommand_Create_command_Help" xml:space="preserve"><value>Audit FormType byte distributions across all DMP files to detect enum drift</value></data>
+  <data name="Cli_DmpGameTimeCommand_Create_inputArg_Help" xml:space="preserve"><value>Path to a minidump file or a directory of .dmp files</value></data>
+  <data name="Cli_DmpGameTimeCommand_Create_formatOpt_Help" xml:space="preserve"><value>Output format: text, csv</value></data>
+  <data name="Cli_DmpGameTimeCommand_Create_command_Help" xml:space="preserve"><value>List the in-game date/time captured in each dump's game-clock globals, ordered by build date</value></data>
+  <data name="Cli_DmpGapInventoryCommand_Create_inputArg_Help" xml:space="preserve"><value>Path to a .dmp file or directory containing .dmp files</value></data>
+  <data name="Cli_DmpGapInventoryCommand_Create_outputOpt_Help" xml:space="preserve"><value>Output directory</value></data>
+  <data name="Cli_DmpGapInventoryCommand_Create_recursiveOpt_Help" xml:space="preserve"><value>Search input directory recursively</value></data>
+  <data name="Cli_DmpGapInventoryCommand_Create_topOpt_Help" xml:space="preserve"><value>Maximum candidates to write per dump; use 0 for all candidates</value></data>
+  <data name="Cli_DmpGapInventoryCommand_Create_minSizeOpt_Help" xml:space="preserve"><value>Minimum gap size to scan</value></data>
+  <data name="Cli_DmpGapInventoryCommand_Create_scanBytesOpt_Help" xml:space="preserve"><value>Maximum bytes to scan per gap</value></data>
+  <data name="Cli_DmpGapInventoryCommand_Create_fastOpt_Help" xml:space="preserve"><value>Use lightweight DMP analysis before coverage; faster but less faithful to GUI coverage</value></data>
+  <data name="Cli_DmpGapInventoryCommand_Create_command_Help" xml:space="preserve"><value>Report validated recoverable data in uncovered DMP regions</value></data>
+  <data name="Cli_DmpRecoveryProbeCommand_Create_inputArg_Help" xml:space="preserve"><value>Path to a .dmp file or directory containing .dmp files</value></data>
+  <data name="Cli_DmpRecoveryProbeCommand_Create_csvOpt_Help" xml:space="preserve"><value>Directory to write recovery_probe_bsa.csv / recovery_probe_zlib.csv (omit for console-only)</value></data>
+  <data name="Cli_DmpRecoveryProbeCommand_Create_maxZlibStreamsOpt_Help" xml:space="preserve"><value>Maximum zlib candidates to trial-inflate per dump</value></data>
+  <data name="Cli_DmpRecoveryProbeCommand_Create_maxInflateMbOpt_Help" xml:space="preserve"><value>Total inflated-byte budget per dump, in MB (8 MB per-stream cap applies on top)</value></data>
+  <data name="Cli_DmpRecoveryProbeCommand_Create_recursiveOpt_Help" xml:space="preserve"><value>Search input directory recursively</value></data>
+  <data name="Cli_DmpRecoveryProbeCommand_Create_fastOpt_Help" xml:space="preserve"><value>Use lightweight DMP analysis before coverage; faster but less faithful to GUI coverage</value></data>
+  <data name="Cli_DmpRecoveryProbeCommand_Create_command_Help" xml:space="preserve"><value>Probe uncovered DMP gap regions for walkable BSA tables and trial-inflatable zlib streams</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_dmpArg_Help" xml:space="preserve"><value>Path to Xbox 360 memory dump (.dmp)</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_pcEsmOpt_Help" xml:space="preserve"><value>Path to PC FalloutNV.esm (master ESM)</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_outputOpt_Help" xml:space="preserve"><value>Output ESM path</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_authorOpt_Help" xml:space="preserve"><value>Plugin author metadata</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_descriptionOpt_Help" xml:space="preserve"><value>Plugin description</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_compressOpt_Help" xml:space="preserve"><value>Compress record bodies (zlib)</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_validateOpt_Help" xml:space="preserve"><value>Re-parse the output ESM to validate structure</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_verboseOpt_Help" xml:space="preserve"><value>Emit per-record decision events (very chatty)</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_eventLogJsonlOpt_Help" xml:space="preserve"><value>Write every structured conversion event plus final stats as JSON Lines. Intended for reproducible corpus certification.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_secondaryDataOpt_Help" xml:space="preserve"><value>Repeatable: secondary data folder to pull missing assets from, in priority order (first wins). Xbox 360 folders are auto-detected when possible. Use with --pack-assets.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_secondaryData360Opt_Help" xml:space="preserve"><value>Repeatable compatibility/override form: secondary data folder containing Xbox 360 assets. Ordinary --secondary-data also auto-detects 360 folders; use this only when a folder has loose 360 assets and no detectable 360 ESM/BSA header.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_packAssetsOpt_Help" xml:space="preserve"><value>Output BSA path. When set, after the ESM is written the converter scans the ESM + DMP for referenced assets, resolves them against --secondary-data / --secondary-data-360 folders, and packs the missing ones into this BSA.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_writeMissingListOpt_Help" xml:space="preserve"><value>Write a human-reviewable per-asset audit file at &lt;pack-assets&gt;.missing.txt alongside the packed BSA. Sections: missing, fuzzy-matched, conversion-failed.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_dialogueAudioCsvOpt_Help" xml:space="preserve"><value>Repeatable: Bethesda Audio Transcriber CSV export used to add dialogue voice audio/lip requests for INFO records present in the ESM/DMP. Use with --pack-assets and a --secondary-data folder containing the audio.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_includeUnboundAudioOpt_Help" xml:space="preserve"><value>Pack selected dialogue CSV audio without an INFO match, preserving its original voice path. Use with --dialogue-audio-csv and --pack-assets.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_overrideVanillaOpt_Help" xml:space="preserve"><value>When resolving assets, consult --secondary-data folders BEFORE the PC Data baseline. Assets present in a secondary override the vanilla copy at runtime. Applied to both the asset-rename rewriter and the BSA packer.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_disableRefrEditorIdRemapOpt_Help" xml:space="preserve"><value>Disable the EditorID-stem rename fallback that rescues otherwise-dropped REFRs whose prototype base FormID matches a same-type master record by stem (e.g. SCOLParkingLotChunk03 → master SCOLParkingLotChunk03b). On by default.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_replaceCellTemporariesOpt_Help" xml:space="preserve"><value>Diagnostic mode: when a cell already exists in master AND the DMP captured placements for it, delete every master temporary ref not in the DMP. Master persistent refs (and therefore quest-bound objects) are preserved. Off by default.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_recoverGapsOpt_Help" xml:space="preserve"><value>Experimental opt-in: scan uncovered DMP gaps for validated raw ESM records and runtime TESForm structs, then promote only candidates existing semantic readers can consume safely. Off by default.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_emitMasterCellNavmAugmentationOpt_Help" xml:space="preserve"><value>Opt in to emitting DMP-captured proto NAVMs into overridden master cells. OFF by default: our reconstructed NAVMs carry empty NVCI door-links and shadow master's complete navmeshes, which null-derefs the cross-cell TeleportDoorSearch graph on a cold coc (Gomorrah01). Master's own NAVMs load via the cell file-list merge and are strictly better. New (non-master) cells emit their proto NAVMs regardless. Enable only for NVCI-reconstruction work.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_noCellInferenceOpt_Help" xml:space="preserve"><value>Disable placement inference for refs whose parent CELL was never captured. By default such refs are placed by their own coordinates (exact-grid match against a uniquely-identifying captured cell, else unique containment in one worldspace's captured grid bounds) and provenance-marked as inferred. Pass this to keep the conservative skip instead.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_noRecoverLeveledSpawnsOpt_Help" xml:space="preserve"><value>Disable leveled-spawn recovery. By default, placed actors (ACHR/ACRE) whose base is a runtime clone (0xFF) — the generic leveled-spawn crowd — are recovered by re-pointing the base to the actor's captured ExtraLeveledCreature template (a type-compatible NPC_/CREA, master or captured-proto). The re-pointed actor is a fixed instance (no re-leveling). Pass this for a bare-master baseline. Run `dmp leveled-spawn-census` to gauge recovery yield.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_command_Help" xml:space="preserve"><value>Convert a DMP to a PC plugin ESM overlay against a master ESM</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_cellAuthorityOpt_Help" xml:space="preserve"><value>Optional corpus-derived CELL metadata authority JSON (built with `dmp build-cell-authority`). Applied to parsed cells before grouping so cells land under the correct WRLD in the output ESM. Defaults to data/cell_worldspace_authority.json next to the executable if it exists.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_skipWorldspaceOpt_Help" xml:space="preserve"><value>Diagnostic: repeatable WRLD FormID (hex, e.g. 0x000DA726) whose cells and nested placements the converter should drop from emission. Used to bisect crashes that point at a specific worldspace — master content remains in effect via per-FormID merge.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_skipRecordTypeOpt_Help" xml:space="preserve"><value>Diagnostic: repeatable record-type signature (e.g. STAT, NPC_, WEAP) whose top-level emission the converter should drop. Master records remain in effect via per-FormID merge; new records of this type aren't emitted at all. Used to bisect crashes that point at a specific record type.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_diagnosticKeepMasterFormIdOpt_Help" xml:space="preserve"><value>Diagnostic: repeatable exact DMP-override FormID to leave master-pure. Requires the record type to be planner-enabled. Invalid or non-override IDs fail the build.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_diagnosticRetainMasterSubrecordsOpt_Help" xml:space="preserve"><value>Diagnostic: repeatable &lt;FormID&gt;:&lt;SIG&gt;[,&lt;SIG&gt;...] directive (for example 0x0012795D:AIDT,SNAM) retaining those exact master subrecords on one override.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_diagSkipCellNavmOpt_Help" xml:space="preserve"><value>Diagnostic: suppress NAVM record emission inside cell bundles while keeping the TES4 ESM flag and everything else unchanged. Bisects crash classes where the proto navmesh records are the suspect.</value></data>
+  <data name="Cli_DmpToEsmCommand_Create_diagSkipCellNewRefsOpt_Help" xml:space="preserve"><value>Diagnostic: suppress NEW placed-ref emission inside cell bundles (master overrides/carries still emit). Second knob of the interior attach-AV bisect.</value></data>
+  <data name="Cli_DmpXclcAuditCommand_Create_inputArg_Help" xml:space="preserve"><value>Path to a .dmp file or directory containing .dmp files</value></data>
+  <data name="Cli_DmpXclcAuditCommand_Create_csvOpt_Help" xml:space="preserve"><value>Directory to write per-dump CSVs (cells + contested XCLCs) and append a shared summary row</value></data>
+  <data name="Cli_DmpXclcAuditCommand_Create_recursiveOpt_Help" xml:space="preserve"><value>Search input directory recursively</value></data>
+  <data name="Cli_DmpXclcAuditCommand_Create_command_Help" xml:space="preserve"><value>Audit the DMP ±200B XCLC-to-CELL grid attachment rule for contested/stolen grids</value></data>
+  <data name="Cli_LeveledSpawnCensusCommand_Create_command_Help" xml:space="preserve"><value>Read-only feasibility census: how many dropped 0xFF leveled-spawn ACHR/ACRE carry a recoverable ExtraLeveledCreature base pointer (go/no-go for --recover-leveled-spawns).</value></data>
+  <data name="Cli_LeveledSpawnCensusCommand_Create_dmpArg_Help" xml:space="preserve"><value>Path to the Xbox 360 minidump (.dmp) file</value></data>
+  <data name="Cli_LeveledSpawnCensusCommand_Create_pcEsmOpt_Help" xml:space="preserve"><value>Path to the reference PC master (FalloutNV.esm). Supplies master NPC_/CREA/LVLN identity.</value></data>
+  <data name="Cli_NpcInventoryCommand_CreateDmpCommand_inputArg_Help" xml:space="preserve"><value>Path to the Xbox 360 minidump file</value></data>
+  <data name="Cli_NpcInventoryCommand_CreateDmpCommand_formatOpt_Help" xml:space="preserve"><value>Output format: text, csv</value></data>
+  <data name="Cli_NpcInventoryCommand_CreateDmpCommand_command_Help" xml:space="preserve"><value>List unique NPC FormIDs found in the runtime objects of a memory dump (DMP)</value></data>
+  <data name="Cli_NpcInventoryCommand_CreateEsmCommand_inputArg_Help" xml:space="preserve"><value>Path to the ESM/ESP file</value></data>
+  <data name="Cli_NpcInventoryCommand_CreateEsmCommand_formatOpt_Help" xml:space="preserve"><value>Output format: text, csv</value></data>
+  <data name="Cli_NpcInventoryCommand_CreateEsmCommand_command_Help" xml:space="preserve"><value>List unique NPC FormIDs present in an ESM/ESP</value></data>
+  <data name="Cli_ProbeShiftsCommand_Create_command_Help" xml:space="preserve"><value>Sweep DMP files and capture runtime probe-discovered layout shifts (research command)</value></data>
+  <data name="Cli_ProbeShiftsCommand_Create_pathArg_Help" xml:space="preserve"><value>Path to a .dmp file or a directory containing .dmp files</value></data>
+  <data name="Cli_ProbeShiftsCommand_Create_csvOpt_Help" xml:space="preserve"><value>Path to write the flat CSV (one row per DMP)</value></data>
+  <data name="Cli_ProbeShiftsCommand_Create_jsonOpt_Help" xml:space="preserve"><value>Path to write the nested JSON detail</value></data>
+  <data name="Cli_RttiCommand_Create_command_Help" xml:space="preserve"><value>Resolve C++ class names from vtable addresses via MSVC RTTI</value></data>
+  <data name="Cli_RttiCommand_Create_inputArg_Help" xml:space="preserve"><value>Path to memory dump file (.dmp)</value></data>
+  <data name="Cli_RttiCommand_Create_addressesArg_Help" xml:space="preserve"><value>Hex vtable virtual addresses (e.g., 0x82041204)</value></data>
+  <data name="Cli_RttiCommand_Create_scanOpt_Help" xml:space="preserve"><value>Scan range: 0xSTART-0xEND (find all vtables in range)</value></data>
+  <data name="Cli_RttiCommand_Create_strideOpt_Help" xml:space="preserve"><value>Stride for scan mode (bytes between vtable slots)</value></data>
+  <data name="Cli_RttiCommand_Create_censusOpt_Help" xml:space="preserve"><value>Full heap census: discover all C++ classes and instance counts</value></data>
+  <data name="Cli_RttiCommand_Create_allRegionsOpt_Help" xml:space="preserve"><value>Include memory regions outside the 0x40000000-0x50000000 heap window in the census — slower, instance counts include code references</value></data>
+  <data name="Cli_RttiCommand_Create_censusForwardOpt_Help" xml:space="preserve"><value>Walk the module's own RTTI tables instead of guessing vtables from heap words — finds every class the build has, including ones with no live instance</value></data>
+  <data name="Cli_RttiCommand_Create_censusAllOpt_Help" xml:space="preserve"><value>Run census across all DMP files in a directory and aggregate results</value></data>
+  <data name="Cli_RttiCommand_Create_dirOpt_Help" xml:space="preserve"><value>Directory containing DMP files (for --census-all)</value></data>
+  <data name="Cli_RttiCommand_Create_outputOpt_Help" xml:space="preserve"><value>Output path for JSON report (for --census-all)</value></data>
+  <data name="Cli_StructLayoutCommand_Create_command_Help" xml:space="preserve"><value>Diagnostic: dump a runtime struct's slots for one form, resolving each pointer to its FormType + EditorID</value></data>
+  <data name="Cli_StructLayoutCommand_Create_dumpArg_Help" xml:space="preserve"><value>Path to the Xbox 360 minidump file</value></data>
+  <data name="Cli_StructLayoutCommand_Create_formIdOpt_Help" xml:space="preserve"><value>FormID of the record to inspect (hex). Omit to inspect the first --count records of --form-type.</value></data>
+  <data name="Cli_StructLayoutCommand_Create_formTypeOpt_Help" xml:space="preserve"><value>FormType byte (hex, e.g. 0x0E) or 4-letter record code (e.g. ASPC). Required when --formid is omitted; otherwise used to narrow the search.</value></data>
+  <data name="Cli_StructLayoutCommand_Create_countOpt_Help" xml:space="preserve"><value>How many records of --form-type to dump when --formid is omitted</value></data>
+  <data name="Cli_StructLayoutCommand_Create_startOpt_Help" xml:space="preserve"><value>Starting struct offset. Default 0 (whole struct).</value></data>
+  <data name="Cli_StructLayoutCommand_Create_lengthOpt_Help" xml:space="preserve"><value>Bytes to dump. Default: the PDB-declared struct size (plus headroom).</value></data>
+  <data name="Cli_WeaponSoundLayoutCommand_Create_dumpArg_Help" xml:space="preserve"><value>Path to the Xbox 360 minidump file</value></data>
+  <data name="Cli_WeaponSoundLayoutCommand_Create_formIdOpt_Help" xml:space="preserve"><value>FormID of the weapon to inspect (hex). Default: 0x0000434F (10mm Pistol)</value></data>
+  <data name="Cli_WeaponSoundLayoutCommand_Create_startOpt_Help" xml:space="preserve"><value>Starting struct offset (default 530)</value></data>
+  <data name="Cli_WeaponSoundLayoutCommand_Create_lengthOpt_Help" xml:space="preserve"><value>Number of bytes to dump (default 100)</value></data>
+  <data name="Cli_WeaponSoundLayoutCommand_Create_command_Help" xml:space="preserve"><value>Diagnostic: dump the weapon sound block region for a weapon, resolving each pointer to its EditorID</value></data>
+  <data name="Cli_BtdCommand_Create_btdCommand_Help" xml:space="preserve"><value>Bethesda Terrain Data (.btd) operations (Fallout 76 / Starfield)</value></data>
+  <data name="Cli_BtdCommand_CreateInfoCommand_command_Help" xml:space="preserve"><value>Display BTD header info and verify height decoding</value></data>
+  <data name="Cli_BtdCommand_CreateInfoCommand_inputArg_Help" xml:space="preserve"><value>Path to .btd file</value></data>
+  <data name="Cli_BtdCommand_CreateInfoCommand_samplesOption_Help" xml:space="preserve"><value>Number of cells to cross-check (default 256)</value></data>
+  <data name="Cli_BtdCommand_CreateHeightmapCommand_command_Help" xml:space="preserve"><value>Render the worldspace heightmap to a grayscale PNG</value></data>
+  <data name="Cli_BtdCommand_CreateHeightmapCommand_inputArg_Help" xml:space="preserve"><value>Path to .btd file</value></data>
+  <data name="Cli_BtdCommand_CreateHeightmapCommand_outputOption_Help" xml:space="preserve"><value>Output PNG path</value></data>
+  <data name="Cli_BtdCommand_CreateHeightmapCommand_lodOption_Help" xml:space="preserve"><value>Level of detail 0..4 (0 = full 128px/cell, higher = coarser; default 3)</value></data>
+  <data name="Cli_EsmActorDetailsCommand_Create_command_Help" xml:space="preserve"><value>Inspect authored and template-resolved static actor data as JSON</value></data>
+  <data name="Cli_EsmActorDetailsCommand_Create_input_Help" xml:space="preserve"><value>ESM/ESP or DMP source</value></data>
+  <data name="Cli_EsmActorDetailsCommand_Create_actor_Help" xml:space="preserve"><value>Actor FormID (decimal or 0x hex); with --load-order, global hex, Plugin.esm:0xID, or EditorID</value></data>
+  <data name="Cli_EsmActorDetailsCommand_Create_level_Help" xml:space="preserve"><value>Player level for eligible leveled-list candidates (1-65535)</value></data>
+  <data name="Cli_EsmActorDetailsCommand_Create_seed_Help" xml:space="preserve"><value>Generate a repeatable inventory preview using this seed (requires --level)</value></data>
+  <data name="Cli_EsmActorDetailsCommand_Create_output_Help" xml:space="preserve"><value>Write a new JSON file instead of stdout</value></data>
+  <data name="Cli_EsmActorDetailsCommand_Create_engineProfile_Help" xml:space="preserve"><value>Calculation profile: fnv-pc-steam-1.4.0.525 (pc-retail alias)</value></data>
+  <data name="Cli_EsmActorDetailsCommand_Create_scenario_Help" xml:space="preserve"><value>Statistics scenario JSON: playerLevel or bound runtimeTrace/calculationObservationSequence</value></data>
+  <data name="Cli_EsmCellCommand_CreateObjectsCommand_command_Help" xml:space="preserve"><value>List placed objects in a cell (enriched with names, categories, persistent overlay)</value></data>
+  <data name="Cli_EsmCellCommand_CreateObjectsCommand_fileArg_Help" xml:space="preserve"><value>Path to ESM file</value></data>
+  <data name="Cli_EsmCellCommand_CreateObjectsCommand_cellArg_Help" xml:space="preserve"><value>Cell FormID (hex) or name (case-insensitive substring match)</value></data>
+  <data name="Cli_EsmCellCommand_CreateObjectsCommand_persistentOption_Help" xml:space="preserve"><value>Include other persistent refs in the same worldspace whose positions fall within this cell's grid bounds</value></data>
+  <data name="Cli_EsmCellCommand_CreateObjectsCommand_typeOption_Help" xml:space="preserve"><value>Filter by record type (ACHR, ACRE, REFR)</value></data>
+  <data name="Cli_EsmCellCommand_CreateObjectsCommand_limitOption_Help" xml:space="preserve"><value>Maximum rows to display (0 = unlimited)</value></data>
+  <data name="Cli_EsmCellCommand_CreateObjectsCommand_formatOption_Help" xml:space="preserve"><value>Output format: table, json, or csv (JSON/CSV preserve full float precision)</value></data>
+  <data name="Cli_EsmCellCommand_CreateObjectsCommand_outputOption_Help" xml:space="preserve"><value>Write to a new file; existing files are never overwritten</value></data>
+  <data name="Cli_EsmCellCommand_CreateObjectsCommand_offsetOption_Help" xml:space="preserve"><value>Select a physical CELL occurrence by decimal or 0x hexadecimal file offset</value></data>
+  <data name="Cli_EsmCellCommand_CreateNpcTraceCommand_command_Help" xml:space="preserve"><value>Trace an NPC from base FormID through ACHR placement to cell, position, and visual cell</value></data>
+  <data name="Cli_EsmCellCommand_CreateNpcTraceCommand_fileArg_Help" xml:space="preserve"><value>Path to ESM file</value></data>
+  <data name="Cli_EsmCellCommand_CreateNpcTraceCommand_formidArg_Help" xml:space="preserve"><value>NPC_ base FormID or ACHR ref FormID (hex)</value></data>
+  <data name="Cli_EsmCommand_Create_command_Help" xml:space="preserve"><value>Analyze ESM/ESP plugin files</value></data>
+  <data name="Cli_EsmCommand_Create_inputArg_Help" xml:space="preserve"><value>Path to ESM/ESP file</value></data>
+  <data name="Cli_EsmCommand_Create_verboseOpt_Help" xml:space="preserve"><value>Show detailed output</value></data>
+  <data name="Cli_EsmCommand_Create_formatOpt_Help" xml:space="preserve"><value>Output format: text, md, json</value></data>
+  <data name="Cli_EsmCommand_Create_outputOpt_Help" xml:space="preserve"><value>Output file path</value></data>
+  <data name="Cli_EsmCommand_Create_recordTypeOpt_Help" xml:space="preserve"><value>Filter by record type (e.g., WEAP, NPC_, CELL)</value></data>
+  <data name="Cli_EsmCommand_Create_limitOpt_Help" xml:space="preserve"><value>Limit number of records shown</value></data>
+  <data name="Cli_EsmCommand_CreateCellGroup_group_Help" xml:space="preserve"><value>Cell inspection commands</value></data>
+  <data name="Cli_EsmConvertCommand_CreateConvertCommand_inputArg_Help" xml:space="preserve"><value>Path to the Xbox 360 ESM file</value></data>
+  <data name="Cli_EsmConvertCommand_CreateConvertCommand_outputOpt_Help" xml:space="preserve"><value>Output path for converted PC ESM file</value></data>
+  <data name="Cli_EsmConvertCommand_CreateConvertCommand_verboseOpt_Help" xml:space="preserve"><value>Show detailed conversion progress</value></data>
+  <data name="Cli_EsmConvertCommand_CreateConvertCommand_skipLandOpt_Help" xml:space="preserve"><value>Skip LAND records by FormID (hex). Example: --skip-land 0x000E23E0</value></data>
+  <data name="Cli_EsmConvertCommand_CreateConvertCommand_skipTypeOpt_Help" xml:space="preserve"><value>Skip record types by signature (e.g., PACK, DIAL). Example: --skip-type PACK</value></data>
+  <data name="Cli_EsmConvertCommand_CreateConvertCommand_command_Help" xml:space="preserve"><value>Convert Xbox 360 ESM file to PC format</value></data>
+  <data name="Cli_EsmCoverageCommand_CreateCoverageCommand_command_Help" xml:space="preserve"><value>Report how completely the parser models each record/subrecord type (CSV + Markdown)</value></data>
+  <data name="Cli_EsmCoverageCommand_CreateCoverageCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM/ESM file</value></data>
+  <data name="Cli_EsmCoverageCommand_CreateCoverageCommand_outputOpt_Help" xml:space="preserve"><value>Output directory for coverage CSV/Markdown reports</value></data>
+  <data name="Cli_EsmCoverageCommand_CreateCompareCommand_command_Help" xml:space="preserve"><value>Compare two ESM coverage report directories (baseline vs candidate)</value></data>
+  <data name="Cli_EsmCoverageCommand_CreateCompareCommand_baselineArg_Help" xml:space="preserve"><value>Baseline coverage directory, usually vanilla FalloutNV.esm</value></data>
+  <data name="Cli_EsmCoverageCommand_CreateCompareCommand_candidateArg_Help" xml:space="preserve"><value>Candidate coverage directory, usually generated ESM output</value></data>
+  <data name="Cli_EsmCoverageCommand_CreateCompareCommand_outputOpt_Help" xml:space="preserve"><value>Output directory for comparison reports</value></data>
+  <data name="Cli_EsmDiagnoseScriptsCommand_CreateDiagnoseScriptsCommand_command_Help" xml:space="preserve"><value>Generate targeted dialogue/package script diagnostics</value></data>
+  <data name="Cli_EsmDiagnoseScriptsCommand_CreateDiagnoseScriptsCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM/ESM file</value></data>
+  <data name="Cli_EsmDiagnoseScriptsCommand_CreateDiagnoseScriptsCommand_actorOpt_Help" xml:space="preserve"><value>Actor FormID, EditorID fragment, or display-name fragment to diagnose</value></data>
+  <data name="Cli_EsmDiagnoseScriptsCommand_CreateDiagnoseScriptsCommand_outputOpt_Help" xml:space="preserve"><value>Output directory for targeted diagnostics</value></data>
+  <data name="Cli_EsmDiagnoseScriptsCommand_CreateDiagnoseScriptsCommand_sourceDmpOpt_Help" xml:space="preserve"><value>Optional source DMP used to compare runtime script refs/result scripts against the generated ESM</value></data>
+  <data name="Cli_EsmDiagnoseScriptsCommand_CreateDiagnoseScriptsCommand_pcEsmOpt_Help" xml:space="preserve"><value>Optional PC FalloutNV.esm used as master label/source fallback for provenance diagnostics</value></data>
+  <data name="Cli_EsmDiagnoseScriptsCommand_CreateDiagnoseScriptsCommand_recordOpt_Help" xml:space="preserve"><value>Explicit record FormID to include in diagnostics (hex, repeatable). Without --actor, only the explicit records are diagnosed</value></data>
+  <data name="Cli_EsmDiffCommand_CreateUnifiedDiffCommand_command_Help" xml:space="preserve"><value>Compare ESM files (2-way or 3-way based on provided options)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateUnifiedDiffCommand_xboxOption_Help" xml:space="preserve"><value>Xbox 360 original ESM file (big-endian)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateUnifiedDiffCommand_convertedOption_Help" xml:space="preserve"><value>Converted ESM file (little-endian)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateUnifiedDiffCommand_pcOption_Help" xml:space="preserve"><value>PC reference ESM file (little-endian)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateUnifiedDiffCommand_formIdOption_Help" xml:space="preserve"><value>Specific FormID to compare (hex, with or without 0x, e.g., 0x0017B37C)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateUnifiedDiffCommand_typeOption_Help" xml:space="preserve"><value>Record type to filter (e.g., GMST, NPC_, CREA, DIAL)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateUnifiedDiffCommand_limitOption_Help" xml:space="preserve"><value>Max records to show (default: 5)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateUnifiedDiffCommand_bytesOption_Help" xml:space="preserve"><value>Max bytes to show per field (default: 64)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateUnifiedDiffCommand_showBytesOption_Help" xml:space="preserve"><value>Include byte dump lines in diffs (default: true)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateUnifiedDiffCommand_semanticOption_Help" xml:space="preserve"><value>Show semantic field breakdown using schema definitions</value></data>
+  <data name="Cli_EsmDiffCommand_CreateUnifiedDiffCommand_headerOption_Help" xml:space="preserve"><value>Compare only the TES4 header record (two-way mode only)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateUnifiedDiffCommand_statsOption_Help" xml:space="preserve"><value>Show statistics summary (two-way mode only)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateUnifiedDiffCommand_outputOption_Help" xml:space="preserve"><value>Output directory for TSV reports (two-way mode only)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateDiff3CommandCore_xboxOption_Help" xml:space="preserve"><value>Xbox 360 original ESM file (big-endian)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateDiff3CommandCore_convertedOption_Help" xml:space="preserve"><value>Converted ESM file (little-endian)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateDiff3CommandCore_pcOption_Help" xml:space="preserve"><value>PC reference ESM file (little-endian)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateDiff3CommandCore_formIdOption_Help" xml:space="preserve"><value>Specific FormID to compare (hex, with or without 0x, e.g., 0x0017B37C)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateDiff3CommandCore_typeOption_Help" xml:space="preserve"><value>Record type to filter (e.g., GMST, NPC_, CREA, DIAL)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateDiff3CommandCore_limitOption_Help" xml:space="preserve"><value>Max records to show (default: 5)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateDiff3CommandCore_bytesOption_Help" xml:space="preserve"><value>Max bytes to show per field (default: 64)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateDiff3CommandCore_showBytesOption_Help" xml:space="preserve"><value>Include byte dump lines in diffs (default: true)</value></data>
+  <data name="Cli_EsmDiffCommand_CreateDiff3CommandCore_semanticOption_Help" xml:space="preserve"><value>Show semantic field breakdown using schema definitions</value></data>
+  <data name="Cli_EsmDumpCommand_CreateDumpCommand_command_Help" xml:space="preserve"><value>Dump records of a specific type</value></data>
+  <data name="Cli_EsmDumpCommand_CreateDumpCommand_fileArg_Help" xml:space="preserve"><value>Path to the ESM file</value></data>
+  <data name="Cli_EsmDumpCommand_CreateDumpCommand_typeArg_Help" xml:space="preserve"><value>Record type to dump (e.g., LAND, NPC_, WEAP)</value></data>
+  <data name="Cli_EsmDumpCommand_CreateDumpCommand_limitOption_Help" xml:space="preserve"><value>Maximum number of records to dump (0 = unlimited)</value></data>
+  <data name="Cli_EsmDumpCommand_CreateDumpCommand_hexOption_Help" xml:space="preserve"><value>Show hex dump of record data</value></data>
+  <data name="Cli_EsmDumpCommand_CreateDumpCommand_hexLimitOption_Help" xml:space="preserve"><value>Decoded payload bytes to display (0 = all)</value></data>
+  <data name="Cli_EsmDumpCommand_CreateDumpCommand_formIdOption_Help" xml:space="preserve"><value>Select hexadecimal FormID</value></data>
+  <data name="Cli_EsmDumpCommand_CreateDumpCommand_offsetOption_Help" xml:space="preserve"><value>Select hexadecimal record offset</value></data>
+  <data name="Cli_EsmDumpCommand_CreateDumpCommand_outputOption_Help" xml:space="preserve"><value>Write one payload and .json metadata</value></data>
+  <data name="Cli_EsmDumpCommand_CreateDumpCommand_payloadOption_Help" xml:space="preserve"><value>Binary payload representation: stored or decoded</value></data>
+  <data name="Cli_EsmDumpCommand_CreateTraceCommand_command_Help" xml:space="preserve"><value>Trace record/GRUP structure at a specific offset</value></data>
+  <data name="Cli_EsmDumpCommand_CreateTraceCommand_fileArg_Help" xml:space="preserve"><value>Path to the ESM file</value></data>
+  <data name="Cli_EsmDumpCommand_CreateTraceCommand_offsetOption_Help" xml:space="preserve"><value>Starting offset in hex (e.g., 0x1000)</value></data>
+  <data name="Cli_EsmDumpCommand_CreateTraceCommand_stopOption_Help" xml:space="preserve"><value>Stop offset in hex</value></data>
+  <data name="Cli_EsmDumpCommand_CreateTraceCommand_depthOption_Help" xml:space="preserve"><value>Filter to specific nesting depth</value></data>
+  <data name="Cli_EsmDumpCommand_CreateTraceCommand_limitOption_Help" xml:space="preserve"><value>Maximum number of records to trace (0 = unlimited)</value></data>
+  <data name="Cli_EsmGameplayAuditCommand_CreateGameplayAuditCommand_command_Help" xml:space="preserve"><value>Audit a generated ESM against its source DMP and master ESM (cell merges, terrain, map markers, NPC appearance)</value></data>
+  <data name="Cli_EsmGameplayAuditCommand_CreateGameplayAuditCommand_generatedArg_Help" xml:space="preserve"><value>Generated ESM to audit</value></data>
+  <data name="Cli_EsmGameplayAuditCommand_CreateGameplayAuditCommand_sourceDmpOpt_Help" xml:space="preserve"><value>Source DMP used to build the ESM</value></data>
+  <data name="Cli_EsmGameplayAuditCommand_CreateGameplayAuditCommand_pcEsmOpt_Help" xml:space="preserve"><value>PC master ESM used as conversion baseline</value></data>
+  <data name="Cli_EsmGameplayAuditCommand_CreateGameplayAuditCommand_outputOpt_Help" xml:space="preserve"><value>Output directory</value></data>
+  <data name="Cli_EsmGameplayAuditCommand_CreateGameplayAuditCommand_actorOpt_Help" xml:space="preserve"><value>Actor label/FormID to include in appearance audit</value></data>
+  <data name="Cli_EsmReportsCommand_Create_command_Help" xml:space="preserve"><value>Generate GECK-style reports from a plugin or explicit load order</value></data>
+  <data name="Cli_EsmReportsCommand_Create_input_Help" xml:space="preserve"><value>Path to ESM/ESP file</value></data>
+  <data name="Cli_EsmReportsCommand_Create_output_Help" xml:space="preserve"><value>Output directory (default: ./esm_reports/); load-order reports require an empty directory</value></data>
+  <data name="Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_command_Help" xml:space="preserve"><value>Semantic diff - shows human-readable field differences (like TES5Edit)</value></data>
+  <data name="Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_fileAArg_Help" xml:space="preserve"><value>First ESM file</value></data>
+  <data name="Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_fileBArg_Help" xml:space="preserve"><value>Second ESM file</value></data>
+  <data name="Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_formIdOption_Help" xml:space="preserve"><value>Specific FormID to compare (hex, with or without 0x, e.g., 0x0017B37C)</value></data>
+  <data name="Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_typeOption_Help" xml:space="preserve"><value>Record type to filter (e.g., PROJ, WEAP, NPC_)</value></data>
+  <data name="Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_limitOption_Help" xml:space="preserve"><value>Max records to show (default: 10); with --format json, the most records written to records[] (the summary still counts every record)</value></data>
+  <data name="Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_showAllOption_Help" xml:space="preserve"><value>Show all fields, not just differences</value></data>
+  <data name="Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_formatOption_Help" xml:space="preserve"><value>Output format: table (default) or json (one document on stdout; warnings and errors on stderr)</value></data>
+  <data name="Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_matchOption_Help" xml:space="preserve"><value>How records are paired: formid (default; a repeated FormID pairs in file order) or editorid (signature + EditorID, falling back to signature + FormID)</value></data>
+  <data name="Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_mapOption_Help" xml:space="preserve"><value>Repeatable: compare FormID A of the first file with FormID B of the second (hex, e.g., 0x010134AA=0x01011316). Not combinable with -f, -t or --match editorid</value></data>
+  <data name="Cli_EsmStatsCommand_CreateStatsCommand_command_Help" xml:space="preserve"><value>Display record type statistics for an ESM file</value></data>
+  <data name="Cli_EsmStatsCommand_CreateStatsCommand_fileArg_Help" xml:space="preserve"><value>Path to the ESM file</value></data>
+  <data name="Cli_EsmStatsCommand_CreateStatsCommand_outputOption_Help" xml:space="preserve"><value>Output results to a markdown file</value></data>
+  <data name="Cli_EsmTerminalGraphCommand_Create_command_Help" xml:space="preserve"><value>Traverse structural terminal menu links with full conditions and actions</value></data>
+  <data name="Cli_EsmTerminalGraphCommand_Create_input_Help" xml:space="preserve"><value>ESM/ESP or DMP source</value></data>
+  <data name="Cli_EsmTerminalGraphCommand_Create_root_Help" xml:space="preserve"><value>Hex FormID or unique EditorID; with --load-order, also Plugin.esm:0xID</value></data>
+  <data name="Cli_EsmTerminalGraphCommand_Create_format_Help" xml:space="preserve"><value>json (default) or dot</value></data>
+  <data name="Cli_EsmTerminalGraphCommand_Create_depth_Help" xml:space="preserve"><value>Maximum structural depth, root = 0 (0-1024)</value></data>
+  <data name="Cli_EsmTerminalGraphCommand_Create_count_Help" xml:space="preserve"><value>Maximum inspected terminals (1-10000); boundary links remain</value></data>
+  <data name="Cli_EsmTerminalGraphCommand_Create_output_Help" xml:space="preserve"><value>Write a new file instead of stdout</value></data>
+  <data name="Cli_PackagesCommand_Create_command_Help" xml:space="preserve"><value>Report AI packages (PACK records) with decoded types, schedules, and flags</value></data>
+  <data name="Cli_PackagesCommand_Create_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
+  <data name="Cli_PackagesCommand_Create_typeOpt_Help" xml:space="preserve"><value>Filter by package type (e.g., Sandbox, Patrol)</value></data>
+  <data name="Cli_PackagesCommand_Create_npcOpt_Help" xml:space="preserve"><value>Filter to packages used by a specific NPC (editor ID)</value></data>
+  <data name="Cli_PackagesCommand_Create_limitOpt_Help" xml:space="preserve"><value>Limit number of packages shown</value></data>
+  <data name="Cli_PackagesCommand_Create_formatOpt_Help" xml:space="preserve"><value>Output format: text, json (json writes one document to stdout; progress goes to stderr)</value></data>
+  <data name="Cli_ExportCommand_Create_command_Help" xml:space="preserve"><value>Export NIF models, NPCs, and creatures to GLB/glTF, and scripts to files</value></data>
+  <data name="Cli_ExportCreatureCommand_Create_command_Help" xml:space="preserve"><value>Export creature GLBs from BSA + ESM data</value></data>
+  <data name="Cli_ExportCreatureCommand_Create_inputArg_Help" xml:space="preserve"><value>Path to a meshes archive (BSA or BA2)</value></data>
+  <data name="Cli_ExportCreatureCommand_Create_extraMeshesBsaOption_Help" xml:space="preserve"><value>Additional meshes archive(s) — BSA or BA2 — searched as fallback</value></data>
+  <data name="Cli_ExportCreatureCommand_Create_esmOption_Help" xml:space="preserve"><value>Path to ESM file</value></data>
+  <data name="Cli_ExportCreatureCommand_Create_texturesBsaOption_Help" xml:space="preserve"><value>Path to textures archive(s) — BSA or BA2 (auto-detected from the meshes archive directory if omitted)</value></data>
+  <data name="Cli_ExportCreatureCommand_Create_outputOption_Help" xml:space="preserve"><value>Output directory for GLBs</value></data>
+  <data name="Cli_ExportCreatureCommand_Create_creatureOption_Help" xml:space="preserve"><value>Export specific creatures by FormID or EditorID (e.g., --creature 0x00104E38 --creature CrDeathclaw)</value></data>
+  <data name="Cli_ExportCreatureCommand_Create_verboseOption_Help" xml:space="preserve"><value>Show debug output</value></data>
+  <data name="Cli_ExportNifCommand_Create_command_Help" xml:space="preserve"><value>Export a NIF model to GLB</value></data>
+  <data name="Cli_ExportNifCommand_Create_inputArg_Help" xml:space="preserve"><value>Path to a local NIF file</value></data>
+  <data name="Cli_ExportNifCommand_Create_outputOption_Help" xml:space="preserve"><value>Output .glb file or output directory</value></data>
+  <data name="Cli_ExportNifCommand_Create_dataRootOption_Help" xml:space="preserve"><value>Game Data root(s) used to resolve loose textures (contains textures\...)</value></data>
+  <data name="Cli_ExportNifCommand_Create_texturesBsaOption_Help" xml:space="preserve"><value>Texture archive(s) — BSA or BA2 — used to resolve embedded material textures</value></data>
+  <data name="Cli_ExportNifCommand_Create_verboseOption_Help" xml:space="preserve"><value>Show debug output</value></data>
+  <data name="Cli_ExportNpcCommand_Create_command_Help" xml:space="preserve"><value>Export NPC GLBs from BSA + ESM data</value></data>
+  <data name="Cli_ExportNpcCommand_Create_inputArg_Help" xml:space="preserve"><value>Path to a meshes archive (BSA or BA2)</value></data>
+  <data name="Cli_ExportNpcCommand_Create_extraMeshesBsaOption_Help" xml:space="preserve"><value>Additional meshes archive(s) — BSA or BA2 — searched as fallback for NIF/EGM/EGT assets</value></data>
+  <data name="Cli_ExportNpcCommand_Create_esmOption_Help" xml:space="preserve"><value>Path to ESM file</value></data>
+  <data name="Cli_ExportNpcCommand_Create_texturesBsaOption_Help" xml:space="preserve"><value>Path to textures archive(s) — BSA or BA2 (auto-detected from the meshes archive directory if omitted)</value></data>
+  <data name="Cli_ExportNpcCommand_Create_outputOption_Help" xml:space="preserve"><value>Output directory for GLBs</value></data>
+  <data name="Cli_ExportNpcCommand_Create_npcOption_Help" xml:space="preserve"><value>Export specific NPCs by FormID or EditorID (e.g., --npc 0x00104C0C --npc CraigBoone)</value></data>
+  <data name="Cli_ExportNpcCommand_Create_npcFileOption_Help" xml:space="preserve"><value>Path to a text file containing NPC FormIDs or EditorIDs, one per line</value></data>
+  <data name="Cli_ExportNpcCommand_Create_verboseOption_Help" xml:space="preserve"><value>Show debug output</value></data>
+  <data name="Cli_ExportNpcCommand_Create_dmpOption_Help" xml:space="preserve"><value>Path to Xbox 360 memory dump (.dmp) — uses DMP-sourced FaceGen coefficients</value></data>
+  <data name="Cli_ExportNpcCommand_Create_dmpEquipOption_Help" xml:space="preserve"><value>With --dmp: equip the actor's worn armor read from the dump's runtime biped slots instead of the base NPC record inventory</value></data>
+  <data name="Cli_ExportNpcCommand_Create_noEgmOption_Help" xml:space="preserve"><value>Skip EGM mesh morphing</value></data>
+  <data name="Cli_ExportNpcCommand_Create_noEgtOption_Help" xml:space="preserve"><value>Skip EGT texture morphing</value></data>
+  <data name="Cli_ExportNpcCommand_Create_headOnlyOption_Help" xml:space="preserve"><value>Export head only</value></data>
+  <data name="Cli_ExportNpcCommand_Create_noEquipOption_Help" xml:space="preserve"><value>Skip equipped armor/accessories, including head-slot gear</value></data>
+  <data name="Cli_ExportNpcCommand_Create_weaponOption_Help" xml:space="preserve"><value>Include weapon geometry</value></data>
+  <data name="Cli_ExportNpcCommand_Create_bindPoseOption_Help" xml:space="preserve"><value>Use bind pose (default unless --anim is specified)</value></data>
+  <data name="Cli_ExportNpcCommand_Create_animOption_Help" xml:space="preserve"><value>Override animation KF path (e.g. sneakmtidle.kf)</value></data>
+  <data name="Cli_ExportNpcCommand_Create_noTexturesOption_Help" xml:space="preserve"><value>Export without textures (vertex colors + flat material only)</value></data>
+  <data name="Cli_ExportNpcCommand_Create_diagnoseNormalsOption_Help" xml:space="preserve"><value>Run normal/winding consistency diagnostic on exported meshes</value></data>
+  <data name="Cli_ExportNpcCommand_Create_noHairOption_Help" xml:space="preserve"><value>Skip hair geometry (debugging)</value></data>
+  <data name="Cli_ExportScriptsCommand_Create_command_Help" xml:space="preserve"><value>Export scripts as individual files: plugin SCTX verbatim as &lt;EditorID&gt;.gek, SCDA reconstructions as &lt;EditorID&gt;.decompiled.gek, provenance in scripts.manifest.json</value></data>
+  <data name="Cli_ExportScriptsCommand_Create_inputArgument_Help" xml:space="preserve"><value>ESM/ESP plugin or DMP memory dump</value></data>
+  <data name="Cli_ExportScriptsCommand_Create_outputOption_Help" xml:space="preserve"><value>Directory for the script files and scripts.manifest.json (created when missing)</value></data>
+  <data name="Cli_ExportScriptsCommand_Create_extensionOption_Help" xml:space="preserve"><value>Script file extension, with or without the dot (default: .gek for Fallout: New Vegas and Fallout 3, .txt for other games)</value></data>
+  <data name="Cli_ExportScriptsCommand_Create_decompiledOption_Help" xml:space="preserve"><value>When to write a &lt;stem&gt;.decompiled&lt;ext&gt; reconstruction from SCDA: missing (default; only for scripts with no source text), all (also beside every source file) or none</value></data>
+  <data name="Cli_ExportScriptsCommand_Create_idOption_Help" xml:space="preserve"><value>Repeatable: export only this script, as a FormID with 0x prefix (0x00168CFC) or an exact EditorID (case-insensitive). An id that matches no script is an error</value></data>
+  <data name="Cli_ExportScriptsCommand_Create_filterOption_Help" xml:space="preserve"><value>Export only scripts whose EditorID contains this text (case-insensitive)</value></data>
+  <data name="Cli_ExportScriptsCommand_Create_overwriteOption_Help" xml:space="preserve"><value>Replace existing files; without it the export fails before writing anything when any target already exists</value></data>
+  <data name="Cli_ExportScriptsCommand_Create_buildLabelOption_Help" xml:space="preserve"><value>Build label recorded in the manifest and in each decompiled file's banner (default: the Sample/Builds/&lt;build&gt; directory the input sits in, if any)</value></data>
+  <data name="Cli_EgmCommand_Create_root_Help" xml:space="preserve"><value>Inspect original FaceGen FREGM002 basis data</value></data>
+  <data name="Cli_EgmCommand_Create_inspect_Help" xml:space="preserve"><value>Read one complete EGM file, little- or big-endian</value></data>
+  <data name="Cli_EgmCommand_Create_input_Help" xml:space="preserve"><value>Complete .egm file path</value></data>
+  <data name="Cli_EgmCommand_Create_json_Help" xml:space="preserve"><value>Write source metadata as JSON to stdout</value></data>
+  <data name="Cli_EgmCommand_Create_data_Help" xml:space="preserve"><value>Include every original packed XYZ short (implies --json)</value></data>
+  <data name="Cli_TriCommand_Create_root_Help" xml:space="preserve"><value>Inspect documented FaceGen FRTRI003 geometry and both morph families</value></data>
+  <data name="Cli_TriCommand_Create_inspect_Help" xml:space="preserve"><value>Read a complete little-endian TRI file</value></data>
+  <data name="Cli_TriCommand_Create_input_Help" xml:space="preserve"><value>Complete .tri file path</value></data>
+  <data name="Cli_TriCommand_Create_json_Help" xml:space="preserve"><value>Write machine-readable metadata to stdout</value></data>
+  <data name="Cli_TriCommand_Create_data_Help" xml:space="preserve"><value>Include all source arrays and packed deltas (implies --json)</value></data>
+  <data name="Cli_MeshCensusCommand_Create_input_Help" xml:space="preserve"><value>Model files, directories of models, or archives ({0}) with --all or --entry</value></data>
+  <data name="Cli_MeshCensusCommand_Create_entry_Help" xml:space="preserve"><value>An entry path to census inside the one archive input; repeat for more</value></data>
+  <data name="Cli_MeshCensusCommand_Create_all_Help" xml:space="preserve"><value>Census every entry of every archive input</value></data>
+  <data name="Cli_MeshCensusCommand_Create_json_Help" xml:space="preserve"><value>Write the multitool.mesh-census/1 JSON document instead of the text summary</value></data>
+  <data name="Cli_MeshCensusCommand_Create_output_Help" xml:space="preserve"><value>Publish the JSON document to this file (staged, published only when the census completes)</value></data>
+  <data name="Cli_MeshCensusCommand_Create_overwrite_Help" xml:space="preserve"><value>Replace an existing --output file</value></data>
+  <data name="Cli_MeshCensusCommand_Create_command_Help" xml:space="preserve"><value>Census every model of the inputs through every registered reader: keys, block types, tags and a cover</value></data>
+  <data name="Cli_MeshCommand_Create_command_Help" xml:space="preserve"><value>Inspect and convert models through the shared model workflow</value></data>
+  <data name="Cli_MeshCommand_CreateInfo_json_Help" xml:space="preserve"><value>Write the invariant model information JSON</value></data>
+  <data name="Cli_MeshCommand_CreateInfo_verbose_Help" xml:space="preserve"><value>Include source metadata and every writer fidelity row</value></data>
+  <data name="Cli_MeshCommand_CreateInfo_command_Help" xml:space="preserve"><value>Inspect a model: structure, units, textures and each writer's fidelity plan</value></data>
+  <data name="Cli_MeshCommand_CreateConvert_input_Help" xml:space="preserve"><value>A model file, a directory of models, or an archive ({0})</value></data>
+  <data name="Cli_MeshCommand_CreateConvert_output_Help" xml:space="preserve"><value>An output directory, or an exact file name for one input</value></data>
+  <data name="Cli_MeshCommand_CreateConvert_format_Help" xml:space="preserve"><value>Output writer</value></data>
+  <data name="Cli_MeshCommand_CreateConvert_overwrite_Help" xml:space="preserve"><value>Replace existing model outputs; reports are never overwritten</value></data>
+  <data name="Cli_MeshCommand_CreateConvert_command_Help" xml:space="preserve"><value>Convert models through the shared GLB or Blender writer</value></data>
+  <data name="Cli_MeshCommand_CreateBlenderMemoryOption_Description_Help" xml:space="preserve"><value>The Blender job's memory ceiling in GiB, a decimal number greater than zero (default {0}; --format blend only)</value></data>
+  <data name="Cli_MeshCommand_CreateBlenderTimeoutOption_Description_Help" xml:space="preserve"><value>The Blender run's deadline in minutes, a decimal number greater than zero (default {0}; --format blend only)</value></data>
+  <data name="Cli_MeshCommand_CreateGameOption_Description_Help" xml:space="preserve"><value>The game whose world units apply: fnv, fo3 or a Gamebryo game name for NIF files; daggerfall, battlespire or redguard for XnGine .3D/.3DC files; auto or omitted means not established (a classic install the input sits in is then detected)</value></data>
+  <data name="Cli_MeshCommand_CreatePlatformOption_option_Help" xml:space="preserve"><value>The console a big-endian NIF was shipped for (x360 or ps3); it selects the packed vertex-color byte order. Omitted: x360 assumed, with a diagnostic per packed color stream</value></data>
+  <data name="Cli_MeshCommand_CreateSkeletonOption_Description_Help" xml:space="preserve"><value>The skeleton.nif file a .kf animation stream binds to, instead of the nearest ancestor skeleton.nif of the stream's own path; a .nif input ignores it</value></data>
+  <data name="Cli_MeshCommand_CreateDataRootOption_Description_Help" xml:space="preserve"><value>A data folder to resolve textures from (loose files over archives); repeat for more. Omitted: the nearest ancestor of the input holding a textures folder, or for an XnGine .3D/.3DC input the classic install it sits in and its own folder</value></data>
+  <data name="Cli_MeshCommand_CreateScaleOption_Description_Help" xml:space="preserve"><value>Finite positive multiplier applied after conversion to meters</value></data>
+  <data name="Cli_MeshDebugCommands_CreateValidate_json_Help" xml:space="preserve"><value>Write the result with the shared model information JSON schema</value></data>
+  <data name="Cli_MeshDebugCommands_CreateValidate_command_Help" xml:space="preserve"><value>Read a model and validate its normalized structure without decoding pixels or planning a writer</value></data>
+  <data name="Cli_MeshDebugCommands_CreateFidelity_format_Help" xml:space="preserve"><value>The writer whose every fidelity row is resolved, without writing a model</value></data>
+  <data name="Cli_MeshDebugCommands_CreateFidelity_json_Help" xml:space="preserve"><value>Write the shared model information JSON with every fidelity row</value></data>
+  <data name="Cli_MeshDebugCommands_CreateFidelity_command_Help" xml:space="preserve"><value>Resolve one writer's complete fidelity through its own preparation, without writing a model or starting a tool</value></data>
+  <data name="Cli_MeshDebugCommands_CreateFormats_json_Help" xml:space="preserve"><value>Write the registered model format catalog as invariant JSON</value></data>
+  <data name="Cli_MeshDebugCommands_CreateFormats_command_Help" xml:space="preserve"><value>List the registered model readers and writers, their variants, unit policies and admission rules</value></data>
+  <data name="Cli_MeshDebugCommands_CreateDump_purpose_Help" xml:space="preserve"><value>inspection retains encoded images; conversion may decode images for the source document</value></data>
+  <data name="Cli_MeshDebugCommands_CreateDump_native_Help" xml:space="preserve"><value>Include full reader-retained native payloads and raw bytes in the JSON document</value></data>
+  <data name="Cli_MeshDebugCommands_CreateDump_output_Help" xml:space="preserve"><value>Write the JSON to this file (staged, published only when complete) instead of standard output</value></data>
+  <data name="Cli_MeshDebugCommands_CreateDump_overwrite_Help" xml:space="preserve"><value>Replace an existing --output file</value></data>
+  <data name="Cli_MeshDebugCommands_CreateDump_command_Help" xml:space="preserve"><value>Write the exact source document as shared JSON; inspection is pixel-free, conversion may decode images; no writers run</value></data>
+  <data name="Cli_MeshDebugCommands_CreatePackage_output_Help" xml:space="preserve"><value>The exact .zip filename of the Blender import package</value></data>
+  <data name="Cli_MeshDebugCommands_CreatePackage_overwrite_Help" xml:space="preserve"><value>Replace an existing package and optional source snapshot; without this, existing outputs are preserved</value></data>
+  <data name="Cli_MeshDebugCommands_CreatePackage_sourceSnapshot_Help" xml:space="preserve"><value>Publish original Conversion/Metadata JSON from this same package read; an incomplete pair fails</value></data>
+  <data name="Cli_MeshDebugCommands_CreatePackage_command_Help" xml:space="preserve"><value>Prepare the Blender import package (manifest, streams, images) without requiring or launching Blender</value></data>
+  <data name="Cli_MeshLayerOptions_Create_Description_Help" xml:space="preserve"><value>Layer selection: default (source defaults), all, or comma-separated exact, case-sensitive layer IDs. IDs retain their order and are not trimmed; blank or duplicate IDs are invalid</value></data>
+  <data name="Cli_PapyrusCommand_Create_command_Help" xml:space="preserve"><value>Inspect and extract Papyrus PEX scripts</value></data>
+  <data name="Cli_PapyrusCommand_CreateDisassembleCommand_command_Help" xml:space="preserve"><value>Write a label-based Papyrus VM instruction listing</value></data>
+  <data name="Cli_PapyrusCommand_CreateDisassembleCommand_inputArgument_Help" xml:space="preserve"><value>Path to a loose PEX, BSA, or BA2</value></data>
+  <data name="Cli_PapyrusCommand_CreateDisassembleCommand_scriptOption_Help" xml:space="preserve"><value>Exact virtual path or unique substring when input is an archive</value></data>
+  <data name="Cli_PapyrusCommand_CreateDisassembleCommand_outputOption_Help" xml:space="preserve"><value>Optional listing output path (stdout when omitted)</value></data>
+  <data name="Cli_PapyrusCommand_CreateListCommand_command_Help" xml:space="preserve"><value>List PEX scripts in a BSA or BA2 archive</value></data>
+  <data name="Cli_PapyrusCommand_CreateListCommand_inputArgument_Help" xml:space="preserve"><value>Path to a BSA or BA2 archive</value></data>
+  <data name="Cli_PapyrusCommand_CreateListCommand_filterOption_Help" xml:space="preserve"><value>Optional case-insensitive virtual-path substring</value></data>
+  <data name="Cli_PapyrusCommand_CreateListCommand_limitOption_Help" xml:space="preserve"><value>Maximum entries to display (0 = all)</value></data>
+  <data name="Cli_PapyrusCommand_CreateDecompileCommand_command_Help" xml:space="preserve"><value>Reconstruct Papyrus source from a loose or archived PEX</value></data>
+  <data name="Cli_PapyrusCommand_CreateDecompileCommand_inputArgument_Help" xml:space="preserve"><value>Path to a loose PEX, BSA, or BA2</value></data>
+  <data name="Cli_PapyrusCommand_CreateDecompileCommand_scriptOption_Help" xml:space="preserve"><value>Exact virtual path or unique substring when input is an archive</value></data>
+  <data name="Cli_PapyrusCommand_CreateDecompileCommand_outputOption_Help" xml:space="preserve"><value>Optional PSC output path (stdout when omitted)</value></data>
+  <data name="Cli_PapyrusCommand_CreateInspectCommand_command_Help" xml:space="preserve"><value>Parse a loose PEX or one script inside a BSA/BA2 archive</value></data>
+  <data name="Cli_PapyrusCommand_CreateInspectCommand_inputArgument_Help" xml:space="preserve"><value>Path to a loose PEX, BSA, or BA2</value></data>
+  <data name="Cli_PapyrusCommand_CreateInspectCommand_scriptOption_Help" xml:space="preserve"><value>Exact virtual path or unique substring when input is an archive</value></data>
+  <data name="Cli_PapyrusCommand_CreateExtractCommand_command_Help" xml:space="preserve"><value>Extract PEX scripts from a BSA or BA2 archive</value></data>
+  <data name="Cli_PapyrusCommand_CreateExtractCommand_inputArgument_Help" xml:space="preserve"><value>Path to a BSA or BA2 archive</value></data>
+  <data name="Cli_PapyrusCommand_CreateExtractCommand_outputOption_Help" xml:space="preserve"><value>Output directory</value></data>
+  <data name="Cli_PapyrusCommand_CreateExtractCommand_filterOption_Help" xml:space="preserve"><value>Optional case-insensitive virtual-path substring</value></data>
+  <data name="Cli_PapyrusCommand_CreateExtractCommand_overwriteOption_Help" xml:space="preserve"><value>Replace existing files</value></data>
+  <data name="Cli_PapyrusCommand_CreateValidateCommand_command_Help" xml:space="preserve"><value>Parse every selected PEX in a BSA/BA2 archive</value></data>
+  <data name="Cli_PapyrusCommand_CreateValidateCommand_inputArgument_Help" xml:space="preserve"><value>Path to a BSA or BA2 archive</value></data>
+  <data name="Cli_PapyrusCommand_CreateValidateCommand_filterOption_Help" xml:space="preserve"><value>Optional case-insensitive virtual-path substring</value></data>
+  <data name="Cli_PapyrusCommand_CreateValidateCommand_limitOption_Help" xml:space="preserve"><value>Maximum scripts to validate (0 = all)</value></data>
+  <data name="Cli_PapyrusCommand_CreateValidateCommand_decompileOption_Help" xml:space="preserve"><value>Also reconstruct source for every parsed script</value></data>
+  <data name="Cli_ClassicWorldCaptureCompareCommand_Create_command_Help" xml:space="preserve"><value>Compare a classic world capture (PNG + .capture.json receipt from 'render classic-world') with an accepted one: exit 0 pass (exact or within the stated luma tolerance), 4 fail, 2 refused (different entry, inputs, budgets, display settings, request or adapter; a file that does not match its receipt; or a mirrored control that stays within the tolerance), 1 error, 3 canceled.</value></data>
+  <data name="Cli_ClassicWorldCaptureCompareCommand_Create_accepted_Help" xml:space="preserve"><value>The accepted capture's PNG; its receipt is the PNG's path plus .capture.json</value></data>
+  <data name="Cli_ClassicWorldCaptureCompareCommand_Create_candidate_Help" xml:space="preserve"><value>The capture to score, in the same form</value></data>
+  <data name="Cli_ClassicWorldCaptureCompareCommand_Create_report_Help" xml:space="preserve"><value>New JSON report destination (schema {0}); never overwrites</value></data>
+  <data name="Cli_ClassicWorldNativeCaptureCommand_Create_command_Help" xml:space="preserve"><value>Capture a classic world's 3D scene (any game --profile names) as a new native PNG and provenance receipt, composed and framed as Explore &gt; Maps shows it (Windows GUI build only).</value></data>
+  <data name="Cli_ClassicWorldNativeCaptureCommand_Create_root_Help" xml:space="preserve"><value>The install root the classic locator detects, any directory up to four levels below it, or a disc image that is the install (.iso, .xiso or .chd), detected as Explore detects it; with --profile, the directory or file that game's adapter opens</value></data>
+  <data name="Cli_ClassicWorldNativeCaptureCommand_Create_entry_Help" xml:space="preserve"><value>The catalog entry: its exact id, or a prefix of its name or id; with --list, a filter</value></data>
+  <data name="Cli_ClassicWorldNativeCaptureCommand_Create_output_Help" xml:space="preserve"><value>New PNG destination; the .capture.json receipt is written beside it; never overwrites</value></data>
+  <data name="Cli_ClassicWorldNativeCaptureCommand_Create_profile_Help" xml:space="preserve"><value>The game (Arena, Battlespire, Daggerfall, FalloutBrotherhoodOfSteel, OblivionPsp, Redguard or Shadowkey); default: detected from the data root</value></data>
+  <data name="Cli_ClassicWorldNativeCaptureCommand_Create_size_Help" xml:space="preserve"><value>Output WIDTHxHEIGHT, each side 16..4096; default 1920x1080</value></data>
+  <data name="Cli_ClassicWorldNativeCaptureCommand_Create_pose_Help" xml:space="preserve"><value>Explicit camera: x y z yaw pitch (document units; degrees, yaw 0 faces the map's top and turns right when positive, pitch looks up when positive), also accepted as one comma-separated value; default: the entry's start pose</value></data>
+  <data name="Cli_ClassicWorldNativeCaptureCommand_Create_list_Help" xml:space="preserve"><value>List the catalog's entries (id, views, kind, name, detail), filtered by --entry, instead of capturing</value></data>
+  <data name="Cli_ClassicWorldNativeCaptureCommand_Create_faithful_Help" xml:space="preserve"><value>Present textures point sampled at full resolution, as the viewer's faithful texture filtering does</value></data>
+  <data name="Cli_ClassicWorldNativeCaptureCommand_Create_hideLayer_Help" xml:space="preserve"><value>A layer set to turn off, as the viewer's Layers settings do (for example scene.ceilings); repeatable</value></data>
+  <data name="Cli_RenderCommand_Create_command_Help" xml:space="preserve"><value>Render NIF models to PNG sprites</value></data>
+  <data name="Cli_RenderCommand_Create_pathArg_Help" xml:space="preserve"><value>NIF file, directory of NIFs, or archive-relative path (when --archive is provided)</value></data>
+  <data name="Cli_RenderCommand_Create_bsaOption_Help" xml:space="preserve"><value>Path to a meshes archive — BSA or BA2 (path argument becomes an archive-relative prefix)</value></data>
+  <data name="Cli_RenderCommand_Create_outputOption_Help" xml:space="preserve"><value>Output directory for sprites</value></data>
+  <data name="Cli_RenderCommand_Create_ppuOption_Help" xml:space="preserve"><value>Pixels per game unit (default: 1.0)</value></data>
+  <data name="Cli_RenderCommand_Create_minSizeOption_Help" xml:space="preserve"><value>Minimum sprite dimension (default: 32)</value></data>
+  <data name="Cli_RenderCommand_Create_maxSizeOption_Help" xml:space="preserve"><value>Maximum sprite dimension (default: 1024)</value></data>
+  <data name="Cli_RenderCommand_Create_parallelismOption_Help" xml:space="preserve"><value>Max parallel tasks (default: processor count)</value></data>
+  <data name="Cli_RenderCommand_Create_texturesBsaOption_Help" xml:space="preserve"><value>Path to textures archive(s) — BSA or BA2 — for texture-mapped rendering (can specify multiple)</value></data>
+  <data name="Cli_RenderCommand_Create_esmOption_Help" xml:space="preserve"><value>ESM file for cross-referencing FormIDs, EditorIDs, and RefIDs</value></data>
+  <data name="Cli_RenderCommand_Create_isoOption_Help" xml:space="preserve"><value>Render 4 isometric views (NE, NW, SW, SE) instead of top-down</value></data>
+  <data name="Cli_RenderCommand_Create_elevationOption_Help" xml:space="preserve"><value>Isometric camera elevation in degrees from horizontal (default: 30)</value></data>
+  <data name="Cli_RenderCommand_Create_sideOption_Help" xml:space="preserve"><value>Render 4 side profile views (front, back, left, right) at 0° elevation</value></data>
+  <data name="Cli_RenderCommand_Create_trimetricOption_Help" xml:space="preserve"><value>Render 4 trimetric axonometric views (unequal axis foreshortening)</value></data>
+  <data name="Cli_RenderCommand_Create_sizeOption_Help" xml:space="preserve"><value>Force all sprites to this size (longest edge), regardless of model scale</value></data>
+  <data name="Cli_RenderCommand_Create_gpuOption_Help" xml:space="preserve"><value>Force GPU rendering (D3D12)</value></data>
+  <data name="Cli_RenderCommand_Create_cpuOption_Help" xml:space="preserve"><value>Force CPU software rendering</value></data>
+  <data name="Cli_RenderNpcCommand_Create_command_Help" xml:space="preserve"><value>Render NPC sprites from BSA + ESM data</value></data>
+  <data name="Cli_RenderNpcCommand_Create_inputArg_Help" xml:space="preserve"><value>Path to a meshes archive (BSA or BA2)</value></data>
+  <data name="Cli_RenderNpcCommand_Create_extraMeshesBsaOption_Help" xml:space="preserve"><value>Additional meshes archive(s) — BSA or BA2 — searched as fallback for NIF/EGM/EGT assets</value></data>
+  <data name="Cli_RenderNpcCommand_Create_esmOption_Help" xml:space="preserve"><value>Path to ESM file</value></data>
+  <data name="Cli_RenderNpcCommand_Create_texturesBsaOption_Help" xml:space="preserve"><value>Path to textures archive(s) — BSA or BA2 (auto-detected from the meshes archive directory if omitted)</value></data>
+  <data name="Cli_RenderNpcCommand_Create_outputOption_Help" xml:space="preserve"><value>Output directory for sprites</value></data>
+  <data name="Cli_RenderNpcCommand_Create_npcOption_Help" xml:space="preserve"><value>Render specific NPCs by FormID or EditorID (e.g., --npc 0x00104C0C --npc CraigBoone)</value></data>
+  <data name="Cli_RenderNpcCommand_Create_npcFileOption_Help" xml:space="preserve"><value>Path to a text file containing NPC FormIDs or EditorIDs, one per line</value></data>
+  <data name="Cli_RenderNpcCommand_Create_sizeOption_Help" xml:space="preserve"><value>Sprite size in pixels (longest edge)</value></data>
+  <data name="Cli_RenderNpcCommand_Create_verboseOption_Help" xml:space="preserve"><value>Show debug output (bone transforms, EGM details, bounds)</value></data>
+  <data name="Cli_RenderNpcCommand_Create_dmpOption_Help" xml:space="preserve"><value>Path to Xbox 360 memory dump (.dmp) — uses DMP-sourced FaceGen coefficients</value></data>
+  <data name="Cli_RenderNpcCommand_Create_dmpEquipOption_Help" xml:space="preserve"><value>With --dmp: equip the actor's worn armor read from the dump's runtime biped slots instead of the base NPC record inventory</value></data>
+  <data name="Cli_RenderNpcCommand_Create_exportEgtOption_Help" xml:space="preserve"><value>Export EGT debug textures (native + upscaled deltas) to output dir</value></data>
+  <data name="Cli_RenderNpcCommand_Create_compareRaceTextureFgtsOption_Help" xml:space="preserve"><value>Render both npc_only and npc_plus_race EGT variants for the selected NPCs</value></data>
+  <data name="Cli_RenderNpcCommand_Create_noBilinearOption_Help" xml:space="preserve"><value>Use nearest-neighbor instead of bilinear for EGT upscaling</value></data>
+  <data name="Cli_RenderNpcCommand_Create_noEgmOption_Help" xml:space="preserve"><value>Skip EGM mesh morphing (debug: isolate texture issues)</value></data>
+  <data name="Cli_RenderNpcCommand_Create_noEgtOption_Help" xml:space="preserve"><value>Skip EGT texture morphing (debug: isolate mesh issues)</value></data>
+  <data name="Cli_RenderNpcCommand_Create_noBumpOption_Help" xml:space="preserve"><value>Disable normal map / bump mapping</value></data>
+  <data name="Cli_RenderNpcCommand_Create_noTexOption_Help" xml:space="preserve"><value>Replace textures with flat white (debug: show lighting only)</value></data>
+  <data name="Cli_RenderNpcCommand_Create_bumpStrengthOption_Help" xml:space="preserve"><value>Normal map bump strength (0=flat, 1=full, default 0.5)</value></data>
+  <data name="Cli_RenderNpcCommand_Create_headOnlyOption_Help" xml:space="preserve"><value>Render head only (legacy mode)</value></data>
+  <data name="Cli_RenderNpcCommand_Create_noEquipOption_Help" xml:space="preserve"><value>Skip equipped armor/accessories, including head-slot gear</value></data>
+  <data name="Cli_RenderNpcCommand_Create_noWeaponOption_Help" xml:space="preserve"><value>Skip weapon rendering</value></data>
+  <data name="Cli_RenderNpcCommand_Create_weaponOption_Help" xml:space="preserve"><value>Include weapon geometry in GLB export mode</value></data>
+  <data name="Cli_RenderNpcCommand_Create_glbOption_Help" xml:space="preserve"><value>Export GLB instead of rendering PNG sprites</value></data>
+  <data name="Cli_RenderNpcCommand_Create_gpuOption_Help" xml:space="preserve"><value>Force GPU rendering (D3D12)</value></data>
+  <data name="Cli_RenderNpcCommand_Create_cpuOption_Help" xml:space="preserve"><value>Force CPU software rendering</value></data>
+  <data name="Cli_RenderNpcCommand_Create_skeletonOption_Help" xml:space="preserve"><value>Render skeleton bones only (debug visualization)</value></data>
+  <data name="Cli_RenderNpcCommand_Create_wireframeOption_Help" xml:space="preserve"><value>Overlay mesh wireframe for geometry debugging (eyes highlighted in cyan)</value></data>
+  <data name="Cli_RenderNpcCommand_Create_bindPoseOption_Help" xml:space="preserve"><value>Use bind pose (T-pose) instead of idle animation</value></data>
+  <data name="Cli_RenderNpcCommand_Create_animOption_Help" xml:space="preserve"><value>Override animation KF path (e.g. sneakmtidle.kf)</value></data>
+  <data name="Cli_RenderNpcCommand_Create_isoOption_Help" xml:space="preserve"><value>Render 4 isometric views (NE, NW, SW, SE)</value></data>
+  <data name="Cli_RenderNpcCommand_Create_elevationOption_Help" xml:space="preserve"><value>Camera elevation in degrees from horizontal (default: 30 iso, 0 single-view NPC renders)</value></data>
+  <data name="Cli_RenderNpcCommand_Create_sideOption_Help" xml:space="preserve"><value>Render 4 side profile views (front, back, left, right) at 0° elevation</value></data>
+  <data name="Cli_RenderNpcCommand_Create_trimetricOption_Help" xml:space="preserve"><value>Render 4 trimetric axonometric views (unequal axis foreshortening)</value></data>
+  <data name="Cli_ShadowkeyNativeCaptureCommand_Create_command_Help" xml:space="preserve"><value>Capture one real Shadowkey pack slot as a new 512x512 native PNG and provenance receipt (Windows GUI build only).</value></data>
+  <data name="Cli_ShadowkeyNativeCaptureCommand_Create_pack_Help" xml:space="preserve"><value>Real models.huge path; requires sibling models.idx and models.txt</value></data>
+  <data name="Cli_ShadowkeyNativeCaptureCommand_Create_output_Help" xml:space="preserve"><value>New PNG destination; never overwrites</value></data>
+  <data name="Cli_ShadowkeyNativeCaptureCommand_Create_slot_Help" xml:space="preserve"><value>Original zero-based pack slot</value></data>
+  <data name="Cli_ShadowkeyNativeCaptureCommand_Create_frame_Help" xml:space="preserve"><value>Static frame, default 0</value></data>
+  <data name="Cli_ShadowkeyNativeCaptureCommand_Create_skin_Help" xml:space="preserve"><value>Skin, default 0</value></data>
+  <data name="Cli_RepackCommand_Create_command_Help" xml:space="preserve"><value>Convert Xbox 360 Fallout: New Vegas installation to PC format</value></data>
+  <data name="Cli_RepackCommand_Create_sourceArg_Help" xml:space="preserve"><value>Path to Xbox 360 game folder</value></data>
+  <data name="Cli_RepackCommand_Create_outputArg_Help" xml:space="preserve"><value>Path to output folder</value></data>
+  <data name="Cli_RepackCommand_Create_videoOpt_Help" xml:space="preserve"><value>Process video files (BIK)</value></data>
+  <data name="Cli_RepackCommand_Create_musicOpt_Help" xml:space="preserve"><value>Process music files (XMA to MP3)</value></data>
+  <data name="Cli_RepackCommand_Create_bsaOpt_Help" xml:space="preserve"><value>Process BSA archives</value></data>
+  <data name="Cli_RepackCommand_Create_bsaFilesOpt_Help" xml:space="preserve"><value>Only process these BSA file names (e.g. "Fallout - Sound.bsa"); default is all BSAs in the source Data folder</value></data>
+  <data name="Cli_RepackCommand_Create_menusOpt_Help" xml:space="preserve"><value>Unpack final_master_xml.dat into the loose Data/menus tree (required to boot)</value></data>
+  <data name="Cli_RepackCommand_Create_pcMenuDonorOpt_Help" xml:space="preserve"><value>Vanilla PC Data folder (or Fallout - Misc.bsa) used to backfill the 9 menus the console build lacks (book, load/save, trait select, ...) plus their prefabs</value></data>
+  <data name="Cli_RepackCommand_Create_esmOpt_Help" xml:space="preserve"><value>Process ESM master files</value></data>
+  <data name="Cli_RepackCommand_Create_espOpt_Help" xml:space="preserve"><value>Process ESP plugin files</value></data>
+  <data name="Cli_RepackCommand_Create_verboseOpt_Help" xml:space="preserve"><value>Show detailed progress</value></data>
+  <data name="Cli_ReportCommand_Create_command_Help" xml:space="preserve"><value>Validate report value sanity and check cross-build consistency</value></data>
+  <data name="Cli_ReportConsistencyCommand_Create_inputsArg_Help" xml:space="preserve"><value>Two or more ESM/DMP paths. Optionally prefix each with a label: name=path. Ignored when --from-html is used.</value></data>
+  <data name="Cli_ReportConsistencyCommand_Create_fromHtmlOpt_Help" xml:space="preserve"><value>Directory containing existing compare_*.html pages (skip raw ESM/DMP loading; use the embedded JSON blobs)</value></data>
+  <data name="Cli_ReportConsistencyCommand_Create_outputOpt_Help" xml:space="preserve"><value>Output directory for full pairwise report JSON</value></data>
+  <data name="Cli_ReportConsistencyCommand_Create_formatOpt_Help" xml:space="preserve"><value>Output format: text (default), json</value></data>
+  <data name="Cli_ReportConsistencyCommand_Create_maxOpt_Help" xml:space="preserve"><value>Max regressions to print per pair</value></data>
+  <data name="Cli_ReportConsistencyCommand_Create_command_Help" xml:space="preserve"><value>Compare reports across builds; flag fields that disagree (minus known drift)</value></data>
+  <data name="Cli_ReportParityCommand_Create_esmOpt_Help" xml:space="preserve"><value>ESM file to load via the standalone ESM pipeline.</value></data>
+  <data name="Cli_ReportParityCommand_Create_dmpOpt_Help" xml:space="preserve"><value>DMP file to load via the standalone DMP pipeline.</value></data>
+  <data name="Cli_ReportParityCommand_Create_outputOpt_Help" xml:space="preserve"><value>Output directory for parity_report.json.</value></data>
+  <data name="Cli_ReportParityCommand_Create_formatOpt_Help" xml:space="preserve"><value>Output format: text (default), json, or both.</value></data>
+  <data name="Cli_ReportParityCommand_Create_examplesOpt_Help" xml:space="preserve"><value>Concrete (formId, esmValue, dmpValue) tuples retained per gap.</value></data>
+  <data name="Cli_ReportParityCommand_Create_command_Help" xml:space="preserve"><value>Compare an ESM and DMP from the same build; report per-field gaps in each format.</value></data>
+  <data name="Cli_ReportValidateCommand_Create_inputArg_Help" xml:space="preserve"><value>ESM, ESP, or DMP file to validate</value></data>
+  <data name="Cli_ReportValidateCommand_Create_outputOpt_Help" xml:space="preserve"><value>Optional output directory for full violation/unknown-key dumps</value></data>
+  <data name="Cli_ReportValidateCommand_Create_formatOpt_Help" xml:space="preserve"><value>Output format: text (default), json</value></data>
+  <data name="Cli_ReportValidateCommand_Create_maxOpt_Help" xml:space="preserve"><value>Max violations and unknown keys to print to console</value></data>
+  <data name="Cli_ReportValidateCommand_Create_strictOpt_Help" xml:space="preserve"><value>Treat unknown keys as failures (exit code 2). Intended for CI gating once the rule corpus is clean.</value></data>
+  <data name="Cli_ReportValidateCommand_Create_command_Help" xml:space="preserve"><value>Check that every reported field value sits inside its declared domain</value></data>
+  <data name="Cli_RuntimeCommand_Create_root_Help" xml:space="preserve"><value>Capture actual game behavior through a local runtime bridge</value></data>
+  <data name="Cli_RuntimeCommand_Create_command_Help" xml:space="preserve"><value>Identify a running runtime bridge and its available capabilities</value></data>
+  <data name="Cli_RuntimeCommand_Create_pid_Help" xml:space="preserve"><value>Engine or emulator process ID</value></data>
+  <data name="Cli_RuntimeCommand_Create_import_Help" xml:space="preserve"><value>Validate a runtime trace without changing its observations</value></data>
+  <data name="Cli_RuntimeCommand_Create_scriptCalls_Help" xml:space="preserve"><value>Write observed script-call validation to a new JSON file</value></data>
+  <data name="Cli_RuntimeCommand_Create_scriptMap_Help" xml:space="preserve"><value>Write script source evidence to a new JSON file</value></data>
+  <data name="Cli_RuntimeCommand_Create_conditionMap_Help" xml:space="preserve"><value>Write QUST condition source evidence to a new JSON file</value></data>
+  <data name="Cli_RuntimeCommand_Create_commands_Help" xml:space="preserve"><value>Write command results and script-call attribution to a new JSON file</value></data>
+  <data name="Cli_RuntimeCommand_Create_gamepad_Help" xml:space="preserve"><value>Write guest-observed controller receipts to a new JSON file</value></data>
+  <data name="Cli_RuntimeCommand_Create_sourcePlugins_Help" xml:space="preserve"><value>Complete plugin list in captured load order (required with --script-map or --condition-map)</value></data>
+  <data name="Cli_RuntimeCommand_Create_prepare_Help" xml:space="preserve"><value>Copy configs and saves into a new isolated-run profile</value></data>
+  <data name="Cli_RuntimeCommand_Create_config_Help" xml:space="preserve"><value>Configuration files to copy</value></data>
+  <data name="Cli_RuntimeCommand_AddGuestCommand_command_Help" xml:space="preserve"><value>Pin emulator, guest and candidate plugin files</value></data>
+  <data name="Cli_RuntimeCommand_AddGuestCommand_data_Help" xml:space="preserve"><value>Candidate plugin directory</value></data>
+  <data name="Cli_RuntimeCommand_AddGuestCommand_output_Help" xml:space="preserve"><value>New manifest path</value></data>
+  <data name="Cli_RuntimeCommand_AddGuestCommand_isolated_Help" xml:space="preserve"><value>Copy Xbox configs and saves into a new pinned run profile</value></data>
+  <data name="Cli_RuntimeCommand_AddGuestCommand_game_Help" xml:space="preserve"><value>Original guest game directory</value></data>
+  <data name="Cli_RuntimeCommand_AddGuestCommand_saves_Help" xml:space="preserve"><value>Original content/save directory, or an empty directory</value></data>
+  <data name="Cli_RuntimeCommand_AddGuestCommand_initialSave_Help" xml:space="preserve"><value>Selected initial save, relative to --saves</value></data>
+  <data name="Cli_RuntimeCommand_AddGuestCommand_destination_Help" xml:space="preserve"><value>New isolated run directory</value></data>
+  <data name="Cli_RuntimeCommand_AddGuestCommand_launch_Help" xml:space="preserve"><value>Launch a pinned isolated Xbox session with a bounded lifetime</value></data>
+  <data name="Cli_RuntimeCommand_AddGuestCommand_lifetime_Help" xml:space="preserve"><value>Session lifetime before normal close (1–3600 seconds)</value></data>
+  <data name="Cli_RuntimeCommand_AddGuestCommand_closeSeconds_Help" xml:space="preserve"><value>Normal close deadline (1–120 seconds)</value></data>
+  <data name="Cli_RuntimeCommand_AddIsolationCommands_prepare_Help" xml:space="preserve"><value>Prepare private configs/saves with a copied or explicitly reused PC installation</value></data>
+  <data name="Cli_RuntimeCommand_AddIsolationCommands_game_Help" xml:space="preserve"><value>Original PC game directory</value></data>
+  <data name="Cli_RuntimeCommand_AddIsolationCommands_destination_Help" xml:space="preserve"><value>New session directory</value></data>
+  <data name="Cli_RuntimeCommand_AddIsolationCommands_reuse_Help" xml:space="preserve"><value>Existing writable working installation, reserved sequentially; original assets must match --game</value></data>
+  <data name="Cli_RuntimeCommand_AddIsolationCommands_liveControl_Help" xml:space="preserve"><value>Prepare private background-input and live-script settings</value></data>
+  <data name="Cli_RuntimeCommand_AddIsolationCommands_save_Help" xml:space="preserve"><value>Copy only this .fos and optional .nvse sidecar instead of all Documents/Saves; configs remain private</value></data>
+  <data name="Cli_RuntimeCommand_AddIsolationCommands_usvfs_Help" xml:space="preserve"><value>Pinned usvfs 0.5.7.2 release bin directory</value></data>
+  <data name="Cli_RuntimeCommand_AddIsolationCommands_probe_Help" xml:space="preserve"><value>Built RuntimeIsolationPreflight.exe</value></data>
+  <data name="Cli_RuntimeCommand_AddIsolationCommands_bridge_Help" xml:space="preserve"><value>Built NvseRuntimeBridge.dll</value></data>
+  <data name="Cli_RuntimeCommand_AddIsolationCommands_nvse_Help" xml:space="preserve"><value>Verified xNVSE package directory, if needed</value></data>
+  <data name="Cli_RuntimeCommand_AddIsolationCommands_nvseArchive_Help" xml:space="preserve"><value>Source xNVSE archive to hash in the dependency manifest</value></data>
+  <data name="Cli_RuntimeCommand_AddIsolationCommands_documents_Help" xml:space="preserve"><value>Original New Vegas Documents directory (including Saves)</value></data>
+  <data name="Cli_RuntimeCommand_AddIsolationCommands_local_Help" xml:space="preserve"><value>Original New Vegas LocalAppData directory</value></data>
+  <data name="Cli_RuntimeCommand_CaptureCommand_command_HelpTrue" xml:space="preserve"><value>Run a scenario in a verified isolated engine session</value></data>
+  <data name="Cli_RuntimeCommand_CaptureCommand_command_HelpFalse" xml:space="preserve"><value>Capture runtime messages and engine snapshots</value></data>
+  <data name="Cli_RuntimeCommand_CaptureCommand_output_Help" xml:space="preserve"><value>New NDJSON trace path</value></data>
+  <data name="Cli_RuntimeCommand_CaptureCommand_scenario_Help" xml:space="preserve"><value>JSON actions, expected milestones and observation deadline</value></data>
+  <data name="Cli_RuntimeCommand_CaptureCommand_profile_HelpTrue" xml:space="preserve"><value>Verified isolated-run profile manifest</value></data>
+  <data name="Cli_RuntimeCommand_CaptureCommand_profile_HelpFalse" xml:space="preserve"><value>Unsupported by capture; use runtime run for isolated profiles</value></data>
+  <data name="Cli_RuntimeCommand_CaptureCommand_guestManifest_Help" xml:space="preserve"><value>Pinned Xbox guest and plugin files</value></data>
+  <data name="Cli_RuntimeLiveCommand_AddTo_live_Help" xml:space="preserve"><value>Maintain one PC engine connection for console, scripts, input and reset</value></data>
+  <data name="Cli_RuntimeLiveCommand_AddTo_log_Help" xml:space="preserve"><value>New compact NDJSON log (default: artifacts/runtime-live/&lt;session&gt;/&lt;timestamp&gt;.ndjson; maximum 64 MiB)</value></data>
+  <data name="Cli_RuntimeLiveCommand_AddTo_launch_Help" xml:space="preserve"><value>Launch an existing live profile with its reusable installation</value></data>
+  <data name="Cli_RuntimeLiveCommand_AddTo_bridge_Help" xml:space="preserve"><value>Stage this bridge DLL before launch; otherwise reuse the pinned bridge</value></data>
+  <data name="Cli_RuntimeLiveCommand_AddTo_send_Help" xml:space="preserve"><value>Send JSON to a running live session</value></data>
+  <data name="Cli_RuntimeLiveCommand_AddTo_request_Help" xml:space="preserve"><value>JSON request file; .gek file paths are relative to this file</value></data>
+  <data name="Cli_RuntimeLiveCommand_AddTo_wait_Help" xml:space="preserve"><value>Print the initial result and wait for a long job's terminal result</value></data>
+  <data name="Cli_SaveCommand_Create_command_Help" xml:space="preserve"><value>Inspect Fallout 3/NV save files (.fxs / .fos)</value></data>
+  <data name="Cli_SaveCommand_Create_infoCommand_Help" xml:space="preserve"><value>Show save file header, statistics, and metadata</value></data>
+  <data name="Cli_SaveCommand_Create_Description_Help" xml:space="preserve"><value>Path to save file</value></data>
+  <data name="Cli_SaveCommand_Create_changesCommand_Help" xml:space="preserve"><value>Show changed form summary</value></data>
+  <data name="Cli_SaveCommand_Create_Description_Help_2" xml:space="preserve"><value>Path to save file</value></data>
+  <data name="Cli_SaveCommand_Create_limitOpt_Help" xml:space="preserve"><value>Max forms to display</value></data>
+  <data name="Cli_SaveCommand_Create_typeOpt_Help" xml:space="preserve"><value>Filter by change type (e.g., ACHR, REFR, QUST)</value></data>
+  <data name="Cli_SaveCommand_Create_playerCommand_Help" xml:space="preserve"><value>Show player position and state</value></data>
+  <data name="Cli_SaveCommand_Create_Description_Help_3" xml:space="preserve"><value>Path to save file</value></data>
+  <data name="Cli_SaveCommand_Create_batchCommand_Help" xml:space="preserve"><value>Parse all save files in a directory</value></data>
+  <data name="Cli_SaveCommand_Create_Description_Help_4" xml:space="preserve"><value>Path to directory of .fxs files</value></data>
+  <data name="Cli_SaveCommand_Create_statsCommand_Help" xml:space="preserve"><value>Show gameplay statistics from Misc Stats (Global Data Type 0)</value></data>
+  <data name="Cli_SaveCommand_Create_Description_Help_5" xml:space="preserve"><value>Path to save file</value></data>
+  <data name="Cli_SaveDecodeCommand_CreateDecodeCommand_decodeCommand_Help" xml:space="preserve"><value>Decode every changed form and report decode coverage statistics</value></data>
+  <data name="Cli_SaveDecodeCommand_CreateDecodeCommand_Description_Help" xml:space="preserve"><value>Path to save file</value></data>
+  <data name="Cli_SaveDecodeCommand_CreateStfsInfoCommand_stfsInfoCommand_Help" xml:space="preserve"><value>Show STFS container structure and extraction diagnostics</value></data>
+  <data name="Cli_SaveDecodeCommand_CreateStfsInfoCommand_Description_Help" xml:space="preserve"><value>Path to .fxs save file</value></data>
+  <data name="Cli_SaveReportCommand_CreateHexdumpCommand_hexdumpCommand_Help" xml:space="preserve"><value>Hex-dump global data or changed form raw bytes</value></data>
+  <data name="Cli_SaveReportCommand_CreateHexdumpCommand_Description_Help" xml:space="preserve"><value>Path to save file</value></data>
+  <data name="Cli_SaveReportCommand_CreateHexdumpCommand_globalOpt_Help" xml:space="preserve"><value>Global data type ID to dump (e.g., 0 for Misc Stats)</value></data>
+  <data name="Cli_SaveReportCommand_CreateHexdumpCommand_formOpt_Help" xml:space="preserve"><value>Changed form RefID to dump (e.g., 0x000014 for player)</value></data>
+  <data name="Cli_SaveReportCommand_CreateHexdumpCommand_decodeOpt_Help" xml:space="preserve"><value>Also show decoded fields</value></data>
+  <data name="Cli_SaveReportCommand_CreateReportsCommand_reportsCommand_Help" xml:space="preserve"><value>Generate save file reports (CSV + TXT) for reconciliation</value></data>
+  <data name="Cli_SaveReportCommand_CreateReportsCommand_Description_Help" xml:space="preserve"><value>Path to save file</value></data>
+  <data name="Cli_SaveReportCommand_CreateReportsCommand_esmOpt_Help" xml:space="preserve"><value>ESM/DMP file for name resolution enrichment</value></data>
+  <data name="Cli_SaveReportCommand_CreateReportsCommand_outputOpt_Help" xml:space="preserve"><value>Output directory (default: ./save_reports/)</value></data>
+  <data name="Cli_SceneCommand_Create_command_Help" xml:space="preserve"><value>Inspect and convert 3D scenes (placed meshes) through the shared model workflow</value></data>
+  <data name="Cli_SceneCommand_CreateGameOption_Description_Help" xml:space="preserve"><value>The game whose world units apply (battlespire for a BS6 level, bos for a Brotherhood of Steel level); auto or omitted means the scene's own game (a classic install the input sits in is detected)</value></data>
+  <data name="Cli_SceneCommand_CreateDataRootOption_Description_Help" xml:space="preserve"><value>A data folder the scene's meshes, textures and palettes resolve from; repeat for more. Omitted: the classic install the input sits in, then the input's own folder</value></data>
+  <data name="Cli_SceneCommand_CreateLayersOption_Description_Help" xml:space="preserve"><value>default (the source's default-on layers), all (every layer as its own alternative), or a comma-separated list of layer ids</value></data>
+  <data name="Cli_SceneCommand_CreateIncludeOption_Description_Help" xml:space="preserve"><value>Also write these default-off content kinds, comma-separated or repeated: {0} (the default-on ceilings stay drawn)</value></data>
+  <data name="Cli_SceneCommand_CreateInfo_input_Help" xml:space="preserve"><value>A scene file (a Battlespire .BS6 level, a Brotherhood of Steel level .DDF), or a container ({0}) with --entry</value></data>
+  <data name="Cli_SceneCommand_CreateInfo_json_Help" xml:space="preserve"><value>Write the invariant model information JSON</value></data>
+  <data name="Cli_SceneCommand_CreateInfo_verbose_Help" xml:space="preserve"><value>Include source metadata and every writer fidelity row</value></data>
+  <data name="Cli_SceneCommand_CreateInfo_command_Help" xml:space="preserve"><value>Inspect a scene: dimension, structure, units, textures and each writer's fidelity plan</value></data>
+  <data name="Cli_SceneCommand_CreateConvert_input_Help" xml:space="preserve"><value>A scene file, a directory of scenes, or a container ({0}) with --entry or --all (a disc image takes --entry only)</value></data>
+  <data name="Cli_SceneCommand_CreateConvert_output_Help" xml:space="preserve"><value>An output directory, or an exact file name for one input</value></data>
+  <data name="Cli_SceneCommand_CreateConvert_all_Help" xml:space="preserve"><value>For a container input, convert every scene it holds</value></data>
+  <data name="Cli_SceneCommand_CreateConvert_format_Help" xml:space="preserve"><value>Output writer</value></data>
+  <data name="Cli_SceneCommand_CreateConvert_overwrite_Help" xml:space="preserve"><value>Replace existing scene outputs; reports are never overwritten</value></data>
+  <data name="Cli_SceneCommand_CreateConvert_command_Help" xml:space="preserve"><value>Convert scenes through the shared GLB or Blender writer</value></data>
+  <data name="Cli_SpriteCommand_Create_command_Help" xml:space="preserve"><value>Render or inspect classic-game 2D sprites/images (PNG output)</value></data>
+  <data name="Cli_SpriteCommand_CreateGameOption_Description_Help" xml:space="preserve"><value>Which game's decoders to use: auto (default), arena, daggerfall, battlespire, redguard, stormhold, shadowkey, fallout, tactics or bos</value></data>
+  <data name="Cli_SpriteCommand_CreateRenderCommand_command_Help" xml:space="preserve"><value>Decode a sprite/image (loose file or archive entry) to PNG frames</value></data>
+  <data name="Cli_SpriteCommand_CreateRenderCommand_inputArg_Help" xml:space="preserve"><value>Loose image file (IMG/MNU/SET/CIF/DFA, a BoS .tex, a Tactics .zar/.til/.spr), or an archive when --entry is given (a Brotherhood of Steel .CLP entry inside the disc image renders every .tex it holds; a Tactics .spr renders every animation unless --animation narrows it)</value></data>
+  <data name="Cli_SpriteCommand_CreateRenderCommand_entryOption_Help" xml:space="preserve"><value>Virtual path of the entry inside the archive input</value></data>
+  <data name="Cli_SpriteCommand_CreateRenderCommand_outputOption_Help" xml:space="preserve"><value>Output directory for PNG frames</value></data>
+  <data name="Cli_SpriteCommand_CreateRenderCommand_paletteOption_Help" xml:space="preserve"><value>Palette source file (COL, raw RGB, or an Arena IMG/MNU with an embedded palette). Embedded image palettes still win; otherwise this overrides screen/per-frame routing. Default: automatic screen palette, then PAL.COL beside or inside the source</value></data>
+  <data name="Cli_SpriteCommand_CreateRenderCommand_animationOption_Help" xml:space="preserve"><value>Fallout Tactics .spr only: render one animation, by 0-based index or name substring (default: every animation, which can be several hundred frames)</value></data>
+  <data name="Cli_SpriteCommand_CreateInfoCommand_command_Help" xml:space="preserve"><value>Show frame/palette metadata for a sprite/image without writing PNGs</value></data>
+  <data name="Cli_SpriteCommand_CreateInfoCommand_inputArg_Help" xml:space="preserve"><value>Loose image file or archive (with --entry)</value></data>
+  <data name="Cli_SpriteCommand_CreateInfoCommand_entryOption_Help" xml:space="preserve"><value>Virtual path of the entry inside the archive input</value></data>
+  <data name="Cli_VersionExtractCommand_Create_command_Help" xml:space="preserve"><value>Extract snapshot from a single ESM or DMP file</value></data>
+  <data name="Cli_VersionExtractCommand_Create_fileArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
+  <data name="Cli_VersionExtractCommand_Create_outputOpt_Help" xml:space="preserve"><value>Snapshot output path (default: auto-named in cache dir)</value></data>
+  <data name="Cli_VersionExtractCommand_Create_forceOpt_Help" xml:space="preserve"><value>Re-extract even if cached</value></data>
+  <data name="Cli_VersionExtractCommand_Create_cacheDirOpt_Help" xml:space="preserve"><value>Cache directory</value></data>
+  <data name="Cli_VersionInventoryCommand_Create_command_Help" xml:space="preserve"><value>Discover all builds and show timeline</value></data>
+  <data name="Cli_VersionInventoryCommand_Create_buildsOpt_Help" xml:space="preserve"><value>Path to full builds directory</value></data>
+  <data name="Cli_VersionInventoryCommand_Create_dumpsOpt_Help" xml:space="preserve"><value>Path to memory dumps directory</value></data>
+  <data name="Cli_VersionReportCommand_Create_command_Help" xml:space="preserve"><value>Run full pipeline: discover → extract → coalesce → diff → report</value></data>
+  <data name="Cli_VersionReportCommand_Create_buildsOpt_Help" xml:space="preserve"><value>Path to full builds directory</value></data>
+  <data name="Cli_VersionReportCommand_Create_dumpsOpt_Help" xml:space="preserve"><value>Path to memory dumps directory</value></data>
+  <data name="Cli_VersionReportCommand_Create_outputOpt_Help" xml:space="preserve"><value>Output directory for reports</value></data>
+  <data name="Cli_VersionReportCommand_Create_formatOpt_Help" xml:space="preserve"><value>Output format: md, json, wiki, codeblock, both, or all</value></data>
+  <data name="Cli_VersionReportCommand_Create_baselineOpt_Help" xml:space="preserve"><value>Path to baseline ESM for wiki pages (default: auto-detect '360 Final')</value></data>
+  <data name="Cli_VersionReportCommand_Create_cacheDirOpt_Help" xml:space="preserve"><value>Cache directory for snapshots</value></data>
+  <data name="Cli_VersionReportCommand_Create_forceOpt_Help" xml:space="preserve"><value>Re-extract all (ignore cache)</value></data>
+  <data name="Cli_VersionReportCommand_Create_typesOpt_Help" xml:space="preserve"><value>Filter categories: quest,npc,dialogue,weapon,armor,item,script,location,placement,creature,perk,ammo,leveledlist,note,terminal</value></data>
+  <data name="Cli_VersionReportCommand_Create_formIdOpt_Help" xml:space="preserve"><value>Track specific FormID across all versions (hex, e.g. 0x001547A2)</value></data>
+  <data name="Cli_VersionReportCommand_Create_fo3EsmOpt_Help" xml:space="preserve"><value>Path to Fallout 3 ESM directory for leftover filtering</value></data>
+  <data name="Cli_VersionTrackCommand_Create_command_Help" xml:space="preserve"><value>Track game data changes across development builds</value></data>
+  <data name="Cli_VideoCommand_Create_command_Help" xml:space="preserve"><value>Decode classic-game animations (FLIC, Daggerfall VID, Bink, Smacker, Interplay MVE)</value></data>
+  <data name="Cli_VideoCommand_CreateInfoCommand_command_Help" xml:space="preserve"><value>Show an animation's geometry, frame count and duration</value></data>
+  <data name="Cli_VideoCommand_CreateInfoCommand_inputArg_Help" xml:space="preserve"><value>A .FLC, .CEL, .VID, .BIK, .SMK or .MVE file (every format is detected by content, so Van Buren's Bink-under-.mve and Fallout's Interplay MVE both work)</value></data>
+  <data name="Cli_VideoCommand_CreateInfoCommand_entryOption_Help" xml:space="preserve"><value>Virtual path of the animation inside an archive input</value></data>
+  <data name="Cli_VideoCommand_CreatePlayerOption_option_Help" xml:space="preserve"><value>Whose player a FLIC or a Smacker movie follows: auto (default: the player of the game the input belongs to, so an Arena install's own FLICs take Arena's repeat-pair fill and a Smacker movie takes Redguard's RG.EXE by its install's SYSTEM.INI or Battlespire's GAME.EXE), format (the format's own reading: the FLC format, or the Smacker header's Y flag), arena (Arena's ACD.EXE, FLIC only), redguard (RG.EXE, Smacker only, with the SYSTEM.INI of a Redguard install the input leads to, else RG.EXE's missing-key default 0) or battlespire (GAME.EXE, Smacker only)</value></data>
+  <data name="Cli_VideoCommand_CreateLayoutOption_option_Help" xml:space="preserve"><value>Which rows a Smacker movie's PNGs hold: display (default: the frames its player shows, line-doubled or black-line interlaced at the doubled height) or stored (the stored rows, as an ffmpeg comparison reads them). Every other format has one layout and ignores it</value></data>
+  <data name="Cli_VideoCommand_CreateExportCommand_command_Help" xml:space="preserve"><value>Render an animation's frames to PNG</value></data>
+  <data name="Cli_VideoCommand_CreateExportCommand_inputArg_Help" xml:space="preserve"><value>A .FLC, .CEL, .VID, .BIK, .SMK or .MVE file (every format is detected by content, so Van Buren's Bink-under-.mve and Fallout's Interplay MVE both work)</value></data>
+  <data name="Cli_VideoCommand_CreateExportCommand_entryOption_Help" xml:space="preserve"><value>Virtual path of the animation inside an archive input</value></data>
+  <data name="Cli_VideoCommand_CreateExportCommand_outputOption_Help" xml:space="preserve"><value>Output directory for PNG frames</value></data>
+  <data name="Cli_VideoCommand_CreateExportCommand_everyOption_Help" xml:space="preserve"><value>Write only every Nth frame in the range (default 1 = all)</value></data>
+  <data name="Cli_VideoCommand_CreateExportCommand_startOption_Help" xml:space="preserve"><value>First frame to export (default 0)</value></data>
+  <data name="Cli_VideoCommand_CreateExportCommand_endOption_Help" xml:space="preserve"><value>Last frame to export, inclusive (default -1 = to the end)</value></data>
+  <data name="Cli_LoadOrderOptions_CreateOption_Description_Help" xml:space="preserve"><value>Explicit ordered Fallout 3/New Vegas plugins, separated by ';' or repeated. Bare filenames resolve beside the input; the input is appended if absent. Bare FormIDs then use load-order slots; Plugin.esm:0xID uses file-local slots.</value></data>
+  <data name="Cli_LoadOrderOptions_CreateAllowMissingMastersOption_Description_Help" xml:space="preserve"><value>Reserve distinct slots for missing masters and label them unresolved. Does not infer absent content.</value></data>
+  <data name="Cli_Program_BuildRootCommand_rootCommand_Help" xml:space="preserve"><value>Bethesda Multitool - analyze and convert game assets across Bethesda titles (Morrowind through Starfield)</value></data>
+  <data name="Cli_Program_BuildRootCommand_inputArgument_Help" xml:space="preserve"><value>Path to memory dump file (.dmp) or DDX file/directory</value></data>
+  <data name="Cli_Program_BuildRootCommand_outputOption_Help" xml:space="preserve"><value>Output directory for carved files</value></data>
+  <data name="Cli_Program_BuildRootCommand_noGuiOption_Help" xml:space="preserve"><value>Run in command-line mode without GUI (Windows only)</value></data>
+  <data name="Cli_Program_BuildRootCommand_convertDdxOption_Help" xml:space="preserve"><value>Enable format conversions (DDX -&gt; DDS textures, XUR -&gt; XUI interfaces)</value></data>
+  <data name="Cli_Program_BuildRootCommand_typesOption_Help" xml:space="preserve"><value>File types to extract (e.g., dds ddx xma nif)</value></data>
+  <data name="Cli_Program_BuildRootCommand_verboseOption_Help" xml:space="preserve"><value>Enable verbose output</value></data>
+  <data name="Cli_Program_BuildRootCommand_maxFilesOption_Help" xml:space="preserve"><value>Maximum files to extract per type</value></data>
+  <data name="Cli_Program_BuildRootCommand_pcFriendlyOption_Help" xml:space="preserve"><value>Enable PC-friendly normal map conversion (merges normal + specular maps)</value></data>
+  <data name="Cli_ArchiveCommand_BuildGroup_Help1" xml:space="preserve"><value>Archive operations (BSA / BA2) — accepts .bsa or .ba2</value></data>
+  <data name="Cli_Ba2Command_BuildGroup_Help1" xml:space="preserve"><value>BA2 archive operations (deprecated alias of 'archive')</value></data>
+  <data name="Cli_BsaCommand_BuildGroup_Help1" xml:space="preserve"><value>BSA archive operations (deprecated alias of 'archive')</value></data>
+  <data name="Cli_EsmDiffCommand_CreateDiff3CommandCore_Help1" xml:space="preserve"><value>Three-way diff: Xbox 360 original → Converted → PC reference</value></data>
+  <data name="Cli_MeshCommand_CreateEntryOption_Help1" xml:space="preserve"><value>The model's path inside an archive input</value></data>
+  <data name="Cli_MeshCommand_CreateEntryOption_Help2" xml:space="preserve"><value>For an archive input, one entry to convert; omit to convert every model in it</value></data>
+  <data name="Cli_MeshDebugCommands_CreateEntryOption_Help1" xml:space="preserve"><value>The model's path inside an archive input</value></data>
+  <data name="Cli_MeshDebugCommands_CreateEntryOption_Help2" xml:space="preserve"><value>The model's path inside an archive input</value></data>
+  <data name="Cli_MeshDebugCommands_CreateEntryOption_Help3" xml:space="preserve"><value>The model's path inside an archive input</value></data>
+  <data name="Cli_MeshDebugCommands_CreateEntryOption_Help4" xml:space="preserve"><value>The model's path inside an archive input</value></data>
+  <data name="Cli_RuntimeCommand_Isolation_Help1" xml:space="preserve"><value>Launch the staged game and maintain its isolation controller until exit</value></data>
+  <data name="Cli_RuntimeCommand_Isolation_Help2" xml:space="preserve"><value>Release an unlaunched prepared working-installation reservation</value></data>
+  <data name="Cli_RuntimeCommand_Isolation_Help3" xml:space="preserve"><value>Verify actual session path redirection without launching the game</value></data>
+  <data name="Cli_SceneCommand_CreateEntryOption_Help1" xml:space="preserve"><value>The scene's path inside a container input (for example L8.BS6, or DATA/C1/BAR/BAR.DDF in a disc image)</value></data>
+  <data name="Cli_SceneCommand_CreateEntryOption_Help2" xml:space="preserve"><value>For a container input, the one scene to convert (or use --all)</value></data>
+  <data name="Cli_MeshCommand_SingleInputDescription" xml:space="preserve"><value>A model file, or an archive ({0}) with --entry</value></data>
+  <data name="Cli_MeshCommand_BlenderHelp" xml:space="preserve"><value>The Blender executable or its installation folder for this run, as a fully qualified path; it overrides the saved shared setting and discovery, and a path that does not hold Blender {0} or later is an error (--format blend only)</value></data>
+  <data name="Cli_PreferencesLoadWarning" xml:space="preserve"><value>Could not load display preferences: {0}. Using English.</value></data>
+  <data name="Cli_Common_ErrorPrefix" xml:space="preserve"><value>Error:</value></data>
+  <data name="Cli_Common_FileNotFound" xml:space="preserve"><value>File not found: {0}</value></data>
+  <data name="Cli_Program_InputPathNotFound" xml:space="preserve"><value>Input path not found: {0}</value></data>
+  <data name="Cli_Program_Banner" xml:space="preserve"><value>Analyze and convert assets across Bethesda games - CLI Mode</value></data>
 </root>

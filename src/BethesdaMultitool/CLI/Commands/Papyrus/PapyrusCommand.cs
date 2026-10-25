@@ -11,7 +11,7 @@ public static class PapyrusCommand
 {
     public static Command Create()
     {
-        var command = new Command("papyrus", "Inspect and extract Papyrus PEX scripts");
+        var command = new Command("papyrus", CliText.Get("Cli_PapyrusCommand_Create_command_Help"));
         command.Aliases.Add("pex");
         command.Subcommands.Add(CreateListCommand());
         command.Subcommands.Add(CreateInspectCommand());
@@ -24,18 +24,18 @@ public static class PapyrusCommand
 
     private static Command CreateDisassembleCommand()
     {
-        var command = new Command("disassemble", "Write a label-based Papyrus VM instruction listing");
+        var command = new Command("disassemble", CliText.Get("Cli_PapyrusCommand_CreateDisassembleCommand_command_Help"));
         var inputArgument = new Argument<string>("input")
         {
-            Description = "Path to a loose PEX, BSA, or BA2"
+            Description = CliText.Get("Cli_PapyrusCommand_CreateDisassembleCommand_inputArgument_Help")
         };
         var scriptOption = new Option<string?>("--script", "-s")
         {
-            Description = "Exact virtual path or unique substring when input is an archive"
+            Description = CliText.Get("Cli_PapyrusCommand_CreateDisassembleCommand_scriptOption_Help")
         };
         var outputOption = new Option<string?>("--output", "-o")
         {
-            Description = "Optional listing output path (stdout when omitted)"
+            Description = CliText.Get("Cli_PapyrusCommand_CreateDisassembleCommand_outputOption_Help")
         };
         command.Arguments.Add(inputArgument);
         command.Options.Add(scriptOption);
@@ -53,15 +53,15 @@ public static class PapyrusCommand
 
     private static Command CreateListCommand()
     {
-        var command = new Command("list", "List PEX scripts in a BSA or BA2 archive");
-        var inputArgument = new Argument<string>("input") { Description = "Path to a BSA or BA2 archive" };
+        var command = new Command("list", CliText.Get("Cli_PapyrusCommand_CreateListCommand_command_Help"));
+        var inputArgument = new Argument<string>("input") { Description = CliText.Get("Cli_PapyrusCommand_CreateListCommand_inputArgument_Help") };
         var filterOption = new Option<string?>("--filter", "-f")
         {
-            Description = "Optional case-insensitive virtual-path substring"
+            Description = CliText.Get("Cli_PapyrusCommand_CreateListCommand_filterOption_Help")
         };
         var limitOption = new Option<int>("--limit", "-l")
         {
-            Description = "Maximum entries to display (0 = all)",
+            Description = CliText.Get("Cli_PapyrusCommand_CreateListCommand_limitOption_Help"),
             DefaultValueFactory = _ => 200
         };
         command.Arguments.Add(inputArgument);
@@ -80,18 +80,18 @@ public static class PapyrusCommand
 
     private static Command CreateDecompileCommand()
     {
-        var command = new Command("decompile", "Reconstruct Papyrus source from a loose or archived PEX");
+        var command = new Command("decompile", CliText.Get("Cli_PapyrusCommand_CreateDecompileCommand_command_Help"));
         var inputArgument = new Argument<string>("input")
         {
-            Description = "Path to a loose PEX, BSA, or BA2"
+            Description = CliText.Get("Cli_PapyrusCommand_CreateDecompileCommand_inputArgument_Help")
         };
         var scriptOption = new Option<string?>("--script", "-s")
         {
-            Description = "Exact virtual path or unique substring when input is an archive"
+            Description = CliText.Get("Cli_PapyrusCommand_CreateDecompileCommand_scriptOption_Help")
         };
         var outputOption = new Option<string?>("--output", "-o")
         {
-            Description = "Optional PSC output path (stdout when omitted)"
+            Description = CliText.Get("Cli_PapyrusCommand_CreateDecompileCommand_outputOption_Help")
         };
         command.Arguments.Add(inputArgument);
         command.Options.Add(scriptOption);
@@ -109,14 +109,14 @@ public static class PapyrusCommand
 
     private static Command CreateInspectCommand()
     {
-        var command = new Command("inspect", "Parse a loose PEX or one script inside a BSA/BA2 archive");
+        var command = new Command("inspect", CliText.Get("Cli_PapyrusCommand_CreateInspectCommand_command_Help"));
         var inputArgument = new Argument<string>("input")
         {
-            Description = "Path to a loose PEX, BSA, or BA2"
+            Description = CliText.Get("Cli_PapyrusCommand_CreateInspectCommand_inputArgument_Help")
         };
         var scriptOption = new Option<string?>("--script", "-s")
         {
-            Description = "Exact virtual path or unique substring when input is an archive"
+            Description = CliText.Get("Cli_PapyrusCommand_CreateInspectCommand_scriptOption_Help")
         };
         command.Arguments.Add(inputArgument);
         command.Options.Add(scriptOption);
@@ -130,20 +130,20 @@ public static class PapyrusCommand
 
     private static Command CreateExtractCommand()
     {
-        var command = new Command("extract", "Extract PEX scripts from a BSA or BA2 archive");
-        var inputArgument = new Argument<string>("input") { Description = "Path to a BSA or BA2 archive" };
+        var command = new Command("extract", CliText.Get("Cli_PapyrusCommand_CreateExtractCommand_command_Help"));
+        var inputArgument = new Argument<string>("input") { Description = CliText.Get("Cli_PapyrusCommand_CreateExtractCommand_inputArgument_Help") };
         var outputOption = new Option<string>("--output", "-o")
         {
-            Description = "Output directory",
+            Description = CliText.Get("Cli_PapyrusCommand_CreateExtractCommand_outputOption_Help"),
             DefaultValueFactory = _ => "pex-output"
         };
         var filterOption = new Option<string?>("--filter", "-f")
         {
-            Description = "Optional case-insensitive virtual-path substring"
+            Description = CliText.Get("Cli_PapyrusCommand_CreateExtractCommand_filterOption_Help")
         };
         var overwriteOption = new Option<bool>("--overwrite")
         {
-            Description = "Replace existing files"
+            Description = CliText.Get("Cli_PapyrusCommand_CreateExtractCommand_overwriteOption_Help")
         };
         command.Arguments.Add(inputArgument);
         command.Options.Add(outputOption);
@@ -163,20 +163,20 @@ public static class PapyrusCommand
 
     private static Command CreateValidateCommand()
     {
-        var command = new Command("validate", "Parse every selected PEX in a BSA/BA2 archive");
-        var inputArgument = new Argument<string>("input") { Description = "Path to a BSA or BA2 archive" };
+        var command = new Command("validate", CliText.Get("Cli_PapyrusCommand_CreateValidateCommand_command_Help"));
+        var inputArgument = new Argument<string>("input") { Description = CliText.Get("Cli_PapyrusCommand_CreateValidateCommand_inputArgument_Help") };
         var filterOption = new Option<string?>("--filter", "-f")
         {
-            Description = "Optional case-insensitive virtual-path substring"
+            Description = CliText.Get("Cli_PapyrusCommand_CreateValidateCommand_filterOption_Help")
         };
         var limitOption = new Option<int>("--limit", "-l")
         {
-            Description = "Maximum scripts to validate (0 = all)",
+            Description = CliText.Get("Cli_PapyrusCommand_CreateValidateCommand_limitOption_Help"),
             DefaultValueFactory = _ => 0
         };
         var decompileOption = new Option<bool>("--decompile")
         {
-            Description = "Also reconstruct source for every parsed script"
+            Description = CliText.Get("Cli_PapyrusCommand_CreateValidateCommand_decompileOption_Help")
         };
         command.Arguments.Add(inputArgument);
         command.Options.Add(filterOption);

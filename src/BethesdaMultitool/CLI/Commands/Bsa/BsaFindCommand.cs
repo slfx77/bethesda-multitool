@@ -13,13 +13,13 @@ internal static class BsaFindCommand
 {
     public static Command CreateFindCommand()
     {
-        var command = new Command("find", "Search for files matching a pattern in an archive (BSA or BA2)");
+        var command = new Command("find", CliText.Get("Cli_BsaFindCommand_CreateFindCommand_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to BSA or BA2 file" };
-        var patternArg = new Argument<string>("pattern") { Description = "Search pattern (substring match)" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_BsaFindCommand_CreateFindCommand_inputArg_Help") };
+        var patternArg = new Argument<string>("pattern") { Description = CliText.Get("Cli_BsaFindCommand_CreateFindCommand_patternArg_Help") };
         var limitOpt = new Option<int>("-l", "--limit")
         {
-            Description = "Maximum results to show",
+            Description = CliText.Get("Cli_BsaFindCommand_CreateFindCommand_limitOpt_Help"),
             DefaultValueFactory = _ => 50
         };
 
@@ -41,11 +41,11 @@ internal static class BsaFindCommand
 
     public static Command CreateInspectCommand()
     {
-        var command = new Command("inspect", "Inspect a file's metadata and leading bytes in an archive");
+        var command = new Command("inspect", CliText.Get("Cli_BsaFindCommand_CreateInspectCommand_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to BSA or BA2 file" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_BsaFindCommand_CreateInspectCommand_inputArg_Help") };
         var filenameArg = new Argument<string>("filename")
-            { Description = "File path within archive (substring match)" };
+            { Description = CliText.Get("Cli_BsaFindCommand_CreateInspectCommand_filenameArg_Help") };
 
         command.Arguments.Add(inputArg);
         command.Arguments.Add(filenameArg);

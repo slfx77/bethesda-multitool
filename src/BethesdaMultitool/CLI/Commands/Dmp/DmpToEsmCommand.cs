@@ -21,121 +21,89 @@ public static class DmpToEsmCommand
 {
     public static Command Create()
     {
-        var dmpArg = new Argument<string>("dmp") { Description = "Path to Xbox 360 memory dump (.dmp)" };
+        var dmpArg = new Argument<string>("dmp") { Description = CliText.Get("Cli_DmpToEsmCommand_Create_dmpArg_Help") };
         var pcEsmOpt = new Option<string>("--pc-esm")
         {
-            Description = "Path to PC FalloutNV.esm (master ESM)",
+            Description = CliText.Get("Cli_DmpToEsmCommand_Create_pcEsmOpt_Help"),
             Required = true
         };
         var outputOpt = new Option<string>("-o", "--output")
         {
-            Description = "Output ESM path",
+            Description = CliText.Get("Cli_DmpToEsmCommand_Create_outputOpt_Help"),
             Required = true
         };
-        var authorOpt = new Option<string?>("--author") { Description = "Plugin author metadata" };
-        var descriptionOpt = new Option<string?>("--description") { Description = "Plugin description" };
-        var compressOpt = new Option<bool>("--compress") { Description = "Compress record bodies (zlib)" };
+        var authorOpt = new Option<string?>("--author") { Description = CliText.Get("Cli_DmpToEsmCommand_Create_authorOpt_Help") };
+        var descriptionOpt = new Option<string?>("--description") { Description = CliText.Get("Cli_DmpToEsmCommand_Create_descriptionOpt_Help") };
+        var compressOpt = new Option<bool>("--compress") { Description = CliText.Get("Cli_DmpToEsmCommand_Create_compressOpt_Help") };
         var validateOpt = new Option<bool>("--validate")
         {
-            Description = "Re-parse the output ESM to validate structure",
+            Description = CliText.Get("Cli_DmpToEsmCommand_Create_validateOpt_Help"),
             DefaultValueFactory = _ => true
         };
         var verboseOpt = new Option<bool>("--verbose")
         {
-            Description = "Emit per-record decision events (very chatty)"
+            Description = CliText.Get("Cli_DmpToEsmCommand_Create_verboseOpt_Help")
         };
         var eventLogJsonlOpt = new Option<string?>("--event-log-jsonl")
         {
-            Description = "Write every structured conversion event plus final stats as JSON Lines. " +
-                          "Intended for reproducible corpus certification."
+            Description = CliText.Get("Cli_DmpToEsmCommand_Create_eventLogJsonlOpt_Help")
         };
         var secondaryDataOpt = new Option<string[]>("--secondary-data")
         {
-            Description = "Repeatable: secondary data folder to pull missing assets from, in priority order " +
-                          "(first wins). Xbox 360 folders are auto-detected when possible. Use with --pack-assets."
+            Description = CliText.Get("Cli_DmpToEsmCommand_Create_secondaryDataOpt_Help")
         };
         var secondaryData360Opt = new Option<string[]>("--secondary-data-360")
         {
-            Description = "Repeatable compatibility/override form: secondary data folder containing Xbox 360 " +
-                          "assets. Ordinary --secondary-data also auto-detects 360 folders; use this only " +
-                          "when a folder has loose 360 assets and no detectable 360 ESM/BSA header."
+            Description = CliText.Get("Cli_DmpToEsmCommand_Create_secondaryData360Opt_Help")
         };
         var packAssetsOpt = new Option<string?>("--pack-assets")
         {
-            Description = "Output BSA path. When set, after the ESM is written the converter scans " +
-                          "the ESM + DMP for referenced assets, resolves them against --secondary-data / " +
-                          "--secondary-data-360 folders, and packs the missing ones into this BSA."
+            Description = CliText.Get("Cli_DmpToEsmCommand_Create_packAssetsOpt_Help")
         };
         var writeMissingListOpt = new Option<bool>("--write-missing-list")
         {
-            Description = "Write a human-reviewable per-asset audit file at <pack-assets>.missing.txt " +
-                          "alongside the packed BSA. Sections: missing, fuzzy-matched, conversion-failed."
+            Description = CliText.Get("Cli_DmpToEsmCommand_Create_writeMissingListOpt_Help")
         };
         var dialogueAudioCsvOpt = new Option<string[]>("--dialogue-audio-csv")
         {
-            Description = "Repeatable: Bethesda Audio Transcriber CSV export used to add dialogue voice " +
-                          "audio/lip requests for INFO records present in the ESM/DMP. Use with " +
-                          "--pack-assets and a --secondary-data folder containing the audio."
+            Description = CliText.Get("Cli_DmpToEsmCommand_Create_dialogueAudioCsvOpt_Help")
         };
         var includeUnboundAudioOpt = new Option<bool>("--include-unbound-audio")
         {
-            Description = "Pack selected dialogue CSV audio without an INFO match, preserving its original voice path. " +
-                          "Use with --dialogue-audio-csv and --pack-assets."
+            Description = CliText.Get("Cli_DmpToEsmCommand_Create_includeUnboundAudioOpt_Help")
         };
         var overrideVanillaOpt = new Option<bool>("--override-vanilla")
         {
-            Description = "When resolving assets, consult --secondary-data folders BEFORE the PC Data " +
-                          "baseline. Assets present in a secondary override the vanilla copy at runtime. " +
-                          "Applied to both the asset-rename rewriter and the BSA packer."
+            Description = CliText.Get("Cli_DmpToEsmCommand_Create_overrideVanillaOpt_Help")
         };
         var disableRefrEditorIdRemapOpt = new Option<bool>("--disable-refr-editorid-remap")
         {
-            Description = "Disable the EditorID-stem rename fallback that rescues otherwise-dropped " +
-                          "REFRs whose prototype base FormID matches a same-type master record by stem " +
-                          "(e.g. SCOLParkingLotChunk03 → master SCOLParkingLotChunk03b). On by default."
+            Description = CliText.Get("Cli_DmpToEsmCommand_Create_disableRefrEditorIdRemapOpt_Help")
         };
         var replaceCellTemporariesOpt = new Option<bool>("--replace-cell-temporaries")
         {
-            Description = "Diagnostic mode: when a cell already exists in master AND the DMP captured " +
-                          "placements for it, delete every master temporary ref not in the DMP. Master " +
-                          "persistent refs (and therefore quest-bound objects) are preserved. Off by default."
+            Description = CliText.Get("Cli_DmpToEsmCommand_Create_replaceCellTemporariesOpt_Help")
         };
         var recoverGapsOpt = new Option<bool>("--recover-gaps")
         {
-            Description = "Experimental opt-in: scan uncovered DMP gaps for validated raw ESM records and " +
-                          "runtime TESForm structs, then promote only candidates existing semantic readers " +
-                          "can consume safely. Off by default."
+            Description = CliText.Get("Cli_DmpToEsmCommand_Create_recoverGapsOpt_Help")
         };
         var emitMasterCellNavmAugmentationOpt = new Option<bool>("--emit-master-cell-navm-augmentation")
         {
-            Description = "Opt in to emitting DMP-captured proto NAVMs into overridden master cells. " +
-                          "OFF by default: our reconstructed NAVMs carry empty NVCI door-links and " +
-                          "shadow master's complete navmeshes, which null-derefs the cross-cell " +
-                          "TeleportDoorSearch graph on a cold coc (Gomorrah01). Master's own NAVMs " +
-                          "load via the cell file-list merge and are strictly better. New (non-master) " +
-                          "cells emit their proto NAVMs regardless. Enable only for NVCI-reconstruction work."
+            Description = CliText.Get("Cli_DmpToEsmCommand_Create_emitMasterCellNavmAugmentationOpt_Help")
         };
 
         var noCellInferenceOpt = new Option<bool>("--no-cell-inference")
         {
-            Description = "Disable placement inference for refs whose parent CELL was never captured. " +
-                          "By default such refs are placed by their own coordinates (exact-grid match " +
-                          "against a uniquely-identifying captured cell, else unique containment in one " +
-                          "worldspace's captured grid bounds) and provenance-marked as inferred. Pass " +
-                          "this to keep the conservative skip instead."
+            Description = CliText.Get("Cli_DmpToEsmCommand_Create_noCellInferenceOpt_Help")
         };
 
         var noRecoverLeveledSpawnsOpt = new Option<bool>("--no-recover-leveled-spawns")
         {
-            Description = "Disable leveled-spawn recovery. By default, placed actors (ACHR/ACRE) whose " +
-                          "base is a runtime clone (0xFF) — the generic leveled-spawn crowd — are " +
-                          "recovered by re-pointing the base to the actor's captured ExtraLeveledCreature " +
-                          "template (a type-compatible NPC_/CREA, master or captured-proto). The re-pointed " +
-                          "actor is a fixed instance (no re-leveling). Pass this for a bare-master baseline. " +
-                          "Run `dmp leveled-spawn-census` to gauge recovery yield."
+            Description = CliText.Get("Cli_DmpToEsmCommand_Create_noRecoverLeveledSpawnsOpt_Help")
         };
 
-        var command = new Command("to-esm", "Convert a DMP to a PC plugin ESM overlay against a master ESM");
+        var command = new Command("to-esm", CliText.Get("Cli_DmpToEsmCommand_Create_command_Help"));
         command.Arguments.Add(dmpArg);
         command.Options.Add(pcEsmOpt);
         command.Options.Add(outputOpt);
@@ -162,38 +130,28 @@ public static class DmpToEsmCommand
         var cellAuthorityOpt = new Option<string?>("--cell-authority")
         {
             Description =
-                "Optional corpus-derived CELL metadata authority JSON (built with " +
-                "`dmp build-cell-authority`). Applied to parsed cells before grouping so cells " +
-                "land under the correct WRLD in the output ESM. Defaults to " +
-                "data/cell_worldspace_authority.json next to the executable if it exists."
+                CliText.Get("Cli_DmpToEsmCommand_Create_cellAuthorityOpt_Help")
         };
         command.Options.Add(cellAuthorityOpt);
 
         var skipWorldspaceOpt = new Option<string[]>("--skip-worldspace")
         {
             Description =
-                "Diagnostic: repeatable WRLD FormID (hex, e.g. 0x000DA726) whose cells and nested " +
-                "placements the converter should drop from emission. Used to bisect crashes that " +
-                "point at a specific worldspace — master content remains in effect via per-FormID " +
-                "merge."
+                CliText.Get("Cli_DmpToEsmCommand_Create_skipWorldspaceOpt_Help")
         };
         command.Options.Add(skipWorldspaceOpt);
 
         var skipRecordTypeOpt = new Option<string[]>("--skip-record-type")
         {
             Description =
-                "Diagnostic: repeatable record-type signature (e.g. STAT, NPC_, WEAP) whose " +
-                "top-level emission the converter should drop. Master records remain in effect " +
-                "via per-FormID merge; new records of this type aren't emitted at all. Used to " +
-                "bisect crashes that point at a specific record type."
+                CliText.Get("Cli_DmpToEsmCommand_Create_skipRecordTypeOpt_Help")
         };
         command.Options.Add(skipRecordTypeOpt);
 
         var diagnosticKeepMasterFormIdOpt = new Option<string[]>("--diag-keep-master-formid")
         {
             Description =
-                "Diagnostic: repeatable exact DMP-override FormID to leave master-pure. " +
-                "Requires the record type to be planner-enabled. Invalid or non-override IDs fail the build."
+                CliText.Get("Cli_DmpToEsmCommand_Create_diagnosticKeepMasterFormIdOpt_Help")
         };
         command.Options.Add(diagnosticKeepMasterFormIdOpt);
 
@@ -201,8 +159,7 @@ public static class DmpToEsmCommand
             new Option<string[]>("--diag-retain-master-subrecords")
             {
                 Description =
-                    "Diagnostic: repeatable <FormID>:<SIG>[,<SIG>...] directive (for example " +
-                    "0x0012795D:AIDT,SNAM) retaining those exact master subrecords on one override."
+                    CliText.Get("Cli_DmpToEsmCommand_Create_diagnosticRetainMasterSubrecordsOpt_Help")
             };
         command.Options.Add(diagnosticRetainMasterSubrecordsOpt);
 
@@ -213,17 +170,14 @@ public static class DmpToEsmCommand
         var diagSkipCellNavmOpt = new Option<bool>("--diag-skip-cell-navm")
         {
             Description =
-                "Diagnostic: suppress NAVM record emission inside cell bundles while keeping " +
-                "the TES4 ESM flag and everything else unchanged. Bisects crash classes where " +
-                "the proto navmesh records are the suspect."
+                CliText.Get("Cli_DmpToEsmCommand_Create_diagSkipCellNavmOpt_Help")
         };
         command.Options.Add(diagSkipCellNavmOpt);
 
         var diagSkipCellNewRefsOpt = new Option<bool>("--diag-skip-cell-new-refs")
         {
             Description =
-                "Diagnostic: suppress NEW placed-ref emission inside cell bundles (master " +
-                "overrides/carries still emit). Second knob of the interior attach-AV bisect."
+                CliText.Get("Cli_DmpToEsmCommand_Create_diagSkipCellNewRefsOpt_Help")
         };
         command.Options.Add(diagSkipCellNewRefsOpt);
 

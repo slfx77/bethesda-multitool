@@ -14,25 +14,25 @@ public static class DiffCommand
 {
     public static Command Create()
     {
-        var command = new Command("diff", "Compare records between any two supported files (ESM, DMP, ESP)");
+        var command = new Command("diff", CliText.Get("Cli_DiffCommand_Create_command_Help"));
 
-        var fileAArg = new Argument<string>("fileA") { Description = "First file (ESM, ESP, or DMP)" };
-        var fileBArg = new Argument<string>("fileB") { Description = "Second file (ESM, ESP, or DMP)" };
+        var fileAArg = new Argument<string>("fileA") { Description = CliText.Get("Cli_DiffCommand_Create_fileAArg_Help") };
+        var fileBArg = new Argument<string>("fileB") { Description = CliText.Get("Cli_DiffCommand_Create_fileBArg_Help") };
         var typeOpt = new Option<string?>("-t", "--type")
         {
-            Description = "Record type filter (e.g., NPC_, QUST, DIAL)"
+            Description = CliText.Get("Cli_DiffCommand_Create_typeOpt_Help")
         };
         var filterOpt = new Option<string?>("-f", "--filter")
         {
-            Description = "Filter EditorID or DisplayName (case-insensitive contains)"
+            Description = CliText.Get("Cli_DiffCommand_Create_filterOpt_Help")
         };
         var formIdOpt = new Option<string?>("--formid")
         {
-            Description = "Specific FormID to compare (hex, e.g., 0x000F0629)"
+            Description = CliText.Get("Cli_DiffCommand_Create_formIdOpt_Help")
         };
         var limitOpt = new Option<int>("-l", "--limit")
         {
-            Description = "Max records to show (default: 20)",
+            Description = CliText.Get("Cli_DiffCommand_Create_limitOpt_Help"),
             DefaultValueFactory = _ => 20
         };
 

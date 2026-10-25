@@ -13,9 +13,9 @@ public static class AnimationsCommand
 {
     public static Command Create()
     {
-        var command = new Command("animations", "Discover loaded TESAnimGroup animations in a memory dump");
+        var command = new Command("animations", CliText.Get("Cli_AnimationsCommand_Create_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to memory dump file (.dmp)" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_AnimationsCommand_Create_inputArg_Help") };
 
         command.Arguments.Add(inputArg);
 

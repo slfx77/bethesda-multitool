@@ -15,15 +15,15 @@ internal static class VersionExtractCommand
 {
     public static Command Create(string defaultCacheDir)
     {
-        var command = new Command("extract", "Extract snapshot from a single ESM or DMP file");
+        var command = new Command("extract", CliText.Get("Cli_VersionExtractCommand_Create_command_Help"));
 
-        var fileArg = new Argument<string>("file") { Description = "Path to ESM or DMP file" };
+        var fileArg = new Argument<string>("file") { Description = CliText.Get("Cli_VersionExtractCommand_Create_fileArg_Help") };
         var outputOpt = new Option<string?>("--output")
-            { Description = "Snapshot output path (default: auto-named in cache dir)" };
-        var forceOpt = new Option<bool>("--force") { Description = "Re-extract even if cached" };
+            { Description = CliText.Get("Cli_VersionExtractCommand_Create_outputOpt_Help") };
+        var forceOpt = new Option<bool>("--force") { Description = CliText.Get("Cli_VersionExtractCommand_Create_forceOpt_Help") };
         var cacheDirOpt = new Option<string>("--cache-dir")
         {
-            Description = "Cache directory",
+            Description = CliText.Get("Cli_VersionExtractCommand_Create_cacheDirOpt_Help"),
             DefaultValueFactory = _ => defaultCacheDir
         };
 

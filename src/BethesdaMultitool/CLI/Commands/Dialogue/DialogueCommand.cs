@@ -17,7 +17,7 @@ public static class DialogueCommand
 {
     public static Command Create()
     {
-        var command = new Command("dialogue", "Dialogue parsing and diagnostics");
+        var command = new Command("dialogue", CliText.Get("Cli_DialogueCommand_Create_command_Help"));
 
         command.Subcommands.Add(DialogueStatsCommand.CreateStatsCommand());
         command.Subcommands.Add(DialogueTreeCommand.CreateTreeCommand());
@@ -164,10 +164,10 @@ public static class DialogueCommand
 
     private static Command CreateTopicCommand()
     {
-        var command = new Command("topic", "Show details for a specific dialogue topic and its INFO lines");
+        var command = new Command("topic", CliText.Get("Cli_DialogueCommand_CreateTopicCommand_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to ESM or DMP file" };
-        var formIdArg = new Argument<string>("formid") { Description = "Topic FormID (hex, e.g. 0x12345)" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_DialogueCommand_CreateTopicCommand_inputArg_Help") };
+        var formIdArg = new Argument<string>("formid") { Description = CliText.Get("Cli_DialogueCommand_CreateTopicCommand_formIdArg_Help") };
 
         command.Arguments.Add(inputArg);
         command.Arguments.Add(formIdArg);

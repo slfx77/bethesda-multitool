@@ -12,7 +12,7 @@ public static class ReportCommand
     {
         var command = new Command(
             "report",
-            "Validate report value sanity and check cross-build consistency");
+            CliText.Get("Cli_ReportCommand_Create_command_Help"));
 
         command.Subcommands.Add(ReportValidateCommand.Create());
         command.Subcommands.Add(ReportConsistencyCommand.Create());

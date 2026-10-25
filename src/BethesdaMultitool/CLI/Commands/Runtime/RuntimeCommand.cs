@@ -10,11 +10,11 @@ public static class RuntimeCommand
 {
     public static Command Create()
     {
-        var root = new Command("runtime", "Capture actual game behavior through a local runtime bridge");
+        var root = new Command("runtime", CliText.Get("Cli_RuntimeCommand_Create_root_Help"));
         foreach (var name in new[] { "connect", "capabilities" })
         {
-            var command = new Command(name, "Identify a running runtime bridge and its available capabilities");
-            var pid = new Option<int>("--pid") { Required = true, Description = "Engine or emulator process ID" };
+            var command = new Command(name, CliText.Get("Cli_RuntimeCommand_Create_command_Help"));
+            var pid = new Option<int>("--pid") { Required = true, Description = CliText.Get("Cli_RuntimeCommand_Create_pid_Help") };
             command.Options.Add(pid);
             command.SetAction(async (parse, token) => await Guard(async () =>
             {
@@ -28,16 +28,16 @@ public static class RuntimeCommand
         root.Subcommands.Add(CaptureCommand(true));
         RuntimeLiveCommand.AddTo(root);
 
-        var import = new Command("import", "Validate a runtime trace without changing its observations");
+        var import = new Command("import", CliText.Get("Cli_RuntimeCommand_Create_import_Help"));
         var trace = new Argument<string>("trace");
-        var scriptCalls = new Option<string?>("--script-calls") { Description = "Write observed script-call validation to a new JSON file" };
-        var scriptMap = new Option<string?>("--script-map") { Description = "Write script source evidence to a new JSON file" };
-        var conditionMap = new Option<string?>("--condition-map") { Description = "Write QUST condition source evidence to a new JSON file" };
-        var commands = new Option<string?>("--commands") { Description = "Write command results and script-call attribution to a new JSON file" };
-        var gamepad = new Option<string?>("--gamepad") { Description = "Write guest-observed controller receipts to a new JSON file" };
+        var scriptCalls = new Option<string?>("--script-calls") { Description = CliText.Get("Cli_RuntimeCommand_Create_scriptCalls_Help") };
+        var scriptMap = new Option<string?>("--script-map") { Description = CliText.Get("Cli_RuntimeCommand_Create_scriptMap_Help") };
+        var conditionMap = new Option<string?>("--condition-map") { Description = CliText.Get("Cli_RuntimeCommand_Create_conditionMap_Help") };
+        var commands = new Option<string?>("--commands") { Description = CliText.Get("Cli_RuntimeCommand_Create_commands_Help") };
+        var gamepad = new Option<string?>("--gamepad") { Description = CliText.Get("Cli_RuntimeCommand_Create_gamepad_Help") };
         var sourcePlugins = new Option<string[]>("--source-plugin")
         {
-            Description = "Complete plugin list in captured load order (required with --script-map or --condition-map)",
+            Description = CliText.Get("Cli_RuntimeCommand_Create_sourcePlugins_Help"),
             AllowMultipleArgumentsPerToken = true
         };
         import.Arguments.Add(trace);
@@ -86,8 +86,8 @@ public static class RuntimeCommand
         }));
         root.Subcommands.Add(import);
 
-        var prepare = new Command("prepare", "Copy configs and saves into a new isolated-run profile");
-        var config = new Option<string[]>("--config") { Required = true, Description = "Configuration files to copy", AllowMultipleArgumentsPerToken = true };
+        var prepare = new Command("prepare", CliText.Get("Cli_RuntimeCommand_Create_prepare_Help"));
+        var config = new Option<string[]>("--config") { Required = true, Description = CliText.Get("Cli_RuntimeCommand_Create_config_Help"), AllowMultipleArgumentsPerToken = true };
         var saves = new Option<string>("--saves") { Required = true };
         var output = new Option<string>("--output") { Required = true };
         prepare.Options.Add(config); prepare.Options.Add(saves); prepare.Options.Add(output);
@@ -113,11 +113,11 @@ public static class RuntimeCommand
 
     private static void AddGuestCommand(Command root)
     {
-        var command = new Command("guest-prepare", "Pin emulator, guest and candidate plugin files");
+        var command = new Command("guest-prepare", CliText.Get("Cli_RuntimeCommand_AddGuestCommand_command_Help"));
         var emulator = new Option<string>("--emulator") { Required = true };
         var guest = new Option<string>("--guest") { Required = true };
-        var data = new Option<string>("--data") { Required = true, Description = "Candidate plugin directory" };
-        var output = new Option<string>("--output") { Required = true, Description = "New manifest path" };
+        var data = new Option<string>("--data") { Required = true, Description = CliText.Get("Cli_RuntimeCommand_AddGuestCommand_data_Help") };
+        var output = new Option<string>("--output") { Required = true, Description = CliText.Get("Cli_RuntimeCommand_AddGuestCommand_output_Help") };
         foreach (var option in new[] { emulator, guest, data, output }) command.Options.Add(option);
         command.SetAction(async (parse, token) => await Guard(async () =>
         {
@@ -128,15 +128,15 @@ public static class RuntimeCommand
         }));
         root.Subcommands.Add(command);
 
-        var isolated = new Command("guest-prepare-isolated", "Copy Xbox configs and saves into a new pinned run profile");
+        var isolated = new Command("guest-prepare-isolated", CliText.Get("Cli_RuntimeCommand_AddGuestCommand_isolated_Help"));
         var manifest = new Option<string>("--guest-manifest") { Required = true };
-        var game = new Option<string>("--game") { Required = true, Description = "Original guest game directory" };
+        var game = new Option<string>("--game") { Required = true, Description = CliText.Get("Cli_RuntimeCommand_AddGuestCommand_game_Help") };
         var config = new Option<string>("--config") { Required = true };
         var gameConfig = new Option<string?>("--game-config");
-        var saves = new Option<string>("--saves") { Required = true, Description = "Original content/save directory, or an empty directory" };
-        var initialSave = new Option<string?>("--initial-save") { Description = "Selected initial save, relative to --saves" };
+        var saves = new Option<string>("--saves") { Required = true, Description = CliText.Get("Cli_RuntimeCommand_AddGuestCommand_saves_Help") };
+        var initialSave = new Option<string?>("--initial-save") { Description = CliText.Get("Cli_RuntimeCommand_AddGuestCommand_initialSave_Help") };
         var scenario = new Option<string>("--scenario") { Required = true };
-        var destination = new Option<string>("--output") { Required = true, Description = "New isolated run directory" };
+        var destination = new Option<string>("--output") { Required = true, Description = CliText.Get("Cli_RuntimeCommand_AddGuestCommand_destination_Help") };
         foreach (var option in new Option[] { manifest, game, config, gameConfig, saves, initialSave, scenario, destination })
             isolated.Options.Add(option);
         isolated.SetAction(async (parse, token) => await Guard(async () =>
@@ -150,10 +150,10 @@ public static class RuntimeCommand
         }));
         root.Subcommands.Add(isolated);
 
-        var launch = new Command("guest-launch", "Launch a pinned isolated Xbox session with a bounded lifetime");
+        var launch = new Command("guest-launch", CliText.Get("Cli_RuntimeCommand_AddGuestCommand_launch_Help"));
         var launchProfile = new Option<string>("--profile") { Required = true };
-        var lifetime = new Option<int>("--seconds") { DefaultValueFactory = _ => 300, Description = "Session lifetime before normal close (1–3600 seconds)" };
-        var closeSeconds = new Option<int>("--close-seconds") { DefaultValueFactory = _ => 15, Description = "Normal close deadline (1–120 seconds)" };
+        var lifetime = new Option<int>("--seconds") { DefaultValueFactory = _ => 300, Description = CliText.Get("Cli_RuntimeCommand_AddGuestCommand_lifetime_Help") };
+        var closeSeconds = new Option<int>("--close-seconds") { DefaultValueFactory = _ => 15, Description = CliText.Get("Cli_RuntimeCommand_AddGuestCommand_closeSeconds_Help") };
         launch.Options.Add(launchProfile); launch.Options.Add(lifetime); launch.Options.Add(closeSeconds);
         launch.SetAction(async (parse, token) => await Guard(async () =>
         {
@@ -169,25 +169,25 @@ public static class RuntimeCommand
 
     private static void AddIsolationCommands(Command root)
     {
-        var prepare = new Command("prepare-isolated", "Prepare private configs/saves with a copied or explicitly reused PC installation");
-        var game = new Option<string>("--game") { Required = true, Description = "Original PC game directory" };
-        var destination = new Option<string>("--output") { Required = true, Description = "New session directory" };
-        var reuse = new Option<string?>("--reuse-installation") { Description = "Existing writable working installation, reserved sequentially; original assets must match --game" };
-        var liveControl = new Option<bool>("--live-control") { Description = "Prepare private background-input and live-script settings" };
-        var save = new Option<string?>("--save-file") { Description = "Copy only this .fos and optional .nvse sidecar instead of all Documents/Saves; configs remain private" };
-        var usvfs = new Option<string>("--usvfs") { Required = true, Description = "Pinned usvfs 0.5.7.2 release bin directory" };
-        var probe = new Option<string>("--probe") { Required = true, Description = "Built RuntimeIsolationPreflight.exe" };
-        var bridge = new Option<string>("--bridge") { Required = true, Description = "Built NvseRuntimeBridge.dll" };
-        var nvse = new Option<string?>("--nvse-directory") { Description = "Verified xNVSE package directory, if needed" };
-        var nvseArchive = new Option<string?>("--nvse-archive") { Description = "Source xNVSE archive to hash in the dependency manifest" };
+        var prepare = new Command("prepare-isolated", CliText.Get("Cli_RuntimeCommand_AddIsolationCommands_prepare_Help"));
+        var game = new Option<string>("--game") { Required = true, Description = CliText.Get("Cli_RuntimeCommand_AddIsolationCommands_game_Help") };
+        var destination = new Option<string>("--output") { Required = true, Description = CliText.Get("Cli_RuntimeCommand_AddIsolationCommands_destination_Help") };
+        var reuse = new Option<string?>("--reuse-installation") { Description = CliText.Get("Cli_RuntimeCommand_AddIsolationCommands_reuse_Help") };
+        var liveControl = new Option<bool>("--live-control") { Description = CliText.Get("Cli_RuntimeCommand_AddIsolationCommands_liveControl_Help") };
+        var save = new Option<string?>("--save-file") { Description = CliText.Get("Cli_RuntimeCommand_AddIsolationCommands_save_Help") };
+        var usvfs = new Option<string>("--usvfs") { Required = true, Description = CliText.Get("Cli_RuntimeCommand_AddIsolationCommands_usvfs_Help") };
+        var probe = new Option<string>("--probe") { Required = true, Description = CliText.Get("Cli_RuntimeCommand_AddIsolationCommands_probe_Help") };
+        var bridge = new Option<string>("--bridge") { Required = true, Description = CliText.Get("Cli_RuntimeCommand_AddIsolationCommands_bridge_Help") };
+        var nvse = new Option<string?>("--nvse-directory") { Description = CliText.Get("Cli_RuntimeCommand_AddIsolationCommands_nvse_Help") };
+        var nvseArchive = new Option<string?>("--nvse-archive") { Description = CliText.Get("Cli_RuntimeCommand_AddIsolationCommands_nvseArchive_Help") };
         var documents = new Option<string>("--documents")
         {
-            Description = "Original New Vegas Documents directory (including Saves)",
+            Description = CliText.Get("Cli_RuntimeCommand_AddIsolationCommands_documents_Help"),
             DefaultValueFactory = _ => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "My Games", "FalloutNV")
         };
         var local = new Option<string>("--local-data")
         {
-            Description = "Original New Vegas LocalAppData directory",
+            Description = CliText.Get("Cli_RuntimeCommand_AddIsolationCommands_local_Help"),
             DefaultValueFactory = _ => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FalloutNV")
         };
         foreach (var option in new Option[] { game, destination, usvfs, probe, bridge, nvse, nvseArchive, documents, local, reuse, save, liveControl }) prepare.Options.Add(option);
@@ -209,9 +209,9 @@ public static class RuntimeCommand
         {
             var description = name switch
             {
-                "launch" => "Launch the staged game and maintain its isolation controller until exit",
-                "release-installation" => "Release an unlaunched prepared working-installation reservation",
-                _ => "Verify actual session path redirection without launching the game"
+                "launch" => CliText.Get("Cli_RuntimeCommand_Isolation_Help1"),
+                "release-installation" => CliText.Get("Cli_RuntimeCommand_Isolation_Help2"),
+                _ => CliText.Get("Cli_RuntimeCommand_Isolation_Help3")
             };
             var command = new Command(name, description);
             var manifest = new Option<string>("--profile") { Required = true };
@@ -250,13 +250,13 @@ public static class RuntimeCommand
 
     private static Command CaptureCommand(bool run)
     {
-        var command = new Command(run ? "run" : "capture", run ? "Run a scenario in a verified isolated engine session" : "Capture runtime messages and engine snapshots");
+        var command = new Command(run ? "run" : "capture", run ? CliText.Get("Cli_RuntimeCommand_CaptureCommand_command_HelpTrue") : CliText.Get("Cli_RuntimeCommand_CaptureCommand_command_HelpFalse"));
         var pid = new Option<int>("--pid") { Required = true };
-        var output = new Option<string>("--output") { Required = true, Description = "New NDJSON trace path" };
+        var output = new Option<string>("--output") { Required = true, Description = CliText.Get("Cli_RuntimeCommand_CaptureCommand_output_Help") };
         var seconds = new Option<int>("--seconds") { DefaultValueFactory = _ => 10 };
-        var scenario = new Option<string?>("--scenario") { Description = "JSON actions, expected milestones and observation deadline", Required = run };
-        var profile = new Option<string?>("--profile") { Description = run ? "Verified isolated-run profile manifest" : "Unsupported by capture; use runtime run for isolated profiles", Required = run };
-        var guestManifest = new Option<string?>("--guest-manifest") { Description = "Pinned Xbox guest and plugin files" };
+        var scenario = new Option<string?>("--scenario") { Description = CliText.Get("Cli_RuntimeCommand_CaptureCommand_scenario_Help"), Required = run };
+        var profile = new Option<string?>("--profile") { Description = run ? CliText.Get("Cli_RuntimeCommand_CaptureCommand_profile_HelpTrue") : CliText.Get("Cli_RuntimeCommand_CaptureCommand_profile_HelpFalse"), Required = run };
+        var guestManifest = new Option<string?>("--guest-manifest") { Description = CliText.Get("Cli_RuntimeCommand_CaptureCommand_guestManifest_Help") };
         command.Options.Add(pid); command.Options.Add(output); command.Options.Add(seconds);
         command.Options.Add(scenario); command.Options.Add(profile);
         if (!run) command.Options.Add(guestManifest);

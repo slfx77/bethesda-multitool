@@ -11,53 +11,51 @@ public static class RepackCommand
 {
     public static Command Create()
     {
-        var command = new Command("repack", "Convert Xbox 360 Fallout: New Vegas installation to PC format");
+        var command = new Command("repack", CliText.Get("Cli_RepackCommand_Create_command_Help"));
 
-        var sourceArg = new Argument<string>("source") { Description = "Path to Xbox 360 game folder" };
-        var outputArg = new Argument<string>("output") { Description = "Path to output folder" };
+        var sourceArg = new Argument<string>("source") { Description = CliText.Get("Cli_RepackCommand_Create_sourceArg_Help") };
+        var outputArg = new Argument<string>("output") { Description = CliText.Get("Cli_RepackCommand_Create_outputArg_Help") };
 
         var videoOpt = new Option<bool>("--video")
         {
-            Description = "Process video files (BIK)",
+            Description = CliText.Get("Cli_RepackCommand_Create_videoOpt_Help"),
             DefaultValueFactory = _ => true
         };
         var musicOpt = new Option<bool>("--music")
         {
-            Description = "Process music files (XMA to MP3)",
+            Description = CliText.Get("Cli_RepackCommand_Create_musicOpt_Help"),
             DefaultValueFactory = _ => true
         };
         var bsaOpt = new Option<bool>("--bsa")
         {
-            Description = "Process BSA archives",
+            Description = CliText.Get("Cli_RepackCommand_Create_bsaOpt_Help"),
             DefaultValueFactory = _ => true
         };
         var bsaFilesOpt = new Option<string[]>("--bsa-files")
         {
-            Description = "Only process these BSA file names (e.g. \"Fallout - Sound.bsa\"); "
-                          + "default is all BSAs in the source Data folder",
+            Description = CliText.Get("Cli_RepackCommand_Create_bsaFilesOpt_Help"),
             AllowMultipleArgumentsPerToken = true
         };
         var menusOpt = new Option<bool>("--menus")
         {
-            Description = "Unpack final_master_xml.dat into the loose Data/menus tree (required to boot)",
+            Description = CliText.Get("Cli_RepackCommand_Create_menusOpt_Help"),
             DefaultValueFactory = _ => true
         };
         var pcMenuDonorOpt = new Option<string?>("--pc-menu-donor")
         {
-            Description = "Vanilla PC Data folder (or Fallout - Misc.bsa) used to backfill the 9 "
-                          + "menus the console build lacks (book, load/save, trait select, ...) plus their prefabs"
+            Description = CliText.Get("Cli_RepackCommand_Create_pcMenuDonorOpt_Help")
         };
         var esmOpt = new Option<bool>("--esm")
         {
-            Description = "Process ESM master files",
+            Description = CliText.Get("Cli_RepackCommand_Create_esmOpt_Help"),
             DefaultValueFactory = _ => true
         };
         var espOpt = new Option<bool>("--esp")
         {
-            Description = "Process ESP plugin files",
+            Description = CliText.Get("Cli_RepackCommand_Create_espOpt_Help"),
             DefaultValueFactory = _ => true
         };
-        var verboseOpt = new Option<bool>("-v", "--verbose") { Description = "Show detailed progress" };
+        var verboseOpt = new Option<bool>("-v", "--verbose") { Description = CliText.Get("Cli_RepackCommand_Create_verboseOpt_Help") };
 
         command.Arguments.Add(sourceArg);
         command.Arguments.Add(outputArg);

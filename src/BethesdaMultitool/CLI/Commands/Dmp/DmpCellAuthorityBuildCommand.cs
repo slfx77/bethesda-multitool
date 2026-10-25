@@ -21,20 +21,20 @@ internal static class DmpCellAuthorityBuildCommand
     public static Command Create()
     {
         var command = new Command("build-cell-authority",
-            "Survey ESMs and DMPs to produce authoritative CELL metadata JSON");
+            CliText.Get("Cli_DmpCellAuthorityBuildCommand_Create_command_Help"));
 
         var dmpDirOpt = new Option<string?>("--dmp-dir")
         {
-            Description = "Directory of .dmp files to include as authority sources (runtime pCellMap)."
+            Description = CliText.Get("Cli_DmpCellAuthorityBuildCommand_Create_dmpDirOpt_Help")
         };
         var esmOpt = new Option<string[]?>("--esm")
         {
-            Description = "Path to a reference ESM/ESP. Repeat to include multiple builds.",
+            Description = CliText.Get("Cli_DmpCellAuthorityBuildCommand_Create_esmOpt_Help"),
             AllowMultipleArgumentsPerToken = true
         };
         var outputOpt = new Option<string?>("-o", "--output")
         {
-            Description = "Output JSON path (default: data/cell_worldspace_authority.json)."
+            Description = CliText.Get("Cli_DmpCellAuthorityBuildCommand_Create_outputOpt_Help")
         };
 
         command.Options.Add(dmpDirOpt);

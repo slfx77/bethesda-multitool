@@ -11,6 +11,6 @@ public static class Ba2Command
 {
     public static Command Create()
     {
-        return ArchiveCommand.BuildGroup("ba2", "BA2 archive operations (deprecated alias of 'archive')");
+        return ArchiveCommand.BuildGroup("ba2", CliText.Get("Cli_Ba2Command_BuildGroup_Help1"));
     }
 }

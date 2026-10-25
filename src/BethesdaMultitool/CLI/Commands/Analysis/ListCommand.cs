@@ -12,20 +12,20 @@ public static class ListCommand
 {
     public static Command Create()
     {
-        var command = new Command("list", "Browse parsed records from any supported file");
+        var command = new Command("list", CliText.Get("Cli_ListCommand_Create_command_Help"));
 
-        var fileArg = new Argument<string>("file") { Description = "ESM, ESP, or DMP file path" };
+        var fileArg = new Argument<string>("file") { Description = CliText.Get("Cli_ListCommand_Create_fileArg_Help") };
         var typeOpt = new Option<string?>("-t", "--type")
         {
-            Description = "Record type filter (e.g., NPC_, QUST, DIAL, WEAP, FACT)"
+            Description = CliText.Get("Cli_ListCommand_Create_typeOpt_Help")
         };
         var filterOpt = new Option<string?>("-f", "--filter")
         {
-            Description = "Filter EditorID or DisplayName (case-insensitive contains)"
+            Description = CliText.Get("Cli_ListCommand_Create_filterOpt_Help")
         };
         var limitOpt = new Option<int>("-l", "--limit")
         {
-            Description = "Max records to show (default: 50)",
+            Description = CliText.Get("Cli_ListCommand_Create_limitOpt_Help"),
             DefaultValueFactory = _ => 50
         };
 

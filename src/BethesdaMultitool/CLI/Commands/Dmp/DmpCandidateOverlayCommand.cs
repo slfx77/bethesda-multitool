@@ -65,41 +65,36 @@ internal static class DmpCandidateOverlayCommand
     {
         var command = new Command(
             "candidate-overlay",
-            "Build a VIEW-ONLY overlay ESP that places reviewed dangling-ref candidates into synthetic " +
-            "interior cells (with their dump base/position) so you can inspect the clusters WITH MODELS " +
-            "in the 3D viewer. Load FalloutNV.esm + this ESP via the GUI Load Order.");
+            CliText.Get("Cli_DmpCandidateOverlayCommand_Create_command_Help"));
 
         var csvArg = new Argument<string>("csv")
         {
             Description =
-                "Candidate CSV (highstrong_spatial.csv or corpus_candidates_clean.csv). Header-driven: " +
-                "needs FormID + PredCell columns; uses EDID/PredCellEDID and Spatial columns when present."
+                CliText.Get("Cli_DmpCandidateOverlayCommand_Create_csvArg_Help")
         };
         var dumpsOpt = new Option<string>("--dumps")
         {
-            Description = "A .dmp file or a directory of .dmp files to scan for the candidate structs",
+            Description = CliText.Get("Cli_DmpCandidateOverlayCommand_Create_dumpsOpt_Help"),
             Required = true
         };
         var outOpt = new Option<string?>("-o", "--output")
         {
-            Description = "Output overlay ESP path (default: TestOutput/candidate_overlay.esp)"
+            Description = CliText.Get("Cli_DmpCandidateOverlayCommand_Create_outOpt_Help")
         };
         var statusFilterOpt = new Option<string?>("--status")
         {
             Description =
-                "Comma-separated Spatial statuses to include (e.g. OK,FLAG,NO_CLUSTER). " +
-                "Default: all statuses present in the CSV. Ignored if the CSV has no Spatial column."
+                CliText.Get("Cli_DmpCandidateOverlayCommand_Create_statusFilterOpt_Help")
         };
         var splitByStatusOpt = new Option<bool>("--split-by-status")
         {
             Description =
-                "Emit a separate synthetic cell per (PredCell, status) so OK / FLAG clusters are " +
-                "browsable apart. Default true; set false to put a PredCell's candidates in one cell.",
+                CliText.Get("Cli_DmpCandidateOverlayCommand_Create_splitByStatusOpt_Help"),
             DefaultValueFactory = _ => true
         };
         var maxParallelOpt = new Option<int>("--max-parallel")
         {
-            Description = "Max DMPs to scan in parallel",
+            Description = CliText.Get("Cli_DmpCandidateOverlayCommand_Create_maxParallelOpt_Help"),
             DefaultValueFactory = _ => Math.Max(2, Environment.ProcessorCount / 2)
         };
 
@@ -595,7 +590,7 @@ internal static class DmpCandidateOverlayCommand
         {
             MasterFileName = "FalloutNV.esm",
             Author = "Xbox360MemoryCarver",
-            Description = "Candidate cluster overlay — VIEW ONLY, do not ship",
+            Description = CliText.Get("Cli_DmpCandidateOverlayCommand_BuildOverlay_options_Help"),
             // Leave this a plain ESP (no ESM/master flag): viewer-only, no navmesh edits.
             EmitMasterCellNavmAugmentation = false,
             ValidateOutput = false

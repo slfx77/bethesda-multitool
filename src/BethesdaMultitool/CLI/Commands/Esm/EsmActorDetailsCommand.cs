@@ -18,14 +18,14 @@ internal static class EsmActorDetailsCommand
     /// <summary>Creates an actor-details command that emits JSON to stdout or a new output file.</summary>
     internal static Command Create()
     {
-        var command = new Command("actor-details", "Inspect authored and template-resolved static actor data as JSON");
-        var input = new Argument<string>("actor-source") { Description = "ESM/ESP or DMP source" };
-        var actor = new Argument<string>("form-id") { Description = "Actor FormID (decimal or 0x hex); with --load-order, global hex, Plugin.esm:0xID, or EditorID" };
-        var level = new Option<ushort?>("--level") { Description = "Player level for eligible leveled-list candidates (1-65535)" };
-        var seed = new Option<uint?>("--seed") { Description = "Generate a repeatable inventory preview using this seed (requires --level)" };
-        var output = new Option<string?>("--output") { Description = "Write a new JSON file instead of stdout" };
-        var engineProfile = new Option<string?>("--engine-profile") { Description = "Calculation profile: fnv-pc-steam-1.4.0.525 (pc-retail alias)" };
-        var scenario = new Option<string?>("--scenario") { Description = "Statistics scenario JSON: playerLevel or bound runtimeTrace/calculationObservationSequence" };
+        var command = new Command("actor-details", CliText.Get("Cli_EsmActorDetailsCommand_Create_command_Help"));
+        var input = new Argument<string>("actor-source") { Description = CliText.Get("Cli_EsmActorDetailsCommand_Create_input_Help") };
+        var actor = new Argument<string>("form-id") { Description = CliText.Get("Cli_EsmActorDetailsCommand_Create_actor_Help") };
+        var level = new Option<ushort?>("--level") { Description = CliText.Get("Cli_EsmActorDetailsCommand_Create_level_Help") };
+        var seed = new Option<uint?>("--seed") { Description = CliText.Get("Cli_EsmActorDetailsCommand_Create_seed_Help") };
+        var output = new Option<string?>("--output") { Description = CliText.Get("Cli_EsmActorDetailsCommand_Create_output_Help") };
+        var engineProfile = new Option<string?>("--engine-profile") { Description = CliText.Get("Cli_EsmActorDetailsCommand_Create_engineProfile_Help") };
+        var scenario = new Option<string?>("--scenario") { Description = CliText.Get("Cli_EsmActorDetailsCommand_Create_scenario_Help") };
         var loadOrder = LoadOrderOptions.CreateOption();
         var allowMissing = LoadOrderOptions.CreateAllowMissingMastersOption();
         command.Arguments.Add(input);

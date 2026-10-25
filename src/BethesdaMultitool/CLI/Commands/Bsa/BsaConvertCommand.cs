@@ -19,19 +19,19 @@ internal static class BsaConvertCommand
     public static Command CreateConvertCommand()
     {
         var command = new Command("convert",
-            "Convert Xbox 360 BSA to PC format (extract, convert contents, repack)");
+            CliText.Get("Cli_BsaConvertCommand_CreateConvertCommand_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to Xbox 360 BSA file" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_BsaConvertCommand_CreateConvertCommand_inputArg_Help") };
         var outputOption = new Option<string>("-o", "--output")
         {
-            Description = "Output BSA file path",
+            Description = CliText.Get("Cli_BsaConvertCommand_CreateConvertCommand_outputOption_Help"),
             Required = true
         };
-        var noDdxOption = new Option<bool>("--no-ddx") { Description = "Skip DDX->DDS texture conversion" };
-        var noXmaOption = new Option<bool>("--no-xma") { Description = "Skip XMA->WAV audio conversion" };
-        var noNifOption = new Option<bool>("--no-nif") { Description = "Skip NIF endian conversion" };
-        var noCompressOption = new Option<bool>("--no-compress") { Description = "Don't compress output BSA" };
-        var verboseOption = new Option<bool>("-v", "--verbose") { Description = "Verbose output" };
+        var noDdxOption = new Option<bool>("--no-ddx") { Description = CliText.Get("Cli_BsaConvertCommand_CreateConvertCommand_noDdxOption_Help") };
+        var noXmaOption = new Option<bool>("--no-xma") { Description = CliText.Get("Cli_BsaConvertCommand_CreateConvertCommand_noXmaOption_Help") };
+        var noNifOption = new Option<bool>("--no-nif") { Description = CliText.Get("Cli_BsaConvertCommand_CreateConvertCommand_noNifOption_Help") };
+        var noCompressOption = new Option<bool>("--no-compress") { Description = CliText.Get("Cli_BsaConvertCommand_CreateConvertCommand_noCompressOption_Help") };
+        var verboseOption = new Option<bool>("-v", "--verbose") { Description = CliText.Get("Cli_BsaConvertCommand_CreateConvertCommand_verboseOption_Help") };
 
         command.Arguments.Add(inputArg);
         command.Options.Add(outputOption);

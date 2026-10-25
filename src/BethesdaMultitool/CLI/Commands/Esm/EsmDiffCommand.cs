@@ -14,32 +14,32 @@ public static class EsmDiffCommand
     /// </summary>
     public static Command CreateUnifiedDiffCommand()
     {
-        var command = new Command("diff", "Compare ESM files (2-way or 3-way based on provided options)");
+        var command = new Command("diff", CliText.Get("Cli_EsmDiffCommand_CreateUnifiedDiffCommand_command_Help"));
 
         var xboxOption = new Option<string?>("--xbox")
-            { Description = "Xbox 360 original ESM file (big-endian)" };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateUnifiedDiffCommand_xboxOption_Help") };
         var convertedOption = new Option<string?>("--converted")
-            { Description = "Converted ESM file (little-endian)" };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateUnifiedDiffCommand_convertedOption_Help") };
         var pcOption = new Option<string?>("--pc")
-            { Description = "PC reference ESM file (little-endian)" };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateUnifiedDiffCommand_pcOption_Help") };
         var formIdOption = new Option<string?>("-f", "--formid")
-            { Description = "Specific FormID to compare (hex, with or without 0x, e.g., 0x0017B37C)" };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateUnifiedDiffCommand_formIdOption_Help") };
         var typeOption = new Option<string?>("-t", "--type")
-            { Description = "Record type to filter (e.g., GMST, NPC_, CREA, DIAL)" };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateUnifiedDiffCommand_typeOption_Help") };
         var limitOption = new Option<int>("-l", "--limit")
-            { Description = "Max records to show (default: 5)", DefaultValueFactory = _ => 5 };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateUnifiedDiffCommand_limitOption_Help"), DefaultValueFactory = _ => 5 };
         var bytesOption = new Option<int>("-b", "--bytes")
-            { Description = "Max bytes to show per field (default: 64)", DefaultValueFactory = _ => 64 };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateUnifiedDiffCommand_bytesOption_Help"), DefaultValueFactory = _ => 64 };
         var showBytesOption = new Option<bool>("--show-bytes")
-            { Description = "Include byte dump lines in diffs (default: true)", DefaultValueFactory = _ => true };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateUnifiedDiffCommand_showBytesOption_Help"), DefaultValueFactory = _ => true };
         var semanticOption = new Option<bool>("--semantic")
-            { Description = "Show semantic field breakdown using schema definitions" };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateUnifiedDiffCommand_semanticOption_Help") };
         var headerOption = new Option<bool>("--header")
-            { Description = "Compare only the TES4 header record (two-way mode only)" };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateUnifiedDiffCommand_headerOption_Help") };
         var statsOption = new Option<bool>("--stats")
-            { Description = "Show statistics summary (two-way mode only)" };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateUnifiedDiffCommand_statsOption_Help") };
         var outputOption = new Option<string?>("-o", "--output")
-            { Description = "Output directory for TSV reports (two-way mode only)" };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateUnifiedDiffCommand_outputOption_Help") };
 
         command.Options.Add(xboxOption);
         command.Options.Add(convertedOption);
@@ -140,7 +140,7 @@ public static class EsmDiffCommand
     /// </summary>
     public static Command CreateDiff3Command()
     {
-        return CreateDiff3CommandCore("diff3", "Three-way diff: Xbox 360 original → Converted → PC reference");
+        return CreateDiff3CommandCore("diff3", CliText.Get("Cli_EsmDiffCommand_CreateDiff3CommandCore_Help1"));
     }
 
     private static Command CreateDiff3CommandCore(string name, string description)
@@ -148,23 +148,23 @@ public static class EsmDiffCommand
         var command = new Command(name, description);
 
         var xboxOption = new Option<string>("--xbox")
-            { Description = "Xbox 360 original ESM file (big-endian)", Arity = ArgumentArity.ExactlyOne };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateDiff3CommandCore_xboxOption_Help"), Arity = ArgumentArity.ExactlyOne };
         var convertedOption = new Option<string>("--converted")
-            { Description = "Converted ESM file (little-endian)", Arity = ArgumentArity.ExactlyOne };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateDiff3CommandCore_convertedOption_Help"), Arity = ArgumentArity.ExactlyOne };
         var pcOption = new Option<string>("--pc")
-            { Description = "PC reference ESM file (little-endian)", Arity = ArgumentArity.ExactlyOne };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateDiff3CommandCore_pcOption_Help"), Arity = ArgumentArity.ExactlyOne };
         var formIdOption = new Option<string?>("-f", "--formid")
-            { Description = "Specific FormID to compare (hex, with or without 0x, e.g., 0x0017B37C)" };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateDiff3CommandCore_formIdOption_Help") };
         var typeOption = new Option<string?>("-t", "--type")
-            { Description = "Record type to filter (e.g., GMST, NPC_, CREA, DIAL)" };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateDiff3CommandCore_typeOption_Help") };
         var limitOption = new Option<int>("-l", "--limit")
-            { Description = "Max records to show (default: 5)", DefaultValueFactory = _ => 5 };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateDiff3CommandCore_limitOption_Help"), DefaultValueFactory = _ => 5 };
         var bytesOption = new Option<int>("-b", "--bytes")
-            { Description = "Max bytes to show per field (default: 64)", DefaultValueFactory = _ => 64 };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateDiff3CommandCore_bytesOption_Help"), DefaultValueFactory = _ => 64 };
         var showBytesOption = new Option<bool>("--show-bytes")
-            { Description = "Include byte dump lines in diffs (default: true)", DefaultValueFactory = _ => true };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateDiff3CommandCore_showBytesOption_Help"), DefaultValueFactory = _ => true };
         var semanticOption = new Option<bool>("--semantic")
-            { Description = "Show semantic field breakdown using schema definitions" };
+            { Description = CliText.Get("Cli_EsmDiffCommand_CreateDiff3CommandCore_semanticOption_Help") };
 
         command.Options.Add(xboxOption);
         command.Options.Add(convertedOption);

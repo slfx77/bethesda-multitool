@@ -22,21 +22,21 @@ internal static class BsaExtractCommand
 {
     public static Command CreateExtractCommand()
     {
-        var command = new Command("extract", "Extract files from an archive (BSA or BA2)");
+        var command = new Command("extract", CliText.Get("Cli_BsaExtractCommand_CreateExtractCommand_command_Help"));
 
-        var inputArg = new Argument<string>("input") { Description = "Path to BSA or BA2 file" };
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_BsaExtractCommand_CreateExtractCommand_inputArg_Help") };
         var outputOption = new Option<string>("-o", "--output")
         {
-            Description = "Output directory",
+            Description = CliText.Get("Cli_BsaExtractCommand_CreateExtractCommand_outputOption_Help"),
             Required = true
         };
         var filterOption = new Option<string?>("-f", "--filter")
-            { Description = "Filter by glob pattern (e.g., *.nif, *benny*.nif) or extension (.nif)" };
-        var folderOption = new Option<string?>("-d", "--folder") { Description = "Filter by folder / path substring" };
-        var overwriteOption = new Option<bool>("--overwrite") { Description = "Overwrite existing files" };
+            { Description = CliText.Get("Cli_BsaExtractCommand_CreateExtractCommand_filterOption_Help") };
+        var folderOption = new Option<string?>("-d", "--folder") { Description = CliText.Get("Cli_BsaExtractCommand_CreateExtractCommand_folderOption_Help") };
+        var overwriteOption = new Option<bool>("--overwrite") { Description = CliText.Get("Cli_BsaExtractCommand_CreateExtractCommand_overwriteOption_Help") };
         var convertOption = new Option<bool>("-c", "--convert")
-            { Description = "Convert Xbox 360 formats to PC (DDX->DDS, XMA->WAV, NIF endian) — BSA only" };
-        var verboseOption = new Option<bool>("-v", "--verbose") { Description = "Verbose output" };
+            { Description = CliText.Get("Cli_BsaExtractCommand_CreateExtractCommand_convertOption_Help") };
+        var verboseOption = new Option<bool>("-v", "--verbose") { Description = CliText.Get("Cli_BsaExtractCommand_CreateExtractCommand_verboseOption_Help") };
 
         command.Arguments.Add(inputArg);
         command.Options.Add(outputOption);

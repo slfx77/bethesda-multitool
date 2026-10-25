@@ -24,22 +24,21 @@ internal static class DmpFormTypeCensusCommand
     {
         var inputArg = new Argument<string>("input")
         {
-            Description = "Path to a minidump file or a directory of .dmp files"
+            Description = CliText.Get("Cli_DmpFormTypeCensusCommand_Create_inputArg_Help")
         };
         var verboseOpt = new Option<bool>("--verbose", "-v")
         {
-            Description = "Show per-DMP detail table",
+            Description = CliText.Get("Cli_DmpFormTypeCensusCommand_Create_verboseOpt_Help"),
             DefaultValueFactory = _ => false
         };
         var csvOpt = new Option<string?>("--csv")
         {
             Description =
-                "Write the machine-readable corpus audit to this directory: dump_inventory.csv, " +
-                "formtype_by_dump.csv, esm_record_by_dump.csv, mapping_coverage.csv."
+                CliText.Get("Cli_DmpFormTypeCensusCommand_Create_csvOpt_Help")
         };
 
         var command = new Command("formtype-census",
-            "Audit FormType byte distributions across all DMP files to detect enum drift");
+            CliText.Get("Cli_DmpFormTypeCensusCommand_Create_command_Help"));
         command.Arguments.Add(inputArg);
         command.Options.Add(verboseOpt);
         command.Options.Add(csvOpt);

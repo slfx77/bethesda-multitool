@@ -18,7 +18,7 @@ public static class ArchiveCommand
 {
     public static Command Create()
     {
-        return BuildGroup("archive", "Archive operations (BSA / BA2) — accepts .bsa or .ba2");
+        return BuildGroup("archive", CliText.Get("Cli_ArchiveCommand_BuildGroup_Help1"));
     }
 
     /// <summary>
@@ -44,8 +44,8 @@ public static class ArchiveCommand
 
     private static Command CreateInfoCommand()
     {
-        var command = new Command("info", "Display archive information (BSA or BA2)");
-        var inputArg = new Argument<string>("input") { Description = "Path to BSA or BA2 file" };
+        var command = new Command("info", CliText.Get("Cli_ArchiveCommand_CreateInfoCommand_command_Help"));
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_ArchiveCommand_CreateInfoCommand_inputArg_Help") };
         command.Arguments.Add(inputArg);
         command.SetAction((parseResult, _) =>
         {
@@ -57,12 +57,12 @@ public static class ArchiveCommand
 
     private static Command CreateListCommand()
     {
-        var command = new Command("list", "List files in an archive (BSA or BA2)");
-        var inputArg = new Argument<string>("input") { Description = "Path to BSA or BA2 file" };
+        var command = new Command("list", CliText.Get("Cli_ArchiveCommand_CreateListCommand_command_Help"));
+        var inputArg = new Argument<string>("input") { Description = CliText.Get("Cli_ArchiveCommand_CreateListCommand_inputArg_Help") };
         var filterOption = new Option<string?>("-f", "--filter")
-            { Description = "Filter by extension (e.g., .nif, .dds)" };
+            { Description = CliText.Get("Cli_ArchiveCommand_CreateListCommand_filterOption_Help") };
         var folderOption = new Option<string?>("-d", "--folder")
-            { Description = "Filter by folder / path substring" };
+            { Description = CliText.Get("Cli_ArchiveCommand_CreateListCommand_folderOption_Help") };
         command.Arguments.Add(inputArg);
         command.Options.Add(filterOption);
         command.Options.Add(folderOption);

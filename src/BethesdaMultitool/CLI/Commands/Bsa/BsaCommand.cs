@@ -11,6 +11,6 @@ public static class BsaCommand
 {
     public static Command Create()
     {
-        return ArchiveCommand.BuildGroup("bsa", "BSA archive operations (deprecated alias of 'archive')");
+        return ArchiveCommand.BuildGroup("bsa", CliText.Get("Cli_BsaCommand_BuildGroup_Help1"));
     }
 }
