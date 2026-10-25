@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Bsa.Models;
+using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Bsa;
 
@@ -276,7 +277,8 @@ public sealed class BsaWriter : IDisposable
     }
 
     /// <summary>
-    ///     Writes the BSA archive to a file.
+    ///     Writes the complete archive beside the destination, then atomically replaces it.
+    ///     Failure or cancellation before publication preserves any existing destination.
     /// </summary>
     public void Write(string outputPath) => Write(outputPath, CancellationToken.None);
 
@@ -288,8 +290,14 @@ public sealed class BsaWriter : IDisposable
         if (_folders.Values.SelectMany(files => files).Any(file => file.SourcePath is not null &&
                 string.Equals(file.SourcePath, target, comparison)))
             throw new IOException("BSA output must differ from its registered source files.");
-        using var stream = File.Create(outputPath);
-        Write(stream, cancellationToken);
+        AtomicFileWriter.WriteAsync(target, (temporaryPath, token) =>
+        {
+            using var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write,
+                FileShare.None, 65536, FileOptions.SequentialScan);
+            Write(stream, token);
+            stream.Flush(true);
+            return Task.CompletedTask;
+        }, cancellationToken: cancellationToken).GetAwaiter().GetResult();
     }
 
     /// <summary>
