@@ -10,6 +10,50 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 /// </summary>
 public sealed class ActorThumbnailRecipeTests
 {
+    /// <summary>The native recipe retains the complete equipped actor and cannot reuse legacy CPU artwork.</summary>
+    [Fact]
+    public void NativeRecipeKeepsFullActorAndHasIndependentIdentity()
+    {
+        var native = ActorThumbnailRecipe.ActorsTabFullNative(96, 1.25);
+        var legacy = ActorThumbnailRecipe.ActorsTabHead(96, 1.25);
+
+        Assert.Equal("npc-browser-full-actor/bethesda-viewer-native", native.Renderer);
+        Assert.Equal(1, native.Revision);
+        Assert.False(native.HeadOnly);
+        Assert.False(native.NoEquip);
+        Assert.False(native.NoWeapon);
+        Assert.Equal(0f, native.Azimuth);
+        Assert.Equal(0f, native.Elevation);
+        Assert.Equal(96, native.CellPixels);
+        Assert.Equal(1.25, native.DeviceScale);
+        Assert.Null(native.PreviewPlayerLevel);
+        Assert.NotEqual(legacy.Renderer, native.Renderer);
+        Assert.NotEqual(legacy, native);
+        Assert.Equal(native, ActorThumbnailRecipe.ActorsTabFullNative(96, 1.25));
+    }
+
+    /// <summary>Native images cannot exceed the existing capture allocation bound.</summary>
+    /// <param name="size">An invalid requested edge.</param>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(4097)]
+    [InlineData(int.MaxValue)]
+    public void NativeRecipeRejectsOutOfRangeImageSize(int size)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => ActorThumbnailRecipe.ActorsTabFullNative(size, 1));
+    }
+
+    /// <summary>Both native allocation endpoints remain available.</summary>
+    /// <param name="size">An admitted endpoint.</param>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4096)]
+    public void NativeRecipeAcceptsBoundedEndpoints(int size)
+    {
+        Assert.Equal(size, ActorThumbnailRecipe.ActorsTabFullNative(size, 1).CellPixels);
+    }
+
     /// <summary>Head only, armor and weapon on, the front view at elevation 0 (90 and 0 degrees), the CPU producer.</summary>
     [Fact]
     public void ActorsTabHeadIsThePngExportWithFullBodyCleared()

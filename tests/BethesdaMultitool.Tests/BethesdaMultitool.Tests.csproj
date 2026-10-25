@@ -36,6 +36,9 @@
              Link="AppModels\LoadOrder.cs" />
     <Compile Include="..\..\src\BethesdaMultitool\App\Models\LoadOrderEntry.cs"
              Link="AppModels\LoadOrderEntry.cs" />
+    <!-- The actor capture owner has no UI or GPU dependencies; test its actual thread/drain lifecycle. -->
+    <Compile Include="..\..\src\BethesdaMultitool\App\Tabs\SingleFile\ActorNativeCaptureWorker.cs"
+             Link="App\ActorNativeCaptureWorker.cs" />
   </ItemGroup>
 
   <!-- The profiler is a WinUI executable and cannot be referenced from this platform-neutral test

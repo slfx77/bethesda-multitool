@@ -43,7 +43,7 @@ public sealed class ActorTilePersistenceSourceContractTests
         Assert.Empty(owners);
     }
 
-    /// <summary>The actor loader builds its persistence from the shared owner and disposes it after the drain.</summary>
+    /// <summary>Native tiles refuse incomplete disk receipts and retire the shared persistence owner after drain.</summary>
     [Fact]
     public void TheActorLoaderPersistsThroughTheSharedOwnerAndRetiresAfterTheDrain()
     {
@@ -51,11 +51,11 @@ public sealed class ActorTilePersistenceSourceContractTests
 
         var begin = SourceContract.Extract(loader, "internal void BeginSession(", "internal void Request(");
         SourceContract.AssertOrder(begin,
-            "new NpcBrowserSpriteComposer(service)",
             "ActorTilePersistence.Begin(",
+            "ActorTileRefusal.NoDependencyReceipts",
             "ApplicationThumbnailStorage.Thumbnails",
             "ApplicationThumbnailStorage.ActorTileManifests",
-            "new NpcSpriteActorTileProducer(composer, recipe, _persistence)",
+            "new NativeActorTileProducer(service, recipe)",
             "_loader.BeginContentSession(");
 
         var dispose = SourceContract.Extract(loader, "public async ValueTask DisposeAsync()",

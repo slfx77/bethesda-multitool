@@ -49,7 +49,7 @@ public sealed class AssetActorNodesSourceContractTests
         var loader = SourceContract.ReadAppSource("ActorThumbnailLoader.cs");
         var begin = SourceContract.Extract(loader, "internal void BeginSession(", "internal void Request(");
         SourceContract.AssertOrder(begin,
-            "new NpcSpriteActorTileProducer(composer, recipe, _persistence)",
+            "new NativeActorTileProducer(service, recipe)",
             "new ActorTileRoute(producer, source, _scheduler)",
             "_loader.BeginContentSession(");
         Assert.Contains("route.Draw(request, _scheduler.DefaultLane, sessionToken)", loader, StringComparison.Ordinal);

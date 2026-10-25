@@ -68,6 +68,7 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
     private NpcListItem? _publishedSelection;
     private ActorThumbnailRecipe _recipe;
     private Task _retirement = Task.CompletedTask;
+    private readonly HashSet<ActorThumbnailLoader> _retiringLoaders = [];
     private ActorThumbnailSourceIdentity? _source;
     private bool _synchronizing;
     private bool _tilesShowEditorId;
@@ -162,7 +163,7 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         }
 
         var scale = _list.XamlRoot?.RasterizationScale ?? _gallery.XamlRoot?.RasterizationScale ?? 1.0;
-        var recipe = ActorThumbnailRecipe.ActorsTabHead(ActorThumbnailLoader.CellPixels, scale);
+        var recipe = ActorThumbnailRecipe.ActorsTabFullNative(ActorThumbnailLoader.CellPixels, scale);
         var loader = new ActorThumbnailLoader(_gallery.DispatcherQueue, scale, _scheduler);
         try
         {
@@ -170,7 +171,8 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         }
         catch
         {
-            _ = loader.DisposeAsync().AsTask();
+            _retiringLoaders.Add(loader);
+            _retirement = RetirePendingAsync(_retirement);
             throw;
         }
 
@@ -185,8 +187,8 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
 
     /// <summary>Stops drawing for the current actor service and releases every tile.</summary>
     /// <returns>
-    ///     Completes once the loader has drained, after which the service may be disposed; faults when the drain failed,
-    ///     in which case the service must be retained.
+    ///     Completes only after the loader has successfully drained. Failed attempts retain their loader and leave this
+    ///     stable gate pending, so the existing deferred service disposal can complete after a later successful retry.
     /// </returns>
     internal Task Detach()
     {
@@ -202,10 +204,14 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         UpdatePresentation();
         if (loader is not null)
         {
-            _retirement = RetireAsync(loader);
+            _retiringLoaders.Add(loader);
+        }
+        if (loader is not null || (_retirement.IsCompleted && _retiringLoaders.Count > 0))
+        {
+            _retirement = RetirePendingAsync(_retirement);
         }
 
-        return _retirement;
+        return Task.WhenAll(_retiringLoaders.Select(static pending => pending.RetirementCompleted));
     }
 
     /// <summary>Shows the rows the list now shows, reusing every tile already made for a row.</summary>
@@ -330,10 +336,13 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
     }
 
     /// <summary>Detaches, waits for the loader to drain, then retires Shared's view, as the asset browser does.</summary>
-    /// <returns>The single disposal; a failed drain faults it and leaves the view undisposed.</returns>
+    /// <returns>The active attempt; a settled failed drain may be retried without discarding its retained loader.</returns>
     public ValueTask DisposeAsync()
     {
-        _disposal ??= DisposeCoreAsync();
+        if (_disposal is null || _disposal.IsFaulted || _disposal.IsCanceled)
+        {
+            _disposal = DisposeCoreAsync();
+        }
         return new ValueTask(_disposal);
     }
 
@@ -349,8 +358,29 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         var retirement = Detach();
         _pause?.Dispose();
         _pause = null;
+        // Report a failed attempt instead of waiting forever on the success gate that retains the source.
+        await _retirement;
         await retirement;
         _gallery.Dispose();
+    }
+
+    /// <summary>Retries retained loaders after the previous attempt settles, preserving every reference until success.</summary>
+    private async Task RetirePendingAsync(Task previous)
+    {
+        try
+        {
+            await previous;
+        }
+        catch (Exception exception)
+        {
+            Logger.Instance.Warn("[ActorGallery] retrying retained tile cleanup after: {0}", exception.Message);
+        }
+
+        foreach (var loader in _retiringLoaders.ToArray())
+        {
+            await RetireAsync(loader);
+            _retiringLoaders.Remove(loader);
+        }
     }
 
     /// <summary>Cancels and drains one loader, reporting a failed drain and keeping it observable as a fault.</summary>

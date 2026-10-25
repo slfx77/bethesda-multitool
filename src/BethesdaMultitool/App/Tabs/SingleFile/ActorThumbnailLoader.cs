@@ -15,9 +15,9 @@ namespace BethesdaMultitool;
 ///         Shared runs one dedicated newest-first worker per session (NewestFirstWorker: the newest request is taken
 ///         first, the oldest waiting request is dropped past 512), skips a tile that is no longer realized when its turn
 ///         comes (ThumbnailLoader.Work), and keys its byte-bounded cache by <see cref="ActorThumbnailRequest" /> equality,
-///         which is the full <see cref="ActorThumbnailKey" />. One worker is also the concurrency cap: every composition
-///         serializes on the actor service's operation gate anyway, so a second worker would only queue on that monitor
-///         beside the 3D view. Every composition goes through <see cref="ActorTileScheduler{TRequest}" />, which keeps
+///         which is the full <see cref="ActorThumbnailKey" />. Both galleries retain their existing workers and scheduler
+///         lanes. Their producer serializes native captures on one fixed owner thread so failed native retirement can
+///         be retried safely. Every composition goes through <see cref="ActorTileScheduler{TRequest}" />, which keeps
 ///         tiles behind the selected actor.
 ///     </para>
 ///     <para>
@@ -25,10 +25,9 @@ namespace BethesdaMultitool;
 ///         never waits for its predecessor; while both exist the diagnostics show two rows.
 ///     </para>
 ///     <para>
-///         Each loader also owns its open's <see cref="ActorTilePersistence" /> (plan slice A4): tiles are stored in, and
-///         served from, the application's shared thumbnail storage (<see cref="ApplicationThumbnailStorage" />, the owner
-///         the asset browser's loader uses too) under their full identity. The persistence is disposed after the worker
-///         has drained.
+///         Each loader also owns its open's <see cref="ActorTilePersistence" /> (plan slice A4). Native tiles remain
+///         memory-only until their GPU texture reads have complete dependency receipts. The persistence owner records
+///         that refusal and is disposed after the route and native producer have drained.
 ///     </para>
 ///     <para>
 ///         The producer is reached through the service's <see cref="ActorTileRoute" /> (plan slice A9), which the Assets
@@ -40,6 +39,12 @@ namespace BethesdaMultitool;
 /// </summary>
 internal sealed class ActorThumbnailLoader : IAsyncDisposable
 {
+    private readonly TaskCompletionSource _retirementCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private NativeActorTileProducer? _nativeProducer;
+
+    /// <summary>Completes only after every tile user and owned capture resource has successfully retired.</summary>
+    internal Task RetirementCompleted => _retirementCompleted.Task;
+
     /// <summary>The decoded edge in device pixels: the asset browser's cell (AssetBrowserTab.ThumbnailCellPixels).</summary>
     internal const int CellPixels = 96;
 
@@ -89,8 +94,8 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
     internal ActorTileRoute? Route => _route;
 
     /// <summary>
-    ///     Starts the one session this loader serves: the CPU producer over the actor service, through the open's disk
-    ///     cache and the service's tile route. The service must outlive the loader's drain.
+    ///     Starts the one session this loader serves: the full-actor native producer over the actor service and its
+    ///     bounded in-memory tile route. The service must outlive the loader's successful drain.
     /// </summary>
     /// <param name="service">The Actors tab's actor service.</param>
     /// <param name="source">The stated sources of that service, which every tile key of the route carries.</param>
@@ -108,10 +113,11 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
         }
 
         _started = true;
-        var composer = new NpcBrowserSpriteComposer(service);
-        _persistence = ActorTilePersistence.Begin(records, composer.DependencyRefusal, recipe,
+        // Native GPU texture reads do not yet provide the disk cache's complete dependency statement.
+        _persistence = ActorTilePersistence.Begin(records, ActorTileRefusal.NoDependencyReceipts, recipe,
             ApplicationThumbnailStorage.Thumbnails, ApplicationThumbnailStorage.ActorTileManifests);
-        var producer = new NpcSpriteActorTileProducer(composer, recipe, _persistence);
+        var producer = new NativeActorTileProducer(service, recipe);
+        _nativeProducer = producer;
         var route = new ActorTileRoute(producer, source, _scheduler);
         _routeObservation.Attach(route, () => route.CacheStatistics, route.TrimToBytes);
         _route = route;
@@ -136,8 +142,9 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
     }
 
     /// <summary>
-    ///     Cancels and drains the worker, retires the tile route (the Assets pane's compositions return first), stops the
-    ///     open's background hashing, then completes the cache observations; the service may be released after.
+    ///     Cancels and drains the worker, retires the tile route (the Assets pane's compositions return first), retires
+    ///     the native producer on its fixed thread, then stops hashing and completes the cache observations. Only then
+    ///     does the stable success gate permit the actor service to be released.
     /// </summary>
     /// <returns>
     ///     Completion of the drain, resumed on the caller's context as the asset browser's loader does. A failed drain
@@ -154,9 +161,19 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
             if (_route is { } route)
             {
                 await route.RetireAsync();
-                route.ClearCache();
-                _routeObservation.CompleteRetirement(route);
-                Logger.Instance.Info("[ActorGallery] tile route retired; compositions={0}.", route.Compositions);
+            }
+
+            if (_nativeProducer is { } producer)
+            {
+                // Failure retains the fixed thread and its borrowed source before any prerequisite is released.
+                await producer.DisposeAsync();
+            }
+
+            if (_route is { } retiredRoute)
+            {
+                retiredRoute.ClearCache();
+                _routeObservation.CompleteRetirement(retiredRoute);
+                Logger.Instance.Info("[ActorGallery] tile route retired; compositions={0}.", retiredRoute.Compositions);
             }
 
             if (_persistence is { } persistence)
@@ -169,6 +186,7 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
         _observation.CompleteRetirement(this);
         _observation.CompleteBrowserRetirement();
         _routeObservation.CompleteBrowserRetirement();
+        _retirementCompleted.TrySetResult();
     }
 
     /// <summary>Draws one tile on Shared's worker through the route, in this gallery's lane of the scheduler.</summary>

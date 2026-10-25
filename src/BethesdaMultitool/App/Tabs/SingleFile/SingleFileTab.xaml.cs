@@ -56,10 +56,10 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     public void Dispose() => _ = DisposeAndReportAsync();
 
     /// <summary>Releases dialogue's native inputs before disposing record and scene owners.</summary>
-    /// <returns>The same owner-cleanup operation for every caller.</returns>
+    /// <returns>The active cleanup operation; a settled failure may be retried without restarting successful disposal.</returns>
     public ValueTask DisposeAsync()
     {
-        if (_disposeTask is null)
+        if (_disposeTask is null || _disposeTask.IsFaulted || _disposeTask.IsCanceled)
         {
             var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             _disposeTask = completion.Task;

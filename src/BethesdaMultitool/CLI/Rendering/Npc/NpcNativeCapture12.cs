@@ -28,6 +28,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
     private readonly int _size;
     private NpcBrowserService? _source;
     private BethesdaSceneViewerGraphicsContext12.BethesdaSceneViewerGraphicsLease12? _lease;
+    private BethesdaSceneViewerGraphicsContext12? _independentGraphics;
     private BethesdaViewerRenderSession12? _session;
     private GpuOffscreenSceneTarget12? _target;
     private RetiredResourceDisposal? _retiredResources;
@@ -47,6 +48,24 @@ internal sealed class NpcNativeCapture12 : IDisposable
     /// <summary>True only while native uses are retired and a source or output error can leave this batch reusable.</summary>
     internal bool CanContinue => !_disposed && !_unfencedSubmission && !_nativeUseUnproven;
 
+    /// <summary>Retries only the stopped capture owned by this calling thread; other owners remain untouched.</summary>
+    internal static void RetryRetirementOnCurrentThread()
+    {
+        lock (CaptureGate)
+        {
+            if (_retained is not { } owner || owner._threadId != Environment.CurrentManagedThreadId)
+            {
+                return;
+            }
+            owner.VerifyAccess();
+            if (owner._running)
+            {
+                throw new InvalidOperationException("A running native actor capture cannot be retired by a callback.");
+            }
+            owner.Dispose();
+        }
+    }
+
     /// <summary>Runs one serialized command batch and retires its native dependents before releasing source inputs.</summary>
     /// <param name="settings">Admitted native render options.</param>
     /// <param name="resolver">Already decoded, source-aware actor records; no ESM reread occurs.</param>
@@ -59,9 +78,57 @@ internal sealed class NpcNativeCapture12 : IDisposable
         ArgumentNullException.ThrowIfNull(resolver);
         ArgumentNullException.ThrowIfNull(texturePaths);
         ArgumentNullException.ThrowIfNull(render);
+        RunOwned(settings.SpriteSize, owner =>
+        {
+            using var preparation = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            owner.Initialize(settings, resolver, texturePaths, preparation.Token);
+            render(owner);
+        });
+    }
+
+    /// <summary>Captures an owned full-actor scene on the calling thumbnail worker, without borrowing the UI graphics stack.</summary>
+    /// <param name="scene">Prepared geometry, generated textures and the immutable source plan owned by this scene.</param>
+    /// <param name="size">Square output dimension between 1 and 4096.</param>
+    /// <param name="cancellationToken">The existing tile scheduler's cancellation and source-generation token.</param>
+    /// <returns>Detached RGBA pixels only after native retirement has completed.</returns>
+    internal static SpriteResult CapturePrepared(BethesdaViewerScene scene, int size,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(size, 4096);
+        cancellationToken.ThrowIfCancellationRequested();
+        SpriteResult? image = null;
+        RunOwned(size, owner =>
+        {
+            using var preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            preparation.CancelAfter(TimeSpan.FromMinutes(2));
+            var token = preparation.Token;
+            owner.InitializeIndependent(token);
+            image = owner.CaptureScene(scene, token);
+        }, waitForCapture: true, cancellationToken);
+        return image ?? throw new InvalidOperationException("Native actor capture completed without pixels.");
+    }
+
+    /// <summary>Retains the complete native graph before initialization and retires it on the same calling thread.</summary>
+    /// <remarks>
+    /// A failed retirement remains retained. Only its creating thread can retry disposal on a later capture;
+    /// other capture owners refuse admission. The actor producer's fixed thread retries cleanup during its drain.
+    /// </remarks>
+    private static void RunOwned(int size, Action<NpcNativeCapture12> render, bool waitForCapture = false,
+        CancellationToken cancellationToken = default)
+    {
         NpcNativeCapture12 owner;
         lock (CaptureGate)
         {
+            // The two existing gallery workers wait at this existing ownership gate; no second work queue is added.
+            // Keep cancellation observable while another worker finishes its capture and native retirement.
+            while (waitForCapture && _retained is { _running: true })
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                Monitor.Wait(CaptureGate, 50);
+            }
+            cancellationToken.ThrowIfCancellationRequested();
             if (_retained is { } previous)
             {
                 previous.VerifyAccess();
@@ -71,15 +138,13 @@ internal sealed class NpcNativeCapture12 : IDisposable
                 }
                 previous.Dispose();
             }
-            owner = new NpcNativeCapture12(settings.SpriteSize) { _running = true };
+            owner = new NpcNativeCapture12(size) { _running = true };
             _retained = owner;
         }
 
         Exception? failure = null;
         try
         {
-            using var preparation = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-            owner.Initialize(settings, resolver, texturePaths, preparation.Token);
             render(owner);
         }
         catch (Exception exception)
@@ -88,7 +153,6 @@ internal sealed class NpcNativeCapture12 : IDisposable
         }
         finally
         {
-            owner._running = false;
             try
             {
                 owner.Dispose();
@@ -98,11 +162,31 @@ internal sealed class NpcNativeCapture12 : IDisposable
                 failure = failure is null ? exception : new AggregateException(
                     "Native actor capture failed and resource retirement remains pending.", failure, exception);
             }
+            finally
+            {
+                lock (CaptureGate)
+                {
+                    owner._running = false;
+                    Monitor.PulseAll(CaptureGate);
+                }
+            }
         }
         if (failure is not null)
         {
             ExceptionDispatchInfo.Capture(failure).Throw();
         }
+    }
+
+    /// <summary>Creates the existing native stack independently so a gallery worker cannot mutate live-viewer descriptors.</summary>
+    private void InitializeIndependent(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _independentGraphics = BethesdaSceneViewerGraphicsContext12.CreateIndependent();
+        cancellationToken.ThrowIfCancellationRequested();
+        _session = new BethesdaViewerRenderSession12();
+        _session.Initialize(_independentGraphics);
+        GpuOffscreenSceneTarget12.CreateRetained(_independentGraphics.Gpu, _size, _size, target => _target = target);
+        cancellationToken.ThrowIfCancellationRequested();
     }
 
     /// <summary>Opens the established actor source service and the existing native viewport graphics stack.</summary>
@@ -140,9 +224,6 @@ internal sealed class NpcNativeCapture12 : IDisposable
             throw new InvalidOperationException("The previous native actor operation has not established safe reuse.");
         }
         var source = _source ?? throw new InvalidOperationException("Actor sources are unavailable.");
-        var session = _session ?? throw new InvalidOperationException("Native actor renderer is unavailable.");
-        var target = _target ?? throw new InvalidOperationException("Native actor target is unavailable.");
-        var graphics = _lease?.Context ?? throw new InvalidOperationException("Native actor graphics are unavailable.");
         using var preparation = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var token = preparation.Token;
         var scene = source.BuildViewerScene(formId, options, cancellationToken: token);
@@ -150,6 +231,22 @@ internal sealed class NpcNativeCapture12 : IDisposable
         {
             return null;
         }
+        return CaptureScene(scene, token);
+    }
+
+    /// <summary>Uses the same settled initial-pose rendering for command captures and full-actor gallery thumbnails.</summary>
+    private SpriteResult CaptureScene(BethesdaViewerScene scene, CancellationToken token)
+    {
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!CanContinue)
+        {
+            throw new InvalidOperationException("The previous native actor operation has not established safe reuse.");
+        }
+        var session = _session ?? throw new InvalidOperationException("Native actor renderer is unavailable.");
+        var target = _target ?? throw new InvalidOperationException("Native actor target is unavailable.");
+        var graphics = _independentGraphics ?? _lease?.Context ??
+            throw new InvalidOperationException("Native actor graphics are unavailable.");
         token.ThrowIfCancellationRequested();
         // Source composition failures above have not changed native ownership. From scene replacement
         // until the final fence succeeds, an exception must prevent another actor from reusing it.
@@ -250,21 +347,24 @@ internal sealed class NpcNativeCapture12 : IDisposable
     {
         VerifyAccess();
         _disposed = true;
-        if (!_retirementProven && _lease is { } lease)
+        if (!_retirementProven)
         {
-            var graphics = lease.Context;
-            if (!graphics.IsDeviceTerminal)
+            var graphics = _independentGraphics ?? _lease?.Context;
+            if (graphics is not null)
             {
-                if (_unfencedSubmission)
+                if (!graphics.IsDeviceTerminal)
                 {
-                    graphics.TerminalizeDeviceAfterUnfencedSubmission();
+                    if (_unfencedSubmission)
+                    {
+                        graphics.TerminalizeDeviceAfterUnfencedSubmission();
+                    }
+                    else
+                    {
+                        graphics.WaitForGpuIdle();
+                    }
                 }
-                else
-                {
-                    graphics.WaitForGpuIdle();
-                }
+                _retirementProven = true;
             }
-            _retirementProven = true;
         }
         if (_retiredResources is null)
         {
@@ -272,6 +372,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
             retired.Add(_session, "native actor render session");
             retired.Add(_target, "native actor offscreen target");
             retired.Add(_lease, "native actor graphics lease", 1);
+            retired.Add(_independentGraphics, "independent actor thumbnail graphics", 1);
             retired.Add(_source, "actor source archives and generated textures", 2);
             _retiredResources = retired;
         }
