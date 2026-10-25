@@ -212,6 +212,33 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         }
     }
 
+    /// <summary>Returns an initial-pose portrait only when its vertices and joints are the actual uploaded pose.</summary>
+    /// <param name="bounds">The qualified region in the current materialized world space.</param>
+    /// <returns>False when anatomy or dynamic deformation cannot be represented by the retained pose.</returns>
+    internal bool TryGetActorPortraitBounds(out BethesdaViewerBounds bounds)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        bounds = default;
+        if (_scene?.ActorPortrait is not { } binding || _posedScene is not { } posed ||
+            posed.Source.AnimationClips.Count != 0 || _speech is not null)
+        {
+            return false;
+        }
+        return BethesdaActorPortraitPolicy.TryResolveBounds(binding,
+            index => posed.Source.Nodes[index].WorldTransform, Positions(), out bounds);
+
+        IEnumerable<(int Part, System.Numerics.Vector3 Position)> Positions()
+        {
+            for (var part = 0; part < posed.Mesh.Submeshes.Count; part++)
+            {
+                foreach (var vertex in posed.Mesh.Submeshes[part].Vertices)
+                {
+                    yield return (part, vertex.Position);
+                }
+            }
+        }
+    }
+
     public void SelectAnimationClip(int clipIndex)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

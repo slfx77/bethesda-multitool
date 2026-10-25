@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using BethesdaMultitool.Core.Collections;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
@@ -61,6 +62,8 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
     private readonly Dictionary<NpcListItem, ActorGalleryItem> _tiles = new(ReferenceEqualityComparer.Instance);
     private readonly ToggleButton _toggle;
     private Task? _disposal;
+    [SuppressMessage("Usage", "CA2213", Justification =
+        "Detach transfers this loader to _retiringLoaders; RetirePendingAsync awaits its disposal and retains failed drains for retry.")]
     private ActorThumbnailLoader? _loader;
     private IDisposable? _pause;
     private bool _presentationActive;

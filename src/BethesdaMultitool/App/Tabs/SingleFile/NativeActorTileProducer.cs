@@ -14,7 +14,8 @@ namespace BethesdaMultitool;
 /// the native session independently owns texture-source leases from the captured source plan until native retirement.
 /// Each uncached draw creates and retires its own graphics context. The fixed capture thread also retries any failed
 /// retirement; its disposal must succeed after route drain and before the gallery releases the actor service.
-/// This first native recipe frames the complete actor; it does not claim an anatomical crop, eye gaze or Skyrim idle.
+/// Qualified humanoids receive a camera-only portrait; creatures and unresolved rigs retain the full frame.
+/// No eye gaze or Skyrim idle is synthesized.
 /// </remarks>
 internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDisposable
 {
@@ -27,7 +28,7 @@ internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDispos
         ArgumentNullException.ThrowIfNull(service);
         if (recipe.Renderer != ActorThumbnailRecipe.NativeFullActorRenderer ||
             recipe.Revision != ActorThumbnailRecipe.NativeFullActorRevision || recipe.HeadOnly ||
-            recipe.NoEquip || recipe.NoWeapon || recipe.Azimuth != 0f || recipe.Elevation != 0f ||
+            recipe.NoEquip || recipe.NoWeapon || recipe.Azimuth != 45f || recipe.Elevation != 0f ||
             recipe.PreviewPlayerLevel is not null || recipe.CellPixels > 4096)
         {
             throw new ArgumentException("Native actor tiles require the complete initial-pose actor recipe.", nameof(recipe));
@@ -71,7 +72,7 @@ internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDispos
                 : NpcSpriteActorTileProducer.NoGeometryReason);
         }
         // Existing composition applies authored KF poses where supported and explicitly keeps Skyrim in bind pose.
-        var sprite = NpcNativeCapture12.CapturePrepared(scene, Recipe.CellPixels, cancellationToken);
+        var sprite = NpcNativeCapture12.CapturePrepared(scene, Recipe.CellPixels, portrait: true, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         Logger.Instance.Info("[ActorGallery] native full-actor tile formId=0x{0:X8}, size={1}, elapsedMs={2:F1}, independent context retired.",
             actor.FormId, Recipe.CellPixels, Stopwatch.GetElapsedTime(started).TotalMilliseconds);

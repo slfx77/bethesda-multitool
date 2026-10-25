@@ -1,5 +1,6 @@
 #if WINDOWS_GUI
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.ExceptionServices;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
@@ -26,9 +27,15 @@ internal sealed class NpcNativeCapture12 : IDisposable
     private static NpcNativeCapture12? _retained;
     private readonly int _threadId = Environment.CurrentManagedThreadId;
     private readonly int _size;
+    private CancellationToken _commandCancellationToken;
+    private bool _portrait;
     private NpcBrowserService? _source;
     private BethesdaSceneViewerGraphicsContext12.BethesdaSceneViewerGraphicsLease12? _lease;
+    [SuppressMessage("Usage", "CA2213", Justification =
+        "Dispose transfers graphics to RetiredResourceDisposal stage 1 after GPU retirement; failed child disposal retains this prerequisite.")]
     private BethesdaSceneViewerGraphicsContext12? _independentGraphics;
+    [SuppressMessage("Usage", "CA2213", Justification =
+        "Dispose transfers the session to RetiredResourceDisposal stage 0 after GPU retirement and retains failed release actions for retry.")]
     private BethesdaViewerRenderSession12? _session;
     private GpuOffscreenSceneTarget12? _target;
     private RetiredResourceDisposal? _retiredResources;
@@ -71,8 +78,9 @@ internal sealed class NpcNativeCapture12 : IDisposable
     /// <param name="resolver">Already decoded, source-aware actor records; no ESM reread occurs.</param>
     /// <param name="texturePaths">Validated texture sources in their existing resolution order.</param>
     /// <param name="render">Synchronous batch body; it must not retain or move the capture owner to another thread.</param>
+    /// <param name="cancellationToken">The command cancellation signal, linked to the existing preparation deadline.</param>
     internal static void Run(NpcRenderSettings settings, NpcAppearanceResolver resolver, string[] texturePaths,
-        Action<NpcNativeCapture12> render)
+        Action<NpcNativeCapture12> render, CancellationToken cancellationToken = default)
     {
         NpcNativeCapturePolicy.Validate(settings);
         ArgumentNullException.ThrowIfNull(resolver);
@@ -80,18 +88,22 @@ internal sealed class NpcNativeCapture12 : IDisposable
         ArgumentNullException.ThrowIfNull(render);
         RunOwned(settings.SpriteSize, owner =>
         {
-            using var preparation = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            owner._commandCancellationToken = cancellationToken;
+            owner._portrait = settings.Portrait;
+            using var preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            preparation.CancelAfter(TimeSpan.FromMinutes(2));
             owner.Initialize(settings, resolver, texturePaths, preparation.Token);
             render(owner);
-        });
+        }, cancellationToken: cancellationToken);
     }
 
     /// <summary>Captures an owned full-actor scene on the calling thumbnail worker, without borrowing the UI graphics stack.</summary>
     /// <param name="scene">Prepared geometry, generated textures and the immutable source plan owned by this scene.</param>
     /// <param name="size">Square output dimension between 1 and 4096.</param>
+    /// <param name="portrait">Frames qualified humanoids as portraits; all other scenes retain the complete frame.</param>
     /// <param name="cancellationToken">The existing tile scheduler's cancellation and source-generation token.</param>
     /// <returns>Detached RGBA pixels only after native retirement has completed.</returns>
-    internal static SpriteResult CapturePrepared(BethesdaViewerScene scene, int size,
+    internal static SpriteResult CapturePrepared(BethesdaViewerScene scene, int size, bool portrait,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scene);
@@ -104,6 +116,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
             using var preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             preparation.CancelAfter(TimeSpan.FromMinutes(2));
             var token = preparation.Token;
+            owner._portrait = portrait;
             owner.InitializeIndependent(token);
             image = owner.CaptureScene(scene, token);
         }, waitForCapture: true, cancellationToken);
@@ -185,7 +198,8 @@ internal sealed class NpcNativeCapture12 : IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         _session = new BethesdaViewerRenderSession12();
         _session.Initialize(_independentGraphics);
-        GpuOffscreenSceneTarget12.CreateRetained(_independentGraphics.Gpu, _size, _size, target => _target = target);
+        // The callback retains partial construction; the assignment also states successful ownership explicitly.
+        _target = GpuOffscreenSceneTarget12.CreateRetained(_independentGraphics.Gpu, _size, _size, target => _target = target);
         cancellationToken.ThrowIfCancellationRequested();
     }
 
@@ -204,7 +218,8 @@ internal sealed class NpcNativeCapture12 : IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         _session = new BethesdaViewerRenderSession12();
         _session.Initialize(_lease.Context);
-        GpuOffscreenSceneTarget12.CreateRetained(_lease.Context.Gpu, _size, _size, target => _target = target);
+        // Retain the target before allocation so failed initialization remains reachable for retirement.
+        _target = GpuOffscreenSceneTarget12.CreateRetained(_lease.Context.Gpu, _size, _size, target => _target = target);
         cancellationToken.ThrowIfCancellationRequested();
         AnsiConsole.MarkupLine("Native actor capture: [cyan]{0}[/], {1}x{1}, live viewer presentation",
             _lease.Context.IsSoftwareAdapter ? "D3D12 WARP" : "D3D12 hardware", _size);
@@ -224,7 +239,8 @@ internal sealed class NpcNativeCapture12 : IDisposable
             throw new InvalidOperationException("The previous native actor operation has not established safe reuse.");
         }
         var source = _source ?? throw new InvalidOperationException("Actor sources are unavailable.");
-        using var preparation = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        using var preparation = CancellationTokenSource.CreateLinkedTokenSource(_commandCancellationToken);
+        preparation.CancelAfter(TimeSpan.FromMinutes(2));
         var token = preparation.Token;
         var scene = source.BuildViewerScene(formId, options, cancellationToken: token);
         if (scene is null)
@@ -232,6 +248,23 @@ internal sealed class NpcNativeCapture12 : IDisposable
             return null;
         }
         return CaptureScene(scene, token);
+    }
+
+    /// <summary>Composes a complete creature with the requested authored pose and weapon options.</summary>
+    internal SpriteResult? CaptureCreature(uint formId, CreatureCompositionOptions options)
+    {
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!CanContinue)
+        {
+            throw new InvalidOperationException("The previous native actor operation has not established safe reuse.");
+        }
+        var source = _source ?? throw new InvalidOperationException("Actor sources are unavailable.");
+        using var preparation = CancellationTokenSource.CreateLinkedTokenSource(_commandCancellationToken);
+        preparation.CancelAfter(TimeSpan.FromMinutes(2));
+        var token = preparation.Token;
+        var scene = source.BuildCreatureViewerScene(formId, options, token);
+        return scene is null ? null : CaptureScene(scene, token);
     }
 
     /// <summary>Uses the same settled initial-pose rendering for command captures and full-actor gallery thumbnails.</summary>
@@ -257,7 +290,14 @@ internal sealed class NpcNativeCapture12 : IDisposable
         session.SetAnimationPlaying(false);
         session.SeekAnimation(0f);
         var camera = new BethesdaSceneViewerCamera();
-        camera.Frame(scene.Bounds, scene.Game, scene.Purpose);
+        if (_portrait && scene.Bounds is { IsFinite: true } sceneBounds && session.TryGetActorPortraitBounds(out var portraitBounds))
+        {
+            camera.FrameActorPortrait(sceneBounds, portraitBounds, scene.Game);
+        }
+        else
+        {
+            camera.Frame(scene.Bounds, scene.Game, scene.Purpose);
+        }
         var settlementStarted = Stopwatch.GetTimestamp();
         while (true)
         {
@@ -313,8 +353,11 @@ internal sealed class NpcNativeCapture12 : IDisposable
                 var size = scene.Bounds?.Size ?? default;
                 return new SpriteResult
                 {
-                    Pixels = pixels, Width = _size, Height = _size,
-                    BoundsWidth = size.X, BoundsHeight = size.Z,
+                    Pixels = pixels,
+                    Width = _size,
+                    Height = _size,
+                    BoundsWidth = size.X,
+                    BoundsHeight = size.Z,
                     HasTexture = scene.MeshParts.Any(static part => part.Submesh.DiffuseTexturePath is not null)
                 };
             }

@@ -596,6 +596,7 @@ internal sealed partial class NpcBrowserService : IDisposable
             viewerScene.AssetReadReceipts = meshReads.Receipts.Concat(textureReads?.Receipts ?? []).Distinct().ToArray();
             viewerScene.AssetUses = BethesdaMultitool.Core.Formats.Nif.Rendering.Scene.SceneAssetUses.WithResolvedTextureReads(
                 viewerScene.AssetUses, _textureResolver, viewerScene.AssetReadReceipts).Bind(viewerScene.AssetReadReceipts);
+            viewerScene.ActorPortrait = options.HeadOnly ? null : BethesdaActorPortraitPolicy.Bind(viewerScene, appearance);
             CaptureReferencedGeneratedTextures(viewerScene, appearance);
             NpcBoundaryVertexStitcher.PopulateViewerSceneBoundaryGroups(viewerScene);
             return viewerScene;
@@ -614,6 +615,18 @@ internal sealed partial class NpcBrowserService : IDisposable
     public BethesdaViewerScene? BuildCreatureViewerScene(uint creatureFormId, bool bindPose = false,
         CancellationToken cancellationToken = default)
     {
+        return BuildCreatureViewerScene(creatureFormId, new CreatureCompositionOptions
+        {
+            IncludeWeapon = true,
+            BindPose = bindPose
+        }, cancellationToken);
+    }
+
+    /// <summary>Composes the same full creature scene while preserving existing command composition choices.</summary>
+    internal BethesdaViewerScene? BuildCreatureViewerScene(uint creatureFormId, CreatureCompositionOptions options,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
         using var operation = _operationGate.Enter();
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -635,11 +648,7 @@ internal sealed partial class NpcBrowserService : IDisposable
             creature,
             _meshArchives,
             _resolver,
-            new CreatureCompositionOptions
-            {
-                IncludeWeapon = true,
-                BindPose = bindPose
-            });
+            options);
         if (plan != null)
         {
             Log.Info(

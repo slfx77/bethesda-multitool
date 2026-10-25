@@ -190,6 +190,9 @@ internal sealed class BethesdaViewerScene
 
     internal BethesdaViewerBounds? Bounds { get; set; }
 
+    /// <summary>Optional exact source binding for camera-only humanoid portraits after full assembly.</summary>
+    internal BethesdaActorPortraitBinding? ActorPortrait { get; set; }
+
     internal List<BethesdaViewerNode> Nodes { get; } = [];
 
     internal List<BethesdaViewerMeshPart> MeshParts { get; } = [];

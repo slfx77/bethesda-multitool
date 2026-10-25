@@ -12,7 +12,6 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
 using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
-using BethesdaMultitool.Core.Games;
 using System.Globalization;
 using System.Security.Cryptography;
 using Spectre.Console;
@@ -21,7 +20,7 @@ namespace BethesdaMultitool.CLI.Rendering.Npc;
 
 internal static class NpcRenderPipeline
 {
-    internal static void Run(NpcRenderSettings settings)
+    internal static void Run(NpcRenderSettings settings, CancellationToken cancellationToken = default)
     {
         var error = NpcPipelineHelpers.ValidateInputPaths(
             settings.MeshesBsaPath,
@@ -72,16 +71,21 @@ internal static class NpcRenderPipeline
             resolver.CreatureCount,
             resolver.RaceCount);
 
-        if (resolver.Game == BethesdaGame.Skyrim && settings.ForceGpu)
+        if (NpcNativeCapturePolicy.ShouldUseNativeCapture(resolver.Game, settings.ForceGpu))
         {
             NpcNativeCapturePolicy.Validate(settings);
 #if WINDOWS_GUI
-            RenderNativeSkyrimNpcs(settings, resolver, texturesBsaPaths);
+            RenderNativeActors(settings, resolver, texturesBsaPaths, cancellationToken);
             return;
 #else
             throw new PlatformNotSupportedException(
-                "Skyrim native actor capture requires the Windows application and Direct3D 12.");
+                "Native actor capture requires the Windows application and Direct3D 12.");
 #endif
+        }
+
+        if (settings.Portrait)
+        {
+            throw new NotSupportedException("--portrait requires --gpu and a qualified native actor source profile.");
         }
 
         AnsiConsole.MarkupLine(
@@ -195,20 +199,22 @@ internal static class NpcRenderPipeline
     }
 
 #if WINDOWS_GUI
-    /// <summary>Captures original Skyrim actors through the live native scene renderer without entering the sprite adapter.</summary>
+    /// <summary>Captures admitted original actors and creatures through the live native scene renderer.</summary>
     /// <param name="settings">Existing command options admitted by the native capture policy.</param>
     /// <param name="resolver">The already decoded source-aware appearance index.</param>
     /// <param name="texturePaths">Validated texture archives in their original resolution order.</param>
-    private static void RenderNativeSkyrimNpcs(NpcRenderSettings settings, NpcAppearanceResolver resolver,
-        string[] texturePaths)
+    /// <param name="cancellationToken">The existing command cancellation signal.</param>
+    private static void RenderNativeActors(NpcRenderSettings settings, NpcAppearanceResolver resolver,
+        string[] texturePaths, CancellationToken cancellationToken)
     {
         var appearances = ResolveAppearances(settings, resolver, Path.GetFileName(settings.EsmPath));
         var creatures = ResolveCreatures(settings, resolver);
+        NpcNativeCapturePolicy.ValidateSelection(resolver.Game, appearances is { Count: > 0 }, creatures is { Count: > 0 });
         if (creatures is { Count: > 0 })
         {
-            throw new NotSupportedException("The native render-npc route currently accepts Skyrim NPC_ actors only.");
+            NpcNativeCapturePolicy.ValidateCreatureOptions(settings);
         }
-        if (appearances is not { Count: > 0 })
+        if (appearances is not { Count: > 0 } && creatures is not { Count: > 0 })
         {
             if (settings.NpcFilters is { Length: > 0 })
             {
@@ -219,6 +225,7 @@ internal static class NpcRenderPipeline
         }
 
         var options = NpcCompositionOptions.From(settings);
+        var creatureOptions = CreatureCompositionOptions.From(settings);
         var rendered = 0;
         var skipped = 0;
         var failed = 0;
@@ -226,9 +233,18 @@ internal static class NpcRenderPipeline
         {
             NpcNativeCapture12.Run(settings, resolver, texturePaths, capture =>
             {
-                RenderCapturedNpcs(appearances, settings, npc => capture.Capture(npc.NpcFormId, options),
-                    () => capture.CanContinue, ref rendered, ref skipped, ref failed);
-            });
+                if (appearances is { Count: > 0 })
+                {
+                    RenderCapturedNpcs(appearances, settings, npc => capture.Capture(npc.NpcFormId, options),
+                        () => capture.CanContinue, ref rendered, ref skipped, ref failed, cancellationToken);
+                }
+                if (creatures is { Count: > 0 })
+                {
+                    NpcCreatureRenderer.RenderCapturedCreatures(creatures, settings, resolver.Game,
+                        formId => capture.CaptureCreature(formId, creatureOptions), () => capture.CanContinue,
+                        ref rendered, ref skipped, ref failed, cancellationToken);
+                }
+            }, cancellationToken);
         }
         finally
         {
@@ -247,9 +263,10 @@ internal static class NpcRenderPipeline
     /// <param name="rendered">Accumulates successfully written images.</param>
     /// <param name="skipped">Accumulates actors with no geometry.</param>
     /// <param name="failed">Accumulates individual preparation or output failures.</param>
+    /// <param name="cancellationToken">Stops the batch before another capture or publication.</param>
     internal static void RenderCapturedNpcs(IReadOnlyList<NpcAppearance> appearances, NpcRenderSettings settings,
         Func<NpcAppearance, SpriteResult?> capture, Func<bool> canContinue,
-        ref int rendered, ref int skipped, ref int failed)
+        ref int rendered, ref int skipped, ref int failed, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(appearances);
         ArgumentNullException.ThrowIfNull(settings);
@@ -257,10 +274,16 @@ internal static class NpcRenderPipeline
         ArgumentNullException.ThrowIfNull(canContinue);
         foreach (var npc in appearances)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
                 var result = capture(npc);
+                cancellationToken.ThrowIfCancellationRequested();
                 SaveNpcResult(npc, result, settings, appearances.Count, ref rendered, ref skipped, ref failed);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception exception)
             {

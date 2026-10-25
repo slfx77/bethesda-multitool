@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: 0BSD
+using System.Numerics;
+using BethesdaMultitool.CLI.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Games;
+
+namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+
+/// <summary>Exact assembled-part and skeleton addresses used only to frame a complete actor.</summary>
+/// <param name="HeadNode">Unique authored head node.</param>
+/// <param name="ChestNode">Unique upper-chest node defining the lower crop plane.</param>
+/// <param name="LeftShoulderNode">Authored left upper-arm origin.</param>
+/// <param name="RightShoulderNode">Authored right upper-arm origin.</param>
+/// <param name="HeadParts">Exact composed head, hair, face and admitted headwear part indices.</param>
+/// <param name="TorsoParts">Composed skinned parts addressing the upper-chest joint.</param>
+internal sealed record BethesdaActorPortraitBinding(
+    int HeadNode, int ChestNode, int LeftShoulderNode, int RightShoulderNode,
+    IReadOnlySet<int> HeadParts, IReadOnlySet<int> TorsoParts);
+
+/// <summary>Source-bound humanoid framing; unresolved rigs retain their complete-actor frame.</summary>
+internal static class BethesdaActorPortraitPolicy
+{
+    /// <summary>Native compass bearing that projects the established actor +Y front toward image-right.</summary>
+    internal const float AzimuthDegrees = 45f;
+
+    /// <summary>Resolves qualified skeleton topology and exact composed source ownership without changing geometry.</summary>
+    /// <param name="scene">Complete assembled scene with stable node and mesh-part indices.</param>
+    /// <param name="appearance">The source appearance used to compose that exact scene.</param>
+    /// <returns>A portrait binding, or null when identity, topology or equipment ownership is ambiguous.</returns>
+    internal static BethesdaActorPortraitBinding? Bind(BethesdaViewerScene scene, NpcAppearance appearance)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        ArgumentNullException.ThrowIfNull(appearance);
+        if (scene.Purpose != BethesdaViewerScenePurpose.NpcAppearance || scene.Game != appearance.Game)
+        {
+            return null;
+        }
+
+        string[] names;
+        int[] parents;
+        int chest;
+        int left;
+        int right;
+        if (scene.Game == BethesdaGame.Skyrim)
+        {
+            names = ["NPC Head [Head]", "NPC Neck [Neck]", "NPC Spine2 [Spn2]",
+                "NPC L Clavicle [LClv]", "NPC L UpperArm [LUar]", "NPC R Clavicle [RClv]", "NPC R UpperArm [RUar]"];
+            parents = [1, 2, -1, 2, 3, 2, 5];
+            chest = 2;
+            left = 4;
+            right = 6;
+        }
+        else if (scene.Game == BethesdaGame.FalloutNewVegas)
+        {
+            names = ["Bip01 Head", "Bip01 Neck1", "Bip01 Neck", "Bip01 Spine2",
+                "Bip01 L Clavicle", "Bip01 L UpperArm", "Bip01 R Clavicle", "Bip01 R UpperArm"];
+            parents = [1, 2, 3, -1, 2, 4, 2, 6];
+            chest = 3;
+            left = 5;
+            right = 7;
+        }
+        else
+        {
+            return null;
+        }
+
+        var nodes = new int[names.Length];
+        for (var i = 0; i < names.Length; i++)
+        {
+            var matches = scene.Nodes.Select((node, index) => (node, index)).Where(pair =>
+                pair.node.Role == BethesdaViewerNodeRole.Skeleton &&
+                string.Equals(pair.node.LookupName, names[i], StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (matches.Length != 1)
+            {
+                return null;
+            }
+            nodes[i] = matches[0].index;
+        }
+        for (var i = 0; i < parents.Length; i++)
+        {
+            if (parents[i] >= 0 && scene.Nodes[nodes[i]].ParentIndex != nodes[parents[i]])
+            {
+                return null;
+            }
+        }
+
+        var primaryHeadPath = scene.Game == BethesdaGame.Skyrim ? appearance.FaceGenNifPath : appearance.BaseHeadNifPath;
+        var headParts = PartsForPath(scene, primaryHeadPath).ToHashSet();
+        if (headParts.Count == 0)
+        {
+            return null;
+        }
+        if (scene.Game == BethesdaGame.FalloutNewVegas)
+        {
+            string?[] paths = [appearance.HairNifPath, appearance.LeftEyeNifPath, appearance.RightEyeNifPath,
+                appearance.EarNifPath, appearance.MouthNifPath, appearance.LowerTeethNifPath,
+                appearance.UpperTeethNifPath, appearance.TongueNifPath];
+            foreach (var path in paths.Concat(appearance.HeadPartNifPaths ?? []))
+            {
+                headParts.UnionWith(PartsForPath(scene, path));
+            }
+        }
+
+        foreach (var item in appearance.EquippedItems ?? [])
+        {
+            foreach (var index in PartsForPath(scene, item.MeshPath))
+            {
+                if (scene.Game == BethesdaGame.FalloutNewVegas)
+                {
+                    if (NpcTextureHelpers.IsHeadEquipment(item.BipedFlags))
+                    {
+                        headParts.Add(index);
+                    }
+                    continue;
+                }
+
+                // TESV slots are not the legacy head mask. Use the actual composed joint/attachment
+                // ownership; OriginalSkyrimShieldAttachment parents the admitted shield to "Shield".
+                var part = scene.MeshParts[index];
+                if (part.Skin is { JointNodeIndices.Length: > 0 } skin)
+                {
+                    if (skin.JointNodeIndices.All(joint => DescendsFrom(scene, joint, nodes[0])))
+                    {
+                        headParts.Add(index);
+                    }
+                    else if (!skin.JointNodeIndices.Contains(nodes[chest]) &&
+                             skin.JointNodeIndices.Any(joint => DescendsFrom(scene, joint, nodes[0])))
+                    {
+                        return null;
+                    }
+                }
+                else if (part.NodeIndex is { } node && DescendsFrom(scene, node, nodes[0]))
+                {
+                    headParts.Add(index);
+                }
+                else if (part.NodeIndex is not { } attachment || !HasAncestorName(scene, attachment, "Shield"))
+                {
+                    return null;
+                }
+            }
+        }
+
+        var torsoParts = scene.MeshParts.Select((part, index) => (part, index))
+            .Where(pair => !headParts.Contains(pair.index) &&
+                           pair.part.Skin?.JointNodeIndices.Contains(nodes[chest]) == true)
+            .Select(pair => pair.index).ToHashSet();
+        return torsoParts.Count == 0 ? null : new BethesdaActorPortraitBinding(
+            nodes[0], nodes[chest], nodes[left], nodes[right], headParts, torsoParts);
+    }
+
+    /// <summary>Fits the posed head/headwear and upper torso, with both actual shoulder origins retained.</summary>
+    /// <param name="binding">Previously resolved exact anatomical and source-part addresses.</param>
+    /// <param name="posedNodeWorld">World transforms from the same pose as the supplied vertices.</param>
+    /// <param name="posedVertices">World-space vertices after the renderer's skinning and boundary stitching.</param>
+    /// <param name="bounds">Finite regional bounds on success; never replaces the complete scene bounds.</param>
+    /// <returns>True only when head, upper torso and both shoulder origins form a usable region.</returns>
+    internal static bool TryResolveBounds(BethesdaActorPortraitBinding binding,
+        Func<int, Matrix4x4> posedNodeWorld, IEnumerable<(int Part, Vector3 Position)> posedVertices,
+        out BethesdaViewerBounds bounds)
+    {
+        ArgumentNullException.ThrowIfNull(binding);
+        ArgumentNullException.ThrowIfNull(posedNodeWorld);
+        ArgumentNullException.ThrowIfNull(posedVertices);
+        bounds = default;
+        var head = posedNodeWorld(binding.HeadNode).Translation;
+        var chest = posedNodeWorld(binding.ChestNode).Translation;
+        var left = posedNodeWorld(binding.LeftShoulderNode).Translation;
+        var right = posedNodeWorld(binding.RightShoulderNode).Translation;
+        if (!Finite(head) || !Finite(chest) || !Finite(left) || !Finite(right) ||
+            head.Z <= chest.Z || Vector3.DistanceSquared(left, right) <= 1e-8f)
+        {
+            return false;
+        }
+        var minimum = Vector3.Min(chest, Vector3.Min(left, right));
+        var maximum = Vector3.Max(head, Vector3.Max(left, right));
+        var headCount = 0;
+        var torsoCount = 0;
+        foreach (var (part, position) in posedVertices)
+        {
+            var isHead = binding.HeadParts.Contains(part);
+            if (!isHead && !binding.TorsoParts.Contains(part))
+            {
+                continue;
+            }
+            if (!Finite(position))
+            {
+                return false;
+            }
+            if (!isHead && position.Z < chest.Z)
+            {
+                continue;
+            }
+            minimum = Vector3.Min(minimum, position);
+            maximum = Vector3.Max(maximum, position);
+            if (isHead)
+            {
+                headCount++;
+            }
+            else
+            {
+                torsoCount++;
+            }
+        }
+        bounds = new BethesdaViewerBounds(minimum, maximum);
+        return headCount > 0 && torsoCount > 0 && bounds.IsFinite && Finite(bounds.Size) &&
+               bounds.Size.X > 0f && bounds.Size.Z > 0f;
+    }
+
+    /// <summary>Matches source identities while retaining every primitive from a composed source.</summary>
+    /// <param name="scene">The complete source-bound scene.</param>
+    /// <param name="path">An authored head or equipment source path.</param>
+    /// <returns>Stable mesh-part indices, with slash and case differences normalized.</returns>
+    private static IEnumerable<int> PartsForPath(BethesdaViewerScene scene, string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            yield break;
+        }
+        var normalized = path.Replace('/', '\\');
+        for (var i = 0; i < scene.MeshParts.Count; i++)
+        {
+            if (string.Equals(scene.MeshParts[i].Submesh.SourceNifPath?.Replace('/', '\\'), normalized,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                yield return i;
+            }
+        }
+    }
+
+    /// <summary>Checks exact ancestry with a finite traversal budget for malformed graphs.</summary>
+    /// <param name="scene">The source node graph.</param>
+    /// <param name="node">The potential descendant, including the ancestor itself.</param>
+    /// <param name="ancestor">The uniquely resolved anatomical node.</param>
+    /// <returns>True when the node belongs to that exact subtree.</returns>
+    private static bool DescendsFrom(BethesdaViewerScene scene, int node, int ancestor)
+    {
+        for (var remaining = scene.Nodes.Count; remaining > 0 && (uint)node < (uint)scene.Nodes.Count; remaining--)
+        {
+            if (node == ancestor)
+            {
+                return true;
+            }
+            node = scene.Nodes[node].ParentIndex ?? -1;
+        }
+        return false;
+    }
+
+    /// <summary>Recognizes the existing authored Skyrim shield attachment independently of legacy biped flags.</summary>
+    /// <param name="scene">The source node graph.</param>
+    /// <param name="node">The composed rigid attachment.</param>
+    /// <param name="name">The exact source lookup name admitted by the existing assembler.</param>
+    /// <returns>True when that source owner occurs in the attachment ancestry.</returns>
+    private static bool HasAncestorName(BethesdaViewerScene scene, int node, string name)
+    {
+        for (var remaining = scene.Nodes.Count; remaining > 0 && (uint)node < (uint)scene.Nodes.Count; remaining--)
+        {
+            if (string.Equals(scene.Nodes[node].LookupName, name, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            node = scene.Nodes[node].ParentIndex ?? -1;
+        }
+        return false;
+    }
+
+    /// <summary>Rejects non-finite coordinates before they enter camera arithmetic.</summary>
+    /// <param name="value">A pose-space coordinate or extent.</param>
+    /// <returns>True when every component is finite.</returns>
+    private static bool Finite(Vector3 value) =>
+        float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
+}

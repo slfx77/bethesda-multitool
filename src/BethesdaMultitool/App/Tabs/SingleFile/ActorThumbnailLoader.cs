@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
@@ -40,6 +41,8 @@ namespace BethesdaMultitool;
 internal sealed class ActorThumbnailLoader : IAsyncDisposable
 {
     private readonly TaskCompletionSource _retirementCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    [SuppressMessage("Usage", "CA2213", Justification =
+        "DisposeAsync awaits the captured producer alias after route drain; a failure retains it and all source prerequisites for retry.")]
     private NativeActorTileProducer? _nativeProducer;
 
     /// <summary>Completes only after every tile user and owned capture resource has successfully retired.</summary>
@@ -67,6 +70,8 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
     private readonly ThumbnailCacheObservation _observation;
     private readonly ThumbnailCacheObservation _routeObservation;
     private readonly ActorTileScheduler<ActorThumbnailRequest> _scheduler;
+    [SuppressMessage("Usage", "CA2213", Justification =
+        "DisposeAsync disposes the captured persistence alias only after the route and native producer have retired successfully.")]
     private ActorTilePersistence? _persistence;
     private ActorTileRoute? _route;
     private bool _started;
