@@ -29,6 +29,15 @@
     <ProjectReference Include="..\..\tools\EsmAnalyzer\EsmAnalyzer.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- These existing session models own the GUI's selected-source route but contain no UI APIs.
+         Exercise their actual runtime behavior in the portable tests, including standalone Skyrim. -->
+    <Compile Include="..\..\src\BethesdaMultitool\App\Models\LoadOrder.cs"
+             Link="AppModels\LoadOrder.cs" />
+    <Compile Include="..\..\src\BethesdaMultitool\App\Models\LoadOrderEntry.cs"
+             Link="AppModels\LoadOrderEntry.cs" />
+  </ItemGroup>
+
   <!-- The profiler is a WinUI executable and cannot be referenced from this platform-neutral test
        target. Its option/selector contract is platform-neutral, so compile those exact sources into
        the test assembly instead of leaving the unattended capture CLI untested. -->
