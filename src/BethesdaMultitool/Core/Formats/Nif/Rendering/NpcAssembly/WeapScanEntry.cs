@@ -11,6 +11,8 @@ internal sealed class WeapScanEntry
     public string? ModelPath { get; init; }
     public string? Mod2ModelPath { get; init; }
     public WeaponType WeaponType { get; init; }
+    /// <summary>Original Skyrim fields; when present, Fallout weapon fields do not define selection or attachment.</summary>
+    public OriginalSkyrimWeaponScanData? SkyrimWeapon { get; init; }
     public short Damage { get; init; }
     public int Health { get; init; }
     public float ShotsPerSec { get; init; }

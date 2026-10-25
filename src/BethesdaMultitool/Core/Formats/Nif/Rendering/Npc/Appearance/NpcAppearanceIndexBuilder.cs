@@ -1,6 +1,8 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Models;
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Processing;
+using BethesdaMultitool.Core.Formats.Esm.Localization;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
@@ -17,8 +19,10 @@ internal static class NpcAppearanceIndexBuilder
         byte[] esmData,
         bool bigEndian,
         Action<NpcAppearanceIndexBuildTiming>? timingSink = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        LocalizedStringTables? localizedStrings = null)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var format = PluginFormat.Detect(esmData);
         var scanTimer = Stopwatch.StartNew();
         var records = EsmRecordParser.ScanAllRecords(esmData, bigEndian, format);
@@ -31,6 +35,7 @@ internal static class NpcAppearanceIndexBuilder
             esmData.LongLength));
 
         var index = new NpcAppearanceIndex { Game = format.Game };
+        var isLocalized = IsLocalizedPlugin(esmData);
         var sourceHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(esmData));
         var decodeTimer = Stopwatch.StartNew();
         var decodedRecords = 0;
@@ -46,7 +51,7 @@ internal static class NpcAppearanceIndexBuilder
 
             decodedRecords++;
             decodedBytes += record.DataSize;
-            ProcessRecord(index, esmData, bigEndian, record);
+            ProcessRecord(index, esmData, bigEndian, record, localizedStrings, isLocalized);
             RetainOwner(index, record.FormId, new("StoredBytes", record.Signature, record.FormId,
                 null, null, null, record.Offset, record.Flags, sourceHash));
         }
@@ -74,10 +79,13 @@ internal static class NpcAppearanceIndexBuilder
         bool bigEndian,
         BethesdaGame game,
         Action<NpcAppearanceIndexBuildTiming>? timingSink = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        LocalizedStringTables? localizedStrings = null,
+        bool? isLocalized = null)
     {
         ArgumentNullException.ThrowIfNull(esmAccessor);
         ArgumentNullException.ThrowIfNull(analyzedRecords);
+        cancellationToken.ThrowIfCancellationRequested();
 
         // The analysis session has already resolved the game from the plugin header and master
         // list. Keep that authoritative identity: HEDR alone cannot distinguish every member of
@@ -87,6 +95,9 @@ internal static class NpcAppearanceIndexBuilder
             ? game
             : DetectPluginFormat(esmAccessor, esmLength).Game;
         var index = new NpcAppearanceIndex { Game = resolvedGame };
+        // Both descriptor scanners omit TES4 itself. Read only its fixed prefix, not
+        // another record traversal, so missing tables cannot make IDs look like inline text.
+        var localized = isLocalized ?? ReadLocalizedFlag(esmAccessor, esmLength);
         var decodeTimer = Stopwatch.StartNew();
         var decodedRecords = 0;
         long decodedBytes = 0;
@@ -107,7 +118,7 @@ internal static class NpcAppearanceIndexBuilder
 
             decodedRecords++;
             decodedBytes += analyzedRecord.DataSize;
-            ProcessRecord(index, recordData, bigEndian, record);
+            ProcessRecord(index, recordData, bigEndian, record, localizedStrings, localized);
             RetainOwner(index, record.FormId, new("MappedRecord", record.Signature, record.FormId,
                 null, null, null, analyzedRecord.Offset, record.Flags));
         }
@@ -120,6 +131,27 @@ internal static class NpcAppearanceIndexBuilder
             decodedRecords,
             decodedBytes));
         return index;
+    }
+
+    /// <summary>Reads the localized bit only from an original TES4/4SET plugin header.</summary>
+    internal static bool IsLocalizedPlugin(ReadOnlySpan<byte> header)
+    {
+        if (header.Length < 12) return false;
+        var bigEndian = header.StartsWith("4SET"u8);
+        if (!bigEndian && !header.StartsWith("TES4"u8)) return false;
+        var flags = bigEndian
+            ? BinaryPrimitives.ReadUInt32BigEndian(header[8..12])
+            : BinaryPrimitives.ReadUInt32LittleEndian(header[8..12]);
+        return (flags & 0x80) != 0;
+    }
+
+    private static bool ReadLocalizedFlag(IMemoryAccessor accessor, long length)
+    {
+        if (length < 12) return false;
+        var header = new byte[12];
+        if (accessor.ReadArray(0, header, 0, header.Length) != header.Length)
+            throw new InvalidDataException("Could not read the plugin header needed to interpret NPC names.");
+        return IsLocalizedPlugin(header);
     }
 
     private static void RetainOwner(NpcAppearanceIndex index, uint id, BethesdaMultitool.Core.Assets.AssetRecordOwner owner)
@@ -206,12 +238,15 @@ internal static class NpcAppearanceIndexBuilder
         NpcAppearanceIndex index,
         byte[] esmData,
         bool bigEndian,
-        AnalyzerRecordInfo record)
+        AnalyzerRecordInfo record,
+        LocalizedStringTables? localizedStrings,
+        bool isLocalized)
     {
         switch (record.Signature)
         {
             case "NPC_":
-                AddIfPresent(index.Npcs, record.FormId, NpcRecordScanner.Process(esmData, bigEndian, record, index.Game));
+                AddIfPresent(index.Npcs, record.FormId,
+                    NpcRecordScanner.Process(esmData, bigEndian, record, index.Game, localizedStrings, isLocalized));
                 break;
             case "CREA":
                 AddIfPresent(index.Creatures, record.FormId,

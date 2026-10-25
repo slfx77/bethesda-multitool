@@ -8,6 +8,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assets;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
 
@@ -629,13 +630,17 @@ internal static class NpcCompositionPlanner
         NpcSkeletonComposition? skeleton,
         NpcCompositionOptions options)
     {
-        if (!options.IncludeWeapon ||
+        if ((npc.Game == BethesdaGame.Skyrim && options.HeadOnly) || !options.IncludeWeapon ||
             npc.WeaponVisual?.IsVisible != true)
         {
             return null;
         }
 
         var weaponVisual = npc.WeaponVisual;
+        if (npc.Game == BethesdaGame.Skyrim)
+        {
+            return OriginalSkyrimWeaponAttachment.CreatePlan(weaponVisual, skeleton);
+        }
         var plan = new NpcWeaponCompositionPlan
         {
             WeaponVisual = weaponVisual,

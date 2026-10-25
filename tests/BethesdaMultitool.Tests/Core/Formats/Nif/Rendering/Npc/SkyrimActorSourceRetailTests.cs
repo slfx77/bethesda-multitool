@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Tests.Helpers;
@@ -47,7 +48,8 @@ public sealed class SkyrimActorSourceRetailTests
         Assert.Equal(606u, original.DataSize);
         Assert.True(original.IsCompressed);
         Assert.False(original.IsBigEndian);
-        var authored = new ActorInspector(loaded.Records).Inspect(lydia, false, cancellationToken: token);
+        var inspector = new ActorInspector(loaded.Records);
+        var authored = inspector.Inspect(lydia, false, cancellationToken: token);
         Assert.NotNull(authored);
         Assert.Equal("158", Assert.Single(authored.Statistics, statistic => statistic.Key == "SkyrimHealth").Value);
         Assert.Equal("50", Assert.Single(authored.Statistics, statistic => statistic.Key == "SkyrimMagicka").Value);
@@ -99,9 +101,34 @@ public sealed class SkyrimActorSourceRetailTests
         Assert.Empty(appearance.SourcePreparationIssues);
         Assert.DoesNotContain(appearance.SourcePreparationIssues, issue => issue.Contains("overlapping armor", StringComparison.Ordinal));
         Assert.DoesNotContain(appearance.SourcePreparationIssues, issue => issue.Contains("unambiguous Face", StringComparison.Ordinal));
+        var weaponRecord = Assert.Single(scan.MainRecords, record => record.FormId == 0x13989 && record.RecordType == "WEAP");
+        Assert.Equal(0x941CA7L, weaponRecord.Offset);
+        Assert.Equal(502u, weaponRecord.DataSize);
+        var weaponIndex = NpcAppearanceIndexBuilder.Build(new MmfMemoryAccessor(loaded.Accessor),
+            loaded.RawResult.FileSize, [weaponRecord], false, BethesdaGame.Skyrim, cancellationToken: token);
+        var weaponData = Assert.IsType<OriginalSkyrimWeaponScanData>(weaponIndex.Weapons[0x13989].SkyrimWeapon);
+        Assert.Equal(OriginalSkyrimWeaponType.OneHandSword, weaponData.AnimationType);
+        Assert.Equal((ushort)8, weaponData.Damage);
+        Assert.Equal(1f, weaponData.Speed);
         using var service = NpcBrowserService.TryCreateFromResolver(resolver, master!, archives,
             cancellationToken: token);
         Assert.NotNull(service);
+        var generated = Assert.IsType<ActorInventoryGeneration>(
+            inspector.Inspect(lydia, false, playerLevel: 20, seed: 1, cancellationToken: token)!.Generation);
+        Assert.True(generated.Complete);
+        Assert.NotNull(generated.DefaultOutfitItems);
+        Assert.Equal(new uint[] { 0x13951, 0x13952, 0x13953, 0x13955 },
+            generated.DefaultOutfitItems.Select(item => item.ItemFormId));
+        Assert.All(generated.DefaultOutfitItems, item => Assert.Equal(1, item.Count));
+        var armed = Assert.IsType<NpcAppearance>(resolver.ResolveHeadOnly(lydia, "Skyrim.esm", 20, generated));
+        Assert.Empty(armed.SourcePreparationIssues);
+        Assert.NotNull(armed.EquippedItems);
+        Assert.Equal(appearance.EquippedItems.Select(item => item.MeshPath),
+            armed.EquippedItems.Select(item => item.MeshPath));
+        Assert.NotNull(armed.WeaponVisual);
+        Assert.Equal(0x13989u, armed.WeaponVisual.WeaponFormId);
+        Assert.Equal(OriginalSkyrimWeaponType.OneHandSword, armed.WeaponVisual.SkyrimWeaponType);
+        Assert.Null(armed.WeaponVisual.HolsterProfileKey);
         var viewer = service.BuildViewerScene(lydia, headOnly: false, noEquip: false, noWeapon: true,
             cancellationToken: token);
         Assert.NotNull(viewer);
@@ -124,10 +151,41 @@ public sealed class SkyrimActorSourceRetailTests
             Assert.NotNull(attachment.ParentIndex);
             Assert.Equal("SHIELD", viewer.Nodes[attachment.ParentIndex.Value].LookupName);
         });
+        var armedViewer = service.BuildViewerScene(lydia, headOnly: false, noEquip: false, noWeapon: false,
+            previewPlayerLevel: 20, generation: generated, cancellationToken: token);
+        Assert.NotNull(armedViewer);
+        Assert.Contains(armedViewer.MeshParts, part => string.Equals(part.Submesh.SourceNifPath, appearance.FaceGenNifPath,
+            StringComparison.OrdinalIgnoreCase));
+        Assert.All(appearance.EquippedItems, item => Assert.Contains(armedViewer.MeshParts,
+            part => string.Equals(part.Submesh.SourceNifPath, item.MeshPath, StringComparison.OrdinalIgnoreCase)));
+        var armedShieldParts = armedViewer.MeshParts.Where(part => part.Submesh.SourceNifPath?.EndsWith(
+            @"Steel\Shield.nif", StringComparison.OrdinalIgnoreCase) == true).ToArray();
+        Assert.NotEmpty(armedShieldParts);
+        Assert.All(armedShieldParts, rigidShield =>
+        {
+            Assert.Null(rigidShield.Skin);
+            var attachment = armedViewer.Nodes[rigidShield.NodeIndex!.Value];
+            Assert.Equal("SHIELD", armedViewer.Nodes[attachment.ParentIndex!.Value].LookupName);
+        });
+        var weaponParts = armedViewer.MeshParts.Where(part => part.Submesh.SourceNifPath?.EndsWith(
+            @"Steel\SteelSword.nif", StringComparison.OrdinalIgnoreCase) == true).ToArray();
+        Assert.Equal(2, weaponParts.Length);
+        var scabbard = Assert.Single(weaponParts, part => part.Submesh.SourceBlockIndex == 17);
+        var blade = Assert.Single(weaponParts, part => part.Submesh.SourceBlockIndex == 21);
+        var scabbardNode = armedViewer.Nodes[scabbard.NodeIndex!.Value];
+        var bladeNode = armedViewer.Nodes[blade.NodeIndex!.Value];
+        Assert.Equal("WeaponSword", armedViewer.Nodes[scabbardNode.ParentIndex!.Value].LookupName);
+        var weaponRoot = armedViewer.Nodes[bladeNode.ParentIndex!.Value];
+        Assert.Equal(0, weaponRoot.SourceBlockIndex);
+        Assert.Equal(scabbardNode.ParentIndex, weaponRoot.ParentIndex);
+        Assert.InRange(Vector3.Distance(new Vector3(15.292816f, 18.75768f, 0.028868437f),
+            scabbardNode.LocalTransform.Translation), 0, 0.000001f);
+        Assert.All(weaponParts, part => Assert.Null(part.Skin));
         Assert.Contains(viewer.MeshParts, part => part.Submesh.OriginalSkyrimSkin is { ModelSpaceNormals: true } skin &&
             skin.TintColor == new Vector3(0.8078432083129883f, 0.803921639919281f, 0.8000000715255737f) &&
             skin.SpecularTexturePath.EndsWith("_S.dds", StringComparison.OrdinalIgnoreCase));
         Assert.All(viewer.MeshParts, part => Assert.NotEmpty(part.Submesh.Triangles));
+        Assert.All(armedViewer.MeshParts, part => Assert.NotEmpty(part.Submesh.Triangles));
     }
 
     private static void AssertSkin(NpcAppearance appearance, uint addon, string path)

@@ -250,7 +250,9 @@ internal sealed class NpcWeaponResolver
             return null;
         }
 
-        var restriction = ResolveWeaponRestriction(npc.CombatStyleFormId);
+        var restriction = _game == BethesdaGame.Skyrim
+            ? WeaponRestriction.None
+            : ResolveWeaponRestriction(npc.CombatStyleFormId);
         var pool = candidates;
         if (restriction != WeaponRestriction.None)
         {
@@ -282,7 +284,8 @@ internal sealed class NpcWeaponResolver
                 continue;
             }
 
-            var score = WeaponSelectionScorer.Score(weapon, npc.Skills, null, strength);
+            var score = weapon.SkyrimWeapon?.PreviewScore ??
+                WeaponSelectionScorer.Score(weapon, npc.Skills, null, strength);
             if (score > bestScore)
             {
                 bestScore = score;
@@ -520,6 +523,29 @@ internal sealed class NpcWeaponResolver
             return false;
         }
 
+        var meshPath = NpcAppearancePathDeriver.AsMeshPath(weapon.ModelPath);
+        if (meshPath == null)
+        {
+            return false;
+        }
+
+        if (weapon.SkyrimWeapon is { } skyrimWeapon)
+        {
+            weaponVisual = new WeaponVisual
+            {
+                WeaponFormId = weaponFormId,
+                EditorId = weapon.EditorId,
+                SourceKind = sourceKind,
+                IsVisible = true,
+                SkyrimWeaponType = skyrimWeapon.AnimationType,
+                AttachmentMode = WeaponAttachmentMode.HolsterPose,
+                MeshPath = meshPath,
+                RuntimeActorFormId = runtimeActorFormId,
+                LeveledListTrace = leveledListTrace
+            };
+            return true;
+        }
+
         var attachmentMode = ResolveAttachmentMode(weapon.WeaponType);
         string? holsterProfileKey = null;
         if (TryResolveHolsterProfileKey(weapon.WeaponType, out var resolvedHolsterProfileKey))
@@ -528,12 +554,6 @@ internal sealed class NpcWeaponResolver
         }
 
         if (attachmentMode == WeaponAttachmentMode.HolsterPose && holsterProfileKey == null)
-        {
-            return false;
-        }
-
-        var meshPath = NpcAppearancePathDeriver.AsMeshPath(weapon.ModelPath);
-        if (meshPath == null)
         {
             return false;
         }
@@ -852,6 +872,11 @@ internal sealed class NpcWeaponResolver
 
     private static bool IsRenderableCombatWeapon(WeapScanEntry weapon)
     {
+        if (weapon.SkyrimWeapon is { } skyrimWeapon)
+        {
+            return skyrimWeapon.AnimationType != OriginalSkyrimWeaponType.HandToHand &&
+                   (skyrimWeapon.Flags2 & WeaponNotUsedInNormalCombatFlag) == 0;
+        }
         return !NonRenderableWeaponTypes.Contains(weapon.WeaponType) &&
                (weapon.FlagsEx & WeaponNotUsedInNormalCombatFlag) == 0;
     }

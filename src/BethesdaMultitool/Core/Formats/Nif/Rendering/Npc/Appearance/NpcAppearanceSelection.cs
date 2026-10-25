@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Esm.Localization;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
@@ -33,7 +34,9 @@ internal static class NpcAppearanceSelection
                     identity.Winner.Offset == record.Offset;
             }).ToArray();
             var local = NpcAppearanceIndexBuilder.Build(new ByteArrayMemoryAccessor(bytes), bytes.LongLength,
-                records, EsmParser.IsBigEndian(bytes), game, cancellationToken: cancellationToken);
+                records, EsmParser.IsBigEndian(bytes), game, cancellationToken: cancellationToken,
+                localizedStrings: LocalizedStringTables.TryLoad(entry.Path),
+                isLocalized: NpcAppearanceIndexBuilder.IsLocalizedPlugin(bytes));
             uint Map(uint id) => order.Map(entry.Path, id).LoadOrderFormId;
             Append(result, local, Map);
             foreach (var record in records)
@@ -242,6 +245,7 @@ internal static class NpcAppearanceSelection
         ModelPath = value.ModelPath,
         Mod2ModelPath = value.Mod2ModelPath,
         WeaponType = value.WeaponType,
+        SkyrimWeapon = value.SkyrimWeapon,
         Damage = value.Damage,
         Health = value.Health,
         ShotsPerSec = value.ShotsPerSec,

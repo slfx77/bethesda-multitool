@@ -197,6 +197,37 @@ public static class SchemaRecordDecoder
                 var sub = subrecords[i];
                 ctx.SubrecordOrdinal = i;
                 ctx.SubrecordSignature = sub.Signature;
+                // Original Skyrim OTFT stores its items together in one INAM payload (for example
+                // PlayerHousecarlOutfit has four FormIDs in sixteen bytes), rather than one physical
+                // subrecord per item. Keep this correction local to the exact known schema shape.
+                if (ctx.Game == BethesdaGame.Skyrim && ctx.RecordSignature == "OTFT" &&
+                    array is { Signature: "INAM", Count: -1, Element: FormIdDef { Signature: null } form } &&
+                    IsMemberActive(form, ctx))
+                {
+                    if (sub.Data.Length == 0 || sub.Data.Length % 4 != 0)
+                    {
+                        children.Add(RawNode($"{form.Name ?? "Item"} [{index++}]", sub.Signature, sub.Data));
+                    }
+                    else
+                    {
+                        var leMap = ctx.BigEndian
+                            ? SubrecordSchemaRegistry.GetFixedLeLayout(ctx.Game, sub.Signature,
+                                ctx.RecordSignature, sub.Data.Length) : null;
+                        for (var offset = 0; offset < sub.Data.Length; offset += 4)
+                        {
+                            var label = $"{form.Name ?? "Item"} [{index++}]";
+                            ctx.Field = label;
+                            var (value, raw, formId) = DecodeFormId(sub.Data, offset, sub.Data.Length, ctx, leMap);
+                            children.Add(new DecodedNode
+                            {
+                                Label = label, Value = value, RawValue = raw, FormId = formId,
+                                Signature = sub.Signature
+                            });
+                        }
+                    }
+                    i++;
+                    continue;
+                }
                 var node = IsMemberActive(element, ctx)
                     ? DecodeSignedMember(element, sub.Signature, sub.Data, ctx)
                     : RawNode(sub.Signature, sub.Signature, sub.Data);

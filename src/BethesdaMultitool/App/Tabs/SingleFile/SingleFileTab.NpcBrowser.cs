@@ -610,6 +610,7 @@ public sealed partial class SingleFileTab
             }
 
             _npcViewerScene = null;
+            NpcSceneViewer.EmptySceneMessage = Strings.Get("Viewer_SelectNpc");
             NpcSceneViewer.ClearScene();
             ApplyNpcSelectionState(NpcSelectionState.Empty);
             return;
@@ -760,7 +761,9 @@ public sealed partial class SingleFileTab
         var cancellationToken = loadCts.Token;
         var generation = unchecked(++_npcViewerLoadGeneration);
         TaskCompletionSource<BethesdaSceneViewerRenderState>? nativeOutcome = null;
+        var publishedScene = false;
 
+        NpcSceneViewer.EmptySceneMessage = Strings.Get("Viewer_LoadingModel");
         NpcModelLoadingRing.IsActive = true;
         NpcModelLoadingRing.Visibility = Visibility.Visible;
 
@@ -808,6 +811,7 @@ public sealed partial class SingleFileTab
             // publication boundary so the first SwapChainPanel frame never requires a tab toggle.
             NpcSceneViewer.SetPresentationActive(ReferenceEquals(SubTabView.SelectedItem, NpcBrowserTab));
             NpcSceneViewer.SetScene(scene);
+            publishedScene = true;
             NpcSceneViewer.FrameScene("npc-scene-publication");
             NpcSceneViewer.InvalidateViewport();
 
@@ -876,9 +880,10 @@ public sealed partial class SingleFileTab
         }
         catch (Exception ex)
         {
-            if (generation == _npcViewerLoadGeneration && ReferenceEquals(service, _npcBrowserService))
+            if (IsCurrentNpcViewerLoad(service, npc, options, generation, cancellationToken))
             {
-                if (!_npcViewerNativeReady)
+                // Native readiness belongs to the host, not necessarily to this actor's composition.
+                if (!publishedScene || !_npcViewerNativeReady)
                 {
                     _npcViewerScene = null;
                     NpcSceneViewer.ClearScene();
@@ -1513,6 +1518,7 @@ public sealed partial class SingleFileTab
 
     private async Task SetNpcViewerFallbackStatusAsync(string message)
     {
+        NpcSceneViewer.EmptySceneMessage = message;
         if (_npcViewerNativeReady || !_webViewInitialized) return;
 
         try

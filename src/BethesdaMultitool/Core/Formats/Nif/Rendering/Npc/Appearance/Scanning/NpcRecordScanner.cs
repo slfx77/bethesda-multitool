@@ -1,6 +1,7 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Models;
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Processing;
+using BethesdaMultitool.Core.Formats.Esm.Localization;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
@@ -18,7 +19,9 @@ internal static class NpcRecordScanner
         byte[] esmData,
         bool bigEndian,
         AnalyzerRecordInfo record,
-        BethesdaGame game = BethesdaGame.Unknown)
+        BethesdaGame game = BethesdaGame.Unknown,
+        LocalizedStringTables? localizedStrings = null,
+        bool isLocalized = false)
     {
         var recordData = NpcRecordDataReader.ReadRecordData(
             esmData,
@@ -63,7 +66,14 @@ internal static class NpcRecordScanner
                     editorId = EsmRecordParser.GetSubrecordString(subrecord);
                     break;
                 case "FULL":
-                    fullName = EsmRecordParser.GetSubrecordString(subrecord);
+                    // Localization is a plugin-header property, never inferred from the length
+                    // of FULL: a four-byte inline name is valid in a non-localized plugin.
+                    fullName = isLocalized
+                        ? subrecord.Data.Length == 4 && localizedStrings is not null
+                            ? localizedStrings.Resolve(localizedStrings.ReadStringId(subrecord.Data), LStringKind.Strings)
+                            : null
+                        : EsmRecordParser.GetSubrecordString(subrecord);
+                    if (string.IsNullOrEmpty(fullName)) fullName = null;
                     break;
                 case "RNAM" when subrecord.Data.Length == 4:
                     raceFormId = BinaryUtils.ReadUInt32(

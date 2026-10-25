@@ -46,6 +46,10 @@ internal static class WeaponRecordScanner
         uint strengthRequirement = 0;
         byte handGripAnim = 0xff;
         string? attachmentPoseKfPath = null;
+        OriginalSkyrimWeaponType? skyrimWeaponType = null;
+        ushort? skyrimDamage = null;
+        var skyrimSpeed = 0f;
+        uint skyrimFlags2 = 0;
 
         foreach (var subrecord in subrecords)
         {
@@ -60,10 +64,10 @@ internal static class WeaponRecordScanner
                 case "MOD2":
                     mod2ModelPath = EsmRecordParser.GetSubrecordString(subrecord);
                     break;
-                case "NNAM":
+                case "NNAM" when game != BethesdaGame.Skyrim:
                     embeddedWeaponNode = EsmRecordParser.GetSubrecordString(subrecord);
                     break;
-                case "ENAM" when subrecord.Data.Length == 4:
+                case "ENAM" when game != BethesdaGame.Skyrim && subrecord.Data.Length == 4:
                     ammoFormId = BinaryUtils.ReadUInt32(
                         subrecord.Data,
                         0,
@@ -74,7 +78,13 @@ internal static class WeaponRecordScanner
                     }
 
                     break;
-                case "DNAM" when subrecord.Data.Length >= 64:
+                case "DNAM" when game == BethesdaGame.Skyrim && subrecord.Data.Length >= 100:
+                    // TES5 DNAM begins with a distinct subtype and speed; its second flag word is at 40.
+                    skyrimWeaponType = (OriginalSkyrimWeaponType)subrecord.Data[0];
+                    skyrimSpeed = BinaryUtils.ReadFloat(subrecord.Data, 4, bigEndian);
+                    skyrimFlags2 = BinaryUtils.ReadUInt32(subrecord.Data, 40, bigEndian);
+                    break;
+                case "DNAM" when game != BethesdaGame.Skyrim && subrecord.Data.Length >= 64:
                 {
                     if (SubrecordSchemaView.TryRead("DNAM", "WEAP", subrecord.Data, bigEndian) is { } v)
                     {
@@ -120,7 +130,11 @@ internal static class WeaponRecordScanner
 
                     break;
                 }
-                case "DATA" when subrecord.Data.Length >= 14:
+                case "DATA" when game == BethesdaGame.Skyrim && subrecord.Data.Length >= 10:
+                    // TES5 DATA is value (u32), weight (float), damage (u16); it has no health field.
+                    skyrimDamage = BinaryUtils.ReadUInt16(subrecord.Data, 8, bigEndian);
+                    break;
+                case "DATA" when game != BethesdaGame.Skyrim && subrecord.Data.Length >= 14:
                 {
                     if (SubrecordSchemaView.TryRead("DATA", "WEAP", subrecord.Data, bigEndian) is { } v)
                     {
@@ -133,7 +147,8 @@ internal static class WeaponRecordScanner
             }
         }
 
-        if (modelPath == null)
+        if (modelPath == null ||
+            (game == BethesdaGame.Skyrim && (skyrimWeaponType is null || skyrimDamage is null)))
         {
             return null;
         }
@@ -144,6 +159,9 @@ internal static class WeaponRecordScanner
             ModelPath = modelPath,
             Mod2ModelPath = mod2ModelPath,
             WeaponType = weaponType,
+            SkyrimWeapon = skyrimWeaponType is { } originalType && skyrimDamage is { } originalDamage
+                ? new OriginalSkyrimWeaponScanData(originalType, originalDamage, skyrimSpeed, skyrimFlags2)
+                : null,
             Damage = damage,
             Health = health,
             ShotsPerSec = shotsPerSec,

@@ -65,7 +65,9 @@ public sealed class NpcAppearanceAnalyzedIndexReuseTests(ITestOutputHelper outpu
         Assert.Equal(1, timing.RecordsDecoded);
         Assert.Equal(record.DataSize, timing.BytesRead);
         Assert.DoesNotContain(timings, stage => stage.Stage == "record-descriptor-rescan");
-        var read = Assert.Single(accessor.Reads);
+        Assert.Equal(2, accessor.Reads.Count);
+        Assert.Equal((0L, 12), accessor.Reads[0]);
+        var read = accessor.Reads[1];
         Assert.Equal(24, read.Position);
         Assert.Equal(record.DataSize, (uint)read.Count);
     }
@@ -99,7 +101,7 @@ public sealed class NpcAppearanceAnalyzedIndexReuseTests(ITestOutputHelper outpu
 
         Assert.Empty(index.Npcs);
         Assert.Equal(BethesdaGame.FalloutNewVegas, index.Game);
-        Assert.Empty(accessor.Reads);
+        Assert.Equal((0L, 12), Assert.Single(accessor.Reads));
     }
 
     [Fact]
