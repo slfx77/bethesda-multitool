@@ -58,7 +58,10 @@ public sealed class BsaWriterSpoolTests
         Assert.Equal(expected.ToArray(), actual.Bytes);
         Assert.InRange(actual.LargestWrite, 1, 65536);
         var output = Path.Combine(fixture.Root, "roundtrip.bsa");
-        File.WriteAllBytes(output, actual.Bytes);
+        File.WriteAllBytes(output, [91, 92, 93]);
+        diskWriter.Write(output, TestContext.Current.CancellationToken);
+        Assert.Equal(expected.ToArray(), File.ReadAllBytes(output));
+        Assert.Empty(Directory.GetFiles(fixture.Root, "*.tmp"));
         using var archive = ArchiveReader.Open(output);
         Assert.Equal(first, archive.ReadFile("meshes\\test.nif"));
         Assert.Equal(voice, archive.ReadFile("sound\\voice\\test.esp\\voice\\line.ogg"));
@@ -75,6 +78,7 @@ public sealed class BsaWriterSpoolTests
         writer.AddFileFromDisk("meshes\\test.nif", source);
         Assert.Throws<IOException>(() => writer.Write(Path.Combine(fixture.Root, ".", "source.bin")));
         Assert.Equal(original, File.ReadAllBytes(source));
+        Assert.Empty(Directory.GetFiles(fixture.Root, "*.tmp"));
     }
 
     [Fact]
@@ -88,6 +92,51 @@ public sealed class BsaWriterSpoolTests
         File.WriteAllBytes(source, new byte[30]);
         using var output = new MemoryStream();
         Assert.Throws<EndOfStreamException>(() => writer.Write(output));
+    }
+
+    /// <summary>A late input failure cannot destroy an old archive or expose a partial new one.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Path_write_preserves_the_destination_on_late_source_failure_and_removes_staging(bool targetExists)
+    {
+        using var fixture = new Fixture();
+        var source = Path.Combine(fixture.Root, "source.bin");
+        var target = Path.Combine(fixture.Root, "target.bsa");
+        byte[] previous = [91, 92, 93];
+        File.WriteAllBytes(source, new byte[100]);
+        if (targetExists) File.WriteAllBytes(target, previous);
+        using var writer = new BsaWriter(false);
+        writer.AddFileFromDisk("meshes\\test.nif", source, 20, 80);
+        File.WriteAllBytes(source, new byte[30]);
+
+        var error = Assert.Throws<EndOfStreamException>(() =>
+            writer.Write(target, TestContext.Current.CancellationToken));
+
+        Assert.Contains("BSA source changed", error.Message, StringComparison.Ordinal);
+        if (targetExists) Assert.Equal(previous, File.ReadAllBytes(target));
+        else Assert.False(File.Exists(target));
+        Assert.Empty(Directory.GetFiles(fixture.Root, "*.tmp"));
+    }
+
+    /// <summary>A newly published file has exactly the stream writer's bytes and readable payload.</summary>
+    [Fact]
+    public void Path_write_creates_an_absent_destination_with_exact_stream_bytes()
+    {
+        using var fixture = new Fixture();
+        var target = Path.Combine(fixture.Root, "new.bsa");
+        byte[] payload = [1, 2, 3, 4];
+        using var writer = new BsaWriter(false);
+        writer.AddFile("menus\\literal.xml", payload);
+        using var expected = new MemoryStream();
+        writer.Write(expected, TestContext.Current.CancellationToken);
+
+        writer.Write(target, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected.ToArray(), File.ReadAllBytes(target));
+        Assert.Empty(Directory.GetFiles(fixture.Root, "*.tmp"));
+        using var archive = ArchiveReader.Open(target);
+        Assert.Equal(payload, archive.ReadFile("menus\\literal.xml"));
     }
 
     [Fact]
