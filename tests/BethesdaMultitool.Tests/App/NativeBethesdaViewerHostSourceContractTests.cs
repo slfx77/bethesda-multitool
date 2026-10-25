@@ -321,7 +321,7 @@ public sealed class NativeBethesdaViewerHostSourceContractTests
         var frame = SourceContract.Extract(
             lifecycle,
             "private void RenderNativeFrame(",
-            "private static void BindNeutralFrameConstants(");
+            "private void ReleasePanelSurface()");
         var session = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12", "Viewer",
             "BethesdaViewerRenderSession12.cs");
@@ -331,6 +331,7 @@ public sealed class NativeBethesdaViewerHostSourceContractTests
             "if (session.RequiresGpuIdleBeforeFrame)",
             "graphics.WaitForGpuIdle();",
             "using var recording = graphics.BeginFrame();",
+            "BethesdaViewerFrameConstants12.Bind(",
             "session.Render(frame);");
         Assert.Contains(
             "BethesdaViewerFrameSynchronizationPolicy.RequiresGpuIdleBeforeFrame(\n            _state == BethesdaSceneViewerRenderState.Ready,\n            TexturesSettled)",

@@ -529,6 +529,30 @@ internal sealed partial class NpcBrowserService : IDisposable
         ActorInventoryGeneration? generation = null,
         CancellationToken cancellationToken = default)
     {
+        return BuildViewerScene(npcFormId, new NpcCompositionOptions
+        {
+            HeadOnly = headOnly,
+            IncludeEquipment = !noEquip,
+            IncludeWeapon = !noEquip && !noWeapon,
+            BindPose = bindPose
+        }, previewPlayerLevel, generation, cancellationToken);
+    }
+
+    /// <summary>Composes a source-bound native scene with the caller's existing morph, equipment, and pose options.</summary>
+    /// <param name="npcFormId">Selected actor identity in this service's source view.</param>
+    /// <param name="options">Composition options shared with render and export workflows.</param>
+    /// <param name="previewPlayerLevel">Optional level used by existing actor resolution.</param>
+    /// <param name="generation">Optional repeatable inventory generation.</param>
+    /// <param name="cancellationToken">Cancels preparation before publication.</param>
+    /// <returns>The prepared scene, including source receipts and owned generated textures, or null if unresolved.</returns>
+    internal BethesdaViewerScene? BuildViewerScene(
+        uint npcFormId,
+        NpcCompositionOptions options,
+        ushort? previewPlayerLevel = null,
+        ActorInventoryGeneration? generation = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
         using var operation = _operationGate.Enter();
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -541,17 +565,6 @@ internal sealed partial class NpcBrowserService : IDisposable
             return null;
         }
 
-        var settings = new NpcExportSettings
-        {
-            MeshesBsaPath = string.Empty, // not used — we pass meshArchives directly
-            EsmPath = string.Empty,
-            OutputDir = string.Empty,
-            HeadOnly = headOnly,
-            NoEquip = noEquip,
-            IncludeWeapon = !noWeapon,
-            BindPose = bindPose
-        };
-
         try
         {
             var plan = NpcCompositionPlanner.CreatePlan(
@@ -559,7 +572,7 @@ internal sealed partial class NpcBrowserService : IDisposable
                 _meshArchives,
                 _textureResolver,
                 _compositionCaches,
-                NpcCompositionOptions.From(settings));
+                options);
             cancellationToken.ThrowIfCancellationRequested();
             var exportScene = NpcCompositionExportAdapter.BuildNpc(
                 plan,

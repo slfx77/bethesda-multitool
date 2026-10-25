@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Diagnostics;
+using Slfx77.Multitool.Core.Lifetime;
 using Vortice;
 using Vortice.Direct3D12;
 using Vortice.DXGI;
@@ -37,29 +38,32 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
     internal static readonly Format ColorFormat = GpuSceneFormats.SceneColor;
 
     private static readonly bool HdrActive = GpuSceneFormats.SceneColor == Format.R16G16B16A16_Float;
-    private readonly ID3D12Resource _colorTex; // scene color (HDR, MSAA or 1-sample) — render target
-    private readonly CpuDescriptorHandle _dsvHandle;
-    private readonly ID3D12DescriptorHeap _dsvHeap;
+    private ID3D12Resource _colorTex = null!; // scene color (HDR, MSAA or 1-sample) — render target
+    private CpuDescriptorHandle _dsvHandle;
+    private ID3D12DescriptorHeap _dsvHeap = null!;
+    private ID3D12Resource _depthResource = null!;
 
     // Fixed-footprint accounting: ctor-created targets under one handle; the lazily created
     // water-copy / resolved-depth textures get their own so create/release cycles stay balanced.
-    private readonly IDisposable _footprint;
+    private IDisposable? _footprint;
 
     private readonly GpuDevice12 _gpu;
 
     // 1-sample HDR resolve target (null when not MSAA): the MSAA scene color resolves into this, which
     // the tonemap then samples as an SRV.
-    private readonly ID3D12Resource? _hdrResolveTex;
+    private ID3D12Resource? _hdrResolveTex;
 
     // 1-sample 8-bit tonemap output = the readback copy source.
-    private readonly ID3D12Resource _ldrOutputTex;
-    private readonly CpuDescriptorHandle _ldrRtvHandle; // tonemap output RTV
-    private readonly CpuDescriptorHandle _readOnlyDsvHandle;
-    private readonly CpuDescriptorHandle _rtvHandle; // scene color RTV
-    private readonly ID3D12DescriptorHeap _rtvHeap;
-    private readonly GpuTonemapPass12 _tonemap;
+    private ID3D12Resource _ldrOutputTex = null!;
+    private CpuDescriptorHandle _ldrRtvHandle; // tonemap output RTV
+    private CpuDescriptorHandle _readOnlyDsvHandle;
+    private CpuDescriptorHandle _rtvHandle; // scene color RTV
+    private ID3D12DescriptorHeap _rtvHeap = null!;
+    private GpuTonemapPass12 _tonemap = null!;
     private readonly bool _tonemapEnabled;
     private bool _disposed;
+    private bool _initialized;
+    private RetiredResourceDisposal? _retiredResources;
     private ID3D12Resource? _readback;
     private PlacedSubresourceFootPrint _readbackFootprint;
     private uint _readbackRowPitch;
@@ -75,19 +79,72 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
     private ID3D12Resource? _waterOpaqueCopy;
     private IDisposable? _waterOpaqueFootprint;
 
+    /// <summary>Creates the target, rolling back assigned resources if native initialization fails.</summary>
+    /// <param name="gpu">Borrowed device, retained by the caller until disposal completes.</param>
+    /// <param name="width">Target width in pixels.</param>
+    /// <param name="height">Target height in pixels.</param>
+    /// <remarks>Use <see cref="CreateRetained" /> when a failed construction needs a reachable retry owner.</remarks>
+    /// <exception cref="AggregateException">Initialization and rollback both failed.</exception>
     public GpuOffscreenSceneTarget12(GpuDevice12 gpu, int width, int height)
+        : this(gpu, width, height, null)
     {
+    }
+
+    /// <summary>Publishes the target owner before any native allocations so failed initialization remains disposable.</summary>
+    /// <param name="gpu">Borrowed device, retained by the caller until disposal completes.</param>
+    /// <param name="width">Target width in pixels.</param>
+    /// <param name="height">Target height in pixels.</param>
+    /// <param name="retain">Nonthrowing callback that stores the owner without using its uninitialized native resources.</param>
+    /// <returns>The initialized target; the callback also retains the target if initialization throws.</returns>
+    internal static GpuOffscreenSceneTarget12 CreateRetained(GpuDevice12 gpu, int width, int height,
+        Action<GpuOffscreenSceneTarget12> retain)
+    {
+        ArgumentNullException.ThrowIfNull(retain);
+        return new GpuOffscreenSceneTarget12(gpu, width, height, retain);
+    }
+
+    /// <summary>Sets managed metadata before selecting retained ownership or legacy constructor rollback.</summary>
+    /// <param name="gpu">Borrowed device used for native initialization.</param>
+    /// <param name="width">Target width in pixels.</param>
+    /// <param name="height">Target height in pixels.</param>
+    /// <param name="retain">Stores the partial target before native allocation, or null to roll back a failed constructor.</param>
+    private GpuOffscreenSceneTarget12(GpuDevice12 gpu, int width, int height,
+        Action<GpuOffscreenSceneTarget12>? retain)
+    {
+        ArgumentNullException.ThrowIfNull(gpu);
         _gpu = gpu;
-        var sampleCount = gpu.SceneSampleCount;
         Width = width;
         Height = height;
-        var device = gpu.Device;
-        var msaa = sampleCount > 1;
-        IsMsaa = msaa;
-        SampleCount = sampleCount;
-        _tonemap = new GpuTonemapPass12(gpu);
+        SampleCount = gpu.SceneSampleCount;
+        IsMsaa = SampleCount > 1;
         TonemapSettings = GpuTonemapSettings.ApplyOverrides(GpuTonemapSettings.GammaAcesDefaults);
         _tonemapEnabled = HdrActive && Environment.GetEnvironmentVariable("FALLOUT_VIEWER_HDR") != "0";
+        retain?.Invoke(this);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            InitializeResources();
+        }
+        catch (Exception construction) when (retain is null)
+        {
+            try { Dispose(); }
+            catch (Exception cleanup)
+            {
+                throw new AggregateException("Offscreen target construction and rollback both failed.", construction, cleanup);
+            }
+            throw;
+        }
+    }
+
+    /// <summary>Assigns each native allocation to its retained owner before proceeding to the next allocation.</summary>
+    private void InitializeResources()
+    {
+        var device = _gpu.Device;
+        var width = Width;
+        var height = Height;
+        var sampleCount = SampleCount;
+        var msaa = IsMsaa;
+        _tonemap = new GpuTonemapPass12(_gpu);
 
         _colorTex = device.CreateCommittedResource<ID3D12Resource>(
             HeapProperties.DefaultHeapProperties, HeapFlags.None,
@@ -97,7 +154,7 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
             ResourceStates.RenderTarget,
             new ClearValue(ColorFormat, new Color4(0f, 0f, 0f, 0f)));
 
-        DepthResource = device.CreateCommittedResource<ID3D12Resource>(
+        _depthResource = device.CreateCommittedResource<ID3D12Resource>(
             HeapProperties.DefaultHeapProperties, HeapFlags.None,
             ResourceDescription.Texture2D(Format.R32_Typeless, (uint)width, (uint)height,
                 1, 1, (uint)sampleCount, 0,
@@ -154,18 +211,19 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
                 : DepthStencilViewDimension.Texture2D,
             Flags = DepthStencilViewFlags.None
         };
-        device.CreateDepthStencilView(DepthResource, dsvDesc, _dsvHandle);
+        device.CreateDepthStencilView(_depthResource, dsvDesc, _dsvHandle);
         dsvDesc.Flags = DepthStencilViewFlags.ReadOnlyDepth;
-        device.CreateDepthStencilView(DepthResource, dsvDesc, _readOnlyDsvHandle);
+        device.CreateDepthStencilView(_depthResource, dsvDesc, _readOnlyDsvHandle);
 
         // Color + depth (+ MSAA resolve) + LDR output: window-sized, device-local, alive for the
         // target's life. The water reflection target and every capture surface goes through this
         // class, so this one line is what puts those in the VRAM accounting.
         _footprint = GpuFixedFootprintTracker12.LocalInstance.Add(
             "offscreen-target",
-            AllocationBytes(device, _colorTex) + AllocationBytes(device, DepthResource) +
+            AllocationBytes(device, _colorTex) + AllocationBytes(device, _depthResource) +
             (_hdrResolveTex is null ? 0 : AllocationBytes(device, _hdrResolveTex)) +
             AllocationBytes(device, _ldrOutputTex));
+        _initialized = true;
     }
 
     /// <summary>
@@ -195,7 +253,7 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
     ///     change is represented by constructing a new target and therefore a new snapshot/SRV identity.
     /// </summary>
     public ID3D12Resource? WaterOpaqueSnapshotResource =>
-        _disposed ? null : _hdrResolveTex ?? _waterOpaqueCopy;
+        _disposed || !_initialized ? null : _hdrResolveTex ?? _waterOpaqueCopy;
 
     /// <summary>
     ///     True while <see cref="WaterOpaqueSnapshotResource" /> is in
@@ -204,16 +262,23 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
     public bool IsWaterOpaqueSnapshotPrepared { get; private set; }
 
     /// <summary>Whether the most recent readback tonemap invalidated eye-adaptation history.</summary>
-    public bool TonemapHistoryReset => _tonemap.LastHistoryReset;
+    public bool TonemapHistoryReset => _initialized && _tonemap.LastHistoryReset;
 
     /// <summary>Inputs that caused the most recent eye-adaptation history invalidation.</summary>
-    public string? TonemapHistoryResetReason => _tonemap.LastHistoryResetReason;
+    public string? TonemapHistoryResetReason => _initialized ? _tonemap.LastHistoryResetReason : null;
 
     /// <summary>
     ///     The R32_Typeless depth texture, exposed so the capture path can bind it as an R32_Float
     ///     Texture2D or Texture2DMS SRV. The caller owns transitions around sampled draws.
     /// </summary>
-    public ID3D12Resource DepthResource { get; }
+    public ID3D12Resource DepthResource
+    {
+        get
+        {
+            EnsureInitialized();
+            return _depthResource;
+        }
+    }
 
     /// <summary>
     ///     Single-sample post-opaque depth copy: a MAX resolve of the MSAA depth (reversed-Z:
@@ -221,26 +286,51 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
     ///     replaces), or a plain copy on 1x targets.
     ///     Null until <see cref="TryEnsureResolvedDepthResource" /> succeeds.
     /// </summary>
-    public ID3D12Resource? ResolvedDepthResource => _disposed ? null : _resolvedDepthTex;
+    public ID3D12Resource? ResolvedDepthResource => _disposed || !_initialized ? null : _resolvedDepthTex;
 
+    /// <summary>Releases caller-retired native siblings independently and retains failed releases for another attempt.</summary>
+    /// <remarks>The caller must prove GPU completion or device termination before disposal; this method does not wait.</remarks>
+    /// <exception cref="AggregateException">Native releases remain pending; retain this owner and retry on its owning thread.</exception>
     public void Dispose()
     {
-        if (_disposed) return;
         _disposed = true;
         IsWaterOpaqueSnapshotPrepared = false;
-        _footprint.Dispose();
-        _waterOpaqueFootprint?.Dispose();
-        _resolvedDepthFootprint?.Dispose();
-        _readback?.Dispose();
-        _tonemap.Dispose();
-        _dsvHeap.Dispose();
-        _rtvHeap.Dispose();
-        _ldrOutputTex.Dispose();
-        _waterOpaqueCopy?.Dispose();
-        _hdrResolveTex?.Dispose();
-        _resolvedDepthTex?.Dispose();
-        DepthResource.Dispose();
-        _colorTex.Dispose();
+        _resolvedDepthPrepared = false;
+        if (_retiredResources is null)
+        {
+            // Complete registration before invoking native releases. If queue allocation fails,
+            // every child remains in its original field and registration can be retried safely.
+            var retired = new RetiredResourceDisposal(
+                (name, exception) => Log.Warn("GpuOffscreenSceneTarget12: {0} release failed: {1}", name, exception.Message));
+            retired.Add(_readback, "readback buffer");
+            retired.Add(_tonemap, "tonemap");
+            retired.Add(_dsvHeap, "DSV heap");
+            retired.Add(_rtvHeap, "RTV heap");
+            retired.Add(_ldrOutputTex, "LDR output");
+            retired.Add(_waterOpaqueCopy, "water opaque copy");
+            retired.Add(_hdrResolveTex, "HDR resolve");
+            retired.Add(_resolvedDepthTex, "resolved depth");
+            retired.Add(_depthResource, "depth texture");
+            retired.Add(_colorTex, "scene color");
+            // Keep resource accounting until every native sibling has actually retired.
+            retired.Add(_footprint, "target accounting", 1);
+            retired.Add(_waterOpaqueFootprint, "water copy accounting", 1);
+            retired.Add(_resolvedDepthFootprint, "resolved depth accounting", 1);
+            _retiredResources = retired;
+        }
+        _retiredResources.Dispose();
+    }
+
+    /// <summary>Refuses native access before construction completes or after disposal begins.</summary>
+    /// <exception cref="ObjectDisposedException">The target has begun retirement.</exception>
+    /// <exception cref="InvalidOperationException">Native construction has not completed.</exception>
+    private void EnsureInitialized()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_initialized)
+        {
+            throw new InvalidOperationException("The offscreen target has not completed native initialization.");
+        }
     }
 
     private static long AllocationBytes(ID3D12Device device, ID3D12Resource resource)
@@ -255,7 +345,7 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
     /// </summary>
     public bool TryEnsureWaterOpaqueSnapshotResource()
     {
-        if (_disposed) return false;
+        if (_disposed || !_initialized) return false;
         if (_hdrResolveTex is not null || _waterOpaqueCopy is not null) return true;
 
         try
@@ -296,7 +386,7 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
     /// </summary>
     public bool ReleaseDedicatedWaterOpaqueSnapshotResource()
     {
-        if (_disposed || IsWaterOpaqueSnapshotPrepared || _waterOpaqueCopy is null) return false;
+        if (_disposed || !_initialized || IsWaterOpaqueSnapshotPrepared || _waterOpaqueCopy is null) return false;
 
         _waterOpaqueCopy.Dispose();
         _waterOpaqueCopy = null;
@@ -319,7 +409,7 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
     /// </summary>
     public bool TryEnsureResolvedDepthResource()
     {
-        if (_disposed || _resolvedDepthUnavailable) return false;
+        if (_disposed || !_initialized || _resolvedDepthUnavailable) return false;
         if (_resolvedDepthTex is not null) return true;
 
         try
@@ -354,7 +444,7 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
     /// </summary>
     public bool TryRecordDepthMaxResolve(ID3D12GraphicsCommandList cmd)
     {
-        if (_disposed || _resolvedDepthTex is null || _resolvedDepthPrepared)
+        if (_disposed || !_initialized || _resolvedDepthTex is null || _resolvedDepthPrepared)
         {
             return false;
         }
@@ -428,6 +518,7 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
     /// </summary>
     public void Bind(ID3D12GraphicsCommandList cmd, Color4? clearColor = null)
     {
+        EnsureInitialized();
         cmd.OMSetRenderTargets(_rtvHandle, _dsvHandle);
         cmd.ClearRenderTargetView(_rtvHandle, clearColor ?? new Color4(0f, 0f, 0f, 0f));
         cmd.ClearDepthStencilView(_dsvHandle, ClearFlags.Depth, 0f, 0); // reversed-Z: far value = 0
@@ -441,18 +532,21 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
     /// </summary>
     public void BindColorOnly(ID3D12GraphicsCommandList cmd)
     {
+        EnsureInitialized();
         cmd.OMSetRenderTargets(_rtvHandle);
     }
 
     /// <summary>Re-binds color with a read-only depth view while depth is also an SRV.</summary>
     public void BindColorReadOnlyDepth(ID3D12GraphicsCommandList cmd)
     {
+        EnsureInitialized();
         cmd.OMSetRenderTargets(_rtvHandle, _readOnlyDsvHandle);
     }
 
     /// <summary>Re-binds color + depth without clearing (restores the targets after the water pass).</summary>
     public void Rebind(ID3D12GraphicsCommandList cmd)
     {
+        EnsureInitialized();
         cmd.OMSetRenderTargets(_rtvHandle, _dsvHandle);
     }
 
@@ -518,6 +612,7 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
     /// </summary>
     public void RecordReadback(GpuCommandRecorder12 recorder)
     {
+        EnsureInitialized();
         ArgumentNullException.ThrowIfNull(recorder);
         var cmd = recorder.CommandList;
         // The MSAA WATER001 path borrows _hdrResolveTex. Restore its ordinary ResolveDest baseline
@@ -607,6 +702,7 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
     /// </summary>
     public byte[] ReadbackToBytes()
     {
+        EnsureInitialized();
         if (_readback is null)
         {
             throw new InvalidOperationException("ReadbackToBytes called before RecordReadback.");

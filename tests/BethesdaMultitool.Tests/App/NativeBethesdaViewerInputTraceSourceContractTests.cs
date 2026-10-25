@@ -86,7 +86,7 @@ public sealed class NativeBethesdaViewerInputTraceSourceContractTests
     {
         var lifecycle = SourceContract.ReadAppSource("BethesdaSceneViewerControl.Lifecycle.cs");
         var render = SourceContract.Extract(lifecycle,
-            "private void RenderNativeFrame(", "private static byte[] CreateNeutralAtmosphereConstants()");
+            "private void RenderNativeFrame(", "private void ReleasePanelSurface()");
         Assert.Equal(1, SourceContract.CountOccurrences(lifecycle, "_camera.GetFrame("));
         SourceContract.AssertOrder(render,
             "var traceCameraBeforeFit = capture is not null ? TraceCameraState() : null;",

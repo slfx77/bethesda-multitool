@@ -39,8 +39,7 @@ internal static class NpcExportPipeline
             return;
         }
 
-        var resolver = NpcAppearanceResolver.Build(esm.Data, esm.IsBigEndian);
-        resolver.DescribeSingleSource(settings.EsmPath);
+        var resolver = NpcAppearanceResolver.Build(esm.Data, esm.IsBigEndian, esm.FilePath);
         var pluginName = Path.GetFileName(settings.EsmPath);
         var appearances = ResolveAppearances(settings, resolver, pluginName);
         var creatures = ResolveCreatures(settings, resolver);

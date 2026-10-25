@@ -513,7 +513,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         _graphics = null;
     }
 
-    private bool TexturesSettled =>
+    /// <summary>True after all requested textures have reached the live viewer's resident or unavailable terminal state.</summary>
+    internal bool TexturesSettled =>
         _mesh?.TexturesReady == true &&
         _waterTextureEntries.All(static entry => entry.IsReady) &&
         _independentSkinBindings.Values.All(static binding => binding.IsReady) &&
