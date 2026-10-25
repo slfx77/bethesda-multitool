@@ -74,7 +74,10 @@ public static partial class DialogueViewReader
             nodes.Add(new DialogueViewNode(id, element.Attribute("Class")?.Value ?? string.Empty,
                 text, tooltip, bounds, formIds)
             {
-                Table = table, ShapeFillColorArgb = ReadShapeFillColor(element, brushes), ZIndex = ReadZIndex(element)
+                Table = table, ShapeFillColorArgb = ReadShapeFillColor(element, brushes),
+                ShapeStrokeColorArgb = element.Attribute("Class")?.Value == "std:ShapeNode" ? ReadStrokeColor(element) : null,
+                ShapeTextColorArgb = element.Attribute("Class")?.Value == "std:ShapeNode" ? ReadArgbColor(Child(element, "TextColor")?.Value) : null,
+                ZIndex = ReadZIndex(element)
             });
         }
 
@@ -91,7 +94,7 @@ public static partial class DialogueViewReader
                 Child(element, "Points")?.Elements().Where(point => point.Name.LocalName == "Point")
                     .Select(point => point.Value).ToArray() ?? [])
             {
-                StrokeColorArgb = ReadLinkStrokeColor(element), ZIndex = ReadZIndex(element)
+                StrokeColorArgb = ReadStrokeColor(element), ZIndex = ReadZIndex(element)
             });
         }
 
@@ -126,16 +129,21 @@ public static partial class DialogueViewReader
             ? index : null;
 
     /// <summary>Reads only an explicit ARGB token; unsupported pen values do not invalidate an otherwise valid diagram.</summary>
-    /// <param name="element">The original link element whose optional Pen/Color is inspected.</param>
+    /// <param name="element">The original shape or link element whose own optional Pen/Color is inspected.</param>
     /// <returns>The authored channel bits, or null when the existing fallback must be retained.</returns>
-    private static uint? ReadLinkStrokeColor(XElement element)
+    private static uint? ReadStrokeColor(XElement element)
     {
         var pen = Child(element, "Pen");
-        var color = pen is null ? null : Child(pen, "Color")?.Value;
-        return color is { Length: 9 } && color[0] == '#' &&
+        return ReadArgbColor(pen is null ? null : Child(pen, "Color")?.Value);
+    }
+
+    /// <summary>Preserves only explicit eight-digit ARGB values, including transparent colors.</summary>
+    /// <param name="color">The unmodified source token.</param>
+    /// <returns>The exact channel bits, or null for the existing viewer fallback.</returns>
+    private static uint? ReadArgbColor(string? color) =>
+        color is { Length: 9 } && color[0] == '#' &&
             uint.TryParse(color.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var argb)
                 ? argb : null;
-    }
 
     /// <summary>Reads one XML file, a selected folder, or DialogueViews entries in a ZIP sidecar.</summary>
     /// <param name="path">The file, folder, or ZIP path.</param>

@@ -231,7 +231,9 @@ public sealed partial class DialogueViewsControl : UserControl
                 continue;
             }
             var panel = new StackPanel { Spacing = 4 };
-            panel.Children.Add(new TextBlock { Text = node.Text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+            var label = new TextBlock { Text = node.Text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+            if (node.ShapeTextColorArgb is { } textColor) { label.Foreground = SourceBrush(textColor); }
+            panel.Children.Add(label);
             foreach (var formId in node.FormIds)
             {
                 var reference = new HyperlinkButton { Content = $"{formId:X8}", Tag = formId, Padding = new Thickness(0) };
@@ -242,7 +244,7 @@ public sealed partial class DialogueViewsControl : UserControl
             {
                 Child = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
                 Padding = new Thickness(8), BorderThickness = new Thickness(1),
-                BorderBrush = new SolidColorBrush(Colors.Gray),
+                BorderBrush = node.ShapeStrokeColorArgb is { } stroke ? SourceBrush(stroke) : new SolidColorBrush(Colors.Gray),
                 Background = node.ShapeFillColorArgb is { } fill ? SourceBrush(fill) : (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
                 Width = bounds[index].Width * scale, Height = bounds[index].Height * scale
             };
