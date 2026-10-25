@@ -80,6 +80,8 @@ public static class RepackerService
 
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             // Validate
             progress.Report(new RepackerProgress
             {
@@ -98,11 +100,13 @@ public static class RepackerService
             }
 
             // Create output folder
+            cancellationToken.ThrowIfCancellationRequested();
             Directory.CreateDirectory(options.OutputFolder);
 
             // Process Video
             if (options.ProcessVideo)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var videoProcessor = new VideoProcessor();
                 result.VideoFilesProcessed = await videoProcessor.ProcessAsync(options, progress, cancellationToken);
             }
@@ -110,6 +114,7 @@ public static class RepackerService
             // Process Music
             if (options.ProcessMusic)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var musicProcessor = new MusicProcessor();
                 result.MusicFilesProcessed = await musicProcessor.ProcessAsync(options, progress, cancellationToken);
             }
@@ -117,6 +122,7 @@ public static class RepackerService
             // Process BSA
             if (options.ProcessBsa)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var bsaProcessor = new BsaProcessor();
                 result.BsaFilesProcessed = await bsaProcessor.ProcessAsync(options, progress, cancellationToken);
             }
@@ -125,6 +131,7 @@ public static class RepackerService
             // reads. Nothing else supplies menus — the 360 Misc.bsa carries none.
             if (options.ProcessMenus)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var menuProcessor = new MenuProcessor();
                 result.MenuFilesProcessed = await menuProcessor.ProcessAsync(options, progress, cancellationToken);
             }
@@ -132,6 +139,7 @@ public static class RepackerService
             // Process ESM
             if (options.ProcessEsm)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var esmProcessor = new EsmProcessor();
                 result.EsmFilesProcessed = await esmProcessor.ProcessAsync(options, progress, cancellationToken);
             }
@@ -139,6 +147,7 @@ public static class RepackerService
             // Process ESP
             if (options.ProcessEsp)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var espProcessor = new EsmProcessor(true);
                 result.EspFilesProcessed = await espProcessor.ProcessAsync(options, progress, cancellationToken);
             }
@@ -146,10 +155,12 @@ public static class RepackerService
             // Process INI
             if (options.ProcessIni)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var iniProcessor = new IniProcessor();
                 result.IniFilesProcessed = await iniProcessor.ProcessAsync(options, progress, cancellationToken);
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             result.Success = observed.Failures.Count == 0;
             result.Error = observed.Failures.Count == 0 ? null : string.Join("; ", observed.Failures);
 
