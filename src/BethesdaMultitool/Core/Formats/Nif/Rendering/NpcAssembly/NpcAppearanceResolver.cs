@@ -84,6 +84,24 @@ internal sealed class NpcAppearanceResolver
         return Build(esmData, bigEndian, null, default);
     }
 
+    /// <summary>
+    ///     Scans one loaded plugin using its filename and master list to distinguish game families
+    ///     with overlapping header versions, retaining its stored record identities and source path.
+    /// </summary>
+    /// <param name="esmData">The already loaded plugin bytes; the source file is not read again.</param>
+    /// <param name="bigEndian">Whether the loaded plugin uses big-endian record values.</param>
+    /// <param name="sourcePath">The plugin path used for game identification and record ownership.</param>
+    /// <returns>The appearance resolver for the supplied standalone source.</returns>
+    /// <exception cref="ArgumentException">The source path is null, empty, or whitespace.</exception>
+    internal static NpcAppearanceResolver Build(byte[] esmData, bool bigEndian, string sourcePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
+        var resolver = new NpcAppearanceResolver(
+            NpcAppearanceIndexBuilder.Build(esmData, bigEndian, sourcePath: sourcePath));
+        resolver.DescribeSingleSource(sourcePath);
+        return resolver;
+    }
+
     internal static NpcAppearanceResolver Build(
         byte[] esmData,
         bool bigEndian,

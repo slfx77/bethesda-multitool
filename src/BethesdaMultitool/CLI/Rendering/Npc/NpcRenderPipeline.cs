@@ -61,7 +61,7 @@ internal static class NpcRenderPipeline
                 AnsiConsole.MarkupLine("[red]Error:[/] Failed to load ESM file");
                 return;
             }
-            resolver = NpcAppearanceResolver.Build(esm.Data, esm.IsBigEndian);
+            resolver = NpcAppearanceResolver.Build(esm.Data, esm.IsBigEndian, esm.FilePath);
         }
 
         AnsiConsole.MarkupLine("Scanning NPC_, CREA, and RACE records...");
