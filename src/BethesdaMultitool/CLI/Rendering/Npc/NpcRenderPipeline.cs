@@ -12,6 +12,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
 using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
+using BethesdaMultitool.Core.Games;
 using System.Globalization;
 using System.Security.Cryptography;
 using Spectre.Console;
@@ -70,6 +71,18 @@ internal static class NpcRenderPipeline
             resolver.NpcCount,
             resolver.CreatureCount,
             resolver.RaceCount);
+
+        if (resolver.Game == BethesdaGame.Skyrim && settings.ForceGpu)
+        {
+            NpcNativeCapturePolicy.Validate(settings);
+#if WINDOWS_GUI
+            RenderNativeSkyrimNpcs(settings, resolver, texturesBsaPaths);
+            return;
+#else
+            throw new PlatformNotSupportedException(
+                "Skyrim native actor capture requires the Windows application and Direct3D 12.");
+#endif
+        }
 
         AnsiConsole.MarkupLine(
             "Parsing meshes BSA: [cyan]{0}[/]",
@@ -179,6 +192,87 @@ internal static class NpcRenderPipeline
             rendered,
             skipped,
             failed);
+    }
+
+#if WINDOWS_GUI
+    /// <summary>Captures original Skyrim actors through the live native scene renderer without entering the sprite adapter.</summary>
+    /// <param name="settings">Existing command options admitted by the native capture policy.</param>
+    /// <param name="resolver">The already decoded source-aware appearance index.</param>
+    /// <param name="texturePaths">Validated texture archives in their original resolution order.</param>
+    private static void RenderNativeSkyrimNpcs(NpcRenderSettings settings, NpcAppearanceResolver resolver,
+        string[] texturePaths)
+    {
+        var appearances = ResolveAppearances(settings, resolver, Path.GetFileName(settings.EsmPath));
+        var creatures = ResolveCreatures(settings, resolver);
+        if (creatures is { Count: > 0 })
+        {
+            throw new NotSupportedException("The native render-npc route currently accepts Skyrim NPC_ actors only.");
+        }
+        if (appearances is not { Count: > 0 })
+        {
+            if (settings.NpcFilters is { Length: > 0 })
+            {
+                AnsiConsole.MarkupLine("[red]Error:[/] None of the specified NPCs or creatures found in ESM");
+                AnsiConsole.MarkupLine("  Filters: {0}", string.Join(", ", settings.NpcFilters));
+            }
+            return;
+        }
+
+        var options = NpcCompositionOptions.From(settings);
+        var rendered = 0;
+        var skipped = 0;
+        var failed = 0;
+        try
+        {
+            NpcNativeCapture12.Run(settings, resolver, texturePaths, capture =>
+            {
+                RenderCapturedNpcs(appearances, settings, npc => capture.Capture(npc.NpcFormId, options),
+                    () => capture.CanContinue, ref rendered, ref skipped, ref failed);
+            });
+        }
+        finally
+        {
+            AnsiConsole.MarkupLine(
+                "\nRendered: [green]{0}[/]  Skipped: [yellow]{1}[/]  Failed: [red]{2}[/]",
+                rendered, skipped, failed);
+        }
+    }
+#endif
+
+    /// <summary>Preserves per-actor source and output failures while refusing reuse after an unretired native operation.</summary>
+    /// <param name="appearances">Selected actors in output order.</param>
+    /// <param name="settings">Existing output names, dimensions, and destination settings.</param>
+    /// <param name="capture">Prepares the actor and returns owned pixels only after its GPU work has completed.</param>
+    /// <param name="canContinue">Reports whether the capture owner's native uses are safely retired after an error.</param>
+    /// <param name="rendered">Accumulates successfully written images.</param>
+    /// <param name="skipped">Accumulates actors with no geometry.</param>
+    /// <param name="failed">Accumulates individual preparation or output failures.</param>
+    internal static void RenderCapturedNpcs(IReadOnlyList<NpcAppearance> appearances, NpcRenderSettings settings,
+        Func<NpcAppearance, SpriteResult?> capture, Func<bool> canContinue,
+        ref int rendered, ref int skipped, ref int failed)
+    {
+        ArgumentNullException.ThrowIfNull(appearances);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(capture);
+        ArgumentNullException.ThrowIfNull(canContinue);
+        foreach (var npc in appearances)
+        {
+            try
+            {
+                var result = capture(npc);
+                SaveNpcResult(npc, result, settings, appearances.Count, ref rendered, ref skipped, ref failed);
+            }
+            catch (Exception exception)
+            {
+                failed++;
+                AnsiConsole.MarkupLine("[red]FAIL:[/] 0x{0:X8} {1}: {2}", npc.NpcFormId,
+                    npc.EditorId ?? "?", Markup.Escape(exception.Message));
+                if (!canContinue())
+                {
+                    throw;
+                }
+            }
+        }
     }
 
     private static void WriteAppearanceSources(string directory, PluginLoadOrder order, NpcAppearanceResolver resolver)

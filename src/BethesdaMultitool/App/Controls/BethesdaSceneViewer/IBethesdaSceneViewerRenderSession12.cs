@@ -1,4 +1,3 @@
-using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Actors.Dialogue;
 using Vortice.Direct3D12;
@@ -35,7 +34,6 @@ internal sealed class BethesdaSceneViewerRenderStateChangedEventArgs(
 internal readonly record struct BethesdaSceneViewerFrame12(
     BethesdaViewerScene Scene,
     BethesdaSceneViewerGraphicsContext12 Graphics,
-    GpuSwapChainSurface12 Surface,
     ID3D12GraphicsCommandList CommandList,
     BethesdaSceneViewerCameraFrame Camera,
     int FrameIndex,

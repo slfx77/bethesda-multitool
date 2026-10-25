@@ -25,7 +25,7 @@ public sealed class NativeBethesdaViewerCaptureSourceContractTests
         var lifecycle = SourceContract.Extract(
             LifecycleSource(),
             "private void RenderNativeFrame(",
-            "private static byte[] CreateNeutralAtmosphereConstants()");
+            "private void ReleasePanelSurface()");
         SourceContract.AssertOrder(
             lifecycle,
             "session.Render(frame);",
@@ -126,7 +126,7 @@ public sealed class NativeBethesdaViewerCaptureSourceContractTests
         var lifecycle = SourceContract.Extract(
             LifecycleSource(),
             "private void RenderNativeFrame(",
-            "private static byte[] CreateNeutralAtmosphereConstants()");
+            "private void ReleasePanelSurface()");
         SourceContract.AssertOrder(
             lifecycle,
             "recording.Submit(capture);",

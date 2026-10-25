@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
-using BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using Microsoft.UI.Xaml;
@@ -11,17 +9,6 @@ namespace BethesdaMultitool;
 
 public sealed partial class BethesdaSceneViewerControl
 {
-    // Keep the mandatory b3 upload aligned with NifHeadlessRenderer.BindFlatAtmosphere: ten base
-    // vectors, four matrices, four shadow vectors, six directional-ambient vectors,
-    // GrassSunColorScale, ClipPlane, then Skyrim's three matrix rows + mode. Zero lighting/fog fields select reference.frag's stable
-    // 0.4 + 0.6*Lambert presentation light; the three non-zero W lanes retain HDR/emissive behavior
-    // and disable clipping. A real contextual scene session may overwrite b3 after this baseline.
-    private const int NeutralAtmosphereClipPlaneFloat4Slot = AtmosphereConstantBufferLayout.ClipPlaneFloat4Slot;
-    private const int NeutralAtmosphereBytes = (int)AtmosphereConstantBufferLayout.ByteSize;
-    private const int EmptyPointLightBytes = 4 * 16;
-    private static readonly byte[] NeutralAtmosphereConstants = CreateNeutralAtmosphereConstants();
-    private static readonly byte[] EmptyPointLightConstants = CreateEmptyPointLightConstants();
-
     /// <summary>Reattaches existing input handlers while the shared host mounts its surface.</summary>
     /// <param name="sender">Current control or exact subscribed backend.</param>
     /// <param name="e">Native event notification.</param>
@@ -308,7 +295,7 @@ public sealed partial class BethesdaSceneViewerControl
             commandList.OMSetRenderTargets(sceneRtv, sceneDsv);
             commandList.RSSetViewport(new Viewport(0f, 0f, surface.Width, surface.Height, 0f, 1f));
             commandList.RSSetScissorRect((int)surface.Width, (int)surface.Height);
-            BindNeutralFrameConstants(
+            BethesdaViewerFrameConstants12.Bind(
                 commandList,
                 graphics.Recorder.FrameIndex,
                 graphics.RingBuffer);
@@ -318,7 +305,6 @@ public sealed partial class BethesdaSceneViewerControl
             var frame = new BethesdaSceneViewerFrame12(
                 scene,
                 graphics,
-                surface,
                 commandList,
                 camera,
                 graphics.Recorder.FrameIndex,
@@ -402,57 +388,6 @@ public sealed partial class BethesdaSceneViewerControl
                 }
             }
         }
-    }
-
-    private static byte[] CreateNeutralAtmosphereConstants()
-    {
-        var constants = new float[NeutralAtmosphereBytes / sizeof(float)];
-        constants[4 * 4 + 3] = 1f; // SkyHorizon.w: HDR/reference Lighting30 route active.
-        constants[9 * 4 + 3] = 1f; // CameraOrigin.w: neutral emissive multiplier.
-        constants[NeutralAtmosphereClipPlaneFloat4Slot * 4 + 3] = 1f; // clip(+1): neutral half-space.
-        var bytes = new byte[NeutralAtmosphereBytes];
-        Buffer.BlockCopy(constants, 0, bytes, 0, bytes.Length);
-        return bytes;
-    }
-
-    private static byte[] CreateEmptyPointLightConstants()
-    {
-        var constants = new byte[EmptyPointLightBytes];
-        BitConverter.TryWriteBytes(constants.AsSpan(0, sizeof(int)), 1);
-        BitConverter.TryWriteBytes(constants.AsSpan(sizeof(int), sizeof(int)), 1);
-        return constants;
-    }
-
-    private static void BindNeutralFrameConstants(
-        ID3D12GraphicsCommandList commandList,
-        int frameIndex,
-        Core.Formats.Nif.Rendering.Gpu.D3D12.GpuRingBuffer12 ringBuffer)
-    {
-        var allocation = ringBuffer.Allocate(frameIndex, NeutralAtmosphereBytes);
-        Marshal.Copy(
-            NeutralAtmosphereConstants,
-            0,
-            allocation.CpuPtr,
-            NeutralAtmosphereConstants.Length);
-        commandList.SetGraphicsRootConstantBufferView(
-            Core.Formats.Nif.Rendering.Gpu.D3D12.GpuRootSignature12.Slots.AtmosphereCbv,
-            allocation.GpuAddress);
-
-        // Match NifHeadlessRenderer.BindFlatAtmosphere completely. With a zero atmosphere light
-        // count the reference shader never dereferences t9. The same deterministic allocation can
-        // carry t10's required 1x1 tile header plus an empty mask.
-        var emptyLights = ringBuffer.Allocate(frameIndex, EmptyPointLightBytes, 16);
-        Marshal.Copy(
-            EmptyPointLightConstants,
-            0,
-            emptyLights.CpuPtr,
-            EmptyPointLightConstants.Length);
-        commandList.SetGraphicsRootShaderResourceView(
-            Core.Formats.Nif.Rendering.Gpu.D3D12.GpuRootSignature12.Slots.PointLightsSrv,
-            emptyLights.GpuAddress);
-        commandList.SetGraphicsRootShaderResourceView(
-            Core.Formats.Nif.Rendering.Gpu.D3D12.GpuRootSignature12.Slots.PointLightTilesSrv,
-            emptyLights.GpuAddress);
     }
 
     private void ReleasePanelSurface()
