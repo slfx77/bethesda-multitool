@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using DisplayLocalization = Slfx77.Multitool.WinUI.Localization.Localization;
 
 namespace BethesdaMultitool;
 
@@ -20,7 +21,6 @@ internal static class TextBoxContextMenuHelper
 
         var cutItem = new MenuFlyoutItem
         {
-            Text = "Cut",
             Icon = new FontIcon { Glyph = "\uE8C6" }
         };
         cutItem.Click += (_, _) => Cut(textBox);
@@ -28,7 +28,6 @@ internal static class TextBoxContextMenuHelper
 
         var copyItem = new MenuFlyoutItem
         {
-            Text = "Copy",
             Icon = new FontIcon { Glyph = "\uE8C8" }
         };
         copyItem.Click += (_, _) => Copy(textBox);
@@ -36,7 +35,6 @@ internal static class TextBoxContextMenuHelper
 
         var pasteItem = new MenuFlyoutItem
         {
-            Text = "Paste",
             Icon = new FontIcon { Glyph = "\uE77F" }
         };
         pasteItem.Click += (_, _) => Paste(textBox);
@@ -46,7 +44,6 @@ internal static class TextBoxContextMenuHelper
 
         var selectAllItem = new MenuFlyoutItem
         {
-            Text = "Select All",
             Icon = new FontIcon { Glyph = "\uE8B3" }
         };
         selectAllItem.Click += (_, _) => SelectAll(textBox);
@@ -67,6 +64,34 @@ internal static class TextBoxContextMenuHelper
         };
 
         textBox.ContextFlyout = flyout;
+        if (!BindMenuCaptions())
+        {
+            textBox.Loaded += OnTextBoxLoaded;
+        }
+
+        // Bind detached menu captions once the textbox supplies its existing window localization owner.
+        bool BindMenuCaptions()
+        {
+            if (DisplayLocalization.GetContext(textBox) is not { } localization)
+            {
+                return false;
+            }
+
+            localization.Bind(cutItem, MenuFlyoutItem.TextProperty, "ContextMenu_Cut");
+            localization.Bind(copyItem, MenuFlyoutItem.TextProperty, "ContextMenu_Copy");
+            localization.Bind(pasteItem, MenuFlyoutItem.TextProperty, "ContextMenu_Paste");
+            localization.Bind(selectAllItem, MenuFlyoutItem.TextProperty, "ContextMenu_SelectAll");
+            return true;
+        }
+
+        // Release the one-time mounting callback after the existing owner adopts the menu captions.
+        void OnTextBoxLoaded(object sender, RoutedEventArgs args)
+        {
+            if (BindMenuCaptions())
+            {
+                textBox.Loaded -= OnTextBoxLoaded;
+            }
+        }
     }
 
     /// <summary>
