@@ -92,7 +92,7 @@ internal static class PngImageDecoder
         // produce one. Opaque adds a fully-opaque channel rather than inventing transparency.
         if (!image.HasAlpha)
         {
-            image.Alpha(AlphaOption.Opaque);
+            image.Alpha(AlphaAction.Opaque);
         }
 
         using var pixels = image.GetPixels();
