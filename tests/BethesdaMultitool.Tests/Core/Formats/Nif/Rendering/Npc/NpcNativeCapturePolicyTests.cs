@@ -1,5 +1,7 @@
 using BethesdaMultitool.CLI.Rendering.Nif;
 using BethesdaMultitool.CLI.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
+using BethesdaMultitool.Core.Games;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
@@ -7,6 +9,99 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 /// <summary>Native actor capture admits supported composition options and refuses unsupported sprite behavior explicitly.</summary>
 public sealed class NpcNativeCapturePolicyTests
 {
+    /// <summary>Only qualified game families enter the native path when GPU rendering is requested.</summary>
+    [Theory]
+    [InlineData(BethesdaGame.Skyrim, true)]
+    [InlineData(BethesdaGame.Oblivion, true)]
+    [InlineData(BethesdaGame.FalloutNewVegas, true)]
+    [InlineData(BethesdaGame.Fallout3, false)]
+    [InlineData(BethesdaGame.Fallout4, false)]
+    [InlineData(BethesdaGame.Morrowind, false)]
+    [InlineData(BethesdaGame.Unknown, false)]
+    public void NativeAdmissionRequiresQualifiedGameAndExplicitGpu(BethesdaGame game, bool admitted)
+    {
+        Assert.Equal(admitted, NpcNativeCapturePolicy.ShouldUseNativeCapture(game, true));
+        Assert.False(NpcNativeCapturePolicy.ShouldUseNativeCapture(game, false));
+    }
+
+    /// <summary>Each original-source-qualified record-kind profile is admitted without widening another game.</summary>
+    [Theory]
+    [InlineData(BethesdaGame.Skyrim, true, false)]
+    [InlineData(BethesdaGame.FalloutNewVegas, true, true)]
+    [InlineData(BethesdaGame.Oblivion, false, true)]
+    public void QualifiedRecordKindsAreAccepted(BethesdaGame game, bool hasNpcs, bool hasCreatures)
+    {
+        NpcNativeCapturePolicy.ValidateSelection(game, hasNpcs, hasCreatures);
+    }
+
+    /// <summary>A mixed selection cannot silently lose or reroute an unqualified record kind.</summary>
+    [Theory]
+    [InlineData(BethesdaGame.Oblivion, true, true)]
+    [InlineData(BethesdaGame.Skyrim, true, true)]
+    public void UnqualifiedRecordKindsAreRejectedBeforeTheBatch(BethesdaGame game, bool hasNpcs, bool hasCreatures)
+    {
+        Assert.Throws<NotSupportedException>(() => NpcNativeCapturePolicy.ValidateSelection(game, hasNpcs, hasCreatures));
+    }
+
+    /// <summary>Creature capture keeps weapon and animation requests instead of replacing them with gallery defaults.</summary>
+    [Fact]
+    public void CreatureCompositionPreservesWeaponAndAuthoredPoseOptions()
+    {
+        var settings = new NpcRenderSettings
+        {
+            EsmPath = "FalloutNV.esm",
+            MeshesBsaPath = "Fallout - Meshes.bsa",
+            OutputDir = "captures",
+            ForceGpu = true,
+            NoEquip = true,
+            NoWeapon = true,
+            BindPose = true,
+            AnimOverride = @"creatures\deathclaw\mtidle.kf"
+        };
+        NpcNativeCapturePolicy.Validate(settings);
+        NpcNativeCapturePolicy.ValidateCreatureOptions(settings);
+        var options = CreatureCompositionOptions.From(settings);
+        Assert.False(options.IncludeWeapon);
+        Assert.True(options.BindPose);
+        Assert.Equal(settings.AnimOverride, options.AnimOverride);
+    }
+
+    /// <summary>Creature captures refuse humanoid-only requests before composing or allocating native resources.</summary>
+    [Theory]
+    [InlineData("head-only")]
+    [InlineData("no-egm")]
+    [InlineData("no-egt")]
+    public void CreatureHumanoidOptionsAreRejected(string option)
+    {
+        var settings = new NpcRenderSettings
+        {
+            EsmPath = "Oblivion.esm",
+            MeshesBsaPath = "Oblivion - Meshes.bsa",
+            OutputDir = "captures",
+            ForceGpu = true,
+            HeadOnly = option == "head-only",
+            NoEgm = option == "no-egm",
+            NoEgt = option == "no-egt"
+        };
+        Assert.Throws<NotSupportedException>(() => NpcNativeCapturePolicy.ValidateCreatureOptions(settings));
+    }
+
+    /// <summary>Portraits alter the camera only and cannot be requested with reduced head-only geometry.</summary>
+    [Fact]
+    public void PortraitRejectsHeadOnlyComposition()
+    {
+        var settings = new NpcRenderSettings
+        {
+            EsmPath = "Skyrim.esm",
+            MeshesBsaPath = "meshes.bsa",
+            OutputDir = "captures",
+            ForceGpu = true,
+            Portrait = true,
+            HeadOnly = true
+        };
+        Assert.Throws<NotSupportedException>(() => NpcNativeCapturePolicy.Validate(settings));
+    }
+
     /// <summary>A missing request fails before any capture options are inspected.</summary>
     [Fact]
     public void NullRequestIsRejected()

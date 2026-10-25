@@ -119,7 +119,7 @@ public sealed class ActorNativeCaptureWorkerTests
             var first = Task.Run(() => worker.Render(Actor, TestContext.Current.CancellationToken));
             Assert.True(entered.Wait(Deadline, TestContext.Current.CancellationToken));
             var waiting = Task.Run(() => worker.Render(Actor, canceled.Token));
-            canceled.Cancel();
+            await canceled.CancelAsync();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
                 await waiting.WaitAsync(Deadline, TestContext.Current.CancellationToken));
             Assert.Equal(1, Volatile.Read(ref renders));
@@ -163,7 +163,7 @@ public sealed class ActorNativeCaptureWorkerTests
         {
             var capture = Task.Run(() => worker.Render(Actor, canceled.Token));
             Assert.True(entered.Wait(Deadline, TestContext.Current.CancellationToken));
-            canceled.Cancel();
+            await canceled.CancelAsync();
             Assert.False(capture.IsCompleted);
             leave.Set();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>

@@ -24,6 +24,7 @@ internal sealed class NpcRenderSettings
     public bool NoTex { get; init; }
     public float? BumpStrength { get; init; }
     public bool HeadOnly { get; init; }
+    public bool Portrait { get; init; }
     public bool NoEquip { get; init; }
     public bool NoWeapon { get; init; }
     public bool ForceGpu { get; init; }

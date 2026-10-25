@@ -114,6 +114,10 @@ public static class RenderNpcCommand
         {
             Description = CliText.Get("Cli_RenderNpcCommand_Create_headOnlyOption_Help")
         };
+        var portraitOption = new Option<bool>("--portrait")
+        {
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_portraitOption_Help")
+        };
         var noEquipOption = new Option<bool>("--no-equip")
         {
             Description = CliText.Get("Cli_RenderNpcCommand_Create_noEquipOption_Help")
@@ -199,6 +203,7 @@ public static class RenderNpcCommand
         command.Options.Add(noTexOption);
         command.Options.Add(bumpStrengthOption);
         command.Options.Add(headOnlyOption);
+        command.Options.Add(portraitOption);
         command.Options.Add(noEquipOption);
         command.Options.Add(noWeaponOption);
         command.Options.Add(weaponOption);
@@ -214,7 +219,7 @@ public static class RenderNpcCommand
         command.Options.Add(sideOption);
         command.Options.Add(trimetricOption);
 
-        command.SetAction((parseResult, _) =>
+        command.SetAction((parseResult, cancellationToken) =>
         {
             Log.SetVerbose(parseResult.GetValue(verboseOption));
 
@@ -233,6 +238,10 @@ public static class RenderNpcCommand
             var compareRaceTextureFgts = parseResult.GetValue(compareRaceTextureFgtsOption);
             if (parseResult.GetValue(glbOption))
             {
+                if (parseResult.GetValue(portraitOption))
+                {
+                    throw new ArgumentException("--portrait is not supported in GLB export mode.");
+                }
                 if (parseResult.GetValue(loadOrderOption) is { Length: > 0 })
                 {
                     throw new ArgumentException("Explicit load-order appearance currently supports sprite rendering.");
@@ -346,6 +355,7 @@ public static class RenderNpcCommand
                 NoTex = parseResult.GetValue(noTexOption),
                 BumpStrength = parseResult.GetValue(bumpStrengthOption),
                 HeadOnly = parseResult.GetValue(headOnlyOption),
+                Portrait = parseResult.GetValue(portraitOption),
                 NoEquip = parseResult.GetValue(noEquipOption),
                 NoWeapon = parseResult.GetValue(noWeaponOption),
                 ForceGpu = parseResult.GetValue(gpuOption),
@@ -364,7 +374,7 @@ public static class RenderNpcCommand
                 }
             };
 
-            NpcRenderPipeline.Run(settings);
+            NpcRenderPipeline.Run(settings, cancellationToken);
             return Task.CompletedTask;
         });
 

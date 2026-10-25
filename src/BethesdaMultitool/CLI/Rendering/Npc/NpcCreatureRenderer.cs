@@ -16,6 +16,43 @@ namespace BethesdaMultitool.CLI.Rendering.Npc;
 /// </summary>
 internal static class NpcCreatureRenderer
 {
+    /// <summary>Publishes native creature captures with the existing names, counters and safe-reuse contract.</summary>
+    internal static void RenderCapturedCreatures(
+        IReadOnlyList<(uint FormId, CreatureScanEntry Creature)> creatures, NpcRenderSettings settings,
+        BethesdaGame game, Func<uint, SpriteResult?> capture, Func<bool> canContinue,
+        ref int rendered, ref int skipped, ref int failed, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(creatures);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(capture);
+        ArgumentNullException.ThrowIfNull(canContinue);
+        foreach (var (formId, creature) in creatures)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                var result = capture(formId);
+                cancellationToken.ThrowIfCancellationRequested();
+                SaveCreatureResult(formId, creature, game, result, settings, creatures.Count,
+                    ref rendered, ref skipped, ref failed);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                failed++;
+                AnsiConsole.MarkupLine("[red]FAIL:[/] 0x{0:X8} {1}: {2}", formId,
+                    creature.EditorId ?? "?", Markup.Escape(exception.Message));
+                if (!canContinue())
+                {
+                    throw;
+                }
+            }
+        }
+    }
+
     internal static void RenderCreaturesCpu(
         List<(uint FormId, CreatureScanEntry Creature)> creatures,
         MeshArchiveSet meshArchives,

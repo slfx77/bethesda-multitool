@@ -22,10 +22,10 @@ internal readonly record struct ActorThumbnailRecipe
     internal const int CpuSpriteRevision = 1;
 
     /// <summary>The full-actor native viewer capture; never aliases the legacy CPU head-only tile.</summary>
-    internal const string NativeFullActorRenderer = "npc-browser-full-actor/bethesda-viewer-native";
+    internal const string NativeFullActorRenderer = "npc-browser-actor-portrait/bethesda-viewer-native";
 
-    /// <summary>Complete equipped actor, existing initial pose and whole-scene native camera.</summary>
-    internal const int NativeFullActorRevision = 1;
+    /// <summary>Complete equipped actor with qualified portrait framing and explicit whole-body fallback.</summary>
+    internal const int NativeFullActorRevision = 2;
 
     /// <summary>
     ///     The Actors tab's single-view default azimuth: its PNG export resolves views with this default
@@ -129,7 +129,7 @@ internal readonly record struct ActorThumbnailRecipe
             noWeapon: false, front.Azimuth, front.Elevation, cellPixels, deviceScale, previewPlayerLevel: null);
     }
 
-    /// <summary>Frames the complete equipped actor at its supported initial pose, without an inferred portrait crop.</summary>
+    /// <summary>Composes the complete equipped actor, then frames qualified humanoids facing image-right; others remain whole.</summary>
     /// <param name="cellPixels">Square native image dimension, between 1 and 4096.</param>
     /// <param name="deviceScale">The display scale at which the existing gallery presents the pixels.</param>
     /// <returns>A distinct native recipe retaining Skyrim's authored bind-pose fallback.</returns>
@@ -137,7 +137,7 @@ internal readonly record struct ActorThumbnailRecipe
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(cellPixels, 4096);
         return new ActorThumbnailRecipe(NativeFullActorRenderer, NativeFullActorRevision,
-            headOnly: false, noEquip: false, noWeapon: false, azimuth: 0f, elevation: 0f,
+            headOnly: false, noEquip: false, noWeapon: false, azimuth: 45f, elevation: 0f,
             cellPixels, deviceScale, previewPlayerLevel: null);
     }
 }

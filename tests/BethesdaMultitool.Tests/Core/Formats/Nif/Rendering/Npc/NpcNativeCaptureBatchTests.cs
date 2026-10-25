@@ -1,5 +1,7 @@
 using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
 using BethesdaMultitool.Tests.Helpers;
 using SixLabors.ImageSharp;
@@ -91,6 +93,118 @@ public sealed class NpcNativeCaptureBatchTests
         AssertOutputPixel(directory.Path, "Actor1.png");
         Assert.False(File.Exists(Path.Combine(directory.Path, "Actor2.png")));
         Assert.False(File.Exists(Path.Combine(directory.Path, "Actor3.png")));
+    }
+
+    /// <summary>Creature source, null geometry and output failures preserve their siblings and existing output names.</summary>
+    [Fact]
+    public void CreatureFailuresAndMissingGeometryPreserveSuccessfulImages()
+    {
+        using var directory = CliExeRunner.CreateTempDirectory();
+        Directory.CreateDirectory(Path.Combine(directory.Path, "Creature3.png"));
+        var creatures = Enumerable.Range(1, 5).Select(index => ((uint)index, Creature(index))).ToArray();
+        var visited = new List<uint>();
+        var rendered = 0;
+        var skipped = 0;
+        var failed = 0;
+        NpcCreatureRenderer.RenderCapturedCreatures(creatures, Settings(directory.Path), BethesdaGame.Oblivion,
+            formId =>
+            {
+                visited.Add(formId);
+                if (formId == 2)
+                {
+                    throw new InvalidDataException("Creature2 source is malformed.");
+                }
+                return formId == 4 ? null : OnePixelSprite();
+            }, () => true, ref rendered, ref skipped, ref failed);
+        Assert.Equal(new uint[] { 1, 2, 3, 4, 5 }, visited);
+        Assert.Equal(2, rendered);
+        Assert.Equal(1, skipped);
+        Assert.Equal(2, failed);
+        AssertOutputPixel(directory.Path, "Creature1.png");
+        AssertOutputPixel(directory.Path, "Creature5.png");
+        Assert.False(File.Exists(Path.Combine(directory.Path, "Creature2.png")));
+        Assert.False(File.Exists(Path.Combine(directory.Path, "Creature4.png")));
+        Assert.True(Directory.Exists(Path.Combine(directory.Path, "Creature3.png")));
+    }
+
+    /// <summary>An unretired creature operation stops its batch before another creature can use the native owner.</summary>
+    [Fact]
+    public void UnsafeCreatureNativeStateStopsBeforeTheNextCreature()
+    {
+        using var directory = CliExeRunner.CreateTempDirectory();
+        var creatures = Enumerable.Range(1, 3).Select(index => ((uint)index, Creature(index))).ToArray();
+        var sentinel = new InvalidOperationException("Creature2 native work has not retired.");
+        var reusable = true;
+        var visited = new List<uint>();
+        var rendered = 0;
+        var skipped = 0;
+        var failed = 0;
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            NpcCreatureRenderer.RenderCapturedCreatures(creatures, Settings(directory.Path), BethesdaGame.FalloutNewVegas,
+                formId =>
+                {
+                    visited.Add(formId);
+                    if (formId == 2)
+                    {
+                        reusable = false;
+                        throw sentinel;
+                    }
+                    return OnePixelSprite();
+                }, () => reusable, ref rendered, ref skipped, ref failed));
+        Assert.Same(sentinel, exception);
+        Assert.Equal(new uint[] { 1, 2 }, visited);
+        Assert.Equal(1, rendered);
+        Assert.Equal(0, skipped);
+        Assert.Equal(1, failed);
+        AssertOutputPixel(directory.Path, "Creature1.png");
+        Assert.False(File.Exists(Path.Combine(directory.Path, "Creature3.png")));
+    }
+
+    /// <summary>Command cancellation during capture prevents publication and another actor without becoming a per-actor failure.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CommandCancellationStopsBeforeOutputAndNextActor(bool creature)
+    {
+        using var directory = CliExeRunner.CreateTempDirectory();
+        using var cancellation = new CancellationTokenSource();
+        var visited = 0;
+        var rendered = 0;
+        var skipped = 0;
+        var failed = 0;
+        SpriteResult? Capture(uint formId)
+        {
+            Assert.Equal(1u, formId);
+            visited++;
+            cancellation.Cancel();
+            return OnePixelSprite();
+        }
+        var exception = Assert.Throws<OperationCanceledException>(() =>
+        {
+            if (creature)
+            {
+                (uint, CreatureScanEntry)[] creatures = [(1, Creature(1)), (2, Creature(2))];
+                NpcCreatureRenderer.RenderCapturedCreatures(creatures, Settings(directory.Path), BethesdaGame.Oblivion,
+                    Capture, () => true, ref rendered, ref skipped, ref failed, cancellation.Token);
+            }
+            else
+            {
+                NpcAppearance[] actors = [new() { NpcFormId = 1 }, new() { NpcFormId = 2 }];
+                NpcRenderPipeline.RenderCapturedNpcs(actors, Settings(directory.Path), actor => Capture(actor.NpcFormId),
+                    () => true, ref rendered, ref skipped, ref failed, cancellation.Token);
+            }
+        });
+        Assert.Equal(cancellation.Token, exception.CancellationToken);
+        Assert.Equal(1, visited);
+        Assert.Equal(0, rendered);
+        Assert.Equal(0, skipped);
+        Assert.Equal(0, failed);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(directory.Path));
+    }
+
+    private static CreatureScanEntry Creature(int index)
+    {
+        return new CreatureScanEntry($"Creature{index}", $"Creature {index}", null, null, null, null, 0);
     }
 
     /// <summary>Creates an output request without requiring plugin or archive access from the supplied capture delegate.</summary>

@@ -2407,12 +2407,13 @@ Creature type: {3}</value></data>
   <data name="Cli_RenderNpcCommand_Create_noBumpOption_Help" xml:space="preserve"><value>Disable normal map / bump mapping</value></data>
   <data name="Cli_RenderNpcCommand_Create_noTexOption_Help" xml:space="preserve"><value>Replace textures with flat white (debug: show lighting only)</value></data>
   <data name="Cli_RenderNpcCommand_Create_bumpStrengthOption_Help" xml:space="preserve"><value>Normal map bump strength (0=flat, 1=full, default 0.5)</value></data>
+  <data name="Cli_RenderNpcCommand_Create_portraitOption_Help" xml:space="preserve"><value>With --gpu, frame the complete humanoid as a head-and-shoulders portrait facing image-right. Creatures and missing or ambiguous rig profiles retain the full-body frame.</value></data>
   <data name="Cli_RenderNpcCommand_Create_headOnlyOption_Help" xml:space="preserve"><value>Render head only (legacy mode)</value></data>
   <data name="Cli_RenderNpcCommand_Create_noEquipOption_Help" xml:space="preserve"><value>Skip equipped armor/accessories, including head-slot gear</value></data>
   <data name="Cli_RenderNpcCommand_Create_noWeaponOption_Help" xml:space="preserve"><value>Skip weapon rendering</value></data>
   <data name="Cli_RenderNpcCommand_Create_weaponOption_Help" xml:space="preserve"><value>Include weapon geometry in GLB export mode</value></data>
   <data name="Cli_RenderNpcCommand_Create_glbOption_Help" xml:space="preserve"><value>Export GLB instead of rendering PNG sprites</value></data>
-  <data name="Cli_RenderNpcCommand_Create_gpuOption_Help" xml:space="preserve"><value>Force GPU rendering (D3D12)</value></data>
+  <data name="Cli_RenderNpcCommand_Create_gpuOption_Help" xml:space="preserve"><value>Force GPU rendering (D3D12). Skyrim NPCs, Fallout: New Vegas actors, and Oblivion creatures use the Windows native viewer; unsupported selections and sprite options are refused.</value></data>
   <data name="Cli_RenderNpcCommand_Create_cpuOption_Help" xml:space="preserve"><value>Force CPU software rendering</value></data>
   <data name="Cli_RenderNpcCommand_Create_skeletonOption_Help" xml:space="preserve"><value>Render skeleton bones only (debug visualization)</value></data>
   <data name="Cli_RenderNpcCommand_Create_wireframeOption_Help" xml:space="preserve"><value>Overlay mesh wireframe for geometry debugging (eyes highlighted in cyan)</value></data>
