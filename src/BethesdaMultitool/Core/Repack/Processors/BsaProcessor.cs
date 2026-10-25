@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Formats;
 using BethesdaMultitool.Core.Formats.Bsa;
 using BethesdaMultitool.Core.Formats.Bsa.Extraction;
 using BethesdaMultitool.Core.Formats.Ddx;
+using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Nif.Conversion;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Xma;
@@ -142,11 +143,16 @@ public sealed class BsaProcessor : IRepackProcessor
         using var extractor = new BsaExtractor(sourceBsaPath);
         var archive = extractor.Archive;
 
-        // Build list of all files with their data
-        var allFiles = new List<(string RelativePath, byte[] Data)>();
-        var xmaFiles = new List<(int Index, string RelativePath, byte[] Data)>();
-        var ddxFiles = new List<(int Index, string RelativePath, byte[] Data)>();
-        var nifFiles = new List<(int Index, string RelativePath, byte[] Data)>();
+        // Retain sealed file regions, not every extracted/converted payload array. Each
+        // phase owns its spool until the deferred writer has consumed all registrations.
+        using var originals = new AssetSpool();
+        using var audio = new AssetSpool();
+        using var textures = new AssetSpool();
+        using var meshes = new AssetSpool();
+        var allFiles = new List<PackedAsset>();
+        var xmaFiles = new List<(int Index, PackedAsset Input)>();
+        var ddxFiles = new List<(int Index, PackedAsset Input)>();
+        var nifFiles = new List<(int Index, PackedAsset Input)>();
 
         var extractIndex = 0;
         var totalFiles = archive.TotalFiles;
@@ -158,32 +164,26 @@ public sealed class BsaProcessor : IRepackProcessor
                 cancellationToken.ThrowIfCancellationRequested();
 
                 var relativePath = file.FullPath;
-                var fileData = extractor.ExtractFile(file);
+                var input = originals.Append(relativePath, extractor.ExtractFile(file), cancellationToken);
 
                 var extension = Path.GetExtension(relativePath).ToLowerInvariant();
                 if (extension == ".xma")
                 {
                     // Queue XMA for parallel conversion
-                    xmaFiles.Add((allFiles.Count, relativePath, fileData));
-                    allFiles.Add((relativePath, [])); // Placeholder
+                    xmaFiles.Add((allFiles.Count, input));
                 }
                 else if (extension == ".ddx")
                 {
                     // Queue DDX for parallel conversion
-                    ddxFiles.Add((allFiles.Count, relativePath, fileData));
-                    allFiles.Add((relativePath, [])); // Placeholder
+                    ddxFiles.Add((allFiles.Count, input));
                 }
                 else if (extension is ".nif" or ".kf" or ".psa")
                 {
                     // Queue NIF/KF/PSA for parallel conversion (big-endian to little-endian)
                     // All three are Gamebryo format files
-                    nifFiles.Add((allFiles.Count, relativePath, fileData));
-                    allFiles.Add((relativePath, [])); // Placeholder
+                    nifFiles.Add((allFiles.Count, input));
                 }
-                else
-                {
-                    allFiles.Add((relativePath, fileData));
-                }
+                allFiles.Add(input);
 
                 extractIndex++;
 
@@ -199,6 +199,7 @@ public sealed class BsaProcessor : IRepackProcessor
                 }
             }
         }
+        originals.Seal();
 
         // Phase 2a: Convert XMA audio in memory, per file, in parallel.
         //
@@ -231,14 +232,17 @@ public sealed class BsaProcessor : IRepackProcessor
 
             var convertedCount = 0;
             var failedCount = 0;
-            var convertedAudio = new ConcurrentDictionary<int, (string Path, byte[] Data)>();
-            var looseSongs = new ConcurrentDictionary<int, (string Path, byte[] Data)>();
+            var convertedAudio = new ConcurrentDictionary<int, PackedAsset>();
+            var looseSongs = new ConcurrentDictionary<int, PackedAsset>();
 
             await ParallelWork.ForEachAsync("bsa-xma-convert", xmaFiles,
                 ConcurrencyPolicy.Fixed(AudioEncodingThreads), async (xmaFile, workerToken) =>
                 {
                     workerToken.ThrowIfCancellationRequested();
-                    var (index, relativePath, xmaData) = xmaFile;
+                    var (index, input) = xmaFile;
+                    var relativePath = input.Path;
+                    // Staging I/O is not a codec failure and must not silently fall back.
+                    var xmaData = ReadPayload(input, workerToken);
 
                     // Retail conventions: voice BSAs ship OGG Vorbis dialogue; sound fx are WAV
                     // (the engine always probes .wav first for one-shots). Radio songs are
@@ -266,6 +270,7 @@ public sealed class BsaProcessor : IRepackProcessor
                         return song ? ".mp3" : ".wav";
                     }
 
+                    byte[]? outputData = null;
                     try
                     {
                         var result = await ConvertAsync(xmaData, isVoice, isSong, workerToken);
@@ -273,28 +278,26 @@ public sealed class BsaProcessor : IRepackProcessor
 
                         if (result is { Success: true, OutputData.Length: > 0 })
                         {
-                            var ext = ExtensionFor(isVoice, isSong);
-                            var newPath = BuildConvertedAudioPath(relativePath, ext);
-                            if (isSong)
-                            {
-                                looseSongs[index] = (newPath, result.OutputData);
-                            }
-                            else
-                            {
-                                convertedAudio[index] = (newPath, result.OutputData);
-                            }
-                        }
-                        else
-                        {
-                            // Keep the original .xma entry: unreachable in-game but preserves data.
-                            Interlocked.Increment(ref failedCount);
-                            convertedAudio[index] = (relativePath, xmaData);
+                            outputData = result.OutputData;
                         }
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
+                        // Keep the original region on codec errors; cancellation escapes.
+                    }
+
+                    workerToken.ThrowIfCancellationRequested();
+                    if (outputData is not null)
+                    {
+                        var newPath = BuildConvertedAudioPath(relativePath, ExtensionFor(isVoice, isSong));
+                        var output = audio.Append(newPath, outputData, workerToken);
+                        if (isSong) looseSongs[index] = output;
+                        else convertedAudio[index] = output;
+                    }
+                    else
+                    {
                         Interlocked.Increment(ref failedCount);
-                        convertedAudio[index] = (relativePath, xmaData);
+                        convertedAudio[index] = input;
                     }
 
                     var count = Interlocked.Increment(ref convertedCount);
@@ -309,6 +312,7 @@ public sealed class BsaProcessor : IRepackProcessor
                     }
                 }, cancellationToken: cancellationToken);
 
+            audio.Seal();
             foreach (var kvp in convertedAudio)
             {
                 allFiles[kvp.Key] = kvp.Value;
@@ -317,13 +321,13 @@ public sealed class BsaProcessor : IRepackProcessor
             // Write loose songs to the output Data folder and mark their archive slots for
             // removal (empty path sentinel, filtered before the BSA write).
             var outputDataDir = Path.GetDirectoryName(destBsaPath)!;
-            foreach (var (index, (relPath, data)) in looseSongs)
+            foreach (var (index, song) in looseSongs)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var loosePath = Path.Combine(outputDataDir, relPath);
+                var loosePath = Path.Combine(outputDataDir, song.Path);
                 Directory.CreateDirectory(Path.GetDirectoryName(loosePath)!);
-                await File.WriteAllBytesAsync(loosePath, data, cancellationToken);
-                allFiles[index] = (string.Empty, []);
+                using (var output = File.Create(loosePath)) song.CopyTo(output, cancellationToken);
+                allFiles[index] = song with { Path = string.Empty };
             }
 
             progress.Report(new RepackerProgress
@@ -345,8 +349,8 @@ public sealed class BsaProcessor : IRepackProcessor
         // flat gray-128 alpha, and since FNV reads the specular mask out of the normal map's
         // alpha channel, every converted surface rendered with a uniform 50% specular.
         //
-        // Converting in memory keeps the archive path intact, so the companion is resolved
-        // against the archive itself and it also drops two full read/write passes over ~22k files.
+        // Keep the logical path intact while staging file regions, so the companion is
+        // resolved against the archive rather than a flattened temporary filename.
         if (ddxFiles.Count > 0)
         {
             progress.Report(new RepackerProgress
@@ -355,46 +359,65 @@ public sealed class BsaProcessor : IRepackProcessor
                 Message = $"{bsaName}: Converting {ddxFiles.Count} texture files..."
             });
 
-            // Archive-path -> raw DDX bytes, for resolving "_s" specular companions.
-            var ddxByPath = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-            foreach (var (_, relativePath, data) in ddxFiles)
+            // Full archive path -> original region. Preserve the last matching companion.
+            var ddxByPath = new Dictionary<string, PackedAsset>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (_, input) in ddxFiles)
             {
-                ddxByPath[relativePath] = data;
+                ddxByPath[input.Path] = input;
             }
 
             var convertedCount = 0;
-            var converted = new ConcurrentDictionary<int, (string Path, byte[] Data)>();
+            var converted = new ConcurrentDictionary<int, PackedAsset>();
 
             ParallelWork.ForEach("bsa-ddx-convert", ddxFiles, ConcurrencyPolicy.FullCores, ddxFile =>
             {
-                var (index, relativePath, ddxData) = ddxFile;
+                var (index, input) = ddxFile;
+                var relativePath = input.Path;
+                var ddxData = ReadPayload(input, cancellationToken);
                 // DdxParser holds per-conversion state, so give each work item its own.
                 var converter = new DdxConverter();
 
+                byte[]? ddsData = null;
+                var mergeNormal = false;
                 try
                 {
                     var result = converter.ConvertFromMemoryWithResult(ddxData);
-                    if (result.Success && result.OutputData is { } ddsData)
+                    if (result.Success)
                     {
-                        // FNV's runtime DDS loader cannot bind ATI2/BC5, so a 360 normal map has
-                        // to be re-encoded to DXT5 with the specular mask packed into alpha.
-                        if (NormalMapMerge.IsNormalMapPath(relativePath) && NormalMapMerge.IsAti2(ddsData))
-                        {
-                            ddsData = MergeSpecularIntoNormal(converter, ddsData, relativePath, ddxByPath);
-                        }
-
-                        converted[index] = (Path.ChangeExtension(relativePath, ".dds"), ddsData);
-                    }
-                    else
-                    {
-                        // Keep the original bytes if conversion produced nothing.
-                        converted[index] = (relativePath, ddxData);
+                        ddsData = result.OutputData;
+                        mergeNormal = ddsData is not null && NormalMapMerge.IsNormalMapPath(relativePath) &&
+                                      NormalMapMerge.IsAti2(ddsData);
                     }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    converted[index] = (relativePath, ddxData);
+                    // Keep the original region on codec errors; cancellation escapes.
+                    ddsData = null;
                 }
+
+                if (ddsData is not null)
+                {
+                    byte[]? specRaw = null;
+                    if (mergeNormal && NormalMapMerge.ComputeSpecularPath(relativePath) is { } specPath &&
+                        ddxByPath.TryGetValue(specPath, out var specInput))
+                    {
+                        specRaw = ReadPayload(specInput, cancellationToken);
+                    }
+
+                    try
+                    {
+                        // FNV cannot bind ATI2/BC5; merge the path-qualified specular mask.
+                        if (mergeNormal) ddsData = MergeSpecularIntoNormal(converter, ddsData, specRaw);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        ddsData = null;
+                    }
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                converted[index] = ddsData is null ? input
+                    : textures.Append(Path.ChangeExtension(relativePath, ".dds"), ddsData, cancellationToken);
 
                 var count = Interlocked.Increment(ref convertedCount);
                 if (count % 100 == 0 || count == ddxFiles.Count)
@@ -408,6 +431,7 @@ public sealed class BsaProcessor : IRepackProcessor
                 }
             }, cancellationToken: cancellationToken);
 
+            textures.Seal();
             foreach (var kvp in converted)
             {
                 allFiles[kvp.Key] = kvp.Value;
@@ -424,15 +448,18 @@ public sealed class BsaProcessor : IRepackProcessor
             });
 
             var convertedCount = 0;
-            var convertedFiles = new ConcurrentDictionary<int, (string Path, byte[] Data)>();
+            var convertedFiles = new ConcurrentDictionary<int, PackedAsset>();
 
             // Use more threads for NIF since it's CPU-bound in-process conversion
             await ParallelWork.ForEachAsync("bsa-repack", nifFiles, ConcurrencyPolicy.CoresMinusOne,
-                async (nifFile, _) =>
+                async (nifFile, workerToken) =>
                 {
-                    var (index, relativePath, nifData) = nifFile;
+                    var (index, input) = nifFile;
+                    var relativePath = input.Path;
+                    var nifData = ReadPayload(input, workerToken);
                     var fileName = Path.GetFileName(relativePath);
 
+                    byte[]? outputData = null;
                     try
                     {
                         // Parse NIF to check if it's big-endian
@@ -444,25 +471,18 @@ public sealed class BsaProcessor : IRepackProcessor
 
                             if (result.Success && result.OutputData != null)
                             {
-                                convertedFiles[index] = (relativePath, result.OutputData);
+                                outputData = result.OutputData;
                             }
-                            else
-                            {
-                                // Keep original if conversion fails
-                                convertedFiles[index] = (relativePath, nifData);
-                            }
-                        }
-                        else
-                        {
-                            // Already little-endian or couldn't parse, keep as-is
-                            convertedFiles[index] = (relativePath, nifData);
                         }
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
                         // Keep original on conversion errors; cancellation must reach the caller.
-                        convertedFiles[index] = (relativePath, nifData);
                     }
+
+                    workerToken.ThrowIfCancellationRequested();
+                    convertedFiles[index] = outputData is null ? input
+                        : meshes.Append(relativePath, outputData, workerToken);
 
                     var count = Interlocked.Increment(ref convertedCount);
 
@@ -480,6 +500,7 @@ public sealed class BsaProcessor : IRepackProcessor
                     await Task.CompletedTask; // Satisfy async signature
                 }, cancellationToken: cancellationToken);
 
+            meshes.Seal();
             // Apply converted files
             foreach (var kvp in convertedFiles)
             {
@@ -489,7 +510,7 @@ public sealed class BsaProcessor : IRepackProcessor
 
         // Phase 3: Write output BSA. Empty-path entries are slots whose content was
         // delivered loose instead (radio songs) — they must not enter the archive.
-        var archiveFiles = allFiles.Where(f => f.RelativePath.Length > 0).ToList();
+        var archiveFiles = allFiles.Where(f => f.Path.Length > 0).ToList();
 
         progress.Report(new RepackerProgress
         {
@@ -497,14 +518,14 @@ public sealed class BsaProcessor : IRepackProcessor
             Message = $"{bsaName}: Writing {archiveFiles.Count} files..."
         });
 
-        using var writer = BsaWriter.CreateWithAutoFlags(archiveFiles.Select(f => f.RelativePath));
+        using var writer = BsaWriter.CreateWithAutoFlags(archiveFiles.Select(f => f.Path));
 
         var writeIndex = 0;
-        foreach (var (relativePath, data) in archiveFiles)
+        foreach (var asset in archiveFiles)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            writer.AddFile(relativePath, data);
+            asset.AddTo(writer);
             writeIndex++;
 
             // Report write progress every 1000 files
@@ -541,22 +562,29 @@ public sealed class BsaProcessor : IRepackProcessor
         return directory.Length > 0 ? Path.Combine(directory, newName) : newName;
     }
 
+    /// <summary>Materializes only the active codec input, outside its fallback catch.</summary>
+    private static byte[] ReadPayload(PackedAsset asset, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var data = new byte[checked((int)asset.Length)];
+        using var output = new MemoryStream(data, writable: true);
+        asset.CopyTo(output, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return data;
+    }
+
     /// <summary>
-    ///     Re-encodes a converted ATI2/BC5 normal map to the DXT5 form Fallout NV loads, packing
-    ///     the companion <c>*_s.ddx</c> specular mask into the alpha channel. Falls back to the
-    ///     merge's neutral gray alpha when the archive has no companion (~10% of 360 normal maps)
-    ///     or when the companion itself fails to convert.
+    ///     Re-encodes a converted ATI2/BC5 normal map with the companion specular mask,
+    ///     preserving the existing merge fallback when that companion is absent or invalid.
     /// </summary>
     private static byte[] MergeSpecularIntoNormal(
         DdxConverter converter,
         byte[] normalDds,
-        string normalPath,
-        Dictionary<string, byte[]> ddxByPath)
+        byte[]? specRaw)
     {
         byte[]? specDds = null;
 
-        var specPath = NormalMapMerge.ComputeSpecularPath(normalPath);
-        if (specPath is not null && ddxByPath.TryGetValue(specPath, out var specRaw))
+        if (specRaw is not null)
         {
             try
             {
@@ -568,7 +596,7 @@ public sealed class BsaProcessor : IRepackProcessor
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // Leave specDds null — the merge substitutes neutral gray.
+                // Leave specDds null so the existing merge fallback is preserved.
             }
         }
 
