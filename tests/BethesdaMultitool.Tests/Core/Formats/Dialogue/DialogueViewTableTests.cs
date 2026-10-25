@@ -98,6 +98,26 @@ public sealed class DialogueViewTableTests
         Assert.Contains("TextFormat.XValue=16", struckTables[0].UninterpretedStyles);
     }
 
+    /// <summary>The authentic plain shape and empty links use safe inherited typography without changing table interpretation.</summary>
+    [Fact]
+    public void OriginalCkLabelsKeepPlainTextAndInheritedTypography()
+    {
+        using var source = new MemoryStream(OriginalBytes());
+        var document = DialogueViewReader.Read(source, "0200AE2C.xml", TestContext.Current.CancellationToken);
+        var shape = Assert.Single(document.Nodes, node => node.Kind == "std:ShapeNode");
+        Assert.Equal(new DialogueViewLabelText("DSilHand_A03_AskDecoration *", "Arial", false, false, false, false, false), shape.LabelText);
+        Assert.Equal(shape.Text, shape.LabelText!.Text);
+        Assert.Equal(new DialogueViewTextRun("DSilHand_A03_AskDecoration *", false, false, false),
+            Assert.Single(DialogueViewStyledText.Read(shape.LabelText.Text, shape.LabelText.StyledText)));
+        Assert.Equal(12, document.Links.Count);
+        Assert.All(document.Links, link => Assert.Equal(new DialogueViewLabelText("", "Arial", false, false, false, false, false), link.LabelText));
+        Assert.All(document.Nodes.Where(node => node.Table is not null), node => Assert.Null(node.LabelText));
+        var table = document.Nodes.Single(node => node.Id == "1").Table!;
+        Assert.Equal(new DialogueViewFont("Arial", 9.75, false, false, false, "0"), table.Font);
+        Assert.Equal(new DialogueViewBounds(9, 60, 191, 44), table.PlaceCells(200)[1].Bounds);
+        Assert.Contains("CellFrameStyle=2", table.UninterpretedStyles);
+    }
+
     /// <summary>A local font can clear inherited strikeout while preserving its independent underline flag and legacy constructor.</summary>
     [Fact]
     public void LocalFontCanClearGlobalStrikeoutAndKeepUnderline()

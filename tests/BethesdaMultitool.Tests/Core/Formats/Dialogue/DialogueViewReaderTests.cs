@@ -329,6 +329,132 @@ public sealed class DialogueViewReaderTests
         Assert.Equal("label", node.Text);
     }
 
+    /// <summary>Native labels use direct source text while aggregate node inspection text remains compatible.</summary>
+    /// <param name="link">Whether the literal source item is a link rather than a shape.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShapeAndLinkLabelsPreserveLiteralWhitespaceAndEntities(bool link)
+    {
+        const string content = "<Text>  &lt;b&gt;source &amp; label&lt;/b&gt;&#10;next  </Text><Unknown><Text>nested inspection text</Text></Unknown>";
+        var xml = link
+            ? $"<Diagram><Links><Link Id='label'>{content}</Link></Links></Diagram>"
+            : $"<Diagram><Nodes><Node Id='label' Class='std:ShapeNode'>{content}</Node></Nodes></Diagram>";
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var document = DialogueViewReader.Read(stream, "literal-label.xml", TestContext.Current.CancellationToken);
+        var label = link ? Assert.Single(document.Links).LabelText : Assert.Single(document.Nodes).LabelText;
+        Assert.NotNull(label);
+        Assert.Equal("  <b>source & label</b>\nnext  ", label.Text);
+        Assert.False(label.StyledText);
+        Assert.Equal(new DialogueViewTextRun("  <b>source & label</b>\nnext  ", false, false, false),
+            Assert.Single(DialogueViewStyledText.Read(label.Text, label.StyledText)));
+        if (!link) { Assert.Contains("nested inspection text", document.Nodes[0].Text, StringComparison.Ordinal); }
+        Assert.Contains("nested inspection text", document.OriginalXml, StringComparison.Ordinal);
+        Assert.True(stream.CanRead);
+    }
+
+    /// <summary>Only an explicit local shape gate enables runs; a diagram or link gate cannot imply support.</summary>
+    /// <param name="enabled">The literal shape flag and independent expected parsing mode.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShapeStyledTextRequiresExplicitTrue(bool enabled)
+    {
+        var xml = $"""
+            <Diagram><Properties><EnableStyledText>True</EnableStyledText></Properties><Nodes>
+            <Node Id="shape" Class="std:ShapeNode"><Text>&lt;b&gt;bold&lt;/b&gt;&lt;i&gt;italic&lt;/i&gt;&lt;u&gt;under&lt;/u&gt;</Text>
+            <EnableStyledText>{(enabled ? "True" : "False")}</EnableStyledText></Node>
+            <Node Id="absent" Class="std:ShapeNode"><Text>&lt;b&gt;literal&lt;/b&gt;</Text></Node>
+            </Nodes><Links><Link Id="link"><Text>&lt;b&gt;literal&lt;/b&gt;</Text><EnableStyledText>True</EnableStyledText></Link></Links></Diagram>
+            """;
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var document = DialogueViewReader.Read(stream, "shape-gate.xml", TestContext.Current.CancellationToken);
+        var shape = Assert.IsType<DialogueViewLabelText>(document.Nodes[0].LabelText);
+        Assert.Equal(enabled, shape.StyledText);
+        var runs = DialogueViewStyledText.Read(shape.Text, shape.StyledText);
+        if (enabled)
+        {
+            Assert.Collection(runs,
+                run => Assert.Equal(new DialogueViewTextRun("bold", true, false, false), run),
+                run => Assert.Equal(new DialogueViewTextRun("italic", false, true, false), run),
+                run => Assert.Equal(new DialogueViewTextRun("under", false, false, true), run));
+        }
+        else { Assert.Equal(new DialogueViewTextRun("<b>bold</b><i>italic</i><u>under</u>", false, false, false), Assert.Single(runs)); }
+        Assert.False(document.Nodes[1].LabelText!.StyledText);
+        var link = Assert.IsType<DialogueViewLabelText>(Assert.Single(document.Links).LabelText);
+        Assert.False(link.StyledText);
+        Assert.Equal(new DialogueViewTextRun("<b>literal</b>", false, false, false),
+            Assert.Single(DialogueViewStyledText.Read(link.Text, link.StyledText)));
+    }
+
+    /// <summary>Whole local fonts can clear global flags, including incomplete local fonts without per-field merging.</summary>
+    [Fact]
+    public void NonTableFontUsesGlobalOrCompleteLocalFont()
+    {
+        const string xml = """
+            <Diagram><Properties><Font><Name>Arial</Name><Bold>True</Bold><Italic>True</Italic><Underline>True</Underline><Strikeout>True</Strikeout></Font></Properties>
+            <Nodes><Node Id="inherited" Class="std:ShapeNode"><Text>global</Text></Node>
+            <Node Id="local" Class="std:ShapeNode"><Text>local</Text><Font><Name>Consolas</Name><Bold>False</Bold><Italic>False</Italic><Underline>True</Underline><Strikeout>False</Strikeout></Font></Node>
+            <Node Id="partial" Class="std:ShapeNode"><Text>partial</Text><Font><Name>Tahoma</Name></Font></Node></Nodes>
+            <Links><Link Id="inherited"><Text>global link</Text></Link><Link Id="local"><Text>local link</Text><Font><Name>Segoe UI</Name><Italic>True</Italic></Font></Link></Links></Diagram>
+            """;
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var document = DialogueViewReader.Read(stream, "font-labels.xml", TestContext.Current.CancellationToken);
+        Assert.Equal(new DialogueViewLabelText("global", "Arial", true, true, true, true, false), document.Nodes[0].LabelText);
+        Assert.Equal(new DialogueViewLabelText("local", "Consolas", false, false, true, false, false), document.Nodes[1].LabelText);
+        Assert.Equal(new DialogueViewLabelText("partial", "Tahoma", false, false, false, false, false), document.Nodes[2].LabelText);
+        Assert.Equal(new DialogueViewLabelText("global link", "Arial", true, true, true, true, false), document.Links[0].LabelText);
+        Assert.Equal(new DialogueViewLabelText("local link", "Segoe UI", false, true, false, false, false), document.Links[1].LabelText);
+    }
+
+    /// <summary>Captured metadata does not follow later pathname contents, and old constructors invent no source styling.</summary>
+    [Fact]
+    public void LabelMetadataStaysLocalAcrossReadsAndLegacyConstructors()
+    {
+        const string xml = """
+            <Diagram><Nodes><Node Id="shape" Class="std:ShapeNode"><Text>first</Text><Font><Name>Arial</Name><Bold>True</Bold></Font></Node>
+            <Node Id="other" Class="custom:Node"><Text>custom</Text></Node></Nodes><Links><Link Id="link"><Text>first</Text></Link></Links></Diagram>
+            """;
+        using var first = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        using var second = new MemoryStream(Encoding.UTF8.GetBytes(xml.Replace("first", "second", StringComparison.Ordinal).Replace("Arial", "Tahoma", StringComparison.Ordinal)));
+        var original = DialogueViewReader.Read(first, "same.xml", TestContext.Current.CancellationToken);
+        var replacement = DialogueViewReader.Read(second, "same.xml", TestContext.Current.CancellationToken);
+        Assert.Equal(new DialogueViewLabelText("first", "Arial", true, false, false, false, false), original.Nodes[0].LabelText);
+        Assert.Equal(new DialogueViewLabelText("second", "Tahoma", true, false, false, false, false), replacement.Nodes[0].LabelText);
+        Assert.Equal("first", original.Links[0].LabelText!.Text);
+        Assert.Equal("second", replacement.Links[0].LabelText!.Text);
+        Assert.Null(original.Nodes[1].LabelText);
+        Assert.Null(new DialogueViewNode("shape", "std:ShapeNode", "legacy", "", null, Array.Empty<uint>()).LabelText);
+        Assert.Null(new DialogueViewLink("link", null, null, "legacy", Array.Empty<string>()).LabelText);
+        Assert.True(first.CanRead);
+        Assert.True(second.CanRead);
+    }
+
+    /// <summary>Unqualified measurements and numeric formats cannot change safe metadata or trigger font-resource loading.</summary>
+    [Fact]
+    public void NonTableNumericFormatsRemainUninterpretedAndResourceFontsStayInert()
+    {
+        const string xml = """
+            <Diagram><Properties><MeasureUnit>2</MeasureUnit><Font><Name>Arial</Name><Size>9.750000</Size><Unit>0</Unit></Font></Properties>
+            <Nodes><Node Id="shape" Class="std:ShapeNode"><Text>label</Text><TextFormat XValue="2000"><Alignment>2</Alignment><LineAlignment>1</LineAlignment></TextFormat></Node>
+            <Node Id="resource" Class="std:ShapeNode"><Text>safe</Text><Font><Name>file:///private/font.ttf#Source</Name><Size>not-a-size</Size><Unit>unknown</Unit><Bold>True</Bold></Font></Node></Nodes></Diagram>
+            """;
+        using var source = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        using var changed = new MemoryStream(Encoding.UTF8.GetBytes(xml.Replace("9.750000", "not-a-size", StringComparison.Ordinal)
+            .Replace("<Unit>0</Unit>", "<Unit>unknown</Unit>", StringComparison.Ordinal)
+            .Replace("<Alignment>2</Alignment>", "<Alignment>invalid</Alignment>", StringComparison.Ordinal)));
+        var original = DialogueViewReader.Read(source, "numeric-label.xml", TestContext.Current.CancellationToken);
+        var other = DialogueViewReader.Read(changed, "numeric-label.xml", TestContext.Current.CancellationToken);
+        Assert.Equal(new DialogueViewLabelText("label", "Arial", false, false, false, false, false), original.Nodes[0].LabelText);
+        Assert.Equal(original.Nodes[0].LabelText, other.Nodes[0].LabelText);
+        Assert.Equal(new DialogueViewLabelText("safe", "", true, false, false, false, false), original.Nodes[1].LabelText);
+        Assert.Contains("<MeasureUnit>2</MeasureUnit>", original.OriginalXml, StringComparison.Ordinal);
+        Assert.Contains("<Size>9.750000</Size>", original.OriginalXml, StringComparison.Ordinal);
+        Assert.Contains("XValue=\"2000\"", original.OriginalXml, StringComparison.Ordinal);
+        Assert.Contains("<Alignment>invalid</Alignment>", other.OriginalXml, StringComparison.Ordinal);
+        Assert.Contains("file:///private/font.ttf#Source", original.OriginalXml, StringComparison.Ordinal);
+    }
+
     /// <summary>Rejects invalid structure and dangerous XML declarations.</summary>
     [Theory]
     [InlineData("<root/>")]

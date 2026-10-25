@@ -77,6 +77,7 @@ public static partial class DialogueViewReader
                 Table = table, ShapeFillColorArgb = ReadShapeFillColor(element, brushes),
                 ShapeStrokeColorArgb = element.Attribute("Class")?.Value == "std:ShapeNode" ? ReadStrokeColor(element) : null,
                 ShapeTextColorArgb = element.Attribute("Class")?.Value == "std:ShapeNode" ? ReadArgbColor(Child(element, "TextColor")?.Value) : null,
+                LabelText = element.Attribute("Class")?.Value == "std:ShapeNode" ? ReadLabelText(element, properties, allowStyledText: true) : null,
                 ZIndex = ReadZIndex(element)
             });
         }
@@ -94,13 +95,31 @@ public static partial class DialogueViewReader
                 Child(element, "Points")?.Elements().Where(point => point.Name.LocalName == "Point")
                     .Select(point => point.Value).ToArray() ?? [])
             {
-                StrokeColorArgb = ReadStrokeColor(element), ZIndex = ReadZIndex(element)
+                StrokeColorArgb = ReadStrokeColor(element), ZIndex = ReadZIndex(element),
+                LabelText = ReadLabelText(element, properties, allowStyledText: false)
             });
         }
 
         cancellationToken.ThrowIfCancellationRequested();
         return new DialogueViewDocument(source, root.Attribute("Version")?.Value ?? string.Empty,
             nodes, links, document.ToString(SaveOptions.DisableFormatting));
+    }
+
+    /// <summary>Captures direct label text and the existing whole-font fallback without interpreting measurement or format enums.</summary>
+    /// <param name="element">The source shape or link; descendants cannot supply its label or local styling.</param>
+    /// <param name="properties">The current document's optional default font owner.</param>
+    /// <param name="allowStyledText">True only for shapes, whose explicit local gate is supported.</param>
+    /// <returns>Immutable label data; all unqualified typography remains in OriginalXml.</returns>
+    private static DialogueViewLabelText ReadLabelText(XElement element, XElement? properties, bool allowStyledText)
+    {
+        // Match tables' whole-object font fallback; an incomplete local font is not a per-field overlay.
+        var font = Child(element, "Font") ?? (properties is null ? null : Child(properties, "Font"));
+        var family = font is null ? string.Empty : Child(font, "Name")?.Value ?? string.Empty;
+        // Family names must not request packaged, local-file or external font resources.
+        if (family.IndexOfAny([':', '/', '\\', '#']) >= 0) { family = string.Empty; }
+        return new DialogueViewLabelText(Child(element, "Text")?.Value ?? string.Empty, family,
+            IsTrue(font, "Bold"), IsTrue(font, "Italic"), IsTrue(font, "Underline"), IsTrue(font, "Strikeout"),
+            allowStyledText && IsTrue(element, "EnableStyledText"));
     }
 
     /// <summary>Reads the observed nontransparent shape's explicit solid brush without guessing other styling policies.</summary>

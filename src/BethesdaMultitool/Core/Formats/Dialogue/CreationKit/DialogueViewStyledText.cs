@@ -3,6 +3,17 @@ namespace BethesdaMultitool.Core.Formats.Dialogue.CreationKit;
 /// <summary>A literal text run with the small, non-executable style subset used by CK sidecars.</summary>
 public sealed record DialogueViewTextRun(string Text, bool Bold, bool Italic, bool Underline);
 
+/// <summary>The bounded source text and typography used by a non-table label, without legacy size or alignment conversion.</summary>
+/// <param name="Text">The item's direct authored text, separate from aggregate inspection text.</param>
+/// <param name="FontFamily">A literal family name, or empty for the viewer's inherited family.</param>
+/// <param name="Bold">The explicit font's bold flag.</param>
+/// <param name="Italic">The explicit font's italic flag.</param>
+/// <param name="Underline">The explicit font's underline flag.</param>
+/// <param name="Strikeout">The explicit font's strikeout flag.</param>
+/// <param name="StyledText">Whether the shape explicitly enables the existing inert b/i/u subset.</param>
+public sealed record DialogueViewLabelText(string Text, string FontFamily, bool Bold, bool Italic,
+    bool Underline, bool Strikeout, bool StyledText);
+
 /// <summary>Interprets only balanced b/i/u tags; unknown or malformed markup stays literal.</summary>
 public static class DialogueViewStyledText
 {
