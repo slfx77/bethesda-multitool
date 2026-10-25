@@ -241,3 +241,41 @@ The bounded read does not establish level scaling, auto-calculation formulas,
 other template groups, LVLN spawn selection, default-NPC reconstruction, SSE
 behavior or equivalence to the different SteamStub-encrypted retail image.
 Product implementation and application acceptance remain separate from this read.
+
+## 10. Original body-weight interpolation (2026-10-25) [READ]
+
+The exact EXE and map are the section-9 inputs. This extends section 8's endpoint
+read; it does not establish equivalence to the separately encrypted retail image
+or to Skyrim Special Edition. The immediate application failure was original
+Addvar, NPC `00013255`, whose weight 75 required five intermediate ARMA pairs.
+That failure occurred before native speech playback, not in the audio decoder.
+
+| Stage | Exact symbol-build read | Result |
+|---|---|---|
+| Pair order | `LoadBipedParts`, `0049D49B–0049D55C` | Primary `_0`, companion `_1`, including an authored path ending in `_1` |
+| Actor weight | `0049D215–0049D23A`; constant `01383A60` | Divide by 100.0, then store normalized weight as float32 |
+| Interpolation argument | `0049D610–0049D63A` | `CreateBody(_0, _1, float32(1 - normalizedWeight))` |
+| Ownership | `CreateBody`, `00C89DF0`; `InterpGeometry`, `00C89E50` | Clone primary object and geometry data before mutation; retain primary geometry/material/skin state |
+| Object pairing | `InterpObject`, `00C8A670` | Pair children by their ordinal slots, not geometry names |
+| Unskinned positions | `00C89F90` | One ascending pass over primary positions and corresponding companion positions |
+| Unpacked skin positions | `00C8A1A0`, especially `00C8A31D–00C8A38D` | Pair partition vertex maps in their stored order and write the primary position buffer in place |
+| Packed branch | `00C8A160` | Returns success without applying this morph in this exact executable |
+
+The unpacked calculation is `p = float32(float32(p * t) + float32(q * (1 - t)))`
+per coordinate, with the companion factor also stored as float32. Vector helpers
+`0043D790` and `0043D730` perform separate products and additions. At weight 75,
+the factors are .25 and .75. These routines change positions; they do not blend
+normals, tangents, UVs or skin weights.
+
+The primary position is read from the same buffer that receives each result.
+Consequently, a primary vertex repeated in subsequent partition maps is morphed
+again, using the already changed position and that map entry's companion vertex.
+Deduplicating indices or always reading an untouched primary copy changes the
+observed engine operation. The skin routine uses the minimum partition count and
+a 32-bit partition mask; the full-body caller supplies all bits. Application
+validation must independently reject malformed or unrepresentable pairs rather
+than infer additional engine behavior from those loop limits.
+
+This is source-level engine evidence. The implementation candidate, synthetic
+arithmetic/ownership cases, original Addvar preparation and actual rendered
+playback are separate gates; no runtime acceptance is claimed by this section.

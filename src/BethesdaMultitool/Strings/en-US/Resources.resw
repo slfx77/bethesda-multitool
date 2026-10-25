@@ -1529,7 +1529,7 @@ Creature type: {3}</value></data>
   <data name="DialogueLip_FuzTitle" xml:space="preserve"><value>Embedded Skyrim LIP</value></data>
   <data name="DialogueLip_FuzSource" xml:space="preserve"><value>FUZ: {0}&#10;Provenance: {1}</value></data>
   <data name="DialogueLip_FuzMetadata" xml:space="preserve"><value>FUZ version {0}&#10;LIP: offset {1}, {2} bytes&#10;Audio: offset {3}, {4} bytes, RIFF {5}&#10;Container SHA-256: {6}&#10;Embedded LIP SHA-256: {7}</value></data>
-  <data name="DialogueLip_SkyrimUnsupported" xml:space="preserve"><value>Skyrim actor animation and audio alignment are not yet supported. Any decoded values are raw source weights, not an actor pose or audio-aligned samples.</value></data>
+  <data name="DialogueLip_SkyrimUnsupported" xml:space="preserve"><value>These are raw LIP source weights, not a preview of the actor. Original Skyrim facial preview requires a matching response and speaker, with all facial movements supported. Clips requiring head motion cannot be previewed; Special Edition playback is not verified.</value></data>
   <data name="DialogueLip_FuzEmpty" xml:space="preserve"><value>This FUZ contains no LIP data. Its audio remains available to the installed Windows codecs.</value></data>
   <data name="DialogueLip_FuzReadFailed" xml:space="preserve"><value>FUZ inspection failed: {0}</value></data>
   <data name="DialogueSpeech_SkyrimUnsupported" xml:space="preserve"><value>Speaking-actor preview is not supported for this game and audio format. FUZ audio uses the installed Windows codecs; its embedded LIP can be inspected separately.</value></data>

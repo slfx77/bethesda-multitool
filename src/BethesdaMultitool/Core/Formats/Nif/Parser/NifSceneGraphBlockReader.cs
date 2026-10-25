@@ -115,6 +115,7 @@ internal static class NifSceneGraphBlockReader
         return false;
     }
 
+    /// <summary>Reads the additional-geometry reference after the versioned vertex streams, or -1 for an absent or incomplete field.</summary>
     internal static int ParseGeometryAdditionalDataRef(
         byte[] data,
         BlockInfo block,
@@ -167,6 +168,16 @@ internal static class NifSceneGraphBlockReader
 
             bsVectorFlags = BinaryUtils.ReadUInt16(data, pos, be);
             pos += 2;
+        }
+
+        if (binaryVersion == NifVersions.Gamebryo202007 && bsVersion > 34)
+        {
+            // NiGeometryData places Material CRC between BS Data Flags and Has Normals.
+            if (pos + 4 > end)
+            {
+                return -1;
+            }
+            pos += 4;
         }
 
         if (pos + 1 > end)
@@ -238,13 +249,15 @@ internal static class NifSceneGraphBlockReader
             : BinaryUtils.ReadUInt16(data, pos, be);
     }
 
+    /// <summary>Reads child references, optionally retaining null slots for engine ordinal correspondence.</summary>
     internal static List<int>? ParseNodeChildren(
         byte[] data,
         BlockInfo block,
         uint bsVersion,
         uint binaryVersion,
         bool be,
-        bool hasInlineStrings = false)
+        bool hasInlineStrings = false,
+        bool preserveNullSlots = false)
     {
         var pos = block.DataOffset;
         var end = block.DataOffset + block.Size;
@@ -277,7 +290,7 @@ internal static class NifSceneGraphBlockReader
         {
             var childRef = BinaryUtils.ReadInt32(data, pos, be);
             pos += 4;
-            if (childRef >= 0)
+            if (childRef >= 0 || preserveNullSlots)
             {
                 children.Add(childRef);
             }

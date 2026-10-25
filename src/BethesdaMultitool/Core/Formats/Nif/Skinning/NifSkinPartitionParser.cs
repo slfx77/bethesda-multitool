@@ -327,13 +327,55 @@ internal static class NifSkinPartitionParser
     }
 
     /// <summary>
+    ///     Reads complete, ordered vertex maps without flattening repeated partition entries.
+    ///     Returns null for missing maps, truncated fields, unsupported counts or trailing bytes.
+    /// </summary>
+    internal static ushort[][]? ExtractVertexMapPartitions(byte[] data, int offset, int size,
+        bool isBigEndian, uint bsVersion)
+    {
+        if (size < 4 || offset < 0 || size > data.Length - offset)
+        {
+            return null;
+        }
+        var reader = new TriangleReader
+        {
+            Data = data, Pos = offset, End = offset + size, IsBigEndian = isBigEndian
+        };
+        var count = reader.ReadUInt32();
+        if (count == 0 || count > 1000)
+        {
+            return null;
+        }
+        var result = new ushort[(int)count][];
+        var triangles = new List<ushort>();
+        for (var index = 0; index < result.Length; index++)
+        {
+            triangles.Clear();
+            if (!TryExtractPartitionTriangles(ref reader, triangles, bsVersion, out var map) || map is null)
+            {
+                return null;
+            }
+            result[index] = map;
+        }
+        return reader.Pos == reader.End ? result : null;
+    }
+
+    /// <summary>
     ///     Extracts triangles from a single partition.
     /// </summary>
     private static bool TryExtractPartitionTriangles(
         ref TriangleReader reader,
         List<ushort> allTriangles,
-        uint bsVersion)
+        uint bsVersion) => TryExtractPartitionTriangles(ref reader, allTriangles, bsVersion, out _);
+
+    /// <summary>Reads one complete partition and optionally retains its authored vertex map.</summary>
+    private static bool TryExtractPartitionTriangles(
+        ref TriangleReader reader,
+        List<ushort> allTriangles,
+        uint bsVersion,
+        out ushort[]? vertexMap)
     {
+        vertexMap = null;
         if (!TryReadTrianglePartitionHeader(ref reader, out var header))
         {
             return false;
@@ -347,7 +389,7 @@ internal static class NifSkinPartitionParser
         }
 
         // Read vertex map
-        if (!TryReadTriangleVertexMap(ref reader, header.NumVertices, out var vertexMap))
+        if (!TryReadTriangleVertexMap(ref reader, header.NumVertices, out vertexMap))
         {
             return false;
         }
@@ -459,11 +501,12 @@ internal static class NifSkinPartitionParser
         var hasVertexWeights = reader.ReadByte();
         if (hasVertexWeights != 0)
         {
-            reader.Skip(numVertices * numWeightsPerVertex * 4);
-            if (reader.Pos > reader.End)
+            var bytes = (long)numVertices * numWeightsPerVertex * 4;
+            if (bytes > reader.End - reader.Pos)
             {
                 return false;
             }
+            reader.Skip((int)bytes);
         }
 
         return true;
@@ -619,11 +662,12 @@ internal static class NifSkinPartitionParser
         var hasBoneIndices = reader.ReadByte();
         if (hasBoneIndices != 0)
         {
-            reader.Skip(numVertices * numWeightsPerVertex);
-            if (reader.Pos > reader.End)
+            var bytes = (long)numVertices * numWeightsPerVertex;
+            if (bytes > reader.End - reader.Pos)
             {
                 return false;
             }
+            reader.Skip((int)bytes);
         }
 
         return true;

@@ -153,17 +153,35 @@ internal static class NpcExportSceneBuilder
         var raw = NpcMeshHelpers.LoadNifRawFromBsa(nifPath, meshArchives)
             ?? throw new InvalidDataException($"Required Skyrim actor source is unavailable: {nifPath}");
         ValidateOriginalSkyrimSource(raw.Info, nifPath);
-        if (source?.SkyrimArmature?.RequiredCompanionPath is { } companion)
+        NifExportExtractor.ExtractedScene? companionScene = null;
+        byte[]? companionBytes = null;
+        BethesdaMultitool.Core.Formats.Nif.Parser.NifInfo? companionInfo = null;
+        if (source?.SkyrimArmature is { RequiredCompanionPath: { } companion } armature)
         {
             // LoadBipedParts loads both authored endpoints before cloning either exact endpoint.
             var other = NpcMeshHelpers.LoadNifRawFromBsa(companion, meshArchives)
                 ?? throw new InvalidDataException($"Required Skyrim weight companion is unavailable: {companion}");
             ValidateOriginalSkyrimSource(other.Info, companion);
+            if (armature.NormalizedWeight is not null)
+            {
+                companionBytes = other.Data;
+                companionInfo = other.Info;
+                companionScene = NifExportExtractor.Extract(other.Data, other.Info, preserveDismemberPartitions: true);
+            }
         }
         var extracted = NifExportExtractor.Extract(raw.Data, raw.Info, preserveDismemberPartitions: true);
         if (extracted.MeshParts.Count == 0)
         {
             throw new InvalidDataException($"Required Skyrim actor source has no supported geometry: {nifPath}");
+        }
+        if (source?.SkyrimArmature?.NormalizedWeight is { } weight)
+        {
+            if (companionBytes is null || companionInfo is null || companionScene is null)
+            {
+                throw new InvalidDataException($"Intermediate Skyrim body weight has no prepared companion: {nifPath}");
+            }
+            extracted = OriginalSkyrimBodyMorph.Apply(raw.Data, raw.Info, extracted,
+                companionBytes, companionInfo, companionScene, weight);
         }
 
         if (source is not null && extracted.MeshParts.All(part => part.Skin is null))

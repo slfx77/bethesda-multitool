@@ -3,6 +3,17 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 
 /// <summary>Authored ARMA selection retained until actual partition/material assembly.</summary>
+/// <param name="ArmorFormId">The owning armor record identity.</param>
+/// <param name="AddonFormId">The selected armor-addon record identity.</param>
+/// <param name="Slots">The addon slots used for biped visibility.</param>
+/// <param name="Priority">The selected sex's addon priority.</param>
+/// <param name="ModelCount">The selected sex's authored model count.</param>
+/// <param name="AuthoredModelPath">The model path before endpoint selection.</param>
+/// <param name="RequiredCompanionPath">The other required weight endpoint, or null for an unpaired model.</param>
+/// <param name="IsSkin">Whether this addon was selected as the actor's skin.</param>
+/// <param name="EffectiveFemale">Whether the selected model uses the female source fields.</param>
+/// <param name="TextureSet">The selected source texture override, if present.</param>
+/// <param name="NormalizedWeight">Actor weight divided by 100 for an intermediate blend; null selects an exact endpoint.</param>
 internal sealed record OriginalSkyrimArmature(
     uint ArmorFormId,
     uint AddonFormId,
@@ -13,4 +24,5 @@ internal sealed record OriginalSkyrimArmature(
     string? RequiredCompanionPath,
     bool IsSkin,
     bool EffectiveFemale,
-    TextureSetRecord? TextureSet);
+    TextureSetRecord? TextureSet,
+    float? NormalizedWeight = null);
