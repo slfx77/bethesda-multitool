@@ -201,7 +201,14 @@ esm cell npc-trace <file> <id>  # Trace NPC from FormID to cell
 #     TestOutput/oblivion-psp-placed-objects-re-20261016-verify/VERDICT.txt section 5 and corrections C1..C7;
 #     docs/formats/oblivion-psp-placed-objects-20261019.md): 13 drawn classes draw their FIRST rwID_CLUMP
 #     attachment, else the first 0x10 CLUMP of their first rwID_RWS (0x29/0x2A group markers skipped, the 0x23 PI
-#     dictionary NEVER bound); AreaTriggerBox, ZoneTrigger, CPatrolPoint, CZone are data, CSkyDome the sky path.
+#     dictionary NEVER bound); AreaTriggerBox, ZoneTrigger, CPatrolPoint, CZone are data, CSkyDome the sky path:
+#     each dome (0 / 10 / 20 / 22 / 22 / 2 a build, 562 atomics, none lit) is a scene root at the identity carrying
+#     Shared's camera-centered sky presentation (the sky path 0x62474 sets the clone's root to the camera's translation,
+#     identity rotation, the entity's matrix discarded; depth writes off; drawn first), its atomics at Lc in the sky
+#     path's order: the dome is a CLONE (RpClumpClone 0x1D7F0C), whose list is in STREAM order (the stream read adds
+#     at the head, the clone re-adds at the head), so in-place atomics draw in stream order, deferred ones in reverse
+#     (LIFO flush 0x158124); unlit, no fog, CSimpleAnimation not applied. ⛔ A clump read straight from a stream walks
+#     in REVERSE stream order: only the clone restores it.
 #     world = [v,1] x Lc x E: Lc stops BEFORE the clump root (its stored matrix is DISCARDED), E = command 1 with w
 #     forced to (0,0,0,1), scale kept, never transposed. ⛔ Command 4 != 0 hides at load EXCEPT CDoor, CRotator,
 #     CPathFollower (reader 0x4C518 ignores it); a CSceneObject command 0 of 0 hides; hidden placements (and any atomic
@@ -1388,7 +1395,7 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   CZone command 6 R, G, B (reader 0x889A0 slot 6; alpha ignored; none = black, 0x87D74):
 #   OblivionPspWorldZone.ClearColor, strictly 4 bytes. Slot 6 also found in 2006-11-21, 2007-1-11 and 2007-2-1
 #   (their clear path Assumed); 2006-6-9 (17 CZone commands, not 18) and 2007-4-27 Open. A CSkyDome (22 of 72
-#   zones) covers it, Inferred, and is not drawn yet; the display's 5650 or 8888 format is Open.
+#   zones) draws over it first, as Shared's camera-centered sky; the display's 5650 or 8888 format is Open.
 # ⚑ A CONSOLE DISC IS AN INSTALL too: `stats <FALLOUTBOS.iso>` works on Fallout: Brotherhood of
 #   Steel (2004, PS2). `ClassicSourceProbe.TryDetectDiscImage` mounts the ISO through the archive
 #   probe chain and matches the profile markers (SYSTEM.CNF + DATA\ALL.DDF) against its ENTRY
