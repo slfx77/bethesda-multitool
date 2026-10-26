@@ -3,6 +3,7 @@ using System.Numerics;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Lighting;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Water;
@@ -260,6 +261,52 @@ internal sealed class BethesdaViewerStaticRenderer12
 
     internal string? AlphaToCoverageFallbackReason => _alphaToCoverageFallbackReason;
 
+    /// <summary>Reason this draw set cannot produce associated scene color for straight-alpha capture.</summary>
+    internal string? StraightAlphaCaptureUnsupportedReason
+    {
+        get
+        {
+            if (_sky.Length > 0)
+            {
+                return "Authored sky layers are outside the transparent actor capture contract.";
+            }
+            if (_oblivionEyes.Length > 0)
+            {
+                return "The additive eye overlay is outside the transparent actor capture contract.";
+            }
+            if (_alphaToCoverageFallbackCount > 0)
+            {
+                return "Native alpha-to-coverage is unavailable for one or more actor parts.";
+            }
+            foreach (var entry in _depthOrdered)
+            {
+                if (((uint)MathF.Round(entry.Draw.Submesh.TextureState.Z) & FnvActiveAdtBasePolicy.RuntimeActiveAdtFlag) != 0)
+                {
+                    return "The active ADT material writes unassociated alpha outside the transparent actor capture contract.";
+                }
+                if (entry.Kind == DepthDrawKind.DepthWritingBlend && !IsNormalOverBlend(entry.Draw.Submesh))
+                {
+                    return DescribeUnsupportedCaptureBlend(entry.Draw.Submesh);
+                }
+            }
+            foreach (var draw in _transparent)
+            {
+                if (!IsNormalOverBlend(draw.Submesh))
+                {
+                    return DescribeUnsupportedCaptureBlend(draw.Submesh);
+                }
+            }
+            return null;
+        }
+    }
+
+    private static bool IsNormalOverBlend(CachedSubmesh12 submesh) =>
+        submesh.SrcBlendMode == 6 && submesh.DstBlendMode == 7;
+
+    private static string DescribeUnsupportedCaptureBlend(CachedSubmesh12 submesh) =>
+        $"Actor part {submesh.MaterializationSourceIndex} uses unsupported capture blend factors " +
+        $"{submesh.SrcBlendMode}/{submesh.DstBlendMode}; only SRC_ALPHA/INV_SRC_ALPHA is admitted.";
+
     /// <summary>
     ///     One-time scene census for the narrow direct classic-skin/FO76/Starfield opaque families.
     ///     Eligibility is material-authored and independent of texture residency; a used count below
@@ -316,8 +363,13 @@ internal sealed class BethesdaViewerStaticRenderer12
         Vector3 cameraForward,
         Vector3 cameraRight,
         Vector3 cameraUp,
-        float elapsedSeconds)
+        float elapsedSeconds,
+        GpuOffscreenSceneTarget12? coverageCaptureTarget = null)
     {
+        if (coverageCaptureTarget is not null && StraightAlphaCaptureUnsupportedReason is { } unsupported)
+        {
+            throw new InvalidOperationException(unsupported);
+        }
         if (_sky.Length == 0 && _depthOrdered.Length == 0)
         {
             return 0;
@@ -373,19 +425,19 @@ internal sealed class BethesdaViewerStaticRenderer12
             ID3D12PipelineState pipeline;
             if (entry.Kind == DepthDrawKind.DepthWritingBlend)
             {
-                pipeline = _pipelines.GetBlendDepthWritePipeline(
-                    submesh.SrcBlendMode,
-                    submesh.DstBlendMode,
-                    submesh.DoubleSided,
-                    submesh.IsDecal,
-                    depthTestOff: submesh.DepthTestOff);
+                pipeline = coverageCaptureTarget is not null
+                    ? _pipelines.GetCaptureBlendPipeline(submesh.SrcBlendMode, submesh.DstBlendMode,
+                        submesh.DoubleSided, submesh.IsDecal, submesh.DepthTestOff, depthWrite: true)
+                    : _pipelines.GetBlendDepthWritePipeline(submesh.SrcBlendMode, submesh.DstBlendMode,
+                        submesh.DoubleSided, submesh.IsDecal, depthTestOff: submesh.DepthTestOff);
             }
             else if (nativeAlphaToCoverage)
             {
-                pipeline = _pipelines.GetDirectAlphaToCoveragePipeline(
-                    submesh.DoubleSided,
-                    submesh.IsDecal,
-                    submesh.DepthTestOff);
+                pipeline = coverageCaptureTarget is not null
+                    ? _pipelines.GetCaptureAlphaToCoveragePipeline(
+                        submesh.DoubleSided, submesh.IsDecal, submesh.DepthTestOff)
+                    : _pipelines.GetDirectAlphaToCoveragePipeline(
+                        submesh.DoubleSided, submesh.IsDecal, submesh.DepthTestOff);
             }
             else if (entry.SpecializedPipeline is { } specializedPipeline)
             {
@@ -399,21 +451,37 @@ internal sealed class BethesdaViewerStaticRenderer12
                     submesh.DepthTestOff);
             }
 
-            if (Draw(
-                    commandList,
-                    frameIndex,
-                    submesh,
-                    pipeline,
-                    cameraPosition,
-                    cameraForward,
-                    cameraRight,
-                    cameraUp,
-                    elapsedSeconds,
-                    nativeAlphaToCoverage,
-                    ref currentPipeline,
-                    entry.IndependentAlbedo))
+            var separateCoverage = coverageCaptureTarget is not null && nativeAlphaToCoverage &&
+                entry.Kind != DepthDrawKind.DepthWritingBlend;
+            try
             {
-                draws++;
+                if (separateCoverage)
+                {
+                    coverageCaptureTarget!.BindCoverageColorAndDepth(commandList);
+                }
+                if (Draw(
+                        commandList,
+                        frameIndex,
+                        submesh,
+                        pipeline,
+                        cameraPosition,
+                        cameraForward,
+                        cameraRight,
+                        cameraUp,
+                        elapsedSeconds,
+                        nativeAlphaToCoverage,
+                        ref currentPipeline,
+                        entry.IndependentAlbedo))
+                {
+                    draws++;
+                }
+            }
+            finally
+            {
+                if (separateCoverage)
+                {
+                    coverageCaptureTarget!.Rebind(commandList);
+                }
             }
         }
 
@@ -470,7 +538,8 @@ internal sealed class BethesdaViewerStaticRenderer12
         Vector3 cameraForward,
         Vector3 cameraRight,
         Vector3 cameraUp,
-        float elapsedSeconds)
+        float elapsedSeconds,
+        bool straightAlphaCapture = false)
         => RenderTransparentCore(
             commandList,
             frameIndex,
@@ -481,7 +550,8 @@ internal sealed class BethesdaViewerStaticRenderer12
             cameraUp,
             elapsedSeconds,
             TransparentWaterPartition.All,
-            waterProbe: null);
+            waterProbe: null,
+            straightAlphaCapture: straightAlphaCapture);
 
     /// <summary>
     ///     Draws only alpha geometry wholly below its local authored water surface. The water pass
@@ -543,7 +613,8 @@ internal sealed class BethesdaViewerStaticRenderer12
         Vector3 cameraUp,
         float elapsedSeconds,
         TransparentWaterPartition waterPartition,
-        IWaterHeightProbe? waterProbe)
+        IWaterHeightProbe? waterProbe,
+        bool straightAlphaCapture = false)
     {
         if (_transparent.Length == 0 || !BindFrame(commandList, frameIndex, viewProjection))
         {
@@ -586,12 +657,11 @@ internal sealed class BethesdaViewerStaticRenderer12
             for (var position = range.Start; position < range.Start + selectedCount; position++)
             {
                 var submesh = _transparent[_transparentSortOrder[position]].Submesh;
-                var pipeline = _pipelines.GetBlendPipeline(
-                    submesh.SrcBlendMode,
-                    submesh.DstBlendMode,
-                    submesh.DoubleSided,
-                    submesh.IsDecal,
-                    depthTestOff: submesh.DepthTestOff);
+                var pipeline = straightAlphaCapture
+                    ? _pipelines.GetCaptureBlendPipeline(submesh.SrcBlendMode, submesh.DstBlendMode,
+                        submesh.DoubleSided, submesh.IsDecal, submesh.DepthTestOff, depthWrite: false)
+                    : _pipelines.GetBlendPipeline(submesh.SrcBlendMode, submesh.DstBlendMode,
+                        submesh.DoubleSided, submesh.IsDecal, depthTestOff: submesh.DepthTestOff);
                 if (Draw(
                         commandList,
                         frameIndex,

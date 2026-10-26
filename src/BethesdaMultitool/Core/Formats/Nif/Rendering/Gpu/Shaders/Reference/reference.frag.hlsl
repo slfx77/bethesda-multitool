@@ -705,7 +705,11 @@ float4 main(StarfieldDiffuseLitPSInput input) : SV_Target
     return float4(ApplyFog(lit, input.vWorldPos, 0.0), 1.0);
 }
 #else
+#if REFERENCE_CAPTURE_COVERAGE
+float4 ShadeReferenceCapture(PSInput input)
+#else
 float4 main(PSInput input) : SV_Target
+#endif
 {
     // Mirror-pass clip plane (b3 uClipPlane, origin-relative space; neutral (0,0,0,1) = no-op).
     clip(dot(input.vWorldPos.xyz, uClipPlane.xyz) + uClipPlane.w);
@@ -1379,4 +1383,22 @@ float4 main(PSInput input) : SV_Target
     }
     return float4(outputRgb, outAlpha);
 }
+#if REFERENCE_CAPTURE_COVERAGE
+// A2C consumes output-zero alpha even when its RTV is null. Covered scene samples must
+// store opacity one in output one, otherwise resolving applies coverage to alpha twice.
+struct ReferenceCaptureOutput
+{
+    float4 Coverage : SV_Target0;
+    float4 Color : SV_Target1;
+};
+
+ReferenceCaptureOutput main(PSInput input)
+{
+    float4 shaded = ShadeReferenceCapture(input);
+    ReferenceCaptureOutput output;
+    output.Coverage = float4(0.0, 0.0, 0.0, shaded.a);
+    output.Color = float4(shaded.rgb, 1.0);
+    return output;
+}
+#endif
 #endif

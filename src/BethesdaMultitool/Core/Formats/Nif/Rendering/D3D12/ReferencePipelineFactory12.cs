@@ -80,6 +80,8 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     private ID3D12PipelineState? _directClassicSkinFactorOneBackPso;
     private ID3D12PipelineState? _directClassicSkinFactorOneDoublePso;
     private readonly ShaderPipelineCache<(bool DoubleSided, bool FactorOne)> _independentSkinPipelines;
+    private readonly ShaderPipelineCache<(bool DoubleSided, bool Decal, bool DepthTestOff)> _captureCoveragePipelines;
+    private readonly ShaderPipelineCache<(ReferenceBlendPipelineKey Blend, bool DepthWrite)> _captureBlendPipelines;
     private ID3D12PipelineState? _oblivionEyePso;
 
     // Borrowed PSO fields may alias; only the retained Shared families own native handles.
@@ -124,6 +126,10 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         _instancedGrassBlendRoute = TrackConstructionResource(new ReferenceShaderRoute12(rootSignature));
         _independentSkinPipelines = TrackConstructionResource(
             rootSignature.CreatePipelineCache<(bool DoubleSided, bool FactorOne)>());
+        _captureCoveragePipelines = TrackConstructionResource(
+            rootSignature.CreatePipelineCache<(bool DoubleSided, bool Decal, bool DepthTestOff)>());
+        _captureBlendPipelines = TrackConstructionResource(
+            rootSignature.CreatePipelineCache<(ReferenceBlendPipelineKey Blend, bool DepthWrite)>());
         var fixedPipelineResources = RetainPipelineFamily(26);
         var shaderOverride =
             EnvironmentVariables.Get(EnvironmentVariables.Viewer.ReferenceModernStandardShader);
@@ -454,6 +460,59 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             (false, true, false) => DirectOpaqueBackDecalA2CPso,
             _ => DirectOpaqueBackA2CPso,
         };
+
+    /// <summary>Returns a retained capture pipeline separating hardware coverage from stored opacity.</summary>
+    /// <param name="doubleSided">Disables culling for this draw.</param>
+    /// <param name="decal">Preserves the authored decal depth bias.</param>
+    /// <param name="depthTestOff">Preserves the authored depth-test choice.</param>
+    /// <returns>A borrowed two-output pipeline; output zero must be a null RTV.</returns>
+    internal ID3D12PipelineState GetCaptureAlphaToCoveragePipeline(bool doubleSided, bool decal, bool depthTestOff)
+    {
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!AlphaToCoverageAvailable)
+        {
+            throw new InvalidOperationException("Separated capture coverage requires native MSAA coverage.");
+        }
+        var key = (DoubleSided: doubleSided, Decal: decal, DepthTestOff: depthTestOff);
+        return _captureCoveragePipelines.GetOrCreate(key, (self: this, key), static (state, family) =>
+        {
+            var vertexShader = CompileEmbeddedShader("reference.vert.hlsl", "main", "vs_5_1");
+            var pixelShader = CompileEmbeddedShader("reference.frag.hlsl", "main", "ps_5_1",
+                new ShaderMacro("ALPHA_TO_COVERAGE", "1"), new ShaderMacro("REFERENCE_CAPTURE_COVERAGE", "1"));
+            var description = ReferencePipelineRecipe12.CreateCoverageCaptureDescription(
+                family.RootSignature, state.self._gpu.SceneSampleCount, vertexShader, pixelShader,
+                new ReferencePipelineRenderState12(state.key.DoubleSided, null, DepthWriteEnabled: true,
+                    Decal: state.key.Decal, AlphaToCoverage: true, DepthTestEnabled: !state.key.DepthTestOff));
+            return state.self.CreateNativePipeline(description, family);
+        });
+    }
+
+    /// <summary>Returns a retained normal-over capture pipeline with correctly accumulated opacity.</summary>
+    /// <param name="srcBlendMode">Authored SRC_ALPHA factor byte.</param>
+    /// <param name="dstBlendMode">Authored INV_SRC_ALPHA factor byte.</param>
+    /// <param name="doubleSided">Disables culling for this draw.</param>
+    /// <param name="decal">Preserves the authored decal depth bias.</param>
+    /// <param name="depthTestOff">Preserves the authored depth-test choice.</param>
+    /// <param name="depthWrite">Preserves the authored depth-write choice.</param>
+    /// <returns>A borrowed capture-only pipeline; live blend caches retain their existing alpha equation.</returns>
+    internal ID3D12PipelineState GetCaptureBlendPipeline(
+        byte srcBlendMode, byte dstBlendMode, bool doubleSided, bool decal, bool depthTestOff, bool depthWrite)
+    {
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var attachment = ReferencePipelineRecipe12.CreateCaptureBlendAttachment(srcBlendMode, dstBlendMode);
+        var key = (Blend: new ReferenceBlendPipelineKey(srcBlendMode, dstBlendMode, doubleSided, decal, depthTestOff),
+            DepthWrite: depthWrite);
+        return _captureBlendPipelines.GetOrCreate(key, (self: this, key, attachment), static (state, family) =>
+        {
+            var vertexShader = CompileEmbeddedShader("reference.vert.hlsl", "main", "vs_5_1");
+            var pixelShader = CompileEmbeddedShader("reference.frag.hlsl", "main", "ps_5_1");
+            return state.self.CreatePipelineState(family, 0, vertexShader, pixelShader,
+                new ReferencePipelineRenderState12(state.key.Blend.DoubleSided, state.attachment, state.key.DepthWrite,
+                    Decal: state.key.Blend.Decal, DepthTestEnabled: !state.key.Blend.DepthTestOff));
+        });
+    }
 
     public ID3D12PipelineState GetDirectOpaquePipeline(
         bool doubleSided,
@@ -1508,6 +1567,8 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         retired.Add(_grassRoute, "direct grass blend route");
         retired.Add(_instancedGrassBlendRoute, "instanced grass blend route");
         retired.Add(_independentSkinPipelines, "independent classic-skin pipelines");
+        retired.Add(_captureCoveragePipelines, "capture coverage pipelines");
+        retired.Add(_captureBlendPipelines, "capture normal-over pipelines");
         for (var index = _pipelineFamilies.Count - 1; index >= 0; index--)
         {
             retired.Add(_pipelineFamilies[index], "reference pipeline family");

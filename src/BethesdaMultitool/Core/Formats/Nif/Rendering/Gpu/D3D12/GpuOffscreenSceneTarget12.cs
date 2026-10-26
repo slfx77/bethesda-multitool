@@ -58,6 +58,7 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
     private CpuDescriptorHandle _ldrRtvHandle; // tonemap output RTV
     private CpuDescriptorHandle _readOnlyDsvHandle;
     private CpuDescriptorHandle _rtvHandle; // scene color RTV
+    private CpuDescriptorHandle[] _coverageRtvHandles = []; // null coverage output + existing scene color
     private ID3D12DescriptorHeap _rtvHeap = null!;
     private GpuTonemapPass12 _tonemap = null!;
     private readonly bool _tonemapEnabled;
@@ -185,7 +186,7 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
         _rtvHeap = device.CreateDescriptorHeap<ID3D12DescriptorHeap>(new DescriptorHeapDescription
         {
             Type = DescriptorHeapType.RenderTargetView,
-            DescriptorCount = 2, // [0] scene color, [1] LDR tonemap output
+            DescriptorCount = msaa ? 3u : 2u, // scene color, LDR output, optional null coverage view
             Flags = DescriptorHeapFlags.None
         });
         _dsvHeap = device.CreateDescriptorHeap<ID3D12DescriptorHeap>(new DescriptorHeapDescription
@@ -203,6 +204,16 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
         _readOnlyDsvHandle = new CpuDescriptorHandle(_dsvHandle, 1, dsvDescriptorSize);
         device.CreateRenderTargetView(_colorTex, null, _rtvHandle);
         device.CreateRenderTargetView(_ldrOutputTex, null, _ldrRtvHandle);
+        if (msaa)
+        {
+            var nullRtvHandle = new CpuDescriptorHandle(_rtvHandle, 2, rtvDescriptorSize);
+            device.CreateRenderTargetView(null, new RenderTargetViewDescription
+            {
+                Format = ColorFormat,
+                ViewDimension = RenderTargetViewDimension.Texture2DMultisampled
+            }, nullRtvHandle);
+            _coverageRtvHandles = [nullRtvHandle, _rtvHandle];
+        }
         var dsvDesc = new DepthStencilViewDescription
         {
             Format = DepthFormat,
@@ -550,6 +561,20 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
         cmd.OMSetRenderTargets(_rtvHandle, _dsvHandle);
     }
 
+    /// <summary>Binds the null coverage output and existing scene color without clearing either scene target.</summary>
+    /// <param name="cmd">Command list recording a two-output alpha-to-coverage capture draw.</param>
+    /// <remarks>Output zero supplies the hardware coverage mask; output one stores opacity per covered sample.
+    /// The caller must restore the ordinary targets with <see cref="Rebind" /> even if recording fails.</remarks>
+    internal void BindCoverageColorAndDepth(ID3D12GraphicsCommandList cmd)
+    {
+        EnsureInitialized();
+        if (!IsMsaa)
+        {
+            throw new InvalidOperationException("Separated coverage output requires a multisampled scene target.");
+        }
+        cmd.OMSetRenderTargets(_coverageRtvHandles, _dsvHandle);
+    }
+
     /// <summary>
     ///     Captures the opaque HDR scene and leaves <see cref="WaterOpaqueSnapshotResource" /> in
     ///     PIXEL_SHADER_RESOURCE state. Every output-merger target is unbound before the scene color
@@ -610,7 +635,9 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
     ///     tonemap into the 8-bit output; copy that into the readback buffer. All states round-trip so
     ///     the target is reusable next cycle. Must be the last thing recorded before EndFrame.
     /// </summary>
-    public void RecordReadback(GpuCommandRecorder12 recorder)
+    /// <param name="recorder">Recorder owning the current scene commands.</param>
+    /// <param name="straightAlpha">Unassociates resolved capture color before a supported static tonemap operator.</param>
+    public void RecordReadback(GpuCommandRecorder12 recorder, bool straightAlpha = false)
     {
         EnsureInitialized();
         ArgumentNullException.ThrowIfNull(recorder);
@@ -641,7 +668,7 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
 
         // 2. Tonemap HDR → LDR output.
         _tonemap.Record(recorder, hdrSource, ColorFormat, _ldrRtvHandle, Width, Height,
-            TonemapSettings, _tonemapEnabled);
+            TonemapSettings, _tonemapEnabled, straightAlpha);
 
         // 3. Copy LDR output → readback, restoring every state.
         cmd.ResourceBarrierTransition(_ldrOutputTex, ResourceStates.RenderTarget, ResourceStates.CopySource);

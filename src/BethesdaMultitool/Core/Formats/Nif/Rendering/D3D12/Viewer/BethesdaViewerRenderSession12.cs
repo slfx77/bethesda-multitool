@@ -105,6 +105,30 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         _scene?.AnimationClips.Count == 0 && _speech is null && _animationUploadFallbackCount == 0 &&
         (_staticRenderer?.AlphaToCoverageFallbackCount ?? 0) == 0;
 
+    /// <summary>Whether every active draw has admitted opacity semantics for straight-alpha actor capture.</summary>
+    internal bool SupportsStraightAlphaCapture => StraightAlphaCaptureUnsupportedReason is null;
+
+    /// <summary>Explicit reason the caller must retain the existing capture path and report its alpha limitation.</summary>
+    internal string? StraightAlphaCaptureUnsupportedReason
+    {
+        get
+        {
+            if (_state != BethesdaSceneViewerRenderState.Ready || _staticRenderer is null)
+            {
+                return "The native actor draw set is not ready.";
+            }
+            if (_rawSkyCandidates.Count > 0 || _skyGeometry?.HasLayers == true)
+            {
+                return "Dedicated sky rendering is outside the transparent actor capture contract.";
+            }
+            if (_mesh?.WaterPlanesLocal.Count > 0)
+            {
+                return "Water rendering is outside the transparent actor capture contract.";
+            }
+            return _staticRenderer.StraightAlphaCaptureUnsupportedReason;
+        }
+    }
+
     public bool RequiresContinuousFrames =>
         _state == BethesdaSceneViewerRenderState.Ready &&
         (_waterRenderer is not null ||
@@ -365,9 +389,18 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         ConfigureAnimationPlayer();
     }
 
-    public void Render(in BethesdaSceneViewerFrame12 frame)
+    public void Render(in BethesdaSceneViewerFrame12 frame) => Render(frame, null);
+
+    /// <summary>Records admitted capture passes while leaving the live interface on its existing output contract.</summary>
+    /// <param name="frame">The host's prepared frame and borrowed command list.</param>
+    /// <param name="coverageCaptureTarget">Offscreen target for associated capture color, or null for the live contract.</param>
+    internal void Render(in BethesdaSceneViewerFrame12 frame, GpuOffscreenSceneTarget12? coverageCaptureTarget)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (coverageCaptureTarget is not null && StraightAlphaCaptureUnsupportedReason is { } unsupported)
+        {
+            throw new InvalidOperationException(unsupported);
+        }
         if (_state != BethesdaSceneViewerRenderState.Ready ||
             _mesh is null ||
             _textureCache is null ||
@@ -501,7 +534,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             frame.Camera.Forward,
             frame.Camera.Right,
             frame.Camera.Up,
-            _elapsedSeconds);
+            _elapsedSeconds,
+            coverageCaptureTarget);
 
         var partitionedAroundWater = false;
         if (_waterRenderer is not null && _mesh.WaterPlanesLocal.Count > 0)
@@ -554,7 +588,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                 frame.Camera.Forward,
                 frame.Camera.Right,
                 frame.Camera.Up,
-                _elapsedSeconds);
+                _elapsedSeconds,
+                straightAlphaCapture: coverageCaptureTarget is not null);
         }
     }
 
