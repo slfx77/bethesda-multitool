@@ -97,6 +97,11 @@ public sealed partial class MainWindow : Window
 
             Console.WriteLine("[MainWindow] Constructor starting...");
             InitializeComponent();
+            // Keep the native icon presenter while wrapping only the retained, window-localized captions.
+            Localization.Bind(BsaExtractorNavigationCaption, TextBlock.TextProperty, "Nav_BsaExtractor.Content");
+            Localization.Bind(DdxConverterNavigationCaption, TextBlock.TextProperty, "Nav_DdxConverter.Content");
+            Localization.Bind(DmpToEsmNavigationCaption, TextBlock.TextProperty, "Nav_DmpToEsmConverter.Content");
+            Localization.Bind(BatchModeNavigationCaption, TextBlock.TextProperty, "Nav_BatchMode.Content");
             // WinUI returns a null DispatcherQueue from a Window once its XAML core is gone, while pane jobs can still
             // publish status after closure; status and progress dispatch use the queue captured here.
             _dispatcherQueue = DispatcherQueue;
