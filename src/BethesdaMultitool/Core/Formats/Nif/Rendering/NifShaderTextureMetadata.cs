@@ -16,6 +16,9 @@ internal sealed class NifShaderTextureMetadata
     /// <summary>Strict original-TESV (BS83) inline lighting, before any actor TXST override.</summary>
     public Materials.OriginalSkyrimLightingParameters? OriginalSkyrimLighting { get; init; }
 
+    /// <summary>Authored BS83 type-6 Hair Tint Color, independent of actor HCLR and diffuse alpha.</summary>
+    public Vector3? OriginalSkyrimHairTint { get; init; }
+
     /// <summary>
     ///     Raw FO3/FNV <c>BSShaderPPLightingProperty</c> parallax-occlusion tail. These values are
     ///     retained for inspection/POM work only; PC-final simple parallax does not consume them.

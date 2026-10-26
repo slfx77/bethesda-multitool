@@ -51,6 +51,7 @@ internal static class NifShaderTexturePropertyReader
                     ShaderFlags = lsFlags1,
                     ShaderFlags2 = lsFlags2,
                     OriginalSkyrimLighting = ReadOriginalSkyrimLighting(data, nif, propBlock),
+                    OriginalSkyrimHairTint = ReadOriginalSkyrimHairTint(data, nif, propBlock),
                     UvOffset = uvOffset,
                     UvScale = uvScale,
                     TextureSlots = slots,
@@ -469,6 +470,33 @@ internal static class NifShaderTexturePropertyReader
             return null;
         }
         return new Materials.OriginalSkyrimLightingParameters(gloss, color, strength, rolloff);
+    }
+
+    /// <summary>Reads the complete original type-6 tail without interpreting another shader's fields as a tint.</summary>
+    private static Vector3? ReadOriginalSkyrimHairTint(byte[] data, NifInfo nif, BlockInfo propBlock)
+    {
+        if (nif.BinaryVersion != 0x14020007 || nif.BsVersion != 83 || nif.IsBigEndian ||
+            propBlock.Size < 4 || BinaryUtils.ReadUInt32(data, propBlock.DataOffset, false) != 6)
+        {
+            return null;
+        }
+
+        var pos = propBlock.DataOffset + 4;
+        var end = propBlock.DataOffset + propBlock.Size;
+        if (!NifBinaryCursor.SkipNiObjectNET(data, ref pos, end, false) || pos > end - 96)
+        {
+            return null;
+        }
+
+        // BS83 common lighting fields include both Lighting Effect floats (84 bytes after
+        // NiObjectNET); type 6 then stores exactly three Hair Tint Color floats.
+        var tint = new Vector3(
+            BinaryUtils.ReadFloat(data, pos + 84, false),
+            BinaryUtils.ReadFloat(data, pos + 88, false),
+            BinaryUtils.ReadFloat(data, pos + 92, false));
+        return float.IsFinite(tint.X) && float.IsFinite(tint.Y) && float.IsFinite(tint.Z)
+            ? tint
+            : null;
     }
 
     private static List<string?> ReadBsLightingShaderTextureSlots(

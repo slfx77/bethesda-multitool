@@ -17,6 +17,7 @@ internal sealed class CachedSubmesh12
 {
     internal const float StarfieldConstantLerpTextureState = -2f;
     internal const float StarfieldVertexLerpTextureState = -3f;
+    internal const float OriginalSkyrimHairTextureState = -4f;
     internal const uint StarfieldOpacityTextureFlag = 1u << 15;
     internal const uint BgsmEmissionTextureFlag = 1u << 16;
     internal const uint TreeAnimationTextureFlag = 1u << 17;
@@ -88,6 +89,7 @@ internal sealed class CachedSubmesh12
 
     // Separate from FO4 specular and gradient roles. Acquired by the same mesh resource owner.
     public OriginalSkyrimSkinMaterial? OriginalSkyrimSkin { get; init; }
+    public Vector3? OriginalSkyrimHairTint { get; init; }
     public GpuTextureCache12.Entry? OriginalSkyrimSubsurface { get; init; }
     public GpuTextureCache12.Entry? OriginalSkyrimSpecular { get; init; }
     public GpuTextureCache12.Entry? OriginalSkyrimFacegenDetail { get; init; }
@@ -289,7 +291,11 @@ internal sealed class CachedSubmesh12
                 _ => 0f,
             };
             var textureStateW = -1f;
-            if (StarfieldMaterialColor.IsConstantLerp)
+            if (OriginalSkyrimHairTint is not null)
+            {
+                textureStateW = OriginalSkyrimHairTextureState;
+            }
+            else if (StarfieldMaterialColor.IsConstantLerp)
             {
                 textureStateW = StarfieldConstantLerpTextureState;
             }

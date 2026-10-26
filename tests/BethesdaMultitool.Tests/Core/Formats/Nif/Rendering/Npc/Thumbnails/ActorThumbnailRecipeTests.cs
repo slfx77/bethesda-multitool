@@ -18,7 +18,9 @@ public sealed class ActorThumbnailRecipeTests
         var legacy = ActorThumbnailRecipe.ActorsTabHead(96, 1.25);
 
         Assert.Equal("npc-browser-actor-portrait/bethesda-viewer-native", native.Renderer);
-        Assert.Equal(3, native.Revision);
+        Assert.Equal(4, native.Revision);
+        Assert.NotEqual(new ActorThumbnailRecipe(native.Renderer, 3, false, false, false,
+            45f, 0f, 96, 1.25, null), native);
         Assert.NotEqual(new ActorThumbnailRecipe("npc-browser-full-actor/bethesda-viewer-native", 1,
             false, false, false, 0f, 0f, 96, 1.25, null), native);
         Assert.False(native.HeadOnly);

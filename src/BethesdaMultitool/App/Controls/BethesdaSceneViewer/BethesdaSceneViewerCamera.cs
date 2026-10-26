@@ -34,9 +34,9 @@ internal sealed class BethesdaSceneViewerCamera
     private float _humanScale = 1f;
     private float _lastProjectedFramingAspect = float.NaN;
     private BethesdaViewerBounds? _projectedFramingBounds;
-    private BethesdaViewerBounds? _portraitDepthBounds;
     private BethesdaViewerScenePurpose _scenePurpose;
     private float _sceneRadius = 100f;
+    private float _framingRadius = 100f;
 
     internal BethesdaSceneViewerCamera()
     {
@@ -57,7 +57,7 @@ internal sealed class BethesdaSceneViewerCamera
 
     internal float FieldOfViewRadians { get; set; } = MathF.PI / 3f;
 
-    private float MinimumDistance => MathF.Max(_sceneRadius * 0.05f, 0.01f * _humanScale);
+    private float MinimumDistance => MathF.Max(_framingRadius * 0.05f, 0.01f * _humanScale);
 
     private float MaximumDistance => MathF.Max(_sceneRadius * 100f, MinimumDistance * 2f);
 
@@ -69,7 +69,6 @@ internal sealed class BethesdaSceneViewerCamera
         bool dedicatedRawSky = false)
     {
         _scenePurpose = purpose;
-        _portraitDepthBounds = null;
         _humanScale = GameProfiles.HumanScaleFactor(game);
         if (!(_humanScale > 0f) || !float.IsFinite(_humanScale))
         {
@@ -93,6 +92,7 @@ internal sealed class BethesdaSceneViewerCamera
             _projectedFramingBounds = null;
         }
 
+        _framingRadius = _sceneRadius;
         _automaticProjectedFraming =
             _projectedFramingBounds.HasValue &&
             BethesdaViewerPerspectiveFramingPolicy.ShouldUseProjectedBoundsFit(purpose);
@@ -113,7 +113,7 @@ internal sealed class BethesdaSceneViewerCamera
     }
 
     /// <summary>Fits a selected actor region while retaining the complete scene's depth range and geometry.</summary>
-    /// <param name="sceneBounds">Complete posed bounds retained for near/far depth admission.</param>
+    /// <param name="sceneBounds">Complete posed bounds retained for the far depth range.</param>
     /// <param name="portraitBounds">The qualified regional camera fit.</param>
     /// <param name="game">The source game's established scale.</param>
     internal void FrameActorPortrait(BethesdaViewerBounds sceneBounds, BethesdaViewerBounds portraitBounds,
@@ -127,7 +127,7 @@ internal sealed class BethesdaSceneViewerCamera
         Target = portraitBounds.Center;
         // Moving the target must not put distant complete-actor geometry outside the depth range.
         _sceneRadius += Vector3.Distance(sceneBounds.Center, Target);
-        _portraitDepthBounds = sceneBounds;
+        _framingRadius = portraitBounds.Size.Length() * 0.5f;
         _projectedFramingBounds = portraitBounds;
         _automaticProjectedFraming = true;
         _lastProjectedFramingAspect = float.NaN;
@@ -199,16 +199,8 @@ internal sealed class BethesdaSceneViewerCamera
             _lastProjectedFramingAspect = aspect;
         }
 
-        if (_portraitDepthBounds is { } depthBounds)
-        {
-            var halfSize = depthBounds.Size * 0.5f;
-            var towardEye = Vector3.Dot(depthBounds.Center - Target, eyeDirection) +
-                            Vector3.Dot(halfSize, Vector3.Abs(eyeDirection));
-            var clearance = MathF.Max(_sceneRadius * 0.0001f, 0.001f * _humanScale);
-            Distance = MathF.Max(Distance, towardEye + clearance * 2f);
-        }
         var position = Target + eyeDirection * Distance;
-        var nearPlane = MathF.Max(_sceneRadius * 0.0001f, 0.001f * _humanScale);
+        var nearPlane = MathF.Max(_framingRadius * 0.0001f, 0.001f * _humanScale);
         nearPlane = MathF.Min(nearPlane, MathF.Max(Distance * 0.25f, 0.001f * _humanScale));
         var farPlane = MathF.Max(Distance + _sceneRadius * 4f, nearPlane * 1024f);
         var view = Matrix4x4.CreateLookAt(position, Target, Vector3.UnitZ);
