@@ -20,8 +20,17 @@ internal sealed record BethesdaActorPortraitBinding(
 /// <summary>Source-bound humanoid framing; unresolved rigs retain their complete-actor frame.</summary>
 internal static class BethesdaActorPortraitPolicy
 {
-    /// <summary>Native compass bearing thirty degrees off the established actor +Y front, facing image-right.</summary>
-    internal const float AzimuthDegrees = 30f;
+    /// <summary>Native compass bearing fifteen degrees off the established actor +Y front, facing image-right.</summary>
+    internal const float AzimuthDegrees = 15f;
+
+    /// <summary>Front-directed studio key for qualified actors, above and to the side of the face.</summary>
+    internal static readonly Vector3 StudioKeyDirection = Vector3.Normalize(new Vector3(0.25f, 1f, 0.35f));
+
+    /// <summary>Neutral fill that keeps the face readable while retaining authored shading and textures.</summary>
+    internal const float StudioAmbientStrength = 0.5f;
+
+    /// <summary>Neutral key strength; the material shader retains its ordinary energy and tone-map limits.</summary>
+    internal const float StudioKeyStrength = 0.6f;
 
     /// <summary>Resolves qualified skeleton topology and exact composed source ownership without changing geometry.</summary>
     /// <param name="scene">Complete assembled scene with stable node and mesh-part indices.</param>

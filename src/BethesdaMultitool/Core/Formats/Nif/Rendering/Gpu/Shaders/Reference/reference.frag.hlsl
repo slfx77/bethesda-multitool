@@ -1331,7 +1331,8 @@ float4 main(PSInput input) : SV_Target
     if (a2cActive)
     {
         // SV_Target.a is the coverage mask under AlphaToCoverageEnable — the ROP dithers it
-        // across the MSAA samples (this PSO never alpha-blends, so alpha carries no other duty).
+        // across the MSAA samples. RGB replaces covered samples; the PSO preserves greater
+        // destination alpha so hair cannot erase the opacity of an already drawn head.
         outAlpha = a2cCoverage;
     }
 #endif

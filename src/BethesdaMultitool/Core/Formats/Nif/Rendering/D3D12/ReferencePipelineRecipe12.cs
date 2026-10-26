@@ -65,13 +65,16 @@ internal static class ReferencePipelineRecipe12
         };
         blend.RenderTarget[0] = state.BlendAttachment ?? new D12.RenderTargetBlendDescription
         {
-            BlendEnable = false,
+            // Hardware coverage selects the samples; RGB still replaces each selected sample.
+            // Preserve opaque backing alpha when hair covers it. Otherwise fractional coverage
+            // alpha overwrites the head's alpha and the exported PNG shows its background through it.
+            BlendEnable = state.AlphaToCoverage,
             SourceBlend = D12.Blend.One,
             DestinationBlend = D12.Blend.Zero,
             BlendOperation = D12.BlendOperation.Add,
             SourceBlendAlpha = D12.Blend.One,
-            DestinationBlendAlpha = D12.Blend.Zero,
-            BlendOperationAlpha = D12.BlendOperation.Add,
+            DestinationBlendAlpha = state.AlphaToCoverage ? D12.Blend.One : D12.Blend.Zero,
+            BlendOperationAlpha = state.AlphaToCoverage ? D12.BlendOperation.Max : D12.BlendOperation.Add,
             RenderTargetWriteMask = D12.ColorWriteEnable.All,
         };
 
