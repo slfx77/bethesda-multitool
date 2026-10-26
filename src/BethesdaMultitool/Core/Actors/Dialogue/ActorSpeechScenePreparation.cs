@@ -10,11 +10,13 @@ namespace BethesdaMultitool.Core.Actors.Dialogue;
 internal sealed class ActorSpeechScenePreparation
 {
     private ActorSpeechScenePreparation(BethesdaViewerScene scene, ActorSpeechRig rig, long sourceGeneration,
-        Dictionary<int, ActorSpeechGeometryBinding> bindings, IReadOnlyList<string> issues)
+        Dictionary<int, ActorSpeechGeometryBinding> bindings, IReadOnlyList<string> issues,
+        ActorSpeechHeadTarget? headTarget)
     {
         Scene = scene;
         Rig = rig;
         SourceGeneration = sourceGeneration;
+        HeadTarget = headTarget;
         Bindings = new ReadOnlyDictionary<int, ActorSpeechGeometryBinding>(bindings);
         Issues = Array.AsReadOnly(issues.ToArray());
         UnsupportedFacialChannels = Array.AsReadOnly(Enumerable.Range(0, ActorSpeechRig.FacialChannelCount)
@@ -24,6 +26,8 @@ internal sealed class ActorSpeechScenePreparation
     internal BethesdaViewerScene Scene { get; }
     internal ActorSpeechRig Rig { get; }
     internal long SourceGeneration { get; }
+    /// <summary>The exact authored head IK target, when the source-specific motion rules have been admitted.</summary>
+    internal ActorSpeechHeadTarget? HeadTarget { get; }
     internal IReadOnlyDictionary<int, ActorSpeechGeometryBinding> Bindings { get; }
     internal IReadOnlyList<string> Issues { get; }
     internal IReadOnlyList<int> UnsupportedFacialChannels { get; }
@@ -31,9 +35,11 @@ internal sealed class ActorSpeechScenePreparation
     /// <summary>Uses stable final mesh indices and exact source/shape/topology/rest proof, never mesh display names.</summary>
     internal static ActorSpeechScenePreparation Create(BethesdaViewerScene scene, ActorSpeechRig rig,
         long sourceGeneration, IReadOnlyList<ActorSpeechSceneSource> sources, ActorSpeechSceneCapture capture,
-        IReadOnlyList<string> sourceIssues, CancellationToken cancellationToken = default)
+        IReadOnlyList<string> sourceIssues, CancellationToken cancellationToken = default,
+        ActorSpeechHeadTarget? headTarget = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        headTarget?.ValidateSource(scene, sourceGeneration, cancellationToken);
         var bindings = new Dictionary<int, ActorSpeechGeometryBinding>();
         var issues = new List<string>(sourceIssues);
         foreach (var source in sources)
@@ -111,9 +117,11 @@ internal sealed class ActorSpeechScenePreparation
         scene.SourceNotes.AddRange(issues.Select(issue => "Speech preparation: " + issue));
         scene.SourceNotes.Add(rig.UsesBakedNeutral
             ? "Original Skyrim authored EDID carriers preserve baked neutral; nonzero unsupported facial or head-transform tracks require refusal before playback."
-            : "Speech head-transform tracks 30-32 are retained but not applied; FaceGen coefficient basis is unverified.");
+            : headTarget is not null
+                ? "FNV PC 1.4 speech tracks 30-32 use engine-default exaggeration 2.0 and the selected BPTD head IK target. Preview replay cadence remains explicit; runtime gesture/gaze layers and selected INI overrides are not reproduced. FaceGen coefficient basis is unverified."
+                : "Speech head-transform tracks 30-32 are retained but not applied; FaceGen coefficient basis is unverified.");
         cancellationToken.ThrowIfCancellationRequested();
-        return new ActorSpeechScenePreparation(scene, rig, sourceGeneration, bindings, issues);
+        return new ActorSpeechScenePreparation(scene, rig, sourceGeneration, bindings, issues, headTarget);
     }
 
     /// <summary>Checks every decoded row, not just the first audible sample, before any Skyrim scene is attached.</summary>

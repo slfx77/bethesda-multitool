@@ -591,10 +591,22 @@ internal sealed class MiscItemHandler(RecordParserContext context) : RecordHandl
         string? editorId = null, modelPath = null;
         var partNames = new List<string>();
         var nodeNames = new List<string>();
+        var orderedParts = new List<BodyPartDataPart>();
+        var occupiedSlots = new HashSet<sbyte>();
+        var completeParts = EsmSubrecordUtils.FindBoundsIssue(data.AsSpan(0, dataSize), record.IsBigEndian) is null;
+        string? partName = null, partNode = null, ikNode = null;
+        byte partFlags = 0;
+        sbyte partType = -1;
+        var hasPart = false;
+        var hasNodeData = false;
+        var hasVatsTarget = false;
+        var hasReplacement = false;
+        var hasGoreTarget = false;
         uint textureCount = 0;
 
         foreach (var sub in EsmSubrecordUtils.IterateSubrecords(data, dataSize, record.IsBigEndian))
         {
+            Context.CancellationToken.ThrowIfCancellationRequested();
             var subData = data.AsSpan(sub.DataOffset, sub.DataLength);
 
             switch (sub.Signature)
@@ -612,7 +624,11 @@ internal sealed class MiscItemHandler(RecordParserContext context) : RecordHandl
                     break;
                 case "BPTN":
                 {
+                    FinishPart();
+                    hasPart = true;
                     var name = EsmStringUtils.ReadNullTermString(subData);
+                    partName = name;
+                    completeParts &= IsPartString(subData);
                     if (!string.IsNullOrEmpty(name))
                     {
                         partNames.Add(name);
@@ -622,7 +638,11 @@ internal sealed class MiscItemHandler(RecordParserContext context) : RecordHandl
                 }
                 case "BPNN":
                 {
+                    if (partNode is not null) { FinishPart(); }
+                    hasPart = true;
                     var name = EsmStringUtils.ReadNullTermString(subData);
+                    partNode = name;
+                    completeParts &= IsPartString(subData);
                     if (!string.IsNullOrEmpty(name))
                     {
                         nodeNames.Add(name);
@@ -630,6 +650,39 @@ internal sealed class MiscItemHandler(RecordParserContext context) : RecordHandl
 
                     break;
                 }
+                case "BPNT":
+                    completeParts &= hasPart && partNode is not null && !hasVatsTarget && ikNode is null && IsPartString(subData);
+                    hasVatsTarget = true;
+                    break;
+                case "BPNI":
+                    completeParts &= hasPart && partNode is not null && hasVatsTarget && ikNode is null && !hasNodeData && IsPartString(subData);
+                    hasPart = true;
+                    ikNode = EsmStringUtils.ReadNullTermString(subData);
+                    break;
+                case "BPND":
+                    completeParts &= hasPart && partNode is not null && ikNode is not null && !hasNodeData;
+                    hasPart = true;
+                    hasNodeData = true;
+                    // The registered 84-byte Fallout schema has Flags at +4 and signed Part Type at +5.
+                    // Require the complete payload: accepting only this six-byte prefix would hide truncation.
+                    if (sub.DataLength == 84 && SubrecordSchemaView.TryRead("BPND", "BPTD", subData, record.IsBigEndian) is { } partData)
+                    {
+                        partFlags = partData.Byte("Flags");
+                        partType = unchecked((sbyte)partData.Byte("PartType"));
+                    }
+                    else
+                    {
+                        completeParts = false;
+                    }
+                    break;
+                case "NAM1":
+                    completeParts &= hasPart && hasNodeData && !hasReplacement && (subData.IsEmpty || IsPartString(subData));
+                    hasReplacement = true;
+                    break;
+                case "NAM4":
+                    completeParts &= hasPart && hasReplacement && !hasGoreTarget && (subData.IsEmpty || IsPartString(subData));
+                    hasGoreTarget = true;
+                    break;
                 case "NAM5" when sub.DataLength >= 4:
                 {
                     if (SubrecordSchemaView.TryRead("NAM5", "BPTD", subData, record.IsBigEndian) is { } v)
@@ -642,6 +695,8 @@ internal sealed class MiscItemHandler(RecordParserContext context) : RecordHandl
             }
         }
 
+        FinishPart();
+
         return new BodyPartDataRecord
         {
             FormId = record.FormId,
@@ -649,10 +704,33 @@ internal sealed class MiscItemHandler(RecordParserContext context) : RecordHandl
             ModelPath = modelPath,
             PartNames = partNames,
             NodeNames = nodeNames,
+            OrderedParts = orderedParts.AsReadOnly(),
+            HasCompleteOrderedParts = completeParts && orderedParts.Count > 0,
             TextureCount = textureCount,
             Offset = record.Offset,
             IsBigEndian = record.IsBigEndian
         };
+
+        void FinishPart()
+        {
+            if (!hasPart) { return; }
+            if (partNode is null || ikNode is null || !hasVatsTarget || !hasNodeData || !hasReplacement || !hasGoreTarget || partType is < 0 or >= 15 ||
+                !occupiedSlots.Add(partType) || orderedParts.Count >= 15)
+            {
+                completeParts = false;
+            }
+            else
+            {
+                orderedParts.Add(new BodyPartDataPart(partName, partNode, ikNode, partFlags, partType));
+            }
+            partName = partNode = ikNode = null;
+            partFlags = 0;
+            partType = -1;
+            hasPart = hasNodeData = false;
+            hasVatsTarget = hasReplacement = hasGoreTarget = false;
+        }
+
+        static bool IsPartString(ReadOnlySpan<byte> value) => !value.IsEmpty && value.IndexOf((byte)0) == value.Length - 1;
     }
 
     #endregion

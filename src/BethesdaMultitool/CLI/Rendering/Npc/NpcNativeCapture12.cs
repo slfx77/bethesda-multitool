@@ -4,6 +4,8 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.ExceptionServices;
 using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.Actors;
+using BethesdaMultitool.Core.Actors.Dialogue;
+using BethesdaMultitool.Core.Media.Audio.Lip;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
@@ -117,6 +119,34 @@ internal sealed class NpcNativeCapture12 : IDisposable
         CancellationToken cancellationToken)
     {
         return CapturePreparedCore(scene, size, portrait, captureDependencies: false, cancellationToken).Sprite;
+    }
+
+    /// <summary>Captures one exact full-actor speech pose and returns pixels only after native retirement.</summary>
+    /// <remarks>The fixed audio position is reused during texture settlement; detached or unuploaded speech refuses output.</remarks>
+    internal static SpriteResult CapturePreparedSpeech(ActorSpeechScenePreparation prepared, ActorSpeechPlayback playback,
+        TimeSpan position, int size, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(prepared);
+        ArgumentNullException.ThrowIfNull(playback);
+        if (prepared.HeadTarget is null || playback.HeadTrackProfileId != FnvPcSpeechHeadMotion.ProfileId ||
+            prepared.SourceGeneration != playback.SourceGeneration || !ReferenceEquals(prepared.Rig, playback.Rig) ||
+            prepared.Scene.ActorPortrait is not { } portrait || portrait.HeadNode != prepared.HeadTarget.NodeIndex)
+        {
+            throw new InvalidOperationException("Native speech requires the exact prepared actor, matching portrait head and witnessed FNV profile.");
+        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(position, TimeSpan.Zero);
+        ArgumentOutOfRangeException.ThrowIfLessThan(size, 32);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(size, 4096);
+        SpriteResult? image = null;
+        RunOwned(size, owner =>
+        {
+            using var preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            preparation.CancelAfter(TimeSpan.FromMinutes(2));
+            owner._portrait = true;
+            owner.InitializeIndependent(false, preparation.Token);
+            image = owner.CaptureScene(prepared.Scene, prepared, playback, position, preparation.Token);
+        }, cancellationToken: cancellationToken);
+        return image ?? throw new InvalidOperationException("Native speech capture completed without pixels.");
     }
 
     /// <summary>Captures the same complete scene and its native texture reads, publishing only after native retirement.</summary>
@@ -316,7 +346,12 @@ internal sealed class NpcNativeCapture12 : IDisposable
     }
 
     /// <summary>Uses the same settled initial-pose rendering for command captures and full-actor gallery thumbnails.</summary>
-    private SpriteResult CaptureScene(BethesdaViewerScene scene, CancellationToken token)
+    private SpriteResult CaptureScene(BethesdaViewerScene scene, CancellationToken token) =>
+        CaptureScene(scene, null, null, default, token);
+
+    /// <summary>Records the existing capture, optionally requiring one exact prepared speech submission.</summary>
+    private SpriteResult CaptureScene(BethesdaViewerScene scene, ActorSpeechScenePreparation? speech,
+        ActorSpeechPlayback? playback, TimeSpan speechPosition, CancellationToken token)
     {
         VerifyAccess();
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -351,11 +386,19 @@ internal sealed class NpcNativeCapture12 : IDisposable
         }
         else
         {
+            if (speech is not null)
+            {
+                throw new InvalidOperationException("The requested speech portrait has no qualified initial region; no full-body fallback was captured.");
+            }
             if (_portrait && scene.AnimationClips.Any(static clip => clip.HavokAnimation is not null))
             {
                 throw new InvalidOperationException(CliText.Get("Cli_HavokPortraitUnavailable"));
             }
             camera.Frame(captureBounds, scene.Game, scene.Purpose);
+        }
+        if (speech is not null)
+        {
+            session.AttachSpeechPlayback(scene, playback!, speech.Bindings, () => speechPosition, speech.HeadTarget);
         }
         var settlementStarted = Stopwatch.GetTimestamp();
         while (true)
@@ -379,6 +422,10 @@ internal sealed class NpcNativeCapture12 : IDisposable
                 session.Render(new BethesdaSceneViewerFrame12(scene, graphics, commandList, camera.GetFrame(1f),
                     graphics.Recorder.FrameIndex, 0f), _straightAlphaCapture ? target : null);
                 RequireReady(session);
+                if (speech is not null)
+                {
+                    session.RequireSpeechCaptureSubmission(playback!, speechPosition);
+                }
                 captured = session.TexturesSettled;
                 if (captured)
                 {

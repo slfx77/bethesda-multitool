@@ -54,7 +54,8 @@ public sealed class LipSpeechSchedule
 
     /// <summary>Takes ownership of the copied keyframe arrays; the first duration is r and the row count is implied.</summary>
     private LipSpeechSchedule(int startingFrame, float speechDelaySeconds, float leadInSeconds,
-        int audioDelayMilliseconds, double[] durations, float[] targets, bool originalSkyrim)
+        int audioDelayMilliseconds, double[] durations, float[] targets, bool originalSkyrim,
+        bool witnessedFnvPcHeadDefaults)
     {
         StartingFrame = startingFrame;
         RowCount = durations.Length - 2;
@@ -65,6 +66,7 @@ public sealed class LipSpeechSchedule
         _durations = durations;
         _targets = targets;
         _originalSkyrim = originalSkyrim;
+        HeadTrackProfileId = witnessedFnvPcHeadDefaults ? FnvPcSpeechHeadMotion.ProfileId : null;
         var total = 0d;
         foreach (var duration in durations)
         {
@@ -104,6 +106,10 @@ public sealed class LipSpeechSchedule
     /// <summary>The sum of every keyframe duration, measured in queue time from submission.</summary>
     public double QueueDurationSeconds { get; }
 
+    /// <summary>The explicitly selected head-scaling witness, or null for the existing unscaled schedules.</summary>
+    /// <remarks>This identity records engine defaults, never values resolved from a selected installation's INI.</remarks>
+    internal string? HeadTrackProfileId { get; }
+
     /// <summary>Builds the queue, copying the source grid so later evaluation never touches the timeline.</summary>
     /// <param name="timeline">A decoded revision-one LIP grid.</param>
     /// <param name="speechDelaySeconds">The explicitly resolved effective fSpeechDelay; finite negative values are retained by the resolver but unsupported for scheduling.</param>
@@ -114,7 +120,7 @@ public sealed class LipSpeechSchedule
     /// <exception cref="NotSupportedException">The finite delay is negative or the source is outside the verified preview profile.</exception>
     public static LipSpeechSchedule Create(LipTimeline timeline, float speechDelaySeconds,
         CancellationToken cancellationToken = default) =>
-        CreateCore(timeline, speechDelaySeconds, false, cancellationToken);
+        CreateCore(timeline, speechDelaySeconds, false, false, cancellationToken);
 
     /// <summary>Creates the independently traced original Skyrim voice-file speech queue.</summary>
     /// <remarks>
@@ -133,11 +139,28 @@ public sealed class LipSpeechSchedule
     /// <exception cref="NotSupportedException">The source or delay is outside the verified preview profile.</exception>
     public static LipSpeechSchedule CreateOriginalSkyrim(LipTimeline timeline, float speechDelaySeconds,
         CancellationToken cancellationToken = default) =>
-        CreateCore(timeline, speechDelaySeconds, true, cancellationToken);
+        CreateCore(timeline, speechDelaySeconds, true, false, cancellationToken);
+
+    /// <summary>Copies and scales head targets using the explicitly selected New Vegas PC 1.4 default-settings witness.</summary>
+    /// <remarks>
+    ///     Scatter at 004D5570 multiplies pitch, roll and yaw rows by their settings before queue interpolation.
+    ///     This profile uses the witnessed 2.0 defaults, not an inferred effective INI configuration. Face tracks,
+    ///     source samples and the existing queue timing are unchanged. Bone binding remains the caller's responsibility.
+    /// </remarks>
+    /// <param name="timeline">A decoded flags-1 grid explicitly selected for this PC profile.</param>
+    /// <param name="speechDelaySeconds">The independently resolved speech delay, without a default.</param>
+    /// <param name="cancellationToken">Cancels admission and target copying.</param>
+    /// <returns>An immutable schedule carrying the named head-track profile.</returns>
+    /// <exception cref="ArgumentNullException">The timeline is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The delay is not finite.</exception>
+    /// <exception cref="NotSupportedException">The grid, delay or scaled targets are outside the finite witnessed profile.</exception>
+    internal static LipSpeechSchedule CreateWitnessedFnvPcHeadDefaults(LipTimeline timeline, float speechDelaySeconds,
+        CancellationToken cancellationToken = default) =>
+        CreateCore(timeline, speechDelaySeconds, false, true, cancellationToken);
 
     /// <summary>Shares source admission and queue ownership while retaining the selected timing arithmetic.</summary>
     private static LipSpeechSchedule CreateCore(LipTimeline timeline, float speechDelaySeconds, bool originalSkyrim,
-        CancellationToken cancellationToken)
+        bool witnessedFnvPcHeadDefaults, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(timeline);
         cancellationToken.ThrowIfCancellationRequested();
@@ -157,6 +180,11 @@ public sealed class LipSpeechSchedule
         {
             throw new NotSupportedException(
                 "Original Skyrim speech scheduling requires a nonempty verified flags-0x0D grid.");
+        }
+
+        if (witnessedFnvPcHeadDefaults && timeline.Flags != 1)
+        {
+            throw new NotSupportedException("The witnessed New Vegas PC head-default profile requires a flags-1 grid.");
         }
 
         var channels = ChannelCount;
@@ -182,6 +210,11 @@ public sealed class LipSpeechSchedule
                 {
                     throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
                         $"LIP row {row} sets modifier {LipTimeline.Tracks[channel].Name} to the maximum-magnitude float sentinel, which is outside the verified preview profile."));
+                }
+
+                if (witnessedFnvPcHeadDefaults && channel >= FnvPcSpeechHeadMotion.PitchChannel)
+                {
+                    value = FnvPcSpeechHeadMotion.ScaleTarget(value);
                 }
 
                 targets[(row + 1) * channels + channel] = value;
@@ -212,7 +245,7 @@ public sealed class LipSpeechSchedule
         durations[rows + 1] = NeutralTailSeconds;
         cancellationToken.ThrowIfCancellationRequested();
         return new LipSpeechSchedule(timeline.StartingFrame, speechDelaySeconds, leadIn, (int)scaled, durations,
-            targets, originalSkyrim);
+            targets, originalSkyrim, witnessedFnvPcHeadDefaults);
     }
 
     /// <summary>Returns row j's target endpoint, r + (j + 1) * dt - A, in seconds of decoded audio.</summary>

@@ -92,7 +92,8 @@ internal interface IBethesdaSceneViewerRenderSession12 : IDisposable
 
     /// <summary>Attaches source-bound facial speech to this exact scene; the caller retains the native audio/source owners.</summary>
     void AttachSpeechPlayback(BethesdaViewerScene expectedScene, ActorSpeechPlayback playback,
-        IReadOnlyDictionary<int, ActorSpeechGeometryBinding> bindings, Func<TimeSpan?> audioPosition);
+        IReadOnlyDictionary<int, ActorSpeechGeometryBinding> bindings, Func<TimeSpan?> audioPosition,
+        ActorSpeechHeadTarget? headTarget = null);
 
     /// <summary>Removes speech and restores the authored/body-clip pose without changing the body transport clock.</summary>
     void DetachSpeechPlayback();

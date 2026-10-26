@@ -26,6 +26,7 @@ internal sealed class BethesdaViewerAnimatedPose12
     private readonly bool[] _supportedParts;
     private readonly DecodedBethesdaViewerScene12 _scene;
     private readonly bool[] _nodeVisibility;
+    private readonly BethesdaViewerSpeechPose12? _speech;
     private bool _posePrepared;
 
     internal BethesdaViewerAnimatedPose12(
@@ -38,6 +39,7 @@ internal sealed class BethesdaViewerAnimatedPose12
         ArgumentNullException.ThrowIfNull(mesh);
 
         _scene = scene;
+        _speech = speech;
         _mesh = mesh;
         _nodeWorlds = scene.Nodes.Select(static node => node.WorldTransform).ToArray();
         _nodeVisibility = Enumerable.Repeat(true, scene.Nodes.Count).ToArray();
@@ -58,6 +60,7 @@ internal sealed class BethesdaViewerAnimatedPose12
                 }
             }
         }
+        speech?.IncludeHeadNodes(affectedNodes);
         var affectedParts = ResolveAffectedParts(scene, affectedNodes);
         if (clip?.HavokAnimation is not null)
         {
@@ -114,19 +117,19 @@ internal sealed class BethesdaViewerAnimatedPose12
                 // Dedicated raw sky copies its own camera-centred geometry and never consumes the
                 // cached submesh VBV. Do not claim playback for a clip whose only affected geometry
                 // is on that route. Water and other diverted geometry have no cached source entry.
-                if (clip?.HavokAnimation is not null && affectedParts[partIndex] &&
+                if ((clip?.HavokAnimation is not null || speech?.AffectsHeadPart(source) == true) && affectedParts[partIndex] &&
                     source.Submesh.Vertices.Length != 0 && source.Submesh.Indices.Length != 0)
                 {
-                    throw new NotSupportedException($"Explicit HKX part {partIndex} has no complete dynamic native draw route.");
+                    throw new NotSupportedException($"Animated actor part {partIndex} has no complete dynamic native draw route.");
                 }
                 _verticesByPart[partIndex] = [];
                 continue;
             }
 
-            if (clip?.HavokAnimation is not null &&
+            if ((clip?.HavokAnimation is not null || speech?.AffectsHeadPart(source) == true) &&
                 (cached.IsBillboard || cached.IsLeafBillboard || cached.ParticleCenters is not null || cached.LiveParticles is not null))
             {
-                throw new NotSupportedException($"Explicit HKX part {partIndex} requires an unsupported billboard or particle pose route.");
+                throw new NotSupportedException($"Animated actor part {partIndex} requires an unsupported billboard or particle pose route.");
             }
 
             var scratch = new PartScratch(
@@ -174,8 +177,8 @@ internal sealed class BethesdaViewerAnimatedPose12
     internal void PreparePose(float clockSeconds, ActorSpeechFrame? speechFrame = null)
     {
         _posePrepared = false;
-        _evaluator?.EvaluateNodeWorlds(clockSeconds, _nodeWorlds);
-        _evaluator?.EvaluateNodeVisibility(clockSeconds, _nodeVisibility);
+        BethesdaViewerSpeechPose12.PrepareNodeWorlds(_scene, _evaluator, _speech, clockSeconds,
+            _nodeWorlds, _nodeVisibility, speechFrame);
         foreach (var part in _parts)
         {
             part.Pose(_nodeWorlds, clockSeconds, speechFrame);
