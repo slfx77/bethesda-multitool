@@ -34,17 +34,18 @@ internal static class NpcNativeCapturePolicy
     /// <summary>Limits native CLI admission to the game families qualified by original actor captures.</summary>
     internal static bool ShouldUseNativeCapture(BethesdaGame game, bool forceGpu)
     {
-        return forceGpu && game is BethesdaGame.Skyrim or BethesdaGame.Oblivion or BethesdaGame.FalloutNewVegas;
+        return forceGpu && game is BethesdaGame.Skyrim or BethesdaGame.Oblivion or
+            BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas;
     }
 
     /// <summary>Requires original-source qualification for every selected record kind before rendering a batch.</summary>
     internal static void ValidateSelection(BethesdaGame game, bool hasNpcs, bool hasCreatures)
     {
-        if ((hasNpcs && game is not (BethesdaGame.Skyrim or BethesdaGame.FalloutNewVegas)) ||
+        if ((hasNpcs && game is not (BethesdaGame.Skyrim or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas)) ||
             (hasCreatures && game is not (BethesdaGame.Oblivion or BethesdaGame.FalloutNewVegas)))
         {
             throw new NotSupportedException(
-                "Native actor capture currently admits Skyrim NPCs, Fallout: New Vegas NPCs and creatures, and Oblivion creatures.");
+                "Native actor capture currently admits Skyrim and Fallout 3 NPCs, Fallout: New Vegas NPCs and creatures, and Oblivion creatures.");
         }
     }
 

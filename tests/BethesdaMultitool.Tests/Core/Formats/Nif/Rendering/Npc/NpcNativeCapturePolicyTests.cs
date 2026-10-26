@@ -49,7 +49,7 @@ public sealed class NpcNativeCapturePolicyTests
     [InlineData(BethesdaGame.Skyrim, true)]
     [InlineData(BethesdaGame.Oblivion, true)]
     [InlineData(BethesdaGame.FalloutNewVegas, true)]
-    [InlineData(BethesdaGame.Fallout3, false)]
+    [InlineData(BethesdaGame.Fallout3, true)]
     [InlineData(BethesdaGame.Fallout4, false)]
     [InlineData(BethesdaGame.Morrowind, false)]
     [InlineData(BethesdaGame.Unknown, false)]
@@ -62,6 +62,7 @@ public sealed class NpcNativeCapturePolicyTests
     /// <summary>Each original-source-qualified record-kind profile is admitted without widening another game.</summary>
     [Theory]
     [InlineData(BethesdaGame.Skyrim, true, false)]
+    [InlineData(BethesdaGame.Fallout3, true, false)]
     [InlineData(BethesdaGame.FalloutNewVegas, true, true)]
     [InlineData(BethesdaGame.Oblivion, false, true)]
     public void QualifiedRecordKindsAreAccepted(BethesdaGame game, bool hasNpcs, bool hasCreatures)
@@ -73,6 +74,8 @@ public sealed class NpcNativeCapturePolicyTests
     [Theory]
     [InlineData(BethesdaGame.Oblivion, true, true)]
     [InlineData(BethesdaGame.Skyrim, true, true)]
+    [InlineData(BethesdaGame.Fallout3, true, true)]
+    [InlineData(BethesdaGame.Fallout3, false, true)]
     public void UnqualifiedRecordKindsAreRejectedBeforeTheBatch(BethesdaGame game, bool hasNpcs, bool hasCreatures)
     {
         Assert.Throws<NotSupportedException>(() => NpcNativeCapturePolicy.ValidateSelection(game, hasNpcs, hasCreatures));
