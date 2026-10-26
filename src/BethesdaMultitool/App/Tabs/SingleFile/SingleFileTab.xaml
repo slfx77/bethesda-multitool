@@ -1169,8 +1169,8 @@
                         <ListView x:Name="ActorStatisticsList" live:RuntimeLocalization.Uid="ActorDetails_StatisticsList" Grid.Row="1" SelectionMode="None">
                           <ListView.ItemTemplate><DataTemplate>
                             <StackPanel Spacing="2" Margin="0,4">
-                              <TextBlock Text="{Binding Key}" FontWeight="SemiBold" />
-                              <TextBlock Text="{Binding Value}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                              <TextBlock Text="{Binding Key}" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                              <TextBlock Text="{Binding Value}" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                             </StackPanel>
                           </DataTemplate></ListView.ItemTemplate>
                         </ListView>
@@ -1213,8 +1213,10 @@
                         <ListView x:Name="ActorInventoryList" live:RuntimeLocalization.Uid="ActorDetails_InventoryList" Grid.Row="3" SelectionMode="None">
                           <ListView.ItemTemplate><DataTemplate>
                             <StackPanel Spacing="2" Margin="0,4">
-                              <HyperlinkButton Content="{Binding Title}" Tag="{Binding FormId}" Click="ActorInventoryReference_Click" Padding="0" HorizontalAlignment="Left" />
-                              <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontSize="11" />
+                              <HyperlinkButton Tag="{Binding FormId}" Click="ActorInventoryReference_Click" Padding="0" HorizontalAlignment="Left" AutomationProperties.Name="{Binding Title}">
+                                <TextBlock Text="{Binding Title}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" TextDecorations="Underline" />
+                              </HyperlinkButton>
+                              <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                             </StackPanel>
                           </DataTemplate></ListView.ItemTemplate>
                         </ListView>
