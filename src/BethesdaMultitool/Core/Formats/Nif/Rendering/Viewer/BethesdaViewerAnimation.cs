@@ -85,7 +85,8 @@ internal sealed record BethesdaViewerAnimationClip(
     // Gamebryo CYCLE_REVERSE is a repeating forward/backward traversal, not a forward loop.
     // Kept separate from Loops so the existing clamp/loop contract remains source-compatible.
     bool PingPongs = false,
-    BethesdaViewerGeometryMorphTrack[]? GeometryMorphTracks = null)
+    BethesdaViewerGeometryMorphTrack[]? GeometryMorphTracks = null,
+    BethesdaViewerHavokAnimation? HavokAnimation = null)
 {
     internal float Duration => EndTime - StartTime;
 }

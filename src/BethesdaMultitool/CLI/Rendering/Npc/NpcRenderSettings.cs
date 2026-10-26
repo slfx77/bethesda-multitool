@@ -33,5 +33,8 @@ internal sealed class NpcRenderSettings
     public bool Wireframe { get; init; }
     public bool BindPose { get; init; }
     public string? AnimOverride { get; init; }
+    public string? HavokAnimation { get; init; }
+    public string? HavokSkeleton { get; init; }
+    public float? AnimationTime { get; init; }
     public CameraConfig Camera { get; init; } = new();
 }

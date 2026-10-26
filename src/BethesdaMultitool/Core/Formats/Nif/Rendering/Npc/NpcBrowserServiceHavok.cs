@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: 0BSD
+using BethesdaMultitool.Core.Formats.Havok;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Games;
+
+namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
+
+internal sealed partial class NpcBrowserService
+{
+    /// <summary>Binds an explicitly selected original HKX pair to a complete actor through the retained source plan.</summary>
+    /// <param name="scene">Complete actor composition, before native scene preparation.</param>
+    /// <param name="animationPath">Exact virtual animation path in the selected mesh/archive sources.</param>
+    /// <param name="skeletonPath">Exact virtual HKX skeleton path in those same retained sources.</param>
+    /// <param name="timeSeconds">Requested fixed sample time; no wrapping or clamping is inferred.</param>
+    /// <param name="cancellationToken">Cancellation during source reads, validation and compressed preparation.</param>
+    /// <returns>The immutable binding retaining both original source hashes.</returns>
+    /// <exception cref="NotSupportedException">The composed source is outside the original-Skyrim NPC profile.</exception>
+    /// <exception cref="InvalidDataException">Either exact asset is unavailable or its source binding is invalid.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The sample lies outside the selected clip.</exception>
+    internal BethesdaViewerHavokAnimation AttachExplicitHavokAnimation(BethesdaViewerScene scene,
+        string animationPath, string skeletonPath, float timeSeconds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        ArgumentException.ThrowIfNullOrWhiteSpace(animationPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(skeletonPath);
+        using var operation = _operationGate.Enter();
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_game != BethesdaGame.Skyrim || scene.Game != _game ||
+            scene.Purpose != BethesdaViewerScenePurpose.NpcAppearance || scene.AnimationClips.Count != 0)
+        {
+            throw new NotSupportedException("Explicit HKX binding requires a complete original Skyrim NPC without another selected clip.");
+        }
+        using var reads = _meshArchives.Selection.CaptureReads();
+        const int maximumSourceBytes = 64 * 1024 * 1024;
+        var animation = _meshArchives.Selection.Read(animationPath,
+            bytes => Havok2010PackfileReader.Read(bytes, cancellationToken), maximumSourceBytes, cancellationToken);
+        var skeleton = _meshArchives.Selection.Read(skeletonPath,
+            bytes => Havok2010PackfileReader.Read(bytes, cancellationToken), maximumSourceBytes, cancellationToken);
+        if (animation.Value is null || skeleton.Value is null)
+        {
+            throw new InvalidDataException($"Explicit HKX sources are unavailable: animation={animation.Receipt.Status}, skeleton={skeleton.Receipt.Status}.");
+        }
+        var binding = BethesdaViewerHavokAnimation.Create(animation.Value, skeleton.Value, scene.Nodes, cancellationToken);
+        if (!float.IsFinite(timeSeconds) || timeSeconds < 0 || timeSeconds > binding.Duration)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeSeconds), "The explicit sample must lie within the selected HKX clip duration.");
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        scene.AnimationClips.Add(new BethesdaViewerAnimationClip(animationPath, 0, binding.Duration, false,
+            [], [], [], HavokAnimation: binding));
+        scene.AssetReadReceipts = scene.AssetReadReceipts.Concat(reads.Receipts).Distinct().ToArray();
+        return binding;
+    }
+}

@@ -26,6 +26,14 @@ internal static class BethesdaViewerAnimationValidator
         }
 
         var claimedNodes = new HashSet<int>();
+        if (clip.HavokAnimation is { } havok &&
+            (havok.NodeCount != nodeCount || clip.NodeTracks.Length != 0 ||
+             clip.MorphWeightTracks.Length != 0 || clip.GeometryMorphTracks is { Length: > 0 } ||
+             clip.StartTime != 0f || clip.EndTime != havok.Duration))
+        {
+            error = "explicit HKX binding must retain its exact graph and play window without mixed key tracks";
+            return false;
+        }
         foreach (var track in clip.NodeTracks)
         {
             if ((uint)track.NodeIndex >= (uint)nodeCount || !claimedNodes.Add(track.NodeIndex))

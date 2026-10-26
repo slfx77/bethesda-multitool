@@ -237,7 +237,17 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         ObjectDisposedException.ThrowIf(_disposed, this);
         bounds = default;
         if (_scene?.ActorPortrait is not { } binding || _posedScene is not { } posed ||
-            posed.Source.AnimationClips.Count != 0 || _speech is not null)
+            _speech is not null)
+        {
+            return false;
+        }
+        if (SelectedClip?.HavokAnimation is not null && !_animationPlaying && _animatedPose is { } animated)
+        {
+            animated.PreparePose(_animationClockSeconds);
+            return BethesdaActorPortraitPolicy.TryResolveBounds(binding,
+                animated.GetPreparedNodeWorld, animated.PreparedPositions(posed), out bounds);
+        }
+        if (posed.Source.AnimationClips.Count != 0)
         {
             return false;
         }
@@ -254,6 +264,38 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                 }
             }
         }
+    }
+
+    /// <summary>Samples an explicitly requested clip before framing, retaining complete visible posed actor bounds.</summary>
+    /// <param name="timeSeconds">Explicit nonnegative sample time; the command validates it against the selected clip.</param>
+    /// <returns>Bounds of the geometry that the same fixed-clock native frame will draw.</returns>
+    /// <exception cref="InvalidOperationException">An explicit clip cannot produce a complete drawable native pose.</exception>
+    internal BethesdaViewerBounds? PrepareCaptureBounds(float timeSeconds)
+    {
+        SetAnimationPlaying(false);
+        SeekAnimation(timeSeconds);
+        if (SelectedClip?.HavokAnimation is null)
+        {
+            return _scene?.Bounds;
+        }
+        if (_animatedPose is not { } animated || _posedScene is not { } posed || _speech is not null)
+        {
+            throw new InvalidOperationException("Explicit HKX capture requires its complete native actor pose without speech overrides.");
+        }
+        animated.PreparePose(_animationClockSeconds);
+        var minimum = new Vector3(float.PositiveInfinity);
+        var maximum = new Vector3(float.NegativeInfinity);
+        foreach (var (_, position) in animated.PreparedPositions(posed))
+        {
+            minimum = Vector3.Min(minimum, position);
+            maximum = Vector3.Max(maximum, position);
+        }
+        var bounds = new BethesdaViewerBounds(minimum, maximum);
+        if (!bounds.IsFinite)
+        {
+            throw new InvalidOperationException("The explicit HKX sample has no finite visible complete actor geometry.");
+        }
+        return bounds;
     }
 
     public void SelectAnimationClip(int clipIndex)
@@ -371,6 +413,10 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                     speechFrame: speechFrame);
                 if (!animationUploaded)
                 {
+                    if (animatedPose.Clip?.HavokAnimation is not null)
+                    {
+                        throw new InvalidOperationException("The explicit HKX pose did not fit the native frame upload budget.");
+                    }
                     _animationUploadFallbackCount++;
                     if (_animationUploadFallbackCount == 1 ||
                         (_animationUploadFallbackCount & (_animationUploadFallbackCount - 1)) == 0)
@@ -381,7 +427,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                     }
                 }
             }
-            catch (Exception ex) when (ex is not OutOfMemoryException and
+            catch (Exception ex) when (animatedPose.Clip?.HavokAnimation is null && ex is not OutOfMemoryException and
                                        not StackOverflowException and
                                        not OperationCanceledException)
             {
@@ -702,7 +748,9 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                     _independentSkinAlbedoRequested,
                     AcquireIndependentSkinAlbedo,
                     _oblivionEyesRequested,
-                    AcquireEyeCube);
+                    AcquireEyeCube,
+                    part => _animatedPose?.IsPartVisible(part) ?? true,
+                    part => _animatedPose?.GetPreparedPartCenter(part));
                 staticRendererMilliseconds =
                     Stopwatch.GetElapsedTime(staticRendererStarted).TotalMilliseconds;
                 Log.Info(
@@ -861,6 +909,10 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             var animatedPose = new BethesdaViewerAnimatedPose12(_decodedScene, _mesh, clip, _speech);
             if (!animatedPose.HasAnimatedGeometry)
             {
+                if (clip?.HavokAnimation is not null)
+                {
+                    throw new NotSupportedException("The explicit HKX clip has no complete native actor geometry route.");
+                }
                 _animationPlaying = false;
                 return;
             }
@@ -872,7 +924,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                     clip.Name, geometryMorphs.Length);
             }
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException and
+        catch (Exception ex) when (clip?.HavokAnimation is null && ex is not OutOfMemoryException and
                                    not StackOverflowException and
                                    not OperationCanceledException)
         {

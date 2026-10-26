@@ -44,6 +44,8 @@ internal sealed class BethesdaViewerStaticRenderer12
     private readonly (int Start, int Length)[] _transparentRenderOrderRanges;
     private readonly float[] _transparentSortKeys;
     private readonly int[] _transparentSortOrder;
+    private readonly Func<int, bool>? _isPartVisible;
+    private readonly Func<int, Vector3?>? _posedPartCenter;
 
     internal BethesdaViewerStaticRenderer12(
         CachedNifMesh12 mesh,
@@ -56,7 +58,9 @@ internal sealed class BethesdaViewerStaticRenderer12
         bool independentSkinAlbedoRequested = false,
         Func<int, ClassicSkinAuthoredAlbedo, ClassicSkinIndependentGpuBinding12>? acquireIndependentAlbedo = null,
         bool oblivionEyesRequested = false,
-        Func<OblivionEyeGpuBinding12>? acquireEyeCube = null)
+        Func<OblivionEyeGpuBinding12>? acquireEyeCube = null,
+        Func<int, bool>? isPartVisible = null,
+        Func<int, Vector3?>? posedPartCenter = null)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(posedScene);
@@ -64,6 +68,8 @@ internal sealed class BethesdaViewerStaticRenderer12
         _ringBuffer = ringBuffer ?? throw new ArgumentNullException(nameof(ringBuffer));
         _descriptorHeap = descriptorHeap ?? throw new ArgumentNullException(nameof(descriptorHeap));
         _neutralTextureIndex = neutralTextureIndex;
+        _isPartVisible = isPartVisible;
+        _posedPartCenter = posedPartCenter;
 
         var draws = mesh.Submeshes
             .Where(static submesh => submesh.IndexCount > 0)
@@ -552,6 +558,10 @@ internal sealed class BethesdaViewerStaticRenderer12
             for (var index = range.Start; index < range.Start + range.Length; index++)
             {
                 var draw = _transparent[index];
+                if (_isPartVisible?.Invoke(draw.Submesh.MaterializationSourceIndex) == false)
+                {
+                    continue;
+                }
                 if (!BelongsToWaterPartition(draw, cameraPosition.Z, waterPartition, waterProbe))
                 {
                     continue;
@@ -561,7 +571,7 @@ internal sealed class BethesdaViewerStaticRenderer12
                 _transparentSortOrder[destination] = index;
                 // Ascending negative distance is farthest first, and avoids a closure/comparer per frame.
                 _transparentSortKeys[destination] = -Vector3.DistanceSquared(
-                    draw.Submesh.LocalBoundsCenter,
+                    _posedPartCenter?.Invoke(draw.Submesh.MaterializationSourceIndex) ?? draw.Submesh.LocalBoundsCenter,
                     cameraPosition);
             }
 
@@ -847,6 +857,7 @@ internal sealed class BethesdaViewerStaticRenderer12
         OblivionEyeGpuBinding12? eyeBinding = null,
         NifLocalBounds? eyeBounds = null)
     {
+        if (_isPartVisible?.Invoke(submesh.MaterializationSourceIndex) == false) return false;
         if (independentAlbedo is not null && !independentAlbedo.AdmitDraw()) return false;
         if (eyeBinding is not null && (eyeBounds is null || !eyeBinding.AdmitDraw(submesh.Normal))) return false;
         var indexCount = submesh.EffectiveIndexCount;

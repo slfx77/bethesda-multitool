@@ -115,6 +115,34 @@ public sealed class BethesdaActorPortraitTests
         Assert.True(posed.Source.Nodes[binding.RightShoulderNode].WorldTransform.Translation.X > bounds.Maximum.X);
     }
 
+    /// <summary>A translated sample uses its matching vertices and anchors, and cannot invent a crop for a hidden head.</summary>
+    /// <param name="headVisible">Whether the sampled visibility includes the authored head parts.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PortraitBoundsUseSamePosedAnchorsAndVisibleGeometry(bool headVisible)
+    {
+        var (scene, appearance) = Fixture(BethesdaGame.Skyrim);
+        var binding = Assert.IsType<BethesdaActorPortraitBinding>(BethesdaActorPortraitPolicy.Bind(scene, appearance));
+        var posed = BethesdaViewerScenePoseMaterializer12.Materialize(BethesdaViewerSceneDecoder12.Decode(scene));
+        var displacement = new Vector3(7, -3, 11);
+        var vertices = posed.Mesh.Submeshes.SelectMany((part, index) =>
+            part.Vertices.Select(vertex => (Part: index, Position: vertex.Position + displacement)))
+            .Where(vertex => headVisible || !binding.HeadParts.Contains(vertex.Part)).ToArray();
+        var resolved = BethesdaActorPortraitPolicy.TryResolveBounds(binding,
+            index => posed.Source.Nodes[index].WorldTransform * Matrix4x4.CreateTranslation(displacement),
+            vertices, out var bounds);
+
+        Assert.Equal(headVisible, resolved);
+        Assert.Equal(2, posed.Mesh.Submeshes.Count);
+        Assert.Contains(vertices, vertex => vertex.Position.Z == 51f);
+        if (headVisible)
+        {
+            AssertClose(new Vector3(45, 6, 131), bounds.Minimum);
+            AssertClose(new Vector3(49, 8, 141), bounds.Maximum);
+        }
+    }
+
     /// <summary>The real camera fits the requested region thirty degrees off-front, facing image-right, with complete-scene depth.</summary>
     [Fact]
     public void PortraitCameraFitsRegionAndProjectsActorFrontTowardImageRight()

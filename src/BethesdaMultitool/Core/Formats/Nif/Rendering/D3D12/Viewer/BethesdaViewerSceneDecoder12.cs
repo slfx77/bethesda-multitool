@@ -215,6 +215,10 @@ internal static class BethesdaViewerSceneDecoder12
                         parts.Length,
                         out var validationError))
                 {
+                    if (source.HavokAnimation is not null)
+                    {
+                        throw new InvalidDataException($"Explicit HKX animation is invalid: {validationError}.");
+                    }
                     Log.Warn(
                         "BethesdaViewerSceneDecoder12: animation clip in '{0}' was ignored: {1}.",
                         sourceLabel,
@@ -236,7 +240,7 @@ internal static class BethesdaViewerSceneDecoder12
 
                 snapshots.Add(SnapshotAnimationClip(source));
             }
-            catch (Exception ex) when (ex is not OutOfMemoryException and
+            catch (Exception ex) when (source.HavokAnimation is null && ex is not OutOfMemoryException and
                                            not StackOverflowException and
                                            not OperationCanceledException)
             {
@@ -301,7 +305,7 @@ internal static class BethesdaViewerSceneDecoder12
             source.GeometryMorphTracks?.Select(static track => track with
             {
                 Morph = track.Morph.Snapshot()
-            }).ToArray());
+            }).ToArray(), source.HavokAnimation);
     }
 
     private static NifBsplineTransformData? SnapshotBsplineTransform(NifBsplineTransformData? source)

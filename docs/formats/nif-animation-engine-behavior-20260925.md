@@ -4168,3 +4168,100 @@ binary32.
 - `vunitize.py`: the Unitize differential.
 
 **Receipts:** `*.out.txt` and `*.json`, with `*_pc24.*` for the 24-bit runs, and the listings `v_rt_*.lst`.
+
+## Explicit original-Skyrim HKX clip binding (2026-10-25)
+
+The native clip path retains the complete Havok skeleton and samples its transform and float tracks
+before mapping unique source names to the NIF graph. This is an explicitly selected clip, not automatic
+idle selection, behavior-graph execution, retargeting, or a claim of full engine animation parity.
+The source evidence below is from the local symbolized 32-bit LE `TESV.exe` (COFF timestamp `51E657AD`,
+SHA-256 `311e71737b597ddc02a8d26d83bb5b0b2896c9041a69f580e1b4de875c4bb8bd`), with
+`TESV.map` SHA-256 `fed7f0b964ea752fe677f4c413c37c97b5cad21541755c69c701a66423b288b2`.
+These addresses describe that engine build; they do not assert byte identity with an installed retail executable.
+
+### Track maps, source hierarchy and names
+
+- `hkbClipGenerator::generatePose` at `0xD87CF0` loads the authored animation binding, calls the
+  animation sampler at `0xD87E5F`, then passes its float data to `generateFloatSlots` (`0xDBE070`)
+  at `0xD87E82`. The binding's float-map pointer/count are at `+0x1C/+0x20`. A zero map count
+  uses track ordinal; a populated map uses its stored short indices.
+- The transform-map call at `0xD883C6` reaches `hkbClipGeneratorUtils::generatePose` (`0xDBE3D0`).
+  Its map-size check at `0xDBE3EC` and empty branch at `0xDBE40E` establish the same identity-map
+  convention in **HKX skeleton order**, not NIF node order. The helper copies complete TRS values.
+- Name lookup reaches `BSUtilities::GetObjectByName` (`0xC80480`) and interned `BSFixedString`
+  names. The constructor `0xBCD750` reaches `GenerateCRC` (`0xBCCD30`) and `ConvertChar`
+  (`0xBCE430`), which folds ASCII a-z to A-Z. Intern lookup compares with `BSstricmp` through
+  `0xBCD1F0` / `0xBCE4F0` / `0x404FC0`. The native binding therefore accepts unambiguous ASCII
+  case differences such as original HKX `Shield` versus NIF `SHIELD`; broader Unicode folding is not inferred.
+
+The adapter samples all HKX tracks, including ones with no named NIF destination, then applies the
+original engine's local-transform contract to unique named NIF destinations:
+
+- `BShkbAnimationGraph::OutputToGamebryo` (`0xD3FC10`) gets `getPoseLocal` at `0xD3FC27`
+  and calls `BShkbUtils::SyncSceneGraphs` (`0xD5B770`) at `0xD3FC42`, passing that pose and the
+  graph's bone map (`+0xC0`).
+- Each mapped destination obtains its **NIF local** transform through
+  `BSFlattenedBoneRef::GetLocalTransform` (`0xD47180`) at `0xD5B7DD`.
+- `SyncSceneGraphs` reads sampled rotation at track offset `+0x10`, converts quaternion layout
+  through `HK2NI` (`0x52FA50`), normalizes via `NiQuaternion::Normalize` (`0x726040`), and writes
+  its rotation matrix through `ToRotation` (`0x4A3580`) at `0xD5B817`.
+- Sampled translation is copied without a unit conversion through `HK2NINS` (`0x48B990`) at
+  `0xD5B832` to the NIF local translation (`+0x24`). This loop neither reads sampled scale at
+  track `+0x20` nor writes the native uniform scalar at `+0x30`.
+
+Thus native playback retains each mapped NIF local uniform scale, applies normalized sampled rotation
+and translation, then composes worlds through the actual NIF hierarchy, including unanimated rigid
+attachments. It does not replace NIF worlds with raw HKX worlds. The original female NIF hand scales
+are approximately `0.85168`, while the corresponding original HKX scales are `1`; preserving the NIF
+scalar is required by this engine path, not retargeting. Raw sampled quaternions, full Vector3 scales,
+float lanes and translation-lock flags remain available unchanged. The raw sampler's independent
+comparison gate is unchanged, and the explicit application does not invent translation-lock behavior.
+
+Named ancestry must match. Reference compatibility compares original NIF worlds against worlds
+obtained by applying the same engine contract to HKX reference locals, with the unchanged maximum
+matrix-component disagreement of `0.0001` source units. That allowance covers stored rotation/matrix
+conversion noise and adds no corrective transforms. Nonuniform or sheared native destinations are
+outside this uniform `NiTransform` profile. Ordinary source locals and selected KF overrides are retained
+directly during extraction, avoiding inverse-parent rounding and loss beneath zero-scale parents;
+rewritten billboard frames and ambiguous parentage keep their prior reconstruction policy.
+
+The selected original female skeleton is a parent-first forest: bone 0 is `NPC Root [Root]`,
+and bone 97, `Camera3rd [Cam3]`, has its own authored parent `-1`. Bone 98, `Camera Control`,
+belongs to bone 0. Both roots and all 99 tracks are evaluated; an auxiliary tree with no NIF
+destination is retained without inventing a destination. Named destinations must preserve the
+nearest mapped ancestry, including the absence of a mapped parent at each forest root. The named
+main root retains its native actor parent, and every bound tree must pass the same
+application-aware reference comparison in its native hierarchy. An auxiliary root is not attached to the main
+root or used to replace its anchor.
+
+### Written visibility and absent float slots
+
+`hkVis` registration at `0x13068B0` binds the literal at `0x1454490` to
+`BShkVisibilityController` factory `0xD57010`. `ConstructionInfo::ParseName` (`0xD52CF0`)
+extracts the target name; `Init` (`0x6389E0`) preserves the source float ordinal. The controller's
+`Sync` at `0xD56F60` reads that float through `GetRawValue` (`0xD52AE0`), compares it with zero
+at `0xD56F94..0xD56FB2`, and calls `NiAVObject::SetAppCulled` (`0x441F60`) at `0xD56FCC`.
+For finite samples, zero means culled and nonzero means visible. Native presentation also propagates
+the resulting hidden state to descendants; missing or ambiguous written destinations are refused.
+
+Normal clip generation at `0xD892AB..0xD892E3` initializes unwritten float outputs with the finite
+sentinel stored at `0x14906F0` (`0x7F7FFFEE`), rather than applying skeleton reference floats.
+Consequently absent `hkFade` channels are not synthesized as zero. The initial supported native
+profile applies written `hkVis:<target>` channels only and explicitly refuses other written float controllers.
+
+### Original source and qualification boundary
+
+The retained original female `mt_idle.hkx` has SHA-256
+`348e928bc36a4410f61157d8110666ab8d7e4d684fa49c5ced22954c8b4ff835`; its selected
+`skeleton_female.hkx` has SHA-256 `4478577f9cf8f02904b8d3538bf872f0251c1d0d81d38ae2b3d18a739af904f8`.
+The clip has 99 transform tracks, an empty transform map, and four float tracks explicitly mapped to
+slots 4–7 (`Shield`, `NPC L MagicNode [LMag]`, `NPC R MagicNode [RMag]`, `Weapon`). The preceding
+four `hkFade` slots are unwritten. The accepted independent raw sampler comparison covers all 275
+retained timestamps; its constant-one visibility values alone were not used to infer visibility polarity.
+
+The focused native-binding tests separately cover hierarchy, explicit map permutation, retained raw vector scale,
+normalized native rotation, nonunit NIF uniform scale, refusal of unsupported native matrices,
+rigid descendants, visibility, malformed bindings, and binding the original installed NIF skeleton.
+That source test is an admission gate, not evidence of a rendered full actor. Native weighted geometry,
+posed portrait bounds, explicit CLI input, retirement, and actual image acceptance require their own
+consumer checks. Export remains independent and does not gain HKX support from this native binding.
