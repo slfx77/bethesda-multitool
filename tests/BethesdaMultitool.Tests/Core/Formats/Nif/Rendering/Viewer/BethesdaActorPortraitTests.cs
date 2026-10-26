@@ -115,7 +115,7 @@ public sealed class BethesdaActorPortraitTests
         Assert.True(posed.Source.Nodes[binding.RightShoulderNode].WorldTransform.Translation.X > bounds.Maximum.X);
     }
 
-    /// <summary>The real camera fits the requested region at the image-right bearing and retains complete-scene depth.</summary>
+    /// <summary>The real camera fits the requested region thirty degrees off-front, facing image-right, with complete-scene depth.</summary>
     [Fact]
     public void PortraitCameraFitsRegionAndProjectsActorFrontTowardImageRight()
     {
@@ -128,7 +128,10 @@ public sealed class BethesdaActorPortraitTests
         var front = Project(portrait.Center + Vector3.UnitY, frame.ViewProjection);
 
         Assert.True(front.X > center.X);
-        Assert.Equal(45f, camera.AzimuthDegrees);
+        Assert.Equal(30f, camera.AzimuthDegrees);
+        var towardCamera = Vector3.Normalize(frame.Position - portrait.Center);
+        Assert.InRange(Vector3.Dot(towardCamera, Vector3.UnitY), 0.865f, 0.867f);
+        Assert.InRange(Vector3.Dot(towardCamera, Vector3.UnitX), 0.499f, 0.501f);
         foreach (var point in Corners(portrait))
         {
             var projected = Project(point, frame.ViewProjection);

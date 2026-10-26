@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using Slfx77.Multitool.Core.Media;
 
 namespace BethesdaMultitool;
@@ -43,7 +44,7 @@ internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDispos
         ArgumentNullException.ThrowIfNull(service);
         if (recipe.Renderer != ActorThumbnailRecipe.NativeFullActorRenderer ||
             recipe.Revision != ActorThumbnailRecipe.NativeFullActorRevision || recipe.HeadOnly ||
-            recipe.NoEquip || recipe.NoWeapon || recipe.Azimuth != 45f || recipe.Elevation != 0f ||
+            recipe.NoEquip || recipe.NoWeapon || recipe.Azimuth != BethesdaActorPortraitPolicy.AzimuthDegrees || recipe.Elevation != 0f ||
             recipe.PreviewPlayerLevel is not null || recipe.CellPixels > 4096)
         {
             throw new ArgumentException("Native actor tiles require the complete initial-pose actor recipe.", nameof(recipe));

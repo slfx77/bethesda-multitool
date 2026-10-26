@@ -1,4 +1,5 @@
 using BethesdaMultitool.CLI.Rendering.Nif;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 
@@ -25,7 +26,7 @@ internal readonly record struct ActorThumbnailRecipe
     internal const string NativeFullActorRenderer = "npc-browser-actor-portrait/bethesda-viewer-native";
 
     /// <summary>Equipped portrait/whole-body fallback; persistence admits only default HDR/Gamma-ACES output with four samples.</summary>
-    internal const int NativeFullActorRevision = 4;
+    internal const int NativeFullActorRevision = 5;
 
     /// <summary>
     ///     The Actors tab's single-view default azimuth: its PNG export resolves views with this default
@@ -137,7 +138,7 @@ internal readonly record struct ActorThumbnailRecipe
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(cellPixels, 4096);
         return new ActorThumbnailRecipe(NativeFullActorRenderer, NativeFullActorRevision,
-            headOnly: false, noEquip: false, noWeapon: false, azimuth: 45f, elevation: 0f,
+            headOnly: false, noEquip: false, noWeapon: false, azimuth: BethesdaActorPortraitPolicy.AzimuthDegrees, elevation: 0f,
             cellPixels, deviceScale, previewPlayerLevel: null);
     }
 }

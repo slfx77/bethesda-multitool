@@ -20,8 +20,8 @@ internal sealed record BethesdaActorPortraitBinding(
 /// <summary>Source-bound humanoid framing; unresolved rigs retain their complete-actor frame.</summary>
 internal static class BethesdaActorPortraitPolicy
 {
-    /// <summary>Native compass bearing that projects the established actor +Y front toward image-right.</summary>
-    internal const float AzimuthDegrees = 45f;
+    /// <summary>Native compass bearing thirty degrees off the established actor +Y front, facing image-right.</summary>
+    internal const float AzimuthDegrees = 30f;
 
     /// <summary>Resolves qualified skeleton topology and exact composed source ownership without changing geometry.</summary>
     /// <param name="scene">Complete assembled scene with stable node and mesh-part indices.</param>
