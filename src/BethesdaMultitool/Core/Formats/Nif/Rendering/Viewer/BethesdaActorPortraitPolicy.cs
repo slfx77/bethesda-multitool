@@ -59,7 +59,7 @@ internal static class BethesdaActorPortraitPolicy
             left = 4;
             right = 6;
         }
-        else if (scene.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas)
+        else if (scene.Game is BethesdaGame.Oblivion or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas)
         {
             names = ["Bip01 Head", "Bip01 Neck1", "Bip01 Neck", "Bip01 Spine2",
                 "Bip01 L Clavicle", "Bip01 L UpperArm", "Bip01 R Clavicle", "Bip01 R UpperArm"];
@@ -99,7 +99,7 @@ internal static class BethesdaActorPortraitPolicy
         {
             return null;
         }
-        if (scene.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas)
+        if (scene.Game is BethesdaGame.Oblivion or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas)
         {
             string?[] paths = [appearance.HairNifPath, appearance.LeftEyeNifPath, appearance.RightEyeNifPath,
                 appearance.EarNifPath, appearance.MouthNifPath, appearance.LowerTeethNifPath,
@@ -114,9 +114,14 @@ internal static class BethesdaActorPortraitPolicy
         {
             foreach (var index in PartsForPath(scene, item.MeshPath))
             {
-                if (scene.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas)
+                if (scene.Game is BethesdaGame.Oblivion or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas)
                 {
-                    if (NpcTextureHelpers.IsHeadEquipment(item.BipedFlags))
+                    // TES4 BMDT names only bits 0/1 Head/Hair. Fallout's other headwear bits
+                    // instead address TES4 Weapon, Back Weapon, Side Weapon and Torch slots.
+                    var headEquipment = scene.Game == BethesdaGame.Oblivion
+                        ? (item.BipedFlags & 0x0003) != 0
+                        : NpcTextureHelpers.IsHeadEquipment(item.BipedFlags);
+                    if (headEquipment)
                     {
                         headParts.Add(index);
                     }

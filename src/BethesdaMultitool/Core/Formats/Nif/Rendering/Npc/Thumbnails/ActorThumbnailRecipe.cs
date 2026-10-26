@@ -26,7 +26,7 @@ internal readonly record struct ActorThumbnailRecipe
     internal const string NativeFullActorRenderer = "npc-browser-actor-portrait/bethesda-viewer-native";
 
     /// <summary>Equipped portrait/whole-body fallback; persistence admits only default HDR/Gamma-ACES output with four samples.</summary>
-    internal const int NativeFullActorRevision = 8;
+    internal const int NativeFullActorRevision = 9;
 
     /// <summary>
     ///     The Actors tab's single-view default azimuth: its PNG export resolves views with this default

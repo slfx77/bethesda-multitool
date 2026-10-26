@@ -22,6 +22,9 @@ public sealed class BethesdaActorPortraitTests
     [InlineData(BethesdaGame.Fallout3, "duplicate")]
     [InlineData(BethesdaGame.Fallout3, "missing")]
     [InlineData(BethesdaGame.Fallout3, "wrong-parent")]
+    [InlineData(BethesdaGame.Oblivion, "duplicate")]
+    [InlineData(BethesdaGame.Oblivion, "missing")]
+    [InlineData(BethesdaGame.Oblivion, "wrong-parent")]
     public void AmbiguousOrUnrecognizedAnatomyRetainsFullFrame(BethesdaGame game, string change)
     {
         var (scene, appearance) = Fixture(game);
@@ -122,6 +125,86 @@ public sealed class BethesdaActorPortraitTests
         Assert.Equal([0, 2, 3, 4, 5, 6, 7], binding.HeadParts.Order().ToArray());
         Assert.Equal([1, 8], binding.TorsoParts.Order().ToArray());
         Assert.Equal(11, scene.MeshParts.Count);
+    }
+
+    /// <summary>TES4 includes the exact composed Orc face parts without including armor, a shield or another source's ears.</summary>
+    [Fact]
+    public void OblivionPortraitUsesExactOrcHeadSourcesAndRetainsCompleteEquipment()
+    {
+        // Original skeleton: DLCShiveringIsles - Meshes.bsa::meshes\characters\_male\skeleton.nif,
+        // SHA256 b822b6b9ec5959f076bd35b58f83b67f28ea3477d05d6095fe6a6122998a4ad9.
+        // Head -> Neck1 -> Neck -> Spine2; both clavicles parent to Neck, then their upper arms.
+        var (scene, _) = Fixture(BethesdaGame.Oblivion);
+        var head = scene.Nodes.FindIndex(node => node.LookupName == "Bip01 Head");
+        var chest = scene.Nodes.FindIndex(node => node.LookupName == "Bip01 Spine2");
+        scene.MeshParts[0] = Part(@"meshes\Characters\Orc\HeadOrc.NIF", null, head);
+        scene.MeshParts.Add(Part(@"meshes\Characters\Hair\OrcMaleStubs.NIF", head));
+        scene.MeshParts.Add(Part(@"meshes\Characters\Imperial\EyeLeftHuman.nif", head));
+        scene.MeshParts.Add(Part(@"meshes\Characters\Imperial\EyeRightHuman.nif", head));
+        scene.MeshParts.Add(Part("MESHES/CHARACTERS/ORC/EARSORC.NIF", head));
+        scene.MeshParts.Add(Part(@"meshes\Characters\Orc\OrcMouth.NIF", head));
+        scene.MeshParts.Add(Part(@"meshes\Characters\Orc\OrcTeethLower.NIF", head));
+        scene.MeshParts.Add(Part(@"meshes\Characters\Orc\OrcTeethUpper.NIF", head));
+        scene.MeshParts.Add(Part(@"meshes\Characters\Orc\OrcTongue.NIF", head));
+        scene.MeshParts.Add(Part(@"meshes\Armor\Iron\Shield.NIF", 0));
+        scene.MeshParts.Add(Part(@"meshes\Armor\Iron\F\Cuirass.NIF", null, chest));
+        scene.MeshParts.Add(Part(@"meshes\Armor\Iron\F\Greaves.NIF", 0));
+        scene.MeshParts.Add(Part(@"meshes\Armor\Iron\F\Boots.NIF", 0));
+        scene.MeshParts.Add(Part(@"other\EarsOrc.NIF", head));
+        var appearance = new NpcAppearance
+        {
+            Game = BethesdaGame.Oblivion,
+            BaseHeadNifPath = @"meshes\Characters\Orc\HeadOrc.NIF",
+            HairNifPath = @"meshes\Characters\Hair\OrcMaleStubs.NIF",
+            LeftEyeNifPath = @"meshes\Characters\Imperial\EyeLeftHuman.nif",
+            RightEyeNifPath = @"meshes\Characters\Imperial\EyeRightHuman.nif",
+            EarNifPath = @"meshes\Characters\Orc\EarsOrc.NIF",
+            MouthNifPath = @"meshes\Characters\Orc\OrcMouth.NIF",
+            LowerTeethNifPath = @"meshes\Characters\Orc\OrcTeethLower.NIF",
+            UpperTeethNifPath = @"meshes\Characters\Orc\OrcTeethUpper.NIF",
+            TongueNifPath = @"meshes\Characters\Orc\OrcTongue.NIF",
+            EquippedItems =
+            [
+                new EquippedItem { MeshPath = @"meshes\Armor\Iron\Shield.NIF", BipedFlags = 0x2000 },
+                new EquippedItem { MeshPath = @"meshes\Armor\Iron\F\Cuirass.NIF", BipedFlags = 0x04 },
+                new EquippedItem { MeshPath = @"meshes\Armor\Iron\F\Greaves.NIF", BipedFlags = 0x08 },
+                new EquippedItem { MeshPath = @"meshes\Armor\Iron\F\Boots.NIF", BipedFlags = 0x20 }
+            ],
+            WeaponVisual = new WeaponVisual { SourceKind = WeaponVisualSourceKind.OmittedLeveledContextRequired }
+        };
+
+        var binding = Assert.IsType<BethesdaActorPortraitBinding>(BethesdaActorPortraitPolicy.Bind(scene, appearance));
+
+        Assert.Equal([0, 2, 3, 4, 5, 6, 7, 8, 9], binding.HeadParts.Order().ToArray());
+        Assert.Equal([1, 11], binding.TorsoParts.Order().ToArray());
+        Assert.Equal(15, scene.MeshParts.Count);
+        var weapon = Assert.IsType<WeaponVisual>(appearance.WeaponVisual);
+        Assert.False(weapon.IsVisible);
+        Assert.Equal(WeaponVisualSourceKind.OmittedLeveledContextRequired, weapon.SourceKind);
+    }
+
+    /// <summary>TES4's Head/Hair slots qualify headwear; Fallout headwear bits are TES4 weapon and torch slots.</summary>
+    /// <param name="slots">Raw TES4 BMDT slots, separate from its general flags.</param>
+    /// <param name="headwear">Whether the authored slot belongs in the portrait region.</param>
+    [Theory]
+    [InlineData(0x0001u, true)]
+    [InlineData(0x0002u, true)]
+    [InlineData(0x0004u, false)]
+    [InlineData(0x0200u, false)]
+    [InlineData(0x0400u, false)]
+    [InlineData(0x0800u, false)]
+    [InlineData(0x2000u, false)]
+    [InlineData(0x4000u, false)]
+    public void OblivionHeadwearUsesOnlyTes4HeadAndHairSlots(uint slots, bool headwear)
+    {
+        var (scene, appearance) = Fixture(BethesdaGame.Oblivion);
+        scene.MeshParts.Add(Part("equipment.nif", 0));
+        appearance.EquippedItems!.Add(new EquippedItem { MeshPath = "equipment.nif", BipedFlags = slots });
+
+        var binding = Assert.IsType<BethesdaActorPortraitBinding>(BethesdaActorPortraitPolicy.Bind(scene, appearance));
+
+        Assert.Equal(headwear, binding.HeadParts.Contains(2));
+        Assert.Equal(3, scene.MeshParts.Count);
     }
 
     /// <summary>An unsupported rigid equipment owner cannot be omitted from a guessed portrait.</summary>
