@@ -9,8 +9,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 ///     <para>
 ///         There is deliberately no inventory-generation field. Tile producers leave the actor service's generation
 ///         argument null, so a key cannot describe a generated inventory and a generated preview can neither produce
-///         nor reuse a tile. Native tiles have a separate renderer identity and remain memory-only until all native
-///         texture dependencies can be stated by the persistent cache.
+///         nor reuse a tile. Native tiles have a separate renderer identity and persist only with complete source
+///         receipts and the canonical native presentation profile.
 ///     </para>
 /// </summary>
 internal readonly record struct ActorThumbnailRecipe
@@ -24,8 +24,8 @@ internal readonly record struct ActorThumbnailRecipe
     /// <summary>The full-actor native viewer capture; never aliases the legacy CPU head-only tile.</summary>
     internal const string NativeFullActorRenderer = "npc-browser-actor-portrait/bethesda-viewer-native";
 
-    /// <summary>Complete equipped actor with qualified portrait framing and explicit whole-body fallback.</summary>
-    internal const int NativeFullActorRevision = 2;
+    /// <summary>Equipped portrait/whole-body fallback; persistence admits only default HDR/Gamma-ACES output with four samples.</summary>
+    internal const int NativeFullActorRevision = 3;
 
     /// <summary>
     ///     The Actors tab's single-view default azimuth: its PNG export resolves views with this default

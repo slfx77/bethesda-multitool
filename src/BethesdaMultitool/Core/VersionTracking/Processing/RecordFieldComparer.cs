@@ -8,8 +8,12 @@ namespace BethesdaMultitool.Core.VersionTracking.Processing;
 public static class RecordFieldComparer
 {
     /// <summary>Returns the field-level changes between two tracked quest snapshots.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="a" /> or <paramref name="b" /> is <see langword="null" />.</exception>
     public static List<FieldChange> CompareQuests(TrackedQuest a, TrackedQuest b)
     {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+
         var changes = new List<FieldChange>();
         CompareField(changes, "FullName", a.FullName, b.FullName);
         CompareField(changes, "Flags", $"0x{a.Flags:X2}", $"0x{b.Flags:X2}");
@@ -22,8 +26,12 @@ public static class RecordFieldComparer
     }
 
     /// <summary>Returns the field-level changes between two tracked NPC snapshots.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="a" /> or <paramref name="b" /> is <see langword="null" />.</exception>
     public static List<FieldChange> CompareNpcs(TrackedNpc a, TrackedNpc b)
     {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+
         var changes = new List<FieldChange>();
         CompareField(changes, "FullName", a.FullName, b.FullName);
         CompareFormId(changes, "Race", a.RaceFormId, b.RaceFormId);
@@ -37,8 +45,12 @@ public static class RecordFieldComparer
     }
 
     /// <summary>Returns the field-level changes between two tracked dialogue (INFO) snapshots.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="a" /> or <paramref name="b" /> is <see langword="null" />.</exception>
     public static List<FieldChange> CompareDialogues(TrackedDialogue a, TrackedDialogue b)
     {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+
         var changes = new List<FieldChange>();
         CompareFormId(changes, "Topic", a.TopicFormId, b.TopicFormId);
         CompareFormId(changes, "Quest", a.QuestFormId, b.QuestFormId);
@@ -50,8 +62,12 @@ public static class RecordFieldComparer
     }
 
     /// <summary>Returns the field-level changes between two tracked weapon snapshots.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="a" /> or <paramref name="b" /> is <see langword="null" />.</exception>
     public static List<FieldChange> CompareWeapons(TrackedWeapon a, TrackedWeapon b)
     {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+
         var changes = new List<FieldChange>();
         CompareField(changes, "FullName", a.FullName, b.FullName);
         CompareField(changes, "Value", a.Value, b.Value);
@@ -67,8 +83,12 @@ public static class RecordFieldComparer
     }
 
     /// <summary>Returns the field-level changes between two tracked armor snapshots.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="a" /> or <paramref name="b" /> is <see langword="null" />.</exception>
     public static List<FieldChange> CompareArmor(TrackedArmor a, TrackedArmor b)
     {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+
         var changes = new List<FieldChange>();
         CompareField(changes, "FullName", a.FullName, b.FullName);
         CompareField(changes, "Value", a.Value, b.Value);
@@ -80,8 +100,12 @@ public static class RecordFieldComparer
     }
 
     /// <summary>Returns the field-level changes between two tracked item snapshots.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="a" /> or <paramref name="b" /> is <see langword="null" />.</exception>
     public static List<FieldChange> CompareItems(TrackedItem a, TrackedItem b)
     {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+
         var changes = new List<FieldChange>();
         CompareField(changes, "FullName", a.FullName, b.FullName);
         CompareField(changes, "Value", a.Value, b.Value);
@@ -96,8 +120,12 @@ public static class RecordFieldComparer
     }
 
     /// <summary>Returns the field-level changes between two tracked script snapshots.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="a" /> or <paramref name="b" /> is <see langword="null" />.</exception>
     public static List<FieldChange> CompareScripts(TrackedScript a, TrackedScript b)
     {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+
         var changes = new List<FieldChange>();
         CompareField(changes, "ScriptType", a.ScriptType, b.ScriptType);
         CompareField(changes, "VariableCount", a.VariableCount, b.VariableCount);
@@ -118,8 +146,12 @@ public static class RecordFieldComparer
     }
 
     /// <summary>Returns the field-level changes between two tracked location (CELL/WRLD) snapshots.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="a" /> or <paramref name="b" /> is <see langword="null" />.</exception>
     public static List<FieldChange> CompareLocations(TrackedLocation a, TrackedLocation b)
     {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+
         var changes = new List<FieldChange>();
         CompareField(changes, "FullName", a.FullName, b.FullName);
         CompareField(changes, "GridX", a.GridX, b.GridX);
@@ -130,8 +162,12 @@ public static class RecordFieldComparer
     }
 
     /// <summary>Returns the field-level changes between two tracked placed-reference snapshots.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="a" /> or <paramref name="b" /> is <see langword="null" />.</exception>
     public static List<FieldChange> ComparePlacements(TrackedPlacement a, TrackedPlacement b)
     {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+
         var changes = new List<FieldChange>();
         CompareField(changes, "MarkerName", a.MarkerName, b.MarkerName);
         CompareFormId(changes, "BaseObject", a.BaseFormId, b.BaseFormId);
@@ -142,8 +178,12 @@ public static class RecordFieldComparer
     }
 
     /// <summary>Returns the field-level changes between two tracked creature snapshots.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="a" /> or <paramref name="b" /> is <see langword="null" />.</exception>
     public static List<FieldChange> CompareCreatures(TrackedCreature a, TrackedCreature b)
     {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+
         var changes = new List<FieldChange>();
         CompareField(changes, "FullName", a.FullName, b.FullName);
         CompareField(changes, "CreatureType", a.CreatureType, b.CreatureType);
@@ -160,8 +200,12 @@ public static class RecordFieldComparer
     }
 
     /// <summary>Returns the field-level changes between two tracked perk snapshots.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="a" /> or <paramref name="b" /> is <see langword="null" />.</exception>
     public static List<FieldChange> ComparePerks(TrackedPerk a, TrackedPerk b)
     {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+
         var changes = new List<FieldChange>();
         CompareField(changes, "FullName", a.FullName, b.FullName);
         CompareField(changes, "Description", a.Description, b.Description);
@@ -174,8 +218,12 @@ public static class RecordFieldComparer
     }
 
     /// <summary>Returns the field-level changes between two tracked ammo snapshots.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="a" /> or <paramref name="b" /> is <see langword="null" />.</exception>
     public static List<FieldChange> CompareAmmo(TrackedAmmo a, TrackedAmmo b)
     {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+
         var changes = new List<FieldChange>();
         CompareField(changes, "FullName", a.FullName, b.FullName);
         CompareFloat(changes, "Speed", a.Speed, b.Speed);
@@ -187,8 +235,12 @@ public static class RecordFieldComparer
     }
 
     /// <summary>Returns the field-level changes between two tracked leveled-list snapshots.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="a" /> or <paramref name="b" /> is <see langword="null" />.</exception>
     public static List<FieldChange> CompareLeveledLists(TrackedLeveledList a, TrackedLeveledList b)
     {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+
         var changes = new List<FieldChange>();
         CompareField(changes, "ChanceNone", a.ChanceNone, b.ChanceNone);
         CompareField(changes, "Flags", $"0x{a.Flags:X2}", $"0x{b.Flags:X2}");
@@ -198,8 +250,12 @@ public static class RecordFieldComparer
     }
 
     /// <summary>Returns the field-level changes between two tracked note snapshots.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="a" /> or <paramref name="b" /> is <see langword="null" />.</exception>
     public static List<FieldChange> CompareNotes(TrackedNote a, TrackedNote b)
     {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+
         var changes = new List<FieldChange>();
         CompareField(changes, "FullName", a.FullName, b.FullName);
         CompareField(changes, "NoteType", a.NoteType, b.NoteType);
@@ -216,8 +272,12 @@ public static class RecordFieldComparer
     }
 
     /// <summary>Returns the field-level changes between two tracked terminal snapshots.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="a" /> or <paramref name="b" /> is <see langword="null" />.</exception>
     public static List<FieldChange> CompareTerminals(TrackedTerminal a, TrackedTerminal b)
     {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+
         var changes = new List<FieldChange>();
         CompareField(changes, "FullName", a.FullName, b.FullName);
         CompareField(changes, "Difficulty", a.Difficulty, b.Difficulty);

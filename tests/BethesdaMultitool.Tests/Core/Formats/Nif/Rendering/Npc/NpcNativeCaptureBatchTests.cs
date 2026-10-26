@@ -41,7 +41,7 @@ public sealed class NpcNativeCaptureBatchTests
             }
 
             return OnePixelSprite();
-        }, () => true, ref rendered, ref skipped, ref failed);
+        }, () => true, ref rendered, ref skipped, ref failed, TestContext.Current.CancellationToken);
 
         Assert.Equal(new uint[] { 1, 2, 3, 4 }, visited);
         Assert.Equal(2, rendered);
@@ -83,7 +83,7 @@ public sealed class NpcNativeCaptureBatchTests
                 }
 
                 return OnePixelSprite();
-            }, () => reusable, ref rendered, ref skipped, ref failed));
+            }, () => reusable, ref rendered, ref skipped, ref failed, TestContext.Current.CancellationToken));
 
         Assert.Same(sentinel, exception);
         Assert.Equal(new uint[] { 1, 2 }, visited);
@@ -115,7 +115,7 @@ public sealed class NpcNativeCaptureBatchTests
                     throw new InvalidDataException("Creature2 source is malformed.");
                 }
                 return formId == 4 ? null : OnePixelSprite();
-            }, () => true, ref rendered, ref skipped, ref failed);
+            }, () => true, ref rendered, ref skipped, ref failed, TestContext.Current.CancellationToken);
         Assert.Equal(new uint[] { 1, 2, 3, 4, 5 }, visited);
         Assert.Equal(2, rendered);
         Assert.Equal(1, skipped);
@@ -150,7 +150,7 @@ public sealed class NpcNativeCaptureBatchTests
                         throw sentinel;
                     }
                     return OnePixelSprite();
-                }, () => reusable, ref rendered, ref skipped, ref failed));
+                }, () => reusable, ref rendered, ref skipped, ref failed, TestContext.Current.CancellationToken));
         Assert.Same(sentinel, exception);
         Assert.Equal(new uint[] { 1, 2 }, visited);
         Assert.Equal(1, rendered);

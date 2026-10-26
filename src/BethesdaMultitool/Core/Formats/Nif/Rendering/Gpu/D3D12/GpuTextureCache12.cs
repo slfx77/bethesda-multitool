@@ -222,6 +222,9 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
     /// </summary>
     internal int ResolveFailureCount => Volatile.Read(ref _resolveFailures);
 
+    /// <summary>True after a GPU upload failed; fallback pixels from that transient failure must not be persisted.</summary>
+    internal bool HasUploadFailure { get; private set; }
+
     /// <summary>Drains texture users and proves copy retirement before releasing resource and descriptor ownership.</summary>
     /// <remarks>Failed drains or releases remain owned for retry; callers must retain the resolver, device and heap until this succeeds.</remarks>
     public void Dispose()
@@ -780,6 +783,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         {
             if (completed.Texture is null)
             {
+                HasUploadFailure = true;
                 if (_cache.TryGetValue(completed.CacheKey, out var failedNode) &&
                     !failedNode.Entry.IsResident && !failedNode.Failed)
                 {

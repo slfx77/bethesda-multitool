@@ -51,6 +51,10 @@ internal sealed class NifGpuTextureResolver : IDisposable
     private readonly string _sourceSetIdentity;
     internal AssetSelectionSession? AssetSelection { get; }
     private readonly AssetDependencyCache _dependencies = new();
+    private int _unstatedReads;
+
+    /// <summary>False after a resolver failure or an unreceipted external payload; generated scene textures are stated by composition.</summary>
+    internal bool HasCompleteReadReceipts => AssetSelection is not null && Volatile.Read(ref _unstatedReads) == 0;
 
     internal NifGpuTextureResolver(AssetSourcePlan plan)
     {
@@ -160,12 +164,30 @@ internal sealed class NifGpuTextureResolver : IDisposable
     /// </summary>
     public GpuTexturePayload? GetTexture(string texturePath)
     {
-        var key = texturePath != AssetCacheIdentity.PathOf(texturePath)
-            ? texturePath : GetCacheKey(texturePath);
-        var payload = _cache.GetOrCreate(key);
-        if (AssetSelection is not null &&
-            (payload is null || key != GetCacheKey(AssetCacheIdentity.PathOf(key)))) _cache.Evict(key);
-        return payload;
+        try
+        {
+            var key = texturePath != AssetCacheIdentity.PathOf(texturePath)
+                ? texturePath : GetCacheKey(texturePath);
+            var payload = _cache.GetOrCreate(key);
+            if (AssetSelection is not null &&
+                (payload is null || key != GetCacheKey(AssetCacheIdentity.PathOf(key)))) _cache.Evict(key);
+            // A cached decode performs no read. Replay its original inputs into any enclosing tile capture.
+            var receipts = payload?.AssetReadReceipts ?? _dependencies.Recall(AssetCacheIdentity.PathOf(key));
+            AssetSelection?.ObserveCached(receipts);
+            var sourcePath = SplitVariantKey(NormalizeKey(AssetCacheIdentity.PathOf(key))).SourcePath;
+            if (receipts.Count == 0 && _generatedTextures?.ContainsKey(sourcePath) != true ||
+                payload is not null && (payload.Width <= 0 || payload.Height <= 0 || payload.MipCount <= 0))
+            {
+                Interlocked.Exchange(ref _unstatedReads, 1);
+            }
+            return payload;
+        }
+        catch
+        {
+            // The existing resolve queue turns this into an unavailable texture. Such transient pixels must not persist.
+            Interlocked.Exchange(ref _unstatedReads, 1);
+            throw;
+        }
     }
 
     /// <summary>

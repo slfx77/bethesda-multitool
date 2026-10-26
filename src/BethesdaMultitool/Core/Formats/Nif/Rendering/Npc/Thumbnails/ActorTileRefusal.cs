@@ -63,5 +63,8 @@ internal enum ActorTileRefusal
     IdentityTooLarge,
 
     /// <summary>The disk cache could not be opened or refused the tile.</summary>
-    StorageUnavailable
+    StorageUnavailable,
+
+    /// <summary>The native target, output transform or process overrides differ from the persistent tile recipe.</summary>
+    NativeRenderingProfile
 }

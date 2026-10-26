@@ -43,7 +43,7 @@ public sealed class ActorTilePersistenceSourceContractTests
         Assert.Empty(owners);
     }
 
-    /// <summary>Native tiles refuse incomplete disk receipts and retire the shared persistence owner after drain.</summary>
+    /// <summary>Native tiles retain service admission and retire the shared persistence owner after drain.</summary>
     [Fact]
     public void TheActorLoaderPersistsThroughTheSharedOwnerAndRetiresAfterTheDrain()
     {
@@ -52,10 +52,10 @@ public sealed class ActorTilePersistenceSourceContractTests
         var begin = SourceContract.Extract(loader, "internal void BeginSession(", "internal void Request(");
         SourceContract.AssertOrder(begin,
             "ActorTilePersistence.Begin(",
-            "ActorTileRefusal.NoDependencyReceipts",
+            "service.TileDependencyRefusal",
             "ApplicationThumbnailStorage.Thumbnails",
             "ApplicationThumbnailStorage.ActorTileManifests",
-            "new NativeActorTileProducer(service, recipe)",
+            "new NativeActorTileProducer(service, recipe, _persistence)",
             "_loader.BeginContentSession(");
 
         var dispose = SourceContract.Extract(loader, "public async ValueTask DisposeAsync()",
