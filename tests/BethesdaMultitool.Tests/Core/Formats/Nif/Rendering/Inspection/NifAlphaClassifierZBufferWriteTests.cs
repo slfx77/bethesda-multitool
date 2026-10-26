@@ -34,6 +34,43 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Inspection;
 /// </summary>
 public sealed class NifAlphaClassifierZBufferWriteTests
 {
+    /// <summary>Parent folder names do not turn ordinary eyewear into coverage-based hair.</summary>
+    /// <param name="texture">An authored-style path with a hair directory and an eyewear basename.</param>
+    [Theory]
+    [InlineData(@"textures\characters\hair\GlassesTortoiseshell.dds")]
+    [InlineData("textures/characters/hair/GlassesTortoiseshell.dds")]
+    public void GlassesInHairFolderKeepAuthoredBlend(string texture)
+    {
+        var submesh = new RenderableSubmesh
+        {
+            Positions = [], Triangles = [], ShapeName = "Shades:0", DiffuseTexturePath = texture,
+            HasAlphaBlend = true, HasAlphaTest = false, SrcBlendMode = 6, DstBlendMode = 7
+        };
+        var state = NifAlphaClassifier.Classify(submesh, null);
+        Assert.Equal(NifAlphaRenderMode.Blend, state.RenderMode);
+        Assert.True(state.HasAlphaBlend);
+        Assert.False(state.HasAlphaTest);
+        Assert.Equal((byte)6, state.SrcBlendMode);
+        Assert.Equal((byte)7, state.DstBlendMode);
+    }
+
+    /// <summary>Actual shape and texture names retain hair, eyebrow and lash coverage.</summary>
+    /// <param name="shape">The authored geometry name.</param>
+    /// <param name="texture">The authored texture path.</param>
+    [Theory]
+    [InlineData("Hair:0", "textures/characters/head.dds")]
+    [InlineData("Head:0", @"textures\characters\HairFemale01.dds")]
+    [InlineData("Eyebrows:0", null)]
+    [InlineData("Head:0", "textures/characters/Eyelashes.dds")]
+    public void ActualHairNamesRetainCoverage(string shape, string? texture)
+    {
+        var submesh = new RenderableSubmesh
+        {
+            Positions = [], Triangles = [], ShapeName = shape, DiffuseTexturePath = texture, HasAlphaBlend = true
+        };
+        Assert.Equal(NifAlphaRenderMode.AlphaToCoverage, NifAlphaClassifier.Classify(submesh, null).RenderMode);
+    }
+
     [Fact]
     public void Classify_PlainBlend_NoTest_StaysBlendAndDoesNotWriteDepth()
     {

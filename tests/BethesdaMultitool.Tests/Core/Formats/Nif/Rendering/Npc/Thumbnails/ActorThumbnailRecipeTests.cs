@@ -18,15 +18,15 @@ public sealed class ActorThumbnailRecipeTests
         var legacy = ActorThumbnailRecipe.ActorsTabHead(96, 1.25);
 
         Assert.Equal("npc-browser-actor-portrait/bethesda-viewer-native", native.Renderer);
-        Assert.Equal(5, native.Revision);
-        Assert.NotEqual(new ActorThumbnailRecipe(native.Renderer, 4, false, false, false,
-            45f, 0f, 96, 1.25, null), native);
+        Assert.Equal(6, native.Revision);
+        Assert.NotEqual(new ActorThumbnailRecipe(native.Renderer, 5, false, false, false,
+            30f, 0f, 96, 1.25, null), native);
         Assert.NotEqual(new ActorThumbnailRecipe("npc-browser-full-actor/bethesda-viewer-native", 1,
             false, false, false, 0f, 0f, 96, 1.25, null), native);
         Assert.False(native.HeadOnly);
         Assert.False(native.NoEquip);
         Assert.False(native.NoWeapon);
-        Assert.Equal(30f, native.Azimuth);
+        Assert.Equal(15f, native.Azimuth);
         Assert.Equal(0f, native.Elevation);
         Assert.Equal(96, native.CellPixels);
         Assert.Equal(1.25, native.DeviceScale);

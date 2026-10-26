@@ -165,23 +165,20 @@ internal static class NifAlphaClassifier
 
     /// <summary>
     ///     True when the submesh is hair, eyebrow, or eyelash geometry (identified by shape
-    ///     name or diffuse texture path). Used by the GPU renderer to route these submeshes
+    ///     name or diffuse texture file name). Parent folders do not classify a material: Bethesda
+    ///     also stores ordinary alpha-blended glasses in Characters/Hair. Used by the GPU renderer to route these submeshes
     ///     to an alpha-to-coverage pipeline — Bethesda's engine renders them with A2C +
     ///     multi-pass sort (see BSRenderState::SetAlphaToCoverageEnable in the engine), and
     ///     a single-pass plain blend would otherwise stack to brown patches on the forehead.
     /// </summary>
     internal static bool IsHairLikeSubmesh(RenderableSubmesh submesh)
     {
-        return ContainsHairHint(submesh.ShapeName) ||
-               ContainsHairHint(submesh.DiffuseTexturePath);
+        var textureName = submesh.DiffuseTexturePath.AsSpan();
+        textureName = textureName[(textureName.LastIndexOfAny('/', '\\') + 1)..];
+        return ContainsHairHint(submesh.ShapeName.AsSpan()) || ContainsHairHint(textureName);
 
-        static bool ContainsHairHint(string? value)
+        static bool ContainsHairHint(ReadOnlySpan<char> value)
         {
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                return false;
-            }
-
             return value.Contains("hair", StringComparison.OrdinalIgnoreCase) ||
                    value.Contains("brow", StringComparison.OrdinalIgnoreCase) ||
                    value.Contains("lash", StringComparison.OrdinalIgnoreCase);

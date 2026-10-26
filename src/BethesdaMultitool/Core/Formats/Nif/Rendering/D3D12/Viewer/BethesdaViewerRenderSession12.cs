@@ -399,7 +399,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             frame.CommandList,
             frame.FrameIndex,
             frame.Graphics.RingBuffer,
-            frame.Camera.Position);
+            frame.Camera.Position,
+            _scene?.ActorPortrait is not null);
         var speechFrame = SampleSpeechFrame();
         if (_animatedPose is { } animatedPose)
         {
@@ -1558,7 +1559,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         ID3D12GraphicsCommandList commandList,
         int frameIndex,
         GpuRingBuffer12 ringBuffer,
-        Vector3 cameraPosition)
+        Vector3 cameraPosition,
+        bool qualifiedActor)
     {
         if (!ringBuffer.TryAllocate(
                 frameIndex,
@@ -1576,18 +1578,24 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         // A standalone asset has no CELL/WTHR lighting context. Use the reference shader's legacy
         // key direction and an energy-matched 0.4 ambient + 0.6 key studio rig. Unlike its flat-mode
         // fallback, enabling this neutral rig also activates authored specular and environment maps.
-        var studioSun = Vector3.Normalize(new Vector3(0.5f, 0.5f, 1f));
+        // Qualified actors share their front-directed presentation rig in the viewer and tiles;
+        // raw meshes, creatures and maps retain the established neutral key and fill.
+        var studioSun = qualifiedActor
+            ? BethesdaActorPortraitPolicy.StudioKeyDirection
+            : Vector3.Normalize(new Vector3(0.5f, 0.5f, 1f));
+        var keyStrength = qualifiedActor ? BethesdaActorPortraitPolicy.StudioKeyStrength : 0.6f;
+        var ambientStrength = qualifiedActor ? BethesdaActorPortraitPolicy.StudioAmbientStrength : 0.4f;
         constants[(0 * 4) + 0] = studioSun.X;
         constants[(0 * 4) + 1] = studioSun.Y;
         constants[(0 * 4) + 2] = studioSun.Z;
         constants[(0 * 4) + 3] = 1f;
-        constants[(1 * 4) + 0] = 0.6f;
-        constants[(1 * 4) + 1] = 0.6f;
-        constants[(1 * 4) + 2] = 0.6f;
+        constants[(1 * 4) + 0] = keyStrength;
+        constants[(1 * 4) + 1] = keyStrength;
+        constants[(1 * 4) + 2] = keyStrength;
         constants[(1 * 4) + 3] = 1f; // lighting enabled; shadow cascades remain disabled.
-        constants[(2 * 4) + 0] = 0.4f;
-        constants[(2 * 4) + 1] = 0.4f;
-        constants[(2 * 4) + 2] = 0.4f;
+        constants[(2 * 4) + 0] = ambientStrength;
+        constants[(2 * 4) + 1] = ambientStrength;
+        constants[(2 * 4) + 2] = ambientStrength;
         constants[(2 * 4) + 3] = 1f; // neutral per-game ambient scale.
         constants[(4 * 4) + 3] = 1f; // HDR active for authored Lighting30.
         constants[(7 * 4) + 0] = cameraPosition.X;

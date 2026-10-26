@@ -143,7 +143,7 @@ public sealed class BethesdaActorPortraitTests
         }
     }
 
-    /// <summary>The real camera fits the requested region thirty degrees off-front, facing image-right, with complete-scene depth.</summary>
+    /// <summary>The real camera fits the requested region fifteen degrees off-front, facing image-right, with complete-scene depth.</summary>
     [Fact]
     public void PortraitCameraFitsRegionAndProjectsActorFrontTowardImageRight()
     {
@@ -156,10 +156,10 @@ public sealed class BethesdaActorPortraitTests
         var front = Project(portrait.Center + Vector3.UnitY, frame.ViewProjection);
 
         Assert.True(front.X > center.X);
-        Assert.Equal(30f, camera.AzimuthDegrees);
+        Assert.Equal(15f, camera.AzimuthDegrees);
         var towardCamera = Vector3.Normalize(frame.Position - portrait.Center);
-        Assert.InRange(Vector3.Dot(towardCamera, Vector3.UnitY), 0.865f, 0.867f);
-        Assert.InRange(Vector3.Dot(towardCamera, Vector3.UnitX), 0.499f, 0.501f);
+        Assert.InRange(Vector3.Dot(towardCamera, Vector3.UnitY), 0.965f, 0.967f);
+        Assert.InRange(Vector3.Dot(towardCamera, Vector3.UnitX), 0.258f, 0.260f);
         foreach (var point in Corners(portrait))
         {
             var projected = Project(point, frame.ViewProjection);
@@ -171,6 +171,21 @@ public sealed class BethesdaActorPortraitTests
             var depth = -Vector3.Transform(point, frame.View).Z;
             Assert.InRange(depth, frame.NearPlane, frame.FarPlane);
         }
+    }
+
+    /// <summary>Front-facing skin receives a readable key while unlit surfaces retain neutral fill.</summary>
+    [Fact]
+    public void PortraitLightIlluminatesActorFrontWithoutReplacingMaterialShading()
+    {
+        var key = BethesdaActorPortraitPolicy.StudioKeyDirection;
+        var fill = BethesdaActorPortraitPolicy.StudioAmbientStrength;
+        var front = fill + BethesdaActorPortraitPolicy.StudioKeyStrength * Math.Max(0f, Vector3.Dot(Vector3.UnitY, key));
+        var back = fill + BethesdaActorPortraitPolicy.StudioKeyStrength * Math.Max(0f, Vector3.Dot(-Vector3.UnitY, key));
+        Assert.InRange(key.Length(), 0.999f, 1.001f);
+        Assert.InRange(front, 1f, 1.1f);
+        Assert.InRange(back, 0.4f, 0.6f);
+        Assert.True(front > back);
+        Assert.True(key.Z > 0f);
     }
 
     /// <summary>A weapon outside the portrait must not pull the camera away from the face.</summary>

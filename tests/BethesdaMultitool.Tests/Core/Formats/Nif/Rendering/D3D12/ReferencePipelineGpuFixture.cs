@@ -234,6 +234,16 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
             });
     }
 
+    /// <summary>Creates the production coverage recipe over the existing synthetic shader and target.</summary>
+    /// <returns>A fixture-owned pipeline, released after native retirement.</returns>
+    internal ID3D12PipelineState CreateCoveragePipeline()
+    {
+        var description = ReferencePipelineRecipe12.CreateGraphicsDescription(
+            Root, SampleCount, _vertexShader, _pixelShader,
+            new ReferencePipelineRenderState12(true, null, true, AlphaToCoverage: true));
+        return Own(_gpu.Device.CreateGraphicsPipelineState(description), 3);
+    }
+
     /// <summary>Draws one constant tint through the caller's production recipe and returns fenced display bytes.</summary>
     /// <param name="pipeline">Retained native pipeline to bind.</param>
     /// <param name="geometry">Zero for ordinary winding, one for its reverse, two for nearer depth, three for a decal just behind the clear depth.</param>

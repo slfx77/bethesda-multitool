@@ -10,6 +10,31 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.D3D12;
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class ReferencePipelineGpuTests
 {
+    /// <summary>Hair coverage replaces RGB without punching fractional-alpha holes in opaque backing.</summary>
+    [Fact]
+    public void CoveragePreservesOpaqueBackingAlpha()
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        var fixture = new ReferencePipelineGpuFixture();
+        try
+        {
+            var coverage = fixture.CreateCoveragePipeline();
+            // Four-sample WARP covers two samples for source alpha .5. RGB therefore averages
+            // the source (.75,.5,.25) and backing (.125,.25,.5), without another RGB alpha blend.
+            AssertQuad(fixture.Capture(coverage, clearAlpha: 1f), 112, 96, 96, 255, 255);
+            var transparent = fixture.Capture(coverage, clearAlpha: 0f);
+            var centerAlpha = transparent[(16 * ReferencePipelineGpuFixture.Size + 16) * 4 + 3];
+            Assert.InRange(centerAlpha, (byte)1, (byte)127);
+            Assert.Equal(0, transparent[3]);
+        }
+        catch (Exception failure)
+        {
+            fixture.DisposeAfterFailure(failure);
+            throw;
+        }
+        fixture.Dispose();
+    }
+
     /// <summary>Checks authored RGB factors, maximum alpha, reversed-Z comparisons and separate depth-write behavior.</summary>
     [Fact]
     public void ProductionBlendRecipePreservesColorAlphaAndDepth()
