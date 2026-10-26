@@ -31,6 +31,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
     private readonly int _size;
     private CancellationToken _commandCancellationToken;
     private bool _portrait;
+    private bool _straightAlphaCapture;
     private float _animationTime;
     private string? _havokAnimation;
     private string? _havokSkeleton;
@@ -151,7 +152,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
             owner.InitializeIndependent(captureDependencies, token);
             receiptSession = owner._session;
             image = owner.CaptureScene(scene, token);
-            profileAdmitted = owner._target is { } target && receiptSession is { } session &&
+            profileAdmitted = owner._straightAlphaCapture && owner._target is { } target && receiptSession is { } session &&
                 NativeActorTilePersistencePolicy.AdmitsTarget(target.SampleCount,
                     GpuSceneFormats.SceneColor == Vortice.DXGI.Format.R16G16B16A16_Float,
                     target.TonemapSettings == GpuTonemapSettings.GammaAcesDefaults,
@@ -330,6 +331,14 @@ internal sealed class NpcNativeCapture12 : IDisposable
         session.SetScene(scene);
         token.ThrowIfCancellationRequested();
         RequireReady(session);
+        _straightAlphaCapture = session.SupportsStraightAlphaCapture &&
+            target.TonemapSettings.Mode is GpuTonemapMode.LegacyClamp or GpuTonemapMode.GammaAces;
+        if (!_straightAlphaCapture)
+        {
+            Core.Diagnostics.Logger.Instance.Warn(
+                "Native actor capture retains legacy alpha: {0}. Transparent-edge normalization is not qualified; disk persistence is disabled.",
+                session.StraightAlphaCaptureUnsupportedReason ?? "adaptive or bloom display operator");
+        }
         var captureBounds = session.PrepareCaptureBounds(_animationTime);
         var camera = new BethesdaSceneViewerCamera();
         if (_portrait && captureBounds is { IsFinite: true } sceneBounds && session.TryGetActorPortraitBounds(out var portraitBounds))
@@ -364,12 +373,12 @@ internal sealed class NpcNativeCapture12 : IDisposable
                 target.Bind(commandList);
                 BethesdaViewerFrameConstants12.Bind(commandList, graphics.Recorder.FrameIndex, graphics.RingBuffer);
                 session.Render(new BethesdaSceneViewerFrame12(scene, graphics, commandList, camera.GetFrame(1f),
-                    graphics.Recorder.FrameIndex, 0f));
+                    graphics.Recorder.FrameIndex, 0f), _straightAlphaCapture ? target : null);
                 RequireReady(session);
                 captured = session.TexturesSettled;
                 if (captured)
                 {
-                    target.RecordReadback(graphics.Recorder);
+                    target.RecordReadback(graphics.Recorder, straightAlpha: _straightAlphaCapture);
                 }
                 else
                 {

@@ -34,6 +34,18 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
         float4 VertexMain(VertexInput input) : SV_Position { return float4(input.position, 1); }
         float4 PixelMain() : SV_Target { return tint; }
         float4 AlternatePixelMain() : SV_Target { return tint.zyxw; }
+        struct CoverageOutput
+        {
+            float4 mask : SV_Target0;
+            float4 color : SV_Target1;
+        };
+        CoverageOutput CoverageMain()
+        {
+            CoverageOutput output;
+            output.mask = float4(0, 0, 0, tint.a);
+            output.color = float4(tint.rgb, 1);
+            return output;
+        }
         """;
 
     private static readonly ConcurrentBag<ReferencePipelineGpuFixture> Unretired = new();
@@ -44,7 +56,7 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
     private readonly GpuOffscreenSceneTarget12 _target;
     private readonly ID3D12DescriptorHeap _depthViews;
     private readonly ID3D12Resource _vertices;
-    private readonly ID3D12Resource[] _colors = new ID3D12Resource[3];
+    private readonly ID3D12Resource[] _colors = new ID3D12Resource[4];
     private readonly ReadOnlyMemory<byte> _vertexShader;
     private readonly ReadOnlyMemory<byte> _pixelShader;
     private bool _retired;
@@ -73,6 +85,7 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
             _colors[0] = Upload<Vector4>([new Vector4(0.75f, 0.5f, 0.25f, 0.5f)], 256);
             _colors[1] = Upload<Vector4>([new Vector4(1, 0, 0, 0.5f)], 256);
             _colors[2] = Upload<Vector4>([new Vector4(0, 1, 0, 0.25f)], 256);
+            _colors[3] = Upload<Vector4>([new Vector4(0.75f, 0.5f, 0.25f, 1)], 256);
             _depthViews = Own(_gpu.Device.CreateDescriptorHeap<ID3D12DescriptorHeap>(
                 new DescriptorHeapDescription(DescriptorHeapType.DepthStencilView, 1)));
             _gpu.Device.CreateDepthStencilView(_target.DepthResource, new DepthStencilViewDescription
@@ -244,6 +257,64 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
         return Own(_gpu.Device.CreateGraphicsPipelineState(description), 3);
     }
 
+    /// <summary>Exercises the production capture recipe with independently known coverage and color.</summary>
+    /// <returns>A fixture-owned two-output pipeline.</returns>
+    internal ID3D12PipelineState CreateSeparatedCoveragePipeline()
+    {
+        var shader = GpuShaderCompiler12.CompileSource(
+            OracleSource, "reference-pipeline-oracle.hlsl", "CoverageMain", "ps_5_1");
+        var description = ReferencePipelineRecipe12.CreateCoverageCaptureDescription(
+            Root, SampleCount, _vertexShader, shader,
+            new ReferencePipelineRenderState12(true, null, true, AlphaToCoverage: true));
+        return Own(_gpu.Device.CreateGraphicsPipelineState(description), 3);
+    }
+
+    /// <summary>Rebinds the existing scene at slot one, with a null coverage-only RTV at slot zero.</summary>
+    /// <param name="pipeline">The production separated coverage recipe.</param>
+    /// <param name="transparent">True for transparent black; false for the ordinary opaque fixture backing.</param>
+    /// <param name="straightAlpha">Whether to exercise production unassociation before display mapping.</param>
+    /// <param name="mode">The actual display operator to exercise.</param>
+    /// <param name="fullCoverage">Whether the oracle supplies full rather than half coverage.</param>
+    /// <returns>Production resolve and display-readback bytes.</returns>
+    internal byte[] CaptureSeparatedCoverage(ID3D12PipelineState pipeline, bool transparent,
+        bool straightAlpha = false, GpuTonemapMode mode = GpuTonemapMode.LegacyClamp, bool fullCoverage = false)
+    {
+        _target.TonemapSettings = GpuTonemapSettings.GammaAcesDefaults with { Mode = mode };
+        BeginRaster(0.5f, transparent ? 0f : 1f, transparent ? new Color4(0, 0, 0, 0) : null);
+        try
+        {
+            _target.BindCoverageColorAndDepth(_recorder.CommandList);
+            Draw(pipeline, 0, fullCoverage ? 3 : 0);
+        }
+        finally { _target.Rebind(_recorder.CommandList); }
+        return FinishRaster(straightAlpha);
+    }
+
+    /// <summary>Creates the admitted source-over capture recipe with the constant-color oracle.</summary>
+    /// <returns>A fixture-owned pipeline retaining the authored normal-over RGB equation.</returns>
+    internal ID3D12PipelineState CreateCaptureBlendPipeline()
+    {
+        var description = ReferencePipelineRecipe12.CreateGraphicsDescription(
+            Root, SampleCount, _vertexShader, _pixelShader,
+            new ReferencePipelineRenderState12(true,
+                ReferencePipelineRecipe12.CreateCaptureBlendAttachment(6, 7), false));
+        return Own(_gpu.Device.CreateGraphicsPipelineState(description), 3);
+    }
+
+    /// <summary>Draws two source-over layers against known opaque or transparent backing.</summary>
+    /// <param name="pipeline">Capture or live normal-over pipeline to compare.</param>
+    /// <param name="transparent">Whether the scene starts at transparent black.</param>
+    /// <param name="straightAlpha">Whether to recover straight display color before readback.</param>
+    /// <returns>The actual fenced display pixels.</returns>
+    internal byte[] CaptureOverlappingLayers(ID3D12PipelineState pipeline, bool transparent, bool straightAlpha)
+    {
+        _target.TonemapSettings = GpuTonemapSettings.GammaAcesDefaults with { Mode = GpuTonemapMode.LegacyClamp };
+        BeginRaster(0.25f, transparent ? 0f : 1f, transparent ? new Color4(0, 0, 0, 0) : null);
+        Draw(pipeline, 2, 1);
+        Draw(pipeline, 0, 2);
+        return FinishRaster(straightAlpha);
+    }
+
     /// <summary>Draws one constant tint through the caller's production recipe and returns fenced display bytes.</summary>
     /// <param name="pipeline">Retained native pipeline to bind.</param>
     /// <param name="geometry">Zero for ordinary winding, one for its reverse, two for nearer depth, three for a decal just behind the clear depth.</param>
@@ -334,11 +405,12 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
     /// <summary>Begins one frame against the production scene target and world root.</summary>
     /// <param name="depth">Opaque reversed depth used by the independent oracle.</param>
     /// <param name="alpha">Destination alpha used by the independent oracle.</param>
-    private void BeginRaster(float depth, float alpha)
+    /// <param name="clearColor">Optional explicit background for transparent-black coverage characterization.</param>
+    private void BeginRaster(float depth, float alpha, Color4? clearColor = null)
     {
         _recorder.BeginFrame();
         var commands = _recorder.CommandList;
-        _target.Bind(commands, new Color4(0.125f, 0.25f, 0.5f, alpha));
+        _target.Bind(commands, clearColor ?? new Color4(0.125f, 0.25f, 0.5f, alpha));
         commands.ClearDepthStencilView(_depthViews.GetCPUDescriptorHandleForHeapStart(), ClearFlags.Depth, depth, 0);
         commands.SetGraphicsRootSignature(_root.RootSignature);
         commands.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
@@ -359,10 +431,11 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
     }
 
     /// <summary>Resolves, reads back and fences the actual scene output before any resource can be reused.</summary>
+    /// <param name="straightAlpha">Whether to normalize associated scene color before display mapping.</param>
     /// <returns>The retired BGRA display readback.</returns>
-    private byte[] FinishRaster()
+    private byte[] FinishRaster(bool straightAlpha = false)
     {
-        _target.RecordReadback(_recorder);
+        _target.RecordReadback(_recorder, straightAlpha);
         _recorder.EndFrame();
         _recorder.WaitForGpuIdle();
         VerifyDevice("completed reference pipeline frame");

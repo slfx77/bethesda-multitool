@@ -1,4 +1,6 @@
 using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -10,6 +12,98 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.D3D12;
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class ReferencePipelineGpuTests
 {
+    /// <summary>Checks hardware coverage, retained opaque backing and production straight-alpha display mapping.</summary>
+    [Fact]
+    public void NullTargetCoveragePreservesResolveAlpha()
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        var fixture = new ReferencePipelineGpuFixture();
+        try
+        {
+            Assert.Equal(4, fixture.SampleCount);
+            var current = fixture.CreateCoveragePipeline();
+            var separated = fixture.CreateSeparatedCoveragePipeline();
+            var opaqueBefore = fixture.Capture(current, clearAlpha: 1f);
+            var opaqueAfter = fixture.CaptureSeparatedCoverage(separated, transparent: false);
+            Assert.Equal(opaqueBefore, opaqueAfter);
+            AssertQuad(opaqueAfter, 112, 96, 96, 255, 255);
+
+            // Hardware/production resolve gate: half the samples contain RGB (.75,.5,.25), A=1.
+            // Resolving over transparent black must yield associated RGB (.375,.25,.125), A=.5.
+            var transparent = fixture.CaptureSeparatedCoverage(separated, transparent: true);
+            foreach (var point in new[] { (10, 10), (16, 16), (21, 21) })
+            {
+                AssertPixel(transparent, point.Item1, point.Item2, 96, 64, 32, 128);
+            }
+            AssertPixel(transparent, 0, 0, 0, 0, 0, 0);
+
+            var straight = fixture.CaptureSeparatedCoverage(separated, true, straightAlpha: true);
+            AssertPixel(straight, 16, 16, 191, 128, 64, 128);
+            AssertPixel(straight, 0, 0, 0, 0, 0, 0);
+
+            // Unassociation must precede the nonlinear display operator: full and half coverage
+            // retain the same visible foreground color. Fixed analytic codes also anchor the curve.
+            var mapped = fixture.CaptureSeparatedCoverage(separated, true, true, GpuTonemapMode.GammaAces);
+            var full = fixture.CaptureSeparatedCoverage(separated, true, false, GpuTonemapMode.GammaAces, true);
+            AssertPixel(mapped, 16, 16, GammaAcesCode(0.75), GammaAcesCode(0.5), GammaAcesCode(0.25), 128);
+            AssertPixel(full, 16, 16, GammaAcesCode(0.75), GammaAcesCode(0.5), GammaAcesCode(0.25), 255);
+            AssertPixel(mapped, 0, 0, 0, 0, 0, 0);
+
+            // Compile and admit the real embedded shader pair as well as the fixed-function oracle.
+            var factory = fixture.CreateFactory(BethesdaGame.Skyrim);
+            var production = factory.GetCaptureAlphaToCoveragePipeline(true, false, false);
+            Assert.NotEqual(IntPtr.Zero, production.NativePointer);
+            Assert.Same(production, factory.GetCaptureAlphaToCoveragePipeline(true, false, false));
+            Assert.NotEqual(IntPtr.Zero, factory.GetCaptureBlendPipeline(6, 7, true, false, false, false).NativePointer);
+        }
+        catch (Exception failure)
+        {
+            fixture.DisposeAfterFailure(failure);
+            throw;
+        }
+        fixture.Dispose();
+    }
+
+    /// <summary>Overlapping translucent layers accumulate opacity without changing opaque-backed output.</summary>
+    [Fact]
+    public void CaptureOverlappingSourceOverLayersRetainCorrectOpacity()
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        var fixture = new ReferencePipelineGpuFixture();
+        try
+        {
+            var live = fixture.GetPipeline(fixture.Primary, new ReferenceBlendPipelineKey(6, 7, true, false));
+            var capture = fixture.CreateCaptureBlendPipeline();
+            Assert.Equal(fixture.CaptureOverlappingLayers(live, false, false),
+                fixture.CaptureOverlappingLayers(capture, false, true));
+
+            // Half-opacity red followed by quarter-opacity green: associated (.375,.25,0),
+            // opacity .625, and straight foreground (.6,.4,0). MAX alpha would incorrectly give .5.
+            var result = fixture.CaptureOverlappingLayers(capture, true, true);
+            AssertPixel(result, 10, 10, 153, 102, 0, 159);
+            AssertPixel(result, 16, 16, 153, 102, 0, 159);
+            AssertPixel(result, 21, 21, 153, 102, 0, 159);
+            AssertPixel(result, 0, 0, 0, 0, 0, 0);
+            Assert.Throws<ArgumentException>(() => ReferencePipelineRecipe12.CreateCaptureBlendAttachment(0, 0));
+        }
+        catch (Exception failure)
+        {
+            fixture.DisposeAfterFailure(failure);
+            throw;
+        }
+        fixture.Dispose();
+    }
+
+    /// <summary>Evaluates the documented fixed display curve in double precision, independently of GPU storage.</summary>
+    /// <param name="gammaColor">A known foreground channel before display mapping.</param>
+    /// <returns>The nearest eight-bit display code.</returns>
+    private static int GammaAcesCode(double gammaColor)
+    {
+        var linear = Math.Pow(gammaColor, 2.2);
+        var mapped = (linear * (2.51 * linear + 0.03)) / (linear * (2.43 * linear + 0.59) + 0.14);
+        return (int)Math.Round(255 * Math.Pow(Math.Clamp(mapped, 0, 1), 1 / 2.2));
+    }
+
     /// <summary>Hair coverage replaces RGB without punching fractional-alpha holes in opaque backing.</summary>
     [Fact]
     public void CoveragePreservesOpaqueBackingAlpha()

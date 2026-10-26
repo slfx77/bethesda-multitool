@@ -98,10 +98,8 @@ float3 ApplySkyrimTonemapBlendCinematic(float3 scene, float3 bloom)
     return uParams1.z * (uParams1.w * graded - adaptedSlow) + adaptedSlow;
 }
 
-float4 main(PSInput input) : SV_Target
+float4 MapDisplayColor(float4 hdr, PSInput input)
 {
-    float4 hdr = uHdr.Sample(uSampler, input.vUv);
-
     // OFF / legacy: composite passthrough. Only the static infrastructure kill-switch also restores
     // the old 8-bit scene target and its per-sample clamp timing.
     if (uParams0.y < 0.5 || uParams0.z < 0.5)
@@ -185,6 +183,25 @@ float4 main(PSInput input) : SV_Target
     float3 c = (hdr.rgb * (uParams0.w / denom) + bloomTerm) * uParams0.x;
 
     return float4(saturate(ApplyClassicCinematic(c)), hdr.a);
+}
+
+float4 main(PSInput input) : SV_Target
+{
+    return MapDisplayColor(uHdr.Sample(uSampler, input.vUv), input);
+}
+
+// Transparent actor captures resolve covered opaque samples and source-over blends into
+// associated RGB. Recover straight color BEFORE the nonlinear display curve, not afterward
+// from quantized PNG bytes. The caller admits only nonadaptive, bloom-free operators.
+float4 mainStraightAlpha(PSInput input) : SV_Target
+{
+    float4 hdr = uHdr.Sample(uSampler, input.vUv);
+    if (hdr.a <= 0.0)
+    {
+        return 0.0;
+    }
+    hdr.rgb /= hdr.a;
+    return MapDisplayColor(hdr, input);
 }
 
 // ADAPT temporally blends against the PREVIOUS adapted average (t1, the other ping-pong 1x1 target),

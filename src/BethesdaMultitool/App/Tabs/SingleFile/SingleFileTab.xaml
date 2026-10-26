@@ -1033,7 +1033,6 @@
                               Margin="0,0,0,40"
                               Visibility="Collapsed" />
                 <InfoBar x:Name="NpcNativeViewerWarning"
-                         Title="Native renderer unavailable"
                          Severity="Warning"
                          IsClosable="False"
                          IsOpen="False"

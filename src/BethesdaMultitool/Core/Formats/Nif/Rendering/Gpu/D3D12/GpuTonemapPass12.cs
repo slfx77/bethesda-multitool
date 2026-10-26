@@ -25,7 +25,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 ///     </para>
 ///     <para>
 ///         Retains its root signature (SRV table t0–t2 + 24 root constants b0 + linear/point-clamp static
-///         samplers) and ten PSOs through Shared's pipeline owner, and owns a small shader-visible
+///         samplers) and eleven PSOs through Shared's pipeline owner, and owns a small shader-visible
 ///         SRV ring heap for the per-call texture views.
 ///         Both scene targets (<see cref="GpuOffscreenSceneTarget12" /> headless +
 ///         <c>GpuSwapChainSurface12</c> live) drive it once per frame; the ring survives the
@@ -83,6 +83,7 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
     // Root and PSO fields borrow their handles from this owner; only it releases them.
     private readonly ShaderPipelineResources _pipelineResources;
     private readonly ID3D12PipelineState _pso;
+    private readonly ID3D12PipelineState _straightAlphaPso;
 
     private readonly ID3D12RootSignature _rootSignature;
     private readonly ID3D12PipelineState _skyrimDownsamplePso;
@@ -150,7 +151,7 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
         {
             // Retain the shared owner before native initialization so partial pipeline creation is
             // included in constructor rollback. Its handles are borrowed below, never separately owned.
-            _pipelineResources = TrackConstructionResource(new ShaderPipelineResources(device, 10));
+            _pipelineResources = TrackConstructionResource(new ShaderPipelineResources(device, 11));
             // Root: [0] SRV table (t0 = HDR scene, t1 = 1×1 adapted average color, t2 = bloom); [1]
             // 24×32-bit root constants (b0, six float4s — tonemap/cinematic + modern semantic params
             // draws, repacked as bloom params for the bloom draws); linear-clamp s0 plus point-clamp s1
@@ -240,6 +241,11 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
                 SampleMask = uint.MaxValue
             };
             _pso = _pipelineResources.CreateGraphics(0, psoDesc);
+
+            var straightAlphaDescription = psoDesc;
+            straightAlphaDescription.PixelShader = CompileEmbeddedShader(
+                "tonemap.frag.hlsl", "mainStraightAlpha", "ps_5_1");
+            _straightAlphaPso = _pipelineResources.CreateGraphics(10, straightAlphaDescription);
 
             // The modern stand-in still computes a sparse average in mainAvg. Engine modes instead run
             // their recursive reductions below; Skyrim's mainAdapt also fuses the final retail step.
@@ -433,6 +439,7 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
     ///     False → passthrough clamp. Bit identity with the legacy LDR path additionally requires
     ///     the static 8-bit scene-target kill-switch; a float MSAA target clamps after resolve.
     /// </param>
+    /// <param name="straightAlpha">Unassociates a source-over transparent capture before a nonadaptive display curve.</param>
     public unsafe void Record(
         GpuCommandRecorder12 recorder,
         ID3D12Resource hdrTexture,
@@ -441,11 +448,18 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
         int width,
         int height,
         in GpuTonemapSettings settings,
-        bool enabled)
+        bool enabled,
+        bool straightAlpha = false)
     {
         if (_disposed)
         {
             return;
+        }
+
+        if (straightAlpha && enabled &&
+            settings.Mode is not (GpuTonemapMode.LegacyClamp or GpuTonemapMode.GammaAces))
+        {
+            throw new ArgumentException("Straight-alpha capture requires a nonadaptive display curve.", nameof(settings));
         }
 
         // The descriptor/resource caches below are safe to retain if this list is abandoned, but
@@ -835,7 +849,7 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
         cmd.OMSetRenderTargets(ldrRtv);
         cmd.RSSetViewport(new Viewport(0, 0, width, height, 0f, 1f));
         cmd.RSSetScissorRect(width, height);
-        cmd.SetPipelineState(_pso);
+        cmd.SetPipelineState(straightAlpha ? _straightAlphaPso : _pso);
         cmd.DrawInstanced(3, 1, 0, 0);
     }
 

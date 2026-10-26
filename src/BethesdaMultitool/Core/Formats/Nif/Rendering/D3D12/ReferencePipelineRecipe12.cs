@@ -95,6 +95,48 @@ internal static class ReferencePipelineRecipe12
         };
     }
 
+    /// <summary>Describes capture coverage through a null output zero and opacity in scene output one.</summary>
+    /// <param name="rootSignature">Borrowed world root matching the vertex and pixel shader bindings.</param>
+    /// <param name="sceneSampleCount">Multisample count shared by the scene color and depth targets.</param>
+    /// <param name="vsBytecode">Borrowed direct vertex shader bytecode.</param>
+    /// <param name="psBytecode">Borrowed two-output coverage pixel shader bytecode.</param>
+    /// <param name="state">Existing culling, depth and decal choices with alpha-to-coverage enabled.</param>
+    /// <returns>A description writing replacement color and opacity only to covered scene samples.</returns>
+    internal static GraphicsPipelineStateDescription CreateCoverageCaptureDescription(
+        ID3D12RootSignature rootSignature,
+        int sceneSampleCount,
+        ReadOnlyMemory<byte> vsBytecode,
+        ReadOnlyMemory<byte> psBytecode,
+        ReferencePipelineRenderState12 state)
+    {
+        if (sceneSampleCount <= 1 || !state.AlphaToCoverage || state.BlendAttachment is not null)
+        {
+            throw new ArgumentException("Separated capture coverage requires native MSAA coverage without blending.", nameof(state));
+        }
+        var description = CreateGraphicsDescription(rootSignature, sceneSampleCount, vsBytecode, psBytecode, state);
+        var blend = D12.BlendDescription.Opaque;
+        blend.AlphaToCoverageEnable = true;
+        description.BlendState = blend;
+        description.RenderTargetFormats = [GpuSceneFormats.SceneColor, GpuSceneFormats.SceneColor];
+        return description;
+    }
+
+    /// <summary>Preserves authored normal-over color while accumulating associated capture opacity.</summary>
+    /// <param name="srcBlendMode">Authored source factor, which must be SRC_ALPHA (6).</param>
+    /// <param name="dstBlendMode">Authored destination factor, which must be INV_SRC_ALPHA (7).</param>
+    /// <returns>A capture-only ONE/INV_SRC_ALPHA alpha equation; the live attachment remains unchanged.</returns>
+    internal static D12.RenderTargetBlendDescription CreateCaptureBlendAttachment(byte srcBlendMode, byte dstBlendMode)
+    {
+        if (srcBlendMode != 6 || dstBlendMode != 7)
+        {
+            throw new ArgumentException("Straight-alpha capture requires authored SRC_ALPHA/INV_SRC_ALPHA blending.");
+        }
+        var attachment = CreateBlendAttachment(srcBlendMode, dstBlendMode);
+        attachment.DestinationBlendAlpha = D12.Blend.InverseSourceAlpha;
+        attachment.BlendOperationAlpha = D12.BlendOperation.Add;
+        return attachment;
+    }
+
     /// <summary>Describes authored color blending while preserving maximum source/destination alpha.</summary>
     /// <param name="srcBlendMode">Unmodified NiAlphaProperty source factor byte.</param>
     /// <param name="dstBlendMode">Unmodified NiAlphaProperty destination factor byte.</param>
