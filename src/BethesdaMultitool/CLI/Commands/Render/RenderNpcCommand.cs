@@ -59,6 +59,14 @@ public static class RenderNpcCommand
         {
             Description = CliText.Get("Cli_RenderNpcCommand_Create_npcFileOption_Help")
         };
+        var levelOption = new Option<ushort?>("--level")
+        {
+            Description = CliText.Get("Cli_RenderNpcLevelHelp")
+        };
+        var seedOption = new Option<uint?>("--seed")
+        {
+            Description = CliText.Get("Cli_RenderNpcSeedHelp")
+        };
         var sizeOption = new Option<int>("--size")
         {
             Description = CliText.Get("Cli_RenderNpcCommand_Create_sizeOption_Help"),
@@ -202,6 +210,8 @@ public static class RenderNpcCommand
         command.Options.Add(outputOption);
         command.Options.Add(npcOption);
         command.Options.Add(npcFileOption);
+        command.Options.Add(levelOption);
+        command.Options.Add(seedOption);
         command.Options.Add(sizeOption);
         command.Options.Add(verboseOption);
         command.Options.Add(dmpOption);
@@ -233,6 +243,43 @@ public static class RenderNpcCommand
         command.Options.Add(elevationOption);
         command.Options.Add(sideOption);
         command.Options.Add(trimetricOption);
+
+        command.Validators.Add(result =>
+        {
+            ushort? level;
+            uint? seed;
+            bool exportGlb;
+            bool capturedSource;
+            bool hasFilter;
+            try
+            {
+                // Command validators run before option conversion. These reads perform that
+                // conversion and record any failure on the option before throwing.
+                level = result.GetValue(levelOption);
+                seed = result.GetValue(seedOption);
+                if (level is null && seed is null) { return; }
+
+                exportGlb = result.GetValue(glbOption);
+                capturedSource = result.GetValue(dmpOption) is not null || result.GetValue(dmpEquipOption);
+                hasFilter = result.GetValue(npcOption) is { Length: > 0 } ||
+                    !string.IsNullOrWhiteSpace(result.GetValue(npcFileOption));
+            }
+            catch (InvalidOperationException) when (
+                result.GetResult(levelOption)?.Errors.Any() == true ||
+                result.GetResult(seedOption)?.Errors.Any() == true ||
+                result.GetResult(glbOption)?.Errors.Any() == true ||
+                result.GetResult(dmpOption)?.Errors.Any() == true ||
+                result.GetResult(dmpEquipOption)?.Errors.Any() == true ||
+                result.GetResult(npcOption)?.Errors.Any() == true ||
+                result.GetResult(npcFileOption)?.Errors.Any() == true)
+            {
+                return;
+            }
+
+            var problem = NpcPreviewInventory.ValidateOptions(
+                level, seed, exportGlb, capturedSource, hasFilter);
+            if (problem is not null) { result.AddError(problem); }
+        });
 
         command.SetAction((parseResult, cancellationToken) =>
         {
@@ -363,6 +410,8 @@ public static class RenderNpcCommand
                 ExplicitTexturesBsaPaths = parseResult.GetValue(texturesBsaOption),
                 OutputDir = parseResult.GetValue(outputOption)!,
                 NpcFilters = npcFilters,
+                PreviewPlayerLevel = parseResult.GetValue(levelOption),
+                InventorySeed = parseResult.GetValue(seedOption),
                 SpriteSize = parseResult.GetValue(sizeOption),
                 DmpPath = parseResult.GetValue(dmpOption),
                 DmpEquip = parseResult.GetValue(dmpEquipOption),

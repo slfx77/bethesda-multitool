@@ -14,6 +14,7 @@ using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
 using System.Globalization;
 using System.Security.Cryptography;
+using BethesdaMultitool.Core.Actors;
 using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Rendering.Npc;
@@ -22,6 +23,9 @@ internal static class NpcRenderPipeline
 {
     internal static void Run(NpcRenderSettings settings, CancellationToken cancellationToken = default)
     {
+        var previewError = NpcPreviewInventory.ValidateOptions(settings.PreviewPlayerLevel, settings.InventorySeed,
+            false, settings.DmpPath is not null || settings.DmpEquip, settings.NpcFilters is { Length: > 0 });
+        if (previewError is not null) { throw new ArgumentException(previewError); }
         NpcNativeCapturePolicy.ValidateHavokOptions(settings);
         var error = NpcPipelineHelpers.ValidateInputPaths(
             settings.MeshesBsaPath,
@@ -44,7 +48,22 @@ internal static class NpcRenderPipeline
             "Loading ESM: [cyan]{0}[/]",
             Path.GetFileName(settings.EsmPath));
         NpcAppearanceResolver resolver;
-        if (settings.LoadOrder is { Length: > 0 })
+        ActorInventoryGeneration? generation = null;
+        if (settings.InventorySeed.HasValue)
+        {
+            var prepared = NpcPreviewInventory.Load(settings, cancellationToken);
+            resolver = prepared.Resolver;
+            generation = prepared.Generation;
+            if (prepared.Order is { } order) { WriteAppearanceSources(settings.OutputDir, order, resolver); }
+            AnsiConsole.MarkupLine(Markup.Escape(CliText.Format("Cli_NpcPreviewGenerated",
+                generation.Seed, generation.Level, generation.Items.Count)));
+            if (!generation.Complete)
+            {
+                AnsiConsole.MarkupLine(Markup.Escape(CliText.Format("Cli_NpcPreviewIncomplete",
+                    string.Join(", ", generation.Notices))));
+            }
+        }
+        else if (settings.LoadOrder is { Length: > 0 })
         {
             if (settings.DmpPath != null)
                 throw new ArgumentException("Explicit load-order appearance and captured DMP appearance are separate views.");
@@ -83,7 +102,7 @@ internal static class NpcRenderPipeline
         {
             NpcNativeCapturePolicy.Validate(settings);
 #if WINDOWS_GUI
-            RenderNativeActors(settings, resolver, texturesBsaPaths, cancellationToken);
+            RenderNativeActors(settings, resolver, texturesBsaPaths, generation, cancellationToken);
             return;
 #else
             throw new PlatformNotSupportedException(
@@ -117,7 +136,7 @@ internal static class NpcRenderPipeline
         using var textureResolver = new NifTextureResolver(texturesBsaPaths);
         var pluginName = Path.GetFileName(settings.EsmPath);
 
-        var appearances = ResolveAppearances(settings, resolver, pluginName);
+        var appearances = ResolveAppearances(settings, resolver, pluginName, generation);
         var creatures = ResolveCreatures(settings, resolver);
 
         var npcCount = appearances?.Count ?? 0;
@@ -211,11 +230,12 @@ internal static class NpcRenderPipeline
     /// <param name="settings">Existing command options admitted by the native capture policy.</param>
     /// <param name="resolver">The already decoded source-aware appearance index.</param>
     /// <param name="texturePaths">Validated texture archives in their original resolution order.</param>
+    /// <param name="generation">The selected NPC's concrete inventory, prepared once before opening graphics.</param>
     /// <param name="cancellationToken">The existing command cancellation signal.</param>
     private static void RenderNativeActors(NpcRenderSettings settings, NpcAppearanceResolver resolver,
-        string[] texturePaths, CancellationToken cancellationToken)
+        string[] texturePaths, ActorInventoryGeneration? generation, CancellationToken cancellationToken)
     {
-        var appearances = ResolveAppearances(settings, resolver, Path.GetFileName(settings.EsmPath));
+        var appearances = ResolveAppearances(settings, resolver, Path.GetFileName(settings.EsmPath), generation);
         var creatures = ResolveCreatures(settings, resolver);
         NpcNativeCapturePolicy.ValidateSelection(resolver.Game, appearances is { Count: > 0 }, creatures is { Count: > 0 });
         if (creatures is { Count: > 0 })
@@ -243,7 +263,8 @@ internal static class NpcRenderPipeline
             {
                 if (appearances is { Count: > 0 })
                 {
-                    RenderCapturedNpcs(appearances, settings, npc => capture.Capture(npc.NpcFormId, options),
+                    RenderCapturedNpcs(appearances, settings,
+                        npc => capture.Capture(npc.NpcFormId, options, settings.PreviewPlayerLevel, generation),
                         () => capture.CanContinue, ref rendered, ref skipped, ref failed, cancellationToken);
                 }
                 if (creatures is { Count: > 0 })
@@ -385,10 +406,21 @@ internal static class NpcRenderPipeline
     private static List<NpcAppearance>? ResolveAppearances(
         NpcRenderSettings settings,
         NpcAppearanceResolver resolver,
-        string pluginName)
+        string pluginName,
+        ActorInventoryGeneration? generation)
     {
         var result = NpcPipelineHelpers.ResolveAppearances(
             resolver, pluginName, settings.DmpPath, settings.NpcFilters, settings.DmpEquip);
+
+        if (settings.PreviewPlayerLevel.HasValue)
+        {
+            var creatures = NpcPipelineHelpers.ResolveCreatures(resolver, settings.DmpPath, settings.NpcFilters);
+            NpcPreviewInventory.ValidateSelection(result?.Count ?? 0, creatures?.Count ?? 0);
+            var selected = resolver.ResolveHeadOnly(result![0].NpcFormId, pluginName,
+                settings.PreviewPlayerLevel, generation) ??
+                throw new InvalidOperationException(CliText.Get("Cli_NpcPreviewActorUnavailable"));
+            result = [selected];
+        }
 
         if (result == null)
         {

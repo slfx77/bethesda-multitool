@@ -12,6 +12,8 @@ internal sealed class NpcRenderSettings
     public string[]? ExplicitTexturesBsaPaths { get; init; }
     public required string OutputDir { get; init; }
     public string[]? NpcFilters { get; init; }
+    public ushort? PreviewPlayerLevel { get; init; }
+    public uint? InventorySeed { get; init; }
     public int SpriteSize { get; init; } = 512;
     public string? DmpPath { get; init; }
     public bool DmpEquip { get; init; }

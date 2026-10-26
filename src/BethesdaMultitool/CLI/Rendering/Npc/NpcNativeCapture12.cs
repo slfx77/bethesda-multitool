@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.ExceptionServices;
 using BethesdaMultitool.CLI.Shared;
+using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
@@ -267,9 +268,12 @@ internal sealed class NpcNativeCapture12 : IDisposable
     /// <summary>Composes and captures one actor at its existing initial pose after requested textures settle.</summary>
     /// <param name="formId">Actor identity in the retained source view.</param>
     /// <param name="options">Existing composition options, including equipment, morphs, and animation selection.</param>
+    /// <param name="previewPlayerLevel">Explicit preview level shared with appearance resolution.</param>
+    /// <param name="generation">The once-generated concrete inventory from the retained plugin source.</param>
     /// <returns>Owned RGBA pixels, or null when source composition produces no drawable geometry.</returns>
     /// <exception cref="TimeoutException">Requested textures do not settle within thirty seconds.</exception>
-    internal SpriteResult? Capture(uint formId, NpcCompositionOptions options)
+    internal SpriteResult? Capture(uint formId, NpcCompositionOptions options, ushort? previewPlayerLevel = null,
+        ActorInventoryGeneration? generation = null)
     {
         VerifyAccess();
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -281,7 +285,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
         using var preparation = CancellationTokenSource.CreateLinkedTokenSource(_commandCancellationToken);
         preparation.CancelAfter(TimeSpan.FromMinutes(2));
         var token = preparation.Token;
-        var scene = source.BuildViewerScene(formId, options, cancellationToken: token);
+        var scene = source.BuildViewerScene(formId, options, previewPlayerLevel, generation, token);
         if (scene is null)
         {
             return null;
