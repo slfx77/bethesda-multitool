@@ -33,6 +33,10 @@ public record GameSettingRecord : IReflectedEsmModel
     /// <summary>Whether the record was detected as big-endian (Xbox 360).</summary>
     public bool IsBigEndian { get; init; }
 
+    /// <summary>Original Skyrim field evidence for strict numeric admission; null when raw data was unavailable or not inspected.</summary>
+    /// <remarks>Internal evidence does not alter the existing serialized setting or its permissive display value.</remarks>
+    internal GameSettingRawEvidence? RawEvidence { get; init; }
+
     /// <summary>Human-readable value representation.</summary>
     public string DisplayValue => ValueType switch
     {

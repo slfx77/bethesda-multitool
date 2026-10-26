@@ -17,6 +17,10 @@ internal sealed class ArmaAddonScanEntry
     public byte FemaleModelCount { get; init; }
     public bool MaleWeightSlider { get; init; }
     public bool FemaleWeightSlider { get; init; }
+    /// <summary>The finite original-Skyrim DNAM float at offset 8, only when its exact 12-byte field is unique.</summary>
+    public float? WeaponAdjustment { get; init; }
+    /// <summary>Missing, malformed, nonfinite or duplicate original-Skyrim DNAM evidence; never replaced by zero.</summary>
+    public IReadOnlyList<string> WeaponAdjustmentIssues { get; init; } = [];
     public uint? MaleTextureSetFormId { get; init; }
     public uint? FemaleTextureSetFormId { get; init; }
     public bool MaleAlternateTextures { get; init; }

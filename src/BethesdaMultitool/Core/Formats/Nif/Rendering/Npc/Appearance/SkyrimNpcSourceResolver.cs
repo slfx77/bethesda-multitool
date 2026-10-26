@@ -196,9 +196,13 @@ internal static class SkyrimNpcSourceResolver
                 BipedFlags = skin ? addon.BipedFlags : armor.BipedFlags,
                 MeshPath = selectedMesh,
                 AttachmentMode = EquipmentAttachmentMode.None,
-                SkyrimArmature = new OriginalSkyrimArmature(armorId, addonId, addon.BipedFlags,
+                SkyrimArmature = new OriginalSkyrimArmature(armorId, addonId, addon.BipedFlags, armor.BipedFlags,
                     effectiveFemale ? addon.FemalePriority : addon.MalePriority, modelCount,
                     authoredMesh, companion, skin, effectiveFemale, textureSet, normalizedWeight)
+                {
+                    WeaponAdjustment = addon.WeaponAdjustment,
+                    WeaponAdjustmentIssues = addon.WeaponAdjustmentIssues
+                }
             };
             item.AssetOwners.Add(new EquipmentAssetOwner(armorId, addonId,
                 effectiveFemale ? "FemaleModelPath" : "MaleModelPath", armorId));

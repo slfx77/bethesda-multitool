@@ -123,13 +123,13 @@ public sealed class SkyrimActorCompositionTests
         SkinParts = [new EquippedItem
         {
             BipedFlags = 0x08, MeshPath = "meshes/body.nif",
-            SkyrimArmature = new OriginalSkyrimArmature(1, 2, 0x08, 0, 1,
+            SkyrimArmature = new OriginalSkyrimArmature(1, 2, 0x08, 0x08, 0, 1,
                 "meshes/body.nif", null, true, false, null)
         }],
         EquippedItems = [new EquippedItem
         {
             BipedFlags = 0x04, MeshPath = "meshes/clothing.nif",
-            SkyrimArmature = new OriginalSkyrimArmature(3, 4, 0x04, 1, 1,
+            SkyrimArmature = new OriginalSkyrimArmature(3, 4, 0x04, 0x04, 1, 1,
                 "meshes/clothing.nif", null, false, false, null)
         }]
     };

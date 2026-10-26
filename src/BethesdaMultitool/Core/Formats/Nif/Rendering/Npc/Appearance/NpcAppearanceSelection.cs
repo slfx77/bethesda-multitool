@@ -237,6 +237,8 @@ internal static class NpcAppearanceSelection
         FemaleModelCount = value.FemaleModelCount,
         MaleWeightSlider = value.MaleWeightSlider,
         FemaleWeightSlider = value.FemaleWeightSlider,
+        WeaponAdjustment = value.WeaponAdjustment,
+        WeaponAdjustmentIssues = value.WeaponAdjustmentIssues,
         MaleTextureSetFormId = MapOptional(value.MaleTextureSetFormId, map),
         FemaleTextureSetFormId = MapOptional(value.FemaleTextureSetFormId, map),
         MaleAlternateTextures = value.MaleAlternateTextures,

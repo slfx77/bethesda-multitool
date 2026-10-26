@@ -113,6 +113,16 @@ internal static class Havok2010PackfileReader
             var projectStrings = ImmutableArray.CreateBuilder<Havok2010ProjectStringData>();
             var characters = ImmutableArray.CreateBuilder<Havok2010CharacterData>();
             var characterStrings = ImmutableArray.CreateBuilder<Havok2010CharacterStringData>();
+            var blenders = ImmutableArray.CreateBuilder<Havok2010BlenderGenerator>();
+            var blenderChildren = ImmutableArray.CreateBuilder<Havok2010BlenderGeneratorChild>();
+            var boneWeights = ImmutableArray.CreateBuilder<Havok2010BoneWeightArray>();
+            var clips = ImmutableArray.CreateBuilder<Havok2010ClipGenerator>();
+            var graphStrings = ImmutableArray.CreateBuilder<Havok2010BehaviorGraphStringData>();
+            var modifierGenerators = ImmutableArray.CreateBuilder<Havok2010ModifierGenerator>();
+            var expressionModifiers = ImmutableArray.CreateBuilder<Havok2010EvaluateExpressionModifier>();
+            var expressionArrays = ImmutableArray.CreateBuilder<Havok2010ExpressionDataArray>();
+            var behaviorReferences = ImmutableArray.CreateBuilder<Havok2010BehaviorReferenceGenerator>();
+            var variableBindingSets = ImmutableArray.CreateBuilder<Havok2010VariableBindingSet>();
             foreach (var item in objects.Values)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -157,6 +167,76 @@ internal static class Havok2010PackfileReader
                             PointerArray(Add(item.Address, 32)), PointerArray(Add(item.Address, 44)),
                             PointerArray(Add(item.Address, 56))));
                         break;
+                    // Original Skyrim PC 2010.2 graph layouts, with class signatures retained
+                    // in the authored MT_Behavior.hkx. Storage decoding does not admit an
+                    // automatic neutral state or infer semantics from generator/clip names.
+                    case "hkbBlenderGenerator":
+                        RequireClass(item, item.ClassName, 0x22df7147, 0x4c);
+                        blenders.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
+                            StringPointer(Add(item.Address, 0x20)), FloatAt(Add(item.Address, 0x28)),
+                            I16At(Add(item.Address, 0x3a)), BoolAt(Add(item.Address, 0x3c)),
+                            PointerArray(Add(item.Address, 0x40))));
+                        break;
+                    case "hkbBlenderGeneratorChild":
+                        RequireClass(item, item.ClassName, 0xe2b384b0, 0x30);
+                        blenderChildren.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
+                            ObjectPointer(Add(item.Address, 0x20)), ObjectPointer(Add(item.Address, 0x24)),
+                            FloatAt(Add(item.Address, 0x28)), FloatAt(Add(item.Address, 0x2c))));
+                        break;
+                    case "hkbBoneWeightArray":
+                        RequireClass(item, item.ClassName, 0xcd902b77, 0x28);
+                        boneWeights.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
+                            ReadArray(Add(item.Address, 0x1c), 4, FloatAt)));
+                        break;
+                    case "hkbClipGenerator":
+                        RequireClass(item, item.ClassName, 0x333b85b9, 0x4c);
+                        clips.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
+                            StringPointer(Add(item.Address, 0x20)), StringPointer(Add(item.Address, 0x28)),
+                            ObjectPointer(Add(item.Address, 0x2c)), FloatAt(Add(item.Address, 0x30)),
+                            FloatAt(Add(item.Address, 0x34)), FloatAt(Add(item.Address, 0x38)),
+                            FloatAt(Add(item.Address, 0x3c)), FloatAt(Add(item.Address, 0x40)),
+                            FloatAt(Add(item.Address, 0x44)), I16At(Add(item.Address, 0x48)),
+                            bytes[Absolute(Add(item.Address, 0x4a), 1)], bytes[Absolute(Add(item.Address, 0x4b), 1)]));
+                        break;
+                    case "hkbBehaviorGraphStringData":
+                        RequireClass(item, item.ClassName, 0xc713064e, 0x38);
+                        graphStrings.Add(new(item.Address, ReadArray(Add(item.Address, 0x08), 4, StringPointer),
+                            ReadArray(Add(item.Address, 0x14), 4, StringPointer),
+                            ReadArray(Add(item.Address, 0x20), 4, StringPointer),
+                            ReadArray(Add(item.Address, 0x2c), 4, StringPointer)));
+                        break;
+                    case "hkbModifierGenerator":
+                        RequireClass(item, item.ClassName, 0x1f81fae6, 0x30);
+                        modifierGenerators.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
+                            StringPointer(Add(item.Address, 0x20)), ObjectPointer(Add(item.Address, 0x28)),
+                            ObjectPointer(Add(item.Address, 0x2c))));
+                        break;
+                    case "hkbBehaviorReferenceGenerator":
+                        RequireClass(item, item.ClassName, 0x0fcb5423, 0x2c);
+                        behaviorReferences.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
+                            StringPointer(Add(item.Address, 0x20)), StringPointer(Add(item.Address, 0x28))));
+                        break;
+                    case "hkbEvaluateExpressionModifier":
+                        RequireClass(item, item.ClassName, 0xf900f6be, 0x30);
+                        expressionModifiers.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
+                            StringPointer(Add(item.Address, 0x20)), BoolAt(Add(item.Address, 0x28)),
+                            ObjectPointer(Add(item.Address, 0x2c))));
+                        break;
+                    case "hkbExpressionDataArray":
+                        RequireClass(item, item.ClassName, 0x4b9ee1a2, 0x14);
+                        expressionArrays.Add(new(item.Address, ReadArray(Add(item.Address, 0x08), 16,
+                            expression => new Havok2010ExpressionData(StringPointer(expression),
+                                I32At(Add(expression, 0x04)), I32At(Add(expression, 0x08)),
+                                unchecked((sbyte)bytes[Absolute(Add(expression, 0x0c), 1)])))));
+                        break;
+                    case "hkbVariableBindingSet":
+                        RequireClass(item, item.ClassName, 0x338ad4ff, 0x18);
+                        variableBindingSets.Add(new(item.Address, ReadArray(Add(item.Address, 0x08), 32,
+                            binding => new Havok2010VariableBinding(StringPointer(binding),
+                                I32At(Add(binding, 0x14)), unchecked((sbyte)bytes[Absolute(Add(binding, 0x18), 1)]),
+                                unchecked((sbyte)bytes[Absolute(Add(binding, 0x19), 1)]))),
+                            I32At(Add(item.Address, 0x14))));
+                        break;
                     case "hkaSplineCompressedAnimation":
                         animations.Add(ReadSpline(item));
                         break;
@@ -180,7 +260,12 @@ internal static class Havok2010PackfileReader
                 animations.ToImmutable(), bindings.ToImmutable(), skeletons.ToImmutable())
             {
                 Projects = projects.ToImmutable(), ProjectStrings = projectStrings.ToImmutable(),
-                Characters = characters.ToImmutable(), CharacterStrings = characterStrings.ToImmutable()
+                Characters = characters.ToImmutable(), CharacterStrings = characterStrings.ToImmutable(),
+                BlenderGenerators = blenders.ToImmutable(), BlenderChildren = blenderChildren.ToImmutable(),
+                BoneWeightArrays = boneWeights.ToImmutable(), ClipGenerators = clips.ToImmutable(),
+                BehaviorGraphStrings = graphStrings.ToImmutable(), ModifierGenerators = modifierGenerators.ToImmutable(),
+                ExpressionModifiers = expressionModifiers.ToImmutable(), ExpressionArrays = expressionArrays.ToImmutable(),
+                BehaviorReferences = behaviorReferences.ToImmutable(), VariableBindingSets = variableBindingSets.ToImmutable()
             };
         }
 

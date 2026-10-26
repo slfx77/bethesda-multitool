@@ -40,4 +40,34 @@ internal sealed record Havok2010Packfile(
 
     /// <summary>Character asset references in original array order; these do not establish a neutral pose.</summary>
     public ImmutableArray<Havok2010CharacterStringData> CharacterStrings { get; init; } = [];
+
+    /// <summary>Ordered child relationships and authored blender options, without pose evaluation.</summary>
+    public ImmutableArray<Havok2010BlenderGenerator> BlenderGenerators { get; init; } = [];
+
+    /// <summary>Authored generator, mask and variable-binding relationships for each child.</summary>
+    public ImmutableArray<Havok2010BlenderGeneratorChild> BlenderChildren { get; init; } = [];
+
+    /// <summary>Unmodified bone masks in their stored index order.</summary>
+    public ImmutableArray<Havok2010BoneWeightArray> BoneWeightArrays { get; init; } = [];
+
+    /// <summary>Clip references and raw authored timing, independent of animation sampling.</summary>
+    public ImmutableArray<Havok2010ClipGenerator> ClipGenerators { get; init; } = [];
+
+    /// <summary>Graph names retaining the indices used by authored bindings.</summary>
+    public ImmutableArray<Havok2010BehaviorGraphStringData> BehaviorGraphStrings { get; init; } = [];
+
+    /// <summary>Modifier-before-generator relationships, including uninterpreted child identities.</summary>
+    public ImmutableArray<Havok2010ModifierGenerator> ModifierGenerators { get; init; } = [];
+
+    /// <summary>Expression modifiers with their exact expression-array references.</summary>
+    public ImmutableArray<Havok2010EvaluateExpressionModifier> ExpressionModifiers { get; init; } = [];
+
+    /// <summary>Owned expression records; no expression is executed by the reader.</summary>
+    public ImmutableArray<Havok2010ExpressionDataArray> ExpressionArrays { get; init; } = [];
+
+    /// <summary>Authored references to other graph files; the reader performs no additional source reads.</summary>
+    public ImmutableArray<Havok2010BehaviorReferenceGenerator> BehaviorReferences { get; init; } = [];
+
+    /// <summary>Ordered raw bindings retaining variable indices and signed bit/type fields.</summary>
+    public ImmutableArray<Havok2010VariableBindingSet> VariableBindingSets { get; init; } = [];
 }

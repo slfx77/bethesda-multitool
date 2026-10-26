@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
@@ -194,6 +195,9 @@ internal sealed class MiscRecordHandler(RecordParserContext context) : RecordHan
 
         string? editorId = null;
         byte[]? dataValue = null;
+        var rawEvidence = Context.Game == BethesdaGame.Skyrim
+            ? ReadGameSettingEvidence(data.AsSpan(0, dataSize), record.IsBigEndian)
+            : null;
 
         foreach (var sub in EsmSubrecordUtils.IterateSubrecords(data, dataSize, record.IsBigEndian))
         {
@@ -259,8 +263,105 @@ internal sealed class MiscRecordHandler(RecordParserContext context) : RecordHan
             IntValue = intValue,
             StringValue = stringValue,
             Offset = record.Offset,
-            IsBigEndian = record.IsBigEndian
+            IsBigEndian = record.IsBigEndian,
+            RawEvidence = rawEvidence
         };
+    }
+
+    /// <summary>Inspects original Skyrim GMST framing and identities without changing permissive typed parsing.</summary>
+    /// <param name="data">The complete decompressed record payload, bounded by its source record.</param>
+    /// <param name="bigEndian">The source byte order, including reversed subrecord signatures.</param>
+    /// <returns>Owned field evidence; malformed tails and duplicate fields remain explicit rather than selecting a prefix.</returns>
+    private GameSettingRawEvidence ReadGameSettingEvidence(ReadOnlySpan<byte> data, bool bigEndian)
+    {
+        var identities = new List<string>();
+        var diagnostics = new List<string>();
+        var offset = 0;
+        uint? extendedSize = null;
+        var framingComplete = true;
+        var validIdentities = true;
+        var dataCount = 0;
+        var exactDataExtent = false;
+        while (offset < data.Length)
+        {
+            Context.CancellationToken.ThrowIfCancellationRequested();
+            if (data.Length - offset < 6)
+            {
+                diagnostics.Add("GMST has an incomplete subrecord header.");
+                framingComplete = false;
+                break;
+            }
+
+            var signature = EsmSubrecordUtils.ReadSignatureAsUInt32(data[offset..], bigEndian);
+            var size = bigEndian
+                ? BinaryPrimitives.ReadUInt16BigEndian(data[(offset + 4)..])
+                : BinaryPrimitives.ReadUInt16LittleEndian(data[(offset + 4)..]);
+            offset += 6;
+            if (signature == 0x58585858u) // XXXX
+            {
+                if (extendedSize.HasValue || size != 4 || data.Length - offset < 4)
+                {
+                    diagnostics.Add("GMST has an invalid extended-size marker.");
+                    framingComplete = false;
+                    break;
+                }
+                extendedSize = bigEndian
+                    ? BinaryPrimitives.ReadUInt32BigEndian(data[offset..])
+                    : BinaryPrimitives.ReadUInt32LittleEndian(data[offset..]);
+                offset += 4;
+                continue;
+            }
+
+            var extent = extendedSize ?? size;
+            extendedSize = null;
+            if (extent > (uint)(data.Length - offset))
+            {
+                diagnostics.Add("GMST has a truncated declared subrecord payload.");
+                framingComplete = false;
+                break;
+            }
+            var field = data.Slice(offset, (int)extent);
+            if (signature == 0x44494445u) // EDID
+            {
+                var identity = EsmStringUtils.ReadNullTermString(field);
+                identities.Add(identity);
+                if (string.IsNullOrWhiteSpace(identity) || identity.Any(char.IsControl) ||
+                    field.IndexOf((byte)0) != field.Length - 1)
+                {
+                    validIdentities = false;
+                    diagnostics.Add("GMST has an empty, unterminated or malformed EDID field.");
+                }
+            }
+            else if (signature == 0x41544144u) // DATA
+            {
+                dataCount++;
+                exactDataExtent = field.Length == 4;
+                if (!exactDataExtent)
+                {
+                    diagnostics.Add("GMST DATA is not exactly four bytes for numeric admission.");
+                }
+            }
+            offset += (int)extent;
+        }
+        if (extendedSize.HasValue)
+        {
+            framingComplete = false;
+            diagnostics.Add("GMST has an extended-size marker without a following subrecord.");
+        }
+        if (identities.Count != 1)
+        {
+            diagnostics.Add("GMST requires exactly one EDID for numeric admission.");
+        }
+        if (dataCount != 1)
+        {
+            diagnostics.Add("GMST requires exactly one DATA field for numeric admission.");
+        }
+        var completeIdentities = framingComplete && validIdentities && identities.Count > 0;
+        var exactFloatData = completeIdentities && identities.Count == 1 &&
+            char.ToLowerInvariant(identities[0][0]) == 'f' && dataCount == 1 && exactDataExtent;
+        Context.CancellationToken.ThrowIfCancellationRequested();
+        return new GameSettingRawEvidence(identities.ToArray(), framingComplete, completeIdentities,
+            exactFloatData, diagnostics.ToArray());
     }
 
     #endregion
