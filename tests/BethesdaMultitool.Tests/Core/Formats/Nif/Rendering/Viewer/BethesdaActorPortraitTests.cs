@@ -13,16 +13,21 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Viewer;
 public sealed class BethesdaActorPortraitTests
 {
     /// <summary>Missing, duplicate or incorrectly parented anatomical nodes cannot select a portrait.</summary>
+    /// <param name="game">The source profile whose exact skeleton ancestry must remain recognizable.</param>
     /// <param name="change">The deliberate identity or topology defect.</param>
     [Theory]
-    [InlineData("duplicate")]
-    [InlineData("missing")]
-    [InlineData("wrong-parent")]
-    public void AmbiguousOrUnrecognizedAnatomyRetainsFullFrame(string change)
+    [InlineData(BethesdaGame.Skyrim, "duplicate")]
+    [InlineData(BethesdaGame.Skyrim, "missing")]
+    [InlineData(BethesdaGame.Skyrim, "wrong-parent")]
+    [InlineData(BethesdaGame.Fallout3, "duplicate")]
+    [InlineData(BethesdaGame.Fallout3, "missing")]
+    [InlineData(BethesdaGame.Fallout3, "wrong-parent")]
+    public void AmbiguousOrUnrecognizedAnatomyRetainsFullFrame(BethesdaGame game, string change)
     {
-        var (scene, appearance) = Fixture(BethesdaGame.Skyrim);
+        var (scene, appearance) = Fixture(game);
         Assert.NotNull(BethesdaActorPortraitPolicy.Bind(scene, appearance));
-        var headIndex = scene.Nodes.FindIndex(node => node.LookupName == "NPC Head [Head]");
+        var headName = game == BethesdaGame.Skyrim ? "NPC Head [Head]" : "Bip01 Head";
+        var headIndex = scene.Nodes.FindIndex(node => node.LookupName == headName);
         var head = scene.Nodes[headIndex];
         if (change == "duplicate")
         {
@@ -81,6 +86,42 @@ public sealed class BethesdaActorPortraitTests
         Assert.Contains(2, binding.HeadParts);
         Assert.Contains(3, binding.HeadParts);
         Assert.Equal(4, scene.MeshParts.Count);
+    }
+
+    /// <summary>FO3 includes every exact head-source primitive and headwear while retaining body equipment and weapons.</summary>
+    [Fact]
+    public void Fallout3PortraitUsesExactHeadSourcesWithoutCapturingBodyEquipment()
+    {
+        var (scene, _) = Fixture(BethesdaGame.Fallout3);
+        var chest = scene.Nodes.FindIndex(node => node.LookupName == "Bip01 Spine2");
+        scene.MeshParts.Add(Part("meshes/characters/hair/HairBase.nif", 0));
+        scene.MeshParts.Add(Part(@"MESHES\CHARACTERS\HAIR\HAIRBASE.NIF", 0));
+        scene.MeshParts.Add(Part(@"meshes\characters\hair\EyebrowM.nif", 0));
+        scene.MeshParts.Add(Part(@"meshes\characters\hair\BeardFull.nif", 0));
+        scene.MeshParts.Add(Part("eyes.nif", 0));
+        scene.MeshParts.Add(Part("hat.nif", 0));
+        scene.MeshParts.Add(Part("coat.nif", null, chest));
+        scene.MeshParts.Add(Part(@"other\BeardFull.nif", 0));
+        scene.MeshParts.Add(Part("weapon.nif", 0));
+        var appearance = new NpcAppearance
+        {
+            Game = BethesdaGame.Fallout3,
+            BaseHeadNifPath = "head.nif",
+            HairNifPath = @"meshes\characters\hair\HairBase.nif",
+            HeadPartNifPaths = [@"meshes\characters\hair\EyebrowM.nif", @"meshes\characters\hair\BeardFull.nif"],
+            LeftEyeNifPath = "eyes.nif",
+            EquippedItems =
+            [
+                new EquippedItem { MeshPath = "hat.nif", BipedFlags = 0x01 },
+                new EquippedItem { MeshPath = "coat.nif", BipedFlags = 0x04 }
+            ]
+        };
+
+        var binding = Assert.IsType<BethesdaActorPortraitBinding>(BethesdaActorPortraitPolicy.Bind(scene, appearance));
+
+        Assert.Equal([0, 2, 3, 4, 5, 6, 7], binding.HeadParts.Order().ToArray());
+        Assert.Equal([1, 8], binding.TorsoParts.Order().ToArray());
+        Assert.Equal(11, scene.MeshParts.Count);
     }
 
     /// <summary>An unsupported rigid equipment owner cannot be omitted from a guessed portrait.</summary>
