@@ -1168,6 +1168,51 @@ internal sealed partial class NpcBrowserService : IDisposable
             : ActorSpriteComposition.Stated(sprite, dependencies);
     }
 
+    /// <summary>States a complete native tile's composition reads together with its retired GPU texture reads.</summary>
+    /// <remarks>
+    /// The native callback uses BuildViewerScene or BuildCreatureViewerScene, whose cache clearing and nested read
+    /// scopes remain unchanged. The outer mesh observation scope also retains idle probes and bounded morph reads.
+    /// The callback must return only after its native texture workers and source leases have retired.
+    /// </remarks>
+    /// <param name="compose">Composes and captures one actor, returning pixels, native reads and effective-profile admission.</param>
+    /// <returns>The complete dependency statement, or the drawn sprite with an explicit persistence refusal.</returns>
+    internal ActorSpriteComposition ComposeNativeTileWithDependencies(
+        Func<(SpriteResult? Sprite, IReadOnlyList<AssetSelectionReceipt>? TextureReads, bool ProfileAdmitted)> compose)
+    {
+        ArgumentNullException.ThrowIfNull(compose);
+        using var operation = _operationGate.Enter();
+        var refusal = TileDependencyRefusal;
+        if (refusal != ActorTileRefusal.None || _textureResolver.AssetSelection is not { } textures)
+        {
+            return ActorSpriteComposition.FromUnstated(compose().Sprite,
+                refusal == ActorTileRefusal.None ? ActorTileRefusal.NoDependencyReceipts : refusal);
+        }
+
+        var defaultsBefore = NativeActorTilePersistencePolicy.HasDefaultEnvironment();
+        using var meshReads = _meshArchives.Selection.CaptureReads();
+        using var textureReads = textures.CaptureReads();
+        using var observations = _meshArchives.CaptureObservations();
+        var captured = compose();
+        if (captured.Sprite is not { } sprite)
+        {
+            return ActorSpriteComposition.Nothing;
+        }
+        if (!defaultsBefore || !NativeActorTilePersistencePolicy.HasDefaultEnvironment() || !captured.ProfileAdmitted)
+        {
+            return ActorSpriteComposition.FromUnstated(sprite, ActorTileRefusal.NativeRenderingProfile);
+        }
+        if (captured.TextureReads is null)
+        {
+            return ActorSpriteComposition.FromUnstated(sprite, ActorTileRefusal.IncompleteDependencies);
+        }
+
+        var dependencies = ActorTileDependencySet.TryCreate(meshReads.Receipts,
+            textureReads.Receipts.Concat(captured.TextureReads), observations.Observations, out refusal);
+        return dependencies is null
+            ? ActorSpriteComposition.FromUnstated(sprite, refusal)
+            : ActorSpriteComposition.Stated(sprite, dependencies);
+    }
+
     /// <summary>RenderSprite at a tile recipe; a tile never composes an inventory generation.</summary>
     private SpriteResult? RenderTileSprite(uint npcFormId, ActorThumbnailRecipe recipe,
         CancellationToken cancellationToken)

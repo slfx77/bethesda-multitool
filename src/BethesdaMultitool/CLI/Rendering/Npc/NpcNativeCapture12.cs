@@ -2,9 +2,11 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.ExceptionServices;
+using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
@@ -106,21 +108,51 @@ internal sealed class NpcNativeCapture12 : IDisposable
     internal static SpriteResult CapturePrepared(BethesdaViewerScene scene, int size, bool portrait,
         CancellationToken cancellationToken)
     {
+        return CapturePreparedCore(scene, size, portrait, captureDependencies: false, cancellationToken).Sprite;
+    }
+
+    /// <summary>Captures the same complete scene and its native texture reads, publishing only after native retirement.</summary>
+    /// <param name="scene">The source-bound composed actor scene.</param>
+    /// <param name="size">Validated square tile dimension.</param>
+    /// <param name="portrait">Whether qualified humanoids receive the camera-only crop.</param>
+    /// <param name="cancellationToken">The tile scheduler's cancellation token.</param>
+    /// <returns>Pixels, native reads (null if a resolve/upload was incomplete), and effective-profile admission.</returns>
+    internal static (SpriteResult Sprite, IReadOnlyList<AssetSelectionReceipt>? TextureReads, bool ProfileAdmitted)
+        CapturePreparedWithDependencies(BethesdaViewerScene scene, int size, bool portrait,
+            CancellationToken cancellationToken)
+    {
+        return CapturePreparedCore(scene, size, portrait, captureDependencies: true, cancellationToken);
+    }
+
+    /// <summary>Preserves the one capture and retirement body for ordinary and dependency-stated captures.</summary>
+    private static (SpriteResult Sprite, IReadOnlyList<AssetSelectionReceipt>? TextureReads, bool ProfileAdmitted)
+        CapturePreparedCore(BethesdaViewerScene scene, int size, bool portrait, bool captureDependencies,
+            CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(size, 4096);
         cancellationToken.ThrowIfCancellationRequested();
         SpriteResult? image = null;
+        BethesdaViewerRenderSession12? receiptSession = null;
+        var profileAdmitted = false;
         RunOwned(size, owner =>
         {
             using var preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             preparation.CancelAfter(TimeSpan.FromMinutes(2));
             var token = preparation.Token;
             owner._portrait = portrait;
-            owner.InitializeIndependent(token);
+            owner.InitializeIndependent(captureDependencies, token);
+            receiptSession = owner._session;
             image = owner.CaptureScene(scene, token);
+            profileAdmitted = owner._target is { } target && receiptSession is { } session &&
+                NativeActorTilePersistencePolicy.AdmitsTarget(target.SampleCount,
+                    GpuSceneFormats.SceneColor == Vortice.DXGI.Format.R16G16B16A16_Float,
+                    target.TonemapSettings == GpuTonemapSettings.GammaAcesDefaults,
+                    session.HasDefaultTilePresentation);
         }, waitForCapture: true, cancellationToken);
-        return image ?? throw new InvalidOperationException("Native actor capture completed without pixels.");
+        return (image ?? throw new InvalidOperationException("Native actor capture completed without pixels."),
+            receiptSession?.CapturedTextureReads, profileAdmitted);
     }
 
     /// <summary>Retains the complete native graph before initialization and retires it on the same calling thread.</summary>
@@ -191,12 +223,12 @@ internal sealed class NpcNativeCapture12 : IDisposable
     }
 
     /// <summary>Creates the existing native stack independently so a gallery worker cannot mutate live-viewer descriptors.</summary>
-    private void InitializeIndependent(CancellationToken cancellationToken)
+    private void InitializeIndependent(bool captureDependencies, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         _independentGraphics = BethesdaSceneViewerGraphicsContext12.CreateIndependent();
         cancellationToken.ThrowIfCancellationRequested();
-        _session = new BethesdaViewerRenderSession12();
+        _session = new BethesdaViewerRenderSession12 { CaptureTextureReads = captureDependencies };
         _session.Initialize(_independentGraphics);
         // The callback retains partial construction; the assignment also states successful ownership explicitly.
         _target = GpuOffscreenSceneTarget12.CreateRetained(_independentGraphics.Gpu, _size, _size, target => _target = target);

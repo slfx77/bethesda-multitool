@@ -49,7 +49,10 @@ internal static class NpcRenderPipeline
                 throw new ArgumentException("Explicit load-order appearance and captured DMP appearance are separate views.");
             var order = PluginLoadOrder.Open(LoadOrderOptions.ResolvePaths(settings.EsmPath, settings.LoadOrder),
                 settings.AllowMissingMasters);
-            resolver = NpcAppearanceResolver.Build(order, LoadOrderRecordIndex.Build(order));
+            resolver = NpcAppearanceResolver.Build(
+                order,
+                LoadOrderRecordIndex.Build(order, cancellationToken),
+                cancellationToken);
             WriteAppearanceSources(settings.OutputDir, order, resolver);
         }
         else

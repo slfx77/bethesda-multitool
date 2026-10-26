@@ -1,7 +1,11 @@
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Bsa;
+using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
+using BethesdaMultitool.Core.Orchestration;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Gpu;
@@ -55,6 +59,95 @@ public sealed class NifGpuTextureResolverRecentKeyTests
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    /// <summary>A warm decode contributes its original read hash to both the current capture and its enclosing scope.</summary>
+    [Fact]
+    public void WarmDecodeReplaysItsReadIntoNestedCaptures()
+    {
+        var root = Directory.CreateTempSubdirectory("bmt-native-tile-replay-").FullName;
+        try
+        {
+            var bytes = OneTexelDds();
+            Directory.CreateDirectory(Path.Combine(root, "textures"));
+            File.WriteAllBytes(Path.Combine(root, "textures", "cup.dds"), bytes);
+            using var resolver = new NifGpuTextureResolver(AssetSourcePlan.FromPaths([root]));
+            // The first read discovers companion dependencies and changes the qualified key.
+            Assert.NotNull(resolver.GetTexture("cup.dds"));
+            Assert.NotNull(resolver.GetTexture("cup.dds"));
+            var hits = resolver.CacheHits;
+            using var outer = resolver.AssetSelection!.CaptureReads();
+            using (var inner = resolver.AssetSelection.CaptureReads())
+            {
+                Assert.NotNull(resolver.GetTexture("cup.dds"));
+                Assert.Contains(inner.Receipts, receipt => receipt.PayloadSha256 ==
+                    Convert.ToHexStringLower(SHA256.HashData(bytes)));
+            }
+            Assert.True(resolver.CacheHits > hits);
+            Assert.Contains(outer.Receipts, receipt => receipt.PayloadSha256 ==
+                Convert.ToHexStringLower(SHA256.HashData(bytes)));
+            Assert.True(resolver.HasCompleteReadReceipts);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>The real resolve queue carries nested captures onto its pool workers and retains clean missing lookups.</summary>
+    [Fact]
+    public void AsyncResolveWorkersReturnCompleteReadAndMissReceipts()
+    {
+        var root = Directory.CreateTempSubdirectory("bmt-native-tile-async-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "textures"));
+            File.WriteAllBytes(Path.Combine(root, "textures", "cup.dds"), OneTexelDds());
+            using var resolver = new NifGpuTextureResolver(AssetSourcePlan.FromPaths([root]));
+            using var capture = resolver.AssetSelection!.CaptureReads();
+            var queue = new BoundedResolveQueue<string, GpuTexturePayload>(
+                "NativeTileReceiptTest", 2, resolver.GetTexture);
+            Assert.True(queue.Enqueue("cup.dds"));
+            Assert.True(queue.Enqueue("missing.dds"));
+            queue.Pump();
+            Assert.True(queue.WaitForDrain(TimeSpan.FromSeconds(30)));
+
+            var results = new Dictionary<string, GpuTexturePayload?>();
+            while (queue.TryDequeueCompleted(out var key, out var payload))
+            {
+                results.Add(key, payload);
+            }
+            Assert.NotNull(results["cup.dds"]);
+            Assert.Null(results["missing.dds"]);
+            Assert.True(resolver.HasCompleteReadReceipts);
+            var dependencies = ActorTileDependencySet.TryCreate([], capture.Receipts, [], out var refusal);
+            Assert.Equal(ActorTileRefusal.None, refusal);
+            Assert.Contains(dependencies!.Items, item => item.Outcome == ActorTileDependencyOutcome.Read);
+            Assert.Contains(dependencies.Items, item => item.RequestedPath == @"textures\missing.dds" &&
+                item.Outcome == ActorTileDependencyOutcome.Missing);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>Generated scene textures need no additional source read; a failed generated decode cannot persist fallback pixels.</summary>
+    [Fact]
+    public void GeneratedTextureFailureMakesTheCaptureIncomplete()
+    {
+        using var resolver = new NifGpuTextureResolver(new AssetSourcePlan([]),
+            new Dictionary<string, DecodedTexture>
+            {
+                [@"textures\generated.dds"] = DecodedTexture.FromBaseLevel([1, 2, 3, 255], 1, 1),
+                [@"textures\broken.dds"] = new() { MipLevels = [] }
+            });
+        using var capture = resolver.AssetSelection!.CaptureReads();
+        Assert.NotNull(resolver.GetTexture("generated.dds"));
+        Assert.True(resolver.HasCompleteReadReceipts);
+        Assert.Empty(capture.Receipts);
+        Assert.ThrowsAny<Exception>(() => resolver.GetTexture("broken.dds"));
+        Assert.False(resolver.HasCompleteReadReceipts);
     }
 
     /// <summary>One RGBA8 texel with explicit byte-order masks.</summary>

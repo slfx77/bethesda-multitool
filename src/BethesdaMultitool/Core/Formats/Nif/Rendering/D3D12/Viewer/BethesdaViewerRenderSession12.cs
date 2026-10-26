@@ -3,6 +3,7 @@ using Slfx77.Multitool.Core.Lifetime;
 using System.Diagnostics;
 using System.Numerics;
 using BethesdaMultitool.Core.Actors.Dialogue;
+using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Nif;
@@ -54,6 +55,10 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     private BethesdaViewerPosedScene12? _posedScene;
     private BethesdaSceneViewerGraphicsContext12? _graphics;
     private NifGpuTextureResolver? _textureResolver;
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213", Justification =
+        "The captured scope alias is retained in retirement stage 3 until texture workers and their sources have drained; failures retain it for same-thread retry.")]
+    private AssetSelectionSession.AssetReadScope? _textureReads;
+    private IReadOnlyList<AssetSelectionReceipt>? _capturedTextureReads;
     private GpuTextureCache12? _textureCache;
     private GpuGeometryArena12? _geometryArena;
     private CachedNifMesh12? _mesh;
@@ -87,6 +92,18 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     public BethesdaSceneViewerRenderState State => _state;
 
     public string? StatusMessage => _statusMessage;
+
+    /// <summary>Captures native texture inputs from resolver creation through its drained retirement.</summary>
+    internal bool CaptureTextureReads { get; init; }
+
+    /// <summary>Complete native reads after drained retirement; null if a resolve/upload failed or capture was disabled.</summary>
+    internal IReadOnlyList<AssetSelectionReceipt>? CapturedTextureReads => _capturedTextureReads;
+
+    /// <summary>Whether the static composed pose retained the canonical presentation without live deformation or coverage fallback.</summary>
+    internal bool HasDefaultTilePresentation => !_classicSkinFactorOneRequested &&
+        !_independentSkinAlbedoRequested && !_oblivionEyesRequested &&
+        _scene?.AnimationClips.Count == 0 && _speech is null && _animationUploadFallbackCount == 0 &&
+        (_staticRenderer?.AlphaToCoverageFallbackCount ?? 0) == 0;
 
     public bool RequiresContinuousFrames =>
         _state == BethesdaSceneViewerRenderState.Ready &&
@@ -585,6 +602,11 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             _textureResolver = posed.Source.TexturePlan is { } texturePlan
                 ? new NifGpuTextureResolver(texturePlan, posed.Source.GeneratedTextures)
                 : new NifGpuTextureResolver(posed.Source.TextureSourcePaths, posed.Source.GeneratedTextures);
+            if (CaptureTextureReads)
+            {
+                // Legacy source-only scenes still draw; absent receipts keep their pixels memory-only.
+                _textureReads = _textureResolver.AssetSelection?.CaptureReads();
+            }
             _textureCache = new GpuTextureCache12(
                     graphics.Gpu,
                     graphics.Recorder,
@@ -1260,6 +1282,19 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         var textureResolver = _textureResolver;
         _textureResolver = null;
         QueueRetiredSceneResource(textureResolver, "texture resolver", 2);
+        var textureReads = _textureReads;
+        _textureReads = null;
+        if (textureReads is not null)
+        {
+            // Stage 1 drains all resolve/upload workers; stage 2 releases the source. Keep the scope and
+            // its async children retained across a failed drain, and restore its parent on this owner thread.
+            _retiredSceneResources.Add(() =>
+            {
+                _capturedTextureReads = textureResolver?.HasCompleteReadReceipts == true &&
+                    textureCache?.HasUploadFailure == false ? textureReads.Receipts : null;
+                textureReads.Dispose();
+            }, "native tile texture receipts", 3);
+        }
         var geometryArena = _geometryArena;
         _geometryArena = null;
         QueueRetiredSceneResource(geometryArena, "geometry arena", 1);

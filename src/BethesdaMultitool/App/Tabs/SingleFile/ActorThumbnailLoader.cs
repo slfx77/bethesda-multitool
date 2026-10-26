@@ -26,9 +26,9 @@ namespace BethesdaMultitool;
 ///         never waits for its predecessor; while both exist the diagnostics show two rows.
 ///     </para>
 ///     <para>
-///         Each loader also owns its open's <see cref="ActorTilePersistence" /> (plan slice A4). Native tiles remain
-///         memory-only until their GPU texture reads have complete dependency receipts. The persistence owner records
-///         that refusal and is disposed after the route and native producer have drained.
+///         Each loader also owns its open's <see cref="ActorTilePersistence" /> (plan slice A4). Qualified native tiles
+///         state composition and GPU texture dependencies after capture retirement. Unsupported games or presentation
+///         profiles remain memory-only. Persistence is disposed after the route and native producer have drained.
 ///     </para>
 ///     <para>
 ///         The producer is reached through the service's <see cref="ActorTileRoute" /> (plan slice A9), which the Assets
@@ -118,10 +118,9 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
         }
 
         _started = true;
-        // Native GPU texture reads do not yet provide the disk cache's complete dependency statement.
-        _persistence = ActorTilePersistence.Begin(records, ActorTileRefusal.NoDependencyReceipts, recipe,
+        _persistence = ActorTilePersistence.Begin(records, service.TileDependencyRefusal, recipe,
             ApplicationThumbnailStorage.Thumbnails, ApplicationThumbnailStorage.ActorTileManifests);
-        var producer = new NativeActorTileProducer(service, recipe);
+        var producer = new NativeActorTileProducer(service, recipe, _persistence);
         _nativeProducer = producer;
         var route = new ActorTileRoute(producer, source, _scheduler);
         _routeObservation.Attach(route, () => route.CacheStatistics, route.TrimToBytes);

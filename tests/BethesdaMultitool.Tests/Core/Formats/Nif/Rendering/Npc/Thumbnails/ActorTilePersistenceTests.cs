@@ -65,6 +65,38 @@ public sealed class ActorTilePersistenceTests : IDisposable
         Assert.Equal(Pixels(Boone), served.Image!.Pixels.ToArray());
     }
 
+    /// <summary>The native recipe reuses the existing content-verified store, remains distinct from CPU tiles, and rechecks texture hashes.</summary>
+    [Fact]
+    public async Task NativeRecipeReopensOnlyWithUnchangedDependencies()
+    {
+        var nativeRecipe = ActorThumbnailRecipe.ActorsTabFullNative(96, 1.0);
+        var composer = new CountingComposer();
+        var token = TestContext.Current.CancellationToken;
+        var composition = composer.RenderNpcWithDependencies(Boone, nativeRecipe, token);
+        using (var first = await OpenAsync(nativeRecipe))
+        {
+            Assert.True(first.TryStore(BooneRow, composition, new DecodedImage(2, 2, Pixels(Boone)), token));
+        }
+
+        using (var reopened = await OpenAsync(nativeRecipe))
+        {
+            var image = reopened.TryLoad(BooneRow, composer, token);
+            Assert.NotNull(image);
+            Assert.Equal(Pixels(Boone), image.Pixels.ToArray());
+            Assert.Equal(1, reopened.Hits);
+        }
+        using (var cpu = await OpenAsync())
+        {
+            Assert.Null(cpu.TryLoad(BooneRow, composer, token));
+        }
+        using var changed = await OpenAsync(nativeRecipe);
+        var changedTexture = new CountingComposer(dependency => dependency.Kind == ActorTileDependencyKind.TextureRead
+            ? dependency with { PayloadSha256 = Sha256(99) } : dependency);
+        Assert.Null(changed.TryLoad(BooneRow, changedTexture, token));
+        Assert.Equal(1, changed.VerificationMisses);
+        Assert.Equal(0, changed.Hits);
+    }
+
     /// <summary>
     ///     A creature tile (plan slice A7) persists the same way under its own record kind: a second open serves it
     ///     without composing, and an NPC row that happened to carry the same FormID would not be served its pixels.
@@ -230,6 +262,7 @@ public sealed class ActorTilePersistenceTests : IDisposable
     [Theory]
     [InlineData(ActorTileRefusal.IncompleteDependencies)]
     [InlineData(ActorTileRefusal.RasterizerSwitches)]
+    [InlineData(ActorTileRefusal.NativeRenderingProfile)]
     internal async Task AnUnstatedCompositionIsDrawnButNotStored(ActorTileRefusal refusal)
     {
         var composer = new CountingComposer { Unstated = refusal };
@@ -324,9 +357,9 @@ public sealed class ActorTilePersistenceTests : IDisposable
         return Convert.ToHexStringLower(SHA256.HashData([value]));
     }
 
-    private async Task<ActorTilePersistence> OpenAsync()
+    private async Task<ActorTilePersistence> OpenAsync(ActorThumbnailRecipe? recipe = null)
     {
-        var open = ActorTilePersistence.Begin(Records(), ActorTileRefusal.None, Recipe, Thumbnails(), Manifests());
+        var open = ActorTilePersistence.Begin(Records(), ActorTileRefusal.None, recipe ?? Recipe, Thumbnails(), Manifests());
         await open.ContentSettled.WaitAsync(TestContext.Current.CancellationToken);
         Assert.Equal(ActorTileRefusal.None, open.CurrentRefusal);
         return open;

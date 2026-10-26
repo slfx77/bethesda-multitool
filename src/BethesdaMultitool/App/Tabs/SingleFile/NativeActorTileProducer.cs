@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using BethesdaMultitool.CLI.Rendering.Npc;
+using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
 using Slfx77.Multitool.Core.Media;
 
 namespace BethesdaMultitool;
@@ -21,9 +23,22 @@ internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDispos
 {
     private readonly NpcBrowserService _service;
     private readonly ActorNativeCaptureWorker _worker;
+    private readonly ActorTilePersistence? _persistence;
 
     /// <summary>Borrows the exact service already retained by the gallery route and its foreground-priority scheduler.</summary>
+    /// <param name="service">The source-bound actor service retained by the route.</param>
+    /// <param name="recipe">The complete native actor recipe.</param>
     internal NativeActorTileProducer(NpcBrowserService service, ActorThumbnailRecipe recipe)
+        : this(service, recipe, null)
+    {
+    }
+
+    /// <summary>Borrows the existing open's persistence; the loader retires it after this producer.</summary>
+    /// <param name="service">The source-bound actor service retained by the route.</param>
+    /// <param name="recipe">The canonical native actor recipe.</param>
+    /// <param name="persistence">The existing actor disk cache, or null for memory-only captures.</param>
+    internal NativeActorTileProducer(NpcBrowserService service, ActorThumbnailRecipe recipe,
+        ActorTilePersistence? persistence)
     {
         ArgumentNullException.ThrowIfNull(service);
         if (recipe.Renderer != ActorThumbnailRecipe.NativeFullActorRenderer ||
@@ -34,6 +49,7 @@ internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDispos
             throw new ArgumentException("Native actor tiles require the complete initial-pose actor recipe.", nameof(recipe));
         }
         _service = service;
+        _persistence = persistence;
         Recipe = recipe;
         _worker = new ActorNativeCaptureWorker(RenderCore, NpcNativeCapture12.RetryRetirementOnCurrentThread);
     }
@@ -54,6 +70,51 @@ internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDispos
     {
         ArgumentNullException.ThrowIfNull(actor);
         cancellationToken.ThrowIfCancellationRequested();
+        ActorSpriteComposition? composition = null;
+        if (_persistence is { } persistence)
+        {
+            var refusal = NativeActorTilePersistencePolicy.HasDefaultEnvironment()
+                ? persistence.CurrentRefusal : ActorTileRefusal.NativeRenderingProfile;
+            if (refusal == ActorTileRefusal.None && _service.CreateTileDependencyReader() is { } reader &&
+                persistence.TryLoad(actor, reader, cancellationToken) is { } stored &&
+                NativeActorTilePersistencePolicy.HasDefaultEnvironment())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return ActorTileResult.Drawn(stored);
+            }
+            if ((refusal is ActorTileRefusal.None or ActorTileRefusal.IdentityPending) && _service.CanStateTileDependencies)
+            {
+                // Record even while record identity is being computed: it may settle during this cold native draw.
+                composition = _service.ComposeNativeTileWithDependencies(() => CaptureActor(actor, true, cancellationToken));
+            }
+            else
+            {
+                persistence.NoteUnpersisted(refusal);
+            }
+        }
+
+        var sprite = composition is null ? CaptureActor(actor, false, cancellationToken).Sprite : composition.Sprite;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (sprite is null)
+        {
+            return ActorTileResult.Declined(actor.IsCreature
+                ? NpcSpriteActorTileProducer.NoCreatureGeometryReason
+                : NpcSpriteActorTileProducer.NoGeometryReason);
+        }
+        var image = new DecodedImage(sprite.Width, sprite.Height, sprite.Pixels);
+        if (composition is not null)
+        {
+            _persistence!.TryStore(actor, composition, image, cancellationToken);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        return ActorTileResult.Drawn(image);
+    }
+
+    /// <summary>Composes and captures complete geometry on the fixed worker, with optional post-retirement native receipts.</summary>
+    private (SpriteResult? Sprite, IReadOnlyList<AssetSelectionReceipt>? TextureReads, bool ProfileAdmitted)
+        CaptureActor(NpcListItem actor, bool captureDependencies, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         var started = Stopwatch.GetTimestamp();
         var scene = actor.IsCreature
             ? _service.BuildCreatureViewerScene(actor.FormId, cancellationToken: cancellationToken)
@@ -67,15 +128,16 @@ internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDispos
         cancellationToken.ThrowIfCancellationRequested();
         if (scene is null)
         {
-            return ActorTileResult.Declined(actor.IsCreature
-                ? NpcSpriteActorTileProducer.NoCreatureGeometryReason
-                : NpcSpriteActorTileProducer.NoGeometryReason);
+            return (null, [], false);
         }
         // Existing composition applies authored KF poses where supported and explicitly keeps Skyrim in bind pose.
-        var sprite = NpcNativeCapture12.CapturePrepared(scene, Recipe.CellPixels, portrait: true, cancellationToken);
+        var captured = captureDependencies
+            ? NpcNativeCapture12.CapturePreparedWithDependencies(scene, Recipe.CellPixels, portrait: true, cancellationToken)
+            : (NpcNativeCapture12.CapturePrepared(scene, Recipe.CellPixels, portrait: true, cancellationToken),
+                (IReadOnlyList<AssetSelectionReceipt>)[], false);
         cancellationToken.ThrowIfCancellationRequested();
         Logger.Instance.Info("[ActorGallery] native full-actor tile formId=0x{0:X8}, size={1}, elapsedMs={2:F1}, independent context retired.",
             actor.FormId, Recipe.CellPixels, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-        return ActorTileResult.Drawn(new DecodedImage(sprite.Width, sprite.Height, sprite.Pixels));
+        return captured;
     }
 }
