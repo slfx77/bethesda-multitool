@@ -64,7 +64,9 @@ public sealed class NpcNativeCapturePolicyTests
     [InlineData(BethesdaGame.Skyrim, true, false)]
     [InlineData(BethesdaGame.Fallout3, true, false)]
     [InlineData(BethesdaGame.FalloutNewVegas, true, true)]
+    [InlineData(BethesdaGame.Oblivion, true, false)]
     [InlineData(BethesdaGame.Oblivion, false, true)]
+    [InlineData(BethesdaGame.Oblivion, true, true)]
     public void QualifiedRecordKindsAreAccepted(BethesdaGame game, bool hasNpcs, bool hasCreatures)
     {
         NpcNativeCapturePolicy.ValidateSelection(game, hasNpcs, hasCreatures);
@@ -72,7 +74,8 @@ public sealed class NpcNativeCapturePolicyTests
 
     /// <summary>A mixed selection cannot silently lose or reroute an unqualified record kind.</summary>
     [Theory]
-    [InlineData(BethesdaGame.Oblivion, true, true)]
+    [InlineData(BethesdaGame.Morrowind, true, false)]
+    [InlineData(BethesdaGame.Fallout4, true, false)]
     [InlineData(BethesdaGame.Skyrim, true, true)]
     [InlineData(BethesdaGame.Fallout3, true, true)]
     [InlineData(BethesdaGame.Fallout3, false, true)]
