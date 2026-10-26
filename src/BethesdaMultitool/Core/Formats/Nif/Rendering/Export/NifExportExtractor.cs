@@ -30,6 +30,7 @@ internal static class NifExportExtractor
         var shapePropertyMap = new Dictionary<int, List<int>>();
         var shapeSkinInstanceMap = new Dictionary<int, int>();
         var worldTransforms = new Dictionary<int, Matrix4x4>();
+        var localTransforms = new Dictionary<int, Matrix4x4>();
 
         NifSceneGraphWalker.ClassifyBlocks(
             data,
@@ -43,9 +44,10 @@ internal static class NifExportExtractor
 
         RemoveHiddenShapes(data, nif, shapeDataMap, shapePropertyMap, shapeSkinInstanceMap);
         ApplyShapeFilter(data, nif, shapeDataMap, shapePropertyMap, shapeSkinInstanceMap, filterShapeName);
-        NifSceneGraphWalker.ComputeWorldTransforms(data, nif, nodeChildren, worldTransforms, animOverrides);
+        NifSceneGraphWalker.ComputeWorldTransforms(data, nif, nodeChildren, worldTransforms, animOverrides,
+            localTransforms: localTransforms);
 
-        var nodes = ExtractNodes(data, nif, nodeChildren, worldTransforms);
+        var nodes = ExtractNodes(data, nif, nodeChildren, worldTransforms, localTransforms);
         var meshParts = ExtractMeshParts(
             data,
             nif,
@@ -55,6 +57,7 @@ internal static class NifExportExtractor
             shapeSkinInstanceMap,
             treeAnimationShapes,
             worldTransforms,
+            localTransforms,
             preSkinMorphDeltas,
             preSkinMorphTarget);
 
@@ -130,13 +133,19 @@ internal static class NifExportExtractor
         byte[] data,
         NifInfo nif,
         Dictionary<int, List<int>> nodeChildren,
-        Dictionary<int, Matrix4x4> worldTransforms)
+        Dictionary<int, Matrix4x4> worldTransforms,
+        Dictionary<int, Matrix4x4> localTransforms)
     {
         var childToParent = new Dictionary<int, int>();
+        var ambiguousParents = new HashSet<int>();
         foreach (var (parentIndex, children) in nodeChildren)
         {
             foreach (var childIndex in children)
             {
+                if (childToParent.TryGetValue(childIndex, out var previous) && previous != parentIndex)
+                {
+                    ambiguousParents.Add(childIndex);
+                }
                 childToParent[childIndex] = parentIndex;
             }
         }
@@ -160,27 +169,26 @@ internal static class NifExportExtractor
                 ? $"Node_{blockIndex}"
                 : lookupName;
 
-            // Derive local transform from the world transform hierarchy so that animation
-            // overrides (idle pose) are reflected in the exported nodes.  Reading the local
-            // transform directly from the NIF block would give the bind-pose value, causing
-            // the GLB skeleton to ignore idle animation.
-            Matrix4x4 localTransform;
-            if (childToParent.TryGetValue(blockIndex, out var parentIndex) &&
-                worldTransforms.TryGetValue(parentIndex, out var parentWorld) &&
-                Matrix4x4.Invert(parentWorld, out var invParentWorld))
+            // Retain the walker's effective local, including any selected animation override.
+            // World * inverse(parent) adds rounding and loses locals below singular parents.
+            var localTransform = localTransforms[blockIndex];
+            if (ambiguousParents.Contains(blockIndex))
             {
-                localTransform = worldTransform * invParentWorld;
-            }
-            else
-            {
+                // The legacy export graph chooses the last listed parent, while traversal may
+                // have reached the node through another parent. Preserve that reconstruction.
                 localTransform = worldTransform;
+                if (worldTransforms.TryGetValue(childToParent[blockIndex], out var parentWorld) &&
+                    Matrix4x4.Invert(parentWorld, out var inverseParent))
+                {
+                    localTransform = worldTransform * inverseParent;
+                }
             }
 
             nodes.Add(new ExtractedNode(
                 blockIndex,
                 displayName,
                 lookupName,
-                childToParent.ContainsKey(blockIndex) ? parentIndex : null,
+                childToParent.TryGetValue(blockIndex, out var parentIndex) ? parentIndex : null,
                 localTransform,
                 worldTransform));
         }
@@ -197,15 +205,21 @@ internal static class NifExportExtractor
         Dictionary<int, int> shapeSkinInstanceMap,
         HashSet<int> treeAnimationShapes,
         Dictionary<int, Matrix4x4> worldTransforms,
+        Dictionary<int, Matrix4x4> localTransforms,
         float[]? preSkinMorphDeltas,
         NifPreSkinMorphTarget? preSkinMorphTarget)
     {
         var meshParts = new List<ExtractedMeshPart>();
         var parentByChild = new Dictionary<int, int>();
+        var ambiguousParents = new HashSet<int>();
         foreach (var (parentIndex, children) in nodeChildren)
         {
             foreach (var childIndex in children)
             {
+                if (parentByChild.TryGetValue(childIndex, out var previous) && previous != parentIndex)
+                {
+                    ambiguousParents.Add(childIndex);
+                }
                 parentByChild.TryAdd(childIndex, parentIndex);
             }
         }
@@ -279,11 +293,17 @@ internal static class NifExportExtractor
                                        NifSceneGraphWalker.NodeTypes.Contains(nif.Blocks[parentIndex].TypeName)
                 ? parentIndex
                 : (int?)null;
-            var shapeLocalTransform = parentNodeBlockIndex is int parentBlockIndex &&
-                                      worldTransforms.TryGetValue(parentBlockIndex, out var parentWorld) &&
-                                      Matrix4x4.Invert(parentWorld, out var inverseParentWorld)
-                ? shapeWorldTransform * inverseParentWorld
-                : shapeWorldTransform;
+            var shapeLocalTransform = localTransforms.GetValueOrDefault(shapeIndex, shapeWorldTransform);
+            if (ambiguousParents.Contains(shapeIndex))
+            {
+                shapeLocalTransform = shapeWorldTransform;
+                if (parentNodeBlockIndex is { } storedParent &&
+                    worldTransforms.TryGetValue(storedParent, out var parentWorld) &&
+                    Matrix4x4.Invert(parentWorld, out var inverseParent))
+                {
+                    shapeLocalTransform = shapeWorldTransform * inverseParent;
+                }
+            }
 
             meshParts.Add(new ExtractedMeshPart
             {

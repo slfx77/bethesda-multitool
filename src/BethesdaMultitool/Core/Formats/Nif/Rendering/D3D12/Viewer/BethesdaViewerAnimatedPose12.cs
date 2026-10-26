@@ -25,6 +25,8 @@ internal sealed class BethesdaViewerAnimatedPose12
     private readonly GpuMeshUploader.GpuVertex[][] _verticesByPart;
     private readonly bool[] _supportedParts;
     private readonly DecodedBethesdaViewerScene12 _scene;
+    private readonly bool[] _nodeVisibility;
+    private bool _posePrepared;
 
     internal BethesdaViewerAnimatedPose12(
         DecodedBethesdaViewerScene12 scene,
@@ -38,13 +40,36 @@ internal sealed class BethesdaViewerAnimatedPose12
         _scene = scene;
         _mesh = mesh;
         _nodeWorlds = scene.Nodes.Select(static node => node.WorldTransform).ToArray();
+        _nodeVisibility = Enumerable.Repeat(true, scene.Nodes.Count).ToArray();
         _evaluator = clip is null ? null : new BethesdaViewerAnimationPoseEvaluator(
             scene.Nodes.Select(static node => node.LocalTransform).ToArray(),
             scene.Nodes.Select(static node => node.ParentIndex).ToArray(),
             clip);
 
         var affectedNodes = clip is null ? new bool[scene.Nodes.Count] : ResolveAffectedNodes(scene, clip);
+        if (clip?.HavokAnimation is { } havok)
+        {
+            var mapped = havok.BoundNodeIndices.ToHashSet();
+            foreach (var part in scene.MeshParts)
+            {
+                if (part.Skin is { } skin && skin.JointNodeIndices.Any(joint => !mapped.Contains(joint)))
+                {
+                    throw new NotSupportedException("Explicit HKX playback requires every native skin joint to have an exact skeleton binding.");
+                }
+            }
+        }
         var affectedParts = ResolveAffectedParts(scene, affectedNodes);
+        if (clip?.HavokAnimation is not null)
+        {
+            for (var partIndex = 0; partIndex < scene.MeshParts.Count; partIndex++)
+            {
+                var part = scene.MeshParts[partIndex];
+                if (!affectedParts[partIndex] && part.Submesh.Vertices.Length != 0 && part.Submesh.Indices.Length != 0)
+                {
+                    throw new NotSupportedException($"Explicit HKX part {partIndex} has no bound skeleton or rigid attachment ancestry.");
+                }
+            }
+        }
         var morphsByPart = (clip?.GeometryMorphTracks ?? [])
             .ToDictionary(static track => track.MeshPartIndex, static track => track.Morph);
         foreach (var partIndex in morphsByPart.Keys) affectedParts[partIndex] = true;
@@ -89,8 +114,19 @@ internal sealed class BethesdaViewerAnimatedPose12
                 // Dedicated raw sky copies its own camera-centred geometry and never consumes the
                 // cached submesh VBV. Do not claim playback for a clip whose only affected geometry
                 // is on that route. Water and other diverted geometry have no cached source entry.
+                if (clip?.HavokAnimation is not null && affectedParts[partIndex] &&
+                    source.Submesh.Vertices.Length != 0 && source.Submesh.Indices.Length != 0)
+                {
+                    throw new NotSupportedException($"Explicit HKX part {partIndex} has no complete dynamic native draw route.");
+                }
                 _verticesByPart[partIndex] = [];
                 continue;
+            }
+
+            if (clip?.HavokAnimation is not null &&
+                (cached.IsBillboard || cached.IsLeafBillboard || cached.ParticleCenters is not null || cached.LiveParticles is not null))
+            {
+                throw new NotSupportedException($"Explicit HKX part {partIndex} requires an unsupported billboard or particle pose route.");
             }
 
             var scratch = new PartScratch(
@@ -132,6 +168,82 @@ internal sealed class BethesdaViewerAnimatedPose12
 
     internal bool HasAnimatedGeometry => _parts.Length > 0;
 
+    /// <summary>Samples the same node worlds, visibility and stitched vertices used by native uploads before camera framing.</summary>
+    /// <param name="clockSeconds">The explicit clip clock, also used for the subsequent native frame.</param>
+    /// <param name="speechFrame">Optional existing speech sample; portrait callers decline speech.</param>
+    internal void PreparePose(float clockSeconds, ActorSpeechFrame? speechFrame = null)
+    {
+        _posePrepared = false;
+        _evaluator?.EvaluateNodeWorlds(clockSeconds, _nodeWorlds);
+        _evaluator?.EvaluateNodeVisibility(clockSeconds, _nodeVisibility);
+        foreach (var part in _parts)
+        {
+            part.Pose(_nodeWorlds, clockSeconds, speechFrame);
+        }
+        BethesdaViewerScenePoseMaterializer12.ApplyBoundaryStitchGroups(
+            _scene, _verticesByPart, _supportedParts, warnings: null);
+        _posePrepared = true;
+    }
+
+    /// <summary>Reads effective owner-node visibility only after a complete pose sample.</summary>
+    /// <param name="partIndex">Exact materialization source-part ordinal.</param>
+    /// <returns>The authored effective visibility; unsampled ordinary scenes retain their existing visibility.</returns>
+    internal bool IsPartVisible(int partIndex)
+    {
+        if (!_posePrepared) return true;
+        if ((uint)partIndex >= (uint)_scene.MeshParts.Count)
+            throw new InvalidDataException("Animated draw lost its source part identity.");
+        var node = _scene.MeshParts[partIndex].NodeIndex ?? BethesdaViewerScene.RootNodeIndex;
+        return _nodeVisibility[node];
+    }
+
+    /// <summary>Returns a sampled node world from the same complete pose as the staged vertices.</summary>
+    internal Matrix4x4 GetPreparedNodeWorld(int nodeIndex) => _posePrepared
+        ? _nodeWorlds[nodeIndex] : throw new InvalidOperationException("The actor pose has not been sampled.");
+
+    /// <summary>Supplies the current indexed-geometry center to transparent ordering, without changing authored layer order.</summary>
+    /// <param name="partIndex">Exact materialization source-part ordinal.</param>
+    /// <returns>The sampled center, or null when the existing static center remains authoritative.</returns>
+    internal Vector3? GetPreparedPartCenter(int partIndex)
+    {
+        if (!_posePrepared) return null;
+        if ((uint)partIndex >= (uint)_scene.MeshParts.Count)
+            throw new InvalidDataException("Animated ordering lost its source part identity.");
+        if (!_supportedParts[partIndex]) return null;
+        var vertices = _verticesByPart[partIndex];
+        var minimum = new Vector3(float.PositiveInfinity);
+        var maximum = new Vector3(float.NegativeInfinity);
+        foreach (var index in _scene.MeshParts[partIndex].Submesh.Indices)
+        {
+            if (index >= vertices.Length)
+                throw new InvalidDataException("Animated ordering contains an invalid source vertex index.");
+            minimum = Vector3.Min(minimum, vertices[index].Position);
+            maximum = Vector3.Max(maximum, vertices[index].Position);
+        }
+        return minimum * 0.5f + maximum * 0.5f;
+    }
+
+    /// <summary>Enumerates visible posed source parts, retaining the materialized static vertices for unaffected parts.</summary>
+    /// <param name="baseline">The exact materialized scene sharing source part ordinals.</param>
+    /// <returns>Current scene-space vertices after skinning and stitching, with unchanged part identities.</returns>
+    internal IEnumerable<(int Part, Vector3 Position)> PreparedPositions(BethesdaViewerPosedScene12 baseline)
+    {
+        if (!_posePrepared || !ReferenceEquals(baseline.Source, _scene))
+            throw new InvalidOperationException("Posed bounds require the exact sampled actor scene.");
+        for (var part = 0; part < _scene.MeshParts.Count; part++)
+        {
+            if (!IsPartVisible(part)) continue;
+            var vertices = _supportedParts[part] ? _verticesByPart[part] : baseline.Mesh.Submeshes[part].Vertices;
+            // Bounds must describe submitted indexed geometry, not unused source-buffer capacity.
+            foreach (var index in _scene.MeshParts[part].Submesh.Indices)
+            {
+                if (index >= vertices.Length)
+                    throw new InvalidDataException("Posed bounds contain an invalid source vertex index.");
+                yield return (part, vertices[index].Position);
+            }
+        }
+    }
+
     /// <summary>
     ///     Clears stale ring addresses, evaluates one pose, and publishes all affected VBVs only
     ///     after every ring allocation succeeds. A tight ring therefore falls back coherently to
@@ -154,17 +266,7 @@ internal sealed class BethesdaViewerAnimatedPose12
             return false;
         }
 
-        _evaluator?.EvaluateNodeWorlds(clockSeconds, _nodeWorlds);
-        foreach (var part in _parts)
-        {
-            part.Pose(_nodeWorlds, clockSeconds, speechFrame);
-        }
-
-        BethesdaViewerScenePoseMaterializer12.ApplyBoundaryStitchGroups(
-            _scene,
-            _verticesByPart,
-            _supportedParts,
-            warnings: null);
+        PreparePose(clockSeconds, speechFrame);
 
         // One batch reservation makes ring admission atomic. If it cannot fit, TryAllocate leaves
         // the bump pointer untouched so the static material passes keep their constant-buffer
@@ -175,6 +277,7 @@ internal sealed class BethesdaViewerAnimatedPose12
                 out var upload,
                 alignment: 16))
         {
+            _posePrepared = false;
             return false;
         }
 
@@ -222,6 +325,17 @@ internal sealed class BethesdaViewerAnimatedPose12
             if ((uint)track.NodeIndex < (uint)affected.Length)
             {
                 affected[track.NodeIndex] = true;
+            }
+        }
+        if (clip.HavokAnimation is { } havok)
+        {
+            foreach (var node in havok.BoundNodeIndices)
+            {
+                affected[node] = true;
+            }
+            foreach (var node in havok.VisibilityNodeIndices)
+            {
+                affected[node] = true;
             }
         }
 

@@ -9,6 +9,41 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 /// <summary>Native actor capture admits supported composition options and refuses unsupported sprite behavior explicitly.</summary>
 public sealed class NpcNativeCapturePolicyTests
 {
+    /// <summary>An explicit pair preserves the requested time and portrait without changing legacy defaults.</summary>
+    [Fact]
+    public void ExplicitHavokPairAcceptsFixedSampleAndKeepsLegacyDefaults()
+    {
+        NpcNativeCapturePolicy.ValidateHavokOptions(Settings());
+        var request = HavokSettings();
+        NpcNativeCapturePolicy.Validate(request);
+        Assert.Equal(1.25f, request.AnimationTime);
+        Assert.True(request.Portrait);
+        Assert.False(request.NoEquip);
+        Assert.False(request.NoWeapon);
+        Assert.Null(request.AnimOverride);
+        Assert.Throws<NotSupportedException>(() => NpcNativeCapturePolicy.ValidateCreatureOptions(request));
+    }
+
+    /// <summary>Partial sources, invalid clocks and competing rendering/pose choices are refused before any archive opens.</summary>
+    /// <param name="change">One unsupported request on an otherwise valid original-clip capture.</param>
+    [Theory]
+    [InlineData("missing-animation")]
+    [InlineData("missing-skeleton")]
+    [InlineData("time-only")]
+    [InlineData("negative-time")]
+    [InlineData("nan-time")]
+    [InlineData("infinite-time")]
+    [InlineData("no-gpu")]
+    [InlineData("cpu")]
+    [InlineData("head-only")]
+    [InlineData("bind-pose")]
+    [InlineData("legacy-animation")]
+    public void ExplicitHavokRefusesIncompleteOrCompetingRequests(string change)
+    {
+        var failure = Record.Exception(() => NpcNativeCapturePolicy.ValidateHavokOptions(HavokSettings(change)));
+        Assert.True(failure is ArgumentException or NotSupportedException, failure?.ToString());
+    }
+
     /// <summary>Only qualified game families enter the native path when GPU rendering is requested.</summary>
     [Theory]
     [InlineData(BethesdaGame.Skyrim, true)]
@@ -192,6 +227,29 @@ public sealed class NpcNativeCapturePolicyTests
 
         Assert.Throws<NotSupportedException>(() => NpcNativeCapturePolicy.Validate(settings));
     }
+
+    /// <summary>Creates explicit source descriptors without reading fixtures or allocating native resources.</summary>
+    private static NpcRenderSettings HavokSettings(string? change = null) => new()
+    {
+        EsmPath = "Skyrim.esm",
+        MeshesBsaPath = "Skyrim - Meshes.bsa",
+        OutputDir = "captures",
+        ForceGpu = change != "no-gpu",
+        ForceCpu = change == "cpu",
+        HeadOnly = change == "head-only",
+        BindPose = change == "bind-pose",
+        AnimOverride = change == "legacy-animation" ? "legacy.kf" : null,
+        Portrait = true,
+        HavokAnimation = change is "missing-animation" or "time-only" ? null : @"actors\character\animations\female\mt_idle.hkx",
+        HavokSkeleton = change is "missing-skeleton" or "time-only" ? null : @"actors\character\character assets female\skeleton_female.hkx",
+        AnimationTime = change switch
+        {
+            "negative-time" => -1f,
+            "nan-time" => float.NaN,
+            "infinite-time" => float.PositiveInfinity,
+            _ => 1.25f
+        }
+    };
 
     /// <summary>Creates valid source descriptors with at most one unsupported option, leaving all other defaults intact.</summary>
     private static NpcRenderSettings Settings(

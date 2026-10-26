@@ -2628,4 +2628,20 @@ Creature type: {3}</value></data>
   <data name="Cli_Common_FileNotFound" xml:space="preserve"><value>File not found: {0}</value></data>
   <data name="Cli_Program_InputPathNotFound" xml:space="preserve"><value>Input path not found: {0}</value></data>
   <data name="Cli_Program_Banner" xml:space="preserve"><value>Analyze and convert assets across Bethesda games - CLI Mode</value></data>
+  <data name="Cli_RenderNpcCommand_Create_havokAnimationOption_Help" xml:space="preserve">
+    <value>Explicit original Skyrim animation HKX virtual path in the selected mesh archives; requires --gpu and --havok-skeleton</value>
+  </data>
+  <data name="Cli_RenderNpcCommand_Create_havokSkeletonOption_Help" xml:space="preserve">
+    <value>Explicit HKX skeleton virtual path matching the selected animation; no sibling or default idle is inferred</value>
+  </data>
+  <data name="Cli_RenderNpcCommand_Create_animationTimeOption_Help" xml:space="preserve">
+    <value>Fixed sample time in seconds for the explicit HKX pair (default: 0); must lie within the selected clip</value>
+  </data>
+  <data name="Cli_HavokPairRequired" xml:space="preserve"><value>Explicit HKX capture requires both --havok-animation and --havok-skeleton virtual asset paths.</value></data>
+  <data name="Cli_HavokTimeInvalid" xml:space="preserve"><value>--animation-time must be finite and nonnegative.</value></data>
+  <data name="Cli_HavokOptionsUnsupported" xml:space="preserve"><value>Explicit HKX capture requires --gpu and a complete actor without --cpu, --head-only, --bind-pose or --anim.</value></data>
+  <data name="Cli_HavokOriginalSkyrimRequired" xml:space="preserve"><value>Explicit HKX capture currently requires a complete original Skyrim NPC.</value></data>
+  <data name="Cli_HavokExportUnsupported" xml:space="preserve"><value>Explicit HKX sampling is supported only by native actor capture, not GLB export.</value></data>
+  <data name="Cli_HavokSample" xml:space="preserve"><value>Explicit HKX sample: source={0}, seconds={1:R}</value></data>
+  <data name="Cli_HavokPortraitUnavailable" xml:space="preserve"><value>The selected HKX sample has no qualified visible portrait bounds; the requested portrait was not replaced with a full-body capture.</value></data>
 </root>

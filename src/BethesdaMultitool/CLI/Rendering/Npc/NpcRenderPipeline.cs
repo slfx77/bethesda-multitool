@@ -22,6 +22,7 @@ internal static class NpcRenderPipeline
 {
     internal static void Run(NpcRenderSettings settings, CancellationToken cancellationToken = default)
     {
+        NpcNativeCapturePolicy.ValidateHavokOptions(settings);
         var error = NpcPipelineHelpers.ValidateInputPaths(
             settings.MeshesBsaPath,
             settings.ExtraMeshesBsaPaths,
@@ -68,6 +69,10 @@ internal static class NpcRenderPipeline
         }
 
         AnsiConsole.MarkupLine("Scanning NPC_, CREA, and RACE records...");
+        if (settings.HavokAnimation is not null && resolver.Game != BethesdaMultitool.Core.Games.BethesdaGame.Skyrim)
+        {
+            throw new NotSupportedException(CliText.Get("Cli_HavokOriginalSkyrimRequired"));
+        }
         AnsiConsole.MarkupLine(
             "Found [green]{0}[/] NPCs, [green]{1}[/] creatures, [green]{2}[/] races",
             resolver.NpcCount,

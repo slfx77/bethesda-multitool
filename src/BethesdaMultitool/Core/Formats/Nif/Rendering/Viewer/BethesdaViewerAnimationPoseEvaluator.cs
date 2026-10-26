@@ -4,7 +4,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 
 /// <summary>
-///     Allocation-free sampler for one native-viewer clip. Construction snapshots the rest graph
+///     Sampler for one native-viewer clip. Construction snapshots the rest graph
 ///     and builds the node-index track table once; <see cref="EvaluateNodeWorlds" /> then writes a
 ///     complete pose into caller-owned storage on every frame.
 /// </summary>
@@ -13,6 +13,10 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
     private readonly int[] _parentIndices;
     private readonly RestTransform[] _restTransforms;
     private readonly BethesdaViewerNodeAnimationTrack?[] _tracksByNode;
+    private readonly Matrix4x4[] _restLocalTransforms;
+    private readonly Matrix4x4[] _havokNodeLocals;
+    private readonly bool[] _havokVisibility;
+    private int? _havokTimeBits;
 
     internal BethesdaViewerAnimationPoseEvaluator(
         IReadOnlyList<Matrix4x4> restLocalTransforms,
@@ -41,6 +45,9 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
         _parentIndices = new int[parentIndices.Count];
         _restTransforms = new RestTransform[restLocalTransforms.Count];
         _tracksByNode = new BethesdaViewerNodeAnimationTrack?[restLocalTransforms.Count];
+        _restLocalTransforms = restLocalTransforms.ToArray();
+        _havokNodeLocals = new Matrix4x4[clip.HavokAnimation is null ? 0 : restLocalTransforms.Count];
+        _havokVisibility = new bool[clip.HavokAnimation is null ? 0 : restLocalTransforms.Count];
         for (var nodeIndex = 0; nodeIndex < restLocalTransforms.Count; nodeIndex++)
         {
             var parentIndex = parentIndices[nodeIndex] ?? -1;
@@ -81,6 +88,23 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
         if (nodeWorlds.Length < _restTransforms.Length)
         {
             throw new ArgumentException("Node-world output span is too small.", nameof(nodeWorlds));
+        }
+
+        if (Clip.HavokAnimation is { } havok)
+        {
+            EnsureHavokSample(clockSeconds);
+            for (var nodeIndex = 0; nodeIndex < _restTransforms.Length; nodeIndex++)
+            {
+                var boneIndex = havok.BoneForNode(nodeIndex);
+                var parent = _parentIndices[nodeIndex];
+                var local = boneIndex >= 0 ? _havokNodeLocals[nodeIndex] : _restLocalTransforms[nodeIndex];
+                nodeWorlds[nodeIndex] = local * (parent >= 0 ? nodeWorlds[parent] : Matrix4x4.Identity);
+                if (!IsFinite(nodeWorlds[nodeIndex]))
+                {
+                    throw new InvalidDataException($"HKX animation node {nodeIndex} produced a non-finite world transform.");
+                }
+            }
+            return;
         }
 
         for (var nodeIndex = 0; nodeIndex < _restTransforms.Length; nodeIndex++)
@@ -181,6 +205,47 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
                     $"Animation node {nodeIndex} produced a non-finite world transform.");
             }
         }
+    }
+
+    /// <summary>
+    /// Evaluates written HKX visibility controllers and their descendants. Unwritten channels
+    /// leave source presentation unchanged; they are never filled from a reference-float guess.
+    /// </summary>
+    /// <param name="clockSeconds">The same playback clock used for geometry.</param>
+    /// <param name="nodeVisibility">Caller-owned output, in exact native node order.</param>
+    internal void EvaluateNodeVisibility(float clockSeconds, Span<bool> nodeVisibility)
+    {
+        if (nodeVisibility.Length < NodeCount)
+        {
+            throw new ArgumentException("Node visibility output span is too small.", nameof(nodeVisibility));
+        }
+        nodeVisibility[..NodeCount].Fill(true);
+        if (Clip.HavokAnimation is not null)
+        {
+            EnsureHavokSample(clockSeconds);
+            _havokVisibility.AsSpan().CopyTo(nodeVisibility);
+        }
+        for (var node = 0; node < NodeCount; node++)
+        {
+            var parent = _parentIndices[node];
+            if (parent >= 0)
+            {
+                nodeVisibility[node] &= nodeVisibility[parent];
+            }
+        }
+    }
+
+    /// <summary>Shares one exact sample between geometry and visibility consumers at the same mapped clock.</summary>
+    private void EnsureHavokSample(float clockSeconds)
+    {
+        var time = MapTime(clockSeconds, 1f, 0f, Clip.StartTime, Clip.EndTime, Clip.Loops, Clip.PingPongs);
+        var bits = BitConverter.SingleToInt32Bits(time);
+        if (_havokTimeBits == bits)
+        {
+            return;
+        }
+        Clip.HavokAnimation!.Evaluate(time, _havokNodeLocals, _havokVisibility);
+        _havokTimeBits = bits;
     }
 
     internal static float MapTime(

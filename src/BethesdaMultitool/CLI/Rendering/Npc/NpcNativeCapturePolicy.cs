@@ -1,3 +1,4 @@
+using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.CLI.Rendering.Npc;
@@ -5,6 +6,31 @@ namespace BethesdaMultitool.CLI.Rendering.Npc;
 /// <summary>Admits the existing native actor presentation without silently ignoring sprite-only options.</summary>
 internal static class NpcNativeCapturePolicy
 {
+    /// <summary>Requires explicit paired HKX source selection without reinterpreting the existing KF option.</summary>
+    /// <param name="settings">The existing render command request before source or native allocation.</param>
+    /// <exception cref="ArgumentException">The explicit source pair or sample time is incomplete or invalid.</exception>
+    /// <exception cref="NotSupportedException">The request would silently substitute another composition/rendering route.</exception>
+    internal static void ValidateHavokOptions(NpcRenderSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (settings.HavokAnimation is null && settings.HavokSkeleton is null && settings.AnimationTime is null)
+        {
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(settings.HavokAnimation) || string.IsNullOrWhiteSpace(settings.HavokSkeleton))
+        {
+            throw new ArgumentException(CliText.Get("Cli_HavokPairRequired"));
+        }
+        if (settings.AnimationTime is { } time && (!float.IsFinite(time) || time < 0))
+        {
+            throw new ArgumentException(CliText.Get("Cli_HavokTimeInvalid"));
+        }
+        if (!settings.ForceGpu || settings.ForceCpu || settings.HeadOnly || settings.BindPose || settings.AnimOverride is not null)
+        {
+            throw new NotSupportedException(CliText.Get("Cli_HavokOptionsUnsupported"));
+        }
+    }
+
     /// <summary>Limits native CLI admission to the game families qualified by original actor captures.</summary>
     internal static bool ShouldUseNativeCapture(BethesdaGame game, bool forceGpu)
     {
@@ -26,6 +52,10 @@ internal static class NpcNativeCapturePolicy
     internal static void ValidateCreatureOptions(NpcRenderSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        if (settings.HavokAnimation is not null)
+        {
+            throw new NotSupportedException(CliText.Get("Cli_HavokOriginalSkyrimRequired"));
+        }
         if (settings.HeadOnly || settings.NoEgm || settings.NoEgt)
         {
             throw new NotSupportedException(
@@ -41,6 +71,7 @@ internal static class NpcNativeCapturePolicy
     internal static void Validate(NpcRenderSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        ValidateHavokOptions(settings);
         if (settings.SpriteSize is < 1 or > 4096)
         {
             throw new ArgumentOutOfRangeException(nameof(settings), "Native actor capture size must be between 1 and 4096 pixels.");

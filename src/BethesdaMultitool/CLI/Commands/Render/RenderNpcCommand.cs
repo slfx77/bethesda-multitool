@@ -158,6 +158,18 @@ public static class RenderNpcCommand
         {
             Description = CliText.Get("Cli_RenderNpcCommand_Create_animOption_Help")
         };
+        var havokAnimationOption = new Option<string?>("--havok-animation")
+        {
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_havokAnimationOption_Help")
+        };
+        var havokSkeletonOption = new Option<string?>("--havok-skeleton")
+        {
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_havokSkeletonOption_Help")
+        };
+        var animationTimeOption = new Option<float?>("--animation-time")
+        {
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_animationTimeOption_Help")
+        };
         var isoOption = new Option<bool>("--iso")
         {
             Description = CliText.Get("Cli_RenderNpcCommand_Create_isoOption_Help"),
@@ -214,6 +226,9 @@ public static class RenderNpcCommand
         command.Options.Add(wireframeOption);
         command.Options.Add(bindPoseOption);
         command.Options.Add(animOption);
+        command.Options.Add(havokAnimationOption);
+        command.Options.Add(havokSkeletonOption);
+        command.Options.Add(animationTimeOption);
         command.Options.Add(isoOption);
         command.Options.Add(elevationOption);
         command.Options.Add(sideOption);
@@ -238,6 +253,11 @@ public static class RenderNpcCommand
             var compareRaceTextureFgts = parseResult.GetValue(compareRaceTextureFgtsOption);
             if (parseResult.GetValue(glbOption))
             {
+                if (parseResult.GetValue(havokAnimationOption) is not null ||
+                    parseResult.GetValue(havokSkeletonOption) is not null || parseResult.GetValue(animationTimeOption) is not null)
+                {
+                    throw new ArgumentException(CliText.Get("Cli_HavokExportUnsupported"));
+                }
                 if (parseResult.GetValue(portraitOption))
                 {
                     throw new ArgumentException("--portrait is not supported in GLB export mode.");
@@ -364,6 +384,9 @@ public static class RenderNpcCommand
                 Wireframe = parseResult.GetValue(wireframeOption),
                 BindPose = parseResult.GetValue(bindPoseOption),
                 AnimOverride = parseResult.GetValue(animOption),
+                HavokAnimation = parseResult.GetValue(havokAnimationOption),
+                HavokSkeleton = parseResult.GetValue(havokSkeletonOption),
+                AnimationTime = parseResult.GetValue(animationTimeOption),
                 Camera = new CameraConfig
                 {
                     Isometric = isIso,

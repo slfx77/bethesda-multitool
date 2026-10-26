@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.ExceptionServices;
+using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
@@ -30,6 +31,9 @@ internal sealed class NpcNativeCapture12 : IDisposable
     private readonly int _size;
     private CancellationToken _commandCancellationToken;
     private bool _portrait;
+    private float _animationTime;
+    private string? _havokAnimation;
+    private string? _havokSkeleton;
     private NpcBrowserService? _source;
     private BethesdaSceneViewerGraphicsContext12.BethesdaSceneViewerGraphicsLease12? _lease;
     [SuppressMessage("Usage", "CA2213", Justification =
@@ -91,6 +95,9 @@ internal sealed class NpcNativeCapture12 : IDisposable
         {
             owner._commandCancellationToken = cancellationToken;
             owner._portrait = settings.Portrait;
+            owner._animationTime = settings.AnimationTime ?? 0;
+            owner._havokAnimation = settings.HavokAnimation;
+            owner._havokSkeleton = settings.HavokSkeleton;
             using var preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             preparation.CancelAfter(TimeSpan.FromMinutes(2));
             owner.Initialize(settings, resolver, texturePaths, preparation.Token);
@@ -278,6 +285,11 @@ internal sealed class NpcNativeCapture12 : IDisposable
         {
             return null;
         }
+        if (_havokAnimation is not null)
+        {
+            var clip = source.AttachExplicitHavokAnimation(scene, _havokAnimation, _havokSkeleton!, _animationTime, token);
+            AnsiConsole.MarkupLine(CliText.Format("Cli_HavokSample", clip.SourceDigest, _animationTime));
+        }
         return CaptureScene(scene, token);
     }
 
@@ -318,16 +330,19 @@ internal sealed class NpcNativeCapture12 : IDisposable
         session.SetScene(scene);
         token.ThrowIfCancellationRequested();
         RequireReady(session);
-        session.SetAnimationPlaying(false);
-        session.SeekAnimation(0f);
+        var captureBounds = session.PrepareCaptureBounds(_animationTime);
         var camera = new BethesdaSceneViewerCamera();
-        if (_portrait && scene.Bounds is { IsFinite: true } sceneBounds && session.TryGetActorPortraitBounds(out var portraitBounds))
+        if (_portrait && captureBounds is { IsFinite: true } sceneBounds && session.TryGetActorPortraitBounds(out var portraitBounds))
         {
             camera.FrameActorPortrait(sceneBounds, portraitBounds, scene.Game);
         }
         else
         {
-            camera.Frame(scene.Bounds, scene.Game, scene.Purpose);
+            if (_portrait && scene.AnimationClips.Any(static clip => clip.HavokAnimation is not null))
+            {
+                throw new InvalidOperationException(CliText.Get("Cli_HavokPortraitUnavailable"));
+            }
+            camera.Frame(captureBounds, scene.Game, scene.Purpose);
         }
         var settlementStarted = Stopwatch.GetTimestamp();
         while (true)
@@ -381,7 +396,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
                 {
                     (pixels[offset], pixels[offset + 2]) = (pixels[offset + 2], pixels[offset]);
                 }
-                var size = scene.Bounds?.Size ?? default;
+                var size = captureBounds?.Size ?? default;
                 return new SpriteResult
                 {
                     Pixels = pixels,
