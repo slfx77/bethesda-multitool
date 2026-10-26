@@ -93,9 +93,9 @@ public sealed class BethesdaActorPortraitTests
         Assert.Null(BethesdaActorPortraitPolicy.Bind(scene, appearance));
     }
 
-    /// <summary>Actual skinning transforms and both shoulder origins determine the region while all vertices survive.</summary>
+    /// <summary>Actual posed head geometry determines the close crop while the complete actor survives.</summary>
     [Fact]
-    public void BoundsUseMaterializedCurrentPoseAndBothShouldersWithoutRemovingGeometry()
+    public void BoundsUseMaterializedHeadWithoutWideningForArmsOrRemovingGeometry()
     {
         var (scene, appearance) = Fixture(BethesdaGame.Skyrim);
         var binding = Assert.IsType<BethesdaActorPortraitBinding>(BethesdaActorPortraitPolicy.Bind(scene, appearance));
@@ -106,15 +106,13 @@ public sealed class BethesdaActorPortraitTests
         Assert.True(BethesdaActorPortraitPolicy.TryResolveBounds(binding,
             index => posed.Source.Nodes[index].WorldTransform, vertices, out var bounds));
 
-        AssertClose(new Vector3(22f, 5f, 90f), bounds.Minimum);
-        AssertClose(new Vector3(58f, 15f, 130f), bounds.Maximum);
+        AssertClose(new Vector3(38f, 9f, 120f), bounds.Minimum);
+        AssertClose(new Vector3(42f, 11f, 130f), bounds.Maximum);
         Assert.Equal(2, posed.Mesh.Submeshes.Count);
         Assert.Equal(6, vertices.Length);
         Assert.Contains(vertices, vertex => vertex.Position.Z == 40f);
-        Assert.InRange(posed.Source.Nodes[binding.LeftShoulderNode].WorldTransform.Translation.X,
-            bounds.Minimum.X, bounds.Maximum.X);
-        Assert.InRange(posed.Source.Nodes[binding.RightShoulderNode].WorldTransform.Translation.X,
-            bounds.Minimum.X, bounds.Maximum.X);
+        Assert.True(posed.Source.Nodes[binding.LeftShoulderNode].WorldTransform.Translation.X < bounds.Minimum.X);
+        Assert.True(posed.Source.Nodes[binding.RightShoulderNode].WorldTransform.Translation.X > bounds.Maximum.X);
     }
 
     /// <summary>The real camera fits the requested region at the image-right bearing and retains complete-scene depth.</summary>
@@ -144,21 +142,30 @@ public sealed class BethesdaActorPortraitTests
         }
     }
 
-    /// <summary>Geometry extending toward the portrait eye remains ahead of the near plane.</summary>
+    /// <summary>A weapon outside the portrait must not pull the camera away from the face.</summary>
     [Fact]
-    public void PortraitDepthIncludesAnExtendedWeaponTowardTheCamera()
+    public void PortraitCropIsUnchangedByExtendedEquipment()
     {
-        var full = new BethesdaViewerBounds(new Vector3(-20f, -20f, 0f), new Vector3(300f, 300f, 160f));
+        var ordinary = new BethesdaViewerBounds(new Vector3(-20f, -20f, 0f), new Vector3(20f, 20f, 160f));
+        var extended = new BethesdaViewerBounds(new Vector3(-20f, -20f, 0f), new Vector3(10000f, 10000f, 160f));
         var portrait = new BethesdaViewerBounds(new Vector3(-10f, -5f, 100f), new Vector3(10f, 5f, 130f));
         var camera = new BethesdaSceneViewerCamera();
-        camera.FrameActorPortrait(full, portrait, BethesdaGame.Skyrim);
+        camera.FrameActorPortrait(ordinary, portrait, BethesdaGame.Skyrim);
+        var baseline = camera.GetFrame(1f);
+        var distance = camera.Distance;
+        camera.FrameActorPortrait(extended, portrait, BethesdaGame.Skyrim);
         var frame = camera.GetFrame(1f);
-        foreach (var point in Corners(full))
+        Assert.Equal(distance, camera.Distance);
+        Assert.Equal(baseline.NearPlane, frame.NearPlane);
+        Assert.True(frame.FarPlane > baseline.FarPlane);
+        foreach (var point in Corners(portrait))
         {
             var depth = -Vector3.Transform(point, frame.View).Z;
             Assert.InRange(depth, frame.NearPlane, frame.FarPlane);
+            var projected = Project(point, frame.ViewProjection);
+            Assert.InRange(projected.X, -1f, 1f);
+            Assert.InRange(projected.Y, -1f, 1f);
         }
-        Assert.True(camera.Distance > 400f);
     }
 
     /// <summary>Creates a complete synthetic source profile whose posed coordinates differ from local vertices.</summary>

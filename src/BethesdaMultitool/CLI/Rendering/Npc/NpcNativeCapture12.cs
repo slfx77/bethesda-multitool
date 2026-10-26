@@ -12,7 +12,6 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using Slfx77.Multitool.Core.Lifetime;
 using Spectre.Console;
-using Vortice.Mathematics;
 
 namespace BethesdaMultitool.CLI.Rendering.Npc;
 
@@ -346,8 +345,8 @@ internal sealed class NpcNativeCapture12 : IDisposable
             using (var recording = graphics.BeginFrame())
             {
                 var commandList = graphics.Recorder.CommandList;
-                var clear = BethesdaViewerPresentationPolicy.ResolveSceneClearColor(scene.Purpose);
-                target.Bind(commandList, new Color4(clear.X, clear.Y, clear.Z, clear.W));
+                // Exported actor images retain coverage alpha; the viewer supplies its own background.
+                target.Bind(commandList);
                 BethesdaViewerFrameConstants12.Bind(commandList, graphics.Recorder.FrameIndex, graphics.RingBuffer);
                 session.Render(new BethesdaSceneViewerFrame12(scene, graphics, commandList, camera.GetFrame(1f),
                     graphics.Recorder.FrameIndex, 0f));

@@ -8,7 +8,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 
 /// <summary>Exact assembled-part and skeleton addresses used only to frame a complete actor.</summary>
 /// <param name="HeadNode">Unique authored head node.</param>
-/// <param name="ChestNode">Unique upper-chest node defining the lower crop plane.</param>
+/// <param name="ChestNode">Unique upper-chest node validating the assembled anatomy.</param>
 /// <param name="LeftShoulderNode">Authored left upper-arm origin.</param>
 /// <param name="RightShoulderNode">Authored right upper-arm origin.</param>
 /// <param name="HeadParts">Exact composed head, hair, face and admitted headwear part indices.</param>
@@ -148,12 +148,12 @@ internal static class BethesdaActorPortraitPolicy
             nodes[0], nodes[chest], nodes[left], nodes[right], headParts, torsoParts);
     }
 
-    /// <summary>Fits the posed head/headwear and upper torso, with both actual shoulder origins retained.</summary>
+    /// <summary>Fits the posed head, hair and headwear without widening the crop for arms or equipment.</summary>
     /// <param name="binding">Previously resolved exact anatomical and source-part addresses.</param>
     /// <param name="posedNodeWorld">World transforms from the same pose as the supplied vertices.</param>
     /// <param name="posedVertices">World-space vertices after the renderer's skinning and boundary stitching.</param>
     /// <param name="bounds">Finite regional bounds on success; never replaces the complete scene bounds.</param>
-    /// <returns>True only when head, upper torso and both shoulder origins form a usable region.</returns>
+    /// <returns>True only when the qualified anatomy and posed head geometry form a usable region.</returns>
     internal static bool TryResolveBounds(BethesdaActorPortraitBinding binding,
         Func<int, Matrix4x4> posedNodeWorld, IEnumerable<(int Part, Vector3 Position)> posedVertices,
         out BethesdaViewerBounds bounds)
@@ -171,14 +171,12 @@ internal static class BethesdaActorPortraitPolicy
         {
             return false;
         }
-        var minimum = Vector3.Min(chest, Vector3.Min(left, right));
-        var maximum = Vector3.Max(head, Vector3.Max(left, right));
+        var minimum = head;
+        var maximum = head;
         var headCount = 0;
-        var torsoCount = 0;
         foreach (var (part, position) in posedVertices)
         {
-            var isHead = binding.HeadParts.Contains(part);
-            if (!isHead && !binding.TorsoParts.Contains(part))
+            if (!binding.HeadParts.Contains(part))
             {
                 continue;
             }
@@ -186,23 +184,12 @@ internal static class BethesdaActorPortraitPolicy
             {
                 return false;
             }
-            if (!isHead && position.Z < chest.Z)
-            {
-                continue;
-            }
             minimum = Vector3.Min(minimum, position);
             maximum = Vector3.Max(maximum, position);
-            if (isHead)
-            {
-                headCount++;
-            }
-            else
-            {
-                torsoCount++;
-            }
+            headCount++;
         }
         bounds = new BethesdaViewerBounds(minimum, maximum);
-        return headCount > 0 && torsoCount > 0 && bounds.IsFinite && Finite(bounds.Size) &&
+        return headCount > 0 && bounds.IsFinite && Finite(bounds.Size) &&
                bounds.Size.X > 0f && bounds.Size.Z > 0f;
     }
 

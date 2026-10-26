@@ -748,7 +748,7 @@ float4 main(PSInput input) : SV_Target
         vertexRgb = 1.0;
     }
 
-    // Negative TextureState.w values are CPU-authored Starfield-only union tags; FO4/FO76
+    // Negative TextureState.w values are CPU-authored material union tags; FO4/FO76
     // gradient rows are non-negative and the ordinary sentinel is -1. Apply CE2's recovered
     // material-wide operation here as well as in the specialized Starfield PS, because valid
     // .mat draws that need blending, decals, non-wrap addressing, or another unaudited feature
@@ -756,6 +756,7 @@ float4 main(PSInput input) : SV_Target
     bool starfieldConstantLerp = input.vTextureState.w == -2.0;
     bool starfieldVertexLerp = input.vTextureState.w == -3.0;
     bool starfieldMaterialLerp = starfieldConstantLerp || starfieldVertexLerp;
+    bool originalSkyrimHair = input.vTextureState.w == -4.0;
     if (starfieldConstantLerp)
     {
         sample.rgb = lerp(sample.rgb, input.vEffectFalloff.rgb, input.vEffectFalloff.a);
@@ -801,9 +802,17 @@ float4 main(PSInput input) : SV_Target
                 float3(1.01171875, 0.99609375, 1.01171875);
         }
     }
-    else
+    else if (!originalSkyrimHair)
     {
         sample.rgb *= input.vEffectTint.rgb;
+    }
+
+    if (originalSkyrimHair)
+    {
+        // TESV Hair pc00001: diffuse lighting uses lerp(1, TintColor, VC.g).
+        // Vertex red/blue are not diffuse multipliers; coverage alpha and the independent
+        // specular term below keep their original paths. Never substitute diffuse alpha for g.
+        vertexRgb = lerp(1.0, input.vEffectTint.rgb, input.vVertexColor.g);
     }
 
     bool fnvActiveAdtBase = UsesFnvActiveAdtBaseLighting(input.vTextureState.z);

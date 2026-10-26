@@ -194,4 +194,6 @@ internal sealed record DecodedSubmesh12(
     // Strict TES4 actor Hair only; positive resident LayerMap is sampled independently of BaseMap.
     string? OblivionHairLayerTexturePath = null,
     // Actor-composed original TESV only; deliberately not persisted as an ordinary archive mesh.
-    OriginalSkyrimSkinMaterial? OriginalSkyrimSkin = null);
+    OriginalSkyrimSkinMaterial? OriginalSkyrimSkin = null,
+    // Authored type-6 tint for standalone/actor scenes; VC.g remains the shader's blend weight.
+    Vector3? OriginalSkyrimHairTint = null);

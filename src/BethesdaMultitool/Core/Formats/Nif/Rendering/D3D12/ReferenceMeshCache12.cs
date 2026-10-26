@@ -2145,6 +2145,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     HasDerivedStarfieldNormal = normalBinding.IsDerived,
                     SpecularMap = specularMap,
                     OriginalSkyrimSkin = sub.OriginalSkyrimSkin,
+                    OriginalSkyrimHairTint = sub.OriginalSkyrimHairTint,
                     OriginalSkyrimSubsurface = originalSkyrimSubsurface,
                     OriginalSkyrimSpecular = originalSkyrimSpecular,
                     OriginalSkyrimFacegenDetail = originalSkyrimFacegenDetail,
@@ -2223,9 +2224,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     IsDecal = sub.IsDecal,
                     // default(Vector3) = a pre-effect-fields payload (or a caller that skipped the
                     // arg); black would tint everything out, so normalize to the no-op white.
-                    EffectTint = !sub.EffectTintSpecified && sub.EffectTint == default
+                    EffectTint = sub.OriginalSkyrimHairTint ?? (!sub.EffectTintSpecified && sub.EffectTint == default
                         ? Vector3.One
-                        : sub.EffectTint,
+                        : sub.EffectTint),
                     UsesExternalEmittance = sub.UsesExternalEmittance,
                     ExternalEmittanceInfluence = sub.ExternalEmittanceInfluence,
                     EffectFalloffParams = sub.EffectFalloffParams,

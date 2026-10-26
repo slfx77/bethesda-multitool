@@ -8,6 +8,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Skinning;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Modeling.Nif;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.Viewer;
 
@@ -135,6 +136,20 @@ internal static class BethesdaViewerSceneDecoder12
                     native.DiffuseTexturePath,
                     native.NormalMapTexturePath,
                     IncludeParticleRuntime: true));
+            if (native.ShaderMetadata is
+                {
+                    OriginalSkyrimHairTint: { } hairTint,
+                    OriginalSkyrimLighting: { } lighting,
+                    ShaderFlags: { } flags1,
+                    ShaderFlags2: { } flags2
+                } && NifSkyrimShaderTechnique.Select(flags1, flags2, lighting.Glossiness,
+                    lighting.SpecularColor, lighting.SpecularStrength, part.Skin is not null).UniqueFeature ==
+                NifSkyrimShaderTechnique.Hair)
+            {
+                // Bind only the assembled native scene. The separate persistent world-mesh
+                // payload has no authored hair material arm and keeps its existing contract.
+                decoded = decoded with { OriginalSkyrimHairTint = hairTint };
+            }
             decodedSubmeshes[index] = decoded;
             containsParticleSource |= native.ParticleRuntime is not null;
             parts[index] = new DecodedBethesdaViewerMeshPart12(
