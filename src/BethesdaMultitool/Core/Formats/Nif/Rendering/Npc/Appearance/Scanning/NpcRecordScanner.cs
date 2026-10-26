@@ -46,6 +46,7 @@ internal static class NpcRecordScanner
         uint? hairColor = null;
         float? hairLength = null;
         var isFemale = false;
+        var usesOppositeGenderAnimations = false;
         ushort templateFlags = 0;
         uint? templateFormId = null;
         uint? combatStyleFormId = null;
@@ -130,6 +131,7 @@ internal static class NpcRecordScanner
                         0,
                         bigEndian);
                     isFemale = (flags & 1) != 0;
+                    usesOppositeGenderAnimations = game == BethesdaGame.Skyrim && (flags & 0x80000) != 0;
                     templateFlags = BinaryUtils.ReadUInt16(
                         subrecord.Data,
                         22,
@@ -143,6 +145,7 @@ internal static class NpcRecordScanner
                         0,
                         bigEndian);
                     isFemale = (flags & 1) != 0;
+                    usesOppositeGenderAnimations = game == BethesdaGame.Skyrim && (flags & 0x80000) != 0;
                     break;
                 }
                 case "CNTO" when subrecord.Data.Length >= 8:
@@ -219,6 +222,7 @@ internal static class NpcRecordScanner
             HairFormId = hairFormId,
             EyesFormId = eyesFormId,
             IsFemale = isFemale,
+            UsesOppositeGenderAnimations = usesOppositeGenderAnimations,
             FaceGenSymmetric = faceGenSymmetric,
             FaceGenAsymmetric = faceGenAsymmetric,
             FaceGenTexture = faceGenTexture,

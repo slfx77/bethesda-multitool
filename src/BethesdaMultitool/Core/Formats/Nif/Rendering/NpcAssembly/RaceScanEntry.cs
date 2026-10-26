@@ -8,6 +8,12 @@ internal sealed class RaceScanEntry
     public string? EditorId { get; init; }
     public string? MaleSkeletonModelPath { get; init; }
     public string? FemaleSkeletonModelPath { get; init; }
+    /// <summary>The authored Skyrim NAM3/MNAM/MODL animation project, independent of ANAM skeletal geometry.</summary>
+    public string? MaleBehaviorProjectPath { get; init; }
+    /// <summary>The authored Skyrim NAM3/FNAM/MODL animation project, independent of ANAM skeletal geometry.</summary>
+    public string? FemaleBehaviorProjectPath { get; init; }
+    /// <summary>Malformed or ambiguous authored project fields; never geometry preparation failures.</summary>
+    public IReadOnlyList<string> BehaviorProjectIssues { get; init; } = [];
     public uint? SkinFormId { get; init; }
     public IReadOnlyList<RaceHeadPartReference> MaleHeadParts { get; init; } = [];
     public IReadOnlyList<RaceHeadPartReference> FemaleHeadParts { get; init; } = [];

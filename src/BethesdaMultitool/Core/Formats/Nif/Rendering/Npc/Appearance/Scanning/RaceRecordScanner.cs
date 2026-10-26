@@ -35,6 +35,9 @@ internal static class RaceRecordScanner
         // Oblivion NPC render.
         var usesTes4HeadPartLayout = record.RecordHeaderSize == 20;
         var subrecords = EsmRecordParser.ParseSubrecords(recordData, bigEndian);
+        var behaviorProjects = game == BethesdaGame.Skyrim
+            ? ReadBehaviorProjects(subrecords)
+            : (Male: (string?)null, Female: (string?)null, Issues: (IReadOnlyList<string>)[]);
         string? editorId = null;
         string? maleSkeleton = null;
         string? femaleSkeleton = null;
@@ -453,6 +456,9 @@ internal static class RaceRecordScanner
             EditorId = editorId,
             MaleSkeletonModelPath = maleSkeleton,
             FemaleSkeletonModelPath = femaleSkeleton,
+            MaleBehaviorProjectPath = behaviorProjects.Male,
+            FemaleBehaviorProjectPath = behaviorProjects.Female,
+            BehaviorProjectIssues = behaviorProjects.Issues,
             SkinFormId = skinFormId,
             MaleHeadParts = maleHeadParts.AsReadOnly(),
             FemaleHeadParts = femaleHeadParts.AsReadOnly(),
@@ -511,6 +517,91 @@ internal static class RaceRecordScanner
             MaleTailTexturePath = maleTailTexture,
             FemaleTailTexturePath = femaleTailTexture
         };
+    }
+
+    /// <summary>Reads only the authored NAM3 gender/model groups, independently of ANAM skeleton and head sections.</summary>
+    private static (string? Male, string? Female, IReadOnlyList<string> Issues) ReadBehaviorProjects(
+        IReadOnlyList<AnalyzerSubrecordInfo> subrecords)
+    {
+        string?[] paths = new string?[2];
+        bool[] seen = new bool[2];
+        var issues = new List<string>();
+        var inProjects = false;
+        var sawSection = false;
+        var selected = -1;
+        var awaitingModel = false;
+        foreach (var subrecord in subrecords)
+        {
+            if (subrecord.Signature == "NAM3")
+            {
+                if (sawSection)
+                {
+                    issues.Add("Skyrim RACE has duplicate NAM3 behavior-project sections.");
+                }
+                if (subrecord.Data.Length != 0)
+                {
+                    issues.Add("Skyrim RACE behavior-project NAM3 marker is not empty.");
+                }
+                sawSection = true;
+                inProjects = subrecord.Data.Length == 0;
+                selected = -1;
+                awaitingModel = false;
+                continue;
+            }
+            if (!inProjects)
+            {
+                continue;
+            }
+            if (subrecord.Signature is "MNAM" or "FNAM")
+            {
+                if (awaitingModel)
+                {
+                    issues.Add("Skyrim RACE behavior-project gender marker has no MODL path.");
+                }
+                selected = subrecord.Signature == "MNAM" ? 0 : 1;
+                if (subrecord.Data.Length != 0 || seen[selected])
+                {
+                    issues.Add($"Skyrim RACE behavior-project {subrecord.Signature} marker is malformed or duplicated.");
+                }
+                seen[selected] = true;
+                awaitingModel = subrecord.Data.Length == 0;
+                continue;
+            }
+            if (subrecord.Signature == "MODL")
+            {
+                if (selected < 0 || !awaitingModel)
+                {
+                    issues.Add("Skyrim RACE behavior-project MODL path has no unique gender marker.");
+                }
+                else if (subrecord.Data.Length < 2 || subrecord.Data[^1] != 0 ||
+                         Array.IndexOf(subrecord.Data, (byte)0) != subrecord.Data.Length - 1 ||
+                         string.IsNullOrWhiteSpace(EsmRecordParser.GetSubrecordString(subrecord)))
+                {
+                    issues.Add("Skyrim RACE behavior-project MODL path is empty or malformed.");
+                }
+                else
+                {
+                    paths[selected] = EsmRecordParser.GetSubrecordString(subrecord);
+                }
+                awaitingModel = false;
+                continue;
+            }
+            if (subrecord.Signature == "MODT")
+            {
+                continue;
+            }
+            if (awaitingModel)
+            {
+                issues.Add("Skyrim RACE behavior-project gender marker ends without a MODL path.");
+            }
+            inProjects = false;
+            awaitingModel = false;
+        }
+        if (awaitingModel)
+        {
+            issues.Add("Skyrim RACE behavior-project gender marker ends without a MODL path.");
+        }
+        return issues.Count == 0 ? (paths[0], paths[1], issues.AsReadOnly()) : (null, null, issues.AsReadOnly());
     }
 
     private static void AssignPath(
