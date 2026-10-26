@@ -21,6 +21,28 @@ These have been thoroughly investigated. Do not spend time re-researching them:
 - **The MemDebug project has NO PDB symbols loaded** (all functions are `Function_XXXXXXXX`). Name-based lookup won't work. Use address-based lookup with cvdump-extracted addresses.
 - **PPC thunk detection**: `mfspr r12, LR` = bytes `7D 80 42 A6` (NOT `7C 6C 02 A6`). Use Ghidra instruction API (`mfspr` + `bl` mnemonic check).
 - **globals.txt module offsets** (`S_PROCREF: module, offset`) do NOT linearly map to VAs. Use `cvdump -s` output (`S_GPROC32: [section:offset]`) instead.
+- **Child-worldspace terrain, Fallout 3 / New Vegas / Skyrim** (2026-10-22, TestOutput/pnam-parent-terrain-20261022):
+  WRLD PNAM bit 0 (PU_LAND) makes EVERY exterior cell of the child LOAD its SOURCE worldspace's same-grid LAND
+  (heights, normals, colors, layers), own LAND included: the parent, or further up while each world has bit 0 and a
+  parent (no gap skipping); no LAND there = CreateLandscape's flat grid at the default land height (Skyrim: the
+  source's). TESObjectLAND::Attach3D then CULLS quad q (0 SW, 1 SE, 2 NW, 3 NE) when (remapped AND the cell's
+  reference list is empty: own children + world persistent refs keyed (int)x >> 12) OR XCLC byte 8 bit q, and in
+  Skyrim all four when WRLD DATA 0x10. Collision is built first, so the heights stay. Fallout 3: 166 of 205 cells
+  culled, Skyrim 191 of 350 + 5 partly. CellRecord.HiddenLandQuadrants is that mask (the 3D view, picking and the 2D
+  map honor it; the planner writes XCLC byte 8 from LandHideFlags, never the mask). Read in the FNV X360 2010-8-22
+  MemDebug (PDB), Skyrim LE TESV.exe (.map) and the 2021 Fallout 3 PC exe (names by shape); the cull emulated in all
+  three, 0 disagreements. Own values sit in OwnLandHeightmap/OwnLandVisualData. A per-plugin parse applies the rule
+  to that plugin ALONE: a DLC without the source LAND holds the flat default. So every load order must apply it again
+  over the merged records: LoadOrderSelectionView does, and after RecordCollection.MergeWith call
+  CellLinkageHandler.ApplyParentLandRulesToMergedRecords (the World Map and both profilers do; without it Skyrim's
+  official DLCs put 20 child cells at z -27,000). XCLC byte 8 merges as the WINNING record's only: TESObjectCELL::Load
+  re-creates the exterior data with its hide bits 0 before each XCLC (CreateCellData; Read in New Vegas, Fallout 3 and
+  Skyrim, though retail Skyrim cannot tell: every official XCLC there is 12 bytes), so an 8-byte override hides
+  nothing; only a dump cell (BMT reads no runtime ext+8) takes the Load Order's byte. A dump
+  preview keeps the terrain its capture already selected (captured LAND, optional master hole-fill) and recomputes
+  only the hide flags and the cull (ApplyParentLandRulesToMergedRecords preserveEffectiveTerrain, the World Map and
+  the renderer profiler for a dump). No New Vegas child sets bit 0 (all
+  0x0004); TES4 keeps its WNAM rule (its own cull is Open).
 
 ## Main App CLI Commands (btool)
 
@@ -87,6 +109,20 @@ esm cell npc-trace <file> <id>  # Trace NPC from FormID to cell
 #   481 MB) including the fxart/TEXBSI 3dfx art the Steam release omits.
 #   CD images too: .iso (ISO9660), .cue + .bin (redump raw 2352). Data files list under their
 #   ISO9660 paths; Redbook tracks list as audio/trackNN.wav and extract as 44.1 kHz stereo WAV.
+#   ⚠ ISO 9660 extents are checked against the image (the sector source's SectorCount; an extent ending ON the last
+#     sector is inside, as on the six Oblivion PSP UMDs): a file past it stays listed but carries
+#     DiscFileEntry.ExtentPastImage, and Extract, OpenRead and ExtractToDiskAsync refuse it unread (flagged, not
+#     refused at open: the shared media's Spider-Man PSX prototype SCED_02636.chd lists a BLANK.RAW past its image and
+#     still opens); a directory past it, or over 16 MiB (Iso9660FileSystem.MaxDirectoryBytes; the largest of 104
+#     volumes measured is 329,728 B), refuses the open before its buffer is allocated. Extract sizes its stream to the
+#     entry and hands the buffer back uncopied (the unsized stream took the PS2 BoS MOVIES.CLP, 1,101,510,656 B, to a
+#     peak near 3.0 GiB; DiscImageExtentTests.AnExtractionAllocatesTheFileOnce pins one allocation); it and
+#     XdvdfsBackend.Extract refuse a size above Array.MaxLength with IOException. Census 2026-10-22: 0 of 35,371 files
+#     flagged over the 41 ISO 9660 volumes of the corpus's CHDs, the DOSBox raw BINs clean
+#     (TestOutput/bos-disc-extract-memory-20261022). ⚠ The bound is the whole image, not the data track: a CD file
+#     running into its audio tracks reads them as data (one on the shared media's Apocalypse PSX disc, none in the
+#     corpus). A BoS test reads a clump with BosClumpFile.TryOpen over IArchiveBackend.OpenRead and ReadSection, never
+#     whole.
 #   ⚑⚑ .chd — MAME's container, which is how EVERY optical original in the corpus is stored — is
 #     read NATIVELY since 2026-09-09 (`Core/Formats/DiscImage/Chd/`), no chdman at run time. v5
 #     only: 124-byte header, the Huffman+delta coded hunk map, and the codecs the corpus uses —
