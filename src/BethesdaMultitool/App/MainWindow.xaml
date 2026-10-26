@@ -26,7 +26,12 @@
     <shell:ApplicationShell.ToolItems>
       <NavigationViewItemSeparator/>
       <NavigationViewItemHeader live:RuntimeLocalization.Uid="NavHeader_Assets"/>
-      <NavigationViewItem live:RuntimeLocalization.Uid="Nav_BsaExtractor" Tag="BsaExtractor">
+      <NavigationViewItem Tag="BsaExtractor"
+          AutomationProperties.Name="{x:Bind BsaExtractorNavigationCaption.Text, Mode=OneWay}"
+          ToolTipService.ToolTip="{x:Bind BsaExtractorNavigationCaption.Text, Mode=OneWay}">
+        <NavigationViewItem.Content>
+          <TextBlock x:Name="BsaExtractorNavigationCaption" TextWrapping="Wrap" />
+        </NavigationViewItem.Content>
         <NavigationViewItem.Icon>
           <FontIcon Glyph=""/>
         </NavigationViewItem.Icon>
@@ -48,17 +53,32 @@
           <FontIcon Glyph=""/>
         </NavigationViewItem.Icon>
       </NavigationViewItem>
-      <NavigationViewItem live:RuntimeLocalization.Uid="Nav_DdxConverter" Tag="DdxConverter">
+      <NavigationViewItem Tag="DdxConverter"
+          AutomationProperties.Name="{x:Bind DdxConverterNavigationCaption.Text, Mode=OneWay}"
+          ToolTipService.ToolTip="{x:Bind DdxConverterNavigationCaption.Text, Mode=OneWay}">
+        <NavigationViewItem.Content>
+          <TextBlock x:Name="DdxConverterNavigationCaption" TextWrapping="Wrap" />
+        </NavigationViewItem.Content>
         <NavigationViewItem.Icon>
           <FontIcon Glyph=""/>
         </NavigationViewItem.Icon>
       </NavigationViewItem>
-      <NavigationViewItem live:RuntimeLocalization.Uid="Nav_DmpToEsmConverter" Tag="DmpToEsmConverter">
+      <NavigationViewItem Tag="DmpToEsmConverter"
+          AutomationProperties.Name="{x:Bind DmpToEsmNavigationCaption.Text, Mode=OneWay}"
+          ToolTipService.ToolTip="{x:Bind DmpToEsmNavigationCaption.Text, Mode=OneWay}">
+        <NavigationViewItem.Content>
+          <TextBlock x:Name="DmpToEsmNavigationCaption" TextWrapping="Wrap" />
+        </NavigationViewItem.Content>
         <NavigationViewItem.Icon>
           <FontIcon Glyph=""/>
         </NavigationViewItem.Icon>
       </NavigationViewItem>
-      <NavigationViewItem live:RuntimeLocalization.Uid="Nav_BatchMode" Tag="BatchMode">
+      <NavigationViewItem Tag="BatchMode"
+          AutomationProperties.Name="{x:Bind BatchModeNavigationCaption.Text, Mode=OneWay}"
+          ToolTipService.ToolTip="{x:Bind BatchModeNavigationCaption.Text, Mode=OneWay}">
+        <NavigationViewItem.Content>
+          <TextBlock x:Name="BatchModeNavigationCaption" TextWrapping="Wrap" />
+        </NavigationViewItem.Content>
         <NavigationViewItem.Icon>
           <FontIcon Glyph=""/>
         </NavigationViewItem.Icon>

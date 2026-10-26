@@ -35,6 +35,25 @@ public sealed partial class SingleFileTab
     private bool IsActorInventoryPreviewBlocked => IsActorInventoryGenerationPending ||
         (_actorSchemaPreviewIntent is not null && _actorGeneratedInspection?.Generation is null);
 
+    /// <summary>Reuses the existing section captions and selects Display only on the first mount.</summary>
+    private void ActorDetailsSelector_Loaded(object sender, RoutedEventArgs e)
+    {
+        RuntimeLocalization.Set(ActorDisplayPanelItem, SelectorBarItem.TextProperty, "ActorDetails_Display.Header");
+        RuntimeLocalization.Set(ActorStatisticsPanelItem, SelectorBarItem.TextProperty, "ActorDetails_Statistics.Header");
+        RuntimeLocalization.Set(ActorInventoryPanelItem, SelectorBarItem.TextProperty, "ActorDetails_Inventory.Header");
+        ActorDetailsSelector.SelectedItem ??= ActorDisplayPanelItem;
+    }
+
+    /// <summary>Switches retained actor detail panels without recreating their controls or selection state.</summary>
+    private void ActorDetailsSelector_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        var statistics = sender.SelectedItem == ActorStatisticsPanelItem;
+        var inventory = sender.SelectedItem == ActorInventoryPanelItem;
+        ActorDisplayPanel.Visibility = !statistics && !inventory ? Visibility.Visible : Visibility.Collapsed;
+        ActorStatisticsPanel.Visibility = statistics ? Visibility.Visible : Visibility.Collapsed;
+        ActorInventoryPanel.Visibility = inventory ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     /// <summary>Binds an actor inspector to the exact selected view or standalone plugin parse supplying its records.</summary>
     /// <param name="records">The current session collection; mismatched snapshots receive no source claims.</param>
     /// <returns>An inspector with explicit evidence, preserving unknown provenance for captures.</returns>

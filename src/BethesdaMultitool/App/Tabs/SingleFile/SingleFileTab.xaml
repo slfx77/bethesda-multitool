@@ -8,6 +8,7 @@
   xmlns:controls="using:Microsoft.UI.Xaml.Controls"
   xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
   xmlns:browsing="using:Slfx77.Multitool.WinUI.Browsing"
+  xmlns:layout="using:Slfx77.Multitool.WinUI.Layout"
   xmlns:hexviewer="using:BethesdaMultitool"
   xmlns:local="using:BethesdaMultitool">
 
@@ -1071,9 +1072,28 @@
                                  TextWrapping="Wrap" />
 
                   </StackPanel>
-                  <TabView Grid.Row="2" IsAddTabButtonVisible="False" CanDragTabs="False" CanReorderTabs="False" TabWidthMode="SizeToContent">
-                    <TabViewItem live:RuntimeLocalization.Uid="ActorDetails_Display" IsClosable="False">
-                  <ScrollViewer
+                  <Grid Grid.Row="2">
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <layout:ResponsiveSelectorBar x:Name="ActorDetailsSelector"
+                        AutomationProperties.AutomationId="Actors.DetailsSelector"
+                        AutomationProperties.LabeledBy="{x:Bind NpcDetailName}"
+                        Loaded="ActorDetailsSelector_Loaded"
+                        SelectionChanged="ActorDetailsSelector_SelectionChanged">
+                      <SelectorBarItem x:Name="ActorDisplayPanelItem"
+                          AutomationProperties.AutomationId="Actors.DisplaySection"
+                          AutomationProperties.Name="{x:Bind ActorDisplayPanelItem.Text, Mode=OneWay}" />
+                      <SelectorBarItem x:Name="ActorStatisticsPanelItem"
+                          AutomationProperties.AutomationId="Actors.StatisticsSection"
+                          AutomationProperties.Name="{x:Bind ActorStatisticsPanelItem.Text, Mode=OneWay}" />
+                      <SelectorBarItem x:Name="ActorInventoryPanelItem"
+                          AutomationProperties.AutomationId="Actors.InventorySection"
+                          AutomationProperties.Name="{x:Bind ActorInventoryPanelItem.Text, Mode=OneWay}" />
+                    </layout:ResponsiveSelectorBar>
+                    <Grid Grid.Row="1">
+                  <ScrollViewer x:Name="ActorDisplayPanel"
                                 VerticalScrollBarVisibility="Auto">
                     <StackPanel Spacing="12">
 
@@ -1161,9 +1181,7 @@
 
                     </StackPanel>
                   </ScrollViewer>
-                    </TabViewItem>
-                    <TabViewItem live:RuntimeLocalization.Uid="ActorDetails_Statistics" IsClosable="False">
-                      <Grid RowSpacing="8" Padding="4,8">
+                      <Grid x:Name="ActorStatisticsPanel" RowSpacing="8" Padding="4,8" Visibility="Collapsed">
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                         <TextBlock live:RuntimeLocalization.Uid="ActorDetails_AuthoredHelp" TextWrapping="Wrap" FontSize="11" />
                         <ListView x:Name="ActorStatisticsList" live:RuntimeLocalization.Uid="ActorDetails_StatisticsList" Grid.Row="1" SelectionMode="None">
@@ -1175,9 +1193,7 @@
                           </DataTemplate></ListView.ItemTemplate>
                         </ListView>
                       </Grid>
-                    </TabViewItem>
-                    <TabViewItem live:RuntimeLocalization.Uid="ActorDetails_Inventory" IsClosable="False">
-                      <Grid RowSpacing="8" Padding="4,8">
+                      <Grid x:Name="ActorInventoryPanel" RowSpacing="8" Padding="4,8" Visibility="Collapsed">
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                         <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Spacing="6">
@@ -1221,8 +1237,8 @@
                           </DataTemplate></ListView.ItemTemplate>
                         </ListView>
                       </Grid>
-                    </TabViewItem>
-                  </TabView>
+                    </Grid>
+                  </Grid>
                 </Grid>
               </Border>
 
