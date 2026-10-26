@@ -181,6 +181,41 @@ public sealed class SkyrimLydiaCompositionTests
         Assert.True(state.IsVisible(sameAddon, 33)); // The same ARMA is replaced, not a distinct-owner conflict.
     }
 
+    /// <summary>The owning ARMO mask, not the skin's wider ARMA coverage, determines extension-slot priority.</summary>
+    [Theory]
+    [InlineData(4u, true)]
+    [InlineData(12u, false)]
+    public void ScannedSkinArmorMaskControlsOccupiedExtensionPriority(uint skinArmorSlots, bool retainsSkin)
+    {
+        var index = Scan(
+            Record("NPC_", 0x800, ("ACBS", U32(0)), ("RNAM", U32(0x801)),
+                ("WNAM", U32(0x802)), ("DOFT", U32(0x806))),
+            Record("ARMO", 0x802, ("BOD2", U32(skinArmorSlots)), ("MODL", U32(0x803))),
+            Record("ARMA", 0x803, ("BOD2", U32(12)), ("RNAM", U32(0x801)),
+                ("MOD2", Text("body.nif")), ("DNAM", new byte[] { 2, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0 })),
+            Record("ARMO", 0x804, ("BOD2", U32(4)), ("MODL", U32(0x805))),
+            Record("ARMA", 0x805, ("BOD2", U32(12)), ("RNAM", U32(0x801)),
+                ("MOD2", Text("coat.nif")), ("DNAM", new byte[] { 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0 })),
+            Record("OTFT", 0x806, ("INAM", U32(0x804))));
+        var rebased = new NpcAppearanceIndex { Game = BethesdaGame.Skyrim };
+        NpcAppearanceSelection.Append(rebased, index, id => id + 0x01000000);
+        var npc = rebased.Npcs[0x01000800];
+        var issues = new List<string>();
+        var skin = Assert.Single(SkyrimNpcSourceResolver.ResolveSkin(rebased, npc, null, issues));
+        var coat = Assert.Single(SkyrimNpcSourceResolver.ResolveOutfit(rebased, npc, issues)!);
+        Assert.Empty(issues);
+        Assert.Equal(12u, skin.BipedFlags); // Preserve geometry coverage independently of the owning ARMO mask.
+        Assert.Equal(4u, coat.BipedFlags);
+        Assert.Equal(skinArmorSlots, skin.SkyrimArmature!.OwningArmorFlags);
+        Assert.Equal(4u, coat.SkyrimArmature!.OwningArmorFlags);
+        Assert.Equal(0x01000802u, skin.SkyrimArmature.ArmorFormId);
+        var state = new OriginalSkyrimBipedState([skin, coat]);
+        Assert.False(state.IsVisible(skin, 32));
+        Assert.True(state.IsVisible(coat, 32));
+        Assert.Equal(retainsSkin, state.IsVisible(skin, 33));
+        Assert.Equal(!retainsSkin, state.IsVisible(coat, 33));
+    }
+
     [Fact]
     public void ClothingWithoutATextureSetPreservesTheActualOccupiedSkinMaterial()
     {
@@ -291,7 +326,7 @@ public sealed class SkyrimLydiaCompositionTests
     {
         MeshPath = path, BipedFlags = armorSlots ?? slots,
         SkyrimArmature = new OriginalSkyrimArmature(skin ? 1u : 2u, addonFormId ?? (skin ? 3u : 4u),
-            slots, priority, count, path, null, skin, false, textureSet)
+            slots, armorSlots ?? slots, priority, count, path, null, skin, false, textureSet)
     };
 
     private static RenderableSubmesh Mesh(uint flags, uint flags2 = 0) => new()

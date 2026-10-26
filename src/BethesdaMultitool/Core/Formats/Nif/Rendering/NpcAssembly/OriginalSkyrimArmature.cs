@@ -6,6 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 /// <param name="ArmorFormId">The owning armor record identity.</param>
 /// <param name="AddonFormId">The selected armor-addon record identity.</param>
 /// <param name="Slots">The addon slots used for biped visibility.</param>
+/// <param name="OwningArmorFlags">The owning ARMO's slots, distinct from the addon's extended skin coverage.</param>
 /// <param name="Priority">The selected sex's addon priority.</param>
 /// <param name="ModelCount">The selected sex's authored model count.</param>
 /// <param name="AuthoredModelPath">The model path before endpoint selection.</param>
@@ -18,6 +19,7 @@ internal sealed record OriginalSkyrimArmature(
     uint ArmorFormId,
     uint AddonFormId,
     uint Slots,
+    uint OwningArmorFlags,
     byte Priority,
     byte ModelCount,
     string AuthoredModelPath,
@@ -25,4 +27,11 @@ internal sealed record OriginalSkyrimArmature(
     bool IsSkin,
     bool EffectiveFemale,
     TextureSetRecord? TextureSet,
-    float? NormalizedWeight = null);
+    float? NormalizedWeight = null)
+{
+    /// <summary>The selected addon's authored weapon adjustment; null retains an unresolved source value.</summary>
+    /// <remarks>This is an occupied-slot pose input, not an inventory-wide sum or a geometry transform.</remarks>
+    public float? WeaponAdjustment { get; init; }
+    /// <summary>The selected addon's original DNAM failures, retained until a pose consumer can qualify the input.</summary>
+    public IReadOnlyList<string> WeaponAdjustmentIssues { get; init; } = [];
+}

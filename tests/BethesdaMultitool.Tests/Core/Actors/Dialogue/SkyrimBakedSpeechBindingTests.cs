@@ -204,12 +204,12 @@ public sealed class SkyrimBakedSpeechBindingTests
         SkinParts = [new EquippedItem
         {
             BipedFlags = 8, MeshPath = "meshes/body.nif",
-            SkyrimArmature = new OriginalSkyrimArmature(1, 2, 8, 0, 1, "meshes/body.nif", null, true, false, null)
+            SkyrimArmature = new OriginalSkyrimArmature(1, 2, 8, 8, 0, 1, "meshes/body.nif", null, true, false, null)
         }],
         EquippedItems = [new EquippedItem
         {
             BipedFlags = 4, MeshPath = "meshes/clothing.nif",
-            SkyrimArmature = new OriginalSkyrimArmature(3, 4, 4, 1, 1, "meshes/clothing.nif", null, false, false, null)
+            SkyrimArmature = new OriginalSkyrimArmature(3, 4, 4, 4, 1, 1, "meshes/clothing.nif", null, false, false, null)
         }]
     };
 

@@ -26,6 +26,9 @@ internal static class ArmorAddonRecordScanner
         }
 
         var subrecords = EsmRecordParser.ParseSubrecords(recordData, bigEndian);
+        var weaponAdjustment = game == BethesdaGame.Skyrim
+            ? ReadWeaponAdjustment(recordData, subrecords, bigEndian)
+            : (Value: (float?)null, Issues: (IReadOnlyList<string>)[]);
         string? editorId = null;
         string? maleModel = null;
         string? femaleModel = null;
@@ -119,10 +122,97 @@ internal static class ArmorAddonRecordScanner
             FemaleModelCount = femaleModelCount,
             MaleWeightSlider = maleWeightSlider,
             FemaleWeightSlider = femaleWeightSlider,
+            WeaponAdjustment = weaponAdjustment.Value,
+            WeaponAdjustmentIssues = weaponAdjustment.Issues,
             MaleTextureSetFormId = maleTextureSet,
             FemaleTextureSetFormId = femaleTextureSet,
             MaleAlternateTextures = maleAlternateTextures,
             FemaleAlternateTextures = femaleAlternateTextures
         };
+    }
+
+    /// <summary>Retains the exact original-TESV ARMA field without guessing a value from incomplete or repeated data.</summary>
+    private static (float? Value, IReadOnlyList<string> Issues) ReadWeaponAdjustment(
+        byte[] recordData, IReadOnlyList<AnalyzerSubrecordInfo> subrecords, bool bigEndian)
+    {
+        // TESV ARMA::Load (004E4AF2) reads 12 bytes into +2C; QWeaponAdjust (00EED650) reads +34.
+        float? value = null;
+        var count = 0;
+        var issues = new List<string>();
+        if (!HasCompleteSubrecordData(recordData, subrecords, bigEndian))
+        {
+            issues.Add("Skyrim ARMA subrecord framing is incomplete or malformed; weapon adjustment cannot establish a unique DNAM.");
+        }
+        foreach (var subrecord in subrecords)
+        {
+            if (subrecord.Signature != "DNAM")
+            {
+                continue;
+            }
+
+            count++;
+            if (subrecord.Data.Length != 12)
+            {
+                issues.Add($"Skyrim ARMA DNAM occurrence {count} has {subrecord.Data.Length} bytes; weapon adjustment requires exactly 12.");
+                continue;
+            }
+
+            var candidate = BinaryUtils.ReadFloat(subrecord.Data, 8, bigEndian);
+            if (!float.IsFinite(candidate))
+            {
+                var bits = BinaryUtils.ReadUInt32(subrecord.Data, 8, bigEndian);
+                issues.Add($"Skyrim ARMA DNAM occurrence {count} has nonfinite weapon adjustment bits 0x{bits:X8}.");
+                continue;
+            }
+
+            value = candidate;
+        }
+
+        if (count == 0)
+        {
+            issues.Add("Skyrim ARMA has no DNAM weapon-adjustment field.");
+        }
+        else if (count != 1)
+        {
+            issues.Add($"Skyrim ARMA has duplicate DNAM weapon-adjustment fields ({count} occurrences); no value is selected.");
+        }
+
+        return issues.Count == 0 ? (value, issues.AsReadOnly()) : (null, issues.AsReadOnly());
+    }
+
+    /// <summary>Proves that the existing parser covered the complete record, including each extended-size prefix.</summary>
+    private static bool HasCompleteSubrecordData(byte[] recordData,
+        IReadOnlyList<AnalyzerSubrecordInfo> subrecords, bool bigEndian)
+    {
+        var expectedOffset = 0;
+        foreach (var subrecord in subrecords)
+        {
+            if (subrecord.Offset < expectedOffset || subrecord.Offset > recordData.Length - 6 ||
+                subrecord.Signature == "XXXX" || subrecord.Signature.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '_'))
+            {
+                return false;
+            }
+            if (subrecord.Offset != expectedOffset)
+            {
+                if (subrecord.Offset - expectedOffset != 10 || expectedOffset > recordData.Length - 10 ||
+                    BinaryUtils.ReadUInt32(recordData, expectedOffset, bigEndian) != 0x58585858 ||
+                    BinaryUtils.ReadUInt16(recordData, expectedOffset + 4, bigEndian) != 4 ||
+                    BinaryUtils.ReadUInt32(recordData, expectedOffset + 6, bigEndian) != subrecord.Data.Length)
+                {
+                    return false;
+                }
+            }
+            else if (BinaryUtils.ReadUInt16(recordData, subrecord.Offset + 4, bigEndian) != subrecord.Data.Length)
+            {
+                return false;
+            }
+            if (subrecord.Data.Length > recordData.Length - subrecord.Offset - 6)
+            {
+                return false;
+            }
+            expectedOffset = subrecord.Offset + 6 + subrecord.Data.Length;
+        }
+
+        return expectedOffset == recordData.Length;
     }
 }

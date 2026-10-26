@@ -34,7 +34,9 @@ internal sealed class OriginalSkyrimBipedState
                     // SetBipedPart 0049C1D8–0049C31B: an ARMA-owned extension slot can
                     // retain a higher priority. Equal-priority zero-model-count conflicts keep
                     // the previous armature; otherwise authored later admission replaces it.
-                    var oldIsAddonSlot = (previous.BipedFlags & flag) == 0;
+                    // Slot object +8 is ARMA only when the owning ARMO does not fill this slot
+                    // (0049C31B–0049C378); a skin item's BipedFlags instead describes ARMA coverage.
+                    var oldIsAddonSlot = (old.OwningArmorFlags & flag) == 0;
                     if (oldIsAddonSlot && old.Priority > part.Priority)
                     {
                         continue;
