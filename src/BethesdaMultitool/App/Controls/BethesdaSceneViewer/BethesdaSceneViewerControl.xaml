@@ -5,6 +5,7 @@
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
+  xmlns:l10n="using:BethesdaMultitool.Localization"
   xmlns:sharedRendering="using:Slfx77.Multitool.WinUI.Rendering">
 
   <Grid>
@@ -39,12 +40,24 @@
       <toolkit:WrapPanel Orientation="Horizontal"
                          HorizontalSpacing="8" VerticalSpacing="8">
 
-        <Button x:Name="AnimationLoadKfButton"
-                Padding="8,4"
-                Content="Load KF…"
-                Click="AnimationLoadKfButton_Click"
-                AutomationProperties.Name="Load KF animation"
-                ToolTipService.ToolTip="Load standalone classic Bethesda animation sequences from a KF file" />
+        <DropDownButton x:Name="AnimationLoadKfButton"
+                        Padding="8,4"
+                        l10n:RuntimeLocalization.Uid="Viewer_LoadAnimation"
+                        AutomationProperties.AutomationId="ViewerLoadAnimation">
+          <DropDownButton.Flyout>
+            <MenuFlyout>
+              <MenuFlyoutItem Text="Load KF…"
+                              Click="AnimationLoadKfButton_Click"
+                              l10n:RuntimeLocalization.Uid="Viewer_LoadKf"
+                              AutomationProperties.AutomationId="ViewerLoadKf" />
+              <MenuFlyoutItem x:Name="AnimationLoadHavokItem"
+                              Click="AnimationLoadHavokItem_Click"
+                              Visibility="Collapsed"
+                              l10n:RuntimeLocalization.Uid="Viewer_LoadHavok"
+                              AutomationProperties.AutomationId="ViewerLoadHavok" />
+            </MenuFlyout>
+          </DropDownButton.Flyout>
+        </DropDownButton>
 
         <Button x:Name="AnimationPlayPauseButton"
                 MinWidth="36"

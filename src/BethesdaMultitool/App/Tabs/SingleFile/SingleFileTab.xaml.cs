@@ -215,6 +215,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         InitializeFileTypeCheckboxes();
         SetupTextBoxContextMenus();
         NpcSceneViewer.RenderStateChanged += NpcSceneViewer_RenderStateChanged;
+        NpcSceneViewer.HavokAnimationRequested += NpcSceneViewer_HavokAnimationRequested;
         NpcSceneViewer.AttachRenderSession(new BethesdaViewerRenderSession12());
         NpcSceneViewer.SetPresentationActive(ReferenceEquals(SubTabView.SelectedItem, NpcBrowserTab));
         DialogueAudioPanel.SetPresentationActive(ReferenceEquals(SubTabView.SelectedItem, DialogueViewerTab));

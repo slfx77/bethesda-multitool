@@ -306,6 +306,7 @@ public sealed partial class SingleFileTab
                 NpcShowEditorIdCheckBox.IsChecked == true);
             var filterElapsed = Stopwatch.GetElapsedTime(filterStarted);
 
+            ClearNpcHavokSelection();
             _npcBrowserService = service;
             var tileSource = CreateActorThumbnailSource(isDmp, selectedView, bsaPaths);
             ActorGallery?.Attach(service, tileSource.Identity, tileSource.Records);
@@ -595,6 +596,7 @@ public sealed partial class SingleFileTab
     {
         if (_npcListRefreshInProgress) return;
 
+        ClearNpcHavokSelection();
         _actorGallery?.ShowSelection(NpcListView.SelectedItem as NpcListItem, scrollIntoView: true);
         CancelNpcRenderOptionDebounce();
 
@@ -755,7 +757,8 @@ public sealed partial class SingleFileTab
         var service = _npcBrowserService;
         if (service == null) return;
 
-        var options = BuildNpcRenderOptions();
+        var options = BuildNpcPreviewOptions();
+        var previousScene = _npcViewerScene;
         var loadCts = new CancellationTokenSource();
         _npcViewerLoadCts = loadCts;
         var cancellationToken = loadCts.Token;
@@ -795,7 +798,7 @@ public sealed partial class SingleFileTab
                 return;
             }
 
-            if (!_npcViewerNativeReady)
+            if (!_npcViewerNativeReady || options.HasHavokSelection)
             {
                 nativeOutcome = new TaskCompletionSource<BethesdaSceneViewerRenderState>(
                     TaskCreationOptions.RunContinuationsAsynchronously);
@@ -828,6 +831,12 @@ public sealed partial class SingleFileTab
                 var nativeState = await nativeOutcome.Task.WaitAsync(cancellationToken);
                 if (!IsCurrentNpcViewerLoad(service, npc, options, generation, cancellationToken))
                 {
+                    return;
+                }
+
+                if (nativeState == BethesdaSceneViewerRenderState.Faulted && options.HasHavokSelection)
+                {
+                    RestoreNpcAfterHavokFailure(previousScene, Strings.Get("Viewer_HavokNativeRequired"));
                     return;
                 }
 
@@ -882,8 +891,14 @@ public sealed partial class SingleFileTab
         {
             if (IsCurrentNpcViewerLoad(service, npc, options, generation, cancellationToken))
             {
+                // A rejected explicit source selection must not clear the preceding valid scene or
+                // substitute a static compatibility render for the requested animation.
+                if (options.HasHavokSelection)
+                {
+                    RestoreNpcAfterHavokFailure(previousScene, ex.Message);
+                }
                 // Native readiness belongs to the host, not necessarily to this actor's composition.
-                if (!publishedScene || !_npcViewerNativeReady)
+                else if (!publishedScene || !_npcViewerNativeReady)
                 {
                     _npcViewerScene = null;
                     NpcSceneViewer.ClearScene();
@@ -1513,7 +1528,7 @@ public sealed partial class SingleFileTab
                NpcListView.SelectedItem is NpcListItem selected &&
                selected.FormId == npc.FormId &&
                selected.IsCreature == npc.IsCreature &&
-               Equals(options, BuildNpcRenderOptions());
+               Equals(options, BuildNpcPreviewOptions());
     }
 
     private async Task SetNpcViewerFallbackStatusAsync(string message)
@@ -1632,9 +1647,16 @@ public sealed partial class SingleFileTab
 
         if (e.State == BethesdaSceneViewerRenderState.Faulted)
         {
-            NpcNativeViewerWarning.Message = _npcViewerNativeReady
-                ? $"The native renderer could not display this assembled actor. {e.Message}"
-                : $"Opening the compatibility preview. {e.Message}";
+            if (_npcViewerScene?.AnimationClips.Any(static clip => clip.HavokAnimation is not null) == true)
+            {
+                NpcNativeViewerWarning.Message = Strings.GetFormat("Viewer_HavokFailed", e.Message);
+            }
+            else
+            {
+                NpcNativeViewerWarning.Message = _npcViewerNativeReady
+                    ? $"The native renderer could not display this assembled actor. {e.Message}"
+                    : $"Opening the compatibility preview. {e.Message}";
+            }
             NpcNativeViewerWarning.IsOpen = true;
             return;
         }
@@ -1705,6 +1727,8 @@ public sealed partial class SingleFileTab
         _npcRenderOptionDebounce = null;
 
         NpcSceneViewer.RenderStateChanged -= NpcSceneViewer_RenderStateChanged;
+        NpcSceneViewer.HavokAnimationRequested -= NpcSceneViewer_HavokAnimationRequested;
+        ClearNpcHavokSelection();
         NpcSceneViewer.ClearScene();
         NpcSceneViewer.Dispose();
         CloseNpcViewerCompatibilityHost();
@@ -1723,6 +1747,7 @@ public sealed partial class SingleFileTab
 
     private void ResetNpcBrowser()
     {
+        ClearNpcHavokSelection();
         CancelActorDetails();
         _actorInspector = null;
         _actorDisplayedInspection = null;

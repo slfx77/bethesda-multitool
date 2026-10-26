@@ -21,7 +21,7 @@ public sealed class NifAnimationCatalogSourceContractTests
         Assert.Contains("AutomationProperties.LiveSetting=\"Polite\"", tabXaml,
             StringComparison.Ordinal);
         Assert.Contains("x:Name=\"AnimationLoadKfButton\"", viewerXaml, StringComparison.Ordinal);
-        Assert.Contains("Content=\"Load KF…\"", viewerXaml, StringComparison.Ordinal);
+        Assert.Contains("Text=\"Load KF…\"", viewerXaml, StringComparison.Ordinal);
     }
 
     [Fact]
