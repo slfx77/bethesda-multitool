@@ -11,6 +11,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Semantic.LoadOrder;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 
@@ -20,8 +21,9 @@ internal sealed partial class NpcBrowserService
     /// captures exact source-bound speech destinations. Preparation owns no archive lease or audio clock.</summary>
     internal ActorSpeechScenePreparation? BuildSpeechViewerScene(uint npcFormId, long sourceGeneration,
         FaceGenMorphNamePolicy policy, ushort? previewPlayerLevel = null, ActorInventoryGeneration? generation = null,
-        CancellationToken cancellationToken = default) =>
-        BuildSpeechScene(npcFormId, sourceGeneration, policy, previewPlayerLevel, generation, false, cancellationToken);
+        CancellationToken cancellationToken = default, LoadOrderSelectionView? selectedSources = null) =>
+        BuildSpeechScene(npcFormId, sourceGeneration, policy, previewPlayerLevel, generation, false, cancellationToken,
+            selectedSources);
 
     /// <summary>Prepares original Skyrim authored expression children on the complete baked actor.
     /// A caller must still admit the exact response's complete timeline before live attachment.</summary>
@@ -31,7 +33,7 @@ internal sealed partial class NpcBrowserService
 
     private ActorSpeechScenePreparation? BuildSpeechScene(uint npcFormId, long sourceGeneration,
         FaceGenMorphNamePolicy policy, ushort? previewPlayerLevel, ActorInventoryGeneration? generation,
-        bool skyrimSourceBinding, CancellationToken cancellationToken)
+        bool skyrimSourceBinding, CancellationToken cancellationToken, LoadOrderSelectionView? selectedSources = null)
     {
         ArgumentNullException.ThrowIfNull(policy);
         using var operation = _operationGate.Enter();
@@ -90,11 +92,17 @@ internal sealed partial class NpcBrowserService
             scene.AssetReadReceipts = meshReads.Receipts.Concat(textureReads?.Receipts ?? []).Distinct().ToArray();
             scene.AssetUses = SceneAssetUses.WithResolvedTextureReads(scene.AssetUses, _textureResolver,
                 scene.AssetReadReceipts).Bind(scene.AssetReadReceipts);
+            scene.ActorPortrait = BethesdaActorPortraitPolicy.Bind(scene, appearance);
             CaptureReferencedGeneratedTextures(scene, appearance);
             NpcBoundaryVertexStitcher.PopulateViewerSceneBoundaryGroups(scene);
             VerifySpeechReads(sources, meshReads.Receipts, meshObservations.Observations);
+            var headTarget = _game == BethesdaGame.FalloutNewVegas && selectedSources is not null
+                ? ActorSpeechHeadTarget.ResolveNewVegasPc14(selectedSources.Records,
+                    ActorSourceIdentity.FromSelectedView(selectedSources), npcFormId, sourceGeneration, scene,
+                    ActorSpeechHeadContext.NonPlayerPreview, cancellationToken)
+                : null;
             return ActorSpeechScenePreparation.Create(scene, rig, sourceGeneration, sources, capture, issues,
-                cancellationToken);
+                cancellationToken, headTarget);
         }
         finally
         {

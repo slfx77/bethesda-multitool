@@ -58,28 +58,9 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         _resolve.Click += Resolve_Click;
         _inspectLip.Click += InspectLip_Click;
         _matches.SelectionChanged += Match_Changed;
-        var identity = new Grid { ColumnSpacing = 8 };
-        identity.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        identity.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        identity.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(_voice, 1);
-        Grid.SetColumn(_resolve, 2);
-        _resolve.VerticalAlignment = VerticalAlignment.Bottom;
-        identity.Children.Add(_plugin);
-        identity.Children.Add(_voice);
-        identity.Children.Add(_resolve);
-        var body = new StackPanel { Spacing = 8 };
-        body.Children.Add(_identityText);
-        body.Children.Add(identity);
-        body.Children.Add(_matches);
-        body.Children.Add(_preview);
-        InitializeSpeechControls(body);
-        body.Children.Add(_inspectLip);
-        body.Children.Add(_status);
         _expander = new Expander
         {
-            Content = new ScrollViewer { Content = body, MaxHeight = 440,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled },
+            Content = CreatePlaybackLayout(),
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
         _speechExpansionCallback = _expander.RegisterPropertyChangedCallback(Expander.IsExpandedProperty,
@@ -109,6 +90,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         ClearSpeechContext();
         _matches.Items.Clear();
         _inspectLip.IsEnabled = false;
+        _sourceDetails.IsExpanded = false;
         Visibility = Visibility.Collapsed;
     }
 
@@ -140,6 +122,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
             if (string.IsNullOrEmpty(plugin))
             {
                 RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_PluginRequired");
+                ShowSourceDetails();
                 return;
             }
             await ResolveAsync();
@@ -150,7 +133,11 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException)
         {
-            if (generation == _generation && !_disposed) RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, exception.Message);
+            if (generation == _generation && !_disposed)
+            {
+                RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, exception.Message);
+                ShowSourceDetails();
+            }
         }
     }
 
@@ -169,11 +156,13 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         if (_snapshot is null)
         {
             RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_SourceRequired");
+            ShowSourceDetails();
             return;
         }
         if (string.IsNullOrWhiteSpace(_plugin.Text))
         {
             RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_PluginRequired");
+            ShowSourceDetails();
             return;
         }
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_Loading");
@@ -195,6 +184,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
             }
             RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_" + result.State, result.Candidates.Count);
             if (result.State == DialogueAudioMatchState.Resolved) _matches.SelectedIndex = 0;
+            else ShowSourceDetails();
         }
         catch (OperationCanceledException)
         {
@@ -206,6 +196,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
             {
                 _index = null;
                 RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, exception.Message);
+                ShowSourceDetails();
             }
         }
     }
@@ -266,6 +257,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         {
             _ = ClearAudioAsync();
             RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_UnsupportedContainer");
+            ShowSourceDetails();
             return;
         }
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_Loading");
@@ -286,7 +278,11 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException or InvalidOperationException or UnauthorizedAccessException)
         {
-            if (!_disposed && generation == _generation) RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, exception.Message);
+            if (!_disposed && generation == _generation)
+            {
+                RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, exception.Message);
+                ShowSourceDetails();
+            }
         }
         finally { if (!_disposed && generation == _generation) _inspectLip.IsEnabled = true; }
     }
@@ -358,6 +354,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
             if (generation == _generation && !_disposed)
             {
                 RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, exception.Message);
+                ShowSourceDetails();
             }
         }
     }
@@ -388,6 +385,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         _audioFailureGeneration = _generation;
         RetireSpeech();
         RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, message);
+        ShowSourceDetails();
     }
 
     /// <summary>Begins observed cleanup for legacy synchronous owners.</summary>
@@ -432,6 +430,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     private async Task DisposeCoreAsync()
     {
         _disposed = true;
+        DetachPlaybackLayout();
         _generation++;
         ClearEmbeddedSpeech();
         ClearSpeechContext();

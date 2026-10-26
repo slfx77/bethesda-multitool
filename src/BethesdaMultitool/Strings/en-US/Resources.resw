@@ -1014,6 +1014,9 @@
   <data name="DialogueAudio_Title" xml:space="preserve">
     <value>Dialogue audio</value>
   </data>
+  <data name="DialogueAudio_SourceDetails" xml:space="preserve">
+    <value>Source details</value>
+  </data>
   <data name="DialogueAudio_Identity" xml:space="preserve">
     <value>Original INFO {0}, response {1}</value>
   </data>
@@ -1523,6 +1526,7 @@ Creature type: {3}</value></data>
   <data name="DialogueSpeech_Preparing" xml:space="preserve"><value>Preparing the speaker and original facial animation…</value></data>
   <data name="DialogueSpeech_NoActorSource" xml:space="preserve"><value>The selected sources do not provide this actor's meshes and appearance.</value></data>
   <data name="DialogueSpeech_Ready" xml:space="preserve"><value>Facial preview follows the audio controls ({0} updates/s; original speech delay {1:F3} s). LIP head-motion tracks are not yet applied.&#10;{2}</value></data>
+  <data name="DialogueSpeech_HeadReady" xml:space="preserve"><value>Facial and head motion follow the audio controls ({0} updates/s; original speech delay {1:F3} s). Head motion uses the original game's default settings.&#10;{2}</value></data>
   <data name="DialogueSpeech_Failed" xml:space="preserve"><value>Actor preview unavailable: {0}</value></data>
   <data name="DialogueSpeech_CleanupFailed" xml:space="preserve"><value>Actor source cleanup is still pending: {0}</value></data>
   <data name="DialogueAudio_FuzReadFailed" xml:space="preserve"><value>FUZ is unreadable or exceeds the 16 MiB container limit.</value></data>
@@ -2672,4 +2676,6 @@ Creature type: {3}</value></data>
   <data name="Cli_NpcPreviewActorUnavailable" xml:space="preserve"><value>The selected NPC cannot be resolved from the inventory preview's plugin source.</value></data>
   <data name="Cli_NpcPreviewGenerated" xml:space="preserve"><value>Generated inventory preview: seed {0}, player level {1}, {2} concrete inventory rows. This preview does not evaluate scripts, game runtime randomness, or actor-level scaling.</value></data>
   <data name="Cli_NpcPreviewIncomplete" xml:space="preserve"><value>Inventory preview is incomplete; rendering only known generated items. Reasons: {0}</value></data>
+  <data name="Cli_DialogueSpeak_GpuHelp" xml:space="preserve"><value>Capture one complete selected FNV actor at one explicit --time using the witnessed PC head defaults; requires Windows, --npc, ordered --master and --output</value></data>
+  <data name="Cli_DialogueSpeak_NpcHelp" xml:space="preserve"><value>Exact hexadecimal load-order NPC FormID for --gpu; raw face-part and interval options are not supported</value></data>
 </root>

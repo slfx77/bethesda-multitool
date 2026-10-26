@@ -16,6 +16,8 @@ namespace BethesdaMultitool.CLI.Commands.Dialogue;
 /// <param name="Policy">The morph naming policy.</param>
 /// <param name="Output">The directory for the JSON document and the PNGs, or null for JSON on standard output.</param>
 /// <param name="Size">The square PNG edge in pixels.</param>
+/// <param name="Gpu">Captures one complete selected FNV actor with the native renderer.</param>
+/// <param name="NpcFormId">The exact load-order NPC FormID required by native capture.</param>
 internal sealed record DialogueSpeakRequest(
     string Lip,
     string? Source,
@@ -28,4 +30,6 @@ internal sealed record DialogueSpeakRequest(
     double? Interval,
     FaceGenMorphNamePolicy Policy,
     string? Output,
-    int Size);
+    int Size,
+    bool Gpu = false,
+    uint? NpcFormId = null);

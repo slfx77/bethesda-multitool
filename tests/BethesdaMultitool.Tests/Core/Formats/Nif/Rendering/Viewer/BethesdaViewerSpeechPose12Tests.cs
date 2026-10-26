@@ -1,7 +1,10 @@
 using System.Numerics;
 using System.Text;
+using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Actors.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Enums;
+using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.FaceGen.Tri;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
@@ -9,6 +12,8 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.Viewer;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Media.Audio.Lip;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Semantic.LoadOrder;
 using BethesdaMultitool.Tests.Core.Actors.Dialogue;
 using BethesdaMultitool.Tests.Core.Media.Audio.Lip;
 using Xunit;
@@ -85,7 +90,7 @@ public sealed class BethesdaViewerSpeechPose12Tests
         var fixture = Create();
         var playback = Playback(fixture.Rig);
         TimeSpan? position = TimeSpan.FromMilliseconds(50);
-        var speech = new BethesdaViewerSpeechPose12(BethesdaViewerSceneDecoder12.Decode(fixture.Scene), playback,
+        var speech = new BethesdaViewerSpeechPose12(fixture.Scene, BethesdaViewerSceneDecoder12.Decode(fixture.Scene), playback,
             new Dictionary<int, ActorSpeechGeometryBinding> { [0] = fixture.Binding }, () => position);
         Assert.True(speech.TrySample(out var first));
         Assert.NotNull(first);
@@ -114,10 +119,10 @@ public sealed class BethesdaViewerSpeechPose12Tests
         var bindings = new Dictionary<int, ActorSpeechGeometryBinding> { [0] = fixture.Binding };
         var playback = Playback(fixture.Rig);
         decoded.MeshParts[0].Submesh.Vertices[0].Position = new Vector3(99);
-        Assert.Throws<InvalidDataException>(() => new BethesdaViewerSpeechPose12(decoded, playback, bindings,
+        Assert.Throws<InvalidDataException>(() => new BethesdaViewerSpeechPose12(fixture.Scene, decoded, playback, bindings,
             () => TimeSpan.Zero));
         var untouched = BethesdaViewerSceneDecoder12.Decode(fixture.Scene);
-        Assert.Throws<InvalidOperationException>(() => new BethesdaViewerSpeechPose12(untouched, Playback(Create().Rig),
+        Assert.Throws<InvalidOperationException>(() => new BethesdaViewerSpeechPose12(fixture.Scene, untouched, Playback(Create().Rig),
             bindings, () => TimeSpan.Zero));
     }
 
@@ -153,22 +158,212 @@ public sealed class BethesdaViewerSpeechPose12Tests
         Close(headVertices[0].Position, bodyVertices[0].Position);
     }
 
-    private static ActorSpeechPlayback Playback(ActorSpeechRig rig)
+    /// <summary>The same paused sample always starts from the body pose, and detach restores it exactly without a clip.</summary>
+    [Fact]
+    public void HeadPoseDoesNotAccumulateAndDetachRestoresTheCompleteHierarchy()
+    {
+        var input = CreateHead();
+        var frame = HeadFrame(input.Rig);
+        var worlds = new Matrix4x4[input.Decoded.Nodes.Count];
+        var visibility = new bool[worlds.Length];
+        BethesdaViewerSpeechPose12.PrepareNodeWorlds(input.Decoded, null, input.Speech, 0, worlds, visibility, frame);
+        var first = worlds.ToArray();
+        // P is +90deg X; S is -90deg Z. Hamilton P*S maps local X to -Z, not to -Y.
+        Close(new Vector3(0, 0, -2), Vector3.TransformNormal(Vector3.UnitX, worlds[1]));
+        Close(new Vector3(2, 0, 0), Vector3.TransformNormal(Vector3.UnitY, worlds[1]));
+        Close(new Vector3(10, 20, 30), worlds[1].Translation);
+        Close(new Vector3(10, 20, 28), worlds[2].Translation);
+        Close(new Vector3(12, 20, 28), worlds[3].Translation);
+        Assert.Equal(input.Decoded.Nodes[4].WorldTransform, worlds[4]);
+        for (var repeat = 0; repeat < 20; repeat++)
+        {
+            BethesdaViewerSpeechPose12.PrepareNodeWorlds(input.Decoded, null, input.Speech, 0, worlds, visibility, frame);
+            Assert.Equal(first, worlds);
+        }
+        input.Speech.Detach();
+        BethesdaViewerSpeechPose12.PrepareNodeWorlds(input.Decoded, null, input.Speech, 0, worlds, visibility, frame);
+        Assert.Equal(input.Decoded.Nodes.Select(node => node.WorldTransform), worlds);
+        Assert.All(visibility, static value => Assert.True(value));
+        Assert.Equal(input.Scene.Nodes.Select(node => node.WorldTransform), worlds);
+    }
+
+    /// <summary>Clip sampling replaces the body pose even at repeated/backward clocks before applying speech once.</summary>
+    [Fact]
+    public void HeadPosePreservesCurrentClipTranslationAndAnimatedDescendantLocals()
+    {
+        var input = CreateHead();
+        var clip = new BethesdaViewerAnimationClip("body", 0, 1, false,
+        [
+            TranslationTrack(1, new(10, 20, 30), new(30, 20, 30)),
+            TranslationTrack(2, Vector3.UnitX, new(3, 0, 0))
+        ], [], []);
+        var evaluator = new BethesdaViewerAnimationPoseEvaluator(
+            input.Decoded.Nodes.Select(node => node.LocalTransform).ToArray(),
+            input.Decoded.Nodes.Select(node => node.ParentIndex).ToArray(), clip);
+        var worlds = new Matrix4x4[input.Decoded.Nodes.Count];
+        var visibility = new bool[worlds.Length];
+        var frame = HeadFrame(input.Rig);
+        BethesdaViewerSpeechPose12.PrepareNodeWorlds(input.Decoded, evaluator, input.Speech, 1, worlds, visibility, frame);
+        Close(new Vector3(30, 20, 30), worlds[1].Translation);
+        Close(new Vector3(30, 20, 24), worlds[2].Translation);
+        BethesdaViewerSpeechPose12.PrepareNodeWorlds(input.Decoded, evaluator, input.Speech, 0, worlds, visibility, frame);
+        Close(new Vector3(10, 20, 28), worlds[2].Translation);
+        var neutral = input.Playback.Reset(7, TestContext.Current.CancellationToken);
+        BethesdaViewerSpeechPose12.PrepareNodeWorlds(input.Decoded, evaluator, input.Speech, 1, worlds, visibility, neutral);
+        Close(new Vector3(36, 20, 30), worlds[2].Translation);
+        Close(new Vector3(2, 0, 0), Vector3.TransformNormal(Vector3.UnitX, worlds[1]));
+    }
+
+    /// <summary>Only exact source/profile/rig domains authorize the optional head mutation; null retains facial-only behavior.</summary>
+    [Fact]
+    public void HeadAttachmentRejectsForeignSourcesProfilesAndFrames()
+    {
+        var input = CreateHead();
+        var bindings = new Dictionary<int, ActorSpeechGeometryBinding> { [0] = input.Binding };
+        Assert.Throws<InvalidOperationException>(() => new BethesdaViewerSpeechPose12(Create(true).Scene,
+            input.Decoded, input.Playback, bindings, () => TimeSpan.Zero, input.Target));
+        Assert.Throws<InvalidDataException>(() => new BethesdaViewerSpeechPose12(input.Scene,
+            input.Decoded, Playback(input.Rig), bindings, () => TimeSpan.Zero, input.Target));
+        var wrongNodes = input.Decoded.Nodes.ToArray();
+        wrongNodes[1] = wrongNodes[1] with { SourceBlockIndex = 999 };
+        Assert.Throws<InvalidDataException>(() => new BethesdaViewerSpeechPose12(input.Scene,
+            input.Decoded with { Nodes = wrongNodes }, input.Playback, bindings, () => TimeSpan.Zero, input.Target));
+        var worlds = new Matrix4x4[input.Decoded.Nodes.Count];
+        var visibility = new bool[worlds.Length];
+        Assert.Throws<InvalidOperationException>(() => BethesdaViewerSpeechPose12.PrepareNodeWorlds(input.Decoded,
+            null, input.Speech, 0, worlds, visibility, HeadFrame(Create().Rig)));
+        Assert.Throws<InvalidOperationException>(() => BethesdaViewerSpeechPose12.PrepareNodeWorlds(input.Decoded,
+            null, input.Speech, 0, worlds, visibility,
+            input.Rig.EvaluateForSource(new float[33], 8, TestContext.Current.CancellationToken)));
+        var facialOnly = new BethesdaViewerSpeechPose12(input.Scene, input.Decoded, Playback(input.Rig), bindings,
+            () => TimeSpan.Zero);
+        BethesdaViewerSpeechPose12.PrepareNodeWorlds(input.Decoded, null, facialOnly, 0, worlds, visibility, HeadFrame(input.Rig));
+        Assert.Equal(input.Decoded.Nodes.Select(node => node.WorldTransform), worlds);
+    }
+
+    /// <summary>The actual head mask includes rigid descendants and skin joints while leaving sibling attachments static.</summary>
+    [Fact]
+    public void HeadMaskIncludesRigidAndSkinnedDescendantsOnly()
+    {
+        var input = CreateHead();
+        var affected = new bool[input.Decoded.Nodes.Count];
+        input.Speech.IncludeHeadNodes(affected);
+        Assert.Equal(new[] { false, true, true, true, false }, affected);
+        var part = input.Decoded.MeshParts[0];
+        Assert.True(input.Speech.AffectsHeadPart(part));
+        Assert.True(input.Speech.AffectsHeadPart(part with { Skin = null, NodeIndex = 3 }));
+        Assert.False(input.Speech.AffectsHeadPart(part with { Skin = null, NodeIndex = 4 }));
+        Assert.False(input.Speech.AffectsHeadPart(part with { Skin = part.Skin! with { JointNodeIndices = [4] } }));
+    }
+
+    /// <summary>Facial local displacement precedes the modified head skin; scene-space seams are reconciled last.</summary>
+    [Fact]
+    public void HeadOffsetSkinsTheMorphedFaceBeforeBoundaryStitching()
+    {
+        var fixture = Create(true);
+        fixture.Scene.MeshParts.Add(new BethesdaViewerMeshPart
+        {
+            Name = "Unchanged body", NodeIndex = 0,
+            Submesh = new RenderableSubmesh { Positions = [20, 0, 0, 21, 0, 0, 20, 1, 0], Triangles = [0, 1, 2] }
+        });
+        fixture.Scene.BoundaryStitchGroups.Add(new BethesdaViewerBoundaryStitchGroup { Vertices = [new(0, 0), new(1, 0)] });
+        var input = CreateHead(fixture);
+        var frame = HeadFrame(input.Rig);
+        var worlds = new Matrix4x4[input.Decoded.Nodes.Count];
+        BethesdaViewerSpeechPose12.PrepareNodeWorlds(input.Decoded, null, input.Speech, 0, worlds,
+            new bool[worlds.Length], frame);
+        var head = input.Decoded.MeshParts[0].Submesh;
+        var vertices = (GpuMeshUploader.GpuVertex[])head.Vertices.Clone();
+        var body = (GpuMeshUploader.GpuVertex[])input.Decoded.MeshParts[1].Submesh.Vertices.Clone();
+        new BethesdaViewerSpeechPartPose12(head.Vertices, head.Indices, input.Binding).Apply(frame, vertices);
+        new BethesdaViewerSkinPose12(input.Decoded.MeshParts[0].Skin!, head.Vertices, worlds.Length).Pose(worlds, vertices);
+        // The +Y local facial corner becomes +X after P*S, scaled by 2, then translated.
+        Close(new Vector3(12, 20, 30), vertices[0].Position);
+        BethesdaViewerScenePoseMaterializer12.ApplyBoundaryStitchGroups(input.Decoded, [vertices, body], [true, true], null);
+        Close(new Vector3(16, 10, 15), vertices[0].Position);
+        Close(vertices[0].Position, body[0].Position);
+        Assert.Equal(Vector3.Zero, head.Vertices[0].Position);
+    }
+
+    private static BethesdaViewerNodeAnimationTrack TranslationTrack(int node, Vector3 first, Vector3 last) =>
+        new(node, 1, 0, BethesdaViewerKeyInterpolation.Linear, [], BethesdaViewerKeyInterpolation.Linear,
+            [new(0, first), new(1, last)], BethesdaViewerKeyInterpolation.Linear, []);
+
+    private static ActorSpeechFrame HeadFrame(ActorSpeechRig rig)
+    {
+        var weights = SpeechRigFixture.Sample(("Aah", 1));
+        weights[30] = MathF.PI / 2;
+        return rig.EvaluateForSource(weights, 7, TestContext.Current.CancellationToken);
+    }
+
+    private static HeadInput CreateHead() => CreateHead(Create(true));
+
+    private static HeadInput CreateHead((BethesdaViewerScene Scene, ActorSpeechRig Rig, ActorSpeechGeometryBinding Binding) fixture)
+    {
+        var transform = Matrix4x4.CreateScale(2) * Matrix4x4.CreateRotationX(MathF.PI / 2);
+        transform.Translation = new Vector3(10, 20, 30);
+        fixture.Scene.Nodes[1] = new BethesdaViewerNode
+        {
+            Name = "Head", LookupName = "Head", SourceBlockIndex = 31, ParentIndex = 0,
+            LocalTransform = transform, WorldTransform = transform, Role = BethesdaViewerNodeRole.Skeleton
+        };
+        var child = Matrix4x4.CreateTranslation(1, 0, 0);
+        var grandchild = Matrix4x4.CreateTranslation(0, 1, 0);
+        fixture.Scene.AddNode("Rigid hat", 1, child, child * transform, BethesdaViewerNodeRole.Attachment);
+        fixture.Scene.AddNode("Hat ornament", 2, grandchild, grandchild * child * transform, BethesdaViewerNodeRole.Attachment);
+        fixture.Scene.AddNode("Body sibling", 0, Matrix4x4.CreateTranslation(99, 0, 0),
+            Matrix4x4.CreateTranslation(99, 0, 0), BethesdaViewerNodeRole.Attachment);
+        var path = Path.GetFullPath("speech-head-fixture.esm");
+        var order = PluginLoadOrder.Create([path], false, _ => []);
+        var records = new RecordCollection
+        {
+            Game = BethesdaGame.FalloutNewVegas,
+            Npcs = [new NpcRecord { FormId = 0x1234, Offset = 80 }],
+            BodyPartData = [new BodyPartDataRecord
+            {
+                FormId = 0x1D, Offset = 100, HasCompleteOrderedParts = true,
+                OrderedParts = [new("head", "damage", "Head", 0x22, 1)]
+            }]
+        };
+        var index = LoadOrderRecordIndex.Create(order,
+        [
+            new(Path.GetFileName(path), path, 0x1234, 0x1234, "NPC_", null, 0, 80),
+            new(Path.GetFileName(path), path, 0x1D, 0x1D, "BPTD", null, 0, 100)
+        ]);
+        var selected = LoadOrderSelectionView.FromSources(order, index, [(order.Entries[0], records)]);
+        var target = ActorSpeechHeadTarget.ResolveNewVegasPc14(selected.Records, ActorSourceIdentity.FromSelectedView(selected),
+            0x1234, 7, fixture.Scene, ActorSpeechHeadContext.NonPlayerPreview, TestContext.Current.CancellationToken);
+        var decoded = BethesdaViewerSceneDecoder12.Decode(fixture.Scene);
+        var playback = Playback(fixture.Rig, witnessedHead: true);
+        var speech = new BethesdaViewerSpeechPose12(fixture.Scene, decoded, playback,
+            new Dictionary<int, ActorSpeechGeometryBinding> { [0] = fixture.Binding }, () => TimeSpan.Zero, target);
+        return new(fixture.Scene, decoded, fixture.Rig, fixture.Binding, target, playback, speech);
+    }
+
+    private sealed record HeadInput(BethesdaViewerScene Scene, DecodedBethesdaViewerScene12 Decoded,
+        ActorSpeechRig Rig, ActorSpeechGeometryBinding Binding, ActorSpeechHeadTarget Target,
+        ActorSpeechPlayback Playback, BethesdaViewerSpeechPose12 Speech);
+
+    private static ActorSpeechPlayback Playback(ActorSpeechRig rig, bool witnessedHead = false)
     {
         var delay = SpeechDelayResolver.Resolve([new GameSettingSource("original", [new GameSettingRecord
         {
             EditorId = "fSpeechDelay", FloatValue = 0, ValueType = GameSettingType.Float
         }])], TestContext.Current.CancellationToken);
-        return new ActorSpeechPlayback(7, LipSpeechFixture.FirstChannel(0, 1, 1), delay, rig, 30,
-            TestContext.Current.CancellationToken);
+        return witnessedHead
+            ? ActorSpeechPlayback.CreateWitnessedFnvPcHeadDefaults(7, LipSpeechFixture.FirstChannel(0, 1, 1), delay, rig, 30,
+                TestContext.Current.CancellationToken)
+            : new ActorSpeechPlayback(7, LipSpeechFixture.FirstChannel(0, 1, 1), delay, rig, 30,
+                TestContext.Current.CancellationToken);
     }
 
-    private static (BethesdaViewerScene Scene, ActorSpeechRig Rig, ActorSpeechGeometryBinding Binding) Create()
+    private static (BethesdaViewerScene Scene, ActorSpeechRig Rig, ActorSpeechGeometryBinding Binding) Create(bool newVegas = false)
     {
         var nif = SpeechRigFixture.HeadNif();
         var rig = ActorSpeechRig.Create([SpeechRigFixture.Head(nif: nif, tri: RaisedCornerTri())],
             FaceGenMorphNamePolicy.Fallout3NewVegasEeCompatibility, TestContext.Current.CancellationToken);
-        var scene = new BethesdaViewerScene("original actor", BethesdaViewerScenePurpose.NpcAppearance);
+        var scene = new BethesdaViewerScene("original actor", BethesdaViewerScenePurpose.NpcAppearance,
+            game: newVegas ? BethesdaGame.FalloutNewVegas : BethesdaGame.Fallout3);
         var joint = scene.AddNode("Body", 0, Matrix4x4.Identity, Matrix4x4.Identity, BethesdaViewerNodeRole.Skeleton);
         scene.MeshParts.Add(new BethesdaViewerMeshPart
         {

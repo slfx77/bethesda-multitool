@@ -66,6 +66,9 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     private BethesdaViewerStaticRenderer12? _staticRenderer;
     private BethesdaViewerAnimatedPose12? _animatedPose;
     private BethesdaViewerSpeechPose12? _speech;
+    private ActorSpeechPlayback? _attachedSpeechPlayback;
+    private BethesdaViewerSpeechPose12? _uploadedSpeech;
+    private TimeSpan _uploadedSpeechPosition;
     private SkyGeometryRenderer12? _skyGeometry;
     private WaterRenderer12? _waterRenderer;
     private AtmosphereState.Resolved _rawSkyAtmosphere;
@@ -197,6 +200,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
 
         _speech?.Detach();
         _speech = null;
+        _attachedSpeechPlayback = null;
+        _uploadedSpeech = null;
 
         PublishState(
             BethesdaSceneViewerRenderState.Initializing,
@@ -366,19 +371,33 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     }
 
     public void AttachSpeechPlayback(BethesdaViewerScene expectedScene, ActorSpeechPlayback playback,
-        IReadOnlyDictionary<int, ActorSpeechGeometryBinding> bindings, Func<TimeSpan?> audioPosition)
+        IReadOnlyDictionary<int, ActorSpeechGeometryBinding> bindings, Func<TimeSpan?> audioPosition,
+        ActorSpeechHeadTarget? headTarget = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!ReferenceEquals(expectedScene, _scene) || _decodedScene is null)
         {
             throw new InvalidOperationException("Speech preparation belongs to a different native scene.");
         }
-        var speech = new BethesdaViewerSpeechPose12(_decodedScene, playback, bindings, audioPosition);
+        var speech = new BethesdaViewerSpeechPose12(expectedScene, _decodedScene, playback, bindings, audioPosition, headTarget);
         var animator = _mesh is null ? null : new BethesdaViewerAnimatedPose12(_decodedScene, _mesh, SelectedClip, speech);
         _speech?.Detach();
         ClearAnimatedVertexBufferViews();
         _speech = speech;
+        _attachedSpeechPlayback = playback;
+        _uploadedSpeech = null;
         _animatedPose = animator;
+    }
+
+    /// <summary>Requires this frame's actual speech upload, never a Ready-state static fallback.</summary>
+    internal void RequireSpeechCaptureSubmission(ActorSpeechPlayback playback, TimeSpan position)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!ReferenceEquals(playback, _attachedSpeechPlayback) || _speech is not { IsAttached: true } ||
+            !ReferenceEquals(_speech, _uploadedSpeech) || _uploadedSpeechPosition != position)
+        {
+            throw new InvalidOperationException("The requested speech pose was not uploaded for this native frame.");
+        }
     }
 
     public void DetachSpeechPlayback()
@@ -386,6 +405,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         ObjectDisposedException.ThrowIf(_disposed, this);
         _speech?.Detach();
         _speech = null;
+        _attachedSpeechPlayback = null;
+        _uploadedSpeech = null;
         ConfigureAnimationPlayer();
     }
 
@@ -397,6 +418,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     internal void Render(in BethesdaSceneViewerFrame12 frame, GpuOffscreenSceneTarget12? coverageCaptureTarget)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        _uploadedSpeech = null;
         if (coverageCaptureTarget is not null && StraightAlphaCaptureUnsupportedReason is { } unsupported)
         {
             throw new InvalidOperationException(unsupported);
@@ -445,6 +467,11 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                     _animationClockSeconds,
                     enabled: true,
                     speechFrame: speechFrame);
+                if (animationUploaded && speechFrame is not null && _speech is { IsAttached: true } uploadedSpeech)
+                {
+                    _uploadedSpeech = uploadedSpeech;
+                    _uploadedSpeechPosition = uploadedSpeech.AudioPosition;
+                }
                 if (!animationUploaded)
                 {
                     if (animatedPose.Clip?.HavokAnimation is not null)
@@ -472,6 +499,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                 var failedSpeech = _speech is not null;
                 _speech?.Detach();
                 _speech = null;
+                _attachedSpeechPlayback = null;
+                _uploadedSpeech = null;
                 if (failedSpeech)
                 {
                     ConfigureAnimationPlayer();
@@ -631,6 +660,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         _disposed = true;
         _speech?.Detach();
         _speech = null;
+        _attachedSpeechPlayback = null;
+        _uploadedSpeech = null;
         ReleaseGpuScene(waitForIdle: true);
         _scene = null;
         _decodedScene = null;
@@ -909,6 +940,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         }
         speech.Detach();
         _speech = null;
+        _attachedSpeechPlayback = null;
+        _uploadedSpeech = null;
         ConfigureAnimationPlayer();
         return null;
     }
@@ -968,6 +1001,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             {
                 _speech.Detach();
                 _speech = null;
+                _attachedSpeechPlayback = null;
+                _uploadedSpeech = null;
                 ConfigureAnimationPlayer();
                 PublishSpeechWarning(ex.Message);
                 return;

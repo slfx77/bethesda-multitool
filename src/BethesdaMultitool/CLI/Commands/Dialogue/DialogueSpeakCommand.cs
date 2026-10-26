@@ -25,7 +25,8 @@ namespace BethesdaMultitool.CLI.Commands.Dialogue;
 ///     <para>
 ///         Every choice is explicit and recorded in the JSON document: the speech delay and its source (an option or the
 ///         resolved GMST of the named plugins, in load order), the cadence, the naming policy, each part's sources, hashes
-///         and geometry proof, and the render view. Head transform weights are reported in every sample and never applied;
+///         and geometry proof, and the render view. The default CPU probe reports head weights without applying them;
+///         the explicit native FNV branch requires the selected full actor and witnessed head-default profile.
 ///         a weighted channel no bound part carries is listed per sample. Nothing here plays audio or claims retail timing.
 ///     </para>
 ///     <para>
@@ -136,6 +137,14 @@ internal static class DialogueSpeakCommand
         {
             Description = CliText.Get("Cli_DialogueSpeakCommand_Create_Description_Help_13")
         });
+        command.Options.Add(new Option<bool>("--gpu")
+        {
+            Description = CliText.Get("Cli_DialogueSpeak_GpuHelp")
+        });
+        command.Options.Add(new Option<string?>("--npc")
+        {
+            Description = CliText.Get("Cli_DialogueSpeak_NpcHelp")
+        });
         command.SetAction(async (result, cancellationToken) =>
         {
             if (!TryParseRequest(result, out var request, out var usage))
@@ -231,11 +240,23 @@ internal static class DialogueSpeakCommand
             return false;
         }
 
+        uint? npc = null;
+        if (OptionValue<string?>(result, "--npc") is { } npcText)
+        {
+            npc = CliHelpers.ParseFormId(npcText);
+            if (npc is null or 0)
+            {
+                error = "--npc requires a nonzero hexadecimal NPC FormID.";
+                return false;
+            }
+        }
+
         request = new DialogueSpeakRequest(LipValue(result) ?? string.Empty,
             OptionValue<string?>(result, "--source"), OptionValue<string?>(result, "--meshes"), parts, delay,
             OptionValue<string[]?>(result, "--master") ?? [],
             OptionValue<int?>(result, "--cadence") ?? DefaultUpdatesPerSecond, times, interval, policy,
-            OptionValue<string?>(result, "--output"), OptionValue<int?>(result, "--size") ?? DefaultSize);
+            OptionValue<string?>(result, "--output"), OptionValue<int?>(result, "--size") ?? DefaultSize,
+            OptionValue<bool>(result, "--gpu"), npc);
         error = null;
         return true;
     }
@@ -300,6 +321,11 @@ internal static class DialogueSpeakCommand
             }
 
             var timeline = LipDecoder.Decode(lip.Value.Bytes, cancellationToken);
+            if (request.Gpu)
+            {
+                return await DialogueSpeakNativeCapture.RunAsync(request, lip.Value, timeline, output, error,
+                    cancellationToken).ConfigureAwait(false);
+            }
             var delay = await ResolveDelayAsync(request, loadGameSettings, error, cancellationToken).ConfigureAwait(false);
             if (delay is null)
             {
@@ -361,6 +387,10 @@ internal static class DialogueSpeakCommand
     /// <summary>Returns the first usage problem in a request, or null.</summary>
     internal static string? Validate(DialogueSpeakRequest request)
     {
+        if (DialogueSpeakNativeCapture.Validate(request) is { } nativeUsage)
+        {
+            return nativeUsage;
+        }
         if (string.IsNullOrWhiteSpace(request.Lip))
         {
             return "a LIP path is required.";

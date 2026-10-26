@@ -90,6 +90,7 @@ public sealed partial class DialogueAudioControl
             RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty,
                 selection?.Records.Game == BethesdaGame.Skyrim
                     ? "DialogueSpeech_SkyrimUnsupported" : "DialogueSpeech_SelectionRequired");
+            ShowSourceDetails();
             return;
         }
 
@@ -141,7 +142,10 @@ public sealed partial class DialogueAudioControl
         catch (Exception exception)
         {
             if (!_disposed && contextEpoch == _speechContextEpoch && ReferenceEquals(snapshot, _snapshot))
+            {
                 RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_Failed", exception.Message);
+                ShowSourceDetails();
+            }
         }
         finally
         {
@@ -168,11 +172,13 @@ public sealed partial class DialogueAudioControl
         if (isFuz && _preparedEmbeddedLipGeneration == generation && _preparedEmbeddedLipError is { } error)
         {
             RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueLip_ReadFailed", error);
+            ShowSourceDetails();
             return;
         }
         if (isFuz && embeddedTimeline is null)
         {
             RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueLip_FuzEmpty");
+            ShowSourceDetails();
             return;
         }
         if (_speechSelection is not { } selection || _speechPrimaryPath is not { } primaryPath ||
@@ -182,6 +188,7 @@ public sealed partial class DialogueAudioControl
             RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty,
                 candidate.LipCompanions.Count == 0 ? "DialogueLip_Missing" : "DialogueLip_Ambiguous",
                 candidate.LipCompanions.Count);
+            ShowSourceDetails();
             return;
         }
 
@@ -233,12 +240,13 @@ public sealed partial class DialogueAudioControl
                     selection, primaryPath, assets, cancellationToken: token);
             if (service is null) throw new InvalidOperationException(Strings.Get("DialogueSpeech_NoActorSource"));
             var prepared = await Task.Run(() => service.BuildSpeechViewerScene(speakerFormId, epoch,
-                FaceGenMorphNamePolicy.Fallout3NewVegasEeCompatibility, cancellationToken: token), token)
+                FaceGenMorphNamePolicy.Fallout3NewVegasEeCompatibility, cancellationToken: token,
+                selectedSources: selection), token)
                 ?? throw new InvalidOperationException(Strings.Get("DialogueSpeech_NoActorSource"));
             var playback = await Task.Run(() =>
             {
                 if (originalSkyrim) prepared.ValidateOriginalSkyrimTimeline(timeline, token);
-                return ActorSpeechPlayback.Prepare(epoch, selection, timeline, prepared.Rig,
+                return ActorSpeechPlayback.Prepare(epoch, selection, timeline, prepared,
                     SpeechPreviewUpdatesPerSecond, token);
             }, token);
             token.ThrowIfCancellationRequested();
@@ -261,9 +269,10 @@ public sealed partial class DialogueAudioControl
                     // audio position until the replacement exists; never extrapolate a second clock.
                     if (_nativeSession.Player is { } player) lastAudioPosition = player.PlaybackSession.Position;
                     return lastAudioPosition;
-                });
+                }, prepared.HeadTarget);
             UpdateSpeechPresentation();
-            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_Ready",
+            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty,
+                prepared.HeadTarget is null ? "DialogueSpeech_Ready" : "DialogueSpeech_HeadReady",
                 SpeechPreviewUpdatesPerSecond, playback.SpeechDelay.Value,
                 string.Join(Environment.NewLine, prepared.Issues));
         }
@@ -277,6 +286,7 @@ public sealed partial class DialogueAudioControl
             {
                 RetireSpeech();
                 RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_Failed", exception.Message);
+                ShowSourceDetails();
             }
         }
         finally
@@ -294,6 +304,7 @@ public sealed partial class DialogueAudioControl
                         RetireSpeech();
                         RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty,
                             "DialogueSpeech_CleanupFailed", exception.Message);
+                        ShowSourceDetails();
                     }
                 }
             }

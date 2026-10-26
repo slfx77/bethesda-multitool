@@ -306,6 +306,84 @@ public sealed class DialogueSpeakCommandTests : IDisposable
             "'--speech-delay' requires a value, but '--human-parts' is an option", StringComparison.Ordinal));
     }
 
+    /// <summary>The real command retains its CPU grammar and accepts a single explicitly selected native actor.</summary>
+    [Fact]
+    public void ParsesNativeActorWithoutChangingCpuDefaults()
+    {
+        var parsed = Program.CreateCliCommand().Parse(["dialogue", "speak", "line.lip", "--gpu", "--npc", "0x00092BD2",
+            "--master", "FalloutNV.esm", "--time", "3.297", "-o", _directory]);
+        Assert.Empty(parsed.Errors);
+        Assert.True(DialogueSpeakCommand.TryParseRequest(parsed, out var request, out var error), error);
+        Assert.True(request!.Gpu);
+        Assert.Equal(0x00092BD2u, request.NpcFormId);
+        Assert.Equal(["FalloutNV.esm"], request.Masters);
+        Assert.Equal([3.297d], request.Times);
+        Assert.Null(DialogueSpeakCommand.Validate(request));
+        var cpu = Request([-1d]);
+        Assert.False(cpu.Gpu);
+        Assert.Null(cpu.NpcFormId);
+        Assert.Null(DialogueSpeakCommand.Validate(cpu));
+    }
+
+    /// <summary>Unsupported native combinations refuse before source opening or output creation.</summary>
+    [Theory]
+    [InlineData("missing-npc")]
+    [InlineData("npc-without-gpu")]
+    [InlineData("explicit-delay")]
+    [InlineData("raw-parts")]
+    [InlineData("meshes")]
+    [InlineData("multiple-times")]
+    [InlineData("interval")]
+    [InlineData("negative-time")]
+    [InlineData("overflow-time")]
+    [InlineData("missing-output")]
+    public async Task NativeRequestsRefuseUnsupportedCombinationsBeforeOpeningSources(string variant)
+    {
+        var request = Request([0d], delay: null, masters: ["FalloutNV.esm"], output: _directory)
+            with { Gpu = true, NpcFormId = 0x92BD2 };
+        request = variant switch
+        {
+            "missing-npc" => request with { NpcFormId = null },
+            "npc-without-gpu" => request with { Gpu = false },
+            "explicit-delay" => request with { SpeechDelaySeconds = 0, Masters = [] },
+            "raw-parts" => request with { Parts = [(ActorSpeechPartKind.Head, "head.nif")] },
+            "meshes" => request with { Meshes = "other" },
+            "multiple-times" => request with { Times = [0d, 1d] },
+            "interval" => request with { Interval = 0.1 },
+            "negative-time" => request with { Times = [-1d] },
+            "overflow-time" => request with { Times = [double.MaxValue] },
+            "missing-output" => request with { Output = null },
+            _ => throw new ArgumentException(variant, nameof(variant))
+        };
+        var opened = false;
+        var result = await RunAsync(request, (_, _) =>
+        {
+            opened = true;
+            throw new InvalidOperationException("Validation must precede source access.");
+        });
+        Assert.Equal(DialogueSpeakCommand.UsageExitCode, result.Exit);
+        Assert.False(opened);
+        Assert.Empty(result.Stdout);
+        Assert.NotEmpty(result.Stderr);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_directory));
+    }
+
+#if !WINDOWS_GUI
+    /// <summary>A portable build never labels CPU pixels as a successfully submitted native head pose.</summary>
+    [Fact]
+    public async Task PortableNativeRequestRefusesWithoutCpuFallback()
+    {
+        using var source = DialogueSpeakFixture.Source(DialogueSpeakFixture.OpeningLip());
+        var request = Request([0.1], delay: null, masters: ["FalloutNV.esm"], output: _directory)
+            with { Gpu = true, NpcFormId = 0x92BD2 };
+        var result = await RunAsync(request, DialogueSpeakFixture.Opener(source));
+        Assert.Equal(1, result.Exit);
+        Assert.Contains("Windows native build", result.Stderr, StringComparison.Ordinal);
+        Assert.Empty(result.Stdout);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_directory));
+    }
+#endif
+
     /// <summary>The background color, the renderer's documented (24, 24, 28), as a literal.</summary>
     private static (byte R, byte G, byte B) Background => SpeechRigFixture.BackgroundColor;
 

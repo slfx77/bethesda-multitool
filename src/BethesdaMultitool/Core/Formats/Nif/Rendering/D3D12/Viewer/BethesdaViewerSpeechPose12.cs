@@ -4,6 +4,8 @@ using BethesdaMultitool.Core.Actors.Dialogue;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Media.Audio.Lip;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.Viewer;
 
@@ -12,17 +14,50 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.Viewer;
 internal sealed class BethesdaViewerSpeechPose12
 {
     private readonly ActorSpeechPlayback _playback;
+    private readonly DecodedBethesdaViewerScene12 _scene;
+    private readonly int? _headNode;
+    private readonly bool[] _headNodes;
     private Func<TimeSpan?>? _audioPosition;
     private ActorSpeechFrame? _lastFrame;
     private TimeSpan? _lastPosition;
 
-    internal BethesdaViewerSpeechPose12(DecodedBethesdaViewerScene12 scene, ActorSpeechPlayback playback,
-        IReadOnlyDictionary<int, ActorSpeechGeometryBinding> bindings, Func<TimeSpan?> audioPosition)
+    internal BethesdaViewerSpeechPose12(BethesdaViewerScene sourceScene, DecodedBethesdaViewerScene12 scene,
+        ActorSpeechPlayback playback, IReadOnlyDictionary<int, ActorSpeechGeometryBinding> bindings,
+        Func<TimeSpan?> audioPosition, ActorSpeechHeadTarget? headTarget = null)
     {
+        ArgumentNullException.ThrowIfNull(sourceScene);
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(playback);
         ArgumentNullException.ThrowIfNull(bindings);
         ArgumentNullException.ThrowIfNull(audioPosition);
+        _scene = scene;
+        _headNodes = new bool[scene.Nodes.Count];
+        if (headTarget is not null)
+        {
+            headTarget.ValidateSource(sourceScene, playback.SourceGeneration);
+            if (playback.HeadTrackProfileId != FnvPcSpeechHeadMotion.ProfileId ||
+                (uint)headTarget.NodeIndex >= (uint)scene.Nodes.Count ||
+                scene.Nodes.Count != sourceScene.Nodes.Count)
+            {
+                throw new InvalidDataException("Head speech requires the explicit matching PC profile and decoded skeleton.");
+            }
+            var node = scene.Nodes[headTarget.NodeIndex];
+            if (node.Role != BethesdaViewerNodeRole.Skeleton || node.SourceBlockIndex != headTarget.SourceBlockIndex ||
+                !string.Equals(node.LookupName, headTarget.NodeName, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException("The decoded speech head lost its original skeleton identity.");
+            }
+            _headNode = headTarget.NodeIndex;
+            for (var index = 0; index < scene.Nodes.Count; index++)
+            {
+                var parent = scene.Nodes[index].ParentIndex;
+                if (parent is < 0 || parent >= index)
+                {
+                    throw new InvalidDataException("Head speech requires the existing parent-first skeleton.");
+                }
+                _headNodes[index] = index == _headNode || (parent is int p && _headNodes[p]);
+            }
+        }
         if (bindings.Count == 0)
         {
             throw new InvalidDataException("Speech playback has no proved native mesh destinations.");
@@ -49,6 +84,97 @@ internal sealed class BethesdaViewerSpeechPose12
     internal IReadOnlyDictionary<int, ActorSpeechGeometryBinding> Bindings { get; }
     internal bool IsAttached => _audioPosition is not null;
     internal TimeSpan AudioPosition { get; private set; }
+
+    /// <summary>Marks the target and its descendants without changing unrelated body-clip admission.</summary>
+    internal void IncludeHeadNodes(Span<bool> affectedNodes)
+    {
+        if (affectedNodes.Length != _headNodes.Length)
+        {
+            throw new ArgumentException("Head and body node domains differ.", nameof(affectedNodes));
+        }
+        for (var index = 0; index < _headNodes.Length; index++)
+        {
+            affectedNodes[index] |= _headNodes[index];
+        }
+    }
+
+    /// <summary>Identifies every rigid attachment or skin that consumes the modified head hierarchy.</summary>
+    internal bool AffectsHeadPart(DecodedBethesdaViewerMeshPart12 part) => part.Skin is { } skin
+        ? skin.JointNodeIndices.Any(index => (uint)index < (uint)_headNodes.Length && _headNodes[index])
+        : _headNodes[part.NodeIndex ?? BethesdaViewerScene.RootNodeIndex];
+
+    /// <summary>
+    /// Restores the complete pre-speech body pose on every frame, including a scene with no clip, then applies
+    /// the optional head offset. Facial vertices subsequently follow the existing morph, skin and stitch path.
+    /// </summary>
+    internal static void PrepareNodeWorlds(DecodedBethesdaViewerScene12 scene,
+        BethesdaViewerAnimationPoseEvaluator? evaluator, BethesdaViewerSpeechPose12? speech, float clockSeconds,
+        Span<Matrix4x4> nodeWorlds, Span<bool> visibility, ActorSpeechFrame? frame)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        if (nodeWorlds.Length != scene.Nodes.Count || visibility.Length != scene.Nodes.Count ||
+            (speech is not null && !ReferenceEquals(scene, speech._scene)))
+        {
+            throw new InvalidDataException("Speech node preparation requires the exact decoded scene domain.");
+        }
+        for (var index = 0; index < scene.Nodes.Count; index++)
+        {
+            nodeWorlds[index] = scene.Nodes[index].WorldTransform;
+        }
+        visibility.Fill(true);
+        evaluator?.EvaluateNodeWorlds(clockSeconds, nodeWorlds);
+        evaluator?.EvaluateNodeVisibility(clockSeconds, visibility);
+        if (speech is { IsAttached: true } && frame is not null)
+        {
+            speech.ApplyHeadPose(nodeWorlds, frame);
+        }
+    }
+
+    private void ApplyHeadPose(Span<Matrix4x4> nodeWorlds, ActorSpeechFrame frame)
+    {
+        if (_headNode is not int head)
+        {
+            return;
+        }
+        if (frame.SourceGeneration != _playback.SourceGeneration || !ReferenceEquals(frame.Rig, _playback.Rig))
+        {
+            throw new InvalidOperationException("Head speech sample belongs to another source or rig.");
+        }
+        if (FnvPcSpeechHeadMotion.CreateOffset(frame.Weights.Span) == Quaternion.Identity)
+        {
+            return; // Neutral/reset keeps the complete original matrix without a decomposition round trip.
+        }
+        var bodyHead = nodeWorlds[head];
+        if (!IsFinite(bodyHead) || !Matrix4x4.Decompose(bodyHead, out var scale, out var rotation, out var translation) ||
+            !Matrix4x4.Invert(bodyHead, out var inverseHead))
+        {
+            throw new InvalidDataException("Head speech requires an invertible posed scale/rotation/translation matrix.");
+        }
+        var posedHead = Matrix4x4.CreateScale(scale) * Matrix4x4.CreateFromQuaternion(
+            FnvPcSpeechHeadMotion.ComposeModelRotation(rotation, frame.Weights.Span));
+        posedHead.Translation = translation;
+        var delta = inverseHead * posedHead;
+        for (var index = head; index < nodeWorlds.Length; index++)
+        {
+            if (!_headNodes[index])
+            {
+                continue;
+            }
+            // Row-vector worlds: preserve each descendant's current body-pose transform relative to the head.
+            var value = index == head ? posedHead : nodeWorlds[index] * delta;
+            if (!IsFinite(value))
+            {
+                throw new InvalidDataException("Head speech produced a non-finite descendant transform.");
+            }
+            nodeWorlds[index] = value;
+        }
+    }
+
+    private static bool IsFinite(Matrix4x4 value) =>
+        float.IsFinite(value.M11) && float.IsFinite(value.M12) && float.IsFinite(value.M13) && float.IsFinite(value.M14) &&
+        float.IsFinite(value.M21) && float.IsFinite(value.M22) && float.IsFinite(value.M23) && float.IsFinite(value.M24) &&
+        float.IsFinite(value.M31) && float.IsFinite(value.M32) && float.IsFinite(value.M33) && float.IsFinite(value.M34) &&
+        float.IsFinite(value.M41) && float.IsFinite(value.M42) && float.IsFinite(value.M43) && float.IsFinite(value.M44);
 
     /// <summary>Uses only the original audio clock; repeated positions pause, backward positions replay the existing cursor.</summary>
     internal bool TrySample(out ActorSpeechFrame? frame)

@@ -21,6 +21,12 @@ public record BodyPartDataRecord : IReflectedEsmModel
     /// <summary>Body part node names (BPNN subrecords).</summary>
     public List<string> NodeNames { get; init; } = [];
 
+    /// <summary>Owned body-part occurrences in original subrecord order, including the authored IK target.</summary>
+    public IReadOnlyList<BodyPartDataPart> OrderedParts { get; init; } = [];
+
+    /// <summary>Every occurrence has complete schema-required fields and a unique Fallout part slot.</summary>
+    public bool HasCompleteOrderedParts { get; init; }
+
     /// <summary>Number of texture variants (NAM5 subrecord).</summary>
     public uint TextureCount { get; init; }
 

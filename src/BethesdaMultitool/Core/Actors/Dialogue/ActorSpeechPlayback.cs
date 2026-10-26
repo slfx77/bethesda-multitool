@@ -27,13 +27,14 @@ internal sealed class ActorSpeechPlayback
     /// <exception cref="InvalidOperationException">No effective speech-delay setting is available.</exception>
     internal ActorSpeechPlayback(long sourceGeneration, LipTimeline timeline, SpeechDelayResolution speechDelay,
         ActorSpeechRig rig, int updatesPerSecond, CancellationToken cancellationToken = default)
-        : this(sourceGeneration, timeline, speechDelay, rig, updatesPerSecond, false, cancellationToken)
+        : this(sourceGeneration, timeline, speechDelay, rig, updatesPerSecond, false, false, cancellationToken)
     {
     }
 
-    /// <summary>Selects only timing arithmetic; actor/carrier and live-renderer admission remain the caller's responsibility.</summary>
+    /// <summary>Selects source scheduling and head-target arithmetic; scene and renderer admission remain the caller's responsibility.</summary>
     private ActorSpeechPlayback(long sourceGeneration, LipTimeline timeline, SpeechDelayResolution speechDelay,
-        ActorSpeechRig rig, int updatesPerSecond, bool originalSkyrim, CancellationToken cancellationToken)
+        ActorSpeechRig rig, int updatesPerSecond, bool originalSkyrim, bool witnessedFnvHead,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(timeline);
         ArgumentNullException.ThrowIfNull(speechDelay);
@@ -47,9 +48,12 @@ internal sealed class ActorSpeechPlayback
         SourceGeneration = sourceGeneration;
         SpeechDelay = speechDelay;
         _rig = rig;
-        var schedule = originalSkyrim
-            ? LipSpeechSchedule.CreateOriginalSkyrim(timeline, delay, cancellationToken)
-            : LipSpeechSchedule.Create(timeline, delay, cancellationToken);
+        var schedule = witnessedFnvHead
+            ? LipSpeechSchedule.CreateWitnessedFnvPcHeadDefaults(timeline, delay, cancellationToken)
+            : originalSkyrim
+                ? LipSpeechSchedule.CreateOriginalSkyrim(timeline, delay, cancellationToken)
+                : LipSpeechSchedule.Create(timeline, delay, cancellationToken);
+        HeadTrackProfileId = schedule.HeadTrackProfileId;
         _cursor = new LipSpeechCursor(schedule, updatesPerSecond);
     }
 
@@ -62,6 +66,9 @@ internal sealed class ActorSpeechPlayback
     /// <summary>The effective setting and all overridden candidates, unchanged.</summary>
     internal SpeechDelayResolution SpeechDelay { get; }
 
+    /// <summary>The explicit source arithmetic required by a bound head target; null preserves existing facial-only playback.</summary>
+    internal string? HeadTrackProfileId { get; }
+
     /// <summary>The complete replay steps retained by the existing cursor, excluding fractional transport samples.</summary>
     internal long CompletedSteps => _cursor.CompletedSteps;
 
@@ -71,8 +78,36 @@ internal sealed class ActorSpeechPlayback
     {
         ArgumentNullException.ThrowIfNull(selectedSources);
         return new ActorSpeechPlayback(sourceGeneration, timeline, selectedSources.ResolveSpeechDelay(cancellationToken),
-            rig, updatesPerSecond, selectedSources.Records.Game == BethesdaGame.Skyrim, cancellationToken);
+            rig, updatesPerSecond, selectedSources.Records.Game == BethesdaGame.Skyrim, false, cancellationToken);
     }
+
+    /// <summary>Admits witnessed head arithmetic only with this preparation's exact source-bound target.</summary>
+    internal static ActorSpeechPlayback Prepare(long sourceGeneration, LoadOrderSelectionView selectedSources,
+        LipTimeline timeline, ActorSpeechScenePreparation prepared, int updatesPerSecond,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(selectedSources);
+        ArgumentNullException.ThrowIfNull(prepared);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (sourceGeneration != prepared.SourceGeneration)
+            throw new InvalidOperationException("The prepared speech actor belongs to a different source generation.");
+        if (prepared.HeadTarget is not { } target)
+            return Prepare(sourceGeneration, selectedSources, timeline, prepared.Rig, updatesPerSecond, cancellationToken);
+        target.ValidateSource(prepared.Scene, sourceGeneration, cancellationToken);
+        var identity = ActorSourceIdentity.FromSelectedView(selectedSources);
+        if (selectedSources.Records.Game != BethesdaGame.FalloutNewVegas ||
+            !Equals(target.Source, identity.ResolveWinningRecord?.Invoke(target.Source.LoadOrderFormId)) ||
+            !Equals(target.NpcSource, identity.ResolveWinningRecord?.Invoke(target.NpcFormId)))
+            throw new InvalidOperationException("The prepared head target does not belong to the selected FNV plugin sources.");
+        return CreateWitnessedFnvPcHeadDefaults(sourceGeneration, timeline,
+            selectedSources.ResolveSpeechDelay(cancellationToken), prepared.Rig, updatesPerSecond, cancellationToken);
+    }
+
+    /// <summary>Prepares the witnessed FNV PC engine defaults; the renderer separately requires an exact head target.</summary>
+    internal static ActorSpeechPlayback CreateWitnessedFnvPcHeadDefaults(long sourceGeneration, LipTimeline timeline,
+        SpeechDelayResolution speechDelay, ActorSpeechRig rig, int updatesPerSecond,
+        CancellationToken cancellationToken = default) =>
+        new(sourceGeneration, timeline, speechDelay, rig, updatesPerSecond, false, true, cancellationToken);
 
     /// <summary>Samples the actor at the native audio clock without accumulating deformation between frames.</summary>
     /// <param name="sourceGeneration">The still-current source opening.</param>

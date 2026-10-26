@@ -11,8 +11,8 @@ namespace BethesdaMultitool;
 /// <summary>Adopts independent Shared waveforms while keeping source ownership and the native media clock together.</summary>
 internal static class AudioPreviewInput
 {
-    /// <summary>Preserves the existing installed-Windows-codec policy without adding a decoder or external process fallback.</summary>
-    private static readonly DecodedMediaProviderChain NoFallback = new([]);
+    /// <summary>Offers installed FFmpeg decoding only after Windows declines playback or independent waveform PCM.</summary>
+    private static readonly DecodedMediaProviderChain FallbackDecoders = new([new FfmpegDecoderProvider()]);
 
     /// <summary>Transfers a source lease on entry and prepares playback without starting it.</summary>
     /// <param name="bytes">The exact retained converted RIFF or pass-through source bytes.</param>
@@ -37,7 +37,7 @@ internal static class AudioPreviewInput
                 var input = new MediaDecoderInput(file.FilePath, Path.GetFileName(name.Replace('\\', '/')));
                 // WindowsFirstMediaInput transfers ownership at entry and preserves native catalog/decoder cache identity.
                 retirement = null;
-                return await WindowsFirstMediaInput.CreateAsync(input, owner, NoFallback,
+                return await WindowsFirstMediaInput.CreateAsync(input, owner, FallbackDecoders,
                     MediaWaveformCacheOptions.ForApplication("BethesdaMultitool"), cancellationToken);
             }
 
