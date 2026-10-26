@@ -16,6 +16,9 @@ internal readonly record struct OblivionPspAtomicNode(int Node, int? Mesh, bool 
 
 /// <summary>What the placed objects added to a zone's document.</summary>
 /// <param name="Roots">The placement nodes, the scene's further roots, in placement order.</param>
+/// <param name="SkyRoots">
+///     The sky domes' nodes, scene roots each beginning a camera-centered sky subtree, in entity order.
+/// </param>
 /// <param name="HiddenNodes">
 ///     The default-off editor layer set's members: the nodes of the placements the game hides at load and their atomics',
 ///     and those of the atomics whose stored flags lack rpATOMICRENDER.
@@ -28,6 +31,7 @@ internal readonly record struct OblivionPspAtomicNode(int Node, int? Mesh, bool 
 /// <param name="Diagnostics">The placed objects' diagnostics.</param>
 internal sealed record OblivionPspPlacedObjectOutput(
     IReadOnlyList<int> Roots,
+    IReadOnlyList<int> SkyRoots,
     IReadOnlyList<int> HiddenNodes,
     IReadOnlyList<int?> PlacementNodes,
     IReadOnlyDictionary<(int Placement, int Atomic), OblivionPspAtomicNode> AtomicNodes,
@@ -79,6 +83,15 @@ internal sealed record OblivionPspPlacedObjectOutput(
 ///         deferred list's order (reverse push, unsorted), the zone fog on in-place atomics, the exact blend words and these
 ///         approximations are native rows (<see cref="OblivionPspPlacedObjectNativeState" />).
 ///     </para>
+///     <para>
+///         <b>Sky domes</b> (<see cref="OblivionPspPlacedObjectSet.SkyDomes" />; verdict claim 18): each dome is a root node
+///         at the identity carrying Shared's camera-centered sky presentation, which adds the camera's translation as the
+///         sky path's RwFrameTranslate does and draws the subtree first, depth test and writes off (the game writes no
+///         depth there and draws it right after the frame clear, so its depth test passes everywhere); its atomics are the
+///         children at Lc, in the order the sky path draws them (<see cref="SkyDrawOrder" />), which Shared keeps for sky
+///         draws. Meshes, materials and the approximations above are the placed objects'; the sky path's fog
+///         (FOGENABLE 1 around the dome) is not drawn. Atomics without rpATOMICRENDER are in the default-off editor set.
+///     </para>
 /// </remarks>
 internal static class OblivionPspPlacedObjectModel
 {
@@ -117,6 +130,9 @@ internal static class OblivionPspPlacedObjectModel
 
     /// <summary>The atomics whose stored flags lack rpATOMICRENDER, drawn only in the editor set (information).</summary>
     public const string UnrenderedCode = "bmt.oblivionpsp.objects.not-rendered";
+
+    /// <summary>The sky domes drawn as camera-centered sky subtrees (information).</summary>
+    public const string SkyCode = "bmt.oblivionpsp.objects.sky-dome";
 
     /// <summary>The geometry flags that carry texture coordinates (one or two sets): the immediate path's 0x84.</summary>
     public const uint TexturedFlags = RwGeometry.TexturedFlag | RwGeometry.Textured2Flag;
@@ -186,8 +202,62 @@ internal static class OblivionPspPlacedObjectModel
             }
         }
 
-        return new OblivionPspPlacedObjectOutput(roots.AsReadOnly(), hidden.AsReadOnly(), placementNodes, atomicNodes,
-            tally.Diagnostics());
+        var skyRoots = new List<int>();
+        foreach (var dome in geometry.Objects.SkyDomes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            tally.Count(dome);
+            if (dome.Clump is null)
+            {
+                continue;
+            }
+
+            var drawn = SkyDrawOrder(dome.Atomics.Where(static atomic => atomic.DrawClass.DrawsMesh));
+            var node = content.Nodes.Count;
+            content.Nodes.Add(new SceneNode(dome.Label, Matrix4x4.Identity, Enumerable.Range(node + 1, drawn.Count),
+                presentation: new SceneNodePresentation(isSky: true)));
+            skyRoots.Add(node);
+            tally.CountSky(drawn.Count);
+            foreach (var atomic in drawn)
+            {
+                var mesh = Mesh(dome, atomic, content, materials, tally);
+                int? meshIndex = null;
+                if (mesh is not null)
+                {
+                    meshIndex = content.Meshes.Count;
+                    content.Meshes.Add(mesh);
+                }
+
+                var atomicNode = content.Nodes.Count;
+                content.Nodes.Add(new SceneNode(AtomicLabel(dome, atomic), atomic.BelowRoot, meshIndex: meshIndex));
+                if (!atomic.IsRendered)
+                {
+                    hidden.Add(atomicNode);
+                }
+            }
+        }
+
+        return new OblivionPspPlacedObjectOutput(roots.AsReadOnly(), skyRoots.AsReadOnly(), hidden.AsReadOnly(),
+            placementNodes, atomicNodes, tally.Diagnostics());
+    }
+
+    /// <summary>
+    ///     The order the sky path draws a dome's atomics (2007-1-31 EBOOT, read 2026-10-26;
+    ///     TestOutput/psp-sky-dome-20261026/RE-walk-order.md): the dome is a CLONE (RpClumpClone 0x1D7F0C at 0x17220), and
+    ///     the clone's atomic list is in stream order (the stream reader adds each atomic at the head of the read clump's
+    ///     list, RpClumpAddAtomic 0x1D8178, and the clone walks that list from the head adding each copy at the head
+    ///     again); RpClumpRender 0x1D78E8 walks it from the head, drawing each in-place atomic as it comes and pushing each
+    ///     deferred one, and the flush that follows at once (0x159C20 -> 0x158124) draws the pushed ones last in, first out.
+    /// </summary>
+    /// <param name="atomics">The dome's drawn atomics, in clump (stream) order.</param>
+    /// <returns>The atomics in draw order: the in-place ones in stream order, then the deferred ones in reverse.</returns>
+    public static IReadOnlyList<OblivionPspPlacedAtomic> SkyDrawOrder(IEnumerable<OblivionPspPlacedAtomic> atomics)
+    {
+        ArgumentNullException.ThrowIfNull(atomics);
+        var walk = atomics.ToArray();
+        return walk.Where(static atomic => !atomic.DrawClass.IsDeferred)
+            .Concat(walk.Where(static atomic => atomic.DrawClass.IsDeferred).Reverse())
+            .ToArray();
     }
 
     /// <summary>
@@ -412,10 +482,18 @@ internal static class OblivionPspPlacedObjectModel
         private int _hidden;
         private int _nonfinite;
         private int _skinned;
+        private int _skyAtomics;
+        private int _skyDomes;
         private int _unrendered;
         private int _uvAnimated;
 
         public HashSet<string> SamplerUndefined { get; } = new(StringComparer.Ordinal);
+
+        public void CountSky(int atomics)
+        {
+            _skyDomes++;
+            _skyAtomics += atomics;
+        }
 
         public void Count(OblivionPspPlacement placement)
         {
@@ -538,6 +616,16 @@ internal static class OblivionPspPlacedObjectModel
                 diagnostics.Add(Information(UnrenderedCode, string.Create(culture,
                     $"{_unrendered} atomic(s) store flags without rpATOMICRENDER (0x04), which the world render ") +
                     "(0x1E43DC) never draws: drawn only in the default-off scene.editor layer set."));
+            }
+
+            if (_skyDomes > 0)
+            {
+                diagnostics.Add(Information(SkyCode, string.Create(culture,
+                    $"{_skyDomes} sky dome(s) with {_skyAtomics} drawn atomic(s), as the sky path 0x62474 draws them: ") +
+                    "the clone's root frame replaced by the camera's translation (identity rotation; the entity's " +
+                    "matrix discarded), drawn first with depth writes off, in-place atomics in stream order (the " +
+                    "clone's walk) and the deferred ones flushed at once, last in first out; unlit; the sky path's " +
+                    "fog is not drawn. Their additive, UV-animation and dual-pass atomics are in the counts above."));
             }
 
             return diagnostics;

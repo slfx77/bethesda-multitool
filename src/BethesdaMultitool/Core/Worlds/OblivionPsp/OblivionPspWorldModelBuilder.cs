@@ -25,7 +25,8 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///         <b>Placed objects</b> follow as further scene roots, one node per placement with its atomics as children, their
 ///         meshes, materials and images after the world's (images shared by raster name). The placements the game hides
 ///         at load, and any atomic whose stored flags lack rpATOMICRENDER, are in the default-off <c>scene.editor</c> layer
-///         set (<see cref="LayerSets" />), which the Oblivion PSP adapter opens turned off.
+///         set (<see cref="LayerSets" />), which the Oblivion PSP adapter opens turned off. The zone's sky domes follow as
+///         the last roots, each a camera-centered sky subtree drawn first (<see cref="OblivionPspPlacedObjectModel" />).
 ///     </para>
 ///     <para>
 ///         <b>Color</b> (read from the EBOOT; materials verifier REPORT.md section 3): every material is unlit with base
@@ -134,8 +135,9 @@ internal static class OblivionPspWorldModelBuilder
         var nativeStates = OblivionPspWorldNativeState.Rows(geometry, rules);
         nativeStates.AddRange(OblivionPspPlacedObjectNativeState.Rows(geometry, objects));
         return new ModelDocument(FormatId, geometry.Zone.EntryName,
-            [new SceneDefinition(geometry.Zone.EntryName, objects.Roots.Prepend(WorldNode))], content.Nodes,
-            content.Meshes, content.Materials, content.Images, content.Samplers, sourceIdentity: sourceIdentity,
+            [new SceneDefinition(geometry.Zone.EntryName, objects.Roots.Prepend(WorldNode).Concat(objects.SkyRoots))],
+            content.Nodes, content.Meshes, content.Materials, content.Images, content.Samplers,
+            sourceIdentity: sourceIdentity,
             diagnostics: diagnostics, units: OblivionPspWorldFrame.DocumentUnits,
             sourceBasis: OblivionPspWorldFrame.DocumentBasis, nativeStates: nativeStates,
             layerSets: LayerSets(objects.HiddenNodes));

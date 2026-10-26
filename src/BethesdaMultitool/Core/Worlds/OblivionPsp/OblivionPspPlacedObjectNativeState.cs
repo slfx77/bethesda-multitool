@@ -64,7 +64,7 @@ internal static class OblivionPspPlacedObjectNativeState
         ArgumentNullException.ThrowIfNull(geometry);
         ArgumentNullException.ThrowIfNull(output);
         var objects = geometry.Objects;
-        if (objects.Placements.Count == 0 && objects.Holders.Count == 0)
+        if (objects.Placements.Count == 0 && objects.SkyDomes.Count == 0 && objects.Holders.Count == 0)
         {
             return [];
         }
@@ -165,12 +165,35 @@ internal static class OblivionPspPlacedObjectNativeState
                 holder.Kind.ToString()));
         }
 
+        var skyDomes = new JsonArray();
+        foreach (var dome in objects.SkyDomes)
+        {
+            var domeAtomics = dome.Atomics.Where(static atomic => atomic.DrawClass.DrawsMesh).ToArray();
+            skyDomes.Add((JsonNode)new JsonArray(dome.Entity.Ordinal, dome.Model.Kind.ToString(),
+                dome.Model.Resource.AuthoringPath, dome.Atomics.Count, domeAtomics.Length,
+                domeAtomics.Count(static atomic => atomic.DrawClass.IsDeferred),
+                domeAtomics.Count(static atomic => atomic.DrawClass.IsAdditive), dome.Problem));
+        }
+
         return Row(ObjectsKind, new JsonObject
         {
             ["classGate"] = State("drawn classes: " + string.Join(", ", OblivionPspPlacementRules.DrawnClasses.Order(
                     StringComparer.Ordinal)) + " (slot 3 0x42B78 or an override calling it, activation 0x429AC -> " +
                 "RpWorldAddClump 0x1E72A0); data only: AreaTriggerBox, ZoneTrigger, CPatrolPoint, CZone (slot 3 0x4343C); " +
-                "CSkyDome: the sky path 0x62474, not drawn here", ReadFromCode),
+                "CSkyDome: the sky path 0x62474 (sky)", ReadFromCode),
+            ["sky"] = State("each CSkyDome's model by the same choice, drawn by the sky path 0x62474 (verdict claim 18): " +
+                            "RwFrameTranslate 0x2142D0 -> 0x20AC00 with combine 0 sets the clone's root frame to the " +
+                            "camera's translation (identity rotation; the entity's command-1 matrix discarded), " +
+                            "ZWRITEENABLE 0, fog on, reset 0x159B98, RpClumpRender (in-place atomics drawn in its walk, " +
+                            "deferred ones pushed), fetch and immediate flush 0x158124 (last in, first out), fog off, " +
+                            "ZWRITEENABLE 1; BMT: Shared's camera-centered sky presentation (the camera's translation " +
+                            "added, drawn first, depth test and writes off), unlit, no fog, the CSimpleAnimation section " +
+                            "not applied", ReadFromCode),
+            ["skyWalk"] = State("the dome is the RWS clump's clone (RpClumpClone 0x1D7F0C at 0x17220), whose atomic list is " +
+                                "in stream order (the stream reader 0x1D8EE8 adds each atomic at the head, RpClumpAddAtomic " +
+                                "0x1D8178, and the clone walks that list from the head adding each copy at the head again, " +
+                                "0x1D797C / 0x1D6090); RpClumpRender 0x1D78E8 walks it from the head: in-place atomics in " +
+                                "stream order, deferred ones flushed in reverse (read 2026-10-26, one reader)", ReadFromCode),
             ["model"] = State("the first rwID_CLUMP attachment (0x185ADC, 0x182FA0 first match), else the first CLUMP " +
                               "chunk of the first rwID_RWS attachment (0x17134); a clone per placement", ReadFromCode),
             ["hidden"] = State("system command 4 non-zero hides (0x42C3C case 4, 0x42BE4) except CDoor, CRotator and " +
@@ -221,6 +244,9 @@ internal static class OblivionPspPlacedObjectNativeState
             },
             ["holders"] = holders,
             ["holderColumns"] = Columns(["entity", "class", "role", "model"]),
+            ["skyDomes"] = skyDomes,
+            ["skyDomeColumns"] = Columns(["entity", "model", "path", "atomics", "meshAtomics", "deferred", "additive",
+                "problem"]),
             ["approximated"] = approximated,
             ["uncarried"] = uncarried
         });

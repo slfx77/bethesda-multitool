@@ -161,13 +161,76 @@ public sealed class OblivionPspPlacedObjectsRetailTests
     }
 
     /// <summary>
+    ///     Each build's sky domes against the census (<c>TestOutput/psp-sky-dome-20261026/census/sky_census.py</c>, over the
+    ///     placed-objects verifier's own GR.ARC and RenderWare readers): domes 0 / 10 / 20 / 22 / 22 / 2, every one an RWS
+    ///     with one CLUMP, atomics 0 / 65 / 157 / 169 / 169 / 2, none an emitter, none lit; and every model document carries
+    ///     each dome as a sky root at the identity with one child per atomic.
+    /// </summary>
+    /// <param name="date">The build's date.</param>
+    /// <param name="domes">The census's domes.</param>
+    /// <param name="atomics">The census's dome atomics.</param>
+    [Theory]
+    [InlineData("2006-6-9", 0, 0)]
+    [InlineData("2006-11-21", 10, 65)]
+    [InlineData("2007-1-11", 20, 157)]
+    [InlineData("2007-1-31", 22, 169)]
+    [InlineData("2007-2-1", 22, 169)]
+    [InlineData("2007-4-27", 2, 2)]
+    public async Task Build_SkyDomes_MatchTheCensus(string date, int domes, int atomics)
+    {
+        await using var source = OpenRetail(date);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        int foundDomes = 0, foundAtomics = 0, lit = 0, emitters = 0, skyRoots = 0, skyChildren = 0;
+        foreach (var entry in catalog.Entries)
+        {
+            var geometry = await source.LoadGeometryAsync(entry, token);
+            Assert.NotNull(geometry);
+            foreach (var dome in geometry.Objects.SkyDomes)
+            {
+                Assert.Null(dome.Problem);
+                Assert.Equal(OblivionPspPlacedModelKind.Rws, dome.Model.Kind);
+                Assert.Equal(Matrix4x4.Identity, dome.Placement);
+                foundDomes++;
+                foundAtomics += dome.Atomics.Count;
+                lit += dome.Atomics.Count(static atomic => atomic.Lighting.IsLit);
+                emitters += dome.Atomics.Count(static atomic => !atomic.DrawClass.DrawsMesh);
+            }
+
+            if (geometry.Objects.SkyDomes.Count == 0)
+            {
+                continue;
+            }
+
+            var model = await source.LoadModelAsync(entry.Id, token);
+            Assert.NotNull(model);
+            foreach (var root in model.Scenes[model.DefaultSceneIndex].RootNodeIndices)
+            {
+                var node = model.Nodes[root];
+                if (node.Presentation?.IsSky != true)
+                {
+                    continue;
+                }
+
+                skyRoots++;
+                Assert.Equal(Matrix4x4.Identity, node.LocalTransform);
+                skyChildren += node.Children.Count;
+            }
+        }
+
+        Assert.Equal((domes, atomics, 0, 0), (foundDomes, foundAtomics, lit, emitters));
+        Assert.Equal((domes, atomics), (skyRoots, skyChildren));
+    }
+
+    /// <summary>
     ///     2007-1-31's 72 model documents carry the placed objects after the world: 1,448 placement roots, 3,686 atomic
     ///     nodes (3,814 atomics less 128 emitters), 44 nodes in the default-off editor set (the 22 hidden containers and
     ///     their one atomic each), one mesh per drawn atomic (3,686, 4,601 primitives, 173,276 triangles, none with a
     ///     repeated corner), 738 images beyond the world's 3,085, and the native summary's counts (hidden 22, additive
     ///     2,923 + 8 = 2,931, lit 557 with the 22 hidden containers' atomics) and its approximated table-0 row (the 240
     ///     "deferred table0 (material alpha)" atomics of the verifier's d11, whose blend the flush inherits; VERDICT claim
-    ///     16, lines 185 to 187). No placed model goes undrawn.
+    ///     16, lines 185 to 187). No placed model goes undrawn. The sky domes' subtrees are left out of these figures
+    ///     (<see cref="Build_SkyDomes_MatchTheCensus" />).
     /// </summary>
     [Fact]
     public async Task January31_ModelsCarryThePlacedObjects()
@@ -183,9 +246,11 @@ public sealed class OblivionPspPlacedObjectsRetailTests
             var model = await source.LoadModelAsync(entry.Id, token);
             Assert.NotNull(geometry);
             Assert.NotNull(model);
-            var placementRoots = model.Scenes[model.DefaultSceneIndex].RootNodeIndices.Count - 1;
+            var sky = OblivionPspWorldModelParts.SkyNodes(model);
+            var rootIndices = model.Scenes[model.DefaultSceneIndex].RootNodeIndices;
+            var placementRoots = rootIndices.Count - 1 - rootIndices.Count(sky.Contains);
             roots += placementRoots;
-            atomicNodes += model.Nodes.Count - 1 - placementRoots;
+            atomicNodes += model.Nodes.Count - 1 - placementRoots - sky.Count;
             editor += Assert.Single(model.LayerSets,
                 static set => set.Id == OblivionPspWorldModelBuilder.EditorLayerSet).Members.Count;
             var placed = OblivionPspWorldModelParts.PlacedMeshes(model);
@@ -194,8 +259,7 @@ public sealed class OblivionPspPlacedObjectsRetailTests
             primitives += placedPrimitives.Length;
             triangles += placedPrimitives.Sum(static primitive => primitive.Indices.Count / 3);
 
-            placedImages += model.Images.Count -
-                            OblivionPspWorldModelParts.WorldImageCount(model, geometry.World.Materials.Count);
+            placedImages += OblivionPspWorldModelParts.PlacedImageCount(model, geometry.World.Materials.Count);
             Assert.DoesNotContain(model.Diagnostics,
                 static diagnostic => diagnostic.Code == OblivionPspPlacedObjectModel.ModelUnreadCode);
             if (Summary(model) is { } summary)
