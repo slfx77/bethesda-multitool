@@ -134,7 +134,7 @@ declares each as a 1 x 1 screen background (`ClassicSolidScreenBackground`, sect
   blue of the LAST command 6 across the CZone sections (as the reader overwrites), alpha ignored; a zone without the
   command black (the default); a last command of another length gives no background, and the Inspection line says why.
   The 2007-1-31 clear path is Assumed for 2006-11-21, 2007-1-11 and 2007-2-1, and the whole reading for 2006-6-9 and
-  2007-4-27. The sky dome is not drawn yet.
+  2007-4-27. A zone's CSkyDome draws over the clear first (camera-centered; placed-objects doc section 11).
 - **Not affected:** `ShadowkeyNativeCapture` (the Assets pane's model-pack preview, a model on the preview's own
   appearance, no zone) keeps the browser's 0.04 gray.
 

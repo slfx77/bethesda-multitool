@@ -23,7 +23,9 @@ namespace BethesdaMultitool.Tests.Core.Worlds.OblivionPsp;
 /// </remarks>
 public sealed class OblivionPspPlacedObjectsSourceTests
 {
-    private static readonly int[] PropsRoots = [0, 1, 3, 5, 7, 9, 11];
+    private static readonly int[] PropsRoots = [0, 1, 3, 5, 7, 9, 11, 13];
+
+    private static readonly int[] DomeChildren = [14];
 
     private static readonly int[] HiddenNodes = [3, 4, 9, 10];
 
@@ -51,7 +53,8 @@ public sealed class OblivionPspPlacedObjectsSourceTests
     ///     matrix kept (3, 5, 0), E transposed (3, 0, 2), the order swapped (4, 0, 1). The door's command 4 hides nothing
     ///     (its reader ignores it); the stash (command 4) and "dark" (CSceneObject command 0 = 0) are only in the default-off
     ///     editor set; the torch draws its FIRST RWS's clump with no node for the emitter; "both" draws its CLUMP, not its
-    ///     earlier RWS; the trigger box and the sky dome draw nothing here.
+    ///     earlier RWS; the trigger box draws nothing; the sky dome is the last root, a camera-centered sky subtree at the
+    ///     identity (its entity's matrix discarded) whose one child is fx's additive atomic (no node for the emitter).
     /// </summary>
     [Fact]
     public async Task Props_PlacesEachDrawnPlacementAtLcTimesE()
@@ -65,9 +68,18 @@ public sealed class OblivionPspPlacedObjectsSourceTests
 
         Assert.NotNull(model);
         Assert.Equal(PropsRoots, model.Scenes[model.DefaultSceneIndex].RootNodeIndices);
-        Assert.Equal(13, model.Nodes.Count);
-        Assert.Equal(7, model.Meshes.Count);
+        Assert.Equal(15, model.Nodes.Count);
+        Assert.Equal(8, model.Meshes.Count);
         Assert.Equal("CContainerBehaviour 'chest' 2", model.Nodes[1].Name);
+        var dome = model.Nodes[13];
+        Assert.Equal("CSkyDome 9", dome.Name);
+        Assert.NotNull(dome.Presentation);
+        Assert.True(dome.Presentation.IsSky);
+        Assert.Equal(Matrix4x4.Identity, dome.LocalTransform);
+        Assert.Equal(DomeChildren, dome.Children);
+        Assert.Equal("CSkyDome 9 atomic 0", model.Nodes[14].Name);
+        Assert.Null(model.Nodes[14].Presentation);
+        Assert.Equal(SceneAlphaMode.Blend, MaterialOf(model, 14).AlphaMode);
         Assert.Equal(ChestPlacement, model.Nodes[1].LocalTransform);
         Assert.Equal(Matrix4x4.CreateTranslation(CrateAtomicTranslation), model.Nodes[2].LocalTransform);
 
@@ -109,8 +121,8 @@ public sealed class OblivionPspPlacedObjectsSourceTests
 
     /// <summary>
     ///     The diagnostics name what is not drawn as the game draws it: the PI-only texture <c>glow</c> (the RWS's 0x23
-    ///     dictionary is never bound), the two additive atomics drawn as alpha blend, and, as information, the two hidden
-    ///     placements and the two emitters.
+    ///     dictionary is never bound), the three additive atomics drawn as alpha blend (the torch's, dark's and the sky
+    ///     dome's), and, as information, the two hidden placements, the three emitters and the one sky dome.
     /// </summary>
     [Fact]
     public async Task Props_DiagnosesWhatIsApproximatedOrNotDrawn()
@@ -126,17 +138,21 @@ public sealed class OblivionPspPlacedObjectsSourceTests
         var strings = SharedStrings.Create(CultureInfo.InvariantCulture);
         var messages = model.Diagnostics.ToDictionary(static diagnostic => diagnostic.Code,
             diagnostic => diagnostic.Message.Resolve(strings), StringComparer.Ordinal);
-        Assert.Equal(4, messages.Count);
+        Assert.Equal(5, messages.Count);
         Assert.Contains("texture 'glow' is not in this zone's own dictionaries",
             messages[OblivionPspPlacedObjectModel.TextureUnresolvedCode], StringComparison.Ordinal);
-        Assert.StartsWith("2 placed atomic(s) blend additively", messages[OblivionPspPlacedObjectModel.AdditiveCode],
+        Assert.StartsWith("3 placed atomic(s) blend additively", messages[OblivionPspPlacedObjectModel.AdditiveCode],
             StringComparison.Ordinal);
         Assert.StartsWith("2 placement(s) are hidden at load", messages[OblivionPspPlacedObjectModel.HiddenCode],
             StringComparison.Ordinal);
-        Assert.StartsWith("2 particle-emitter atomic(s)", messages[OblivionPspPlacedObjectModel.EmittersCode],
+        Assert.StartsWith("3 particle-emitter atomic(s)", messages[OblivionPspPlacedObjectModel.EmittersCode],
+            StringComparison.Ordinal);
+        Assert.StartsWith("1 sky dome(s) with 1 drawn atomic(s)", messages[OblivionPspPlacedObjectModel.SkyCode],
             StringComparison.Ordinal);
         Assert.Equal(SceneDiagnosticSeverity.Information, model.Diagnostics
             .Single(static diagnostic => diagnostic.Code == OblivionPspPlacedObjectModel.HiddenCode).Severity);
+        Assert.Equal(SceneDiagnosticSeverity.Information, model.Diagnostics
+            .Single(static diagnostic => diagnostic.Code == OblivionPspPlacedObjectModel.SkyCode).Severity);
     }
 
     /// <summary>
@@ -177,11 +193,19 @@ public sealed class OblivionPspPlacedObjectsSourceTests
         Assert.Equal("crate", crate.Texture!.Texture!.Name);
         Assert.Equal(new (int, string, OblivionPspPlacementRole, OblivionPspPlacedModelKind)[]
             {
-                (8, "AreaTriggerBox", OblivionPspPlacementRole.DataOnly, OblivionPspPlacedModelKind.Clump),
-                (9, "CSkyDome", OblivionPspPlacementRole.SkyDome, OblivionPspPlacedModelKind.Rws)
+                (8, "AreaTriggerBox", OblivionPspPlacementRole.DataOnly, OblivionPspPlacedModelKind.Clump)
             },
             geometry.Objects.Holders.Select(static holder =>
                 (holder.EntityOrdinal, holder.ClassName, holder.Role, holder.Kind)));
+        var dome = Assert.Single(geometry.Objects.SkyDomes);
+        Assert.Equal((9, "CSkyDome", OblivionPspPlacedModelKind.Rws),
+            (dome.Entity.Ordinal, dome.Entity.ClassName, dome.Model.Kind));
+        Assert.Equal(Matrix4x4.Identity, dome.Placement);
+        Assert.False(dome.IsHidden);
+        Assert.Equal(2, dome.Atomics.Count);
+        Assert.Equal(OblivionPspAtomicDrawClass.AdditiveTable, dome.Atomics[0].DrawClass.BlendTable);
+        Assert.Equal(OblivionPspAtomicDrawKind.Emitter, dome.Atomics[1].DrawClass.Kind);
+        Assert.All(dome.Atomics, static atomic => Assert.False(atomic.Lighting.IsLit));
     }
 
     /// <summary>
@@ -217,7 +241,10 @@ public sealed class OblivionPspPlacedObjectsSourceTests
             static node => (string?)node!["field"] == "blend/table0-inherited");
         Assert.Equal(2, Field(summary["uncarried"]!, "emitters"));
         Assert.Equal(2, Field(summary["uncarried"]!, "pi-dictionaries"));
-        Assert.Equal(2, summary["holders"]!.AsArray().Count);
+        Assert.Single(summary["holders"]!.AsArray());
+        var dome = Assert.Single(summary["skyDomes"]!.AsArray())!;
+        Assert.Equal((9, 2, 1, 1, 1), ((int)dome[0]!, (int)dome[3]!, (int)dome[4]!, (int)dome[5]!, (int)dome[6]!));
+        Assert.Equal("ReverseEngineered", (string)summary["sky"]!["provenance"]!);
 
         var placements = Row(model, OblivionPspPlacedObjectNativeState.PlacementsKind);
         Assert.Equal(6, (int)placements["total"]!);
@@ -334,7 +361,7 @@ public sealed class OblivionPspPlacedObjectsSourceTests
 
     /// <summary>
     ///     The Inspection panel counts the placed objects from the entities alone: Props' six placements of drawn classes
-    ///     (two hidden at load) and its two other model holders (the trigger box and the sky dome).
+    ///     (two hidden at load), one camera-centered sky dome, and one other model holder (the trigger box).
     /// </summary>
     [Fact]
     public async Task Inspection_CountsThePlacedObjects()
@@ -346,7 +373,8 @@ public sealed class OblivionPspPlacedObjectsSourceTests
         var text = OblivionPspWorldInspection.PlacedObjects(source.CatalogResult!.Zones["props"]);
 
         Assert.Equal("6 placement(s) of drawn classes, 2 of them hidden at load (in the default-off scene.editor " +
-                     "layer set); 2 other entity(ies) attach a model not drawn here (data-only classes, the sky dome)",
+                     "layer set); 1 sky dome(s), drawn camera-centered by the sky path; " +
+                     "1 other entity(ies) attach a model not drawn here (data-only classes)",
             text);
     }
 

@@ -106,8 +106,9 @@ internal sealed record OblivionPspWorldSceneResult(WorldSceneDocument Document, 
 ///         6, ORed with the image flag once +0x12E is set; 0x21162C reaches the device's GE CLEAR (standard function 21,
 ///         0x226954, 0x228E78; calling it RenderWare's camera clear follows the public enum, Inferred); and each zone frame
 ///         0x626C8 copies zone+0x154 (<see cref="OblivionPspWorldZone.ClearColor" />) to +0x10. That the clear comes before
-///         the zone, sky dome and world draws, and that a <c>CSkyDome</c> (22 of 2007-1-31's 72 zones) covers it, is
-///         Inferred; the dome is not drawn yet. The alpha byte is ignored; whether the display shows the color through a
+///         the zone, sky dome and world draws is Inferred; a zone's <c>CSkyDome</c> (22 of 2007-1-31's 72 zones) draws
+///         over it first, as Shared's camera-centered sky (<see cref="OblivionPspPlacedObjectModel" />), and covers it where
+///         the dome's surfaces are opaque. The alpha byte is ignored; whether the display shows the color through a
 ///         5650 or an 8888 frame buffer (5650 would quantize it) is Open. In the 2006-11-21, 2007-1-11 and 2007-2-1 EBOOTs
 ///         only the command 6 handler was located (slot 6 of the CZone reader's jump table), so their clear path is the
 ///         2007-1-31 reading, Assumed; in 2006-6-9 (whose CZone sections carry 17 commands, 0 to 16, where the later
@@ -181,7 +182,7 @@ internal static class OblivionPspWorldSceneBuilder
             : string.Create(culture,
                 $"CZone command {OblivionPspWorldZone.ClearColorCommand}'s red, green and blue, its alpha ignored");
         var dome = zone.Entities.Any(static entity => entity.ClassName == OblivionPspPlacementRules.SkyDomeClass)
-            ? "; the zone's CSkyDome, which the game draws over the clear (Inferred), is not drawn yet"
+            ? "; the zone's CSkyDome draws over it first (the sky path 0x62474, camera-centered)"
             : string.Empty;
         return new ClassicSolidScreenBackground(color.Red, color.Green, color.Blue, string.Create(culture,
             $"({color.Red}, {color.Green}, {color.Blue}), the zone's frame clear, which the camera controller clears the " +

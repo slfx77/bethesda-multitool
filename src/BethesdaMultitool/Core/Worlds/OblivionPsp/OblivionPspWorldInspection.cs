@@ -51,7 +51,8 @@ internal static class OblivionPspWorldInspection
         "whose blend the game inherits from the previous deferred draw, drawn as alpha blend, and in-place Blend " +
         "atomics without depth writes: approximations); MatFX UVs at the identity, not a time of their animation; " +
         "emitters (0xA07) draw no mesh; placements the game hides at load are in the default-off scene.editor layer " +
-        "set; the sky dome, fog, particles and MatFX dual passes are not drawn";
+        "set; the sky dome as the sky path draws it (camera-centered, first, depth writes off, unlit); fog, particles " +
+        "and MatFX dual passes are not drawn";
 
     /// <summary>How the scene is walked.</summary>
     public const string Walk =
@@ -193,7 +194,8 @@ internal static class OblivionPspWorldInspection
 
     /// <summary>
     ///     A zone's placed objects counted from its entities and resources alone (no clump is read): the placements of
-    ///     drawn classes, those the game hides at load, and the other entities that attach a model not drawn here.
+    ///     drawn classes, those the game hides at load, the sky domes, and the other entities that attach a model not
+    ///     drawn here.
     /// </summary>
     /// <param name="zone">The zone.</param>
     /// <returns>The summary.</returns>
@@ -208,6 +210,7 @@ internal static class OblivionPspWorldInspection
 
         var placed = 0;
         var hidden = 0;
+        var domes = 0;
         var holders = 0;
         foreach (var entity in zone.Entities)
         {
@@ -216,7 +219,14 @@ internal static class OblivionPspWorldInspection
                 continue;
             }
 
-            if (OblivionPspPlacementRules.RoleOf(entity.ClassName) != OblivionPspPlacementRole.Drawn)
+            var role = OblivionPspPlacementRules.RoleOf(entity.ClassName);
+            if (role == OblivionPspPlacementRole.SkyDome)
+            {
+                domes++;
+                continue;
+            }
+
+            if (role != OblivionPspPlacementRole.Drawn)
             {
                 holders++;
                 continue;
@@ -226,16 +236,19 @@ internal static class OblivionPspWorldInspection
             hidden += OblivionPspPlacementRules.HiddenReason(entity) is null ? 0 : 1;
         }
 
-        if (placed + holders == 0)
+        if (placed + domes + holders == 0)
         {
             return "none";
         }
 
         var culture = CultureInfo.InvariantCulture;
+        var sky = domes > 0
+            ? string.Create(culture, $"{domes} sky dome(s), drawn camera-centered by the sky path; ")
+            : string.Empty;
         return string.Create(culture, $"{placed} placement(s) of drawn classes, {hidden} of them hidden at load ") +
-               "(in the default-off scene.editor layer set); " +
+               "(in the default-off scene.editor layer set); " + sky +
                string.Create(culture, $"{holders} other entity(ies) attach a model not drawn here ") +
-               "(data-only classes, the sky dome)";
+               "(data-only classes)";
     }
 
     private static void AddEntity(List<KeyValuePair<string, string>> properties, OblivionPspWorldZone zone,

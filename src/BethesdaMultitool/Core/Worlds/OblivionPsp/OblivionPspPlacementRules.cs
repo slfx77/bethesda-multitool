@@ -51,7 +51,7 @@ internal sealed record OblivionPspModelChoice(OblivionPspPlacedModelKind Kind, O
 ///         loader calls the +0x40 interface (attach +0x20, activation +0x10), whose entries are those slots for every drawn
 ///         class (correction C7). AreaTriggerBox, ZoneTrigger, CPatrolPoint and CZone have the frame-only 0x4343C: their
 ///         CLUMP is data (<see cref="DataOnlyClasses" />). CSkyDome is drawn by the sky path, camera-centered, first, with
-///         depth writes off (claim 18), not here.
+///         depth writes off (claim 18), not as a placed object: <see cref="OblivionPspPlacedObjectSet.SkyDomes" />.
 ///     </para>
 ///     <para>
 ///         <b>Model</b> (claim 1, READ): 0x42A74 attaches once; with no clump it takes 0x185ADC = the FIRST command-0

@@ -106,6 +106,70 @@ internal static class OblivionPspPlacedObjectsTestData
         return install;
     }
 
+    /// <summary>The sky RWS resource (zone Sky).</summary>
+    public static readonly Guid SkyGuid = new("50000000-0000-0000-0000-000000000007");
+
+    /// <summary>The sky clump's root frame translation, which the sky path replaces by the camera's.</summary>
+    public static readonly Vector3 SkyRootTranslation = new(0, 7, 0);
+
+    /// <summary>The sky clump's frame 1 translation (under the root).</summary>
+    public static readonly Vector3 SkyFrame1Translation = new(0, 0, 2);
+
+    /// <summary>The sky clump's frame 2 translation (under frame 1).</summary>
+    public static readonly Vector3 SkyFrame2Translation = new(0, 1, 0);
+
+    /// <summary>
+    ///     Writes the install of the zone Sky: entities 0 <c>CZone</c>, 1 <c>CPlayerSpawner</c> "1", 2 <c>CSkyDome</c>
+    ///     placed by <see cref="ChestPlacement" /> (a quarter turn the sky path discards, command 4 = 0) attaching the
+    ///     <see cref="SkyGuid" /> RWS: a group around the CLUMP of <see cref="SkyClump" />. The zone's dictionary holds
+    ///     <c>rock</c>, <c>moss</c> and <c>crate</c>.
+    /// </summary>
+    /// <returns>The install, which the caller disposes.</returns>
+    public static OblivionPspWorldTestData.Install CreateSkyInstall()
+    {
+        var install = new OblivionPspWorldTestData.Install();
+        install.Write("PSP_GAME/PARAM.SFO", [0x00, 0x50, 0x53, 0x46]);
+        install.Write("PSP_GAME/USRDIR/GR.ARC", Pack(("Sky", Sky())));
+        return install;
+    }
+
+    /// <summary>
+    ///     The sky clump: frame 0 the root (translated by <see cref="SkyRootTranslation" />), frame 1 under it
+    ///     (<see cref="SkyFrame1Translation" />), frame 2 under frame 1 (<see cref="SkyFrame2Translation" />). Atomics in
+    ///     stream order: 0 on frame 1, deferred alpha (0xA06 (1, 1)), material <c>rock</c>; 1 on frame 2, in place CULLNONE
+    ///     (0xA06 (1, 0)), material <c>moss</c>; 2 on frame 1, deferred additive (0xA06 (0, 3)), material <c>crate</c>; 3 on
+    ///     frame 1, an emitter (0xA07 index 0).
+    /// </summary>
+    public static byte[] SkyClump()
+    {
+        Frame[] frames =
+        [
+            new(Matrix4x4.CreateTranslation(SkyRootTranslation), -1),
+            new(Matrix4x4.CreateTranslation(SkyFrame1Translation), 0),
+            new(Matrix4x4.CreateTranslation(SkyFrame2Translation), 1)
+        ];
+        byte[][] geometries =
+        [
+            QuadGeometry(ClumpMaterial(0xFFFFFFFF, "rock")),
+            QuadGeometry(ClumpMaterial(0xFFFFFFFF, "moss")),
+            QuadGeometry(ClumpMaterial(0xFFFFFFFF, "crate")),
+            QuadGeometry(ClumpMaterial(0xFFFFFFFF, "crate"))
+        ];
+        return Clump(frames, geometries,
+        [
+            new Atom(1, 0, [Plugin(0xA06, 1, 1), Plugin(0xA07, -1)]),
+            new Atom(2, 1, [Plugin(0xA06, 1, 0), Plugin(0xA07, -1)]),
+            new Atom(1, 2, [Plugin(0xA06, 0, 3), Plugin(0xA07, -1)]),
+            new Atom(1, 3, [Plugin(0xA06, 1, 2), Plugin(0xA07, 0)])
+        ]);
+    }
+
+    /// <summary>The sky RWS payload: group start, the sky CLUMP, group end.</summary>
+    public static byte[] SkyRws()
+    {
+        return Concat(GroupStart("SKY_Test"), SkyClump(), GroupEnd());
+    }
+
     /// <summary>A frame: its matrix (rows right, up, at, position) and its parent (-1 for a root).</summary>
     /// <param name="Matrix">The modeling matrix.</param>
     /// <param name="Parent">The parent frame, or -1.</param>
@@ -412,6 +476,31 @@ internal static class OblivionPspPlacedObjectsTestData
             Resource(string.Empty, CrateGuid, "rwID_CLUMP", area + "crate.dff", CrateClump()),
             Resource(string.Empty, FxGuid, "rwID_RWS", area + "fx.rws", FxRws()),
             Resource(string.Empty, Fx2Guid, "rwID_RWS", area + "fx2.rws", Fx2Rws())
+        };
+        parts.AddRange(entities.Select(static entity => entity.Entity));
+        return Concat(parts.ToArray());
+    }
+
+    private static byte[] Sky()
+    {
+        const string area = @"oblivion\design\work\studioprojects\zones\Test\Sky\";
+        var world = new Guid("50000000-0000-0000-0000-0000000000F2");
+        (string Class, byte[] Entity)[] entities =
+        [
+            ("CZone", Entity("CZone", Guid.NewGuid(), 0, Attach(world), Place(Placement(Vector3.Zero)))),
+            ("CPlayerSpawner", Entity("CPlayerSpawner", Guid.NewGuid(), 0, Named("1"),
+                Place(Placement(new Vector3(2, 0, 2))))),
+            ("CSkyDome", Entity("CSkyDome", Guid.NewGuid(), 0, Attach(SkyGuid), PlaceHidden(ChestPlacement, 0)))
+        ];
+        var registry = entities.GroupBy(static entity => entity.Class)
+            .Select(static group => (group.Key, group.Count())).ToArray();
+        var parts = new List<byte[]>
+        {
+            Registry(registry),
+            Resource(string.Empty, Guid.NewGuid(), "rwID_TEXDICTIONARY", area + "x.txd",
+                Dictionary(OblivionPspWorldTestData.Clut, "rock", "moss", "crate")),
+            Resource(string.Empty, world, "rwID_WORLD", area + @"Build Output\PSP\w.bsp", TexturedWorld()),
+            Resource(string.Empty, SkyGuid, "rwID_RWS", area + "sky.rws", SkyRws())
         };
         parts.AddRange(entities.Select(static entity => entity.Entity));
         return Concat(parts.ToArray());

@@ -111,7 +111,8 @@ internal sealed record OblivionPspModelHolder(
 ///     The placed objects of one Oblivion PSP zone (placed-objects verifier VERDICT.txt section 5): every entity of a drawn
 ///     class that attaches a model (<see cref="OblivionPspPlacementRules" />), its clump read (from the CLUMP resource, or
 ///     the first CLUMP chunk of the RWS, <see cref="OblivionPspRwsStream" />), every atomic placed, classed, lit and
-///     textured; and the entities whose attached model is not drawn here (data-only classes, the sky dome).
+///     textured; the zone's sky domes (<see cref="SkyDomes" />); and the entities whose attached model is data
+///     (<see cref="Holders" />).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -122,23 +123,41 @@ internal sealed record OblivionPspModelHolder(
 ///         under the reader's strict rules but one: Hub_1's effect clump (2006-11-21 to 2007-2-1), whose unlit geometry
 ///         carries 5 NaN normals, read with <see cref="RwClumpNormalPolicy.AllowNonfinite" />.
 ///     </para>
+///     <para>
+///         <b>Sky domes</b> (verdict claim 18, READ): the zone's sky path 0x62474 replaces the dome clone's root frame by a
+///         translation to the camera (RwFrameTranslate 0x2142D0 with combine 0: identity rotation), so a dome is read
+///         with E = the identity and no hide rule, and Shared's camera-centered sky presentation adds the camera's
+///         translation (<see cref="OblivionPspPlacedObjectModel" />); the entity's own command-1 matrix is discarded. A dome
+///         atomic is drawn unlit: the game lights a lit dome geometry at the camera, which a static document cannot place
+///         (none of the retail domes is lit). Retail (MEASURED, TestOutput/psp-sky-dome-20261026/census): 0 / 10 / 20 / 22 /
+///         22 / 2 domes in the six builds, every one an RWS with one CLUMP, 562 atomics in all (0 / 65 / 157 / 169 / 169 /
+///         2), none lit, none an emitter, every dome's command 4 = 0; 53 of the 76 entity matrices rotate, which the sky
+///         path discards.
+///     </para>
 /// </remarks>
 internal sealed class OblivionPspPlacedObjectSet
 {
     private OblivionPspPlacedObjectSet(IReadOnlyList<OblivionPspPlacement> placements,
-        IReadOnlyList<OblivionPspModelHolder> holders)
+        IReadOnlyList<OblivionPspPlacement> skyDomes, IReadOnlyList<OblivionPspModelHolder> holders)
     {
         Placements = placements;
+        SkyDomes = skyDomes;
         Holders = holders;
     }
 
     /// <summary>A zone without placed objects.</summary>
-    public static OblivionPspPlacedObjectSet Empty { get; } = new([], []);
+    public static OblivionPspPlacedObjectSet Empty { get; } = new([], [], []);
 
     /// <summary>The placements, in entity order, hidden ones included.</summary>
     public IReadOnlyList<OblivionPspPlacement> Placements { get; }
 
-    /// <summary>The entities that attach a model this path does not draw, in entity order.</summary>
+    /// <summary>
+    ///     The zone's <c>CSkyDome</c> entities that attach a model, in entity order, each read as the sky path draws it:
+    ///     E the identity, never hidden, unlit (see the type remarks).
+    /// </summary>
+    public IReadOnlyList<OblivionPspPlacement> SkyDomes { get; }
+
+    /// <summary>The entities whose attached model is data (never drawn), in entity order.</summary>
     public IReadOnlyList<OblivionPspModelHolder> Holders { get; }
 
     /// <summary>Reads a zone's placed objects (see the type remarks).</summary>
@@ -162,6 +181,7 @@ internal sealed class OblivionPspPlacedObjectSet
         }
 
         var placements = new List<OblivionPspPlacement>();
+        var skyDomes = new List<OblivionPspPlacement>();
         var holders = new List<OblivionPspModelHolder>();
         foreach (var entity in zone.Entities)
         {
@@ -175,7 +195,11 @@ internal sealed class OblivionPspPlacedObjectSet
             var role = OblivionPspPlacementRules.RoleOf(entity.ClassName);
             if (role == OblivionPspPlacementRole.Drawn)
             {
-                placements.Add(ReadPlacement(entity, model, entryBytes, textures, lights));
+                placements.Add(ReadPlacement(entity, model, entryBytes, textures, lights, sky: false));
+            }
+            else if (role == OblivionPspPlacementRole.SkyDome)
+            {
+                skyDomes.Add(ReadPlacement(entity, model, entryBytes, textures, lights, sky: true));
             }
             else
             {
@@ -183,16 +207,17 @@ internal sealed class OblivionPspPlacedObjectSet
             }
         }
 
-        return placements.Count == 0 && holders.Count == 0
+        return placements.Count == 0 && skyDomes.Count == 0 && holders.Count == 0
             ? Empty
-            : new OblivionPspPlacedObjectSet(placements.AsReadOnly(), holders.AsReadOnly());
+            : new OblivionPspPlacedObjectSet(placements.AsReadOnly(), skyDomes.AsReadOnly(), holders.AsReadOnly());
     }
 
     private static OblivionPspPlacement ReadPlacement(OblivionPspEntity entity, OblivionPspModelChoice model,
-        byte[] entryBytes, OblivionPspZoneTextures textures, OblivionPspWorldLights lights)
+        byte[] entryBytes, OblivionPspZoneTextures textures, OblivionPspWorldLights lights, bool sky)
     {
-        var placement = OblivionPspPlacementRules.Placement(entity);
-        var hidden = OblivionPspPlacementRules.HiddenReason(entity);
+        // The sky path replaces the dome's root frame by the camera translation (see the type remarks).
+        var placement = sky ? Matrix4x4.Identity : OblivionPspPlacementRules.Placement(entity);
+        var hidden = sky ? null : OblivionPspPlacementRules.HiddenReason(entity);
         ReadOnlySpan<byte> payload = entryBytes.AsSpan(model.Resource.PayloadOffset, model.Resource.PayloadLength);
         OblivionPspRwsStream? stream = null;
         if (model.Kind == OblivionPspPlacedModelKind.Rws)
@@ -226,7 +251,7 @@ internal sealed class OblivionPspPlacedObjectSet
             }
 
             atomics.Add(ReadAtomic(index, atomic, clump.Geometries[atomic.GeometryIndex], below, placement, textures,
-                lights));
+                sky ? null : lights));
         }
 
         return new OblivionPspPlacement
@@ -242,8 +267,9 @@ internal sealed class OblivionPspPlacedObjectSet
         };
     }
 
+    /// <summary>One atomic; null <paramref name="lights" /> draws it unlit (a sky dome's; see the type remarks).</summary>
     private static OblivionPspPlacedAtomic ReadAtomic(int index, RwClumpAtomic atomic, RwClumpGeometry geometry,
-        Matrix4x4 below, Matrix4x4 placement, OblivionPspZoneTextures textures, OblivionPspWorldLights lights)
+        Matrix4x4 below, Matrix4x4 placement, OblivionPspZoneTextures textures, OblivionPspWorldLights? lights)
     {
         var world = OblivionPspPlacementRules.World(below, placement);
         var plugins = OblivionPspClumpPlugins.Atomic(atomic);
@@ -261,7 +287,7 @@ internal sealed class OblivionPspPlacedObjectSet
         var drawClass = OblivionPspAtomicDrawClass.Of(plugins.Draw, plugins.EmitterIndex, geometryPlugins.Defer,
             alphaBelowOpaque);
         var (center, radius) = OblivionPspPlacementRules.WorldSphere(geometry.Geometry.BoundingSphere, world);
-        var lighting = lights.GatherAtomic(geometry.Geometry.Flags, center, radius);
+        var lighting = lights?.GatherAtomic(geometry.Geometry.Flags, center, radius) ?? OblivionPspAtomicLighting.Unlit;
         return new OblivionPspPlacedAtomic(index, atomic, geometry, plugins, geometryPlugins, below, world, drawClass,
             center, radius, lighting, materials);
     }
