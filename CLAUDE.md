@@ -1936,19 +1936,19 @@ dotnet run --project src/BethesdaMultitool -f net10.0 -- esm semdiff <file1> <fi
 
 ## Tool Projects
 
-| Tool | Purpose | Run command |
-|---|---|---|
-| EsmAnalyzer | Niche ESM/DMP debugging (~60 commands) | `dotnet run --project tools/EsmAnalyzer -c Release -- <cmd>` |
-| NifAnalyzer | NIF structure analysis (blocks, geometry, skin, havok) | `dotnet run --project tools/NifAnalyzer -f net10.0 -- <cmd>` |
-| PdbAnalyzer | PDB symbol extraction, struct layout generation | `dotnet run --project tools/PdbAnalyzer -- <cmd>` |
-| RttiScanner | RTTI + operator new extraction from raw binaries | `dotnet run --project tools/RttiScanner -- <cmd>` |
-| EgtAnalyzer | FaceGen EGT texture analysis | `dotnet run --project tools/EgtAnalyzer -- <cmd>` |
-| TextureAnalyzer | DDX/DDS texture analysis and conversion | `dotnet run --project tools/TextureAnalyzer -- <cmd>` |
-| SignatureScanner | File signature matching in memory dumps | `dotnet run --project tools/SignatureScanner -- <cmd>` |
-| TerrainAnalyzer | Heightmap/terrain analysis | `dotnet run --project tools/TerrainAnalyzer -- <cmd>` |
-| EsmSchemaGen | Generate per-game C# record schemas from xEdit wbDefinitions | `dotnet run --project tools/EsmSchemaGen -- <cmd>` |
+| Tool                                      | Purpose                                                                                                                                                                          | Run command                                                                                      |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| EsmAnalyzer                               | Niche ESM/DMP debugging (~60 commands)                                                                                                                                           | `dotnet run --project tools/EsmAnalyzer -c Release -- <cmd>`                                     |
+| NifAnalyzer                               | NIF structure analysis (blocks, geometry, skin, havok)                                                                                                                           | `dotnet run --project tools/NifAnalyzer -f net10.0 -- <cmd>`                                     |
+| PdbAnalyzer                               | PDB symbol extraction, struct layout generation                                                                                                                                  | `dotnet run --project tools/PdbAnalyzer -- <cmd>`                                                |
+| RttiScanner                               | RTTI + operator new extraction from raw binaries                                                                                                                                 | `dotnet run --project tools/RttiScanner -- <cmd>`                                                |
+| EgtAnalyzer                               | FaceGen EGT texture analysis                                                                                                                                                     | `dotnet run --project tools/EgtAnalyzer -- <cmd>`                                                |
+| TextureAnalyzer                           | DDX/DDS texture analysis and conversion                                                                                                                                          | `dotnet run --project tools/TextureAnalyzer -- <cmd>`                                            |
+| SignatureScanner                          | File signature matching in memory dumps                                                                                                                                          | `dotnet run --project tools/SignatureScanner -- <cmd>`                                           |
+| TerrainAnalyzer                           | Heightmap/terrain analysis                                                                                                                                                       | `dotnet run --project tools/TerrainAnalyzer -- <cmd>`                                            |
+| EsmSchemaGen                              | Generate per-game C# record schemas from xEdit wbDefinitions                                                                                                                     | `dotnet run --project tools/EsmSchemaGen -- <cmd>`                                               |
 | CorpusTool (sibling repo `..\CorpusTool`) | Build `Sample/Builds` + `../Media` from `../CorpusTool/profiles/BethesdaMultitool.json`; one exe shared with NeversoftMultitool and AweMultitool (see "Regenerating the corpus") | `../CorpusTool/bin/CorpusTool.exe verify --config ../CorpusTool/profiles/BethesdaMultitool.json` |
-| ShaderProbe | Extract/probe FNV shaderpackage.sdp for renderer parity | `dotnet run --project tools/ShaderProbe -- <cmd>` |
+| ShaderProbe                               | Extract/probe FNV shaderpackage.sdp for renderer parity                                                                                                                          | `dotnet run --project tools/ShaderProbe -- <cmd>`                                                |
 
 ## Key Source Directories
 
@@ -2234,6 +2234,7 @@ That is why the **original Interplay CDs are separate builds** — they are the 
 reference for the isometric Fallouts.
 
 ⛔ **Two mod markers that CANNOT discriminate, both learned the hard way:**
+
 - The **LAA bit** — every 64-bit exe sets it and some 32-bit builds ship it (Fallout 3's 2021
   repack, Skyrim 1.9). Flagging it marked three vanilla builds. Recorded, never treated as a mod.
   It only settled New Vegas as a direct A/B against that title's own clean install (0x0122/0x0102).
@@ -2309,15 +2310,15 @@ a disc image) now lives under `../Media/`, and `RealAssetPaths` names those dire
 All under `E:\SteamLibrary\SteamApps\common\`. Data root is what `ClassicGameLocator`
 detects; pass either it or the install root to `stats`/`archive`/`sprite`.
 
-| Game | Install subdir | Data root | Notes |
-|---|---|---|---|
-| Arena | `The Elder Scrolls Arena` | `ARENA` | `GLOBAL.BSA` has NO magic — probed by exact directory tiling |
-| Daggerfall | `The Elder Scrolls Daggerfall` | `DF\DAGGER\ARENA2` | ⚠ NOT `Daggerfall` — the Steam folder is the full title. `DFCD` beside it IS the retail 1.0 CD (Build #165, md5-identical to the redump minus 2 files) and is NOT recognised as an install — its ARCH3D.BSA is imploded inside PACKED.DAT |
-| Battlespire | `An Elder Scrolls Legend Battlespire` | `GAMEDATA` | ⚠ NOT `Battlespire` — the Steam folder is the full title. `3D.BS6` is a BSA despite the extension |
-| Redguard | `The Elder Scrolls Adventures Redguard` | `Redguard` | ⚠ NOT `Redguard` — the Steam folder is the full title (the DATA root inside it IS `Redguard`). Movies + music live only inside the CUE/BIN CD image |
-| Fallout | `Fallout` | install root | Loose `DATA\` overrides the DATs; install is MODDED (Hi-Res patch) |
-| Fallout 2 | `Fallout 2` | install root | Precedence: loose > `f2_res` > `patch*` > `critter` > `master`; MODDED (sfall + Killap UP) |
-| Fallout Tactics | `Fallout Tactics` | `core` | 40 `.bos` archives, all plain PKZIP |
+| Game            | Install subdir                          | Data root          | Notes                                                                                                                                                                                                                                     |
+| --------------- | --------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Arena           | `The Elder Scrolls Arena`               | `ARENA`            | `GLOBAL.BSA` has NO magic — probed by exact directory tiling                                                                                                                                                                              |
+| Daggerfall      | `The Elder Scrolls Daggerfall`          | `DF\DAGGER\ARENA2` | ⚠ NOT `Daggerfall` — the Steam folder is the full title. `DFCD` beside it IS the retail 1.0 CD (Build #165, md5-identical to the redump minus 2 files) and is NOT recognised as an install — its ARCH3D.BSA is imploded inside PACKED.DAT |
+| Battlespire     | `An Elder Scrolls Legend Battlespire`   | `GAMEDATA`         | ⚠ NOT `Battlespire` — the Steam folder is the full title. `3D.BS6` is a BSA despite the extension                                                                                                                                         |
+| Redguard        | `The Elder Scrolls Adventures Redguard` | `Redguard`         | ⚠ NOT `Redguard` — the Steam folder is the full title (the DATA root inside it IS `Redguard`). Movies + music live only inside the CUE/BIN CD image                                                                                       |
+| Fallout         | `Fallout`                               | install root       | Loose `DATA\` overrides the DATs; install is MODDED (Hi-Res patch)                                                                                                                                                                        |
+| Fallout 2       | `Fallout 2`                             | install root       | Precedence: loose > `f2_res` > `patch*` > `critter` > `master`; MODDED (sfall + Killap UP)                                                                                                                                                |
+| Fallout Tactics | `Fallout Tactics`                       | `core`             | 40 `.bos` archives, all plain PKZIP                                                                                                                                                                                                       |
 
 Because the two Fallout installs are modded, real-asset tests assert **structure only**,
 never content counts. ⚑ SAVES EXIST for all five classic titles since 2026-09-07 (the user played
@@ -2327,12 +2328,12 @@ one holds only a Steam autocloud stub — probe for `SAVETREE.DAT`, never for th
 Battlespire's `SAVEn` sit under the INSTALL ROOT, not under `GAMEDATA`; Arena's saves are loose files
 (`SAVEGAME.NN`, `SAVEENGN.NN`) in its data root.
 ⚠ The Fallout 1 and Fallout 2 SAVE slots resolve from the STAGED BUILDS, not only from Steam:
-  Sample/Builds/Fallout (2023-6-13, Steam - Final)/DATA/SAVEGAME/SLOT01 (SAVE.DAT 38,339 B) and
-  Sample/Builds/Fallout 2 (2022-7-1, Steam - Final)/data/SAVEGAME/SLOT01 (62,871 B).
-  RealAssetPaths.Classics.Fallout1SaveSlot()/Fallout2SaveSlot() probe the install first and the
-  staged build second. ⛔ Both live Steam DATA\SAVEGAME trees emptied themselves on 2026-09-07
-  (only SAVEGAME — art/maps/proto survived — which reads as a cloud sync); an empty install is
-  NOT a missing fixture, and 15 retail tests were left unverified for a day on that assumption.
+Sample/Builds/Fallout (2023-6-13, Steam - Final)/DATA/SAVEGAME/SLOT01 (SAVE.DAT 38,339 B) and
+Sample/Builds/Fallout 2 (2022-7-1, Steam - Final)/data/SAVEGAME/SLOT01 (62,871 B).
+RealAssetPaths.Classics.Fallout1SaveSlot()/Fallout2SaveSlot() probe the install first and the
+staged build second. ⛔ Both live Steam DATA\SAVEGAME trees emptied themselves on 2026-09-07
+(only SAVEGAME — art/maps/proto survived — which reads as a cloud sync); an empty install is
+NOT a missing fixture, and 15 retail tests were left unverified for a day on that assumption.
 
 Original media is now a first-class part of the corpus (measured 2026-09-07; details on the Arena
 and Daggerfall boards under "Original media"): `The Elder Scrolls - Arena (1994-10-18, PC - Final)`
@@ -2349,13 +2350,13 @@ this disc minus two files).
 The five TES Travels titles are NOT Steam installs — each is its own build directory under
 `Sample/Builds/` and resolves in tests through `RealAssetPaths.Travels.*`:
 
-| Game | Build directory | Root | Notes |
-|---|---|---|---|
-| Stormhold | `The Elder Scrolls Travels - Stormhold (J2ME - Final)` | the .jar itself | BIG-endian; 9 loose `.dat` tables, 37 `.cus`, 16 standard PNG; `../Media/<same>/` holds the two v1.0.10 JARs (the old `test_stormhold_176x208_eng.jar` was byte-identical to the release JAR and is gone) |
-| Dawnstar | `The Elder Scrolls Travels - Dawnstar (J2ME - Final)` | the .jar itself | BIG-endian; tables in `datfiles.lmp`, 43 PNG in `imgfiles.lmp`; `../Media/<same>/` holds `Dawnstar.jar` + `test_dawnstar_176x208_eng.jar` |
-| Shadowkey | Resolve `shadowkey-ngage` in `../CorpusTool/profiles/BethesdaMultitool.json` | `system\apps\6R51` | **LITTLE-endian**; 21 zones x 12 per-zone formats |
-| Oblivion mobile | `The Elder Scrolls Travels - Oblivion (2006-7-14, J2ME - Final)` | the .jar itself | BIG-endian; `.jtm`/`.cml`/`.scr` + `lang_N.txt`; `../Media/<same>/` holds the unmodified `elder_scrolls_iv_oblivion.jar` (it replaced the modified `oblivion-repaired.jar` 2026-09-21; the manifest entry dates the build) |
-| Oblivion PSP | `The Elder Scrolls Travels - Oblivion (yyyy-M-d, PSP - Prototype)` x6 | `PSP_GAME\USRDIR` | cancelled; 6 dated UMD builds (a fan-mod repack was dropped 2026-09-08); one `GR.ARC` pack each; the UMD image itself (the `.chd` under `../Media/<build>/`) opens as the install too (2026-10-15). ⚠ Titled *Travels - Oblivion* like the J2ME game though it is a different game; it is NOT *TES IV*, and was misnamed so until 2026-09-08 |
+| Game            | Build directory                                                              | Root               | Notes                                                                                                                                                                                                                                                                                                                                        |
+| --------------- | ---------------------------------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stormhold       | `The Elder Scrolls Travels - Stormhold (J2ME - Final)`                       | the .jar itself    | BIG-endian; 9 loose `.dat` tables, 37 `.cus`, 16 standard PNG; `../Media/<same>/` holds the two v1.0.10 JARs (the old `test_stormhold_176x208_eng.jar` was byte-identical to the release JAR and is gone)                                                                                                                                    |
+| Dawnstar        | `The Elder Scrolls Travels - Dawnstar (J2ME - Final)`                        | the .jar itself    | BIG-endian; tables in `datfiles.lmp`, 43 PNG in `imgfiles.lmp`; `../Media/<same>/` holds `Dawnstar.jar` + `test_dawnstar_176x208_eng.jar`                                                                                                                                                                                                    |
+| Shadowkey       | Resolve `shadowkey-ngage` in `../CorpusTool/profiles/BethesdaMultitool.json` | `system\apps\6R51` | **LITTLE-endian**; 21 zones x 12 per-zone formats                                                                                                                                                                                                                                                                                            |
+| Oblivion mobile | `The Elder Scrolls Travels - Oblivion (2006-7-14, J2ME - Final)`             | the .jar itself    | BIG-endian; `.jtm`/`.cml`/`.scr` + `lang_N.txt`; `../Media/<same>/` holds the unmodified `elder_scrolls_iv_oblivion.jar` (it replaced the modified `oblivion-repaired.jar` 2026-09-21; the manifest entry dates the build)                                                                                                                   |
+| Oblivion PSP    | `The Elder Scrolls Travels - Oblivion (yyyy-M-d, PSP - Prototype)` x6        | `PSP_GAME\USRDIR`  | cancelled; 6 dated UMD builds (a fan-mod repack was dropped 2026-09-08); one `GR.ARC` pack each; the UMD image itself (the `.chd` under `../Media/<build>/`) opens as the install too (2026-10-15). ⚠ Titled _Travels - Oblivion_ like the J2ME game though it is a different game; it is NOT _TES IV_, and was misnamed so until 2026-09-08 |
 
 ⚠⚠ The endianness split runs through the middle of this block: the three J2ME titles are BIG-endian
 (Java `DataInputStream`) and Shadowkey, on N-Gage/Symbian ARM, is LITTLE-endian. Getting it
@@ -2440,16 +2441,16 @@ tools/microsoft-pdb/cvdump/cvdump.exe -s tools/GhidraProject/Fallout_Release_Mem
 
 46 Java + ~190 Python scripts total. Most `run_decompile_*.py` are targeted single-function decompilations via PyGhidra.
 
-| Script | Purpose | Status |
-|---|---|---|
-| `DecompileSaveTargets.java` | Save game functions | 58/58 GOOD |
-| `DecompileSkeletonPipeline.java` | NIF loading, transforms, scene graph | 36/37 GOOD |
-| `DecompileSkinningMemDebug.java` | Skinning/bone matrices | 20/20 GOOD |
-| `DecompileWeaponAttachment.java` | BipedAnim weapon attachment | 8/11 GOOD |
-| `DecompileAnimationPipeline.java` | Animation system | |
-| `DecompileHairTint.java` | Hair tint rendering | |
-| `run_decompile_facegen.py` | FaceGen morphing (PyGhidra) | 28/28 GOOD |
-| `ExtractRttiStructSizes.java` | RTTI struct size extraction | |
+| Script                            | Purpose                              | Status     |
+| --------------------------------- | ------------------------------------ | ---------- |
+| `DecompileSaveTargets.java`       | Save game functions                  | 58/58 GOOD |
+| `DecompileSkeletonPipeline.java`  | NIF loading, transforms, scene graph | 36/37 GOOD |
+| `DecompileSkinningMemDebug.java`  | Skinning/bone matrices               | 20/20 GOOD |
+| `DecompileWeaponAttachment.java`  | BipedAnim weapon attachment          | 8/11 GOOD  |
+| `DecompileAnimationPipeline.java` | Animation system                     |            |
+| `DecompileHairTint.java`          | Hair tint rendering                  |            |
+| `run_decompile_facegen.py`        | FaceGen morphing (PyGhidra)          | 28/28 GOOD |
+| `ExtractRttiStructSizes.java`     | RTTI struct size extraction          |            |
 
 ## Build & CI
 
@@ -2491,7 +2492,7 @@ dotnet test --project tests/BethesdaMultitool.Tests/BethesdaMultitool.Tests.cspr
 
 ⚠⚠ A GREEN build can still leave bin\ STALE. When a sibling agent's test or CLI process holds
 bin\Release\net10.0\BethesdaMultitool.Tests.exe (or BethesdaMultitool.dll/.exe), MSBuild degrades
-the copy to *warning* MSB3026 ("The file is locked by: BethesdaMultitool.Tests (<pid>)") and can
+the copy to _warning_ MSB3026 ("The file is locked by: BethesdaMultitool.Tests (<pid>)") and can
 still print "Build succeeded, 0 Errors" while the old binary stays in place — deliberately wrong
 assertions then PASS. Checking the DLL's mtime is NOT enough: COUNT the MSB3026 lines in the
 captured build output and compare obj\ against bin\ timestamps (and bin\BethesdaMultitool.dll
@@ -2509,16 +2510,17 @@ Tests use synthetic byte fixtures by default. Tests that require real game data 
 
 Every real-asset test class additionally MUST carry `[Collection(SequentialIntegrationGroup.Name)]` and load masters via `RealAssetEsmCache.LoadAsync` (never dispose the returned result — the cache owns it). Without this, xUnit runs the multi-GB parses in parallel and the suite thrashes RAM until it never finishes. A full `RUN_BUCKET_B=1` sweep takes ~7 min and is for when the relevant code (semantic loader, schema decode, profiles) changes.
 
-Classic pre-Morrowind installs resolve through `RealAssetPaths.Classics.*` (data *roots*, not
+Classic pre-Morrowind installs resolve through `RealAssetPaths.Classics.*` (data _roots_, not
 masters — those games have no plugin file). Resolve retail masters through `RealAssetPaths.Masters.*` — never a hand-rolled probe. `Masters.FalloutNv()` / `.Fallout3()` deliberately resolve the **installed** master and do NOT fall back to the build masters under `Sample/Builds/…`: the two are different files (measured 2026-08-21: 266,840,039 vs 245,650,747 bytes, different md5), so substituting one produces field-level "failures" that have nothing to do with the code under test. Fixtures inside a staged build are read with `BuildDataFixtures` (`tests/…/Helpers/BuildDataFixtures.cs`): a path inside `Sample/Builds/<build>/…/Data`, served by the build's production Data mount. Never name an extracted tree (`Sample/ESM`, `Sample/Meshes`, `Sample/Textures`, `Sample/Unpacked_Builds`, copies under `TestOutput`); the resolver throws on those spellings (owner ruling 2026-10-14).
 
-**A test method taking an `internal` type must itself be `internal`** (CS0051 otherwise — "inconsistent accessibility"). This bites `[Theory]` methods whose parameter is one of the internal format enums Track B keeps adding (three separate occurrences on 2026-09-06 alone: `FalloutProType`, `GpuTexturePayloadFormat`, `RwPspPixelFormat`). Mark the method `internal` rather than widening a production API or passing ints and casting — **xUnit v3 discovers and runs non-public test methods** (measured on 3.2.2, internal `[Theory]` included). The test *class* must still be public.
+**A test method taking an `internal` type must itself be `internal`** (CS0051 otherwise — "inconsistent accessibility"). This bites `[Theory]` methods whose parameter is one of the internal format enums Track B keeps adding (three separate occurrences on 2026-09-06 alone: `FalloutProType`, `GpuTexturePayloadFormat`, `RwPspPixelFormat`). Mark the method `internal` rather than widening a production API or passing ints and casting — **xUnit v3 discovers and runs non-public test methods** (measured on 3.2.2, internal `[Theory]` included). The test _class_ must still be public.
 
 Each opt-in guard must be paired with its `[Trait("Category", TestCategories.X)]` — the guard does the skipping, the trait is what `--filter-trait` selects, and a class with the guard but no trait is silently omitted from targeted runs. `TestCategoryConsistencyTests` enforces the pairing; `TestCategories` also defines `Benchmark` (measurement, not a correctness gate) and `Tool` (generator that asserts nothing).
 
 **A test must be able to fail.** Two patterns that look green but assert nothing, both previously present and now removed:
-- Bailing out with `return;` when a fixture is missing. That is recorded as a **pass**. Use `Assert.SkipWhen` / `Assert.SkipUnless` so an unavailable fixture reports *skipped*.
-- Asserting one production method equals another that delegates to it (e.g. `Assert.Equal(ReadUInt32BE(s), ReadUInt32(s, 0, true))` — the flag overload *calls* `ReadUInt32BE`). Pin an independently-known expected value instead; only then is an agreement check meaningful.
+
+- Bailing out with `return;` when a fixture is missing. That is recorded as a **pass**. Use `Assert.SkipWhen` / `Assert.SkipUnless` so an unavailable fixture reports _skipped_.
+- Asserting one production method equals another that delegates to it (e.g. `Assert.Equal(ReadUInt32BE(s), ReadUInt32(s, 0, true))` — the flag overload _calls_ `ReadUInt32BE`). Pin an independently-known expected value instead; only then is an agreement check meaningful.
 
 **A control must be able to DISCRIMINATE** — two lessons from the Tactics work (2026-09-07): (a) "the walk
 consumed the array exactly" on a variable-stride walk is nearly free — 14 of 16 candidate stride tables
@@ -2567,11 +2569,11 @@ Keyboard shortcuts are declared via XAML `<KeyboardAccelerator>` — WinUI auto-
 
 ## Key Dependencies
 
-| Package | Purpose |
-|---|---|
+| Package                               | Purpose                                                             |
+| ------------------------------------- | ------------------------------------------------------------------- |
 | `Vortice.Direct3D12` / `Vortice.DXGI` | GPU rendering (Direct3D 12, headless sprite generation + 3D viewer) |
-| `SharpGLTF.Toolkit` | GLB/glTF model export |
-| `Magick.NET-Q16-AnyCPU` | Image processing (textures, sprites) |
-| `System.CommandLine` | CLI argument parsing |
-| `Spectre.Console` | Rich terminal output (tables, progress bars) |
-| `BCnEncoder.Net.ImageSharp` | DDS/BC texture compression (DDXConv) |
+| `SharpGLTF.Toolkit`                   | GLB/glTF model export                                               |
+| `Magick.NET-Q16-AnyCPU`               | Image processing (textures, sprites)                                |
+| `System.CommandLine`                  | CLI argument parsing                                                |
+| `Spectre.Console`                     | Rich terminal output (tables, progress bars)                        |
+| `BCnEncoder.Net.ImageSharp`           | DDS/BC texture compression (DDXConv)                                |
