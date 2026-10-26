@@ -2644,4 +2644,22 @@ Creature type: {3}</value></data>
   <data name="Cli_HavokExportUnsupported" xml:space="preserve"><value>Explicit HKX sampling is supported only by native actor capture, not GLB export.</value></data>
   <data name="Cli_HavokSample" xml:space="preserve"><value>Explicit HKX sample: source={0}, seconds={1:R}</value></data>
   <data name="Cli_HavokPortraitUnavailable" xml:space="preserve"><value>The selected HKX sample has no qualified visible portrait bounds; the requested portrait was not replaced with a full-body capture.</value></data>
+  <data name="Viewer_LoadAnimation.Content" xml:space="preserve"><value>Load animation…</value></data>
+  <data name="Viewer_LoadAnimation.AutomationProperties.Name" xml:space="preserve"><value>Load animation</value></data>
+  <data name="Viewer_LoadAnimation.ToolTipService.ToolTip" xml:space="preserve"><value>Choose an animation source for this preview</value></data>
+  <data name="Viewer_LoadKf.Text" xml:space="preserve"><value>Load KF…</value></data>
+  <data name="Viewer_LoadKf.AutomationProperties.Name" xml:space="preserve"><value>Load KF animation</value></data>
+  <data name="Viewer_LoadHavok.Text" xml:space="preserve"><value>Select Skyrim HKX…</value></data>
+  <data name="Viewer_LoadHavok.AutomationProperties.Name" xml:space="preserve"><value>Select original Skyrim animation and skeleton</value></data>
+  <data name="Viewer_HavokAnimationPath.Header" xml:space="preserve"><value>Animation path in opened sources</value></data>
+  <data name="Viewer_HavokAnimationPath.AutomationProperties.Name" xml:space="preserve"><value>Animation path in opened sources</value></data>
+  <data name="Viewer_HavokSkeletonPath.Header" xml:space="preserve"><value>Skeleton path in opened sources</value></data>
+  <data name="Viewer_HavokSkeletonPath.AutomationProperties.Name" xml:space="preserve"><value>Skeleton path in opened sources</value></data>
+  <data name="Viewer_HavokSelectionDialog.Title" xml:space="preserve"><value>Select original Skyrim animation</value></data>
+  <data name="Viewer_HavokSelectionDialog.PrimaryButtonText" xml:space="preserve"><value>Load animation</value></data>
+  <data name="Viewer_HavokSelectionDialog.SecondaryButtonText" xml:space="preserve"><value>Clear selection</value></data>
+  <data name="Viewer_HavokSelectionHelp" xml:space="preserve"><value>Enter the animation and matching skeleton paths from the opened sources. This affects the preview only; exports and thumbnails are unchanged.</value></data>
+  <data name="Viewer_HavokUnsupported" xml:space="preserve"><value>Select a full original Skyrim NPC with Full Body and Idle Pose enabled, and provide both animation and skeleton paths.</value></data>
+  <data name="Viewer_HavokNativeRequired" xml:space="preserve"><value>The renderer cannot display this animation. Your previous preview is kept when available.</value></data>
+  <data name="Viewer_HavokFailed" xml:space="preserve"><value>The selected animation could not be shown. The preceding preview is retained when available. {0}</value></data>
 </root>

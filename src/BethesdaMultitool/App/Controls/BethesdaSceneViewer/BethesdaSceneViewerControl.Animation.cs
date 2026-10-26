@@ -18,6 +18,17 @@ public sealed partial class BethesdaSceneViewerControl
     private long _lastAnimationUiTimestamp;
     private bool _synchronizingAnimationControls;
 
+    /// <summary>Asks the actor source owner to select and bind an explicit original HKX pair.</summary>
+    internal event EventHandler? HavokAnimationRequested;
+
+    private void AnimationLoadHavokItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_disposed && !_animationKfLoadInProgress)
+        {
+            HavokAnimationRequested?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     private void SynchronizeAnimationControls()
     {
         if (_disposed)
@@ -36,6 +47,9 @@ public sealed partial class BethesdaSceneViewerControl
         {
             AnimationPanel.Visibility = canLoadAnimation ? Visibility.Visible : Visibility.Collapsed;
             AnimationLoadKfButton.IsEnabled = canLoadAnimation && !_animationKfLoadInProgress;
+            AnimationLoadHavokItem.Visibility = HavokAnimationRequested is not null &&
+                _scene is { Game: Core.Games.BethesdaGame.Skyrim, Purpose: BethesdaViewerScenePurpose.NpcAppearance }
+                ? Visibility.Visible : Visibility.Collapsed;
             AnimationPlayPauseButton.IsEnabled = hasClips;
             AnimationClipComboBox.IsEnabled = hasClips;
             AnimationTimeline.IsEnabled = hasClips;

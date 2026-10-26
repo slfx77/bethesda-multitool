@@ -36,6 +36,9 @@
              Link="AppModels\LoadOrder.cs" />
     <Compile Include="..\..\src\BethesdaMultitool\App\Models\LoadOrderEntry.cs"
              Link="AppModels\LoadOrderEntry.cs" />
+    <!-- Preview selection is a pure immutable contract; exercise actual admission without a window. -->
+    <Compile Include="..\..\src\BethesdaMultitool\App\Tabs\NpcRenderOptions.cs"
+             Link="App\NpcRenderOptions.cs" />
     <!-- The exact native camera is pure math; exercise projection and complete-scene clipping headlessly. -->
     <Compile Include="..\..\src\BethesdaMultitool\App\Controls\BethesdaSceneViewer\BethesdaSceneViewerCamera.cs"
              Link="App\BethesdaSceneViewerCamera.cs" />

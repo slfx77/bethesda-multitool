@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using BethesdaMultitool.Localization;
 using System.IO.MemoryMappedFiles;
 using BethesdaMultitool.CLI.Rendering.Nif;
 using BethesdaMultitool.CLI;
@@ -251,6 +252,16 @@ internal static class NpcBrowserWorkflowService
                     options.PreviewPlayerLevel,
                     options.Generation,
                     cancellationToken);
+            if (options.HasHavokSelection)
+            {
+                if (scene is null || !options.CanBindHavok(scene.Game, npc.IsCreature))
+                {
+                    throw new NotSupportedException(Strings.Get("Viewer_HavokUnsupported"));
+                }
+
+                service.AttachExplicitHavokAnimation(scene, options.HavokAnimationPath!,
+                    options.HavokSkeletonPath!, 0f, cancellationToken);
+            }
             timer.Stop();
             Log.Info(
                 "NPC Browser actor-scene assembly completed formId=0x{0:X8} outcome={1} " +

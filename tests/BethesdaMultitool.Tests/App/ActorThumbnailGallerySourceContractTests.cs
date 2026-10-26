@@ -21,7 +21,7 @@ public sealed class ActorThumbnailGallerySourceContractTests
         var load = SourceContract.Extract(host,
             "private async Task LoadNpcIntoViewerAsync(", "private async void NpcRenderOption_Changed(");
         SourceContract.AssertOrder(load,
-            "var options = BuildNpcRenderOptions();",
+            "var options = BuildNpcPreviewOptions();",
             "using (HoldActorTiles())",
             "BuildViewerSceneAsync(",
             "NpcSceneViewer.SetScene(scene)",
