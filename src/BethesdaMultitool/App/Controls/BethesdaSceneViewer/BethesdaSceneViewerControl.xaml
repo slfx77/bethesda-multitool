@@ -9,6 +9,10 @@
   xmlns:sharedRendering="using:Slfx77.Multitool.WinUI.Rendering">
 
   <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
     <sharedRendering:NativeViewport x:Name="Viewport" />
 
     <!-- This is a renderer-state surface, not a success placeholder. The panel is not created or
@@ -30,6 +34,7 @@
     </Border>
 
     <Border x:Name="AnimationPanel"
+            Grid.Row="1"
             HorizontalAlignment="Center"
             VerticalAlignment="Bottom"
             Margin="12"

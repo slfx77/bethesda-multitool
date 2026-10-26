@@ -13,14 +13,13 @@ using BethesdaMultitool.Core.Semantic;
 namespace BethesdaMultitool.Tests.Helpers;
 
 /// <summary>
-///     A frozen copy of <see cref="RecordCollectionFormIdRebaser" /> as it stood before the trimming work (git blob
-///     66263d24, the file at BMT a1759811), kept only as the oracle the rebaser parity tests compare
-///     against. It takes a model's type from <c>GetType()</c> on an <see cref="object" /> and reflects over that
-///     unannotated type, which is exactly what the rewrite replaced; the rewrite must still build, map and share
-///     what this copy builds, maps and shares. The method bodies are verbatim (only this summary, the namespace, the
-///     class name, one added using, one comment dash and one null-forgiving operator differ; that operator, dropped
-///     in CloneList, is compile-time only, so the IL is unchanged); do not edit them, since any other change voids the
-///     proof.
+///     Reference copy of <see cref="RecordCollectionFormIdRebaser" /> based on the pre-trimming implementation
+///     (git blob 66263d24, BMT a1759811). It retains the reflective object walk for the parity comparison.
+///     The inventory correction deliberately maps the references in positional <see cref="InventoryItem" /> and
+///     <see cref="LeveledEntry" /> records instead of sharing their old file-local identities. That corrected
+///     contract has an independent expected-value regression in TaggedFormIdRebaseTests; parity also checks the
+///     resulting copies and mapper calls across the complete graph. Do not change this reference merely to satisfy
+///     parity: intended semantic corrections require independent behavioral expectations.
 /// </summary>
 internal static class RecordCollectionFormIdRebaserReflectionOracle
 {
@@ -70,6 +69,21 @@ internal static class RecordCollectionFormIdRebaserReflectionOracle
         if (type.IsPrimitive)
         {
             return value;
+        }
+
+        // Intentional correction to the historical positional-record fallback: these references must move with
+        // their selected plugin. GlobalOrRank remains opaque; only the owner can distinguish its union arms.
+        if (value is InventoryItem inventoryItem)
+        {
+            return inventoryItem with
+            {
+                ItemFormId = MapNonZeroFormId(inventoryItem.ItemFormId, mapFormId),
+                OwnerFormId = MapOptionalFormId(inventoryItem.OwnerFormId, mapFormId)
+            };
+        }
+        if (value is LeveledEntry leveledEntry)
+        {
+            return leveledEntry with { FormId = MapNonZeroFormId(leveledEntry.FormId, mapFormId) };
         }
 
         // These fields are tagged unions; names alone cannot decide whether their values are FormIDs.

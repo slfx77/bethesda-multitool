@@ -27,8 +27,9 @@ public sealed class NpcGeneratedInventoryEquipmentTests
     private const uint PackageId = 40;
     private const uint TemplateId = 50;
 
-    /// <summary>Both supported Fallout families equip exactly the concrete leaves instead of rerolling authored lists.</summary>
+    /// <summary>Oblivion and both Fallout families equip exactly the concrete leaves instead of rerolling authored lists.</summary>
     [Theory]
+    [InlineData(BethesdaGame.Oblivion)]
     [InlineData(BethesdaGame.Fallout3)]
     [InlineData(BethesdaGame.FalloutNewVegas)]
     public void GeneratedLeaves_ReplaceStaticWeaponsAndArmor(BethesdaGame game)
@@ -42,7 +43,9 @@ public sealed class NpcGeneratedInventoryEquipmentTests
 
         Assert.Equal(LowWeapon, appearance.WeaponVisual?.WeaponFormId);
         Assert.Equal(WeaponVisualSourceKind.GeneratedPreviewInventory, appearance.WeaponVisual?.SourceKind);
-        Assert.Equal(@"meshes\armor\generated.nif", Assert.Single(appearance.EquippedItems!).MeshPath);
+        var armor = Assert.Single(appearance.EquippedItems!);
+        Assert.Equal(@"meshes\armor\generated.nif", armor.MeshPath);
+        Assert.Equal(0x04u, armor.BipedFlags);
         Assert.Null(appearance.WeaponVisual?.LeveledListTrace);
         Assert.Equal(2, generation.Items.Count);
     }
@@ -66,11 +69,34 @@ public sealed class NpcGeneratedInventoryEquipmentTests
         Assert.Null(empty.EquippedItems);
     }
 
-    /// <summary>A malformed residual list in the concrete-only boundary cannot expand into an ungenerated mesh.</summary>
-    [Fact]
-    public void ConcreteMode_RejectsResidualLeveledReferences()
+    /// <summary>TES4 authored equipment cannot reappear when a complete or incomplete preview yields no items.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OblivionEmptyGeneration_DoesNotFallBackToAuthoredInventory(bool complete)
     {
-        var index = CreateIndex(BethesdaGame.FalloutNewVegas);
+        var index = CreateIndex(BethesdaGame.Oblivion);
+        var factory = new NpcAppearanceFactory(index);
+        var npc = index.Npcs[ActorId];
+        var authored = factory.Build(ActorId, npc, "Oblivion.esm", previewPlayerLevel: 1);
+        var empty = factory.Build(ActorId, npc, "Oblivion.esm",
+            generation: new ActorInventoryGeneration(42, 1, [], complete));
+
+        Assert.Equal(HighWeapon, authored.WeaponVisual?.WeaponFormId);
+        Assert.Equal(@"meshes\armor\static.nif", Assert.Single(authored.EquippedItems!).MeshPath);
+        Assert.False(empty.WeaponVisual?.IsVisible);
+        Assert.Null(empty.EquippedItems);
+        Assert.Equal(WeaponList, npc.InventoryItems![0].ItemFormId);
+        Assert.Equal(ArmorList, npc.InventoryItems[1].ItemFormId);
+    }
+
+    /// <summary>A malformed residual list in the concrete-only boundary cannot expand into an ungenerated mesh.</summary>
+    [Theory]
+    [InlineData(BethesdaGame.Oblivion)]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    public void ConcreteMode_RejectsResidualLeveledReferences(BethesdaGame game)
+    {
+        var index = CreateIndex(game);
         var factory = new NpcAppearanceFactory(index);
         var generation = new ActorInventoryGeneration(42, 100,
             [new InventoryItem(WeaponList, 1), new InventoryItem(ArmorList, 1)], false);
@@ -117,18 +143,22 @@ public sealed class NpcGeneratedInventoryEquipmentTests
     }
 
     /// <summary>Partial generation uses its known leaves and cannot pollute a later unseeded static appearance.</summary>
-    [Fact]
-    public void IncompleteGeneration_UsesKnownLeavesAndLeavesLegacyResolutionUnchanged()
+    [Theory]
+    [InlineData(BethesdaGame.Oblivion)]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    public void IncompleteGeneration_UsesKnownLeavesAndLeavesLegacyResolutionUnchanged(BethesdaGame game)
     {
-        var index = CreateIndex(BethesdaGame.FalloutNewVegas);
+        var index = CreateIndex(game);
         var factory = new NpcAppearanceFactory(index);
         var npc = index.Npcs[ActorId];
 
         var generated = factory.Build(ActorId, npc, "FalloutNV.esm",
             generation: new ActorInventoryGeneration(42, 1, [new InventoryItem(LowWeapon, 1)], false));
-        var legacy = factory.Build(ActorId, npc, "FalloutNV.esm");
+        var legacy = factory.Build(ActorId, npc, "FalloutNV.esm", previewPlayerLevel: 1);
 
         Assert.Equal(LowWeapon, generated.WeaponVisual?.WeaponFormId);
+        Assert.Equal(WeaponVisualSourceKind.GeneratedPreviewInventory, generated.WeaponVisual?.SourceKind);
+        Assert.Null(generated.WeaponVisual?.LeveledListTrace);
         Assert.Null(generated.EquippedItems);
         Assert.Equal(HighWeapon, legacy.WeaponVisual?.WeaponFormId);
         Assert.Equal(WeaponVisualSourceKind.EsmBestWeapon, legacy.WeaponVisual?.SourceKind);
@@ -345,6 +375,17 @@ public sealed class NpcGeneratedInventoryEquipmentTests
         };
         index.LeveledItems[WeaponList] = [LowWeapon, HighWeapon];
         index.LeveledItems[ArmorList] = [StaticArmor];
+        if (game == BethesdaGame.Oblivion)
+        {
+            index.LeveledItemRecords[WeaponList] = new LeveledListScanEntry
+            {
+                Entries = [new LeveledEntry(1, LowWeapon, 1), new LeveledEntry(1, HighWeapon, 1)]
+            };
+            index.LeveledItemRecords[ArmorList] = new LeveledListScanEntry
+            {
+                Entries = [new LeveledEntry(1, StaticArmor, 1)]
+            };
+        }
         return index;
     }
 

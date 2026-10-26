@@ -2662,4 +2662,14 @@ Creature type: {3}</value></data>
   <data name="Viewer_HavokUnsupported" xml:space="preserve"><value>Select a full original Skyrim NPC with Full Body and Idle Pose enabled, and provide both animation and skeleton paths.</value></data>
   <data name="Viewer_HavokNativeRequired" xml:space="preserve"><value>The renderer cannot display this animation. Your previous preview is kept when available.</value></data>
   <data name="Viewer_HavokFailed" xml:space="preserve"><value>The selected animation could not be shown. The preceding preview is retained when available. {0}</value></data>
+  <data name="Cli_RenderNpcLevelHelp" xml:space="preserve"><value>Explicit player level for one selected NPC preview (1-65535); does not scale actor statistics</value></data>
+  <data name="Cli_RenderNpcSeedHelp" xml:space="preserve"><value>Generate one repeatable inventory preview for the selected NPC (0-4294967295; requires --level)</value></data>
+  <data name="Cli_NpcPreviewLevelInvalid" xml:space="preserve"><value>Player level must be between 1 and 65535.</value></data>
+  <data name="Cli_NpcPreviewSeedRequiresLevel" xml:space="preserve"><value>--seed requires an explicit --level for inventory preview.</value></data>
+  <data name="Cli_NpcPreviewExportUnsupported" xml:space="preserve"><value>--level and --seed currently support PNG rendering; GLB export does not consume inventory preview options.</value></data>
+  <data name="Cli_NpcPreviewPluginRequired" xml:space="preserve"><value>Inventory previews require a plugin NPC source; captured DMP appearance is not supported.</value></data>
+  <data name="Cli_NpcPreviewSingleNpcRequired" xml:space="preserve"><value>--level and --seed require an explicit --npc or --npc-file filter selecting exactly one NPC and no creatures.</value></data>
+  <data name="Cli_NpcPreviewActorUnavailable" xml:space="preserve"><value>The selected NPC cannot be resolved from the inventory preview's plugin source.</value></data>
+  <data name="Cli_NpcPreviewGenerated" xml:space="preserve"><value>Generated inventory preview: seed {0}, player level {1}, {2} concrete inventory rows. This preview does not evaluate scripts, game runtime randomness, or actor-level scaling.</value></data>
+  <data name="Cli_NpcPreviewIncomplete" xml:space="preserve"><value>Inventory preview is incomplete; rendering only known generated items. Reasons: {0}</value></data>
 </root>

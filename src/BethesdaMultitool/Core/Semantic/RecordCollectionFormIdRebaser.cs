@@ -66,6 +66,21 @@ internal static class RecordCollectionFormIdRebaser
             return value;
         }
 
+        // These positional inventory records have no parameterless constructor. Copy their known
+        // references explicitly; COED GlobalOrRank stays opaque because its owner determines its meaning.
+        if (value is InventoryItem inventoryItem)
+        {
+            return inventoryItem with
+            {
+                ItemFormId = MapNonZeroFormId(inventoryItem.ItemFormId, mapFormId),
+                OwnerFormId = MapOptionalFormId(inventoryItem.OwnerFormId, mapFormId)
+            };
+        }
+        if (value is LeveledEntry leveledEntry)
+        {
+            return leveledEntry with { FormId = MapNonZeroFormId(leveledEntry.FormId, mapFormId) };
+        }
+
         // These fields are tagged unions; names alone cannot decide whether their values are FormIDs.
         if (value is PackageLocation location)
         {

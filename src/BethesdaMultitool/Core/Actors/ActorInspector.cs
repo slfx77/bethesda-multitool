@@ -36,6 +36,7 @@ internal sealed partial class ActorInspector
         foreach (var creature in records.Creatures) _creatures[creature.FormId] = creature;
         foreach (var list in records.LeveledLists) _lists[list.FormId] = list;
         IndexSchemaNpcs(records);
+        IndexOblivionInventory(records);
     }
 
     /// <summary>Reads an actor's authored statistics and bounded inventory candidate tree.</summary>
@@ -54,6 +55,8 @@ internal sealed partial class ActorInspector
             throw new ArgumentException("Seeded inventory requires an explicit nonzero preview level.", nameof(playerLevel));
         if (!creature && _schemaNpcs.TryGetValue(formId, out var schemaNpc))
             return InspectSchemaNpc(schemaNpc, playerLevel, seed, cancellationToken);
+        if (!creature && _oblivionRecords.TryGetValue(formId, out var oblivionNpc) && oblivionNpc.RecordType == "NPC_")
+            return InspectOblivionNpc(oblivionNpc, playerLevel, seed, cancellationToken);
         List<ActorStatistic> statistics;
         var sourceActor = formId;
         string? notice = null;

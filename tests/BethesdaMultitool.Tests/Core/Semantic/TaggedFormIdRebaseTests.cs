@@ -12,6 +12,52 @@ public sealed class TaggedFormIdRebaseTests
     private static uint MovePlugin(uint id) => (id & 0x00FFFFFF) | 0x02000000;
 
     [Fact]
+    public void InventoryAndLeveledEntries_RebaseReferencesWithoutChangingSourceOrScalarValues()
+    {
+        var owned = new InventoryItem(0x01000900, 2)
+        {
+            OwnerFormId = 0x01000B00, GlobalOrRank = 0x01000C00, ItemCondition = 0.625f
+        };
+        var absentOwner = new InventoryItem(0x01000A01, -7);
+        var nullReference = new InventoryItem(0, 0) { OwnerFormId = 0 };
+        var entry = new LeveledEntry(5, 0x01000A01, 3);
+        var nullEntry = new LeveledEntry(0, 0, 0);
+        var source = new RecordCollection
+        {
+            Game = BethesdaGame.Fallout3,
+            Npcs = [new() { FormId = 0x01000800, Inventory = [owned, absentOwner, nullReference] }],
+            LeveledLists = [new() { FormId = 0x01000900, Entries = [entry, nullEntry] }]
+        };
+
+        var mapped = RecordCollectionFormIdRebaser.Rebase(source, MovePlugin);
+        var inventory = Assert.Single(mapped.Npcs).Inventory;
+        Assert.Equal(3, inventory.Count);
+        Assert.Equal(new InventoryItem(0x02000900, 2)
+        {
+            OwnerFormId = 0x02000B00, GlobalOrRank = 0x01000C00, ItemCondition = 0.625f
+        }, inventory[0]);
+        Assert.Equal(new InventoryItem(0x02000A01, -7), inventory[1]);
+        Assert.Equal(new InventoryItem(0, 0) { OwnerFormId = 0 }, inventory[2]);
+        Assert.NotSame(owned, inventory[0]);
+        Assert.NotSame(source.Npcs[0].Inventory, inventory);
+        var entries = Assert.Single(mapped.LeveledLists).Entries;
+        Assert.Equal(new[] { new LeveledEntry(5, 0x02000A01, 3), new LeveledEntry(0, 0, 0) }, entries);
+        Assert.NotSame(entry, entries[0]);
+        Assert.NotSame(source.LeveledLists[0].Entries, entries);
+
+        Assert.Same(owned, source.Npcs[0].Inventory[0]);
+        Assert.Equal(new InventoryItem(0x01000900, 2)
+        {
+            OwnerFormId = 0x01000B00, GlobalOrRank = 0x01000C00, ItemCondition = 0.625f
+        }, owned);
+        Assert.Equal(new InventoryItem(0x01000A01, -7), absentOwner);
+        Assert.Equal(new InventoryItem(0, 0) { OwnerFormId = 0 }, nullReference);
+        Assert.Same(entry, source.LeveledLists[0].Entries[0]);
+        Assert.Equal(new LeveledEntry(5, 0x01000A01, 3), entry);
+        Assert.Equal(new LeveledEntry(0, 0, 0), nullEntry);
+    }
+
+    [Fact]
     public void PackageUnions_MapOnlyReferenceArms()
     {
         var original = new RecordCollection
