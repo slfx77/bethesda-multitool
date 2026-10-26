@@ -128,6 +128,188 @@ public sealed class SkyrimAppearanceSourceTests
         }
     }
 
+    /// <summary>ACBS animation flags choose the authored project while ANAM skeletal sex remains unchanged.</summary>
+    /// <param name="female">The NPC's authored sex flag.</param>
+    /// <param name="oppositeAnimations">The NPC's authored opposite-animation flag.</param>
+    /// <param name="expectedProject">The authored project selected independently of the skeleton.</param>
+    [Theory]
+    [InlineData(false, false, "male.hkx")]
+    [InlineData(false, true, "female.hkx")]
+    [InlineData(true, false, "female.hkx")]
+    [InlineData(true, true, "male.hkx")]
+    public void BehaviorProjectsFollowAuthoredAnimationFlagsWithoutChangingSkeletons(
+        bool female, bool oppositeAnimations, string expectedProject)
+    {
+        var flags = new byte[oppositeAnimations ? 24 : 4];
+        BinaryPrimitives.WriteUInt32LittleEndian(flags, (female ? 1u : 0u) | (oppositeAnimations ? 0x80000u : 0u));
+        var index = Scan(BethesdaGame.Skyrim,
+            Record("NPC_", NpcId, ("RNAM", UInt32(RaceId)), ("ACBS", flags)),
+            BehaviorRace(("NAM3", []), ("MNAM", []), ("MODL", Text("projects/male.hkx")),
+                ("MODT", [1, 2]), ("FNAM", []), ("MODL", Text("projects/female.hkx")),
+                ("NAM4", UInt32(0)), ("MNAM", []), ("MODL", Text("after-section-decoy.hkx"))));
+        Assert.Equal(oppositeAnimations, index.Npcs[NpcId].UsesOppositeGenderAnimations);
+        Assert.Equal("projects/male.hkx", index.Races[RaceId].MaleBehaviorProjectPath);
+        Assert.Equal("projects/female.hkx", index.Races[RaceId].FemaleBehaviorProjectPath);
+        var appearance = new NpcAppearanceFactory(index).Build(NpcId, index.Npcs[NpcId], "Skyrim.esm");
+        Assert.Equal(female ? @"meshes\skeletons\female.nif" : @"meshes\skeletons\male.nif", appearance.SkeletonNifPath);
+        Assert.Equal(@"meshes\projects\" + expectedProject, appearance.BehaviorProjectPath);
+        Assert.Equal(oppositeAnimations, appearance.UsesOppositeGenderAnimations);
+        Assert.Empty(appearance.BehaviorProjectIssues);
+        var projectUse = Assert.Single(appearance.AssetUses.Nodes, node => node.Component == "behavior-project");
+        Assert.Equal("RACE", projectUse.Owner!.Signature);
+        Assert.Equal(RaceId, projectUse.Owner.FileLocalFormId);
+        Assert.Equal(female ^ oppositeAnimations ? "NAM3/FNAM/MODL" : "NAM3/MNAM/MODL", projectUse.Field);
+        Assert.Equal(appearance.BehaviorProjectPath, projectUse.RequestedPath);
+        var flagUse = Assert.Single(appearance.AssetUses.Nodes, node => node.Component == "animation-selection");
+        Assert.Equal("NPC_", flagUse.Owner!.Signature);
+        Assert.Equal(NpcId, flagUse.Owner.FileLocalFormId);
+        Assert.Equal("ACBS.Flags[0,19]", flagUse.Field);
+        Assert.Contains(flagUse.Id, projectUse.Parents);
+        Assert.Contains(Assert.Single(appearance.AssetUses.Nodes, node => node.Component == "race").Id, projectUse.Parents);
+
+        var selected = new NpcAppearanceIndex { Game = BethesdaGame.Skyrim };
+        NpcAppearanceSelection.Append(selected, index, id => id + 0x02000000);
+        var selectedAppearance = new NpcAppearanceFactory(selected).Build(0x03000800, selected.Npcs[0x03000800], "Skyrim.esm");
+        Assert.Equal(appearance.BehaviorProjectPath, selectedAppearance.BehaviorProjectPath);
+        Assert.Equal(oppositeAnimations, selectedAppearance.UsesOppositeGenderAnimations);
+        Assert.Empty(selectedAppearance.BehaviorProjectIssues);
+        var clone = selectedAppearance.CloneWithTextureVariant(null, "test");
+        Assert.Equal(selectedAppearance.BehaviorProjectPath, clone.BehaviorProjectPath);
+        Assert.Equal(oppositeAnimations, clone.UsesOppositeGenderAnimations);
+        Assert.Same(selectedAppearance.BehaviorProjectIssues, clone.BehaviorProjectIssues);
+        Assert.Equal(RaceId, index.Npcs[NpcId].RaceFormId);
+    }
+
+    /// <summary>Malformed graph fields cannot become first-wins or last-wins authored project selections.</summary>
+    /// <param name="scenario">The independent malformed subrecord arrangement.</param>
+    [Theory]
+    [InlineData("orphan")]
+    [InlineData("missing-model")]
+    [InlineData("duplicate-model")]
+    [InlineData("duplicate-gender")]
+    [InlineData("duplicate-section")]
+    [InlineData("nonempty-section")]
+    [InlineData("nonempty-gender")]
+    [InlineData("unterminated")]
+    [InlineData("empty")]
+    public void MalformedBehaviorProjectsRemainSeparateFromGeometryPreparation(string scenario)
+    {
+        (string sig, byte[] data)[] fields = scenario switch
+        {
+            "orphan" => [("NAM3", []), ("MODL", Text("orphan.hkx"))],
+            "missing-model" => [("NAM3", []), ("MNAM", []), ("FNAM", []), ("MODL", Text("female.hkx"))],
+            "duplicate-model" => [("NAM3", []), ("MNAM", []), ("MODL", Text("first.hkx")), ("MODL", Text("last.hkx"))],
+            "duplicate-gender" => [("NAM3", []), ("MNAM", []), ("MODL", Text("first.hkx")), ("MNAM", []), ("MODL", Text("last.hkx"))],
+            "duplicate-section" => [("NAM3", []), ("MNAM", []), ("MODL", Text("first.hkx")), ("NAM3", []), ("FNAM", []), ("MODL", Text("last.hkx"))],
+            "nonempty-section" => [("NAM3", [1]), ("MNAM", []), ("MODL", Text("male.hkx"))],
+            "nonempty-gender" => [("NAM3", []), ("MNAM", [1]), ("MODL", Text("male.hkx"))],
+            "unterminated" => [("NAM3", []), ("MNAM", []), ("MODL", Encoding.UTF8.GetBytes("male.hkx"))],
+            "empty" => [("NAM3", []), ("MNAM", []), ("MODL", Text(""))],
+            _ => throw new InvalidOperationException("Unknown fixture arrangement.")
+        };
+        var index = Scan(BethesdaGame.Skyrim, Npc(false), BehaviorRace(fields));
+        var race = index.Races[RaceId];
+        Assert.Null(race.MaleBehaviorProjectPath);
+        Assert.Null(race.FemaleBehaviorProjectPath);
+        Assert.NotEmpty(race.BehaviorProjectIssues);
+        var appearance = new NpcAppearanceFactory(index).Build(NpcId, index.Npcs[NpcId], "Skyrim.esm");
+        Assert.Null(appearance.BehaviorProjectPath);
+        Assert.Same(race.BehaviorProjectIssues, appearance.BehaviorProjectIssues);
+        Assert.Equal(@"meshes\skeletons\male.nif", appearance.SkeletonNifPath);
+        Assert.DoesNotContain(appearance.SourcePreparationIssues, issue => issue.Contains("behavior", StringComparison.OrdinalIgnoreCase));
+        var selected = new NpcAppearanceIndex { Game = BethesdaGame.Skyrim };
+        NpcAppearanceSelection.Append(selected, index, id => id);
+        Assert.Equal(race.BehaviorProjectIssues, selected.Races[RaceId].BehaviorProjectIssues);
+    }
+
+    /// <summary>An absent authored project never borrows the other side or derives an HKX path from the skeleton.</summary>
+    /// <param name="female">The NPC's authored sex flag.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MissingSelectedBehaviorProjectHasDedicatedDiagnostic(bool female)
+    {
+        var index = Scan(BethesdaGame.Skyrim, Npc(female), BehaviorRace(
+            ("NAM3", []), (female ? "MNAM" : "FNAM", []), ("MODL", Text("other-side.hkx"))));
+        var appearance = new NpcAppearanceFactory(index).Build(NpcId, index.Npcs[NpcId], "Skyrim.esm");
+        Assert.Null(appearance.BehaviorProjectPath);
+        Assert.Contains(female ? "female" : "male", Assert.Single(appearance.BehaviorProjectIssues));
+        Assert.DoesNotContain(appearance.SourcePreparationIssues, issue => issue.Contains("behavior", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(appearance.AssetUses.Nodes, node => node.Component == "behavior-project");
+    }
+
+    /// <summary>A mesh prefix cannot turn an absolute or traversing RACE project into an admissible asset reference.</summary>
+    /// <param name="project">The authored invalid project path, retained by the scanner for diagnosis.</param>
+    [Theory]
+    [InlineData("../project.hkx")]
+    [InlineData("safe/../project.hkx")]
+    [InlineData("./project.hkx")]
+    [InlineData(@"C:\project.hkx")]
+    [InlineData("C:project.hkx")]
+    [InlineData(@"\project.hkx")]
+    [InlineData(@"\\server\project.hkx")]
+    [InlineData("/project.hkx")]
+    [InlineData("safe//project.hkx")]
+    [InlineData("safe/*.hkx")]
+    [InlineData("safe?/project.hkx")]
+    [InlineData("safe./project.hkx")]
+    [InlineData("safe /project.hkx")]
+    public void RootedOrTraversingBehaviorProjectHasDedicatedDiagnostic(string project)
+    {
+        var index = Scan(BethesdaGame.Skyrim, Npc(false), BehaviorRace(
+            ("NAM3", []), ("MNAM", []), ("MODL", Text(project))));
+        Assert.Equal(project, index.Races[RaceId].MaleBehaviorProjectPath);
+        var appearance = new NpcAppearanceFactory(index).Build(NpcId, index.Npcs[NpcId], "Skyrim.esm");
+        Assert.Null(appearance.BehaviorProjectPath);
+        Assert.Contains("relative mesh path", Assert.Single(appearance.BehaviorProjectIssues));
+        Assert.DoesNotContain(appearance.SourcePreparationIssues, issue => issue.Contains("behavior", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(appearance.AssetUses.Nodes, node => node.Component == "behavior-project");
+    }
+
+    /// <summary>Unprepared appearance inheritance cannot qualify a direct record's project as the effective actor selection.</summary>
+    /// <param name="templateFlags">The original ACBS template selection flags.</param>
+    /// <param name="mustRefuse">Whether existing appearance preparation leaves this inheritance unresolved.</param>
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(0x100, false)]
+    [InlineData(0xFFFF, true)]
+    public void UnpreparedTemplateInheritanceRefusesBehaviorProject(ushort templateFlags, bool mustRefuse)
+    {
+        var flags = new byte[24];
+        BinaryPrimitives.WriteUInt16LittleEndian(flags.AsSpan(22), templateFlags);
+        var index = Scan(BethesdaGame.Skyrim,
+            Record("NPC_", NpcId, ("RNAM", UInt32(RaceId)), ("ACBS", flags), ("TPLT", UInt32(0x01000802))),
+            BehaviorRace(("NAM3", []), ("MNAM", []), ("MODL", Text("male.hkx"))));
+        var appearance = new NpcAppearanceFactory(index).Build(NpcId, index.Npcs[NpcId], "Skyrim.esm");
+        if (mustRefuse)
+        {
+            Assert.Null(appearance.BehaviorProjectPath);
+            Assert.Contains("template inheritance", Assert.Single(appearance.BehaviorProjectIssues));
+            Assert.Contains(appearance.SourcePreparationIssues, issue => issue.Contains("template inheritance", StringComparison.Ordinal));
+            Assert.DoesNotContain(appearance.AssetUses.Nodes, node => node.Component == "behavior-project");
+        }
+        else
+        {
+            Assert.Equal(@"meshes\male.hkx", appearance.BehaviorProjectPath);
+            Assert.Empty(appearance.BehaviorProjectIssues);
+        }
+    }
+
+    /// <summary>Skyrim-only ACBS and NAM3 semantics do not reinterpret another game's authored data.</summary>
+    [Fact]
+    public void BehaviorProjectSelectionIsOriginalSkyrimOnly()
+    {
+        var index = Scan(BethesdaGame.FalloutNewVegas,
+            Record("NPC_", NpcId, ("RNAM", UInt32(RaceId)), ("ACBS", UInt32(0x80001))),
+            BehaviorRace(("NAM3", []), ("MNAM", []), ("MODL", Text("not-skyrim.hkx"))));
+        Assert.False(index.Npcs[NpcId].UsesOppositeGenderAnimations);
+        Assert.Null(index.Races[RaceId].MaleBehaviorProjectPath);
+        var appearance = new NpcAppearanceFactory(index).Build(NpcId, index.Npcs[NpcId], "FalloutNV.esm");
+        Assert.Null(appearance.BehaviorProjectPath);
+        Assert.Empty(appearance.BehaviorProjectIssues);
+    }
+
     /// <summary>Selected load-order rebasing changes references, never role numbers, morph ordering or original source objects.</summary>
     [Fact]
     public void SelectionRebasesExtraHeadPartsAndRaceSkinWithoutChangingDefinitions()
@@ -442,6 +624,11 @@ public sealed class SkyrimAppearanceSourceTests
         fields.AddRange(headParts.Select(id => ("PNAM", UInt32(id))));
         return Record("NPC_", NpcId, fields.ToArray());
     }
+
+    private static byte[] BehaviorRace(params (string sig, byte[] data)[] projectFields) => Record("RACE", RaceId,
+        [("MNAM", []), ("ANAM", Text(@"skeletons\male.nif")),
+            ("FNAM", []), ("ANAM", Text(@"skeletons\female.nif")),
+            ("MODL", Text("before-section-decoy.hkx")), ("NAM2", []), .. projectFields]);
 
     private static byte[] Race(string? male, string? female)
     {

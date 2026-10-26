@@ -109,11 +109,47 @@ internal static class Havok2010PackfileReader
             var animations = ImmutableArray.CreateBuilder<Havok2010SplineAnimation>();
             var bindings = ImmutableArray.CreateBuilder<Havok2010AnimationBinding>();
             var skeletons = ImmutableArray.CreateBuilder<Havok2010Skeleton>();
+            var projects = ImmutableArray.CreateBuilder<Havok2010ProjectData>();
+            var projectStrings = ImmutableArray.CreateBuilder<Havok2010ProjectStringData>();
+            var characters = ImmutableArray.CreateBuilder<Havok2010CharacterData>();
+            var characterStrings = ImmutableArray.CreateBuilder<Havok2010CharacterStringData>();
             foreach (var item in objects.Values)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 switch (item.ClassName)
                 {
+                    // Original Skyrim PC 2010.2 reflection layouts: TESV.exe SHA-256
+                    // 311e71737b597ddc02a8d26d83bb5b0b2896c9041a69f580e1b4de875c4bb8bd,
+                    // hkbProjectData/ClassStringData constructors 0130B070/0130B0E0 and
+                    // hkbCharacterData/CharacterStringData 01307E20/01307F10. Signatures
+                    // are independently retained in the original animation BSA class tables.
+                    case "hkbProjectData":
+                        RequireClass(item, item.ClassName, 0x13a39ba7, 0x30);
+                        projects.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x20))));
+                        break;
+                    case "hkbProjectStringData":
+                        RequireClass(item, item.ClassName, 0x076ad60a, 0x4c);
+                        projectStrings.Add(new(item.Address,
+                            ReadArray(Add(item.Address, 0x08), 4, StringPointer),
+                            ReadArray(Add(item.Address, 0x14), 4, StringPointer),
+                            ReadArray(Add(item.Address, 0x20), 4, StringPointer),
+                            ReadArray(Add(item.Address, 0x2c), 4, StringPointer),
+                            StringPointer(Add(item.Address, 0x38)), StringPointer(Add(item.Address, 0x3c)),
+                            StringPointer(Add(item.Address, 0x40)), StringPointer(Add(item.Address, 0x44)),
+                            StringPointer(Add(item.Address, 0x48))));
+                        break;
+                    case "hkbCharacterData":
+                        RequireClass(item, item.ClassName, 0x300d6808, 0x90);
+                        characters.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x74))));
+                        break;
+                    case "hkbCharacterStringData":
+                        RequireClass(item, item.ClassName, 0x655b42bc, 0x84);
+                        characterStrings.Add(new(item.Address,
+                            ReadArray(Add(item.Address, 0x20), 4, StringPointer),
+                            ReadArray(Add(item.Address, 0x2c), 4, StringPointer),
+                            StringPointer(Add(item.Address, 0x74)), StringPointer(Add(item.Address, 0x78)),
+                            StringPointer(Add(item.Address, 0x7c)), StringPointer(Add(item.Address, 0x80))));
+                        break;
                     case "hkaAnimationContainer":
                         RequireClass(item, item.ClassName, 0x8dc20333, 68);
                         containers.Add(new Havok2010AnimationContainer(item.Address,
@@ -141,7 +177,11 @@ internal static class Havok2010PackfileReader
             return new Havok2010Packfile(ImmutableArray.CreateRange(bytes), sections.ToImmutableArray(),
                 fixups.Select(pair => new Havok2010PointerFixup(pair.Key, pair.Value)).ToImmutableArray(),
                 objects.Values.ToImmutableArray(), root, variants, containers.ToImmutable(),
-                animations.ToImmutable(), bindings.ToImmutable(), skeletons.ToImmutable());
+                animations.ToImmutable(), bindings.ToImmutable(), skeletons.ToImmutable())
+            {
+                Projects = projects.ToImmutable(), ProjectStrings = projectStrings.ToImmutable(),
+                Characters = characters.ToImmutable(), CharacterStrings = characterStrings.ToImmutable()
+            };
         }
 
         /// <summary>Checks adjacent nonempty ranges after one sort, without quadratic work on untrusted counts.</summary>

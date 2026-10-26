@@ -27,4 +27,17 @@ internal sealed record Havok2010Packfile(
     ImmutableArray<Havok2010AnimationContainer> AnimationContainers,
     ImmutableArray<Havok2010SplineAnimation> SplineAnimations,
     ImmutableArray<Havok2010AnimationBinding> AnimationBindings,
-    ImmutableArray<Havok2010Skeleton> Skeletons);
+    ImmutableArray<Havok2010Skeleton> Skeletons)
+{
+    /// <summary>Authored behavior projects, retained independently of animation sampling.</summary>
+    public ImmutableArray<Havok2010ProjectData> Projects { get; init; } = [];
+
+    /// <summary>Project strings whose signatures and complete fixed layouts were validated.</summary>
+    public ImmutableArray<Havok2010ProjectStringData> ProjectStrings { get; init; } = [];
+
+    /// <summary>Authored character data, including the exact string-data pointer.</summary>
+    public ImmutableArray<Havok2010CharacterData> Characters { get; init; } = [];
+
+    /// <summary>Character asset references in original array order; these do not establish a neutral pose.</summary>
+    public ImmutableArray<Havok2010CharacterStringData> CharacterStrings { get; init; } = [];
+}

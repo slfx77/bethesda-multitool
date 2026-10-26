@@ -17,6 +17,8 @@ internal sealed class NpcScanEntry
     public float? Weight { get; init; }
     public Vector3? BodyTint { get; init; }
     public bool IsFemale { get; init; }
+    /// <summary>Original Skyrim ACBS flag 0x80000; changes the animation project, never the skeletal model sex.</summary>
+    public bool UsesOppositeGenderAnimations { get; init; }
     public uint? HairFormId { get; init; }
     public uint? EyesFormId { get; init; }
     public List<uint>? HeadPartFormIds { get; init; }

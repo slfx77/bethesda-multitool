@@ -59,6 +59,8 @@ internal sealed class NpcAppearanceFactory
         var assetFormId = assetOrigin?.FileLocalFormId ?? formId;
         var race = ResolveRace(npc.RaceFormId);
         var sourceIssues = new List<string>();
+        var usesOppositeGenderAnimations = _index.Game == BethesdaGame.Skyrim && npc.UsesOppositeGenderAnimations;
+        var behaviorProject = ResolveBehaviorProject(race, npc.IsFemale, usesOppositeGenderAnimations);
         IReadOnlyList<NpcHeadPartSource> headParts = [];
         IReadOnlyList<RaceHeadPartReference> defaultHeadParts = [];
         if (_index.Game == BethesdaGame.Skyrim)
@@ -73,6 +75,8 @@ internal sealed class NpcAppearanceFactory
             if (npc.TemplateFormId is > 0 && (npc.TemplateFlags & ~0x0102) != 0)
             {
                 sourceIssues.Add("Skyrim NPC appearance template inheritance is not prepared.");
+                behaviorProject = (null, [.. behaviorProject.Issues,
+                    "Skyrim NPC behavior-project template inheritance is not prepared."]);
             }
         }
 
@@ -278,6 +282,9 @@ internal sealed class NpcAppearanceFactory
             EditorId = npc.EditorId,
             FullName = npc.FullName,
             IsFemale = npc.IsFemale,
+            UsesOppositeGenderAnimations = usesOppositeGenderAnimations,
+            BehaviorProjectPath = behaviorProject.Path,
+            BehaviorProjectIssues = behaviorProject.Issues,
             BaseHeadNifPath = baseHeadNifPath,
             BaseHeadTriPath = _index.Game == BethesdaGame.Skyrim
                 ? authoredHeadTriPath
@@ -355,6 +362,9 @@ internal sealed class NpcAppearanceFactory
     {
         var isFemale = npcRecord.Stats != null && (npcRecord.Stats.Flags & 1) != 0;
         var race = ResolveRace(npcRecord.Race);
+        var usesOppositeGenderAnimations = _index.Game == BethesdaGame.Skyrim &&
+            npcRecord.Stats is { } stats && (stats.Flags & 0x80000) != 0;
+        var behaviorProject = ResolveBehaviorProject(race, isFemale, usesOppositeGenderAnimations);
         var headModelPath = SelectGenderValue(
             isFemale,
             race?.MaleHeadModelPath,
@@ -535,6 +545,9 @@ internal sealed class NpcAppearanceFactory
             EditorId = npcRecord.EditorId,
             FullName = npcRecord.FullName,
             IsFemale = isFemale,
+            UsesOppositeGenderAnimations = usesOppositeGenderAnimations,
+            BehaviorProjectPath = behaviorProject.Path,
+            BehaviorProjectIssues = behaviorProject.Issues,
             BaseHeadNifPath = baseHeadNifPath,
             BaseHeadTriPath = NpcAppearancePathDeriver.DeriveHeadTriPath(baseHeadNifPath),
             HeadDiffuseOverride = headTexturePath,
@@ -588,6 +601,37 @@ internal sealed class NpcAppearanceFactory
         appearance.AssetUses = NpcAssetUseFactory.Build(_index, appearance, pluginName, npcRecord.Race,
             npcRecord.HairFormId, eyeFormId, headPartIds, runtimeNpc: true);
         return appearance;
+    }
+
+    /// <summary>Selects an authored animation project without changing skeletal geometry or ordinary preparation failures.</summary>
+    private (string? Path, IReadOnlyList<string> Issues) ResolveBehaviorProject(
+        RaceScanEntry? race, bool isFemale, bool usesOppositeGenderAnimations)
+    {
+        if (_index.Game != BethesdaGame.Skyrim)
+        {
+            return (null, []);
+        }
+        if (race?.BehaviorProjectIssues is { Count: > 0 } issues)
+        {
+            return (null, issues);
+        }
+        // TESV Actor::PopulateGraphProjectsToLoad selects the animation side using ACBS bits 0 XOR 19.
+        var femaleProject = isFemale ^ usesOppositeGenderAnimations;
+        var project = femaleProject ? race?.FemaleBehaviorProjectPath : race?.MaleBehaviorProjectPath;
+        if (string.IsNullOrWhiteSpace(project))
+        {
+            return (null, [$"Skyrim RACE has no authored {(femaleProject ? "female" : "male")} behavior project for this actor's animation flags."]);
+        }
+        var relativePath = project.Replace('/', '\\');
+        if (relativePath.StartsWith('\\') || relativePath.Contains(':') ||
+            relativePath.EndsWith('\\') || relativePath.Any(char.IsControl) ||
+            relativePath.IndexOfAny(['*', '?', '"', '<', '>', '|']) >= 0 ||
+            relativePath.Split('\\').Any(segment => segment.Length == 0 || segment is "." or ".." ||
+                segment.EndsWith('.') || segment.EndsWith(' ')))
+        {
+            return (null, ["Skyrim RACE behavior project must be a relative mesh path without rooted, traversal, empty or invalid components."]);
+        }
+        return (NpcAppearancePathDeriver.AsMeshPath(relativePath), []);
     }
 
     private string? ResolveSkeletonNifPath(string? tailNifPath, RaceScanEntry? race = null, bool isFemale = false)

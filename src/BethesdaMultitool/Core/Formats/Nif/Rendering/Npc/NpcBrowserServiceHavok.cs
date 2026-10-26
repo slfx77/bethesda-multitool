@@ -7,6 +7,32 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 
 internal sealed partial class NpcBrowserService
 {
+    /// <summary>Resolves an actor's authored project/character sources without changing its scene or thumbnail pose.</summary>
+    /// <param name="npcFormId">Concrete selected plugin NPC identity.</param>
+    /// <param name="cancellationToken">Cancels source resolution and bounded HKX parsing.</param>
+    /// <returns>Source-owned project/character relationships, not a selected or evaluated idle.</returns>
+    /// <exception cref="NotSupportedException">The source is outside the original Skyrim plugin profile.</exception>
+    /// <exception cref="InvalidDataException">The authored record or asset relationship is unresolved.</exception>
+    internal Havok2010CharacterProject ResolveAuthoredHavokProject(uint npcFormId,
+        CancellationToken cancellationToken = default)
+    {
+        using var operation = _operationGate.Enter();
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_game != BethesdaGame.Skyrim || IsDmpMode)
+        {
+            throw new NotSupportedException("Authored HKX project resolution requires an original Skyrim plugin actor.");
+        }
+        var appearance = ResolveAppearance(npcFormId)
+            ?? throw new InvalidDataException("The selected actor has no authored appearance record.");
+        if (appearance.BehaviorProjectIssues.Count != 0 || string.IsNullOrWhiteSpace(appearance.BehaviorProjectPath))
+        {
+            throw new InvalidDataException("The selected actor has no unambiguous authored behavior project: " +
+                string.Join("; ", appearance.BehaviorProjectIssues));
+        }
+        return Havok2010CharacterProjectResolver.Resolve(_meshArchives.Selection, appearance.BehaviorProjectPath,
+            cancellationToken);
+    }
+
     /// <summary>Binds an explicitly selected original HKX pair to a complete actor through the retained source plan.</summary>
     /// <param name="scene">Complete actor composition, before native scene preparation.</param>
     /// <param name="animationPath">Exact virtual animation path in the selected mesh/archive sources.</param>

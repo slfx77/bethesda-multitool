@@ -14,6 +14,12 @@ internal sealed class NpcAppearance
     public string? EditorId { get; init; }
     public string? FullName { get; init; }
     public bool IsFemale { get; init; }
+    /// <summary>Original Skyrim ACBS animation-sex override, retained separately from the actor's physical sex.</summary>
+    public bool UsesOppositeGenderAnimations { get; init; }
+    /// <summary>The exact authored animation project selected from RACE, normalized to a mesh asset path.</summary>
+    public string? BehaviorProjectPath { get; init; }
+    /// <summary>Why an authored animation project cannot be selected; independent of geometry preparation.</summary>
+    public IReadOnlyList<string> BehaviorProjectIssues { get; init; } = [];
     public string? RenderVariantLabel { get; init; }
     internal BethesdaMultitool.Core.Assets.AssetUseGraph AssetUses { get; set; } = BethesdaMultitool.Core.Assets.AssetUseGraph.Empty;
 
@@ -111,6 +117,9 @@ internal sealed class NpcAppearance
             EditorId = EditorId,
             FullName = FullName,
             IsFemale = IsFemale,
+            UsesOppositeGenderAnimations = UsesOppositeGenderAnimations,
+            BehaviorProjectPath = BehaviorProjectPath,
+            BehaviorProjectIssues = BehaviorProjectIssues,
             RenderVariantLabel = renderVariantLabel,
             BaseHeadNifPath = BaseHeadNifPath,
             BaseHeadTriPath = BaseHeadTriPath,

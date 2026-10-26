@@ -72,6 +72,14 @@ internal static class NpcAssetUseFactory
         if (npc.Game == BethesdaGame.Skyrim)
         {
             Add(race, "skeleton", gender + "SkeletonModelPath", npc.SkeletonNifPath, "record-field", raceLink);
+            if (npc.BehaviorProjectPath is not null)
+            {
+                var animationSelection = graph.Add(npcOwner, "animation-selection", "ACBS.Flags[0,19]", null,
+                    "authored-animation-sex-selection", [actor]);
+                var marker = npc.IsFemale ^ npc.UsesOppositeGenderAnimations ? "FNAM" : "MNAM";
+                Add(race, "behavior-project", $"NAM3/{marker}/MODL", npc.BehaviorProjectPath,
+                    "record-field", raceLink, animationSelection);
+            }
         }
         else
         {
