@@ -1,0 +1,470 @@
+// SPDX-License-Identifier: MIT
+// Serialized layouts reference serde-hkx, copyright (c) 2024 SARDONYX.
+// See repository THIRD_PARTY_LICENSES for pinned source references and the MIT notice.
+using System.Buffers.Binary;
+using System.Collections.Immutable;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Text;
+
+namespace BethesdaMultitool.Core.Formats.Havok;
+
+/// <summary>Reads only packfile v8, hk_2010.2.0-r1, little-endian 32-bit layout 04 01 00 01.</summary>
+internal static class Havok2010PackfileReader
+{
+    /// <summary>Copies and structurally decodes the supported packfile without sampling or binding inference.</summary>
+    /// <param name="bytes">Complete encoded packfile; returned storage does not alias this span.</param>
+    /// <param name="cancellationToken">Cancellation checked before copying and during section, fixup and array traversal.</param>
+    /// <returns>Immutable original storage and typed objects from validated known layouts.</returns>
+    /// <exception cref="InvalidDataException">A range, fixup, string or structural invariant is malformed, or decoded expansion exceeds the supported budget.</exception>
+    /// <exception cref="NotSupportedException">The profile, known class signature or external symbol tables are unsupported.</exception>
+    /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
+    public static Havok2010Packfile Read(ReadOnlySpan<byte> bytes, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return new Reader(bytes.ToArray(), cancellationToken).Read();
+    }
+
+    /// <summary>One-call state over a private input copy; no pointers are written into the payload.</summary>
+    /// <param name="bytes">Exclusively owned source copy.</param>
+    /// <param name="cancellationToken">Cancellation propagated through bounded traversals.</param>
+    private sealed class Reader(byte[] bytes, CancellationToken cancellationToken)
+    {
+        private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+        private readonly List<Havok2010Section> sections = new();
+        private readonly Dictionary<Havok2010Address, Havok2010Address> fixups = new();
+        private readonly Dictionary<Havok2010Address, Havok2010Object> objects = new();
+        // Bound repeated expansion of aliased arrays/strings independently of their individually valid extents.
+        // Small files receive 1 MiB; larger files receive eight times their encoded size, capped at 64 MiB.
+        private long remainingDecodedBytes = Math.Min(64L * 1024 * 1024,
+            Math.Max(1024L * 1024, (long)bytes.Length * 8));
+
+        /// <summary>Validates file structure before decoding recognized objects and retaining unknown identities.</summary>
+        public Havok2010Packfile Read()
+        {
+            RequireFileRange(0, 64);
+            if (U32(0) != 0x57e0e057 || U32(4) != 0x10c0c010)
+            {
+                throw Invalid("Missing Havok packfile magic.");
+            }
+
+            if (U32(12) != 8 || !bytes.AsSpan(16, 4).SequenceEqual(new byte[] { 4, 1, 0, 1 }) ||
+                ReadString(40, 56) != "hk_2010.2.0-r1")
+            {
+                throw new NotSupportedException("Only Havok 2010.2 packfile v8, 32-bit little-endian layout 04 01 00 01 is supported.");
+            }
+
+            var sectionCount = Nonnegative(I32(20), "section count");
+            RequireFileRange(64, (long)sectionCount * 48);
+            var headersEnd = 64L + (long)sectionCount * 48;
+            for (var index = 0; index < sectionCount; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var header = 64 + index * 48;
+                var tag = ReadString(header, header + 19);
+                var start = Size(U32(header + 20));
+                var local = Size(U32(header + 24));
+                var global = Size(U32(header + 28));
+                var virtualOffset = Size(U32(header + 32));
+                var exports = Size(U32(header + 36));
+                var imports = Size(U32(header + 40));
+                var end = Size(U32(header + 44));
+                if (start < headersEnd || local > global || global > virtualOffset ||
+                    virtualOffset > exports || exports > imports || imports > end)
+                {
+                    throw Invalid("Section bounds are unordered or overlap the headers.");
+                }
+
+                RequireFileRange(start, end);
+                // External symbol resolution is outside this deliberately narrow file-only reader.
+                if (exports != imports || imports != end)
+                {
+                    throw new NotSupportedException("Havok external imports/exports are not supported.");
+                }
+
+                sections.Add(new Havok2010Section(tag, start, local, global, virtualOffset, exports, imports, end));
+            }
+
+            ValidateSectionOverlap();
+
+            for (var index = 0; index < sections.Count; index++)
+            {
+                ReadFixupTable(index, sections[index].DataLength, sections[index].GlobalFixupsOffset, 8, false);
+                ReadFixupTable(index, sections[index].GlobalFixupsOffset, sections[index].VirtualFixupsOffset, 12, false);
+                ReadFixupTable(index, sections[index].VirtualFixupsOffset, sections[index].ExportsOffset, 12, true);
+            }
+
+            var root = new Havok2010Address(Size(U32(24)), Size(U32(28)));
+            var rootObject = RequireObject(root);
+            var rootClass = ReadClass(new Havok2010Address(Size(U32(32)), Size(U32(36))));
+            if (rootObject.ClassName != rootClass.Name || rootObject.Signature != rootClass.Signature)
+            {
+                throw Invalid("Root header class disagrees with the virtual fixup.");
+            }
+
+            RequireClass(rootObject, "hkRootLevelContainer", 0x2772c11e, 12);
+            var variants = ReadArray(root, 12, address => new Havok2010NamedVariant(
+                StringPointer(address), StringPointer(Add(address, 4)), ObjectPointer(Add(address, 8))));
+            var containers = ImmutableArray.CreateBuilder<Havok2010AnimationContainer>();
+            var animations = ImmutableArray.CreateBuilder<Havok2010SplineAnimation>();
+            var bindings = ImmutableArray.CreateBuilder<Havok2010AnimationBinding>();
+            var skeletons = ImmutableArray.CreateBuilder<Havok2010Skeleton>();
+            foreach (var item in objects.Values)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                switch (item.ClassName)
+                {
+                    case "hkaAnimationContainer":
+                        RequireClass(item, item.ClassName, 0x8dc20333, 68);
+                        containers.Add(new Havok2010AnimationContainer(item.Address,
+                            PointerArray(Add(item.Address, 8)), PointerArray(Add(item.Address, 20)),
+                            PointerArray(Add(item.Address, 32)), PointerArray(Add(item.Address, 44)),
+                            PointerArray(Add(item.Address, 56))));
+                        break;
+                    case "hkaSplineCompressedAnimation":
+                        animations.Add(ReadSpline(item));
+                        break;
+                    case "hkaAnimationBinding":
+                        RequireClass(item, item.ClassName, 0x66eac971, 44);
+                        bindings.Add(new Havok2010AnimationBinding(item.Address,
+                            StringPointer(Add(item.Address, 8)), ObjectPointer(Add(item.Address, 12)),
+                            ReadArray(Add(item.Address, 16), 2, I16At),
+                            ReadArray(Add(item.Address, 28), 2, I16At),
+                            unchecked((sbyte)bytes[Absolute(Add(item.Address, 40), 1)])));
+                        break;
+                    case "hkaSkeleton":
+                        skeletons.Add(ReadSkeleton(item));
+                        break;
+                }
+            }
+
+            return new Havok2010Packfile(ImmutableArray.CreateRange(bytes), sections.ToImmutableArray(),
+                fixups.Select(pair => new Havok2010PointerFixup(pair.Key, pair.Value)).ToImmutableArray(),
+                objects.Values.ToImmutableArray(), root, variants, containers.ToImmutable(),
+                animations.ToImmutable(), bindings.ToImmutable(), skeletons.ToImmutable());
+        }
+
+        /// <summary>Checks adjacent nonempty ranges after one sort, without quadratic work on untrusted counts.</summary>
+        private void ValidateSectionOverlap()
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var ranges = sections.Where(section => section.EndOffset != 0)
+                .OrderBy(section => section.AbsoluteDataStart).ToArray();
+            cancellationToken.ThrowIfCancellationRequested();
+            for (var index = 1; index < ranges.Length; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var previous = ranges[index - 1];
+                if (ranges[index].AbsoluteDataStart < (long)previous.AbsoluteDataStart + previous.EndOffset)
+                {
+                    throw Invalid("Packfile sections overlap.");
+                }
+            }
+        }
+
+        /// <summary>Reads unmodified spline metadata and all compressed storage arrays from a signature-checked object.</summary>
+        private Havok2010SplineAnimation ReadSpline(Havok2010Object item)
+        {
+            RequireClass(item, item.ClassName, 0x792ee0bb, 132);
+            var a = item.Address;
+            return new Havok2010SplineAnimation(a, I32At(Add(a, 8)), FloatAt(Add(a, 12)),
+                Nonnegative(I32At(Add(a, 16)), "transform track count"),
+                Nonnegative(I32At(Add(a, 20)), "float track count"), ObjectPointer(Add(a, 24)),
+                ReadArray(Add(a, 28), 16, track => new Havok2010AnnotationTrack(StringPointer(track),
+                    ReadArray(Add(track, 4), 8, annotation => new Havok2010Annotation(
+                        FloatAt(annotation), StringPointer(Add(annotation, 4)))))),
+                Nonnegative(I32At(Add(a, 40)), "frame count"),
+                Nonnegative(I32At(Add(a, 44)), "block count"),
+                Nonnegative(I32At(Add(a, 48)), "maximum frames per block"),
+                Nonnegative(I32At(Add(a, 52)), "mask and quantization size"),
+                FloatAt(Add(a, 56)), FloatAt(Add(a, 60)), FloatAt(Add(a, 64)),
+                ReadArray(Add(a, 68), 4, U32At), ReadArray(Add(a, 80), 4, U32At),
+                ReadArray(Add(a, 92), 4, U32At), ReadArray(Add(a, 104), 4, U32At),
+                ReadArray(Add(a, 116), 1, address => bytes[Absolute(address, 1)]), I32At(Add(a, 128)));
+        }
+
+        /// <summary>Reads every skeleton array and all reference-pose lanes without normalizing transforms.</summary>
+        private Havok2010Skeleton ReadSkeleton(Havok2010Object item)
+        {
+            RequireClass(item, item.ClassName, 0x366e8220, 84);
+            var a = item.Address;
+            return new Havok2010Skeleton(a, StringPointer(Add(a, 8)),
+                ReadArray(Add(a, 12), 2, I16At),
+                ReadArray(Add(a, 24), 8, bone => new Havok2010Bone(StringPointer(bone), BoolAt(Add(bone, 4)))),
+                ReadArray(Add(a, 36), 48, transform => new Havok2010ReferenceTransform(
+                    VectorAt(transform), FloatAt(Add(transform, 12)),
+                    new Quaternion(FloatAt(Add(transform, 16)), FloatAt(Add(transform, 20)),
+                        FloatAt(Add(transform, 24)), FloatAt(Add(transform, 28))),
+                    VectorAt(Add(transform, 32)), FloatAt(Add(transform, 44)))),
+                ReadArray(Add(a, 48), 4, FloatAt), ReadArray(Add(a, 60), 4, StringPointer),
+                ReadArray(Add(a, 72), 8, frame => new Havok2010LocalFrame(ObjectPointer(frame), I32At(Add(frame, 4)))));
+        }
+
+        /// <summary>Validates fixed-size relocation records and all-FF tail padding before registering relationships.</summary>
+        private void ReadFixupTable(int sectionIndex, int start, int end, int stride, bool isVirtual)
+        {
+            var section = sections[sectionIndex];
+            for (var cursor = start; cursor < end;)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var remaining = end - cursor;
+                var absolute = section.AbsoluteDataStart + cursor;
+                if (remaining < stride || U32(absolute) == uint.MaxValue)
+                {
+                    if (!bytes.AsSpan(absolute, remaining).ContainsAnyExcept((byte)0xff))
+                    {
+                        return;
+                    }
+
+                    throw Invalid("Malformed fixup padding or incomplete fixup record.");
+                }
+
+                var source = new Havok2010Address(sectionIndex, Size(U32(absolute)));
+                Absolute(source, isVirtual ? 1 : 4);
+                var target = stride == 8
+                    ? new Havok2010Address(sectionIndex, Size(U32(absolute + 4)))
+                    : new Havok2010Address(Size(U32(absolute + 4)), Size(U32(absolute + 8)));
+                Absolute(target, 0);
+                if (isVirtual)
+                {
+                    var classInfo = ReadClass(target);
+                    if (!objects.TryAdd(source, new Havok2010Object(source, classInfo.Name, classInfo.Signature)))
+                    {
+                        throw Invalid("Duplicate virtual object fixup.");
+                    }
+                }
+                else if (!fixups.TryAdd(source, target))
+                {
+                    throw Invalid("Duplicate pointer fixup, including local/global collisions.");
+                }
+
+                cursor += stride;
+            }
+        }
+
+        /// <summary>Reads a bounded UTF-8 class name and its preceding signature from the class-name section.</summary>
+        private (string Name, uint Signature) ReadClass(Havok2010Address address)
+        {
+            var absolute = Absolute(address, 1);
+            var section = sections[address.SectionIndex];
+            if (section.Tag != "__classnames__" || address.Offset < 5 || bytes[absolute - 1] != 9)
+            {
+                throw Invalid("Virtual fixup does not reference a class-name entry.");
+            }
+
+            return (ReadString(absolute, section.AbsoluteDataStart + section.DataLength), U32(absolute - 5));
+        }
+
+        /// <summary>Rejects unknown layouts and checks the complete fixed-size object extent.</summary>
+        private void RequireClass(Havok2010Object item, string className, uint signature, int size)
+        {
+            if (item.ClassName != className || item.Signature != signature)
+            {
+                throw new NotSupportedException($"Unsupported Havok class layout: {item.ClassName}, signature 0x{item.Signature:x8}.");
+            }
+
+            Absolute(item.Address, size);
+        }
+
+        /// <summary>Requires a reference to identify an object declared by a virtual fixup.</summary>
+        private Havok2010Object RequireObject(Havok2010Address address)
+        {
+            if (!objects.TryGetValue(address, out var item))
+            {
+                throw Invalid("Object reference does not target a declared virtual object.");
+            }
+
+            return item;
+        }
+
+        /// <summary>Resolves a validated fixup, preserving null and rejecting a nonzero unresolved pointer.</summary>
+        private Havok2010Address? Pointer(Havok2010Address field)
+        {
+            var absolute = Absolute(field, 4);
+            if (fixups.TryGetValue(field, out var target))
+            {
+                return target;
+            }
+
+            if (U32(absolute) != 0)
+            {
+                throw Invalid("Non-null serialized pointer has no fixup.");
+            }
+
+            return null;
+        }
+
+        /// <summary>Resolves a nullable pointer and requires a declared virtual object for non-null targets.</summary>
+        private Havok2010Address? ObjectPointer(Havok2010Address field)
+        {
+            var target = Pointer(field);
+            if (target is { } address)
+            {
+                RequireObject(address);
+            }
+
+            return target;
+        }
+
+        /// <summary>Resolves a nullable bounded string without conflating null and empty values.</summary>
+        private string? StringPointer(Havok2010Address field)
+        {
+            var target = Pointer(field);
+            if (target is not { } address)
+            {
+                return null;
+            }
+
+            var start = Absolute(address, 1);
+            var section = sections[address.SectionIndex];
+            return ReadString(start, section.AbsoluteDataStart + section.DataLength);
+        }
+
+        /// <summary>Reads all nullable object references in their serialized order.</summary>
+        private ImmutableArray<Havok2010Address?> PointerArray(Havok2010Address field) =>
+            ReadArray(field, 4, ObjectPointer);
+
+        /// <summary>Checks count, capacity and complete extent before allocating and reading ordered elements.</summary>
+        private ImmutableArray<T> ReadArray<T>(Havok2010Address field, int stride, Func<Havok2010Address, T> read)
+        {
+            var absolute = Absolute(field, 12);
+            var count = Nonnegative(I32(absolute + 4), "array element count");
+            var capacity = U32(absolute + 8) & 0x3fffffff;
+            if ((uint)count > capacity)
+            {
+                throw Invalid("Array element count exceeds its serialized capacity.");
+            }
+
+            var target = Pointer(field);
+            if (target is not { } address)
+            {
+                if (count != 0)
+                {
+                    throw Invalid("Non-empty array has no pointer fixup.");
+                }
+
+                return ImmutableArray<T>.Empty;
+            }
+
+            Absolute(address, (long)count * stride);
+            // Value arrays charge their managed element size. Reference arrays also allow 64 bytes per
+            // current typed record, in addition to the reference slot; strings are charged separately.
+            var elementBytes = Unsafe.SizeOf<T>() + (typeof(T).IsValueType ? 0 : 64);
+            ChargeDecodedStorage(32L + (long)count * elementBytes);
+            var builder = ImmutableArray.CreateBuilder<T>(count);
+            for (var index = 0; index < count; index++)
+            {
+                if ((index & 1023) == 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                builder.Add(read(Add(address, index * stride)));
+            }
+
+            return builder.MoveToImmutable();
+        }
+
+        /// <summary>Decodes strict UTF-8 only up to a terminator inside the supplied exclusive bound.</summary>
+        private string ReadString(int start, int exclusiveEnd)
+        {
+            var data = bytes.AsSpan(start, exclusiveEnd - start);
+            var length = data.IndexOf((byte)0);
+            if (length < 0)
+            {
+                throw Invalid("Unterminated string within its section.");
+            }
+
+            try
+            {
+                // UTF-8 has no more UTF-16 code units than encoded bytes. Charge before decoding,
+                // including repeated references; empty strings still consume bounded traversal work.
+                ChargeDecodedStorage(24L + (long)length * sizeof(char));
+                return StrictUtf8.GetString(data[..length]);
+            }
+            catch (DecoderFallbackException exception)
+            {
+                throw new InvalidDataException("Invalid UTF-8 in a Havok string.", exception);
+            }
+        }
+
+        /// <summary>Charges cumulative decoded allocation/work before expansion, while allowing bounded legitimate aliases.</summary>
+        /// <param name="amount">Conservative storage charge for one array or string, including its managed overhead.</param>
+        /// <exception cref="InvalidDataException">Repeated decoded content exceeds the per-read supported budget.</exception>
+        private void ChargeDecodedStorage(long amount)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (amount > remainingDecodedBytes)
+            {
+                throw Invalid("Decoded array and string expansion exceeds the supported packfile budget.");
+            }
+            remainingDecodedBytes -= amount;
+        }
+
+        /// <summary>Converts a section-relative range only when it fits wholly inside that section payload.</summary>
+        private int Absolute(Havok2010Address address, long length)
+        {
+            if ((uint)address.SectionIndex >= (uint)sections.Count)
+            {
+                throw Invalid("Fixup references a nonexistent section.");
+            }
+
+            var section = sections[address.SectionIndex];
+            if (address.Offset < 0 || length < 0 || address.Offset > section.DataLength ||
+                length > section.DataLength - (long)address.Offset)
+            {
+                throw Invalid("Data reference exceeds its section payload or enters a fixup table.");
+            }
+
+            return section.AbsoluteDataStart + address.Offset;
+        }
+
+        /// <summary>Rejects ranges outside the owned input using overflow-safe subtraction.</summary>
+        private void RequireFileRange(long start, long length)
+        {
+            if (start < 0 || length < 0 || start > bytes.Length || length > bytes.Length - start)
+            {
+                throw Invalid("Packfile range exceeds the available source bytes.");
+            }
+        }
+
+        /// <summary>Advances a serialized address without wrapping the integer offset.</summary>
+        private static Havok2010Address Add(Havok2010Address address, int offset) =>
+            new(address.SectionIndex, checked(address.Offset + offset));
+
+        /// <summary>Reads one little-endian unsigned field after its containing range was checked.</summary>
+        private uint U32(int offset) => BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(offset, 4));
+        /// <summary>Reads one little-endian signed field after its containing range was checked.</summary>
+        private int I32(int offset) => BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(offset, 4));
+        /// <summary>Reads a range-checked unsigned field from a serialized address.</summary>
+        private uint U32At(Havok2010Address address) => U32(Absolute(address, 4));
+        /// <summary>Reads a range-checked signed field from a serialized address.</summary>
+        private int I32At(Havok2010Address address) => I32(Absolute(address, 4));
+        /// <summary>Reads a range-checked signed index without changing its sentinel value.</summary>
+        private short I16At(Havok2010Address address) => BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(Absolute(address, 2), 2));
+        /// <summary>Preserves one stored Float32 bit pattern without arithmetic or normalization.</summary>
+        private float FloatAt(Havok2010Address address) => BitConverter.Int32BitsToSingle(I32At(address));
+        /// <summary>Reads three independent Float32 lanes.</summary>
+        private Vector3 VectorAt(Havok2010Address address) => new(FloatAt(address), FloatAt(Add(address, 4)), FloatAt(Add(address, 8)));
+
+        /// <summary>Accepts only the serialized hkBool values zero and one.</summary>
+        private bool BoolAt(Havok2010Address address) => bytes[Absolute(address, 1)] switch
+        {
+            0 => false,
+            1 => true,
+            _ => throw Invalid("Invalid serialized hkBool value.")
+        };
+
+        /// <summary>Rejects negative structural counts without coercing them.</summary>
+        private static int Nonnegative(int value, string label) =>
+            value >= 0 ? value : throw Invalid($"Negative {label}.");
+
+        /// <summary>Rejects serialized offsets outside the supported managed address range.</summary>
+        private static int Size(uint value) => value <= int.MaxValue
+            ? (int)value
+            : throw Invalid("Serialized offset exceeds supported address range.");
+
+        /// <summary>Creates a consistent malformed-input exception.</summary>
+        private static InvalidDataException Invalid(string message) => new(message);
+    }
+}
