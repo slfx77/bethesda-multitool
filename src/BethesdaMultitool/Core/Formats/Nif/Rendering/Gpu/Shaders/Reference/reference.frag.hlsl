@@ -1152,8 +1152,9 @@ float4 main(PSInput input) : SV_Target
     // trim), not the whole surface — which is why specular previously read as far too strong. Gated on
     // scene lighting on, a normal map present (the mask's source), the material's Specular flag
     // (vSpecular.w > 0 via NifSpecularPolicy), a non-zero mask, and a non-emissive shape. The
-    // exponent uses the material glossiness as a per-material stand-in for the engine's global shininess
-    // constant (Toggles.z / c27.z), which isn't recoverable from the static shader.
+    // exponent is the authored material glossiness: FNV PC UpdateTogglesConstant reads material+0x38
+    // into Toggles.z / c27.z (30 when absent), matching the named Xbox function. LightColors/c3 uses
+    // light diffuse/dimmers, not material specular RGB. See fnv-skinned-draw-20261008.md section 10.
     if (uSunColorLighting.w >= 0.5 && input.vRenderState.y > 0.5 && input.vSpecular.w > 0.0 &&
         input.vRenderState.w <= 0.5 && specMask > 0.0)
     {

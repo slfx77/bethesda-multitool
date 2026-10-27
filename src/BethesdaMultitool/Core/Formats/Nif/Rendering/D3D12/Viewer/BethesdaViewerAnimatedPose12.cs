@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Games;
 using Vortice.Direct3D12;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.Viewer;
@@ -146,7 +147,8 @@ internal sealed class BethesdaViewerAnimatedPose12
                 morphsByPart.GetValueOrDefault(partIndex),
                 source.Submesh.Indices,
                 speech?.Bindings.GetValueOrDefault(partIndex),
-                source.Submesh.OriginalSkyrimSkin?.ModelSpaceNormals == true);
+                source.Submesh.OriginalSkyrimSkin?.ModelSpaceNormals == true,
+                scene.Game);
             parts.Add(scratch);
             _verticesByPart[partIndex] = scratch.WorkingVertices;
             _supportedParts[partIndex] = true;
@@ -462,7 +464,8 @@ internal sealed class BethesdaViewerAnimatedPose12
             NifGeometryMorphData? morph,
             ushort[] indices,
             ActorSpeechGeometryBinding? speech,
-            bool modelBasis)
+            bool modelBasis,
+            BethesdaGame game)
         {
             MeshPartIndex = meshPartIndex;
             _nodeIndex = nodeIndex;
@@ -472,7 +475,7 @@ internal sealed class BethesdaViewerAnimatedPose12
             _preserveRawVertexColor = preserveRawVertexColor;
             _modelBasis = modelBasis;
             WorkingVertices = new GpuMeshUploader.GpuVertex[sourceVertices.Length];
-            _skin = skin is null ? null : new BethesdaViewerSkinPose12(skin, sourceVertices, nodeCount);
+            _skin = skin is null ? null : new BethesdaViewerSkinPose12(skin, sourceVertices, nodeCount, game);
             _morph = morph;
             _speech = speech is null ? null : new BethesdaViewerSpeechPartPose12(sourceVertices, indices, speech);
             _morphWeights = morph is null ? [] : new float[morph.Targets.Length];

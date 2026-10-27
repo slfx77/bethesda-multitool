@@ -47,7 +47,7 @@ public sealed class BethesdaViewerSpeechPose12Tests
         Assert.Equal(source.Vertices[0].TexCoord, local[0].TexCoord);
         Assert.Equal(source.Vertices[0].VertexColor, local[0].VertexColor);
 
-        var skin = new BethesdaViewerSkinPose12(decoded.MeshParts[0].Skin!, source.Vertices, decoded.Nodes.Count);
+        var skin = new BethesdaViewerSkinPose12(decoded.MeshParts[0].Skin!, source.Vertices, decoded.Nodes.Count, decoded.Game);
         var scale = nonuniformScale ? Matrix4x4.CreateScale(2, 1, 1) : Matrix4x4.Identity;
         Matrix4x4[] worlds = [Matrix4x4.Identity, scale * Matrix4x4.CreateTranslation(10, 0, 0)];
         skin.Pose(worlds, local);
@@ -148,7 +148,7 @@ public sealed class BethesdaViewerSpeechPose12Tests
         new BethesdaViewerSpeechPartPose12(head.Vertices, head.Indices, fixture.Binding).Apply(
             fixture.Rig.EvaluateForSource(SpeechRigFixture.Sample(("Aah", 1)), 7, TestContext.Current.CancellationToken),
             headVertices);
-        new BethesdaViewerSkinPose12(decoded.MeshParts[0].Skin!, head.Vertices, decoded.Nodes.Count).Pose(
+        new BethesdaViewerSkinPose12(decoded.MeshParts[0].Skin!, head.Vertices, decoded.Nodes.Count, decoded.Game).Pose(
             [Matrix4x4.Identity, Matrix4x4.CreateTranslation(10, 0, 0), Matrix4x4.CreateTranslation(20, 0, 0)], headVertices);
         BethesdaViewerScenePoseMaterializer12.TransformRigid(bodyVertices, Matrix4x4.CreateTranslation(20, 0, 0));
         BethesdaViewerScenePoseMaterializer12.ApplyBoundaryStitchGroups(decoded, [headVertices, bodyVertices],
@@ -276,7 +276,7 @@ public sealed class BethesdaViewerSpeechPose12Tests
         var vertices = (GpuMeshUploader.GpuVertex[])head.Vertices.Clone();
         var body = (GpuMeshUploader.GpuVertex[])input.Decoded.MeshParts[1].Submesh.Vertices.Clone();
         new BethesdaViewerSpeechPartPose12(head.Vertices, head.Indices, input.Binding).Apply(frame, vertices);
-        new BethesdaViewerSkinPose12(input.Decoded.MeshParts[0].Skin!, head.Vertices, worlds.Length).Pose(worlds, vertices);
+        new BethesdaViewerSkinPose12(input.Decoded.MeshParts[0].Skin!, head.Vertices, worlds.Length, input.Decoded.Game).Pose(worlds, vertices);
         // The +Y local facial corner becomes +X after P*S, scaled by 2, then translated.
         Close(new Vector3(12, 20, 30), vertices[0].Position);
         BethesdaViewerScenePoseMaterializer12.ApplyBoundaryStitchGroups(input.Decoded, [vertices, body], [true, true], null);
