@@ -77,6 +77,11 @@ public static class GuiEntryPoint
 
         try
         {
+            var logger = Logger.Instance;
+            // GUI output can be redirected without a console. Avoid Spectre's console-size probes for
+            // both default and explicit log paths; handled probe failures otherwise flood shutdown tracing.
+            logger.UseSpectre = false;
+
             // Default the 2D-map trace ON when a log is explicitly requested; an explicit value
             // (incl. "0") wins. Must precede any WorldMapControl code that reads Map2DProfilerTrace's
             // one-shot static gate. The always-on default log below does NOT auto-enable the trace —
@@ -93,12 +98,6 @@ public static class GuiEntryPoint
             if (!string.IsNullOrEmpty(dir))
             {
                 Directory.CreateDirectory(dir);
-            }
-
-            var logger = Logger.Instance;
-            if (explicitPath)
-            {
-                logger.UseSpectre = false;   // plain text — no Spectre/console in a windowed app
             }
 
             // Timestamps are NOT optional: without them a log line cannot be matched to a WER

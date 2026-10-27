@@ -57,6 +57,20 @@ public sealed class CrashCaptureSourceContractTests
         Assert.Contains("logger.SetLogFile(fullPath);", region, StringComparison.Ordinal);
     }
 
+    /// <summary>The default GUI log must avoid the same console probes as an explicitly selected log file.</summary>
+    [Fact]
+    public void GuiLoggingUsesPlainOutputBeforeExplicitPathHandling()
+    {
+        // A redirected GUI run produced 39 handled invalid-console-handle throws during normal shutdown.
+        // Select the plain sink before the explicit-path branch, preserving first-chance diagnostics.
+        SourceContract.AssertOrder(ConfigureDiagnosticsRegion(),
+            "var logger = Logger.Instance;",
+            "logger.UseSpectre = false;",
+            "if (explicitPath &&",
+            "logger.SetLogFile(fullPath);",
+            "logger.Info(");
+    }
+
     [Fact]
     public void DefaultLogIsPerProcessWithForcedTimestamps()
     {
