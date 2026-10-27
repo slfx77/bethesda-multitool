@@ -68,6 +68,86 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   ignore it. Stated gaps: tiling (BMT 8 a cell, engine UV 16/24), LOD, the alternating diagonal in Skyrim/Oblivion,
   Skyrim's stale LoadedLandData base (a recycled object shifts any LAND drawn without VHGT, the remapped default
   included; frequency Open), islands and CELL-less grids a player would load.
+- **Original Skyrim speech** (2026-10-24; the symbol TESV.exe + TESV.map, SHA-256 311e7173.../fed7f0b9...;
+  docs/formats/lip-fo3-fnv.md): a voice line is a .fuz with an embedded LIP (flags 0x0D; layout under `lip inspect`,
+  pairing under `dialogue audio-catalog`). Clock READ: GetStartingDelay 0x004BC120 q = float32(max(-s, 0) / 30),
+  rounded once (s = -3 gives 0x3DCCCCCD where the FO3/FNV clock's float32 1/30 product gives 0x3DCCCCCE);
+  SpeakSoundFunction 0x007BA5B4 starts the audio trunc(float32((float64(q) + float64(d)) x 1000)) ms after the queue, d
+  the source-resolved fSpeechDelay GMST (never a default); a neutral min(q, 0.2) transition, one float32 1/30 s keyframe
+  a row and a 0.2 s neutral tail; UpdateKeyframes 0x0063BBC0 consumes a head only when elapsed > duration. BMT:
+  LipSpeechSchedule.CreateOriginalSkyrim for every Skyrim records game (ActorSpeechPlayback), pinned by
+  LoadOrderSpeechSettingsTests (39 ms where the FO3/FNV clock gives 38). The dialogue audio pane plays the FUZ's own RIFF
+  (XWMA) undecoded; lip sync then needs the FUZ's plugin, INFO, response number and voice type to match the selected
+  response and the speaker's VTCK (ValidateOriginalSkyrimVoice), one Face HDPT with one authored role-1 expression TRI,
+  and each declared expression HDPT found as the baked FaceGen NIF child named by its literal ASCII EDID (TESV
+  PrepareHeadPart; a RACE default without that child stays inactive); morphs are deltas over that baked face.
+  ⚠ Refused before playback, the voice still playing: any nonzero head track 30-32 (how TESV sets the speech
+  controller's head index at +0x148 is unproved) and any nonzero facial track no bound part carries
+  (ActorSpeechScenePreparation.ValidateOriginalSkyrimTimeline).
+- **Original Skyrim actors** (2026-10-24/25; the same TESV.exe + map, so equivalence to the SteamStub-encrypted retail
+  exe and to SkyrimSE.exe is not established; docs/formats/skyrim-tesv-shader-semantics-20261012.md sections 8 to 10;
+  pinned Lydia 000A2C8E, Addvar 00013255). ⚠ The skeleton and EVERY head, body, armor and weapon NIF must be
+  20.2.0.7/12/83 little-endian: Special Edition (BS 100) actors are REFUSED (NpcCompositionExportAdapter,
+  NpcExportSceneBuilder.ValidateOriginalSkyrimSource). READ: the head IS the baked FaceGen NIF
+  `meshes\actors\character\facegendata\facegeom\<plugin>\<FormID>.nif` (no EGM/EGT, no HDPT base mesh re-emitted; it
+  keeps its own slot 6 tint and slot 3 detail, d^2 + 2 d tint (1 - d), times (detail + (1/255, 0, 1/255)) x 3.984375
+  after TESV's p800c07, and never takes QNAM); skin = NPC WNAM, else RACE WNAM; skeleton = the RACE ANAM for the sex; an
+  empty female ARMA model falls back to the male one only (GetBipedTESModel 0x004E4DC0), with that sex's material;
+  HideShowSkinParts 0x0049EB30 maps 130-161 and 230-261 to 30-61, and clothing hides the occupied model's BSDismember
+  partitions, never a whole ARMA mask; a shield parents to the literal Shield node through its Prn, local TRS kept (flag
+  0x200 refused); body tint = QNAM x 255 truncated, read back x float32 1/255; a biped TXST reaches only
+  Facegen/FacegenRGBTint shapes, shader slots -> TX [00,01,03,04,05,02,06,07]. ARMA weight 0 or 100 takes the `_0` or
+  `_1` model; between, `CreateBody(_0, _1, t = float32(1 - w))`, w = float32(weight / 100), moves POSITIONS only (p =
+  float32(float32(p t) + float32(q (1 - t)))), children paired by ORDINAL and every skin-partition map walked in stored
+  order over the buffer being written, so a vertex two maps share is blended again (⚠ never dedupe them; packed
+  geometry is refused, the exe's packed branch applying no morph; OriginalSkyrimBodyMorph). Templates
+  (TESNPC::CopyFromTemplateForm 0x005EAC70): Use Stats 0x0002 and Use Inventory 0x0100 resolve SEPARATELY up direct
+  `NPC_` TPLT parents (at most 16, a cycle refused); ⚠ Use Inventory REPLACES CNTO, DOFT, SOFT and the geared count, an
+  empty parent included; Use Stats copies class, level, PC-level match, calc min/max, speed, the HMS offsets, both skill
+  arrays and the bleedout override, NOT DNAM's health/magicka/stamina. ⚠ A FULL is an lstring ONLY when the plugin's
+  TES4 flag 0x80 is set (never judged by its length; no STRINGS, no name). ⚠ OTFT stores ALL its items in ONE INAM
+  (PlayerHousecarlOutfit: 4 FormIDs in 16 bytes): SchemaRecordDecoder splits Skyrim's only (Fallout 4 and 76 OTFT share
+  the schema shape and are not split). Weapons sheathe on WeaponUtils::GetWeaponBoneName 004ED890's mount for WEAP DNAM
+  byte 0 (1 WeaponSword, 2 WeaponDagger, 3 WeaponAxe, 4 WeaponMace, 5 and 6 WeaponBack, 7 WeaponBow; staff, crossbow and
+  drawn refused): the rigid NIF's one Prn root names it and its Scb object is reparented straight to the mount; the
+  preview takes the highest DATA damage x DNAM speed (BMT's policy: no combat style, never hand-to-hand or DNAM +40 flag
+  0x40). Hair, brows and hairlines that BLEND with no alpha test draw ordinary blending, not alpha-to-coverage, and
+  keep BLEND in a GLB (BSBatchRenderer turns coverage off for untested batches; NifAlphaClassifier, `19fbf2cba`). BMT
+  limits, reported as issues: ARMO TNAM templates, leveled outfits and templates, overlapping outfit slots, per-shape
+  alternate textures, other template flags (generated equipment withheld), LVLN templates.
+- **Original Skyrim actor pose** (2026-10-25/27; the same TESV.exe; docs/formats/nif-animation-engine-behavior-20260925.md
+  "Explicit original-Skyrim HKX clip binding"). Havok2010PackfileReader reads ONLY packfile v8 "hk_2010.2.0-r1", 32-bit
+  LE layout 04 01 00 01 (the original release's; any other version or layout, external imports or exports, or a known
+  class with another signature is REFUSED; layouts checked against serde-hkx, MIT); its spline sampler reproduces the
+  retained raw runtime samples of mt_idle.hkx (275 times: TRS within 4 ULP, scale and float tracks bit-exact). Binding
+  READ: bones map BY NAME (BShkbUtils::CreateBoneMapping 0xD5B460, ASCII case folded: HKX Shield = NIF SHIELD), never by
+  rest transform; an empty track map is ordinal in HKX SKELETON order; the sampled rotation (normalized) and translation
+  replace the NIF LOCAL, which keeps its own uniform scale (female hands 0.85168 against HKX 1). ⛔ Never apply the HKX
+  scale or substitute HKX worlds for NIF worlds. A written `hkVis:<target>` float culls its node at 0, other written
+  float controllers are refused, an unwritten slot keeps the engine's sentinel 0x7F7FFFEE (never 0). The actor viewer's
+  Select Skyrim HKX takes such an explicit pair for the preview only (exports and tiles unchanged). ⚑ The Actors 3D
+  view, gallery tiles, the Assets actor preview and `render npc --gpu` (not a dump, Bind Pose or head-only) stand in the
+  INITIAL POSE of a fresh third-person behavior graph (OriginalSkyrimInitialPosePreparation; TESV getStartState D92D10,
+  variable links D96270/D8CF30, actor init 7AAB50; at most 512 generators and 32 sources; the static pose takes no
+  events, transitions, clock or world IK): the project is the RACE NAM3 section's MNAM/FNAM MODL for the side ACBS bit 0
+  XOR bit 19 (Actor::PopulateGraphProjectsToLoad; Lydia, ACBS 0x000808B1, takes DefaultMale.hkx); weapAdj =
+  clamp(weight / 100 x fBodyMorphWeaponAdjustMult + the occupied slots' ARMA adjustments, 0, 1), the GMST from the
+  WINNING source of a complete GMST inventory (absent everywhere: the native 0.5; a malformed or duplicated winner
+  refuses); the right hand empty or one sheathed one-handed sword or dagger (iRightHandType 1 or 2), the left-hand
+  shield context (10) only when the armor's EQUP closure meets DOBJ LHEQ. ⚠ Anything else refuses with its reason (no
+  idle or bind-pose fallback; Bind Pose draws the actor), and an initial-pose scene does not export to GLB
+  (BethesdaViewerSceneGlbAdapter). ⚠ The dialogue pane's speaking actor (NpcBrowserService.BuildSpeechScene) takes no
+  initial pose and, in Skyrim, no weapon. Since 2026-10-27 (`54fd705f2`, `52285f1dc`) the actor viewer also offers
+  "Neutral pose" (only with no other clip and no speech; no seeking) and `render npc --gpu --animation-step` replays it
+  by explicit update deltas: each clip runs its own looping clock (getFutureTime 0xF438B0; never elapsed time modulo),
+  a startup state with transitions or enter events plays only where OriginalSkyrimNeutralStateQualification lists it
+  by graph SHA-256, and playback never enters the first clip trigger (PickNewIdle): the viewer starts a fresh preview
+  there while its Loop toggle (on by default) is set, else stops; an annotated clip, an undecoded or unqualified
+  trigger, an event due at activation or a blender sync master withholds it (the scene notes "Timed neutral preview
+  unavailable"). Bucket B: OriginalSkyrimInitialPoseRetailTests, SkyrimActorBehaviorProjectRetailTests;
+  Havok2010SplineSamplerRetailTests and BethesdaViewerHavokAnimationRetailTests also need BMT_HAVOK2010_ORACLE_DIR (a
+  folder holding meshes\actors\character\animations\female\mt_idle.hkx, meshes\actors\character\character assets
+  female\skeleton_female.hkx and hkxcmd-raw-samples-r3.bin; unset = skipped).
 
 ## Main App CLI Commands (btool)
 
@@ -83,7 +163,14 @@ list <file> [-t TYPE] [-f FILTER]      # Browse reconstructed records
 show <file> <formid-or-editorid>       # Inspect record detail (NPC, quest, etc.)
 diff <fileA> <fileB> [-t TYPE] [-f ID] # Compare records between any two files
 analyze <file>                         # Analyze memory dump structure
-world <file>                           # World/terrain analysis
+world <markers|cell|persistent|heightmap|preview> <file>  # World/terrain analysis (subcommands only)
+world preview <plugin> -w <world> --x X --y Y -o <new.png>  # Windowless CPU 2D terrain PNG (`6389af243`):
+                                       #   --size 1..32 cells a side (default 8) from cell (X, Y), 33 px a cell, north
+                                       #   up, cropped to the visible terrain; engine-default planes drawn and counted,
+                                       #   hidden quadrants and absent cells transparent, the world's water unless
+                                       #   --no-water; --colorful, --load-order. -w is an EXACT EditorID or hex FormID
+                                       #   (plugin:FormID with --load-order), never a substring or a default world; a
+                                       #   new .png only, never overwritten. Exit 0, 1, 130 canceled.
 
 # ESM commands
 esm <file>                      # Default ESM analysis
@@ -98,6 +185,20 @@ esm semdiff <f1> <f2>           # Semantic field-by-field diff
 esm diff --xbox <f> --converted <f> --pc <f>  # Unified 2/3-way diff
 esm cell objects <file> <cell>  # List placed objects in a cell
 esm cell npc-trace <file> <id>  # Trace NPC from FormID to cell
+esm actor-details <source> <form-id> [--level N [--seed S]] [--output <new.json>] [--load-order <plugins...>]
+                                  #   The GUI's Actor details as JSON (statistics, template groups, inventory) from an
+                                  #   ESM/ESP or DMP; --seed (needs --level) adds a seeded inventory preview; --output
+                                  #   refuses an existing file; --engine-profile/--scenario are New Vegas statistics.
+                                  #   Skyrim NPC_ (since 2026-10-24) is read from the schema decode, never through
+                                  #   Fallout's template rules: ACBS/DNAM statistics, CNTO and nested LVLI declarations
+                                  #   with declaringRecordFormId/declaringRecordPlugin, raw COED ownership, a GLOB chance
+                                  #   as its declared value; direct NPC templates resolve Use Stats and Use Inventory
+                                  #   only (Original Skyrim actors, DO NOT RE-INVESTIGATE), an LVLN template is reported
+                                  #   unsupported; --seed also rolls DOFT (sourcePolicy skyrim-authored-inventory-default-
+                                  #   outfit-v1), refusing a list with LVLF bits above 2 or an entry-level COED.
+                                  #   ⚠ The generated Skyrim schema reads NPC_ DNAM's two 18-entry skill arrays as Count
+                                  #   -1 (to the end): EsmSchemas applies SkyrimNpcSchema (as SkyrimWaterSchema for WATR
+                                  #   DNAM), each only while the generated framing matches exactly.
 
 # Archive commands (format-agnostic: Gamebryo .bsa, .ba2, and classic families, detected by
 #   an ordered exact-arithmetic probe chain — several classic formats have weak or NO magic.
@@ -808,7 +909,7 @@ audio info <file> [-e <entry>]             # Sample rate, depth, duration, loop/
 #   advance): refused, with CC 106/107.
 #   ⚑⚑ GENERAL MIDI RENDERS (S2, 2026-10-21, package TestOutput/music-s2-gm-renderer-20261021; owner decisions D1, D3):
 #   `audio decode <HMI> --render gm` writes <stem>.gm.wav and <stem>.render.json (bmt-music-render/1, source-generated
-#   JSON, LF) beside the .mid; --float = 32-bit float; once by default, passes:K, stream and markers REFUSED for a render
+#   JSON, LF) beside the .mid; --float = 32-bit float; once by default or passes:K; stream and markers REFUSED for a render
 #   (when the first HMI song is met, before its .mid); Ctrl+C exits 130, no .partial left; an FM song renders on GM only
 #   when asked, labeled "not the game's device for this song". GmRenderer (Core/Media/Music) with MeltySynth 2.4.1
 #   (MIT): the playback's messages in the .mid's merge order, the Init phase first; tick t at frame round(t x 367.5)
@@ -829,17 +930,18 @@ audio info <file> [-e <entry>]             # Sample rate, depth, duration, loop/
 #   Device classes (DaggerfallSongDevices; FALL.EXE 1.07 table A 0x1876AC, 1.0 CD 0x177570: slots 0-60 GM, 61-121 FM;
 #   table B and 8 code pairs inferred): 71 GM, 59 FM; 21.HMI and TEST.HMI unclassified, rendered on GM and labeled.
 #   GUI: Assets plays a GM or unclassified song's render (converted-PCM route; the status line names class, the synth
-#   at its fixed -4.5 dB, bank, the game's master volume, span, peak, the player's volume, "not normalized"), refuses an
-#   FM song by name, exports .mid or WAV + receipt with a whole loop count up to HmiMusicExport.MostPasses; DMUS records
-#   get the same Play. Bucket-B GeneralMidiRenderRetailTests GATES OVERSNOW per section within 1.3 dB of capture D
+#   at its fixed -4.5 dB, bank, the game's master volume, span, peak, the player's volume, "not normalized") and an FM
+#   song's FM render (FM PLAYBACK below); a non-FM song exports .mid or WAV + receipt with a whole loop count up to
+#   HmiMusicExport.MostPasses; DMUS records get the same Play. Bucket-B GeneralMidiRenderRetailTests GATES OVERSNOW per
+#   section within 1.3 dB of capture D
 #   (127) and of capture C (128) on intro to bassoon, C's strings80 and song80 PINNED to their first measurement (-2.54
 #   and -1.52 dB: the strings silent in both, 62-125 Hz -60.5 dB captured, -60.1 rendered; the rest is the two synths'
 #   250-1,000 Hz balance, not the engine's), its 80 s within 0.25 dB of D (V-GM1), and passes 2 to 4 of a passes:4
 #   render within 1.3 dB of D's own (V-LOOP-GM); ONE song reaches the 256-voice limit, GDNGN11 (its sustain pedal holds
 #   161 notes; the next peaks at 154); the run of 2026-10-22 measured capture D sections -0.53 to +0.32 dB (song80
 #   +0.015 dB), capture C -2.54 to +0.41 dB, passes 2 to 4 -0.53 to +0.59 dB.
-#   ⚑⚑ FM CORE (S3 + S4, 2026-10-22, package TestOutput/music-s3s4-fm-core-20261022): NEW FILES ONLY, NOT WIRED (no
-#   CLI, GUI or render calls them until the wiring package after S2). Core/Media/Opl/Ymfm = a C# port of ymfm 81aec25's
+#   ⚑⚑ FM CORE (S3 + S4, 2026-10-22, package TestOutput/music-s3s4-fm-core-20261022), WIRED since 2026-10-24 (FM
+#   PLAYBACK below). Core/Media/Opl/Ymfm = a C# port of ymfm 81aec25's
 #   YM3812 (BSD-3, Aaron Giles; each file keeps the notice and lists its changes): Ym3812 Reset/Write/ReadStatus/
 #   SampleRate/Generate(Span<short>), one mono sample per 72 input clocks, ymfm's rshift 1, clip 32,767 and YM3014
 #   round trip; a write lands at the NEXT sample. ⚠ 3,579,545 / 72 = 49,715.903 Hz: SampleRate returns ymfm's
@@ -865,12 +967,32 @@ audio info <file> [-e <entry>]             # Sample rate, depth, duration, loop/
 #   tick ceil((65,536 n - a0) / 56,173), write k at + k w; a0 17,096 and w 33.47 us (25-38 us admitted) are capture E's
 #   [Measured]; the 140 Hz registrant and w on hardware [Open]. ⚠ 213 writes fit one timer period: from 215 in one tick
 #   the last writes land after the next serviced tick's first and the times go BACKWARD; what the game does there is
-#   [Open] (fn0's busy discard, report 1.12?), so nothing serializes them and MeasureOverruns counts the pairs for the
-#   receipt (FMOVER_S none; 15FM, 29FM, FGOOD, FM_SUNNY of the 59 FM songs; 10 of the 131 songs on A002).
+#   [Open] (fn0's busy discard, report 1.12?), so nothing serializes them: MeasureOverruns finds the pairs (FMOVER_S
+#   none; 15FM, 29FM, FGOOD, FM_SUNNY of the 59 FM songs; 10 of the 131 songs on A002), and the FM render refuses
+#   these and more (FM PLAYBACK below).
 #   Bucket-B HmiOpl2DriverRetailTests pin FMOVER_S's 157,536 raw writes (passes:5; master 127 = master 128) at
 #   e18feda3... and once (31,524) at ac817f28..., and all 59 FM-class songs once (message and write counts and SHA-256,
 #   overrun pairs, largest burst; the emulated driver's census agrees on 59 of 59), recomputed from the validated
-#   prototype. Not here (the wiring package): FmRenderer, the windowed-sinc resampler, receipts.
+#   prototype.
+#   ⚑⚑ FM PLAYBACK (2026-10-24, `3c64ae032`; docs/formats/daggerfall-hmi-20261013.md, OPL2 playback and export):
+#   `audio decode --render auto|fm|gm|none` (none, the default, writes the .mid only; --float, --master-volume and
+#   --loop passes:K apply to both renders). auto plays each song on its DaggerfallSongDevices class (FM on A002; GM and
+#   unclassified songs on General MIDI); fm forces A002; an explicit --device is kept, and FM on any other device
+#   (A009/OPL3 included) is refused, never substituted. FM writes <stem>.fm.wav and <stem>.render.json
+#   (bmt-fm-render/1) beside the A002 .mid (none at master 128). FmRenderer: HmiOpl2Driver's writes paced on
+#   OplWriteTiming.CaptureE (writes at or before time 0 before the first chip sample, later ones at the next chip
+#   sample, at least one apart), the chip's own level 1.0 (no DOSBox gain, never normalized), dual mono; 44,100 Hz
+#   through a 64-tap Blackman-windowed sinc (unity DC, the lower Nyquist cutoff) fed at the EXACT 3,579,545 / 72, or
+#   `--rate native` (FM only) = the chip samples labeled 49,716 Hz. HMIMDRV.386, MELODIC.BNK and DRUM.BNK come ONLY from
+#   the input's own install (HmiOpl2DriverInstall.LoadForSource: the source's folder, out of ARENA2, then DAGGER or
+#   DF\DAGGER), checked against the SHA-256 allowlists; missing or unrecognized data refuses FM by name, never a General
+#   MIDI fallback. ⚠ A song whose driver writes more than 213 in one tick (WritesPerTimerPeriod) or overlaps the next
+#   tick is REFUSED ("busy-driver behavior is unproved"; a batch names and skips it): by the census
+#   HmiOpl2DriverRetailTests pins (once, master 127; derived, not run) 11 of the 59 FM-class songs (12FM, 15FM, 17FM,
+#   29FM, FBAD, FDAY___D, FEERIE, FGOOD, FM_SUNNY, FNEUT, FSNOW__B). GUI: Assets and DMUS records play an FM song
+#   through the same render (once, master 127, 44.1 kHz; a preview whose span plus the 10 s tail allowance passes 15
+#   minutes is refused) and export its A002 .mid or WAV + receipt with a loop count. Open: listening and V2/V3 audio
+#   acceptance, real-hardware timing, OPL3, rhythm output.
 #   RIFF/WAVE (Battlespire SPIRE.SND by NUMBER, a loose .WAV): `audio decode` passes it through (RIFF length
 #   corrected); `audio info` prints format, data bytes, frames, duration, chunks and declared vs present RIFF length.
 #   ⚠ The duration is the DATA chunk's (345 of SPIRE.SND's 370 entries carry LIST after it), not the file less 44.
@@ -1867,10 +1989,53 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 render <path> -o <dir>                     # Render single NIF to PNG
 render <dir> -o <dir>                      # Batch render all NIFs in directory
 render <prefix> --bsa <bsa> -o <dir>       # Batch render NIFs from BSA by prefix
-render npc <meshes-bsa> --esm <e> -o <dir>  # NPC head sprites (auto-detects texture BSAs)
+render npc <meshes-bsa> --esm <e> -o <dir>  # Actor sprites, the complete actor (--head-only: the legacy head);
+                                            #   auto-detects texture BSAs; --npc/--npc-file select actors
                                             #   --dmp <dump>: runtime FaceGen + weapon state
                                             #   --dmp-equip: + worn armor from runtime biped slots
                                             #   (player = --npc 0x14; any loaded actor works)
+                                            #   ⚑ --gpu on Skyrim (original release), Oblivion, Fallout 3 or New Vegas is
+                                            #   NATIVE capture (`941dfd028`, `184e5364e`; NpcNativeCapture12; Windows build
+                                            #   only, the portable CLI throws PlatformNotSupportedException): the live
+                                            #   viewer renderer, windowless, one transparent N x N PNG an actor (--size
+                                            #   1..4096) in the viewer's camera, materials and lighting; NPCs of all four,
+                                            #   creatures of Oblivion and New Vegas only (a batch selecting another kind is
+                                            #   refused whole). ⚠ It REFUSES, never ignores, every sprite-only option
+                                            #   (NpcNativeCapturePolicy), and for a creature --head-only, --no-egm and
+                                            #   --no-egt. Without --gpu, or in another game, the sprite path (D3D12 when a
+                                            #   device exists, else CPU). --portrait (native only; not with --head-only or
+                                            #   --glb): head and shoulders 15 deg off the actor's +Y front, facing
+                                            #   image-right, on the NPC Head/Neck/Spine2 rig (Skyrim) or the Bip01
+                                            #   Head/Neck1/Neck/Spine2 rig (BethesdaActorPortraitPolicy); ⚠ Oblivion
+                                            #   headwear joins the head by TES4 BMDT bits 0/1 (Head, Hair) only: Fallout's
+                                            #   other headwear bits are TES4's weapon, back weapon, side weapon and torch
+                                            #   slots. A creature or an ambiguous rig keeps the full-body frame; a Skyrim
+                                            #   scene in an HKX or initial pose with no portrait bounds is refused.
+                                            #   --havok-animation <hkx> --havok-skeleton <hkx> [--animation-time s]: one
+                                            #   explicit original Skyrim HKX sample (virtual paths in the mesh archives,
+                                            #   nothing inferred; s finite, >= 0 and inside the clip, default 0).
+                                            #   --animation-step <s> (repeated; `54fd705f2`): replays the initial pose's
+                                            #   authored neutral playback by those update deltas instead (each finite and
+                                            #   >= 0, at most 100,000; a history reaching the first clip event refuses, and
+                                            #   so does a withheld playback: no static substitute). Each needs --gpu and a
+                                            #   complete original Skyrim NPC (creatures and other games refused), not with
+                                            #   the other, --cpu, --head-only, --bind-pose, --anim or --glb. Without either
+                                            #   a Skyrim actor stands in its initial pose (Original Skyrim actor pose, DO
+                                            #   NOT RE-INVESTIGATE). --level N --seed S (`7880fc51e`; --seed needs
+                                            #   --level): ONE NPC (exactly one --npc/--npc-file match, no creature) at
+                                            #   player level 1..65535 (statistics not scaled) WEARS one repeatable
+                                            #   generated inventory (an empty generation never falls back to the authored
+                                            #   one; an incomplete one draws the known items and says why); PNG and plugin
+                                            #   sources only. Oblivion NPCs: authored CNTO plus LVLI candidates, no
+                                            #   statistics; an NPC COED empties the inventory as partial, and an LVLG, a
+                                            #   COED or LVLF bits beyond 0/1 leave that list unrolled.
+                                            #   GUI: every Explore > Data > Actors gallery tile (and Assets actor node) is
+                                            #   this capture at 96 px, portrait-framed (`27d591291`); ⚠ a tile is stored on
+                                            #   disk (`133499bcb`) only from the canonical profile
+                                            #   (NativeActorTilePersistencePolicy) with a manifest of every mesh, texture and
+                                            #   record input, each re-checked before the stored pixels are served; a memory
+                                            #   dump never persists, and ANY FALLOUT_VIEWER_* environment variable, even
+                                            #   empty, turns tile reads and writes off.
 render classic-world <data-root> --list [-e <filter>]   # A classic install's world catalog (id, views, kind)
 render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of one world's 3D view, composed and
                                             #   lowered exactly as Explore > Maps' presenter does (Windows build only,
@@ -1917,9 +2082,32 @@ render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>
                                             #   failed as hung. Receipt bmt-classic-capture-gate-v2.
                                             #   Structural half: ClassicCaptureStructuralParityRetailTests (RUN_BUCKET_B=1 AND
                                             #   RUN_GPU_TESTS=1; needs the -Full build). Design: one-world viewer section 4.2.
+render world-terrain <plugin> -w <world> --x X --y Y -o <new.png>  # Windowless native D3D12 terrain + materials PNG
+                                            #   (`6b17b40e9`; Windows build; Oblivion, Fallout 3, NV, Skyrim):
+                                            #   orthographic, neutral light, no water or references; an LTEX without a
+                                            #   selected diffuse fails, no default. --cells 1..32 (4), --size 64..4096
+                                            #   (1024), --textures-archive (ordered; replaces discovery). --imagespace
+                                            #   (`255e90c0e`; FO3, NV, Skyrim): none (default: the neutral ACES grade),
+                                            #   automatic (the viewer's precedence for the CELL under the projection's
+                                            #   focus; an unresolved parent route or a missing authored IMGS refuses) or
+                                            #   one exact IMGS; one fresh adaptation, no weather or IMAD. Exit 0, 1, 2
+                                            #   unsupported, 130 canceled.
+render world <plugin> -w <world> --x X --y Y -o <new.png>  # The same capture plus the viewer's placed objects and
+                                            #   supported actors (`8cb516243`; --meshes-archive ordered, else discovered
+                                            #   beside the selected plugins), always through a selected load order (the
+                                            #   input alone without --load-order); placements bucketed by world
+                                            #   position, persistent and cross-cell ones included; water geometry,
+                                            #   weather and quest state not drawn. ⚠ UNQUALIFIED: none of the three
+                                            #   commits claims acceptance.
 
 # Export commands (output: GLB/glTF models)
-export nif <path> -o <dir>                  # Export NIF model to GLB
+export nif <path> -o <dir>                  # Export NIF model to GLB with the native GlbWriter (NifGlbExportDefaults;
+                                            #   the viewer's compatibility preview too). Since 2026-10-24 (`4d088fd45`) only
+                                            #   Model Tools > Viewer's Export GLB asks NifGlbNormalizedAdmission: an
+                                            #   Oblivion-family (above 4.2.2.0 through 20.0.0.5) little-endian static scene
+                                            #   goes through the normalized shared writer (SceneGltfBuilder; it passed the S4
+                                            #   corpus and Khronos gate); a skinned scene, a converted big-endian source and
+                                            #   every other family fall back to the native writer.
 export npc <meshes-bsa> --esm <e> -o <dir>  # Export NPC with FaceGen morphs + equipment
                                             #   (--dmp / --dmp-equip work here too)
 export scripts <esm|dmp> -o <dir>           # One file per SCPT: SCTX VERBATIM (Windows-1252 bytes, no BOM/header) as <EditorID>.gek (FNV/FO3; else .txt; --ext), SCDA reconstruction as <EditorID>.decompiled.gek only when no source (--decompiled missing|all|none), provenance+SHA-256 in scripts.manifest.json; --id 0xFormID|EditorID (repeatable), -f substring, --overwrite, --build-label; exit 1 on unmatched --id or existing target. ⚠ VS Code opens .gek as UTF-8: set files.encoding windows1252 for *.gek or saving corrupts 0x92 (retail 0x001746C1)
@@ -1975,13 +2163,65 @@ report validate <input>                    # Check every field value against dec
 report consistency <inputs...>             # Pairwise cross-build diff (loads ESM/DMP directly)
 report consistency --from-html <compare>   #   …or reuse an existing dmp-compare HTML directory
 
-# Dialogue commands
-dialogue stats <file>           # Dialogue record statistics
-dialogue tree <file>            # Display dialogue tree structure
-dialogue verify <file>          # Verify dialogue structure
-dialogue debug <file>           # Debug dialogue parsing
-dialogue provenance <file>      # Track dialogue record origins
-dialogue unattributed <file>    # Find dialogue without speaker attribution
+# Dialogue commands (⚠ verify, debug and unattributed have classes but are NOT registered: DialogueCommand.Create)
+dialogue stats <file>           # Dialogue parse statistics
+dialogue tree <file> [-q 0xQUEST] [-l N] [-o <out>]  # Dialogue tree hierarchy
+dialogue topic <file> <formid>  # One topic and its INFO lines
+dialogue npc <file> [<npc>] [--list]  # Browse dialogue by NPC
+dialogue player-lines <file> <npc> [-o <out>] [--include-promptless]  # Lines the player can say to an NPC
+dialogue provenance <dmp> <formid> [--hex]  # Where a dump's INFO/DIAL came from (runtime struct, ESM bytes, scripts)
+dialogue views <xml|DialogueViews dir|Scripts.zip> [--json]  # Creation Kit DialogueViews sidecars, never records
+                                #   (bounded; --json carries each document's raw `xml`). The Dialogue tab's pane draws
+                                #   the authored layout (2026-10-24/25): colors ONLY from explicit #AARRGGBB, ZIndex
+                                #   order; tables keep the authored font size, cell alignment, caption and cell colors
+                                #   and styled runs (⚠ a table's font family is not filtered); shape and link labels
+                                #   keep their text, bold, italic, underline, strikeout and a family without : / \ #
+                                #   but no font size or alignment, and shapes and links no pen width or dash.
+dialogue audio <source> --plugin P --info 0xID --response N [--voice V] [--json] [-o <dir> [--force]]
+                                #   One voice file by ORIGINAL plugin/INFO/response; -o exports it as stored. Exit 0,
+                                #   3 missing, 4 ambiguous, 1 failure, 130 canceled.
+dialogue audio-catalog <source> [--plugin-file P...] [--format json|csv] [-o <new>]  # Voice files x INFO, orphans
+                                #   Both take Skyrim .fuz since 2026-10-24 (DialogueAudioIndex.IsAudioExtension); a FUZ
+                                #   never takes a same-stem .lip: its embedded LIP owns the line.
+dialogue speak <lip> (--speech-delay S | --master P...) [--time T,...] [--interval S] [-o <dir>]  # Headless speech
+                                #   probe (`12466062e`; at least one of --time and --interval): one LIP (a file, or a
+                                #   virtual path in --source) on the FO3/FNV preview clock (--cadence 1..1000/s,
+                                #   default 60) -> speech-frames.json (stdout without -o); with face parts (--part
+                                #   kind=nif, --human-parts; resolved in --meshes or --source) one CPU PNG a sample
+                                #   (--size 32..4096). Exit 0, 1, 2 usage, 130. ⚠ The CPU path puts EVERY grid on that
+                                #   clock (LipSpeechSchedule.Create): a Skyrim 0x0D .lip decodes but gets no TESV timing.
+                                #   --gpu --npc <hex> (`228780b2c`, Windows build): ONE complete New Vegas PC actor at
+                                #   ONE --time, ordered --master, a FRESH -o (speech-native.png + speech-frames.json;
+                                #   parts, --meshes, --interval and --speech-delay refused), portrait-framed (no bounds
+                                #   = refused, no full-body fallback), the head moving as below.
+#   ⚑ New Vegas speech HEAD MOTION (2026-10-26, `228780b2c`; the dialogue audio pane and speak --gpu): the target is
+#   BPTD 0x1D's first part in slot order 0..14 with flags & 0x22 (HasIKData + headtracking), its BPNI IKStartNodeName
+#   found ONCE in the assembled skeleton; pitch/roll/yaw (tracks 30-32) are scaled x 2.0 before interpolation (the
+#   witnessed fDialogueHead*Exaggeration:Audio DEFAULTS, profile fnv-pc-1.4-witnessed-head-defaults-2.0, never an
+#   install's INI), the current values clamped to +-pi/2 (positive FLT_MAX = 0), Euler-converted with half angles
+#   -yaw/2, roll/2, -pitch/2 and composed P x S on the posed model-space head, never accumulated (FnvPcSpeechHeadMotion:
+#   the PC 1.4 witness traces 004D5570, 0064A100, 00A6E1F0 and 00C66320, rounding not claimed bit-exact). New Vegas PC
+#   records with every master loaded and a flags-1 LIP only; ⚠ the pane resolves the target uncaught, so a refusal fails
+#   the whole speaking-actor preview (the voice still plays). Fallout 3 and Skyrim stay facial-only. Bucket B:
+#   ActorSpeechHeadRetailTests (Boone 0x00092BD2).
+
+# LIP commands (facial animation samples; docs/formats/lip-fo3-fnv.md)
+lip inspect <file.lip> [--json] [--samples]  # One bare LIP's stored weights; never retargets, aligns audio or writes
+                                #   a game file (--samples implies --json). Revision 1, compressed LE: a nonzero byte is
+                                #   literal, 00 + u16 LE n = n zero bytes (a run may end inside a float). Flags 0x1 =
+                                #   FO3/FNV; 0x0D = ORIGINAL Skyrim since 2026-10-24 (TESV Scatter 0x004BBB20): a u32
+                                #   stored phoneme count, which must be 16, follows frameCount and startingFrame. A row
+                                #   is 16 phonemes + 17 modifiers float32 (132 B) at 30 Hz, timed from the first sample;
+                                #   body = 8 (FO3/FNV) or 12 (Skyrim) + 132 x frames == declared size - 16. Any other
+                                #   revision or flags, a nonfinite weight or trailing bytes: exit 1. Bounds 5 MiB
+                                #   encoded, 64 MiB expanded. ⚠ A Skyrim line is a .fuz ("FUZE", u32 version 1, u32 LIP
+                                #   length L, 0 allowed, L LIP bytes, then a RIFF, XWMA in every retail member, whose
+                                #   size ends exactly at EOF and which is never located by searching for "RIFF";
+                                #   FuzReader, 150,830 LE + SE members, 16 MiB cap): no CLI splits one (the GUI's Inspect
+                                #   LIP reads the embedded LIP). Gates: FuzReaderRetailTests (Bucket B; 0x0D witness
+                                #   dgintimidatequest__0003ff66_1.fuz: 136 rows, start -4, declared 17,980) and
+                                #   LipCorpusTests (Bucket B plus BMT_LIP_CORPUS_ROOT and BMT_LIP_CORPUS_MANIFESTS, else
+                                #   skipped). Special Edition's LIP profile is not established.
 
 # Save game commands
 save decode <file>              # Decode Xbox 360 save game file
@@ -2075,13 +2315,13 @@ src/BethesdaMultitool/
 │   │   ├── Esm/            # esm convert/stats/dump/diff(5 variants)/semdiff/cell
 │   │   ├── Bsa/            # bsa list/extract/convert/find/validate/debug
 │   │   ├── Dmp/            # dmp modules/regions/buffers/coverage/compare/rtti/formtype-census
-│   │   ├── Dialogue/       # dialogue stats/tree/verify/debug/provenance/unattributed
+│   │   ├── Dialogue/       # dialogue stats/tree/topic/npc/player-lines/provenance/views/audio/audio-catalog/speak
 │   │   ├── Export/         # export nif/npc (GLB model export)
 │   │   ├── Save/           # save decode/report
 │   │   └── Version/        # version extract/inventory/report/track
 │   ├── Rendering/          # Pipeline implementations for render/export commands
 │   │   ├── Nif/            # NifExportPipeline.cs (NIF→PNG/GLB)
-│   │   ├── Npc/            # NpcRenderPipeline.cs + NpcExportPipeline.cs (head+body+equipment)
+│   │   ├── Npc/            # NpcRenderPipeline.cs + NpcExportPipeline.cs (head+body+equipment), NpcNativeCapture12.cs (--gpu)
 │   │   └── Gltf/           # GLB validation
 │   ├── Formatters/         # Semdiff formatting, diff resolution
 │   ├── Show/               # Record display renderers (Actor, Item, Quest, Misc, Generic, Magic, WorldObject)
@@ -2109,6 +2349,7 @@ src/BethesdaMultitool/
 │   │   │   ├── Geometry/   # Packed geometry, topology
 │   │   │   ├── Conversion/ # NIF endian conversion
 │   │   │   └── Schema/     # NIF format schema (nif.xml)
+│   │   ├── Havok/          # HKX: Havok 2010.2 32-bit LE packfiles only (original Skyrim clips, skeletons, behavior graphs)
 │   │   ├── SaveGame/       # Changed form decoder (ACHR, ACRE, REFR, QUEST, etc.)
 │   │   ├── Travels/        # TES Travels mobile: Stormhold/, Dawnstar/, OblivionMobile/,
 │   │   │                   #   Shadowkey/, OblivionPsp/ (J2ME is BIG-endian, Shadowkey LITTLE)
@@ -2120,13 +2361,13 @@ src/BethesdaMultitool/
 │   ├── Pdb/                # PDB global resolver
 │   ├── Carving/            # Memory carver (file signature extraction)
 │   ├── Coverage/           # DMP structure coverage analysis
+│   ├── Repack/             # Xbox 360 New Vegas install to PC repacker (`repack <source> <output>`, Repacker tab)
 │   └── Utils/              # General utilities
-├── App/                    # WinUI 3 GUI (net10.0-windows TFM only)
-│   ├── Controls/           # XAML user controls (WorldMapControl, etc.)
-│   ├── Tabs/               # GUI tabs (SingleFileTab, BatchModeTab)
-│   ├── Helpers/            # EsmBrowserTreeBuilder, EsmPropertyFormatter
-│   └── HexViewer/          # Virtual-scrolling hex editor
-└── Repack/                 # Memory region repacking
+└── App/                    # WinUI 3 GUI (net10.0-windows TFM only)
+    ├── Controls/           # XAML user controls (WorldMapControl, etc.)
+    ├── Tabs/               # GUI tabs (SingleFileTab, BatchModeTab)
+    ├── Helpers/            # EsmBrowserTreeBuilder, EsmPropertyFormatter
+    └── HexViewer/          # Virtual-scrolling hex editor
 
 src/BethesdaMultitool/Core/Formats/Esm/Conversion/
 ├── EsmConverter.cs                     # Main conversion orchestrator
@@ -2599,9 +2840,9 @@ dotnet test --project tests/BethesdaMultitool.Tests/BethesdaMultitool.Tests.cspr
 ### Build Flags
 
 - `BuildTestsOnly=true` — Skips `net10.0-windows` TFM (WinUI 3 GUI). Saves ~2 min. Safe for test runs since the test project only targets `net10.0`. Also skips the standalone WinUI app projects (`BethesdaAudioTranscriber`, `BethesdaRendererProfiler`, `BethesdaMap2DProfiler`) — they depend on the dropped GUI TFM, so each no-ops its `Build` under this flag via `eng/SkipBuildInTestsOnly.targets` (wired in through a `BuildTestsOnly`-gated `CustomAfterMicrosoftCommonTargets`). Build them with a normal (no-flag) build.
-- `AnalyzerProfile=Development` is the local default. It retains .NET, Sonar, Roslynator, and test code analyzers while deferring trimming, single-file, and AOT analysis. `Full` is required for CI, pack, and publish. `Fast` skips build analyzers; the legacy `SkipAnalyzers=true` selects it. All profiles still enforce compiler errors.
+- `AnalyzerProfile=Development` is the local default. It runs the .NET SDK analyzers (latest-recommended), Roslynator 5.0.0 with Shared's `build/Multitool.Quality.globalconfig` baseline (projects named `BethesdaMultitool*`) and the test code analyzers while deferring trimming, single-file, and AOT analysis. ⚠ Sonar is gone since 2026-10-24 (`36244e964`; the installed SSAL license does not establish permission for agent-driven analysis): its former dispositions are source-review obligations listed in the shared analyzer documentation, not diagnostics to add back. `Full` is required for CI, pack, and publish. `Fast` skips build analyzers; the legacy `SkipAnalyzers=true` selects it. All profiles still enforce compiler errors.
 - Development and Fast use `bin/development`, `obj/development`, `bin/fast`, and `obj/fast`. Full retains `bin` and `obj`. Match the profile on build, restore, test, and `--no-build` commands. Switching profiles preserves each cache.
-- The wrapper's `-Full` includes GUI projects; `-AnalyzerProfile Full` selects complete analysis. They control different things. `-MaxNodes` limits projects; `-CompilerParallel $false` uses Roslyn's `/parallel-`. Analyzer exceptions (`AD0001`/`AD0002`) fail analyzed builds. See [shared analyzer documentation](shared/Multitool.Shared/docs/analyzer-profiles.md) for profiling and memory controls.
+- The wrapper's `-Full` includes GUI projects; `-AnalyzerProfile Full` selects complete analysis. They control different things. `-MaxNodes` limits projects; `-CompilerParallel $false` uses Roslyn's `/parallel-`. Analyzer exceptions (`AD0001`/`AD0002`) fail analyzed builds. See [shared analyzer documentation](shared/Multitool.Shared/docs/analyzer-profiles.md) for profiling and memory controls. Admission (`36244e964`): a build takes one of two machine-wide slots only while, on Windows, commit headroom (commit limit less committed bytes) is at least `-MinCommitHeadroomGB` (default 4) and available physical memory at least `-MinFreeGB` (default 0 on Windows; 4 elsewhere, where commit is not sampled); one `-TimeoutMinutes` (90) deadline covers the checkout lock, the slot and memory, and a slot or memory timeout names the last slot-held sample.
 
 ### A green build can still leave bin\ stale
 
@@ -2613,15 +2854,15 @@ assertions then PASS. Checking the DLL's mtime is NOT enough: COUNT the MSB3026 
 captured build output and compare obj\ against bin\ timestamps (and bin\BethesdaMultitool.dll
 against src\...\bin\BethesdaMultitool.dll) before believing a test run.
 ⚠ Capture build.ps1 to a FILE, not through a pipe. `build.ps1 ... | tail -n` buffers until the
-process exits, so a build that is queued on the machine-wide mutex (observed at ~50 minutes on
-2026-09-07) looks like a hung command with an empty log; redirecting to a log file shows the
-"Waiting for machine-wide build lock..." line immediately.
+process exits, so a build that is queued for admission (observed at ~50 minutes on 2026-09-07) looks
+like a hung command with an empty log. ⚠ A queued build prints NOTHING until it is admitted, then
+`Build slot N/2; <memory sample>.`, so an empty log file means it still waits for the checkout lock or a slot.
 ⚠ Run `tools/scripts/build.ps1` under `pwsh` (PowerShell 7), not `powershell`: the latter is Windows
 PowerShell 5.1 here and the script fails on `[SHA256]::HashData` before it compiles anything.
 
 ### Test Discipline: Synthetic Data Only
 
-Tests use synthetic byte fixtures by default. Tests that require real game data (retail masters, BSAs, dumps) are OPT-IN behind `RUN_BUCKET_B=1` via `BucketBTestGuard.SkipUnlessEnabled()` — never auto-enabled by detecting installed games. The default suite must stay fast (~1-2 min) everywhere. Two more opt-in gates follow the same pattern: `RUN_GPU_TESTS=1` (`GpuTestGuard`, tests that create D3D devices) and `RUN_SHADER_COMPILE_TESTS=1` (`ShaderCompileTestGuard`, tests that invoke the real D3D shader compiler).
+Tests use synthetic byte fixtures by default. Tests that require real game data (retail masters, BSAs, dumps) are OPT-IN behind `RUN_BUCKET_B=1` via `BucketBTestGuard.SkipUnlessEnabled()` — never auto-enabled by detecting installed games. The default suite must stay fast (~1-2 min) everywhere. Two more opt-in gates follow the same pattern: `RUN_GPU_TESTS=1` (`GpuTestGuard`, tests that create D3D devices) and `RUN_SHADER_COMPILE_TESTS=1` (`ShaderCompileTestGuard`, tests that invoke the real D3D shader compiler). The default suite's one licensed third-party data fixture, `tests/BethesdaMultitool.Tests/Resources/DialogueViews/0200AE2C.xml` (an MIT mod-author Creation Kit DialogueViews sidecar, `23463af76`), ships with its verbatim `LICENSE.txt` and a `SOURCE.md` naming repository, commit, original path and SHA-256 (its test hashes the LF-normalized bytes, since a Windows checkout may convert line endings): follow that pattern for licensed non-game data.
 
 Every real-asset test class additionally MUST carry `[Collection(SequentialIntegrationGroup.Name)]` and load masters via `RealAssetEsmCache.LoadAsync` (never dispose the returned result — the cache owns it). Without this, xUnit runs the multi-GB parses in parallel and the suite thrashes RAM until it never finishes. A full `RUN_BUCKET_B=1` sweep takes ~7 min and is for when the relevant code (semantic loader, schema decode, profiles) changes.
 
@@ -2681,6 +2922,12 @@ Keyboard shortcuts are declared via XAML `<KeyboardAccelerator>` — WinUI auto-
 - Nullable reference types: Enabled
 - Prefer braces for control flow
 - Async methods: suffix with `Async`
+- CLI help is never a literal (since `b7382f646`): every command, option and argument `Description` is a `Cli_*` entry
+  in `src/BethesdaMultitool/Strings/en-US/Resources.resw`, read through `CliText.Get` / `CliText.Format`.
+  `CliHelpLocalizationTests` (default suite) builds the real command tree under a pseudo-localized catalog and fails an
+  authored description that stays unchanged, or any change to command names, aliases, arity or the `mesh info --json`
+  output. Help follows the GUI's language preference (`CliText.UsePreferences`, read once per invocation; English with a
+  stderr warning when the preference file cannot be read).
 
 ## Key Dependencies
 
@@ -2692,3 +2939,17 @@ Keyboard shortcuts are declared via XAML `<KeyboardAccelerator>` — WinUI auto-
 | `System.CommandLine`                  | CLI argument parsing                                                |
 | `Spectre.Console`                     | Rich terminal output (tables, progress bars)                        |
 | `BCnEncoder.Net.ImageSharp`           | DDS/BC texture compression (DDXConv)                                |
+
+Versions: the production packages shared with Multitool.Shared (Magick.NET-Q16-AnyCPU 15.0.0, SharpGLTF,
+BCnEncoder.Net, SixLabors.ImageSharp, the Windows App SDK, Win2D, the CommunityToolkit controls) are pinned in
+`shared/Multitool.Shared/build/Multitool.Dependencies.props`, which `Directory.Packages.props` imports: change them
+there (Magick moved 2026-10-24, `4470ed54b`; Magick.NET 15 renamed `AlphaOption` to `AlphaAction`).
+⚠ `Microsoft.Graphics.Win2D` is not nuget.org's 1.4.0 but Shared's x64 source build
+`1.4.0-multitool.source.x64.20261024.2`, which `NuGet.Config`'s package source mapping restores ONLY from
+`shared/Multitool.Shared/third_party/Win2D/packages` (`36244e964`): a restore needs the submodule.
+⚠ Windows outputs carry Microsoft's package texts verbatim from `LICENSES/nuget/<package>/<version>/` (`f69138046`;
+the net10.0-windows ItemGroup in BethesdaMultitool.csproj copies them beside the GUI exe and its publish, never into
+the single file): the Windows App SDK 2.4.0, the Windows ML 2.1.74 it pulls in transitively (`onnxruntime.dll`; its
+SOURCE.md is the Eigen source-access note) and WebView2 1.0.3967.48. Nothing compares those folders with the restored
+versions, so a Shared pin bump or lock refresh that moves one must add the new version's texts by hand; the companion
+WinUI apps (BethesdaAudioTranscriber and the two profilers) copy none of them.
