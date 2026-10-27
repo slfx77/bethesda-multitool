@@ -9,7 +9,10 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 /// <param name="Width">The base level's width.</param>
 /// <param name="Height">The base level's height.</param>
 /// <param name="Rgba">The base level, row-major RGBA, row 0 the top (v = 0).</param>
-/// <param name="Source">Where it was found: the entry's dictionary or the loose <c>NAME.txd</c>.</param>
+/// <param name="Source">
+///     Where it was found: "the entry's texture dictionary", "the persistent stream NAME", or the loose <c>NAME.txd</c>
+///     entry's name.
+/// </param>
 /// <param name="FilterAddressing">The raster's filter/addressing word (header +0x68), the word the GE samples by.</param>
 /// <param name="Mipmapped">Whether the raster's format word carries the mipmap bit.</param>
 /// <param name="GeLevels">
@@ -31,34 +34,92 @@ internal sealed record OblivionPspDecodedTexture(
     IReadOnlyList<DecodedTextureMipLevel> SampledLevels,
     OblivionPspTexelAlpha Alpha);
 
+/// <summary>How a named texture of a zone resolved through its chain (<see cref="OblivionPspZoneTextures" />).</summary>
+internal enum OblivionPspTextureOutcome
+{
+    /// <summary>A raster matched and decoded: the material is textured.</summary>
+    Bound,
+
+    /// <summary>No dictionary of a complete chain holds the name: untextured, as the game draws it.</summary>
+    Unbound,
+
+    /// <summary>
+    ///     No searched dictionary holds the name, but the game may: the pack's persistent streams are not read, or part of
+    ///     the chain does not read. Untextured.
+    /// </summary>
+    Unresolved,
+
+    /// <summary>The bound raster does not decode: untextured (the game has already bound that raster).</summary>
+    Undecodable
+}
+
+/// <summary>Where a name bound: the dictionary and raster of the first match in the chain's walk.</summary>
+/// <param name="Role">The dictionary's stream role.</param>
+/// <param name="EntryName">The pack entry holding the dictionary.</param>
+/// <param name="DictionaryOrdinal">The dictionary's index among its entry's dictionaries.</param>
+/// <param name="RasterOrdinal">The raster's ordinal in its dictionary.</param>
+/// <param name="Shadowed">The later matches of the walk the binding shadows.</param>
+internal sealed record OblivionPspTextureBinding(
+    OblivionPspDictionaryRole Role,
+    string EntryName,
+    int DictionaryOrdinal,
+    int RasterOrdinal,
+    int Shadowed);
+
 /// <summary>What one world material draws with: its decoded texture, or why it has none.</summary>
 /// <param name="Texture">The texture, or null.</param>
-/// <param name="Problem">Why a named texture is not drawn, or null (also null for an untextured material).</param>
-internal sealed record OblivionPspMaterialTexture(OblivionPspDecodedTexture? Texture, string? Problem);
+/// <param name="Problem">
+///     Why a named texture is not drawn, or null (also null for an untextured material); for an Unbound name, the
+///     information text that says the game draws it untextured too.
+/// </param>
+internal sealed record OblivionPspMaterialTexture(OblivionPspDecodedTexture? Texture, string? Problem)
+{
+    /// <summary>How the name resolved, or null for a material that names no texture.</summary>
+    public OblivionPspTextureOutcome? Outcome { get; init; }
+
+    /// <summary>Where the name bound (Bound and Undecodable), or null.</summary>
+    public OblivionPspTextureBinding? Binding { get; init; }
+
+    /// <summary>
+    ///     Why a binding in a recognized pack is uncertain: a part of the walk before it does not read, so the game may
+    ///     bind the name there; null otherwise.
+    /// </summary>
+    public string? Warning { get; init; }
+}
 
 /// <summary>
 ///     The texture side of an Oblivion PSP zone world: reading the zone's own texture dictionaries
-///     (<see cref="RwPspTextureDictionaryReader" />) and resolving each material's texture by name in them
-///     (<see cref="OblivionPspZoneTextures" />, ASCII case-insensitively as the game compares), decoded by
-///     <see cref="RwPspTexture" /> (which unswizzles the PSP GE block order; every retail raster is swizzled).
+///     (<see cref="RwPspTextureDictionaryReader" />) and resolving each material's texture by name through the zone's texture
+///     chain (<see cref="OblivionPspZoneTextures" />, <see cref="OblivionPspTextureChain" />, ASCII case-insensitively as the
+///     game compares), decoded by <see cref="RwPspTexture" /> (which unswizzles the PSP GE block order; every retail raster
+///     is swizzled).
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <b>Lookup.</b> The entry's own dictionaries first, in stored order, then the loose <c>NAME.txd</c> entry. A name
-///         must match ONE raster: none is <c>missing</c> (and the catalog says which other zone entries hold it), more than
-///         one in the searched set is <c>ambiguous</c>. Neither is resolved by a first or a cross-entry match; the material
-///         is drawn untextured in its own color and the model document carries a diagnostic naming the problem (the
-///         census's rule for 2006-11-21 and 2007-1-11, where 1,483 and 30 render-world references resolve only in another
-///         entry). Names compare with ASCII a..z folded (placed-objects verifier correction C2, the game's 0x218DE0); this
-///         changes no retail world resolution (measured 2026-10-19).
+///         <b>Lookup</b> (Read and Emulated in 2006-11-21 and 2007-1-11:
+///         docs/formats/oblivion-psp-texture-binding-20261026.md). The game binds a material's texture once, at its stream
+///         read, through RenderWare's default find with no current dictionary: every live dictionary newest first, names
+///         with ASCII a..z folded, the first match, the last stored raster of a dictionary first. BMT's chain is the zone's
+///         own dictionaries, then, for a pack whose persistent stream list is read
+///         (<see cref="OblivionPspPersistentStreamTable" />), those streams' dictionaries newest first, then the loose
+///         <c>NAME.txd</c> entry. Other zones are never searched: the game releases and purges them before the zone's
+///         stream loads. So 2006-11-21 binds 50 of the 1,483 render-world references its zones do not hold to the persistent
+///         stream Body and leaves 1,433 untextured, as the game draws them; 2007-1-11 binds its 30 to Body. A name no live
+///         dictionary holds is drawn untextured in its own color, with an information diagnostic; one the chain cannot settle
+///         (an unrecognized pack, or a dictionary that does not read) with a warning.
 ///     </para>
 ///     <para>
-///         <b>Assumed</b> (materials verifier REPORT.md section 4 item 5): the game binds the newest live dictionary
-///         holding the name (the find 0x00218E6C walks every live dictionary, newest first, after the loader clears the
-///         current dictionary at 0x000B5BA8; section 2 item 7). Own-entry binding equals the game's only if this zone's
-///         dictionary is the newest when its world is read, which stream order supports (dictionary before world in 72 of
-///         72 2007-1-31 zones); otherwise 88 bound materials (2007-1-11, 2007-1-31, 2007-2-1; 43 in 2006-11-21) would take
-///         another raster's word, and with it the sampler, the GE levels and the alpha class.
+///         <b>Assumed</b> for the four builds whose persistent streams are not read (2006-6-9, 2007-1-31, 2007-2-1,
+///         2007-4-27): the own entry, then the loose <c>NAME.txd</c>. The own dictionary comes first in the game too (the
+///         zone's dictionary is stored before its world, so it is the newest at the world's read; 72 of 72 2007-1-31 zones).
+///         In 2007-1-31, 2007-2-1 and 2007-4-27 every world reference is held by its own entry, which the game searches
+///         first, so no world result there depends on the persistent streams; placed names may (with 2007-1-11's list,
+///         2007-1-31 and 2007-2-1 would bind CharTestSix's 31 CLUMP keys and one effect key: a what-if, design D5).
+///         2006-6-9 binds all 1,039 of its world references in its loose dictionaries, which stand in for G, the oldest
+///         live dictionary: if its executable follows the same rule the game searches them after every persistent stream
+///         (binding verifier V5), so its world result depends on its unread persistent list (Assumed: no persistent stream
+///         holds those names; 10 warrior references in 1_2_Crypt are also held by the class stream
+///         CEnemyBehaviour.PrisonGuard) and, through the '%s-%s.txd' transitions, on the zone it is entered from.
 ///     </para>
 ///     <para>
 ///         <b>Levels.</b> The texture keeps the levels the GE samples (<see cref="OblivionPspWorldSampler" />): the base
@@ -109,20 +170,6 @@ internal static class OblivionPspWorldTextures
             entryBytes.Length, 0, 0, entry.Name);
         return RwPspTextureDictionaryReader.TryRead(entryBytes, origin, OblivionPspWorldZone.MaximumDictionaryBytes,
             out error);
-    }
-
-    /// <summary>Resolves and decodes every material's texture (see the type remarks).</summary>
-    /// <param name="world">The decoded world.</param>
-    /// <param name="dictionaries">The entry's own dictionaries, in stored order.</param>
-    /// <param name="loose">The loose dictionary, or null.</param>
-    /// <param name="elsewhere">For a missing name, the other zone entries that hold it (may be empty).</param>
-    /// <param name="cancellationToken">Observed per texture.</param>
-    /// <returns>One resolution per material, index-aligned with the world's list.</returns>
-    public static IReadOnlyList<OblivionPspMaterialTexture> Resolve(RwWorld world,
-        IReadOnlyList<RwPspTextureDictionary> dictionaries, RwPspTextureDictionary? loose,
-        Func<string, IReadOnlyList<string>> elsewhere, CancellationToken cancellationToken)
-    {
-        return Resolve(world, new OblivionPspZoneTextures(dictionaries, loose, elsewhere), cancellationToken);
     }
 
     /// <summary>Resolves and decodes every material's texture through a zone's resolver (see the type remarks).</summary>

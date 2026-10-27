@@ -67,13 +67,13 @@ public sealed class OblivionPspPlacedObjectsRetailTests
         ["2006-6-9"] = new Expected((56, 0, 56, 7, 49), (140, 6, 7, 7), (2, 0, 21, 0), (4, 0, 0), (0, 2, 0),
             Classes(("CLUMP|" + InPlaceNone, 7), ("RWS|" + Additive, 117), ("RWS|" + Alpha, 5), ("RWS|" + Emitter, 6),
                 ("RWS|" + InPlaceBack, 1), ("RWS|" + InPlaceNone, 4))),
-        ["2006-11-21"] = new Expected((956, 0, 956, 172, 784), (2_679, 264, 412, 412), (216, 8, 252, 15), (35, 68, 6),
+        ["2006-11-21"] = new Expected((956, 0, 956, 172, 784), (2_679, 264, 412, 412), (216, 8, 255, 12), (35, 68, 6),
             (6, 18, 37),
             Classes(("CLUMP|" + InPlaceBack, 10), ("CLUMP|" + InPlaceNone, 77), ("CLUMP|" + NoA06, 85),
                 ("RWS|" + Additive, 1_790), ("RWS|" + AdditiveGu, 14), ("RWS|" + Alpha, 187),
                 ("RWS|" + MaterialAlpha, 210), ("RWS|" + Emitter, 264), ("RWS|" + InPlaceBack, 6),
                 ("RWS|" + InPlaceNone, 36))),
-        ["2007-1-11"] = new Expected((1_394, 0, 1_394, 236, 1_158), (3_732, 128, 514, 514), (382, 37, 306, 16),
+        ["2007-1-11"] = new Expected((1_394, 0, 1_394, 236, 1_158), (3_732, 128, 514, 514), (419, 0, 307, 15),
             (65, 83, 7), (7, 43, 21),
             Classes(("CLUMP|" + InPlaceBack, 3), ("CLUMP|" + InPlaceNone, 150), ("CLUMP|" + NoA06, 62),
                 ("CLUMP|" + Skinned + InPlaceNone, 29), ("RWS|" + Additive, 2_892), ("RWS|" + AdditiveGu, 7),
@@ -91,9 +91,11 @@ public sealed class OblivionPspPlacedObjectsRetailTests
     ///     nonfinite normals kept); the placements, those hidden at load and the drawn CLUMP / RWS split (claims 4 and 6);
     ///     the atomics, the emitters (claim 5) and the lit atomics with and without the hidden placements' ones (section
     ///     5.6; see the type remarks); every stored atomic flags word carrying rpATOMICRENDER (verifier d11: 5 on every
-    ///     atomic); the texture keys, distinct (entry, resource, name), that resolve in the zone's own dictionaries and those
-    ///     that do not (claim 14, case-folded); the atomic lights by type and the zone categories (claim 13); and the d11
-    ///     draw class table (claim 16) exactly.
+    ///     atomic); the texture keys, distinct (entry, resource, name), that bind through the zone's chain and those that
+    ///     do not (claim 14, case-folded; a recognized pack's persistent streams included: 2006-11-21 binds 3 more RWS keys
+    ///     to Effects, 2007-1-11 CharTestSix's 37 CLUMP keys to BipedArmour and 1 RWS key to Effects2, texture binding
+    ///     design D5); the atomic lights by type and the zone categories (claim 13); and the d11 draw class table (claim 16)
+    ///     exactly.
     /// </summary>
     /// <param name="date">The build's date.</param>
     [Theory]
@@ -389,6 +391,62 @@ public sealed class OblivionPspPlacedObjectsRetailTests
         Assert.Equal(206, placed.Sum(static mesh => mesh.Primitives.Count));
         Assert.Equal(82, model.Images.Count);
         Assert.Equal(64, OblivionPspWorldModelParts.WorldImageCount(model, geometry.World.Materials.Count));
+    }
+
+    /// <summary>
+    ///     Placed names bind through the persistent tail as the game's find walks it (texture binding design D5, D8): the
+    ///     newest persistent stream holding the name, and inside it the LAST stored raster. 2007-1-11 CharTestSix 'Hrud'
+    ///     binds BipedArmour raster 39, 64 x 128 (near miss: the first stored 'hrud', raster 14, 128 x 64); 'boots' binds
+    ///     BipedArmour raster 95, 64 x 64 (near misses: the older Armour 'boots' 64 x 128 and Body2 'Boots' 128 x 64);
+    ///     RhaltaOb_1's SFX_Blue_Flame binds Effects2 raster 18 (2007-1-11) and Effects raster 16 (2006-11-21);
+    ///     GlenpointOb_1's SFX_Flame_003 binds Effects raster 9, whose texel alpha is partial. Assumed for placed objects:
+    ///     no class or UI stream loaded after the persistent ones holds the name.
+    /// </summary>
+    /// <param name="date">The build's date.</param>
+    /// <param name="key">The zone's key.</param>
+    /// <param name="name">The texture name a placed material gives.</param>
+    /// <param name="stream">The persistent stream that binds it.</param>
+    /// <param name="raster">The raster's ordinal in that stream's dictionary.</param>
+    /// <param name="width">The raster's width.</param>
+    /// <param name="height">The raster's height.</param>
+    /// <param name="alpha">The texel alpha class, or empty when not pinned.</param>
+    [Theory]
+    [InlineData("2007-1-11", "chartestsix", "Hrud", "BipedArmour", 39, 64, 128, "Opaque")]
+    [InlineData("2007-1-11", "chartestsix", "boots", "BipedArmour", 95, 64, 64, "Opaque")]
+    [InlineData("2007-1-11", "rhaltaob_1", "SFX_Blue_Flame", "Effects2", 18, 64, 64, "")]
+    [InlineData("2006-11-21", "rhaltaob_1", "SFX_Blue_Flame", "Effects", 16, 64, 64, "Opaque")]
+    [InlineData("2006-11-21", "glenpointob_1", "SFX_Flame_003", "Effects", 9, 64, 64, "Partial")]
+    public async Task PersistentChain_BindsPlacedNames(string date, string key, string name, string stream, int raster,
+        int width, int height, string alpha)
+    {
+        await using var source = OpenRetail(date);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(catalog.TryGetEntry(OblivionPspWorldIds.ZonePrefix + key, out var entry), key);
+
+        var geometry = await source.LoadGeometryAsync(entry, token);
+
+        Assert.NotNull(geometry);
+        var resolutions = geometry.Objects.Placements.SelectMany(static placement => placement.Atomics)
+            .SelectMany(static atomic => atomic.Materials)
+            .Where(material => material.Material.Texture is { } texture &&
+                               OblivionPspTextureNameComparer.Instance.Equals(texture.Name, name))
+            .Select(static material => material.Texture).OfType<OblivionPspMaterialTexture>().Distinct().ToArray();
+        var resolution = Assert.Single(resolutions);
+        Assert.Equal(OblivionPspTextureOutcome.Bound, resolution.Outcome);
+        var binding = resolution.Binding;
+        Assert.NotNull(binding);
+        Assert.Equal((OblivionPspDictionaryRole.Persistent, stream, raster),
+            (binding.Role, binding.EntryName, binding.RasterOrdinal));
+        var texture = resolution.Texture;
+        Assert.NotNull(texture);
+        Assert.Equal((width, height), (texture.Width, texture.Height));
+        if (alpha.Length > 0)
+        {
+            Assert.Equal(alpha, texture.Alpha.ToString());
+        }
+
+        Assert.Null(resolution.Warning);
     }
 
     private static Expected January31()

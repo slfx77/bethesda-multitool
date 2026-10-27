@@ -37,12 +37,17 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     </para>
 ///     <para>
 ///         <b>Textures and samplers</b> (<see cref="OblivionPspWorldTextures" />, <see cref="OblivionPspWorldSampler" />):
-///         by name, ASCII case-insensitively as the game compares (0x218DE0), in the zone's own dictionaries (Assumed: the
-///         game binds the newest live dictionary holding the name;
-///         section 4 item 5), sampled by the BOUND RASTER's word, never the material's; a mip min filter carries the GE's
-///         levels as authored mips. A texture that is missing, ambiguous or undecodable leaves its material untextured,
-///         with one <see cref="TextureUnresolvedCode" /> diagnostic per problem; a world without texture coordinates
-///         (flags 0x84) binds none.
+///         by name, ASCII case-insensitively as the game compares (0x218DE0), through the zone's texture chain
+///         (<see cref="OblivionPspTextureChain" />: the zone's own dictionaries, then a recognized pack's persistent streams
+///         newest first, then the loose NAME.txd; read for 2006-11-21 and 2007-1-11), sampled by the BOUND RASTER's word,
+///         never the material's; a mip min filter carries the GE's levels as authored mips. A name no dictionary live when
+///         the zone loads holds leaves its material untextured as the game draws it, with one information
+///         <see cref="TextureUnboundCode" /> diagnostic per name; one the chain cannot settle (an unrecognized pack, part of
+///         the chain unread) or a raster that does not decode leaves it untextured with one
+///         <see cref="TextureUnresolvedCode" /> warning per problem; a binding past an unread part of the chain is drawn with
+///         a <see cref="TextureBindingUncertainCode" /> warning, and a recognized pack whose persistent streams do not all
+///         read carries one <see cref="PersistentStreamsUnreadCode" /> warning (an unrecognized pack gets neither). A world
+///         without texture coordinates (flags 0x84) binds none.
 ///     </para>
 ///     <para>
 ///         <b>Alpha and draw state</b> (<see cref="OblivionPspWorldAlpha" />): Blend, Mask (cutoff
@@ -56,8 +61,22 @@ internal static class OblivionPspWorldModelBuilder
     /// <summary>The document's source format.</summary>
     public const string FormatId = "bmt.oblivionpsp.world";
 
-    /// <summary>The code of a texture the material names but the zone cannot draw.</summary>
+    /// <summary>The code of a texture the material names but the zone cannot draw, and the game may (warning).</summary>
     public const string TextureUnresolvedCode = "bmt.oblivionpsp.world.texture-unresolved";
+
+    /// <summary>
+    ///     The code of a texture no dictionary live when the zone loads holds (a recognized pack): untextured, as the game
+    ///     draws it (information, one per name).
+    /// </summary>
+    public const string TextureUnboundCode = "bmt.oblivionpsp.world.texture-unbound";
+
+    /// <summary>
+    ///     The code of a binding found past a part of the chain that does not read: the game may bind another raster.
+    /// </summary>
+    public const string TextureBindingUncertainCode = "bmt.oblivionpsp.world.texture-binding-uncertain";
+
+    /// <summary>The code of a recognized pack whose persistent streams do not all read (once per document).</summary>
+    public const string PersistentStreamsUnreadCode = "bmt.oblivionpsp.world.persistent-streams-unread";
 
     /// <summary>The code of a bound raster whose filter byte has no GE filter, drawn with the viewer's filtering.</summary>
     public const string SamplerUndefinedCode = "bmt.oblivionpsp.world.sampler-undefined";
@@ -127,6 +146,11 @@ internal static class OblivionPspWorldModelBuilder
         var objects = OblivionPspPlacedObjectModel.Append(geometry, content, cancellationToken);
         var diagnostics = geometry.GetTextureProblems()
             .Select(static problem => new SceneDiagnostic(TextureUnresolvedCode, DocumentText.Raw(problem)))
+            .Concat(geometry.GetUnboundTextures().Select(static text =>
+                new SceneDiagnostic(TextureUnboundCode, DocumentText.Raw(text), SceneDiagnosticSeverity.Information)))
+            .Concat(geometry.GetBindingWarnings().Select(static warning =>
+                new SceneDiagnostic(TextureBindingUncertainCode, DocumentText.Raw(warning))))
+            .Concat(PersistentStreamDiagnostics(geometry.Chain))
             .Concat(problems)
             .Concat(geometry.Lights.Problems.Select(static problem =>
                 new SceneDiagnostic(LightUnreadCode, DocumentText.Raw(problem))))
@@ -141,6 +165,29 @@ internal static class OblivionPspWorldModelBuilder
             diagnostics: diagnostics, units: OblivionPspWorldFrame.DocumentUnits,
             sourceBasis: OblivionPspWorldFrame.DocumentBasis, nativeStates: nativeStates,
             layerSets: LayerSets(objects.HiddenNodes));
+    }
+
+    /// <summary>
+    ///     One <see cref="PersistentStreamsUnreadCode" /> warning when a recognized pack's persistent streams do not all read;
+    ///     none otherwise, an unrecognized pack included.
+    /// </summary>
+    /// <param name="chain">The zone's texture chain.</param>
+    /// <returns>The diagnostics.</returns>
+    public static IReadOnlyList<SceneDiagnostic> PersistentStreamDiagnostics(OblivionPspTextureChain chain)
+    {
+        ArgumentNullException.ThrowIfNull(chain);
+        if (chain.Persistent.List is not { } list || chain.Persistent.Problems.Count == 0)
+        {
+            return [];
+        }
+
+        return
+        [
+            new SceneDiagnostic(PersistentStreamsUnreadCode, DocumentText.Raw(
+                "the persistent streams of " + list.Build + " do not all read (" +
+                string.Join("; ", chain.Persistent.Problems) + "): a name they may hold is reported unresolved, not " +
+                "untextured as in the game, and a binding past them carries a warning"))
+        ];
     }
 
     /// <summary>

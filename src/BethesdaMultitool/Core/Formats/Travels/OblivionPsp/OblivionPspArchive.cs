@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
@@ -61,7 +62,7 @@ internal sealed class OblivionPspArchive
 
     private OblivionPspArchive(
         string filePath, bool isTagged, IReadOnlyList<OblivionPspArchiveEntry> entries,
-        long dataStart, long nameTableOffset, long nameTableSize)
+        long dataStart, long nameTableOffset, long nameTableSize, string directorySha256)
     {
         FilePath = filePath;
         IsTagged = isTagged;
@@ -69,6 +70,7 @@ internal sealed class OblivionPspArchive
         DataStart = dataStart;
         NameTableOffset = nameTableOffset;
         NameTableSize = nameTableSize;
+        DirectorySha256 = directorySha256;
     }
 
     /// <summary>
@@ -96,6 +98,18 @@ internal sealed class OblivionPspArchive
 
     /// <summary>Byte length of the name string table; it ends exactly at EOF.</summary>
     public long NameTableSize { get; }
+
+    /// <summary>
+    ///     The SHA-256 of the pack's directory, lower-case hex: the header as stored (16 or 20 bytes), then the record table,
+    ///     then the name table. Payload bytes are not hashed, so the directory names a pack by its entries' names, sizes and
+    ///     offsets alone, and a pack parsed from its file and the same pack read inside its UMD image get the same value.
+    /// </summary>
+    /// <remarks>
+    ///     It names a pack's build for <c>OblivionPspPersistentStreamTable</c> (Core/Worlds/OblivionPsp), whose rows are the
+    ///     builds whose boot executables were read. Measured over the six corpus packs (2026-10-26): six distinct values,
+    ///     2007-1-31 and 2007-2-1 included, whose packs differ by 32 bytes.
+    /// </remarks>
+    public string DirectorySha256 { get; }
 
     /// <summary>Rounds <paramref name="value" /> up to the next <see cref="PayloadAlignment" /> boundary.</summary>
     public static long Align(long value)
@@ -290,7 +304,20 @@ internal sealed class OblivionPspArchive
                 $"the payload run ends at {payloadBase + expectedOffset}, not on the name table at {nameTableOffset}.";
         }
 
-        archive = new OblivionPspArchive(path, isTagged, entries, dataStart, nameTableOffset, nameTableSize);
+        archive = new OblivionPspArchive(path, isTagged, entries, dataStart, nameTableOffset, nameTableSize,
+            DirectoryHash(head[..headerLength], table, names));
         return null;
+    }
+
+    /// <summary>
+    ///     The SHA-256 of a directory (<see cref="DirectorySha256" />): the header as stored, the records, the names.
+    /// </summary>
+    private static string DirectoryHash(ReadOnlySpan<byte> header, byte[] table, byte[] names)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(header);
+        hash.AppendData(table);
+        hash.AppendData(names);
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 }

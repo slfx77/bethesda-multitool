@@ -13,10 +13,11 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///         texture's word from its dictionary raster header (+0x68), never the material's texture word, which
 ///         <c>RwTextureStreamRead</c> applies only to a texture whose reference count is 1, and a texture found in a
 ///         dictionary is at 2 or more. The material word differs on 2,029 of 16,495 bound 2007-1-31 materials and samples
-///         differently on 10. The raster is the one bound by name (ASCII a..z folded, as the game's 0x218DE0 compares) in
-///         the zone's own dictionaries (Assumed: the game binds the newest live dictionary holding the name; section 4 item
-///         5, <see cref="OblivionPspWorldTextures" />). Placed objects sample the same way (placed-objects verifier claim 15:
-///         their bound words are only 0x1102 and 0x2102, one level each).
+///         differently on 10. The raster is the one bound by name (ASCII a..z folded, as the game's 0x218DE0 compares)
+///         through the zone's texture chain (<see cref="OblivionPspTextureChain" />: the game's default find, read for
+///         2006-11-21 and 2007-1-11; the zone's own dictionaries, then the loose NAME.txd, Assumed, for the builds whose
+///         persistent streams are not read; <see cref="OblivionPspWorldTextures" />). Placed objects sample the same way
+///         (placed-objects verifier claim 15: their bound words are only 0x1102 and 0x2102, one level each).
 ///     </para>
 ///     <para>
 ///         <b>Mapping</b> (read; identical at the immediate path 0x001EB454, the display-list builder and the cached-state
