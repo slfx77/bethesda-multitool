@@ -1591,7 +1591,8 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   per TRIANGLE at its centroid row through (texture, row) variant images (9,771; a stated approximation), zero view
 #   distance, no fog. 2D map: lit floor plan, rows in EXACT integers (⛔ a float64 blend drops a row on 757 pixels);
 #   a zone whose visible surface has a texture shift 8..31 keeps the height ramp (c0357b458 bound; retail 1..7).
-#   Bucket B: ShadowkeyZoneTexturesRetailTests pins every zone's terrain and floor-plan digests.
+#   Bucket B: ShadowkeyZoneTexturesRetailTests pins every zone's terrain and floor-plan digests; gate 2's Hop A checks
+#   each light-row variant image at 128 x 128 (c0357b458; a 256 x 64 reshape of the same indices passed before).
 # ⚑ Oblivion PSP WORLD MATERIALS AND LIGHTS READ from the EBOOT (`c4c75c04`; materials investigator + binding
 #   verifier, TestOutput/oblivion-psp-materials-verify-20261014/REPORT.md section 3;
 #   docs/formats/oblivion-psp-world-materials-20261015.md): the GE samples by the BOUND RASTER's +0x68 word, never the
