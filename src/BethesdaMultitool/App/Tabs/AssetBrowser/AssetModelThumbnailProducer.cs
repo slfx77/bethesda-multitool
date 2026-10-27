@@ -13,8 +13,9 @@ namespace BethesdaMultitool;
 /// <remarks>
 /// Shared's gallery owns admission, bounded resident artwork and stale-publication checks. This producer
 /// borrows that gallery's exact browse lease until its worker and native retirement drain. The capture
-/// thread starts only on the first model request. Self-contained static models reuse the application's
-/// persistent cache after content verification; external geometry and model families remain memory-only.
+/// thread starts only on the first model request. Complete model preparations reuse the application's
+/// persistent cache after companion/material and native texture content verification.
+/// Unstated or incomplete inputs remain memory-only.
 /// </remarks>
 internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
 {

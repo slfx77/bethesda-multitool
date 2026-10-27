@@ -92,12 +92,24 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
     }
 
     [Fact]
+    public void ChangedCompanionPreparationCannotServeOldPixels()
+    {
+        var original = Identity();
+        Assert.True(Store().TryStore(original, PrimaryHash, [], true, Image, Token));
+        var prepared = Prepared() with { PreparationSha256 = new string('a', 64) };
+        var changed = AssetModelThumbnailPersistence.Identity(prepared, "archive.bsa", "model.nif",
+            PrimaryHash, 1, 1, Code)!;
+        Assert.NotNull(Store().TryLoad(original, PrimaryHash, Plan, 1, Token));
+        Assert.Null(Store().TryLoad(changed, PrimaryHash, Plan, 1, Token));
+    }
+
+    [Fact]
     public void UnstatedDependenciesAndFallbackProfilesNeverPublish()
     {
         Assert.False(Store().TryStore(Identity(), PrimaryHash, null, true, Image, Token));
         Assert.False(Store().TryStore(Identity(), PrimaryHash, [], false, Image, Token));
         Assert.Null(Store().TryLoad(Identity(), PrimaryHash, Plan, 1, Token));
-        Assert.Null(AssetModelThumbnailPersistence.Identity(Prepared() with { HasSelfContainedStaticGeometry = false },
+        Assert.Null(AssetModelThumbnailPersistence.Identity(Prepared() with { PreparationSha256 = null },
             "archive.bsa", "model.nif", PrimaryHash, 1, 1, Code));
     }
 
@@ -128,5 +140,5 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
 
     private NifBrowserViewerSceneBuildResult Prepared() => new(new BethesdaViewerScene("model.nif",
         BethesdaViewerScenePurpose.RawNif, textureSourcePaths: [High, Low]), new([], []))
-        { HasSelfContainedStaticGeometry = true };
+        { PreparationSha256 = PrimaryHash };
 }

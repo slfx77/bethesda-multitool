@@ -42,6 +42,8 @@ public sealed class BethesdaViewerExternalSkeletonRigRetailTests
         using var service = NifBrowserService.CreateFromBsa(archivePath);
         var bodyData = Assert.IsType<byte[]>(service.ReadNifData(BodyPath));
         var build = service.BuildViewerSceneWithDiagnostics(bodyData, "bearbody.nif", BodyPath);
+        Assert.NotNull(build.PreparationSha256);
+        Assert.Equal(64, build.PreparationSha256.Length);
         var scene = Assert.IsType<BethesdaViewerScene>(build.Scene);
         var catalog = Assert.IsType<NifModelFamilyAnimationCatalog>(scene.ModelFamilyAnimations);
         Assert.Equal(NifModelFamilyAnimationResolutionStatus.Resolved, catalog.Status);
