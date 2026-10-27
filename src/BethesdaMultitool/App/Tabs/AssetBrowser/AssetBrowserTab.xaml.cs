@@ -4,6 +4,7 @@ using Windows.Storage.Pickers;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Concurrency;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Media.Music;
 using BethesdaMultitool.Core.Vfs;
@@ -732,7 +733,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private void ShowMeshOrLevel(AssetNode node)
     {
         var session = _session;
-        var isLevel = session is not null && ClassicLevelPreviewSource.CanPreview(session, node);
+        var isNif = AssetNifPreviewSource.IsCandidate(node);
+        var isLevel = !isNif && session is not null && ClassicLevelPreviewSource.CanPreview(session, node);
         if (AssetLevel2DSource.ThreeDimensionalOnlyNote(node, isLevel) is { } mapsNote)
         {
             // ShowLevel2D has just put up the idle prompt, which asks for a map file while one is selected; a level
@@ -740,29 +742,45 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             MapViewerPlaceholder.Text = mapsNote;
         }
 
-        if (session is null || (!isLevel && !ClassicMeshPreviewSource.CanPreview(session, node)))
+        if (session is null || (!isNif && !isLevel && !ClassicMeshPreviewSource.CanPreview(session, node)))
         {
             HideMesh();
             ShowNoPreview(node);
             return;
         }
 
-        SetPreviewStatus(isLevel ? $"Assembling {node.Name}..." : $"Loading {node.Name}...");
+        RuntimeLocalization.SetText(AssetPreviewStatusText,
+            isLevel ? "AssetPreview_AssemblingModel" : "AssetPreview_LoadingModel", node.Name);
         _ = RunPreviewAsync(_meshLoad,
-            token => isLevel
-                ? ClassicLevelPreviewSource.TryLoad(session, node, token)
-                : ClassicMeshPreviewSource.TryLoad(session, node, token),
-            scene =>
+            token =>
             {
+                try
+                {
+                    if (isNif)
+                    {
+                        var prepared = AssetNifPreviewSource.Load(session, node, token);
+                        return (Scene: prepared.Scene, Warning: prepared.ExternalGeometry.IncompleteWarningMessage);
+                    }
+                    return (Scene: isLevel ? ClassicLevelPreviewSource.TryLoad(session, node, token)
+                        : ClassicMeshPreviewSource.TryLoad(session, node, token), Warning: (string?)null);
+                }
+                catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or
+                    ArgumentException or NotSupportedException or InvalidOperationException)
+                {
+                    return (Scene: (BethesdaViewerScene?)null, Warning: failure.Message);
+                }
+            },
+            prepared =>
+            {
+                var scene = prepared.Scene;
                 if (scene is null)
                 {
                     // Retire the previous scene first: the viewer stays visible otherwise, so a level that
                     // resolved nothing left the last one on screen beside this node's failure message.
                     HideMesh();
                     ShowNoPreview(node);
-                    SetPreviewStatus(isLevel
-                        ? $"{node.Name} - resolved no geometry against the meshes beside it"
-                        : $"{node.Name} - could not be read as a mesh");
+                    RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_ModelUnavailable", node.Name,
+                        prepared.Warning ?? Strings.Get("AssetPreview_NoModelGeometry"));
                     return;
                 }
 
@@ -786,8 +804,11 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                     Logger.Instance.Info(notes);
                 }
 
-                RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_MeshFormat", node.Name,
-                    scene.Nodes.Count);
+                if (prepared.Warning is { } warning)
+                    RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_ModelIncomplete", node.Name, warning);
+                else
+                    RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_MeshFormat", node.Name,
+                        scene.Nodes.Count);
             });
     }
 
