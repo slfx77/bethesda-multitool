@@ -149,6 +149,8 @@ public static class RenderCommand
 
         // NPC head rendering subcommand
         command.Subcommands.Add(RenderNpcCommand.Create());
+        // The Assets gallery's native NIF adapter and transparent prop framing, without opening a window.
+        command.Subcommands.Add(NativeModelCaptureCommand.Create());
         // Native offscreen capture of a classic world's 3D scene (Windows GUI build; portable exits 2)
         command.Subcommands.Add(ClassicWorldNativeCaptureCommand.Create());
         // Native terrain/material capture with bounded world selection (portable exits 2 without file access).
