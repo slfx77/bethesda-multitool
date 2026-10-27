@@ -357,11 +357,12 @@ public sealed partial class SingleFileTab
                     : p.phase);
             }));
 
-        _semanticLoadTask = profile == null
+        var actorService = _npcBrowserService;
+        var semanticLoadTask = _semanticLoadTask = profile == null
             ? LoadSemanticResultAsync(reconProgress, esmFileBuffer)
             : profile.TimeAsync("Semantic parse", () => LoadSemanticResultAsync(reconProgress, esmFileBuffer));
 
-        var loaded = await _semanticLoadTask;
+        var loaded = await semanticLoadTask;
         if (profile == null)
         {
             _session.AdoptSemanticSession(loaded);
@@ -373,6 +374,14 @@ public sealed partial class SingleFileTab
 
         if (_session.SemanticResult != null)
         {
+            // Structural actor rows can publish before races are parsed. Refresh their bound text
+            // only for the same opening; artwork and actor selection remain unchanged.
+            if (!_npcViewerDisposed && ReferenceEquals(semanticLoadTask, _semanticLoadTask) &&
+                ReferenceEquals(actorService, _npcBrowserService))
+            {
+                _actorGallery?.RefreshText();
+            }
+
             // TESForm struct regions are added by the core pipeline (PostProcessMetadataAsync).
             // Terrain mesh regions depend on semantic parse enrichment, so add them here.
             if (profile == null)
