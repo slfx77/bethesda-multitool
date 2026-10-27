@@ -213,8 +213,9 @@ hop R keeps refusing a C != I shape without a partition and names this fallback.
 
 ## 9. What it means for BMT
 
-- **Positions: no change.** BMT writes joint world times inverse bind, which is `BoneWorld_i * SkinToBone_i`; the
-  engine draws exactly that. NiSkinData's overall transform stays metadata.
+- **Position matrix construction: no change.** BMT writes joint world times inverse bind, which is
+  `BoneWorld_i * SkinToBone_i`; the engine draws exactly that. NiSkinData's overall transform stays metadata.
+  The choice of blending those matrices is addressed by the native correction below.
 - **The shape's own transform**, for a skinned shape, matters only for the culling bound, CPU-built decals and the
   non-Bethesda Gamebryo path; it does not move a drawn vertex.
 - **Normals**: the engine uses `normalize(sum_i w_i (s_i R_i) n)`, not the inverse transpose. Where a rest pose differs
@@ -227,3 +228,65 @@ hop R keeps refusing a C != I shape without a partition and names this fallback.
   the refuted "C applied" rule for its self-check. Over the existing receipts gate 1a moves from 178 pass / 44 unproved
   to 185 pass / 37 unproved (the 37 are collision objects), gate 1c stays 32 / 0, Starfield 67 / 0 and Shadowkey
   22 / 9 unproved (zone placement).
+
+### Native skin blending correction — October 27, 2026
+
+The matrix construction above is correct, but does not authorize replacing the
+weighted matrix sum with dual-quaternion blending when each joint is rigid. The
+native static materializer and dynamic actor pose now select linear blending for
+FO3/FNV positions, normals, tangents and bitangents. Seven independent numerical
+cases cover unequal bone weights, direction normalization after bone scale,
+changed-frame refresh, and retention of Oblivion's previous behavior. That last
+case is a compatibility check, not an Oblivion engine-fidelity claim.
+
+The engine proof remains scoped to the Bethesda hardware-skinned draw described
+above; the untraced PC Standard fallback is still open. Legacy CPU sprite
+extractors are outside this native-rendering correction.
+
+## 10. FNV specular CPU binding — October 27, 2026
+
+Read-only disassembly of the PC runtime image and the named Xbox 360 image closes
+the CPU bindings behind the installed `SLS2047.pso` specular equation:
+
+- PC: `TestOutput/rea-trial-20261026/FalloutNV_1.4_runtime.exe`, SHA256
+  `59d8b98c48e2d3ffa8ee7da076d302749e35807b57073568e2248a2542fa0de9`.
+- Xbox 360: `Sample/DebugSymbols/Fallout - New Vegas (X360)/2010-8-22 Fallout_Release_MemDebug/Fallout_Release_MemDebug.exe`
+  with its matching PDB, SHA256
+  `ff2188b9dc168d49a765d01cb8ed0376ac06b5cce0846b6c521cf8923cdd2312`.
+
+### Gloss exponent
+
+PC registration `0x00B7F0B7..0x00B7F0D7` binds `Toggles` (`c27`) to
+`0x011FA2D0`. Function `0x00C02D90` reads `material + 0x38` at `0x00C02DE8`
+and stores it into `c27.z` (`0x011FA2D8`) at `0x00C02E09`. Its null-material
+fallback at `0x01018F5C` is 30.0f. Named Xbox function
+`ShadowLightShader::UpdateTogglesConstant` (`0x82AF2E80`) matches: the read at
+`0x82AF2EF0` uses `apMat + 0x38`, with fallback 30 at `0x8200D8F0`.
+PDB `NiMaterialProperty` field list `0xF684` identifies offset 56 as `m_fShine`.
+
+Thus `Toggles.z = material.m_fShine`, or 30 without a material. The Deathclaw's
+authored gloss 30 is supported directly, not an estimate of an unknown global.
+
+### Light color
+
+PC registration `0x00B7EF64..0x00B7EF87` binds `LightColors` (`c3`) to
+`0x011FA0D0`. Writer `0x00B70820` corresponds to named Xbox
+`BSShaderLightingProperty::SetLight1x2x` (`0x82A5EC00`). Its ordinary directional
+branch computes:
+
+`LightColors[i].rgb = NiLight.diffuse * dimmer * geometryForcedDarkness * lightLODDimmer`
+
+The dimmer is capped at 1 without HDR; exterior HDR additionally applies the
+engine sunlight dimmer. Other render-pass-specific multipliers exist, so this
+equation is not a claim about every lighting pass. PC reads diffuse RGB at
+`NiLight + 0xD4/0xD8/0xDC` and stores at `0x00B70D31..0x00B70D57`. The Xbox
+PDB identifies `NiLight + 0x100` as `m_kDiff`, `+0xF0` as `m_fDimmer`,
+`ShadowSceneLight + 0xD0` as `fLODDimmer`, and shader property `+0x74` as
+`fForcedDarkness`.
+
+Material specular RGB is absent from this ordinary binding. Suppressing the
+Deathclaw highlight with its black material tint would contradict this path.
+Its original DXT1 normal texture has fully opaque alpha, so there is also no
+missing alpha mask to restore. Current skinned normals, studio-light inputs
+versus game lighting, and final compositing remain separate appearance checks;
+these bindings alone do not establish full visual parity.

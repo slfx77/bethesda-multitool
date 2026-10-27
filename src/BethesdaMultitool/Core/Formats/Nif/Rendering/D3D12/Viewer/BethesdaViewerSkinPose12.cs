@@ -1,12 +1,14 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Skinning;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.Viewer;
 
-/// <summary>The existing dynamic DQS/LBS skin scratch, consuming the current pre-skin streams on every pose.</summary>
+/// <summary>Dynamic skin scratch, preserving the game's blend rule and current pre-skin streams on every pose.</summary>
 internal sealed class BethesdaViewerSkinPose12
 {
+    private readonly bool _usesLinearSkinning;
     private readonly float[] _localBitangents;
     private readonly float[] _localNormals;
     private readonly float[] _localPositions;
@@ -24,8 +26,10 @@ internal sealed class BethesdaViewerSkinPose12
     internal BethesdaViewerSkinPose12(
         DecodedBethesdaViewerSkinBinding12 skin,
         GpuMeshUploader.GpuVertex[] vertices,
-        int nodeCount)
+        int nodeCount,
+        BethesdaGame game)
     {
+        _usesLinearSkinning = UsesLinearSkinning(game);
         if (skin.JointNodeIndices.Length == 0 ||
             skin.JointNodeIndices.Length != skin.InverseBindMatrices.Length)
         {
@@ -83,7 +87,7 @@ internal sealed class BethesdaViewerSkinPose12
                 _inverseBindMatrices[jointIndex] * nodeWorlds[_jointNodeIndices[jointIndex]];
         }
 
-        if (NifSkinningMath.AnalyzeDualQuaternionCompatibility(_skinMatrices).CanUse)
+        if (!_usesLinearSkinning && NifSkinningMath.AnalyzeDualQuaternionCompatibility(_skinMatrices).CanUse)
         {
             NifSkinningMath.BuildDualQuaternions(_skinMatrices, _dualQuaternions);
             NifSkinningMath.ApplySkinningPositionsDqs(
@@ -126,6 +130,15 @@ internal sealed class BethesdaViewerSkinPose12
             vertices[vertexIndex].Bitangent = bitangent;
         }
     }
+
+    /// <summary>
+    /// FO3/FNV's recovered skinned draw blends bone matrices for positions and directions;
+    /// rigid transforms do not authorize substituting a dual-quaternion blend.
+    /// See docs/formats/fnv-skinned-draw-20261008.md, sections 3 and 9.
+    /// Other games retain their existing rule pending their own engine qualification.
+    /// </summary>
+    internal static bool UsesLinearSkinning(BethesdaGame game) =>
+        game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas;
 
     private static (int BoneIdx, float Weight)[][] FilterInfluences(
         (int BoneIdx, float Weight)[][] source,

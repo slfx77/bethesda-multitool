@@ -464,8 +464,9 @@ internal static class BethesdaViewerScenePoseMaterializer12
             WriteVector(bitangents, offset, vertex.Bitangent);
         }
 
-        var compatibility = NifSkinningMath.AnalyzeDualQuaternionCompatibility(skinMatrices);
-        var useDualQuaternionSkinning = compatibility.CanUse;
+        var usesEngineLinearSkinning = BethesdaViewerSkinPose12.UsesLinearSkinning(scene.Game);
+        var useDualQuaternionSkinning = !usesEngineLinearSkinning &&
+            NifSkinningMath.AnalyzeDualQuaternionCompatibility(skinMatrices).CanUse;
         var posedPositions = useDualQuaternionSkinning
             ? NifSkinningMath.ApplySkinningPositionsDqs(
                 positions, effectiveInfluences, skinMatrices)
@@ -506,7 +507,7 @@ internal static class BethesdaViewerScenePoseMaterializer12
             vertices[vertexIndex].Bitangent = bitangent;
         }
 
-        return !useDualQuaternionSkinning;
+        return !usesEngineLinearSkinning && !useDualQuaternionSkinning;
 
         static void WriteVector(float[] target, int offset, Vector3 value)
         {

@@ -104,7 +104,7 @@ public sealed class OriginalSkyrimSkinTests
         Assert.Empty(posed.UnsupportedMeshParts);
         var live = (GpuMeshUploader.GpuVertex[])decoded.MeshParts[0].Submesh.Vertices.Clone();
         BethesdaViewerOriginalSkyrimSkin12.SetModelBasis(live);
-        var scratch = new BethesdaViewerSkinPose12(decoded.MeshParts[0].Skin!, live, decoded.Nodes.Count);
+        var scratch = new BethesdaViewerSkinPose12(decoded.MeshParts[0].Skin!, live, decoded.Nodes.Count, decoded.Game);
         var worlds = decoded.Nodes.Select(item => item.WorldTransform).ToArray();
         scratch.Pose(worlds, live, modelBasis: true);
         var expected = linearFallback ? new Vector3(-.5f, .625f, .25f) : new Vector3(-1f, .5f, .25f);

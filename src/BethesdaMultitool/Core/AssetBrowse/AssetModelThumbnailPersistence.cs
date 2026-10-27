@@ -19,7 +19,7 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// </remarks>
 internal sealed class AssetModelThumbnailPersistence(ApplicationThumbnailCache pixels, ActorTileManifestStore manifests)
 {
-    private const string Rule = "bmt-nif-tile/v2;initial-pose-time-zero;iso-front-lower-left;msaa4;hdr-gamma-aces;rgba8";
+    private const string Rule = "bmt-nif-tile/v3;initial-pose-time-zero;fallout-linear-skin;iso-front-lower-left;msaa4;hdr-gamma-aces;rgba8";
 
     /// <summary>Encodes every fixed capture input plus the same-read primary content and selected occurrence.</summary>
     internal static byte[]? Identity(NifBrowserViewerSceneBuildResult prepared, string source, string path,
