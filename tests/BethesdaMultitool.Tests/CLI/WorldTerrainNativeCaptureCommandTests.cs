@@ -42,6 +42,8 @@ public sealed class WorldTerrainNativeCaptureCommandTests
         var pixels = Assert.IsType<Option<int>>(capture.Options.Single(option => option.Name == "--size"));
         Assert.Equal(4, parsed.GetValue(cells));
         Assert.Equal(1024, parsed.GetValue(pixels));
+        var imageSpace = Assert.IsType<Option<string>>(capture.Options.Single(option => option.Name == "--imagespace"));
+        Assert.Equal("none", parsed.GetValue(imageSpace));
         WorldTerrainNativeCaptureCommand.ValidateOptions("TestWorld", int.MinValue + 2, int.MaxValue - 2,
             1, 64, "preview.PNG");
     }
@@ -80,12 +82,15 @@ public sealed class WorldTerrainNativeCaptureCommandTests
     }
 
     /// <summary>Valid portable syntax returns unsupported without even probing missing sources or texture archives.</summary>
-    [Fact]
-    public async Task PortableExecutionReportsUnavailableWithoutOpeningInputsOrCreatingOutputs()
+    [Theory]
+    [InlineData("none")]
+    [InlineData("automatic")]
+    [InlineData("0x00000200")]
+    public async Task PortableExecutionReportsUnavailableWithoutOpeningInputsOrCreatingOutputs(string imageSpace)
     {
         var root = UncreatedDirectory();
         var arguments = Arguments(Path.Combine(root, "missing.esm"), Path.Combine(root, "output", "preview.png"))
-            .Concat(["--textures-archive", Path.Combine(root, "missing.bsa")]).ToArray();
+            .Concat(["--textures-archive", Path.Combine(root, "missing.bsa"), "--imagespace", imageSpace]).ToArray();
         var parsed = WorldTerrainNativeCaptureCommand.Create().Parse(arguments);
         Assert.Empty(parsed.Errors);
         Assert.Equal(2, await parsed.InvokeAsync(cancellationToken: TestContext.Current.CancellationToken));

@@ -555,62 +555,8 @@ public sealed partial class WorldView3DControl
         if (_imagespaceMode != ImagespaceSelectionMode.None
             && formId is { } id && _data.ImageSpacesByFormId.TryGetValue(id, out var imgs))
         {
-            if (modernImagespaceFamily)
-            {
-                settings = Core.Formats.Nif.Rendering.Gpu.D3D12.GpuTonemapSettings
-                    .ApplyModernImageSpace(settings, imgs);
-            }
-            else if (imgs.Hdr is { } hdr)
-            {
-                settings = settings with
-                {
-                    // TESImageSpace::Load copies this complete block. Zero is authored data for every
-                    // field, not only EmissiveMult/BrightClamp; do not silently substitute FNV defaults.
-                    TargetLum = hdr.TargetLum,
-                    UpperLumClamp = hdr.UpperLumClamp,
-                    EyeAdaptSpeed = hdr.EyeAdaptSpeed,
-                    // Raw engine copy: zero is authored data, not an "unset" sentinel.
-                    EmissiveMult = Core.Formats.Nif.Rendering.Gpu.D3D12.GpuTonemapSettings
-                        .ResolveEmissiveMult(settings.EmissiveMult, hdr.EmissiveMult,
-                            hdrEnabled, imagespaceModifiersEnabled: true),
-                    BlurRadius = hdr.BlurRadius,
-                    BlurPasses = hdr.BlurPasses,
-                    BrightScale = hdr.BrightScale,
-                    BrightClamp = hdr.BrightClamp,
-                    // ImageSpaceManager::ApplyCurrentParameterData copies classic hdrData[11]
-                    // into the global consumed by directional-light setup. Keep it in scene state;
-                    // it is not part of the display composite.
-                    SunlightScale = hdr.SunlightDimmer
-                };
-            }
-
-            if (imgs.Cinematic is { } cin)
-            {
-                settings = settings with
-                {
-                    Saturation = cin.Saturation,
-                    ContrastAvgLum = cin.ContrastAvgLum,
-                    Contrast = cin.Contrast,
-                    Brightness = cin.Brightness,
-                    // Retain the parsed source mask for capture telemetry. Only the 148- and 152-byte
-                    // classic DNAM layouts author it; the 132-byte and Creation-era split/packed
-                    // cinematic layouts do not. The shipped
-                    // FO3/FNV composite shader itself does not consume this metadata.
-                    CinematicFlags = Core.Formats.Nif.Rendering.Gpu.D3D12.GpuTonemapSettings
-                        .ResolveCinematicFlags(settings.CinematicFlags, cin)
-                };
-            }
-
-            if (imgs.Tint is { } tint)
-            {
-                settings = settings with
-                {
-                    TintR = tint.Red,
-                    TintG = tint.Green,
-                    TintB = tint.Blue,
-                    TintAmount = tint.Amount
-                };
-            }
+            settings = Core.Formats.Nif.Rendering.Gpu.D3D12.GpuTonemapSettings
+                .ApplyImageSpace(settings, imgs, hdrEnabled);
         }
 
         // Creation-era WTHR IMSP entries reference IMGS records directly. FO4's recovered
