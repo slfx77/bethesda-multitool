@@ -44,7 +44,8 @@ public sealed class AssetNifPreviewSourceTests : IDisposable
             var prepared = AssetNifPreviewSource.Load(session, node, TestContext.Current.CancellationToken,
                 out var primaryHash, out var selectedSource);
             scene = Assert.IsType<BethesdaViewerScene>(prepared.Scene);
-            Assert.True(prepared.HasSelfContainedStaticGeometry);
+            Assert.NotNull(prepared.PreparationSha256);
+            Assert.Equal(64, prepared.PreparationSha256.Length);
             Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)), primaryHash);
             Assert.Equal(source, selectedSource);
             Assert.True(prepared.ExternalGeometry.IsComplete);

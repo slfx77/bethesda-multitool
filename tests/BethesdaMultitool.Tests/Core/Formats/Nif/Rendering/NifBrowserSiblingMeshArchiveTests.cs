@@ -200,6 +200,60 @@ public sealed class NifBrowserSiblingMeshArchiveTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PreparationIdentityTracksExternalBytesDespiteUnchangedSizeAndDate(bool archived)
+    {
+        var root = Directory.CreateTempSubdirectory("nif-preparation-inputs-").FullName;
+        try
+        {
+            var primary = Path.Combine(root, "Starfield - Meshes01.ba2");
+            var sibling = Path.Combine(root, "Starfield - Meshes02.ba2");
+            var nif = BuildStarfieldNif(@"primary\triangle", @"sibling\triangle");
+            var mesh = BuildStarfieldMesh();
+            if (archived)
+                File.WriteAllBytes(primary, BuildGnrlBa2((NifPath, nif), (PrimaryMeshPath, mesh)));
+            else
+            {
+                Directory.CreateDirectory(Path.Combine(root, "geometries", "primary"));
+                Directory.CreateDirectory(Path.Combine(root, "geometries", "sibling"));
+                File.WriteAllBytes(Path.Combine(root, "geometries", "primary", "triangle.mesh"), mesh);
+                sibling = Path.Combine(root, "geometries", "sibling", "triangle.mesh");
+            }
+            void WriteSibling() => File.WriteAllBytes(sibling,
+                archived ? BuildGnrlBa2((SiblingMeshPath, mesh)) : mesh);
+            NifBrowserViewerSceneBuildResult Prepare()
+            {
+                using var source = archived ? NifBrowserService.CreateFromBsa(primary)
+                    : NifBrowserService.CreateFromDirectory(root);
+                return source.BuildViewerSceneWithDiagnostics(nif, NifPath, NifPath);
+            }
+            WriteSibling();
+            var first = Prepare();
+            Assert.NotNull(first.PreparationSha256);
+            Assert.Equal(2, first.Scene!.MeshParts.Count);
+            Assert.Equal(1f, first.Scene.MeshParts[1].Submesh.Positions[3], 3);
+            Assert.Equal(first.PreparationSha256, Prepare().PreparationSha256);
+            var stamp = File.GetLastWriteTimeUtc(sibling);
+            var length = new FileInfo(sibling).Length;
+            // The independently encoded mesh scale follows version, index count and three ushort indices.
+            BitConverter.GetBytes(2f).CopyTo(mesh, 14);
+            WriteSibling();
+            File.SetLastWriteTimeUtc(sibling, stamp);
+            Assert.Equal(length, new FileInfo(sibling).Length);
+            var second = Prepare();
+            Assert.True(second.ExternalGeometry.IsComplete);
+            Assert.Equal(2f, second.Scene!.MeshParts[1].Submesh.Positions[3], 3);
+            Assert.NotEqual(first.PreparationSha256, second.PreparationSha256);
+            File.Delete(sibling);
+            var missing = Prepare();
+            Assert.False(missing.ExternalGeometry.IsComplete);
+            Assert.Null(missing.PreparationSha256);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     private static byte[] BuildGnrlBa2(params (string Path, byte[] Data)[] files)
     {
         const int headerSize = 24;

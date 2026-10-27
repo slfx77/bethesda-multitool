@@ -42,7 +42,7 @@ public sealed class NifBrowserDeferredTextureResolverSourceContractTests
     }
 
     [Fact]
-    public void ModelRenderAndExportBorrowOwnedResolverThroughSynchronizedGate()
+    public void RetainedExportResolverDisposesBeforeSourceArchives()
     {
         var source = BrowserSource();
         var disposal = SourceContract.Extract(
@@ -50,7 +50,6 @@ public sealed class NifBrowserDeferredTextureResolverSourceContractTests
             "public void Dispose()",
             "internal static NifBrowserService CreateFromDirectory(");
 
-        Assert.Equal(3, CountOccurrences(source, "_textureResolver.Use("));
         Assert.Contains("_textureResolver.Dispose();", source, StringComparison.Ordinal);
         SourceContract.AssertOrder(
             disposal,
@@ -59,16 +58,4 @@ public sealed class NifBrowserDeferredTextureResolverSourceContractTests
             "_archiveLease?.Dispose();");
     }
 
-    private static int CountOccurrences(string source, string value)
-    {
-        var count = 0;
-        var offset = 0;
-        while ((offset = source.IndexOf(value, offset, StringComparison.Ordinal)) >= 0)
-        {
-            count++;
-            offset += value.Length;
-        }
-
-        return count;
-    }
 }

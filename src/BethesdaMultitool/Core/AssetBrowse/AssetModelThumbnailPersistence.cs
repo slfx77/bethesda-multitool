@@ -9,23 +9,24 @@ using Slfx77.Multitool.Core.Media;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
-/// <summary>Reuses the application's pixel and dependency stores for self-contained static NIF tiles.</summary>
+/// <summary>Reuses the application's pixel and dependency stores for source-qualified NIF initial-pose tiles.</summary>
 /// <remarks>
-/// Preparation runs afresh before lookup. This proves the model still has no skeleton, rigid sibling,
-/// external geometry/material expansion or animation dependency. Native texture reads, including misses,
+/// Preparation runs afresh before lookup and states the exact primary, skeleton, rigid sibling,
+/// external geometry and material bytes used for the fixed initial pose. Native texture reads, including misses,
 /// are verified by content on every disk lookup. No archive-size or modification-time shortcut is used.
 /// Other models remain viewable without persistence. The actor manifest codec is a generic dependency
 /// list; model-prefixed identities keep these entries disjoint without a second cache or pixel budget.
 /// </remarks>
 internal sealed class AssetModelThumbnailPersistence(ApplicationThumbnailCache pixels, ActorTileManifestStore manifests)
 {
-    private const string Rule = "bmt-static-nif-tile/v1;iso-front-lower-left;msaa4;hdr-gamma-aces;rgba8";
+    private const string Rule = "bmt-nif-tile/v2;initial-pose-time-zero;iso-front-lower-left;msaa4;hdr-gamma-aces;rgba8";
 
     /// <summary>Encodes every fixed capture input plus the same-read primary content and selected occurrence.</summary>
     internal static byte[]? Identity(NifBrowserViewerSceneBuildResult prepared, string source, string path,
         string primarySha256, int extent, double scale, Guid code)
     {
-        if (!prepared.HasSelfContainedStaticGeometry || prepared.Scene is not { GeneratedTextures.Count: 0 } scene)
+        if (prepared.PreparationSha256 is not { Length: 64 } preparationHash ||
+            !prepared.ExternalGeometry.IsComplete || prepared.Scene is not { GeneratedTextures.Count: 0 } scene)
             return null;
         ArgumentOutOfRangeException.ThrowIfLessThan(extent, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(extent, 1024);
@@ -38,6 +39,7 @@ internal sealed class AssetModelThumbnailPersistence(ApplicationThumbnailCache p
             writer.Write(source);
             writer.Write(path);
             writer.Write(Convert.FromHexString(primarySha256));
+            writer.Write(Convert.FromHexString(preparationHash));
             writer.Write(extent);
             writer.Write(scale);
             writer.Write((int)scene.Game);

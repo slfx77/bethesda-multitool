@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Bsa.Ba2;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
@@ -383,6 +384,9 @@ internal sealed class NifBrowserService : IDisposable
         string? sourcePath = null,
         INifModelFamilyRigInspector? modelFamilyRigInspector = null)
     {
+        var preparationInputs = new NifBrowserPreparationInputs();
+        preparationInputs.AddPayload("primary", sourcePath ?? sourceLabel, null, nifData);
+        if (modelFamilyRigInspector is not null) preparationInputs.Refuse();
         var externalGeometryResolutions = new List<NifExternalGeometryResolution>();
         var externalGeometryDecodeFailures = new List<string>();
         var detectedGame = BethesdaGame.Unknown;
@@ -413,9 +417,11 @@ internal sealed class NifBrowserService : IDisposable
                     {
                         if (!TryReadModelFamilySkeletonData(
                                 skeleton,
+                                preparationInputs,
                                 out var skeletonData,
                                 out var skeletonReadDiagnostic))
                         {
+                            preparationInputs.Refuse();
                             modelFamilyAnimations = WithholdModelFamilyAnimations(
                                 modelFamilyAnimations,
                                 skeletonReadDiagnostic);
@@ -432,6 +438,7 @@ internal sealed class NifBrowserService : IDisposable
                         {
                             // Keep the raw model viewable in its authored static state, but expose no
                             // standalone KF that could animate its flattened/ambiguous bone stubs.
+                            preparationInputs.Refuse();
                             modelFamilyAnimations = WithholdModelFamilyAnimations(
                                 modelFamilyAnimations,
                                 rigDiagnostic);
@@ -451,6 +458,7 @@ internal sealed class NifBrowserService : IDisposable
                             if (TryAttachModelFamilyRigidHead(
                                     reboundScene,
                                     modelFamilyAnimations.ModelPath,
+                                    preparationInputs,
                                     out var assembledScene,
                                     out var siblingDiagnostic))
                             {
@@ -462,6 +470,7 @@ internal sealed class NifBrowserService : IDisposable
                             }
                             else if (!string.IsNullOrWhiteSpace(siblingDiagnostic))
                             {
+                                preparationInputs.Refuse();
                                 // The canonical body rig remains valid and its KFs remain safe to
                                 // expose. A malformed optional rigid sibling must not undo that work.
                                 Log.Warn(
@@ -482,6 +491,7 @@ internal sealed class NifBrowserService : IDisposable
                         "NifBrowserService: model-family animation setup for '{0}' was ignored: {1}",
                         sourcePath ?? sourceLabel,
                         ex.Message);
+                    preparationInputs.Refuse();
                     modelFamilyAnimations = null;
                 }
             }
@@ -516,6 +526,7 @@ internal sealed class NifBrowserService : IDisposable
                                                not StackOverflowException and
                                                not OperationCanceledException)
                 {
+                    preparationInputs.Refuse();
                     // Animation is optional presentation data. A malformed controller must never
                     // turn otherwise renderable geometry into a failed Mesh Viewer load. A broken
                     // per-node chain must not prevent the independent sequence collector below.
@@ -538,6 +549,7 @@ internal sealed class NifBrowserService : IDisposable
                                                    not StackOverflowException and
                                                    not OperationCanceledException)
                     {
+                        preparationInputs.Refuse();
                         Log.Warn(
                             "NifBrowserService: embedded sequence animation for '{0}' was ignored: {1}",
                             sourceLabel,
@@ -573,6 +585,7 @@ internal sealed class NifBrowserService : IDisposable
                                                    not StackOverflowException and
                                                    not OperationCanceledException)
                     {
+                        preparationInputs.Refuse();
                         Log.Warn(
                             "NifBrowserService: embedded animation binding for '{0}' was ignored: {1}",
                             sourceLabel,
@@ -591,6 +604,7 @@ internal sealed class NifBrowserService : IDisposable
                     }
                     else
                     {
+                        preparationInputs.Refuse();
                         Log.Warn("NifBrowserService: embedded geometry morph for '{0}' was ignored: {1}",
                             sourceLabel, morphError);
                     }
@@ -599,6 +613,7 @@ internal sealed class NifBrowserService : IDisposable
                                                not StackOverflowException and
                                                not OperationCanceledException)
                 {
+                    preparationInputs.Refuse();
                     Log.Warn("NifBrowserService: embedded geometry morph for '{0}' was ignored: {1}",
                         sourceLabel, ex.Message);
                 }
@@ -610,14 +625,11 @@ internal sealed class NifBrowserService : IDisposable
                     externalGeometryResolutions.ToArray(),
                     externalGeometryDecodeFailures.ToArray()))
             {
-                // Only the classic inline-geometry path is a pure function of the primary NIF.
-                // Modern extraction may expand external materials; skinned families may install
-                // a skeleton or rigid sibling even when their animation list is empty.
-                HasSelfContainedStaticGeometry = viewerScene is { AnimationClips.Count: 0 } &&
-                    modelFamilyAnimations?.Status == NifModelFamilyAnimationResolutionStatus.NoSkinBinding &&
-                    parsedNif is not null &&
-                    !parsedNif.Blocks.Any(block => NifSceneGraphWalker.SelfContainedShapeTypes.Contains(block.TypeName)) &&
-                    externalGeometryResolutions.Count == 0 && externalGeometryDecodeFailures.Count == 0
+                // Preparation runs afresh before any disk lookup. Its exact consumed companion bytes,
+                // plus native texture receipts, qualify the same fixed initial pose used by capture.
+                PreparationSha256 = viewerScene is not null &&
+                    externalGeometryResolutions.All(item => item.Resolved) && externalGeometryDecodeFailures.Count == 0
+                    ? preparationInputs.Finish() : null
             };
         }
 
@@ -632,6 +644,7 @@ internal sealed class NifBrowserService : IDisposable
             }
 
             var bytes = ReadExternalGeometryBlob(normalized, out var sourcePath);
+            preparationInputs.AddPayload("external-geometry", normalized, sourcePath, bytes);
             externalGeometryResolutions.Add(
                 new NifExternalGeometryResolution(normalized, bytes is not null, sourcePath));
             return bytes;
@@ -654,13 +667,14 @@ internal sealed class NifBrowserService : IDisposable
         GlbScene? scene;
         if (nif.Blocks.Any(block => NifSceneGraphWalker.SelfContainedShapeTypes.Contains(block.TypeName)))
         {
-            var model = _textureResolver.Use(textureResolver =>
-                NifGeometryExtractor.Extract(
-                    data,
-                    nif,
-                    textureResolver,
-                    externalMeshLoader: LoadExternalGeometry,
-                    onExternalMeshDecodeFailure: RecordExternalGeometryDecodeFailure));
+            // A fresh selected-source resolver states every material payload/miss, including CDB
+            // inputs. It cannot reuse an earlier preparation's same-size/same-date material cache.
+            using var textureResolver = new NifTextureResolver(AssetSourcePlan.FromPaths(TexturePaths));
+            using var materialReads = textureResolver.AssetSelection!.CaptureReads();
+            var model = NifGeometryExtractor.Extract(data, nif, textureResolver,
+                externalMeshLoader: LoadExternalGeometry,
+                onExternalMeshDecodeFailure: RecordExternalGeometryDecodeFailure);
+            preparationInputs.AddMaterialReads(materialReads.Receipts);
             if (model is not null)
             {
                 AddStarfieldNormalMapRequests(model);
@@ -724,6 +738,7 @@ internal sealed class NifBrowserService : IDisposable
 
     private bool TryReadModelFamilySkeletonData(
         NifModelFamilySkeletonAsset asset,
+        NifBrowserPreparationInputs preparationInputs,
         out byte[]? data,
         out string diagnostic)
     {
@@ -757,6 +772,7 @@ internal sealed class NifBrowserService : IDisposable
         }
 
         data = current.Data;
+        preparationInputs.AddPayload("skeleton", current.Entry.Path, current.Entry.Source, data);
         return true;
     }
 
@@ -768,6 +784,7 @@ internal sealed class NifBrowserService : IDisposable
     private bool TryAttachModelFamilyRigidHead(
         GlbScene riggedScene,
         string modelPath,
+        NifBrowserPreparationInputs preparationInputs,
         out GlbScene result,
         out string? diagnostic)
     {
@@ -786,6 +803,7 @@ internal sealed class NifBrowserService : IDisposable
             var entry = _modelFamilyFiles.TryStat(siblingPath);
             if (entry is null)
             {
+                preparationInputs.AddPayload("rigid-sibling", siblingPath, null, null);
                 return false;
             }
 
@@ -808,6 +826,7 @@ internal sealed class NifBrowserService : IDisposable
                 return false;
             }
 
+            preparationInputs.AddPayload("rigid-sibling", current.Entry.Path, current.Entry.Source, current.Data);
             var (siblingData, siblingNif) = ParseAndConvert(current.Data);
             if (siblingNif is null)
             {
@@ -1805,8 +1824,8 @@ internal sealed record NifBrowserViewerSceneBuildResult(
     BethesdaViewerScene? Scene,
     NifExternalGeometryDiagnostics ExternalGeometry)
 {
-    /// <summary>True only when fresh preparation proved that geometry needs no companion or live animation.</summary>
-    internal bool HasSelfContainedStaticGeometry { get; init; }
+    /// <summary>Exact primary/companion/material input digest from fresh preparation, or null if incomplete.</summary>
+    internal string? PreparationSha256 { get; init; }
 }
 
 /// <summary>One external <c>BSGeometry</c> request and the archive/file that satisfied it.</summary>
