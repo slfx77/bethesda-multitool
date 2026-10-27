@@ -11,6 +11,7 @@ using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.FaceGen.Tri;
 using BethesdaMultitool.Core.Media.Audio.Lip;
+using BethesdaMultitool.Core.Media.Audio.Dialogue;
 using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.CLI.Commands.Dialogue;
@@ -26,7 +27,8 @@ namespace BethesdaMultitool.CLI.Commands.Dialogue;
 ///         Every choice is explicit and recorded in the JSON document: the speech delay and its source (an option or the
 ///         resolved GMST of the named plugins, in load order), the cadence, the naming policy, each part's sources, hashes
 ///         and geometry proof, and the render view. The default CPU probe reports head weights without applying them;
-///         the explicit native FNV branch requires the selected full actor and witnessed head-default profile.
+///         the explicit native branch requires the selected full actor and witnessed source profile. Original Skyrim
+///         requires a cataloged FUZ belonging to the selected INFO response and explicit speaker.
 ///         a weighted channel no bound part carries is listed per sample. Nothing here plays audio or claims retail timing.
 ///     </para>
 ///     <para>
@@ -310,6 +312,14 @@ internal static class DialogueSpeakCommand
             {
                 source = openSource(sourcePath, cancellationToken);
                 opened.Add(source);
+            }
+
+            if (request.Gpu && DialogueAudioPayload.IsFuz(request.Lip))
+            {
+                var fuz = DialogueSpeakNativeCapture.ReadFuz(source!, request.Lip, cancellationToken);
+                return await DialogueSpeakNativeCapture.RunAsync(request,
+                    (fuz.LipBytes, fuz.Candidate.Audio.Source + "::" + fuz.Candidate.Audio.Path + "#embedded-lip"),
+                    fuz.Timeline, output, error, cancellationToken, (fuz.Candidate, fuz.Bytes)).ConfigureAwait(false);
             }
 
             var lip = await ReadLipAsync(request, source, cancellationToken).ConfigureAwait(false);

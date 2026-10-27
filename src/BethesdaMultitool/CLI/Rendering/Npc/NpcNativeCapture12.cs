@@ -7,6 +7,7 @@ using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Actors.Dialogue;
 using BethesdaMultitool.Core.Media.Audio.Lip;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
@@ -149,11 +150,14 @@ internal sealed class NpcNativeCapture12 : IDisposable
     {
         ArgumentNullException.ThrowIfNull(prepared);
         ArgumentNullException.ThrowIfNull(playback);
-        if (prepared.HeadTarget is null || playback.HeadTrackProfileId != FnvPcSpeechHeadMotion.ProfileId ||
-            prepared.SourceGeneration != playback.SourceGeneration || !ReferenceEquals(prepared.Rig, playback.Rig) ||
-            prepared.Scene.ActorPortrait is not { } portrait || portrait.HeadNode != prepared.HeadTarget.NodeIndex)
+        var admittedProfile = prepared.Scene.Game == BethesdaGame.FalloutNewVegas && prepared.HeadTarget is { } head &&
+                playback.HeadTrackProfileId == FnvPcSpeechHeadMotion.ProfileId && prepared.Scene.ActorPortrait?.HeadNode == head.NodeIndex ||
+            prepared.Scene.Game == BethesdaGame.Skyrim && prepared.Rig.UsesBakedNeutral && prepared.HeadTarget is null &&
+                playback.HeadTrackProfileId == LipSpeechSchedule.OriginalSkyrimHeadTrackProfileId;
+        if (!admittedProfile || prepared.SourceGeneration != playback.SourceGeneration ||
+            !ReferenceEquals(prepared.Rig, playback.Rig) || prepared.Scene.ActorPortrait is null)
         {
-            throw new InvalidOperationException("Native speech requires the exact prepared actor, matching portrait head and witnessed FNV profile.");
+            throw new InvalidOperationException("Native speech requires the exact prepared actor, qualified portrait and witnessed FNV or original Skyrim profile.");
         }
         ArgumentOutOfRangeException.ThrowIfLessThan(position, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThan(size, 32);

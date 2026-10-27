@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
@@ -85,6 +86,7 @@ public sealed partial class SingleFileTab
     private uint? _dialogueSpeakerFilter;
     private uint? _dialogueQuestFilter;
     private CancellationTokenSource? _dialogueSearchDebounceToken;
+    private BethesdaGame DialogueGame => _session.EffectiveRecords?.Game ?? _session.SemanticResult?.Game ?? GameProfiles.DefaultGame;
 
     #endregion
 
@@ -236,7 +238,7 @@ public sealed partial class SingleFileTab
                     _dialogueSpeakerFilter = speakerPicker.SpeakerFormId;
                     _dialogueQuestFilter = null;
                     var filteredChain = DialogueViewerHelper.FilterInfoChain(
-                        greeting.InfoChain, null, speakerPicker.SpeakerFormId);
+                        greeting, null, speakerPicker.SpeakerFormId, DialogueGame);
                     var greetingInfo = filteredChain.FirstOrDefault()?.Info;
                     var greetingText = greetingInfo?.PromptText
                                        ?? DialogueViewerHelper.ResolveTopicDisplayText(greeting);
@@ -273,7 +275,7 @@ public sealed partial class SingleFileTab
         _visitedTopicFormIds.Add(topic.TopicFormId);
 
         var filteredInfoChain = DialogueViewerHelper.FilterInfoChain(
-            topic.InfoChain, _dialogueQuestFilter, _dialogueSpeakerFilter,
+            topic, _dialogueQuestFilter, _dialogueSpeakerFilter, DialogueGame,
             strictQuestFilter: _dialogueQuestFilter != null);
 
         UpdateDialogueHeader(topic, filteredInfoChain);
@@ -383,6 +385,11 @@ public sealed partial class SingleFileTab
     {
         DialogueConversationPanel.Children.Clear();
 
+        // Skyrim's browse label may be an NPC response. Apply authored wording at this shared rendering entry
+        // point so initial navigation, response selection and later rerenders cannot present that label as Player.
+        if (DialogueGame == BethesdaGame.Skyrim)
+            promptText = DialogueViewerHelper.ResolvePlayerPromptText(topic, promptSourceInfo, filteredInfoChain);
+
         // When no INFO record is available for the prompt detail panel but we have a DIAL record,
         // build a topic-level detail panel instead
         Border? topicDetailPanel = null;
@@ -432,11 +439,11 @@ public sealed partial class SingleFileTab
         }
 
         var filteredInfoChain = DialogueViewerHelper.FilterInfoChain(
-            _currentDialogueTopic.InfoChain, _dialogueQuestFilter, _dialogueSpeakerFilter,
+            _currentDialogueTopic, _dialogueQuestFilter, _dialogueSpeakerFilter, DialogueGame,
             strictQuestFilter: _dialogueQuestFilter != null);
 
         // Re-render conversation to update selection styling
-        PopulateConversationDisplay(_currentDialogueTopic, filteredInfoChain);
+        PopulateConversationDisplay(_currentDialogueTopic, filteredInfoChain, promptSourceInfo: _selectedResponseNode?.Info);
         PopulatePlayerChoices(_currentDialogueTopic, filteredInfoChain);
     }
 
@@ -539,7 +546,7 @@ public sealed partial class SingleFileTab
                 if (parentTopic != null)
                 {
                     var parentFilteredChain = DialogueViewerHelper.FilterInfoChain(
-                        parentTopic.InfoChain, _dialogueQuestFilter, _dialogueSpeakerFilter);
+                        parentTopic, _dialogueQuestFilter, _dialogueSpeakerFilter, DialogueGame);
                     var parentChoices = DialogueViewerHelper.CollectLinkedTopics(
                         parentFilteredChain, topic.TopicFormId);
 
@@ -623,7 +630,8 @@ public sealed partial class SingleFileTab
             _session.TopicsBySpeaker,
             currentTopic,
             _dialogueQuestFilter,
-            _dialogueSpeakerFilter);
+            _dialogueSpeakerFilter,
+            DialogueGame);
 
         if (loopbackTopics.Count == 0)
         {
@@ -645,7 +653,7 @@ public sealed partial class SingleFileTab
     private StackPanel CreateTopicListChoice(TopicDialogueNode topic)
     {
         var filteredChain = DialogueViewerHelper.FilterInfoChain(
-            topic.InfoChain, _dialogueQuestFilter, _dialogueSpeakerFilter,
+            topic, _dialogueQuestFilter, _dialogueSpeakerFilter, DialogueGame,
             strictQuestFilter: _dialogueQuestFilter != null);
         var targetFirstInfo = filteredChain.FirstOrDefault()?.Info ?? topic.InfoChain.FirstOrDefault()?.Info;
         var displayText = _dialogueShowEditorIds
@@ -765,7 +773,7 @@ public sealed partial class SingleFileTab
         if (_currentDialogueTopic != null)
         {
             var filteredInfoChain = DialogueViewerHelper.FilterInfoChain(
-                _currentDialogueTopic.InfoChain, _dialogueQuestFilter, _dialogueSpeakerFilter,
+                _currentDialogueTopic, _dialogueQuestFilter, _dialogueSpeakerFilter, DialogueGame,
                 strictQuestFilter: _dialogueQuestFilter != null);
             UpdateDialogueHeader(_currentDialogueTopic, filteredInfoChain);
             PopulatePlayerChoices(_currentDialogueTopic, filteredInfoChain);

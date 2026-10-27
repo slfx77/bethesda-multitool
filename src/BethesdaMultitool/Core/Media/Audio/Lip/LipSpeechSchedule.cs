@@ -30,6 +30,9 @@ namespace BethesdaMultitool.Core.Media.Audio.Lip;
 /// </remarks>
 public sealed class LipSpeechSchedule
 {
+    /// <summary>Original LE's witnessed modifier defaults; this identity does not admit a head-bone target.</summary>
+    internal const string OriginalSkyrimHeadTrackProfileId = "skyrim-le-1.9.32-head-defaults-2.0";
+
     /// <summary>The single-precision keyframe duration the engine submits for every LIP row.</summary>
     public const float RowDurationSeconds = 1f / 30f;
 
@@ -67,7 +70,7 @@ public sealed class LipSpeechSchedule
         _targets = targets;
         _originalSkyrim = originalSkyrim;
         HeadTrackProfileId = witnessedFnvPcHeadDefaults ? FnvPcSpeechHeadMotion.ProfileId
-            : originalSkyrim ? "skyrim-le-1.9.32-head-defaults-2.0" : null;
+            : originalSkyrim ? OriginalSkyrimHeadTrackProfileId : null;
         var total = 0d;
         foreach (var duration in durations)
         {

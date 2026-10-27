@@ -272,7 +272,8 @@ public sealed partial class DialogueAudioControl
                 }, prepared.HeadTarget);
             UpdateSpeechPresentation();
             RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty,
-                prepared.HeadTarget is null ? "DialogueSpeech_Ready" : "DialogueSpeech_HeadReady",
+                originalSkyrim ? "DialogueSpeech_SkyrimReady" :
+                    prepared.HeadTarget is null ? "DialogueSpeech_Ready" : "DialogueSpeech_HeadReady",
                 SpeechPreviewUpdatesPerSecond, playback.SpeechDelay.Value,
                 string.Join(Environment.NewLine, prepared.Issues));
         }
