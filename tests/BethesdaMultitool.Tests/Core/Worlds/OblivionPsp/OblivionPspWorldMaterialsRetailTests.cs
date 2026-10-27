@@ -29,9 +29,9 @@ public sealed class OblivionPspWorldMaterialsRetailTests
     {
         ["2006-6-9"] = new Expected([4, 0], 0, [0, 0, 0, 51], [65, 77, 900], [1_039, 0, 0, 0, 0], 0, []),
         ["2006-11-21"] = new Expected([113, 0], 65, [39, 38, 906, 1_560], [525, 429, 11_321],
-            [10_563, 6, 14, 1_483, 0], 20,
+            [10_613, 6, 14, 1_433, 0], 20,
             [("rhalta_5", 15, 24), ("chartestpink", 2, 2), ("daggerfallob_1", 53, 53)]),
-        ["2007-1-11"] = new Expected([171, 0], 61, [42, 42, 1_166, 1_696], [831, 506, 15_201], [16_288, 10, 28, 30, 0],
+        ["2007-1-11"] = new Expected([171, 0], 61, [42, 42, 1_166, 1_696], [831, 506, 15_201], [16_318, 10, 28, 0, 0],
             38, [("rhalta_2", 56, 56), ("chartestpink", 0, 2)]),
         ["2007-1-31"] = new Expected([180, 0], 62, [43, 43, 1_104, 1_633], [835, 506, 15_341], [16_457, 10, 28, 0, 0],
             38, [("rhalta_2", 56, 56), ("chartestpink", 0, 1), ("glenpointob_1", 1, 1)]),
@@ -45,7 +45,9 @@ public sealed class OblivionPspWorldMaterialsRetailTests
     ///     layout on EVERY zone, lights or none (the 2007-4-27 pack's in the shifted one, decided once per pack), the light
     ///     entities by layout, the world lights, the zones lit in any and in every sector and the lit sectors, the used
     ///     materials' alpha classes over the GE levels (level 0 alone is the near miss: 831 / 510 in 2007-1-31), the bound
-    ///     raster words (each counted by value; any other word must not occur) and the unresolved references, the materials
+    ///     raster words (each counted by value; any other word must not occur) and the references that bind no raster
+    ///     (2006-11-21 binds 50 more to the persistent stream Body and 2007-1-11 its 30, every one word 0x1102 with an
+    ///     opaque CLUT and a material alpha of 255, so no alpha class moves: texture binding design D2), the materials
     ///     whose min filter samples the raster's levels, and the per-zone sector pins (2006-11-21 Rhalta_5, the one zone lit
     ///     in part).
     /// </summary>

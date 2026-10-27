@@ -19,10 +19,12 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///         <see cref="OblivionPspEntryContent" />, the world <see cref="RwWorldReader" /> and the rasters
 ///         <see cref="RwPspTextureDictionaryReader" /> and <see cref="RwPspTexture" />;
 ///         the map's picture and the scene's model are both built from one loaded geometry
-///         (<see cref="OblivionPspWorldGeometry" />), the last of which is kept for the other view.
+///         (<see cref="OblivionPspWorldGeometry" />), the last of which is kept for the other view. Textures bind through
+///         each zone's chain (<see cref="OblivionPspTextureChain" />); <see cref="Open(string, long)" /> recognizes the
+///         packs whose persistent streams are read by <see cref="OblivionPspPersistentStreamTable.Retail" />.
 ///     </para>
 ///     <para>
-///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the root's existence;
+///         <b>Lifetime and threading.</b> <see cref="Open(string, long)" /> touches nothing but the root's existence;
 ///         <see cref="LoadCatalogAsync" /> parses the pack's tables (an image is mounted then, and held open until the
 ///         source is disposed), reads every zone entry once (one at a time) and builds the catalog once. Loads run one at
 ///         a time on the thread pool and observe cancellation. The source is immutable for its
@@ -47,11 +49,13 @@ internal sealed class OblivionPspWorldSource : IWorldCatalogSource, IAsyncDispos
     private bool _disposed;
     private OblivionPspWorldGeometry? _geometry;
     private OblivionPspWorldInstall? _install;
+    private readonly OblivionPspPersistentStreamTable _streams;
 
-    private OblivionPspWorldSource(string root, long generation)
+    private OblivionPspWorldSource(string root, long generation, OblivionPspPersistentStreamTable streams)
     {
         Root = root;
         CurrentGeneration = generation;
+        _streams = streams;
         Content = new OblivionPspWorldSceneContent(this);
     }
 
@@ -77,15 +81,30 @@ internal sealed class OblivionPspWorldSource : IWorldCatalogSource, IAsyncDispos
     /// <exception cref="DirectoryNotFoundException">The root is neither a directory nor a file.</exception>
     public static OblivionPspWorldSource Open(string root, long generation = 0)
     {
+        return Open(root, generation, OblivionPspPersistentStreamTable.Retail);
+    }
+
+    /// <summary>
+    ///     Opens a source whose pack is recognized by <paramref name="streams" /> instead of the retail table (tests build
+    ///     their own); nothing is read until the catalog loads.
+    /// </summary>
+    /// <param name="root">The install root (see <see cref="Open(string, long)" />).</param>
+    /// <param name="generation">The nonnegative source generation every entry and document carries.</param>
+    /// <param name="streams">The builds whose persistent stream lists are read.</param>
+    /// <returns>The source, which the caller disposes.</returns>
+    /// <exception cref="DirectoryNotFoundException">The root is neither a directory nor a file.</exception>
+    internal static OblivionPspWorldSource Open(string root, long generation, OblivionPspPersistentStreamTable streams)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         ArgumentOutOfRangeException.ThrowIfNegative(generation);
+        ArgumentNullException.ThrowIfNull(streams);
         var full = Path.GetFullPath(root);
         if (!Directory.Exists(full) && !File.Exists(full))
         {
             throw new DirectoryNotFoundException("The Oblivion PSP install root does not exist: " + root);
         }
 
-        return new OblivionPspWorldSource(full, generation);
+        return new OblivionPspWorldSource(full, generation, streams);
     }
 
     /// <inheritdoc />
@@ -113,7 +132,7 @@ internal sealed class OblivionPspWorldSource : IWorldCatalogSource, IAsyncDispos
             var built = await Task.Run(() =>
             {
                 var install = _install ??= OblivionPspWorldInstall.Open(Root);
-                return OblivionPspWorldCatalogBuilder.Build(install, CurrentGeneration, cancellationToken);
+                return OblivionPspWorldCatalogBuilder.Build(install, CurrentGeneration, _streams, cancellationToken);
             }, cancellationToken).ConfigureAwait(false);
             _catalog = built;
             return built;
@@ -247,8 +266,8 @@ internal sealed class OblivionPspWorldSource : IWorldCatalogSource, IAsyncDispos
 
         var install = _install ?? throw new InvalidOperationException("The Oblivion PSP catalog has not been loaded.");
         var catalog = _catalog ?? throw new InvalidOperationException("The Oblivion PSP catalog has not been loaded.");
-        var loaded = OblivionPspWorldGeometry.Load(install, zone, name => catalog.Elsewhere(name, zone.EntryName),
-            cancellationToken);
+        var loaded = OblivionPspWorldGeometry.Load(install, zone, catalog.Persistent,
+            name => catalog.Elsewhere(name, zone.EntryName), cancellationToken);
         _geometry = loaded;
         return loaded;
     }

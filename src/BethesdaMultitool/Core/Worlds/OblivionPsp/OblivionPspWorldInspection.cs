@@ -22,7 +22,9 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     </para>
 ///     <para>
 ///         <b>Scene.</b> One element, the render world (<see cref="OblivionPspWorldLegend.GeometryElement" />): its resource,
-///         its sectors and triangles, how it is drawn and what is assumed about it, its lights, the placed objects, the
+///         its sectors and triangles, how it is drawn and what is assumed about it, its texture binding (the zone's chain,
+///         <see cref="OblivionPspTextureChainSummary.Describe" />) and the names no searched dictionary holds ("Untextured
+///         as in the game" when the chain is complete, else "Unresolved textures"), its lights, the placed objects, the
 ///         collision, the screen background its document declares (the zone's frame clear,
 ///         <see cref="OblivionPspWorldSceneBuilder.FrameClear" />, or why its command 6 gives none), and where the scene
 ///         opened.
@@ -36,12 +38,12 @@ internal static class OblivionPspWorldInspection
     /// <summary>How the world is drawn (the materials verifier's section 3), and what is assumed.</summary>
     public const string DrawState =
         "as stored (right-handed, +Y up, counter-clockwise fronts); textures by name (ASCII case-insensitively, as the " +
-        "game compares) in the zone's own dictionaries (unswizzled), sampled by the bound raster's filter word as the GE " +
-        "is; vertex colors are the GE lighting baked per sector (material color times prelit unlit, prelit plus the " +
-        "zone's lights lit), modulated by the texture; alpha Blend, Mask or Opaque by which sources can be partial; the " +
-        "GE's blend and alpha test (both on), depth and draw order are recorded in native rows, not drawn exactly; " +
-        "Assumed: texture binding to the zone's own dictionaries, back faces culled (design intent), blend op 0, the " +
-        "inherited depth test, the draw order and the 2007-4-27 alpha test";
+        "game compares) through the zone's texture chain (see Texture binding; unswizzled), sampled by the bound " +
+        "raster's filter word as the GE is; vertex colors are the GE lighting baked per sector (material color times " +
+        "prelit unlit, prelit plus the zone's lights lit), modulated by the texture; alpha Blend, Mask or Opaque by " +
+        "which sources can be partial; the GE's blend and alpha test (both on), depth and draw order are recorded in " +
+        "native rows, not drawn exactly; Assumed: back faces culled (design intent), blend op 0, the inherited depth " +
+        "test, the draw order and the 2007-4-27 alpha test";
 
     /// <summary>How the placed objects are drawn (placed-objects verifier, section 5), and what is approximated.</summary>
     public const string ObjectDrawState =
@@ -145,7 +147,7 @@ internal static class OblivionPspWorldInspection
         }
 
         var zone = scene.Zone;
-        var properties = new List<KeyValuePair<string, string>>(11)
+        var properties = new List<KeyValuePair<string, string>>(12)
         {
             Property("Category", GeometryCategory),
             Property("Pack entry", string.Create(CultureInfo.InvariantCulture,
@@ -162,6 +164,7 @@ internal static class OblivionPspWorldInspection
         }
 
         properties.Add(Property("Drawn", DrawState));
+        properties.Add(Property("Texture binding", zone.TextureChain.Describe()));
         if (zone.World is { } drawn)
         {
             properties.Add(Property("Lights",
@@ -169,9 +172,15 @@ internal static class OblivionPspWorldInspection
         }
         if (zone.Textures is { MissingReferences: > 0 } textures)
         {
-            properties.Add(Property("Unresolved textures", string.Create(CultureInfo.InvariantCulture,
-                $"{textures.MissingReferences} references to {textures.MissingNames.Count} names, drawn untextured: ") +
-                string.Join(", ", textures.MissingNames.Take(12)) + (textures.MissingNames.Count > 12 ? ", ..." : string.Empty)));
+            var names = string.Join(", ", textures.MissingNames.Take(12)) +
+                        (textures.MissingNames.Count > 12 ? ", ..." : string.Empty);
+            properties.Add(zone.TextureChain.IsComplete
+                ? Property("Untextured as in the game", string.Create(CultureInfo.InvariantCulture,
+                      $"{textures.MissingReferences} references to {textures.MissingNames.Count} names that no ") +
+                  "dictionary live when this zone loads holds (the game draws them untextured too): " + names)
+                : Property("Unresolved textures", string.Create(CultureInfo.InvariantCulture,
+                    $"{textures.MissingReferences} references to {textures.MissingNames.Count} names, drawn untextured: ") +
+                  names));
         }
 
         properties.Add(Property("Placed objects", PlacedObjects(zone)));

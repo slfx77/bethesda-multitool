@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
+using BethesdaMultitool.Core.Worlds.OblivionPsp;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -102,6 +103,29 @@ public sealed class OblivionPspArchiveRetailTests
             var bytes = reader.Extract(entry);
             Assert.Equal(entry.Size, bytes.Length);
         }
+    }
+
+    /// <summary>
+    ///     Each build's pack directory SHA-256 (the header as stored, the record table, the name table; texture binding
+    ///     design D1, measured with the design's own walker and again by the review's): six distinct values, 2007-1-31 and
+    ///     2007-2-1 included, and the retail persistent stream table recognizes 2006-11-21 and 2007-1-11 only.
+    /// </summary>
+    /// <param name="build">The build's date.</param>
+    /// <param name="sha256">Its directory SHA-256.</param>
+    [Theory]
+    [InlineData("2006-6-9", "77c7b95552209fc179c9de1b3b8bcba5ff7e603f7e6a698da62e5013eab4fb46")]
+    [InlineData("2006-11-21", "4a67f347bd06ba375c0a46057546ceba7f6e5bbba72e9d0a6ddd2c7b9202cb05")]
+    [InlineData("2007-1-11", "bc6061114f414d79e5db1969a8e3b2fd03826005948d46df53fcf35c0e3b4a46")]
+    [InlineData("2007-1-31", "fe13b98a0bb987b07ff4c3aa2d278acba6d2056ed84aba86c4d428a5a13bd8b3")]
+    [InlineData("2007-2-1", "81bc910a2313d05e482e048a031076d12938f73eb216fb0781fbe5107aa87ad2")]
+    [InlineData("2007-4-27", "c3eee00f1b2eda9f2a7481d3eb67dbe74af67e7f867da1c59dcc0ef96ad4db89")]
+    public void EveryBuildNamesItselfByItsDirectory(string build, string sha256)
+    {
+        var archive = OblivionPspArchive.Parse(PackPath(build));
+
+        Assert.Equal(sha256, archive.DirectorySha256);
+        var expected = build is "2006-11-21" or "2007-1-11" ? build : null;
+        Assert.Equal(expected, OblivionPspPersistentStreamTable.Retail.Match(archive)?.Build);
     }
 
     [Fact]

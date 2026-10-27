@@ -76,14 +76,18 @@ internal sealed record OblivionPspWorldSummary(
 /// <param name="Entrance">The entrance tag it names (command 1): a <c>CPlayerSpawner</c> name in the target, or null.</param>
 internal sealed record OblivionPspWorldExit(int EntityOrdinal, string? TargetZone, string? Entrance);
 
-/// <summary>How a zone world's texture references resolve inside the zone's own entry.</summary>
+/// <summary>
+///     How a zone world's texture references resolve through the zone's texture chain
+///     (<see cref="OblivionPspTextureChain" />), each counted where the chain's walk first finds its name: the entry's own
+///     dictionaries, a persistent stream, the loose dictionary, or none.
+/// </summary>
 /// <param name="References">Materials of the render world that name a texture.</param>
 /// <param name="InEntry">
 ///     Those found in the entry's own texture dictionaries, names compared as the game compares them (ASCII a..z folded,
 ///     <see cref="OblivionPspTextureNameComparer" />).
 /// </param>
 /// <param name="InLooseDictionary">Those found only in the loose <c>NAME.txd</c> entry (the June 2006 build).</param>
-/// <param name="MissingNames">The distinct names found in neither, in first-reference order.</param>
+/// <param name="MissingNames">The distinct names found in no searched dictionary, in first-reference order.</param>
 /// <param name="MissingReferences">The references to those names.</param>
 /// <param name="MissingReferenceCounts">The references to each of those names.</param>
 internal sealed record OblivionPspWorldTextureCensus(
@@ -92,7 +96,23 @@ internal sealed record OblivionPspWorldTextureCensus(
     int InLooseDictionary,
     IReadOnlyList<string> MissingNames,
     int MissingReferences,
-    IReadOnlyDictionary<string, int> MissingReferenceCounts);
+    IReadOnlyDictionary<string, int> MissingReferenceCounts)
+{
+    /// <summary>
+    ///     Those found first in a persistent stream (a recognized pack only), none of the entry's own dictionaries holding
+    ///     the name.
+    /// </summary>
+    public int InPersistent { get; init; }
+
+    /// <summary>
+    ///     Those references by the persistent stream that binds them, the newest holding the name (ordinal keys).
+    /// </summary>
+    public IReadOnlyDictionary<string, int> PersistentCounts { get; init; } =
+        new Dictionary<string, int>(StringComparer.Ordinal);
+
+    /// <summary>Whether the pack's persistent stream list is read, so the persistent streams were searched.</summary>
+    public bool ChainRead { get; init; }
+}
 
 /// <summary>
 ///     One zone of an Oblivion PSP pack as the catalog reads it: a pack entry whose class registry declares a <c>CZone</c>,
@@ -112,12 +132,16 @@ internal sealed record OblivionPspWorldTextureCensus(
 ///         ...</c>); the next segment equals the entry name on 281 of 281 retail zones.
 ///     </para>
 ///     <para>
-///         <b>Textures.</b> A material's texture is looked up by name in the entry's own texture dictionaries, then in the
-///         loose dictionary entry <c>NAME.txd</c> (2006-6-9 keeps its zone rasters there), names compared as the game
-///         compares them: ASCII a..z folded on both sides (0x218DE0; placed-objects verifier correction C2, which replaced the
-///         exact-name rule; it changes no retail resolution). Nothing else is searched: the 2006-11-21 and 2007-1-11 zones
-///         whose rasters live only in another entry (1,483 and 30 references) are reported, never resolved by a first match
-///         (<see cref="OblivionPspWorldCatalogBuilder" /> names the entries that hold them).
+///         <b>Textures.</b> A material's texture is looked up by name through the zone's texture chain
+///         (<see cref="OblivionPspTextureChain" />), names compared as the game compares them: ASCII a..z folded on both
+///         sides (0x218DE0, 0x20B304; placed-objects verifier correction C2, which replaced the exact-name rule). The chain
+///         is the entry's own texture dictionaries; then, for a pack whose persistent stream list is read (2006-11-21 and
+///         2007-1-11, <see cref="OblivionPspPersistentStreamTable" />), those streams' dictionaries, newest first; then the
+///         loose dictionary entry <c>NAME.txd</c> (2006-6-9 keeps its zone rasters there). Other zones are never searched:
+///         the game releases and purges them before this zone's stream loads, so 2006-11-21's 1,433 references whose
+///         rasters ship only in other zones stay untextured, as in the game, while its other 50 and 2007-1-11's 30 bind to
+///         the persistent stream Body (<see cref="OblivionPspWorldCatalogBuilder" /> names the zones that hold the rest).
+///         <see cref="TextureChain" /> keeps what the chain searched.
 ///     </para>
 ///     <para>
 ///         <b>Placed objects</b> are read with the zone's geometry (<see cref="OblivionPspPlacedObjectSet" />), not here: the
@@ -232,14 +256,15 @@ internal sealed class OblivionPspWorldZone
     /// <summary>Why a dictionary does not read, or null.</summary>
     public string? DictionaryProblem { get; private set; }
 
-    /// <summary>The raster names of the entry's own dictionaries.</summary>
-    private HashSet<string> EntryNames { get; set; } = new HashSet<string>(OblivionPspTextureNameComparer.Instance);
-
-    /// <summary>The raster names of the loose dictionary.</summary>
-    private HashSet<string> LooseNames { get; set; } = new HashSet<string>(OblivionPspTextureNameComparer.Instance);
-
     /// <summary>The render world's texture census.</summary>
     public OblivionPspWorldTextureCensus? Textures { get; private set; }
+
+    /// <summary>
+    ///     The zone's texture chain without its rasters (<see cref="OblivionPspTextureChain.Summary" />): what it searched and
+    ///     whether it is read and complete; <see cref="OblivionPspTextureChainSummary.NotRead" /> for a zone whose world is
+    ///     not read.
+    /// </summary>
+    public OblivionPspTextureChainSummary TextureChain { get; private set; } = OblivionPspTextureChainSummary.NotRead;
 
     /// <summary>The entry's resources, in stored order (attachments are described through them).</summary>
     public IReadOnlyList<OblivionPspResourceWrapper> Resources { get; private set; } = [];
@@ -272,17 +297,19 @@ internal sealed class OblivionPspWorldZone
     /// <summary>Reads a zone entry (see the type remarks); never throws for bad data, which becomes the refusal.</summary>
     /// <param name="install">The install.</param>
     /// <param name="entry">The zone entry.</param>
+    /// <param name="persistent">The pack's persistent dictionaries, the tail of the zone's texture chain.</param>
     /// <param name="cancellationToken">Observed between steps.</param>
     /// <returns>The zone.</returns>
     public static OblivionPspWorldZone Read(OblivionPspWorldInstall install, OblivionPspArchiveEntry entry,
-        CancellationToken cancellationToken)
+        OblivionPspPersistentDictionaries persistent, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(install);
         ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(persistent);
         var zone = new OblivionPspWorldZone(entry);
         var bytes = install.Read(entry);
         cancellationToken.ThrowIfCancellationRequested();
-        zone.Refusal = zone.ReadContent(install, bytes, cancellationToken);
+        zone.Refusal = zone.ReadContent(install, bytes, persistent, cancellationToken);
         return zone;
     }
 
@@ -314,7 +341,8 @@ internal sealed class OblivionPspWorldZone
         return null;
     }
 
-    private string? ReadContent(OblivionPspWorldInstall install, byte[] bytes, CancellationToken cancellationToken)
+    private string? ReadContent(OblivionPspWorldInstall install, byte[] bytes,
+        OblivionPspPersistentDictionaries persistent, CancellationToken cancellationToken)
     {
         var content = OblivionPspEntryContent.TryRead(bytes, out var error);
         if (content is null)
@@ -353,8 +381,8 @@ internal sealed class OblivionPspWorldZone
 
         World = OblivionPspWorldSummary.Of(decoded);
         ReadCollision(content, bytes, world, cancellationToken);
-        ReadDictionaries(install, content, bytes);
-        Textures = Census(decoded);
+        var chain = ReadDictionaries(install, content, bytes, persistent);
+        Textures = Census(decoded, chain);
         return null;
     }
 
@@ -439,7 +467,13 @@ internal sealed class OblivionPspWorldZone
         CollisionProblem = decoded is null ? error : null;
     }
 
-    private void ReadDictionaries(OblivionPspWorldInstall install, OblivionPspEntryContent content, byte[] bytes)
+    /// <summary>
+    ///     Reads the entry's own dictionaries and its loose one (their raster names, for <see cref="RasterNames" />), and
+    ///     builds the zone's texture chain over them and the pack's persistent dictionaries; the chain is dropped after the
+    ///     census, its summary kept (<see cref="TextureChain" />).
+    /// </summary>
+    private OblivionPspTextureChain ReadDictionaries(OblivionPspWorldInstall install, OblivionPspEntryContent content,
+        byte[] bytes, OblivionPspPersistentDictionaries persistent)
     {
         var names = new HashSet<string>(OblivionPspTextureNameComparer.Instance);
         var problems = new List<string>();
@@ -447,10 +481,12 @@ internal sealed class OblivionPspWorldZone
             string.Equals(resource.TypeName, OblivionPspResourceWrapper.TextureDictionaryType, StringComparison.Ordinal))
             .ToArray();
         Dictionaries = dictionaries;
+        var own = new List<OblivionPspLiveDictionary>(dictionaries.Length);
         for (var index = 0; index < dictionaries.Length; index++)
         {
             var resource = dictionaries[index];
             var dictionary = OblivionPspWorldTextures.ReadDictionary(install, Entry, bytes, resource, out var error);
+            own.Add(OblivionPspLiveDictionary.Own(Entry.Name, index, resource, dictionary, error));
             if (dictionary is null)
             {
                 problems.Add(error ?? "the dictionary does not read");
@@ -460,32 +496,36 @@ internal sealed class OblivionPspWorldZone
             names.UnionWith(dictionary.Rasters.Select(static raster => raster.ExactName).OfType<string>());
         }
 
+        OblivionPspLiveDictionary? looseDictionary = null;
         LooseDictionary = install.LooseDictionary(Entry.Name);
         if (LooseDictionary is { } loose)
         {
             var dictionary = OblivionPspWorldTextures.ReadLooseDictionary(install, loose, install.Read(loose), out var error);
+            looseDictionary = OblivionPspLiveDictionary.Loose(loose.Name, dictionary, error);
             if (dictionary is null)
             {
                 problems.Add(loose.Name + ": " + error);
             }
             else
             {
-                LooseNames = dictionary.Rasters.Select(static raster => raster.ExactName).OfType<string>()
-                    .ToHashSet(OblivionPspTextureNameComparer.Instance);
+                names.UnionWith(dictionary.Rasters.Select(static raster => raster.ExactName).OfType<string>());
             }
         }
 
-        EntryNames = names;
-        RasterNames = names.Union(LooseNames, OblivionPspTextureNameComparer.Instance)
-            .ToHashSet(OblivionPspTextureNameComparer.Instance);
+        RasterNames = names;
         DictionaryProblem = problems.Count == 0 ? null : string.Join("; ", problems);
+        var chain = OblivionPspTextureChain.For(Entry.Name, own, persistent, looseDictionary);
+        TextureChain = chain.Summary;
+        return chain;
     }
 
-    private OblivionPspWorldTextureCensus Census(RwWorld world)
+    /// <summary>The render world's census: each reference counted where the chain's walk first finds its name.</summary>
+    private static OblivionPspWorldTextureCensus Census(RwWorld world, OblivionPspTextureChain chain)
     {
-        int references = 0, inEntry = 0, loose = 0, missingReferences = 0;
+        int references = 0, inEntry = 0, inPersistent = 0, loose = 0, missingReferences = 0;
         var missing = new List<string>();
         var counts = new Dictionary<string, int>(OblivionPspTextureNameComparer.Instance);
+        var persistentCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var material in world.Materials)
         {
             if (material.Texture is not { } texture)
@@ -494,15 +534,8 @@ internal sealed class OblivionPspWorldZone
             }
 
             references++;
-            if (EntryNames.Contains(texture.Name))
-            {
-                inEntry++;
-            }
-            else if (LooseNames.Contains(texture.Name))
-            {
-                loose++;
-            }
-            else
+            var found = chain.Candidates(texture.Name);
+            if (found.Count == 0)
             {
                 missingReferences++;
                 if (counts.TryGetValue(texture.Name, out var count))
@@ -514,11 +547,33 @@ internal sealed class OblivionPspWorldZone
                     counts.Add(texture.Name, 1);
                     missing.Add(texture.Name);
                 }
+
+                continue;
+            }
+
+            var holder = found[0].Dictionary;
+            switch (holder.Role)
+            {
+                case OblivionPspDictionaryRole.Zone:
+                    inEntry++;
+                    break;
+                case OblivionPspDictionaryRole.Persistent:
+                    inPersistent++;
+                    persistentCounts[holder.EntryName] = persistentCounts.GetValueOrDefault(holder.EntryName) + 1;
+                    break;
+                default:
+                    loose++;
+                    break;
             }
         }
 
         return new OblivionPspWorldTextureCensus(references, inEntry, loose, missing.AsReadOnly(), missingReferences,
-            counts);
+            counts)
+        {
+            InPersistent = inPersistent,
+            PersistentCounts = persistentCounts,
+            ChainRead = chain.IsRead
+        };
     }
 
     private static OblivionPspResourceWrapper? FirstWorld(OblivionPspEntryContent content, OblivionPspEntity owner)

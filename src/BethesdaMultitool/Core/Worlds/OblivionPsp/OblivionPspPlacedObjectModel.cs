@@ -65,12 +65,18 @@ internal sealed record OblivionPspPlacedObjectOutput(
 ///         renormalization under scale is not established, an approximation), sRGB-decoded.
 ///     </para>
 ///     <para>
-///         <b>Textures</b>: by name in the zone's own dictionaries, ASCII case-insensitively
-///         (<see cref="OblivionPspZoneTextures" />), sampled by the bound raster's +0x68 word through the world mapping
+///         <b>Textures</b>: by name through the zone's texture chain, the world's (<see cref="OblivionPspZoneTextures" />: the
+///         zone's own dictionaries, then a recognized pack's persistent streams newest first, then the loose NAME.txd; ASCII
+///         case-insensitively; Assumed for placed objects: no class or UI stream loaded after the persistent ones, and no
+///         dictionary created between the zone's own and the model, holds the name), sampled by the bound raster's +0x68
+///         word through the world mapping
 ///         (<see cref="OblivionPspWorldSampler" />), bound only when the geometry carries texture coordinates (flags 0x84, as
 ///         the immediate path binds), the coordinates through the MatFX UV transform at the identity
 ///         (<see cref="OblivionPspMatFxUvTransform.Rest" />: not a time of the UV animation, approximate). A name that does
-///         not resolve leaves the material untextured, with a diagnostic naming the problem.
+///         not resolve leaves the material untextured, with a diagnostic naming the problem: information
+///         (<see cref="TextureUnboundCode" />) when no dictionary live when the zone loads holds it, as the game draws it
+///         too, else a warning (<see cref="TextureUnresolvedCode" />); a binding past an unread part of the chain carries a
+///         warning (<see cref="TextureBindingUncertainCode" />).
 ///     </para>
 ///     <para>
 ///         <b>Alpha and draw state</b>: an in-place or default-callback atomic takes the world's classes
@@ -95,8 +101,19 @@ internal sealed record OblivionPspPlacedObjectOutput(
 /// </remarks>
 internal static class OblivionPspPlacedObjectModel
 {
-    /// <summary>A placed material texture the zone cannot draw.</summary>
+    /// <summary>A placed material texture the zone cannot draw, and the game may (warning).</summary>
     public const string TextureUnresolvedCode = "bmt.oblivionpsp.objects.texture-unresolved";
+
+    /// <summary>
+    ///     A placed material texture no dictionary live when the zone loads holds (a recognized pack): untextured, as the
+    ///     game draws it (information, one per name).
+    /// </summary>
+    public const string TextureUnboundCode = "bmt.oblivionpsp.objects.texture-unbound";
+
+    /// <summary>
+    ///     A placed binding found past a part of the chain that does not read: the game may bind another raster.
+    /// </summary>
+    public const string TextureBindingUncertainCode = "bmt.oblivionpsp.objects.texture-binding-uncertain";
 
     /// <summary>A placed model that does not read and is not drawn.</summary>
     public const string ModelUnreadCode = "bmt.oblivionpsp.objects.model-unread";
@@ -475,6 +492,8 @@ internal static class OblivionPspPlacedObjectModel
     {
         private readonly List<string> _refused = [];
         private readonly List<string> _texture = [];
+        private readonly List<string> _unbound = [];
+        private readonly List<string> _uncertain = [];
         private int _additive;
         private int _dual;
         private int _emitters;
@@ -506,9 +525,29 @@ internal static class OblivionPspPlacedObjectModel
             _fog += OblivionPspPlacementRules.FogEffectClasses.Contains(placement.Entity.ClassName) ? 1 : 0;
             _emitters += placement.Atomics.Count(static atomic => !atomic.DrawClass.DrawsMesh);
             _unrendered += placement.Atomics.Count(static atomic => atomic.DrawClass.DrawsMesh && !atomic.IsRendered);
-            _texture.AddRange(placement.Atomics.Where(static atomic => atomic.DrawClass.DrawsMesh)
-                .SelectMany(static atomic => atomic.Materials)
-                .Select(static material => material.Texture?.Problem).OfType<string>());
+            foreach (var texture in placement.Atomics.Where(static atomic => atomic.DrawClass.DrawsMesh)
+                         .SelectMany(static atomic => atomic.Materials)
+                         .Select(static material => material.Texture).OfType<OblivionPspMaterialTexture>())
+            {
+                if (texture.Warning is { } warning)
+                {
+                    _uncertain.Add(warning);
+                }
+
+                if (texture.Problem is not { } textureProblem)
+                {
+                    continue;
+                }
+
+                if (texture.Outcome == OblivionPspTextureOutcome.Unbound)
+                {
+                    _unbound.Add(textureProblem);
+                }
+                else
+                {
+                    _texture.Add(textureProblem);
+                }
+            }
         }
 
         public void CountAtomic(OblivionPspPlacedAtomic atomic)
@@ -546,6 +585,10 @@ internal static class OblivionPspPlacedObjectModel
 
             diagnostics.AddRange(_texture.Distinct(StringComparer.Ordinal)
                 .Select(static problem => Warning(TextureUnresolvedCode, problem)));
+            diagnostics.AddRange(_uncertain.Distinct(StringComparer.Ordinal)
+                .Select(static warning => Warning(TextureBindingUncertainCode, warning)));
+            diagnostics.AddRange(_unbound.Distinct(StringComparer.Ordinal)
+                .Select(static text => Information(TextureUnboundCode, text)));
             if (_additive > 0)
             {
                 diagnostics.Add(Warning(AdditiveCode, string.Create(culture,

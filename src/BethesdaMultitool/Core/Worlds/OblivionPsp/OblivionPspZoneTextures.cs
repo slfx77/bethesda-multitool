@@ -1,29 +1,40 @@
 using System.Globalization;
-using BethesdaMultitool.Core.Formats.RenderWare;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 
 namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 
 /// <summary>
 ///     The texture names of one Oblivion PSP zone resolved to decoded rasters, for its render world and its placed objects
-///     alike: the zone entry's own native texture dictionaries first, in stored order, then the loose <c>NAME.txd</c> entry
-///     (the June 2006 build), each name compared as the game compares it (<see cref="OblivionPspTextureNameComparer" />).
+///     alike, through the zone's texture chain (<see cref="OblivionPspTextureChain" />), each name compared as the game
+///     compares it (<see cref="OblivionPspTextureNameComparer" />).
 /// </summary>
 /// <remarks>
 ///     <para>
-///         A name must match ONE raster of the searched set: none is missing (the problem names the other zone entries that
-///         hold it, which are never used), more than one is ambiguous; neither is resolved by a first or a cross-entry match.
-///         A resolved texture is named by its raster's own name, and each name is resolved and decoded once per zone.
+///         <b>The rule</b> (Read and Emulated in 2006-11-21 and 2007-1-11: the default find 0x20B390 / 0x218370, the compare
+///         0x20B304 / 0x2182E4, FindNamed 0x20BB60 / 0x218B40, Create 0x20B61C / 0x2185FC, AddTexture 0x20BAE8 / 0x218AC8;
+///         TestOutput/psp-2006-11-21-textures-20261026, binding verifier C1 to C17 and V4). The FIRST raster of the chain's
+///         walk whose name matches binds: the zone's own dictionaries, then a recognized pack's persistent streams newest
+///         first, then the loose <c>NAME.txd</c>; inside a dictionary the last stored raster first. There is no ambiguity
+///         refusal (the game has none; no retail zone dictionary repeats a folded name, so dropping the old refusal changes
+///         no retail result). A bound raster that does not decode leaves the material untextured with a warning, and later
+///         matches are never tried: the game has already bound that raster. A texture is named by its raster's own name,
+///         and each name is resolved and decoded once per zone (cached by folded name).
 ///     </para>
 ///     <para>
-///         <b>Case.</b> The game's dictionary find (0x218E6C -> 0x21963C) compares with 0x218DE0, which folds ASCII a..z on
-///         both sides (placed-objects verifier VERDICT.txt claim 14, correction C2, which replaces "exact name" in the world
-///         rules too). Folding changes no retail resolution (measured over the six builds, world and placed).
+///         <b>Outcomes</b> (<see cref="OblivionPspTextureOutcome" />): Bound; Unbound, a name no dictionary of a complete
+///         chain holds, untextured as the game draws it (information; the texts name the other zones that hold it, released
+///         and purged before this zone's stream loads); Unresolved, a miss in an unrecognized pack (the game also searches
+///         persistent streams whose list is not read) or in an incomplete chain (a warning naming the part that does not
+///         read); Undecodable. In a recognized pack a binding found after a part of the walk that does not read carries a
+///         warning (<see cref="OblivionPspMaterialTexture.Warning" />): the game may bind the name there first.
 ///     </para>
 ///     <para>
-///         <b>Assumed</b> (world rule A10): own-entry binding equals the game's only if the zone's dictionary is the newest
-///         live one when the zone loads (the find walks every live dictionary, newest first). The RWS's own PI dictionary
-///         (chunk 0x23) is never searched: the game's RWS loader skips it (<see cref="OblivionPspRwsStream" />).
+///         ⚠ <b>Unbound rests on a measurement</b>, not on a rule BMT applies: BMT does not search the non-zone streams that
+///         may be live (class templates, UI), and in the two recognized packs none of them holds a name the chain leaves
+///         unbound (design D3; OblivionPspWorldRetailTests pins it). <b>Assumed</b> for placed objects: no dictionary created
+///         between the zone's own and the model (an entity loading a class stream), and none loaded after the persistent
+///         streams, holds the name. Unrecognized packs keep the own-entry rule, Assumed as before. The RWS's own PI
+///         dictionary (chunk 0x23) is never searched: the game's RWS loader skips it (<see cref="OblivionPspRwsStream" />).
 ///     </para>
 /// </remarks>
 internal sealed class OblivionPspZoneTextures
@@ -34,37 +45,29 @@ internal sealed class OblivionPspZoneTextures
     private readonly Dictionary<string, OblivionPspMaterialTexture> _cache =
         new(OblivionPspTextureNameComparer.Instance);
 
-    private readonly IReadOnlyList<RwPspTextureDictionary> _dictionaries;
+    private readonly OblivionPspTextureChain _chain;
     private readonly Func<string, IReadOnlyList<string>> _elsewhere;
-    private readonly RwPspTextureDictionary? _loose;
 
     /// <summary>Creates the resolver of a zone.</summary>
-    /// <param name="dictionaries">The entry's own dictionaries, in stored order.</param>
-    /// <param name="loose">The loose dictionary, or null.</param>
+    /// <param name="chain">The zone's texture chain.</param>
     /// <param name="elsewhere">For a missing name, the other zone entries that hold it (may be empty).</param>
-    public OblivionPspZoneTextures(IReadOnlyList<RwPspTextureDictionary> dictionaries, RwPspTextureDictionary? loose,
-        Func<string, IReadOnlyList<string>> elsewhere)
+    public OblivionPspZoneTextures(OblivionPspTextureChain chain, Func<string, IReadOnlyList<string>> elsewhere)
     {
-        ArgumentNullException.ThrowIfNull(dictionaries);
+        ArgumentNullException.ThrowIfNull(chain);
         ArgumentNullException.ThrowIfNull(elsewhere);
-        _dictionaries = dictionaries;
-        _loose = loose;
+        _chain = chain;
         _elsewhere = elsewhere;
     }
 
-    /// <summary>The rasters of a set of dictionaries whose names match, as the game compares them.</summary>
+    /// <summary>Every raster of a chain a name matches, as the game compares names, in walk order (the first binds).</summary>
     /// <param name="name">The name a material gives.</param>
-    /// <param name="dictionaries">The dictionaries searched.</param>
-    /// <returns>The matching rasters, in dictionary then raster order.</returns>
-    public static RwPspTextureDictionaryRaster[] Candidates(string name,
-        IEnumerable<RwPspTextureDictionary> dictionaries)
+    /// <param name="chain">The chain searched.</param>
+    /// <returns>The matches, in walk order.</returns>
+    public static IReadOnlyList<OblivionPspTextureCandidate> Candidates(string name, OblivionPspTextureChain chain)
     {
         ArgumentNullException.ThrowIfNull(name);
-        ArgumentNullException.ThrowIfNull(dictionaries);
-        return dictionaries.SelectMany(static dictionary => dictionary.Rasters)
-            .Where(raster => raster.ExactName is { } exact &&
-                             OblivionPspTextureNameComparer.Instance.Equals(exact, name))
-            .ToArray();
+        ArgumentNullException.ThrowIfNull(chain);
+        return chain.Candidates(name);
     }
 
     /// <summary>Resolves and decodes a name (see the type remarks), once per zone.</summary>
@@ -84,43 +87,127 @@ internal sealed class OblivionPspZoneTextures
 
     private OblivionPspMaterialTexture ResolveName(string name)
     {
-        var found = Candidates(name, _dictionaries);
-        var source = "the entry's texture dictionary";
-        if (found.Length == 0 && _loose is not null)
+        var found = Candidates(name, _chain);
+        if (found.Count == 0)
         {
-            found = Candidates(name, [_loose]);
-            source = _loose.Origin.EntryName;
+            return Miss(name);
         }
 
-        if (found.Length == 0)
-        {
-            var others = _elsewhere(name);
-            var where = others.Count == 0
-                ? "no other zone entry of the pack holds it either"
-                : "only " + string.Join(", ", others) + " (another entry; not used)";
-            return new OblivionPspMaterialTexture(null,
-                "texture '" + name + "' is not in this zone's own dictionaries; " + where);
-        }
-
-        if (found.Length > 1)
-        {
-            return new OblivionPspMaterialTexture(null, string.Create(CultureInfo.InvariantCulture,
-                $"texture '{name}' names {found.Length} rasters in this zone's dictionaries; none is chosen"));
-        }
-
-        var raster = found[0];
+        var first = found[0];
+        var raster = first.Raster;
+        var binding = new OblivionPspTextureBinding(first.Dictionary.Role, first.Dictionary.EntryName,
+            first.Dictionary.DictionaryOrdinal, raster.Ordinal, found.Count - 1);
         var texture = raster.TryDecode(MaximumDecodedBytes, out var error);
         if (texture is null)
         {
-            return new OblivionPspMaterialTexture(null, "texture '" + name + "' does not decode: " + error);
+            return new OblivionPspMaterialTexture(null, "texture '" + name + "' does not decode: " + error)
+            {
+                Outcome = OblivionPspTextureOutcome.Undecodable,
+                Binding = binding
+            };
         }
 
         var word = texture.FilterAddressingWord;
         var geLevels = Math.Min(OblivionPspWorldSampler.GeLevels(texture.Width, texture.IsMipmapped), texture.MipCount);
         var sampled = texture.MipLevels.Take(OblivionPspWorldSampler.UsesLevels(word) ? geLevels : 1).ToArray();
         var level = sampled[0];
-        return new OblivionPspMaterialTexture(new OblivionPspDecodedTexture(raster.ExactName ?? name, level.Width,
-            level.Height, level.Pixels, source, word, texture.IsMipmapped, geLevels, sampled,
-            OblivionPspWorldAlpha.Classify(sampled)), null);
+        var decoded = new OblivionPspDecodedTexture(raster.ExactName ?? name, level.Width, level.Height, level.Pixels,
+            Source(first.Dictionary), word, texture.IsMipmapped, geLevels, sampled, OblivionPspWorldAlpha.Classify(sampled));
+        return new OblivionPspMaterialTexture(decoded, null)
+        {
+            Outcome = OblivionPspTextureOutcome.Bound,
+            Binding = binding,
+            Warning = _chain.IsRead && first.UnreadBefore is { } unread ? Uncertain(name, first, unread) : null
+        };
+    }
+
+    /// <summary>A name no searched dictionary holds (see the type remarks).</summary>
+    private OblivionPspMaterialTexture Miss(string name)
+    {
+        var others = _elsewhere(name);
+        if (_chain.IsComplete)
+        {
+            var unbound = "texture '" + name + "' is in no dictionary live when this zone loads (" + SearchedText() +
+                          "): untextured, as the game draws it; " + HoldersText(others);
+            return new OblivionPspMaterialTexture(null, unbound) { Outcome = OblivionPspTextureOutcome.Unbound };
+        }
+
+        if (_chain.IsRead)
+        {
+            var incomplete = "texture '" + name + "' is in no dictionary BMT read for this zone (" + SearchedText() +
+                             "), but the chain is incomplete (" + _chain.Reason + "), so the game may bind it; " +
+                             HoldersText(others);
+            return new OblivionPspMaterialTexture(null, incomplete) { Outcome = OblivionPspTextureOutcome.Unresolved };
+        }
+
+        var where = others.Count == 0
+            ? "no other zone entry of the pack holds it either"
+            : "only " + string.Join(", ", others) + " (another entry; not used)";
+        var unread = "texture '" + name + "' is not in this zone's own dictionaries; " + where +
+                     "; this build's persistent streams are not read (the game also searches them)";
+        return new OblivionPspMaterialTexture(null, unread) { Outcome = OblivionPspTextureOutcome.Unresolved };
+    }
+
+    /// <summary>What the chain searched, in words: "its own and the persistent streams Quests, Body".</summary>
+    private string SearchedText()
+    {
+        var parts = new List<string>(3) { "its own" };
+        var streams = _chain.PersistentStreams;
+        if (streams.Count == 1)
+        {
+            parts.Add("the persistent stream " + streams[0]);
+        }
+        else if (streams.Count > 1)
+        {
+            parts.Add("the persistent streams " + string.Join(", ", streams));
+        }
+
+        if (_chain.Loose is { } loose)
+        {
+            parts.Add("the loose " + loose.EntryName);
+        }
+
+        if (parts.Count == 1)
+        {
+            return parts[0];
+        }
+
+        return parts.Count == 2
+            ? parts[0] + " and " + parts[1]
+            : parts[0] + ", " + parts[1] + ", and " + parts[2];
+    }
+
+    /// <summary>The other zones that hold a name the chain leaves unbound.</summary>
+    private static string HoldersText(IReadOnlyList<string> others)
+    {
+        if (others.Count == 0)
+        {
+            return "no other zone of the pack holds it";
+        }
+
+        return others.Count == 1
+            ? "only " + others[0] + " holds it (another zone, released and purged before this zone's stream loads)"
+            : "only " + string.Join(", ", others) +
+              " hold it (other zones, released and purged before this zone's stream loads)";
+    }
+
+    /// <summary>The warning of a binding found after a part of the walk that does not read.</summary>
+    private static string Uncertain(string name, OblivionPspTextureCandidate first, string unread)
+    {
+        return string.Create(CultureInfo.InvariantCulture,
+                   $"texture '{name}' binds raster {first.Raster.Ordinal} of {first.Dictionary.Label}, ") +
+               "but the game's walk first reaches a part BMT cannot read (" + unread +
+               "), which may hold it: the game may bind another raster";
+    }
+
+    /// <summary>Where a bound texture was found, for <see cref="OblivionPspDecodedTexture.Source" />.</summary>
+    private static string Source(OblivionPspLiveDictionary dictionary)
+    {
+        return dictionary.Role switch
+        {
+            OblivionPspDictionaryRole.Zone => "the entry's texture dictionary",
+            OblivionPspDictionaryRole.Persistent => "the persistent stream " + dictionary.EntryName,
+            _ => dictionary.EntryName
+        };
     }
 }

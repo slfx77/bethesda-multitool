@@ -24,7 +24,14 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     <para>
 ///         Sources: the materials verifier's REPORT.md (sections 3 and 4) over the investigator's report; the addresses are
 ///         the 2007-1-31 EBOOT's. Provenance <c>ReverseEngineered</c> is a value read from the code, <c>Assumed</c> one the
-///         verifier left inferred or open.
+///         verifier left inferred or open. The texture binding (the render-state row's <c>binding</c> state and its
+///         <c>textureChain</c> object, the materials row's binding columns) is the texture binding verifier's
+///         (TestOutput/psp-2006-11-21-textures-20261026), read for 2006-11-21 and 2007-1-11
+///         (<see cref="OblivionPspTextureChain" />).
+///     </para>
+///     <para>
+///         Payload versions: the render-state row 2 (the <c>textureChain</c> object), the lights row 1, the material rows 2
+///         (the binding columns after index 16).
 ///     </para>
 /// </remarks>
 internal static class OblivionPspWorldNativeState
@@ -38,8 +45,26 @@ internal static class OblivionPspWorldNativeState
     /// <summary>The material rows, <see cref="MaterialPage" /> materials each.</summary>
     public const string MaterialsKind = "bmt.oblivionpsp.world.materials";
 
-    /// <summary>The payload version of every row.</summary>
-    public const int PayloadVersion = 1;
+    /// <summary>The render-state row's payload version (2: the <c>textureChain</c> object).</summary>
+    public const int RenderStatePayloadVersion = 2;
+
+    /// <summary>The lights row's payload version.</summary>
+    public const int LightsPayloadVersion = 1;
+
+    /// <summary>The material rows' payload version (2: the binding columns after index 16).</summary>
+    public const int MaterialsPayloadVersion = 2;
+
+    /// <summary>The rule a recognized pack's chain follows, as the <c>textureChain</c> object states it.</summary>
+    public const string ReadRule =
+        "RenderWare's default find with no current dictionary: every live dictionary newest first, ASCII a..z folded, " +
+        "first match; within a dictionary the last stored raster first";
+
+    /// <summary>
+    ///     The rule an unrecognized pack's chain follows (Assumed), as the <c>textureChain</c> object states it.
+    /// </summary>
+    public const string OwnEntryRule =
+        "the zone's own dictionaries, then the loose NAME.txd, ASCII a..z folded, first match; within a dictionary the " +
+        "last stored raster first (Assumed: this build's persistent streams are not read)";
 
     /// <summary>The materials one material row holds.</summary>
     public const int MaterialPage = 256;
@@ -59,7 +84,8 @@ internal static class OblivionPspWorldNativeState
     private static readonly string[] MaterialColumns =
     [
         "index", "name", "color", "used", "textured", "materialWord", "rasterWord", "tflt", "twrap", "geLevels",
-        "sampledLevels", "texelAlpha", "drawnUnlit", "drawnLit", "materialAlphaApplies", "prelitBelowOpaque", "alphaMode"
+        "sampledLevels", "texelAlpha", "drawnUnlit", "drawnLit", "materialAlphaApplies", "prelitBelowOpaque", "alphaMode",
+        "bindingRole", "bindingEntry", "bindingRaster", "shadowed", "outcome"
     ];
 
     /// <summary>The rows, in order: render state, lights, then the material pages.</summary>
@@ -72,7 +98,7 @@ internal static class OblivionPspWorldNativeState
         ArgumentNullException.ThrowIfNull(geometry);
         ArgumentNullException.ThrowIfNull(rules);
         var rows = new List<SceneNativeState> { RenderState(geometry, rules), Lights(geometry) };
-        rows.AddRange(Materials(rules));
+        rows.AddRange(Materials(geometry, rules));
         return rows;
     }
 
@@ -93,13 +119,18 @@ internal static class OblivionPspWorldNativeState
         Add(approximated, "vertex-color/modulate-domain", null,
             "The GE modulates the vertex color and the texel in its 8-bit gamma domain; the document stores the baked " +
             "vertex color sRGB-decoded and the viewer multiplies linear values, equal only where a factor is 0 or 1.");
-        if (bound > 0)
+        var chain = geometry.Chain;
+        if (bound > 0 && !chain.IsComplete)
         {
-            Add(approximated, "textures/dictionary-binding", bound,
-                "Textures bind by name (ASCII a..z folded, as 0x218DE0 compares) in the zone's own dictionaries; the game " +
-                "binds the newest live dictionary " +
-                "holding the name (0x218E6C, newest first, after 0x0B5BA8 clears the current dictionary). The two agree " +
-                "only if this zone's dictionary is the newest when its world is read (inferred; section 4 item 5).");
+            Add(approximated, "textures/dictionary-binding", bound, chain.IsRead
+                ? "Textures bind through the zone's chain as the game's find walks it (read for " + chain.Summary.Build +
+                  "), but part of the chain does not read (" + chain.Reason + "): the game may bind another raster " +
+                  "where BMT binds one past that part (inferred)."
+                : "Textures bind by name (ASCII a..z folded, as 0x218DE0 compares) in the zone's own dictionaries, then " +
+                  "the loose NAME.txd, the last stored raster first. The game's find (0x218E6C, newest first, after " +
+                  "0x0B5BA8 clears the current dictionary) walks the zone's own dictionary first, then this build's " +
+                  "persistent streams, whose list is not read: a name the zone's own dictionaries miss may bind there in " +
+                  "the game (Assumed: none does).");
         }
 
         if (mask > 0)
@@ -173,7 +204,7 @@ internal static class OblivionPspWorldNativeState
                 "read; retail has none).");
         }
 
-        return Row(RenderStateKind, new JsonObject
+        return Row(RenderStateKind, RenderStatePayloadVersion, new JsonObject
         {
             ["worldFlags"] = Hex(flags),
             ["vertexStreams"] = new JsonObject
@@ -196,8 +227,8 @@ internal static class OblivionPspWorldNativeState
                                   "for 2007-4-27 the loading screen 0x1B4F70 leaves ALWAYS (0x1B5240); the build is " +
                                   "told by the pack's light layout (Assumed), and a pack without a light tells none",
                 original ? ReadFromCode : Assumed),
-            ["binding"] = State("textures by name, ASCII a..z folded (0x218DE0, read), in the zone's own dictionaries " +
-                                "(the game binds the newest live dictionary holding the name, 0x218E6C)", Assumed),
+            ["binding"] = State(BindingText(chain), chain.IsComplete ? ReadFromCode : Assumed),
+            ["textureChain"] = TextureChain(chain),
             ["depth"] = State("test on (inherited; 0x8FC70 and 0x8FFB8 turn it off, 0x90254 back on only when " +
                               "[obj+0x70] != 0), write on (0x62548)", Assumed),
             ["cull"] = State("back, counter-clockwise fronts as stored (design intent: 24,127 reversed-winding twins " +
@@ -255,7 +286,7 @@ internal static class OblivionPspWorldNativeState
             }
         }
 
-        return Row(LightsKind, new JsonObject
+        return Row(LightsKind, LightsPayloadVersion, new JsonObject
         {
             ["layout"] = lights.Layout?.ToString(),
             ["rule"] = "a world without flag 0x20 draws every sector unlit (0x1F3848..0x1F385C); else a sector is lit " +
@@ -278,7 +309,8 @@ internal static class OblivionPspWorldNativeState
         });
     }
 
-    private static IEnumerable<SceneNativeState> Materials(IReadOnlyList<OblivionPspWorldMaterialRule> rules)
+    private static IEnumerable<SceneNativeState> Materials(OblivionPspWorldGeometry geometry,
+        IReadOnlyList<OblivionPspWorldMaterialRule> rules)
     {
         for (var first = 0; first < rules.Count || first == 0; first += MaterialPage)
         {
@@ -286,24 +318,93 @@ internal static class OblivionPspWorldNativeState
             var last = Math.Min(rules.Count, first + MaterialPage);
             for (var index = first; index < last; index++)
             {
-                rows.Add((JsonNode)MaterialRow(rules[index]));
+                rows.Add((JsonNode)MaterialRow(rules[index], geometry.Materials[rules[index].Index]));
             }
 
-            yield return Row(MaterialsKind, new JsonObject
+            yield return Row(MaterialsKind, MaterialsPayloadVersion, new JsonObject
             {
                 ["first"] = first,
                 ["count"] = last - first,
                 ["total"] = rules.Count,
                 ["columns"] = Columns(MaterialColumns),
                 ["note"] = "materialWord is the material's texture word, which never reaches the GE; rasterWord is the " +
-                           "word (+0x68) of the raster BMT binds (the zone's own dictionaries, Assumed), which the GE " +
-                           "samples by; color is the material RGBA",
+                           "word (+0x68) of the raster the zone's chain binds, which the GE samples by; bindingRole, " +
+                           "bindingEntry and bindingRaster name that raster's dictionary and ordinal, shadowed the later " +
+                           "matches of the walk it shadows, outcome how the name resolved (Bound, Unbound, Unresolved or " +
+                           "Undecodable; the render-state row's textureChain says what was searched); color is the " +
+                           "material RGBA",
                 ["materials"] = rows
             });
         }
     }
 
-    private static JsonArray MaterialRow(OblivionPspWorldMaterialRule rule)
+    /// <summary>The <c>binding</c> state's text: the chain's rule, what it searches, and why it is incomplete.</summary>
+    private static string BindingText(OblivionPspTextureChain chain)
+    {
+        if (!chain.IsRead)
+        {
+            return "textures by name, ASCII a..z folded (0x218DE0, read), in the zone's own dictionaries, then the loose " +
+                   "NAME.txd, the last stored raster first (the game's find 0x218E6C walks every live dictionary newest " +
+                   "first, this build's persistent streams included, whose list is not read)";
+        }
+
+        var text = "RenderWare's default find with no current dictionary, read for " + chain.Summary.Build +
+                   " (textureChain.source): every live dictionary newest first, the zone's own, then the persistent " +
+                   "streams " + string.Join(", ", chain.PersistentStreams) + "; ASCII a..z folded, first match, the " +
+                   "last stored raster first; every other zone is released and purged before this zone's stream loads";
+        return chain.IsComplete ? text : text + "; incomplete: " + chain.Reason;
+    }
+
+    /// <summary>The render-state row's <c>textureChain</c> object: the rule, its source, what was searched and not.</summary>
+    private static JsonObject TextureChain(OblivionPspTextureChain chain)
+    {
+        var searched = new JsonArray();
+        foreach (var live in chain.NewestFirst)
+        {
+            var item = new JsonObject { ["entry"] = live.EntryName, ["role"] = live.Role.ToString() };
+            if (live.Role == OblivionPspDictionaryRole.Persistent)
+            {
+                item["stream"] = live.StreamOrdinal;
+            }
+
+            item["dictionary"] = live.DictionaryOrdinal;
+            item["rasters"] = live.RasterCount;
+            if (live.Problem is { } problem)
+            {
+                item["problem"] = problem;
+            }
+
+            searched.Add((JsonNode)item);
+        }
+
+        var row = new JsonObject { ["read"] = chain.IsRead };
+        if (chain.Persistent.List is { } list)
+        {
+            row["build"] = list.Build;
+            row["packDirectorySha256"] = list.DirectorySha256;
+            row["rule"] = ReadRule;
+            row["source"] = list.Source;
+            row["notSearched"] = "every other zone (released and purged before this zone's stream loads); class and UI " +
+                                 "streams that may be live (which are live is not read); G, filled only by ZoneTXD " +
+                                 "'%s-%s.txd' / '%s.txd' files (the loose NAME.txd is searched last in its place, its " +
+                                 "transitions not modeled)";
+        }
+        else
+        {
+            row["packDirectorySha256"] = chain.Persistent.PackDirectorySha256;
+            row["reason"] = chain.Persistent.NotReadReason;
+            row["rule"] = OwnEntryRule;
+            row["notSearched"] = "this build's persistent streams (their list is not read), every other zone, class and " +
+                                 "UI streams";
+        }
+
+        row["searched"] = searched;
+        row["complete"] = chain.IsComplete;
+        row["problems"] = new JsonArray(chain.UnreadParts.Select(static part => (JsonNode?)part).ToArray());
+        return row;
+    }
+
+    private static JsonArray MaterialRow(OblivionPspWorldMaterialRule rule, OblivionPspMaterialTexture resolution)
     {
         var material = rule.Material;
         var texture = rule.Texture;
@@ -326,7 +427,12 @@ internal static class OblivionPspWorldNativeState
             rule.DrawnLit,
             rule.MaterialAlphaApplies,
             rule.PrelitBelowOpaque,
-            rule.AlphaMode.ToString());
+            rule.AlphaMode.ToString(),
+            resolution.Binding?.Role.ToString(),
+            resolution.Binding?.EntryName,
+            resolution.Binding?.RasterOrdinal,
+            resolution.Binding?.Shadowed,
+            resolution.Outcome?.ToString());
     }
 
     private static void Add(JsonArray list, string field, int? value, string reason)
@@ -366,9 +472,9 @@ internal static class OblivionPspWorldNativeState
         return string.Create(CultureInfo.InvariantCulture, $"0x{value:X8}");
     }
 
-    private static SceneNativeState Row(string kind, JsonObject payload)
+    private static SceneNativeState Row(string kind, int version, JsonObject payload)
     {
-        return new SceneNativeState(new SceneElementRef(SceneElementKind.Document), kind, PayloadVersion,
+        return new SceneNativeState(new SceneElementRef(SceneElementKind.Document), kind, version,
             payload.ToJsonString());
     }
 }

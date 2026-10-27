@@ -297,15 +297,22 @@ public sealed class OblivionPspPlacedObjectRulesTests
     }
 
     /// <summary>
-    ///     The zone resolver binds a name that differs in case (the exact rule would leave it untextured), names the
-    ///     raster's own name, and refuses a name two rasters fold to.
+    ///     The zone resolver binds a name that differs in case (the exact rule would leave it untextured) and names the
+    ///     raster's own name; of two rasters a name folds to it binds the LAST stored (the game's AddTexture inserts at the
+    ///     head; texture binding verifier V4), where the old refusal "names 2 rasters" is the near miss; a pack whose
+    ///     persistent streams are not read keeps today's "only ..." text for a name only another zone holds.
     /// </summary>
     [Fact]
     public void ZoneTextures_ResolveCaseInsensitively()
     {
-        var single = DictionaryOf("crate");
-        var twice = DictionaryOf("rock", "ROCK");
-        var textures = new OblivionPspZoneTextures([single, twice], null, static _ => ["Elsewhere"]);
+        var crateDictionary = DictionaryOf("crate");
+        var single = new OblivionPspLiveDictionary(OblivionPspDictionaryRole.Zone, "Test", -1, 0, Guid.NewGuid(),
+            crateDictionary, null);
+        var twice = new OblivionPspLiveDictionary(OblivionPspDictionaryRole.Zone, "Test", -1, 1, Guid.NewGuid(),
+            DictionaryOf("rock", "ROCK"), null);
+        var chain = OblivionPspTextureChain.For("Test", [single, twice],
+            OblivionPspPersistentDictionaries.None("synthetic: no list"), null);
+        var textures = new OblivionPspZoneTextures(chain, static _ => ["Elsewhere"]);
 
         var crate = textures.Resolve("CRATE");
         var rock = textures.Resolve("Rock");
@@ -313,12 +320,16 @@ public sealed class OblivionPspPlacedObjectRulesTests
 
         Assert.NotNull(crate.Texture);
         Assert.Equal("crate", crate.Texture.Name);
-        Assert.Null(rock.Texture);
-        Assert.Contains("names 2 rasters", rock.Problem, StringComparison.Ordinal);
+        Assert.NotNull(rock.Texture);
+        Assert.Equal("ROCK", rock.Texture.Name);
+        Assert.NotNull(rock.Binding);
+        Assert.Equal(1, rock.Binding.RasterOrdinal);
+        Assert.Null(rock.Problem);
         Assert.Null(missing.Texture);
+        Assert.Equal(OblivionPspTextureOutcome.Unresolved, missing.Outcome);
         Assert.Contains("only Elsewhere", missing.Problem, StringComparison.Ordinal);
         Assert.Same(crate, textures.Resolve("crate"));
-        Assert.Empty(RwPspTextureCandidatesOf(single, "CRATE"));
+        Assert.Empty(RwPspTextureCandidatesOf(crateDictionary, "CRATE"));
     }
 
     /// <summary>

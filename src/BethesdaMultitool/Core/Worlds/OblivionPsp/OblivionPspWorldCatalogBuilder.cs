@@ -39,12 +39,17 @@ internal sealed record OblivionPspWorldLink(
 ///     For every raster name, the entry names of the zones whose own dictionaries hold it; names compare as the game
 ///     compares them (<see cref="OblivionPspTextureNameComparer" />).
 /// </param>
+/// <param name="Persistent">
+///     The pack's persistent dictionaries (<see cref="OblivionPspPersistentDictionaries" />), read once before the zones:
+///     the tail of every zone's texture chain, or why there is none.
+/// </param>
 internal sealed record OblivionPspWorldCatalogResult(
     WorldCatalog Catalog,
     IReadOnlyDictionary<string, OblivionPspWorldTarget> Targets,
     IReadOnlyDictionary<string, OblivionPspWorldZone> Zones,
     IReadOnlyList<OblivionPspWorldLink> Links,
-    IReadOnlyDictionary<string, IReadOnlyList<string>> RasterOwners)
+    IReadOnlyDictionary<string, IReadOnlyList<string>> RasterOwners,
+    OblivionPspPersistentDictionaries Persistent)
 {
     /// <summary>The other zone entries whose own dictionaries hold a raster name, in ordinal order.</summary>
     /// <param name="name">The raster name.</param>
@@ -93,19 +98,28 @@ internal sealed record OblivionPspWorldCatalogResult(
 ///         entry's bytes at once (the largest retail zone entry is about 6 MB).
 ///     </para>
 ///     <para>
+///         <b>Persistent streams.</b> Before the zones, the pack's persistent streams are read once
+///         (<see cref="OblivionPspPersistentDictionaries.Read" />) when the table recognizes the pack by its directory
+///         (<see cref="OblivionPspPersistentStreamTable" />: 2006-11-21 and 2007-1-11, about 6.5 MB and 11.2 MB more read,
+///         one entry at a time); their dictionaries are kept for the source's life (1.9 MB and 3.2 MB) as the tail of every
+///         zone's texture chain (<see cref="OblivionPspTextureChain" />). Every other pack reads none.
+///     </para>
+///     <para>
 ///         <b>Entries.</b> Identity <c>oblivion-psp/zone/NAME</c> (<see cref="OblivionPspWorldIds" />), label the entry name,
 ///         kind Zone, group the area (<c>oblivion-psp.area/AREA</c>, nested under the build group labeled by the install's
 ///         directory name). The detail names the pack entry, the render world's sectors, triangles, vertices and kind, where
-///         the collision comes from, how the textures resolve (and that the rest stay untextured), the exits and the
-///         entrances, the <c>CZone</c>'s own zone name when it differs, and the entry's <c>OPAK</c> record (the FormID
-///         Explore's records list shows, <see cref="OblivionPspRecordSource" />). A zone that does not read opens nothing
-///         and says why.
+///         the collision comes from, how the textures resolve (the entry's own, the persistent streams by the stream that
+///         binds them, the loose dictionary, and the rest: in a complete chain "in no live dictionary", untextured as the
+///         game draws them, else "unresolved"), the exits and the entrances, the <c>CZone</c>'s own zone name when it
+///         differs, and the entry's <c>OPAK</c> record (the FormID Explore's records list shows,
+///         <see cref="OblivionPspRecordSource" />). A zone that does not read opens nothing and says why.
 ///     </para>
 ///     <para>
 ///         <b>Joins.</b> Each <c>ZoneTrigger</c>'s zone name is matched to a zone entry ignoring case (2007-1-31: 127 exact,
 ///         5 by case, 1 naming nothing) and its entrance tag to a <c>CPlayerSpawner</c> name there (126 of 133); every
-///         raster name is indexed by the zones whose own dictionaries hold it, so an unresolved texture can say where it
-///         lives without being taken from there.
+///         raster name is indexed by the zones whose own dictionaries hold it, so a name the chain leaves unbound can say
+///         which zones hold it without being taken from there. Only zone entries are indexed: those are the holders the
+///         game has released and purged when another zone loads.
 ///     </para>
 ///     <para>
 ///         <b>Light layout.</b> The <c>CBaseLight</c> command layout belongs to the executable, which the adapter does not
@@ -130,19 +144,22 @@ internal static class OblivionPspWorldCatalogBuilder
     /// <summary>Builds the catalog.</summary>
     /// <param name="install">The install.</param>
     /// <param name="generation">The source generation every entry carries.</param>
+    /// <param name="table">The builds whose persistent stream lists are read (see the type remarks).</param>
     /// <param name="cancellationToken">Observed between entries.</param>
     /// <returns>The catalog and its joins.</returns>
     public static OblivionPspWorldCatalogResult Build(OblivionPspWorldInstall install, long generation,
-        CancellationToken cancellationToken)
+        OblivionPspPersistentStreamTable table, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(install);
+        ArgumentNullException.ThrowIfNull(table);
+        var persistent = OblivionPspPersistentDictionaries.Read(install, table, cancellationToken);
         var zones = new Dictionary<string, OblivionPspWorldZone>(StringComparer.Ordinal);
         foreach (var entry in install.Archive.Entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (IsZone(install, entry))
             {
-                zones.TryAdd(OblivionPspWorldIds.Key(entry.Name), OblivionPspWorldZone.Read(install, entry,
+                zones.TryAdd(OblivionPspWorldIds.Key(entry.Name), OblivionPspWorldZone.Read(install, entry, persistent,
                     cancellationToken));
             }
         }
@@ -180,7 +197,7 @@ internal static class OblivionPspWorldCatalogBuilder
         }
 
         return new OblivionPspWorldCatalogResult(new WorldCatalog(generation, groups, entries), targets, zones, links,
-            owners);
+            owners, persistent);
     }
 
     /// <summary>The entry of one zone (see the type remarks).</summary>
@@ -302,6 +319,15 @@ internal static class OblivionPspWorldCatalogBuilder
     {
         var culture = CultureInfo.InvariantCulture;
         var text = string.Create(culture, $"textures: {textures.InEntry} of {textures.References} in the entry");
+        if (textures.InPersistent > 0)
+        {
+            var holders = zone.TextureChain.PersistentStreams
+                .Where(stream => textures.PersistentCounts.ContainsKey(stream))
+                .Select(stream => string.Create(culture, $"{stream} {textures.PersistentCounts[stream]}"));
+            text += string.Create(culture, $", {textures.InPersistent} in persistent streams (") +
+                    string.Join(", ", holders) + ")";
+        }
+
         if (textures.InLooseDictionary > 0 && zone.LooseDictionary is { } loose)
         {
             text += string.Create(culture, $", {textures.InLooseDictionary} in {loose.Name}");
@@ -309,11 +335,20 @@ internal static class OblivionPspWorldCatalogBuilder
 
         if (textures.MissingReferences > 0)
         {
-            text += string.Create(culture,
-                $", {textures.MissingReferences} unresolved ({textures.MissingNames.Count} names; drawn untextured)");
+            text += zone.TextureChain.IsComplete
+                ? string.Create(culture,
+                      $", {textures.MissingReferences} in no live dictionary ({textures.MissingNames.Count} names; ") +
+                  "untextured, as the game draws them)"
+                : string.Create(culture,
+                    $", {textures.MissingReferences} unresolved ({textures.MissingNames.Count} names; drawn untextured)");
         }
 
-        return zone.DictionaryProblem is { } problem ? text + " (" + problem + ")" : text;
+        // A read chain that is not complete says what does not read (the zone's own dictionaries and the persistent
+        // streams); an unrecognized pack keeps the zone's own dictionary problem, as before.
+        var problem = zone.TextureChain is { IsRead: true, IsComplete: false }
+            ? zone.TextureChain.Reason
+            : zone.DictionaryProblem;
+        return problem is null ? text : text + " (" + problem + ")";
     }
 
     private static List<OblivionPspWorldLink> Links(Dictionary<string, OblivionPspWorldZone> zones)

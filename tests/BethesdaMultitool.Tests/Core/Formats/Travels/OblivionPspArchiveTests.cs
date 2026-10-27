@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
@@ -163,6 +164,51 @@ public sealed class OblivionPspArchiveTests : IDisposable
         Assert.Equal(["Weapons", "Credits"], archive.Entries.Select(e => e.Name));
         Assert.Equal("Hack by NexTheReal", Encoding.ASCII.GetString(
             ArchiveReader.Open(path).ReadFile("Credits")!));
+    }
+
+    /// <summary>
+    ///     The directory SHA-256 names a pack by its header as stored, its record table and its name table, computed here
+    ///     from the file's bytes by the layout alone. Near miss: a whole-file hash, which the payloads change.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DirectorySha256_HashesTheHeaderTheRecordsAndTheNames(bool tagged)
+    {
+        var bytes = Build(tagged,
+            ("GlobalStream", Payload("the global stream payload")),
+            ("Anticlere_1", Payload("a level stream")));
+        var archive = OblivionPspArchive.Parse(WriteTemp(bytes));
+        var headerLength = tagged ? OblivionPspArchive.TaggedHeaderLength : OblivionPspArchive.UntaggedHeaderLength;
+        var count = (int)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(headerLength - 16));
+        var nameTableOffset = (int)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(headerLength - 8));
+
+        byte[] directory = [.. bytes[..(headerLength + OblivionPspArchive.RecordLength * count)], .. bytes[nameTableOffset..]];
+
+        Assert.Equal(2, count);
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(directory)), archive.DirectorySha256);
+        Assert.NotEqual(Convert.ToHexStringLower(SHA256.HashData(bytes)), archive.DirectorySha256);
+    }
+
+    /// <summary>
+    ///     Editing a payload byte keeps the directory SHA-256 (the whole file's changes); editing an entry's size or a
+    ///     name byte changes it.
+    /// </summary>
+    [Fact]
+    public void DirectorySha256_IgnoresPayloadBytes_ButNotSizesOrNames()
+    {
+        var baseline = Build(true, ("A", Payload("aaaa")), ("B", Payload("bbbb")));
+        var payload = Build(true, ("A", Payload("aaab")), ("B", Payload("bbbb")));
+        var size = Build(true, ("A", Payload("aaaaa")), ("B", Payload("bbbb")));
+        var name = Build(true, ("C", Payload("aaaa")), ("B", Payload("bbbb")));
+
+        var hash = OblivionPspArchive.Parse(WriteTemp(baseline)).DirectorySha256;
+
+        Assert.Matches("^[0-9a-f]{64}$", hash);
+        Assert.Equal(hash, OblivionPspArchive.Parse(WriteTemp(payload)).DirectorySha256);
+        Assert.NotEqual(SHA256.HashData(baseline), SHA256.HashData(payload));
+        Assert.NotEqual(hash, OblivionPspArchive.Parse(WriteTemp(size)).DirectorySha256);
+        Assert.NotEqual(hash, OblivionPspArchive.Parse(WriteTemp(name)).DirectorySha256);
     }
 
     [Fact]

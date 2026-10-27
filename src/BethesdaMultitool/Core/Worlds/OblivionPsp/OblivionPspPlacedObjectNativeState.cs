@@ -13,7 +13,9 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 /// <remarks>
 ///     Sources: the placed-objects verifier's VERDICT.txt (sections 3 and 5) over the investigator's REPORT.txt; addresses
 ///     are the 2007-1-31 EBOOT's. Provenance <c>ReverseEngineered</c> is a value read (or emulated) from the code,
-///     <c>Assumed</c> one the verifier left inferred or open.
+///     <c>Assumed</c> one the verifier left inferred or open. The textures bind through the zone's chain
+///     (<see cref="OblivionPspTextureChain" />, read for 2006-11-21 and 2007-1-11); the atomic rows' payload version is 2
+///     (the material slots' binding columns), the other rows' 1.
 /// </remarks>
 internal static class OblivionPspPlacedObjectNativeState
 {
@@ -26,8 +28,11 @@ internal static class OblivionPspPlacedObjectNativeState
     /// <summary>The atomic rows, <see cref="Page" /> each.</summary>
     public const string AtomicsKind = "bmt.oblivionpsp.objects.atomics";
 
-    /// <summary>The payload version of every row.</summary>
+    /// <summary>The payload version of the summary and placement rows.</summary>
     public const int PayloadVersion = 1;
+
+    /// <summary>The atomic rows' payload version (2: each material slot's binding columns).</summary>
+    public const int AtomicsPayloadVersion = 2;
 
     /// <summary>The rows one paged row holds.</summary>
     public const int Page = 256;
@@ -52,7 +57,7 @@ internal static class OblivionPspPlacedObjectNativeState
     private static readonly string[] MaterialColumns =
     [
         "slot", "texture", "rasterWord", "problem", "color", "matFxEffect", "uvAnimations", "uvAnimationIndex",
-        "dualTexture"
+        "dualTexture", "bindingRole", "bindingEntry", "bindingRaster", "outcome"
     ];
 
     /// <summary>The rows in order: the summary, the placement pages, the atomic pages (none without objects).</summary>
@@ -82,11 +87,11 @@ internal static class OblivionPspPlacedObjectNativeState
             }
         }
 
-        var rows = new List<SceneNativeState> { Summary(objects, output) };
-        rows.AddRange(Pages(PlacementsKind, PlacementColumns, placements,
+        var rows = new List<SceneNativeState> { Summary(geometry, objects, output) };
+        rows.AddRange(Pages(PlacementsKind, PayloadVersion, PlacementColumns, placements,
             "placement is E, the command-1 rows with the fourth column (0, 0, 0, 1), row-major; node is the placement's " +
             "node (its atomics are its children at Lc)"));
-        rows.AddRange(Pages(AtomicsKind, AtomicColumns, atomics,
+        rows.AddRange(Pages(AtomicsKind, AtomicsPayloadVersion, AtomicColumns, atomics,
             "atomicFlags are the atomic's stored flags (rpATOMICRENDER 0x04 draws it); a and b are the 0xA06 words " +
             "(null without the plugin); drawKind, deferralReason, blendTable and cull are OblivionPspAtomicDrawClass; " +
             "sphere is the world bounding sphere (center, radius); materials list each geometry slot: " +
@@ -94,7 +99,8 @@ internal static class OblivionPspPlacedObjectNativeState
         return rows;
     }
 
-    private static SceneNativeState Summary(OblivionPspPlacedObjectSet objects, OblivionPspPlacedObjectOutput output)
+    private static SceneNativeState Summary(OblivionPspWorldGeometry geometry, OblivionPspPlacedObjectSet objects,
+        OblivionPspPlacedObjectOutput output)
     {
         var placements = objects.Placements;
         var read = placements.Where(static placement => placement.Clump is not null).ToArray();
@@ -145,6 +151,10 @@ internal static class OblivionPspPlacedObjectNativeState
         AddIf(approximated, "lighting/normals-under-scale", drawn.Count(static atomic => atomic.Lighting.IsLit),
             "Lit atomics' normals are transformed by the world matrix and renormalized; whether the GE renormalizes " +
             "under a scaled placement is not established.");
+        AddIf(approximated, "textures/persistent-binding", PersistentBound(objects),
+            "Bound to the newest persistent stream holding the name, as the game's find walks them; a class or UI " +
+            "stream loaded after the persistent ones and holding the name would come first in the game, and which are " +
+            "live when this zone loads is not read (Assumed: none).");
         AddIf(uncarried, "matfx/dual-pass", dual,
             "Effect 6's second pass (0x1C1E60: its own texture, the matrix at data+0x30) is not drawn.");
         AddIf(uncarried, "emitters", atomics.Length - drawn.Length,
@@ -175,7 +185,7 @@ internal static class OblivionPspPlacedObjectNativeState
                 domeAtomics.Count(static atomic => atomic.DrawClass.IsAdditive), dome.Problem));
         }
 
-        return Row(ObjectsKind, new JsonObject
+        return Row(ObjectsKind, PayloadVersion, new JsonObject
         {
             ["classGate"] = State("drawn classes: " + string.Join(", ", OblivionPspPlacementRules.DrawnClasses.Order(
                     StringComparer.Ordinal)) + " (slot 3 0x42B78 or an override calling it, activation 0x429AC -> " +
@@ -209,9 +219,7 @@ internal static class OblivionPspPlacedObjectNativeState
                                   "1..0xFFFF deferred through the table 0x2E38B0 by b (CULLNONE iff a != 0); " +
                                   "0x10000..0x7FFFFFFF in place through the table; bit 31 set or no 0xA06: the default " +
                                   "callback; an 0xA07 index of 0 or more: an emitter, no mesh", ReadFromCode),
-            ["textures"] = State("by name in the zone's own native dictionaries, then the loose NAME.txd, ASCII a..z " +
-                                 "folded (0x218DE0); the RWS's 0x23 PI dictionary never (skipped by the loader); the " +
-                                 "game walks every live dictionary newest first (own-entry binding Assumed)", Assumed),
+            ["textures"] = State(TexturesText(geometry.Chain), Assumed),
             ["sampler"] = State("the bound raster's +0x68 word through the world mapping (0x1EB454)", ReadFromCode),
             ["lighting"] = State("unlit unless the geometry carries 0x20 (0x1F2128); lights with flags & 1 (0x1F2174, " +
                                  "0x1F21D8): ambients accumulate, directionals are hardware lights, point lights when " +
@@ -250,6 +258,40 @@ internal static class OblivionPspPlacedObjectNativeState
             ["approximated"] = approximated,
             ["uncarried"] = uncarried
         });
+    }
+
+    /// <summary>
+    ///     The placed material slots (of the placements' and the sky domes' drawn atomics) bound to a persistent stream: the
+    ///     <c>textures/persistent-binding</c> approximation's value.
+    /// </summary>
+    private static int PersistentBound(OblivionPspPlacedObjectSet objects)
+    {
+        return objects.Placements.Concat(objects.SkyDomes)
+            .SelectMany(static placement => placement.Atomics)
+            .Where(static atomic => atomic.DrawClass.DrawsMesh)
+            .SelectMany(static atomic => atomic.Materials)
+            .Count(static material => material.Texture is
+            {
+                Outcome: OblivionPspTextureOutcome.Bound, Binding.Role: OblivionPspDictionaryRole.Persistent
+            });
+    }
+
+    /// <summary>The <c>textures</c> rule's text: the zone's chain, as the world's (Assumed for placed objects).</summary>
+    private static string TexturesText(OblivionPspTextureChain chain)
+    {
+        if (!chain.IsRead)
+        {
+            return "by name in the zone's own native dictionaries, then the loose NAME.txd, ASCII a..z folded " +
+                   "(0x218DE0), the last stored raster first; the RWS's 0x23 PI dictionary never (skipped by the " +
+                   "loader); the game walks every live dictionary newest first, this build's persistent streams " +
+                   "included, whose list is not read (own-entry binding Assumed)";
+        }
+
+        return "by name through the zone's chain, as the world's (read for " + chain.Summary.Build + "): the zone's own " +
+               "native dictionaries, then the persistent streams " + string.Join(", ", chain.PersistentStreams) +
+               " newest first, then the loose NAME.txd, ASCII a..z folded (0x218DE0), the last stored raster first; the " +
+               "RWS's 0x23 PI dictionary never (skipped by the loader); Assumed: no class or UI stream loaded after the " +
+               "persistent ones, and no dictionary created between the zone's own and the model, holds the name";
     }
 
     private static JsonArray PlacementRow(OblivionPspPlacement placement, int? node)
@@ -347,10 +389,15 @@ internal static class OblivionPspPlacedObjectNativeState
             material.Plugins.MatFx?.Effect,
             animations,
             material.Plugins.UvAnimationIndex,
-            material.Plugins.MatFx?.Dual?.TextureName);
+            material.Plugins.MatFx?.Dual?.TextureName,
+            material.Texture?.Binding?.Role.ToString(),
+            material.Texture?.Binding?.EntryName,
+            material.Texture?.Binding?.RasterOrdinal,
+            material.Texture?.Outcome?.ToString());
     }
 
-    private static IEnumerable<SceneNativeState> Pages(string kind, string[] columns, List<JsonNode> rows, string note)
+    private static IEnumerable<SceneNativeState> Pages(string kind, int version, string[] columns, List<JsonNode> rows,
+        string note)
     {
         for (var first = 0; first < rows.Count; first += Page)
         {
@@ -361,7 +408,7 @@ internal static class OblivionPspPlacedObjectNativeState
                 page.Add(rows[index]);
             }
 
-            yield return Row(kind, new JsonObject
+            yield return Row(kind, version, new JsonObject
             {
                 ["first"] = first,
                 ["count"] = last - first,
@@ -415,9 +462,9 @@ internal static class OblivionPspPlacedObjectNativeState
         return string.Create(CultureInfo.InvariantCulture, $"0x{value:X8}");
     }
 
-    private static SceneNativeState Row(string kind, JsonObject payload)
+    private static SceneNativeState Row(string kind, int version, JsonObject payload)
     {
-        return new SceneNativeState(new SceneElementRef(SceneElementKind.Document), kind, PayloadVersion,
+        return new SceneNativeState(new SceneElementRef(SceneElementKind.Document), kind, version,
             payload.ToJsonString());
     }
 }
