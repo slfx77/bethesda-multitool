@@ -1569,6 +1569,29 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   clearing; its no-sky clear is this[0x630] = 0, shown through .zlu entry 0 = 0 (21 of 21 zones): black.
 #   ShadowkeyWorldSceneBuilder.FrameClear is black for every zone; where an interior's sky cap does not reach, the
 #   game keeps the previous frame, which BMT draws black (stated approximation).
+# ⚑⚑ Shadowkey ZONE TEXTURES READ from 6R51.APP (investigator + binding verifier 2026-10-26, design review applied;
+#   docs/formats/shadowkey-6r51-zone-textures-20261026.md): per INTERIOR cell (the caster never lists a border cell)
+#   floor = .zcp byte 32, ceiling underside 30, ceiling top 31 (open and blocked cells); walls are STEPS painted with
+#   the NEIGHBOR's band slot (east N26 riser / N22 downstand, west 27/23, +row 28/24, -row 29/25; riser when N's floor
+#   is higher at either shared corner, downstand when max(C floor, N ceiling) < C ceiling; raw heights, no full walls;
+#   x edges skip both faces when N byte 22/23 = 0xFF). ⛔ C's own slots, swapped bands and band slots for floors are the
+#   near misses (44,856 / 58,662 / 472,570 faces move). UVs generated: u = (a + offU) << s0, v = (b + offV) << s1,
+#   (a, b) = (X, R) floors and ceilings, (+-R, H) x walls, (+-X, H) row walls; .sur flag 0x02 negates u (and swaps
+#   x-wall modes), 0x01 v, 0x20 hides; byte 7 signed (0x80..0xFF draw texture 0); vertex u, v >> 7 (half texel). Byte
+#   35 nudges grid corner (i, j) half a tile (codes 1..8; UVs follow, the light does not). Triangles (v0,v1,v2),(v0,v2,v3).
+#   ⚠⚠ The .zmp cell u16 at +2 is the 8.8 CORNER LIGHT (calc_lights reproduces 331,776/331,776); vertex L = corner light
+#   - view depth / 2 (+ player light, flicker), clamped [0x400, 0x3F00]; the .zlu row is (L >> 8) + k, k = (flags >> 4)
+#   & 3 adds ROWS (the bank pointers are row offsets). ⚠⚠ NOT per-pixel Gouraud: a scanline span whose end lights differ
+#   by at most 0x800 draws at ONE row, (La + Lb) >> 9 (84.9% of triangles at zero view distance), and only steeper spans
+#   step per pixel, screen-affine (read by the design review in the verifier's listing, not emulated). The game never
+#   opens a .pal. Zone camera proper: (X, row, height) +Z-up right-handed is unmirrored (the placement mirror is open).
+#   BMT: the static union, single-sided; roofs and sky lids ON in layer sets shadowkey.zone.roofs / .sky-lids (1,151 /
+#   1,083 sit below BMT's 819-unit walk eye; camera +0x224 unread); only zero-area triangles dropped, edge-on slivers
+#   kept (⛔ an axis test dropped 1,285 visible ones), inverted ones dropped unless flag 0x08 walls / 0x04 floors; light
+#   per TRIANGLE at its centroid row through (texture, row) variant images (9,771; a stated approximation), zero view
+#   distance, no fog. 2D map: lit floor plan, rows in EXACT integers (⛔ a float64 blend drops a row on 757 pixels);
+#   a zone whose visible surface has a texture shift 8..31 keeps the height ramp (c0357b458 bound; retail 1..7).
+#   Bucket B: ShadowkeyZoneTexturesRetailTests pins every zone's terrain and floor-plan digests.
 # ⚑ Oblivion PSP WORLD MATERIALS AND LIGHTS READ from the EBOOT (`c4c75c04`; materials investigator + binding
 #   verifier, TestOutput/oblivion-psp-materials-verify-20261014/REPORT.md section 3;
 #   docs/formats/oblivion-psp-world-materials-20261015.md): the GE samples by the BOUND RASTER's +0x68 word, never the
