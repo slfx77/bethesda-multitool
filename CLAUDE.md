@@ -42,7 +42,32 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   preview keeps the terrain its capture already selected (captured LAND, optional master hole-fill) and recomputes
   only the hide flags and the cull (ApplyParentLandRulesToMergedRecords preserveEffectiveTerrain, the World Map and
   the renderer profiler for a dump). No New Vegas child sets bit 0 (all
-  0x0004); TES4 keeps its WNAM rule (its own cull is Open).
+  0x0004); TES4 keeps its WNAM rule. Its own cull is Read (OB-B4 (6), 2026-10-26): every quad of a remapped LAND whose
+  cell holds no reference or sets CELL DATA 0x08; BMT does not apply it yet (filed on the Oblivion board).
+- **Flat default plane, Fallout 3 / New Vegas / Skyrim / Oblivion** (2026-10-26, TestOutput/flat-default-land-20261026;
+  docs/formats/landscape-default-plane-20261026.md): in a world that does not remap its LAND (FO3/NV/Skyrim: no PNAM
+  bit 0 parent; Oblivion: no WNAM that resolves) a gridded CELL with no LAND (GetLand makes one) or whose LAND has no
+  VHGT draws TESObjectLAND::CreateLandscape's grid: 4 x 17 x 17 at 128, normals (0,0,1), colors (1,1,1,0), z = the
+  world's OWN DNAM land height, else -2048.0 (Oblivion: always -2048, it has no DNAM). A VHGT-less LAND keeps its own
+  VCLR/BTXT/ATXT over it (Read in Skyrim and Oblivion, Inferred in FO3/NV). Texture = a default built in code, no
+  form: FO3/NV Landscape\DirtWasteland01(_N), Skyrim Landscape\Dirt02(_N) (BMT had Dirt01), Oblivion
+  Textures\Landscape\Default.DDS (BMT had TerrainHDDirt01); it is also the base of every BTXT-less quadrant and
+  FormID-0 ATXT, and a plane's quads take no neighbor layer. Hidden only by XCLC byte 8 bits and Skyrim WRLD DATA 0x10
+  (the empty-list cull needs the remap bit); Oblivion never culls it. Water stays iff the cell flags has-water and the
+  plane lies below it. Read and emulated in NV 1.4, FO3 2021, X360 2010-8-22, the TESV.map exe (2013-07-17; the shipped 1.9.32 dump holds the same Dirt02 defaults) and Oblivion 1.2.0416; 80 of
+  86 claims verified, none refuted. BMT: LandHeightmap.Origin EngineDefaultNoLand/NoHeights (EngineDefaultRemapped for
+  the PNAM case) and CellRecord.HasLandRecord from every LAND header (DATA-only LANDs in, Oblivion relics out);
+  EngineDefaultLandScope: a dump None, a lone plugin only under its own CELLs and in no world a missing parent may
+  remap, the Load Order view (FO3/NV/Skyrim plugins) wherever it knows the LAND (not under a missing master's CELLs,
+  not in a world whose parent a missing master may hold). The merged helper re-derives the plane over a MergeWith
+  fold, Oblivion included, and takes the fold as a complete order (it has no master list, so an absent master's CELLs
+  and worlds may get planes); MergeCellPair lets the base LAND through a NoLand plane. Owner bound
+  (CellLinkageHandler.LandlessCellPlaneRadius = 2): a LAND-less CELL with no reference gets a plane only within 2
+  cells of authored content; CELL-less grids get none. Views draw it (the 2D textured layer, in every game and in
+  dumps, tiles only cells with terrain); framing, capture subjects, record reports, exports and the dmp-to-esm planner
+  ignore it. Stated gaps: tiling (BMT 8 a cell, engine UV 16/24), LOD, the alternating diagonal in Skyrim/Oblivion,
+  Skyrim's stale LoadedLandData base (a recycled object shifts any LAND drawn without VHGT, the remapped default
+  included; frequency Open), islands and CELL-less grids a player would load.
 
 ## Main App CLI Commands (btool)
 
