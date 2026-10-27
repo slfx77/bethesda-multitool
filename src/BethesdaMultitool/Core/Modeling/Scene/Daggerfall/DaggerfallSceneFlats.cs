@@ -525,7 +525,8 @@ internal sealed class DaggerfallSceneFlats
         var samplers = new List<SceneSampler>(1);
         if (textured)
         {
-            samplers.Add(new SceneSampler(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat));
+            samplers.Add(new SceneSampler(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat,
+                SceneTextureFilter.Nearest, SceneTextureFilter.Nearest));
         }
 
         var target = textured

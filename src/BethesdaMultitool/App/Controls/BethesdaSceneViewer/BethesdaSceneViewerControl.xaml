@@ -92,6 +92,7 @@
         <Grid Grid.Row="1" ColumnSpacing="8">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
@@ -106,8 +107,18 @@
                       FontSize="16"
                       Glyph="&#xE769;" />
           </Button>
+          <ToggleButton x:Name="AnimationLoopButton"
+                        Grid.Column="1"
+                        MinWidth="32" Height="32"
+                        Padding="8,0"
+                        VerticalAlignment="Center"
+                        IsChecked="True"
+                        Checked="AnimationLoopButton_Changed"
+                        Unchecked="AnimationLoopButton_Changed"
+                        l10n:RuntimeLocalization.Uid="Viewer_AnimationLoop"
+                        AutomationProperties.AutomationId="ViewerAnimationLoop" />
           <Slider x:Name="AnimationTimeline"
-                  Grid.Column="1"
+                  Grid.Column="2"
                   MinWidth="0"
                   VerticalAlignment="Center"
                   Minimum="0"
@@ -118,7 +129,7 @@
                   l10n:RuntimeLocalization.Uid="Viewer_AnimationTimeline"
                   AutomationProperties.AutomationId="ViewerAnimationTimeline" />
           <TextBlock x:Name="AnimationTimeText"
-                     Grid.Column="2"
+                     Grid.Column="3"
                      TextWrapping="NoWrap"
                      VerticalAlignment="Center"
                      Text="0.00 / 0.00 s"

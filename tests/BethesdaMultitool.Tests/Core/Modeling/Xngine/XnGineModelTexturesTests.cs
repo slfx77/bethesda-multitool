@@ -108,7 +108,9 @@ public sealed class XnGineModelTexturesTests : IDisposable
         Assert.Equal(new SceneTextureBinding(0, 0), document.Materials[0].Texture);
         Assert.Equal(Vector4.One, document.Materials[0].BaseColor);
         Assert.Null(document.Materials[1].Texture);
-        Assert.Single(document.Samplers);
+        var sampler = Assert.Single(document.Samplers);
+        Assert.Equal(SceneTextureFilter.Nearest, sampler.MinFilter);
+        Assert.Equal(SceneTextureFilter.Nearest, sampler.MagFilter);
 
         // The portable UVs divide by the image's 4 x 2 texels and the solid swatch's 32, against the 64 fallback.
         var fallback = XnGineModelTestSupport.Read(mesh, XnGineModelTestSupport.Game("daggerfall")).Document;
@@ -390,6 +392,9 @@ public sealed class XnGineModelTexturesTests : IDisposable
         var redguard = Read(mesh, new Dictionary<string, byte[]> { ["TEXTURE.215"] = texture, ["art_pal.col"] = col })
             .Document;
         var image = Assert.Single(redguard.Images);
+        var sampler = Assert.Single(redguard.Samplers);
+        Assert.Equal(SceneTextureFilter.Automatic, sampler.MinFilter);
+        Assert.Equal(SceneTextureFilter.Automatic, sampler.MagFilter);
         Assert.Equal(new byte[] { 9, 8, 7, 6 }, Indices(image.Source!.StandardPayload!.Payload.CopyContent()));
         Assert.Contains(redguard.Diagnostics, static d => d.Code == XnGineModelDiagnostics.PaletteAssumed);
         Assert.Equal(9, DaggerfallTextureFile.DecodeRecord(texture, "TEXTURE.215", 0, BethesdaGame.Redguard).Frames[0].Indices[0]);

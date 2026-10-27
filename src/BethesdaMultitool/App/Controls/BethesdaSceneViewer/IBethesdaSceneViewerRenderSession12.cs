@@ -71,6 +71,9 @@ internal interface IBethesdaSceneViewerRenderSession12 : IDisposable
 
     bool IsAnimationPlaying { get; }
 
+    /// <summary>Whether the viewer repeats the selected preview; independent of authored controller cycles.</summary>
+    bool IsAnimationLooping { get; }
+
     float AnimationTimeSeconds { get; }
 
     float AnimationDurationSeconds { get; }
@@ -95,6 +98,9 @@ internal interface IBethesdaSceneViewerRenderSession12 : IDisposable
     void SelectAnimationClip(int clipIndex);
 
     void SetAnimationPlaying(bool playing);
+
+    /// <summary>Changes preview repetition without modifying the authored animation.</summary>
+    void SetAnimationLooping(bool looping);
 
     /// <summary>Seeks in seconds relative to the selected clip's authored start.</summary>
     void SeekAnimation(float timeSeconds);

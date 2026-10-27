@@ -79,6 +79,68 @@ public sealed class BethesdaViewerAnimationClockPolicyTests
         Assert.Equal(clip.StartTime, window.ClampEndClockSeconds);
     }
 
+    [Theory]
+    [InlineData(true, 4.25f, false)]
+    [InlineData(false, 12f, true)]
+    public void AdvancePlayback_ClampRepeatsOrStopsAtTheAuthoredClockEnd(bool repeat, float expected, bool expectedEnded)
+    {
+        var clip = Clip(false, Track(0.5f, 0f));
+        var window = BethesdaViewerAnimationClockPolicy.Resolve(clip);
+        var stop = BethesdaViewerAnimationClockPolicy.GetPlaybackStopClock(clip, window, 11.75f);
+
+        var actual = BethesdaViewerAnimationClockPolicy.AdvancePlayback(clip, window, 11.75f, 0.5f, repeat, stop, out var ended);
+
+        Assert.Equal(expected, actual);
+        Assert.Equal(expectedEnded, ended);
+    }
+
+    [Fact]
+    public void AdvancePlayback_AuthoredMixedRateLoopsKeepTheirUnwrappedClock()
+    {
+        var clip = Clip(true, Track(0.5f, 0f), Track(2f, 0f, 1));
+        var window = BethesdaViewerAnimationClockPolicy.Resolve(clip);
+        var stop = BethesdaViewerAnimationClockPolicy.GetPlaybackStopClock(clip, window, 10f);
+
+        var actual = BethesdaViewerAnimationClockPolicy.AdvancePlayback(clip, window, 10f, 0.5f, true, stop, out var ended);
+
+        Assert.Equal(10.5f, actual);
+        Assert.False(ended);
+    }
+
+    [Fact]
+    public void AdvancePlayback_DisablingRepeatFinishesTheCurrentPass()
+    {
+        var clip = Clip(true, Track(0.5f, 0f), Track(2f, 0f, 1));
+        var window = BethesdaViewerAnimationClockPolicy.Resolve(clip);
+        var stop = BethesdaViewerAnimationClockPolicy.GetPlaybackStopClock(clip, window, 10f);
+
+        Assert.Equal(17f, stop);
+        Assert.Equal(16.5f, BethesdaViewerAnimationClockPolicy.AdvancePlayback(clip, window, 16f, 0.5f, false, stop, out var beforeEnd));
+        Assert.False(beforeEnd);
+        Assert.Equal(17f, BethesdaViewerAnimationClockPolicy.AdvancePlayback(clip, window, 16.75f, 0.5f, false, stop, out var ended));
+        Assert.True(ended);
+    }
+
+    [Fact]
+    public void GetPlaybackStopClock_PingPongIncludesReturnLeg()
+    {
+        var clip = Clip(true, Track(0.5f, 0f)) with { PingPongs = true };
+        var window = BethesdaViewerAnimationClockPolicy.Resolve(clip);
+
+        Assert.Equal(20f, BethesdaViewerAnimationClockPolicy.GetPlaybackStopClock(clip, window, 13f));
+    }
+
+    [Fact]
+    public void AdvancePlayback_NegativeFrequencyRepeatsItsCompleteClockWindow()
+    {
+        var clip = Clip(false, Track(-2f, 12f));
+        var window = BethesdaViewerAnimationClockPolicy.Resolve(clip);
+        var stop = BethesdaViewerAnimationClockPolicy.GetPlaybackStopClock(clip, window, 4.75f);
+
+        Assert.Equal(3.25f, BethesdaViewerAnimationClockPolicy.AdvancePlayback(clip, window, 4.75f, 0.5f, true, stop, out var ended));
+        Assert.False(ended);
+    }
+
     private static BethesdaViewerAnimationClip Clip(
         bool loops,
         params BethesdaViewerNodeAnimationTrack[] tracks)

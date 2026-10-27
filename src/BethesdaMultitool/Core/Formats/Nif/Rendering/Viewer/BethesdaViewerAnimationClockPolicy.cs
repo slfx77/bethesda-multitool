@@ -122,6 +122,31 @@ internal static class BethesdaViewerAnimationClockPolicy
         return ToFiniteFloat((double)window.RawOriginSeconds + local);
     }
 
+    /// <summary>End of the current preview pass when repetition is disabled; authored track clocks stay unchanged.</summary>
+    internal static float GetPlaybackStopClock(BethesdaViewerAnimationClip clip, in Window window, float rawClockSeconds)
+    {
+        if (!clip.Loops || window.PresentationDurationSeconds <= 0f)
+            return window.ClampEndClockSeconds;
+        var elapsed = Math.Max(0d, (double)rawClockSeconds - window.RawOriginSeconds);
+        var pass = Math.Floor(elapsed / window.PresentationDurationSeconds) + 1d;
+        return ToFiniteFloat(window.RawOriginSeconds + pass * window.PresentationDurationSeconds);
+    }
+
+    /// <summary>Advances viewer transport without changing source loop, phase or frequency semantics.</summary>
+    internal static float AdvancePlayback(BethesdaViewerAnimationClip clip, in Window window,
+        float rawClockSeconds, float deltaSeconds, bool repeat, float stopClockSeconds, out bool ended)
+    {
+        var next = (double)rawClockSeconds + deltaSeconds;
+        ended = !repeat && next >= stopClockSeconds;
+        if (ended) return stopClockSeconds;
+        if (!clip.Loops && repeat && window.PresentationDurationSeconds > 0f &&
+            next >= window.ClampEndClockSeconds)
+        {
+            next = window.RawOriginSeconds + (next - window.RawOriginSeconds) % window.PresentationDurationSeconds;
+        }
+        return ToFiniteFloat(next);
+    }
+
     private static float ToFiniteNonNegativeFloat(double value)
     {
         if (double.IsNaN(value) || value <= 0d)
