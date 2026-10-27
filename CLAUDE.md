@@ -1083,8 +1083,24 @@ classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon
 #   ⚑ DUNGEON FRAME CLEAR READ (classic-frame-clears-20261022.md section 2): FALL.EXE fills every pixel no span
 #   covers with palette index 0xDF in buildings and dungeons (sub_50C23; sub_12A98B mode 0): PAL.RAW (3, 3, 3),
 #   (12, 12, 12) promoted; ⛔ not ART_PAL.COL's (15, 15, 15). DaggerfallDungeonSceneBuilder.FrameClear reads the
-#   install's PAL.RAW (retail's color without one). Exteriors draw the SKYnn.DAT band (mode 2 fills nothing): not
-#   modeled yet, so they keep the viewer's gray.
+#   install's PAL.RAW (retail's color without one). Exteriors: FALL.EXE's sky pass sub_3478D writes every byte of the
+#   3D view before the scene (mode 2 fills nothing), so the sky IS the exterior clear: `DaggerfallSkyBackground` (the
+#   next block).
+#   ⚑⚑ EXTERIOR SKY READ + EMULATED (2026-10-26, investigator + binding verifier: a model equal to FALL.EXE on 3,000 of
+#   3,000 states, 18 near misses each failing; docs/formats/daggerfall-fall-exe-exterior-sky-20261026.md): by day file
+#   T[W[w] x 3 + C[class] x 15 + v], v = rand() % 3 after srand(day); time step f by minute (31 from 08:04 to 15:56);
+#   h = trunc(180 (hi(16 Y C(p)) + hi(48000 (-S(p)))) / 3000) over the 2^28 sine table, Y 450 full / 140 reduced;
+#   rows: image row max(0, 139 - h) + s for s < h + 75, else image A (213, 2); columns from (yaw - 705) & 2047, 511
+#   shown per quarter, image B only in the sun's quarter (0 before noon, 2 from noon), q + 1 not wrapped; steep (h <=
+#   -75) the haze byte 0; fog 0x77; night NITE + 300 stars, 0x0F below; 0xDF over the view when the band shows (h >
+#   -75) and weather' > 1; a steep night view stays 0x0F. DAC 1..31 = the frame palette >> 2 (NIGHTSKY by night), 255
+#   by time, the rest PAL.RAW, promoted. BMT (`DaggerfallSkyBackground` on every exterior document): the steady state
+#   at noon of day 363 (variant 0), clear weather (owner decision O1, 2026-10-26), the full view, screen-anchored at the
+#   viewport (fx = 5 fy / 6, X(x) a FLOOR division, never C#'s `/`; the native frame at integer magnifications).
+#   ⛔ Climate 223 indexed raw reads the desert's sky: FALL.EXE stores 228. Not drawn: moons, rain and snow overlays,
+#   the dawn quirk. Known (V6, read), not implemented: DAC 1..31 and 255 are global, so FALL.EXE shows exterior
+#   textures of those indices in the sky's colors (BMT draws them through ART_PAL.COL; which textures use them is
+#   Open), and the town automap's code 117 in the sky's entry 3 (BMT keeps PAL.RAW's).
 #   Daggerfall SAVEn slots (`Core/Formats/Daggerfall/DaggerfallSaveSlot`, Bucket-B only — Steam ships
 #     SAVE0..SAVE5 as autocloud stubs, so a slot is recognised by SAVETREE.DAT, never by the directory).
 #     `SAVETREE.DAT` tiles EXACTLY: 19-B header (i32 version 0x126, i32 X/Y/Z, u16 index of the current
@@ -1374,8 +1390,11 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #     floor cell carrying it is skipped). ⛔ The old "LAGUNRUN has 257 stray roof words" was that flag:
 #     2,120,150 of 2,120,150 non-empty words resolve to a shipped FRM. The five script lists and the
 #     OBJECT section (three per-elevation counts, present or not; FalloutMapObject) ARE decoded.
-#   Daggerfall SKYnn.DAT (32 sets, 64 frames each, one palette PER FRAME) render via `sprite render`;
-#   SKYPAL.DAT beside them is a palette pair, not a sky set.
+#   Daggerfall SKYnn.DAT (32 sets; per time step f 0..31: palette f at 776 f, a 64 x 256 haze table at 0x6100 +
+#   0x4000 f (⛔ NOT padding), image A at 0x86100 + 0x1B800 f, image B at 0x3F6100 + 0x1B800 f) render via
+#   `sprite render`; ⛔ its w/e (west/east) labels are Daggerfall Unity's: FALL.EXE draws B in the sun's quarter and
+#   A in the other three, and takes only entries 1 to 31 of palette f, each >> 2 (the sprite route still draws the
+#   whole palette, O12). SKYPAL.DAT beside them is a palette pair, not a sky set.
 # ⚑ A J2ME title IS its JAR: `stats <file>.jar` works on Stormhold/Dawnstar/Oblivion mobile because
 #   ClassicGameLocator matches the install markers against the archive's ENTRY NAMES, and the
 #   analyzer mounts a file source as an archive and a directory through the profile — so a JAR and
