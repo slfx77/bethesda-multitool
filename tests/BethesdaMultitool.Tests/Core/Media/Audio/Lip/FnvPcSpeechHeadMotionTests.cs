@@ -58,7 +58,7 @@ public sealed class FnvPcSpeechHeadMotionTests
         Assert.Equal(0.5f, weights[30]);
     }
 
-    /// <summary>No existing schedule implicitly adopts the PC defaults, and Skyrim grids cannot select them.</summary>
+    /// <summary>Ordinary scheduling stays unscaled; Skyrim retains its own defaults and cannot select the FNV profile.</summary>
     [Fact]
     public void HeadDefaultsRequireTheNamedProfile()
     {
@@ -69,7 +69,7 @@ public sealed class FnvPcSpeechHeadMotionTests
         var skyrim = new LipTimeline(156, 152, 1, 0, new float[LipSpeechFixture.Channels], 0x0D);
         var originalSkyrim = LipSpeechSchedule.CreateOriginalSkyrim(skyrim, 0f,
             TestContext.Current.CancellationToken);
-        Assert.Null(originalSkyrim.HeadTrackProfileId);
+        Assert.Equal("skyrim-le-1.9.32-head-defaults-2.0", originalSkyrim.HeadTrackProfileId);
         Assert.Throws<NotSupportedException>(() => LipSpeechSchedule.CreateWitnessedFnvPcHeadDefaults(skyrim, 0f));
     }
 

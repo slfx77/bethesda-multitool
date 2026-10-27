@@ -124,8 +124,9 @@ public sealed class OriginalSkyrimSpeechScheduleTests
 
         cursor.Evaluate(0.025, sample, TestContext.Current.CancellationToken);
         Assert.Equal(0.90625f, sample[0]);
-        Assert.Equal(-0.2265625f, sample[30]);
-        Assert.Equal(-0.25f, schedule.GetKeyframeTarget(1, 30));
+        Assert.Equal(-0.453125f, sample[30]);
+        Assert.Equal(-0.5f, schedule.GetKeyframeTarget(1, 30));
+        Assert.Equal(-0.25f, timeline.GetValue(0, 30));
         var paused = sample.ToArray();
         cursor.Evaluate(0.025, sample, TestContext.Current.CancellationToken);
         Assert.Equal(paused, sample);
@@ -153,6 +154,50 @@ public sealed class OriginalSkyrimSpeechScheduleTests
         var error = Assert.Throws<OperationCanceledException>(() =>
             LipSpeechSchedule.CreateOriginalSkyrim(Grid(-3, 1f), 0f, canceled.Token));
         Assert.Equal(canceled.Token, error.CancellationToken);
+    }
+
+    /// <summary>Shipped Scatter 00484410 scales only modifiers14-16 before queue interpolation.</summary>
+    [Fact]
+    public void HeadDefaultsScaleCopiedTargetsOnceWithoutChangingSourceOrOtherChannels()
+    {
+        var samples = Enumerable.Repeat(.25f, 33).ToArray();
+        samples[16] = 3.5f;
+        samples[30] = .25f; samples[31] = -.375f; samples[32] = .125f;
+        var original = samples.ToArray();
+        var timeline = GridFromSamples(0, samples);
+        var schedule = LipSpeechSchedule.CreateOriginalSkyrim(timeline, 0f, TestContext.Current.CancellationToken);
+        Assert.Equal("skyrim-le-1.9.32-head-defaults-2.0", schedule.HeadTrackProfileId);
+        Assert.Equal(original, samples);
+        for (var channel = 0; channel < 30; channel++)
+            Assert.Equal(original[channel], schedule.GetKeyframeTarget(1, channel));
+        Assert.Equal(.5f, schedule.GetKeyframeTarget(1, 30));
+        Assert.Equal(-.75f, schedule.GetKeyframeTarget(1, 31));
+        Assert.Equal(.25f, schedule.GetKeyframeTarget(1, 32));
+        var current = new float[33]; var head = 0; var elapsed = 0d;
+        schedule.Advance(ref head, ref elapsed, current, LipSpeechSchedule.RowDurationSeconds / 4d);
+        Assert.Equal(.125f, current[30]);
+        Assert.Equal(-.1875f, current[31]);
+        Assert.Equal(.0625f, current[32]);
+        Array.Fill(samples, 0f);
+        Assert.Equal(.5f, schedule.GetKeyframeTarget(1, 30));
+        Assert.Equal(0f, schedule.GetKeyframeTarget(0, 30));
+        Assert.Equal(0f, schedule.GetKeyframeTarget(2, 30));
+    }
+
+    [Theory]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    [InlineData(float.NegativeInfinity)]
+    [InlineData(float.MaxValue)]
+    [InlineData(2e38f)]
+    [InlineData(-2e38f)]
+    public void NonfiniteOrOverflowingHeadTargetsCannotProduceAPartialSchedule(float value)
+    {
+        var samples = new float[33]; samples[31] = value;
+        var timeline = GridFromSamples(0, samples);
+        Assert.Throws<NotSupportedException>(() => LipSpeechSchedule.CreateOriginalSkyrim(timeline, 0f,
+            TestContext.Current.CancellationToken));
+        Assert.Equal(BitConverter.SingleToInt32Bits(value), BitConverter.SingleToInt32Bits(timeline.GetValue(0, 31)));
     }
 
     /// <summary>Creates source weights directly so the schedule oracle is independent of compressed decoding.</summary>

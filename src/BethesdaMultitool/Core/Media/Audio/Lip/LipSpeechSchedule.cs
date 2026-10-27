@@ -66,7 +66,8 @@ public sealed class LipSpeechSchedule
         _durations = durations;
         _targets = targets;
         _originalSkyrim = originalSkyrim;
-        HeadTrackProfileId = witnessedFnvPcHeadDefaults ? FnvPcSpeechHeadMotion.ProfileId : null;
+        HeadTrackProfileId = witnessedFnvPcHeadDefaults ? FnvPcSpeechHeadMotion.ProfileId
+            : originalSkyrim ? "skyrim-le-1.9.32-head-defaults-2.0" : null;
         var total = 0d;
         foreach (var duration in durations)
         {
@@ -127,6 +128,10 @@ public sealed class LipSpeechSchedule
     ///     Original TESV GetStartingDelay (004BC120) rounds the integer lead divided by 30 only at the end.
     ///     SpeakSoundFunction (007BA5B4) retains the lead-plus-GMST sum until the millisecond product is rounded.
     ///     UpdateKeyframes (0063BBC0) retains a head at exact duration and repeatedly merges from current values.
+    ///     Shipped TESV 1.9.32 Scatter (00484410) doubles head targets with the three verified Audio setting defaults
+    ///     before queue interpolation. Selected INI overrides are not inferred. Retained proof:
+    ///     TestOutput/skyrim-le-runtime-dump-20261026/verify/REPORT-from-journal.md, V1 and V5. Its variable-index
+    ///     reader survey is not exhaustive; this policy does not claim head-bone motion or qualify other builds.
     ///     The existing cursor supplies an explicit preview cadence; this does not qualify audio buffering,
     ///     cross-utterance blending, head-bone transforms, or live actor binding.
     /// </remarks>
@@ -215,6 +220,14 @@ public sealed class LipSpeechSchedule
                 if (witnessedFnvPcHeadDefaults && channel >= FnvPcSpeechHeadMotion.PitchChannel)
                 {
                     value = FnvPcSpeechHeadMotion.ScaleTarget(value);
+                }
+                else if (originalSkyrim && channel >= 30) // Sixteen phonemes, then modifiers 14/15/16.
+                {
+                    value *= 2f;
+                    if (!float.IsFinite(value))
+                    {
+                        throw new NotSupportedException("The original Skyrim LE head target exceeds the finite verified default-settings profile.");
+                    }
                 }
 
                 targets[(row + 1) * channels + channel] = value;

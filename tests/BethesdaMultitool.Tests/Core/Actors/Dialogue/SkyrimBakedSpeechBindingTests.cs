@@ -125,6 +125,19 @@ public sealed class SkyrimBakedSpeechBindingTests
     }
 
     [Fact]
+    public void SpecialEditionHeadMorphCannotEnterTheOriginalLeBakedProfile()
+    {
+        var rig = ActorSpeechRig.CreateBakedFace(Source(NifK5SkyrimSeFixtures.Scene(),
+            ExpressionTri(differentialChannel: "HeadPitch")), TestContext.Current.CancellationToken);
+        var head = Assert.Single(rig.Parts);
+        Assert.Equal(ActorSpeechPartStatus.Unreadable, head.Status);
+        Assert.Contains("original Skyrim LE NIF profile", head.Reason, StringComparison.Ordinal);
+        Assert.Empty(rig.GetCarrierParts(30));
+        Assert.Empty(rig.Evaluate(SpeechRigFixture.Sample(("HeadPitch", 1f)),
+            TestContext.Current.CancellationToken).PosedParts);
+    }
+
+    [Fact]
     public void BakedSourceCannotReceiveASecondFacegenShape()
     {
         var source = new ActorSpeechPartSource(ActorSpeechPartKind.Head, NifK4SkyrimFixtures.Scene(), "original::baked.nif",
@@ -216,7 +229,8 @@ public sealed class SkyrimBakedSpeechBindingTests
     /// <summary>Literal FRTRI003 wire data: V differs from baked neutral; Aah uses packed differential deltas.
     /// K is deliberately retained, with an irrelevant or speech-mapped statistical record.</summary>
     internal static byte[] ExpressionTri(bool speechStatistical = false, bool reverseWinding = false, bool extraVertex = false,
-        bool conflictingStatistical = false, float scale = .25f)
+        bool conflictingStatistical = false, float scale = .25f, string differentialChannel = "Aah",
+        string? statisticalChannel = null)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.ASCII, leaveOpen: true);
@@ -230,11 +244,11 @@ public sealed class SkyrimBakedSpeechBindingTests
         if (extraVertex) { writer.Write(9f); writer.Write(9f); writer.Write(9f); }
         writer.Write(5f); writer.Write(6f); writer.Write(7f); // K, not a baked actor-shaped target.
         writer.Write(0); writer.Write(reverseWinding ? 2 : 1); writer.Write(reverseWinding ? 1 : 2);
-        Label("Aah"); writer.Write(scale);
+        Label(differentialChannel); writer.Write(scale);
         short[] delta = [2, -4, 6, 0, 0, 0, 0, 0, 0];
         foreach (var value in delta) { writer.Write(value); }
         if (extraVertex) { writer.Write((short)0); writer.Write((short)0); writer.Write((short)0); }
-        Label(conflictingStatistical ? "Aah" : speechStatistical ? "BlinkLeft" : "NotASpeechChannel");
+        Label(statisticalChannel ?? (conflictingStatistical ? differentialChannel : speechStatistical ? "BlinkLeft" : "NotASpeechChannel"));
         writer.Write(1); writer.Write(0);
         writer.Flush();
         return stream.ToArray();

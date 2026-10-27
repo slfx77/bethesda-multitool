@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Media.Audio.Lip;
 using BethesdaMultitool.Core.Media.Audio.Dialogue;
 
@@ -116,7 +117,7 @@ internal sealed class ActorSpeechScenePreparation
         }
         scene.SourceNotes.AddRange(issues.Select(issue => "Speech preparation: " + issue));
         scene.SourceNotes.Add(rig.UsesBakedNeutral
-            ? "Original Skyrim authored EDID carriers preserve baked neutral; nonzero unsupported facial or head-transform tracks require refusal before playback."
+            ? "Original Skyrim LE authored EDID carriers preserve baked neutral. Head tracks use the verified 2.0 defaults and exact TRI names; absent head morphs have no effect. Unsupported or incomplete morph bindings still refuse playback. Selected INI overrides and head-bone motion are not reproduced."
             : headTarget is not null
                 ? "FNV PC 1.4 speech tracks 30-32 use engine-default exaggeration 2.0 and the selected BPTD head IK target. Preview replay cadence remains explicit; runtime gesture/gaze layers and selected INI overrides are not reproduced. FaceGen coefficient basis is unverified."
                 : "Speech head-transform tracks 30-32 are retained but not applied; FaceGen coefficient basis is unverified.");
@@ -129,7 +130,7 @@ internal sealed class ActorSpeechScenePreparation
     {
         ArgumentNullException.ThrowIfNull(timeline);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!Rig.UsesBakedNeutral || timeline.Flags != 0x0D || timeline.FrameCount <= 0)
+        if (Scene.Game != BethesdaGame.Skyrim || !Rig.UsesBakedNeutral || timeline.Flags != 0x0D || timeline.FrameCount <= 0)
         {
             throw new NotSupportedException("Original Skyrim playback requires its complete supported source timeline and baked actor rig.");
         }
@@ -146,7 +147,11 @@ internal sealed class ActorSpeechScenePreparation
                 var weight = timeline.GetValue(row, channel);
                 if (!float.IsFinite(weight)) throw new InvalidDataException("The source timeline has a nonfinite weight.");
                 if (weight == 0f) continue;
-                if (channel >= ActorSpeechRig.FacialChannelCount || !CarriesCompleteChannel(channel))
+                // LE has no vanilla HeadPitch/Roll/Yaw TRI morphs. Missing names are native no-ops, but a
+                // modded match must satisfy the same exact, complete carrier proof as every other morph.
+                if (channel >= ActorSpeechRig.FacialChannelCount &&
+                    Rig.Parts.All(part => part.Channels[channel].Status == ActorSpeechChannelStatus.Missing)) continue;
+                if (!CarriesCompleteChannel(channel))
                 {
                     throw new NotSupportedException($"Original Skyrim timeline row {row} track {LipTimeline.Tracks[channel].Name} has no complete supported actor binding.");
                 }

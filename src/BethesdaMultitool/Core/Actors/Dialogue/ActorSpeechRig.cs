@@ -18,8 +18,8 @@ namespace BethesdaMultitool.Core.Actors.Dialogue;
 ///         indexed, oriented topology it matches; a block is never chosen by name, order or vertex count, and two
 ///         matching blocks are reported ambiguous. Each of the 30 facial channels (tracks 0 to 29) resolves on each part
 ///         under one explicit <see cref="FaceGenMorphNamePolicy" />; a missing channel on one part says nothing about the
-///         actor, and every candidate stays visible. The three head transform tracks (30 to 32) are never routed through
-///         the naming policy: they are reported unsupported and their weights are carried, unapplied, in every frame.
+///         actor, and every candidate stays visible. Original Skyrim LE also resolves tracks 30 to 32 by their exact
+///         TRI names; absent head morphs have no effect. Other rigs retain these tracks for separate head motion.
 ///     </para>
 ///     <para>
 ///         Evaluation applies the mapped channels' weights through <see cref="TriGeometryBinding.Evaluate" />, which
@@ -30,7 +30,7 @@ namespace BethesdaMultitool.Core.Actors.Dialogue;
 /// </remarks>
 public sealed class ActorSpeechRig
 {
-    /// <summary>The facial channels (16 phonemes, then 14 modifiers) that can drive morphs.</summary>
+    /// <summary>The common facial channels, before the three source-specific head tracks.</summary>
     public const int FacialChannelCount = 30;
 
     /// <summary>The bound on geometry-data blocks tried when proving a unique topology match.</summary>
@@ -223,7 +223,8 @@ public sealed class ActorSpeechRig
         }
 
         var poses = new Dictionary<ActorSpeechPart, Vector3[]>();
-        var selected = new List<TriMorphWeight>(FacialChannelCount);
+        var morphChannelCount = UsesBakedNeutral ? ChannelCount : FacialChannelCount;
+        var selected = new List<TriMorphWeight>(morphChannelCount);
         foreach (var part in _parts)
         {
             if (part.Status != ActorSpeechPartStatus.Bound)
@@ -232,7 +233,7 @@ public sealed class ActorSpeechRig
             }
 
             selected.Clear();
-            for (var channel = 0; channel < FacialChannelCount; channel++)
+            for (var channel = 0; channel < morphChannelCount; channel++)
             {
                 var row = part.Channels[channel];
                 if (row.Status == ActorSpeechChannelStatus.Mapped && row.Morph is { } morph && sample[channel] != 0f)
@@ -435,7 +436,9 @@ public sealed class ActorSpeechRig
         for (var channel = 0; channel < rows.Length; channel++)
         {
             var name = LipTimeline.Tracks[channel].Name;
-            if (channel >= FacialChannelCount)
+            // Shipped TESV 1.9.32 binds all 17 modifier names at 005A7870. Vanilla TRI files omit the last three;
+            // modded differential head morphs still bind. Baked binding requires LE's exact 20.2.0.7/12/83 profile.
+            if (channel >= FacialChannelCount && !bakedNeutral)
             {
                 rows[channel] = new ActorSpeechChannelBinding(channel, name,
                     ActorSpeechChannelStatus.HeadTransformUnsupported, null, false, [], [],
