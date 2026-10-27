@@ -75,7 +75,7 @@ internal static class Havok2010CharacterProjectResolver
     }
 
     /// <summary>Reads bytes first so a malformed winning source cannot silently fall through to a lower-priority decoder.</summary>
-    private static (Havok2010Packfile File, AssetSelectionReceipt Receipt) Read(AssetSelectionSession selection,
+    internal static (Havok2010Packfile File, AssetSelectionReceipt Receipt) Read(AssetSelectionSession selection,
         string path, CancellationToken cancellationToken)
     {
         var read = selection.Read(path, MaximumSourceBytes, cancellationToken);
@@ -95,7 +95,7 @@ internal static class Havok2010CharacterProjectResolver
     }
 
     /// <summary>Follows the root variant relationship rather than choosing an incidental matching object.</summary>
-    private static Havok2010Address RootVariant(Havok2010Packfile file, string className)
+    internal static Havok2010Address RootVariant(Havok2010Packfile file, string className)
     {
         var matches = file.NamedVariants.Where(variant => variant.ClassName == className).Take(2).ToArray();
         if (matches.Length != 1 || matches[0].Object is not { } address ||
@@ -120,7 +120,7 @@ internal static class Havok2010CharacterProjectResolver
     }
 
     /// <summary>Combines a validated relative authored reference with the selected project's virtual directory.</summary>
-    private static string ReferencePath(string directory, string? reference)
+    internal static string ReferencePath(string directory, string? reference)
     {
         var parts = directory.TrimEnd('/').Split('/').ToList();
         foreach (var component in RelativePath(reference, allowParent: true).Split('/'))

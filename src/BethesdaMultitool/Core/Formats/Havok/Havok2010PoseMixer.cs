@@ -147,6 +147,22 @@ internal static class Havok2010PoseMixer
     private static Havok2010SplineTransform Add(
         Havok2010SplineTransform basis, Havok2010SplineTransform delta, float weight)
     {
+        var composed = ComposeRaw(basis, delta);
+        var signedWeight = Quaternion.Dot(basis.Rotation, composed.Rotation) < 0 ? -weight : weight;
+        return new Havok2010SplineTransform(
+            basis.Translation * (1 - weight) + composed.Translation * weight,
+            Normalize(basis.Rotation * (1 - weight) + composed.Rotation * signedWeight),
+            basis.Scale * (1 - weight) + composed.Scale * weight);
+    }
+
+    /// <summary>Composes the native raw additive delta before a base transform without interpolation or normalization.</summary>
+    /// <param name="basis">The existing bone-local transform.</param>
+    /// <param name="delta">The unnormalized sampled offset transform.</param>
+    /// <returns>All four translation and scale lanes, with the raw delta-before-base quaternion product.</returns>
+    /// <remarks>Callers validate finite inputs and their final outputs. Both addPose and BSOffsetAnimationGenerator use this arithmetic.</remarks>
+    internal static Havok2010SplineTransform ComposeRaw(
+        Havok2010SplineTransform basis, Havok2010SplineTransform delta)
+    {
         // addPose 0xDC1AD9-0xDC1B82 uses the raw delta quaternion and all four translation lanes.
         // There is no pre-normalization and no delta-scale multiplication of the base translation.
         var quaternion = new Vector4(delta.Rotation.X, delta.Rotation.Y, delta.Rotation.Z, delta.Rotation.W);
@@ -158,11 +174,8 @@ internal static class Havok2010PoseMixer
             (basis.Translation * (quaternion.W * quaternion.W - 0.5f) + quaternion * dot)) * 2;
         var composedTranslation = rotated + delta.Translation;
         var composedRotation = delta.Rotation * basis.Rotation;
-        var signedWeight = Quaternion.Dot(basis.Rotation, composedRotation) < 0 ? -weight : weight;
         return new Havok2010SplineTransform(
-            basis.Translation * (1 - weight) + composedTranslation * weight,
-            Normalize(basis.Rotation * (1 - weight) + composedRotation * signedWeight),
-            basis.Scale * (1 - weight) + (delta.Scale * basis.Scale) * weight);
+            composedTranslation, composedRotation, delta.Scale * basis.Scale);
     }
 
     private static Quaternion Normalize(Quaternion value)

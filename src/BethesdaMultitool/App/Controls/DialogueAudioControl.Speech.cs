@@ -235,7 +235,7 @@ public sealed partial class DialogueAudioControl
                 cancellationToken: token), token);
             service = originalSkyrim
                 ? await Task.Run(() => NpcBrowserService.TryCreateFromResolver(resolver!, primaryPath, assets,
-                    cancellationToken: token), token)
+                    cancellationToken: token, selectedSources: selection), token)
                 : await NpcBrowserWorkflowService.CreateFromSelectedViewAsync(
                     selection, primaryPath, assets, cancellationToken: token);
             if (service is null) throw new InvalidOperationException(Strings.Get("DialogueSpeech_NoActorSource"));

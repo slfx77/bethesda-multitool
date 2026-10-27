@@ -131,7 +131,7 @@ internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDispos
         {
             return (null, [], false);
         }
-        // Existing composition applies authored KF poses where supported and explicitly keeps Skyrim in bind pose.
+        // Composition supplies the same authored KF or qualified initial HKX pose used by the native viewer.
         var captured = captureDependencies
             ? NpcNativeCapture12.CapturePreparedWithDependencies(scene, Recipe.CellPixels, portrait: true, cancellationToken)
             : (NpcNativeCapture12.CapturePrepared(scene, Recipe.CellPixels, portrait: true, cancellationToken),

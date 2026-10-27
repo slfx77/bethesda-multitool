@@ -10,7 +10,7 @@ internal sealed record Havok2010BehaviorFixture(byte[] Bytes, int DataStart,
     IReadOnlyDictionary<int, int> VirtualFixups)
 {
     internal const int Blender = 64;
-    internal const int BaseGenerator = 192;
+    internal const int BaseGenerator = 1600;
     internal const int FirstChild = 256;
     internal const int FirstMask = 448;
     internal const int SecondMask = 496;
@@ -22,11 +22,24 @@ internal sealed record Havok2010BehaviorFixture(byte[] Bytes, int DataStart,
     internal const int ModifierGenerator = 1360;
     internal const int GraphStrings = 1408;
     internal const int BehaviorReference = 1488;
+    internal const int BoneSwitch = 1808;
+    internal const int BoneSwitchChild = 1872;
+    internal const int StartupGraph = 2048;
+    internal const int StartupData = 2240;
+    internal const int StartupValues = 2336;
+    internal const int StartupState = 2400;
+    internal const int StartupSelector = 2480;
+    internal const int StartupOffset = 2544;
+    internal const int StartupModifiers = 2688;
+    internal const int StartupOpaque = 2768;
     internal const int PayloadLength = 32768;
 
     /// <summary>Creates four ordered children, partial masks, bound weights and exact raw timing fields.</summary>
     /// <param name="aliasedBindings">Optional count of bindings sharing a long string, for decoded-budget coverage.</param>
-    internal static Havok2010BehaviorFixture Create(int aliasedBindings = 0)
+    /// <param name="includeStartup">Adds authored root, state, selector and offset records with opaque modifier identities.</param>
+    /// <param name="includeBoneSwitch">Adds an original bone switch with null and repeated child references.</param>
+    internal static Havok2010BehaviorFixture Create(int aliasedBindings = 0, bool includeStartup = false,
+        bool includeBoneSwitch = false)
     {
         const int classStart = 160;
         const int classLength = 1024;
@@ -35,7 +48,7 @@ internal sealed record Havok2010BehaviorFixture(byte[] Bytes, int DataStart,
         var data = new byte[PayloadLength];
         var classOffsets = new Dictionary<string, int>();
         var classCursor = 0;
-        foreach (var (name, signature) in new (string, uint)[]
+        var declaredClasses = new List<(string, uint)>
         {
             ("hkRootLevelContainer", 0x2772c11e), ("hkbBlenderGenerator", 0x22df7147),
             ("hkbStateMachine", 0x816c1dcb), ("hkbBlenderGeneratorChild", 0xe2b384b0),
@@ -43,7 +56,23 @@ internal sealed record Havok2010BehaviorFixture(byte[] Bytes, int DataStart,
             ("hkbVariableBindingSet", 0x338ad4ff), ("hkbEvaluateExpressionModifier", 0xf900f6be),
             ("hkbExpressionDataArray", 0x4b9ee1a2), ("hkbModifierGenerator", 0x1f81fae6),
             ("hkbBehaviorGraphStringData", 0xc713064e), ("hkbBehaviorReferenceGenerator", 0x0fcb5423)
-        })
+        };
+        if (includeStartup)
+        {
+            declaredClasses.AddRange(new (string, uint)[]
+            {
+                ("hkbBehaviorGraph", 0xb1218f86), ("hkbBehaviorGraphData", 0x095aca5d),
+                ("hkbVariableValueSet", 0x27812d8d), ("hkbStateMachineStateInfo", 0x0ed7f9d0),
+                ("hkbManualSelectorGenerator", 0xd932fab8), ("BSOffsetAnimationGenerator", 0xb8571122),
+                ("hkbModifierList", 0xa4180ca1), ("FixtureUninterpretedModifier", 0x12345678)
+            });
+        }
+        if (includeBoneSwitch)
+        {
+            declaredClasses.Add(("BSBoneSwitchGenerator", 0xf33d3eea));
+            declaredClasses.Add(("BSBoneSwitchGeneratorBoneData", 0xc1215be6));
+        }
+        foreach (var (name, signature) in declaredClasses)
         {
             Put(classes, classCursor, signature);
             classes[classCursor + 4] = 9;
@@ -51,7 +80,7 @@ internal sealed record Havok2010BehaviorFixture(byte[] Bytes, int DataStart,
             classCursor += 5 + Encoding.UTF8.GetBytes(name + "\0", classes.AsSpan(classCursor + 5));
         }
         var local = new List<(int Source, int Target)>();
-        var cursor = 2048;
+        var cursor = includeStartup ? 4096 : 2048;
 
         // Allocate one independent string and attach a serialized pointer to its exact bytes.
         void Text(int field, string? value)
@@ -80,8 +109,8 @@ internal sealed record Havok2010BehaviorFixture(byte[] Bytes, int DataStart,
 
         var root = Array(0, 1, 12);
         Text(root, "FixtureGraph");
-        Text(root + 4, "hkbModifierGenerator");
-        local.Add((root + 8, ModifierGenerator));
+        Text(root + 4, includeStartup ? "hkbBehaviorGraph" : "hkbModifierGenerator");
+        local.Add((root + 8, includeStartup ? StartupGraph : ModifierGenerator));
         Text(ModifierGenerator + 0x20, "BodyWeightBlendModifier");
         local.Add((ModifierGenerator + 0x28, ExpressionModifier));
         local.Add((ModifierGenerator + 0x2c, Blender));
@@ -153,6 +182,99 @@ internal sealed record Havok2010BehaviorFixture(byte[] Bytes, int DataStart,
         Text(variables + 28 * 4, "bodyMorphMuscular");
         Text(BehaviorReference + 0x20, "AuthoredBehavior");
         Text(BehaviorReference + 0x28, @"Behaviors\MT_Behavior.hkx");
+        if (includeBoneSwitch)
+        {
+            Text(BoneSwitch + 0x20, "AuthoredBoneSwitch");
+            local.Add((BoneSwitch + 8, FirstBindings));
+            local.Add((BoneSwitch + 0x30, BaseGenerator));
+            var switchChildren = Array(BoneSwitch + 0x34, 3, 4);
+            local.Add((switchChildren, BoneSwitchChild));
+            local.Add((switchChildren + 8, BoneSwitchChild));
+            local.Add((BoneSwitchChild + 8, SecondBindings));
+            local.Add((BoneSwitchChild + 0x20, FirstClip));
+            local.Add((BoneSwitchChild + 0x24, FirstMask));
+        }
+        if (includeStartup)
+        {
+            Text(StartupGraph + 0x20, "AuthoredStartupGraph");
+            data[StartupGraph + 0x28] = 0xfe;
+            local.Add((StartupGraph + 8, FirstBindings));
+            local.Add((StartupGraph + 0x4c, BaseGenerator));
+            local.Add((StartupGraph + 0x50, StartupData));
+            local.Add((StartupData + 0x50, StartupValues));
+            local.Add((StartupData + 0x54, GraphStrings));
+            var propertyNames = Array(GraphStrings + 0x2c, 1, 4);
+            Text(propertyNames, "IsMale");
+            var infos = Array(StartupData + 0x14, 2, 6);
+            BinaryPrimitives.WriteInt16LittleEndian(data.AsSpan(infos), -2);
+            BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(infos + 2), 0x8001);
+            data[infos + 4] = 0xfd;
+            data[infos + 5] = 0xa5;
+            BinaryPrimitives.WriteInt16LittleEndian(data.AsSpan(infos + 6), 4);
+            BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(infos + 8), 0x1234);
+            data[infos + 10] = 5;
+            data[infos + 11] = 0x5a;
+            var words = Array(StartupValues + 8, 4, 4);
+            Put(data, words, uint.MaxValue);
+            Put(data, words + 4, 0x80000000);
+            Put(data, words + 8, 0x7fc01234);
+            Put(data, words + 12, 0x3f000000);
+            var quads = Array(StartupValues + 0x14, 1, 16);
+            Put(data, quads, 0x80000000);
+            Put(data, quads + 4, 0x3f800000);
+            Put(data, quads + 8, 0x7fc01234);
+            Put(data, quads + 12, 0xc0000000);
+            var variants = Array(StartupValues + 0x20, 3, 4);
+            local.Add((variants, StartupOpaque));
+            local.Add((variants + 8, StartupOpaque));
+            Text(BaseGenerator + 0x20, "StartupStateMachine");
+            local.Add((BaseGenerator + 8, FirstBindings));
+            local.Add((BaseGenerator + 0x34, StartupOpaque));
+            Put(data, BaseGenerator + 0x38, 42);
+            Put(data, BaseGenerator + 0x4c, uint.MaxValue);
+            Put(data, BaseGenerator + 0x50, 99);
+            data[BaseGenerator + 0x56] = 2;
+            Put(data, BaseGenerator + 0xac, 77);
+            var states = Array(BaseGenerator + 0x5c, 3, 4);
+            local.Add((states, StartupState));
+            local.Add((states + 8, StartupState));
+            local.Add((BaseGenerator + 0x68, StartupOpaque));
+            local.Add((StartupState + 8, SecondBindings));
+            var listeners = Array(StartupState + 0x1c, 3, 4);
+            local.Add((listeners, StartupOpaque));
+            local.Add((listeners + 8, StartupOpaque));
+            local.Add((StartupState + 0x28, StartupOpaque));
+            local.Add((StartupState + 0x2c, StartupOpaque));
+            local.Add((StartupState + 0x30, StartupOpaque));
+            local.Add((StartupState + 0x34, StartupSelector));
+            Text(StartupState + 0x38, "StoredState");
+            Put(data, StartupState + 0x3c, 42);
+            Put(data, StartupState + 0x40, 0x3e800000);
+            data[StartupState + 0x44] = 1;
+            Text(StartupSelector + 0x20, "StoredSelector");
+            local.Add((StartupSelector + 8, FirstBindings));
+            var generators = Array(StartupSelector + 0x28, 3, 4);
+            local.Add((generators, StartupOffset));
+            local.Add((generators + 8, StartupOffset));
+            data[StartupSelector + 0x34] = 2;
+            data[StartupSelector + 0x35] = 0x7f;
+            Text(StartupOffset + 0x20, "StoredOffset");
+            local.Add((StartupOffset + 8, SecondBindings));
+            local.Add((StartupOffset + 0x30, Blender));
+            local.Add((StartupOffset + 0x40, FirstClip));
+            Put(data, StartupOffset + 0x44, 0x80000000);
+            Put(data, StartupOffset + 0x48, 0xbf800000);
+            Put(data, StartupOffset + 0x4c, 0x40000000);
+            Put(data, StartupOffset + 0x68, 0x3f800000);
+            Put(data, StartupOffset + 0x6c, 999);
+            Text(StartupModifiers + 0x20, "StoredModifiers");
+            local.Add((StartupModifiers + 8, FirstBindings));
+            data[StartupModifiers + 0x28] = 1;
+            var modifiers = Array(StartupModifiers + 0x2c, 4, 4);
+            local.Add((modifiers, ExpressionModifier));
+            local.Add((modifiers + 4, StartupOpaque));
+            local.Add((modifiers + 12, StartupOpaque));
+        }
         var objects = new List<(int Address, string Class)>
         {
             (0, "hkRootLevelContainer"), (Blender, "hkbBlenderGenerator"), (BaseGenerator, "hkbStateMachine"),
@@ -162,6 +284,21 @@ internal sealed record Havok2010BehaviorFixture(byte[] Bytes, int DataStart,
             (ModifierGenerator, "hkbModifierGenerator"), (GraphStrings, "hkbBehaviorGraphStringData"),
             (BehaviorReference, "hkbBehaviorReferenceGenerator")
         };
+        if (includeStartup)
+        {
+            objects.AddRange(new (int, string)[]
+            {
+                (StartupGraph, "hkbBehaviorGraph"), (StartupData, "hkbBehaviorGraphData"),
+                (StartupValues, "hkbVariableValueSet"), (StartupState, "hkbStateMachineStateInfo"),
+                (StartupSelector, "hkbManualSelectorGenerator"), (StartupOffset, "BSOffsetAnimationGenerator"),
+                (StartupModifiers, "hkbModifierList"), (StartupOpaque, "FixtureUninterpretedModifier")
+            });
+        }
+        if (includeBoneSwitch)
+        {
+            objects.Add((BoneSwitch, "BSBoneSwitchGenerator"));
+            objects.Add((BoneSwitchChild, "BSBoneSwitchGeneratorBoneData"));
+        }
         for (var index = 0; index < 4; index++)
         {
             objects.Add((FirstChild + index * 48, "hkbBlenderGeneratorChild"));

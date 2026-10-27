@@ -130,10 +130,7 @@ internal static class NpcCompositionExportAdapter
         }
 
         var scene = skeletonContext.Scene;
-        var skyrimBiped = plan.Appearance.Game == BethesdaGame.Skyrim
-            ? new OriginalSkyrimBipedState(plan.BodyParts.Select(part => part.SkyrimSource)
-                .OfType<EquippedItem>().Concat(plan.BodyEquipment))
-            : null;
+        var skyrimBiped = plan.OriginalSkyrimBiped;
         foreach (var bodyPart in plan.BodyParts)
         {
             if (plan.Appearance.Game == BethesdaGame.Skyrim)

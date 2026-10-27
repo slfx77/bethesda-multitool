@@ -23,13 +23,43 @@ internal sealed record BethesdaViewerPosedScene12(
     IReadOnlyList<string> WaterNormalTexturePaths,
     IReadOnlyList<BethesdaViewerUnsupportedMeshPart12> UnsupportedMeshParts,
     IReadOnlyList<string> Warnings,
-    int StitchedVertexCount);
+    int StitchedVertexCount,
+    IReadOnlyList<Matrix4x4>? InitialNodeWorlds = null,
+    IReadOnlyList<bool>? InitialNodeVisibility = null)
+{
+    /// <summary>Preserves authored static visibility without discarding geometry needed by a later selected clip.</summary>
+    internal bool IsPartVisible(int partIndex)
+    {
+        if (InitialNodeVisibility is null) return true;
+        var node = Source.MeshParts[partIndex].NodeIndex ?? BethesdaViewerScene.RootNodeIndex;
+        if ((uint)node >= (uint)InitialNodeVisibility.Count)
+            throw new InvalidDataException("Initial actor visibility lost its source node identity.");
+        return InitialNodeVisibility[node];
+    }
+}
 
 internal static class BethesdaViewerScenePoseMaterializer12
 {
     internal static BethesdaViewerPosedScene12 Materialize(DecodedBethesdaViewerScene12 scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
+
+        // A selected clip owns presentation. Retain the decoded rest graph unchanged for later
+        // manual selection; only the materialized vertices and framing use the fixed initial pose.
+        var initialHavok = scene.AnimationClips.Count == 0 ? scene.InitialHavokPose : null;
+        Matrix4x4[]? initialWorlds = null;
+        bool[]? initialVisibility = null;
+        if (initialHavok is not null)
+        {
+            var evaluator = BethesdaViewerAnimationPoseEvaluator.CreateForPresentation(
+                scene.Nodes.Select(static node => node.LocalTransform).ToArray(),
+                scene.Nodes.Select(static node => node.ParentIndex).ToArray(), null, initialHavok)!;
+            initialWorlds = new Matrix4x4[scene.Nodes.Count];
+            initialVisibility = new bool[scene.Nodes.Count];
+            evaluator.EvaluateNodeWorlds(0, initialWorlds);
+            evaluator.EvaluateNodeVisibility(0, initialVisibility);
+            ValidateInitialBindings(scene, initialHavok);
+        }
 
         var unsupported = new List<BethesdaViewerUnsupportedMeshPart12>();
         var warnings = new List<string>();
@@ -79,14 +109,14 @@ internal static class BethesdaViewerScenePoseMaterializer12
                     {
                         BethesdaViewerOriginalSkyrimSkin12.SetModelBasis(vertices);
                     }
-                    if (SkinCurrentPose(scene, partIndex, part.Name, skin, vertices, modelBasis))
+                    if (SkinCurrentPose(scene, partIndex, part.Name, skin, vertices, modelBasis, initialWorlds))
                     {
                         linearSkinningFallbackPartCount++;
                     }
                 }
                 else
                 {
-                    var world = ResolveRigidWorld(scene, partIndex, part.Name, part.NodeIndex);
+                    var world = ResolveRigidWorld(scene, partIndex, part.Name, part.NodeIndex, initialWorlds);
                     if (initialMorphs.TryGetValue(partIndex, out var morph))
                     {
                         var clip = scene.AnimationClips.First(candidate =>
@@ -188,7 +218,7 @@ internal static class BethesdaViewerScenePoseMaterializer12
         // FrameScene pull an ordinary mesh (or an otherwise-empty Stars.nif) kilometres away. The
         // same narrow policy that selects the dedicated renderer therefore owns the bounds exclusion;
         // NPC/creature parts carrying a sky tag remain ordinary assembled geometry and stay bounded.
-        var posedBounds = ResolveAggregateBounds(scene, verticesByPart, supported);
+        var posedBounds = ResolveAggregateBounds(scene, verticesByPart, supported, initialVisibility);
         foreach (var (partIndex, envelope) in morphBounds)
         {
             if (!supported[partIndex]) continue;
@@ -249,13 +279,40 @@ internal static class BethesdaViewerScenePoseMaterializer12
             waterNormalPaths.ToArray(),
             unsupported,
             warnings,
-            stitchedVertexCount);
+            stitchedVertexCount,
+            initialWorlds,
+            initialVisibility);
 
         void Reject(int index, string name, string reason)
         {
+            if (initialHavok is not null)
+                throw new InvalidDataException($"Initial HKX actor part {index} ('{name}') is incomplete: {reason}.");
             verticesByPart[index] = [];
             supported[index] = false;
             unsupported.Add(new BethesdaViewerUnsupportedMeshPart12(index, name, reason));
+        }
+    }
+
+    /// <summary>Refuses a partial actor instead of mixing prepared and unbound geometry.</summary>
+    private static void ValidateInitialBindings(DecodedBethesdaViewerScene12 scene, BethesdaViewerHavokAnimation initial)
+    {
+        var mapped = initial.BoundNodeIndices.ToHashSet();
+        var affected = new bool[scene.Nodes.Count];
+        foreach (var node in initial.BoundNodeIndices) affected[node] = true;
+        foreach (var node in initial.VisibilityNodeIndices) affected[node] = true;
+        for (var node = 0; node < affected.Length; node++)
+        {
+            if (scene.Nodes[node].ParentIndex is { } parent) affected[node] |= affected[parent];
+        }
+        foreach (var part in scene.MeshParts)
+        {
+            if (part.Submesh.Vertices.Length == 0 || part.Submesh.Indices.Length == 0) continue;
+            var owner = part.NodeIndex ?? BethesdaViewerScene.RootNodeIndex;
+            if ((uint)owner >= (uint)scene.Nodes.Count ||
+                (part.Skin is { } skin
+                    ? skin.JointNodeIndices.Length == 0 || skin.JointNodeIndices.Any(joint => !mapped.Contains(joint))
+                    : !affected[owner]))
+                throw new InvalidDataException($"Initial HKX actor part '{part.Name}' has no complete native skeleton binding.");
         }
     }
 
@@ -285,7 +342,8 @@ internal static class BethesdaViewerScenePoseMaterializer12
         DecodedBethesdaViewerScene12 scene,
         int partIndex,
         string partName,
-        int? nodeIndex)
+        int? nodeIndex,
+        IReadOnlyList<Matrix4x4>? nodeWorlds = null)
     {
         if (nodeIndex is null)
         {
@@ -298,7 +356,7 @@ internal static class BethesdaViewerScenePoseMaterializer12
                 $"node index {nodeIndex.Value} is invalid for mesh part {partIndex} ('{partName}')");
         }
 
-        var world = scene.Nodes[nodeIndex.Value].WorldTransform;
+        var world = nodeWorlds?[nodeIndex.Value] ?? scene.Nodes[nodeIndex.Value].WorldTransform;
         if (!IsFinite(world))
         {
             throw new InvalidDataException("node world transform contains non-finite values");
@@ -315,7 +373,8 @@ internal static class BethesdaViewerScenePoseMaterializer12
         string partName,
         DecodedBethesdaViewerSkinBinding12 skin,
         Span<GpuMeshUploader.GpuVertex> vertices,
-        bool modelBasis = false)
+        bool modelBasis = false,
+        IReadOnlyList<Matrix4x4>? nodeWorlds = null)
     {
         if (skin.JointNodeIndices.Length == 0 ||
             skin.JointNodeIndices.Length != skin.InverseBindMatrices.Length)
@@ -341,7 +400,7 @@ internal static class BethesdaViewerScenePoseMaterializer12
             }
 
             var inverseBind = skin.InverseBindMatrices[boneIndex];
-            var jointWorld = scene.Nodes[jointNodeIndex].WorldTransform;
+            var jointWorld = nodeWorlds?[jointNodeIndex] ?? scene.Nodes[jointNodeIndex].WorldTransform;
             if (!IsFinite(inverseBind) || !IsFinite(jointWorld))
             {
                 throw new InvalidDataException(
@@ -639,7 +698,8 @@ internal static class BethesdaViewerScenePoseMaterializer12
     private static BethesdaViewerBounds? ResolveAggregateBounds(
         DecodedBethesdaViewerScene12 scene,
         GpuMeshUploader.GpuVertex[][] verticesByPart,
-        bool[] supported)
+        bool[] supported,
+        IReadOnlyList<bool>? nodeVisibility = null)
     {
         var minimum = new Vector3(float.PositiveInfinity);
         var maximum = new Vector3(float.NegativeInfinity);
@@ -651,6 +711,10 @@ internal static class BethesdaViewerScenePoseMaterializer12
                 continue;
             }
 
+            if (nodeVisibility is not null &&
+                !nodeVisibility[scene.MeshParts[partIndex].NodeIndex ?? BethesdaViewerScene.RootNodeIndex])
+                continue;
+
             if (BethesdaViewerNativeSkyPolicy.IsDedicatedRawNifLayer(
                     scene.Purpose,
                     scene.MeshParts[partIndex].NativeSemantics.SkyType))
@@ -658,8 +722,12 @@ internal static class BethesdaViewerScenePoseMaterializer12
                 continue;
             }
 
-            foreach (var vertex in verticesByPart[partIndex])
+            var vertices = verticesByPart[partIndex];
+            var indices = nodeVisibility is null ? null : scene.MeshParts[partIndex].Submesh.Indices;
+            var count = indices?.Length ?? vertices.Length;
+            for (var index = 0; index < count; index++)
             {
+                var vertex = vertices[indices is null ? index : checked((int)indices[index])];
                 minimum = Vector3.Min(minimum, vertex.Position);
                 maximum = Vector3.Max(maximum, vertex.Position);
                 foundVertex = true;

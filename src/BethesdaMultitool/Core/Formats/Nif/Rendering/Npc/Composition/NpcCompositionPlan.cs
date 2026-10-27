@@ -1,4 +1,6 @@
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 
@@ -8,6 +10,15 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 /// </summary>
 internal sealed class NpcCompositionPlan
 {
+    private OriginalSkyrimBipedState? _originalSkyrimBiped;
+
+    /// <summary>The same occupied slots used by geometry assembly and composed-preview pose preparation.</summary>
+    internal OriginalSkyrimBipedState? OriginalSkyrimBiped => Appearance.Game == BethesdaGame.Skyrim
+        ? LazyInitializer.EnsureInitialized(ref _originalSkyrimBiped,
+            () => new OriginalSkyrimBipedState(BodyParts.Select(part => part.SkyrimSource)
+                .OfType<EquippedItem>().Concat(BodyEquipment)))
+        : null;
+
     public required NpcAppearance Appearance { get; init; }
 
     public required NpcCompositionOptions Options { get; init; }

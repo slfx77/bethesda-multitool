@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: 0BSD
 using BethesdaMultitool.Core.Formats.Havok;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
 
@@ -7,6 +8,31 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 
 internal sealed partial class NpcBrowserService
 {
+    /// <summary>Prepares one source-authored initial generator pose from the exact composed actor inputs.</summary>
+    private void AttachAuthoredInitialHavokPose(BethesdaViewerScene scene, NpcCompositionPlan plan,
+        CancellationToken cancellationToken)
+    {
+        var result = ResolveOriginalSkyrimPreviewContext(plan, cancellationToken);
+        var context = result.Context ?? throw new NotSupportedException(result.UnavailableReason);
+        var appearance = plan.Appearance;
+        if (appearance.BehaviorProjectIssues.Count != 0 || string.IsNullOrWhiteSpace(appearance.BehaviorProjectPath))
+        {
+            throw new InvalidDataException("The actor has no unambiguous authored behavior project: " +
+                string.Join("; ", appearance.BehaviorProjectIssues));
+        }
+        var project = Havok2010CharacterProjectResolver.Resolve(_meshArchives.Selection,
+            appearance.BehaviorProjectPath, cancellationToken);
+        var pose = OriginalSkyrimInitialPosePreparation.Prepare(_meshArchives.Selection, project,
+            context.WeaponAdjustment, context.RightHandType, context.LeftHandType, cancellationToken);
+        scene.InitialHavokPose = BethesdaViewerHavokAnimation.CreateInitialPose(pose.BaseAnimation, pose.Skeleton,
+            scene.Nodes, pose.Transforms, pose.Floats, pose.SourceDigest, cancellationToken);
+        scene.SourceNotes.Add("Source-authored initial animation-generator pose; live behavior, world IK and gameplay events are not evaluated.");
+        if (!pose.ExcludedModifiers.IsEmpty)
+        {
+            scene.SourceNotes.Add("Initial pose exclusions: " + string.Join(", ", pose.ExcludedModifiers));
+        }
+    }
+
     /// <summary>Resolves an actor's authored project/character sources without changing its scene or thumbnail pose.</summary>
     /// <param name="npcFormId">Concrete selected plugin NPC identity.</param>
     /// <param name="cancellationToken">Cancels source resolution and bounded HKX parsing.</param>

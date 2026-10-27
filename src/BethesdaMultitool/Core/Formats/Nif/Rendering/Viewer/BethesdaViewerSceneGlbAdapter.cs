@@ -74,6 +74,7 @@ internal static class BethesdaViewerSceneGlbAdapter
     ///     clips stay on <paramref name="source" /> because the current GLB DTO has no animation
     ///     representation; its existing fields are otherwise copied without loss or material baking.
     /// </summary>
+    /// <exception cref="NotSupportedException">The scene has a prepared initial pose whose deformation and visibility cannot yet be preserved by this export route.</exception>
     internal static GlbScene ToGlbScene(BethesdaViewerScene source)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -81,6 +82,12 @@ internal static class BethesdaViewerSceneGlbAdapter
         {
             throw new NotSupportedException(
                 $"Bethesda viewer scene contract v{source.ContractVersion} is not supported.");
+        }
+        if (source.InitialHavokPose is not null)
+        {
+            throw new NotSupportedException(
+                "Export of the source-authored initial HKX pose is not yet supported. Choose Bind Pose and export again; " +
+                "the current pose and authored visibility will not be silently discarded.");
         }
 
         var target = new GlbScene { AssetReadReceipts = source.AssetReadReceipts, AssetUses = source.AssetUses };

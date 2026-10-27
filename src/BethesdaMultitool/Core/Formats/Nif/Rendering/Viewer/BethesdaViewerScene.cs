@@ -199,6 +199,9 @@ internal sealed class BethesdaViewerScene
 
     internal List<BethesdaViewerAnimationClip> AnimationClips { get; } = [];
 
+    /// <summary>Source-qualified static actor pose, separate from selectable or exported animation clips.</summary>
+    internal BethesdaViewerHavokAnimation? InitialHavokPose { get; set; }
+
     /// <summary>
     ///     Plain-text statements of approximations the source's assembler made, one line each, for a host to
     ///     show beside the scene rather than drop (a Redguard placeholder drawn from its loose <c>.3DC</c> in

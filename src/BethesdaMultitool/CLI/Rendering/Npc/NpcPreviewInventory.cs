@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Localization;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Semantic;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
 
@@ -44,8 +45,9 @@ internal static class NpcPreviewInventory
     }
 
     /// <summary>Uses the GUI's semantic source and physical-winner contracts only when a seed requests generation.</summary>
-    /// <returns>The appearance resolver, its once-generated inventory, and optional explicit source order.</returns>
-    internal static (NpcAppearanceResolver Resolver, ActorInventoryGeneration Generation, PluginLoadOrder? Order) Load(
+    /// <returns>The appearance resolver, once-generated inventory, optional explicit order, and retained setting evidence.</returns>
+    internal static (NpcAppearanceResolver Resolver, ActorInventoryGeneration Generation, PluginLoadOrder? Order,
+        LoadOrderSelectionView? Selection) Load(
         NpcRenderSettings settings, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -57,7 +59,7 @@ internal static class NpcPreviewInventory
                 .GetAwaiter().GetResult();
             var resolver = NpcAppearanceResolver.Build(order, selected.Index, cancellationToken);
             var inspector = new ActorInspector(selected.Records, ActorSourceIdentity.FromSelectedView(selected));
-            return (resolver, GenerateSelected(settings, resolver, inspector, cancellationToken), order);
+            return (resolver, GenerateSelected(settings, resolver, inspector, cancellationToken), order, selected);
         }
 
         if (settings.AllowMissingMasters)
@@ -82,7 +84,9 @@ internal static class NpcPreviewInventory
                 .Select(name => new ActorMasterStatus(name, false)).ToArray()
         }.WithPluginRecordSource(scan);
         var standaloneInspector = new ActorInspector(loaded.Records, identity);
-        return (standalone, GenerateSelected(settings, standalone, standaloneInspector, cancellationToken), null);
+        var selectedSource = scan.Game == BethesdaGame.Skyrim
+            ? NpcOriginalSkyrimSources.FromParsedSource(loaded, cancellationToken) : null;
+        return (standalone, GenerateSelected(settings, standalone, standaloneInspector, cancellationToken), null, selectedSource);
     }
 
     /// <summary>Resolves the same filter namespace as rendering before drawing any random inventory choices.</summary>

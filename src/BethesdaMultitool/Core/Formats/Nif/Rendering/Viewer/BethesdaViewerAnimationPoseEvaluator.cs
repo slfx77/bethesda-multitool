@@ -16,6 +16,7 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
     private readonly Matrix4x4[] _restLocalTransforms;
     private readonly Matrix4x4[] _havokNodeLocals;
     private readonly bool[] _havokVisibility;
+    private readonly BethesdaViewerAnimationClip _samplingClip;
     private int? _havokTimeBits;
 
     internal BethesdaViewerAnimationPoseEvaluator(
@@ -42,6 +43,7 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
         }
 
         Clip = clip;
+        _samplingClip = clip;
         _parentIndices = new int[parentIndices.Count];
         _restTransforms = new RestTransform[restLocalTransforms.Count];
         _tracksByNode = new BethesdaViewerNodeAnimationTrack?[restLocalTransforms.Count];
@@ -81,7 +83,37 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
 
     internal int NodeCount => _restTransforms.Length;
 
-    internal BethesdaViewerAnimationClip Clip { get; }
+    internal BethesdaViewerAnimationClip? Clip { get; }
+
+    /// <summary>The effective source binding, including a static pose that is not a selectable clip.</summary>
+    internal BethesdaViewerHavokAnimation? HavokAnimation => _samplingClip.HavokAnimation;
+
+    /// <summary>Uses the selected clip first, or the separately prepared static pose when no clip is selected.</summary>
+    internal static BethesdaViewerAnimationPoseEvaluator? CreateForPresentation(
+        IReadOnlyList<Matrix4x4> restLocalTransforms,
+        IReadOnlyList<int?> parentIndices,
+        BethesdaViewerAnimationClip? selectedClip,
+        BethesdaViewerHavokAnimation? initialPose) => selectedClip is not null
+        ? new(restLocalTransforms, parentIndices, selectedClip)
+        : initialPose is not null ? new(restLocalTransforms, parentIndices, initialPose) : null;
+
+    /// <summary>Reuses the exact named-node sampler without publishing a playable clip.</summary>
+    private BethesdaViewerAnimationPoseEvaluator(
+        IReadOnlyList<Matrix4x4> restLocalTransforms,
+        IReadOnlyList<int?> parentIndices,
+        BethesdaViewerHavokAnimation initialPose)
+        : this(restLocalTransforms, parentIndices, InitialSamplingClip(initialPose))
+    {
+        Clip = null;
+    }
+
+    private static BethesdaViewerAnimationClip InitialSamplingClip(BethesdaViewerHavokAnimation initialPose)
+    {
+        if (!initialPose.IsInitialPose)
+            throw new InvalidDataException("A default actor pose must be an explicitly prepared static HKX pose.");
+        // This adapter exists only inside the evaluator; it is never added to a scene or export catalog.
+        return new("Initial actor pose", 0, initialPose.Duration, false, [], [], [], HavokAnimation: initialPose);
+    }
 
     internal void EvaluateNodeWorlds(float clockSeconds, Span<Matrix4x4> nodeWorlds)
     {
@@ -90,7 +122,7 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
             throw new ArgumentException("Node-world output span is too small.", nameof(nodeWorlds));
         }
 
-        if (Clip.HavokAnimation is { } havok)
+        if (_samplingClip.HavokAnimation is { } havok)
         {
             EnsureHavokSample(clockSeconds);
             for (var nodeIndex = 0; nodeIndex < _restTransforms.Length; nodeIndex++)
@@ -119,10 +151,10 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
                     clockSeconds,
                     track.Frequency,
                     track.Phase,
-                    Clip.StartTime,
-                    Clip.EndTime,
-                    Clip.Loops,
-                    Clip.PingPongs);
+                    _samplingClip.StartTime,
+                    _samplingClip.EndTime,
+                    _samplingClip.Loops,
+                    _samplingClip.PingPongs);
                 if (track.BsplineTransform is { } bspline)
                 {
                     if (bspline.RotationControlPoints is { } rotationControlPoints)
@@ -220,7 +252,7 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
             throw new ArgumentException("Node visibility output span is too small.", nameof(nodeVisibility));
         }
         nodeVisibility[..NodeCount].Fill(true);
-        if (Clip.HavokAnimation is not null)
+        if (_samplingClip.HavokAnimation is not null)
         {
             EnsureHavokSample(clockSeconds);
             _havokVisibility.AsSpan().CopyTo(nodeVisibility);
@@ -238,13 +270,14 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
     /// <summary>Shares one exact sample between geometry and visibility consumers at the same mapped clock.</summary>
     private void EnsureHavokSample(float clockSeconds)
     {
-        var time = MapTime(clockSeconds, 1f, 0f, Clip.StartTime, Clip.EndTime, Clip.Loops, Clip.PingPongs);
+        var time = HavokAnimation?.IsInitialPose == true ? 0f : MapTime(clockSeconds, 1f, 0f,
+            _samplingClip.StartTime, _samplingClip.EndTime, _samplingClip.Loops, _samplingClip.PingPongs);
         var bits = BitConverter.SingleToInt32Bits(time);
         if (_havokTimeBits == bits)
         {
             return;
         }
-        Clip.HavokAnimation!.Evaluate(time, _havokNodeLocals, _havokVisibility);
+        _samplingClip.HavokAnimation!.Evaluate(time, _havokNodeLocals, _havokVisibility);
         _havokTimeBits = bits;
     }
 

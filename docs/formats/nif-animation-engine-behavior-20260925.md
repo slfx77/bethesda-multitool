@@ -4217,11 +4217,31 @@ scalar is required by this engine path, not retargeting. Raw sampled quaternions
 float lanes and translation-lock flags remain available unchanged. The raw sampler's independent
 comparison gate is unchanged, and the explicit application does not invent translation-lock behavior.
 
-Named ancestry must match. Reference compatibility compares original NIF worlds against worlds
-obtained by applying the same engine contract to HKX reference locals, with the unchanged maximum
-matrix-component disagreement of `0.0001` source units. That allowance covers stored rotation/matrix
-conversion noise and adds no corrective transforms. Nonuniform or sheared native destinations are
-outside this uniform `NiTransform` profile. Ordinary source locals and selected KF overrides are retained
+The adapter requires matching nearest named ancestry. It does not require identical HKX and NIF rest
+transforms. The earlier `0.0001` reference-world admission was an adapter restriction, not an engine
+fidelity tolerance; it rejected Lydia's authored male behavior rig against her female geometry skeleton.
+The original files reproduce a maximum right-calf world difference of `0.000316619873046875`, while
+every native scale along that chain is exactly one. Substituting the female behavior rig would hide the
+failure while violating the NPC's authored opposite-animation selection.
+
+The upstream native path establishes the correct contract:
+
+- `BShkbAnimationGraph::SetTargetImpl` (`0xD410D0`) obtains the character setup's skeleton and calls
+  `BShkbUtils::CreateBoneMapping` (`0xD5B460`) at `0xD411F6`, passing the native target and bone map
+  at graph `+0xC0`.
+- `CreateBoneMapping` (`0xD5B460` through `0xD5B597`) iterates the skeleton bone names at `+0x18`,
+  resolves `GetBoneByName` (`0xC395B0`) and stores the flattened bone references. Neither HKX
+  reference transforms nor NIF transforms participate in that mapping. Missing names are warned
+  about and remain unmapped. The lookup functor (`0xC394A0`) matches interned names or flattened
+  tree bone indices.
+- `SyncFromTargetImpl` (`0xD44B40`) subsequently initializes the current Havok pose from mapped NIF
+  local translation and rotation. Generated complete poses later use `SyncSceneGraphs` as above;
+  no inverse-reference or corrective transform is applied at output.
+
+The adapter therefore retains source identity, complete-track, unique-name, ancestry, finite-matrix
+and native uniform-scale checks while allowing independently authored rest transforms. Sampler and
+conversion error bounds are unchanged. Nonuniform or sheared native destinations are outside this
+uniform `NiTransform` profile. Ordinary source locals and selected KF overrides are retained
 directly during extraction, avoiding inverse-parent rounding and loss beneath zero-scale parents;
 rewritten billboard frames and ambiguous parentage keep their prior reconstruction policy.
 

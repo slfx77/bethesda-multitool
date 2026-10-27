@@ -14,6 +14,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Semantic.LoadOrder;
 using Slfx77.Multitool.Core.Lifetime;
 using Spectre.Console;
 
@@ -88,8 +89,10 @@ internal sealed class NpcNativeCapture12 : IDisposable
     /// <param name="texturePaths">Validated texture sources in their existing resolution order.</param>
     /// <param name="render">Synchronous batch body; it must not retain or move the capture owner to another thread.</param>
     /// <param name="cancellationToken">The command cancellation signal, linked to the existing preparation deadline.</param>
+    /// <param name="selectedSources">Retained original GMST inventories from the same actor source preparation.</param>
     internal static void Run(NpcRenderSettings settings, NpcAppearanceResolver resolver, string[] texturePaths,
-        Action<NpcNativeCapture12> render, CancellationToken cancellationToken = default)
+        Action<NpcNativeCapture12> render, CancellationToken cancellationToken = default,
+        LoadOrderSelectionView? selectedSources = null)
     {
         NpcNativeCapturePolicy.Validate(settings);
         ArgumentNullException.ThrowIfNull(resolver);
@@ -104,7 +107,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
             owner._havokSkeleton = settings.HavokSkeleton;
             using var preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             preparation.CancelAfter(TimeSpan.FromMinutes(2));
-            owner.Initialize(settings, resolver, texturePaths, preparation.Token);
+            owner.Initialize(settings, resolver, texturePaths, preparation.Token, selectedSources);
             render(owner);
         }, cancellationToken: cancellationToken);
     }
@@ -275,13 +278,14 @@ internal sealed class NpcNativeCapture12 : IDisposable
 
     /// <summary>Opens the established actor source service and the existing native viewport graphics stack.</summary>
     private void Initialize(NpcRenderSettings settings, NpcAppearanceResolver resolver, string[] texturePaths,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, LoadOrderSelectionView? selectedSources)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var archives = new BsaDiscoveryResult(
             [settings.MeshesBsaPath, .. (settings.ExtraMeshesBsaPaths ?? [])], texturePaths, false);
         _source = NpcBrowserService.TryCreateFromResolver(resolver, settings.EsmPath, archives,
-            cancellationToken: cancellationToken) ?? throw new InvalidOperationException("Actor source preparation failed.");
+            cancellationToken: cancellationToken, selectedSources: selectedSources) ??
+            throw new InvalidOperationException("Actor source preparation failed.");
         cancellationToken.ThrowIfCancellationRequested();
         _lease = BethesdaSceneViewerGraphicsContext12.TryAcquire(out var error) ??
             throw new InvalidOperationException($"Native actor graphics initialization failed: {error}");
@@ -315,14 +319,17 @@ internal sealed class NpcNativeCapture12 : IDisposable
         using var preparation = CancellationTokenSource.CreateLinkedTokenSource(_commandCancellationToken);
         preparation.CancelAfter(TimeSpan.FromMinutes(2));
         var token = preparation.Token;
-        var scene = source.BuildViewerScene(formId, options, previewPlayerLevel, generation, token);
+        var havokSelection = _havokAnimation is null ? null :
+            new BethesdaViewerHavokSelection(_havokAnimation, _havokSkeleton!, _animationTime);
+        var scene = source.BuildViewerScene(formId, options, previewPlayerLevel, generation, token, havokSelection);
         if (scene is null)
         {
             return null;
         }
         if (_havokAnimation is not null)
         {
-            var clip = source.AttachExplicitHavokAnimation(scene, _havokAnimation, _havokSkeleton!, _animationTime, token);
+            var clip = scene.AnimationClips.Select(static animation => animation.HavokAnimation)
+                .Single(static binding => binding is not null)!;
             AnsiConsole.MarkupLine(CliText.Format("Cli_HavokSample", clip.SourceDigest, _animationTime));
         }
         return CaptureScene(scene, token);
@@ -390,7 +397,8 @@ internal sealed class NpcNativeCapture12 : IDisposable
             {
                 throw new InvalidOperationException("The requested speech portrait has no qualified initial region; no full-body fallback was captured.");
             }
-            if (_portrait && scene.AnimationClips.Any(static clip => clip.HavokAnimation is not null))
+            if (_portrait && (scene.InitialHavokPose is not null ||
+                scene.AnimationClips.Any(static clip => clip.HavokAnimation is not null)))
             {
                 throw new InvalidOperationException(CliText.Get("Cli_HavokPortraitUnavailable"));
             }

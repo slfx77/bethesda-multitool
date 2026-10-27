@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
+using System.Collections.Immutable;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 
@@ -38,7 +39,12 @@ internal static class NpcAppearanceSelection
                 localizedStrings: LocalizedStringTables.TryLoad(entry.Path),
                 isLocalized: NpcAppearanceIndexBuilder.IsLocalizedPlugin(bytes));
             uint Map(uint id) => order.Map(entry.Path, id).LoadOrderFormId;
-            Append(result, local, Map);
+            bool IsReferenceAvailable(uint id)
+            {
+                var reference = order.Map(entry.Path, id);
+                return reference.OwnerLoaded && !reference.WasClamped;
+            }
+            Append(result, local, Map, IsReferenceAvailable);
             foreach (var record in records)
             {
                 var globalId = Map(record.FormId);
@@ -47,19 +53,40 @@ internal static class NpcAppearanceSelection
                     result.Creatures[globalId] = creature with { AssetOwner = result.Owner(globalId, "CREA") };
             }
         }
+        if (result is not null && selection.Records.Values.Any(identity =>
+                identity.Versions.Any(version => version.Signature == "DOBJ") &&
+                (identity.DeletedByWinner || identity.TypeConflict || identity.HasAmbiguousWinningRecords || identity.Winner.WasClamped)))
+            result.HasUnresolvedDefaultObjects = true;
         return result ?? new NpcAppearanceIndex();
     }
 
-    internal static void Append(NpcAppearanceIndex target, NpcAppearanceIndex source, Func<uint, uint> map)
+    internal static void Append(NpcAppearanceIndex target, NpcAppearanceIndex source, Func<uint, uint> map,
+        Func<uint, bool>? isReferenceAvailable = null)
     {
         foreach (var (id, value) in source.Npcs) target.Npcs[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.Races) target.Races[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.Hairs) target.Hairs[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.Eyes) target.Eyes[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.HeadParts) target.HeadParts[map(id)] = Rebase(value, map);
-        foreach (var (id, value) in source.Armors) target.Armors[map(id)] = Rebase(value, map);
+        foreach (var (id, value) in source.Armors) target.Armors[map(id)] = Rebase(value, map, isReferenceAvailable);
         foreach (var (id, value) in source.ArmorAddons) target.ArmorAddons[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.Outfits) target.Outfits[map(id)] = value.Select(map).ToList();
+        foreach (var (id, value) in source.EquipSlots)
+            target.EquipSlots[map(id)] = value with
+            {
+                Parents = value.Parents.Select(map).ToImmutableArray(),
+                Issues = isReferenceAvailable is not null && value.Parents.Any(parent => !isReferenceAvailable(parent))
+                    ? value.Issues.Add("EQUP parent reference is clamped or its owner is unavailable.") : value.Issues
+            };
+        foreach (var (id, value) in source.DefaultObjects)
+            target.DefaultObjects[map(id)] = value with
+            {
+                LeftHandSlotFormId = value.LeftHandSlotFormId is > 0 ? map(value.LeftHandSlotFormId.Value) : value.LeftHandSlotFormId,
+                Issues = isReferenceAvailable is not null && value.LeftHandSlotFormId is > 0 &&
+                    !isReferenceAvailable(value.LeftHandSlotFormId.Value)
+                    ? value.Issues.Add("DOBJ LHEQ reference is clamped or its owner is unavailable.") : value.Issues
+            };
+        target.HasUnresolvedDefaultObjects |= source.HasUnresolvedDefaultObjects;
         foreach (var (id, value) in source.TextureSets) target.TextureSets[map(id)] = value with { FormId = map(id) };
         foreach (var (id, value) in source.Weapons) target.Weapons[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.Packages) target.Packages[map(id)] = Rebase(value, map);
@@ -208,7 +235,8 @@ internal static class NpcAppearanceSelection
         HasMalformedMorphReferences = value.HasMalformedMorphReferences,
     };
 
-    private static ArmoScanEntry Rebase(ArmoScanEntry value, Func<uint, uint> map) => new()
+    private static ArmoScanEntry Rebase(ArmoScanEntry value, Func<uint, uint> map,
+        Func<uint, bool>? isReferenceAvailable) => new()
     {
         EditorId = value.EditorId,
         IsClothing = value.IsClothing,
@@ -221,6 +249,13 @@ internal static class NpcAppearanceSelection
         BipedModelListFormId = MapOptional(value.BipedModelListFormId, map),
         AddonFormIds = value.AddonFormIds.Select(map).ToArray(),
         TemplateArmorFormId = MapOptional(value.TemplateArmorFormId, map),
+        EquipmentType = value.EquipmentType is { } type
+            ? type with
+            {
+                FormId = type.FormId is > 0 ? map(type.FormId.Value) : type.FormId,
+                Issues = isReferenceAvailable is not null && type.FormId is > 0 && !isReferenceAvailable(type.FormId.Value)
+                    ? type.Issues.Add("ARMO ETYP reference is clamped or its owner is unavailable.") : type.Issues
+            } : null,
     };
 
     private static ArmaAddonScanEntry Rebase(ArmaAddonScanEntry value, Func<uint, uint> map) => new()

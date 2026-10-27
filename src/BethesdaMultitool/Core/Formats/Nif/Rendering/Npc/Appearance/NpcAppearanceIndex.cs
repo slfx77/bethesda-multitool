@@ -51,6 +51,9 @@ internal sealed class NpcAppearanceIndex
         new();
 
     public Dictionary<uint, List<uint>> Outfits { get; } = new();
+    public Dictionary<uint, OriginalSkyrimEquipSlot> EquipSlots { get; } = new();
+    public Dictionary<uint, OriginalSkyrimDefaultObjects> DefaultObjects { get; } = new();
+    internal bool HasUnresolvedDefaultObjects { get; set; }
     public Dictionary<uint, TextureSetRecord> TextureSets { get; } = new();
 
     public Dictionary<uint, WeapScanEntry> Weapons { get; } =

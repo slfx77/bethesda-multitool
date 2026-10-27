@@ -171,7 +171,8 @@ public sealed partial class SingleFileTab
 
         var isDmp = _session.FileType == AnalysisFileType.Minidump;
         Core.Semantic.LoadOrder.LoadOrderSelectionView? selectedView = null;
-        if (!isDmp && _session.LoadOrder.Entries.Count > 0)
+        if (!isDmp && (_session.LoadOrder.Entries.Count > 0 ||
+            _session.AnalysisResult?.EsmRecords?.Game == Core.Games.BethesdaGame.Skyrim))
         {
             await EnsureSemanticParseAsync();
             cancellationToken.ThrowIfCancellationRequested();
@@ -255,7 +256,7 @@ public sealed partial class SingleFileTab
             {
                 service = await PopulateFromDmpAsync(bsaPaths);
             }
-            else if (selectedView is not null)
+            else if (selectedView is not null && _session.LoadOrder.Entries.Count > 0)
             {
                 service = await NpcBrowserWorkflowService.CreateFromSelectedViewAsync(
                     selectedView, esmPath, bsaPaths, loadProgress, cancellationToken);
@@ -275,7 +276,8 @@ public sealed partial class SingleFileTab
                         _session.FileSize,
                         analyzedRecords,
                         loadProgress,
-                        cancellationToken)
+                        cancellationToken,
+                        selectedSources: selectedView)
                     : await NpcBrowserWorkflowService.CreateFromEsmAsync(
                         esmPath,
                         bigEndian,

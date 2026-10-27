@@ -26,7 +26,7 @@ internal readonly record struct ActorThumbnailRecipe
     internal const string NativeFullActorRenderer = "npc-browser-actor-portrait/bethesda-viewer-native";
 
     /// <summary>Equipped portrait/whole-body fallback; persistence admits only default HDR/Gamma-ACES output with four samples.</summary>
-    internal const int NativeFullActorRevision = 10;
+    internal const int NativeFullActorRevision = 11;
 
     /// <summary>
     ///     The Actors tab's single-view default azimuth: its PNG export resolves views with this default
@@ -133,7 +133,7 @@ internal readonly record struct ActorThumbnailRecipe
     /// <summary>Composes the complete equipped actor, then frames qualified humanoids facing image-right; others remain whole.</summary>
     /// <param name="cellPixels">Square native image dimension, between 1 and 4096.</param>
     /// <param name="deviceScale">The display scale at which the existing gallery presents the pixels.</param>
-    /// <returns>A distinct native recipe retaining Skyrim's authored bind-pose fallback.</returns>
+    /// <returns>A distinct native recipe using the qualified source-authored initial actor pose.</returns>
     internal static ActorThumbnailRecipe ActorsTabFullNative(int cellPixels, double deviceScale)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(cellPixels, 4096);

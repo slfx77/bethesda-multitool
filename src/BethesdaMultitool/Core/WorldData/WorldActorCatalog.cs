@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
 
 namespace BethesdaMultitool.Core.WorldData;
@@ -9,9 +10,17 @@ internal sealed class WorldActorCatalog
 {
     private readonly Dictionary<(string Type, uint Id), WorldActorDefinition> _actors = [];
 
-    internal WorldActorCatalog(NpcAppearanceResolver resolver)
+    internal WorldActorCatalog(NpcAppearanceResolver resolver, LoadOrderSelectionView? selectedSources = null,
+        CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(resolver);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (selectedSources is not null && selectedSources.Records.Game != resolver.Game)
+            throw new ArgumentException("World actor setting sources must match the selected appearance game.", nameof(selectedSources));
         Resolver = resolver;
+        OriginalSkyrimMultiplier = resolver.Game == BethesdaGame.Skyrim && selectedSources is not null
+            ? OriginalSkyrimWeaponAdjustmentMultiplierResolver.Resolve(selectedSources, cancellationToken)
+            : null;
         foreach (var id in resolver.GetAllNpcs().Keys) Add("ACHR", "NPC_", id);
         foreach (var id in resolver.GetAllCreatures().Keys) Add("ACRE", "CREA", id);
 
@@ -26,6 +35,8 @@ internal sealed class WorldActorCatalog
     }
 
     internal NpcAppearanceResolver Resolver { get; }
+    /// <summary>The detached setting proof for the same selected sources; no plugin mapping or whole source view is retained.</summary>
+    internal OriginalSkyrimWeaponAdjustmentMultiplierResolution? OriginalSkyrimMultiplier { get; }
     internal IReadOnlyCollection<WorldActorDefinition> Actors => _actors.Values;
 
     internal WorldActorDefinition? Resolve(PlacedReference placement) =>

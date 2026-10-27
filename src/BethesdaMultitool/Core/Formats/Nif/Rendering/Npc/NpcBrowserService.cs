@@ -21,6 +21,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Minidump;
+using BethesdaMultitool.Core.Semantic.LoadOrder;
 using Slfx77.Multitool.Core.Lifetime;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
@@ -39,6 +40,9 @@ internal sealed partial class NpcBrowserService : IDisposable
     // Pre-resolved appearances from DMP (null for ESM-only mode)
     private readonly Dictionary<uint, NpcAppearance>? _dmpAppearances;
     private readonly BethesdaGame _game;
+
+    /// <summary>The retained source game's identity, used to validate explicit preview requests before composition.</summary>
+    internal BethesdaGame Game => _game;
     private readonly MeshArchiveSet _meshArchives;
 
     // Composition caches contain ordinary dictionaries, and generated FaceGen/EGT keys are stable
@@ -79,7 +83,8 @@ internal sealed partial class NpcBrowserService : IDisposable
         NifTextureResolver textureResolver,
         string[] textureSourcePaths,
         string pluginName,
-        Dictionary<uint, NpcAppearance>? dmpAppearances = null)
+        Dictionary<uint, NpcAppearance>? dmpAppearances = null,
+        OriginalSkyrimWeaponAdjustmentMultiplierResolution? originalSkyrimMultiplier = null)
     {
         _resolver = resolver;
         _meshArchives = meshArchives;
@@ -88,6 +93,7 @@ internal sealed partial class NpcBrowserService : IDisposable
         _pluginName = pluginName;
         _game = ResolveGame(resolver.Game, pluginName);
         _dmpAppearances = dmpAppearances;
+        _originalSkyrimMultiplier = originalSkyrimMultiplier;
     }
 
     public int NpcCount => _dmpAppearances?.Count ?? _resolver.NpcCount;
@@ -181,7 +187,8 @@ internal sealed partial class NpcBrowserService : IDisposable
         string esmPath,
         BsaDiscoveryResult bsaPaths,
         IProgress<NpcBrowserLoadProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        LoadOrderSelectionView? selectedSources = null)
     {
         ArgumentNullException.ThrowIfNull(esmAccessor);
         ArgumentNullException.ThrowIfNull(analyzedRecords);
@@ -204,7 +211,10 @@ internal sealed partial class NpcBrowserService : IDisposable
             bsaPaths,
             progress,
             "analyzed-session-index",
-            cancellationToken);
+            cancellationToken,
+            analyzedRecords.Game == BethesdaGame.Skyrim && selectedSources is not null
+                ? OriginalSkyrimWeaponAdjustmentMultiplierResolver.Resolve(selectedSources, cancellationToken)
+                : null);
     }
 
     /// <summary>Opens configured assets around an explicitly selected appearance resolver.</summary>
@@ -213,12 +223,23 @@ internal sealed partial class NpcBrowserService : IDisposable
         string primaryPath,
         BsaDiscoveryResult bsaPaths,
         IProgress<NpcBrowserLoadProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        LoadOrderSelectionView? selectedSources = null,
+        OriginalSkyrimWeaponAdjustmentMultiplierResolution? originalSkyrimMultiplier = null)
     {
         ArgumentNullException.ThrowIfNull(resolver);
+        if (originalSkyrimMultiplier is not null &&
+            (resolver.Game != BethesdaGame.Skyrim || selectedSources is not null))
+        {
+            throw new ArgumentException("A detached original Skyrim setting resolution requires a Skyrim resolver and no competing selected source view.",
+                nameof(originalSkyrimMultiplier));
+        }
         if (!bsaPaths.HasMeshes) { return null; }
+        var multiplier = resolver.Game == BethesdaGame.Skyrim && selectedSources is not null
+            ? OriginalSkyrimWeaponAdjustmentMultiplierResolver.Resolve(selectedSources, cancellationToken)
+            : originalSkyrimMultiplier;
         return TryCreateCore(() => resolver, primaryPath, bsaPaths, progress,
-            "selected-load-order", cancellationToken);
+            "selected-load-order", cancellationToken, multiplier);
     }
 
     private static NpcBrowserService? TryCreateCore(
@@ -227,7 +248,8 @@ internal sealed partial class NpcBrowserService : IDisposable
         BsaDiscoveryResult bsaPaths,
         IProgress<NpcBrowserLoadProgress>? progress,
         string recordSource,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        OriginalSkyrimWeaponAdjustmentMultiplierResolution? originalSkyrimMultiplier = null)
     {
         var totalTimer = Stopwatch.StartNew();
         Log.Info(
@@ -280,7 +302,7 @@ internal sealed partial class NpcBrowserService : IDisposable
                 meshArchives,
                 textureResolver,
                 (bsaPaths.TexturePlan?.Mounts.Select(m => m.Path) ?? bsaPaths.TexturesBsaPaths).ToArray(),
-                Path.GetFileName(esmPath));
+                Path.GetFileName(esmPath), originalSkyrimMultiplier: originalSkyrimMultiplier);
             textureResolver = null;
 
             totalTimer.Stop();
@@ -527,7 +549,8 @@ internal sealed partial class NpcBrowserService : IDisposable
         bool bindPose = false,
         ushort? previewPlayerLevel = null,
         ActorInventoryGeneration? generation = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        BethesdaViewerHavokSelection? explicitHavokSelection = null)
     {
         return BuildViewerScene(npcFormId, new NpcCompositionOptions
         {
@@ -535,7 +558,7 @@ internal sealed partial class NpcBrowserService : IDisposable
             IncludeEquipment = !noEquip,
             IncludeWeapon = !noEquip && !noWeapon,
             BindPose = bindPose
-        }, previewPlayerLevel, generation, cancellationToken);
+        }, previewPlayerLevel, generation, cancellationToken, explicitHavokSelection);
     }
 
     /// <summary>Composes a source-bound native scene with the caller's existing morph, equipment, and pose options.</summary>
@@ -544,13 +567,15 @@ internal sealed partial class NpcBrowserService : IDisposable
     /// <param name="previewPlayerLevel">Optional level used by existing actor resolution.</param>
     /// <param name="generation">Optional repeatable inventory generation.</param>
     /// <param name="cancellationToken">Cancels preparation before publication.</param>
+    /// <param name="explicitHavokSelection">An explicit source clip taking precedence over the authored initial preview pose.</param>
     /// <returns>The prepared scene, including source receipts and owned generated textures, or null if unresolved.</returns>
     internal BethesdaViewerScene? BuildViewerScene(
         uint npcFormId,
         NpcCompositionOptions options,
         ushort? previewPlayerLevel = null,
         ActorInventoryGeneration? generation = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        BethesdaViewerHavokSelection? explicitHavokSelection = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         using var operation = _operationGate.Enter();
@@ -592,6 +617,15 @@ internal sealed partial class NpcBrowserService : IDisposable
                 BethesdaViewerScenePurpose.NpcAppearance,
                 game: _game,
                 textureSourcePaths: _textureSourcePaths);
+            if (explicitHavokSelection is { } selected)
+            {
+                AttachExplicitHavokAnimation(viewerScene, selected.AnimationPath, selected.SkeletonPath,
+                    selected.TimeSeconds, cancellationToken);
+            }
+            else if (_game == BethesdaGame.Skyrim && !IsDmpMode && !options.BindPose && !options.HeadOnly)
+            {
+                AttachAuthoredInitialHavokPose(viewerScene, plan, cancellationToken);
+            }
             viewerScene.TexturePlan = _textureResolver.AssetSelection?.Plan;
             viewerScene.AssetReadReceipts = meshReads.Receipts.Concat(textureReads?.Receipts ?? []).Distinct().ToArray();
             viewerScene.AssetUses = BethesdaMultitool.Core.Formats.Nif.Rendering.Scene.SceneAssetUses.WithResolvedTextureReads(

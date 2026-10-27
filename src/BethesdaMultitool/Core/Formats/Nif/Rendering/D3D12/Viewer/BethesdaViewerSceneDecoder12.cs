@@ -91,7 +91,8 @@ internal sealed record DecodedBethesdaViewerScene12(
     IReadOnlyList<DecodedBethesdaViewerMeshPart12> MeshParts,
     IReadOnlyList<BethesdaViewerAnimationClip> AnimationClips,
     IReadOnlyList<DecodedBethesdaViewerBoundaryStitchGroup12> BoundaryStitchGroups,
-    DecodedNifMesh12 Mesh, AssetSourcePlan? TexturePlan = null);
+    DecodedNifMesh12 Mesh, AssetSourcePlan? TexturePlan = null,
+    BethesdaViewerHavokAnimation? InitialHavokPose = null);
 
 /// <summary>
 ///     Converts the renderer-neutral native scene into the established D3D12 CPU payload without
@@ -182,6 +183,12 @@ internal static class BethesdaViewerSceneDecoder12
             scene.BoundaryStitchGroups.Count != 0,
             scene.SourceLabel);
 
+        if (scene.InitialHavokPose is { } initial &&
+            (!initial.IsInitialPose || initial.NodeCount != nodes.Length))
+        {
+            throw new InvalidDataException("The initial HKX pose must retain its exact prepared native graph.");
+        }
+
         return new DecodedBethesdaViewerScene12(
             scene.ContractVersion,
             scene.SourceLabel,
@@ -194,7 +201,7 @@ internal static class BethesdaViewerSceneDecoder12
             parts,
             animationClips,
             stitchGroups,
-            mesh, scene.TexturePlan);
+            mesh, scene.TexturePlan, scene.InitialHavokPose);
     }
 
     private static BethesdaViewerAnimationClip[] SnapshotValidAnimationClips(

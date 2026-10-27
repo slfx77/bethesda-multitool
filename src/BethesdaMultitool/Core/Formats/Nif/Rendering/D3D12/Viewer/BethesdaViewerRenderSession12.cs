@@ -270,7 +270,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         {
             return false;
         }
-        if (SelectedClip?.HavokAnimation is not null && !_animationPlaying && _animatedPose is { } animated)
+        if (EffectiveHavokPose is not null && !_animationPlaying && _animatedPose is { } animated)
         {
             animated.PreparePose(_animationClockSeconds);
             return BethesdaActorPortraitPolicy.TryResolveBounds(binding,
@@ -281,15 +281,17 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             return false;
         }
         return BethesdaActorPortraitPolicy.TryResolveBounds(binding,
-            index => posed.Source.Nodes[index].WorldTransform, Positions(), out bounds);
+            index => posed.InitialNodeWorlds?[index] ?? posed.Source.Nodes[index].WorldTransform, Positions(), out bounds);
 
         IEnumerable<(int Part, System.Numerics.Vector3 Position)> Positions()
         {
             for (var part = 0; part < posed.Mesh.Submeshes.Count; part++)
             {
-                foreach (var vertex in posed.Mesh.Submeshes[part].Vertices)
+                if (!posed.IsPartVisible(part)) continue;
+                var submesh = posed.Mesh.Submeshes[part];
+                foreach (var index in submesh.Indices)
                 {
-                    yield return (part, vertex.Position);
+                    yield return (part, submesh.Vertices[index].Position);
                 }
             }
         }
@@ -303,7 +305,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     {
         SetAnimationPlaying(false);
         SeekAnimation(timeSeconds);
-        if (SelectedClip?.HavokAnimation is null)
+        if (EffectiveHavokPose is null)
         {
             return _scene?.Bounds;
         }
@@ -474,7 +476,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                 }
                 if (!animationUploaded)
                 {
-                    if (animatedPose.Clip?.HavokAnimation is not null)
+                    if (animatedPose.HasHavokPose)
                     {
                         throw new InvalidOperationException("The explicit HKX pose did not fit the native frame upload budget.");
                     }
@@ -488,7 +490,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                     }
                 }
             }
-            catch (Exception ex) when (animatedPose.Clip?.HavokAnimation is null && ex is not OutOfMemoryException and
+            catch (Exception ex) when (!animatedPose.HasHavokPose && ex is not OutOfMemoryException and
                                        not StackOverflowException and
                                        not OperationCanceledException)
             {
@@ -816,7 +818,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                     AcquireIndependentSkinAlbedo,
                     _oblivionEyesRequested,
                     AcquireEyeCube,
-                    part => _animatedPose?.IsPartVisible(part) ?? true,
+                    part => _animatedPose?.IsPartVisible(part) ?? posed.IsPartVisible(part),
                     part => _animatedPose?.GetPreparedPartCenter(part));
                 staticRendererMilliseconds =
                     Stopwatch.GetElapsedTime(staticRendererStarted).TotalMilliseconds;
@@ -920,6 +922,10 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             ? _decodedScene.AnimationClips[_selectedAnimationClipIndex]
             : null;
 
+    /// <summary>A manually selected clip, including a non-HKX clip, takes precedence over the static default.</summary>
+    private BethesdaViewerHavokAnimation? EffectiveHavokPose => SelectedClip is { } clip
+        ? clip.HavokAnimation : _decodedScene?.InitialHavokPose;
+
     /// <summary>Retires a stale audio opening without allowing a later provider revival to animate another source.</summary>
     private ActorSpeechFrame? SampleSpeechFrame()
     {
@@ -960,7 +966,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         _animatedPose = null;
         _animationUploadFallbackCount = 0;
         var clip = SelectedClip;
-        if (_decodedScene is null || _mesh is null || (clip is null && _speech is null))
+        var strictHavok = EffectiveHavokPose is not null;
+        if (_decodedScene is null || _mesh is null || (clip is null && !strictHavok && _speech is null))
         {
             _animationPlaying = false;
             return;
@@ -978,7 +985,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             var animatedPose = new BethesdaViewerAnimatedPose12(_decodedScene, _mesh, clip, _speech);
             if (!animatedPose.HasAnimatedGeometry)
             {
-                if (clip?.HavokAnimation is not null)
+                if (strictHavok)
                 {
                     throw new NotSupportedException("The explicit HKX clip has no complete native actor geometry route.");
                 }
@@ -993,7 +1000,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                     clip.Name, geometryMorphs.Length);
             }
         }
-        catch (Exception ex) when (clip?.HavokAnimation is null && ex is not OutOfMemoryException and
+        catch (Exception ex) when (!strictHavok && ex is not OutOfMemoryException and
                                    not StackOverflowException and
                                    not OperationCanceledException)
         {

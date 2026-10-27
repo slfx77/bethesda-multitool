@@ -43,13 +43,14 @@ internal sealed class BethesdaViewerAnimatedPose12
         _mesh = mesh;
         _nodeWorlds = scene.Nodes.Select(static node => node.WorldTransform).ToArray();
         _nodeVisibility = Enumerable.Repeat(true, scene.Nodes.Count).ToArray();
-        _evaluator = clip is null ? null : new BethesdaViewerAnimationPoseEvaluator(
+        _evaluator = BethesdaViewerAnimationPoseEvaluator.CreateForPresentation(
             scene.Nodes.Select(static node => node.LocalTransform).ToArray(),
             scene.Nodes.Select(static node => node.ParentIndex).ToArray(),
-            clip);
+            clip, scene.InitialHavokPose);
 
-        var affectedNodes = clip is null ? new bool[scene.Nodes.Count] : ResolveAffectedNodes(scene, clip);
-        if (clip?.HavokAnimation is { } havok)
+        var effectiveHavok = _evaluator?.HavokAnimation;
+        var affectedNodes = ResolveAffectedNodes(scene, clip, effectiveHavok);
+        if (effectiveHavok is { } havok)
         {
             var mapped = havok.BoundNodeIndices.ToHashSet();
             foreach (var part in scene.MeshParts)
@@ -62,7 +63,7 @@ internal sealed class BethesdaViewerAnimatedPose12
         }
         speech?.IncludeHeadNodes(affectedNodes);
         var affectedParts = ResolveAffectedParts(scene, affectedNodes);
-        if (clip?.HavokAnimation is not null)
+        if (effectiveHavok is not null)
         {
             for (var partIndex = 0; partIndex < scene.MeshParts.Count; partIndex++)
             {
@@ -117,7 +118,7 @@ internal sealed class BethesdaViewerAnimatedPose12
                 // Dedicated raw sky copies its own camera-centred geometry and never consumes the
                 // cached submesh VBV. Do not claim playback for a clip whose only affected geometry
                 // is on that route. Water and other diverted geometry have no cached source entry.
-                if ((clip?.HavokAnimation is not null || speech?.AffectsHeadPart(source) == true) && affectedParts[partIndex] &&
+                if ((effectiveHavok is not null || speech?.AffectsHeadPart(source) == true) && affectedParts[partIndex] &&
                     source.Submesh.Vertices.Length != 0 && source.Submesh.Indices.Length != 0)
                 {
                     throw new NotSupportedException($"Animated actor part {partIndex} has no complete dynamic native draw route.");
@@ -126,7 +127,7 @@ internal sealed class BethesdaViewerAnimatedPose12
                 continue;
             }
 
-            if ((clip?.HavokAnimation is not null || speech?.AffectsHeadPart(source) == true) &&
+            if ((effectiveHavok is not null || speech?.AffectsHeadPart(source) == true) &&
                 (cached.IsBillboard || cached.IsLeafBillboard || cached.ParticleCenters is not null || cached.LiveParticles is not null))
             {
                 throw new NotSupportedException($"Animated actor part {partIndex} requires an unsupported billboard or particle pose route.");
@@ -168,6 +169,9 @@ internal sealed class BethesdaViewerAnimatedPose12
     }
 
     internal BethesdaViewerAnimationClip? Clip => _evaluator?.Clip;
+
+    /// <summary>Requires complete native delivery for either an explicit clip or a prepared static actor pose.</summary>
+    internal bool HasHavokPose => _evaluator?.HavokAnimation is not null;
 
     internal bool HasAnimatedGeometry => _parts.Length > 0;
 
@@ -320,17 +324,18 @@ internal sealed class BethesdaViewerAnimatedPose12
 
     private static bool[] ResolveAffectedNodes(
         DecodedBethesdaViewerScene12 scene,
-        BethesdaViewerAnimationClip clip)
+        BethesdaViewerAnimationClip? clip,
+        BethesdaViewerHavokAnimation? havok)
     {
         var affected = new bool[scene.Nodes.Count];
-        foreach (var track in clip.NodeTracks)
+        foreach (var track in clip?.NodeTracks ?? [])
         {
             if ((uint)track.NodeIndex < (uint)affected.Length)
             {
                 affected[track.NodeIndex] = true;
             }
         }
-        if (clip.HavokAnimation is { } havok)
+        if (havok is not null)
         {
             foreach (var node in havok.BoundNodeIndices)
             {

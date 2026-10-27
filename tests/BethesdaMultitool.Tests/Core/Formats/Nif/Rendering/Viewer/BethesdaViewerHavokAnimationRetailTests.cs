@@ -2,7 +2,10 @@
 using System.Numerics;
 using System.Security.Cryptography;
 using BethesdaMultitool.CLI.Rendering.Npc;
+using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
+using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Havok;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
@@ -92,5 +95,132 @@ public sealed class BethesdaViewerHavokAnimationRetailTests
         var visible = new bool[scene.Nodes.Count];
         evaluator.EvaluateNodeVisibility(1, visible);
         Assert.All(payload.VisibilityNodeIndices, index => Assert.True(visible[index]));
+    }
+
+    /// <summary>The original male animation project binds to female geometry by name without requiring identical reference worlds.</summary>
+    [Fact]
+    public void OriginalAuthoredMaleIdleBindsToFemaleGeometrySkeleton()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var token = TestContext.Current.CancellationToken;
+        var master = RealAssetPaths.Masters.Skyrim();
+        Assert.SkipWhen(master is null, RealAssetPaths.SkipMessage("Installed original Skyrim.esm"));
+        var archives = BsaDiscovery.Discover(master!);
+        Assert.SkipWhen(!archives.HasMeshes, RealAssetPaths.SkipMessage("Installed original Skyrim meshes/animations"));
+        using var meshes = archives.MeshPlan is { } plan
+            ? MeshArchiveSet.Open(plan)
+            : MeshArchiveSet.Open(archives.MeshesBsaPaths[0], archives.MeshesBsaPaths.Skip(1).ToArray());
+        var project = Havok2010CharacterProjectResolver.Resolve(meshes.Selection,
+            @"meshes\Actors\Character\DefaultMale.hkx", token);
+        Assert.Equal("meshes/Actors/Character/Character Assets/skeleton.HKX", project.RigPath,
+            ignoreCase: true);
+        var clip = ReadOriginalAnimation(meshes,
+            project.ResolveAnimationPath(@"Animations\male\MT_Idle.HKX"),
+            "18cb036b010e6fadd9dc382e29bd9d5e1c19a26c6468056600e8e021141e9e89", token);
+        var rig = ReadOriginalAnimation(meshes, project.RigPath,
+            "16a91abddbdcf4760e922a30f62ac5b1ee053e8ff904fc13470f7b5d52e5b04d", token);
+        var source = NpcMeshHelpers.LoadNifRawFromBsa(
+            @"meshes\actors\Character\Character Assets Female\skeleton_female.nif", meshes);
+        Assert.NotNull(source);
+        Assert.Equal("6f6b7a00758592a70db2daee94abd9275d553d650fa7a1d8068826b0fc35e44d",
+            Convert.ToHexStringLower(SHA256.HashData(source.Value.Data)));
+        var extracted = NifExportExtractor.Extract(source.Value.Data, source.Value.Info);
+        var originalNodes = new GlbScene();
+        NifExportSceneBuilder.AddNodes(originalNodes, extracted.Nodes, GlbNodeKind.Skeleton);
+        var scene = BethesdaViewerSceneGlbAdapter.FromGlbScene(originalNodes, "Original mixed authored pair",
+            BethesdaViewerScenePurpose.NpcAppearance, game: BethesdaGame.Skyrim);
+
+        // Original SetTarget/CreateBoneMapping resolves names; it never compares HKX and NIF reference poses.
+        // The actual pair differs by 0.000316619873046875 at the calf reference world, so the former
+        // 0.0001 equality gate rejected a source-authored pairing before any animation could be applied.
+        var binding = BethesdaViewerHavokAnimation.Create(clip, rig, scene.Nodes, token);
+        Assert.Equal(99, binding.Skeleton.Bones.Length);
+        Assert.False(binding.IsInitialPose);
+        var calf = Assert.Single(Enumerable.Range(0, scene.Nodes.Count),
+            index => scene.Nodes[index].LookupName == "NPC R Calf [RClf]");
+        var locals = scene.Nodes.Select(node => node.LocalTransform).ToArray();
+        var visible = new bool[locals.Length];
+        binding.Evaluate(0, locals, visible);
+        var sampled = binding.SampleSource(0).Transforms[binding.BoneForNode(calf)];
+        // This original calf's separately stored NiTransform scalar is exactly one. Applying source
+        // T/Q directly must not multiply by a reference-pose delta or retain the female bind rotation.
+        var expected = Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(sampled.Rotation));
+        expected.Translation = new(sampled.Translation.X, sampled.Translation.Y, sampled.Translation.Z);
+        Assert.Equal(expected, locals[calf]);
+        Assert.NotEqual(scene.Nodes[calf].LocalTransform, locals[calf]);
+    }
+
+    /// <summary>The actual opposite-animation actor composes a static owned pose while retaining her female geometry and equipment.</summary>
+    [Fact]
+    public async Task OriginalLydiaCompositionBindsAuthoredInitialPoseToFemaleGeometry()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var token = TestContext.Current.CancellationToken;
+        var master = RealAssetPaths.Masters.Skyrim();
+        Assert.SkipWhen(master is null, RealAssetPaths.SkipMessage("Installed original Skyrim.esm"));
+        Assert.Equal(249371467L, new FileInfo(master!).Length);
+        var archives = BsaDiscovery.Discover(master!);
+        Assert.SkipWhen(!archives.HasMeshes, RealAssetPaths.SkipMessage("Installed original Skyrim meshes/animations"));
+        var loaded = await RealAssetEsmCache.LoadAsync(master!, token);
+        Assert.NotNull(loaded.Accessor);
+        var scan = Assert.IsType<EsmRecordScanResult>(loaded.RawResult.EsmRecords);
+        var selectedSources = NpcOriginalSkyrimSources.FromParsedSource(loaded, token);
+        BethesdaViewerScene scene;
+        using (var service = NpcBrowserService.TryCreateFromAnalyzedEsm(new MmfMemoryAccessor(loaded.Accessor),
+                   loaded.RawResult.FileSize, scan, false, master!, archives,
+                   cancellationToken: token, selectedSources: selectedSources))
+        {
+            Assert.NotNull(service);
+            var project = service.ResolveAuthoredHavokProject(0x000A2C8E, token);
+            Assert.Equal("meshes/Actors/Character/Characters/DefaultMale.hkx", project.CharacterPath,
+                ignoreCase: true);
+            scene = Assert.IsType<BethesdaViewerScene>(service.BuildViewerScene(0x000A2C8E,
+                headOnly: false, noEquip: false, noWeapon: false, cancellationToken: token));
+        }
+
+        var pose = Assert.IsType<BethesdaViewerHavokAnimation>(scene.InitialHavokPose);
+        Assert.True(pose.IsInitialPose);
+        Assert.Empty(scene.AnimationClips);
+        Assert.Equal(99, pose.Skeleton.Bones.Length);
+        Assert.Contains(scene.AssetReadReceipts, receipt => receipt.Status == AssetSelectionStatus.Selected &&
+            receipt.PayloadSha256 == "16a91abddbdcf4760e922a30f62ac5b1ee053e8ff904fc13470f7b5d52e5b04d");
+        Assert.Contains(scene.AssetReadReceipts, receipt => receipt.Status == AssetSelectionStatus.Selected &&
+            receipt.PayloadSha256 == "6f6b7a00758592a70db2daee94abd9275d553d650fa7a1d8068826b0fc35e44d");
+        Assert.DoesNotContain(scene.AssetReadReceipts,
+            receipt => receipt.PayloadSha256 == "4478577f9cf8f02904b8d3538bf872f0251c1d0d81d38ae2b3d18a739af904f8");
+        Assert.Contains(scene.MeshParts, part => part.Submesh.SourceNifPath?.EndsWith(
+            @"F\CuirassLight_1.nif", StringComparison.OrdinalIgnoreCase) == true);
+        Assert.Contains(scene.MeshParts, part => part.Submesh.SourceNifPath?.EndsWith(
+            @"Steel\Shield.nif", StringComparison.OrdinalIgnoreCase) == true);
+
+        // The source owners are retired above. The static pose remains complete and does not become
+        // a fabricated looping clip merely because presentation asks for a later time.
+        var evaluator = Assert.IsType<BethesdaViewerAnimationPoseEvaluator>(
+            BethesdaViewerAnimationPoseEvaluator.CreateForPresentation(
+                scene.Nodes.Select(node => node.LocalTransform).ToArray(),
+                scene.Nodes.Select(node => node.ParentIndex).ToArray(), null, pose));
+        Assert.Null(evaluator.Clip);
+        var first = new Matrix4x4[scene.Nodes.Count];
+        var later = new Matrix4x4[scene.Nodes.Count];
+        evaluator.EvaluateNodeWorlds(0, first);
+        evaluator.EvaluateNodeWorlds(7, later);
+        Assert.Equal(first, later);
+        Assert.All(first, world => Assert.Equal(1f, world.M44));
+        Assert.Contains(pose.BoundNodeIndices, index => first[index] != scene.Nodes[index].WorldTransform);
+    }
+
+    /// <summary>Reads one exact original member through the owning asset-selection session.</summary>
+    private static Havok2010Packfile ReadOriginalAnimation(MeshArchiveSet meshes, string path,
+        string expectedSha256, CancellationToken token)
+    {
+        var source = meshes.Selection.Read(path, 64 * 1024 * 1024, token);
+        Assert.Equal(AssetSelectionStatus.Selected, source.Receipt.Status);
+        Assert.NotNull(source.Value);
+        Assert.NotNull(source.Receipt.Selected);
+        Assert.EndsWith("Skyrim - Animations.bsa", source.Receipt.Selected.SourcePath,
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(expectedSha256, source.Receipt.PayloadSha256);
+        Assert.Single(source.Receipt.Attempts);
+        return Havok2010PackfileReader.Read(source.Value, token);
     }
 }
