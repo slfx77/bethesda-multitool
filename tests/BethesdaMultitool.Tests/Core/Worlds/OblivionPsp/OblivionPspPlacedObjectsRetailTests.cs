@@ -94,8 +94,9 @@ public sealed class OblivionPspPlacedObjectsRetailTests
     ///     atomic); the texture keys, distinct (entry, resource, name), that bind through the zone's chain and those that
     ///     do not (claim 14, case-folded; a recognized pack's persistent streams included: 2006-11-21 binds 3 more RWS keys
     ///     to Effects, 2007-1-11 CharTestSix's 37 CLUMP keys to BipedArmour and 1 RWS key to Effects2, texture binding
-    ///     design D5); the atomic lights by type and the zone categories (claim 13); and the d11 draw class table (claim 16)
-    ///     exactly.
+    ///     design D5; 2007-1-31 and 2007-2-1 CharTestSix's 31 CLUMP keys to BipedArmour and 1 RWS key to Effects2, their
+    ///     other 8 RWS keys held only by other zones, persistent-lists claims re-19 and re-20); the atomic lights by type
+    ///     and the zone categories (claim 13); and the d11 draw class table (claim 16) exactly.
     /// </summary>
     /// <param name="date">The build's date.</param>
     [Theory]
@@ -228,7 +229,9 @@ public sealed class OblivionPspPlacedObjectsRetailTests
     ///     2007-1-31's 72 model documents carry the placed objects after the world: 1,448 placement roots, 3,686 atomic
     ///     nodes (3,814 atomics less 128 emitters), 44 nodes in the default-off editor set (the 22 hidden containers and
     ///     their one atomic each), one mesh per drawn atomic (3,686, 4,601 primitives, 173,276 triangles, none with a
-    ///     repeated corner), 738 images beyond the world's 3,085, and the native summary's counts (hidden 22, additive
+    ///     repeated corner), 769 images beyond the world's 3,085 (738 before the persistent tail was read: CharTestSix's
+    ///     armor adds 30 raster names and RhaltaOb_1's SFX_Blue_Flame 1, the persistent-lists design D01, which reproduced
+    ///     the 738 as its control), and the native summary's counts (hidden 22, additive
     ///     2,923 + 8 = 2,931, lit 557 with the 22 hidden containers' atomics) and its approximated table-0 row (the 240
     ///     "deferred table0 (material alpha)" atomics of the verifier's d11, whose blend the flush inherits; VERDICT claim
     ///     16, lines 185 to 187). No placed model goes undrawn. The sky domes' subtrees are left out of these figures
@@ -275,7 +278,7 @@ public sealed class OblivionPspPlacedObjectsRetailTests
 
         Assert.Equal((1_448L, 3_686L, 44L), (roots, atomicNodes, editor));
         Assert.Equal((3_686L, 4_601L, 173_276L), (meshes, primitives, triangles));
-        Assert.Equal(738L, placedImages);
+        Assert.Equal(769L, placedImages);
         Assert.Equal((22L, 2_931L, 557L), (hidden, additive, lit));
         Assert.Equal(240L, inheritedBlend);
     }
@@ -399,8 +402,11 @@ public sealed class OblivionPspPlacedObjectsRetailTests
     ///     binds BipedArmour raster 39, 64 x 128 (near miss: the first stored 'hrud', raster 14, 128 x 64); 'boots' binds
     ///     BipedArmour raster 95, 64 x 64 (near misses: the older Armour 'boots' 64 x 128 and Body2 'Boots' 128 x 64);
     ///     RhaltaOb_1's SFX_Blue_Flame binds Effects2 raster 18 (2007-1-11) and Effects raster 16 (2006-11-21);
-    ///     GlenpointOb_1's SFX_Flame_003 binds Effects raster 9, whose texel alpha is partial. Assumed for placed objects:
-    ///     no class or UI stream loaded after the persistent ones holds the name.
+    ///     GlenpointOb_1's SFX_Flame_003 binds Effects raster 9, whose texel alpha is partial. 2007-1-31 and 2007-2-1 bind
+    ///     the same way through their twelve streams (persistent-lists claim re-19, design D01 and D02): 'Hrud' BipedArmour
+    ///     raster 39, 64 x 128, decode-identical to 2007-1-11's (near misses: 'hrud' raster 14, 128 x 64, first stored
+    ///     first; Armour raster 52, oldest first), 'plece' raster 44, 128 x 32, and SFX_Blue_Flame Effects2 raster 18.
+    ///     Assumed for placed objects: no class or UI stream loaded after the persistent ones holds the name.
     /// </summary>
     /// <param name="date">The build's date.</param>
     /// <param name="key">The zone's key.</param>
@@ -416,6 +422,11 @@ public sealed class OblivionPspPlacedObjectsRetailTests
     [InlineData("2007-1-11", "rhaltaob_1", "SFX_Blue_Flame", "Effects2", 18, 64, 64, "")]
     [InlineData("2006-11-21", "rhaltaob_1", "SFX_Blue_Flame", "Effects", 16, 64, 64, "Opaque")]
     [InlineData("2006-11-21", "glenpointob_1", "SFX_Flame_003", "Effects", 9, 64, 64, "Partial")]
+    [InlineData("2007-1-31", "chartestsix", "Hrud", "BipedArmour", 39, 64, 128, "Opaque")]
+    [InlineData("2007-1-31", "chartestsix", "plece", "BipedArmour", 44, 128, 32, "")]
+    [InlineData("2007-1-31", "rhaltaob_1", "SFX_Blue_Flame", "Effects2", 18, 64, 64, "")]
+    [InlineData("2007-2-1", "chartestsix", "Hrud", "BipedArmour", 39, 64, 128, "Opaque")]
+    [InlineData("2007-2-1", "rhaltaob_1", "SFX_Blue_Flame", "Effects2", 18, 64, 64, "")]
     public async Task PersistentChain_BindsPlacedNames(string date, string key, string name, string stream, int raster,
         int width, int height, string alpha)
     {
@@ -449,9 +460,47 @@ public sealed class OblivionPspPlacedObjectsRetailTests
         Assert.Null(resolution.Warning);
     }
 
+    /// <summary>
+    ///     The placed summary's approximated <c>textures/persistent-binding</c> row counts the material slots of the drawn
+    ///     atomics (placements and sky domes) bound to a persistent stream, in the zones whose placed names the tail binds,
+    ///     and is absent everywhere else. Expected values: the persistent-lists staging check s01 (the design's D04 walker,
+    ///     whose slot population is the row's). The committed builds 2006-11-21 and 2007-1-11 are the control (review R-07):
+    ///     their tail binds through the committed chain, so a population mismatch between the walker and BMT fails there
+    ///     too. In 2007-1-31 and 2007-2-1 CharTestSix's 31 tail keys (30 names, helmet_02 in two models) cover 32 slots,
+    ///     RhaltaOb_1's one SFX_Blue_Flame key 10.
+    /// </summary>
+    /// <param name="date">The build's date.</param>
+    /// <param name="zones">The zones with the row, by key.</param>
+    /// <param name="slots">Each one's value.</param>
+    [Theory]
+    [InlineData("2006-11-21", new[] { "hub_7", "rhaltaob_1" }, new[] { 4, 10 })]
+    [InlineData("2007-1-11", new[] { "chartestsix", "rhaltaob_1" }, new[] { 38, 10 })]
+    [InlineData("2007-1-31", new[] { "chartestsix", "rhaltaob_1" }, new[] { 32, 10 })]
+    [InlineData("2007-2-1", new[] { "chartestsix", "rhaltaob_1" }, new[] { 32, 10 })]
+    public async Task PersistentChain_PlacedRowsCountTheTailSlots(string date, string[] zones, int[] slots)
+    {
+        await using var source = OpenRetail(date);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        var found = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var entry in catalog.Entries)
+        {
+            var model = await source.LoadModelAsync(entry.Id, token);
+            Assert.NotNull(model);
+            var value = Summary(model) is { } summary ? Approximated(summary, "textures/persistent-binding") : 0;
+            if (value > 0)
+            {
+                found[entry.Id[OblivionPspWorldIds.ZonePrefix.Length..]] = value;
+            }
+        }
+
+        Assert.Equal(zones, found.Keys);
+        Assert.Equal(slots, found.Values);
+    }
+
     private static Expected January31()
     {
-        return new Expected((1_448, 22, 1_426, 257, 1_169), (3_814, 128, 557, 535), (596, 31, 317, 9), (68, 86, 11),
+        return new Expected((1_448, 22, 1_426, 257, 1_169), (3_814, 128, 557, 535), (627, 0, 318, 8), (68, 86, 11),
             (11, 41, 20),
             Classes(("CLUMP|" + Hidden, 22), ("CLUMP|" + InPlaceBack, 3), ("CLUMP|" + InPlaceNone, 159),
                 ("CLUMP|" + NoA06, 62), ("CLUMP|" + Skinned + Alpha, 2), ("CLUMP|" + Skinned + InPlaceNone, 39),

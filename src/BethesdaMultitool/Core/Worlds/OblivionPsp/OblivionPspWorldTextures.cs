@@ -96,30 +96,31 @@ internal sealed record OblivionPspMaterialTexture(OblivionPspDecodedTexture? Tex
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <b>Lookup</b> (Read and Emulated in 2006-11-21 and 2007-1-11:
-///         docs/formats/oblivion-psp-texture-binding-20261026.md). The game binds a material's texture once, at its stream
-///         read, through RenderWare's default find with no current dictionary: every live dictionary newest first, names
-///         with ASCII a..z folded, the first match, the last stored raster of a dictionary first. BMT's chain is the zone's
-///         own dictionaries, then, for a pack whose persistent stream list is read
-///         (<see cref="OblivionPspPersistentStreamTable" />), those streams' dictionaries newest first, then the loose
-///         <c>NAME.txd</c> entry. Other zones are never searched: the game releases and purges them before the zone's
-///         stream loads. So 2006-11-21 binds 50 of the 1,483 render-world references its zones do not hold to the persistent
-///         stream Body and leaves 1,433 untextured, as the game draws them; 2007-1-11 binds its 30 to Body. A name no live
-///         dictionary holds is drawn untextured in its own color, with an information diagnostic; one the chain cannot settle
-///         (an unrecognized pack, or a dictionary that does not read) with a warning.
+///         <b>Lookup</b> (Read and Emulated in all six builds: docs/formats/oblivion-psp-texture-binding-20261026.md). The
+///         game binds a material's texture once, at its stream read, through RenderWare's default find with no current
+///         dictionary: every live dictionary newest first, names with ASCII a..z folded, the first match, the last stored
+///         raster of a dictionary first (of G's, the first stored). BMT's chain is the zone's own dictionaries, then the
+///         pack's persistent streams' dictionaries newest first (<see cref="OblivionPspPersistentStreamTable" />, which
+///         recognizes every corpus pack), then the loose <c>NAME.txd</c> entry, G as on a fresh entry. Other zones are
+///         never searched: the game releases and purges them before the zone's stream loads. So 2006-11-21 binds 50 of the
+///         1,483 render-world references its zones do not hold to the persistent stream Body and leaves 1,433 untextured,
+///         as the game draws them; 2007-1-11 binds its 30 to Body; no world result of the other four builds changes. A
+///         name no live dictionary holds is drawn untextured in its own color, with an information diagnostic; one the
+///         chain cannot settle (a pack outside the table, or a dictionary that does not read) with a warning.
 ///     </para>
 ///     <para>
-///         <b>Assumed</b> for the four builds whose persistent streams are not read (2006-6-9, 2007-1-31, 2007-2-1,
-///         2007-4-27): the own entry, then the loose <c>NAME.txd</c>. The own dictionary comes first in the game too (the
-///         zone's dictionary is stored before its world, so it is the newest at the world's read; 72 of 72 2007-1-31 zones).
-///         In 2007-1-31, 2007-2-1 and 2007-4-27 every world reference is held by its own entry, which the game searches
-///         first, so no world result there depends on the persistent streams; placed names may (with 2007-1-11's list,
-///         2007-1-31 and 2007-2-1 would bind CharTestSix's 31 CLUMP keys and one effect key: a what-if, design D5).
-///         2006-6-9 binds all 1,039 of its world references in its loose dictionaries, which stand in for G, the oldest
-///         live dictionary: if its executable follows the same rule the game searches them after every persistent stream
-///         (binding verifier V5), so its world result depends on its unread persistent list (Assumed: no persistent stream
-///         holds those names; 10 warrior references in 1_2_Crypt are also held by the class stream
-///         CEnemyBehaviour.PrisonGuard) and, through the '%s-%s.txd' transitions, on the zone it is entered from.
+///         <b>2006-6-9</b> binds all 1,039 of its world references in G: its zones hold no dictionary, its one persistent
+///         stream, GlobalStream, holds none of their names, and BMT searches G as on a fresh entry (no zone current, or
+///         the purge flag set: the loose <c>NAME.txd</c> alone, its first stored raster first). On the retail zone-to-zone
+///         changes (purge flag 0) the game holds the '%s-%s.txd' transition file in front of the textures the previous zone
+///         left in G; every copy decodes like BMT's binding (re-17, V-1), so only the binding identity differs: the stated
+///         approximation <c>textures/zonetxd-fresh-entry</c>, with the binding Assumed. Open: whether a class stream
+///         survives a zone change; a CEnemyBehaviour.PrisonGuard still live after 1_1_Prison would recolor 8 of
+///         1_2_Crypt's 10 warrior references (re-18), and on a fresh entry the world is read before any entity.
+///     </para>
+///     <para>
+///         <b>A pack outside the table</b> (none in the corpus) keeps the zone's own dictionaries, then the loose
+///         <c>NAME.txd</c>, Assumed: its persistent streams are not read.
 ///     </para>
 ///     <para>
 ///         <b>Levels.</b> The texture keeps the levels the GE samples (<see cref="OblivionPspWorldSampler" />): the base

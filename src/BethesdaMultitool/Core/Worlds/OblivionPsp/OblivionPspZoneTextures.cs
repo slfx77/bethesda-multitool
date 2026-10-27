@@ -10,30 +10,35 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <b>The rule</b> (Read and Emulated in 2006-11-21 and 2007-1-11: the default find 0x20B390 / 0x218370, the compare
-///         0x20B304 / 0x2182E4, FindNamed 0x20BB60 / 0x218B40, Create 0x20B61C / 0x2185FC, AddTexture 0x20BAE8 / 0x218AC8;
-///         TestOutput/psp-2006-11-21-textures-20261026, binding verifier C1 to C17 and V4). The FIRST raster of the chain's
-///         walk whose name matches binds: the zone's own dictionaries, then a recognized pack's persistent streams newest
-///         first, then the loose <c>NAME.txd</c>; inside a dictionary the last stored raster first. There is no ambiguity
-///         refusal (the game has none; no retail zone dictionary repeats a folded name, so dropping the old refusal changes
-///         no retail result). A bound raster that does not decode leaves the material untextured with a warning, and later
-///         matches are never tried: the game has already bound that raster. A texture is named by its raster's own name,
-///         and each name is resolved and decoded once per zone (cached by folded name).
+///         <b>The rule</b> (Read and Emulated in all six builds: 2006-11-21 / 2007-1-11 the default find 0x20B390 /
+///         0x218370, the compare 0x20B304 / 0x2182E4, FindNamed 0x20BB60 / 0x218B40, Create 0x20B61C / 0x2185FC, AddTexture
+///         0x20BAE8 / 0x218AC8, the other four builds' addresses in their rows of
+///         <see cref="OblivionPspPersistentStreamTable" />; TestOutput/psp-2006-11-21-textures-20261026, binding verifier C1
+///         to C17 and V4, and TestOutput/psp-persistent-lists-20261026, re-8, re-9 and re-14). The FIRST raster of the
+///         chain's walk whose name matches binds: the zone's own dictionaries, then a recognized pack's persistent streams
+///         newest first, then the loose <c>NAME.txd</c>, which BMT searches as G on a fresh entry; inside a dictionary the
+///         last stored raster first, in G the first stored. There is no ambiguity refusal (the game has none; no retail
+///         zone dictionary repeats a folded name, so dropping the old refusal changes no retail result). A bound raster
+///         that does not decode leaves the material untextured with a warning, and later matches are never tried: the game
+///         has already bound that raster. A texture is named by its raster's own name, and each name is resolved and
+///         decoded once per zone (cached by folded name).
 ///     </para>
 ///     <para>
 ///         <b>Outcomes</b> (<see cref="OblivionPspTextureOutcome" />): Bound; Unbound, a name no dictionary of a complete
 ///         chain holds, untextured as the game draws it (information; the texts name the other zones that hold it, released
-///         and purged before this zone's stream loads); Unresolved, a miss in an unrecognized pack (the game also searches
-///         persistent streams whose list is not read) or in an incomplete chain (a warning naming the part that does not
-///         read); Undecodable. In a recognized pack a binding found after a part of the walk that does not read carries a
-///         warning (<see cref="OblivionPspMaterialTexture.Warning" />): the game may bind the name there first.
+///         and purged before this zone's stream loads; where G holds a ZoneTXD file, they add that, entered from such a
+///         zone, the game may still bind the copy it left in G); Unresolved, a miss in an unrecognized pack (the game also
+///         searches persistent streams whose list is not read) or in an incomplete chain (a warning naming the part that
+///         does not read); Undecodable. In a recognized pack a binding found after a part of the walk that does not read
+///         carries a warning (<see cref="OblivionPspMaterialTexture.Warning" />): the game may bind the name there first.
 ///     </para>
 ///     <para>
 ///         ⚠ <b>Unbound rests on a measurement</b>, not on a rule BMT applies: BMT does not search the non-zone streams that
-///         may be live (class templates, UI), and in the two recognized packs none of them holds a name the chain leaves
-///         unbound (design D3; OblivionPspWorldRetailTests pins it). <b>Assumed</b> for placed objects: no dictionary created
-///         between the zone's own and the model (an entity loading a class stream), and none loaded after the persistent
-///         streams, holds the name. Unrecognized packs keep the own-entry rule, Assumed as before. The RWS's own PI
+///         may be live (class templates, UI), and in the four packs whose chains leave a name unbound (2006-11-21,
+///         2007-1-11, 2007-1-31, 2007-2-1) none of them holds such a name (design D3; OblivionPspWorldRetailTests pins it);
+///         in 2006-6-9 and 2007-4-27 no name is unbound. <b>Assumed</b> for placed objects: no dictionary created between
+///         the zone's own and the model (an entity loading a class stream), and none loaded after the persistent streams,
+///         holds the name. A pack outside the table keeps the own-entry rule, Assumed as before. The RWS's own PI
 ///         dictionary (chunk 0x23) is never searched: the game's RWS loader skips it (<see cref="OblivionPspRwsStream" />).
 ///     </para>
 /// </remarks>
@@ -177,18 +182,28 @@ internal sealed class OblivionPspZoneTextures
             : parts[0] + ", " + parts[1] + ", and " + parts[2];
     }
 
-    /// <summary>The other zones that hold a name the chain leaves unbound.</summary>
-    private static string HoldersText(IReadOnlyList<string> others)
+    /// <summary>
+    ///     The other zones that hold a name the chain leaves unbound. Where G holds a ZoneTXD file (the loose NAME.txd),
+    ///     the text adds that, entered from such a zone, the game may still hold the copy it left in G: only the PostPurge
+    ///     after this zone's load prunes G, and BMT searches G as on a fresh entry.
+    /// </summary>
+    private string HoldersText(IReadOnlyList<string> others)
     {
         if (others.Count == 0)
         {
             return "no other zone of the pack holds it";
         }
 
+        var entered = others.Count == 1 ? "it" : "one of them";
+        var left = _chain.Loose is null
+            ? string.Empty
+            : "; entered from " + entered + ", the game may still hold its ZoneTXD textures in G (only the PostPurge " +
+              "after this zone's load prunes them) and bind the name there: BMT searches G as on a fresh entry";
         return others.Count == 1
-            ? "only " + others[0] + " holds it (another zone, released and purged before this zone's stream loads)"
-            : "only " + string.Join(", ", others) +
-              " hold it (other zones, released and purged before this zone's stream loads)";
+            ? "only " + others[0] + " holds it (another zone, released and purged before this zone's stream loads" + left +
+              ")"
+            : "only " + string.Join(", ", others) + " hold it (other zones, released and purged before this zone's " +
+              "stream loads" + left + ")";
     }
 
     /// <summary>The warning of a binding found after a part of the walk that does not read.</summary>

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds;
@@ -36,8 +37,13 @@ namespace BethesdaMultitool.Tests.Core.Worlds.OblivionPsp;
 ///         zones do not hold, 50 bind the persistent stream Body (GlenpointOb_1 30, Glenpoint_5 20: warrior01 to warrior10,
 ///         Body's rasters 13 to 22, which shadow Heads' copies 27 to 36) and 1,433, whose rasters ship only in other zones,
 ///         stay untextured as the game draws them; 2007-1-11's 30 bind Body (rasters 0 to 9, no other persistent copy).
-///         Unbound rests on D3: no non-zone, non-persistent stream holds a name the chain leaves unbound
-///         (<see cref="UnboundNames_NoClassOrUiStreamHoldsThem" /> pins it).
+///         The other four builds' lists are read too (TestOutput/psp-persistent-lists-20261026: binding verifier claims
+///         re-2 to re-5 and re-17 to re-22, design measurements D01 to D07): no world reference of theirs changes (2006-6-9's
+///         1,039 bind in G, its loose NAME.txd searched as on a fresh entry; 2007-1-31's and 2007-2-1's 16,495 and
+///         2007-4-27's 929 in their own entry). Unbound rests on D3: no non-zone, non-persistent stream holds a name the
+///         chain leaves unbound (<see cref="UnboundNames_NoClassOrUiStreamHoldsThem" /> pins it for 2006-11-21, 2007-1-11,
+///         2007-1-31 and 2007-2-1; <see cref="NoNameIsUnbound_WhereD3IsVacuous" /> shows 2006-6-9 and 2007-4-27 leave
+///         none).
 ///     </para>
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -66,10 +72,22 @@ public sealed class OblivionPspWorldRetailTests
     };
 
     /// <summary>
-    ///     The extensions of the entries in both recognized packs that are not chunk streams: the .sdb string databases, the
-    ///     .jpg and .png images and unlockables.xml (11 in each; TestOutput/psp-2006-11-21-textures-20261026/fix/out).
+    ///     The extensions of the entries that are not chunk streams in the four packs D3 is measured on (2006-11-21,
+    ///     2007-1-11, 2007-1-31, 2007-2-1): the .sdb string databases, the .jpg and .png images and unlockables.xml (11 in
+    ///     each; TestOutput/psp-2006-11-21-textures-20261026/fix/out and TestOutput/psp-persistent-lists-20261026/design/out
+    ///     d03_strict.txt).
     /// </summary>
     private static readonly string[] NonStreamExtensions = [".jpg", ".png", ".sdb", ".xml"];
+
+    /// <summary>
+    ///     2007-1-11's streams that the 2007-4-27 pack does not hold (re-4's control): the problems its list leaves there.
+    /// </summary>
+    private static readonly string[] MissingFromApril =
+    [
+        "the persistent stream Journal is not in the pack", "the persistent stream Effects2 is not in the pack",
+        "the persistent stream Body is not in the pack", "the persistent stream Body2 is not in the pack",
+        "the persistent stream Armour is not in the pack", "the persistent stream BipedArmour is not in the pack"
+    ];
 
     /// <summary>Warrior01 to warrior10, the Body rasters the 2006-11-21 and 2007-1-11 Glenpoint worlds bind.</summary>
     private static readonly string[] Warriors =
@@ -83,8 +101,8 @@ public sealed class OblivionPspWorldRetailTests
     ///     sectors, triangles and vertices; the textured zones; where collision comes from; every world read (render plus
     ///     separate collision) equals the census WORLD table; the texture census through the zone's chain (own entry,
     ///     persistent streams by the stream that binds them, loose dictionary, none, and of those the references another
-    ///     zone holds); the persistent streams read for 2006-11-21 and 2007-1-11 only, each chain complete there; the
-    ///     trigger joins; the placed entities by legend category; and every zone opens its scene
+    ///     zone holds); the persistent streams read for every build (each pack recognized by its own row), every chain
+    ///     complete; the trigger joins; the placed entities by legend category; and every zone opens its scene
     ///     (<see cref="AssertEveryZoneOpensItsScene" />).
     /// </summary>
     /// <param name="date">The build's date.</param>
@@ -132,11 +150,10 @@ public sealed class OblivionPspWorldRetailTests
             .OrderBy(static group => group.Key, StringComparer.Ordinal)
             .Select(static group => $"{group.Key} {group.Sum(static pair => pair.Value)}");
         Assert.Equal(expected.PersistentHolders, string.Join(", ", holders));
-        var recognized = date is "2006-11-21" or "2007-1-11";
-        Assert.Equal(recognized, result.Persistent.IsRead);
-        Assert.Equal(recognized, result.Persistent.IsComplete);
-        Assert.All(zones, zone => Assert.Equal(recognized, zone.TextureChain.IsComplete));
-        Assert.All(textures, census => Assert.Equal(recognized, census.ChainRead));
+        Assert.Equal(date, result.Persistent.List?.Build);
+        Assert.True(result.Persistent.IsComplete);
+        Assert.All(zones, static zone => Assert.True(zone.TextureChain.IsComplete, zone.Key));
+        Assert.All(textures, static census => Assert.True(census.ChainRead));
 
         var links = result.Links;
         Assert.Equal(expected.Links, (links.Count, links.Count(static link => link.ResolvedKey is not null && link.ExactCase),
@@ -402,9 +419,11 @@ public sealed class OblivionPspWorldRetailTests
     }
 
     /// <summary>
-    ///     The zone's own dictionary comes first (verifier C13; design D4): Rhalta_6 binds T_NME_Rhalta_Mage_A_01 to its own
-    ///     raster (2006-11-21 56, 2007-1-11 58), shadowing the persistent Body copy (62 and 26), which decodes the same; the
-    ///     binding identity is what tells the rules apart. Near miss: the persistent streams first would bind Body's.
+    ///     The zone's own dictionary comes first (verifier C13; design D4; for 2007-1-31 and 2007-2-1 the persistent-lists
+    ///     design D05, with 2007-1-11 reproduced as its control): Rhalta_6 binds T_NME_Rhalta_Mage_A_01 to its own raster
+    ///     (2006-11-21 56; 2007-1-11, 2007-1-31 and 2007-2-1 58), shadowing the persistent Body copy (62; 26), which decodes
+    ///     the same; the binding identity is what tells the rules apart. Near miss: the persistent streams first would bind
+    ///     Body's.
     /// </summary>
     /// <param name="date">The build's date.</param>
     /// <param name="own">Rhalta_6's raster ordinal.</param>
@@ -412,6 +431,8 @@ public sealed class OblivionPspWorldRetailTests
     [Theory]
     [InlineData("2006-11-21", 56, 62)]
     [InlineData("2007-1-11", 58, 26)]
+    [InlineData("2007-1-31", 58, 26)]
+    [InlineData("2007-2-1", 58, 26)]
     public async Task PersistentChain_OwnDictionaryComesFirst(string date, int own, int body)
     {
         const string name = "T_NME_Rhalta_Mage_A_01";
@@ -437,14 +458,17 @@ public sealed class OblivionPspWorldRetailTests
     /// <summary>
     ///     The Unbound outcome ("untextured, as the game draws it") rests on a measurement, not on a rule BMT applies: BMT
     ///     does not search the non-zone streams that may be live (class templates, UI; verifier open item 1). This pins
-    ///     design D3 over both recognized packs: every name the chain leaves unbound, world and placed, is held by no
-    ///     texture dictionary of any entry that is neither a zone nor a persistent stream. Controls: the scan reads those
-    ///     streams (SFX_Blue_Flame, which the persistent Effects / Effects2 bind, is in the CEnemyBehaviourLoot class
-    ///     streams of both builds), every chain is complete, and the scanned population is D3's: of the entries that are
-    ///     neither a zone nor a persistent stream every chunk stream reads (D3's 48 and 43, one texture dictionary each),
-    ///     and only the 11 that are not chunk streams are refused, each by its extension, so a reader regression that
-    ///     refuses a class or UI stream fails here instead of leaving it unmeasured (the counts reproduced by
-    ///     TestOutput/psp-2006-11-21-textures-20261026/fix/out/s3_other_streams.txt with the design's own walker).
+    ///     design D3 over the four packs whose chains leave a name unbound (2006-11-21, 2007-1-11, 2007-1-31, 2007-2-1;
+    ///     2006-6-9 and 2007-4-27 leave none, <see cref="NoNameIsUnbound_WhereD3IsVacuous" />): every name the chain leaves
+    ///     unbound, world and placed, is held by no texture dictionary of any entry that is neither a zone nor a persistent
+    ///     stream. Controls: the scan reads those streams (SFX_Blue_Flame, which the persistent Effects / Effects2 bind, is
+    ///     in the CEnemyBehaviourLoot class streams of every one of them), every chain is complete, and the scanned
+    ///     population is D3's: of the entries that are neither a zone nor a persistent stream every chunk stream reads (48
+    ///     in 2006-11-21, 43 in each 2007 build, one texture dictionary each), and only the 11 that are not chunk streams
+    ///     are refused, each by its extension, so a reader regression that refuses a class or UI stream fails here instead
+    ///     of leaving it unmeasured (the counts reproduced by TestOutput/psp-2006-11-21-textures-20261026/fix/out/
+    ///     s3_other_streams.txt and by the persistent-lists design's D01 and D03 with the designs' own walkers; 2007-1-31's
+    ///     and 2007-2-1's unbound names are the 8 RWS names the verifier's re-20 found held only by zones).
     /// </summary>
     /// <param name="date">The build's date.</param>
     /// <param name="scanned">The entries that are neither a zone nor a persistent stream.</param>
@@ -454,6 +478,8 @@ public sealed class OblivionPspWorldRetailTests
     [Theory]
     [InlineData("2006-11-21", 59, 48, 48, 668)]
     [InlineData("2007-1-11", 54, 43, 43, 523)]
+    [InlineData("2007-1-31", 54, 43, 43, 523)]
+    [InlineData("2007-2-1", 54, 43, 43, 523)]
     public async Task UnboundNames_NoClassOrUiStreamHoldsThem(string date, int scanned, int streams, int dictionaries,
         int rasters)
     {
@@ -546,6 +572,184 @@ public sealed class OblivionPspWorldRetailTests
         Assert.Empty(overlap);
     }
 
+    /// <summary>
+    ///     The persistent streams each build reads are its boot executable's list (TestOutput/psp-persistent-lists-20261026,
+    ///     claims re-2 to re-5, each loader run as game code), every listed stream an entry of its pack read whole with ONE
+    ///     texture dictionary, in load order, holding the rasters the investigators counted (REPORT 1.7) and the design's D01
+    ///     and the review's r03 recounted: 2006-6-9 GlobalStream 70; 2007-1-31 and 2007-2-1 the twelve of 2007-1-11 (their
+    ///     GlobalStream holds 40 where 2007-1-11's holds 38); 2007-4-27 its nine, PlayerAnimations, Biped, ThirdPerson and
+    ///     Quests empty. Every set reads whole (complete). The near miss is
+    ///     <see cref="PersistentLists_AnotherBuildsListDoesNotFit" />.
+    /// </summary>
+    /// <param name="date">The build's date.</param>
+    /// <param name="streams">The boot's list, in load order.</param>
+    /// <param name="rasters">Each stream's one dictionary's raster count.</param>
+    [Theory]
+    [InlineData("2006-6-9", new[] { "GlobalStream" }, new[] { 70 })]
+    [InlineData("2007-1-31",
+        new[]
+        {
+            "GlobalStream", "CharacterCreationStream", "Journal", "JournalDependant", "Heads", "Weapons", "Effects2",
+            "Body", "Body2", "Armour", "BipedArmour", "Quests"
+        },
+        new[] { 40, 2, 130, 20, 29, 111, 44, 27, 36, 61, 111, 0 })]
+    [InlineData("2007-2-1",
+        new[]
+        {
+            "GlobalStream", "CharacterCreationStream", "Journal", "JournalDependant", "Heads", "Weapons", "Effects2",
+            "Body", "Body2", "Armour", "BipedArmour", "Quests"
+        },
+        new[] { 40, 2, 130, 20, 29, 111, 44, 27, 36, 61, 111, 0 })]
+    [InlineData("2007-4-27",
+        new[]
+        {
+            "GlobalStream", "PlayerAnimations", "JournalDependant", "Heads", "Weapons", "Effects", "Biped", "ThirdPerson",
+            "Quests"
+        },
+        new[] { 159, 0, 116, 18, 172, 37, 0, 0, 0 })]
+    public void PersistentLists_AreTheBootExecutablesLists(string date, string[] streams, int[] rasters)
+    {
+        using var install = OblivionPspWorldInstall.Open(RetailRoot(date));
+
+        var persistent = OblivionPspPersistentDictionaries.Read(install, OblivionPspPersistentStreamTable.Retail,
+            TestContext.Current.CancellationToken);
+
+        Assert.NotNull(persistent.List);
+        Assert.Equal(date, persistent.List.Build);
+        Assert.Equal(streams, persistent.List.LoadOrder);
+        Assert.True(persistent.IsComplete);
+        Assert.Empty(persistent.Problems);
+        Assert.Equal(streams, persistent.LoadOrder.Select(static live => live.EntryName));
+        Assert.All(persistent.LoadOrder, static live => Assert.Equal(0, live.DictionaryOrdinal));
+        Assert.Equal(rasters, persistent.LoadOrder.Select(static live => live.RasterCount));
+    }
+
+    /// <summary>
+    ///     The near miss of <see cref="PersistentLists_AreTheBootExecutablesLists" /> (review R-13): 2007-1-11's list keyed
+    ///     to the 2007-4-27 pack's directory leaves six of its streams unread, each named, so that chain would be incomplete
+    ///     (re-4's control: Journal, Effects2, Body, Body2, Armour and BipedArmour are not entries of the 2007-4-27 pack;
+    ///     CharacterCreationStream is one, which 2007-4-27's own loader does not load).
+    /// </summary>
+    [Fact]
+    public void PersistentLists_AnotherBuildsListDoesNotFit()
+    {
+        using var install = OblivionPspWorldInstall.Open(RetailRoot("2007-4-27"));
+        var january = Assert.Single(OblivionPspPersistentStreamTable.Retail.Lists,
+            static list => list.Build == "2007-1-11");
+        var table = new OblivionPspPersistentStreamTable(
+        [
+            new OblivionPspPersistentStreamList("2007-1-11 on 2007-4-27", install.Archive.DirectorySha256,
+                january.LoadOrder, january.BootImage, january.BootImageSha256, january.Source)
+        ]);
+
+        var persistent = OblivionPspPersistentDictionaries.Read(install, table, TestContext.Current.CancellationToken);
+
+        Assert.True(persistent.IsRead);
+        Assert.False(persistent.IsComplete);
+        Assert.Equal(MissingFromApril, persistent.Problems);
+    }
+
+    /// <summary>
+    ///     Where D3 is vacuous the chain leaves no name unbound (TestOutput/psp-persistent-lists-20261026, claims re-17 and
+    ///     re-22): in 2006-6-9 and 2007-4-27 every zone's chain is complete, every world material naming a texture binds (the
+    ///     census's 1,039 and 929 references) and no placed or sky slot is Unbound or Unresolved. The discriminating
+    ///     counterpart is 2007-1-31's row of <see cref="UnboundNames_NoClassOrUiStreamHoldsThem" />, whose chain leaves 8
+    ///     RWS names unbound.
+    /// </summary>
+    /// <param name="date">The build's date.</param>
+    /// <param name="bound">The world materials that bind.</param>
+    [Theory]
+    [InlineData("2006-6-9", 1_039)]
+    [InlineData("2007-4-27", 929)]
+    public async Task NoNameIsUnbound_WhereD3IsVacuous(string date, int bound)
+    {
+        await using var source = OpenRetail(date);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(source.CatalogResult!.Persistent.IsComplete);
+
+        var worldBound = 0;
+        foreach (var entry in catalog.Entries)
+        {
+            var geometry = await source.LoadGeometryAsync(entry, token);
+            Assert.NotNull(geometry);
+            Assert.True(geometry.Chain.IsComplete, entry.Id);
+            Assert.DoesNotContain(geometry.Materials, static material =>
+                material.Outcome is OblivionPspTextureOutcome.Unbound or OblivionPspTextureOutcome.Unresolved);
+            worldBound += geometry.Materials.Count(static material => material.Outcome == OblivionPspTextureOutcome.Bound);
+            var slots = geometry.Objects.Placements.Concat(geometry.Objects.SkyDomes)
+                .SelectMany(static placement => placement.Atomics)
+                .SelectMany(static atomic => atomic.Materials)
+                .Select(static material => material.Texture)
+                .OfType<OblivionPspMaterialTexture>();
+            Assert.DoesNotContain(slots, static texture =>
+                texture.Outcome is OblivionPspTextureOutcome.Unbound or OblivionPspTextureOutcome.Unresolved);
+        }
+
+        Assert.Equal(bound, worldBound);
+    }
+
+    /// <summary>
+    ///     2006-6-9's zones hold no dictionary and bind in G (TestOutput/psp-persistent-lists-20261026, claims re-13 to re-17
+    ///     and V-1; design D04, rerun by the package's staging check s01 with the staged transition rule): each chain is
+    ///     GlobalStream (70 rasters), then G as on a fresh entry, the zone's loose ZoneTXD file (1_1_Prison.txd 78,
+    ///     1_2_Crypt.txd 66 rasters); every world reference binds in G (632 and 407; near miss "GlobalStream shadows G": no
+    ///     binding is Persistent, GlobalStream holding none of the zone names, D02); the transition files are 2006-6-9's
+    ///     '%s-%s.txd' names in entry order (re-13, re-16; '-1_2_Crypt.txd' needs an empty old name); the render-state row's
+    ///     approximated textures/zonetxd-fresh-entry counts the references, with the binding Assumed (review R-06); the
+    ///     placed summary's counts the slots bound in G, and nothing binds through the persistent tail.
+    /// </summary>
+    /// <param name="key">The zone's key.</param>
+    /// <param name="references">Its render world's references, all bound in G.</param>
+    /// <param name="slots">Its placed material slots bound in G.</param>
+    /// <param name="rasters">The rasters of its loose ZoneTXD file.</param>
+    /// <param name="transitions">The transition files the pack holds for it, in entry order.</param>
+    /// <param name="enteredFrom">The zone each is entered from.</param>
+    [Theory]
+    [InlineData("1_1_prison", 632, 106, 78, new[] { "1_2_Crypt-1_1_Prison.txd" }, new[] { "1_2_Crypt" })]
+    [InlineData("1_2_crypt", 407, 27, 66, new[] { "-1_2_Crypt.txd", "1_1_Prison-1_2_Crypt.txd" },
+        new[] { "", "1_1_Prison" })]
+    public async Task June2006_SearchesGAsAFreshEntry(string key, int references, int slots, int rasters,
+        string[] transitions, string[] enteredFrom)
+    {
+        await using var source = OpenRetail("2006-6-9");
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        var entry = Entry(catalog, key);
+        var zone = source.CatalogResult!.Zones[key];
+
+        Assert.Equal(transitions, zone.ZoneTxdTransitions.Select(static item => item.EntryName));
+        Assert.Equal(enteredFrom, zone.ZoneTxdTransitions.Select(static item => item.From));
+        var geometry = await source.LoadGeometryAsync(entry, token);
+        var model = await source.LoadModelAsync(entry.Id, token);
+
+        Assert.NotNull(geometry);
+        Assert.NotNull(model);
+        var chain = geometry.Chain;
+        Assert.True(chain.IsComplete);
+        Assert.Equal(2, chain.NewestFirst.Count);
+        Assert.Equal((OblivionPspDictionaryRole.Persistent, "GlobalStream", 70),
+            (chain.NewestFirst[0].Role, chain.NewestFirst[0].EntryName, chain.NewestFirst[0].RasterCount));
+        Assert.Equal((OblivionPspDictionaryRole.Loose, geometry.Zone.EntryName + ".txd", rasters),
+            (chain.NewestFirst[1].Role, chain.NewestFirst[1].EntryName, chain.NewestFirst[1].RasterCount));
+        var bound = geometry.Materials.Where(static material => material.Outcome == OblivionPspTextureOutcome.Bound)
+            .ToArray();
+        Assert.Equal(references, bound.Length);
+        Assert.All(bound, static material =>
+        {
+            Assert.NotNull(material.Binding);
+            Assert.Equal(OblivionPspDictionaryRole.Loose, material.Binding.Role);
+        });
+
+        var state = NativeRow(model, OblivionPspWorldNativeState.RenderStateKind);
+        Assert.Equal(references, Approximated(state, "textures/zonetxd-fresh-entry"));
+        Assert.Equal("Assumed", (string)state["binding"]!["provenance"]!);
+        Assert.Equal(geometry.Zone.EntryName + ".txd", (string)state["textureChain"]!["zoneTxd"]!["file"]!);
+        var placed = NativeRow(model, OblivionPspPlacedObjectNativeState.ObjectsKind);
+        Assert.Equal(slots, Approximated(placed, "textures/zonetxd-fresh-entry"));
+        Assert.Equal(0, Approximated(placed, "textures/persistent-binding"));
+    }
+
     private static WorldEntry Entry(WorldCatalog catalog, string key)
     {
         Assert.True(catalog.TryGetEntry(OblivionPspWorldIds.ZonePrefix + key, out var entry), key);
@@ -554,10 +758,33 @@ public sealed class OblivionPspWorldRetailTests
 
     private static OblivionPspWorldSource OpenRetail(string date)
     {
+        return OblivionPspWorldSource.Open(RetailRoot(date));
+    }
+
+    /// <summary>The build's root, or a skip when Bucket B is off or the build is not staged.</summary>
+    private static string RetailRoot(string date)
+    {
         BucketBTestGuard.SkipUnlessEnabled();
         var root = RealAssetPaths.Travels.OblivionPspBuild(date);
         Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("TES Travels: Oblivion PSP " + date));
-        return OblivionPspWorldSource.Open(root);
+        return root;
+    }
+
+    /// <summary>The payload of a model's one native row of a kind.</summary>
+    private static JsonNode NativeRow(ModelDocument model, string kind)
+    {
+        var row = Assert.Single(model.NativeStates, state => state.Kind == kind);
+        var payload = JsonNode.Parse(row.PayloadJson);
+        Assert.NotNull(payload);
+        return payload;
+    }
+
+    /// <summary>The value of a native row's approximated entry, 0 when the entry is absent.</summary>
+    private static int Approximated(JsonNode row, string field)
+    {
+        return row["approximated"]!.AsArray()
+            .Where(item => (string?)item!["field"] == field)
+            .Sum(static item => (int)item!["value"]!);
     }
 
     private static async Task<OblivionPspWorldSceneResult> Scene(OblivionPspWorldSource source, WorldCatalog catalog,

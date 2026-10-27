@@ -107,8 +107,10 @@ public sealed class OblivionPspArchiveRetailTests
 
     /// <summary>
     ///     Each build's pack directory SHA-256 (the header as stored, the record table, the name table; texture binding
-    ///     design D1, measured with the design's own walker and again by the review's): six distinct values, 2007-1-31 and
-    ///     2007-2-1 included, and the retail persistent stream table recognizes 2006-11-21 and 2007-1-11 only.
+    ///     design D1, measured with the design's own walker and again by the review's, and re-measured by the
+    ///     persistent-lists investigators, verifier and review): six distinct values, 2007-1-31 and 2007-2-1 included, and the
+    ///     retail persistent stream table recognizes every build by its own row (near miss: a row keyed by another build's
+    ///     directory names that other build here).
     /// </summary>
     /// <param name="build">The build's date.</param>
     /// <param name="sha256">Its directory SHA-256.</param>
@@ -124,8 +126,7 @@ public sealed class OblivionPspArchiveRetailTests
         var archive = OblivionPspArchive.Parse(PackPath(build));
 
         Assert.Equal(sha256, archive.DirectorySha256);
-        var expected = build is "2006-11-21" or "2007-1-11" ? build : null;
-        Assert.Equal(expected, OblivionPspPersistentStreamTable.Retail.Match(archive)?.Build);
+        Assert.Equal(build, OblivionPspPersistentStreamTable.Retail.Match(archive)?.Build);
     }
 
     [Fact]
