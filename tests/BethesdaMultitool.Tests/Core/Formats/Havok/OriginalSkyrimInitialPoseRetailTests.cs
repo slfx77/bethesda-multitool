@@ -20,11 +20,13 @@ public sealed class OriginalSkyrimInitialPoseRetailTests
     /// <summary>Both authored characters produce a complete owned generator pose through their own clip and rig bindings.</summary>
     /// <param name="female">Whether the selected project is the original female character.</param>
     /// <param name="leftHandType">The explicitly source-qualified empty or shield hand context.</param>
+    /// <param name="rightHandType">The explicitly source-qualified sheathed sword or dagger hand context.</param>
     [Theory]
-    [InlineData(false, 0)]
-    [InlineData(true, 0)]
-    [InlineData(false, 10)]
-    public void OriginalProjectsRetainSelectedSourcesAndCompleteOwnedPose(bool female, int leftHandType)
+    [InlineData(false, 0, 1)]
+    [InlineData(true, 0, 1)]
+    [InlineData(false, 10, 1)]
+    [InlineData(true, 0, 2)]
+    public void OriginalProjectsRetainSelectedSourcesAndCompleteOwnedPose(bool female, int leftHandType, int rightHandType)
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var token = TestContext.Current.CancellationToken;
@@ -78,9 +80,26 @@ public sealed class OriginalSkyrimInitialPoseRetailTests
             }
 
             // At 0.25 both male offsets are active. Shield type10 must follow its authored state and bound mask.
-            result = OriginalSkyrimInitialPosePreparation.Prepare(project, Read, 0.25f, 1, leftHandType, token);
+            result = OriginalSkyrimInitialPosePreparation.Prepare(project, Read, 0.25f, rightHandType, leftHandType, token);
             Assert.Equal(expected.Keys.Order(StringComparer.OrdinalIgnoreCase),
                 files.Keys.Order(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
+            if (rightHandType == 2)
+            {
+                // Independently read original graph: both admitted WEAP subtypes select the same child pointer.
+                var graph = files[Directory + "Behaviors/0_Master.hkx"];
+                var selector = Assert.Single(graph.ManualSelectors, item => item.Address == new Havok2010Address(2, 4160));
+                Assert.Equal("RootBoneSwitch_MSG", selector.Name);
+                Assert.Equal(new Havok2010Address(2, 4400), selector.Generators[1]);
+                Assert.Equal(selector.Generators[1], selector.Generators[2]);
+                var bindings = Assert.Single(graph.VariableBindingSets, item => item.Address == selector.VariableBindingSet);
+                Assert.Equal(new Havok2010Address(2, 4304), bindings.Address);
+                var selectorBinding = Assert.Single(bindings.Bindings);
+                Assert.Equal("selectedGeneratorIndex", selectorBinding.MemberPath);
+                Assert.Equal(35, selectorBinding.VariableIndex);
+                Assert.Equal((sbyte)0, selectorBinding.BindingType);
+                Assert.Equal("iRightHandType", Assert.Single(graph.BehaviorGraphStrings).VariableNames[selectorBinding.VariableIndex]);
+                Assert.Contains(result.SelectionTrace, value => value.EndsWith(":2:4400:hkbManualSelectorGenerator", StringComparison.Ordinal));
+            }
             if (leftHandType == 10)
             {
                 Assert.Contains(result.SelectionTrace,

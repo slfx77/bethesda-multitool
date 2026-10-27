@@ -33,6 +33,7 @@ public sealed class OriginalSkyrimPreviewContextTests
         Assert.Equal(0, context.LeftHandType);
         Assert.Equal(0, context.RightHandType);
         Assert.Null(context.RightHandWeaponFormId);
+        Assert.Null(context.RightHandWeaponType);
     }
 
     /// <summary>Slot accumulation order is independent of source enumeration; actor weight is added after that sum.</summary>
@@ -109,12 +110,17 @@ public sealed class OriginalSkyrimPreviewContextTests
             Prepare(Plan(weight: 100), Multiplier(multiplier)).Context).WeaponAdjustment);
     }
 
-    /// <summary>A sheathed selected sword is still equipped in the preview's right hand for behavior variables.</summary>
-    [Fact]
-    public void SelectedHolsteredSwordRemainsRightHandTypeOne()
+    /// <summary>Sheathing does not change the selected sword or dagger's original behavior hand type.</summary>
+    /// <param name="scenario">The admitted selected weapon fixture.</param>
+    /// <param name="expectedType">Its independently known original WEAP subtype.</param>
+    [Theory]
+    [InlineData(null, 1)]
+    [InlineData("dagger", 2)]
+    public void SelectedHolsteredWeaponRetainsOriginalHandType(string? scenario, int expectedType)
     {
-        var context = Assert.IsType<OriginalSkyrimPreviewContext>(Prepare(Plan(weapon: Sword()), Multiplier(.5f)).Context);
-        Assert.Equal(1, context.RightHandType);
+        var context = Assert.IsType<OriginalSkyrimPreviewContext>(Prepare(Plan(weapon: Sword(scenario)), Multiplier(.5f)).Context);
+        Assert.Equal(expectedType, context.RightHandType);
+        Assert.Equal((OriginalSkyrimWeaponType)expectedType, context.RightHandWeaponType);
         Assert.Equal(0, context.LeftHandType);
         Assert.Equal(0x800u, context.RightHandWeaponFormId);
         Assert.False(context.WeaponDrawn);
@@ -128,12 +134,20 @@ public sealed class OriginalSkyrimPreviewContextTests
         var context = Assert.IsType<OriginalSkyrimPreviewContext>(Prepare(plan, Multiplier(.5f)).Context);
         Assert.Equal(0, context.RightHandType);
         Assert.Null(context.RightHandWeaponFormId);
+        Assert.Null(context.RightHandWeaponType);
     }
 
     /// <summary>Selected or unresolved items outside the bounded hand context cannot silently become empty hands.</summary>
     [Theory]
     [InlineData("shield")]
     [InlineData("bow")]
+    [InlineData("axe")]
+    [InlineData("mace")]
+    [InlineData("two-hand-sword")]
+    [InlineData("two-hand-axe")]
+    [InlineData("staff")]
+    [InlineData("crossbow")]
+    [InlineData("dagger-ammo")]
     [InlineData("unresolved")]
     [InlineData("leveled")]
     [InlineData("missing-plan")]
@@ -202,7 +216,18 @@ public sealed class OriginalSkyrimPreviewContextTests
     private static WeaponVisual Sword(string? scenario = null) => new()
     {
         WeaponFormId = 0x800, MeshPath = "meshes/sword.nif",
-        SkyrimWeaponType = scenario == "bow" ? OriginalSkyrimWeaponType.Bow : OriginalSkyrimWeaponType.OneHandSword,
+        SkyrimWeaponType = scenario switch
+        {
+            "dagger" or "dagger-ammo" => OriginalSkyrimWeaponType.OneHandDagger,
+            "bow" => OriginalSkyrimWeaponType.Bow,
+            "axe" => OriginalSkyrimWeaponType.OneHandAxe,
+            "mace" => OriginalSkyrimWeaponType.OneHandMace,
+            "two-hand-sword" => OriginalSkyrimWeaponType.TwoHandSword,
+            "two-hand-axe" => OriginalSkyrimWeaponType.TwoHandAxe,
+            "staff" => OriginalSkyrimWeaponType.Staff,
+            "crossbow" => OriginalSkyrimWeaponType.Crossbow,
+            _ => OriginalSkyrimWeaponType.OneHandSword
+        },
         SourceKind = scenario switch
         {
             "unresolved" => WeaponVisualSourceKind.OmittedUnresolved,
@@ -211,7 +236,7 @@ public sealed class OriginalSkyrimPreviewContextTests
         },
         IsVisible = scenario is not ("unresolved" or "leveled"),
         AttachmentMode = scenario == "drawn" ? WeaponAttachmentMode.EquippedHandMounted : WeaponAttachmentMode.HolsterPose,
-        AmmoFormId = scenario == "ammo" ? 0x900u : null,
+        AmmoFormId = scenario is "ammo" or "dagger-ammo" ? 0x900u : null,
         AddonMeshes = scenario == "addon" ? [new WeaponAddonVisual { MeshPath = "meshes/extra.nif" }] : null
     };
 
