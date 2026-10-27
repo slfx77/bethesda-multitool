@@ -267,6 +267,9 @@
   <data name="Status_ParsingEsmRecords" xml:space="preserve">
     <value>Parsing ESM records...</value>
   </data>
+  <data name="NpcBrowser_SelectedSourceUnavailable" xml:space="preserve">
+    <value>The selected plugin records are unavailable. Actor preparation cannot continue.</value>
+  </data>
   <data name="Status_BuildingDataBrowserTree" xml:space="preserve">
     <value>Building records tree...</value>
   </data>
@@ -2648,7 +2651,33 @@ Creature type: {3}</value></data>
   <data name="Cli_HavokExportUnsupported" xml:space="preserve"><value>Explicit HKX sampling is supported only by native actor capture, not GLB export.</value></data>
   <data name="Cli_HavokSample" xml:space="preserve"><value>Explicit HKX sample: source={0}, seconds={1:R}</value></data>
   <data name="Cli_HavokPortraitUnavailable" xml:space="preserve"><value>The selected HKX sample has no qualified visible portrait bounds; the requested portrait was not replaced with a full-body capture.</value></data>
+  <data name="Cli_RenderNpcCommand_Create_animationStepsOption_Help" xml:space="preserve"><value>Repeat for each elapsed update delta in seconds to replay the selected original Skyrim neutral idle once before capture. Requires --gpu; stops before its first external gameplay event. No implicit frame rate or full AI simulation.</value></data>
+  <data name="Cli_AnimationStepsInvalid" xml:space="preserve"><value>--animation-step requires at least one finite nonnegative elapsed update delta.</value></data>
+  <data name="Cli_AnimationStepsConflictingSample" xml:space="preserve"><value>--animation-step cannot be combined with --havok-animation, --havok-skeleton or --animation-time.</value></data>
+  <data name="Cli_AnimationStepsOptionsUnsupported" xml:space="preserve"><value>Authored neutral-idle replay requires --gpu and a complete actor without --cpu, --head-only, --bind-pose or --anim.</value></data>
+  <data name="Cli_AnimationStepsOriginalSkyrimRequired" xml:space="preserve"><value>Authored neutral-idle replay currently requires a complete original Skyrim NPC; other games and creatures are not supported.</value></data>
+  <data name="Cli_AnimationStepsExportUnsupported" xml:space="preserve"><value>--animation-step is supported only by native actor capture, not GLB export.</value></data>
+  <data name="Cli_AnimationStepsPoseUnavailable" xml:space="preserve"><value>The selected actor has no prepared authored neutral-idle pose; no static substitute was captured.</value></data>
+  <data name="Cli_AnimationStepsSample" xml:space="preserve"><value>Selected neutral-idle replay: source={0}, update-deltas-seconds={1}, elapsed-seconds={2}, end-exclusive-seconds={3}</value></data>
+  <data name="Cli_AnimationStepsSelection" xml:space="preserve"><value>Authored idle selection: {0}</value></data>
+  <data name="Cli_AnimationStepsExclusions" xml:space="preserve"><value>Bounded selected-idle replay only, not full AI/gameplay simulation. Exclusions: {0}</value></data>
+  <data name="Viewer_NeutralPoseSeekUnavailable" xml:space="preserve"><value>This preview follows the recorded animation updates. Seeking is unavailable. Gameplay and AI events are not evaluated.</value></data>
+  <data name="Viewer_NeutralPoseClip" xml:space="preserve"><value>Authored neutral pose (before AI event)</value></data>
+  <data name="Viewer_NeutralPoseStopped" xml:space="preserve"><value>The preview reached its first gameplay event. Play again to restart. Gameplay and AI continuation are not evaluated.</value></data>
   <data name="Viewer_LoadAnimation.Content" xml:space="preserve"><value>Load animation…</value></data>
+  <data name="Viewer_AnimationSelectionLabel.Text" xml:space="preserve"><value>Animation</value></data>
+  <data name="Viewer_AnimationClip.PlaceholderText" xml:space="preserve"><value>Select animation</value></data>
+  <data name="Viewer_AnimationClip.AutomationProperties.Name" xml:space="preserve"><value>Animation clip</value></data>
+  <data name="Viewer_AnimationClip.ToolTipService.ToolTip" xml:space="preserve"><value>Select an animation clip</value></data>
+  <data name="Viewer_AnimationPlayPause.ToolTipService.ToolTip" xml:space="preserve"><value>Play or pause the selected animation</value></data>
+  <data name="Viewer_PlayAnimation" xml:space="preserve"><value>Play animation</value></data>
+  <data name="Viewer_PauseAnimation" xml:space="preserve"><value>Pause animation</value></data>
+  <data name="Viewer_AnimationTimeline.AutomationProperties.Name" xml:space="preserve"><value>Animation position</value></data>
+  <data name="Viewer_AnimationTime.AutomationProperties.Name" xml:space="preserve"><value>Animation time</value></data>
+  <data name="Viewer_AnimationLoadStatus.AutomationProperties.Name" xml:space="preserve"><value>Animation status</value></data>
+  <data name="Viewer_NoAnimationLoaded" xml:space="preserve"><value>No animation clip loaded</value></data>
+  <data name="Viewer_NeutralPoseSpeechUnavailable" xml:space="preserve"><value>Neutral animation is unavailable during speech playback.</value></data>
+  <data name="Viewer_AnimationSelectionUnavailable" xml:space="preserve"><value>This animation is unavailable with the current preview. The previous selection is retained.</value></data>
   <data name="Viewer_LoadAnimation.AutomationProperties.Name" xml:space="preserve"><value>Load animation</value></data>
   <data name="Viewer_LoadAnimation.ToolTipService.ToolTip" xml:space="preserve"><value>Choose an animation source for this preview</value></data>
   <data name="Viewer_LoadKf.Text" xml:space="preserve"><value>Load KF…</value></data>

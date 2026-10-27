@@ -178,6 +178,22 @@ public static class RenderNpcCommand
         {
             Description = CliText.Get("Cli_RenderNpcCommand_Create_animationTimeOption_Help")
         };
+        var animationStepsOption = new Option<float[]?>("--animation-step")
+        {
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_animationStepsOption_Help"),
+            Arity = ArgumentArity.OneOrMore,
+            AllowMultipleArgumentsPerToken = false
+        };
+        animationStepsOption.Validators.Add(result =>
+        {
+            float[]? steps;
+            try { steps = result.GetValueOrDefault<float[]?>(); }
+            catch (InvalidOperationException) when (result.Errors.Any()) { return; }
+            if (steps is not null && steps.Any(static delta => !float.IsFinite(delta) || delta < 0))
+            {
+                result.AddError(CliText.Get("Cli_AnimationStepsInvalid"));
+            }
+        });
         var isoOption = new Option<bool>("--iso")
         {
             Description = CliText.Get("Cli_RenderNpcCommand_Create_isoOption_Help"),
@@ -239,6 +255,7 @@ public static class RenderNpcCommand
         command.Options.Add(havokAnimationOption);
         command.Options.Add(havokSkeletonOption);
         command.Options.Add(animationTimeOption);
+        command.Options.Add(animationStepsOption);
         command.Options.Add(isoOption);
         command.Options.Add(elevationOption);
         command.Options.Add(sideOption);
@@ -300,6 +317,10 @@ public static class RenderNpcCommand
             var compareRaceTextureFgts = parseResult.GetValue(compareRaceTextureFgtsOption);
             if (parseResult.GetValue(glbOption))
             {
+                if (parseResult.GetResult(animationStepsOption) is { Implicit: false })
+                {
+                    throw new ArgumentException(CliText.Get("Cli_AnimationStepsExportUnsupported"));
+                }
                 if (parseResult.GetValue(havokAnimationOption) is not null ||
                     parseResult.GetValue(havokSkeletonOption) is not null || parseResult.GetValue(animationTimeOption) is not null)
                 {
@@ -436,6 +457,8 @@ public static class RenderNpcCommand
                 HavokAnimation = parseResult.GetValue(havokAnimationOption),
                 HavokSkeleton = parseResult.GetValue(havokSkeletonOption),
                 AnimationTime = parseResult.GetValue(animationTimeOption),
+                AnimationSteps = parseResult.GetResult(animationStepsOption) is { Implicit: false }
+                    ? parseResult.GetValue(animationStepsOption) : null,
                 Camera = new CameraConfig
                 {
                     Isometric = isIso,

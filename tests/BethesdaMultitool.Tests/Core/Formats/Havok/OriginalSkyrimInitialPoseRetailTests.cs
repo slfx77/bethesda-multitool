@@ -131,6 +131,18 @@ public sealed class OriginalSkyrimInitialPoseRetailTests
         Assert.Contains(result.SelectionTrace, value => value.EndsWith(":2:4896:hkbBlenderGenerator", StringComparison.Ordinal));
         Assert.Contains("BSLookAtModifier", result.ExcludedModifiers);
         Assert.Contains("hkbFootIkControlsModifier", result.ExcludedModifiers);
+        Assert.True(result.PreparedPlayback is not null, result.PlaybackUnavailableReason);
+        var definition = Assert.IsType<OriginalSkyrimPoseDefinition>(result.PreparedPlayback);
+        Assert.Equal(7.133333206176758f, definition.EndExclusive);
+        var playback = definition.CreatePlayback(token);
+        Assert.Equal(result.Transforms.ToArray(), playback.CurrentSample.Transforms.ToArray());
+        Assert.Equal(result.Floats.ToArray(), playback.CurrentSample.Floats.ToArray());
+        for (var step = 0; step < 16; step++) playback.Advance(.03125f, token);
+        Assert.Equal(.5, playback.ElapsedSeconds);
+        Assert.Equal(99, playback.CurrentSample.Transforms.Length);
+        Assert.True(result.Transforms.Zip(playback.CurrentSample.Transforms).Any(pair => pair.First != pair.Second),
+            "The source-qualified neutral graph must advance its actual owned motion after archive retirement.");
+        Assert.Equal(4, playback.CurrentSample.Floats.Length);
     }
 
     /// <summary>The selected character's variant mask replaces the graph's placeholder by property name.</summary>

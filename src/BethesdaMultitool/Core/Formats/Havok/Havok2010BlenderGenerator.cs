@@ -11,6 +11,7 @@ namespace BethesdaMultitool.Core.Formats.Havok;
 /// <param name="Flags">Uninterpreted serialized mode flags.</param>
 /// <param name="SubtractLastChild">Authored subtraction option.</param>
 /// <param name="Children">Ordered child identities, retaining nulls and repeated references.</param>
+/// <param name="IndexOfSyncMasterChild">Raw signed synchronization-master index; minus one selects no master.</param>
 internal sealed record Havok2010BlenderGenerator(
     Havok2010Address Address,
     Havok2010Address? VariableBindingSet,
@@ -18,5 +19,6 @@ internal sealed record Havok2010BlenderGenerator(
     float ReferencePoseWeightThreshold,
     short Flags,
     bool SubtractLastChild,
-    ImmutableArray<Havok2010Address?> Children);
+    ImmutableArray<Havok2010Address?> Children,
+    short IndexOfSyncMasterChild = -1);
 

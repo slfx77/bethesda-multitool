@@ -132,8 +132,66 @@ public sealed class BethesdaViewerInitialHavokPoseTests
             BethesdaViewerScenePoseMaterializer12.Materialize(BethesdaViewerSceneDecoder12.Decode(scene)));
     }
 
+    /// <summary>One explicit update supplies both geometry and visibility, independent of read clocks and other evaluators.</summary>
+    [Fact]
+    public void NeutralPlaybackOwnsClocksAndSharesOneCompleteSample()
+    {
+        var counter = new SampleCounter();
+        var definition = new OriginalSkyrimPoseDefinition([new MovingNode(counter)], [new(2, 0, 0, .9f)],
+            0, .9f, ["synthetic selected graph"], ["No AI or gameplay transitions"]);
+        var (scene, _) = Fixture(0, definition);
+        var staticPose = scene.InitialHavokPose!;
+        var source = staticPose.SelectNeutralPosePlayback();
+        Assert.Throws<NotSupportedException>(() => source.SampleSource(.5f));
+        Assert.Equal(2, staticPose.SampleSource(.5f).Transforms.Length);
+        var clip = new BethesdaViewerAnimationClip("Explicit neutral", 0, .9f, false, [], [], [], HavokAnimation: source);
+        var evaluator = BethesdaViewerAnimationPoseEvaluator.CreateForPresentation(
+            scene.Nodes.Select(node => node.LocalTransform).ToArray(), scene.Nodes.Select(node => node.ParentIndex).ToArray(),
+            clip, staticPose)!;
+        var worlds = new Matrix4x4[scene.Nodes.Count];
+        var visible = new bool[scene.Nodes.Count];
+        evaluator.EvaluateNodeWorlds(500, worlds);
+        evaluator.EvaluateNodeVisibility(17, visible);
+        Assert.Equal(1, counter.Calls);
+        Assert.Equal(10f, worlds[1].Translation.X);
+        Assert.False(visible[2]);
+        evaluator.AdvanceSource(.5f);
+        evaluator.EvaluateNodeVisibility(900, visible);
+        evaluator.EvaluateNodeWorlds(0, worlds);
+        Assert.Equal(2, counter.Calls);
+        Assert.Equal(12f, worlds[1].Translation.X);
+        Assert.Equal(21f, worlds[3].Translation.X);
+        Assert.True(visible[2]);
+        Assert.True(visible[3]);
+        Assert.Throws<NotSupportedException>(() => evaluator.AdvanceSource(.4f));
+        evaluator.EvaluateNodeWorlds(100, worlds);
+        Assert.Equal(12f, worlds[1].Translation.X);
+        Assert.Equal(2, counter.Calls);
+        var independent = BethesdaViewerAnimationPoseEvaluator.CreateForPresentation(
+            scene.Nodes.Select(node => node.LocalTransform).ToArray(), scene.Nodes.Select(node => node.ParentIndex).ToArray(),
+            clip, staticPose)!;
+        independent.EvaluateNodeWorlds(100, worlds);
+        Assert.Equal(10f, worlds[1].Translation.X);
+        Assert.Equal(0d, independent.NeutralPosePlaybackElapsedSeconds);
+        Assert.True(staticPose.IsInitialPose);
+        Assert.Empty(scene.AnimationClips);
+    }
+
+    private sealed class SampleCounter { internal int Calls; }
+
+    private sealed record MovingNode(SampleCounter Counter) : OriginalSkyrimPoseDefinition.Node
+    {
+        internal override Havok2010SplineSample Evaluate(Havok2010SplineSample[] samples, float[] localTimes,
+            CancellationToken cancellationToken)
+        {
+            Counter.Calls++;
+            return new([new(new(10 + localTimes[0] * 4, 0, 0, 0), Quaternion.Identity, new(1, 1, 1, 0)),
+                new(new(5, 0, 0, 0), Quaternion.Identity, new(1, 1, 1, 0))], [localTimes[0] < .5f ? 0 : 1]);
+        }
+    }
+
     /// <summary>Two static source tracks and a visibility lane independently distinguish initial from source poses.</summary>
-    private static (BethesdaViewerScene Scene, BethesdaViewerHavokAnimation Original) Fixture(float visibility = 1)
+    private static (BethesdaViewerScene Scene, BethesdaViewerHavokAnimation Original) Fixture(float visibility = 1, OriginalSkyrimPoseDefinition? definition = null)
     {
         var scene = new BethesdaViewerScene("Prepared actor", BethesdaViewerScenePurpose.NpcAppearance,
             game: BethesdaGame.Skyrim);
@@ -168,7 +226,7 @@ public sealed class BethesdaViewerInitialHavokPoseTests
         var original = BethesdaViewerHavokAnimation.Create(source, rig, scene.Nodes, token);
         scene.InitialHavokPose = BethesdaViewerHavokAnimation.CreateInitialPose(source, rig, scene.Nodes,
             [new(new(10, 0, 0, 0), Quaternion.Identity, new(1, 1, 1, 0)),
-             new(new(5, 0, 0, 0), Quaternion.Identity, new(1, 1, 1, 0))], [visibility], "prepared-test", token);
+             new(new(5, 0, 0, 0), Quaternion.Identity, new(1, 1, 1, 0))], [visibility], "prepared-test", token, definition);
         return (scene, original);
     }
 

@@ -19,12 +19,15 @@ internal sealed class BethesdaViewerHavokAnimation
     private readonly ImmutableArray<float> nodeScales;
     private readonly ImmutableArray<int> floatNodes;
     private readonly Havok2010SplineSample? initialSample;
+    private readonly OriginalSkyrimPoseDefinition? _neutralDefinition;
+    private readonly bool _neutralPlaybackSelected;
 
     /// <summary>Retains only validated immutable sources and index maps.</summary>
     private BethesdaViewerHavokAnimation(Havok2010Skeleton skeleton, Havok2010SplineSampler sampler,
         ImmutableArray<int> trackBones, ImmutableArray<int> nodeBones, ImmutableArray<int> floatNodes,
         ImmutableArray<float> nodeScales, int rootNode, int anchorNode, float duration, string sourceDigest,
-        Havok2010SplineSample? initialSample = null)
+        Havok2010SplineSample? initialSample = null, OriginalSkyrimPoseDefinition? neutralDefinition = null,
+        bool neutralPlaybackSelected = false, string? neutralPlaybackUnavailableReason = null)
     {
         Skeleton = skeleton;
         this.sampler = sampler;
@@ -39,6 +42,9 @@ internal sealed class BethesdaViewerHavokAnimation
         this.nodeScales = nodeScales;
         this.floatNodes = floatNodes;
         this.initialSample = initialSample;
+        _neutralDefinition = neutralDefinition;
+        _neutralPlaybackSelected = neutralPlaybackSelected;
+        NeutralPosePlaybackUnavailableReason = neutralPlaybackUnavailableReason;
         RootNodeIndex = rootNode;
         AnchorNodeIndex = anchorNode;
         Duration = duration;
@@ -55,6 +61,35 @@ internal sealed class BethesdaViewerHavokAnimation
 
     /// <summary>Whether native evaluation applies one prepared initial pose without advancing the source clip or behavior graph.</summary>
     internal bool IsInitialPose => initialSample is not null;
+
+    /// <summary>Whether this binding requires explicitly ordered neutral-generator updates rather than random-time source sampling.</summary>
+    internal bool IsNeutralPosePlayback => _neutralPlaybackSelected;
+
+    /// <summary>Source-specific reason a valid still pose cannot be advanced.</summary>
+    internal string? NeutralPosePlaybackUnavailableReason { get; }
+
+    /// <summary>Source-derived exclusive first-event boundary, or NaN when timed preparation is unavailable.</summary>
+    internal float NeutralPosePlaybackEndExclusive => _neutralDefinition?.EndExclusive ?? float.NaN;
+
+    /// <summary>Authored graph and clip identities used by the selected neutral generator composition.</summary>
+    internal IReadOnlyList<string> NeutralPoseSelectionTrace => _neutralDefinition?.SelectionTrace ?? [];
+
+    /// <summary>Explicitly unmodeled behavior, modifiers and AI responses; timed playback does not close those obligations.</summary>
+    internal IReadOnlyList<string> NeutralPoseExclusions => _neutralDefinition?.Exclusions ?? [];
+
+    /// <summary>Selects a separate timed binding without mutating the static portrait or original clip route.</summary>
+    internal BethesdaViewerHavokAnimation SelectNeutralPosePlayback()
+    {
+        if (!IsInitialPose || _neutralDefinition is null || !float.IsFinite(_neutralDefinition.EndExclusive))
+            throw new NotSupportedException("This initial actor pose has no bounded qualified neutral playback definition. " + NeutralPosePlaybackUnavailableReason);
+        return new(Skeleton, sampler, trackBones, nodeBones, floatNodes, nodeScales, RootNodeIndex,
+            AnchorNodeIndex, _neutralDefinition.EndExclusive, SourceDigest + ":neutral-updates-v1",
+            neutralDefinition: _neutralDefinition, neutralPlaybackSelected: true);
+    }
+
+    /// <summary>Creates clocks only for an explicitly selected timed binding, never on the immutable scene definition.</summary>
+    internal OriginalSkyrimPosePlayback? CreateNeutralPosePlayback() => _neutralPlaybackSelected
+        ? _neutralDefinition!.CreatePlayback() : null;
 
     /// <summary>Stored base-clip duration, retained as source metadata even for a fixed initial pose; looping remains a separate choice.</summary>
     internal float Duration { get; }
@@ -204,6 +239,8 @@ internal sealed class BethesdaViewerHavokAnimation
     /// <param name="initialFloatTracks">Initial base float samples in stored track order, not skeleton float-slot order.</param>
     /// <param name="sourceDigest">Nonempty caller identity covering the prepared pose's additional sources and recipe.</param>
     /// <param name="cancellationToken">Cancels source binding and complete pose validation.</param>
+    /// <param name="preparedPlayback">Optional immutable source-qualified continuation; selection remains explicit.</param>
+    /// <param name="neutralPlaybackUnavailableReason">The source-specific reason timed preparation was refused while retaining a valid still pose.</param>
     /// <returns>A fixed initial-pose binding; source sampling remains available independently.</returns>
     /// <exception cref="ArgumentException">The prepared pose source identity is empty.</exception>
     /// <exception cref="InvalidDataException">The prepared pose is incomplete or contains invalid transform or float lanes.</exception>
@@ -216,7 +253,8 @@ internal sealed class BethesdaViewerHavokAnimation
     internal static BethesdaViewerHavokAnimation CreateInitialPose(Havok2010Packfile baseAnimationFile,
         Havok2010Packfile skeletonFile, IReadOnlyList<BethesdaViewerNode> sceneNodes,
         ImmutableArray<Havok2010SplineTransform> initialPose, ImmutableArray<float> initialFloatTracks,
-        string sourceDigest, CancellationToken cancellationToken = default)
+        string sourceDigest, CancellationToken cancellationToken = default,
+        OriginalSkyrimPoseDefinition? preparedPlayback = null, string? neutralPlaybackUnavailableReason = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceDigest);
         var binding = Create(baseAnimationFile, skeletonFile, sceneNodes, cancellationToken);
@@ -251,14 +289,17 @@ internal sealed class BethesdaViewerHavokAnimation
         return new BethesdaViewerHavokAnimation(binding.Skeleton, binding.sampler, binding.trackBones,
             binding.nodeBones, binding.floatNodes, binding.nodeScales, binding.RootNodeIndex,
             binding.AnchorNodeIndex, binding.Duration, $"{binding.SourceDigest}:initial-pose:{sourceDigest}",
-            new Havok2010SplineSample(transforms.MoveToImmutable(), floats.MoveToImmutable()));
+            new Havok2010SplineSample(transforms.MoveToImmutable(), floats.MoveToImmutable()), preparedPlayback,
+            neutralPlaybackUnavailableReason: neutralPlaybackUnavailableReason);
     }
 
     /// <summary>Returns a node's HKX bone index, or minus one for a retained native attachment.</summary>
     internal int BoneForNode(int nodeIndex) => nodeBones[nodeIndex];
 
-    /// <summary>Samples the unchanged base clip in stored track order, even in initial-pose mode; this never returns the prepared pose.</summary>
-    internal Havok2010SplineSample SampleSource(float time) => sampler.Sample(time);
+    /// <summary>Samples the unchanged base clip for explicit or static bindings; selected composed playback refuses random-time substitution.</summary>
+    internal Havok2010SplineSample SampleSource(float time) => _neutralPlaybackSelected
+        ? throw new NotSupportedException("Composed neutral motion requires explicit source-update history; the base clip is not its output.")
+        : sampler.Sample(time);
 
     /// <summary>Applies local rotation/translation to named NIF nodes, retaining their uniform scale; initial-pose mode ignores elapsed time.</summary>
     internal void Evaluate(float time, Span<Matrix4x4> nodeLocals, Span<bool> nodeVisibility)
@@ -267,7 +308,17 @@ internal sealed class BethesdaViewerHavokAnimation
         {
             throw new ArgumentException("HKX pose output storage is too small.");
         }
-        var sample = initialSample ?? SampleSource(time);
+        if (_neutralPlaybackSelected)
+            throw new InvalidOperationException("Neutral playback requires the owning evaluator's explicit update history.");
+        ApplySample(initialSample ?? SampleSource(time), nodeLocals, nodeVisibility);
+    }
+
+    /// <summary>Applies one complete composed sample to both geometry and visibility using the established native binding.</summary>
+    internal void ApplySample(Havok2010SplineSample sample, Span<Matrix4x4> nodeLocals, Span<bool> nodeVisibility)
+    {
+        if (nodeLocals.Length < NodeCount || nodeVisibility.Length < NodeCount ||
+            sample.Transforms.Length != trackBones.Length || sample.Floats.Length != floatNodes.Length)
+            throw new InvalidDataException("A composed HKX sample must retain its complete source tracks and native destinations.");
         for (var track = 0; track < trackBones.Length; track++)
         {
             var transform = sample.Transforms[track];

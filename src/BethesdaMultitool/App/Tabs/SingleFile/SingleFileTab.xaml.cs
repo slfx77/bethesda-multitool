@@ -525,10 +525,10 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
                 return; // Preserve interactive behavior: opening Actors never picks an arbitrary row.
             }
 
-            // For a standalone plugin whose Actors tab was selected at analysis start, the browser
-            // is populated from the structural record index before the unrelated semantic parse.
+            // For a known non-Skyrim plugin whose Actors tab was selected at analysis start, the
+            // browser is populated from the structural index before the unrelated semantic parse.
             // Join that early publication as soon as Parsing begins; Idle remains the fallback for
-            // DMPs and for a failed/unsupported structural population.
+            // Skyrim, unclassified plugins, DMPs and failed/unsupported structural population.
             var actorsReadyOrAnalysisFinished = await WaitForAsync(
                 () => (_session.NpcBrowserPopulated &&
                        _pipelinePhase is AnalysisPipelinePhase.Parsing or AnalysisPipelinePhase.LoadingMap)
@@ -903,12 +903,14 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
                 _pendingDecodedForms = null;
             }
 
-            // The Actors browser needs only the immutable structural MainRecords descriptors and
-            // the session mapping. Populate it now when it was the selected destination, before
-            // semantic parsing consumes unrelated record families. Awaiting this single-flight is
+            // Known non-Skyrim Actors browsers need only immutable structural MainRecords descriptors
+            // and the session mapping. Original Skyrim also needs selected GMST evidence, so it and
+            // unclassified plugins wait for semantic publication below. Awaiting this single-flight is
             // also the lifetime guard: AdoptSemanticSession replaces the session accessor, so the
             // structural reader must have finished with that accessor before semantic adoption.
             if (fileType == AnalysisFileType.EsmFile &&
+                _session.AnalysisResult?.EsmRecords is
+                    { Game: not (Core.Games.BethesdaGame.Skyrim or Core.Games.BethesdaGame.Unknown) } &&
                 ReferenceEquals(selectedTabForAutoPopulate, NpcBrowserTab))
             {
                 // Structural analysis is complete and this population belongs to the parse stage.

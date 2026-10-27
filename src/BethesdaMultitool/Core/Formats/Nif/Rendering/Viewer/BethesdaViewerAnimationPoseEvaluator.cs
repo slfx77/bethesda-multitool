@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Havok;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
@@ -18,6 +19,8 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
     private readonly bool[] _havokVisibility;
     private readonly BethesdaViewerAnimationClip _samplingClip;
     private int? _havokTimeBits;
+    private readonly OriginalSkyrimPosePlayback? _neutralPlayback;
+    private long? _neutralSampleRevision;
 
     internal BethesdaViewerAnimationPoseEvaluator(
         IReadOnlyList<Matrix4x4> restLocalTransforms,
@@ -44,6 +47,7 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
 
         Clip = clip;
         _samplingClip = clip;
+        _neutralPlayback = clip.HavokAnimation?.CreateNeutralPosePlayback();
         _parentIndices = new int[parentIndices.Count];
         _restTransforms = new RestTransform[restLocalTransforms.Count];
         _tracksByNode = new BethesdaViewerNodeAnimationTrack?[restLocalTransforms.Count];
@@ -87,6 +91,23 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
 
     /// <summary>The effective source binding, including a static pose that is not a selectable clip.</summary>
     internal BethesdaViewerHavokAnimation? HavokAnimation => _samplingClip.HavokAnimation;
+
+    /// <summary>Per-evaluator elapsed history; static and explicit single-clip routes have no composed clock.</summary>
+    internal double NeutralPosePlaybackElapsedSeconds => _neutralPlayback?.ElapsedSeconds ?? 0;
+
+    /// <summary>Advances each unique source once; pose reads never advance clocks.</summary>
+    internal void AdvanceSource(float deltaSeconds, CancellationToken cancellationToken = default)
+    {
+        if (_neutralPlayback is null) throw new InvalidOperationException("No neutral generator playback is selected.");
+        _neutralPlayback.Advance(deltaSeconds, cancellationToken);
+    }
+
+    /// <summary>Rejects unsupported complete capture histories before any update is applied.</summary>
+    internal void ValidateSourceHistory(IReadOnlyList<float> updateDeltas, CancellationToken cancellationToken = default)
+    {
+        if (_neutralPlayback is null) throw new InvalidOperationException("No neutral generator playback is selected.");
+        _neutralPlayback.ValidateHistory(updateDeltas, cancellationToken);
+    }
 
     /// <summary>Uses the selected clip first, or the separately prepared static pose when no clip is selected.</summary>
     internal static BethesdaViewerAnimationPoseEvaluator? CreateForPresentation(
@@ -270,6 +291,13 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
     /// <summary>Shares one exact sample between geometry and visibility consumers at the same mapped clock.</summary>
     private void EnsureHavokSample(float clockSeconds)
     {
+        if (_neutralPlayback is { } neutral)
+        {
+            if (_neutralSampleRevision == neutral.Revision) return;
+            _samplingClip.HavokAnimation!.ApplySample(neutral.CurrentSample, _havokNodeLocals, _havokVisibility);
+            _neutralSampleRevision = neutral.Revision;
+            return;
+        }
         var time = HavokAnimation?.IsInitialPose == true ? 0f : MapTime(clockSeconds, 1f, 0f,
             _samplingClip.StartTime, _samplingClip.EndTime, _samplingClip.Loops, _samplingClip.PingPongs);
         var bits = BitConverter.SingleToInt32Bits(time);

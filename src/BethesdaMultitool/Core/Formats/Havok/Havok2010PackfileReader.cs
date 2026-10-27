@@ -117,6 +117,7 @@ internal static class Havok2010PackfileReader
             var blenderChildren = ImmutableArray.CreateBuilder<Havok2010BlenderGeneratorChild>();
             var boneWeights = ImmutableArray.CreateBuilder<Havok2010BoneWeightArray>();
             var clips = ImmutableArray.CreateBuilder<Havok2010ClipGenerator>();
+            var clipTriggerArrays = ImmutableArray.CreateBuilder<Havok2010ClipTriggerArray>();
             var graphStrings = ImmutableArray.CreateBuilder<Havok2010BehaviorGraphStringData>();
             var modifierGenerators = ImmutableArray.CreateBuilder<Havok2010ModifierGenerator>();
             var expressionModifiers = ImmutableArray.CreateBuilder<Havok2010EvaluateExpressionModifier>();
@@ -264,7 +265,7 @@ internal static class Havok2010PackfileReader
                         blenders.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
                             StringPointer(Add(item.Address, 0x20)), FloatAt(Add(item.Address, 0x28)),
                             I16At(Add(item.Address, 0x3a)), BoolAt(Add(item.Address, 0x3c)),
-                            PointerArray(Add(item.Address, 0x40))));
+                            PointerArray(Add(item.Address, 0x40)), I16At(Add(item.Address, 0x38))));
                         break;
                     case "hkbBlenderGeneratorChild":
                         RequireClass(item, item.ClassName, 0xe2b384b0, 0x30);
@@ -286,6 +287,15 @@ internal static class Havok2010PackfileReader
                             FloatAt(Add(item.Address, 0x3c)), FloatAt(Add(item.Address, 0x40)),
                             FloatAt(Add(item.Address, 0x44)), I16At(Add(item.Address, 0x48)),
                             bytes[Absolute(Add(item.Address, 0x4a), 1)], bytes[Absolute(Add(item.Address, 0x4b), 1)]));
+                        break;
+                    case "hkbClipTriggerArray":
+                        // TESV reflection constructors 013089A0/013089D0: 16-byte events, 20-byte array.
+                        // Original IdleBehavior.hkx declares this exact array signature.
+                        RequireClass(item, item.ClassName, 0x59c23a0f, 0x14);
+                        clipTriggerArrays.Add(new(item.Address, ReadArray(Add(item.Address, 0x08), 16,
+                            trigger => new Havok2010ClipTrigger(FloatAt(trigger), I32At(Add(trigger, 4)),
+                                ObjectPointer(Add(trigger, 8)), BoolAt(Add(trigger, 12)),
+                                BoolAt(Add(trigger, 13)), BoolAt(Add(trigger, 14))))));
                         break;
                     case "hkbBehaviorGraphStringData":
                         RequireClass(item, item.ClassName, 0xc713064e, 0x38);
@@ -352,6 +362,7 @@ internal static class Havok2010PackfileReader
                 Characters = characters.ToImmutable(), CharacterStrings = characterStrings.ToImmutable(),
                 BlenderGenerators = blenders.ToImmutable(), BlenderChildren = blenderChildren.ToImmutable(),
                 BoneWeightArrays = boneWeights.ToImmutable(), ClipGenerators = clips.ToImmutable(),
+                ClipTriggerArrays = clipTriggerArrays.ToImmutable(),
                 BehaviorGraphStrings = graphStrings.ToImmutable(), ModifierGenerators = modifierGenerators.ToImmutable(),
                 ExpressionModifiers = expressionModifiers.ToImmutable(), ExpressionArrays = expressionArrays.ToImmutable(),
                 BehaviorReferences = behaviorReferences.ToImmutable(), VariableBindingSets = variableBindingSets.ToImmutable(),

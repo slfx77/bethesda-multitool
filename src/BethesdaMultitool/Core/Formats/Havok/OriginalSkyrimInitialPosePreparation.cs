@@ -26,6 +26,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
     private readonly Dictionary<string, (sbyte Type, uint Bits)> _properties = new(StringComparer.Ordinal);
     private readonly HashSet<(string Path, Havok2010Address Address)> _active = [];
     private readonly List<string> _trace = [];
+    private readonly List<string> _playbackTrace = [];
     private readonly HashSet<string> _excluded = new(StringComparer.Ordinal);
     private readonly HashSet<string> _excludedOutputs = new(StringComparer.Ordinal);
     private readonly Havok2010Packfile _rig;
@@ -35,6 +36,14 @@ internal sealed class OriginalSkyrimInitialPosePreparation
     private readonly int _rightHand;
     private readonly int _leftHand;
     private int _visits;
+    private int _graphInstance;
+    private int _nextGraphInstance;
+    private readonly Dictionary<(int Instance, Havok2010Address Address), Pose> _prepared = [];
+    private readonly List<OriginalSkyrimPoseDefinition.Node> _nodes = [];
+    private readonly List<OriginalSkyrimPoseDefinition.ClipTiming> _clipTimings = [];
+    private readonly HashSet<string> _playbackIssues = new(StringComparer.Ordinal);
+    private float _endExclusive = float.PositiveInfinity;
+    private readonly Dictionary<Havok2010Packfile, string> _stateSourceHashes = [];
 
     /// <summary>Initializes one fresh pose traversal with the selected character, rig and actor inputs.</summary>
     /// <param name="project">Owned parsed project and character sources with their resolved relative asset paths.</param>
@@ -120,7 +129,13 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         _token.ThrowIfCancellationRequested();
         return new(pose.BaseFile, _rig, pose.Transforms, pose.Floats,
             Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(inputs))),
-            [.. _trace], [.. _excluded.Order(StringComparer.Ordinal)]);
+            [.. _trace], [.. _excluded.Order(StringComparer.Ordinal)])
+        {
+            PreparedPlayback = _playbackIssues.Count == 0 && _endExclusive > 0
+                ? new([.. _nodes], [.. _clipTimings], pose.Node, _endExclusive, [.. _trace, .. _playbackTrace], [.. _excluded.Order(StringComparer.Ordinal)])
+                : null,
+            PlaybackUnavailableReason = string.Join("; ", _playbackIssues.Order(StringComparer.Ordinal))
+        };
     }
 
     /// <summary>Returns a cached owned packfile or reads one additional authored source.</summary>
@@ -182,7 +197,10 @@ internal sealed class OriginalSkyrimInitialPosePreparation
             SetInt("iRightHandType", _rightHand); SetInt("iLeftHandType", _leftHand);
             SetReal("weapAdj", _adjustment);
         }
-        return Generator(path, file, strings, Required(graph.RootGenerator));
+        var previousInstance = _graphInstance;
+        _graphInstance = ++_nextGraphInstance;
+        try { return Generator(path, file, strings, Required(graph.RootGenerator)); }
+        finally { _graphInstance = previousInstance; }
     }
 
     /// <summary>Dispatches one active authored generator while bounding work and detecting reference cycles.</summary>
@@ -196,6 +214,16 @@ internal sealed class OriginalSkyrimInitialPosePreparation
     /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
     /// <remarks>The active-path marker is released even on failure; the trace retains visited source identities.</remarks>
     private Pose Generator(string path, Havok2010Packfile file, Havok2010BehaviorGraphStringData names,
+        Havok2010Address address)
+    {
+        var key = (_graphInstance, address);
+        if (_prepared.TryGetValue(key, out var existing)) return existing;
+        var result = EvaluateGenerator(path, file, names, address);
+        _prepared.Add(key, result);
+        return result;
+    }
+
+    private Pose EvaluateGenerator(string path, Havok2010Packfile file, Havok2010BehaviorGraphStringData names,
         Havok2010Address address)
     {
         _token.ThrowIfCancellationRequested();
@@ -282,6 +310,17 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         NoBindings(file, selected.VariableBindingSet);
         if (!selected.Enable || !selected.Listeners.IsEmpty)
         { throw new NotSupportedException("The startup state is disabled or has unqualified listeners."); }
+        if (selected.Transitions is not null || machine.WildcardTransitions is not null || selected.EnterNotifyEvents is not null)
+        {
+            if (!_stateSourceHashes.TryGetValue(file, out var hash))
+            {
+                hash = Convert.ToHexStringLower(SHA256.HashData(file.SourceBytes.AsSpan()));
+                _stateSourceHashes.Add(file, hash);
+            }
+            if (!OriginalSkyrimNeutralStateQualification.MatchesSourceProof(hash, machine.Address, selected.StateId))
+                _playbackIssues.Add("Selected state transitions lack source-bound pre-event continuation qualification");
+            _excluded.Add("Gameplay state transitions; only source-qualified selected states continue before the first clip event");
+        }
         // Initial animation-generator preview does not deliver gameplay notification events or evaluate transitions.
         if (selected.EnterNotifyEvents is not null || selected.ExitNotifyEvents is not null)
         { _excluded.Add("State notification events and gameplay transitions"); }
@@ -311,12 +350,18 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         if (binding.OriginalSkeletonName != Skeleton.Name || animation.ExtractedMotion is not null ||
             clip.CropStartAmountLocalTime + clip.CropEndAmountLocalTime >= animation.Duration)
         { throw new NotSupportedException("The selected clip has an incompatible rig, motion extraction or crop interval."); }
-        var sample = Havok2010SplineSampler.Create(animation, _token).Sample(clip.CropStartAmountLocalTime, _token);
+        var sampler = Havok2010SplineSampler.Create(animation, _token);
+        var sample = sampler.Sample(clip.CropStartAmountLocalTime, _token);
+        var firstEventTime = QualifyClipPlayback(graph, clip, animation);
+        _playbackTrace.Add("clip:" + _project.ResolveAnimationPath(clip.AnimationName));
         if (binding.BlendHint == 0 && (sample.Transforms.Length != Skeleton.Bones.Length || !binding.TransformTrackToBoneIndices.IsEmpty))
         { throw new NotSupportedException("The normal startup clip must cover the complete authored skeleton in bone order."); }
         if (binding.BlendHint == 1 && (!sample.Floats.IsEmpty || !binding.FloatTrackToFloatSlotIndices.IsEmpty))
         { throw new NotSupportedException("Additive float tracks require their own qualified blend semantics."); }
-        return new(sample.Transforms, binding, sample.Floats, binding.BlendHint == 0 ? source : null);
+        var clock = _clipTimings.Count;
+        _clipTimings.Add(new(animation.Duration, clip.CropStartAmountLocalTime, clip.CropEndAmountLocalTime, firstEventTime));
+        return new(sample.Transforms, binding, sample.Floats, binding.BlendHint == 0 ? source : null,
+            AddNode(new OriginalSkyrimPoseDefinition.ClipNode(sampler, clock)));
     }
 
     /// <summary>Mixes active authored children in stored order with their bound weights and optional bone masks.</summary>
@@ -333,6 +378,8 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         NoBindings(file, blend.VariableBindingSet);
         if (blend.Flags != 0 || blend.SubtractLastChild) { throw new NotSupportedException("The blender mode is not qualified."); }
         var layers = ImmutableArray.CreateBuilder<Havok2010PoseLayer>();
+        var preparedLayers = ImmutableArray.CreateBuilder<OriginalSkyrimPoseDefinition.Layer>();
+        if (blend.IndexOfSyncMasterChild != -1) _playbackIssues.Add("Blender synchronization master is outside the untimed-master neutral profile");
         Pose? normal = null;
         foreach (var address in blend.Children)
         {
@@ -350,6 +397,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
                 mask = storedMask.Weights;
             }
             layers.Add(new(pose.Transforms, pose.Binding, weight, mask));
+            preparedLayers.Add(new(pose.Node, pose.Binding, weight, mask));
             if (pose.Binding.BlendHint == 0)
             {
                 if (normal is not null && (normal.BaseFile != pose.BaseFile || !normal.Floats.SequenceEqual(pose.Floats)))
@@ -360,7 +408,9 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         if (normal is null) { throw new NotSupportedException("The initial actor pose has no active normal child."); }
         var result = Havok2010PoseMixer.MixTransforms(Skeleton.ReferencePose, layers.ToImmutable(),
             blend.ReferencePoseWeightThreshold, _token);
-        return normal with { Transforms = result, Binding = normal.Binding with { TransformTrackToBoneIndices = [] } };
+        return normal with { Transforms = result, Binding = normal.Binding with { TransformTrackToBoneIndices = [] },
+            Node = AddNode(new OriginalSkyrimPoseDefinition.BlendNode(preparedLayers.ToImmutable(), normal.Node,
+                Skeleton.ReferencePose, blend.ReferencePoseWeightThreshold)) };
     }
 
     /// <summary>Applies the qualified fresh offset-clip operation to the default generator's normal pose.</summary>
@@ -388,9 +438,12 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         if (basis.Binding.BlendHint != 0 || basis.Transforms.Length != Skeleton.Bones.Length ||
             binding.OriginalSkeletonName != Skeleton.Name)
         { throw new NotSupportedException("The offset wrapper requires a complete normal pose and matching skeleton."); }
-        var result = Havok2010OffsetPose.Create(animation, binding, _token).ApplyFresh(basis.Transforms,
-            [.. Enumerable.Repeat(true, basis.Transforms.Length)], variable, offset.OffsetRangeStart, offset.OffsetRangeEnd, _token);
-        return basis with { Transforms = result };
+        var offsetPose = Havok2010OffsetPose.Create(animation, binding, _token);
+        ImmutableArray<bool> presence = [.. Enumerable.Repeat(true, basis.Transforms.Length)];
+        var result = offsetPose.ApplyFresh(basis.Transforms, presence, variable, offset.OffsetRangeStart, offset.OffsetRangeEnd, _token);
+        return basis with { Transforms = result,
+            Node = AddNode(new OriginalSkyrimPoseDefinition.OffsetNode(basis.Node, offsetPose, presence, variable,
+                offset.OffsetRangeStart, offset.OffsetRangeEnd)) };
     }
 
     /// <summary>Replaces default-pose translation and rotation under each authored binary mask in child order.</summary>
@@ -408,6 +461,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         var basis = Generator(path, file, names, Required(boneSwitch.DefaultGenerator));
         RequireCompleteNormal(basis);
         var transforms = basis.Transforms.ToBuilder();
+        var replacements = ImmutableArray.CreateBuilder<OriginalSkyrimPoseDefinition.Replacement>();
         foreach (var address in boneSwitch.Children)
         {
             _token.ThrowIfCancellationRequested();
@@ -417,6 +471,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
             { throw new NotSupportedException("The initial bone switch requires a complete binary bone mask."); }
             var replacement = Generator(path, file, names, Required(child.Generator));
             RequireCompleteNormal(replacement);
+            replacements.Add(new(replacement.Node, mask));
             // TESV D99AE0 copies the default output. DC5D30 then replaces only translation
             // and rotation for positive-mask, valid child bones. Full normal bone-order
             // clips qualify every bone here; sparse/additive outputs remain unsupported.
@@ -434,7 +489,49 @@ internal sealed class OriginalSkyrimInitialPosePreparation
                 }
             }
         }
-        return basis with { Transforms = transforms.ToImmutable() };
+        return basis with { Transforms = transforms.ToImmutable(),
+            Node = AddNode(new OriginalSkyrimPoseDefinition.BoneSwitchNode(basis.Node, replacements.ToImmutable())) };
+    }
+
+    private int AddNode(OriginalSkyrimPoseDefinition.Node node)
+    {
+        var index = _nodes.Count;
+        _nodes.Add(node);
+        return index;
+    }
+
+    private float QualifyClipPlayback(Havok2010Packfile graph, Havok2010ClipGenerator clip, Havok2010SplineAnimation animation)
+    {
+        if (animation.AnnotationTracks.Any(track => !track.Annotations.IsEmpty))
+            _playbackIssues.Add("Animation annotation events require independent continuation qualification");
+        if (clip.Triggers is not { } address) return float.PositiveInfinity;
+        var arrays = graph.ClipTriggerArrays.Where(item => item.Address == address).ToArray();
+        if (arrays.Length != 1)
+        {
+            _playbackIssues.Add("Active clip triggers are not fully decoded");
+            return 0;
+        }
+        var firstEvent = float.PositiveInfinity;
+        foreach (var trigger in arrays[0].Triggers)
+        {
+            if (!float.IsFinite(trigger.LocalTime) || trigger.Acyclic || trigger.IsAnnotation || trigger.Payload is not null)
+            {
+                _playbackIssues.Add("Active clip trigger semantics are outside the qualified neutral profile");
+                continue;
+            }
+            // TESV hkbClipTrigger::getTriggerTime D63690: relative end time, then clamp to source duration.
+            var time = Math.Clamp(trigger.RelativeToEndOfClip ? animation.Duration + trigger.LocalTime : trigger.LocalTime,
+                0, animation.Duration);
+            var elapsed = time - clip.CropStartAmountLocalTime;
+            if (elapsed <= 0) _playbackIssues.Add("An active clip event is due at activation");
+            else if (time <= animation.Duration - clip.CropEndAmountLocalTime)
+            {
+                _endExclusive = Math.Min(_endExclusive, elapsed);
+                firstEvent = Math.Min(firstEvent, time);
+            }
+        }
+        _excluded.Add("Clip-trigger delivery and PickNewIdle AI response; timed preview stops before the first event");
+        return firstEvent;
     }
 
     /// <summary>Resolves a switch mask from inline storage or the selected character's named pointer property.</summary>
@@ -747,6 +844,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
     /// <param name="Binding">The source binding retaining track maps and normal or additive interpretation.</param>
     /// <param name="Floats">Owned source float-track values; unsupported float-channel blending is refused before composition.</param>
     /// <param name="BaseFile">Owned source of the normal basis, or null for an additive-only sample; no stream or session lease is retained.</param>
+    /// <param name="Node">The unique child-before-parent operation in the prepared neutral continuation.</param>
     private sealed record Pose(ImmutableArray<Havok2010SplineTransform> Transforms, Havok2010AnimationBinding Binding,
-        ImmutableArray<float> Floats, Havok2010Packfile? BaseFile);
+        ImmutableArray<float> Floats, Havok2010Packfile? BaseFile, int Node);
 }

@@ -20,6 +20,34 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
     }
 
     [Fact]
+    public void SpeechHidesOnlyNeutralPlaybackAndStaleUiSelectionIsRecoverable()
+    {
+        var session = SessionSource();
+        var control = SourceContract.ReadSource("src", "BethesdaMultitool", "App", "Controls",
+            "BethesdaSceneViewer", "BethesdaSceneViewerControl.Animation.cs");
+        Assert.Contains("AnimationClipNames => _speech is not null && HasPreparedNeutralPlayback", session,
+            StringComparison.Ordinal);
+        Assert.Contains("? Array.Empty<string>() : _animationClipNames", session, StringComparison.Ordinal);
+        Assert.Contains("HasNeutralPlayback => _speech is null && HasPreparedNeutralPlayback", session,
+            StringComparison.Ordinal);
+        Assert.Contains("HasPreparedNeutralPlayback => _decodedScene?.AnimationClips.Count == 0", session,
+            StringComparison.Ordinal);
+        Assert.Contains("Viewer_NeutralPoseSpeechUnavailable", session, StringComparison.Ordinal);
+        var selection = SourceContract.Extract(control,
+            "private void AnimationClipComboBox_SelectionChanged(", "private void AnimationTimeline_ValueChanged(");
+        SourceContract.AssertOrder(selection,
+            "_renderSession.SelectAnimationClip(AnimationClipComboBox.SelectedIndex);",
+            "catch (Exception error) when (error is NotSupportedException or ArgumentOutOfRangeException)",
+            "Strings.Get(\"Viewer_AnimationSelectionUnavailable\")",
+            "SynchronizeAnimationControls();");
+        var refresh = SourceContract.Extract(control,
+            "private void UpdateAnimationTimeUiThrottled(", "private void AnimationPlayPauseButton_Click(");
+        Assert.Contains("TimeSpan.FromMilliseconds(100)", refresh, StringComparison.Ordinal);
+        Assert.Contains("SynchronizeAnimationControls();", refresh, StringComparison.Ordinal);
+        Assert.DoesNotContain("AnimationClipNames.Count == 0", refresh, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SessionMaterializesBeforeReadyAndRendersWaterBetweenDepthAndTransparentGeometry()
     {
         var source = SessionSource();
@@ -139,7 +167,7 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
         Assert.Contains("float? radiusOverride = null", skyRenderer, StringComparison.Ordinal);
         Assert.Contains("requestedRadius > 0f", skyRenderer, StringComparison.Ordinal);
         Assert.DoesNotContain("ProbeFirstExisting", session, StringComparison.Ordinal);
-        Assert.Contains("ResolveAggregateBounds(scene, verticesByPart, supported)", pose,
+        Assert.Contains("ResolveAggregateBounds(scene, verticesByPart, supported, initialVisibility)", pose,
             StringComparison.Ordinal);
         Assert.Contains("BethesdaViewerNativeSkyPolicy.IsDedicatedRawNifLayer(", pose,
             StringComparison.Ordinal);
@@ -362,7 +390,7 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
 
         SourceContract.AssertOrder(
             pose,
-            "SkinCurrentPose(scene, partIndex, part.Name, skin, vertices)",
+            "SkinCurrentPose(scene, partIndex, part.Name, skin, vertices, modelBasis, initialWorlds)",
             "ApplyNativeTint(",
             "var stitchedVertexCount = ApplyBoundaryStitchGroups(",
             "var posedBounds = ResolveAggregateBounds(",
@@ -383,7 +411,7 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
             session,
             "_elapsedSeconds += deltaSeconds;",
             "RenderDepthWriting(",
-            "_elapsedSeconds);",
+            "_elapsedSeconds,",
             "RenderTransparent(");
     }
 
@@ -481,11 +509,13 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
         Assert.Contains("AnimationClipComboBox_SelectionChanged", control, StringComparison.Ordinal);
         Assert.Contains("AnimationTimeline_ValueChanged", control, StringComparison.Ordinal);
         Assert.Contains("TimeSpan.FromMilliseconds(100)", control, StringComparison.Ordinal);
-        Assert.Contains("AutomationProperties.Name=\"Animation clip\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("AutomationProperties.Name=\"Animation timeline\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("AutomationProperties.Name=\"Load KF animation\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("AutomationProperties.Name=\"Animation load status\"", xaml,
-            StringComparison.Ordinal);
+        var resources = SourceContract.ReadSource("src", "BethesdaMultitool", "Strings", "en-US", "Resources.resw");
+        foreach (var resourceId in new[]
+                 { "Viewer_AnimationClip", "Viewer_AnimationTimeline", "Viewer_LoadKf", "Viewer_AnimationLoadStatus" })
+        {
+            Assert.Contains($"l10n:RuntimeLocalization.Uid=\"{resourceId}\"", xaml, StringComparison.Ordinal);
+            Assert.Contains($"name=\"{resourceId}.AutomationProperties.Name\"", resources, StringComparison.Ordinal);
+        }
         Assert.Contains("Viewport.IsEffectivelyVisible()", lifecycle, StringComparison.Ordinal);
         Assert.DoesNotContain("CompositionTarget.Rendering", lifecycle, StringComparison.Ordinal);
         var sharedViewport = SourceContract.ReadSource("shared", "Multitool.Shared", "src",

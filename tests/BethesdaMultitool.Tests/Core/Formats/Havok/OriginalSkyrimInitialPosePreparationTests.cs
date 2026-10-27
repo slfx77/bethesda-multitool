@@ -539,6 +539,147 @@ public sealed class OriginalSkyrimInitialPosePreparationTests
         Assert.Equal(new[] { "BSLookAtModifier" }, result.ExcludedModifiers);
     }
 
+    /// <summary>A reused source pointer is one clock and one sample, even under three authored blend edges.</summary>
+    [Fact]
+    public void NeutralPlaybackDeduplicatesSharedLeafAndOwnsSourceAfterReaderRetirement()
+    {
+        var root = Graph(100, Object(100, "hkbBlenderGenerator"), Object(300, "hkbClipGenerator")) with
+        {
+            BlenderGenerators = [new(A(100), null, "shared", 0, 0, false, [A(200), A(201), A(202)])],
+            BlenderChildren = [new(A(200), null, A(300), null, 1, 0), new(A(201), null, A(300), null, 1, 0),
+                new(A(202), null, A(300), null, 1, 0)],
+            ClipGenerators = [Clip(300)]
+        };
+        var sources = Sources(root);
+        sources[NormalPath] = MovingAnimation(2, 20, 0);
+        var prepared = Prepare(Project(), sources, []);
+        var definition = Assert.IsType<OriginalSkyrimPoseDefinition>(prepared.PreparedPlayback);
+        Assert.Single(definition.Clips);
+        sources.Clear(); // Prepared values own their bytes; updates must not reopen the supplied reader.
+        var first = definition.CreatePlayback();
+        var independent = definition.CreatePlayback();
+        first.Advance(.5f);
+        Assert.Equal(5f, first.CurrentSample.Transforms[0].Translation.X, 5);
+        Assert.Equal(0f, independent.CurrentSample.Transforms[0].Translation.X);
+        Assert.Equal(prepared.Transforms, independent.CurrentSample.Transforms);
+        Assert.Equal(.5, first.ElapsedSeconds);
+    }
+
+    /// <summary>Short varying morphs use each real update, preserving native max-cycle behavior rather than elapsed modulo.</summary>
+    [Fact]
+    public void NeutralPlaybackAdvancesShortAdditiveLayerWithExplicitHistory()
+    {
+        var root = Graph(100, Object(100, "hkbBlenderGenerator"), Object(300, "hkbClipGenerator"),
+            Object(301, "hkbClipGenerator")) with
+        {
+            BlenderGenerators = [new(A(100), null, "layers", 0, 0, false, [A(200), A(201)])],
+            BlenderChildren = [new(A(200), null, A(300), null, 1, 0), new(A(201), null, A(301), null, 1, 0)],
+            ClipGenerators = [Clip(300), Clip(301, "add.hkx") with { CropStartAmountLocalTime = .125f }]
+        };
+        var sources = Sources(root);
+        sources[NormalPath] = Animation(0, 0);
+        sources[AdditivePath] = MovingAnimation(.25f, 8, 1);
+        var definition = Assert.IsType<OriginalSkyrimPoseDefinition>(Prepare(Project(), sources, []).PreparedPlayback);
+        var oneUpdate = definition.CreatePlayback();
+        var threeUpdates = definition.CreatePlayback();
+        oneUpdate.Advance(.3f);
+        foreach (var delta in new[] { .1f, .1f, .1f }) threeUpdates.Advance(delta);
+        Assert.Equal(8f, oneUpdate.CurrentSample.Transforms[0].Translation.X, 5);
+        Assert.Equal(5.6f, threeUpdates.CurrentSample.Transforms[0].Translation.X, 4);
+        Assert.NotEqual(oneUpdate.CurrentSample.Transforms, threeUpdates.CurrentSample.Transforms);
+    }
+
+    /// <summary>The source event boundary is exclusive and rejected/cancelled updates cannot mutate published clocks or poses.</summary>
+    [Fact]
+    public void NeutralPlaybackRejectsFirstEventAndCancellationBeforeMutation()
+    {
+        var root = Graph(300, Object(300, "hkbClipGenerator")) with
+        {
+            ClipGenerators = [Clip(300) with { Triggers = A(700) }],
+            ClipTriggerArrays = [new(A(700), [new(-1.25f, 4, null, true, false, false)])]
+        };
+        var sources = Sources(root);
+        sources[NormalPath] = MovingAnimation(2, 20, 0);
+        var definition = Assert.IsType<OriginalSkyrimPoseDefinition>(Prepare(Project(), sources, []).PreparedPlayback);
+        Assert.Equal(.75f, definition.EndExclusive);
+        var playback = definition.CreatePlayback();
+        playback.Advance(.5f);
+        var previous = playback.CurrentSample;
+        Assert.Throws<NotSupportedException>(() => playback.Advance(.25f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => playback.Advance(float.NaN));
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => playback.Advance(.1f, cancelled.Token));
+        Assert.Same(previous, playback.CurrentSample);
+        Assert.Equal(.5, playback.ElapsedSeconds);
+        Assert.Equal(1, playback.Revision);
+    }
+
+    /// <summary>Static startup remains usable when a different authored synchronization master prevents timed qualification.</summary>
+    [Fact]
+    public void NeutralPlaybackRefusesUnqualifiedMasterWithoutChangingStaticPose()
+    {
+        var root = Graph(100, Object(100, "hkbBlenderGenerator"), Object(300, "hkbClipGenerator")) with
+        {
+            BlenderGenerators = [new(A(100), null, "master", 0, 0, false, [A(200)], 0)],
+            BlenderChildren = [new(A(200), null, A(300), null, 1, 0)],
+            ClipGenerators = [Clip(300)]
+        };
+        var prepared = Prepare(Project(), Sources(root), []);
+        Assert.Equal(42f, prepared.Transforms[0].Translation.X);
+        Assert.Null(prepared.PreparedPlayback);
+        Assert.Contains("synchronization master", prepared.PlaybackUnavailableReason, StringComparison.Ordinal);
+    }
+
+    /// <summary>Untraced transitions keep the valid static result but cannot inherit a retail pre-event qualification.</summary>
+    [Fact]
+    public void NeutralPlaybackRequiresSourceBoundTransitionProof()
+    {
+        var root = Graph(100, Object(100, "hkbStateMachine"), Object(300, "hkbClipGenerator")) with
+        {
+            StateMachines = [new(A(100), null, "state", null, 4, -1, 0, [A(200)], A(800))],
+            StateMachineStates = [State(200, 4, 300)],
+            ClipGenerators = [Clip(300)]
+        };
+        var prepared = Prepare(Project(), Sources(root), []);
+        Assert.Equal(42f, prepared.Transforms[0].Translation.X);
+        Assert.Null(prepared.PreparedPlayback);
+        Assert.Contains("state transitions", prepared.PlaybackUnavailableReason, StringComparison.Ordinal);
+    }
+
+    /// <summary>Changing source bytes, section, selected state or machine cannot borrow an otherwise matching proof row.</summary>
+    [Theory]
+    [InlineData("hash")]
+    [InlineData("section")]
+    [InlineData("state")]
+    [InlineData("machine")]
+    public void NeutralStateProofRejectsIndependentNearMisses(string change)
+    {
+        const string verified = "f4e0e6b856ec66d8232a866723c7dc087040c0a27610437e918b62de20635449";
+        Assert.True(OriginalSkyrimNeutralStateQualification.MatchesSourceProof(verified, A(9296), 1));
+        Assert.False(OriginalSkyrimNeutralStateQualification.MatchesSourceProof(
+            change == "hash" ? "0" + verified[1..] : verified,
+            new(change == "section" ? 1 : 2, change == "machine" ? 9297 : 9296), change == "state" ? 0 : 1));
+    }
+
+    /// <summary>Literal degree-one X controls provide an independent motion oracle without a production encoder.</summary>
+    private static Havok2010Packfile MovingAnimation(float duration, float endX, sbyte blend)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write(new byte[] { 0x45, 0x10, 0, 0 });
+        writer.Write((ushort)1); writer.Write((byte)1); writer.Write(new byte[] { 0, 0, 2, 2 });
+        Align(writer);
+        writer.Write(0f); writer.Write(endX);
+        writer.Write((ushort)0); writer.Write(ushort.MaxValue);
+        Align(writer);
+        var bytes = stream.ToArray().ToImmutableArray();
+        var animation = new Havok2010SplineAnimation(A(100), 5, duration, 1, 0, null, [], 3, 1, 3, 4,
+            duration, 1 / duration, duration / 2, [0], [], [], [], bytes, 0);
+        return Pack(5) with { SourceBytes = bytes, SplineAnimations = [animation],
+            AnimationBindings = [new(A(200), "Root", animation.Address, [], [], blend)] };
+    }
+
     private static OriginalSkyrimInitialPose Prepare(Havok2010CharacterProject project,
         Dictionary<string, Havok2010Packfile> sources, List<string> reads, int rightHand = 0, int leftHand = 0) =>
         OriginalSkyrimInitialPosePreparation.Prepare(project, path => { reads.Add(path); return sources[path]; },

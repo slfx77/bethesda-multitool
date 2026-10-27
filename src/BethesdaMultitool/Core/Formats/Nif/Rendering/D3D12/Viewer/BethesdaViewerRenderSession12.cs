@@ -82,6 +82,9 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     private string? _statusMessage = "Waiting for a Bethesda viewer scene.";
     private float _elapsedSeconds;
     private float _animationClockSeconds;
+    private BethesdaViewerAnimationClip? _selectedNeutralClip;
+    private const string NeutralPoseClipName = "original-skyrim-neutral";
+    private bool _neutralPlaybackEnded;
     private BethesdaViewerAnimationClockPolicy.Window _animationClockWindow;
     private string[] _animationClipNames = [];
     private int _selectedAnimationClipIndex = -1;
@@ -146,11 +149,21 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             _state == BethesdaSceneViewerRenderState.Ready,
             TexturesSettled);
 
-    public IReadOnlyList<string> AnimationClipNames => _animationClipNames;
+    public IReadOnlyList<string> AnimationClipNames => _speech is not null && HasPreparedNeutralPlayback
+        ? Array.Empty<string>() : _animationClipNames;
 
     public int SelectedAnimationClipIndex => _selectedAnimationClipIndex;
 
     public bool IsAnimationPlaying => _animationPlaying;
+
+    public bool CanSeekAnimation => _selectedNeutralClip is null && SelectedClip is not null;
+
+    public string? GetAnimationClipResourceKey(int clipIndex) => HasNeutralPlayback &&
+        clipIndex == _decodedScene!.AnimationClips.Count ? "Viewer_NeutralPoseClip" : null;
+
+    public string? AnimationStatusResourceKey => _speech is not null && HasPreparedNeutralPlayback
+        ? "Viewer_NeutralPoseSpeechUnavailable" : _selectedNeutralClip is null ? null :
+        _neutralPlaybackEnded ? "Viewer_NeutralPoseStopped" : "Viewer_NeutralPoseSeekUnavailable";
 
     public float AnimationTimeSeconds => SelectedClip is { } clip
         ? BethesdaViewerAnimationClockPolicy.GetDisplayTime(
@@ -221,10 +234,9 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         try
         {
             _decodedScene = BethesdaViewerSceneDecoder12.Decode(scene);
-            _animationClipNames = _decodedScene.AnimationClips
-                .Select(static clip => clip.Name)
-                .ToArray();
-            _selectedAnimationClipIndex = _animationClipNames.Length > 0 ? 0 : -1;
+            _animationClipNames = _decodedScene.AnimationClips.Select(static clip => clip.Name)
+                .Concat(HasNeutralPlayback ? [NeutralPoseClipName] : Array.Empty<string>()).ToArray();
+            _selectedAnimationClipIndex = _decodedScene.AnimationClips.Count > 0 ? 0 : -1;
             _animationClockWindow = SelectedClip is { } selectedClip
                 ? BethesdaViewerAnimationClockPolicy.Resolve(selectedClip)
                 : default;
@@ -313,7 +325,13 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         {
             throw new InvalidOperationException("Explicit HKX capture requires its complete native actor pose without speech overrides.");
         }
-        animated.PreparePose(_animationClockSeconds);
+        return PrepareAnimatedBounds(animated, posed, _animationClockSeconds);
+    }
+
+    private static BethesdaViewerBounds PrepareAnimatedBounds(BethesdaViewerAnimatedPose12 animated,
+        BethesdaViewerPosedScene12 posed, float clockSeconds)
+    {
+        animated.PreparePose(clockSeconds);
         var minimum = new Vector3(float.PositiveInfinity);
         var maximum = new Vector3(float.NegativeInfinity);
         foreach (var (_, position) in animated.PreparedPositions(posed))
@@ -329,14 +347,80 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         return bounds;
     }
 
+    /// <summary>Exclusive first unhandled event boundary of the source-prepared neutral generator.</summary>
+    internal float NeutralPosePlaybackEndExclusive => _decodedScene?.InitialHavokPose?.NeutralPosePlaybackEndExclusive ?? float.NaN;
+
+    /// <summary>Elapsed explicit update history of the selected neutral evaluator.</summary>
+    internal double NeutralPosePlaybackElapsedSeconds => _animatedPose?.NeutralPosePlaybackElapsedSeconds ?? 0;
+
+    private bool HasNeutralPlayback => _speech is null && HasPreparedNeutralPlayback;
+
+    private bool HasPreparedNeutralPlayback => _decodedScene?.AnimationClips.Count == 0 &&
+        float.IsFinite(NeutralPosePlaybackEndExclusive) && NeutralPosePlaybackEndExclusive > 0;
+
+    private BethesdaViewerAnimationClip CreateNeutralPlaybackClip()
+    {
+        if (!HasNeutralPlayback || _decodedScene?.InitialHavokPose is not { } initial || _speech is not null)
+            throw new NotSupportedException("Neutral playback requires its qualified original actor composition without another clip or speech override. " +
+                _decodedScene?.InitialHavokPose?.NeutralPosePlaybackUnavailableReason);
+        var source = initial.SelectNeutralPosePlayback();
+        return new(NeutralPoseClipName, 0, source.Duration, false, [], [], [], HavokAnimation: source);
+    }
+
+    /// <summary>Explicitly selects bounded source-generator playback; default portrait presentation remains static.</summary>
+    internal void SelectNeutralPosePlayback()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var clip = CreateNeutralPlaybackClip();
+        _selectedNeutralClip = clip;
+        _neutralPlaybackEnded = false;
+        _selectedAnimationClipIndex = _decodedScene!.AnimationClips.Count;
+        _animationClockWindow = BethesdaViewerAnimationClockPolicy.Resolve(clip);
+        _animationClockSeconds = 0;
+        _animationPlaying = true;
+        ConfigureAnimationPlayer();
+    }
+
+    /// <summary>Replays an explicit history once, publishes the complete result, and leaves settlement draws paused.</summary>
+    /// <remarks>Invalid histories cannot replace the prior displayed evaluator or partially advance its clocks.</remarks>
+    internal BethesdaViewerBounds? PrepareNeutralPoseCaptureBounds(IReadOnlyList<float> updateDeltas, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(updateDeltas);
+        var clip = CreateNeutralPlaybackClip();
+        if (_decodedScene is null || _mesh is null || _posedScene is not { } posed)
+            throw new InvalidOperationException("Neutral capture requires a complete ready native actor scene.");
+        cancellationToken.ThrowIfCancellationRequested();
+        var candidate = new BethesdaViewerAnimatedPose12(_decodedScene, _mesh, clip);
+        candidate.ReplaySourceHistory(updateDeltas, cancellationToken);
+        var elapsed = (float)candidate.NeutralPosePlaybackElapsedSeconds;
+        var bounds = PrepareAnimatedBounds(candidate, posed, elapsed);
+        cancellationToken.ThrowIfCancellationRequested();
+        ClearAnimatedVertexBufferViews();
+        _selectedNeutralClip = clip;
+        _neutralPlaybackEnded = false;
+        _selectedAnimationClipIndex = _decodedScene.AnimationClips.Count;
+        _animationClockWindow = BethesdaViewerAnimationClockPolicy.Resolve(clip);
+        _animationClockSeconds = elapsed;
+        _animationPlaying = false;
+        _animatedPose = candidate;
+        return bounds;
+    }
+
     public void SelectAnimationClip(int clipIndex)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_decodedScene is not null && HasNeutralPlayback && clipIndex == _decodedScene.AnimationClips.Count)
+        {
+            SelectNeutralPosePlayback();
+            return;
+        }
         if (_decodedScene is null || (uint)clipIndex >= (uint)_decodedScene.AnimationClips.Count)
         {
             throw new ArgumentOutOfRangeException(nameof(clipIndex));
         }
 
+        _selectedNeutralClip = null;
         _selectedAnimationClipIndex = clipIndex;
         _animationClockWindow = BethesdaViewerAnimationClockPolicy.Resolve(
             _decodedScene.AnimationClips[clipIndex]);
@@ -348,6 +432,11 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     public void SetAnimationPlaying(bool playing)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (playing && _selectedNeutralClip is not null && _neutralPlaybackEnded)
+        {
+            SelectNeutralPosePlayback();
+            return;
+        }
         if (playing && _animatedPose?.HasAnimatedGeometry == true &&
             SelectedClip is { Loops: false } &&
             _animationClockSeconds >= _animationClockWindow.ClampEndClockSeconds)
@@ -362,6 +451,15 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     public void SeekAnimation(float timeSeconds)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_selectedNeutralClip is not null)
+        {
+            if (timeSeconds != 0)
+                throw new NotSupportedException("Neutral source clocks require explicit update history; absolute-time seeking is not equivalent.");
+            var wasPlaying = _animationPlaying;
+            SelectNeutralPosePlayback();
+            _animationPlaying = wasPlaying;
+            return;
+        }
         if (SelectedClip is null)
         {
             return;
@@ -381,6 +479,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         {
             throw new InvalidOperationException("Speech preparation belongs to a different native scene.");
         }
+        if (_selectedNeutralClip is not null)
+            throw new NotSupportedException("Speech overrides have not been qualified with composed neutral playback.");
         var speech = new BethesdaViewerSpeechPose12(expectedScene, _decodedScene, playback, bindings, audioPosition, headTarget);
         var animator = _mesh is null ? null : new BethesdaViewerAnimatedPose12(_decodedScene, _mesh, SelectedClip, speech);
         _speech?.Detach();
@@ -438,7 +538,22 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         // selected scene changes so UV scroll and alpha keys advance continuously across frames.
         var deltaSeconds = Math.Clamp(frame.DeltaSeconds, 0f, 0.1f);
         _elapsedSeconds += deltaSeconds;
-        if (_animationPlaying && SelectedClip is { } selectedClip)
+        if (_animationPlaying && _selectedNeutralClip is not null && _animatedPose is { } neutralPose)
+        {
+            try
+            {
+                // One actual accepted frame delta. Never infer or subdivide history from total presentation time.
+                neutralPose.AdvanceSource(frame.DeltaSeconds);
+                _animationClockSeconds = (float)neutralPose.NeutralPosePlaybackElapsedSeconds;
+            }
+            catch (Exception error) when (error is NotSupportedException or ArgumentOutOfRangeException)
+            {
+                _animationPlaying = false;
+                _neutralPlaybackEnded = true;
+                PublishState(BethesdaSceneViewerRenderState.Ready, error.Message);
+            }
+        }
+        else if (_animationPlaying && SelectedClip is { } selectedClip)
         {
             _animationClockSeconds += deltaSeconds;
             // Each track owns its frequency/phase and clip-domain wrap in the evaluator. Wrapping
@@ -916,11 +1031,11 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         }
     }
 
-    private BethesdaViewerAnimationClip? SelectedClip =>
+    private BethesdaViewerAnimationClip? SelectedClip => _selectedNeutralClip ?? (
         _decodedScene is not null &&
         (uint)_selectedAnimationClipIndex < (uint)_decodedScene.AnimationClips.Count
             ? _decodedScene.AnimationClips[_selectedAnimationClipIndex]
-            : null;
+            : null);
 
     /// <summary>A manually selected clip, including a non-HKX clip, takes precedence over the static default.</summary>
     private BethesdaViewerHavokAnimation? EffectiveHavokPose => SelectedClip is { } clip
@@ -1463,6 +1578,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
 
     private void ClearAnimationCatalog()
     {
+        _selectedNeutralClip = null;
+        _neutralPlaybackEnded = false;
         ClearAnimatedVertexBufferViews();
         _animatedPose = null;
         _animationClipNames = [];
