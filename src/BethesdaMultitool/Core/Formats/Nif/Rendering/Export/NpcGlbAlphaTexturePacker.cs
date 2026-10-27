@@ -32,14 +32,13 @@ internal static class NpcGlbAlphaTexturePacker
             renderMode = NifAlphaRenderMode.Cutout;
         }
 
-        // Hair NIFs typically have HasAlphaBlend=true but HasAlphaTest=false. Bethesda's
-        // engine still uses alpha-test discard for hair via the SM3002 shader, not real
-        // alpha blending. In glTF, BLEND mode causes overlapping hair cards to compound
-        // darken each other (each layer multiplies by (1-srcAlpha)), creating visible
-        // dark patches where cards stack. Force CUTOUT for hair-like meshes (tinted) so
-        // each card pixel is either fully opaque or fully discarded.
+        // Retain the existing mostly-binary hair approximation for unqualified profiles.
+        // Original TESV blend-only hairlines and brows author ordinary blending; neither
+        // their name nor texture histogram activates the stored alpha-test threshold.
         if (renderMode == NifAlphaRenderMode.Blend &&
             diffuseTexture != null &&
+            !(submesh.ShaderMetadata?.OriginalSkyrimLighting is not null &&
+              alphaState.HasAlphaBlend && !alphaState.HasAlphaTest) &&
             IsHairShape(submesh) &&
             HasMostlyBinaryAlpha(diffuseTexture))
         {

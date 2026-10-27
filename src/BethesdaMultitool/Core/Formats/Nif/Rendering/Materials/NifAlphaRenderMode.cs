@@ -11,8 +11,8 @@ internal enum NifAlphaRenderMode
     ///     Alpha-to-coverage: pixels are alpha-tested against a stochastic per-pixel threshold
     ///     (Bayer 2x2 in screen space). Pass = opaque write with depth, fail = discard. Combined
     ///     with the supersampled rasterization buffer + downsample (or hardware MSAA on the GPU),
-    ///     this produces sub-pixel-soft edges without blend stacking — Bethesda's engine uses
-    ///     `BSRenderState::SetAlphaToCoverageEnable` for hair / brow / lash for the same reason.
+    ///     this produces coverage-based edges without blend stacking. Admission is profile-specific:
+    ///     original Skyrim's blend-only hairlines and brows use ordinary <see cref="Blend" />.
     /// </summary>
     AlphaToCoverage
 }

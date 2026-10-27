@@ -122,11 +122,14 @@ internal static class NifAlphaClassifier
             engineZWriteOff = !depthWritingBlend;
         }
 
-        // Hair / brow / lash submeshes use alpha-to-coverage instead of plain blend (the engine renders these
-        // via BSRenderState::SetAlphaToCoverageEnable to avoid strand stacking / brown forehead patches).
+        // Original TESV's BSBatchRenderer disables coverage for untested batches (0/2), including
+        // authored blend-only hairlines and brows. Their stored cutout threshold is inactive.
+        // Keep the existing coverage policy for other profiles and alpha-tested hair.
+        var originalSkyrimBlendOnly = submesh.ShaderMetadata?.OriginalSkyrimLighting is not null &&
+                                      hasAlphaBlend && !hasAlphaTest;
         var renderMode = (hasAlphaBlend, hasAlphaTest) switch
         {
-            (true, _) when isHair => NifAlphaRenderMode.AlphaToCoverage,
+            (true, _) when isHair && !originalSkyrimBlendOnly => NifAlphaRenderMode.AlphaToCoverage,
             (true, _) => NifAlphaRenderMode.Blend,
             (_, true) => NifAlphaRenderMode.Cutout,
             _ => NifAlphaRenderMode.Opaque
@@ -166,10 +169,9 @@ internal static class NifAlphaClassifier
     /// <summary>
     ///     True when the submesh is hair, eyebrow, or eyelash geometry (identified by shape
     ///     name or diffuse texture file name). Parent folders do not classify a material: Bethesda
-    ///     also stores ordinary alpha-blended glasses in Characters/Hair. Used by the GPU renderer to route these submeshes
-    ///     to an alpha-to-coverage pipeline — Bethesda's engine renders them with A2C +
-    ///     multi-pass sort (see BSRenderState::SetAlphaToCoverageEnable in the engine), and
-    ///     a single-pass plain blend would otherwise stack to brown patches on the forehead.
+    ///     also stores ordinary alpha-blended glasses in Characters/Hair. This identifies candidates
+    ///     for the existing coverage policy; the source profile and authored alpha state still determine
+    ///     the render mode. Original Skyrim blend-only hairlines retain ordinary blending.
     /// </summary>
     internal static bool IsHairLikeSubmesh(RenderableSubmesh submesh)
     {
