@@ -608,7 +608,17 @@ internal sealed class NifBrowserService : IDisposable
                 viewerScene,
                 new NifExternalGeometryDiagnostics(
                     externalGeometryResolutions.ToArray(),
-                    externalGeometryDecodeFailures.ToArray()));
+                    externalGeometryDecodeFailures.ToArray()))
+            {
+                // Only the classic inline-geometry path is a pure function of the primary NIF.
+                // Modern extraction may expand external materials; skinned families may install
+                // a skeleton or rigid sibling even when their animation list is empty.
+                HasSelfContainedStaticGeometry = viewerScene is { AnimationClips.Count: 0 } &&
+                    modelFamilyAnimations?.Status == NifModelFamilyAnimationResolutionStatus.NoSkinBinding &&
+                    parsedNif is not null &&
+                    !parsedNif.Blocks.Any(block => NifSceneGraphWalker.SelfContainedShapeTypes.Contains(block.TypeName)) &&
+                    externalGeometryResolutions.Count == 0 && externalGeometryDecodeFailures.Count == 0
+            };
         }
 
         byte[]? LoadExternalGeometry(string meshPath)
@@ -1793,7 +1803,11 @@ internal sealed record NifBrowserGlbBuildResult(
 /// </summary>
 internal sealed record NifBrowserViewerSceneBuildResult(
     BethesdaViewerScene? Scene,
-    NifExternalGeometryDiagnostics ExternalGeometry);
+    NifExternalGeometryDiagnostics ExternalGeometry)
+{
+    /// <summary>True only when fresh preparation proved that geometry needs no companion or live animation.</summary>
+    internal bool HasSelfContainedStaticGeometry { get; init; }
+}
 
 /// <summary>One external <c>BSGeometry</c> request and the archive/file that satisfied it.</summary>
 internal sealed record NifExternalGeometryResolution(

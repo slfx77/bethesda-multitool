@@ -31,6 +31,11 @@ internal static class AssetNifPreviewSource
     /// <exception cref="InvalidDataException">The primary input is unavailable, oversized or not a NIF.</exception>
     internal static NifBrowserViewerSceneBuildResult Load(AssetBrowseSession session, AssetNode node,
         CancellationToken cancellationToken)
+        => Load(session, node, cancellationToken, out _, out _);
+
+    /// <summary>Also states the primary bytes and winning physical occurrence from the same bounded read.</summary>
+    internal static NifBrowserViewerSceneBuildResult Load(AssetBrowseSession session, AssetNode node,
+        CancellationToken cancellationToken, out string primarySha256, out string winningSource)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
@@ -49,6 +54,9 @@ internal static class AssetNifPreviewSource
             throw new InvalidDataException("The selected file does not contain a NIF header.");
         if (!Path.IsPathFullyQualified(read.Entry.Source))
             throw new InvalidDataException("The NIF's winning physical source is unavailable.");
+
+        primarySha256 = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(read.Data));
+        winningSource = read.Entry.Source;
 
         // Read.Entry, not the catalog's earlier stat, identifies a fallback winning layer.
         using var browser = Directory.Exists(read.Entry.Source)
