@@ -49,6 +49,9 @@ public sealed partial class BethesdaSceneViewerControl
         {
             AnimationPanel.Visibility = canLoadAnimation ? Visibility.Visible : Visibility.Collapsed;
             AnimationLoadKfButton.IsEnabled = canLoadAnimation && !_animationKfLoadInProgress;
+            AnimationLoadModelFamilyItem.Visibility = ModelFamilyAnimationLoader is not null &&
+                _scene?.ModelFamilyAnimations is { Animations.Count: > 0 }
+                ? Visibility.Visible : Visibility.Collapsed;
             AnimationLoadHavokItem.Visibility = HavokAnimationRequested is not null &&
                 _scene is { Game: Core.Games.BethesdaGame.Skyrim, Purpose: BethesdaViewerScenePurpose.NpcAppearance }
                 ? Visibility.Visible : Visibility.Collapsed;

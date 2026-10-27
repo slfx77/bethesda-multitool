@@ -56,6 +56,8 @@ public sealed partial class AssetBrowserTab
     /// <param name="node">The selected current-source node; a folder shows the placeholder.</param>
     private void ShowPreview(AssetNode node)
     {
+        // Retire the previous model and its animation work before the next asynchronous preparation.
+        HideMesh();
         _previewNode = node;
         _previewMapTarget = _mapCommand.Resolve(node);
         var surface = AssetPreviewRouting.Select(_sourceSnapshot, node, _nativeDocument is not null, _previewMapTarget);
@@ -504,6 +506,7 @@ public sealed partial class AssetBrowserTab
     private void HideMesh()
     {
         _meshLoad.Cancel();
+        _meshNifSource = null;
         _meshViewer?.ClearScene();
         if (_meshViewer is not null) _meshViewer.Visibility = Visibility.Collapsed;
     }

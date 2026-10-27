@@ -39,6 +39,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
     private bool _modelThumbnail;
     private bool _straightAlphaCapture;
     private float _animationTime;
+    private bool _modelAnimationSample;
     private float[]? _animationSteps;
     private string? _havokAnimation;
     private string? _havokSkeleton;
@@ -131,9 +132,9 @@ internal sealed class NpcNativeCapture12 : IDisposable
     /// <summary>Captures a complete model in an orthographic prop view using the existing native owner.</summary>
     /// <remarks>Sky, water or other unsupported transparency is refused rather than saved with a false backdrop.</remarks>
     internal static SpriteResult CapturePreparedModel(BethesdaViewerScene scene, int size,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken, float? animationTime = null) =>
         CapturePreparedCore(scene, size, portrait: false, captureDependencies: false, cancellationToken,
-            modelThumbnail: true).Sprite;
+            modelThumbnail: true, animationTime: animationTime).Sprite;
 
     /// <summary>Captures the same model framing, retaining native texture dependencies after graphics retirement.</summary>
     internal static (SpriteResult Sprite, IReadOnlyList<AssetSelectionReceipt>? TextureReads, bool ProfileAdmitted)
@@ -185,11 +186,13 @@ internal sealed class NpcNativeCapture12 : IDisposable
     /// <summary>Preserves the one capture and retirement body for ordinary and dependency-stated captures.</summary>
     private static (SpriteResult Sprite, IReadOnlyList<AssetSelectionReceipt>? TextureReads, bool ProfileAdmitted)
         CapturePreparedCore(BethesdaViewerScene scene, int size, bool portrait, bool captureDependencies,
-            CancellationToken cancellationToken, bool modelThumbnail = false)
+            CancellationToken cancellationToken, bool modelThumbnail = false, float? animationTime = null)
     {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(size, 4096);
+        if (animationTime is { } seconds && (!float.IsFinite(seconds) || seconds < 0))
+            throw new ArgumentOutOfRangeException(nameof(animationTime));
         cancellationToken.ThrowIfCancellationRequested();
         SpriteResult? image = null;
         BethesdaViewerRenderSession12? receiptSession = null;
@@ -201,6 +204,8 @@ internal sealed class NpcNativeCapture12 : IDisposable
             var token = preparation.Token;
             owner._portrait = portrait;
             owner._modelThumbnail = modelThumbnail;
+            owner._animationTime = animationTime ?? 0;
+            owner._modelAnimationSample = animationTime.HasValue;
             owner.InitializeIndependent(captureDependencies, token);
             receiptSession = owner._session;
             image = owner.CaptureScene(scene, token);
@@ -409,7 +414,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
         // Replay the caller's update history once; texture-settlement frames retain the resulting paused pose.
         var captureBounds = _animationSteps is { } steps
             ? session.PrepareNeutralPoseCaptureBounds(steps, _commandCancellationToken)
-            : session.PrepareCaptureBounds(_animationTime);
+            : session.PrepareCaptureBounds(_animationTime, includeKeyframePoseBounds: _modelAnimationSample);
         var camera = new BethesdaSceneViewerCamera();
         if (_portrait && captureBounds is { IsFinite: true } sceneBounds && session.TryGetActorPortraitBounds(out var portraitBounds))
         {

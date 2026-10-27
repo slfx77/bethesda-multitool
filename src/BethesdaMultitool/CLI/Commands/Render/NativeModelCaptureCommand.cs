@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: 0BSD
 using System.CommandLine;
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 #if WINDOWS_GUI
 using BethesdaMultitool.CLI.Commands.Analysis;
 using BethesdaMultitool.CLI.Rendering.Npc;
@@ -19,10 +20,16 @@ internal static class NativeModelCaptureCommand
         var asset = new Option<string>("--asset") { Required = true, Description = CliText.Get("Cli_ModelNative_Asset") };
         var output = new Option<string>("-o", "--output") { Required = true, Description = CliText.Get("Cli_ModelNative_Output") };
         var size = new Option<int>("--size") { DefaultValueFactory = _ => 512, Description = CliText.Get("Cli_ModelNative_Size") };
+        var animation = new Option<string?>("--animation") { Description = CliText.Get("Cli_ModelNative_Animation") };
+        var time = new Option<float>("--time") { Description = CliText.Get("Cli_ModelNative_Time") };
+        var clip = new Option<int>("--clip") { Description = CliText.Get("Cli_ModelNative_Clip") };
         command.Arguments.Add(source);
         command.Options.Add(asset);
         command.Options.Add(output);
         command.Options.Add(size);
+        command.Options.Add(animation);
+        command.Options.Add(time);
+        command.Options.Add(clip);
         command.SetAction(async (parsed, token) =>
         {
             try
@@ -32,8 +39,12 @@ internal static class NativeModelCaptureCommand
                 var destination = parsed.GetValue(output)!;
                 var pixels = parsed.GetValue(size);
                 ValidateOptions(selector, destination, pixels);
+                var animationPath = parsed.GetValue(animation);
+                var seconds = parsed.GetValue(time);
+                var clipIndex = parsed.GetValue(clip);
+                ValidateAnimationOptions(animationPath, seconds, clipIndex);
 #if WINDOWS_GUI
-                return await RunAsync(parsed.GetValue(source)!, selector, destination, pixels, token);
+                return await RunAsync(parsed.GetValue(source)!, selector, destination, pixels, animationPath, seconds, clipIndex, token);
 #else
                 await Task.CompletedTask;
                 Console.Error.WriteLine(CliText.Get("Cli_ModelNative_Unavailable"));
@@ -53,6 +64,14 @@ internal static class NativeModelCaptureCommand
             }
         });
         return command;
+    }
+
+    /// <summary>Validates optional family animation and finite capture time before source access.</summary>
+    internal static void ValidateAnimationOptions(string? animation, float time, int clip = 0)
+    {
+        if (animation is not null) AssetNifModelAnimation.ValidateSelector(animation);
+        if (!float.IsFinite(time) || time < 0 || clip < 0 || (animation is null && (time != 0 || clip != 0)))
+            throw new ArgumentException(CliText.Get("Cli_ModelNative_InvalidTime"), nameof(time));
     }
 
     /// <summary>Validates exact relative selection and bounded PNG dimensions without probing either path.</summary>
@@ -113,7 +132,8 @@ internal static class NativeModelCaptureCommand
 
 #if WINDOWS_GUI
     /// <summary>Retains source ownership through capture and retires graphics on the capture thread before saving.</summary>
-    private static async Task<int> RunAsync(string source, string selector, string output, int size, CancellationToken token)
+    private static async Task<int> RunAsync(string source, string selector, string output, int size,
+        string? animation, float time, int clipIndex, CancellationToken token)
     {
         WorldPreviewCommand.ValidateDestination(output);
         using var session = Directory.Exists(source)
@@ -126,12 +146,30 @@ internal static class NativeModelCaptureCommand
         if (prepared.Scene is not { MeshParts.Count: > 0 } scene)
             throw new InvalidDataException(CliText.Get("AssetPreview_NoModelGeometry"));
 
+        if (animation is not null)
+        {
+            var asset = AssetNifModelAnimation.Select(scene, animation);
+            var binding = AssetNifModelAnimation.Load(scene, winningSource, asset, token);
+            if (!binding.HasAcceptedClips) throw new NotSupportedException(binding.Summary);
+            if ((uint)clipIndex >= (uint)binding.AcceptedClips.Count)
+                throw new ArgumentException(CliText.Get("Cli_ModelNative_InvalidClip"), nameof(clipIndex));
+            var selected = binding.AcceptedClips[clipIndex];
+            if (time > BethesdaViewerAnimationClockPolicy.Resolve(selected).PresentationDurationSeconds)
+                throw new ArgumentException(CliText.Get("Cli_ModelNative_TimeOutsideClip"), nameof(time));
+            // Capture selects clip zero; do not accidentally sample an embedded idle instead of the requested KF.
+            scene.AnimationClips.Clear();
+            scene.AnimationClips.Add(selected);
+            Console.WriteLine(binding.Summary);
+            Console.WriteLine(CliText.Format("Cli_ModelNative_AnimationCapture", asset.VirtualPath, selected.Name, time));
+        }
+
         // This synchronous call owns initialization, texture settlement, readback and fenced retirement.
         // No asynchronous continuation may move that lifetime to another thread.
-        var image = NpcNativeCapture12.CapturePreparedModel(scene, size, token);
+        var image = NpcNativeCapture12.CapturePreparedModel(scene, size, token, animation is null ? null : time);
         token.ThrowIfCancellationRequested();
         await WorldPreviewCommand.SaveRgbaAsync(image.Pixels, image.Width, image.Height, output, token);
-        Console.WriteLine(CliText.Format("Cli_ModelNative_Complete", Path.GetFullPath(output), image.Width, image.Height));
+        Console.WriteLine(CliText.Format(animation is null ? "Cli_ModelNative_Complete" : "Cli_ModelNative_AnimatedComplete",
+            Path.GetFullPath(output), image.Width, image.Height));
         Console.WriteLine(CliText.Format("Cli_ModelNative_Provenance", winningSource, node.VirtualPath, primaryHash, scene.MeshParts.Count));
         return 0;
     }

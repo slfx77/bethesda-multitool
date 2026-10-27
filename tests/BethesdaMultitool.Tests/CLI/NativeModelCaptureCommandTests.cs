@@ -9,6 +9,28 @@ namespace BethesdaMultitool.Tests.CLI;
 /// <summary>Exact model identity, bounded syntax and portable refusal for the native gallery capture route.</summary>
 public sealed class NativeModelCaptureCommandTests
 {
+    [Theory]
+    [InlineData(null, 1f, 0)]
+    [InlineData("idle.kf", -1f, 0)]
+    [InlineData("idle.kf", float.NaN, 0)]
+    [InlineData("idle.kf", float.PositiveInfinity, 0)]
+    [InlineData("idle.kf", 0f, -1)]
+    [InlineData(null, 0f, 1)]
+    public void InvalidAnimationClockOrSequenceIsRejected(string? animation, float time, int clip) =>
+        Assert.ThrowsAny<ArgumentException>(() => NativeModelCaptureCommand.ValidateAnimationOptions(animation, time, clip));
+
+    [Fact]
+    public void ExplicitAnimationSampleParsesAlongsideStaticDefaults()
+    {
+        var command = NativeModelCaptureCommand.Create();
+        var parsed = command.Parse(["source.bsa", "--asset", "bear.nif", "-o", "pose.png",
+            "--animation", "walk/idle.kf", "--time", "0.25", "--clip", "1"]);
+        Assert.Empty(parsed.Errors);
+        Assert.Equal(0.25f, parsed.GetValue((Option<float>)command.Options.Single(o => o.Name == "--time")));
+        Assert.Equal(1, parsed.GetValue((Option<int>)command.Options.Single(o => o.Name == "--clip")));
+        NativeModelCaptureCommand.ValidateAnimationOptions("walk/idle.kf", 0.25f, 1);
+    }
+
     /// <summary>The native route is explicit and leaves the legacy renderer and actor/world routes registered.</summary>
     [Fact]
     public void RenderFamilyParsesNativeModelWithoutChangingExistingRoutes()

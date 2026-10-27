@@ -2761,4 +2761,18 @@ Creature type: {3}</value></data>
   <data name="Cli_ModelNative_NotFound" xml:space="preserve"><value>No named NIF exists at the exact path: {0}</value></data>
   <data name="Cli_ModelNative_Complete" xml:space="preserve"><value>Saved native initial-pose model preview: {0} ({1} x {2})</value></data>
   <data name="Cli_ModelNative_Provenance" xml:space="preserve"><value>Source: {0}; asset: {1}; primary SHA-256: {2}; mesh parts: {3}</value></data>
+  <data name="Viewer_LoadModelFamily.Text" xml:space="preserve"><value>From model folder…</value></data>
+  <data name="Viewer_LoadModelFamily.AutomationProperties.Name" xml:space="preserve"><value>Load a matching model animation</value></data>
+  <data name="Viewer_ModelFamilyTitle" xml:space="preserve"><value>Model animations</value></data>
+  <data name="Viewer_ModelFamilyLoad" xml:space="preserve"><value>Load</value></data>
+  <data name="Viewer_ModelFamilyLoading" xml:space="preserve"><value>Loading {0}…</value></data>
+  <data name="Viewer_ModelFamilyFailed" xml:space="preserve"><value>Animation could not be loaded: {0}</value></data>
+  <data name="Cli_ModelNative_Animation" xml:space="preserve"><value>Exact KF path from this model's catalog, relative to the source or model family</value></data>
+  <data name="Cli_ModelNative_Time" xml:space="preserve"><value>Animation sample time in seconds, within the selected clip (default 0; requires --animation)</value></data>
+  <data name="Cli_ModelNative_Clip" xml:space="preserve"><value>Zero-based accepted sequence within the KF (default 0; requires --animation)</value></data>
+  <data name="Cli_ModelNative_InvalidTime" xml:space="preserve"><value>Animation time must be finite and nonnegative; clip index must be nonnegative. Both require --animation.</value></data>
+  <data name="Cli_ModelNative_InvalidClip" xml:space="preserve"><value>The requested sequence index is outside this KF's accepted sequences.</value></data>
+  <data name="Cli_ModelNative_TimeOutsideClip" xml:space="preserve"><value>The requested time is beyond the selected animation's duration.</value></data>
+  <data name="Cli_ModelNative_AnimationCapture" xml:space="preserve"><value>Animation: {0}; sequence: {1}; time: {2} seconds</value></data>
+  <data name="Cli_ModelNative_AnimatedComplete" xml:space="preserve"><value>Saved native animated model sample: {0} ({1} x {2})</value></data>
 </root>
