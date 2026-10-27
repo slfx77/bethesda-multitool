@@ -3,6 +3,8 @@ using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.Viewer;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using Xunit;
@@ -13,6 +15,45 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Viewer;
 public sealed class OriginalSkyrimHairTests
 {
     private const uint HairFlag = 1u << 18;
+
+    /// <summary>Original LE blend-only batches retain smooth alpha; tested and other-profile hair keep their existing modes.</summary>
+    /// <param name="version">The source's Bethesda version, read through the real material parser.</param>
+    /// <param name="shape">The authored shape name.</param>
+    /// <param name="flags">The literal NiAlpha flags.</param>
+    /// <param name="threshold">The stored alpha-test threshold, inactive unless test is enabled.</param>
+    /// <param name="expectedMode">The expected native classification.</param>
+    [Theory]
+    [InlineData(83u, "HairLineFemaleNord02", 0x10ED, 164, "Blend")]
+    [InlineData(83u, "FemaleBrowsHuman01", 0x10ED, 128, "Blend")]
+    [InlineData(83u, "HairFemaleNord02", 0x12EC, 77, "Cutout")]
+    [InlineData(83u, "HairWithBothFlags", 0x12ED, 77, "AlphaToCoverage")]
+    [InlineData(100u, "HairLineFemaleNord02", 0x10ED, 164, "AlphaToCoverage")]
+    public void AuthoredAlphaSurvivesClassificationAndNativeScene(
+        uint version, string shape, int flags, byte threshold, string expectedMode)
+    {
+        var source = Triangle(ReadProperty(version: version), true, shape);
+        source.HasAlphaBlend = (flags & 1) != 0;
+        source.HasAlphaTest = (flags & 0x200) != 0;
+        source.SrcBlendMode = (byte)((flags >> 1) & 15);
+        source.DstBlendMode = (byte)((flags >> 5) & 15);
+        source.AlphaTestFunction = (byte)((flags >> 10) & 7);
+        source.AlphaTestThreshold = threshold;
+        var expected = Enum.Parse<NifAlphaRenderMode>(expectedMode);
+
+        var state = NifAlphaClassifier.Classify(source, null);
+        Assert.Equal(expected, state.RenderMode);
+        Assert.Equal(source.HasAlphaBlend, state.HasAlphaBlend);
+        Assert.Equal(source.HasAlphaTest, state.HasAlphaTest);
+        Assert.Equal(threshold, state.AlphaTestThreshold);
+        Assert.Equal((byte)4, state.AlphaTestFunction);
+        Assert.Equal((byte)6, state.SrcBlendMode);
+        Assert.Equal((byte)7, state.DstBlendMode);
+
+        var scene = new BethesdaViewerScene("authored-alpha", BethesdaViewerScenePurpose.NpcAppearance, null);
+        scene.MeshParts.Add(new BethesdaViewerMeshPart { Name = shape, Submesh = source });
+        var decoded = BethesdaViewerSceneDecoder12.Decode(scene);
+        Assert.Equal(expected, Assert.Single(decoded.MeshParts).NativeSemantics.NativeAlphaRenderMode);
+    }
 
     /// <summary>The literal BS83 type-6 tail is distinct from other versions, shader types, and truncated fields.</summary>
     [Theory]
@@ -117,8 +158,10 @@ public sealed class OriginalSkyrimHairTests
         return Assert.IsType<NifShaderTextureMetadata>(NifShaderTexturePropertyReader.ReadShaderMetadata(bytes, nif, [0]));
     }
 
-    private static RenderableSubmesh Triangle(NifShaderTextureMetadata? metadata, bool vertexColorsEnabled) => new()
+    private static RenderableSubmesh Triangle(NifShaderTextureMetadata? metadata, bool vertexColorsEnabled,
+        string? shapeName = null) => new()
     {
+        ShapeName = shapeName,
         Positions = [0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f],
         Triangles = [0, 1, 2],
         Normals = [0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f],

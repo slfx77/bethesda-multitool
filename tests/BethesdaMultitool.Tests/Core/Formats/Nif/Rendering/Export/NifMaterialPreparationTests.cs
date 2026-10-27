@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Nif;
 using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Water;
 using BethesdaMultitool.Tests.Core.Formats.Nif.Materials;
@@ -18,6 +19,48 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export;
 /// <summary>Checks independent pixel/factor expectations before comparing both material consumers.</summary>
 public sealed class NifMaterialPreparationTests
 {
+    /// <summary>Original Skyrim's inactive hairline/brow test cannot become a GLB mask through texture heuristics.</summary>
+    /// <param name="shape">The original shape name.</param>
+    /// <param name="threshold">The authored but inactive threshold.</param>
+    [Theory]
+    [InlineData("HairLineFemaleNord02", (byte)164)]
+    [InlineData("FemaleBrowsHuman01", (byte)128)]
+    public void OriginalSkyrimBlendOnlyHairRetainsBlendInBothMaterialWriters(string shape, byte threshold)
+    {
+        var pixels = Enumerable.Range(0, 20)
+            .SelectMany(i => new byte[] { 40, 50, 60, i == 0 ? (byte)64 : i % 2 == 0 ? (byte)0 : (byte)255 })
+            .ToArray();
+        var texture = Texture(pixels.ToArray());
+        using var resolver = new NifTextureResolver(_ => texture);
+        var part = Surface("hair.dds", null, new NifShaderTextureMetadata
+        {
+            PropertyType = "BSLightingShaderProperty", ShaderType = 6,
+            ShaderFlags = 0x8E440303, ShaderFlags2 = 0x80A1,
+            OriginalSkyrimLighting = new OriginalSkyrimLightingParameters(10, Vector3.One, 1, 0)
+        }, name: shape);
+        part.HasAlphaBlend = true;
+        part.HasAlphaTest = false;
+        part.SrcBlendMode = 6;
+        part.DstBlendMode = 7;
+        part.AlphaTestFunction = 4;
+        part.AlphaTestThreshold = threshold;
+
+        var packed = NpcGlbAlphaTexturePacker.Prepare(part, texture);
+        Assert.Equal(NifAlphaRenderMode.Blend, packed.RenderMode);
+        Assert.Equal(threshold, packed.AlphaThreshold);
+        Assert.False(packed.HasTextureTransform);
+        Assert.Same(texture, packed.Texture);
+        Assert.Equal(pixels, texture.Pixels);
+        Assert.Equal(SceneAlphaMode.Blend, Prepare(part, resolver).AlphaMode);
+        var scene = Scene(part);
+        foreach (var model in new[] { Native(scene, resolver), Shared(Adapt(scene, resolver)) })
+        {
+            var material = Assert.Single(model.LogicalMaterials);
+            Assert.Equal(AlphaMode.BLEND, material.Alpha);
+            AssertChannel(material, "BaseColor", pixels);
+        }
+    }
+
     /// <summary>Normal/gloss and height inputs keep their channel packing, factors, coverage and addressing.</summary>
     [Fact]
     public void MultiMapSurface_ReachesBothWritersWithExpectedPixelsAndFactors()
