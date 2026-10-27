@@ -153,6 +153,7 @@ public static class RenderCommand
         command.Subcommands.Add(ClassicWorldNativeCaptureCommand.Create());
         // Native terrain/material capture with bounded world selection (portable exits 2 without file access).
         command.Subcommands.Add(WorldTerrainNativeCaptureCommand.Create());
+        command.Subcommands.Add(WorldTerrainNativeCaptureCommand.CreateWorld());
         // The classic capture parity gate's comparer: a capture against an accepted one (every build; no GPU)
         command.Subcommands.Add(ClassicWorldCaptureCompareCommand.Create());
 

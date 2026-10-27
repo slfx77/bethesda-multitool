@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Numerics;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
@@ -38,8 +39,10 @@ public sealed class WorldActorRenderingTests
         Assert.Equal(fixture.HeaderSize, actor.Source.Offset);
         Assert.Equal(0x01000800u, actor.Source.FileLocalFormId);
         Assert.Equal(0x02000800u, actor.BaseFormId);
-        var cache = new WorldRenderCache { ActorCatalog = catalog };
         var cell = new CellRecord { FormId = 0x02001000, PlacedObjects = [placement] };
+        var world = new WorldspaceRecord { FormId = 0x200, Cells = [cell] };
+        var records = new RecordCollection { Cells = [cell], Worldspaces = [world] };
+        var cache = WorldMapOverlayBuilder.BuildCaptureCache(records, world, catalog);
         var rendered = Assert.Single(cache.GetPlacementList(cell));
         Assert.Equal(actor.CacheKey, rendered.ModelPath);
         Assert.Equal(placement.FormId, rendered.FormId);
@@ -69,6 +72,28 @@ public sealed class WorldActorRenderingTests
         {
             FormId = 0x02000900, BaseFormId = 0x02000800, RecordType = "ACHR", ModelPath = "skeleton.nif"
         }, actorCatalog: catalog));
+    }
+
+    [Fact]
+    public void CaptureCacheResolvesEnableParentOutsideCapturedCellBeforeFirstBake()
+    {
+        using var fixture = new ActorFixture("NPC_", false);
+        var actor = new PlacedReference
+        {
+            FormId = 0x02000900, BaseFormId = 0x02000800, RecordType = "ACHR",
+            EnableParentFormId = 0x02000901
+        };
+        var selected = new CellRecord { FormId = 0x2001000, PlacedObjects = [actor] };
+        var elsewhere = new CellRecord
+        {
+            FormId = 0x2001001,
+            PlacedObjects = [new PlacedReference { FormId = 0x02000901, IsInitiallyDisabled = true }]
+        };
+        var world = new WorldspaceRecord { FormId = 0x200, Cells = [selected, elsewhere] };
+        var records = new RecordCollection { Cells = [selected, elsewhere], Worldspaces = [world] };
+        var cache = WorldMapOverlayBuilder.BuildCaptureCache(records, world, fixture.Build());
+        Assert.True(Assert.Single(cache.GetPlacementList(selected)).IsInitiallyDisabled);
+        Assert.False(actor.IsInitiallyDisabled);
     }
 
     [Theory]
