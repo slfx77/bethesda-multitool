@@ -37,6 +37,8 @@ internal static class NpcExportBodyAssembler
                     NpcEquipmentAttacher.IsRigidEquipmentModel(raw.Value.Data, raw.Value.Info) &&
                     NpcWeaponAttachmentResolver.TryResolveEquipmentAttachmentTransform(
                         item,
+                        raw.Value.Data,
+                        raw.Value.Info,
                         skeletonContext.BoneTransforms,
                         out _,
                         out var attachmentTransform,
@@ -65,6 +67,13 @@ internal static class NpcExportBodyAssembler
 
                         continue;
                     }
+                }
+
+                if (item.AttachmentMode == EquipmentAttachmentMode.AuthoredParentRigid)
+                {
+                    Log.Warn("Authored-parent equipment omitted: rigid geometry, Prn or its named parent is unavailable: {0}",
+                        item.MeshPath);
+                    continue;
                 }
             }
 
@@ -111,7 +120,8 @@ internal static class NpcExportBodyAssembler
                 var raw = NpcMeshHelpers.LoadNifRawFromBsa(item.MeshPath, meshArchives);
                 if (raw != null && NpcEquipmentAttacher.IsRigidEquipmentModel(raw.Value.Data, raw.Value.Info) &&
                     NpcWeaponAttachmentResolver.TryResolveEquipmentAttachmentTransform(
-                        item, boneTransforms, out _, out var attachmentTransform, out _))
+                        item, raw.Value.Data, raw.Value.Info, boneTransforms,
+                        out _, out var attachmentTransform, out _))
                 {
                     var extracted = NpcExportSceneBuilder.LoadExtractedNif(item.MeshPath, meshArchives);
                     if (extracted != null && extracted.MeshParts.Count > 0)
@@ -133,6 +143,13 @@ internal static class NpcExportBodyAssembler
 
                         continue;
                     }
+                }
+
+                if (item.AttachmentMode == EquipmentAttachmentMode.AuthoredParentRigid)
+                {
+                    Log.Warn("Authored-parent equipment omitted: rigid geometry, Prn or its named parent is unavailable: {0}",
+                        item.MeshPath);
+                    continue;
                 }
             }
 

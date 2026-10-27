@@ -171,7 +171,7 @@ public sealed class NpcAppearancePluginFramingTests
         var shield = Assert.Single(appearance.EquippedItems!, item =>
             item.MeshPath.EndsWith(@"Armor\Iron\Shield.NIF", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(0x2000u, shield.BipedFlags);
-        Assert.Equal(EquipmentAttachmentMode.LeftWristRigid, shield.AttachmentMode);
+        Assert.Equal(EquipmentAttachmentMode.AuthoredParentRigid, shield.AttachmentMode);
 
         var weapon = Assert.IsType<WeaponVisual>(appearance.WeaponVisual);
         var authoredLongswords = Assert.Contains(0x0003ABC0u, index.LeveledItemRecords);
@@ -243,13 +243,29 @@ public sealed class NpcAppearancePluginFramingTests
             Vector3.Distance(bodyRightHand.Translation, attachmentRightHand.Translation),
             0f,
             0.01f);
+        var shieldSource = NpcMeshHelpers.LoadNifRawFromBsa(shield.MeshPath, meshArchives);
+        Assert.NotNull(shieldSource);
         Assert.True(NpcWeaponAttachmentResolver.TryResolveEquipmentAttachmentTransform(
             shield,
+            shieldSource.Value.Data,
+            shieldSource.Value.Info,
             pose.WorldTransforms,
             out var shieldNode,
             out var shieldTransform,
             out var shieldOmitReason), shieldOmitReason);
-        Assert.Equal("Bip01 L Forearm", shieldNode);
+        Assert.Equal("Bip01 L ForearmTwist", shieldNode);
+        Assert.Equal(pose.WorldTransforms["Bip01 L ForearmTwist"], shieldTransform);
+        Assert.True(NpcWeaponAttachmentResolver.TryResolveEquipmentAttachmentTransform(
+            shield,
+            shieldSource.Value.Data,
+            shieldSource.Value.Info,
+            defaultIdleSkeleton.BodySkinningBones!,
+            out var defaultShieldNode,
+            out var defaultShieldTransform,
+            out var defaultShieldReason), defaultShieldReason);
+        Assert.Equal("Bip01 L ForearmTwist", defaultShieldNode);
+        Assert.Equal(defaultIdleSkeleton.BodySkinningBones![defaultShieldNode], defaultShieldTransform);
+        Assert.NotEqual(defaultIdleSkeleton.BodySkinningBones["Bip01 L Forearm"], defaultShieldTransform);
         Assert.True(shieldTransform.Translation.LengthSquared() > 1f);
 
         var weaponTransform = NpcWeaponAttachmentResolver.ResolveWeaponHolsterAttachmentTransform(

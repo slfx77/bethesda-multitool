@@ -345,7 +345,7 @@ public sealed class NpcAppearanceHelperTests
     }
 
     [Fact]
-    public void EquipmentResolver_OblivionShieldSlot_UsesLeftForearmRigidAttachmentOnlyForTes4()
+    public void EquipmentResolver_OblivionShieldSlot_UsesAuthoredParentOnlyForTes4()
     {
         var armors = new Dictionary<uint, ArmoScanEntry>
         {
@@ -368,7 +368,7 @@ public sealed class NpcAppearanceHelperTests
         var oblivionShield = Assert.Single(oblivionResolver.Resolve(inventory, false)!);
         var falloutItem = Assert.Single(falloutResolver.Resolve(inventory, false)!);
 
-        Assert.Equal(EquipmentAttachmentMode.LeftWristRigid, oblivionShield.AttachmentMode);
+        Assert.Equal(EquipmentAttachmentMode.AuthoredParentRigid, oblivionShield.AttachmentMode);
         Assert.Equal(EquipmentAttachmentMode.None, falloutItem.AttachmentMode);
     }
 

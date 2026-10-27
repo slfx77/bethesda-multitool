@@ -5,5 +5,8 @@ internal enum EquipmentAttachmentMode
 {
     None,
     LeftWristRigid,
-    RightWristRigid
+    RightWristRigid,
+
+    /// <summary>Rigid TES4 equipment attached to the exact parent named by its root Prn extra data.</summary>
+    AuthoredParentRigid
 }

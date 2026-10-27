@@ -216,13 +216,13 @@ internal static class NifObjectBlockReader
         var pos = block.DataOffset;
         var end = block.DataOffset + block.Size;
 
-        // NiObjectNET header: nameRef(4) + numExtraData(4) + extraDataRefs(N*4) + controllerRef(4)
-        if (pos + 4 > end)
+        // TES4 uses inline SizedStrings; later games use string-table indices.
+        // The older single-reference extra-data chain is not this list layout.
+        if (!NifVersions.HasExtraDataList(nif.BinaryVersion) ||
+            !NifBinaryCursor.SkipName(data, ref pos, end, be, nif.HasInlineStrings))
         {
             return null;
         }
-
-        pos += 4;
 
         if (pos + 4 > end)
         {
@@ -237,6 +237,8 @@ internal static class NifObjectBlockReader
             return null;
         }
 
+        string? inlineValue = null;
+        var foundInlineName = false;
         for (var i = 0; i < numExtraData; i++)
         {
             var edRef = BinaryUtils.ReadInt32(data, pos, be);
@@ -248,6 +250,33 @@ internal static class NifObjectBlockReader
             }
 
             var edBlock = nif.Blocks[edRef];
+            if (nif.HasInlineStrings)
+            {
+                var extraPos = edBlock.DataOffset;
+                var extraEnd = edBlock.DataOffset + edBlock.Size;
+                var name = NifBinaryCursor.ReadSizedString(data, ref extraPos, extraEnd, be);
+                if (!string.Equals(name, extraDataName, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                // TES4 looks up the exact name before checking NiStringExtraData (006FF9C0/00479176).
+                // Duplicate names are ambiguous; never bypass a wrong-type Prn for a later string.
+                if (foundInlineName || edBlock.TypeName != "NiStringExtraData")
+                {
+                    return null;
+                }
+
+                foundInlineName = true;
+                inlineValue = NifBinaryCursor.ReadSizedString(data, ref extraPos, extraEnd, be);
+                if (inlineValue == null)
+                {
+                    return null;
+                }
+
+                continue;
+            }
+
             if (edBlock.TypeName != "NiStringExtraData" || edBlock.Size < 8)
             {
                 continue;
@@ -271,7 +300,7 @@ internal static class NifObjectBlockReader
             }
         }
 
-        return null;
+        return inlineValue;
     }
 
     private static string? TryParseAttachmentBoneFromUserPropertyBuffer(string? userPropertyBuffer)

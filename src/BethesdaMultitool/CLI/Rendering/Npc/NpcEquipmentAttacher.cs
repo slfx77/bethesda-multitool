@@ -67,6 +67,12 @@ internal static class NpcEquipmentAttacher
             var useRigidAttachment = item.AttachmentMode != EquipmentAttachmentMode.None &&
                                      idleBoneTransforms != null &&
                                      IsRigidEquipmentModel(equipRaw.Value.Data, equipRaw.Value.Info);
+            if (item.AttachmentMode == EquipmentAttachmentMode.AuthoredParentRigid && !useRigidAttachment)
+            {
+                Log.Warn("Authored-parent equipment omitted: rigid geometry or the actor base pose is unavailable: {0}",
+                    item.MeshPath);
+                continue;
+            }
 
             var equipModel = NifGeometryExtractor.Extract(
                 equipRaw.Value.Data, equipRaw.Value.Info, textureResolver,
@@ -82,6 +88,8 @@ internal static class NpcEquipmentAttacher
             {
                 if (!NpcWeaponAttachmentResolver.TryResolveEquipmentAttachmentTransform(
                         item,
+                        equipRaw.Value.Data,
+                        equipRaw.Value.Info,
                         idleBoneTransforms!,
                         out var attachmentNodeName,
                         out var attachmentTransform,
@@ -179,6 +187,12 @@ internal static class NpcEquipmentAttacher
             var useRigidAttachment = item.AttachmentMode != EquipmentAttachmentMode.None &&
                                      idleBoneTransforms != null &&
                                      IsRigidEquipmentModel(equipRaw.Value.Data, equipRaw.Value.Info);
+            if (item.AttachmentMode == EquipmentAttachmentMode.AuthoredParentRigid && !useRigidAttachment)
+            {
+                Log.Warn("Authored-parent equipment omitted: rigid geometry or the actor base pose is unavailable: {0}",
+                    item.MeshPath);
+                continue;
+            }
 
             var equipModel = NifGeometryExtractor.Extract(
                 equipRaw.Value.Data,
@@ -196,6 +210,8 @@ internal static class NpcEquipmentAttacher
             {
                 if (!NpcWeaponAttachmentResolver.TryResolveEquipmentAttachmentTransform(
                         item,
+                        equipRaw.Value.Data,
+                        equipRaw.Value.Info,
                         idleBoneTransforms!,
                         out var attachmentNodeName,
                         out var attachmentTransform,
