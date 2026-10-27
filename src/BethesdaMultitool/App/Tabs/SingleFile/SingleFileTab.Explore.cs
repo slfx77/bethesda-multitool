@@ -172,7 +172,7 @@ public sealed partial class SingleFileTab
         if (requested is { } tab) TrySelectSubTab(tab);
         await AnalyzeCurrentSourceAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        if (requested is { } view) await AutoOpenRequestedViewAsync(view);
+        if (requested is { } view) await AutoOpenRequestedViewAsync(view, cancellationToken);
     }
 
     /// <summary>

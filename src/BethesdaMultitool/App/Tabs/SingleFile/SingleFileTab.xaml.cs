@@ -486,7 +486,18 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         for (var i = 0; i < 200 && !AnalyzeButton.IsEnabled; i++) await Task.Delay(50);
         if (AnalyzeButton.IsEnabled) AnalyzeButton_Click(this, new RoutedEventArgs());
 
-        if (targetTab is { } requestedView) await AutoOpenRequestedViewAsync(requestedView);
+        if (targetTab is { } requestedView)
+        {
+            var sourceToken = _tasks.Token;
+            try
+            {
+                await AutoOpenRequestedViewAsync(requestedView, sourceToken);
+            }
+            catch (OperationCanceledException) when (sourceToken.IsCancellationRequested)
+            {
+                // Source replacement or shutdown owns cancellation of startup completion.
+            }
+        }
     }
 
     private static AnalysisSubTab? ResolveAutoOpenTab() =>
@@ -503,12 +514,14 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     /// <summary>
     ///     Finishes driving the GUI to the screen requested via the startup flags (<c>--view</c> /
     ///     <c>--worldspace</c> / <c>--layer</c> / <c>--rendered-models</c>) with NO manual clicks — the
-    ///     tab was pre-selected before analysis, so the app's own pipeline populates it; this waits for
-    ///     that (the populate runs fire-and-forget inside AnalyzeButton_Click) then sets worldspace
-    ///     (densest by default), layer, and overlay so an instrumented run lands on the exact failing view.
+    ///     tab was pre-selected before analysis. This joins Actors population even without an actor
+    ///     selector, or waits for world population before applying the requested map presentation.
     /// </summary>
-    private async Task AutoOpenRequestedViewAsync(AnalysisSubTab targetTab)
+    /// <param name="targetTab">The requested startup destination.</param>
+    /// <param name="cancellationToken">Cancellation for the source opening that requested this destination.</param>
+    private async Task AutoOpenRequestedViewAsync(AnalysisSubTab targetTab, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var view = Program.AutoOpenView?.Trim().ToLowerInvariant() ?? "";
         var log = BethesdaMultitool.Core.Diagnostics.Logger.Instance;
         log.Info("[AutoOpen] view={0} ws={1} layer={2} actor={3} — waiting for analysis + requested view…",
@@ -520,11 +533,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         if (targetTab == AnalysisSubTab.Actors)
         {
             var actorSelector = Program.AutoOpenActor?.Trim();
-            if (string.IsNullOrEmpty(actorSelector))
-            {
-                return; // Preserve interactive behavior: opening Actors never picks an arbitrary row.
-            }
-
             // For a known non-Skyrim plugin whose Actors tab was selected at analysis start, the
             // browser is populated from the structural index before the unrelated semantic parse.
             // Join that early publication as soon as Parsing begins; Idle remains the fallback for
@@ -533,7 +541,21 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
                 () => (_session.NpcBrowserPopulated &&
                        _pipelinePhase is AnalysisPipelinePhase.Parsing or AnalysisPipelinePhase.LoadingMap)
                       || _pipelinePhase == AnalysisPipelinePhase.Idle,
-                timeoutMs: 120_000);
+                timeoutMs: 120_000, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (actorsReadyOrAnalysisFinished && TryShowClassicActors(_session.FileType))
+            {
+                TrySelectSubTab(AnalysisSubTab.Actors);
+                if (!string.IsNullOrEmpty(actorSelector))
+                {
+                    log.Warn(
+                        "[AutoOpen] actor selector='{0}' outcome=unsupported detail=exact actor selection is unavailable for classic actor lists.",
+                        actorSelector);
+                }
+
+                return;
+            }
+
             if (!actorsReadyOrAnalysisFinished || !_session.HasEsmRecords)
             {
                 log.Warn(
@@ -542,7 +564,10 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
                 return;
             }
 
-            await _tasks.RunExclusiveAsync("populate-npcs", PopulateNpcBrowserAsync);
+            // Keep population owned by the session runner; a canceled opening only stops this join.
+            // Source replacement drains that runner before retiring the previous source.
+            await _tasks.RunExclusiveAsync("populate-npcs", PopulateNpcBrowserAsync).WaitAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             if (!_session.NpcBrowserPopulated || (_npcBrowserService is null && _actorInspector is null))
             {
                 log.Warn(
@@ -552,6 +577,11 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             }
 
             TrySelectSubTab(AnalysisSubTab.Actors);
+            if (string.IsNullOrEmpty(actorSelector))
+            {
+                return; // Preserve interactive behavior: opening Actors never picks an arbitrary row.
+            }
+
             SelectAutoOpenActor(actorSelector, log);
             return;
         }
@@ -565,7 +595,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         // start); wait for that to finish + the worldspace picker to fill.
         var mapReady = await WaitForAsync(
             () => _session.WorldMapPopulated && WorldMapControl.Profiler_WorldspaceCount > 0,
-            timeoutMs: 120_000);
+            timeoutMs: 120_000, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         log.Info("[AutoOpen] worldmap populated={0} worldspaces={1}",
             mapReady, WorldMapControl.Profiler_WorldspaceCount);
         if (!mapReady) return;
@@ -667,14 +698,17 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     }
 
     /// <summary>Polls <paramref name="condition" /> every 100 ms up to <paramref name="timeoutMs" />.</summary>
-    private static async Task<bool> WaitForAsync(Func<bool> condition, int timeoutMs)
+    private static async Task<bool> WaitForAsync(Func<bool> condition, int timeoutMs,
+        CancellationToken cancellationToken)
     {
         for (var elapsed = 0; elapsed < timeoutMs; elapsed += 100)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (condition()) return true;
-            await Task.Delay(100);
+            await Task.Delay(100, cancellationToken);
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         return condition();
     }
 
